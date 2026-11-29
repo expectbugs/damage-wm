@@ -51,6 +51,7 @@ reviews and latency; §48 onward the firmware fork; §78 the re-plan; §79 onwar
 |---|---|
 | **[`REMINDER.md`](REMINDER.md)** | orientation — project state, what is next, what is still unmeasured |
 | **[`REPLAN.md`](REPLAN.md)** | the order of work as the author ruled it (2026-11-12), and his rulings since |
+| **[`final_form.md`](final_form.md)** | where the whole system is going: the end state designed 2026-11-29 ("Bastion OS"), one home system with Damage as its glasses interface |
 | **[`CONTRACT.md`](CONTRACT.md)** | the app contract: one description per window, every interface a presenter of it |
 | [`FORK.md`](FORK.md) | the firmware fork: its protocol (§3), decisions, the design of each firmware piece, the flash ritual (§7) |
 | [`FIRMWARE.md`](FIRMWARE.md) | the firmware contract both the fork (C) and Damage's simulator (Kotlin) implement; the conformance vectors (§9) |

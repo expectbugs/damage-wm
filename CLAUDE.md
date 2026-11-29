@@ -25,7 +25,9 @@ Adam; wins on SHELL DESIGN; read its §0, what is deliberately excluded, before 
 on RULES) → `REMINDER.md` (the entry point: what is true now, what is next) → **`REPLAN.md` (wins on the ORDER OF
 WORK) → `CONTRACT.md` (wins on the APP CONTRACT; read it before any window or interface work) → `FORK.md` (the
 fork's protocol, decisions and the design of each firmware piece; its §5 phase order no longer governs) →
-`FIRMWARE.md` (wins on the FIRMWARE CONTRACT) → `MOTION.md` (its §7 as amended wins on MOTION)**. **Where two
+`FIRMWARE.md` (wins on the FIRMWARE CONTRACT) → `MOTION.md` (its §7 as amended wins on MOTION) →
+`final_form.md` (the end state the whole system is built towards: Bastion OS, with Damage as its glasses interface;
+wins on WHERE IT IS GOING; its §0.3 on the scope of the glasses' rulings)**. **Where two
 statements clash, the later one wins** (Adam, 2026-11-23): a living document then says what is true now, with no note
 of what it said before — the history is `HANDOFF.md`'s and git's. A ruling's, a quote's and a dated record's own text
 is never rewritten.
@@ -114,7 +116,8 @@ security specifically, but stability and redundancy to improve stability and rel
 always on, a voice box later. He does different things on different surfaces at the same time, and one thing in one
 place: "whichever page I'm really on is the one I'm really on" — **the latest real input wins**; nothing is built to
 detect, report or arbitrate conflicts beyond that. **Where it is going:** a set of LLM agents running constantly on
-real usage, updating what is shown, predicting needs and problems and acting on them. Not built yet; kept in mind.
+real usage, updating what is shown, predicting needs and problems and acting on them. Not built yet; its design is
+`final_form.md`.
 
 **Three tests for every piece of state, guard, option, wait and test** — it is built if it passes one:
 1. A surface he will use, or the later agents, need it in order to work.

@@ -1,7 +1,7 @@
 # Where we are, and what to do next
 
 **The entry point for a fresh session**: what is true now, what is next, where the records are; history lives in
-`HANDOFF.md`. Read `CLAUDE.md` → this file → **`HANDOFF.md` §103** (0.86, staged 11-28: a window's list loaded during its opening transition, the text-rate probe) → **§102** (0.85) → **§101** (stage 5 on his glasses; APK 0.84) →
+`HANDOFF.md`; where the whole system is going is `final_form.md`. Read `CLAUDE.md` → this file → **`HANDOFF.md` §103** (0.86, staged 11-28: a window's list loaded during its opening transition, the text-rate probe) → **§102** (0.85) → **§101** (stage 5 on his glasses; APK 0.84) →
 **§100** (APK 0.83: the scroll rules, Main's scroll effects, the notice on the engine and the transitions in one
 build; the ring list built and read once) → **§99** (C3 flashed on both lenses, the first sessions and the stage-4
 trial) → **§98** (C3's final candidate and its flash-readiness review; the transitions; his fast-scroll session read
