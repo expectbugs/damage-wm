@@ -12,6 +12,9 @@ nothing.
     RO001   the bus watcher's package (core/…/bastion/) only READS the home hub: exactly one
             `Http.request(` whose method is the literal "GET", no POST/PUT/PATCH/DELETE literal,
             no other HTTP client (build W, R6 §2)
+    IMP001  a core file of the kernel side (`app`) naming a glasses-side package, or the reverse, by an import
+            or a qualified name, that is not on the list of known crossings; a listed one gone from the tree
+            (REPLAN.md §18.2 item 5)
     GEO000-003, GEO007  the cells DESIGN.md §2.3 declares (tools/geometry.py)
     BUD000, BUD005-007  ink budgets measured from design/shots
 
@@ -625,6 +628,60 @@ def check_readonly(pkg: Path) -> list[str]:
     return findings
 
 
+# IMP001 — no new crossing between the kernel side and the glasses side (REPLAN.md §18.2 item 5; final_form.md
+# §13). The kernel (`app`) and the glasses face are to come apart at a build boundary; the crossings standing on
+# 2026-11-30 are re-cut as each piece is next touched, and none is added meanwhile. Over every `*.kt` under
+# `core/src/main/kotlin/wm/damage/core/` (comments and string literals skipped, `_kotlin_code`'s walk): a file of
+# one side naming a package of the other, by an import or by a qualified name in code, is a finding unless the
+# (file, package) pair is in IMP_KNOWN; a listed pair no longer in the tree is a finding too, so the list only gets
+# shorter. Packages on neither side (windows, web, bastion, content, net, util) and the desktop and phone modules
+# are not checked. Runs on the repo run only (the stale half needs the whole tree).
+IMP_DIR = "core/src/main/kotlin/wm/damage/core"
+IMP_KERNEL = {"app"}
+IMP_GLASSES = {"shell", "comp", "motion", "geom", "gfx", "local", "wire", "transport", "text", "sim", "replica"}
+IMP_REF = re.compile(r"(?<![A-Za-z0-9_.])wm\.damage\.core\.([A-Za-z0-9_]+)\s*\.")
+IMP_KNOWN = {    # (file under IMP_DIR, the other side's package it names), read from the tree on 2026-11-30
+    # the kernel side naming the glasses side: 12 files, 14 pairs
+    ("app/AppHost.kt", "comp"), ("app/Health.kt", "shell"), ("app/Migrate.kt", "shell"),
+    ("app/NoticeMirror.kt", "shell"), ("app/Notices.kt", "comp"), ("app/Notices.kt", "shell"),
+    ("app/OpLog.kt", "comp"), ("app/OpQueue.kt", "shell"), ("app/PcScopes.kt", "shell"),
+    ("app/PhoneHealth.kt", "shell"), ("app/PhoneHealth.kt", "transport"), ("app/RecordStore.kt", "shell"),
+    ("app/Windows.kt", "shell"), ("app/WorkingCopy.kt", "shell"),
+    # the glasses side naming the kernel: 5 files, 5 pairs
+    ("shell/Notifications.kt", "app"), ("shell/SettingsCore.kt", "app"), ("shell/SettingsMigration.kt", "app"),
+    ("shell/Shell.kt", "app"), ("shell/WindowContract.kt", "app"),
+}
+
+
+def _imp_side(pkg: str) -> str | None:
+    return "kernel" if pkg in IMP_KERNEL else "glasses" if pkg in IMP_GLASSES else None
+
+
+def check_imports(root: Path, known: set[tuple[str, str]] = IMP_KNOWN) -> list[str]:
+    findings, seen = [], set()
+    for path in sorted(root.rglob("*.kt")):
+        rel = path.relative_to(root).as_posix()
+        side = _imp_side(rel.split("/")[0])
+        if side is None:
+            continue
+        code, _ = _kotlin_code(path.read_text(encoding="utf-8", errors="replace"))
+        for m in IMP_REF.finditer(code):
+            pkg = m.group(1)
+            if _imp_side(pkg) in (None, side) or (rel, pkg) in seen:
+                continue
+            seen.add((rel, pkg))
+            if (rel, pkg) not in known:
+                findings.append(
+                    f"{path}:{code.count(chr(10), 0, m.start()) + 1}: IMP001 a new crossing: the {side} side "
+                    f"names `wm.damage.core.{pkg}`\n"
+                    f"    -> the kernel (`app`) and the glasses face come apart at a build boundary "
+                    f"(REPLAN.md §18.2 item 5): no new import or qualified name across it")
+    for rel, pkg in sorted(known - seen):
+        findings.append(f"{root / rel}: IMP001 the listed crossing ({rel!r}, {pkg!r}) is no longer in the tree\n"
+                        f"    -> remove it from IMP_KNOWN: the list only gets shorter")
+    return findings
+
+
 # ---------------------------------------------------------------------------
 # GEO — validate the geometry the spec DECLARES. DESIGN.md §2.3's cell table is the
 # current source of truth for the shell's layout, and it is machine-readable. Both real
@@ -833,6 +890,37 @@ def selftest() -> int:
     for label in ("a second Http.request", "a \"POST\" literal", "a non-literal method", "an openConnection"):
         cases.append((f"RO001 {label}", ro_hits[label], "RO001"))
 
+    # IMP001 (stage IL): synthetic trees only, listing app/A.kt -> shell and shell/S.kt -> app. The listed pair
+    # each way, an import of a package on neither side, and the other side named only in a comment or a string
+    # stay silent; a new crossing each way, one by a qualified name alone, and a listed pair gone are each found.
+    listed = {"app/A.kt": "package wm.damage.core.app\nimport wm.damage.core.shell.Shell\n",
+              "shell/S.kt": "package wm.damage.core.shell\nimport wm.damage.core.app.Op\n"}
+    imp_cases = {
+        "a listed crossing passes": listed,
+        "a package on neither side passes": {**listed, "app/B.kt": "import wm.damage.core.util.Clock\n",
+                                             "shell/T.kt": "import wm.damage.core.windows.Feed\n"},
+        "a comment or a string passes": {**listed, "app/B.kt": "// wm.damage.core.comp.Journal\n"
+                                         'val s = "wm.damage.core.comp.Journal"\n'},
+        "a new kernel -> glasses": {**listed, "app/B.kt": "import wm.damage.core.comp.Journal\n"},
+        "a new glasses -> kernel": {**listed, "motion/M.kt": "import wm.damage.core.app.Op\n"},
+        "a qualified name alone": {**listed, "app/B.kt": "val r: wm.damage.core.geom.Rect? = null\n"},
+        "a listed crossing gone": {"app/A.kt": listed["app/A.kt"]},
+    }
+    imp_hits = {}
+    for label, files in imp_cases.items():
+        d = Path(tempfile.mkdtemp(prefix="imp001-"))
+        try:
+            for name, text in files.items():
+                (d / name).parent.mkdir(parents=True, exist_ok=True)
+                (d / name).write_text(text, encoding="utf-8")
+            imp_hits[label] = check_imports(d, {("app/A.kt", "shell"), ("shell/S.kt", "app")})
+        finally:
+            shutil.rmtree(d)
+    for label, hits in imp_hits.items():
+        silent = label.endswith("passes")
+        cases.append((f"IMP001 {label}", (["ok"] if not hits else hits) if silent else hits,
+                      "ok" if silent else "IMP001"))
+
     ok = True
     for label, got, expect in cases:
         hit = any(expect in g for g in got)
@@ -864,6 +952,7 @@ RULE_IDS = {
     "SYM001", "SYM002",
     "SEC001",
     "RO001",
+    "IMP001",
 }
 
 
@@ -924,6 +1013,7 @@ def main() -> int:
     findings += [f for path in kt for f in check_kotlin_secrets(path)]
     if not args.paths:
         findings += check_readonly(Path(__file__).resolve().parent.parent / RO_DIR)
+        findings += check_imports(Path(__file__).resolve().parent.parent / IMP_DIR)
     if not args.paths and not args.no_geometry:
         root = Path(__file__).resolve().parent.parent
         findings += check_design_table(root / "DESIGN.md")
