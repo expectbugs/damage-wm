@@ -8,9 +8,12 @@ his own accounts, and language models that keep his lists, watch his gauges and 
 design work on user interfaces, records, schedules and automation rules for hardware and accounts he owns. It builds
 nothing and touches no device. Plain wording throughout (`CLAUDE.md`).
 
-**What this file is.** The design Adam and the lead worked out on 2026-11-29 in three rounds, written down the same
-day on his word: "I love it! I think this design is perfect! Please write this up, in full, every final detail … so
-future sessions know exactly what we are building towards." **It wins on WHERE THE SYSTEM IS GOING.** It changes no
+**What this file is.** The design Adam and the lead worked out on 2026-11-29, written down the same day on his word:
+"I love it! I think this design is perfect! Please write this up, in full, every final detail … so future sessions
+know exactly what we are building towards." It holds the plan, not the conversation: what he approved, his rulings,
+and — where the talk only named a mechanism — the lead's working-out of it (the schema outlines of §2.5, the
+Runner's rules of §4.7, the station levels of §4.2), which follows the approved design and is his to change.
+**It wins on WHERE THE SYSTEM IS GOING.** It changes no
 order of work (`REPLAN.md`), no rule (`CLAUDE.md`), no part of the app contract (`CONTRACT.md`) and no interface's
 own design (`DESIGN.md` is the glasses'). A build of any part still gets its own spec, its size said first and his
 go, and the three tests of `CLAUDE.md` ("What is worth building") judge every piece of it. Nothing here is built
@@ -21,6 +24,7 @@ document or a product page, with the date) or *to be tried* (nobody has run it o
 public, so this file names kinds of things only; what is specific to his home (which devices, their names and
 places, his numbers, the findings owed on his hub) is in the private annex `private/final_form-annex.md`, and the
 three cited packs the design was written from are `private/swarm/aria2-pack.md`, `bus-pack.md` and `damage-pack.md`.
+The private files are on his PC only; this file is written to stand without them.
 
 **Sections.** 0 his words · 1 the design in one page · 2 organization: kernel, modules, data · 3 the world model ·
 4 the crew · 5 autonomy · 6 senses and hands · 7 apps · 8 faces · 9 the Bastion phone · 10 two walkthroughs, and more
@@ -53,8 +57,6 @@ with him · 16 his alone, and never.
 - **The name, and the place of the glasses.** "DamageWM on the glasses is just one interface, not the whole system,
   the system itself will probably be called Bastion OS or something". "Bastion OS" is the working name until he
   settles it; "Bastion" is the working name of its one voice.
-- **His verdicts.** On the second round: "Ok that's a much much better plan, I love it!" On the whole, after the
-  third: "I love it! I think this design is perfect!"
 
 ### 0.2 His six rulings (2026-11-29; the lead's question, then his words)
 
@@ -103,7 +105,8 @@ rewritten):
 ## 1. The design in one page
 
 Not a swarm. More minds do not fix the limit of one context window; memory does. So the centre of the design is what
-the minds share, and a specialist is a named context pack, not a process that talks to its peers.
+the minds share, and a specialist is a named context pack, not a process that talks to its peers. No mind debates
+another and none judges another's prose; where independence is needed, two separate runs must agree (§5.2).
 
 - **One world model.** Five shapes hold everything known: the Log, Gauges, Threads, Pages and Standing Orders (§3).
 - **A crew over it.** One always-on mind, the Watch; about a dozen stations, each with its own pages, gauges, tools
@@ -122,13 +125,16 @@ the minds share, and a specialist is a named context pack, not a process that ta
 What keeps it honest (each is a mechanism, not an intention):
 1. **One door.** Every action by anyone goes through it and is recorded with who and when.
 2. **A claim cites its rows.** A mind's statement that something happened or was done carries the ids of the rows
-   that show it; code refuses one that does not. No model judges another model's prose.
+   that show it; code refuses one that does not. No model judges another model's prose, and no pattern is matched
+   over prose to decide what happened.
 3. **Numbers are filled in by code.** A mind writes a reference to a fact row; code puts in the value and its age,
    or refuses.
 4. **Every forecast is scored.** A prediction is a row that code settles later; a station's standing is its record.
-5. **Every rule proposal comes with its replay:** what it would have done over the last thirty days.
+5. **Every rule proposal comes with its replay:** what it would have done over the last thirty days, case by case.
+   The same replay shows a rule that can never fire.
 6. **Text from outside is data,** never an instruction (§5.5).
-7. **Ghost before trust.** Every play starts as a "would have done" line he can read.
+7. **Ghost before trust.** Every play, every new station and every new automatic rule starts as "would have done"
+   lines he can read.
 8. **Protective paths are code.** A model can add to an alert; it cannot hold one back.
 9. **Silence is the default.** A run that found nothing he needs says nothing.
 10. **It keeps running or comes back by itself** (`CLAUDE.md`, "Robust means"); a state only a manual restart clears
@@ -158,7 +164,10 @@ No domain, no interface and no model lives in it.
   what happened in five words: pending · delivered · failed · partial · **unverified** — the honest state where a
   surface gives no confirmation, and never read as consent or as done.
 - **Reflexes** are rules, detectors and the gauge forecaster: deterministic code over the Log. A rule is data, kept
-  with its replay. The protective ones never wait for a model, a budget or a quiet hour meant for chatter.
+  with its replay. The protective ones never wait for a model, a budget or a quiet hour meant for chatter. The first
+  ones: the alert watcher as built, then forecasts beside it — days until the fresh tank reaches its line, days
+  until a waste tank needs emptying, hours of battery runway when outside power is lost, freeze risk — and the
+  detection of a controller that restarted with its outputs off.
 - **Apps** are headless cores: state on the Record, actions through the Door, a description in the Registry, no
   drawing code. A window on the glasses is a face's presenter of an app (`CONTRACT.md` §11 began this split).
 - **Faces** present what the Registry describes, each in its own way, and turn input into Door calls. A face holds
@@ -199,7 +208,8 @@ repository.
 - **notice and ask** — source, thread, body, urgency, state (raised · read · dismissed · answered). A notice may
   carry actions (Talk · Light · Ignore). An ask carries options and reports the answer to its owner; a sheet is a
   batch of asks with recommended answers. An unanswered ask waits and never defaults on a clock. The glasses'
-  popover family (`POPOVER.md`: menu · notice · confirm · peek · deck · ask) is that face's form of these.
+  popover family (`POPOVER.md`: menu · notice · confirm · peek · deck · ask) is that face's form of these, and the
+  contract's `question` kind (`CONTRACT.md` §3) is the ask's first written form.
 - **timed delivery** (the Clock) — fire time, face, the content frozen when it was composed, one plain line of
   intent (so it can be found and cancelled in words), status, what replaced it. It fires with no model. **Deferred
   work** is a row with one runner at a time; a wait ends in an explicit "not observed", never in silence; what was
@@ -271,16 +281,23 @@ reads it, so no station acts on yesterday's picture.
 
 ### 4.1 The Watch
 
-One mind, always on. It reads every batch of events, keeps the brief, wakes the station a situation belongs to, and
-**owns his attention**: what reaches him, when, and on which face — one queue, deduplicated, batched into the Plan
-of the Day and an evening card, held by quiet hours. No station addresses him, so no two contradict each other.
-Protective alerts never pass through it.
+One mind, always on: the old assistant's "one brain", done as structure instead of as a prompt. It reads every batch
+of events, keeps the brief, wakes the station a situation belongs to, and **owns his attention**: what reaches him,
+when, and on which face — one queue, deduplicated, batched into the Plan of the Day and an evening card, held by
+quiet hours. No station addresses him, so no two contradict each other. It also writes the two cards his phone's
+place triggers: leaving (what is left on, what is due while he is out) and arriving (what happened, what to do
+before dark). Protective alerts never pass through it.
 
 ### 4.2 The stations
 
 A station is a row and a pack, not a process: a trigger in code, the pack code assembles for it, a model and an
 effort chosen by what a mistake costs, a fixed set of typed outputs, a budget. Adding one is adding a row. The names
 are internal; he never meets them (ruling 2). The roster is expected to change as his life does.
+
+**A station's level** says how far its output may travel: observe (rows only) · note (a line in a card) · show (on
+a face, no interrupt) · notify (may interrupt, through the Watch) · propose (a diff with its evidence, replay and
+rollback, one tap) · act (plays, each by its class, §5). A new station starts low. Promotion is his ruling, offered
+from the station's record; one undo by him drops it a step.
 
 | station | its ground | what it does, for example |
 |---|---|---|
@@ -296,7 +313,14 @@ are internal; he never meets them (ruling 2). The roster is expected to change a
 | **Librarian** | memory: pages, grades, his rulings | the question queue: one question at a good moment, ranked by what its answer unlocks |
 | **Curator** | Music, Feed, Reader, Games | what to queue, what is new that he would want |
 | **Scout** | looks things up outside: parts, prices, a site's rules | watches: "keep an eye on X", silent until it changes |
-| **Shipwright** | the system itself: health, latency, defects from real use, new integrations | a miss or a journal regression becomes a ticket with its rows; on his go a development lane builds it through the normal gates and the measured before and after is reported |
+| **Shipwright** | the system itself: health, latency, defects from real use, new integrations | a miss or a journal regression becomes a ticket with its rows ("a list notch's wait went from 0.3 to 0.8 s since the last build"); on his go a development lane builds it through the normal gates and the measured before and after is reported |
+
+**The Engineer's first work, in order** — the home's own data paths are its weakest point: (1) the data-path keeper:
+a tank value that stopped updating and still reads as available, power data that arrives only through its vendor's
+cloud, a controller that comes back from a power interruption with its outputs off and nothing re-applying them;
+(2) the restart watcher, restoring by rule once the hub script for it exists — tank heat and a pump left off in a
+freeze is the costliest quiet failure aboard; (3) the water budget and leak watch; (4) the freeze guardian (what it
+needs first is in the annex); (5) the morning and evening card.
 
 ### 4.3 Readers
 
@@ -318,9 +342,9 @@ is written. It is bulk work with no hurry, so it is the first thing the governor
 - **To others** it speaks as Bastion, under its own name and from its own number. **As him only when he specifically
   asks** (ruling 2): a message sent in his name is never a play a record can promote. Whether a standing order for a
   named person counts as such an ask is his to say (§15).
-- **With him** it is a conversation by voice or text on any face, over the same record. Spoken input passes a
-  correction stage first (a watch-list of his usual mis-hearings, every edit logged with the original), on speech
-  models that run on the PC's GPU.
+- **With him** it is one warm conversation by voice or text on any face, over the same record: the helper ruled
+  for Reminders (`REMINDERS.md` §2.5) grown up. Spoken input passes a correction stage first (a watch-list of his
+  usual mis-hearings, every edit logged with the original), on speech models that run on the PC's GPU.
 - Its starting style is the old assistant's personality text, his to keep or change.
 
 ### 4.6 The Council and the ruling sheet
@@ -340,7 +364,9 @@ already proved:
   trigger names — as a builder's pack is today. A mind does not go looking for its context.
 - Tools are exclusive: the registered actions inside the station's envelope, and read-only queries. Identity is
   injected by the Runner, never taken from the model. No global instructions, no auto-memory, a fresh scope for each
-  conversation. Outputs are checked against a schema.
+  conversation. Outputs are checked against a schema. The old launcher did this with the CLI's own flags (an
+  exclusive tool list, project-only setting sources, a strict MCP configuration) and assembled each reply from the
+  whole stream; the flags are read again from `--help` when the Runner is built.
 - A turn is judged by its fields, never by an exit code; a limit, a login and a transient fault are told apart, and
   a reached limit means "queued until the reset", said on the health view.
 - Events gather in an inbox and one wake takes the whole batch; a warm session is resumed, a cold one starts from a
@@ -350,16 +376,24 @@ already proved:
 
 **Models.** Never Haiku; Opus at medium effort is the floor; effort follows what a mistake costs, the most for
 anything that touches the home (his rulings of 2026-11-13, `REPLAN.md` §15.1). Stations on Opus, the Council on
-Fable. Speech and embeddings on the PC's GPU; a look at camera stills through the API.
+Fable. **Perception runs on the PC's GPU and judgment is Claude's:** speech in and out, embeddings and the camera
+recorder's detection of objects and sounds are local; the look at a still that decides what kind of visit this is
+goes to a model.
 
-**Engines.** The crew runs on his plan under its own login and configuration folder (as ruled for the Reminders
-helper, `REPLAN.md` §15 E4); his monthly credits cover what needs the direct interface and are the reserve (§11).
-Read in Anthropic's documentation on 2026-11-29: a batch interface at half price for work that can wait, and output
-held to a schema. The loop stays on the PC, where most triggers arise.
+**Engines.** The plan is the engine and the credits are the reserve (§11). On the plan a run goes through the CLI's
+print mode (`claude -p`) under the crew's own login and configuration folder, as ruled for the Reminders helper
+(`REPLAN.md` §15 E4). What needs the direct interface runs on his monthly credits — looks at camera stills, bulk
+night work — and can be called straight from the JVM: the tools are Kotlin functions behind the Door, the interface
+holds an output to a JSON schema, and work that can wait goes through the batch interface at half price (both read
+in Anthropic's documentation, 2026-11-29). Anthropic's hosted agents (scheduled runs, memory stores, a mode where
+the tools run on his own machine; read at summary depth the same day) are not used: most triggers are events on the
+PC, so the loop stays on the PC.
 
 **The governor** rations two things in code. *Money:* a ceiling per run, per station and per day, read against his
-plan's week. *His attention:* an interrupt allowance, scored by what he does with each notice. Reflexes sit outside
-both. Its order when his week is short is §11.
+plan's week and paced so that the week's last day is not silent; the ledger gives the cost of each thing he kept,
+so a station that produces nothing he keeps is put up for retirement (§4.6). *His attention:* an interrupt
+allowance, scored by what he does with each notice. Reflexes sit outside both, so nothing protective waits on a
+budget. Its order when his week is short is §11.
 
 ### 4.8 The crew's own page
 
@@ -379,7 +413,7 @@ envelope: a play outside it does not run, whatever the model wrote.
 | class | what it covers | how it runs |
 |---|---|---|
 | **Free** | inside the system and undoable: lists, reminders, filing, drafts, threads, pages, gauges | automatic from the first day |
-| **Bounded** | outward, small and taken back by itself: a light for a few minutes, a sentence at the door, locking (never unlocking), a holding reply under Bastion's own name | automatic after its ghost period (ruling 1) |
+| **Bounded** | outward, small and taken back by itself: a light for three minutes, a sentence at the door, locking (never unlocking), a holding reply under Bastion's own name ("he'll get back to you tonight") | automatic after its ghost period (ruling 1) |
 | **Guarded** | outward and not taken back, made safe by a cap: water and heat through the hub's time-limited scripts, an outbound call, a payment under a cap (ruling 3: eventually, after serious testing) | his tap first; then promoted play by play from its record, with caps; two independent runs must agree, and at least one piece of evidence must come from him, a rule or a sensor |
 | **Never** | unlocking, a siren, the power system's settings, a raw relay, removing his files or records without an undo, flashing or installing anything, anything with no cap and no undo | not registered as a play at all |
 
@@ -390,7 +424,9 @@ Sent **as him**: only on his explicit ask, every time (§4.5). **Torrents** are 
 
 Every play starts as a **ghost**: the line "would have done X, because Y" with its evidence, shown on the sheet. A
 free play leaves ghost at once; a bounded one after a ghost period he sets; a guarded one stays his tap until he
-promotes it. Promotion is his ruling, offered from the play's record. One undo by him moves a play back a step.
+promotes it. Promotion is his ruling, offered from the play's record. One undo by him moves a play back a step. A
+new station and a new automatic rule spend their first runs the same way, as "would have done" lines in the day's
+card.
 
 ### 5.4 Compiled judgment
 
@@ -429,7 +465,7 @@ Senses and hands are most of the build, not minds.
 |---|---|---|
 | the hub | states and history of the home's systems | read for the alert watcher's rules only (`IMPLEMENTATION.md`, "The bus alert watcher"); no history kept |
 | the PC | load, disks, updates, backups | the health record's lines |
-| his phone | every app's notifications, SMS, the call log, who is calling, place and presence, battery | the app declares a notification listener (used for Music) and background location; no SMS or call permission yet (the manifest, read 2026-11-29) |
+| his phone | every app's notifications, SMS, the call log, who is calling, place and presence, battery | the app is the large asset here: it already declares a notification listener (used for Music) and background location; SMS, the call log and call screening are permissions to add (the manifest, read 2026-11-29) |
 | the glasses and every face | what he opens, acts on and dismisses | the phone's journal; the web pages' usage notes |
 | mail | his accounts | not in Damage; the old assistant's readers exist as Python |
 | the camera recorder | a person, a vehicle or a parcel in a zone; sounds by label — a knock, a doorbell, a smoke alarm | it runs on the PC and is not connected; those labels are in its list (read 2026-11-29), their accuracy on his cameras to be tried |
@@ -446,7 +482,7 @@ Senses and hands are most of the build, not minds.
 | the hub's scripts, by name | lights; locks, locking only; water; heat | bounded or guarded, action by action with him; offered only once a script of that name exists (`REPLAN.md` §15 D1) |
 | the door's speaker | a sentence to a visitor, a short exchange | bounded; the recorder's documentation says his cameras' make can do two-way audio (read 2026-11-29), to be tried |
 | the Bastion phone | SMS and calls as Bastion | a holding reply bounded; an outbound call guarded |
-| chat replies | a reply through each app's own notification reply action, an adapter where a real interface exists | a draft free; as Bastion bounded; as him on his ask |
+| chat replies | a reply through each app's own notification reply action, so most apps need no work of their own (the lead thinks; to be tried per app); an adapter where a real interface exists | a draft free; as Bastion bounded; as him on his ask |
 | mail out | drafts, replies | the same |
 | the PC | Music, Tmux, Files; its updates and backups | his actions as today; the machine's upkeep as guarded plays |
 | orders and payments | reordering staples under a weekly cap | guarded, later, after serious testing |
@@ -468,8 +504,9 @@ Each was left out of the glasses' window list in September; none is ruled for a 
   The helper ruled there is the first station on the Runner, not a mechanism of its own.
 - **The Week Ahead** — one timeline of commitments and forecasts: work, cold nights, predicted fill and drain days,
   parcels due, upkeep, bills, the site booking's end; hands jobs slotted into his real free time.
-- **Weather as consequences** — not a forecast page: "18 °F Thursday: tank heat on, hose off, fuel at a quarter". Radar
-  on the TV when a cell is close, alerts by voice.
+- **Weather as consequences** — not a forecast page: "18 °F Thursday: tank heat on, hose off, fuel at a quarter".
+  Radar on the TV when a cell is close, alerts by voice, and an outdoor sensor of his own so the home knows its own
+  weather.
 - **Parcels** — a tracking number in a mail becomes an expected thread; the camera confirms the drop; he is reminded
   as he arrives.
 - **Timers** — by voice in the kitchen, shown on every face; and the ones the system starts itself (a drain running,
@@ -479,10 +516,11 @@ Each was left out of the glasses' window list in September; none is ruled for a 
 - **Watches** — "keep an eye on X": a part's price, a site opening up, a firmware release. Silent until it changes.
 - **Messages** — one conversation per person across mail, SMS, every chat app and voicemail, answered on the channel
   it came in on. On the glasses: three or four drafted replies as rows, plus dictation and the keyboard. Chat bridges
-  are in, on the glasses too (his word, §0.2). Caller identity and the thread it belongs to, as a call comes in.
+  are in, on the glasses too (his word, §0.2). Calls come in three steps: who is calling and which thread it
+  belongs to, shown as the call comes in; then the answering service (§9); outbound errands last, guarded.
 - **People** — a page each (§3.4).
-- **Wellbeing with no logging** — cabin air; a meal plan that closes its own loop with one tap. Nothing he must
-  enter by hand.
+- **Wellbeing with no logging** — cabin air (CO2, humidity); a meal plan that closes its own loop with one tap.
+  Nothing he must enter by hand; a health log kept by hand stays out.
 - **The machines** — the PC's updates, disks and backups; the car's service and registration.
 - **Runway** — months of freedom at the current rate of spending: the largest tank.
 - **Step decks, Find, the crew's page** — §10.3, "ring my phone", §4.8.
@@ -494,13 +532,13 @@ Each was left out of the glasses' window list in September; none is ruled for a 
 
 | face | its own rules | notes |
 |---|---|---|
-| **the glasses — DamageWM** | `DESIGN.md`, `MOTION.md` §7, the latency standards of `CLAUDE.md` | silent, ring-driven, 640×480; its exclusions stand there |
-| **his phone** | `INTERFACES.md`'s phone rows | touch; notifications with actions; the working copy away from home |
-| **the kitchen TV** | `BASTION.md` §2–§4 | always on, "a big infodump", reminders front and centre; the tanks with days left; the sheet; an urgent alert or a camera on a detection may take the screen (`REPLAN.md` §15 C3). Not a touch screen (§8.2) |
-| **any browser** | `CONTRACT.md` §9–§10 | the pages that exist |
-| **the desktop** | `INTERFACES.md`'s desktop rows | a panel item, desktop notifications, media keys, shortcuts |
-| **voice** | to be designed; his earlier words stand as its starting form: push-to-talk, a confirm card for every change made by voice, replies on the active output with music paused (`REMINDERS.md` §2.6) | a room voice box, the phone, later the glasses |
-| **buttons** | — | a key deck whose keys relabel themselves with context |
+| **the glasses — DamageWM** | `DESIGN.md`, `MOTION.md` §7, the latency standards of `CLAUDE.md` | silent, ring-driven, 640×480; its exclusions stand there (no banners: a notice, a popover or a row on Main instead) |
+| **his phone** | `INTERFACES.md` §2.3 | touch; notifications with actions; the working copy away from home |
+| **the kitchen TV** | `BASTION.md` §2–§3 | always on, "a big infodump", reminders front and centre; the tanks with days left; the sheet; an urgent alert or a camera on a detection may take the screen (`REPLAN.md` §15 C3). Its level as ruled: read, acknowledge alerts, tick reminders, play and pause — no home action (`REPLAN.md` §15 A3). Not a touch screen (§8.2) |
+| **any browser** | `INTERFACES.md` §2.1–§2.2, `CONTRACT.md` §9–§10 | the pages that exist; a tablet is one of these |
+| **the desktop** | `INTERFACES.md` §2.4 | a panel item, desktop notifications, media keys, shortcuts |
+| **voice** | to be designed; his earlier rulings stand as its starting form (`REMINDERS.md` §2.6, §6): it starts only on a press, every change made by voice is confirmed on screen before it lands, speech plays on the active output with music paused for it, no wake word, not the ring's long-press, never his phone's own microphone | a room voice box, a button in the phone app, a desk shortcut, a Dictate row on the glasses; the capture device is his call |
+| **buttons** | — | a key deck whose keys carry small screens and relabel themselves with context: Timer 10 · Add coffee · Lights |
 | **outward: the door, the phone line, mail, chat** | §4.5, §5 | where others meet Bastion |
 
 A screen only shows. Authority comes with the input: whoever acts is an actor at the Door with that actor's limits.
@@ -510,10 +548,12 @@ A screen only shows. Authority comes with the input: whoever acts is an actor at
 1. **His ring.** The TV page takes the same five events as Main, and one entry in the switcher points the ring at
    it. Nothing to buy; one grammar everywhere.
 2. **The voice box he already owns:** a button, a rotary dial, a mute switch, two microphones, open firmware (its
-   product page, read 2026-11-29). Pointed at Bastion it is push-to-talk and a scroll knob in one. To be tried.
+   product page, read 2026-11-29). Pointed at Bastion it is push-to-talk and a scroll knob in one. To be tried; his
+   earlier word stands until then: it stays unplugged until he has customized it, and nothing may depend on it
+   listening (`REMINDERS.md` F12).
 3. **The TV's own remote**, if a small box renders the page: arrows and OK arrive over HDMI-CEC (the lead thinks
    this holds on a Raspberry Pi and not on every small PC; to be checked on his set).
-4. **A key deck** beside it (§8.1).
+4. **A key deck** beside it (§8.1); the lead thinks a common make has an open library for Linux.
 5. **Real touch:** an infrared frame over the panel exists for that size (the lead thinks; unpriced). After 1 and 2.
 
 ## 9. The Bastion phone
@@ -530,7 +570,7 @@ He bought a second phone for the system (ruling 4). What it is for:
 - **The second link.** Tethered to the PC it carries the crew and the alerts when both of the home's links are out.
 - **The witness aboard.** It has its own battery. When its charger loses power, the home's supply has stopped, and
   it texts him from its own number. With the witness outside (§2.6) that covers the supply from both sides.
-- **A sensor.** Its microphone can listen for the alarms; its camera can be the first gauge camera.
+- **A sensor.** Its microphone can listen for the smoke and CO alarms; its camera can be the first gauge camera.
 
 Live conversation on a call is the hardest single piece of this design.
 
@@ -561,8 +601,8 @@ Live conversation on a call is the hardest single piece of this design.
 
 - **Step decks, hands-free.** "How do I change the water filter": the steps from his own notes on the glasses, "next" by
   voice, a phone photograph checked at the end, the counter set back.
-- **The right list at the right place.** The phone enters a store and that store's list arrives. He arrives home
-  and gets three lines: what happened, what to do before dark.
+- **The right list at the right place.** The phone enters a store and that store's list arrives as a notice. He
+  arrives home and gets three lines: what happened, what to do before dark; leaving, he gets the other card (§4.1).
 - **One-sentence trips.** "Gone Friday to Monday" sets water, heat, parcels and the away posture, and sends one
   line a day.
 - **What-if** on the home's model (§4.2).
@@ -570,7 +610,7 @@ Live conversation on a call is the hardest single piece of this design.
 
 ## 11. The budget
 
-Two different things, never to be said as one (a wording that cost a round on 2026-11-29):
+Two different things, always said separately:
 - **Capacity.** One week of his plan, priced at the interface's list prices, is about $3,500–4,500 of Opus work:
   derived from his own meter's rate, about $35–45 per point of the week (*measured* 2026-11-13 and 11-26 on
   development lanes; the notes' range is $30–100). It is not a bill. He pays the same either way.
@@ -587,8 +627,10 @@ Two different things, never to be said as one (a wording that cost a round on 20
 | **all** | **≈ $77 a day: 12–16 points of his week; doubled, a third of it** |
 
 So nothing is given up by staying inside the plan. The first ghost week measures the real figure, with the ledger
-and the usage read. Development is the large user: turns × context (`CLAUDE.md`); six lanes take about a point an
-hour (*modeled*). That is why the Shipwright's lanes wait for his go.
+and the usage read. One packed run — 13–25k tokens in, a five-step tool loop — is about $0.20–0.45 on Opus at list
+(*modeled*); a session carrying a large context cost $1.56 a result (*measured*, the development handler), which is
+why every mind gets a pack. Development is the large user: turns × context (`CLAUDE.md`); six lanes take about a
+point an hour (*modeled*). That is why the Shipwright's lanes wait for his go.
 
 **When his own work has used the week,** the governor sheds in this order: the night shift's depth and the
 Curator's and Scout's extras; then the Council's depth; then routine looks. Never shed: alerts and limits, which
@@ -598,17 +640,19 @@ Voice — move onto the monthly credits, about a week's worth of the essentials 
 ## 12. From the old assistant (`aria2`)
 
 It had the right conscience and the wrong body: every prompt went to seventeen specialists at the highest effort and
-then to model judges; one meal log took 6.5 minutes (*measured*, its own records); a third of its 181 review
-findings were in the checking layer itself. Damage already has the better body: one record, one door, the PC owning
-everything.
+then to model judges — about 21 sessions for one typed prompt and more than 600 a day from its own check-ins
+(*modeled*); one meal log took 6.5 minutes (*measured*, its own records); a third of its 181 review findings were in
+the checking layer itself; only its watchdog ever ran live, and that sent him two false alerts. Damage already has
+the better body: one record, one door, the PC owning everything.
 
 **Kept** (where each lands): evidence ids with a mechanical check (§5.7) · frozen deliveries and deferred work as
 rows (§2.5) · silence as the default, with triggers that are events, not a clock (§4.1) · the delivery words, with
 `unverified` (§2.2) · the launcher's hygiene (§4.7) · typed helpers as a mind's only way to write, identity from
 the launcher (§4.7) · learning as proposals with a rollback (§5.7) · the correction stage for speech (§4.5) · the
 confirm on the face he is on (§5.7) · ingestion discipline (§2.2) · the catalogue of false claims as tests (§5.7) ·
-the personality text (§4.5). Its Python helpers (calendar and mail clients, an SMS gateway client, weather, page
-fetch, speech in and out, importers) can run as sidecars (§2.4).
+the personality text (§4.5). Its launcher, about 500 lines, is the best single file to carry over. Its Python
+helpers (calendar and mail clients, an SMS gateway client, weather, page fetch, speech in and out, importers) can
+run as sidecars (§2.4) or be ported; the annex names the files.
 
 **Not kept:** the broadcast to every specialist · the highest effort everywhere · households, contacts and tiers
 (one actor field remains; an answering service returns under ruling 4, without the old tiers unless he asks) · model
@@ -636,10 +680,27 @@ are not yet apart at a build boundary. S1 already split every window into a core
 re-cut along seams that exist, made as each piece is next touched — not a rewrite. Damage keeps its name as
 Bastion's glasses face.
 
-What the kernel still lacks, in the order of what it blocks (`private/swarm/damage-pack.md` §7): an agent actor with
-its own narrow door · one description of every app and action (today: per window, in differing shapes) · one
-history that can be queried · the usage record · a way for a mind to show him something (notices with actions, the
-ask) · the Clock · classes, caps and undo · the home and the PC as recorded data · a runtime for minds.
+What the kernel still lacks, in the order of what it blocks (read 2026-11-29; `private/swarm/damage-pack.md` §7):
+1. **An agent actor with its own narrow door.** Designed for the Reminders helper as a device named `helper` whose
+   ops the Changes list can undo (`CONTRACT.md` §2.4, `REMINDERS.md` §2.5); not built.
+2. **One description of every app and action.** Each window describes its actions in its own shape (five shapes);
+   Music, Games and the notice record have none; no action carries an `inverse` or a guarded mark.
+3. **One history that can be queried.** The op log is not in the nightly copy, a program's ops are only notes in a
+   journal, and no row says which face an act came from.
+4. **The usage record** (`REPLAN.md` §17.4 R-e): thin.
+5. **A way for a mind to show him something.** A notice is raised only from the PC and carries no actions; the
+   popover family, the ask and a show-this command are not built.
+6. **The Clock.** No scheduler and no occurrence store.
+7. **Classes, caps and undo.** The Door knows levels only.
+8. **The home and the PC as recorded data.** Neither is a source of history yet.
+9. **A runtime for minds.** Only Music's one-shot call exists.
+
+**How far along** (the lead's judgment on 2026-11-29, not a measurement; the current state is `REMINDER.md`'s). The
+glasses face is in daily use and is the deepest part. The kernel is a seed: the record, the door, notices, the
+health lines. Of the other faces the browser pages are built; the phone's own screen, the TV, the desktop and voice
+are not started. Senses: the hub's alerts, presence, the journals; no hand reaches outward. The world model, the
+crew and the Voice are not started. Against the plan as sized in `REPLAN.md` §16 about three fifths is done, by its
+own modeled sizes; against this file about a fifth to a quarter — this end state is two to three times that plan.
 
 ## 14. The route
 
@@ -668,6 +729,44 @@ time and tokens on things that will be scrapped/rewritten anyway."
 A glasses window still to come (Reminders, Messages, Mail, Info, Notices) is an app with a presenter: its core
 belongs to step 1's shape, whenever its turn comes.
 
+### 14.1 What the plan in force would build in a form this design replaces
+
+Nothing built so far is off the line: S1 is the kernel's seed, and the firmware, the compositor, the motion engine
+and the shell are the glasses face as designed. The plan in force on 2026-11-29 (`REPLAN.md` §16.1 with §17.3: K1 →
+S2 → K2–K4 → Reminders → S3 → G, then Mail, SMS, Info and Notices) would build the following in a narrower form
+first. Sizes are that plan's own figures in percent of his week (*modeled*; real builds have run larger).
+
+| planned | what is redundant about it | instead |
+|---|---|---|
+| S2 next: the phone's own screen, the desktop, the TV frame (5–12 %) | not the glasses and not in the video; written against per-window action shapes that become one | after the glasses windows, on the one description |
+| Reminders with its helper on every interface at once (7–19 %) | a helper, a scheduler and a private endpoint in a narrow form, each of which this design needs general | a Lists app on the general pieces, the helper as the first station on the Runner |
+| Mail, then SMS, then chat bridges | three cores | one Messages app with a channel per source |
+| S3, the home's pages and actions (6–17 %) | its sample and action stores come before the Log, its action tiers before the classes | after the Log and the classes |
+| two firmware builds (the text stage; later Pulse and the firmware-owned chrome) | two design passes and two flash sittings | one build, armed by ladder stage |
+| the consistency pass at the very end | the video needs it | before the video |
+
+### 14.2 The route put to him (2026-11-29; NOT ruled — `REPLAN.md` governs until he rules)
+
+1. His run of the text-rate probe: its number decides how every window's list is drawn.
+2. The list form the probe picks. If the glasses draw the text, that is one firmware build which also carries Pulse
+   (`MUSIC.md` §14) and the firmware-owned chrome that `FIRMWARE.md` §8.1 drafts (19–27 % of his week and one flash
+   sitting, *modeled*).
+3. Beside it, independent of lists: the popover family on the general notice-and-ask shape (§2.5); Music's
+   visualizers and line-timed lyrics (`MUSIC.md` §14); a tool that films the simulator from a cue sheet (the video
+   needs it; none exists).
+4. K2–K4 — each window on the motion kit, with his verdict stops — then the consistency pass, then **the video**
+   (his running order for it is in the lead's notes, not in this repository).
+5. The remaining glasses windows, each built once as a headless app core with a glasses presenter on the kernel's
+   general pieces: Lists (with the helper as the crew's first station), Messages, Notices, Info. This is where
+   Bastion OS starts.
+6. The system entire, by the dependencies above: the other faces on one description, the Log, the world model, the
+   crew in ghost, the home's hands, the Voice.
+
+His calls on it: (1) S2 and S3 behind the glasses work; (2) each remaining window glasses-first, the other faces'
+presenters added when those faces exist — this relaxes "built once for every interface" (`CLAUDE.md`); (3) Mail,
+SMS and chat as one Messages window; (4) one firmware build for text, Pulse and the chrome; (5) optional: a lint
+rule that stops new imports between the kernel side and the glasses side while K2–K4 run.
+
 ## 15. Open with him
 
 - The name ("Bastion OS or something"), and the Voice's.
@@ -679,6 +778,10 @@ belongs to step 1's shape, whenever its turn comes.
 - The class of each home action, one by one, when the home's hands are designed (§0.3).
 - The old assistant's stored history as seed data, domain by domain (§3.4).
 - The Log's engine, the box, the outdoor sensor, the key deck: each at its own design.
+- Sound detection (a knock, an alarm) by the cameras and the Bastion phone listens all the time by its nature. His
+  earlier ruling against always-on listening was made for voice commands (`REMINDERS.md` §2.6 V-09), and that
+  record itself calls detection "a different job" (F11); his to confirm.
+- His five calls on the route (§14.2).
 
 ## 16. His alone, and never
 
