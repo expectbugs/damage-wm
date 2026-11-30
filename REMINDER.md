@@ -111,6 +111,14 @@ Where the code does not do what a ruled design or the contract says; each docume
 
 The order is `REPLAN.md` §18 (his ruling of 2026-11-29: the glasses interface to the state of his video, then the
 remaining glasses windows, then the system entire; every run sized first and both meters read, §17.6).
+0. **How the work is run, from his rulings of 2026-11-29** (`CLAUDE.md`, Gates and "Running builds"; `HANDOFF.md`
+   §104.6) — the first items after the reset: **TE**, the tooling for the test rules (the gate's `fast` and `slow`
+   steps from a measured list, the triage count, the flake list `private/flakes.md`, the lane's state file; brief:
+   `private/build087/TE-brief.md`); **the readers' count** (each review reader's accepted findings over the last ten
+   reviewed stages; then a second reader only where it finds things); **the sizing read for a controlled clock in
+   the test rig** (his word: "possibly 4 if it doesn't take too much time or tokens or saves a significant amount of
+   either" — put to him with its size and its saving, built only if it pays; the rig's clock read inside the lock,
+   owed since §103.6, is its first step either way).
 1. **His sitting:** one run of the probe on his word (the ask: `HANDOFF.md` §103.4) and the APK's `release` variant
    tried at the same sitting.
 2. **The list form the probe picks, on every window** (`private/c3-design/TX-spec.md` §1.3: text rows drawn by the

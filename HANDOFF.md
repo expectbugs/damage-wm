@@ -9862,12 +9862,25 @@ The glasses, the PC and the phone are as §103 left them.
    and the commits since 11-10; put to him, nothing ruled). At list prices the sessions come to about $6,700:
    sessions that changed product code $2,845, sessions that changed no source (reviews, reads, packs, comparisons)
    $1,759, the lead $1,281, sessions that changed only tests $816. By kind of token: re-reading context 53 %, writing
-   it 26 %, output 21 %; 564 whole-context re-writes after a wait, $910. Of 143 commits whose subject names a fix
+   it 26 %, output 21 %; whole-context re-writes after a session's start $891 — $685 of it sessions woken after
+   their turn had ended, $122 foreground commands that ran past five minutes; waits polled inside a turn $76. Of 143
+   commits whose subject names a fix
    and that touch code, 45 change only test files; their recurring cause is one class, a wait in a test rig that
    runs the shell, the lanes and two simulated lenses on real threads and a real clock. In the test-only fix commits
    assertion lines went +483 and −91: the tests were not weakened to pass. One whole run of the core suite logged
-   67 minutes, the battery 108. The lead's proposals are in `private/RESUME.md` until he rules.
+   67 minutes, the battery 108. His rulings on the lead's proposals: item 6.
 5. **What it cost.** No lane on the plan; three reader lanes $17.18 at list; the lead's own turns are in
    `private/RESUME.md`'s lines of that evening (from its transcript). All of it on his usage credits, his week being
    at 100 % since 11-27.
+6. **His rulings on how the work is run** (the same evening: "I agree with 1-3, and A B and C, and possibly 4 if it
+   doesn't take too much time or tokens or saves a significant amount of either"). They are rules now, in `CLAUDE.md`
+   (Gates; "Running builds on this machine") and in the builder's agent file: a red is triaged before it is diagnosed
+   (its class alone twenty times on the new tree and on the base tree; an intermittent red on both goes on the flake
+   list and blocks nothing); a cure that changes no product file re-runs the classes it changed, not the battery; the
+   core suite is split by measured time (a session's gate the fast set, a merge everything); no session is woken or
+   left open — a lane is one turn, and what follows goes to a fresh lane with its state file (item 4's $685 and $122
+   are the measurement behind it, refined that evening); a second review reader only where a count of accepted
+   findings says it finds things; on his usage credits the lead keeps the handoff current and he compacts before a
+   pause. The controlled clock for the test rig is conditional on a sizing read. The whole mutation sweep was not
+   ruled and stays the owed item it was. The tooling still to build: `REMINDER.md`, Next, item 0.
 

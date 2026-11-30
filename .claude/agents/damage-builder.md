@@ -46,8 +46,22 @@ day, an eighth of the lead's usage). So:
   again each time it prints `STILL RUNNING`, with no text between the calls (a call waits up to 270 s, so your
   cache stays warm; it prints the gate's summary when the chain has ended).
 - Only when it has printed `STILL RUNNING` thirteen times in a row (about an hour: the lock's queue was long) do you
-  end your turn; you are woken when the job ends. Never end a turn on a status line ("waiting", "queued").
-- Plan your runs so that you wake a handful of times in the stage, not dozens.
+  stop: write `STATE.md` in your scratch (what is done and committed, what still runs and where its summary will be,
+  what to do with each result) and end your turn. You are not woken again: a fresh lane takes the result from that
+  file and your report (Adam, 2026-11-29: a session woken after its turn has ended writes its whole context again —
+  $685 of the project's $891 of such writes). Never end a turn on a status line ("waiting", "queued").
+- Nothing runs in the foreground that can pass five minutes: start it in the background and wait with `waitdone`.
+- When your work ends, no background command of yours is still running (2026-11-29: leftover waits woke eight old
+  sub-sessions and used the rest of his usage credits in two minutes).
+- Plan your runs so that you wait a handful of times in the stage, not dozens.
+
+**A red in your chain** (Adam, 2026-11-29; `CLAUDE.md`, Gates). Before you read product code for it, count it: the red
+class alone twenty times on your tree and on the base tree (the gate's `classes=`; `private/tools/rate` once it
+exists). Red on yours only: your change did it. Intermittent on both: the rig's — append one line to
+`/home/user/damagewm/private/flakes.md`, say it in your report and go on; it blocks nothing. Red on both every time:
+a stale test — cure it with the change that left it stale if that is yours, else report it. A cure that changes no
+product file re-runs the classes it changed (every class on a rig whose code it changed), watched red on the old
+test and green on the new; it does not re-run a whole suite.
 
 **The stage:** where the brief asks for it, the failure envelope before any code (`FORK.md` §3.8's six questions). A
 fix sweeps its class, not its site. A pin is watched to fail on the unfixed tree. Rows for the mutation list go to a

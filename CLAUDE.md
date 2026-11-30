@@ -65,6 +65,19 @@ is never rewritten.
   `--card-render`; after a change to the local rules or a list's holder also `LocalSequenceFuzzTest` at its three
   timings (the default, `LOCAL_FUZZ_TIMING=stage4`, `=stage5`). **Every merge into the integration branch is gated by
   the WHOLE core suite** (2026-11-21: a targeted gate left a class red). `REMINDER.md` carries the current counts.
+- **A red is triaged before it is diagnosed** (Adam, 2026-11-29; `HANDOFF.md` §104): the red class alone, twenty
+  times, on the new tree and on the base tree. Red on the new tree only: the change did it, read the diff.
+  Intermittent on both: the rig's — it goes on the flake list (`private/flakes.md`: the class, both rates, the
+  trees), is cured in a batch and blocks nothing. Red on both every time: a stale test, cured with the change that
+  left it stale. No lane reads product code for a red before this count exists.
+- **A cure that changes no product file does not re-run the battery** (the same ruling) — nothing under a
+  `src/main`, in the fork's sources or in a tool that ships. It re-runs the classes it changed, and every class on
+  a rig whose code it changed: watched red on the old test and green on the new, with a rate where the red was
+  intermittent. The battery's result on that product tree stands, and the record says so.
+- **The core suite is split by measured time** (the same ruling): the tests of five seconds or more are the slow
+  set (2026-11-28: 129 of 2,296, holding 44 of the suite's 56 minutes). A session's gate is the fast set and the
+  slow tests its change touches; a merge and the battery run everything. The slow list is made from a whole run's
+  result files, never by hand, and made again after each whole run.
 - Deploy = `./gradlew :desktop:stageJar && sudo rc-service damage restart` (`DAILY.md`); a PC deploy never touches
   the display. Stop the service before any `:desktop:run` dev session; never rebuild the jar under a running instance.
 
@@ -89,7 +102,8 @@ review, the rest failure handling the plan never scoped. Hence:
    touches, not the diff), the instruments, then hardware. The last pass is unreviewed by construction; only an
    instrument or the glass ends that regress.
 6. **Records short:** one place per fact (`HANDOFF.md`), pointers elsewhere; a review's record does not restate its
-   diff. The targeted gate during a session, the full battery once at its end. **State lives in `REMINDER.md` alone** — the
+   diff. A session's gate is the fast set and the classes its change touches (Gates); the full battery runs once at
+   its end. **State lives in `REMINDER.md` alone** — the
    installed image, what is deployed and staged, what is next, the counts; no other document states them (one pointer
    at most), this file included. At the close of every build, deploy or flash `REMINDER.md` is brought to date and a
    search of the other documents for the old build's name comes back empty (Adam, 2026-11-22 and 23: the documents
@@ -237,6 +251,21 @@ Since then:
   whole suite runs once, at the merge, as the lead's job, over every branch that is ready. A finished branch lands through
   `private/tools/land` (merge, rows, gate, `main`) as one job. The lead does not answer interim notices. Not used:
   a one-hour cache for lanes (measured: no net saving).
+- **No session is woken, and none is left open** (Adam, 2026-11-29; measured that day over 365 sessions: of $891 of
+  whole-context re-writes after a session's start, $685 were sessions woken after their turn had ended and $122
+  foreground commands that ran past five minutes; waits polled inside a turn cost $76 in all). A lane is one turn:
+  it waits inside it (`waitdone`), runs nothing in the foreground that can pass five minutes, and where it must
+  stop it leaves a state file beside its report. What follows — a fix stage, a re-run, the result of a long job —
+  goes to a FRESH lane with that file, never to the old session resumed. No lane leaves a background wait behind,
+  and at its start and before a long wait the lead lists the other open sessions and says which are open (a session
+  left open for twelve days woke eight sub-sessions on such leftovers and used the rest of his credits in two
+  minutes: `HANDOFF.md` §104).
+- **On his usage credits the cache lasts five minutes** (his week at 100 %): each return after a pause writes the
+  lead's whole context again (2026-11-29: 13 such writes were $28 of a session's first $59). The lead ends every
+  turn with `private/RESUME.md` current; before stepping away from a long session he compacts it or starts a fresh
+  one (`/compact`, `/clear`: his keystroke); the window stays at 375k.
+- **A review pass has a second reader only where a count says it finds things** (the same ruling): each reader's
+  accepted findings over the last ten reviewed stages are counted first (`REMINDER.md`, Next).
 
 ## Clean-room: no GPL code in Damage
 
