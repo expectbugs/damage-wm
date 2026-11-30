@@ -2656,16 +2656,17 @@ pixel of a byte fill or copy, about eight times the measured copy's rate (I); 3 
 **The phone's fit of a fast-path step** (phone code, `ListStaging.fastStepMs`; none of it is firmware, and none of
 its six figures is a rate of this budget — the rates above are upper bounds, not a step's time): for a list's bound
 programs staged with EFFECTS in force, the phone takes a step's drawing time as **0.5 ms + 0.036 µs a pixel of the
-tracks' areas + 0.156 µs a pixel written a pixel at a time + 0.20 µs a byte the step decodes + 65 µs a lit rain cell +
-58 µs a drawn cell** (k + 1 strip rows a
+tracks' areas + 0.156 µs a pixel written a pixel at a time + 0.20 µs a byte the step decodes + 33.1 µs a lit rain cell +
+33.1 µs a drawn cell** (k + 1 strip rows a
 row track, one band form a band track — on a window's list one strip row, its row form, a band track, whose area is
 the band less its two rules; a pixel at a time is a draw whose width scales, Flip's turn — Depth, Slide, Fall, None
 and Crush have none, C3 DM-1; rain cells Matrix's alone, C3 DM-2a; drawn cells Scramble's alone, its cells a step at the
 worst cursor, C3 DM-2b), then the period P = ⌈⌈ms × 1.024⌉ × 1.10⌉ ticks inside 16..128 (the
 phone's rule since the first trial at stage 4: the fitted step plus 10 %, as on C2's path, §6.9) and, for `Scroll
-frames` Auto, ⌊length × 1.024 / P⌋ steps. All six figures are modeled (I: calibrated on the table's one modeled
-figure below, Main's pan at 352 ≈ 8 ms; the third is C2's measured step slope; the last two are the DM-2 spec's, not
-timed on glass). With
+frames` Auto, ⌊length × 1.024 / P⌋ steps. The first two figures are modeled (I: calibrated on the table's one modeled
+figure below, Main's pan at 352 ≈ 8 ms) and the fourth too; the third is C2's measured step slope; the last two are
+measured on his glasses (stage FIT: the text-rate probe of 2026-11-30, a glyph drawn and its box filled, 33.01 µs a
+cell, rounded up to the tenth). With
 them Main's Depth
 comes to 6.9 / 8.8 / 10.8 / 12.7 ms a step at 288 / 352 / 416 / 480, P 16 and 19 steps at a 300-ms length at all four
 (C2's fit: P 39–59, 7–5 steps); Slide and Fall the same, at 480 P 17 and 18 steps. **The glasses correct it:** the
