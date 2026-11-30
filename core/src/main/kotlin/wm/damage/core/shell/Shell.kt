@@ -338,6 +338,8 @@ class Shell(
     private var flushFailStreak = 0
     private var chromeDirty = true
     private var chromeIdleFlush = false
+    /** The [flushesSubmitted] number of the latest flush an idle tick's chrome sync damaged (loop-only; decisions D7). */
+    private var idleChromeFlush = -1L
     private val msgs = Channel<Msg>(Channel.UNLIMITED)
     private val queued = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -9182,7 +9184,15 @@ class Shell(
             // One rect per BAR, never one per cell (§2.4 rule 2). A sync with
             // nothing dirty paints only the cells that changed — the readout
             // on the flush it may ride, a repeated gesture's included.
-            val cells = chrome.sync(comp.composed, layout, chromeState(), allowTelemetry)
+            // decisions D7 (C4-spec §2.3): a flush's ack moves the readout's two EMAs, so an idle tick that repainted it
+            // made the next one do so again — 992 chrome-only flushes in 48 h. The readout stays as shown on the idle tick
+            // while every flush since its repaint was one an idle tick made (its own, the minute's, a battery's): only
+            // content, a gesture or an animation sends traffic worth reading. The link bars and dBm still move here.
+            val idleOnly = chromeIdleFlush && !pumpPriority && !animated
+            val held = if (idleOnly && flushesSubmitted <= idleChromeFlush) chromeThru else null
+            val s0 = chromeState()
+            val cells = chrome.sync(comp.composed, layout, if (held != null) s0.copy(thru = held) else s0, allowTelemetry)
+            if (idleOnly && cells.isNotEmpty()) idleChromeFlush = flushesSubmitted + 1
             val top = cells.filter { it.y < layout.topDivider.bottom }
             val bottom = cells.filter { it.y >= layout.bottomDivider.y }
             if (top.isNotEmpty()) comp.damage(top.reduce(Rect::union))

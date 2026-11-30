@@ -47,7 +47,8 @@ class ChromeFlushTest {
         // next content-neutral repaint ships the clock cell's new minute (a cell that is not telemetry), one flush more
         // than this test counts (once in the lead's whole-suite run of 11-23; every time with the minute moved inside the
         // repaints on purpose)
-        init { shell = Shell(GlyphyText(), spy, Persistence(tmp.resolve("state.json")), null, scope) { Shell.LocalClock(12, 0, "12:00", "PM") } }
+        @Volatile var clock = Shell.LocalClock(12, 0, "12:00", "PM")
+        init { shell = Shell(GlyphyText(), spy, Persistence(tmp.resolve("state.json")), null, scope) { clock } }
         fun thruAt(i: Int): String? = synchronized(thruAtSubmit) { thruAtSubmit[i] }
         /** Counted on the shell's loop, so a settle covers it (a collector on
          *  the transport's events can lag the loop and miss the last one). */
@@ -107,6 +108,49 @@ class ChromeFlushTest {
             assertTrue(rig.flushes > first + 1, "the notch produced more than one flush (${rig.flushes - first})")
             assertEquals(thruIdle, rig.thruAt(first), "the gesture's first flush left the readout as it was")
             assertNotEquals(thruIdle, rig.shell.chromeThru, "a later flush of the gesture carried the readout")
+            rig.shell.stop()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * decisions D7 (C4-spec §2.3): a window left idle sent the readout alone every 4–5 s — 992 chrome-only flushes in
+     * 48 h of sessions — because each idle flush's ack moved the readout the next idle tick repainted. Now the readout
+     * stays as shown while every flush since its repaint was an idle tick's: one chrome-only flush after the traffic, then
+     * none, the minute's flush included. Watched red on the unfixed tree. The rig's own 5 s ticker posts idle ticks too:
+     * the counts are taken over spans, so either tick may be the one that carries the readout.
+     */
+    @Test
+    fun anIdleWindowSendsNoChromeOnlyFlushAfterItsFirst(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val rig = Rig(scope)
+            rig.shell.start(); rig.settle("start")
+            rig.shell.postGesture(EvenHubMsg.EV_SCROLL_TOP); rig.settle("wrap to Settings")
+            rig.shell.postGesture(EvenHubMsg.EV_CLICK); rig.settle("enter Settings")
+            assertEquals("settings", rig.shell.currentWindowId())
+            rig.shell.postGesture(EvenHubMsg.EV_CLICK); rig.settle("enter the first category")
+            rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); rig.settle("scroll")
+            rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); rig.settle("scroll again")
+
+            val before = rig.flushes
+            repeat(6) { rig.shell.postIdleTick(); rig.settle("idle tick $it") }
+            assertTrue(rig.flushes - before <= 1, "six idle ticks sent ${rig.flushes - before} flushes: at most the readout once")
+
+            // the minute changes on an idle tick: its flush goes, the readout rides none of it and nothing follows it
+            val shown = rig.shell.chromeThru
+            val atMinute = rig.flushes
+            rig.clock = Shell.LocalClock(12, 1, "12:01", "PM")
+            repeat(4) { rig.shell.postIdleTick(); rig.settle("idle tick at 12:01, $it") }
+            assertEquals(atMinute + 1, rig.flushes, "the minute flushed once and nothing followed it")
+            assertEquals(shown, rig.shell.chromeThru, "the readout stayed as shown across the minute's flush")
+
+            // traffic worth reading again: a gesture, then at most one idle flush for the readout it left
+            rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); rig.settle("scroll after the minute")
+            val afterScroll = rig.flushes
+            repeat(4) { rig.shell.postIdleTick(); rig.settle("idle tick after the scroll, $it") }
+            assertTrue(rig.flushes - afterScroll <= 1, "four idle ticks after a gesture sent ${rig.flushes - afterScroll} flushes")
             rig.shell.stop()
         } finally {
             scope.cancel()
