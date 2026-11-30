@@ -160,7 +160,7 @@ class TransitionShellTest {
             sim.imageObserver = { a, img -> onImage?.invoke(a, img)
                 val line = "${a.name.first()} " + img.joinToString("") { "%02x".format(it) }
                 allImages += line; if (recording) images += line }
-            scope.launch { while (true) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, if (a == Arm.LEFT) now - leftEngineLagMs else now); delay(4) } }
+            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, if (a == Arm.LEFT) now - leftEngineLagMs else now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
             if (paced) {
                 val rig = t as StartRig
                 rig.onNotify = { a, p ->

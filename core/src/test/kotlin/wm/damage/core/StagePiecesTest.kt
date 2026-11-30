@@ -103,7 +103,7 @@ class StagePiecesTest {
         init {
             for (row in rows) shell.register(row)
             t.devProbe("c1", "4")
-            scope.launch { while (true) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now); delay(4) } }
+            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
         fun lines(): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)

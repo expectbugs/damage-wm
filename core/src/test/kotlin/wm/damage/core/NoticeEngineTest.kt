@@ -480,7 +480,7 @@ class NoticeEngineTest {
             store.put("shell.settings", settings.toJson())
             shell.graceByHand = byHand
             // the glasses' engine thread: a step due is drawn (as OracleWalkTest's stage-4 rig)
-            scope.launch { while (true) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now); delay(4) } }
+            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 transport.events.collect { e ->
                     if (e is TransportEvent.FlushDone) { flushes.incrementAndGet(); if (!e.ok) synchronized(failures) { failures += "${e.id}: ${e.error}" } }

@@ -120,10 +120,10 @@ class OracleWalkTest {
             if (stage4 || stage5) scope.launch {
                 var last = 0L
                 while (true) {
-                    val now = System.currentTimeMillis()
+                    synchronized(sim) { val now = System.currentTimeMillis()  // the time read in the wake's own hold of the model's lock (C3 CKA)
                     if (stage5 && last != 0L && now - last > WAKE_GAP_MS) synchronized(wakeGaps) { wakeGaps += now to (now - last) }
                     last = now
-                    for (a in Arm.entries) sim.conformanceWake(a, now); delay(4)
+                    for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4)
                 }
             }
             scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
