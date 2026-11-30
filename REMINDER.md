@@ -21,13 +21,14 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   tools/ladder.py 4` (`DAILY.md`).
 - **The PC runs 0.86 and the staged APK is 0.86** (§103.5; versionCode 86, staged 2026-11-28 03:29–03:32 from `main`
   `8edbfb1d`, on his words of 11-27 and 11-28): the PC since 03:31 (the record opened with its epoch kept, 138 entries;
-  no migration, no error line). **His phone runs 0.85 until he installs 0.86** — read the PC's setup log (`/damage-apk
-  served`) before saying which. 0.85's jar and APK, and the record files as they stood at the stop, are in
+  no migration, no error line). **His phone runs 0.86** (its journal: sessions on `apk 0.86 (86)` at 11-29 12:04 and
+  11-30 14:24; his word of 11-30). 0.85's jar and APK, and the record files as they stood at the stop, are in
   `~/.damage/backup/` (`pre-0.86/`; the way back: `DAILY.md`).
 - **What 0.86 carries beyond 0.85** (the code of `main` `8edbfb1d`; the whole battery was green on that tree on
   2026-11-28 between 01:40 and 03:28, the counts below): a window's own list is written and counted while its opening
   transition runs (LO-1; on 0.85 the list was offered a median 1.96 s after the act, measured on his glasses over 14
-  opens — the aim, not yet measured on glass, is the list offered at about the transition's end), and the probe
+  opens; on 0.86 a median 0.94 s over 22 opens of lists with path effects, 0.24 s after the transition's end, and
+  1.78 s over 3 opens of lists with glyph-run effects — measured 2026-11-30 from two days of his journal), and the probe
   `txbench` (TXB: six test programs, about 35 s, run only on his word; its number decides the end design of the
   windows' lists, `private/c3-design/TX-spec.md` §1.3). No picture differs from 0.85 (the snapshot judge: 0 px).
 - **Owed after the reset of Mon 2026-11-30 15:00, with other changes** (§103.6): the local-rules race that can leave
@@ -138,8 +139,7 @@ remaining glasses windows, then the system entire; every run sized first and bot
    feeds on 2026-11-13; measured 11-21 on both of the PC's network paths: HTTP 404. The service still asks every 15
    minutes and logs the refusal. His word on what replaces the source, then the change.
 
-**What waits on him:** his install of 0.86 (the PC's setup log shows the staged APK fetched by his phone; not
-confirmed by him), one run of the probe on his word (the ask: `HANDOFF.md` §103.4) with the `release` variant tried at
+**What waits on him:** one run of the probe on his word (the ask: `HANDOFF.md` §103.4) with the `release` variant tried at
 the same sitting, his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
 eyes and stays (the sign that a cache write was lost on one lens: LEFT reports nothing, `FIRMWARE.md` §5.7), Matrix and
 Scramble judged from sequences, whether a row that scrambles or rains the same way each time reads as repetition, and
