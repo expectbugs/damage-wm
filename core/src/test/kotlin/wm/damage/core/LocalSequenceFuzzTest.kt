@@ -37,7 +37,9 @@ import wm.damage.core.wire.DamageMsg
  *      declares nothing;
  * (10) a notch made with a window or a cover in front after that front's CLEAR landed on RIGHT (no 115), its stock message
  *      reaching the phone while that front still stands, is applied there — counted per front and compared at rest, never
- *      declared (B083 v3, decisions BO.3: the window's own notch the joined carry swallowed, the focused read's 1).
+ *      declared (B083 v3, decisions BO.3: the window's own notch the joined carry swallowed, the focused read's 1) but for
+ *      P5's stated residual ([LocalHarness]'s `declared10`: an owe whose echo the band dropped or whose report was lost —
+ *      of a burst that joined no carry, or kept by list 1's withdrawal under its own window, decisions D6).
  * Every seeded case (spec §5's S1–S17, and S18 from the stage beside this one) is a scripted sequence here; each one is
  * watched to fail on the rule as it stood through `research/mutate_core.py` (`private/build072/work-DP2/seeded.json`).
  */
@@ -1561,6 +1563,10 @@ class LocalSequenceFuzzTest {
     private val FRONT_GAP = "(10) a front's notch paid by its burst's own owe: a lost report's gap owe"
     private val FRONT_ECHO_UNDER = "(10) a front's notch paid by its burst's own owe (the burst opened under the front): a notch's echo the band dropped"
     private val FRONT_GAP_UNDER = "(10) a front's notch paid by its burst's own owe (the burst opened under the front): a lost report's gap owe"
+    /** Decisions D6: list 1 withdrawn under its own window keeps its owes; P5's residual reaching that window (an owe whose
+     *  echo the band dropped pays its own later notch). Its gap form is named by [LocalHarness] too; no sequence of the
+     *  four bases at 2,000 holds it at the default or stage 5 (measured, stage RACE). */
+    private val FRONT_ECHO_KEPT = "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a notch's echo the band dropped"
 
     /** Decisions BQ: the smallest set of the four bases' seeds (at 2,000 a base) holding one sequence of each declared class
      *  of (9) and (10), run beside the gate's 60 + 60 so that a change turning a declared shape into an undeclared failure
@@ -1606,6 +1612,9 @@ class LocalSequenceFuzzTest {
      * ([namedSeedsReach]): the row's pin would otherwise stop meeting its guard without a word. The default timing's.
      */
     private val REACH_GATE_SEEDS: Map<Long, List<String>> = mapOf(
+        // decisions D6 (stage RACE): a declared class of list 1 is named here, not in [RING_GATE_SEEDS] (whose seeds carry no
+        // list 1) — a notch on list 1 withdrawn under its window, paid by the owe its withdrawal kept (one of three at 2,000)
+        100496L to listOf(FRONT_ECHO_KEPT),
         // DW2a-supersede-any-list: the close onto Main with a CLEAR of the wheel's tap entry 0 owed (Main's entry 0 too)
         424200653L to listOf("$W2 a close onto main", "$W2 a commit by the tap rule"),
         // DW2a-tap-on-phones-row (spec §7.2's seeded case: the tap acted on the phone's row)

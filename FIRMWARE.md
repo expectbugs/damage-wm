@@ -1381,12 +1381,17 @@ is stated there.
   opens a burst and its act opens a window, whose own notches the joined owes would otherwise swallow; the cost: a
   scroll burst that joined a carry and is covered mid-burst loses its own scroll owes with it, and under a notice
   without focus echoes still queued in the band then reach Main with no owe; a burst that joined no carry keeps its
-  owes through a cover) — at BIND read off and at a session start. One still running when a new burst opens joins
+  owes through a cover) — at BIND read off and at a session start. **A withdrawal under the list's own window** (its
+  count, a row's form, the wheel's block meeting it: the list unbound while its window stays in front with nothing over
+  it) **is no leaving:** the owes and the carry are kept as if the list were in front — the lone SETTLE carries them —
+  until that window leaves the front (they end then as at a leaving) or the list is bound again (decisions D6; a notch
+  adopted just before a withdrawal, its stock message after it, moved the row twice). One still running when a new burst opens joins
   that burst's owes: they do not run out inside that burst, and its lone SETTLE carries what is left again for
   250 ms each from then. The carry's length is not capped and is counted (`carryMaxMs`; decisions BO, BR). u clears at a session start and when S_heard advances. Until an owe clears, an unpaid one can swallow
   one later unowed stock message — an unreported scroll message, which the next report's cursor (P3) or the SETTLE
   repairs; inside a carry, the message of a notch the lens did not report, which is then lost (none in that session
-  against the 13 late echoes); or a click whose 115 was lost, which is then neither acted on nor journaled
+  against the 13 late echoes) — under a withdrawn list's kept owes, the window's own next notch, whose list is
+  unbound; or a click whose 115 was lost, which is then neither acted on nor journaled
   `no-report`. **A gesture made on the phone's or the PC's screen** (the mirror, the preview) enters as the ring's
   but is marked so: it is no stock message, the rules do not read it, it is applied as today, and the slot's answer
   names the row it moved (P3: something else moved the row). The phone never waits for a stock message after a 115.

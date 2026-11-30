@@ -450,6 +450,65 @@ class WindowListShellTest {
         } finally { r.close() }
     }
 
+    /** Decisions D6 (GJ 6; stage RACE): one notch, one row. A notch the glasses draw and report on the bound window list,
+     *  the list then withdrawn under its own window (its view's count changes) and the notch's stock message arriving
+     *  only after the burst's lone SETTLE: the rules kept its owe across the withdrawal and the SETTLE carried it, so the
+     *  message pays it — the row moved once. With the owe dropped there the message moved the cursor a second row. */
+    @Test
+    fun aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6(): Unit = runBlocking {
+        val win = Win("lw", "Listy", n = 6, list = true)
+        val r = Rig(extra = listOf(win))
+        try {
+            val row0 = notchThenWithdraw(r, win)
+            val echoes0 = localCounts(r)["lateEcho"] ?: 0
+            r.until("the burst's lone SETTLE") { !r.onLoop { r.shell.localBurstOpenForTest() } }
+            assertTrue(r.onLoop { r.shell.windowBoundForTest().first } == null, "the scene: list 1 still withdrawn at the SETTLE")
+            r.t.ringStockForTest(BoundList.stockEvent(CfwModes.EV_UPROLL)!!)          // the late echo, inside the carry
+            r.until("a new staging of 7 rows") { r.onLoop { r.shell.windowBoundForTest().first?.let { it.count == 7 } == true } }
+            r.windowBound("7 rows")
+            assertEquals(row0 + 1, r.row(), "one notch, one row (from $row0; counters ${localCounts(r)})")
+            assertEquals(echoes0 + 1, localCounts(r)["lateEcho"] ?: 0, "the message paid the carried owe: ${localCounts(r)}")
+            r.assertOracle("at rest")
+        } finally { r.close() }
+    }
+
+    /** D6, the shell's half: the owes are kept only while the withdrawn list's own window stays in front with nothing over
+     *  it (`Shell.localPlace`) — a notice over it ends them, so the burst's lone SETTLE clears the owe it would have carried. */
+    @Test
+    fun aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6(): Unit = runBlocking {
+        val win = Win("lw", "Listy", n = 6, list = true)
+        val r = Rig(extra = listOf(win))
+        try {
+            notchThenWithdraw(r, win)
+            val cleared0 = localCounts(r)["owesAtSettle"] ?: 0
+            r.shell.postNotice(wm.damage.core.shell.Notifications.Notice("TEST · a", "t", "a notice over the window", "12:00"))
+            r.until("the notice up") { r.onLoop { r.shell.notificationsUpForTest() } }
+            assertTrue(r.onLoop { r.shell.localBurstOpenForTest() } && r.entriesOn(Arm.RIGHT, 1).isEmpty(),
+                "the scene: the burst still open and list 1 not bound again under the notice")
+            r.until("the burst's lone SETTLE") { !r.onLoop { r.shell.localBurstOpenForTest() } }
+            assertEquals(cleared0 + 1, localCounts(r)["owesAtSettle"] ?: 0, "the owe cleared at the SETTLE, not carried: ${localCounts(r)}")
+        } finally { r.close() }
+    }
+
+    private fun localCounts(r: Rig) = r.onLoop { r.shell.localCountsForTest() }
+
+    /** D6's scene: [win]'s list bound, a notch drawn and reported on both lenses (its stock message held back), then the
+     *  view's count changed — the list withdrawn under its window, its CLEARs on RIGHT, the notch's burst still open.
+     *  Returns the row before the notch. */
+    private suspend fun notchThenWithdraw(r: Rig, win: Win): Int {
+        r.up(); r.open("lw"); r.windowBound("Listy")
+        val row0 = r.row()
+        val now = System.currentTimeMillis()
+        for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now)
+        r.until("the notch adopted from its report") { r.row() == row0 + 1 }
+        win.n = 7
+        r.onLoop { r.shell.services.requestRender(win) }
+        r.until("list 1 withdrawn, its CLEARs on RIGHT") { r.notes("liststage").any { it.startsWith("dropped — the window list's rows changed") } &&
+            r.entriesOn(Arm.RIGHT, 1).isEmpty() }
+        assertTrue(r.onLoop { r.shell.localBurstOpenForTest() }, "the scene: the notch's burst still open at the withdrawal")
+        return row0
+    }
+
     /** Pin 11 (the half that is not stage 4's): a Select from the bound categories — the window list's entries CLEARed on
      *  the out half, no SET of list 1 while the transition runs, and the new level staged and bound after the run. */
     @Test

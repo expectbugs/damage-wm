@@ -177,6 +177,10 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     private var carryWindowUntil = Long.MIN_VALUE
     /** For the harnesses: the carry's end (MIN: none). */
     val owesCarriedUntilMs: Long get() = owesCarriedUntil
+    /** For the harnesses (decisions D6): the report that opened the scroll owes open now with none open — its arrival and
+     *  S_heard before it; every owe open now came at or after it (the fuzz's (10) bounds a kept owe's source by it). */
+    var owesFromMs = Long.MIN_VALUE; private set
+    var owesFromS = 0; private set
 
     // ---- C4's counts of the carry (decisions BO.2, BO.4; counting only: nothing is decided on them)
     /** The carried owes a new burst joined, by direction, and of either kind: a scroll message inside that burst that pays
@@ -500,6 +504,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         // advanced, decisions BB — those were applied as today, whatever SETTLE came between), then this report's own owe
         val g = s16(s - sHeard - 1).coerceAtLeast(0)
         val n = (g - u).coerceAtLeast(0)
+        if (owesScroll + owesAny == 0) { owesFromMs = nowMs; owesFromS = sHeard }
         owesAny += n
         count("gap", g)
         u = 0

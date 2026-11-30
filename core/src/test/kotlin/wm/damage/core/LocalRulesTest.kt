@@ -425,6 +425,26 @@ class LocalRulesTest {
         assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), t.r.stock(Stock.NEXT, -1, t.now), "the window's own notch is applied there")
     }
 
+    /** Decisions D6 (GJ 6; stage RACE): a list withdrawn while its own window stays in front (`front`'s `stays`: a count
+     *  change) keeps its owes — the burst's lone SETTLE carries them, so a notch's late echo pays its owe rather than
+     *  moving the row a second time — until that window leaves the front (a cover): the owes then end as the list's leaving
+     *  ends them, and the cover's own notch is applied there. */
+    @Test
+    fun aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6() {
+        val t = R(row = 3)
+        t.scroll(1, 4); t.scroll(2, 5); t.batch()               // S 1 and 2 adopted; their echoes held back by the band
+        t.r.front(null, -1, stays = true); t.r.tail(-1, t.now)  // withdrawn under its window, the burst open
+        t.now += t.r.q
+        t.r.loneSettle(-1, t.now)                               // two owes carried though no list is in front
+        t.now += 100
+        assertEquals(Verdict.Nothing, t.r.stock(Stock.NEXT, -1, t.now), "a late echo pays a kept owe: one notch, one row")
+        assertEquals(1, t.r.counts["lateEcho"])
+        t.r.front(null, -1); t.r.tail(-1, t.now)                // a cover over the window: the kept owe ends
+        assertEquals(0, t.r.owesScroll, "the kept owes end with the window leaving the front")
+        t.now += 50
+        assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), t.r.stock(Stock.NEXT, -1, t.now), "the cover's own notch is applied there")
+    }
+
     /** `carryMaxMs` (B083 v3, decisions BO.2; counting only): the longest carry of the session, from the lone SETTLE that
      *  began it to its end — the window running out (two owes: 500 ms, one of them paid on the way), the payment that left
      *  no scroll owe (one owe paid at +120 ms: shorter, the count stays), a carry a new burst joined running on through that

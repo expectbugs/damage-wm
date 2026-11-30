@@ -443,7 +443,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             ids1 = newIds; row1 = newRow
             l1Bound = false
             // decisions D6: its window stays in front, uncovered — the shell's `syncLocalFront` says so (`localPlace`)
-            if (wasFront) { frontChanged(); rules.front(null, rowNow(), stays = true) }
+            if (wasFront) { frontChanged(); rules.front(null, rowNow(), stays = true); noteKeptOwes() }
             stage1New(now, now + laneDelay(), flip = !sameSlot)
             reach(if (wasFront) "count change of bound list 1: withdrawn, staged again by the lane"
                 else if (trans) "count change of list 1 under a run: staged again, bound after the run" else "count change of unbound list 1: staged again")
@@ -474,6 +474,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         l1Bound = false
         frontChanged()
         rules.front(null, rowNow(), stays = true)       // decisions D6: its window stays in front (the shell's `localPlace`)
+        noteKeptOwes()
         stage1New(now, now + laneDelay())
         reach("withdrawal of bound list 1")
         pumpSoon()
@@ -880,6 +881,12 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
     /** Per front generation: the bursts opened by its taking, and the burst open then if it had joined no carry. */
     private val frontTakenSeq = HashMap<Int, Int>()
     private val frontInBurst = HashMap<Int, InBurst>()
+    /** Decisions D6: per front generation taken by list 1's withdrawal under its own window, the owes the rules kept then —
+     *  from the report that opened them (`LocalRules.owesFromMs`, S_heard before it) — for (10)'s third form. */
+    private val frontKeptOwes = HashMap<Int, InBurst>()
+    private fun noteKeptOwes() {
+        if (rules.owesScroll + rules.owesAny > 0) frontKeptOwes[frontGen] = InBurst(rules.owesFromMs, rules.owesFromS, -1, starts)
+    }
     /** Scroll gestures RIGHT handled whose stock message the band dropped. */
     private val bandDropped = HashSet<Int>()
     /** (10)'s declared notches: gesture → (front kind, class); and the gestures already used to explain one (a dropped
@@ -900,28 +907,35 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
      * had its echo dropped by the band; or of either kind, where a report inside the burst's S span was lost (the gap's
      * owe). Each dropped echo or lost report explains one notch at most. A declared notch lowers its front's expected count
      * by that notch; (10) still judges every other notch in that front. Null when the predicate does not hold: the notch
-     * is then an undeclared (10) failure (a burst that joined a carry, finding 1's shape, is never declared).
+     * is then an undeclared (10) failure (a burst that joined a carry, finding 1's shape, is never declared). A third form
+     * (decisions D6): the front is list 1 withdrawn under its own window, whose owes the rules keep, carry included — the
+     * message paid one of them, of an echo the band dropped or a report lost since those owes opened.
      */
     private fun declared10(g: Int, gen: Int, os: Int, oa: Int): String? {
         val taken = frontTakenSeq[gen] ?: return null
         val same = frontInBurst[gen]?.takeIf { rules.burstOpen && loneSettles.size == it.settles && starts == it.starts }
-        val ib = same ?: (if (rules.burstOpen && burstSeq > taken) InBurst(burstFrom, burstS0, loneSettles.size, starts) else null) ?: return null
-        val under = if (same == null) " (the burst opened under the front)" else ""
+        val kept = frontKeptOwes[gen]?.takeIf { starts == it.starts }
+        val ib = same ?: kept ?: (if (rules.burstOpen && burstSeq > taken) InBurst(burstFrom, burstS0, loneSettles.size, starts) else null) ?: return null
+        val under = if (same == null && kept != null) KEPT10 else if (same == null) " (the burst opened under the front)" else ""
         val step = ringStep[g] ?: return null
         if (rules.owesScroll < os) {
             val src = reportHeardAt.entries.filter { (gk, t) -> t >= ib.from && t <= now && ringStep[gk] == step && gk in bandDropped && gk !in explaining }
                 .minByOrNull { it.value }?.key ?: return null
             explaining += src
-            return "(10) a front's notch paid by its burst's own owe$under: a notch's echo the band dropped"
+            return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a notch's echo the band dropped"
+                else "(10) a front's notch paid by its burst's own owe$under: a notch's echo the band dropped"
         }
         if (rules.owesAny < oa) {
             val src = lost115.filter { gk -> gk !in explaining && fires[gk]?.sR?.let { s -> LocalRules.after(s, ib.s0) && !LocalRules.after(s, rules.sHeard) } == true }
                 .minOrNull() ?: return null
             explaining += src
-            return "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
+            return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a lost report's gap owe"
+                else "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
         }
         return null
     }
+
+    private val KEPT10 = " (kept)"
 
     /** Refusals of the phone's messages (mode, reason, arm), those the harness induced kept apart. */
     val refusals = ArrayList<String>()

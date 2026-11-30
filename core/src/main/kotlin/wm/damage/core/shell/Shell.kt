@@ -3370,11 +3370,15 @@ class Shell(
      */
     private fun slot0(): wm.damage.core.local.BoundSurface? = when {
         switcher.open -> wheelBind.takeIf { it.offered != null }
-        menu.open || keyboard.open || notifications.active || notifications.animating -> null
+        listCovered() -> null
         mode == Mode.MAIN -> mainList.surface
         mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) && windowListMatches() -> windowList.surface
         else -> null
     }
+
+    /** A cover over any list but the wheel (decisions AF.1): a menu, the keyboard, a notice up at all — focused, floating,
+     *  unfurling or furling (its box lies over the list's rows). [slot0] and [localPlace] read it. */
+    private fun listCovered(): Boolean = menu.open || keyboard.open || notifications.active || notifications.animating
 
     /** The glasses list [slot0]'s surface binds — by identity with the three holders' surfaces — or −1 (none in front). */
     private fun slot0List(): Int = when (slot0()) { mainList.surface -> mainList.listNo; windowList.surface -> windowList.listNo; wheelBind -> WHEEL_LIST; else -> -1 }
@@ -3400,7 +3404,7 @@ class Shell(
      *  stays (a count change, a row's form, the wheel's block) keeps the place it was bound in. */
     private fun localPlace(): Any? = when {
         switcher.open -> wheelBind
-        menu.open || keyboard.open || notifications.active || notifications.animating -> null
+        listCovered() -> null
         mode == Mode.MAIN -> mainList.surface
         mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id
         else -> null
