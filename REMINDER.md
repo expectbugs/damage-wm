@@ -31,6 +31,12 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   1.78 s over 3 opens of lists with glyph-run effects — measured 2026-11-30 from two days of his journal), and the probe
   `txbench` (TXB: six test programs, about 35 s, run only on his word; its number decides the end design of the
   windows' lists, `private/c3-design/TX-spec.md` §1.3). No picture differs from 0.85 (the snapshot judge: 0 px).
+- **The text-rate probe ran on his glasses on 2026-11-30 15:46** (on his word; 30 of 30 plays reported, height 352;
+  measured): a text cell on today's renderer costs 27.2 µs (X_text), the per-cell overhead 2.8 µs, text against the
+  picture path for the same ink 1.14; a cell walked with no write 19.2 µs. By `private/c3-design/TX-spec.md` §1.3
+  that is the band "text rows everywhere at 288–352": at his height every list holds the 16 ms step as text rows
+  drawn by the glasses (the densest list holds up to 36–47 µs, modeled). The plan and prices of the one firmware
+  build it selects (`REPLAN.md` §18.2 item 4) are being written for him; nothing of the build has started.
 - **Owed after the reset of Mon 2026-11-30 15:00, with other changes** (§103.6): the local-rules race that can leave
   the cursor on two rows (his word of 11-27: it can wait); the rate job for `WindowListShellTest`'s K12S3a; the test
   rig's wake loop reading its clock outside the model's lock; `FIRMWARE.md`'s "a pixel at a time" for glyphs.
@@ -139,8 +145,7 @@ remaining glasses windows, then the system entire; every run sized first and bot
    feeds on 2026-11-13; measured 11-21 on both of the PC's network paths: HTTP 404. The service still asks every 15
    minutes and logs the refusal. His word on what replaces the source, then the change.
 
-**What waits on him:** one run of the probe on his word (the ask: `HANDOFF.md` §103.4) with the `release` variant tried at
-the same sitting, his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
+**What waits on him:** the APK's `release` variant tried at a sitting, his go on the next firmware build once its plan is before him, his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
 eyes and stays (the sign that a cache write was lost on one lens: LEFT reports nothing, `FIRMWARE.md` §5.7), Matrix and
 Scramble judged from sequences, whether a row that scrambles or rains the same way each time reads as repetition, and
 Scramble's noise on a row's earlier letters after its text changes (a song's title, a transfer's rate: they stay until
