@@ -43,6 +43,25 @@ tasks.test {
         d.mkdirs()
         systemProperty("java.io.tmpdir", d.absolutePath)
     }
+    // Stage TE (2026-11-30; CLAUDE.md, Gates: the core suite is split by measured time): `-PexcludeTestsFrom=FILE` leaves
+    // out the tests FILE names, `-PonlyTestsFrom=FILE` runs only those; with neither the selection is today's. FILE is
+    // `private/tools/slowlist`'s output: `#` lines skipped, then one test a line as `--tests` takes it, the fully
+    // qualified method name `package.Class.method` (spaces allowed) — Gradle 8.10.2's TestFilter.excludeTestsMatching /
+    // includeTestsMatching. Both are honoured beside `--tests`. A missing or empty list, a '*' in a line or both options
+    // at once stop the build: a list that selected more or less than it names would pass for a gate it is not.
+    val skipFrom = providers.gradleProperty("excludeTestsFrom").orNull
+    val onlyFrom = providers.gradleProperty("onlyTestsFrom").orNull
+    if (skipFrom != null && onlyFrom != null) throw GradleException("-PexcludeTestsFrom and -PonlyTestsFrom: give one, not both")
+    fun testList(path: String): List<String> {
+        val f = rootProject.file(path)
+        if (!f.isFile) throw GradleException("test list $f: no such file")
+        val names = f.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        if (names.isEmpty()) throw GradleException("test list $f names no test")
+        names.firstOrNull { '*' in it }?.let { throw GradleException("test list $f: '$it' is a pattern, not one test") }
+        return names
+    }
+    skipFrom?.let { p -> testList(p).forEach { filter.excludeTestsMatching(it) } }
+    onlyFrom?.let { p -> testList(p).forEach { filter.includeTestsMatching(it) } }
 }
 
 // Build S1-2 Q2 (S1-2 R0 §1, the real-server look; test code only): the test runtime classpath written to a file, so

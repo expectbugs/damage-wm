@@ -39,8 +39,9 @@ file-manager window on his screen).
 **Waiting costs him.** Each time you wake, your whole context is paid for again; and a turn you end while your own
 job still runs wakes the lead too, whose context is the dearest there is (measured 2026-11-25: 66 such wakes in one
 day, an eighth of the lead's usage). So:
-- Your own checks are a SHORT chain: compile, your classes, the steps the brief names. Not `coreall`, `deskall` or
-  the whole battery unless the brief says so: the whole suite runs once, at the merge, as the lead's job.
+- Your own checks are a SHORT chain: `compile fast`, the slow tests your change touches (`classes=` with their
+  classes: the slow list is `private/gate/slow-tests.txt`), and the steps the brief names. Not `slow`, `coreall`,
+  `deskall` or the whole battery unless the brief says so: the whole suite runs once, at the merge, as the lead's job.
 - Start the chain as ONE background job under a TAG not used before in that OUT directory, then wait for it INSIDE
   your turn: `private/tools/waitdone OUT/TAG-done.log` as a foreground command with the tool's `timeout` at 300000,
   again each time it prints `STILL RUNNING`, with no text between the calls (a call waits up to 270 s, so your
@@ -56,8 +57,9 @@ day, an eighth of the lead's usage). So:
 - Plan your runs so that you wait a handful of times in the stage, not dozens.
 
 **A red in your chain** (Adam, 2026-11-29; `CLAUDE.md`, Gates). Before you read product code for it, count it: the red
-class alone twenty times on your tree and on the base tree (the gate's `classes=`; `private/tools/rate` once it
-exists). Red on yours only: your change did it. Intermittent on both: the rig's — append one line to
+class alone twenty times on your tree and on the base tree, `private/tools/rate TREE OUT TAG CLASS` on each (one
+background job each, waited on with `waitdone OUT/TAG-done.log`; its closing line gives the runs, the reds and each
+failing test's count). Red on yours only: your change did it. Intermittent on both: the rig's — append one line to
 `/home/user/damagewm/private/flakes.md`, say it in your report and go on; it blocks nothing. Red on both every time:
 a stale test — cure it with the change that left it stale if that is yours, else report it. A cure that changes no
 product file re-runs the classes it changed (every class on a rig whose code it changed), watched red on the old
