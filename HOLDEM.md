@@ -714,8 +714,8 @@ category, never Global (`WINDOWS.md` §1).
 `CLAUDE.md` · `REMINDER.md` · `HANDOFF.md` §19–§25 · `WINDOWS.md` §1–§5 · `DESIGN.md` §1, §2,
 §4.6, §4.8, §6, §9.1 · this file · `/home/user/G2CC/games/gamelist.md` §"Card games"
 (read-only); verify the battery green on `main` first; land the smallest cross-cutting piece first, with its
-tests, and commit. A later game comes after the re-plan's steps and is built once for every
-interface (`REPLAN.md` §4, `CONTRACT.md` §3.4's card table). Open: §17.4.
+tests, and commit. A later game comes after the video and is built glasses-first, a core with its
+glasses presenter (`REPLAN.md` §18.2 ruling 2, `CONTRACT.md` §3.4's card table). Open: §17.4.
 
 ---
 

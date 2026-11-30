@@ -704,8 +704,8 @@ own modeled sizes; against this file about a fifth to a quarter — this end sta
 
 ## 14. The route
 
-This file is the destination. **The order of work is `REPLAN.md`'s**, and a re-plan against this file is made with
-him. Two things bind it from the day this was written.
+This file is the destination. **The order of work is `REPLAN.md`'s**: its §18, the re-order against this file that he
+ruled on 2026-11-29. What it rests on:
 
 **His order (2026-11-29):** "I still want to get the glasses interface more finished prior to moving on to the
 Bastion OS system entire. I want to get to the state where we can make the full showoff video I planned … and then
@@ -729,25 +729,27 @@ time and tokens on things that will be scrapped/rewritten anyway."
 A glasses window still to come (Reminders, Messages, Mail, Info, Notices) is an app with a presenter: its core
 belongs to step 1's shape, whenever its turn comes.
 
-### 14.1 What the plan in force would build in a form this design replaces
+### 14.1 Built once, in the general form
 
 Nothing built so far is off the line: S1 is the kernel's seed, and the firmware, the compositor, the motion engine
-and the shell are the glasses face as designed. The plan in force on 2026-11-29 (`REPLAN.md` §16.1 with §17.3: K1 →
-S2 → K2–K4 → Reminders → S3 → G, then Mail, SMS, Info and Notices) would build the following in a narrower form
-first. Sizes are that plan's own figures in percent of his week (*modeled*; real builds have run larger).
+and the shell are the glasses face as designed. Under the earlier order (`REPLAN.md` §16.1 with §17.3: K1 → S2 →
+K2–K4 → Reminders → S3 → G, then Mail, SMS, Info and Notices) the following would have been built twice, first
+narrow and then general; under §18 each is built once. Sizes are the earlier plan's own figures in percent of his
+week (*modeled*; real builds have run larger).
 
-| planned | what is redundant about it | instead |
+| the piece | why it is not built first, or not built narrow | under §18 |
 |---|---|---|
-| S2 next: the phone's own screen, the desktop, the TV frame (5–12 %) | not the glasses and not in the video; written against per-window action shapes that become one | after the glasses windows, on the one description |
+| S2: the phone's own screen, the desktop, the TV frame (5–12 %) | not the glasses and not in the video; written against per-window action shapes that become one | after the glasses windows, on the one description |
 | Reminders with its helper on every interface at once (7–19 %) | a helper, a scheduler and a private endpoint in a narrow form, each of which this design needs general | a Lists app on the general pieces, the helper as the first station on the Runner |
 | Mail, then SMS, then chat bridges | three cores | one Messages app with a channel per source |
 | S3, the home's pages and actions (6–17 %) | its sample and action stores come before the Log, its action tiers before the classes | after the Log and the classes |
 | two firmware builds (the text stage; later Pulse and the firmware-owned chrome) | two design passes and two flash sittings | one build, armed by ladder stage |
 | the consistency pass at the very end | the video needs it | before the video |
 
-### 14.2 The route put to him (2026-11-29; NOT ruled — `REPLAN.md` governs until he rules)
+### 14.2 The route (ruled 2026-11-29: "Yes to everything you proposed/recommended"; the order is `REPLAN.md` §18)
 
-1. His run of the text-rate probe: its number decides how every window's list is drawn.
+1. His run of the text-rate probe: its number decides how every window's list is drawn. The APK's release variant is
+   tried at the same sitting.
 2. The list form the probe picks. If the glasses draw the text, that is one firmware build which also carries Pulse
    (`MUSIC.md` §14) and the firmware-owned chrome that `FIRMWARE.md` §8.1 drafts (19–27 % of his week and one flash
    sitting, *modeled*).
@@ -762,10 +764,10 @@ first. Sizes are that plan's own figures in percent of his week (*modeled*; real
 6. The system entire, by the dependencies above: the other faces on one description, the Log, the world model, the
    crew in ghost, the home's hands, the Voice.
 
-His calls on it: (1) S2 and S3 behind the glasses work; (2) each remaining window glasses-first, the other faces'
-presenters added when those faces exist — this relaxes "built once for every interface" (`CLAUDE.md`); (3) Mail,
-SMS and chat as one Messages window; (4) one firmware build for text, Pulse and the chrome; (5) optional: a lint
-rule that stops new imports between the kernel side and the glasses side while K2–K4 run.
+Ruled with it: (1) S2 and S3 come behind the glasses work; (2) each remaining window is built glasses-first, the
+other faces' presenters added when those faces exist; (3) Mail, SMS and chat are one Messages window; (4) the next
+firmware build is one build for Pulse, the chrome and, if the probe picks it, the text stage; (5) a lint rule
+refuses a new import between the kernel side and the glasses side while K2–K4 run.
 
 ## 15. Open with him
 
@@ -781,8 +783,6 @@ rule that stops new imports between the kernel side and the glasses side while K
 - Sound detection (a knock, an alarm) by the cameras and the Bastion phone listens all the time by its nature. His
   earlier ruling against always-on listening was made for voice commands (`REMINDERS.md` §2.6 V-09), and that
   record itself calls detection "a different job" (F11); his to confirm.
-- His five calls on the route (§14.2).
-
 ## 16. His alone, and never
 
 **His alone, never on momentum** (`CLAUDE.md`, "Permission and irreversibility"; unchanged by this file): any

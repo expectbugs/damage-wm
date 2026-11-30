@@ -28,8 +28,9 @@ rule for read marks; an endless archive Document; strips on demand from `view()`
 **Step S1** (`REPLAN.md` §14, `CONTRACT.md` §11): the PC owns every window's state and each window splits into a core
 and a glasses presenter; each device's own store keeps only its view (`CONTRACT.md` §2, §9.7); `CONTRACT.md` §11.3
 maps the contract below row by row, and the sections below describe it as built. Which windows are converted:
-`REPLAN.md` §16.1 and `REMINDER.md`. A window built after the re-plan's steps is described once for every interface
-(`CONTRACT.md` §3, §12).
+`REPLAN.md` §16.1 and `REMINDER.md`. A new window is described once for every interface (`CONTRACT.md` §3, §12) and
+built glasses-first: its core and its glasses presenter, the other interfaces' presenters when those interfaces exist
+(`REPLAN.md` §18.2 ruling 2).
 
 **What converting Reader taught** (`HANDOFF.md` §80; how it runs: `IMPLEMENTATION.md`, "The shared window core"):
 - **A converted window is a core plus a glasses presenter.** `ReaderCore` (a `WindowCore`: describe, level, actions,

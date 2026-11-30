@@ -12,8 +12,9 @@ and the phase designs the steps reuse). §1–§13 stand as written on 2026-11-1
 them are the lead's, the facts come from two read-only inventories of that day (rough where marked "≈") and a third
 reader's challenge (§13). Nothing here was measured on the glasses unless it says so.
 
-**The order is §17.3** (the lean correction of 11-17 wins over §14 and §16 where they differ); which steps are done,
-in progress and not started is the status block under §16.1's order line. State today: `REMINDER.md`.
+**The order is §18** (the re-order of 2026-11-29 against `final_form.md`; it wins over §16.1 and §17.3 on the order
+from here, and §17's lean rules stand); which steps are done, in progress and not started is the status block under
+§16.1's order line. State today: `REMINDER.md`.
 
 ---
 
@@ -525,14 +526,15 @@ inventories of the code behind the contract, kept in the private folder with ste
 (S1-1 alone; S1-2 with S1-3; S1-4 with S1-5); C1's phone half rides the second, C2's the third. Each build's size is put
 to him at the sitting before it (the previous deploy), so a "go" costs no sitting of its own.
 
-**Status of the steps** (the order as corrected is §17.3; the state today is `REMINDER.md`). **Done:** W (APK 0.66,
+**Status of the steps** (the order from here is §18; the state today is `REMINDER.md`). **Done:** W (APK 0.66,
 `HANDOFF.md` §79) · S1-1 (0.67, §80) · L0 and L1 with S1-2 inside it (0.68, §84) · C1 (flashed 11-18, §88) · S1-3
 (0.70, §89, §91) · C2 (flashed 11-19, §94) · C3, the effects build of §17.3 item 8 (flashed 11-20, §99; not the
 offline-home C3 of row G). **In progress:** K1, the motion kit's shell part (§17.3 items 6 and 8; from APK 0.83,
-§100, §101) · S1-4's first half (Music) and S1-5 (Games, Main and Settings on the PC's record, the Settings page, the
-sync channel removed) built, reviewed and on `main`, not deployed (§97) · R-b's health view the same (§17.4) · Music's
-motion update (`MUSIC.md` §14, §17.3 item 9): the bar with its timer and Scope built and reviewed, the rest at K3.
-**Not started:** S2, K2–K4, Reminders, S3, G.
+§100–§103; the end design of the windows' lists waits on the probe, §18.3 steps 1 and 2) · S1-4's first half (Music)
+and S1-5 (Games, Main and Settings on the PC's record, the Settings page, the sync channel removed), in 0.85 (§102) ·
+R-b's health view the same (§17.4) · Music's motion update (`MUSIC.md` §14): the bar with its timer and Scope in
+0.85, the visualizers and line-timed lyrics beside the list form (§18.3 step 3), the rest at K3.
+**Not started:** K2–K4; then, in §18's order, Lists, Messages, Notices and Info; S2; S3; G's offline home.
 
 | build | contains | he sees in daily use | needs from him (sittings) | before it starts | gate |
 |---|---|---|---|---|---|
@@ -864,4 +866,78 @@ wasting my whole subscription on very little practical value like we started whe
   that carries no decision.
 - **Near a reset** nothing may be cut off at 100 %: the last starts are sized so that what is running can finish.
 - The measures so far: build W 9 % of a week, S1-1 13 %; six lanes spent about 3.8 % an hour.
+
+## 18. The re-order against `final_form.md` (Adam, 2026-11-29; it wins over §16.1 and §17.3 on the order from here)
+
+**Why.** `final_form.md`, written that day on his word, is where the whole system is going. Held against it, the
+order of §16.1 and §17.3 would have built several pieces twice: first in a narrow form, then in the general form that
+design needs. His order, the same day: "I still want to get the glasses interface more finished prior to moving on to
+the Bastion OS system entire. I want to get to the state where we can make the full showoff video I planned … and
+then finish the remaining windows/apps for the glasses that are still pending. However, I don't like wasted/redundant
+work, so I also want to reconsider the build plan to ensure we are still building this optimally, and not wasting
+time and tokens on things that will be scrapped/rewritten anyway." The lead put a route and five calls to him
+(`final_form.md` §14); his ruling that evening: "Yes to everything you proposed/recommended." The record is
+`HANDOFF.md` §104.
+
+### 18.1 What stands
+
+§17's lean rules, its robustness items and §17.6's budget rules; the full protocol where `CLAUDE.md` names it; every
+gate; one build at a time onto his devices. Nothing built so far is off the line: S1 is the seed of the kernel that
+`final_form.md` §2 describes, and the firmware, the compositor, the motion engine and the shell are its glasses
+interface.
+
+### 18.2 His five rulings
+
+1. **S2 and S3 come behind the glasses work.** The phone's own screen, the desktop, the TV frame, and the bus pages
+   and actions are built after the remaining glasses windows (18.3 step 6), on one description of every window and
+   action.
+2. **A new window is built glasses-first:** once, as a headless core with its glasses presenter, on the kernel's
+   general pieces. The other interfaces' presenters are added when those interfaces exist. For the windows still to
+   come this replaces "each built once for every interface" (§4, §14.4, §16.5 #3).
+3. **Mail, SMS and chat are one Messages window:** one conversation per person, a channel per source
+   (`final_form.md` §7.2). It takes the places of Mail (#6) and SMS (#7) in `EXPLOSION.md` §20's order, and chat
+   bridges are in it (his word of the same day).
+4. **The next firmware build is one build and one flash sitting:** Global `Pulse` (`MUSIC.md` §14 E) and the
+   firmware-owned chrome that `FIRMWARE.md` §8.1 drafts, with the text stage in it if the probe picks text rows
+   drawn by the glasses (18.3 step 2); each piece armed by its ladder stage. The flash is his in-the-moment go, as
+   always.
+5. **A lint rule refuses a new import between the kernel side and the glasses side** while K2–K4 run
+   (`final_form.md` §13: eight files of `app` import glasses-side packages today, two of `shell` import `app`).
+   About 40 lines in `tools/lint.py` with selftest cases; the lead's shape: today's crossings are listed as known,
+   a new one is refused. It is the first code item when work resumes.
+
+### 18.3 The order from here
+
+1. **His sitting:** one run of the text-rate probe (`txbench`, about 35 s, on his word; the ask: `HANDOFF.md`
+   §103.4), whose number decides how every window's list is drawn; at the same sitting the APK's `release` variant
+   is tried (the debug build is suspected of the phone's slow loops, not measured: `REMINDER.md`).
+2. **The list form the probe picks, on every window** (his rule of 11-27: every window as good as Main, no interim
+   form): text rows drawn by the glasses (`private/c3-design/TX-spec.md`; 19–27 % of his week, modeled, in ruling
+   4's build) or the one-form rebuild by Main's code (`OF-spec.md`).
+3. **Beside it, independent of the lists:** ruling 5's lint rule; the popover family (`POPOVER.md`; K1-4) built on
+   the general notice-and-ask shape of `final_form.md` §2.5, so that what the later crew shows him is the same
+   thing; Music's visualizers as programs and its line-timed lyrics (`MUSIC.md` §14 B and C, ahead of K3); a tool
+   that films the simulator from a cue sheet (the video needs it; none exists).
+4. **K2–K4:** each window on the kit, with his verdict stops (§16.1). Then the closing consistency pass of §4's
+   step G (`FORK.md` Phase 8), run over the glasses interface because the video needs it. Then **his video** (the
+   running order is in the lead's notes). G's other part, the offline home, is decided with the bus system (step 6).
+5. **The remaining glasses windows**, each by ruling 2 and with his per-window verdicts first: **Lists**
+   (`REMINDERS.md`'s rows marked in; its helper is built as the first station on a general runner, with the agent
+   actor at the door and the scheduler and occurrence store as the kernel's Clock, not as a mechanism of its own),
+   **Messages** (ruling 3), **Notices**, **Info**. Before the first of them the kernel's general pieces are cut
+   where a window needs them (`final_form.md` §13's list): one action shape in every window's description, the
+   agent actor, one history that can be queried, the Clock, notices that carry actions. FF1 first if he says so.
+6. **The system entire**, by `final_form.md` §14's dependencies: S2's interfaces on the one description; the Log;
+   the world model; the crew in ghost; S3's bus pages and actions as hands with classes; the Voice. Each part gets
+   its own spec, its size said first and his go.
+
+Keeping their places: S1-4's second half after his sitting on its first (§17.3 item 7); Reddit's replacement in Feed
+on his word; the four small items owed after the reset of 2026-11-30 (`HANDOFF.md` §103.6); the mutation list's whole
+sweep.
+
+### 18.4 Sizes
+
+§16.2's rows stand as measures of the old shapes (K1–K4 165–440 units, S2 80–210, Reminders 125–320, S3 110–290;
+about 17 Opus units to a percent of his week). Steps 5 and 6 are sized again at their own specs. Because each general
+piece is built once, the lead expects their sum below the old rows' sum; that is an expectation, not a measure.
 

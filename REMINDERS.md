@@ -7,8 +7,10 @@ events), the always-on Claude Code helper on the PC that keeps the lists current
 later. Documents only; nothing is built, started or probed. Plain wording throughout (`CLAUDE.md`).
 
 **An EXPLOSION written 2026-11-12/13 for Adam's refinery.** The decisions put to him are in `REPLAN.md` §15; his
-rulings are recorded there. Its place in the order: after K and S2 (`REPLAN.md` §16.1). The list is wide on
-purpose, so he can cut it.
+rulings are recorded there. Its place in the order (his ruling of 2026-11-29, `REPLAN.md` §18.3 step 5): the first
+new glasses window after the video, built glasses-first as a headless core with its glasses presenter (the rows for
+the other interfaces follow when those interfaces exist), its helper built as the first station on a general runner
+and not as a mechanism of its own (`final_form.md` §4.7). The list is wide on purpose, so he can cut it.
 The "lean" column is the writer's; the rulings are Adam's (`REPLAN.md` §14 wins). Grades: **read** (file:line or
 report), **reported**, **inferred**, **unknown**. No number here was measured for this document; figures tagged "his
 note" are his own earlier measurements as recorded in his projects. R1–R6 are step A's research reports

@@ -144,9 +144,12 @@ pairing or policy ceremony that blocks a thing he would use.
 ## Status and the order of work
 
 **The order of work is `REPLAN.md`:** its §4 as Adam ruled it on 2026-11-12 (§14 wins; `HANDOFF.md` §78), corrected
-on 2026-11-17 (§17 wins over both; §83) and amended in §17.3 items 6–10 (item 6: new firmware features are armed and
-tried at once). The end goal: four more interfaces beside the glasses (XFCE4, the phone app, the kitchen TV, any
-browser) and a bus control system, then new windows. Until its steps close: no new windows, no Feed polish, no
+on 2026-11-17 (§17 wins over both; §83), amended in §17.3 items 6–10 (item 6: new firmware features are armed and
+tried at once) and re-ordered on 2026-11-29 against `final_form.md` (**§18 wins on the order from here**; §104): the
+glasses interface first, to the state of his showoff video; then the remaining glasses windows, each built once as
+a headless core with its glasses presenter on the kernel's general pieces (the other interfaces' presenters follow
+when those interfaces exist); then the system entire — the other interfaces (XFCE4, the phone app, the kitchen TV,
+any browser), the bus control system, the crew. Until §18's steps reach them: no new windows, no Feed polish, no
 popover build outside the plan (the suspension of 2026-09-12, `HANDOFF.md` §48). `REMINDER.md` holds the state and
 the next steps; `HANDOFF.md` §48 on the dated records; `DAILY.md` the ops crib; `IMPLEMENTATION.md` what runs and
 how (its "Review hardening" lists the load-bearing mechanisms); `README.md` the windows and their records.
@@ -180,8 +183,10 @@ a spec, not built.
 
 **Adam's methodology for the app layer:** research → documentation → clean repo → plan → feature-creep explosion →
 refinery → consistency passes → a final plan in real code → then slowly, carefully, execute. Explosion and refinery
-are DONE (`EXPLOSION.md` §20: the verdicts and the build order). Window conversion resumes after the re-plan's steps,
-and new windows are then built once for every interface: Adam's per-window verdicts first, then build against
+are DONE (`EXPLOSION.md` §20: the verdicts and the build order). Window conversion resumes after the video
+(`REPLAN.md` §18), and a new window is then built once, glasses-first — a headless core with its glasses presenter,
+the other interfaces' presenters added when those interfaces exist (Adam, 2026-11-29): his per-window verdicts first,
+then build against
 `DamageWindow` (`core/…/shell/WindowContract.kt`; from S1 a window is a core plus a glasses presenter, `CONTRACT.md`
 §11) per `WINDOWS.md` (its precedents name the window to copy), reading the G2CC original
 (`/home/user/G2CC/server/src/windows/`, read-only) for interaction facts only. Two rules bind every window: **built

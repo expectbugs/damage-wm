@@ -37,10 +37,12 @@ record (Music, Games and Settings joined it; the old phone–PC sync is removed)
 at ladder stage 5 a window's own list, the switcher's wheel, Matrix and Scramble as Main's scroll effects and Music's
 progress bar and Scope played by the glasses.
 
-**Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md) §17: four more interfaces present the same windows (the desktop,
-the phone app's own screen, a TV, any browser — `INTERFACES.md`), beside a dashboard and control system
-(`BASTION.md`) and a reminders window (`REMINDERS.md`); [`CONTRACT.md`](CONTRACT.md) is the app contract they share.
-The glasses kit redraws every window on the new firmware. New windows follow.
+**Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md) §18 (2026-11-29): first the glasses kit
+redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses windows (lists
+and reminders — `REMINDERS.md` —, messages, notices, info); then the system [`final_form.md`](final_form.md)
+describes: four more interfaces presenting the same windows (the desktop, the phone app's own screen, a TV, any
+browser — `INTERFACES.md`), a dashboard and control system (`BASTION.md`), and language models that work inside
+limits he sets. [`CONTRACT.md`](CONTRACT.md) is the app contract they share.
 
 [`HANDOFF.md`](HANDOFF.md) holds the dated records (§10–§26 install, first light and the app wave; §27–§47
 reviews and latency; §48 onward the firmware fork; §78 the re-plan; §79 onward the builds since).

@@ -11,7 +11,7 @@ network, for his own use. It is display-rendering and UI work. Keep the wording 
 "Plain engineering wording") in every file, comment and commit this plan produces.
 
 **What is live in this file.** State today: `REMINDER.md`.
-1. **The order of work is `REPLAN.md`** (its §4 as amended by §14 and §17), not §5; the suspension of 2026-09-12 (no new
+1. **The order of work is `REPLAN.md`** (its §4 as amended by §14, §17 and §18), not §5; the suspension of 2026-09-12 (no new
    windows, no Feed polish, no popover build outside the plan) carries over under it (`CLAUDE.md`).
 2. **Binding:** §2's decisions (with the amendments its status line names), §3's principles — §3.8 is the protocol
    every build follows —, §7's flash ritual, §8's assumptions, §9 and §10.
@@ -287,7 +287,7 @@ thousands of steps, belief = glass at every settle) · Adam's feel sessions · a
 use · the local-latency metric from telemetry. **Exit:** D7's local target met on Main and lists;
 zero divergence in a week; hold-back never fired.
 
-### Phase 5 — Firmware-owned chrome and the silent clock (size M; 1 flash) — **a candidate for the next firmware build (`FIRMWARE.md` §8.1)**
+### Phase 5 — Firmware-owned chrome and the silent clock (size M; 1 flash) — **in the next firmware build, with Global `Pulse` and, if the probe picks it, the text stage (`REPLAN.md` §18.2 ruling 4; `FIRMWARE.md` §8.1)**
 
 **Firmware:** the clock/battery/link cells drawn after the frame copy at Global depth from cached
 fonts; RTC and fuel-gauge reads; the silent clock as a firmware minute program (no radio while silent).
@@ -411,7 +411,7 @@ flash (fonts live there; a later idea at most); Faceclaw compatibility; a rebase
 
 | what | where |
 |---|---|
-| the order of work | `damagewm/REPLAN.md` (its §4 as amended by §14 and §17) |
+| the order of work | `damagewm/REPLAN.md` (its §4 as amended by §14, §17 and §18) |
 | this plan | `damagewm/FORK.md` |
 | the firmware contract (v1 facts by pointer, v2 as built and designed) | `damagewm/FIRMWARE.md` |
 | conformance vectors | `damagewm/firmware/vectors/` (data) — inputs written by `damagewm/firmware/make_vectors.py`; expectations by the fork's `host/run_vectors.py --write`; checked by `ConformanceVectorTest` and `host/run_vectors.py` |

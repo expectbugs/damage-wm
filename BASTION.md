@@ -8,6 +8,9 @@ confirmed actions, asks it to act. It builds nothing and touches no device. Plai
 
 **An EXPLOSION written 2026-11-12/13 for Adam's refinery.** The decisions put to him are in `REPLAN.md` §15; his
 rulings are recorded there. It is the wide list, written to be cut. `REPLAN.md` §14 wins wherever this differs.
+What is not built of it (S3: the bus pages, graphs, cameras and guarded actions; the TV into use) comes after the
+remaining glasses windows, its actions as hands with classes (his ruling of 2026-11-29: `REPLAN.md` §18.2 ruling 1,
+`final_form.md` §5 and §6).
 Built of it: the alert watcher (R6, amended so each rule carries `severity` — `normal` | `urgent` — and an urgent
 alert repeats until acknowledged and passes quiet hours) with its host Settings category, and with it what B-36–B-39
 name: the urgent repeat, quiet hours by severity, acknowledge from the phone's notification and a Settings

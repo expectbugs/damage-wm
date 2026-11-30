@@ -664,8 +664,10 @@ needs no firmware: the phone repaints its digits once a second (A).
 5. Each later visualizer's link cost a second, each tuned from strips at 1× before it reaches the glasses, as
    Scope's were (`--motion-check`'s `music-scope-*`).
 
-### 14.5 Its place in the order (`REPLAN.md` §17.3 item 9)
+### 14.5 Its place in the order (`REPLAN.md` §17.3 item 9, §18.3)
 
-A and Scope were built ahead of Music's turn on his word (2026-11-24); the rest keeps its place with Music's turn in
-the glasses kit (K3). The PC's precompute for C and D (strips, the beat schedule, word times) depends on no device
-and may be built ahead. E rides the next firmware build.
+A and Scope were built ahead of Music's turn on his word (2026-11-24). By his ruling of 2026-11-29 (`REPLAN.md`
+§18.3 step 3) B and the visualizers of C are built beside the lists' end design, ahead of K3; D keeps its trial and
+its place with Music's turn in the glasses kit (K3). The PC's precompute for C and D (strips, the beat schedule,
+word times) depends on no device and may be built ahead. E rides the next firmware build, which is one build with
+the firmware-owned chrome and, if the probe picks it, the text stage (§18.2 ruling 4).

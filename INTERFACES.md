@@ -8,7 +8,9 @@ the web interface (a desk browser and a phone browser; the kitchen TV uses the s
 the list. Plain wording throughout (`CLAUDE.md`).
 
 **Status: an EXPLOSION written 2026-11-12/13 for Adam's refinery. The decisions put to him are in `REPLAN.md` §15;
-his rulings are recorded there.** `REPLAN.md` §14 wins wherever this differs. Built: the listener, §4's device
+his rulings are recorded there.** `REPLAN.md` §14 wins wherever this differs. What is not built of it (S2: the phone
+app's own screen, the XFCE4 piece, the TV's frame) comes after the remaining glasses windows, on one description of
+every window and action (his ruling of 2026-11-29, `REPLAN.md` §18.2 ruling 1). Built: the listener, §4's device
 approval and the web rows `REPLAN.md` §16.1 placed in S1-1 to S1-3 (`HANDOFF.md` §80, §84, §89: W-01, -02, -04, -07,
 -11, -12, -18, -21, -22, -24, -25, -30; W-20, -34, -35, -37, -38; W-32, -33, -47; what L1 trimmed of them, §84.3);
 the phone's own screen (P rows) and the XFCE4 piece (X rows) are S2. State today: `REMINDER.md`. "Today" in §1

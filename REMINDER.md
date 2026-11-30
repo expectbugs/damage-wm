@@ -1,18 +1,20 @@
 # Where we are, and what to do next
 
 **The entry point for a fresh session**: what is true now, what is next, where the records are; history lives in
-`HANDOFF.md`; where the whole system is going is `final_form.md`. Read `CLAUDE.md` → this file → **`HANDOFF.md` §103** (0.86, staged 11-28: a window's list loaded during its opening transition, the text-rate probe) → **§102** (0.85) → **§101** (stage 5 on his glasses; APK 0.84) →
+`HANDOFF.md`; where the whole system is going is `final_form.md`. Read `CLAUDE.md` → this file → **`HANDOFF.md` §104** (11-29, no build: the end state designed and written down, the order of work re-ordered against it, the old sessions that used his credits) → **§103** (0.86, staged 11-28: a window's list loaded during its opening transition, the text-rate probe) → **§102** (0.85) → **§101** (stage 5 on his glasses; APK 0.84) →
 **§100** (APK 0.83: the scroll rules, Main's scroll effects, the notice on the engine and the transitions in one
 build; the ring list built and read once) → **§99** (C3 flashed on both lenses, the first sessions and the stage-4
 trial) → **§98** (C3's final candidate and its flash-readiness review; the transitions; his fast-scroll session read
 against the rules: late echoes, not lost reports) → **§97** (APK 0.82, his look at 0.81, C3's fork package with its
 model and vectors, Music's first half complete) → earlier by number (§84.2 and §89.5 the lead's calls he may reverse,
-§83 his lean correction, §65 Phase 2 and the protocol, §48 the fork) → **`REPLAN.md`** (§17 the order of work as
-corrected; §14 his rulings) → **`CONTRACT.md`** (before any window or interface work) → `FIRMWARE.md` / `FORK.md`
+§83 his lean correction, §65 Phase 2 and the protocol, §48 the fork) → **`REPLAN.md`** (§18 the order of work, as
+re-ordered on 11-29; §17 the lean correction; §14 his rulings) → **`CONTRACT.md`** (before any window or interface work) → `FIRMWARE.md` / `FORK.md`
 for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md`.
 
 ## Where we are
 
+- **Where it is going is written** (2026-11-29, no build): `final_form.md` is the end state, and `REPLAN.md` §18 is
+  the order of work re-ordered against it on his ruling of that day (`HANDOFF.md` §104).
 - **The glasses run the fork's C3 build at ladder stage 5.** C3 (pin `58741c4a…`) is on both lenses since
   2026-11-20 12:33 (`HANDOFF.md` §99); the rollback is C2's `b3f04453…`, kept in `fws/`. Stage 5 (the transitions)
   is armed since 2026-11-21 12:41 on his word (§101.1). The way back from stage 5 without a session: `python3
@@ -107,23 +109,30 @@ Where the code does not do what a ruled design or the contract says; each docume
 
 ## Next
 
-The order is `REPLAN.md` §17.3 (every run sized first and both meters read, §17.6).
-1. **The motion kit's shell part (K1) goes on, ahead of S2** (`REPLAN.md` §17.3 items 6 and 8): window lists (K1-2), the
-   wheel bound (DW), Matrix and Scramble as scroll effects are built (0.85); the end design of the windows' lists
-   waits on the probe's number (`private/c3-design/TX-spec.md` §1.3: text rows drawn by the glasses, band cells, or
-   pictures kept); the one-form rebuild (`OF-spec.md`) is shelved and DM-W (`wip/085-dmw`) held; the firmware text
-   stage is sized, not started, and starts only on his word (§103.3).
-2. **S1-4** (Music: his five answers are in, `REPLAN.md` §17.3 item 7; half A is in 0.85, §97.5; then his sitting,
-   and half B after it), **S1-5** (his five answers of 11-23, `REPLAN.md` §17.3 item 10: built, in 0.85), **R-b** (one
-   health view on every surface, §17.4: built, in 0.85; his look comes with it), then §16.1's order. **Music's motion
-   update** (his ask of 11-22: `MUSIC.md` §14): its first two stages — the bar with its timer, then Scope — are in 0.85
-   (built on his word of 11-24); the rest keeps its place at K3 (`REPLAN.md` §17.3 item 9).
-3. **Reddit in Feed** (§91.5, §100.9): stale since 11-17 11:45, and not his network — Reddit ended its public RSS
+The order is `REPLAN.md` §18 (his ruling of 2026-11-29: the glasses interface to the state of his video, then the
+remaining glasses windows, then the system entire; every run sized first and both meters read, §17.6).
+1. **His sitting:** one run of the probe on his word (the ask: `HANDOFF.md` §103.4) and the APK's `release` variant
+   tried at the same sitting.
+2. **The list form the probe picks, on every window** (`private/c3-design/TX-spec.md` §1.3: text rows drawn by the
+   glasses, band cells, or pictures kept). The one-form rebuild (`OF-spec.md`) is shelved and DM-W (`wip/085-dmw`)
+   held until that number. **The next firmware build is one build and one flash sitting** (`REPLAN.md` §18.2 ruling
+   4): Global `Pulse`, the firmware-owned chrome, and the text stage if the probe picks it (sized 19–27 % of his
+   week, modeled; not started; it starts only on his word, §103.3).
+3. **Beside it:** the lint rule that refuses a new import between the kernel side and the glasses side (the first
+   code item, §18.2 ruling 5); the popover family (`POPOVER.md`, K1-4) on the general notice-and-ask shape of
+   `final_form.md` §2.5; Music's visualizers and line-timed lyrics (`MUSIC.md` §14 B and C; the bar with its timer
+   and Scope are in 0.85); a tool that films the simulator from a cue sheet.
+4. **K2–K4** with his verdict stops, the consistency pass, then **his video**. **S1-4's** half B follows his sitting
+   on half A (in 0.85, §97.5). Built and in 0.85, his look owed: S1-5, and the health view (R-b).
+5. **After the video:** the remaining glasses windows (Lists with the helper, Messages, Notices, Info), each a
+   headless core with its glasses presenter; then the system entire (S2, S3, the crew: `final_form.md` §14).
+6. **Reddit in Feed** (§91.5, §100.9): stale since 11-17 11:45, and not his network — Reddit ended its public RSS
    feeds on 2026-11-13; measured 11-21 on both of the PC's network paths: HTTP 404. The service still asks every 15
    minutes and logs the refusal. His word on what replaces the source, then the change.
 
-**What waits on him:** his install of 0.86, one run of the probe on his word (the ask: `HANDOFF.md` §103.4) and his
-look at the first notches after a window opens; still open from 0.85 — text or a row that differs between the
+**What waits on him:** his install of 0.86 (the PC's setup log shows the staged APK fetched by his phone; not
+confirmed by him), one run of the probe on his word (the ask: `HANDOFF.md` §103.4) with the `release` variant tried at
+the same sitting, his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
 eyes and stays (the sign that a cache write was lost on one lens: LEFT reports nothing, `FIRMWARE.md` §5.7), Matrix and
 Scramble judged from sequences, whether a row that scrambles or rains the same way each time reads as repetition, and
 Scramble's noise on a row's earlier letters after its text changes (a song's title, a transfer's rate: they stay until
@@ -226,8 +235,10 @@ his shelf's titles in a tracked file; tests use made-up ids such as `sensor.fres
 - **On-glass verdicts owed**, taken once at K's stops (§16.1: K2 Files, Torrents; K3 Music, Tmux, Feed; K4 Games):
   Torrents + the keyboard; Files; Games (`HOLDEM.md` §17.4); Music (the grants, `DAILY.md`); Tmux. **Feed polish**
   (§43.6, `FEED.md` §8.3) → K3; never re-open `FEED.md` §1's verdicts (verdict 15 amended by `CONTRACT.md` §14 (a) row
-  1). `POPOVER.md`: a spec, built in K1. **Next window:** Reminders, once for every interface (`REPLAN.md` §14.4, §16.5
-  #3); then Mail (#6), SMS (#7), Info (#8), Notices (#9) (`EXPLOSION.md` §20); FF1 (§10.9) first if he says so.
+  1). `POPOVER.md`: a spec, built in K1 on the general notice-and-ask shape (`REPLAN.md` §18.3 step 3). **Next windows,
+  after the video** (§18.3 step 5): Lists (Reminders, its helper as the first station), Messages (Mail, SMS and chat
+  as one window), Notices, Info — each a headless core with its glasses presenter, the other interfaces' presenters
+  added when those interfaces exist; FF1 (§10.9) first if he says so.
 - The Reader legacy-offsets dual-write · the icon-quality pass · **watch-items:**
   the left-lens seam residue after a handover, the ~20 s seam silent-loss window, the media endpoint logging nothing on
   success, `slappy` (tmux host) offline. **Open design:** where system-state detail lives (Info, `EXPLOSION.md` §9; the PC's figures on the TV,

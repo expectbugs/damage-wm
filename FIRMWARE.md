@@ -2851,7 +2851,8 @@ counts it, G3) · the failed try's wait (unchanged).
 
 ### 8.1 v2 firmware-owned chrome (Phase 5; in the first flash only if its measurement says it pays, `REPLAN.md` §5) — *draft*
 
-In none of C1–C3; a candidate for the next firmware build (`FORK.md` Phase 5).
+In none of C1–C3; in the next firmware build, with Global `Pulse` and, if the probe picks it, the text stage
+(`REPLAN.md` §18.2 ruling 4; `FORK.md` Phase 5).
 
 Rects the phone declares firmware-owned (the status bar's clock, battery and link cells; the
 silent-mode clock): the glasses draw them after the frame copy from cached fonts at the Global depth

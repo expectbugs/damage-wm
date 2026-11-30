@@ -2,7 +2,8 @@
 
 **Spec, designed with Adam 2026-09-11/12; not built** (state today: `REMINDER.md`). Built whole in one pass when
 Adam calls it (verdict 7); nothing ships before §8's last milestone. Its place in the order: the glasses kit's K1
-(`REPLAN.md` §4 K, §16.1; `CONTRACT.md` §11.2). The notice the glasses' engine plays (`HANDOFF.md` §100) is not this
+(`REPLAN.md` §4 K, §16.1; `CONTRACT.md` §11.2), built beside the lists' end design and on the general notice-and-ask
+shape of `final_form.md` §2.5 (his ruling of 2026-11-29, `REPLAN.md` §18.3 step 3). The notice the glasses' engine plays (`HANDOFF.md` §100) is not this
 family. Precedence as always: `overview.md`
 on facts, `CLAUDE.md` on rules, `DESIGN.md` on shell design (§4.11 is the design summary; this file
 is the record). `HANDOFF.md` §46 is the session record.

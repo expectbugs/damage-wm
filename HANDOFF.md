@@ -9831,3 +9831,43 @@ is beside its brief.
    on his usage credits: $125.00 at list by the ledger (21 lanes, 15:22 on 11-27 to 01:37 on 11-28, measured), the
    lead's own turns beside that. The live handler stopped at its $185 cap on 11-27 21:11; the lead took its results.
 
+## 104. 2026-11-29, no build: the end state designed and written (`final_form.md`); the order of work re-ordered against it (`REPLAN.md` §18); four old sessions that had used his usage credits ended
+
+The glasses, the PC and the phone are as §103 left them.
+
+1. **The end state.** Adam asked for the design of the system's final form, from his scrapped `aria2`, Damage and
+   his notes on his home (three Opus readers left cited packs in `private/swarm/`). After three rounds his verdict:
+   "I love it! I think this design is perfect!". It is written whole in `final_form.md` on his word (`0e5963d0`),
+   then audited against its sources and corrected on his second word (`c86b76fe`); what is specific to his home is
+   in a private annex. His six rulings, and the scope rule for older rulings (the glasses' exclusions bind the
+   glasses, not the whole system), are its §0.
+2. **The order of work, re-ordered** (`REPLAN.md` §18, which wins on the order from here). His order: the glasses
+   interface first, to the state of his showoff video; then the remaining glasses windows; then the system entire;
+   nothing built that will be built again. To the lead's route and five calls he ruled "Yes to everything you
+   proposed/recommended": S2 and S3 behind the glasses work; a new window built glasses-first as a headless core
+   with its presenter; Mail, SMS and chat as one Messages window; the next firmware build one build (Pulse, the
+   firmware-owned chrome, the text stage if the probe picks it); a lint rule against new imports between the kernel
+   side and the glasses side. The documents that state the order were brought to it the same evening.
+3. **What had used his usage credits with nobody at the keyboard** (measured, from the session transcripts). The
+   lead session of 11-17 was still open, with eight Opus sub-sessions of 11-19 to 11-21 alive inside it, each
+   holding 390k–782k tokens and leftover background wait commands. At 03:57 on 11-29 Claude Code stopped those
+   commands ("the system is running low on memory"; the kernel log has no `oom` line); every stop sent its owner a
+   notice; each sub-session woke, summarised its whole context (4.53M tokens together: about $18–23 at list,
+   modeled — a summary's own usage is not in a transcript) and replied ($2.20, measured). "You've hit your monthly
+   spend limit" is logged at 03:59:20. Three more idle sessions were open; all four were ended on his word at
+   19:34. Not the cause: the lanes (the ledger's last run 11-28 01:00), the handler (the API key's credits), cron,
+   Damage's own calls. Not explained: 18:06–19:03 the same day, when he saw the balance fall and no session on the
+   PC logged a request.
+4. **Where the usage goes, and the test cycle he asked about** (measured from 365 session transcripts since 11-17
+   and the commits since 11-10; put to him, nothing ruled). At list prices the sessions come to about $6,700:
+   sessions that changed product code $2,845, sessions that changed no source (reviews, reads, packs, comparisons)
+   $1,759, the lead $1,281, sessions that changed only tests $816. By kind of token: re-reading context 53 %, writing
+   it 26 %, output 21 %; 564 whole-context re-writes after a wait, $910. Of 143 commits whose subject names a fix
+   and that touch code, 45 change only test files; their recurring cause is one class, a wait in a test rig that
+   runs the shell, the lanes and two simulated lenses on real threads and a real clock. In the test-only fix commits
+   assertion lines went +483 and −91: the tests were not weakened to pass. One whole run of the core suite logged
+   67 minutes, the battery 108. The lead's proposals are in `private/RESUME.md` until he rules.
+5. **What it cost.** No lane on the plan; three reader lanes $17.18 at list; the lead's own turns are in
+   `private/RESUME.md`'s lines of that evening (from its transcript). All of it on his usage credits, his week being
+   at 100 % since 11-27.
+
