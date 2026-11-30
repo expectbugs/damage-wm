@@ -22,7 +22,12 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
 - **The PC runs 0.86 and the staged APK is 0.86** (§103.5; versionCode 86, staged 2026-11-28 03:29–03:32 from `main`
   `8edbfb1d`, on his words of 11-27 and 11-28): the PC since 03:31 (the record opened with its epoch kept, 138 entries;
   no migration, no error line). **His phone runs 0.86** (its journal: sessions on `apk 0.86 (86)` at 11-29 12:04 and
-  11-30 14:24; his word of 11-30). 0.85's jar and APK, and the record files as they stood at the stop, are in
+  11-30 14:24; his word of 11-30); since 11-30 15:58 it is the APK's `release` variant (the same code, version and
+  key; staged 15:52 on his "Ready"; the debug APK is `~/.damage/backup/damage-wm-0.86-debug.apk`). Measured that
+  day, 3 minutes of release against two days of debug: the mirror's scan 23.1 → 7.8 µs a row, the truth check a
+  flush 8 → 2 ms (medians), a flush of 200–2,000 B inside the write call 49 → 25 ms, a played program applied to the
+  mirror 33 → 17 ms (means). The debug build was about a factor of 3 of the phone's distance from the PC on those
+  loops (recorded as 70–93 times, §100); the rest is not measured. 0.85's jar and APK, and the record files as they stood at the stop, are in
   `~/.damage/backup/` (`pre-0.86/`; the way back: `DAILY.md`).
 - **What 0.86 carries beyond 0.85** (the code of `main` `8edbfb1d`; the whole battery was green on that tree on
   2026-11-28 between 01:40 and 03:28, the counts below): a window's own list is written and counted while its opening
@@ -56,8 +61,7 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   Silent Mode that keeps the links (BW); the test rigs' fixes and the "Open on PC" opener a required argument; a journal
   note where a play's body is counted above its planned steps (`DAILY.md`). Every vector file is filled by the fork's
   runner and the model agrees with it at 0 mismatches.
-- **Owed before more is built on them:** the APK's `release` variant tried with him there (the phone runs the mirror's
-  loops 70–93 times slower than the PC — the debug build is suspected, not measured); a sweep of the whole mutation
+- **Owed before more is built on them:** a sweep of the whole mutation
   list (`research/mutations-c2.json`, the counts below) on the current tree, machine time only (the last whole sweep:
   0.77's tree, §92.11). The reading of Crush, Flip, Matrix (the transition and the scroll
   effect), Scramble, the wheel and OM is closed (no defect open): only an instrument or the glass reopens it.
@@ -126,8 +130,8 @@ remaining glasses windows, then the system entire; every run sized first and bot
    the test rig** (his word: "possibly 4 if it doesn't take too much time or tokens or saves a significant amount of
    either" — put to him with its size and its saving, built only if it pays; the rig's clock read inside the lock,
    owed since §103.6, is its first step either way).
-1. **His sitting:** one run of the probe on his word (the ask: `HANDOFF.md` §103.4) and the APK's `release` variant
-   tried at the same sitting.
+1. **His sitting: done on 2026-11-30** (the probe's number and the `release` variant's figures: Where we are).
+   Open with him: whether the staged APK is the `release` variant from now on (the lead recommends yes).
 2. **The list form the probe picks, on every window** (`private/c3-design/TX-spec.md` §1.3: text rows drawn by the
    glasses, band cells, or pictures kept). The one-form rebuild (`OF-spec.md`) is shelved and DM-W (`wip/085-dmw`)
    held until that number. **The next firmware build is one build and one flash sitting** (`REPLAN.md` §18.2 ruling
@@ -145,7 +149,7 @@ remaining glasses windows, then the system entire; every run sized first and bot
    feeds on 2026-11-13; measured 11-21 on both of the PC's network paths: HTTP 404. The service still asks every 15
    minutes and logs the refusal. His word on what replaces the source, then the change.
 
-**What waits on him:** the APK's `release` variant tried at a sitting, his go on the next firmware build once its plan is before him, his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
+**What waits on him:** his go on the next firmware build once its plan is before him, his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
 eyes and stays (the sign that a cache write was lost on one lens: LEFT reports nothing, `FIRMWARE.md` §5.7), Matrix and
 Scramble judged from sequences, whether a row that scrambles or rains the same way each time reads as repetition, and
 Scramble's noise on a row's earlier letters after its text changes (a song's title, a transfer's rate: they stay until
