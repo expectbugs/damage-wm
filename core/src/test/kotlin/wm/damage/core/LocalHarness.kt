@@ -321,8 +321,8 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
 
     /** A new staging of the window list's view ([ids1]): its item table into the other slot at [writeAt], a new mark, a
      *  ring staging drawn on a ring build; bound by the lane from [readyAt]. */
-    private fun stage1New(writeAt: Long, readyAt: Long) {
-        table1Slot = 1 - table1Slot
+    private fun stage1New(writeAt: Long, readyAt: Long, flip: Boolean = true) {
+        if (flip) table1Slot = 1 - table1Slot
         staged1Ids = ids1.copyOf()
         val tbl = write19(table1At[table1Slot], itemTable(staged1Ids))
         if (writeAt <= now) sendDown(tbl) else at(writeAt) { sendDown(tbl) }
@@ -379,7 +379,9 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (inst != null && inst.drawing && inst.local && inst.tag in commitsSent) { emit(listOf(CfwModes.motionClose(0)), emptyList()); windowCuts++ }
         window = true; win1 = true
         val kept = same && staged1Key >= 0 && staged1Key == win1Key && l1Bound
-        if (!kept) { newView1(now + run, now + run + laneDelay()); reach("window change: Main → list 1, a new staging") }
+        // LO-1's timing (decisions GG 6): the staging is written at the act and the lane's time counts from it; `lane1` refuses
+        // under a run, so the bind lands at max(ready, the run's end) — the product's first poll after the end
+        if (!kept) { newView1(now, now + laneDelay()); reach("window change: Main → list 1, a new staging") }
         else reach("window change: Main → list 1, its staging kept")
         frontChanged()
         if (run > 0) { startRun(run); reach("transition Main → list 1"); rules.front(null, rowNow()) }
@@ -409,16 +411,19 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         val run = 200L + l1Rnd.nextInt(600)
         frontChanged()
         startRun(run)
-        newView1(now + run, now + run + laneDelay())
+        newView1(now, now + laneDelay())                // LO-1's timing (decisions GG 6), as `openWindowList`'s
         rules.front(null, rowNow())
         reach("transition leaving list 1: a Select into a new level")
         pumpSoon()
     }
 
     /** List 1's view changes its count (a row added or removed): a new staging, a new mark — in place with the cursor's
-     *  shift (P9's form; with no burst open, the list in front) or withdrawn at once and staged again by the lane. */
+     *  shift (P9's form; with no burst open, the list in front) or withdrawn at once and staged again by the lane. Under a
+     *  run too (decisions GG 6, LO-1's timing): the rules' front is null there, so it goes the withdraw-and-stage way — the
+     *  staging dropped and made again under the run, bound after its end — laid where the dropped one lay when that one was
+     *  never bound (the product's re-stage; a flip would write the leaving list's table, which its local may still read). */
     fun count1(): Boolean {
-        if (!list1 || !window || !win1 || trans || staged1Key != win1Key) return false
+        if (!list1 || !window || !win1 || staged1Key != win1Key) return false
         val add = ids1.size < 8 && (ids1.size <= 2 || l1Rnd.nextBoolean())
         val oldId = ids1[row1]
         val newIds = if (add) intArrayOf((0 until IDS).first { it !in ids1 }) + ids1
@@ -434,11 +439,13 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             reach("count change of bound list 1: in place (a new mark, the cursor's shift)")
         } else {
             val wasFront = rules.front?.list == 1
+            val sameSlot = trans && !l1Bound
             ids1 = newIds; row1 = newRow
             l1Bound = false
             if (wasFront) { frontChanged(); rules.front(null, rowNow()) }
-            stage1New(now, now + laneDelay())
-            reach(if (wasFront) "count change of bound list 1: withdrawn, staged again by the lane" else "count change of unbound list 1: staged again")
+            stage1New(now, now + laneDelay(), flip = !sameSlot)
+            reach(if (wasFront) "count change of bound list 1: withdrawn, staged again by the lane"
+                else if (trans) "count change of list 1 under a run: staged again, bound after the run" else "count change of unbound list 1: staged again")
         }
         pumpSoon()
         return true
@@ -1978,7 +1985,9 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         deferAreas = emptyList()                        // the start's keyframe ends every motion's wait
         // K1-2 stage 4b: a start ends a transition's run (its frames are gone with the keyframe); the lane's wake is put back
         if (trans) { trans = false; frontKept() }
-        if (list1 && ready1At != Long.MAX_VALUE && !l1Bound) at(maxOf(now, ready1At)) { pumpSoon() }
+        // decisions GG 6: the product clears the stage registry at every start (`stageSessionStart` → `stageClear`), so an
+        // unbound staging is made again after it and offered at its own count — the lane's time counts again from the start
+        if (list1 && staged1Key >= 0 && !l1Bound) { ready1At = now + laneDelay(); at(ready1At) { pumpSoon() } }
         // C3 DW-2a: a start clears the wheel's offer (`Shell.localSessionStart`, 3298); it is offered again once the block
         // is counted again — an open wheel left open across the start is phone-drawn and binds mid-open
         if (wheel && bound2 != null) { l2Bound = false; ready2At = maxOf(ready2At, now + laneDelay2()); at(ready2At) { pumpSoon() } }
