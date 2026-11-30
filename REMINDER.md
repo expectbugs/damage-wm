@@ -40,8 +40,12 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   measured): a text cell on today's renderer costs 27.2 µs (X_text), the per-cell overhead 2.8 µs, text against the
   picture path for the same ink 1.14; a cell walked with no write 19.2 µs. By `private/c3-design/TX-spec.md` §1.3
   that is the band "text rows everywhere at 288–352": at his height every list holds the 16 ms step as text rows
-  drawn by the glasses (the densest list holds up to 36–47 µs, modeled). The plan and prices of the one firmware
-  build it selects (`REPLAN.md` §18.2 item 4) are being written for him; nothing of the build has started.
+  drawn by the glasses (the densest list holds up to 36–47 µs, modeled). **C4, the one firmware
+  build it selects, has his go (2026-11-30):** text rows on every window with Scramble on every list, a faster glyph
+  walk and Global Pulse. The firmware clock and the rest of the firmware chrome are left out of this build
+  (measured: a firmware clock would save one small flush a minute on the silent page and nothing else) and are
+  decided with the offline home. 24–37 % of his week (modeled); the plan is `private/build087/C4-spec.md`; its
+  first stage, the contract (`FIRMWARE.md` §8), is in work. One flash sitting at its end, on his in-the-moment go.
 - **Owed after the reset of Mon 2026-11-30 15:00, with other changes** (§103.6): the local-rules race that can leave
   the cursor on two rows (his word of 11-27: it can wait); the rate job for `WindowListShellTest`'s K12S3a; the test
   rig's wake loop reading its clock outside the model's lock; `FIRMWARE.md`'s "a pixel at a time" for glyphs.
@@ -131,7 +135,9 @@ remaining glasses windows, then the system entire; every run sized first and bot
    either" — put to him with its size and its saving, built only if it pays; the rig's clock read inside the lock,
    owed since §103.6, is its first step either way).
 1. **His sitting: done on 2026-11-30** (the probe's number and the `release` variant's figures: Where we are).
-   Open with him: whether the staged APK is the `release` variant from now on (the lead recommends yes).
+   The staged APK is the `release` variant from now on (his word of 11-30; the change rides with the next release).
+   **No release for small changes** (his word of 11-30): what lands between releases is staged with the next
+   larger one, which is C4's APK.
 2. **The list form the probe picks, on every window** (`private/c3-design/TX-spec.md` §1.3: text rows drawn by the
    glasses, band cells, or pictures kept). The one-form rebuild (`OF-spec.md`) is shelved and DM-W (`wip/085-dmw`)
    held until that number. **The next firmware build is one build and one flash sitting** (`REPLAN.md` §18.2 ruling
@@ -149,7 +155,7 @@ remaining glasses windows, then the system entire; every run sized first and bot
    feeds on 2026-11-13; measured 11-21 on both of the PC's network paths: HTTP 404. The service still asks every 15
    minutes and logs the refusal. His word on what replaces the source, then the change.
 
-**What waits on him:** his go on the next firmware build once its plan is before him, his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
+**What waits on him:** his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
 eyes and stays (the sign that a cache write was lost on one lens: LEFT reports nothing, `FIRMWARE.md` §5.7), Matrix and
 Scramble judged from sequences, whether a row that scrambles or rains the same way each time reads as repetition, and
 Scramble's noise on a row's earlier letters after its text changes (a song's title, a transfer's rate: they stay until
