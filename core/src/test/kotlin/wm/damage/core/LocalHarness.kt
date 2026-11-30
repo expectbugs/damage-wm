@@ -442,7 +442,8 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             val sameSlot = trans && !l1Bound
             ids1 = newIds; row1 = newRow
             l1Bound = false
-            if (wasFront) { frontChanged(); rules.front(null, rowNow()) }
+            // decisions D6: its window stays in front, uncovered — the shell's `syncLocalFront` says so (`localPlace`)
+            if (wasFront) { frontChanged(); rules.front(null, rowNow(), stays = true) }
             stage1New(now, now + laneDelay(), flip = !sameSlot)
             reach(if (wasFront) "count change of bound list 1: withdrawn, staged again by the lane"
                 else if (trans) "count change of list 1 under a run: staged again, bound after the run" else "count change of unbound list 1: staged again")
@@ -472,7 +473,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (rules.front?.list != 1) return false
         l1Bound = false
         frontChanged()
-        rules.front(null, rowNow())
+        rules.front(null, rowNow(), stays = true)       // decisions D6: its window stays in front (the shell's `localPlace`)
         stage1New(now, now + laneDelay())
         reach("withdrawal of bound list 1")
         pumpSoon()

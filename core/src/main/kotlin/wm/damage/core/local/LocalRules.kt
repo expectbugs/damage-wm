@@ -194,6 +194,12 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      *  inside it is counted `lateEchoOtherFront` (BM.2's "counted first": the late echo or that front's own notch). */
     private var otherFrontUntil = Long.MIN_VALUE
     private var otherFrontList = -1
+    /** Decisions D6 (cure (a) of GJ 6): the list withdrawn while its own window stays in front, uncovered ([front]'s
+     *  `stays`: a count change, a row form change, the wheel's block meeting it), whose scroll owes and carry are kept as
+     *  if it were in front — its notch's late stock message then pays its owe rather than moving the same rows a second
+     *  time. −1: none. Ended by the next [front] that is not this list (a cover, another window: the list leaves the front
+     *  then), by the owes going ([dropScrollOwes]) and at a session start. */
+    private var keptFor = -1
 
     /** `carryMaxMs`: the running carry ended at [atMs] — its window's end when it ran out, the payment that left no scroll
      *  owe, or its clear. */
@@ -230,7 +236,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      *  or owes left with none. A burst's own owes go only at its SETTLE. */
     private fun expireOwes(nowMs: Long) {
         if (burstOpen) return
-        if (owesScroll + owesAny > 0 && nowMs < owesCarriedUntil && front != null) return
+        if (owesScroll + owesAny > 0 && nowMs < owesCarriedUntil && (front != null || keptFor >= 0)) return
         dropScrollOwes(if (owesCarriedUntil == Long.MIN_VALUE) nowMs else minOf(nowMs, owesCarriedUntil))
     }
     /** [endMs]: when the carry ended, for `carryMaxMs` (a clear with no clock of its own: the latest the rules were handed). */
@@ -238,7 +244,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         if (owesCarriedUntil != Long.MIN_VALUE && owesScroll + owesAny > 0) count("owesExpired", owesScroll + owesAny)
         carryEnds(endMs)
         owesScroll = 0; owesAny = 0; owesDir.clear(); owesCarriedUntil = Long.MIN_VALUE
-        joinedDir.clear(); joinedAny = 0
+        joinedDir.clear(); joinedAny = 0; keptFor = -1
     }
     /** The owes open at [nowMs] that no carry holds (the fuzz's invariant (4) at rest): a carried owe, live or run out
      *  before the next event clears it, is not counted. */
@@ -312,7 +318,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         sHeard = sHeard0 and 0xFFFF; this.armUptime = armUptime
         owesScroll = 0; owesClick = 0; owesAny = 0; u = 0; owesDir.clear()
         owesCarriedUntil = Long.MIN_VALUE; carryWindowUntil = Long.MIN_VALUE
-        carryEnds(clockMs); joinedDir.clear(); joinedAny = 0; otherFrontUntil = Long.MIN_VALUE; otherFrontList = -1
+        carryEnds(clockMs); joinedDir.clear(); joinedAny = 0; otherFrontUntil = Long.MIN_VALUE; otherFrontList = -1; keptFor = -1
         tapsLive = false; burstOpen = false; bindFlag = true
         slots.clear(); held.clear(); pending.clear(); touchedSinceRead.clear(); lastRow.clear(); lastFront = front?.list ?: -1
         wireMark.fill(-1); staged.fill(null)
@@ -356,9 +362,11 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      * The shell's list in front changed — a cover opened or closed, another window, a re-stage of the same list (a new
      * [BoundList], its [shift] the cursor's move in the new staging) — in the batch that draws it (P9, "the bound list is
      * the list in front"): CLEARs of the old list's entries, SETs of the new one's, a LIST for a staging the glasses do
-     * not hold. [row] is the row in the new list.
+     * not hold. [row] is the row in the new list. [stays] (decisions D6): with no list in front, the list that was is
+     * withdrawn while its own window stays in front, uncovered — its owes and carry are kept ([keptFor]); the shell says
+     * so again at every change while that holds, and a call without it ends them.
      */
-    fun front(list: BoundList?, row: Int, shift: Int = 0) {
+    fun front(list: BoundList?, row: Int, shift: Int = 0, stays: Boolean = false) {
         val old = front
         front = list
         if (list != null) { lastRow[list.list] = row; lastFront = list.list; q = qFor(list) }
@@ -380,14 +388,19 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
             // `lateEchoOtherFront` while the dropped carry's window lasts; `lateEchoUnpaid` reads only with no burst open);
             // accepted; the dropped owes are counted `owesExpired`. A burst that joined no carry keeps its owes through a
             // cover, as before.
-            if (!burstOpen || owesCarriedUntil != Long.MIN_VALUE) {
-                // C4 (decisions BO.4): the window of the carry this change drops, for `lateEchoOtherFront`
-                if (owesCarriedUntil != Long.MIN_VALUE && owesScroll + owesAny > 0) { otherFrontUntil = carryWindowUntil; otherFrontList = old.list }
-                dropScrollOwes()
-            }
+            // Decisions D6 (GJ 6's cure (a)): a withdrawal under the list's own window (its count, a row's form, the wheel's
+            // block) is no leaving for the owes — the notch whose report was adopted just before it has its stock message
+            // still to come, and applied here it would move the same rows a second time; they are kept until the window
+            // leaves the front (below) or the list is bound again
+            if (list == null && stays) keptFor = old.list else ownerLeaves(old.list)
             // the old list leaves the front: CLEAR every entry the phone holds for it (and any SET still owed)
             pending.removeAll { it is Pending.Set && it.list.list == old.list }
             for ((no, h) in held.toList()) if (h.list == old.list) pending += Pending.Clear(no)
+        } else if (old == null && keptFor >= 0 && !(list == null && stays)) {
+            // D6: the withdrawn list's window left the front (a cover, another window) or its list is bound again
+            val k = keptFor
+            keptFor = -1
+            if (list?.list != k) ownerLeaves(k)
         }
         if (list == null) return
         // a CLEAR owed for this list's entries and not yet sent is superseded: the lens still holds them (the class of a
@@ -403,6 +416,15 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         } else staged[list.list] = list
         // SETs for every entry the glasses do not hold in its current form
         for (e in entriesOf(list)) if (!holds(list.list, e)) pending += Pending.Set(list, e)
+    }
+
+    /** The owes of list [no] as it leaves the front (C1, decisions BM.2, BO.1): a carry ends — and with it the owes of a
+     *  burst that joined one — and its window is kept for `lateEchoOtherFront` (C4, BO.4); a burst that joined no carry
+     *  keeps its owes, as before the carry. */
+    private fun ownerLeaves(no: Int) {
+        if (burstOpen && owesCarriedUntil == Long.MIN_VALUE) return
+        if (owesCarriedUntil != Long.MIN_VALUE && owesScroll + owesAny > 0) { otherFrontUntil = carryWindowUntil; otherFrontList = no }
+        dropScrollOwes()
     }
 
     /** `Taps` changed (§6.7 Switching): only the tap entry's SET in its new form, or its CLEAR; nothing else. */
@@ -921,7 +943,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         val m = CfwModes.motionSettle(CfwModes.MOTION_ALL, (sHeard + 1 - WIDE) and 0xFFFF, f?.list ?: CfwModes.BIND_ALL, if (f != null) row else 0, AGE_TICKS)
         // C1: the lone SETTLE carries the scroll owes it leaves open while the list is in front; the owes a SETTLE clears
         // are counted here, a carried one when its carry ends unpaid (`owesExpired`) or a late echo pays it (`lateEcho`)
-        val carry = lone && f != null && owesScroll + owesAny > 0
+        val carry = lone && (f != null || keptFor >= 0) && owesScroll + owesAny > 0      // D6: a withdrawn list's, kept
         val cleared = owesClick + if (carry || (!lone && owesCarriedUntil != Long.MIN_VALUE)) 0 else owesScroll + owesAny
         if (cleared > 0) count("owesAtSettle", cleared)
         tapNoClick()

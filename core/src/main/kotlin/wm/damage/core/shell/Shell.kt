@@ -3394,15 +3394,33 @@ class Shell(
      *  current, so a DISCARD naming it is right (decisions AF.2) — and −1 under a cover, where it cannot move. */
     private fun localRow(): Int = if (localUncovered()) boundSurface()?.row() ?: -1 else -1
 
-    /** The list in front, told to the rules in the pump that draws its change (a cover's CLEAR, a return's SET). */
+    /** Decisions D6: where a bound list stands — the switcher's wheel, Main, or the window's list view in front (its
+     *  window, level and model, whatever its count or staging) — with nothing drawn over it; null under a cover or in front
+     *  of nothing a list stands in. [slot0] without its offered and staged clauses: a list withdrawn while its own place
+     *  stays (a count change, a row's form, the wheel's block) keeps the place it was bound in. */
+    private fun localPlace(): Any? = when {
+        switcher.open -> wheelBind
+        menu.open || keyboard.open || notifications.active || notifications.animating -> null
+        mode == Mode.MAIN -> mainList.surface
+        mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id
+        else -> null
+    }
+    /** D6: the place the list last told in front stood in, and whether the rules keep its owes as withdrawn there. */
+    private var localPlaceNow: Any? = null
+    private var localKept = false
+
+    /** The list in front, told to the rules in the pump that draws its change (a cover's CLEAR, a return's SET) — and
+     *  (D6) whether a list withdrawn with none in front stays in its own place, told again when that ends. */
     private fun syncLocalFront() {
         if (!local.active) return
         val f = localFront()
         val b = f?.second
-        if (b === localFrontNow) return
+        val kept = b == null && (localFrontNow != null || localKept) && localPlace().let { it != null && it == localPlaceNow }
+        if (b === localFrontNow && kept == localKept) return
         val was = localFrontNow
-        localFrontNow = b
-        local.front(b, f?.first?.row() ?: -1, if (b != null && was != null && was.list == b.list) f.first.shift(was, b) else 0)
+        localFrontNow = b; localKept = kept
+        if (b != null) localPlaceNow = localPlace()
+        local.front(b, f?.first?.row() ?: -1, if (b != null && was != null && was.list == b.list) f.first.shift(was, b) else 0, kept)
     }
 
     /** What the shell does with one report or stock message (P3, P5, the tap rule). */
@@ -3451,6 +3469,7 @@ class Shell(
         wheelBind.offered = null                  // C3 DW-1b-1: the wheel is offered again only once its block is counted again
         val f = localFront()
         localFrontNow = f?.second
+        localKept = false; localPlaceNow = if (f != null) localPlace() else null      // D6: the start clears the rules' kept owes
         localOnlyFlushes.clear(); localTailFlushes.clear(); for (h in lists) h.listBind.tailsForgotten()
         transitionEnd("a session start"); transitionCloses = emptyList()      // build C3 (DP2): the start's keyframe ends every instance
         glyphHoldUntilMs = 0L                                       // X2T item 1: so nothing is left to land on either lens
