@@ -2067,7 +2067,8 @@ come back to the live tail and lose my place, i fuckin HATE that."*
   source linter. So the runtime rules (GEO004–006, GEO008, BUD001–004, FID001–004) live in **`core`'s `geom`
   package** (`Geometry.kt`, `FidTracker.kt`), checked by the compositor on every emit and pinned by `GeometryTest` and the emit's refusals by `EmitRulesTest`; the linter
   checks what a build can see — the cell table §2.3 declares (GEO000–003, GEO007), the renders
-  (BUD005–007), every string literal (SYM, SEC001) and the bus watcher's package (RO001). One implementation per
+  (BUD005–007), every string literal (SYM, SEC001), the bus watcher's package (RO001) and the line between the
+  kernel and the glasses face (IMP001). One implementation per
   rule, the one that runs.
 
   | rule | catches |
@@ -2076,6 +2077,7 @@ come back to the live tail and lose my place, i fuckin HATE that."*
   | **SYM002** | 🆕 (2026-09-04) the same, over **every Kotlin string literal** — the shell's own drawing code, which is what actually reaches the glass |
   | **SEC001** | a Kotlin string literal inside a `Log.` call that interpolates a name ending in `token` |
   | **RO001** | the bus watcher's package (`core/…/bastion/`) doing anything but READ the home hub: exactly one `Http.request(` with the literal method "GET", no write-method literal, no other HTTP client |
+  | **IMP001** | a core file of the kernel side (`app`) naming a glasses-side package (`shell`, `comp`, `motion`, `geom`, `gfx`, `local`, `wire`, `transport`, `text`, `sim`, `replica`), or the reverse, by an import or a qualified name, that is not on the tool's list of known crossings; a listed crossing gone from the tree (the list only gets shorter; `REPLAN.md` §18.2 item 5) |
   | **GEO001** | x/w not a multiple of 4, or y/h not a multiple of 2 |
   | **GEO002** | box outside 640×480 — *rejected in silence, previous frame stays up* |
   | **GEO003** | zero or negative extent |
