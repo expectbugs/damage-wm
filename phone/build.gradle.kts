@@ -86,9 +86,11 @@ android {
 // G2CC one; since 2026-09-10 the damage service serves that page itself —
 // desktop/SetupServer.kt, same port and token). The endpoint stamps the
 // download filename from this file's mtime, so restaging is all a new build needs.
+// The staged APK is the `release` variant (Adam, 2026-11-30; measured that day: the mirror's scan 23.1 → 7.8 µs a row);
+// the debug type stays buildable. `tools/check_apk_wiring.py` reads the same variant's outputs.
 tasks.register<Copy>("stageApk") {
-    dependsOn("assembleDebug")
-    from(layout.buildDirectory.file("outputs/apk/debug/phone-debug.apk"))
+    dependsOn("assembleRelease")
+    from(layout.buildDirectory.file("outputs/apk/release/phone-release.apk"))
     into(File(System.getProperty("user.home"), ".damage"))
     rename { "damage-wm.apk" }
 }
