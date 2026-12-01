@@ -1792,10 +1792,12 @@ class MainLocalShellTest {
      *  messages held back; row 3's form changed meanwhile, its write held until the burst's close: Main withdrawn under
      *  Main while the lone SETTLE's carry runs. The rules keep both owes (`Shell.localPlace`'s Main branch), so the two
      *  late echoes pay them: two notches, two rows. Were Main's place unknown, the withdrawal would be a leaving, the carry
-     *  would go, and each echo would move a second row. */
+     *  would go, and each echo would move a second row. On the link that takes time (decisions D32): on the instant one the
+     *  withdrawal (the strip's write, the CLEARs, two pieces, offered again) could fall wholly between two of the wait's
+     *  evaluations, so the echoes were never given; here it lasts several round trips. */
     @Test
     fun aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12(): Unit = runBlocking {
-        val r = Rig(Taps.REPORT)
+        val r = Rig(Taps.REPORT, link = 20L to 30L)
         try {
             r.up()
             val row0 = r.row()
