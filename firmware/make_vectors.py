@@ -2518,6 +2518,7 @@ FULL5 = DRAW2 | ENGINE | BIND | ZWRITE | EFFECTS   # 0x7c, ladder stage 5's flag
 PIECES, SHRINK, GLYPHS = 4, 5, 6                   # §7.2 verbs
 K_OLD, K_NEW = 0, 4                                # §7.2: PIECES kind 0 old (in place) · kind 4 `new` (DRAW, REVEAL, PIECES)
 CELLS, RAIN = 0, 1                                 # §7.2 GLYPHS kinds
+ROWS = 2                                           # §8.4 (C4): GLYPHS kind 2, text rows (DamageCaps bit 12)
 BD_NEW = 0x21                                      # §7.2 backdrop `new`
 OWN, LAND = 0x01, 0x02                             # §7.2 header flags
 F_W0, F_W1, F_AUX0, F_AUX1 = 14, 15, 16, 17        # §7.2 pref codes 14..17 of a version-2 record
@@ -2684,6 +2685,64 @@ def rain_term(buf, s, A, count32, memo):
     codes = [x for x in buf[alpha + 1:alpha + 1 + buf[alpha]] if count32 or x != 32]
     G = 16 * max(glyph_at(buf, font, x, memo)[1] for x in codes) + 10 * cw * ch if codes else 0
     return A + cols * trail * (cw * ch + 64 + G)
+def sx16(b, p): v = rd16(b, p); return v - 0x10000 if v & 0x8000 else v
+def rows_named(buf, s):
+    """§8.4: the (q, record byte offset) of each row a ROWS segment names — r_i = aux0 (s16) + i for i < m (aux1 bits
+    0–5); on a RING table (flags bit 0) q = r_i mod n, never negative; on a plain one a row outside 0..n − 1 names
+    nothing (left out)."""
+    t = s["src"] * 4
+    n, ring = rd16(buf, t), buf[t + 6] & 1
+    a0 = s["aux0"] - 0x10000 if s["aux0"] & 0x8000 else s["aux0"]
+    out = []
+    for i in range(s["aux1"] & 0x3F):
+        r = a0 + i
+        if ring: r %= n
+        elif not 0 <= r < n: continue
+        out.append((r, rd16(buf, t + 8 + 2 * r) * 4))
+    return out
+def row_items(buf, rec):
+    """§8.4 the items of the row record at byte `rec` (`len u16 · top s8 · h u8`, then items filling len): RUN (1, opt,
+    font4, x, y, [(code, adv)]), PIECE (2, opt, rec4, x, y), FILL (3, opt, x, y, w, h). ValueError when they do not fill
+    len exactly or a type is not 1..3."""
+    end, p, out = rec + rd16(buf, rec), rec + 4, []
+    while p < end:
+        ty, opt = buf[p], buf[p + 1]
+        if ty == 1:
+            n = buf[p + 8]
+            out.append((1, opt, rd16(buf, p + 2), sx16(buf, p + 4), sx16(buf, p + 6),
+                        [(buf[p + 10 + 2 * k], buf[p + 11 + 2 * k] - (256 if buf[p + 11 + 2 * k] & 0x80 else 0)) for k in range(n)]))
+            p += 10 + 2 * n
+        elif ty == 2: out.append((2, opt, rd16(buf, p + 2), sx16(buf, p + 4), sx16(buf, p + 6))); p += 8
+        elif ty == 3: out.append((3, opt, sx16(buf, p + 2), sx16(buf, p + 4), rd16(buf, p + 6), buf[p + 8])); p += 10
+        else: raise ValueError(f"row item type {ty}")
+    if p != end: raise ValueError("row items past len")
+    return out
+def rows_noise(buf, s):
+    """§8.4: the alphabet's codes a ROWS segment walks — only with role 1 or 2 (aux1 bits 8–9) and N ≥ 1 (h1 bits 0–7)."""
+    if not ((s["aux1"] >> 8) & 3 and s["h1"] & 0xFF): return []
+    a = rd16(buf, s["src"] * 4 + 4) * 4
+    return list(buf[a + 1:a + 1 + buf[a]])
+def rows_term(buf, s, Wa, Ha, memo):
+    """§8.5 GLYPHS ROWS: Σ over the rows the segment names (the cull not counted) of 64 + its items' terms — RUN 64 + Σ
+    over its codes other than 0 and 32 of 16·Lg + 10·g + 64 (Lg the longest RLE, g the largest w·h among the code's glyph
+    and, with role 1 or 2 and N ≥ 1, the alphabet's codes' in the RUN's font), PIECE 16·L + 10·w·h + 64, FILL
+    min(w, Wa)·min(h, Ha) + 64. Roles change no term."""
+    alpha = [x for x in rows_noise(buf, s) if x != 32]
+    total = 0
+    for _, rec in rows_named(buf, s):
+        total += 64
+        for it in row_items(buf, rec):
+            if it[0] == 1:
+                total += 64
+                for code, _ in it[5]:
+                    if code in (0, 32): continue
+                    gs = [glyph_at(buf, it[2], x, memo) for x in [code] + alpha]
+                    total += 16 * max(g[1] for g in gs) + 10 * max(g[0] for g in gs) + 64
+            elif it[0] == 2:
+                w, h, L = rec_L(buf, it[2], memo=memo)
+                total += 16 * L + 10 * w * h + 64
+            else: total += min(it[4], Wa) * min(it[5], Ha) + 64
+    return total
 def cost(buf, off4, P=(), count32=False, memo=None):
     """§7.12's C of the program at `off4` under parameters P, unsigned and unbounded (Python ints): per track 1,024 + the
     backdrop's term + the largest of its segments' terms, from both lenses' rects (A the larger area, Wa and Ha the larger
@@ -2711,7 +2770,9 @@ def cost(buf, off4, P=(), count32=False, memo=None):
             elif vb == PIECES: t = 3 * A
             elif vb == SHRINK: t = 13 * A if wide else 3 * A
             elif vb == GLYPHS and k == CELLS: t = cells_term(buf, s, Wa, Ha, memo)
-            elif vb == GLYPHS: t = rain_term(buf, s, A, count32, memo)
+            elif vb == GLYPHS and k == RAIN: t = rain_term(buf, s, A, count32, memo)
+            elif vb == GLYPHS and k == ROWS: t = rows_term(buf, s, Wa, Ha, memo)
+            elif vb == GLYPHS: raise ValueError(f"GLYPHS kind {k}")
             else: t = 0
             terms.append(t)
         total += 1024 + bdt + max(terms)
@@ -2747,7 +2808,29 @@ def walk_glyphs(buf, off):
         for s in segs:
             if ver != 2 or s["verb"] != GLYPHS or any(pr & 0x80 and (pr >> 2) & 0x1F in (0, 16) for pr in (s["pref0"], s["pref1"])):
                 continue
-            if s["kind"] == CELLS:
+            if s["kind"] == ROWS:                   # §8.4: the table, the rows named, their items, the band rule
+                t = s["src"] * 4
+                assert 1 <= rd16(buf, t) <= 1024 and not buf[t + 6] & 0xFE and buf[t + 7] == 0, f"row table {s['src']}"
+                assert 1 <= s["aux1"] & 0x3F <= 32 and (s["aux1"] >> 8) & 3 != 3 and not s["aux1"] & 0xFCC0, f"ROWS aux1 {s['aux1']:#x}"
+                noise = rows_noise(buf, s)
+                if noise: alpha_codes(rd16(buf, t + 4))
+                for _, rec in rows_named(buf, s):
+                    top, h = buf[rec + 2] - (256 if buf[rec + 2] & 0x80 else 0), buf[rec + 3]
+                    assert rd16(buf, rec) >= 4, f"row record at {rec}"
+                    for it in row_items(buf, rec):
+                        assert not it[1] & 0xF0, f"row item opt {it[1]:#x}"
+                        if it[0] == 1:
+                            codes = [c_ for c_, _ in it[5]]
+                            assert 1 <= len(codes) and all(c_ == 0 or c_ >= 32 for c_ in codes), f"RUN at {rec}"
+                            named = [c_ for c_ in codes + noise if c_ not in (0, 32)] if any(c_ not in (0, 32) for c_ in codes) else []
+                            glyphs(it[2], named)
+                            ih = max([buf[rd16(buf, it[2] * 4 + 2 * (c_ - 32)) * 4 + 1] for c_ in named], default=None)
+                        elif it[0] == 2:
+                            w, h_, _ = rec_L(buf, it[2]); ih = h_
+                        else:
+                            assert it[4] and it[5], f"FILL at {rec}"; ih = it[5]
+                        assert ih is None or top <= it[4 if it[0] != 3 else 3] and it[4 if it[0] != 3 else 3] + ih <= top + h, f"ink outside the band at {rec}"
+            elif s["kind"] == CELLS:
                 t = s["src"] * 4
                 assert 1 <= rd16(buf, t) <= 1024 and rd16(buf, t + 2) == 0 and s["aux0"] < rd16(buf, t), f"cell table {s['src']}"
                 lst = rd16(buf, t + 4 + 2 * s["aux0"]) * 4
@@ -4907,11 +4990,12 @@ def check_neutral_c3(vecs):
                     assert not (len(m) >= 2 and m[0] & 0x7F == 27 and m[1] == 4), f"{where}: mode-27 sub 4"
     return n
 
-def check_v3(vecs, c2=False, c3=False):
+def check_v3(vecs, c2=False, c3=False, c4=False):
     """Raise AssertionError on the first message, op or program that does not decode as built (C1's set, or with
     `c2` C2's: modes 26 subs 3..5, 27 and 28, the ops `input` and `page`, the programs SET and COMMIT name; with `c3`
     C3's too: mode 26 sub 8 (17 B), mode 27 sub 4 (13 B), version-2 records walked by their 8-B header and 40-B
     segments, and what each GLYPHS segment of a program built well formed names — `walk_glyphs`)."""
+    c3 = c3 or c4
     c2 = c2 or c3
     LEN26 = {0: 18, 1: 11, 2: 3, **({3: 18, 4: 8, 5: 10} if c2 else {}), **({8: 17} if c3 else {})}
     LEN27 = {0: 23, 1: 3, 2: 12, **({4: 13} if c3 else {})}   # §6.3, §7.8, the two header bytes included
@@ -4937,7 +5021,11 @@ def check_v3(vecs, c2=False, c3=False):
             if rec in WELL_FORMED:
                 assert walk_prog(cache, off) == len(rec); n_progs += 1
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
-        if c3:
+        if c4:
+            assert vec["features"] == [FEATURES_C4] and vec["panel"] is True, f"{vec['name']}: features or panel"
+            for i, j in vec.get("same", []):            # §8.10 v6-rows-pic: two steps of this vector whose answers are equal
+                assert 0 <= i < j < len(vec["steps"]), f"{vec['name']}: same {i, j}"
+        elif c3:
             assert vec["features"] == [FEATURES_C3, FEATURES_C4] and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c2:
             assert vec["features"] == [FEATURES_C2, FEATURES_C3, FEATURES_C4] and vec["panel"] is True, f"{vec['name']}: features or panel"
@@ -5012,6 +5100,388 @@ def check_found(found):
     missed = (WELL_FORMED | progs_bad) - found
     assert not missed, f"{len(missed)} program(s) built but never found where a PLAY, SET or COMMIT names them"
 
+def vectors_v6_rows(kf):
+    """Build C4 stage K1 (`FIRMWARE.md` §8.10): the `v6-rows-*` inputs — GLYPHS kind 2 ROWS (§8.4 the table, the records
+    and their items, the segment; §8.5 the cull, the two-stage LUT, the roles, the read range and the budget term). Every
+    vector carries "panel" and features [0x3dff]; every input, engine message and wake follows a `tick` op in its step.
+    `v6-rows-pic` carries a vector-level key "same": pairs of step indices whose answers (L, R, P) must be equal — the
+    DRAWn picture and the ROWS of the same rows (§8.5's claim); `v6-rows-box` is K1's second stage (C0Y)."""
+    import copy
+    v = []
+    P = 34
+    def writes(c): return [msg(m) for m in c.messages()]
+    def vec(name, steps, **extra): v.append({"name": name, "steps": steps, **extra})
+    def arm(c, t=1000):
+        return step(tk(t), {"lease": "acquire"}, flags(FULL5), page(True), msg(kf), *writes(c))
+    SIZES = ((6, 10), (7, 12), (5, 9), (8, 11), (4, 8), (9, 13))
+    def font(c, seed, sizes=SIZES):
+        """Six glyph records and a 224-entry font naming them in turn (code c → glyph (c − 32) mod 6); their levels."""
+        lv = [pattern(w, h, seed + i) for i, (w, h) in enumerate(sizes)]
+        gs = [c.add(glyph(w, h, lv[i])) for i, (w, h) in enumerate(sizes)]
+        return c.add(font224([gs[k % len(gs)] for k in range(224)])), gs, lv
+    def adv(ch, kern=1): return 4 if ch == " " else SIZES[(ord(ch) - 32) % 6][0] + kern
+    def text(s, kern=1): return [(ord(ch), adv(ch, kern)) for ch in s]
+    # §8.4's bytes: the row table, a row record, its three items, the segment
+    def tab_(recs, pitch=16, alpha=NONE, ring=False, n=None, fl=None, res=0):
+        return pad4(u16(len(recs) if n is None else n) + s16(pitch) + u16(alpha) + bytes([(1 if ring else 0) if fl is None else fl, res])
+                    + b"".join(u16(o) for o in recs))
+    def rec_(top, h, *items, ln=None, tail=b""):
+        body = b"".join(items) + tail
+        return u16(4 + len(body) if ln is None else ln) + bytes([top & 0xFF, h]) + body
+    def run_(font4, x, y, codes, L=15, n=None, res=0):
+        return (bytes([1, L]) + u16(font4) + s16(x) + s16(y) + bytes([len(codes) if n is None else n, res])
+                + b"".join(bytes([cd, a & 0xFF]) for cd, a in codes))
+    def piece_(rec4, x, y, L=15): return bytes([2, L]) + u16(rec4) + s16(x) + s16(y)
+    def fill_(x, y, w, h, L=15, res=0): return bytes([3, L]) + s16(x) + s16(y) + u16(w) + bytes([h, res])
+    def rws(n, tab, m, first=0, role=0, noise=0, x=0, y=0, dx=0, dy=0, xR=None, dxR=None, lvl=(15, 15), seed=0, opt=0, aux1=None, **kw):
+        return seg2(GLYPHS, n, kind=ROWS, src=tab, xL=x, xR=xR or 0, y=y, dxL=dx, dxR=dxR or 0, dy=dy, lvl0=lvl[0], lvl1=lvl[1],
+                    opt=opt, h0=seed, h1=noise, aux0=first & 0xFFFF, aux1=(m | role << 8) if aux1 is None else aux1, **kw)
+    def play_to_end(slot, prog4, tag, t, T, rest=True):
+        """A PLAY at t, a wake at each step to its last, and (rest) one more after it."""
+        return [step(tk(t), msg(play(slot, P, prog4, tag)))] + [step(tk(t + k * P), wake()) for k in range(1, T + (1 if rest else 0))]
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-plain — §8.4 "kind 2 ROWS ... src names a row table ... aux0 the first row (s16), aux1 bits 0–5 m"; §8.5 "rows
+    # i = 0..m − 1 in order at (X(t), Y(t) + i·pitch)" — a plain table, RUN only, role 0, one font: a moving play at every
+    # step and at rest, a per-lens track (xL ≠ xR), ROWS in a played OWN program and in a PLAY-AFTER behind it.
+    c = Cache2(); fnt, gl, _ = font(c, 601)
+    recs = [c.add(rec_(0, 14, run_(fnt, 2, 0, text(s_)))) for s_ in ("ABCDEF", "FED CBA", "BAD", "CAFE BEAD", "DEAF", "ACE")]
+    tb = c.add(tab_(recs))
+    pp = [(c.add(prog2(track(rect(20, 20, 300, 100), 1, rws(8, tb, 4, x=24, y=24, dx=6, dy=10, lvl=(4, 15), ease=EASE_OUT)))), 8),
+          (c.add(prog2(track((rect(340, 20, 280, 100), rect(356, 20, 280, 100)), 2,
+                             rws(8, tb, 5, first=1, x=344, xR=360, y=22, dx=8, dxR=-8, dy=6)))), 8)]
+    own = c.add(prog2(track(rect(20, 160, 300, 90), BD_NEW, rws(6, tb, 4, first=2, x=24, y=164, dy=8)), fl=OWN))
+    aft = c.add(prog2(track(rect(340, 160, 280, 90), BD_NEW, rws(6, tb, 3, x=344, y=164, lvl=(15, 6))), fl=OWN))
+    st = [arm(c)]
+    t = 2000
+    for i, (p_, T_) in enumerate(pp):
+        st += play_to_end(i, p_, 0x7900 + i, t, T_)
+        t += 400
+    st += [step(tk(t), msg(play(2, P, own, 0x7910))), step(tk(t + 5), msg(play_after(3, P, aft, 0x7911, 2)))]
+    st += [step(tk(t + k * P), wake()) for k in range(1, 14)]               # 6 steps of OWN, then 6 of the one behind it, at rest
+    vec("v6-rows-plain", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-edges — §8.4 "row r_i = aux0 + i ... on a RING table (flags bit 0) the entry (r_i mod n) (Euclidean); on a
+    # plain one a row outside 0..n − 1 names nothing": aux0 = −1 and n − 1 on a plain and a RING table of n 5; m 7 > n on RING.
+    c = Cache2(); fnt, gl, _ = font(c, 611)
+    recs = [c.add(rec_(0, 14, run_(fnt, 2, 0, text(s_)))) for s_ in ("AB", "CDE", "FA C", "BEEF", "DAB")]
+    plain, ring = c.add(tab_(recs)), c.add(tab_(recs, ring=True))
+    pe = [c.add(prog2(track(rect(20, 20, 400, 130), 1, rws(4, tb_, m_, first=f_, x=24, y=24, dy=4))))
+          for tb_, f_, m_ in ((plain, -1, 3), (plain, 4, 3), (ring, -1, 3), (ring, 4, 3), (ring, 0, 7), (ring, -6, 7))]
+    st = [arm(c)]
+    t = 2000
+    for i, p_ in enumerate(pe):
+        st += play_to_end(0, p_, 0x7920 + i, t, 4)
+        t += 300
+    vec("v6-rows-edges", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-cull — §8.5 "a row whose band [Y + i·pitch + top, + h) misses the area's rows is skipped" — rows moving down
+    # through an area 60 high: wholly above, partly above, inside, partly below and wholly below; a band whose items reach
+    # both its edges (a FILL from top to top + h).
+    c = Cache2(); fnt, gl, _ = font(c, 621)
+    recs = [c.add(rec_(-2, 16, run_(fnt, 2, 0, text(s_)))) for s_ in ("ABC", "DEF", "CAB", "FED", "BAD", "ACE", "DAB", "FACE")]
+    recs[3] = c.add(rec_(-2, 16, fill_(0, -2, 30, 16, L=6), run_(fnt, 34, 0, text("ED"))))
+    tb = c.add(tab_(recs))
+    pc_ = [c.add(prog2(track(rect(20, 100, 300, 60), 2, rws(6, tb, 8, x=24, y=40, dy=40)))),
+           c.add(prog2(track(rect(340, 100, 280, 60), 2, rws(6, tb, 8, x=344, y=120, dy=-60, lvl=(15, 9)))))]
+    st = [arm(c)]
+    t = 2000
+    for i, p_ in enumerate(pc_):
+        st += play_to_end(i, p_, 0x7930 + i, t, 6)
+        t += 400
+    vec("v6-rows-cull", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-lut — §8.5 "lut[s] = ⌊⌊s·L / 15⌋·lvl(t) / 15⌋ ... a source 0 is never drawn ... a FILL writes ⌊L·lvl(t) / 15⌋":
+    # RUNs at L 1, 3, 8, 12, 15, a FILL at 8 and a PIECE at 12, with lvl(t) eased up and falling.
+    c = Cache2(); fnt, gl, _ = font(c, 631)
+    pic = c.add(image2(10, 12, pattern(10, 12, 632)))
+    r0 = c.add(rec_(0, 14, *[run_(fnt, 2 + 58 * k, 0, text("ABCD"), L=L_) for k, L_ in enumerate((1, 3, 8, 12, 15))],
+                    fill_(300, 2, 30, 8, L=8), piece_(pic, 340, 1, L=12)))
+    r1 = c.add(rec_(0, 14, run_(fnt, 2, 0, text("FED CAB"), L=13), fill_(60, 0, 3, 14, L=1), run_(fnt, 70, 0, text("E"), L=2)))
+    tb = c.add(tab_([r0, r1]))
+    pl = [c.add(prog2(track(rect(20, 20, 400, 40), 1, rws(6, tb, 2, x=24, y=22, lvl=(2, 15), ease=EASE_OUT)))),
+          c.add(prog2(track(rect(20, 100, 400, 40), 0, rws(6, tb, 2, x=24, y=102, lvl=(15, 1)))))]
+    st = [arm(c)]
+    t = 2000
+    for i, p_ in enumerate(pl):
+        st += play_to_end(i, p_, 0x7940 + i, t, 6)
+        t += 400
+    vec("v6-rows-lut", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-items — §8.4 "items in record order (a later item draws over an earlier one) ... p_(k+1) = p_k + adv_k (adv
+    # s8)"; "A RUN of only codes 0 and 32 reads no font": PIECE and FILL with RUNs in one record, overlapping; a kerned pen
+    # (adv < 0); a RUN of only code 32 whose font lies outside the cache (taken).
+    c = Cache2(); fnt, gl, _ = font(c, 641)
+    pic = c.add(image2(9, 11, pattern(9, 11, 642)))
+    r0 = c.add(rec_(0, 14, fill_(0, 0, 60, 14, L=4), run_(fnt, 2, 0, text("ABCAB")), piece_(pic, 10, 1),
+                    fill_(30, 4, 20, 4, L=9), run_(fnt, 70, 0, [(65, -3), (66, -2), (67, 2), (68, 4)]),
+                    run_(PAST, 120, 0, [(32, 4), (32, 4)])))
+    r1 = c.add(rec_(0, 14, run_(fnt, 0, 0, [(69, 0), (70, 0), (65, 9)]), piece_(pic, 4, 2, L=7), run_(fnt, 30, 0, [(0, 6), (66, -1), (0, -1), (67, 8)])))
+    tb = c.add(tab_([r0, r1]))
+    pi = [c.add(prog2(track(rect(20, 20, 300, 40), 2, rws(4, tb, 2, x=24, y=24, dy=2)))),
+          c.add(prog2(track(rect(20, 100, 300, 40), 0, rws(4, tb, 2, first=1, x=200, y=104, dx=-150, lvl=(6, 15)))))]
+    st = [arm(c)]
+    t = 2000
+    for i, p_ in enumerate(pi):
+        st += play_to_end(i, p_, 0x7950 + i, t, 4)
+        t += 300
+    vec("v6-rows-items", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-pic — §8.5 "at any lvl(t) they are that picture DRAWn at lvl(t) (DRAW writes ⌊p·v / 15⌋) — over a level-0
+    # backdrop": two rows painted here into one v2 image record (each item in record order, ⌊s·L / 15⌋ for s ≠ 0, a FILL
+    # L), DRAWn, and the same rows as ROWS, under one ease, place and lvl(t); the keyframe again between the two plays.
+    # The vector's "same" key names each pair of steps whose answers must be equal.
+    c = Cache2(); fnt, gl, lv = font(c, 651)
+    pimg = pattern(6, 5, 652)
+    prec = c.add(image2(6, 5, pimg))
+    R0 = [("F", 0, 2, 12, 6, 5), ("R", 1, 0, text("ABC"), 15), ("P", 30, 1, 9)]
+    R1 = [("R", 0, 0, [(68, 5), (69, -2), (70, 6)], 11), ("F", 25, 3, 8, 8, 13), ("R", 28, 1, text("BE"), 7)]
+    def item(it):
+        if it[0] == "F": return fill_(it[1], it[2], it[3], it[4], L=it[5])
+        if it[0] == "R": return run_(fnt, it[1], it[2], it[3], L=it[4])
+        return piece_(prec, it[1], it[2], L=it[3])
+    rr = [c.add(rec_(0, 14, *[item(i_) for i_ in R])) for R in (R0, R1)]
+    tb = c.add(tab_(rr, pitch=14))
+    PW, PH = 48, 28
+    cv = [0] * (PW * PH)
+    def blit(px, w, h, x0, y0, L):
+        for yy in range(h):
+            for xx in range(w):
+                s_ = px[yy * w + xx]
+                if s_ and 0 <= x0 + xx < PW and 0 <= y0 + yy < PH: cv[(y0 + yy) * PW + x0 + xx] = s_ * L // 15
+    for i_, R in enumerate((R0, R1)):
+        oy = 14 * i_
+        for it in R:
+            if it[0] == "F":
+                for yy in range(it[4]):
+                    for xx in range(it[3]): cv[(oy + it[2] + yy) * PW + it[1] + xx] = it[5]
+            elif it[0] == "R":
+                pen = it[1]
+                for cd, a in it[3]:
+                    if cd not in (0, 32):
+                        k = (cd - 32) % 6
+                        blit(lv[k], SIZES[k][0], SIZES[k][1], pen, oy + it[2], it[4])
+                    pen += a
+            else: blit(pimg, 6, 5, it[1], oy + it[2], it[3])
+    assert PW >= 28 + 12 + 6 and max(cv) <= 15
+    picrec = c.add(image2(PW, PH, cv))
+    area = rect(100, 100, 80, 50)
+    pdraw = c.add(prog2(track(area, 0, d2(6, picrec, 104, 108, dy=3, lvl=(15, 2), ease=EASE_OUT))))
+    prows = c.add(prog2(track(area, 0, rws(6, tb, 2, x=104, y=108, dy=3, lvl=(15, 2), ease=EASE_OUT))))
+    st = [arm(c)]
+    a0 = len(st); st += play_to_end(0, pdraw, 0x7960, 2000, 6)
+    st += [step(tk(2400), msg(kf))]                                         # the panel and the shadow as before the first play
+    b0 = len(st); st += play_to_end(0, prows, 0x7961, 2500, 6)
+    vec("v6-rows-pic", st, same=[[a0 + k, b0 + k] for k in range(7)])
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-roles — §8.5 "κ = (q << 16) | j ... s = 1 + (H2(seed, κ) mod (n − N)); out shows its code for t < s, the
+    # noise alphabet[H3(seed, κ, t) mod n_alpha] for N steps, then nothing; in is the reverse ... codes 0 and 32 draw
+    # nothing in every role ... role 1 draws no PIECE or FILL; role 2 draws them every step": roles 1 and 2 with N 0 and
+    # N ≥ 1, opt bit 7 with a tag, one record at two rows of a RING table (two schedules), code 32 in a row and in the
+    # alphabet.
+    c = Cache2(); fnt, gl, _ = font(c, 661)
+    al = c.add(alphabet(range(65, 71)))
+    al32 = c.add(alphabet([32, 65, 32, 66]))
+    pic = c.add(image2(8, 10, pattern(8, 10, 662)))
+    q0 = c.add(rec_(0, 14, fill_(0, 1, 40, 10, L=3), run_(fnt, 2, 0, text("AB CDE F")), piece_(pic, 80, 1, L=10)))
+    q1 = c.add(rec_(0, 14, run_(fnt, 0, 0, text("FACE BAD"))))
+    ta, ta32 = c.add(tab_([q0, q1, q0], alpha=al, ring=True)), c.add(tab_([q0, q1, q0], alpha=al32, ring=True))
+    pr = [c.add(prog2(track(rect(20, 20 + 60 * k, 300, 50), 1, rws(10, tb_, 3, role=ro, noise=N_, x=24, y=22 + 60 * k, seed=0x5100 + k, opt=o_))))
+          for k, (tb_, ro, N_, o_) in enumerate(((ta, 1, 0, 0), (ta, 1, 3, 0), (ta, 2, 0, 0), (ta, 2, 4, 0x80), (ta32, 1, 2, 0x80), (ta, 2, 9, 0)))]
+    st = [arm(c)]
+    t = 2000
+    for i, p_ in enumerate(pr):
+        st += play_to_end(i % 4, p_, 0x7970 + i, t, 10)
+        t += 500
+    vec("v6-rows-roles", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-fail — §8.4's refusals, one a step: each malformed field of the table, a record or its items (5, at the
+    # walk), each segment field (5), n − N = 0 (12) and a RETARGET of a ROWS instance (12, verb ≥ PIECES).
+    c = Cache2(); fnt, gl, _ = font(c, 671)
+    al = c.add(alphabet(range(65, 71)))
+    pic = c.add(image2(6, 8, pattern(6, 8, 672)))
+    badimg = c.add(u16(2) + u16(2) + bytes([0x59]))                         # five pixels of four: does not decode
+    good = c.add(rec_(0, 14, run_(fnt, 2, 0, text("ABC")), piece_(pic, 40, 1), fill_(60, 2, 8, 8)))
+    ok_tab = c.add(tab_([good, good], alpha=al))
+    ok = c.add(prog2(track(rect(20, 300, 300, 60), 1, rws(6, ok_tab, 2, x=24, y=302))))
+    def r_(*items, **kw): return c.add(rec_(0, 14, *items, **kw))
+    one = run_(fnt, 2, 0, text("AB"))
+    bad_recs = [r_(one, ln=len(rec_(0, 14, one)) - 2),                     # len cut: the RUN runs past it
+                r_(one, ln=len(rec_(0, 14, one)) + 2, tail=bytes([3, 15])),   # len long: a FILL cut by it
+                r_(ln=3),                                                   # len 3
+                r_(bytes([0, 15]) + bytes(8)),                              # an item type 0
+                r_(bytes([4, 15]) + bytes(8)),                              # type 4
+                r_(run_(fnt, 2, 0, [])),                                    # RUN n 0
+                r_(run_(fnt, 2, 0, text("A"), res=1)),                      # RUN's reserved byte
+                r_(run_(fnt, 2, 0, [(65, 6), (5, 6)])),                     # a code 5
+                r_(run_(fnt, 2, 0, [(31, 6)])),                             # a code 31
+                *[r_(run_(fnt, 2, 0, text("A"), L=0x0F | b_)) for b_ in (0x10, 0x20, 0x40, 0x80)],   # opt bits 4–7
+                r_(piece_(pic, 2, 1, L=0x2F)),                              # PIECE opt bit 5
+                r_(fill_(2, 2, 4, 4, L=0x1F)),                              # FILL opt bit 4
+                r_(fill_(2, 2, 0, 4)), r_(fill_(2, 2, 4, 0)), r_(fill_(2, 2, 4, 4, res=1)),   # FILL w 0, h 0, its reserved byte
+                r_(piece_(badimg, 2, 1)),                                   # a PIECE record that does not decode
+                r_(piece_(PAST, 2, 1)),                                     # a PIECE record outside the cache
+                r_(run_(PAST, 2, 0, text("A"))),                            # a RUN's font outside the cache
+                c.add(rec_(0, 9, run_(fnt, 2, 0, text("A")))),              # ink outside the band: code 65 (11 rows) in 9
+                c.add(rec_(0, 14, piece_(pic, 2, -1))),                     # a PIECE above it
+                c.add(rec_(0, 14, fill_(2, 0, 4, 15)))]                     # a FILL past it
+    bad_tabs = [tab_([good], n=0), tab_([good], n=1025), tab_([good], fl=0x02), tab_([good], res=1), tab_([PAST]),
+                tab_([good], alpha=PAST)] + [tab_([r]) for r in bad_recs]
+    bad_p = [c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(4, c.add(tb_), 1, role=1 if k == 5 else 0, noise=1 if k == 5 else 0, x=24, y=22)), bad=True))
+             for k, tb_ in enumerate(bad_tabs)]
+    noal = c.add(tab_([good]))
+    bad_p += [c.add(prog2(track(rect(20, 20, 300, 60), 1, s_), bad=True)) for s_ in (
+        rws(4, ok_tab, 1, role=3, x=24, y=22),                              # role 3
+        rws(4, ok_tab, 0, x=24, y=22), rws(4, ok_tab, 33, x=24, y=22),      # m 0 and 33
+        rws(4, ok_tab, 1, noise=1, x=24, y=22),                             # h1 with role 0
+        rws(4, noal, 1, role=1, noise=2, x=24, y=22),                       # no alphabet with N ≥ 1
+        rws(4, ok_tab, 1, role=1, noise=0x102, x=24, y=22),                 # h1 bits 8–15
+        rws(4, ok_tab, 1, aux1=1 | 0x40, x=24, y=22),                       # aux1 bit 6
+        rws(4, ok_tab, 1, aux1=1 | 0x400, x=24, y=22),                      # aux1 bit 10
+        rws(4, ok_tab, 1, x=24, y=22, w0=1), rws(4, ok_tab, 1, x=24, y=22, w1=1),   # w0, w1
+        rws(4, ok_tab, 1, x=24, y=22, anchor=1),                            # the anchor
+        rws(4, ok_tab, 1, x=24, y=22, opt=0x01))]                           # opt bit 0
+    nN = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(3, ok_tab, 2, role=2, noise=3, x=24, y=22))))   # n − N = 0: 12
+    st = [arm(c)]
+    t = 2000
+    st += [step(tk(t + 10 * i), msg(play(3, P, b_, 0x7980 + i))) for i, b_ in enumerate(bad_p + [nN])]
+    t += 10 * len(bad_p) + 100
+    st += [step(tk(t), msg(play(0, P, ok, 0x79A0))), step(tk(t + P), wake()),
+           step(tk(t + P + 5), msg(retarget(0))),                           # a RETARGET of a ROWS instance: 12
+           step(tk(t + 2 * P), wake())]
+    vec("v6-rows-fail", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-cap — §8.5's term against §7.12's cap (C ≤ 8,000,000 taken, over it 12): m 32 rows of 255 glyphs each; pairs
+    # at exactly the cap and over it, decided by a FILL (one more pixel), a PIECE (one column more), the role's alphabet
+    # (a larger glyph among its codes), and a plain row past an end (it adds nothing) against the same rows on a RING
+    # table (the row past the end wraps and is counted).
+    c = Cache2()
+    flat = [7] * 40 + [12] * 40
+    gk = [c.add(glyph(8, 10, flat)), c.add(glyph(8, 10, flat[::-1]))]
+    big = c.add(glyph(9, 13, pattern(9, 13, 681)))
+    fnt = c.add(font224([big if k == 70 - 32 else gk[k % 2] for k in range(224)]))   # code 70 → the larger glyph
+    alA, alB = c.add(alphabet([65, 66])), c.add(alphabet([65, 70]))
+    pA, pB = c.add(image2(6, 4, pattern(6, 4, 682))), c.add(image2(7, 4, pattern(7, 4, 682)))
+    row255 = run_(fnt, 0, 0, [(65 + k % 2, 8) for k in range(255)])
+    G = c.add(rec_(0, 16, row255))
+    full = rect(0, 0, 640, 480)
+    def fillers(S):
+        """FILL items whose terms (w·h + 64 each) sum to S exactly, the last one row high and under 640 wide."""
+        for k in range(0, 80):
+            w = (S - 64 - 64 * k) % 640
+            H_ = (S - 64 - w - 64 * k) // 640
+            if w == 0 or H_ < 0: continue
+            hs = [255] * (H_ // 255) + ([H_ % 255] if H_ % 255 else [])
+            if len(hs) == k: return [(640, h_) for h_ in hs] + [(w, 1)]
+        raise ValueError(S)
+    def build(cc, extra, fills, n_rows=32, m=32, ring=False, alpha=NONE, role=0, noise=0, reg=True):
+        last = cc.add(rec_(0, 255, row255, *extra, *[fill_(0, 0, w_, h_) for w_, h_ in fills]))
+        tb_ = cc.add(tab_([G] * (n_rows - 1) + [last], alpha=alpha, ring=ring))
+        return cc.add(prog2(track(full, 0, rws(4, tb_, m, role=role, noise=noise, y=0)), reg=reg))
+    def at_cap(extra=(), **kw):
+        cc = copy.deepcopy(c)
+        p0 = build(cc, extra, [], reg=False, **kw)
+        fl_ = fillers(CAP - cost(cc.buf, p0))
+        p_ = build(c, extra, fl_, **kw)
+        assert cost(c.buf, p_) == CAP, cost(c.buf, p_)
+        return p_, fl_
+    pairs = []
+    p_, fl_ = at_cap()                                                       # a FILL one pixel wider: over
+    pairs.append((p_, build(c, (), fl_[:-1] + [(fl_[-1][0] + 1, 1)])))
+    p_, fl_ = at_cap([piece_(pA, 0, 0)])                                     # a PIECE one column wider: over
+    pairs.append((p_, build(c, [piece_(pB, 0, 0)], fl_)))
+    p_, fl_ = at_cap(alpha=alA, role=1, noise=1)                             # the alphabet's 65, 66 add nothing; 70 is larger: over
+    pairs.append((p_, build(c, (), fl_, alpha=alB, role=1, noise=1)))
+    p_, fl_ = at_cap(n_rows=31, m=32)                                        # the 32nd row is past the end of 31: nothing
+    pairs.append((p_, build(c, (), fl_, n_rows=31, m=32, ring=True)))        # on RING it is row 0 again: over
+    for a_, o_ in pairs: assert cost(c.buf, o_) > CAP == cost(c.buf, a_)
+    assert cost(c.buf, pairs[0][1]) == CAP + 1
+    st = [arm(c)]
+    t = 2000
+    for i, (a_, o_) in enumerate(pairs):
+        st += [step(tk(t), msg(play(0, P, a_, 0x79B0 + 2 * i))), step(tk(t + P), wake()),
+               step(tk(t + P + 5), msg(play(0, P, o_, 0x79B1 + 2 * i))), step(tk(t + 2 * P), wake())]
+        t += 200
+    vec("v6-rows-cap", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-close — §8.5 "the read range ... the table, the records it names, the alphabet (role 1 or 2 and N ≥ 1), the
+    # fonts and glyph records the RUNs name, and the PIECE records ... a cache write that meets it closes the instance": a
+    # write meeting a record, a glyph, the font, the alphabet and the table of an open ROWS instance (each closes it), one
+    # past the range (it stays open).
+    c = Cache2(); fnt, gl, _ = font(c, 691)
+    al = c.add(alphabet([65, 66, 67]))
+    pic = c.add(image2(6, 8, pattern(6, 8, 692)))
+    r0 = c.add(rec_(0, 14, run_(fnt, 2, 0, text("ABC")), piece_(pic, 40, 1)))
+    tb = c.add(tab_([r0, r0], alpha=al))
+    pcl = c.add(prog2(track(rect(20, 20, 300, 60), 1, rws(8, tb, 2, role=1, noise=2, x=24, y=22, seed=0x6161))))
+    miss = c.reserve(16)
+    ents = dict(c.entries)
+    st = [arm(c)]
+    t = 2000
+    for i, o4 in enumerate((r0, gl[(66 - 32) % 6], fnt, al, tb, pic, miss)):
+        data = ents.get(o4, bytes(16))
+        st += [step(tk(t), msg(play(1, P, pcl, 0x79C0 + i))), step(tk(t + P), wake()),
+               step(tk(t + P + 5), msg(cache_write2((o4, data)))),          # a write over what it reads: closed (outcome 1)
+               step(tk(t + 2 * P), wake()), step(tk(t + 3 * P), wake())]
+        t += 300
+    vec("v6-rows-close", st)
+
+    # -------------------------------------------------------------------------------------------------------------------
+    # v6-rows-bound — §8.4 "aux0 ... a parameter may name it (pref 16)"; "A SET decides with params 0" — a bound
+    # three-track pan over a RING table of 8: rows above (P0 = c − 3), the band with two looks through kind 3 (the old
+    # row out, P1 = c, then the new row in, P2 = c ± 1) and rows below (P3), fired mid-list and across both RING wraps; a
+    # COMMIT and a DISCARD; a SET with role bits 3 (5) and a SET whose aux1 comes from a parameter (pref 17: m 0, 5).
+    c = Cache2(); fnt, gl, _ = font(c, 701)
+    al = c.add(alphabet(range(65, 71)))
+    words = ("ACE", "BED", "CAFE", "DAB", "EBB", "FADE", "BEAD", "FACE")
+    tR = c.add(tab_([c.add(rec_(0, 14, run_(fnt, 2, 0, text(w_), L=9))) for w_ in words], ring=True))
+    tB = c.add(tab_([c.add(rec_(0, 16, fill_(0, 0, 200, 16, L=2), run_(fnt, 4, 1, text(w_)))) for w_ in words], alpha=al, ring=True))
+    A_, B_, C_ = rect(20, 40, 300, 48), rect(20, 90, 300, 18), rect(20, 110, 300, 48)
+    pk = c.add(prog2(track(A_, 1, rws(8, tR, 3, x=24, y=42, dy=-16, pref0=pref(0, F_AUX0))),
+                     track(B_, 3, rws(4, tB, 1, role=1, noise=2, x=24, y=91, seed=0x7171, pref0=pref(1, F_AUX0)),
+                           rws(4, tB, 1, role=2, noise=2, x=24, y=91, seed=0x7172, pref0=pref(2, F_AUX0))),
+                     track(C_, 1, rws(8, tR, 3, x=24, y=112, dy=-16, pref0=pref(3, F_AUX0)))))
+    pk3 = c.add(prog2(track(B_, 3, rws(4, tB, 1, role=3, noise=2, x=24, y=91)), bad=True))                 # role 3: 5 at the SET
+    pk17 = c.add(prog2(track(B_, 3, rws(4, tB, 1, role=1, noise=2, x=24, y=91, pref0=pref(0, F_AUX1))), bad=True))   # aux1 from P0: m 0, 5
+    up = [(K_CUR, -3), (K_CUR, 0), (K_CUR, 1), (K_CUR, 2)]
+    dn = [(K_CUR, -4), (K_CUR, 0), (K_CUR, -1), (K_CUR, 1)]
+    s = Seq()
+    st = [arm(c), step(tk(1010), msg(bind_list(0, NONE, 8, 0, 16, 1)),
+                       msg(bind_set(0, ANY, UP, 0, 1, 0, P, pk, up)), msg(bind_set(1, ANY, DOWN, 0, -1, 0, P, pk, dn)))]
+    t = 2000
+    for k in range(7):                                                      # UP from 0 to 7: P0 wraps below 0, P3 past 7
+        s.fire()
+        st += [step(tk(t), inp(RING, UP)), step(tk(t), wake()), step(tk(t + P), wake())]
+        t += 3 * P if k % 2 else 9 * P                                      # every other fire lands mid-play (the next fire closes it)
+    a = s.fire()
+    st += [step(tk(t), inp(RING, DOWN)), step(tk(t), wake()), step(tk(t + P), wake()),
+           step(tk(t + P + 10), msg(commit(0, a, 0, 6, pk, (3, 7, 6, 8)))),        # adopts the drawing local
+           step(tk(t + 2 * P), wake())]
+    t += 10 * P
+    b = s.fire()
+    st += [step(tk(t), inp(RING, DOWN)), step(tk(t), wake()),
+           step(tk(t + 10), msg(discard(0, b, 0, 6))), step(tk(t + P), wake())]
+    t += 10 * P
+    st += [step(tk(t), msg(bind_set(2, ANY, UP, 0, 1, 0, P, pk3, up))),            # role 3 at the SET: 5
+           step(tk(t + 10), msg(bind_set(2, ANY, UP, 0, 1, 0, P, pk17, up)))]      # aux1 = P0 = 0 at the SET: m 0, 5
+    vec("v6-rows-bound", st)
+
+    for vec_ in v:
+        vec_["contract"] = 2
+        vec_["start"] = "zero"
+        vec_["panel"] = True
+        vec_["features"] = [FEATURES_C4]                               # §8.10: every v6 vector carries 0x3dff
+    return v
+
 def check_pairs(vecs):
     """Spec §3 DV: a "pair" key names exactly two vectors that send the same messages and differ only in their wakes
     (ticks and wake ops), so both harnesses can compare their final P."""
@@ -5058,19 +5528,22 @@ def main():
     v5x += vectors_v5_dm(kf)                         # C3 stage DM-2a: one new file (`v5-dm-rain-fire`); `v5-ship-ring-matrix-352` is ShipVectors'
     v5x += vectors_v5_dm2b(kf)                       # C3 stage DM-2b: one new file (`v5-dm-cells-fire`); `v5-ship-ring-scramble-352` is ShipVectors'
     v5x += vectors_v5_txb(kf)                        # C3 stage TXB: one new file (`v5-txb-bench`), the probe's six programs
+    v6 = vectors_v6_rows(kf)                         # C4 stage K1: the `v6-rows-*` inputs (§8.10)
     n_msgs, n_progs, found3, _ = check_v3(v3)
     m4, p4, found4, _ = check_v3(v4, c2=True)
     m5, p5, found5, g5 = check_v3(v5 + v5x, c3=True)
+    m6, p6, found6, g6 = check_v3(v6, c4=True)
     n_pairs = check_pairs(v5)
-    check_found(found3 | found4 | found5)
+    check_found(found3 | found4 | found5 | found6)
     n_neutral = check_neutral(v12 + v3)
     n_neutral3 = check_neutral_c3(v12 + v3 + v4)
-    for build, got in ((vectors_v3, v3), (vectors_v4, v4), (vectors_v5, v5), (lambda k: vectors_v5_x2(k) + vectors_v5_x3(k) + vectors_v5_dw(k) + vectors_v5_dm(k) + vectors_v5_dm2b(k) + vectors_v5_txb(k), v5x)):
+    for build, got in ((vectors_v3, v3), (vectors_v4, v4), (vectors_v5, v5), (lambda k: vectors_v5_x2(k) + vectors_v5_x3(k) + vectors_v5_dw(k) + vectors_v5_dm(k) + vectors_v5_dm2b(k) + vectors_v5_txb(k), v5x), (vectors_v6_rows, v6)):
         assert json.dumps(build(kf)) == json.dumps(got), f"{build.__name__} is not deterministic"
     print(f"self-check: {len(v3)} C1 vectors, {n_msgs} mode-25/26 messages decoded, {n_progs} named programs walked; "
           f"{len(v4)} C2 vectors, {m4} mode-26/27/28 messages and inputs decoded, {p4} named programs walked; "
           f"{len(v5)} + {len(v5x)} C3 vectors ({n_pairs} fold pairs), {m5} mode-26/27/28 messages and inputs decoded, {p5} named programs "
           f"walked, {g5} GLYPHS segments' tables, lists, alphabets, rain records and glyphs read; "
+          f"{len(v6)} C4 vectors, {m6} messages and inputs decoded, {p6} named programs walked, {g6} GLYPHS segments read; "
           f"{n_neutral} v1/v2/v3 messages build-neutral; {n_neutral3} v1–v4 messages neutral on a bit-11 build; "
           f"{len(WELL_FORMED)} programs built well formed, "
           f"{len(BAD_SHAPE)} malformed on purpose")
@@ -5078,7 +5551,7 @@ def main():
     prefixes = tuple(x for x in a.only.split(",") if x) if a.only else None
     out = pathlib.Path(a.out) if a.out else OUT
     out.mkdir(parents=True, exist_ok=True)
-    for vec in v12 + v3 + v4 + v5 + v5x:
+    for vec in v12 + v3 + v4 + v5 + v5x + v6:
         if prefixes and not vec["name"].startswith(prefixes): continue
         p = out / f"{vec['name']}.json"
         vec = _merged(p, vec)

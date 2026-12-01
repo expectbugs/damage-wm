@@ -942,6 +942,48 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), problems, "the ship vectors:\n" + problems.joinToString("\n"))
     }
 
+    /** Build C4 (`FIRMWARE.md` §8.10, `v6-rows-pic`): a vector's `"same"` key names pairs of its steps whose answers are
+     *  equal — each lens's shadow and panel, at each of its feature sets — here on the model, every step run whether
+     *  filled or not (§8.5's claim is the model's as much as the C's). No repo vector carries the key until the fork fills
+     *  the v6 set; `DAMAGE_VECTOR_DIR` points the class at the inputs. Every step of a `v6-` vector is run too (an op the
+     *  runner does not know is a problem), and RIGHT's return codes and refusal record per step are printed: what the
+     *  model answers to the inputs, for the record until the C answers them. */
+    @Test
+    fun theSameKeysStepsAnswerAlike_8_10() {
+        val problems = ArrayList<String>()
+        var pairs = 0
+        for (f in vectorFiles(vectorDir())) {
+            val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
+            val name = vec["name"]!!.jsonPrimitive.content
+            val same = vec["same"]?.jsonArray?.map { p -> p.jsonArray.map { it.jsonPrimitive.int } }
+            if (same == null && !name.startsWith("v6-")) continue
+            if (name.startsWith("v6-") && featureSets(vec)?.contains(C4_FEATURES) != true) problems += "$name: its features ${vec["features"]} do not list 0x3dff (§8.10)"
+            val steps = vec["steps"]!!.jsonArray
+            val contract = vec["contract"]?.jsonPrimitive?.int ?: 1
+            for (features in featureSets(vec) ?: listOf(null)) for (arm in Arm.entries) {
+                val sim = newSim(contract, features)
+                var now = 0L
+                val answers = steps.mapIndexed { i, stepEl ->
+                    val rcs = ArrayList<Int>()
+                    for (opEl in stepEl.jsonObject["ops"]!!.jsonArray)
+                        now = runOp(sim, arm, opEl.jsonObject, now, rcs) ?: run { problems += "$name step $i: unknown op $opEl"; now }
+                    val sent = sim.conformanceSent(arm)
+                    sim.conformanceStockCalls(arm)
+                    if (arm == Arm.RIGHT && features == featureSets(vec)?.first())
+                        println("v6 model: $name step $i rc $rcs ref ${sim.refusalRecord(arm)} sent ${sent.size}")
+                    sim.shadowCrc32(arm) to sim.panelCrc32(arm)
+                }
+                for ((a, b) in same ?: emptyList()) {
+                    pairs++
+                    if (answers[a] != answers[b]) problems += "$name@${features?.let { "0x" + it.toString(16) }} lens $arm: steps $a and $b answer " +
+                        "${answers[a]} and ${answers[b]} (shadow, panel); its \"same\" key says they are equal"
+                }
+            }
+        }
+        println("ConformanceVectorTest: $pairs \"same\" step pair(s) compared on the model")
+        assertEquals(emptyList(), problems, problems.joinToString("\n"))
+    }
+
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
 
     private companion object {
@@ -952,6 +994,9 @@ class ConformanceVectorTest {
         const val C2_FEATURES = 0x5FF
         /** §7.9: C3 adds bit 11. */
         const val C3_FEATURES = 0xDFF
+        /** §8.7: C4 adds bit 12 (ROWS) and bit 13 (PULSE); `make_vectors.py` lists it in every v3–v5 vector and is every
+         *  v6 vector's own (§8.10). */
+        const val C4_FEATURES = 0x3DFF
         /** Stage X3D's model-follows-§7.3 file (`make_vectors.py`): a hinted present with an owner open (the R1.21 row's
          *  names). */
         const val X3_HINT = "v5-x3-hint"
