@@ -38,15 +38,23 @@ object Transitions {
     enum class Effect(val id: String, val label: String) {
         DEPTH("depth", "Depth"), WARP("warp", "Warp"), FLIP("flip", "Flip"), FALL("fall", "Fall"),
         GLITCH("glitch", "Glitch"), EXPLODE("explode", "Explode"), FADE("fade", "Fade"), BUILD("build", "Build"),
-        ENCODE("encode", "Encode"), MATRIX("matrix", "Matrix");
+        ENCODE("encode", "Encode"), MATRIX("matrix", "Matrix"),
+        /** Stage A1 (decisions D27): two that play on the installed engine — his logo in a burst outline growing over the
+         *  dimmed screen and shrinking away from the new one, and the old screen squashed to a line and a dot and the new
+         *  one powered on from them. */
+        BATMAN("batman", "The Batman"), CRT("crt", "CRT");
         val glyphs: Boolean get() = this == ENCODE || this == MATRIX
+        /** Stage A1: draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]) — the shell leaves it out of an act's
+         *  pick until the block's write is counted. */
+        val resident: Boolean get() = this == BATMAN
         companion object { fun of(id: String): Effect? = entries.firstOrNull { it.id == id } }
     }
 
     /** The effects each tier offers, in its rows' order — `MOTION.md` §7's (Close/Back: Select's, each reversed in time). */
     fun effectsOf(tier: Tier): List<Effect> = when (tier) {
-        Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE)
-        Tier.LOCK -> listOf(Effect.FADE, Effect.BUILD, Effect.MATRIX, Effect.ENCODE, Effect.GLITCH, Effect.EXPLODE)
+        Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE,
+            Effect.BATMAN, Effect.CRT)
+        Tier.LOCK -> listOf(Effect.FADE, Effect.BUILD, Effect.MATRIX, Effect.ENCODE, Effect.GLITCH, Effect.EXPLODE, Effect.BATMAN, Effect.CRT)
     }
 
     /** The tier's effects as first stored — what a stored value that names nothing this build draws reads as. */
@@ -90,23 +98,32 @@ object Transitions {
      * his 640 × 352 gives (modeled at the other heights). C3 X2MX2 item 1 (decisions CJ (2); the lead extended it to all
      * four): where the fit gave the frames, the period is then the whole tick that fills the half with them
      * (⌊length·1.024 / frames⌋, at least the fit, at most 128) — a half plays its length less under a tick a step, as the
-     * effects off the fit do. Every other effect: [timing].
+     * effects off the fit do. Stage A1 (decisions D27 (1), (2)): the Batman and CRT under `Auto` play their own fit, not
+     * clamped at 16 frames — as many steps a half as the length holds at the fit's period (CRT: its step by the phone's form
+     * over its tracks' areas, 16 ticks at every height, so 28 frames at 450 ms; the Batman: its period from the length, 16
+     * ticks the floor, its peak steps folding on the glasses — field 9 says by how much); an explicit `Frames` is
+     * honoured as for every effect. Every other effect: [timing].
      */
     fun timingFor(effect: Effect, lengthMs: Int, frames: Int, area: Rect, cells: Int = 0): Timing {
         val base = timing(lengthMs, frames)
         val px = area.w.toDouble() * area.h
+        val auto = frames <= 0 && (effect == Effect.BATMAN || effect == Effect.CRT)
         val ms = when (effect) {
             Effect.ENCODE -> 0.5 + 0.036e-3 * px + 0.058 * cells
             Effect.MATRIX -> 0.5 + 0.036e-3 * px + 0.065 * rainCols(area) * RAIN_TRAIL
             Effect.WARP -> 0.5 + (WARP_STEP_MS_352 - 0.5) * px / MEASURED_PX
             Effect.FLIP -> 0.5 + (FLIP_STEP_MS_352 - 0.5) * px / MEASURED_PX
+            // stage A1: the in half's two tracks (the larger half), the line's band over the whole area
+            Effect.CRT -> 0.5 + 0.036e-3 * (px + area.w * CRT_BAND_H)
+            Effect.BATMAN -> 0.0                                   // the period from the length: the floor, 16 ticks
             else -> return base
         }
         val fit = Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt().coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
         // C3 X1MX2 item 3's class: the frames give only to a longer period — at the setting's own period (rounded to whole
         // ticks, so 2·T·P may pass the length by under a tick a step) the setting's frames play, as for every other effect
-        if (fit <= base.period) return base
-        val f = (minOf(base.steps * 2, Math.floor(lengthMs * 1.024 / fit).toInt()) / 2 * 2).coerceAtLeast(2)
+        if (!auto && fit <= base.period) return base
+        val held = Math.floor(lengthMs * 1.024 / fit).toInt()
+        val f = ((if (auto) held.coerceAtMost(2 * Motion.MAX_STEPS) else minOf(base.steps * 2, held)) / 2 * 2).coerceAtLeast(2)
         // C3 X2MX2 item 1 (decisions CJ (2), the lead's ruling on Encode and Matrix): the length holds — once the fit has
         // given the frames, the period stretches to the whole tick that fills the half; never under the fit (one step a
         // half already past the length keeps it), and at the period's limit, 128, the half plays T × 128
@@ -172,6 +189,7 @@ object Transitions {
             // its out half Explode's; its in half the pieces arriving one after another
             Effect.BUILD -> Path(spread = SPREAD, level = 0, ease = EaseKind.OUT) to Path(spread = SPREAD, level = 0, stagger = true)
             Effect.ENCODE, Effect.MATRIX -> throw LintError("${e.label} is not a path (C3 DM-T: [build] draws it from the atlas)")
+            Effect.BATMAN, Effect.CRT -> throw LintError("${e.label} is not a path (stage A1: [build] has a builder of its own for it)")
         }
     }
 
@@ -213,7 +231,11 @@ object Transitions {
      * [start]: the rain's out-half travel (C3 X1MX2 item 1; the built one unless a comparison names another).
      */
     fun build(effects: Motion.Effects, effect: Effect, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int,
-              depth: Int = 8, seed: Int = 0x5EED, glyphs: Glyphs? = null, plane: Int = depth, start: RainStart = RAIN_START): Built {
+              depth: Int = 8, seed: Int = 0x5EED, glyphs: Glyphs? = null, plane: Int = depth, start: RainStart = RAIN_START,
+              emblem: Motion.Source.Record? = null): Built {
+        if (effect == Effect.BATMAN) return batman(effects, reversed, area, timing, at4, room, plane,
+            emblem ?: throw LintError("The Batman: the emblem block is not on the glasses"))
+        if (effect == Effect.CRT) return crt(effects, reversed, area, timing, at4, room, plane)
         if (effect == Effect.MATRIX) return matrix(effects, reversed, area, timing, at4, room, seed, glyphs, plane, start)
         if (effect == Effect.ENCODE) return encode(effects, reversed, area, timing, at4, room, seed,
             glyphs ?: throw LintError("Encode: no cells were recorded for it"))
@@ -451,6 +473,97 @@ object Transitions {
             Write(outL.at4, outL.blob).takeIf { outL.blob.isNotEmpty() }, Write(inL.at4, inL.blob).takeIf { inL.blob.isNotEmpty() })
     }
 
+    /**
+     * The Batman (stage A1; `ANIM-A-spec.md` §2.1; decisions D21, D27 (2)–(5)). Out half (OWN): PIECES uniform layer old,
+     * still (no move, f0 = f1 = 0), its level 15 → 0 — the old screen dims to black, in place, the first track — and over
+     * it the emblem ([emblem], resident) drawn two-axis from [BATMAN_START_W] px wide to [BATMAN_PEAK_W] at its own aspect,
+     * centred on the area at the act's [plane] (left −p, right +p) and coming forward by [BATMAN_FORWARD] px (left +F,
+     * right −F), an ease-in table, a source 0 not drawn (opt bit 4: the burst's outside is see-through). Each larger pose
+     * covers the last on the firmware's maps (§7.11's later track over a still in-place track — `TransitionsTest` checks
+     * every step count the settings reach). In half (OWN + LAND): the shadow brought up from black (backdrop 0, DRAW `new`,
+     * level 0 → 15) behind the emblem shrinking back from the peak, forward F → 0, ease-out. Grow-then-shrink is its own
+     * reverse in time: Back's and leaving the clock's programs are these.
+     */
+    private fun batman(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, plane: Int, e: Motion.Source.Record): Built {
+        val n = timing.steps
+        val h0 = maxOf(1, Math.round(BATMAN_START_W.toDouble() * e.h / e.w).toInt())
+        val h1 = maxOf(1, Math.round(BATMAN_PEAK_W.toDouble() * e.h / e.w).toInt())
+        // the record's own rect centred on the area: the centre anchors centre every drawn size on it (§7.5, §6.6)
+        val x = area.x + (area.w - e.w) / 2; val y = area.y + (area.h - e.h) / 2
+        val f = BATMAN_FORWARD
+        var off = at4
+        val grow = tableFor(EaseKind.IN, n, off)!!.also { off += words(it.record.size) }
+        val out = half("out") { Motion.program2(off, effects, own = true) {
+            track(area, Motion.Backdrop.None) { pieces(Motion.LAYER_OLD, n, Motion.Ease.Linear, lvl0 = 15, lvl1 = 0, f0 = 0, f1 = 0) }
+            track(area, area, Motion.Backdrop.None) { draw(e, x - plane, y, dx = f, xR = x + plane, dxR = -f, n = n, ease = grow, opt = OPT_TRANSPARENT,
+                w0 = BATMAN_START_W, w1 = BATMAN_PEAK_W, h0 = h0, h1 = h1, anchor = 1, hAnchor = 1) }
+        } }
+        off += words(out.bytes.size)
+        val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
+            track(area, Motion.Backdrop.Level(0)) { draw(Motion.Source.New, area.x, area.y, lvl0 = 0, lvl1 = 15, ease = Motion.Ease.Linear, n = n) }
+            track(area, area, Motion.Backdrop.None) { draw(e, x - plane + f, y, dx = -f, xR = x + plane - f, dxR = f, n = n, ease = Motion.Ease.EaseOut,
+                opt = OPT_TRANSPARENT, w0 = BATMAN_PEAK_W, w1 = BATMAN_START_W, h0 = h1, h1 = h0, anchor = 1, hAnchor = 1) }
+        } }
+        off += words(inn.bytes.size)
+        return Built(Effect.BATMAN, reversed, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+    }
+
+    /**
+     * CRT off/on (stage A1; `ANIM-A-spec.md` §2.2; decisions D27). Out half (OWN), one track in place: SHRINK of rows alone
+     * to a 2-row band at the area's centre (width unscaled, vacated rows 0, an ease-in table) — the old screen squashes
+     * into a bright line. In half (OWN + LAND), its n steps in three phases ([crtPhases]): track 0, backdrop 0, waits k1 + k2
+     * steps (black on black) then draws the shadow from 2 rows to the area's height at the centre, level 0 → 15, ease-out —
+     * the new screen powers on; track 1, over a [CRT_BAND_H]-row band at the centre, draws row 0 (level 15) of a 2 × 2
+     * record through the source window, 2 rows tall, from the area's width to 2 px (k1 steps, ease-in: the line shrinks to a
+     * dot), then back to the area's width (k2, ease-out: the dot widens to a line), then row 1 (level 0, not drawn under opt
+     * bit 4) for one step and holding: the line is gone as the screen comes up. At fewer than 3 steps a half there is no
+     * dot phase (track 0 alone). The record rides the act's slot; nothing resident. Its own reverse: Back's programs are
+     * these.
+     */
+    private fun crt(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, plane: Int): Built {
+        val n = timing.steps
+        val (k1, k2) = crtPhases(n)
+        val k3 = n - k1 - k2
+        val a = (area.h - 2) shr 1                                 // the band SHRINK keeps at H = 2, anchor centre (§7.5)
+        var off = at4
+        val squash = tableFor(EaseKind.IN, n, off)!!.also { off += words(it.record.size) }
+        val dotIn = if (k1 > 0) tableFor(EaseKind.IN, k1, off)!!.also { off += words(it.record.size) } else null
+        val dot = CfwModes.image2Bytes(2, 2, wm.damage.core.gfx.Rle.encodeLevels(byteArrayOf(15, 15, 0, 0)))
+        val dotAt = off.also { off += words(dot.size) }
+        val src = Motion.Source.record(dotAt, dot)
+        val out = half("out") { Motion.program2(off, effects, own = true) {
+            track(area, Motion.Backdrop.None) { shrink(n, squash, w0 = 0, w1 = 0, h0 = area.h, h1 = 2, anchor = 1, hAnchor = 1, vacate = 0, lvl0 = 15, lvl1 = 15) }
+        } }
+        off += words(out.bytes.size)
+        val band = Rect(area.x, area.y + a - 1, area.w, CRT_BAND_H)
+        // the 1-row window drawn 2 rows tall sits at y − 1 (§6.6's centre: y + ((1 − 2) >> 1)), so y = the band's rows a, a + 1;
+        // drawn W wide it sits at x + ((2 − W) >> 1), so x = area.x + (Wa − 2) / 2 puts the full-width line at the area's
+        // left and the 2-px dot at its centre
+        val lx = area.x + (area.w - 2) / 2
+        val ly = area.y + a + 1
+        val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
+            track(area, Motion.Backdrop.Level(0)) {
+                if (k1 + k2 > 0) wait(k1 + k2)
+                draw(Motion.Source.New, area.x, area.y, lvl0 = 0, lvl1 = 15, ease = Motion.Ease.EaseOut, n = k3, h0 = 2, h1 = area.h, anchor = 1)
+            }
+            if (dotIn != null) track(band, band, Motion.Backdrop.None) {
+                draw(src, lx - plane, ly, xR = lx + plane, n = k1, ease = dotIn, w0 = area.w, w1 = 2, h0 = 2, h1 = 2, anchor = 1, hAnchor = 1, windowFirst = 0, windowRows = 1)
+                draw(src, lx - plane, ly, xR = lx + plane, n = k2, ease = Motion.Ease.EaseOut, w0 = 2, w1 = area.w, h0 = 2, h1 = 2, anchor = 1, hAnchor = 1,
+                    windowFirst = 0, windowRows = 1)
+                draw(src, lx - plane, ly, xR = lx + plane, n = 1, opt = OPT_TRANSPARENT, windowFirst = 1, windowRows = 1)
+            }
+        } }
+        off += words(inn.bytes.size)
+        val blob = blobOf(at4, off, room, out, inn)
+        dot.copyInto(blob, (dotAt - at4) * 4)
+        return Built(Effect.CRT, reversed, area, timing, out, inn, at4, blob)
+    }
+
+    /** CRT's in-half phases for [n] steps a half: k1 ≈ 0.3n (the line shrinks to a dot), k2 ≈ 0.2n (the dot widens to a
+     *  line), the rest the power-on; (0, 0) below 3 steps (no dot phase). */
+    fun crtPhases(n: Int): Pair<Int, Int> = if (n < 3) 0 to 0 else maxOf(1, Math.round(n * 0.3).toInt()).let { k1 ->
+        k1 to maxOf(1, Math.round(n * 0.2).toInt()).coerceAtMost(n - k1 - 1) }
+
     /** One CELLS track per list of [l] over [area], offset by its disparity on each lens (a pair of one rect when it has one). */
     private fun cellTracks(b: Motion.ProgramBuilder, l: CellLists.Laid, area: Rect, n: Int, seed: Int) {
         val table = l.table ?: return
@@ -528,6 +641,17 @@ object Transitions {
     private fun stagger(n: Int): Int = (n / 3).coerceAtMost(n - 1)
 
     private fun words(bytes: Int) = (bytes + 3) / 4
+
+    /** Stage A1, the Batman's emblem: drawn from this width (the least that covers every step pair on the firmware's maps,
+     *  `ANIM-A-spec.md` §2.1, `contain24.py`) to this one at the peak (the logo across the screen), coming forward by this
+     *  many px per lens (decisions D27 (3)–(4); tunable here, nothing in the firmware). */
+    const val BATMAN_START_W = 24
+    const val BATMAN_PEAK_W = 650
+    const val BATMAN_FORWARD = 12
+    /** Stage A1, CRT: the line's band (rows) at the area's centre. */
+    const val CRT_BAND_H = 4
+    /** DRAW's opt bit 4: a source 0 is not drawn (§7.4). */
+    private const val OPT_TRANSPARENT = 0x10
 
     /** Further back than the content plane by this much, per lens (Depth). */
     private const val DEPTH_PX = 8

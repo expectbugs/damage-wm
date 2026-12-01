@@ -222,7 +222,7 @@ class SettingsWindow(
                 (if (f == 0) "auto" else "$f") + " (${tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms a half)" +
                     if (f == ShellSettings().framesOf(t)) " (default)" else ""
             }, { s, d ->
-                val fs = ShellSettings.FRAME_COUNTS
+                val fs = ShellSettings.TIER_FRAME_COUNTS
                 s.withTier(t, frames = fs[(fs.indexOf(s.framesOf(t)).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
             }),
         ) + wm.damage.core.motion.Transitions.effectsOf(t).map { e ->

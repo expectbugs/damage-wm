@@ -528,9 +528,11 @@ val LinkState.draw2: Boolean
  *  is not a v1 atlas's (2026-09-15 review: the v1 builder refused it and cached text stayed off). */
 val LinkState.atlasCapacity: Int
     // build C2 (decisions B.4): less Main's own region on a 256 KiB session with BIND in force (`CfwModes.reserveAbove`);
-    // build C3 (DP2): less the transitions' records under it while EFFECTS is in force (`CfwModes.transitionRegion`)
+    // build C3 (DP2): less the transitions' records under it while EFFECTS is in force (`CfwModes.transitionRegion`), and
+    // since stage A1 the emblem block below them (`CfwModes.EMBLEM_BLOCK`)
     get() = if (draw2) cacheSize - wm.damage.core.wire.CfwModes.reserveAbove(cacheSize, bind) -
-        (if (effects) wm.damage.core.wire.CfwModes.TRANSITION_REGION else 0) else wm.damage.core.wire.CfwModes.TEXTURE_CACHE_SIZE
+        (if (effects) wm.damage.core.wire.CfwModes.TRANSITION_REGION + wm.damage.core.wire.CfwModes.EMBLEM_BLOCK else 0)
+        else wm.damage.core.wire.CfwModes.TEXTURE_CACHE_SIZE
 
 /** Build C3 (`FIRMWARE.md` §7.9): ladder stage 5 in force — DamageCaps bit 11 reported and EFFECTS armed (with DRAW2 and
  *  ENGINE, which it needs). Version-2 programs, PLAY-AFTER and the transitions only then (§7.11). */
@@ -540,7 +542,12 @@ val LinkState.effects: Boolean
         flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE != 0
 
 /** Build C3 (DP2): where the transitions' records lie this session — the [wm.damage.core.wire.CfwModes.TRANSITION_REGION]
- *  bytes right above the atlas's layout ([atlasCapacity]), below Main's region and the stage reserve; null without
+ *  bytes right above the emblem block ([emblemBlock]), below Main's region and the stage reserve; null without
  *  EFFECTS. */
 val LinkState.transitionRegion: IntRange?
-    get() = if (!effects) null else atlasCapacity until atlasCapacity + wm.damage.core.wire.CfwModes.TRANSITION_REGION
+    get() = emblemBlock?.let { b -> b.last + 1 until b.last + 1 + wm.damage.core.wire.CfwModes.TRANSITION_REGION }
+
+/** Stage A1 (decisions D27): the resident emblem block this session — the [wm.damage.core.wire.CfwModes.EMBLEM_BLOCK]
+ *  bytes right above the atlas's layout ([atlasCapacity]), below the transition slots; null without EFFECTS. */
+val LinkState.emblemBlock: IntRange?
+    get() = if (!effects) null else atlasCapacity until atlasCapacity + wm.damage.core.wire.CfwModes.EMBLEM_BLOCK

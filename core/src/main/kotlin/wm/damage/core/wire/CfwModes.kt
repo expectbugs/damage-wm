@@ -350,6 +350,13 @@ object CfwModes {
      *  which is that much smaller (`LinkState.atlasCapacity`); nothing else writes there. */
     const val TRANSITION_SLOT = 2 * 1024
     const val TRANSITION_REGION = 2 * TRANSITION_SLOT
+    /** Stage A1 (`private/build087/ANIM-A-spec.md` §2.1; decisions D27): the resident emblem block — the Batman's record,
+     *  written once a session and counted before any act draws from it — directly below the two slots, so the slots sit
+     *  [EMBLEM_BLOCK] + [TRANSITION_REGION] above the atlas's layout and the atlas is that much smaller. A Batman act reads
+     *  from the block to the end of its own slot: in slot 1 that range covers slot 0, so the next act's write into slot 0
+     *  meets it and closes it (as Matrix in slot 1 already is: the latest input wins); atlas patches lie below the block
+     *  and never meet it. The transition region's ceiling (spec §3): 6 KiB, the two slots and this. */
+    const val EMBLEM_BLOCK = 2 * 1024
 
     private fun ownRegion(cacheSize: Int, bind: Boolean) = bind && cacheSize >= CACHE2_MAX_RIDERS
 
