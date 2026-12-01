@@ -97,8 +97,8 @@ class SettingsLocalRowsTest {
         }
         assertEquals(listOf("Scroll", "Select", "Close / Back", "Lock Screen", "Popups", "Switcher"), names(-1), "the page: the tiers' names, then its own row (C3 DW-1b-2)")
         assertEquals(listOf("Effect", "Length", "Frames"), names(0))
-        assertEquals(listOf("Length", "Frames", "Depth", "Warp", "Flip", "Fall", "Glitch", "Encode", "Matrix", "Explode"), names(2), "Close / Back")
-        assertEquals(listOf("Length", "Frames", "Fade", "Build", "Matrix", "Encode", "Glitch", "Explode"), names(3), "Lock Screen")
+        assertEquals(listOf("Length", "Frames", "Depth", "Warp", "Flip", "Fall", "Glitch", "Encode", "Matrix", "Explode", "The Batman", "CRT"), names(2), "Close / Back (A1: The Batman, CRT at the end)")
+        assertEquals(listOf("Length", "Frames", "Fade", "Build", "Matrix", "Encode", "Glitch", "Explode", "The Batman", "CRT"), names(3), "Lock Screen (A1: The Batman, CRT at the end)")
         assertEquals(listOf("Length", "Frames", "Unfurl", "Fade", "Slide"), names(4), "Popups")
         drawn.clear(); (rw.view() as wm.damage.core.shell.WindowView.ListView).paintLens(wm.damage.core.gfx.Gray8(640, 64), wm.damage.core.geom.Rect(0, 0, 640, 64), 2)
         assertEquals(listOf("Unfurl", "on (default)", "tap to adjust"), drawn, "the lens draws the same name, the hint as before")
