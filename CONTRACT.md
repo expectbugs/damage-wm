@@ -427,18 +427,28 @@ transition tier's checked effects) · `text`.
 
 ### 7.1 The one record, on the PC (§15 B3; `INTERFACES.md` §4.3)
 
-As built (S1-2, trimmed in L1): every notice is an item of the pseudo-window `notices` in the PC record,
-`rec.notices.<source>:<thread>`, its value `{occ (the occurrence, as text), raisedAt (an instant, the PC's clock; each
-presenter formats it), app, source, body (fixed at raise, never cut), urgency NORMAL · URGENT, gatedBy (a category),
-target (an address), state RAISED · READ · DISMISSED, heldUntil? (set when Quiet hours hold it, §7.3)}`. Its actions
-are `raise` (the PC's alone, level full), `read` and `dismiss` (level view, from input on any interface). Identity is
-(source, thread) as built (`S/Notifications.kt:178-201`): a new raise on the pair is the next occurrence and supersedes
-the shown one. The notice record is ordered by occurrence, not time (the window's own rule, §2.4): a read or dismiss
-carries its occurrence in its result and changes the record only on that occurrence, and never moves a state backwards
-— a dismiss of an occurrence a newer raise replaced, or a read after a dismiss of the same occurrence, changes nothing
-(never said). The watcher's (rule, episode) and Reminders' (item, scheduled instant) map onto it (`REMINDERS.md` L-06);
-the watcher's alerts keep their own store and acknowledge (`ack {id, episode}`, §6) until S1-5 moves them onto this
-record. An urgent repeat re-shows the same occurrence.
+As built (S1-2, trimmed in L1; the ask, its answer and the agent raiser in POP P1): every notice is an item of the
+pseudo-window `notices` in the PC record, `rec.notices.<source>:<thread>`, its value `{occ (the occurrence, as text),
+raisedAt (an instant, the PC's clock; each presenter formats it), app, source, body (fixed at raise, never cut; an
+ask's question), urgency NORMAL · URGENT, gatedBy (a category), target (an address), state RAISED · READ · DISMISSED ·
+ANSWERED · WITHDRAWN, heldUntil? (set when Quiet hours hold it, §7.3), kind notice · ask (absent: a notice), actions?
+[{id, label, window, action}] (ordinary ops of their own windows, §7.2 item 3); for an ask choices [{id, label}],
+multi, text? (the label of a typed answer's row; absent: none), doc? (a deck's document, by address, §5), and once
+answered answer {choices [ids], text?}}`. Its actions are `raise` (level full: the PC's for any source, and the agent
+`claude`'s — a fixed id like `pc`, outside the device table — for its own source only), `read` and `dismiss` (level
+view, from input on any interface), `answer` (level control, an ask only; judged against the standing ask and refused
+`invalid` with the reason when it names what the ask does not offer) and `withdraw` (the raiser takes its record back;
+level control from anyone else). The agent is refused every other action (`level`). Identity is (source, thread) as
+built (`S/Notifications.kt:178-201`): a new raise on the pair is the next occurrence and supersedes the shown one; a
+raise not above its id's standing occurrence changes nothing. The notice record is ordered by occurrence, not time (the
+window's own rule, §2.4): every other op carries its occurrence in its result, changes the record only on that
+occurrence and never moves a state backwards. DISMISSED, ANSWERED and WITHDRAWN each end an occurrence and the first
+ending stands: a dismiss of an occurrence a newer raise replaced, a read after a dismiss of the same occurrence, an
+answer after a dismiss, or a second, different answer changes nothing (never said); the same answer again changes
+nothing. An unanswered ask waits: nothing answers, dismisses or withdraws it on a clock. The watcher's (rule, episode)
+and Reminders' (item, scheduled instant) map onto it (`REMINDERS.md` L-06); the watcher's alerts keep their own store
+and acknowledge (`ack {id, episode}`, §6) until S1-5 moves them onto this record. An urgent repeat re-shows the same
+occurrence.
 
 ### 7.2 Life
 
@@ -457,7 +467,7 @@ The notice policy (gating, coalescing, read state) moves from `Notifications.kt`
    alerts here, `Open`) are ordinary ops of their window from the interface that pressed them, ordered by that window's
    rule. A button outside Damage (Android, the desktop) offers only reversible actions; anything with a confirm opens
    the app (`INTERFACES.md` §7).
-4. Records leave the live table when dismissed; their history stays in day files (the Notices window later).
+4. Records leave the live table when dismissed, answered or withdrawn; their history stays in day files (the Notices window later).
 
 ### 7.3 Delivery, urgency, quiet hours
 
@@ -486,7 +496,7 @@ PC raises the record right after the status push that carries the waiting sessio
 
 - **Phone-origin records** (glasses battery, route loss, home unreachable, a notice of a table the phone holds): created
   in the phone's copy with a deterministic id and raised on the PC when the wire is up (not built: today the record
-  takes a raise from the PC only). "Home unreachable" is the phone's
+  takes a raise from the PC and the agent `claude` only). "Home unreachable" is the phone's
   alone (§14.3 #9).
 - **Records the PC would raise** (a reminder due, a working-copy window's event): at the due instant the phone raises
   any occurrence the PC has not confirmed as delivered to it, marked **"may repeat"** (`REMINDERS.md` L-44) — a
