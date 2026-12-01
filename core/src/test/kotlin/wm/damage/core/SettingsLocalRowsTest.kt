@@ -65,7 +65,7 @@ class SettingsLocalRowsTest {
         assertEquals(Triple("animations", 2, 6), Triple(win.title(), win.levelDepth(), list().rowCount()))
         list().model.cursor = 2; list().onCommit(2)                                   // Close / Back
         assertEquals(Triple("animations · close / back", 3, 3), Triple(win.title(), win.levelDepth(), win.listLevel()))
-        assertEquals(0 to 10, list().model.cursor to list().rowCount(), "the cursor at rest on the sub menu's first of ten rows")
+        assertEquals(0 to 12, list().model.cursor to list().rowCount(), "the cursor at rest on the sub menu's first of twelve rows (A1: The Batman, CRT)")
         list().onCommit(0)                                                            // Close / Back length: adjust
         assertEquals(Triple(true, 4, 3), Triple(win.isAdjusting, win.levelDepth(), win.listLevel()))
         assertTrue(win.onScrollAdjust(1)); assertEquals(600, st.backLength, "the row steps its ladder as before")

@@ -65,12 +65,19 @@ class EmblemBlockTest {
             assertTrue(owed(r).last().contains("The Batman"), "the second Select plays the Batman: ${owed(r)}")
             assertEquals(1, r.onLoop { r.shell.transitionsWholeByEffectForTest()["batman"] }, "RIGHT played it whole: ${r.notes("transition")}")
             // (ii)–(iii): a session start (the fresh acquire frees the cache): the block goes again, counted again
+            // the rig has no session keeper: the test does the keeper's part (`ShellKeeper`: the shell stopped at the session's
+            // end, the transport too unless the link is kept, then started again)
             assertTrue(r.t.restartSession("test: a session start"), "the session restarts")
+            r.until("the session ended") { !r.t.state.value.started }
+            r.shell.stop(stopTransport = !r.t.state.value.linkKept)
+            r.shell.start(); r.settle("the new session")
             r.until("the block written again after the session start and counted") {
                 r.onLoop { r.shell.emblemRecordForTest() }.let { it != null && it !== first && it.state == StagedRecord.State.PROVEN } }
             r.settle("after the session start")
-            r.doubleTap(); r.until("back on Main after the session start") { r.onLoop { r.shell.currentWindowId() } == null }
-            r.until("Back ends after the session start") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("on Main")
+            if (r.onLoop { r.shell.currentWindowId() } != null) {
+                r.doubleTap(); r.until("back on Main after the session start") { r.onLoop { r.shell.currentWindowId() } == null }
+                r.until("Back ends after the session start") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("on Main")
+            }
             r.tap(); r.until("w0 opens after the session start") { r.onLoop { r.shell.currentWindowId() } == "w0" }
             r.until("the Batman ends after the session start") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("in w0")
             assertEquals(2, r.onLoop { r.shell.transitionsWholeByEffectForTest()["batman"] }, "the Batman whole again after the session start: ${r.notes("transition")}")
