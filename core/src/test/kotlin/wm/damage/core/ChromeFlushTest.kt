@@ -118,7 +118,7 @@ class ChromeFlushTest {
      * decisions D7 (C4-spec §2.3): a window left idle sent the readout alone every 4–5 s — 992 chrome-only flushes in
      * 48 h of sessions — because each idle flush's ack moved the readout the next idle tick repainted. Now the readout
      * stays as shown while every flush since its repaint was an idle tick's: one chrome-only flush after the traffic, then
-     * none, the minute's flush included. Watched red on the unfixed tree. The rig's own 5 s ticker posts idle ticks too:
+     * none, the minute's flush included; a content flush releases it again (D15). Watched red on the unfixed tree. The rig's own 5 s ticker posts idle ticks too:
      * the counts are taken over spans, so either tick may be the one that carries the readout.
      */
     @Test
@@ -151,6 +151,20 @@ class ChromeFlushTest {
             val afterScroll = rig.flushes
             repeat(4) { rig.shell.postIdleTick(); rig.settle("idle tick after the scroll, $it") }
             assertTrue(rig.flushes - afterScroll <= 1, "four idle ticks after a gesture sent ${rig.flushes - afterScroll} flushes")
+
+            // decisions D15 (P1-V1 finding 3): a held readout is RELEASED by traffic the idle tick did not make. A changed
+            // settings value under the open category is a content flush that is not a gesture: it never carries the readout
+            // (no telemetry on it) but its ack moves the EMAs, so only the idle tick's release can move the readout after it.
+            // Watched red on a tree whose readout is never released
+            val heldThru = rig.shell.chromeThru
+            val beforeContent = rig.flushes
+            rig.shell.updateSettings { it.copy(presence = 1 - it.presence) }; rig.settle("a settings value changed")
+            val afterContent = rig.flushes
+            assertTrue(afterContent > beforeContent, "the changed value flushed")
+            assertEquals(heldThru, rig.shell.chromeThru, "the content flush did not carry the readout")
+            repeat(4) { rig.shell.postIdleTick(); rig.settle("idle tick after the content flush, $it") }
+            assertEquals(afterContent + 1, rig.flushes, "four idle ticks after a content flush sent the readout once")
+            assertNotEquals(heldThru, rig.shell.chromeThru, "the idle tick released the held readout after the content flush")
             rig.shell.stop()
         } finally {
             scope.cancel()
