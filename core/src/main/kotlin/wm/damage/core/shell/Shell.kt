@@ -450,12 +450,14 @@ class Shell(
     fun withdrawNotice(ref: wm.damage.core.app.NoticeRef, queuedOnly: Boolean) = services.runOnShell("notice:${ref.id}") {
         val shown = notifications.current?.record == ref && !notifications.furlingOut
         if (shown && !queuedOnly && !quiet) settleSlidesForOverlay()     // the furl restores from a settled base
-        when (notifications.withdraw(ref, queuedOnly, silent = quiet)) {
+        // P3a: a box beneath a menu is dropped at once (a furl would draw over the menu); the next one shows beneath it
+        val beneath = stack.noticeBeneath
+        when (notifications.withdraw(ref, queuedOnly, silent = quiet || beneath)) {
             Notifications.Withdrawn.NOTHING -> return@runOnShell
             Notifications.Withdrawn.QUEUED -> if (notifications.active && !notifications.furlingOut) paintNotification()  // its +N
             Notifications.Withdrawn.KEPT -> {}                                     // its timer runs on
             Notifications.Withdrawn.FOLDING -> stopGrace()   // the furl runs via the pump; a box folding away owes no step
-            Notifications.Withdrawn.DROPPED -> repaintAfterSilentDrop()
+            Notifications.Withdrawn.DROPPED -> if (quiet) repaintAfterSilentDrop() else { notifications.beneath(); composeContent() }
         }
         scheduleSave()
     }
@@ -522,15 +524,23 @@ class Shell(
             }
             if (menu.open) cancelMenu(keepDim = true)   // P2F: the new box opens over the same dim — one table, no repaint
             settleSlidesForOverlay()
-            // decision-6 semantics: the menu owns the screen like the wheel —
-            // a box on screen goes back to the queue unread and returns after
+            // P3a (D54 item 3): a box on screen stays in the stack beneath the menu — dim, one step back, no focus, its
+            // timer waiting — and comes up when the menu closes ([closeMenuSurface], [commitMenu]). A furl finishes at once
+            // (it would draw over the menu); an emergency band goes back to the queue's head and returns first at the
+            // close, as before (it is never beneath: one arriving cancels the menu)
             if (notifications.active) {
                 if (notifications.furlingOut) {
                     notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                     notifications.abandonFurl()
-                } else {
+                } else if (notifications.current?.emergency == true) {
                     liftNotificationBox()
                     notifications.requeueCurrent()
+                } else {
+                    stopGrace()
+                    notifications.beneath()
+                    // its ink without focus, before the dim maps it with the content; over a dim kept for this box (a
+                    // commit's confirm, a cancel-first) it is the dimmed box already
+                    if (menu.dim == null) paintNotification()
                 }
                 boxLifted = false
             }
@@ -2198,11 +2208,12 @@ class Shell(
         chromeDirty = true
     }
 
-    /** Close + restore what the menu covered; a box that waited behind it
-     *  shows with its grace (the decision-6 shape, shared with the wheel). [keepDim] (P2F): the dim stays in force for the
+    /** Close + restore what the menu covered; the box beneath it comes up, or a box that waited in the queue shows, with
+     *  its grace (P3a). [keepDim] (P2F): the dim stays in force for the
      *  box that follows over it — the box's own capture, the content as dimmed, is put back, and the caller composes. */
     private fun closeMenuSurface(restore: Boolean, keepDim: Boolean = false): MenuSurface.Spec? {
         if (!menu.open) return null
+        val beneath = stack.noticeBeneath
         val dimmed = menu.dim?.takeIf { !keepDim }
         val s = menu.close(keepDim)
         if (restore && dimmed != null) {
@@ -2219,7 +2230,11 @@ class Shell(
             menu.invalidateUnder()
         }
         updatePlanes()
-        if (notifications.showNextIfIdle()) {
+        // P3a (D54 item 4, grace rule 1 whole): the box that sat beneath comes up in this flush — out of the recede, its
+        // grace from now (the timer's PLAY in this flush, or the phone's steps), focus at the grace's end; or a box that
+        // waited in the queue shows with its grace. A close that keeps the dim for a box over it (a commit's, a
+        // cancel-first) leaves the box beneath: [commitMenu] hands it over after the handler when no menu followed
+        if ((beneath && !keepDim) || notifications.showNextIfIdle()) {
             updatePlanes()
             paintNotification()
             if (!quiet) scheduleGrace()
@@ -2232,6 +2247,7 @@ class Shell(
         val s = menu.current() ?: return
         val idx = menu.selected()
         if (s.items.getOrNull(idx)?.enabled != true) return   // a dim row is a visible no-op
+        val beneath = stack.noticeBeneath
         // P2F (the first review of P2, finding 2): the dim stays over the handler's run — a confirm it opens (Files' trash,
         // Torrents' delete chain, Feed's "Mark all read") goes over the same table, its open the box alone
         closeMenuSurface(restore = true, keepDim = true)
@@ -2243,6 +2259,8 @@ class Shell(
         }
         if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
         composeContent()
+        // P3a: the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this flush
+        if (beneath && !menu.open && notifications.active && !notifications.furlingOut && !quiet) scheduleGrace()
         scheduleSave()
     }
 
@@ -2576,10 +2594,19 @@ class Shell(
                 notifications.requeueCurrent()
                 boxLifted = false
             }
-        } else if (stack.open || transition != null) {
-            // decision 6: wait behind the wheel — and behind the context menu
-            // (§16.11) — queued unshown until the surface closes; build C3 (DP2, K1 §9): behind a transition until its end
+        } else if (transition != null || (stack.open && stack.top() != PopoverKind.MENU)) {
+            // decision 6: wait behind the wheel, and behind the keyboard (§4.8) — queued unshown until the surface closes;
+            // build C3 (DP2, K1 §9): behind a transition until its end
             notifications.post(n, layout, show = false)
+            return
+        } else if (stack.open) {
+            // P3a (D54 items 3 and 7): over an open menu a notice shows beneath it — whole at once (no unfurl, no arrival
+            // of the glasses'), no focus, its timer waiting, one step back and dimmed with the content — and comes up
+            // when the menu closes. Taps and scrolls stay with the menu
+            val shownBefore = notifications.current
+            notifications.post(n, layout)
+            if (notifications.current !== shownBefore) notifications.beneath()
+            paintNotification()          // the content composed again: the box under the menu (a new box, its `+N`, a new body)
             return
         }
         val shownBefore = notifications.current
@@ -2650,15 +2677,25 @@ class Shell(
     }
 
     /** Paint the current box; captures the under-content first so the furl can
-     *  restore it strip by strip (§4.5 "furl in reverse ... then restore"). */
+     *  restore it strip by strip (§4.5 "furl in reverse ... then restore"). P3a: beneath an open menu the content is
+     *  composed again instead — the box, then the menu over it ([composeContent]). */
     private fun paintNotification() {
+        if (stack.noticeBeneath) { composeContent(); return }
+        paintNoticeBox()
+    }
+
+    /** The box into the frame over whatever is there, its capture taken first. Beneath a menu (P3a) the dim in force maps
+     *  it as it mapped the content around it (its strings' records go with its pixels) and the menu is painted after it
+     *  ([composeContent]). */
+    private fun paintNoticeBox() {
         val n = notifications.current ?: return
         val silent = quiet
         val full = notifications.surface.fullRect(n, layout, silent)
         notifications.surface.captureUnder(comp.composed, full)
         retire(notifications.boxRect(layout, silent))      // the box at its current unfurl step: what `paint` fills
-        val box = notifications.paint(comp.composed, layout, silent)
-        if (box != null) comp.damage(box)
+        val box = notifications.paint(comp.composed, layout, silent) ?: return
+        if (stack.noticeBeneath && menu.dim != null) { retire(box); PopoverDim.apply(comp.composed, box) }
+        comp.damage(box)
     }
 
     /**
@@ -2689,8 +2726,10 @@ class Shell(
         }
     }
 
-    /** A box the timer runs for: up, fully unfurled, without focus, not folding away, in the window form. */
-    private fun graceRuns(): Boolean = notifications.active && !notifications.focused && !notifications.animating && !quiet
+    /** A box the timer runs for: up, fully unfurled, without focus, not folding away, in the window form, and not beneath
+     *  a menu (P3a: its timer waits there; the menu's close starts it). */
+    private fun graceRuns(): Boolean = notifications.active && !notifications.focused && !notifications.animating && !quiet &&
+        !stack.noticeBeneath
 
     private fun handleSilentTick(gen: Int) {
         if (gen != silentDismissGen || !quiet || !notifications.active) return
@@ -8620,6 +8659,7 @@ class Shell(
             else if (mode == Mode.WINDOW) windowList.composeCompare()  // K1-2 stage 3b: a window list's row drawing otherwise, likewise
         }
         if (switcher.open) paintSwitcherFrame()
+        if (stack.noticeBeneath) paintNoticeBox()     // P3a: beneath the menu, painted (and dimmed) before it
         if (menu.open) {
             menu.invalidateUnder()        // recapture over the fresh content
             paintMenu()
@@ -8629,7 +8669,7 @@ class Shell(
             paintKeyboard()
         }
         updatePlanes()
-        if (notifications.active) paintNotification()
+        if (notifications.active && !stack.noticeBeneath) paintNoticeBox()
         chromeDirty = true
     }
 
@@ -8884,6 +8924,12 @@ class Shell(
                     }
                 }
             }
+            val n = notifications.current
+            val beneath = stack.noticeBeneath
+            // P3a (D54 items 3 and 6, `POPOVER.md` §3.4): a box beneath the menu recedes one step behind the menu's plane 0
+            // — never behind the content — and its region goes first: the menu's, after it, wins where the two overlap
+            if (n != null && beneath) planes.add(Compositor.PlaneRegion(notifications.surface.fullRect(n, layout, silent = false),
+                minOf(PopoverStack.STEP, contentD)).also { noticePlane = it })
             if (menu.open) {
                 // the menu owns the depth story while open (the §4.3 wheel
                 // lesson applied): its box is the only plane-0 region
@@ -8896,8 +8942,7 @@ class Shell(
             // the panel with the neighbours at content depth, the centre band forward (C3 DW-0: at stage 5 the panel's
             // margins and the band as painted, `Switcher.planes`)
             if (switcher.open) planes.addAll(switcher.planes(layout, d, switcherMargin()))
-            val n = notifications.current
-            if (n != null) {
+            if (n != null && !beneath) {
                 val box = notifications.surface.fullRect(n, layout, silent = false)
                 val plane = when {
                     n.emergency && notifications.focused -> -4               // crossed: plane +1

@@ -320,9 +320,11 @@ class FilesTest {
             r.tap()
             awaitTrue("menu open") { r.shell.menuIsOpen }
             r.shell.postNotice(wm.damage.core.shell.Notifications.Notice(
-                "SMS · TEST", "t", "waits behind the menu", "12:00"))
-            delay(300)
-            assertFalse(r.shell.notifications.active, "a notice must WAIT behind the menu (decision 6)")
+                "SMS · TEST", "t", "shows beneath the menu", "12:00"))
+            // P3a (D54 item 3): shown beneath the menu, without focus — the menu keeps the gestures (decision 6's wait is
+            // the wheel's and the keyboard's now)
+            awaitTrue("the notice shows beneath the menu") { r.shell.notifications.active }
+            assertTrue(r.shell.menuIsOpen && !r.shell.notifications.focused, "the menu keeps focus over the box beneath it")
             // an EMERGENCY cancels the menu and shows FIRST — ahead of the
             // parked ordinary box (R2#3: addLast seated the ordinary box
             // ahead of the alert, inverting "the emergency shows now")

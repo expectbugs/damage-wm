@@ -1007,11 +1007,11 @@ class OverlayCachedPaintTest {
     }
 
     /**
-     * A notice painted and then displaced in one frame (`liftNotificationBox`'s retire): the box
-     * is repainted for a new message of its thread, and a menu opening in the same frame lifts it
-     * off the surface and sends it back to the queue — nothing paints that rect again, and the
-     * menu's own box is smaller. Without the drop at the lift the box's source line stays
-     * recorded over the content the lift put back.
+     * A notice painted and then covered in one frame: the box is repainted for a new message of
+     * its thread, and a menu opening in the same frame puts it beneath (P3a, D54 item 3: repainted
+     * without focus, dimmed with the content, the menu over it). Before P3a the menu lifted it off
+     * the surface and sent it back to the queue; without the drop at that lift the box's source
+     * line stayed recorded over the content the lift put back.
      */
     @Test
     fun aNoticeRepaintedAndDisplacedByAMenuInOneFrameLeavesNoFailedProof(): Unit = runBlocking {
@@ -1034,11 +1034,162 @@ class OverlayCachedPaintTest {
             val frame = r.inOneFrame("a replaced notice, then a menu", inFlight = 3,
                 { repeat(3) { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) } },     // three notches of the box: the three slots
                 { r.shell.postNotice(notice()) },                                       // the box, painted again for its thread
-                { r.shell.services.openMenu(one, null) })                               // lifts it and sends it back to the queue
-            assertTrue(r.shell.menuIsOpen && !r.shell.notifications.active, "the menu is up and the box is back in the queue")
+                { r.shell.services.openMenu(one, null) })                               // puts it beneath the menu
+            assertTrue(r.shell.menuIsOpen && r.shell.notifications.active && !r.shell.notifications.focused, "the menu is up and the box beneath it, without focus")
             assertTrue(frame.flushes.isNotEmpty(), "the frame shipped")
             assertTrue(frame.noFailedProof(), "nothing where the box stood is tried against the box's own strings: ${frame.misses} ${frame.shapes()}")
             r.assertGlassMatchesBelief("a notice displaced by a menu in the frame that painted it")
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ stage P3a: the notice in the popover family
+
+    /** Two rows: a menu short enough that a three-line box beneath it shows above and below it. */
+    private fun shortMenu() = MenuSurface.Spec("", listOf(MenuSurface.Item("Keep"), MenuSurface.Item("Dismiss")), onCommit = {})
+
+    /** Nine parts of a body: three lines in sight, the box at its full height. */
+    private fun longNotice(thread: String = "t1") =
+        Notifications.Notice("SMS · TEST", thread, (1..9).joinToString(" ") { "part $it of a long message body" }, "12:00")
+
+    private suspend fun boxRectOf(r: Rig, what: String): Rect =
+        r.sample(what) { r.shell.notifications.boxRect(r.shell.layout, false) ?: Rect(0, 0, 0, 0) }
+
+    /** The box's plane region as the compositor holds it (-99: none), and whether it lies BEFORE the plane-0 region of the
+     *  menu (a pixel belongs to the last region holding it: the menu wins where the two overlap). */
+    private suspend fun boxPlane(r: Rig, box: Rect, what: String): Pair<Int, Boolean> = r.sample(what) {
+        val ps = r.shell.comp.planes
+        val i = ps.indexOfFirst { it.rect == box }
+        val m = ps.indexOfLast { it.disparity == 0 && it.rect != box }
+        (if (i >= 0) ps[i].disparity else -99) to (i in 0 until m)
+    }
+
+    /** The grace's steps by hand until the box takes focus (each step one run of the loop). */
+    private suspend fun graceToFocus(r: Rig, what: String) {
+        repeat(Notifications.GRACE_STEPS) { r.shell.graceStepByHand(); r.settle("$what: a step") }
+        r.calm(what)
+        assertTrue(r.sample(what) { r.shell.notifications.focused }, "$what: the box took focus at the grace's end")
+    }
+
+    /**
+     * P3a (D54 items 3, 4 and 7): a notice arriving over an open menu shows beneath it — no focus, no timer, one step back,
+     * dimmed with the content — and gestures stay with the menu; at the menu's close it comes up with its grace (rule 1:
+     * from the close) and takes focus at the grace's end; dismissed, the content is back as it was before the menu (its
+     * capture, retaken by the close's compose, holds neither the menu nor the dim). Watched on the unfixed tree: the box
+     * queued unshown behind the menu (`handleNotice`'s `show = false`). Prints the first flushes the report quotes.
+     */
+    @Test
+    fun aNoticeArrivingOverAMenuShowsBeneathItAndComesUpAtItsClose_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            val content = r.sample("layout") { r.shell.layout.content }
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            // a notice over the window, for the record: its first flush, then away again
+            val plain = r.read("a notice over the window", close = {
+                graceToFocus(r, "warm"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss") }) { r.shell.postNotice(longNotice()); r.calm("shown") }
+            println("OverlayCachedPaintTest: P3a, a notice over the window, first flush ${plain.flushes.firstOrNull()?.let(::batchBytes)} B of ${plain.flushes.sumOf(::batchBytes)} B: ${plain.shapes()}")
+            graceToFocus(r, "the plain box"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the plain box")
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            val menuBox = r.overlayBox("the menu")
+            assertTrue(r.sample("the dim") { r.shell.menuDimForTest() != null }, "the dim is in force under the menu")
+            val arrive = r.step("a notice over the menu") { r.shell.postNotice(longNotice("t2")) }
+            println("OverlayCachedPaintTest: P3a, a notice arriving beneath the menu, first flush ${arrive.flushes.firstOrNull()?.let(::batchBytes)} B: ${arrive.shapes()}")
+            assertTrue(r.sample("shown") { r.shell.notifications.active }, "the notice is shown, not queued unshown behind the menu")
+            assertTrue(r.shell.menuIsOpen && !r.sample("focus") { r.shell.notifications.focused }, "the menu keeps focus; the box has none")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no timer runs for a box beneath a menu")
+            val box = boxRectOf(r, "the box")
+            assertTrue(box.h > menuBox.h, "the box ($box) is taller than the menu ($menuBox): it shows above and below it")
+            val (plane, first) = boxPlane(r, box, "beneath")
+            assertEquals(4, plane, "the box beneath is one step back from the menu's plane 0 (the content at 8)")
+            assertTrue(first, "the box's region comes before the menu's: the menu wins where they overlap")
+            r.assertGlassMatchesBelief("the box beneath the menu")
+            // the part of the box above the menu, inside its hole (its own ink only): on the glass, and dimmed
+            val (l, _) = r.sample("the glass") { r.lens(true) to r.lens(false) }
+            var ink = 0
+            for (y in box.y until menuBox.y) for (x in box.x + 8 until box.right - 8) ink = maxOf(ink, wm.damage.core.gfx.Pack.level(l[x, y]))
+            assertTrue(ink in 1..wm.damage.core.shell.PopoverDim.TABLE.max(), "the box's ink above the menu is on the glass, dimmed: level $ink")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the menu")
+            assertTrue(!r.shell.menuIsOpen, "the double-tap went to the menu: it closed")
+            assertTrue(r.sample("up") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is up, without focus yet")
+            assertTrue(r.sample("timer") { r.shell.graceState().second }, "the box's grace runs from the menu's close")
+            assertEquals(8, boxPlane(r, box, "up").first, "the box in its grace sits with the content")
+            r.assertGlassMatchesBelief("the box up after the menu's close")
+            graceToFocus(r, "the box after the menu")
+            assertEquals(0, boxPlane(r, box, "focused").first, "focused, the box steps forward to plane 0")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the box")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box is gone")
+            r.assertGlassMatchesBelief("the box dismissed")
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the box dismissed after the menu's close")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3a (D54 item 3): a menu opened over a shown box keeps it in the stack beneath — dim, one step back, no focus, no
+     * timer — the step back riding the open's own flush (`POPOVER.md` §3.9); at the menu's close the box comes up with its
+     * grace from that flush and takes focus at its end. Watched on the unfixed tree: the box lifted and queued
+     * ("decision-6"). Prints the open's and the close's first flushes.
+     */
+    @Test
+    fun aMenuOpenedOverAShownNoticeKeepsItBeneathOneStepBack_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            repeat(2) {                                               // the menu's face has drawn its labels
+                r.shell.services.runOnShell { r.shell.services.openMenu(shortMenu(), null) }; r.calm("the menu, warm")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            }
+            r.shell.postNotice(longNotice()); r.calm("the box")
+            graceToFocus(r, "the box")
+            val box = boxRectOf(r, "the box")
+            assertEquals(0, boxPlane(r, box, "focused").first, "the focused box at plane 0")
+            val open = r.step("the menu over the box") { r.shell.services.runOnShell { r.shell.services.openMenu(shortMenu(), null) } }
+            println("OverlayCachedPaintTest: P3a, a menu opened over a focused box: ${open.flushes.map(::batchBytes)} B: ${open.shapes()}")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            assertTrue(r.sample("kept") { r.shell.notifications.active && !r.shell.notifications.focused },
+                "the box stays beneath the menu without focus (not lifted back to the queue)")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no timer runs beneath")
+            val (plane, first) = boxPlane(r, box, "beneath")
+            assertEquals(4, plane, "one step back")
+            assertTrue(first, "beneath the menu's region")
+            val withLut = open.flushes.filter { f -> f.ops.any { it is DisplayOp.Lut } }
+            assertEquals(1, withLut.size, "one flush opens the menu with its dim: ${open.shapes()}")
+            assertTrue(withLut.single().ops.any { it is DisplayOp.CopyPair || (it is DisplayOp.Delta && it.disparity == 4) },
+                "the box's step back rides the open's own flush: ${open.shapes()}")
+            r.assertGlassMatchesBelief("the menu over the box")
+            val close = r.step("the menu's close") { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }
+            println("OverlayCachedPaintTest: P3a, the hand-over at the menu's close: ${close.flushes.map(::batchBytes)} B: ${close.shapes()}")
+            assertTrue(!r.shell.menuIsOpen && r.sample("up") { r.shell.notifications.active && !r.shell.notifications.focused },
+                "the menu closed and the box is up, its grace from the close")
+            assertTrue(r.sample("timer") { r.shell.graceState().second }, "the grace runs")
+            r.assertGlassMatchesBelief("the box after the menu's close")
+            graceToFocus(r, "the box after the menu")
+            assertEquals(0, boxPlane(r, box, "focused again").first, "plane 0 at focus")
+            r.assertGlassMatchesBelief("the box focused again")
+        } finally { r.close() }
+    }
+
+    /** P3a: an emergency over a menu with a box beneath it cancels the menu, parks the box in the queue and shows first
+     *  (`handleNotice`, as built before P3a: kept green on the new paths). */
+    @Test
+    fun anEmergencyOverAMenuWithABoxBeneathShowsFirst_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box over the menu")
+            r.shell.postNotice(Notifications.Notice("ALERT · TEST", "e1", "the emergency", "12:00", emergency = true)); r.calm("the emergency")
+            assertTrue(!r.shell.menuIsOpen, "the emergency cancelled the menu")
+            assertTrue(r.sample("shown") { r.shell.notifications.current?.emergency == true }, "the emergency is up")
+            assertEquals(1, r.sample("queued") { r.shell.notifications.queueDepth }, "the ordinary box waits in the queue")
+            r.assertGlassMatchesBelief("the emergency over a menu with a box beneath")
         } finally { r.close() }
     }
 

@@ -402,6 +402,41 @@ class NoticeEngineTest {
     private val BODY_FACE = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 17)
 
     /** A list window; [tx] the rasterizer it draws with (a real window draws with the host's, the shell's cached text). */
+    /**
+     * P3a (D54 items 3 and 4): a menu opened over a box whose timer runs on the glasses — the timer in slot 2 is closed
+     * by the menu's write over its box (the transport's rule), no PLAY goes and no step is owed while the box is beneath
+     * (the engine's flag down), and the glasses' shadow is the shell's belief; at the menu's close the timer's PLAY goes
+     * again (the box's grace from the close) and the shadow is still the belief. Watched on the unfixed tree: the box
+     * lifted back to the queue.
+     */
+    @Test
+    fun aMenuOverABoxWithItsTimerOnTheGlassesClosesItAndTheCloseStartsItAgain_P3a(): Unit = runBlocking {
+        val r = Rig()
+        try {
+            r.shell.register(Rows("list"))
+            r.up()
+            r.shell.services.runOnShell { r.shell.services.openWindow("list", null) }; r.settle("the window"); r.calmCache("the window")
+            r.shell.postNotice(Notifications.Notice("SMS · TEST", "t1", "one line of body", "12:00"))
+            r.settle("the box"); r.calmCache("the box")
+            assertTrue(r.snap("the box").engine, "the box's timer runs on the glasses")
+            val menu = wm.damage.core.shell.MenuSurface.Spec("", listOf(wm.damage.core.shell.MenuSurface.Item("Keep"),
+                wm.damage.core.shell.MenuSurface.Item("Dismiss")), onCommit = {})
+            r.shell.services.runOnShell { r.shell.services.openMenu(menu, null) }; r.settle("the menu"); r.calmCache("the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            val s = r.snap("beneath")
+            assertTrue(r.sample("kept") { r.shell.notifications.active } && !s.focused, "the box stays beneath the menu, without focus")
+            assertTrue(!s.engine && s.open == null, "beneath: the engine's flag down and nothing open in slot 2 (engine ${s.engine}, open ${s.open})")
+            assertTrue(!r.sample("owed") { r.shell.graceState().second }, "no step owed beneath")
+            r.assertShadowIsBelief("the menu over the box")
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); r.settle("the close"); r.calmCache("the close")
+            assertTrue(!r.shell.menuIsOpen, "the menu closed")
+            val u = r.snap("up")
+            assertTrue(u.engine && u.open != null && !u.focused, "the close: the timer's PLAY again (engine ${u.engine}, open ${u.open})")
+            r.assertTimerAlive("after the menu's close")
+            r.assertShadowIsBelief("the box after the menu's close")
+        } finally { r.close() }
+    }
+
     private class Rows(id: String, private val height: Int? = null, private val tx: wm.damage.core.text.TextRasterizer = FakeText()) :
         wm.damage.core.shell.DamageWindow(id, id.replaceFirstChar { it.uppercase() }, wm.damage.core.gfx.IconKind.FILES) {
         private val model = wm.damage.core.shell.ListModel()

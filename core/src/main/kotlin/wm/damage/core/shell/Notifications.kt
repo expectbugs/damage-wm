@@ -225,6 +225,17 @@ class Notifications(text: TextRasterizer) {
         if (current != null && unfurl >= 4) { focused = true; graceStep = GRACE_STEPS }
     }
 
+    /** P3a (D54 item 3): the box is beneath an open menu — there whole at once (no unfurl, no arrival of the glasses'),
+     *  without focus, its timer at its start: its grace runs when the menu closes. A box folding away is not touched. */
+    fun beneath() {
+        if (current == null || furling) return
+        focused = false
+        graceStep = 0
+        engine = false
+        unfurl = 4
+        arrival = Arrival.NONE
+    }
+
     /** One animation frame. Returns the strip to restore-from-under when a
      *  furl step vacated one (panel coords), via [lastVacated]. */
     var lastVacated: Rect? = null
