@@ -5852,9 +5852,10 @@ def vectors_v7(kf, v5):
     c = Cache2(); ok = okp(c); sd = seedp(c)
     one, two = c.add(profile([300])), c.add(profile([0, 4095]))           # n 1: O = (300·F) >> 12, 50 a step, inside Ha at 1–3
     big = c.add(profile([(k * 4095) // 127 for k in range(128)]))
+    lone = c.add(profile([3000, 500]))                                    # NL = 1 reads P[0], never the last entry
     newp = lambda prof4, area=OA, **kw: c.add(prog2(track(area, 2, fl2(6, K_NEW, prof4, **kw)), fl=OWN))
     good = [newp(one), newp(two), newp(big), newp(big, area=rect(100, 60, 40, 200)),    # n 1, 2, 128; n > NL (NL 20)
-            newp(two, area=rect(100, 60, 300, 1), axis=AXIS_H), newp(big, axis=AXIS_H)]   # NL = 1; n 128 over 200 rows
+            newp(lone, area=rect(100, 60, 300, 1), axis=AXIS_H), newp(big, axis=AXIS_H)]   # NL = 1; n 128 over 200 rows
     st, t = plays([(p_, 6) for p_ in good], seed=sd)
     bads = [c.add(profile([0, 4096])), c.add(profile([], n=0)), c.add(profile([0] * 129)), c.add(profile([7], res=1))]
     st += [step(tk(t), msg(cache_write2((16383, bytes([2, 0, 0, 0])))))]; t += 50      # n 2 at a 64 KiB cache's last word
