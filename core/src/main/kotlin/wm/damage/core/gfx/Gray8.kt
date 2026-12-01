@@ -2,6 +2,14 @@ package wm.damage.core.gfx
 
 import wm.damage.core.geom.Rect
 
+/** C4 K3a: a surface's paint, item by item — what a row's ROWS record is made of (`RowRecords.describe`). */
+interface PaintLog {
+    /** [Gray8.fillRect] wrote [v] over [w]×[h] from ([x], [y]), clipped to the surface (never empty). */
+    fun fill(x: Int, y: Int, w: Int, h: Int, v: Int)
+    /** `IconPaint.blit` drew [bm] with its corner at ([x], [y]); told after the blit, so the surface holds what it left. */
+    fun icon(bm: Gray8, x: Int, y: Int)
+}
+
 /**
  * The composition surface: one byte per pixel, 0..255, quantized to the panel's
  * 16 levels only at pack time. Drawing primitives are pure Kotlin so they render
@@ -13,6 +21,10 @@ import wm.damage.core.geom.Rect
  */
 class Gray8(val w: Int, val h: Int) {
     val pix = ByteArray(w * h)
+
+    /** C4 K3a: told of every [fillRect] and every `IconPaint.blit` on this surface while a survey keeps a row's paint
+     *  (`CachedText.survey`'s paint list, set by `CachedText.via` on its relay temp); null otherwise. Loop only. */
+    @JvmField var paintLog: PaintLog? = null
 
     fun clear(v: Int = 0) = pix.fill(v.toByte())
 
@@ -33,6 +45,7 @@ class Gray8(val w: Int, val h: Int) {
         // content half-drawn with no damage hint (the L1 class), where a
         // no-op is what the clipping contract already promises everywhere else
         if (x1 <= x0 || y1 <= y0) return
+        paintLog?.fill(x0, y0, x1 - x0, y1 - y0, v)
         val b = v.toByte()
         for (yy in y0 until y1) pix.fill(b, yy * w + x0, yy * w + x1)
     }

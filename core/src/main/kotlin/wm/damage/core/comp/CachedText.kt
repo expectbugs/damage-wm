@@ -694,7 +694,18 @@ class ImageDraw(val rect: Rect, val key: Any, val x: Int, val y: Int, val level:
  *  columns 0.63 already left to the base, which is how the price guard tells a rect that shipped
  *  as draws on 0.63 from one that proves only since 0.64 (`Compositor.oldBox`, `dearer`). */
 class TextDraw(val rect: Rect, val text: String, val spec: FontSpec, val x: Int, val y: Int, val level: Int,
-    val keep: Int = 0, val keepEnd: Int = 0)
+    val keep: Int = 0, val keepEnd: Int = 0) : PaintDraw
+
+/** C4 K3a: one thing a row's paint drew, in paint order (`CachedText.survey`'s paint list) — what `RowRecords.describe`
+ *  makes a ROWS record's items of: a text run the atlas holds ([TextDraw]), an icon ([IconDraw]), a fill ([FillDraw]). */
+sealed interface PaintDraw
+
+/** C4 K3a: an icon `IconPaint.blit` drew with its corner at ([x], [y]): the [w]×[h] 4-bit [levels] the blit left on the
+ *  surface where its bitmap has ink (0 elsewhere and off the surface). */
+class IconDraw(val x: Int, val y: Int, val w: Int, val h: Int, val levels: ByteArray) : PaintDraw
+
+/** C4 K3a: a `Gray8.fillRect` of [v] (8-bit, as the surface holds it) over [rect], clipped to the surface it was drawn on. */
+class FillDraw(val rect: Rect, val v: Int) : PaintDraw
 
 /**
  * The recording rasterizer (see the file comment). Hosts wrap their
@@ -1024,6 +1035,12 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     override fun kern(a: Char, b: Char, font: FontSpec): Int = base.kern(a, b, font)
 
     override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) {
+        val log = surface.paintLog ?: return drawText(surface, x, y, text, font, level)
+        surface.paintLog = null          // C4 K3a: what the host draws here is text, never one of the row's fills
+        try { drawText(surface, x, y, text, font, level) } finally { surface.paintLog = log }
+    }
+
+    private fun drawText(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) {
         val onTarget = surface === target
         val rel = relay
         val onRelay = !onTarget && rel != null && surface === rel
@@ -1114,7 +1131,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     private fun record(x: Int, y: Int, inkL: Int, inkR: Int, e: GlyphAtlas.Entry, text: String, font: FontSpec, level: Int,
         keep: Int = 0, keepEnd: Int = 0, into: ArrayList<TextDraw>? = null) {
         val d = TextDraw(Rect(x + inkL, y, inkR - inkL, e.lineH), text, font, x, y, level, keep, keepEnd)
-        into?.let { it.add(d); return }                         // [survey]: its own list, never the frame's
+        into?.let { it.add(d); surveyPaint?.add(d); return }    // [survey]: its own list, never the frame's
         synchronized(draws) {
             if (draws.size >= MAX_DRAWS) draws.removeAt(0)
             draws.add(d)
@@ -1129,6 +1146,9 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     /** C3 TXBF: set while a [survey] that asks for them runs — each draw on the relay of a face with no live atlas entry
      *  (drawn as pixels, so no run is recorded for it), as its face and text: what the probe `txbench` says it skipped. */
     private var surveyMissed: MutableList<Pair<FontSpec, String>>? = null
+    /** C4 K3a: set while a [survey] that asks for it runs — the paint in order: its text runs, and the icons and fills
+     *  its relay temps report ([via] sets their [Gray8.paintLog]). */
+    private var surveyPaint: MutableList<PaintDraw>? = null
     private var relayDx = 0
     private var relayDy = 0
     private var relayKeep = Rect(0, 0, 0, 0)
@@ -1141,7 +1161,22 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     fun <T> via(tmp: Gray8, dx: Int, dy: Int, keep: Rect, block: () -> T): T {
         val prev = relay; val pdx = relayDx; val pdy = relayDy; val pk = relayKeep
         relay = tmp; relayDx = dx; relayDy = dy; relayKeep = keep
-        try { return block() } finally { relay = prev; relayDx = pdx; relayDy = pdy; relayKeep = pk }
+        val log = tmp.paintLog
+        surveyPaint?.let { tmp.paintLog = paintLog(it, tmp, dx, dy) }
+        try { return block() } finally { relay = prev; relayDx = pdx; relayDy = pdy; relayKeep = pk; tmp.paintLog = log }
+    }
+
+    /** C4 K3a: [tmp]'s fills and icons into a survey's paint [list], moved by ([dx], [dy]) as its text runs are; an icon
+     *  as the levels its blit left where its bitmap has ink. */
+    private fun paintLog(list: MutableList<PaintDraw>, tmp: Gray8, dx: Int, dy: Int) = object : wm.damage.core.gfx.PaintLog {
+        override fun fill(x: Int, y: Int, w: Int, h: Int, v: Int) { list += FillDraw(Rect(x + dx, y + dy, w, h), v and 0xFF) }
+        override fun icon(bm: Gray8, x: Int, y: Int) {
+            list += IconDraw(x + dx, y + dy, bm.w, bm.h, ByteArray(bm.w * bm.h) { q ->
+                val px = x + q % bm.w
+                val py = y + q / bm.w
+                (if (bm.pix[q].toInt() == 0 || px !in 0 until tmp.w || py !in 0 until tmp.h) 0 else Pack.level(tmp[px, py])).toByte()
+            })
+        }
     }
 
     /**
@@ -1156,11 +1191,15 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     /** C3 DM-2b: [survey] — [counted]: and the draws counted as the staging's relay (`Shell.NO_RECORDS`) counts them (a
      *  face seen, its characters noted, an icon's use counted, so the atlas learns what Main's rows draw; no unpacked
      *  count, no record in the frame's lists) — what Scramble's cells are made from while Main's rows are painted for a staging. */
-    fun survey(tmp: Gray8, counted: Boolean, block: () -> Unit, missed: MutableList<Pair<FontSpec, String>>? = null): List<TextDraw> {
+    fun survey(tmp: Gray8, counted: Boolean, block: () -> Unit, missed: MutableList<Pair<FontSpec, String>>? = null,
+               /** C4 K3a: and the whole paint in order (its text runs, `IconPaint.blit`, `Gray8.fillRect`) appended here. */
+               paint: MutableList<PaintDraw>? = null): List<TextDraw> {
         val prev = surveyed; val pc = surveyCounted; val pm = surveyMissed
+        val pp = surveyPaint
         val out = ArrayList<TextDraw>()
         surveyed = out; surveyCounted = counted; surveyMissed = missed
-        try { via(tmp, 0, 0, Rect(0, 0, tmp.w, tmp.h), block) } finally { surveyed = prev; surveyCounted = pc; surveyMissed = pm }
+        surveyPaint = paint
+        try { via(tmp, 0, 0, Rect(0, 0, tmp.w, tmp.h), block) } finally { surveyed = prev; surveyCounted = pc; surveyMissed = pm; surveyPaint = pp }
         return out
     }
 
