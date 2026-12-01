@@ -441,4 +441,45 @@ class RowRecordsTest {
             }
         }
     }
+
+    /** Decisions D30: a code 1..31 from a title never reaches a record (the walk refuses the whole program for one, 5).
+     *  (a) A run holding one is refused by the description itself, the code and the row named, before any face block or
+     *  record is made — watched red with that check removed (the face's packing then refuses it as a tofu, another rule).
+     *  (b) Main's rows with control codes in their names and summaries, on a face that draws them as nothing, are
+     *  recorded, with none; (c) on one that draws them (the rig's box face) each such row is refused, loud, the row
+     *  named — the host's ink is in no item. */
+    @Test
+    fun noCode1To31FromATitleReachesARecord_K3a() {
+        val rig = Rig(mapOf(main to "Row 7"))
+        val (g, paint) = rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7", main, 255) }
+        val d = paint.single() as TextDraw
+        for (c in 1..31) {
+            val e = assertFailsWith<LintError>("code $c") {
+                RowRecords.describe("Test", 4, g, listOf(TextDraw(d.rect, "R${c.toChar()}w 7", d.spec, d.x, d.y, d.level)), rig.entries, rig.ct::kernOf)
+            }
+            assertTrue("row 4 of Test" in (e.message ?: "") && "code $c (§8.4: 0 or 32..255)" in (e.message ?: ""), "code $c: ${e.message}")
+        }
+        fun noControlCodes(main: MainRows) {
+            val laid = RowRecords.lay(0, main.rows.map { it.second }, main.entries, null)
+            for ((q, rec) in laid.records.withIndex()) {
+                val codes = decode(rec.bytes).items.filter { it.type == 1 }.flatMap { it.pairs.map { p -> p.first } }
+                assertTrue(codes.none { it in 1..31 }, "${laid.rows[q].name}: codes ${codes.filter { it in 1..31 }} reach its record")
+                assertTrue(codes.isNotEmpty(), "${laid.rows[q].name} has its text")
+            }
+        }
+        val titled = MainLocalCheck.sampleRows().mapIndexed { i, r ->
+            MainLocalCheck.SampleRow("t$i", "T\tab${(1 + i).toChar()}", r.icon, r.summary().copy(line = "a\u0001b\u001bc\nd${(20 + i).toChar()}e\t"))
+        }
+        val quiet = object : TextRasterizer by wm.damage.core.motion.BoxFace {
+            override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) =
+                wm.damage.core.motion.BoxFace.draw(surface, x, y, text.filter { it.code >= 32 }, font, level)
+        }
+        val recorded = mainRows(352, titled, text = quiet)
+        assertEquals(2 * titled.size, recorded.rows.size, "every row recorded")
+        noControlCodes(recorded)
+        val boxed = mainRows(352, titled, refusals = true)
+        assertEquals(2 * titled.size, boxed.rows.size + boxed.refused.size)
+        for (m in boxed.refused) assertTrue(m.startsWith("row ") && "no ROWS record" in m, m)
+        noControlCodes(boxed)
+    }
 }
