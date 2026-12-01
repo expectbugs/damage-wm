@@ -648,6 +648,7 @@ class OracleWalkTest {
     fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = runBlocking { walk(2, true) }
 
     private suspend fun walk(contract: Int, cached: Boolean) {
+        val reached = LinkedHashSet<String>()     // every height's surfaces, for the musts one height may miss
         for (h in ShellSettings.HEIGHTS) {
             val rig = Rig(h, seed = 0xDA_4A_6EL + h + contract, contract = contract, cached = cached)
             val seen = LinkedHashSet<String>()
@@ -714,10 +715,15 @@ class OracleWalkTest {
                 // only mode 24 produces.
                 if (contract >= 2) assertTrue(rig.hintedTransfers > 0,
                     "$tag: no flush took the partial path — the walk never exercised the v2 ops")
+                reached.addAll(seen)
             } finally {
                 rig.stop()
             }
         }
+        // P3a (reader b, finding 6): a notice beneath an open menu. Over the four heights, not at each: the seeded walk at
+        // contract 1, h=352 does not reach it (measured, `p3a-g1`: 7 of the 8 walks did)
+        for (must in listOf("+menu+notice")) assertTrue(reached.any { it.endsWith(must) },
+            "contract $contract: no walk reached '$must' at any height — it proves less than it claims (saw $reached)")
     }
 
     /**

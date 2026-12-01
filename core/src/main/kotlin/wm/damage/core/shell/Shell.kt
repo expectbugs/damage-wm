@@ -2208,17 +2208,15 @@ class Shell(
         chromeDirty = true
     }
 
-    /** Close + restore what the menu covered; the box beneath it takes focus, or a box that waited in the queue shows
-     *  with its grace (P3a). [keepDim] (P2F): the dim stays in force for the
+    /** Close + restore what the menu covered; the box beneath it comes up, or a box that waited in the queue shows, with
+     *  its grace (P3a). [keepDim] (P2F): the dim stays in force for the
      *  box that follows over it — the box's own capture, the content as dimmed, is put back, and the caller composes. */
     private fun closeMenuSurface(restore: Boolean, keepDim: Boolean = false): MenuSurface.Spec? {
         if (!menu.open) return null
-        // P3a (D54 item 4): a dismiss (a cancel; a commit's, in [commitMenu]) hands focus to the box beneath in this closing
-        // flush — full ink, the step forward — taken before the restore so the compose of site (b) paints it focused. A
-        // close that keeps the dim for a box over it (a commit's, a cancel-first) leaves it beneath; one that is no dismiss
-        // (a window change's, a session start's: [restore] false) brings it up with its grace, as any box over a window
+        // P3a (D67, grace rule 1 whole): every close brings the box beneath up with its grace from this flush — at the
+        // content's plane, focus at the grace's end — as any box that appears over a window. A close that keeps the dim
+        // for a box over it (a commit's, a cancel-first) leaves it beneath: [commitMenu] arms the grace after the handler
         val beneath = stack.noticeBeneath && !keepDim
-        if (beneath && restore) { stopGrace(); notifications.takeFocus() }
         val dimmed = menu.dim?.takeIf { !keepDim }
         val s = menu.close(keepDim)
         if (restore && dimmed != null) {
@@ -2238,7 +2236,7 @@ class Shell(
         if (beneath || notifications.showNextIfIdle()) {
             updatePlanes()
             paintNotification()
-            if (!quiet) scheduleGrace()   // nothing for a box that took focus above ([graceRuns])
+            if (!quiet) scheduleGrace()
         }
         chromeDirty = true
         return s
@@ -2259,13 +2257,11 @@ class Shell(
             raiseFault("menu", "action failed: ${e.message}")      // P7 item 2: a failure, shown whatever the row says
         }
         if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
-        // P3a (D54 item 4): the box that sat beneath, with no menu after the handler (a confirm keeps it beneath; a
-        // transition the handler started sent it back to the queue), takes focus in this compose's flush
-        if (beneath && !menu.open && notifications.active && !notifications.furlingOut && !quiet) {
-            stopGrace()
-            notifications.takeFocus()
-        }
         composeContent()
+        // P3a (D67): the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this
+        // flush, focus at its end. A confirm the handler opened keeps it beneath; the keyboard it opened, or the whole-panel
+        // mode it entered, sent it back to the queue
+        if (beneath && !menu.open && notifications.active && !notifications.furlingOut && !quiet) scheduleGrace()
         scheduleSave()
     }
 
@@ -2608,9 +2604,8 @@ class Shell(
             // P3a (D54 items 3 and 7): over an open menu a notice shows beneath it — whole at once (no unfurl, no arrival
             // of the glasses'), no focus, its timer waiting, one step back and dimmed with the content — and comes up
             // when the menu closes. Taps and scrolls stay with the menu
-            val shownBefore = notifications.current
             notifications.post(n, layout)
-            if (notifications.current !== shownBefore) notifications.beneath()
+            notifications.beneath()      // a new box, or the one already beneath (the same state again)
             paintNotification()          // the content composed again: the box under the menu (a new box, its `+N`, a new body)
             return
         }
@@ -8318,6 +8313,7 @@ class Shell(
         kit.resetRail()
         slides = emptyList()
         dropKeyboard()                    // the geometry under it changed (§4.8)
+        val wasBeneath = stack.noticeBeneath
         if (menu.open) {
             val s = menu.close()          // the geometry under it changed
             menu.invalidateUnder()
@@ -8326,6 +8322,7 @@ class Shell(
         for (w in windows) w.onLayoutChanged()
         comp.composed.clear(0)
         composeFullSurface()
+        if (wasBeneath && !quiet) scheduleGrace()     // P3a: the box beneath the closed menu comes up with its grace
         comp.requestReseed("the height changed")     // a height change re-lays out the whole shell (§4.2); v2: a fill + draws
         return true
     }
