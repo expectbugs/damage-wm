@@ -24,7 +24,7 @@ class ScopeLaneTest {
     private val stepMs = 34 * 1000.0 / 1024
 
     /** T at each height's strip: what fits the room with every column drawn — over 2 s of play at every height, so the
-     *  tables are not narrowed (ruling 4) — and the worst stretch's step budget under 80 % of the cap (§7.12: every
+     *  tables are not narrowed (ruling 4); from stage L2 the engine's 255 — and the worst stretch's step budget under 80 % of the cap (§7.12: every
      *  designed program keeps 20 %). Printed for the report. */
     @Test
     fun tIsWhatTheRoomGivesAtEveryHeight() {
@@ -37,7 +37,9 @@ class ScopeLaneTest {
             println("ScopeLaneTest: height $h, strip $strip: T ${spec.steps} (${"%.0f".format(spec.steps * stepMs)} ms a stretch), " +
                 "a loud stretch's area ${blob.size} B of ${WindowLanes.AREA_BYTES}, its step cost $cost u (${cost * 100 / Motion.BUDGET_CAP} % of the cap), " +
                 "walk ${plan.program.walkBytes()} B, room for tables ${WindowLanes.tableRoom(spec.statics, spec.glyphs)} B")
-            assertTrue(spec.steps * stepMs >= 2_000, "height $h: T ${spec.steps} is under 2 s of play")
+            // stage L2 (MUS-spec §1 point 1, §5 point 9): the area reserves the program's own declared size, not the largest
+            // version-2 program's 2,728 B, so a stretch is the engine's longest at every height (87 before)
+            assertEquals(Motion.MAX_STEPS, spec.steps, "height $h: T ${spec.steps}, not the engine's longest stretch")
             assertTrue(cost <= Motion.BUDGET_CAP * 8 / 10, "height $h: $cost u past 80 % of the cap")
             assertTrue(blob.size <= WindowLanes.AREA_BYTES, "height $h: the area holds it")
         }

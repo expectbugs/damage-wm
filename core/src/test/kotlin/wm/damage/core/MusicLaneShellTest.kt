@@ -255,8 +255,9 @@ class MusicLaneShellTest {
 
         fun setRow(row: String, v: String) = onLoop { win.appSettings().first { it.name == row }.apply(v) }
 
-        /** The held lane's rects now (left, right), or null. */
-        fun held(): Pair<Rect, Rect>? = onLoop { shell.comp.laneHold.singleOrNull() }
+        /** The held set's first lane's rects now (left, right), or null: the bar alone, or Scope's strip (stage L2: the card's
+         *  bar beside it is the set's second). */
+        fun held(): Pair<Rect, Rect>? = onLoop { shell.comp.laneHold.firstOrNull() }
 
         /** How many times RIGHT's panel inside [box] changed in [ms]. */
         suspend fun changes(box: Rect, ms: Long): Int {
@@ -546,12 +547,13 @@ class MusicLaneShellTest {
     private val LYRICS = wm.damage.core.windows.music.Lyrics("test", (0 until 100).joinToString("\n") { i ->
         "[%02d:%02d.%02d]%s".format(i * 400 / 60_000, i * 400 / 1000 % 60, i * 400 % 1000 / 10, "$i".repeat(4)) })
 
-    /** Stage S: in Music Mode with Scope and its data, the strip ALONE is the held lane (not the card's bar), the glasses
-     *  pan it while the phone writes nothing into it, a new area is written at each link through the ring in turn with
-     *  nothing closed, and a notice — whose box, in the content's middle, does not meet the strip — leaves the chain
-     *  running beside it. **The pin of `MM-S-built.md` §0:** the lyrics between the card and the strip move on on RIGHT's
-     *  panel while the chain runs (one program holding the bar and the strip owns the box between them, and the panel then
-     *  never shows a lyric change there). */
+    /** Stage S: in Music Mode with Scope and its data, the glasses pan the strip while the phone writes nothing into it, and
+     *  a new area is written at each link through the ring in turn with nothing closed. Stage L2 (MUS-spec §1 points 1–2):
+     *  the card's bar is the set's second lane — held, grown by the glasses, nothing written into it — and **the lyrics
+     *  between the card and the strip move on on RIGHT's panel while the chain runs** (the program owns the box between
+     *  them; its first track passes the live shadow through, `FIRMWARE.md` §7.3's backdrop `new`); a notice whose box, in
+     *  the content's middle, meets that box ends the chain (the gate tests the box, MUS-spec §4). Each finding is
+     *  collected, so the unfixed tree names every one. */
     @Test
     fun scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn(): Unit = runBlocking {
         val r = Rig(stage = 5)
@@ -562,8 +564,15 @@ class MusicLaneShellTest {
             r.until("Scope's chain open on the glasses") { r.laneTagIn(Arm.RIGHT) != null && r.laneTagIn(Arm.LEFT) != null && r.held()?.second?.h == 64 }
             val strip = r.held()!!.second
             assertEquals(wm.damage.core.windows.music.ScopeRehearsal.strip(480), strip, "the rehearsal's strip (the fuzz's, the vectors') is Music Mode's")
+            val miss = ArrayList<String>()
+            val hold = r.onLoop { r.shell.comp.laneHold.toList() }
+            val bar = hold.map { it.second }.firstOrNull { it != strip }
+            if (hold.size != 2 || bar == null) miss += "the card's bar is not held beside the strip: the hold is $hold"
+            val mmLit = wm.damage.core.windows.music.MusicGlasses.MM_BAR_LIT
             val starts0 = r.starts(); val notes0 = r.notes("lane").size
             val shadow0 = cut(r.sim.right.shadow.copyOf(), strip)
+            val barShadow0 = bar?.let { cut(r.sim.right.shadow.copyOf(), it) }
+            val barLit0 = bar?.let { litRun(r.sim.right.panel.copyOf(), it.x, it.w, it.y + it.h / 2, mmLit) }
             val panned = r.changes(strip, 2_000)
             assertContentEquals(shadow0, cut(r.sim.right.shadow.copyOf(), strip), "no write into the strip while it is held")
             assertTrue(panned >= 20, "the glasses moved the strip: RIGHT's panel there changed $panned times in 2 s")
@@ -577,11 +586,17 @@ class MusicLaneShellTest {
             assertEquals(areas.indices.map { (areas[0] + it) % WindowLanes.AREAS }, areas, "the areas in turn")
             assertEquals(starts0, r.starts(), "the chain ran on: ${r.notes("lane").drop(notes0)}")
             assertTrue(r.notes("lane").drop(notes0).none { "ends" in it || "strike" in it }, "nothing ended it: ${r.notes("lane").drop(notes0)}")
-            // a notice: its box does not meet the strip; the chain runs on beside it
+            if (bar != null) {
+                if (!barShadow0!!.contentEquals(cut(r.sim.right.shadow.copyOf(), bar))) miss += "a write went into the card's bar while it is held"
+                val lit = litRun(r.sim.right.panel.copyOf(), bar.x, bar.w, bar.y + bar.h / 2, mmLit)
+                if (lit < barLit0!! + 5) miss += "the glasses did not grow the card's bar: $barLit0 px lit, $lit px 8 s on"
+            }
+            // a notice in the content's middle: its box meets the set's box (between the bar and the strip), so the chain ends
             r.shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · TEST", "t1", "one line of body", "12:00"))
             delay(2_000)
-            assertEquals(starts0, r.starts(), "the chain ran on beside the notice: ${r.notes("lane").drop(notes0)}")
-            assertTrue(r.notes("lane").none { "a notice box over a lane" in it } && r.laneTagIn(Arm.RIGHT) != null, "the notice did not end it: ${r.notes("lane").takeLast(4)}")
+            if (r.notes("lane").drop(notes0).none { "a notice box over a lane" in it })
+                miss += "the notice over the box did not end the chain: ${r.notes("lane").drop(notes0).takeLast(4)}"
+            assertEquals(emptyList(), miss)
         } finally { r.stop() }
     }
 
