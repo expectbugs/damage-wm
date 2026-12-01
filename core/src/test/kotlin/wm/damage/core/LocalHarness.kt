@@ -893,7 +893,9 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
      *  from the report that opened them (`LocalRules.owesFromMs`, S_heard before it) — for (10)'s third form. */
     private val frontKeptOwes = HashMap<Int, InBurst>()
     private fun noteKeptOwes() {
-        if (rules.owesScroll + rules.owesAny > 0) frontKeptOwes[frontGen] = InBurst(rules.owesFromMs, rules.owesFromS, -1, starts)
+        if (rules.owesScroll + rules.owesAny == 0) return
+        frontKeptOwes[frontGen] = InBurst(rules.owesFromMs, rules.owesFromS, -1, starts)
+        reach("withdrawal of bound list 1 with owes kept")
     }
     /** Scroll gestures RIGHT handled whose stock message the band dropped. */
     private val bandDropped = HashSet<Int>()
@@ -917,12 +919,14 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
      * by that notch; (10) still judges every other notch in that front. Null when the predicate does not hold: the notch
      * is then an undeclared (10) failure (a burst that joined a carry, finding 1's shape, is never declared). A third form
      * (decisions D6): the front is list 1 withdrawn under its own window, whose owes the rules keep, carry included — the
-     * message paid one of them, of an echo the band dropped or a report lost since those owes opened.
+     * message paid one of them, of an echo the band dropped since those owes opened, while they were live ([live]: a burst
+     * open or the carry running before the message — correct rules drop a run-out carry before it can pay; decisions D12
+     * item 4). A lost report's gap owe is not declared in that form: none of 24,000 sequences reached it.
      */
-    private fun declared10(g: Int, gen: Int, os: Int, oa: Int): String? {
+    private fun declared10(g: Int, gen: Int, os: Int, oa: Int, live: Boolean): String? {
         val taken = frontTakenSeq[gen] ?: return null
         val same = frontInBurst[gen]?.takeIf { rules.burstOpen && loneSettles.size == it.settles && starts == it.starts }
-        val kept = frontKeptOwes[gen]?.takeIf { starts == it.starts }
+        val kept = frontKeptOwes[gen]?.takeIf { starts == it.starts && live }
         val ib = same ?: kept ?: (if (rules.burstOpen && burstSeq > taken) InBurst(burstFrom, burstS0, loneSettles.size, starts) else null) ?: return null
         val under = if (same == null && kept != null) KEPT10 else if (same == null) " (the burst opened under the front)" else ""
         val step = ringStep[g] ?: return null
@@ -934,11 +938,11 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
                 else "(10) a front's notch paid by its burst's own owe$under: a notch's echo the band dropped"
         }
         if (rules.owesAny < oa) {
+            if (under == KEPT10) return null
             val src = lost115.filter { gk -> gk !in explaining && fires[gk]?.sR?.let { s -> LocalRules.after(s, ib.s0) && !LocalRules.after(s, rules.sHeard) } == true }
                 .minOrNull() ?: return null
             explaining += src
-            return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a lost report's gap owe"
-                else "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
+            return "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
         }
         return null
     }
@@ -1255,6 +1259,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (!st.click) ringHeard(g, "stock")
         val before = row; val before1 = row1; val before2 = row2; val carried = carriedNow()
         val os = rules.owesScroll; val oa = rules.owesAny
+        val live = rules.burstOpen || now < rules.owesCarriedUntilMs       // (10)'s kept form: the owes live at the message
         val v = rules.stock(st, rowNow(), now)
         val l2 = onL2(v)
         val l1 = !l2 && onL1(v)
@@ -1270,7 +1275,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             if (!st.click && gen == frontGen && !mainInFront()) {
                 frontMade[kind] = (frontMade[kind] ?: 0) + 1
                 if (v is LocalRules.Verdict.Apply) frontApplied[kind] = (frontApplied[kind] ?: 0) + 1
-                else declared10(g, gen, os, oa)?.let { frontDeclared[g] = kind to it } ?: run {
+                else declared10(g, gen, os, oa, live)?.let { frontDeclared[g] = kind to it } ?: run {
                     val ib = frontInBurst[gen]
                     frontMissed += "g$g ($kind, $v at $now; front taken in an uncarried burst: ${ib != null}" +
                         (if (ib != null) ", same burst open: ${rules.burstOpen && loneSettles.size == ib.settles && starts == ib.starts}" else "") +
