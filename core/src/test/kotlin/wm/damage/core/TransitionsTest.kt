@@ -86,8 +86,9 @@ class TransitionsTest {
     }
 
     // ------------------------------------------------------------------------------------- the model's paint
-    private fun program(p: MotionProgram): Pair<MotionSim, MotionSim.Instance> {
+    private fun program(p: MotionProgram, slot: Transitions.Built? = null): Pair<MotionSim, MotionSim.Instance> {
         val cache = ByteArray(256 * 1024)
+        slot?.let { it.blob.copyInto(cache, it.at4 * 4) }          // stage A1: the slot's own records beside the programs (CRT's dot)
         TransitionRehearsal.fontBytes.copyInto(cache, 0)          // C3 DM-T: what Encode's and Matrix's glyphs are drawn from
         wm.damage.core.motion.Emblem.record.copyInto(cache, EMBLEM_AT4 * 4)   // stage A1: what the Batman draws
         for ((o4, b) in p.records) b.copyInto(cache, o4 * 4)
@@ -99,8 +100,8 @@ class TransitionsTest {
 
     /** Step [k] of [p] on one lens: an out program painted in place over [base] from base step [b]; an in program over
      *  anything (it paints its whole area) with [shadow] as `new`. */
-    private fun step(p: MotionProgram, k: Int, base: ByteArray, shadow: ByteArray, left: Boolean, b: Int = 0): ByteArray {
-        val (m, o) = program(p)
+    private fun step(p: MotionProgram, k: Int, base: ByteArray, shadow: ByteArray, left: Boolean, b: Int = 0, slot: Transitions.Built? = null): ByteArray {
+        val (m, o) = program(p, slot)
         val buf = base.copyOf()
         m.paint(o, k, buf, stride, left, shadow, b)
         return buf
@@ -388,10 +389,14 @@ class TransitionsTest {
         val names = tiers().map { it.first }
         // C3 DM-T: Encode and Matrix in `MOTION.md` §7's order (Select: … Glitch, Encode, Matrix, Explode; Lock: Fade,
         // Build, Matrix, Encode, Glitch, Explode)
-        // C3 X2T item 7: the tiers as his plan names them — "Close / Back", "Lock Screen"
+        // C3 X2T item 7: the tiers as his plan names them — "Close / Back", "Lock Screen". Stage A1: The Batman and CRT
+        // at the end of each tier's list
         assertEquals(listOf("Select length", "Select frames", "Select · Depth", "Select · Warp", "Select · Flip", "Select · Fall", "Select · Glitch", "Select · Encode", "Select · Matrix", "Select · Explode",
+            "Select · The Batman", "Select · CRT",
             "Close / Back length", "Close / Back frames", "Close / Back · Depth", "Close / Back · Warp", "Close / Back · Flip", "Close / Back · Fall", "Close / Back · Glitch", "Close / Back · Encode", "Close / Back · Matrix", "Close / Back · Explode",
-            "Lock Screen length", "Lock Screen frames", "Lock Screen · Fade", "Lock Screen · Build", "Lock Screen · Matrix", "Lock Screen · Encode", "Lock Screen · Glitch", "Lock Screen · Explode"), names)
+            "Close / Back · The Batman", "Close / Back · CRT",
+            "Lock Screen length", "Lock Screen frames", "Lock Screen · Fade", "Lock Screen · Build", "Lock Screen · Matrix", "Lock Screen · Encode", "Lock Screen · Glitch", "Lock Screen · Explode",
+            "Lock Screen · The Batman", "Lock Screen · CRT"), names)
         val v = rows.toMap()
         // every tier row says "(default)" at its default, as Scroll's rows do (X2T item 7), the scroll rows included
         assertEquals("450 ms (default)", v["Select length"]); assertEquals("10 (5 × 45 ms a half) (default)", v["Select frames"])
@@ -914,16 +919,16 @@ class TransitionsTest {
         for (left in listOf(true, false)) {
             val lens = if (left) "L" else "R"
             assertEquals(Pose(Rect(0, a, Geometry.PANEL_W, 2), 15), pose(step(b.out, n, pic, black, left), area), "$lens: the out half's last step, a line")
-            val line1 = pose(step(b.inn, 1, black, pic, left), area)
+            val line1 = pose(step(b.inn, 1, black, pic, left, slot = b), area)
             assertTrue(line1.top == 15 && line1.box != null && line1.box.y == a && line1.box.h == 2 && line1.box.w > 300, "$lens: in step 1, a wide line: $line1")
-            val dot = pose(step(b.inn, k1, black, pic, left), area)
+            val dot = pose(step(b.inn, k1, black, pic, left, slot = b), area)
             assertTrue(dot.box != null && dot.box.y == a && dot.box.h == 2 && dot.box.w == 2, "$lens: in step k1, the dot: $dot")
-            val wide = pose(step(b.inn, k1 + k2, black, pic, left), area)
+            val wide = pose(step(b.inn, k1 + k2, black, pic, left, slot = b), area)
             assertTrue(wide.box != null && wide.box.h == 2 && wide.box.w >= Geometry.PANEL_W - 16, "$lens: in step k1 + k2, the line again: $wide")
-            val on = step(b.inn, k1 + k2 + 1, black, pic, left)
+            val on = step(b.inn, k1 + k2 + 1, black, pic, left, slot = b)
             assertTrue((0 until h).none { y -> y !in a - 2..a + 3 && (0 until Geometry.PANEL_W).any { x -> lvl(on, x, y) != 0 } } || pose(on, area).top < 15,
                 "$lens: the step after, the new screen starts from black (no line at full level outside the centre)")
-            assertTrue(step(b.inn, n, black, pic, left).contentEquals(pic), "$lens: in step T, the new screen whole")
+            assertTrue(step(b.inn, n, black, pic, left, slot = b).contentEquals(pic), "$lens: in step T, the new screen whole")
         }
     }
 

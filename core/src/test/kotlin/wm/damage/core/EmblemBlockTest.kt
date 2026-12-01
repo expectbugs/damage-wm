@@ -28,9 +28,9 @@ class EmblemBlockTest {
     /**
      * (i) A Select made before the block's write is counted leaves the Batman out of its pick with the reason and plays
      * the tier's default (never a refusal he sees, never a draw from an uncounted block); once counted, the next Select
-     * plays the Batman whole from it. (ii)–(iii) The firmware's Silent Mode releases the lease (the cache is freed) and
-     * its wake is a session start: the block is written again — a new record, counted again — before the next Batman
-     * act, which plays whole. The block lies right below the transition slots, the atlas below it.
+     * plays the Batman whole from it. (ii)–(iii) A session start (its fresh acquire frees the cache, as the wake from the
+     * firmware's Silent Mode and a lapse's rebuild do): the block is written again — a new record, counted again — before
+     * the next Batman act, which plays whole. The block lies right below the transition slots, the atlas below it.
      */
     @Test
     fun theBatmanDrawsOnlyFromABlockCountedThisSession_A1(): Unit = runBlocking {
@@ -64,20 +64,16 @@ class EmblemBlockTest {
             r.until("the Batman ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("in w0")
             assertTrue(owed(r).last().contains("The Batman"), "the second Select plays the Batman: ${owed(r)}")
             assertEquals(1, r.onLoop { r.shell.transitionsWholeByEffectForTest()["batman"] }, "RIGHT played it whole: ${r.notes("transition")}")
-            // (ii)–(iii): Silent Mode and its wake — a session start: the block goes again, counted again
-            r.sim.setSilent(true)
-            r.until("asleep") { r.shell.glassesAsleep }
-            r.sim.setSilent(false)
-            r.until("awake") { !r.shell.glassesAsleep }
-            // a new record after the session start (the lease's release freed the cache), counted again
-            r.until("the block written again after the wake and counted") {
+            // (ii)–(iii): a session start (the fresh acquire frees the cache): the block goes again, counted again
+            assertTrue(r.t.restartSession("test: a session start"), "the session restarts")
+            r.until("the block written again after the session start and counted") {
                 r.onLoop { r.shell.emblemRecordForTest() }.let { it != null && it !== first && it.state == StagedRecord.State.PROVEN } }
-            r.settle("after the wake")
-            r.doubleTap(); r.until("back on Main after the wake") { r.onLoop { r.shell.currentWindowId() } == null }
-            r.until("Back ends after the wake") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("on Main")
-            r.tap(); r.until("w0 opens after the wake") { r.onLoop { r.shell.currentWindowId() } == "w0" }
-            r.until("the Batman ends after the wake") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("in w0")
-            assertEquals(2, r.onLoop { r.shell.transitionsWholeByEffectForTest()["batman"] }, "the Batman whole again after the wake: ${r.notes("transition")}")
+            r.settle("after the session start")
+            r.doubleTap(); r.until("back on Main after the session start") { r.onLoop { r.shell.currentWindowId() } == null }
+            r.until("Back ends after the session start") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("on Main")
+            r.tap(); r.until("w0 opens after the session start") { r.onLoop { r.shell.currentWindowId() } == "w0" }
+            r.until("the Batman ends after the session start") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("in w0")
+            assertEquals(2, r.onLoop { r.shell.transitionsWholeByEffectForTest()["batman"] }, "the Batman whole again after the session start: ${r.notes("transition")}")
             r.assertOracle("after the Batman")
         } finally { r.close() }
     }
