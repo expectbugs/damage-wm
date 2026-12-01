@@ -2266,8 +2266,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        menu.open || keyboard.open || notifications.active || notifications.animating -> null",
-    "        menu.open || keyboard.open || (notifications.active && notifications.focused) -> null"
+    "    private fun listCovered(): Boolean = menu.open || keyboard.open || notifications.active || notifications.animating",
+    "    private fun listCovered(): Boolean = menu.open || keyboard.open || (notifications.active && notifications.focused)"
    ]
   ],
   "tests": [
@@ -2276,7 +2276,7 @@
   "expect": [
    "aNoticeUpIsACover_AF1"
   ],
-  "note": "AF.1: only a focused notice a cover [re-pointed at C3 DW-1b-1: the switcher's case goes first in the decider]",
+  "note": "AF.1: only a focused notice a cover [re-pointed at C3 DW-1b-1: the switcher's case goes first in the decider] [re-pointed at RACE: the rule is one function, `listCovered`, which slot0 and localPlace read]",
   "from": "FB"
  },
  {
@@ -4533,19 +4533,21 @@
   "file": "local/LocalRules.kt",
   "edits": [
    [
-    "if (owesScroll + owesAny > 0 && nowMs < owesCarriedUntil && front != null) return",
-    "if (owesScroll + owesAny > 0 && owesCarriedUntil != Long.MIN_VALUE && front != null) return"
+    "if (owesScroll + owesAny > 0 && nowMs < owesCarriedUntil && (front != null || keptFor >= 0)) return",
+    "if (owesScroll + owesAny > 0 && owesCarriedUntil != Long.MIN_VALUE && (front != null || keptFor >= 0)) return"
    ]
   ],
   "tests": [
    "*LocalRulesTest.aDelayedScrollMessageAfterASettleIsPaidByTheCarriedOwe_C1",
-   "*LocalRulesTest.aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1"
+   "*LocalRulesTest.aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1",
+   "*LocalRulesTest.aKeptOweTakesOneLaterNotch*"
   ],
   "expect": [
    "aDelayedScrollMessageAfterASettleIsPaidByTheCarriedOwe_C1",
-   "aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1"
+   "aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1",
+   "aKeptOweTakesOneLaterNotchAtMostAndOnlyInsideItsCarry_D19"
   ],
-  "note": "C1: a carry never runs out (owes x 250 ms not read): a message past it is swallowed (B083 v3: the literal two-owe row added)"
+  "note": "C1: a carry never runs out (owes x 250 ms not read): a message past it is swallowed (B083 v3: the literal two-owe row added) [re-pointed at RACE: the front clause reads the kept list too] [RACE-F3: and the kept owe past its carry takes nothing (decisions D32: the D19 pin's second half)]"
  },
  {
   "id": "B083v2-C1-kept-off-front",
@@ -4553,8 +4555,8 @@
   "file": "local/LocalRules.kt",
   "edits": [
    [
-    "            if (!burstOpen || owesCarriedUntil != Long.MIN_VALUE) {\n",
-    "            if (false) {\n"
+    "        if (burstOpen && owesCarriedUntil == Long.MIN_VALUE) return\n",
+    "        if (true) return\n"
    ]
   ],
   "tests": [
@@ -4565,7 +4567,7 @@
    "theCarryHoldsByDirectionAndEndsWhereItsListGoes_C1",
    "aCarryEndsWhenItsListLeavesTheFrontInsideATapsBurst_BO1"
   ],
-  "note": "C1: the carry kept when its list leaves the front, burst or not (B083 v3: the anchor is BO.1's condition)"
+  "note": "C1: the carry kept when its list leaves the front, burst or not (B083 v3: the anchor is BO.1's condition) [re-pointed at RACE: the leaving is `ownerLeaves`, its burst gate the first line]"
  },
  {
   "id": "B083v2-C1-bind-off-kept",
@@ -4649,8 +4651,8 @@
   "file": "local/LocalRules.kt",
   "edits": [
    [
-    "            if (!burstOpen || owesCarriedUntil != Long.MIN_VALUE) {\n",
-    "            if (!burstOpen) {\n"
+    "        if (burstOpen && owesCarriedUntil == Long.MIN_VALUE) return\n",
+    "        if (burstOpen) return\n"
    ]
   ],
   "tests": [
@@ -4663,7 +4665,7 @@
    "seededS36_aWindowsNotchInsideTheTapsBurstIsApplied",
    "seededS38_aNotchRacingTheReturnInsideTheTapsBurstIsApplied"
   ],
-  "note": "BO.1 undone (the tree at 1fbd543a): a carry a burst joined is kept when the list leaves the front — the window's notch is swallowed"
+  "note": "BO.1 undone (the tree at 1fbd543a): a carry a burst joined is kept when the list leaves the front — the window's notch is swallowed [re-pointed at RACE: the leaving is `ownerLeaves`]"
  },
  {
   "id": "B083v3-C1-window-20x",
@@ -15863,5 +15865,176 @@
   ],
   "note": "§8.9: the boxed play beside B5 is boxed",
   "from": "C4-K1b"
+ },
+ {
+  "id": "RACE-withdrawal-drops-kept-owes",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "            if (list == null && stays) keptFor = old.list else ownerLeaves(old.list)\n",
+    "            ownerLeaves(old.list)\n"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "note": "D6 (GJ 6, cure (a)): a withdrawal under the list's own window drops its owes as a leaving does — the notch's late echo after the lone SETTLE moves a second row",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-settle-carries-no-kept-owe",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "        val carry = lone && (f != null || keptFor >= 0) && owesScroll + owesAny > 0",
+    "        val carry = lone && f != null && owesScroll + owesAny > 0"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6"
+  ],
+  "note": "D6: the burst's lone SETTLE does not carry the owes a withdrawn list keeps — they clear there and the late echo moves a second row",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-kept-carry-expires-unfronted",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "nowMs < owesCarriedUntil && (front != null || keptFor >= 0)) return",
+    "nowMs < owesCarriedUntil && front != null) return"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6"
+  ],
+  "note": "D6: a carry of a withdrawn list runs out at once for want of a front — the late echo moves a second row",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-kept-survives-its-window",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "        } else if (old == null && keptFor >= 0 && !(list == null && stays)) {",
+    "        } else if (false) {"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6"
+  ],
+  "note": "D6: the kept owes do not end when the withdrawn list's window leaves the front (a cover, another window) — they would swallow that front's own notch",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-shell-never-stays",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        val kept = b == null && (localFrontNow != null || localKept) && localPlace().let { it != null && it == localPlaceNow }",
+    "        val kept = false"
+   ]
+  ],
+  "tests": [
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "note": "D6: the shell never tells the rules a withdrawn list's window stays — the cure is off on the real path",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-shell-kept-past-its-place",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        val kept = b == null && (localFrontNow != null || localKept) && localPlace().let { it != null && it == localPlaceNow }",
+    "        val kept = b == null && (localFrontNow != null || localKept)"
+   ]
+  ],
+  "tests": [
+   "*WindowListShellTest.aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6"
+  ],
+  "expect": [
+   "aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6"
+  ],
+  "note": "D6: the shell keeps saying the withdrawn list stays after a cover or another window took the front",
+  "from": "RACE"
+ },
+ {
+  "id": "RACEF-main-place-unknown",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        mode == Mode.MAIN -> mainList.surface\n        mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id\n",
+    "        mode == Mode.MAIN -> null\n        mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id\n"
+   ]
+  ],
+  "tests": [
+   "*MainLocalShellTest.aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12"
+  ],
+  "expect": [
+   "aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12"
+  ],
+  "note": "D12 item 2: Main's place unknown to `localPlace` — Main withdrawn under Main (a row's form, a playing track's progress) is a leaving, its carry goes and each late echo moves a second row",
+  "from": "RACE-F"
+ },
+ {
+  "id": "RACEF-rebind-drops-kept-owes",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "            if (list?.list != k) ownerLeaves(k)\n",
+    "            ownerLeaves(k)\n"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListBoundAgainKeepsItsOwes_D12"
+  ],
+  "expect": [
+   "aWithdrawnListBoundAgainKeepsItsOwes_D12"
+  ],
+  "note": "D12 item 3: the withdrawn list bound again drops the owes it kept — a late echo after the re-bind moves a second row",
+  "from": "RACE-F"
+ },
+ {
+  "id": "RACEF2-kept-ends-with-its-owes",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "        dropScrollOwes(if (owesCarriedUntil == Long.MIN_VALUE) nowMs else minOf(nowMs, owesCarriedUntil))\n",
+    "        dropScrollOwes(if (owesCarriedUntil == Long.MIN_VALUE) nowMs else minOf(nowMs, owesCarriedUntil)); keptFor = -1\n"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aNotchOnAListWithdrawnAtRest*",
+   "*LocalRulesTest.aKeptOweTakesOneLaterNotch*",
+   "*LocalSequenceFuzzTest.seededS39*"
+  ],
+  "expect": [
+   "aNotchOnAListWithdrawnAtRestIsCarriedPastItsSettle_D12",
+   "aKeptOweTakesOneLaterNotchAtMostAndOnlyInsideItsCarry_D19",
+   "seededS39_aMirroredNotchsEchoAfterItsSettlePaysItsKeptOwe_D19"
+  ],
+  "note": "D19: the kept place ends with its owes at the expiry a report, a stock message or a SETTLE reads (the code before the cure) — after a withdrawal at rest, a notch drawn on the old entries is applied with its owe, the burst's lone SETTLE drops it, and its late stock message moves the row a second time [RACE-F3: and the fuzz's scripted mirrored order, seeded S39 (decisions D32)]",
+  "from": "RACE-F2"
  }
 ]
