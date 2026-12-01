@@ -666,7 +666,7 @@ object CfwModes {
         if (period !in 87_552L..1_048_576L) throw LintError("mode-26 PULSE period $period is not 87,552..1,048,576 (§8.6, 12)")
         if (depth == 0 || depth !in -25..25) throw LintError("mode-26 PULSE depth $depth is not ±1..25 (§8.6, 12)")
         if (attack !in 0..255 || decay !in 1..0xFFFF) throw LintError("mode-26 PULSE attack $attack (u8) / decay $decay (1..65,535) (§8.6, 12)")
-        if (attack + decay > period / 256) throw LintError("mode-26 PULSE attack + decay ${attack + decay} > ⌊period / 256⌋ ${period / 256} (§8.6, 12)")
+        if (attack + decay > period / 256) throw LintError("mode-26 PULSE attack + decay ${attack + decay} > floor(period / 256) ${period / 256} (§8.6, 12)")
         val end = t0 + (count - 1).toLong() * period / 256 + attack + decay
         if (end > 90_000) throw LintError("mode-26 PULSE ends at $end ticks past its handling, over 90,000 (§8.6, 12)")
         for (k in 0 until 4) { out[2 + k] = (t0 shr (8 * k)).toByte(); out[6 + k] = (period shr (8 * k)).toByte() }
