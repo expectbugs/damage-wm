@@ -3769,9 +3769,12 @@ eye on the clip decides (D35). Step (I): the profiled column map's first step 17
 
 ### 12.13 Vectors: the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
-Every v7 vector carries the feature sets of the builds it can run on (`0x3fdff`, and each set a build without bits 15, 16
-or 17 reports); `make_vectors.py` adds those sets to every v3–v6 vector, whose expectations come back byte-identical
-(nothing of §12 is reachable without its bits, and the column map draws §7.5's pixels). Each vector below is played at
+Every v7 vector carries the feature sets of the builds it can run on: `0x3fdff`, and the sets the fork's builds report
+as its stages land — `0xfdff` (bits 14 and 15), `0x1fdff` (with bit 16). `make_vectors.py` adds those sets to every
+v3–v6 vector, whose expectations come back byte-identical (nothing of §12 is reachable without its bits, and the column
+map draws §7.5's pixels) — **except `v5-pieces-old` and `v5-shrink`**: each sends `src` 16 as a refused value, and bit 14
+gives that value a meaning (§12.2), so those two keep the sets of the builds without bit 14, and a v7 input carries the
+same refusal with a `src` no bit defines (`0x12`). Each vector below is played at
 every step and, where it is in place, as a `"pair"` (two wake schedules, the same `P`).
 
 | vector | what it exercises |
