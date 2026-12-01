@@ -28,13 +28,15 @@ import wm.damage.core.transport.effects
  * the model's lock. Ring cues go through the input hook on both lenses, then the ring's stock message
  * ([SimTransport.ringFire]). Every present on LEFT is copied with its stamp (the clock read inside the lock), and a
  * writer turns the stamps into a constant 60 fps stream: frame k is the last present stamped at or before k/60 s — a
- * writer or an encoder that falls behind changes no frame. A take with a step later than [LATE_LIMIT_MS] fails, and
- * the exit says so (1).
+ * writer or an encoder that falls behind changes no frame. A recorded take with a step dropped, or one later than one
+ * output frame ([LATE_LIMIT_MS]), fails, and the exit says so (1); the late steps' count and the worst go beside the clip.
  */
 internal object Film {
     const val FPS = 60
-    /** A step later than this (a quarter frame) fails the take (§1.3). */
-    const val LATE_LIMIT_MS = 4.0
+    /** A step later than this (a quarter frame) is a late step: counted, its time's sources written in `times.txt`. */
+    const val LATE_NOTE_MS = 4.0
+    /** A step later than this (one output frame) fails the take (`decisions.md` D24, D29): it can show a frame late. */
+    const val LATE_LIMIT_MS = 1000.0 / FPS
     /** §1.3: the fit 60 ms + 50 ms/KB through the four Phase 2 medians measured on his glasses (`REMINDER.md`: < 500 B
      *  71 · 0.5–1.5 KB 98 · 1.5–3 KB 193 · 3–6 KB 276 ms) — the fit and its 30/30 split of the floor are modeled. */
     val TIMING = SimTransport.Timing(ackMs = 0, bytesPerSec = 20_480.0, downMs = 30, upMs = 30)
@@ -57,7 +59,7 @@ internal object Film {
     /** One play the engine saw open on LEFT (an instance's slot, or a restart of it), with its steps so far. */
     class Play(val atMs: Long, val slot: Int, val period: Int, val steps: Int) { var drawn = 0; var folded = 0 }
 
-    /** A step later than [LATE_LIMIT_MS]: when (film ms), on which lens, how late, and where the time went — the engine
+    /** A step later than [LATE_NOTE_MS]: when (film ms), on which lens, how late, and where the time went — the engine
      *  thread's gap from its last poll to this one's try of the lock (its sleep, the scheduler), its wait for the lock
      *  (a write, a fire or a present holding it), and the JVM's collection time in that gap. */
     class Late(val atMs: Long, val arm: Arm, val lateMs: Double, val gapMs: Double, val lockMs: Double, val gcMs: Long)
@@ -78,8 +80,20 @@ internal object Film {
         var readyMs = 0L
         /** Film t = 0 on the run's clock. */
         var t0Ms = 0L
+        /** Steps the model passed over on either lens from film t = 0 to the end (its field 33, `foldsSinceBoot`). */
+        var dropped = 0L
         val failures = ArrayList<String>()
-        fun lateOver(): Int = late.sumOf { l -> l.count { it > LATE_LIMIT_MS } }
+        fun lateOver(): Int = late.sumOf { l -> l.count { it > LATE_NOTE_MS } }
+        fun worst(): Double = late.maxOf { l -> l.maxOrNull() ?: 0.0 }
+    }
+
+    /** The recorded take's rule (D24, D29): no step dropped, and none later than one output frame. */
+    fun lateFailure(lateMs: List<Double>, dropped: Long): String? {
+        val over = lateMs.count { it > LATE_LIMIT_MS }
+        val why = listOfNotNull(
+            if (dropped > 0) "$dropped step(s) dropped" else null,
+            if (over > 0) "$over step(s) later than one frame (%.1f ms; the worst %.1f ms)".format(LATE_LIMIT_MS, lateMs.max()) else null)
+        return if (why.isEmpty()) null else "the recorded take has ${why.joinToString(" and ")} (times.txt says where each late step's time went)"
     }
 
     fun run(a: Args): Int {
@@ -101,7 +115,7 @@ internal object Film {
         val rec = take(2, sheet, work, books, out.resolve("film.mkv"))
         println("film: recorded take: ${summary(rec)}")
         val failures = ArrayList(rec.failures)
-        if (rec.lateOver() > 0) failures += "the recorded take has ${rec.lateOver()} step(s) later than $LATE_LIMIT_MS ms (times.txt says where each one's time went)"
+        lateFailure(rec.late.flatMap { it }, rec.dropped)?.let { failures += it }
         if (failures.isEmpty() || Files.isRegularFile(out.resolve("film.mkv"))) {
             val joined = join(sheet, out, work, a.song)
             if (joined != null) failures += joined
@@ -150,8 +164,10 @@ internal object Film {
             if (!ready(world, sim, transport, t)) return@runBlocking t
             t.readyMs = clock() - setupAt
             // film t = 0: the present on LEFT now, and every later one stamped, from one hold of the model's lock
+            var folds0 = LongArray(0)
             val t0 = synchronized(sim) {
                 val now = clock()
+                folds0 = longArrayOf(sim.left.motion.foldsSinceBoot, sim.right.motion.foldsSinceBoot)
                 if (film != null) recorder = Recorder(sim, now, sim.snapshot(Arm.LEFT), sheet.endMs, film, work.resolve("ffmpeg-film.txt"), t).also { sim.attachListener(it) }
                 engine.from = now
                 now
@@ -179,6 +195,7 @@ internal object Film {
                 }
             }
             sleepUntil(t0 + sheet.endMs)
+            t.dropped = synchronized(sim) { sim.left.motion.foldsSinceBoot - folds0[0] + sim.right.motion.foldsSinceBoot - folds0[1] }
             recorder?.let { r -> r.thread.join(); sim.detachListener(r); r.finish()?.let { t.failures += it } }
             for ((cue, f) in readBacks) {
                 val s = try { f.get(10, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { null }
@@ -261,7 +278,7 @@ internal object Film {
                                 val d = due[i]
                                 val lateMs = (if (d in 0..tick) tick - d else tick - polled[i]) / 1.024
                                 t.late[i].add(lateMs)
-                                if (lateMs > LATE_LIMIT_MS) t.lates += Late(now - from, arm, lateMs, (before - prevEnd) / 1e6, (locked - before) / 1e6, gcMs() - gcPrev)
+                                if (lateMs > LATE_NOTE_MS) t.lates += Late(now - from, arm, lateMs, (before - prevEnd) / 1e6, (locked - before) / 1e6, gcMs() - gcPrev)
                             }
                             due[i] = tick
                             val w0 = System.nanoTime()
@@ -418,7 +435,8 @@ internal object Film {
         fun pct(p: Double) = if (l.isEmpty()) 0.0 else l[minOf(l.size - 1, (p * l.size).toInt())]
         val w = t.wakeUs.flatMap { it }.sorted()
         return "ready in ${t.readyMs} ms; ${l.size} steps, lateness p50 ${"%.1f".format(pct(0.5))} p99 ${"%.1f".format(pct(0.99))} " +
-            "max ${"%.1f".format(l.lastOrNull() ?: 0.0)} ms, ${t.lateOver()} over $LATE_LIMIT_MS ms; a step's cost on this PC p50 " +
+            "max ${"%.1f".format(l.lastOrNull() ?: 0.0)} ms, ${t.lateOver()} over $LATE_NOTE_MS ms, ${l.count { it > LATE_LIMIT_MS }} over one frame " +
+            "(${"%.1f".format(LATE_LIMIT_MS)} ms), ${t.dropped} dropped; a step's cost on this PC p50 " +
             "${"%.2f".format((w.getOrNull(w.size / 2) ?: 0L) / 1000.0)} max ${"%.2f".format((w.lastOrNull() ?: 0L) / 1000.0)} ms; " +
             "a fire's ${t.fireUs.sorted().let { f -> "p50 %.1f max %.1f".format((f.getOrNull(f.size / 2) ?: 0L) / 1000.0, (f.lastOrNull() ?: 0L) / 1000.0) }} ms; " +
             "${t.plays.size} plays; " +
@@ -432,6 +450,10 @@ internal object Film {
         line("# FILM F1 — ${a.sheet} — written ${java.time.LocalDateTime.now().withNano(0)}")
         line("# Film time is song time (F1 joins no logo: L = 0). 'measured' below is this PC's run of the simulator in real time;")
         line("# 'modeled' is from a fit; nothing here was measured on his glasses unless it says so.")
+        line()
+        line("late steps (measured on this PC, the recorded take): ${rec.lateOver()} later than $LATE_NOTE_MS ms, the worst " +
+            "${"%.1f".format(rec.worst())} ms; ${rec.dropped} dropped; the rule: none dropped, none later than one frame (${"%.1f".format(LATE_LIMIT_MS)} ms) — " +
+            if (lateFailure(rec.late.flatMap { it }, rec.dropped) == null) "holds" else "FAILS")
         line()
         line("link (modeled): Timing(ackMs ${TIMING.ackMs}, bytesPerSec ${TIMING.bytesPerSec.toInt()}, downMs ${TIMING.downMs}, upMs ${TIMING.upMs}) — the fit")
         line("  60 ms + 50 ms/KB through the four Phase 2 medians measured on his glasses (REMINDER.md); the fit and the 30/30 split are modeled")

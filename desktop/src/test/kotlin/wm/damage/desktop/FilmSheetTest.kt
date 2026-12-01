@@ -114,4 +114,17 @@ class FilmSheetTest {
             assertEquals(emptyList(), Film.readBeats(null))
         } finally { dir.toFile().deleteRecursively() }
     }
+
+    /** D24, D29: a recorded take holds when no step is dropped and none is later than one output frame (16.7 ms at 60
+     *  fps) — the takes so far (2–30 steps 5.9–11.7 ms late, none dropped) hold; a step a frame late, or one dropped,
+     *  fails. Watched to fail on the old rule (a quarter frame, 4 ms). */
+    @Test
+    fun aTakeHoldsWithNoStepDroppedAndNoneLaterThanOneFrame() {
+        assertNull(Film.lateFailure(emptyList(), 0))
+        assertNull(Film.lateFailure(listOf(0.0, 1.1, 5.9, 11.7, 16.6), 0))
+        val late = Film.lateFailure(listOf(0.0, 16.7, 20.0), 0)!!
+        assertTrue("2 step(s) later than one frame" in late && "the worst 20.0 ms" in late, late)
+        val dropped = Film.lateFailure(listOf(0.0, 1.0), 3)!!
+        assertTrue("3 step(s) dropped" in dropped && "later than" !in dropped, dropped)
+    }
 }
