@@ -136,7 +136,12 @@ internal object FilmSheet {
                         val k = a.substringBefore('=', "")
                         if (k.isEmpty() || '=' !in a) err("'$a' is not K=V")
                         val vText = a.substringAfter('=')
-                        val v: JsonElement = try { Json.parseToJsonElement(vText) } catch (e: Exception) { JsonPrimitive(vText) }
+                        // JSON where it is JSON (a number, true/false, an array, a quoted string); any other word is a string
+                        // (the parser takes a bare word as an unquoted literal, which the settings' decoder then refuses)
+                        val parsed = try { Json.parseToJsonElement(vText) } catch (e: Exception) { null }
+                        val bare = parsed is JsonPrimitive && !parsed.isString && parsed.content !in setOf("true", "false", "null") &&
+                            parsed.content.toDoubleOrNull() == null
+                        val v: JsonElement = if (parsed == null || bare) JsonPrimitive(vText) else parsed
                         k to v
                     }
                     check(kv)?.let { err(it) }

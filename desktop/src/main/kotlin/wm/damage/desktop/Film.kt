@@ -57,9 +57,17 @@ internal object Film {
     /** One play the engine saw open on LEFT (an instance's slot, or a restart of it), with its steps so far. */
     class Play(val atMs: Long, val slot: Int, val period: Int, val steps: Int) { var drawn = 0; var folded = 0 }
 
+    /** A step later than [LATE_LIMIT_MS]: when (film ms), on which lens, how late, and where the time went — the engine
+     *  thread's gap from its last poll to this one's try of the lock (its sleep, the scheduler), its wait for the lock
+     *  (a write, a fire or a present holding it), and the JVM's collection time in that gap. */
+    class Late(val atMs: Long, val arm: Arm, val lateMs: Double, val gapMs: Double, val lockMs: Double, val gcMs: Long)
+
     /** One take's figures. */
     class Take(val n: Int) {
         val late = Array(2) { ArrayList<Double>() }
+        val lates = ArrayList<Late>()
+        /** Each wake's cost on this PC (µs): the model's step — its draw and present, and the recorder's copy — per lens. */
+        val wakeUs = Array(2) { ArrayList<Long>() }
         val plays = ArrayList<Play>()
         val fired = ArrayList<Pair<FilmSheet.Cue, Long>>()     // each acting cue and its time on the film's clock
         var presents = 0
@@ -228,21 +236,31 @@ internal object Film {
 
         private fun loop() {
             synchronized(sim) { val tick = ticks(clock()); polled.fill(tick) }
+            val gc = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()
+            fun gcMs() = gc.sumOf { maxOf(0L, it.collectionTime) }
+            var prevEnd = System.nanoTime()
+            var gcPrev = gcMs()
             while (running) {
+                val before = System.nanoTime()
                 synchronized(sim) {
+                    val locked = System.nanoTime()
                     val now = clock()
                     val tick = ticks(now)
                     for (arm in Arm.entries) {
                         val i = arm.ordinal
                         var guard = 0
                         while (sim.conformancePlan(arm, now) == MotionSim.PLAN_ACT && guard++ < 4) {
-                            if (now >= from) {
+                            val measured = now >= from
+                            if (measured) {
                                 val d = due[i]
-                                val lateTicks = if (d in 0..tick) tick - d else tick - polled[i]
-                                t.late[i].add(lateTicks / 1.024)
+                                val lateMs = (if (d in 0..tick) tick - d else tick - polled[i]) / 1.024
+                                t.late[i].add(lateMs)
+                                if (lateMs > LATE_LIMIT_MS) t.lates += Late(now - from, arm, lateMs, (before - prevEnd) / 1e6, (locked - before) / 1e6, gcMs() - gcPrev)
                             }
                             due[i] = tick
+                            val w0 = System.nanoTime()
                             sim.conformanceWake(arm, now)
+                            if (measured) t.wakeUs[i].add((System.nanoTime() - w0) / 1000)
                         }
                         val w = sim.conformancePlan(arm, now)
                         due[i] = when (w) { MotionSim.PLAN_FOREVER -> -1; MotionSim.PLAN_ACT -> tick; else -> tick + w }
@@ -250,6 +268,8 @@ internal object Film {
                     }
                     if (now >= from) plays(now)
                 }
+                prevEnd = System.nanoTime()
+                gcPrev = gcMs()
                 Thread.sleep(1)
             }
         }
@@ -390,8 +410,11 @@ internal object Film {
     private fun summary(t: Take): String {
         val l = t.late.flatMap { it }.sorted()
         fun pct(p: Double) = if (l.isEmpty()) 0.0 else l[minOf(l.size - 1, (p * l.size).toInt())]
+        val w = t.wakeUs.flatMap { it }.sorted()
         return "ready in ${t.readyMs} ms; ${l.size} steps, lateness p50 ${"%.1f".format(pct(0.5))} p99 ${"%.1f".format(pct(0.99))} " +
-            "max ${"%.1f".format(l.lastOrNull() ?: 0.0)} ms, ${t.lateOver()} over $LATE_LIMIT_MS ms; ${t.plays.size} plays; " +
+            "max ${"%.1f".format(l.lastOrNull() ?: 0.0)} ms, ${t.lateOver()} over $LATE_LIMIT_MS ms; a step's cost on this PC p50 " +
+            "${"%.2f".format((w.getOrNull(w.size / 2) ?: 0L) / 1000.0)} max ${"%.2f".format((w.lastOrNull() ?: 0L) / 1000.0)} ms; " +
+            "${t.plays.size} plays; " +
             "${t.presents} presents, queue high-water ${t.highWater}, ${t.frames} frames" + (if (t.failures.isEmpty()) "" else "; ${t.failures.size} failure(s)")
     }
 
@@ -416,18 +439,19 @@ internal object Film {
         for (c in sheet.cues) (c.act as? FilmSheet.Label)?.let { line("  %-9s %s".format("%.3f".format(c.atMs / 1000.0), it.text ?: "(none)")) }
         line()
         line("cues (sheet time exact; fired = the hook's time on the run's clock, measured; flushes from that cue to the next, bytes")
-        line("  sent, and the first flush's time as this run's modeled link gave it — modeled):")
+        line("  sent, and the first flush's submit-to-ack time on this run's link — modeled):")
         line("  %-9s %-9s %-7s %-34s %8s %8s %10s %12s".format("sheet s", "fired s", "late ms", "cue", "flushes", "bytes", "1st bytes", "1st ms(mod)"))
         val flushes = journalFlushes(journal)
         for ((i, f) in rec.fired.withIndex()) {
             val (cue, firedMs) = f
             val from = firedMs
+            val source = cue.source.replace(Regex("""\s+"""), " ")
             val to = rec.fired.getOrNull(i + 1)?.second ?: Long.MAX_VALUE
             val mine = flushes.filter { it.atMs - rec.t0Ms in from until to }
             val first = mine.firstOrNull()
             line("  %-9s %-9s %-7s %-34s %8d %8d %10s %12s".format("%.3f".format(cue.atMs / 1000.0), "%.3f".format(firedMs / 1000.0),
-                "${firedMs - cue.atMs}", (cue.source + if (cue.rep > 1) " (#${cue.rep})" else "").take(34), mine.size, mine.sumOf { it.bytes },
-                first?.bytes?.toString() ?: "-", first?.took?.toString() ?: "-"))
+                "${firedMs - cue.atMs}", (source + if (cue.rep > 1) " (#${cue.rep})" else "").take(34), mine.size, mine.sumOf { it.bytes },
+                first?.bytes?.toString() ?: "-", first?.ackMs?.toString() ?: "-"))
         }
         line()
         line("plays on LEFT (P and T as sent: modeled; drawn/folded as this run's model drew them; 'glass P' is his journal's field 9,")
@@ -442,6 +466,8 @@ internal object Film {
                 val l = t.late[arm.ordinal].sorted()
                 if (l.isNotEmpty()) line("  $arm: ${l.size} steps, lateness p50 %.1f p99 %.1f max %.1f ms".format(l[l.size / 2], l[minOf(l.size - 1, (l.size * 0.99).toInt())], l.last()))
             }
+            for (x in t.lates) line("  late: film %.3f s %s %.1f ms — engine gap %.1f ms, lock wait %.1f ms, collection %d ms".format(
+                x.atMs / 1000.0, x.arm, x.lateMs, x.gapMs, x.lockMs, x.gcMs))
             for (f in t.failures) line("  FAILURE: $f")
         }
         line()
@@ -450,8 +476,8 @@ internal object Film {
         Files.writeString(path, o.toString())
     }
 
-    /** The journal's flushes: submit time, bytes, and the completion's `took` (null until done). */
-    private class Flush(val atMs: Long, val bytes: Long, val took: Long?)
+    /** The journal's flushes: submit time, bytes, and the time from the submit to the completion (null until done). */
+    private class Flush(val atMs: Long, val bytes: Long, val ackMs: Long?)
 
     private fun journalFlushes(journal: Path): List<Flush> {
         if (!Files.isRegularFile(journal)) return emptyList()
@@ -459,7 +485,8 @@ internal object Film {
         fun num(l: String, k: String) = Regex("\"$k\":(-?\\d+)").find(l)?.groupValues?.get(1)?.toLong()
         val done = lines.filter { "\"ev\":\"done\"" in it }.associateBy { num(it, "id") }
         return lines.filter { "\"ev\":\"submit\"" in it }.map { l ->
-            Flush(num(l, "t") ?: 0L, Regex("\"bytes\":(\\d+)").findAll(l).sumOf { it.groupValues[1].toLong() }, done[num(l, "id")]?.let { num(it, "took") })
+            val at = num(l, "t") ?: 0L
+            Flush(at, Regex("\"bytes\":(\\d+)").findAll(l).sumOf { it.groupValues[1].toLong() }, done[num(l, "id")]?.let { d -> num(d, "t")?.let { it - at } })
         }
     }
 }
