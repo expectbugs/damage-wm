@@ -1746,7 +1746,7 @@ def vectors_v3(kf):
     for vec_ in v:
         vec_["contract"] = 2                                            # §5.1: added ops and bits do not bump the contract
         vec_["start"] = "zero"
-        vec_["features"] = [FEATURES_C1, FEATURES_C2, FEATURES_C3]     # C2 B.2, C3 E.4 A16 (§7.13): build-neutral, run at each
+        vec_["features"] = [FEATURES_C1, FEATURES_C2, FEATURES_C3, FEATURES_C4]   # C2 B.2, C3 E.4 A16, §8.10: build-neutral, run at each
     return v
 
 # ---- C2: local input (`FIRMWARE.md` §6; build C2's spec §3 DV and §4, `C2-decisions.md` B.2, B.7) ---------------
@@ -1759,6 +1759,8 @@ def vectors_v3(kf):
 BIND = 0x0010                              # §6.8 flag bit 4
 FEATURES_C2 = 0x5FF                        # §6.8: C1's 0x1ff plus bit 10 (bit 9, the link item, still out)
 FEATURES_C3 = 0xDFF                        # §7.9: C2's 0x5ff plus bit 11 (the v3/v4 sets answer alike on it, §7.13)
+FEATURES_C4 = 0x3DFF                       # §8.7: C3's 0xdff plus bit 12 ROWS and bit 13 PULSE (bit 9 still out); §8.10: every
+                                           # v3–v5 vector answers on a C4 build exactly as on C3, so each lists it
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
 TOUCH_L, TOUCH_R, RING, ANY = 0, 1, 4, 0xFF                              # §6.1 devTypes; 0xFF a scroll entry's "any" (§6.3)
 NONE = 0xFFFF                              # §6.3 LIST's "none"; a tap entry's prog for the report-only form
@@ -2503,7 +2505,7 @@ def vectors_v4(kf):
         vec_["contract"] = 2
         vec_["start"] = "zero"
         vec_["panel"] = True
-        vec_["features"] = [FEATURES_C2, FEATURES_C3]                  # C3 E.4 A16 (§7.13): build-neutral on a bit-11 build
+        vec_["features"] = [FEATURES_C2, FEATURES_C3, FEATURES_C4]     # C3 E.4 A16 (§7.13), §8.10: build-neutral on a bit-11 and a C4 build
     return v
 
 # ---- C3: effects (`FIRMWARE.md` §7; build C3's spec §3 DV and §4, `C3-decisions.md` A–G) -----------------------------
@@ -3864,7 +3866,7 @@ def vectors_v5(kf):
         vec_["contract"] = 2
         vec_["start"] = "zero"
         vec_["panel"] = True
-        vec_["features"] = [FEATURES_C3]
+        vec_["features"] = [FEATURES_C3, FEATURES_C4]                  # §8.10: a C4 build answers as C3
     return v
 
 def vectors_v5_x2(kf):
@@ -4252,7 +4254,7 @@ def vectors_v5_x2(kf):
         vec_["contract"] = 2
         vec_["start"] = "zero"
         vec_["panel"] = True
-        vec_["features"] = [FEATURES_C3]
+        vec_["features"] = [FEATURES_C3, FEATURES_C4]                  # §8.10: a C4 build answers as C3
     return v
 
 def vectors_v5_x3(kf):
@@ -4282,7 +4284,7 @@ def vectors_v5_x3(kf):
         vec_["contract"] = 2
         vec_["start"] = "zero"
         vec_["panel"] = True
-        vec_["features"] = [FEATURES_C3]
+        vec_["features"] = [FEATURES_C3, FEATURES_C4]                  # §8.10: a C4 build answers as C3
     return v
 
 # ---- C3 DW-3: the wheel (the app switcher bound on the glasses as list 2; the DW spec §2.1–§2.5, §7.2) ----------------
@@ -4460,7 +4462,7 @@ def vectors_v5_dw(kf):
     r_next = (s.n + 1) & 0xFFFF
     st += run(7600, UP, only="L")                                          # LEFT alone: its S one ahead, its c' 2; RIGHT: no 115
     st += [step(tk(7600 + T * P + 20), msg(settle(0, r_next, 2, cur, 0)))]   # LEFT's local (at T, held) stopped; both cursors := 1
-    v.append({"name": "v5-dw-fire", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3],
+    v.append({"name": "v5-dw-fire", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3, FEATURES_C4],
               "wheel": wheel})
     return v
 
@@ -4597,7 +4599,7 @@ def vectors_v5_dm(kf):
     st += [step(tk(5400), msg(bind_set(0, ANY, UP, 0, 1, 0, P, down4, rules(1))))]
     cur, p = params(cur, 1)                                                # at 2: v 3, c' 3
     st += run(5500, UP) + [step(tk(5500 + T * P + 20), msg(commit(0, s.n, 0, cur, down4, p)))]
-    v.append({"name": "v5-dm-rain-fire", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3],
+    v.append({"name": "v5-dm-rain-fire", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3, FEATURES_C4],
               "matrix": matrix})
     return v
 
@@ -4743,7 +4745,7 @@ def vectors_v5_dm2b(kf):
     st += run(3700, DOWN) + [step(tk(3700 + T * P + 20), msg(commit(0, s.n, 0, cur, progs[-1], p)))]
     cur, p = params(cur, 1)                                                # at 7: index 7, v 8, c' 0; field 18
     st += run(4400, UP) + [step(tk(4400 + T * P + 20), msg(commit(0, s.n, 0, cur, progs[1], p)))]
-    v.append({"name": "v5-dm-cells-fire", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3],
+    v.append({"name": "v5-dm-cells-fire", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3, FEATURES_C4],
               "scramble": scramble})
     return v
 
@@ -4833,7 +4835,7 @@ def vectors_v5_txb(kf):
         st.append(step(tk(t0), msg(play(2, P, p4, 0x9000 + i))))
         st += [step(tk(t0 + k * P), wake()) for k in range(1, T + 1)]
         t0 += (T + 2) * P
-    v.append({"name": "v5-txb-bench", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3],
+    v.append({"name": "v5-txb-bench", "steps": st, "contract": 2, "start": "zero", "panel": True, "features": [FEATURES_C3, FEATURES_C4],
               "txb": {"at": at, "endA": end_a, "endB": end_b, "period": P, "t": T, "slot": 2, "area": list(TXB_AREA),
                       "faces": [[[code, f[code][0], f[code][1], bytes(f[code][2]).hex()] for code in sorted(f)] for f in faces],
                       "cells": [list(x) for x in cells], "programs": progs, "table4": table4, "image4": image4}})
@@ -4936,9 +4938,9 @@ def check_v3(vecs, c2=False, c3=False):
                 assert walk_prog(cache, off) == len(rec); n_progs += 1
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
         if c3:
-            assert vec["features"] == [FEATURES_C3] and vec["panel"] is True, f"{vec['name']}: features or panel"
+            assert vec["features"] == [FEATURES_C3, FEATURES_C4] and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c2:
-            assert vec["features"] == [FEATURES_C2, FEATURES_C3] and vec["panel"] is True, f"{vec['name']}: features or panel"
+            assert vec["features"] == [FEATURES_C2, FEATURES_C3, FEATURES_C4] and vec["panel"] is True, f"{vec['name']}: features or panel"
             assert any("page" in op for op in vec["steps"][0]["ops"] + vec["steps"][1]["ops"]) or \
                 not any("input" in op for st in vec["steps"] for op in st["ops"]), f"{vec['name']}: no page op at its start"
         last = None
