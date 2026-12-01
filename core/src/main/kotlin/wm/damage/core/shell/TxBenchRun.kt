@@ -11,7 +11,9 @@ class TxbStageKey(i: Int) : StageKey(TxbStageKey::class, i, 1, 0, 0) {
 /**
  * C3 stage TXB (`private/c3-design/TX-spec.md` §1.2): one run of the probe `txbench` — its phase-A records in the stage
  * lane's own books, then B0–B3 each [TxBench.PLAYS] times in slot 2, one PLAY at a time, the next sent once RIGHT has
- * reported the one before it; then phase B's records over phase A's (B4's image), then B4 the same way. Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work
+ * reported the one before it; then phase B's records over phase A's (B4's image), then B4 the same way. Build C4 stage K1: where the glasses report
+ * DamageCaps bit 12 the bench is [TxBench.NAMES_ROWS] — B5 (the cells as ROWS) after B3 in phase A; the notes name the bench's own
+ * programs. Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work
  * on a personal device. It starts only on his word (`probe txbench=<list>`); the shell checks §1.2's conditions first.
  *
  * **The answer** is the journal: each PLAY's `motion` note `test program played: txbench <name> …` (its tag, once the
@@ -43,7 +45,7 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
         /** The flush carrying the PLAY in hand is acknowledged: from then the mirror's slot 2 holds its tag. */
         var acked = false
         var index = 0
-        val stepUs = Array(TxBench.NAMES.size) { ArrayList<String>() }
+        val stepUs = Array(bench.names.size) { ArrayList<String>() }
     }
 
     private var run: Run? = null
@@ -74,9 +76,10 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
         say("txbench", "started on '$list': ${bench.cells} cells in one layer over the area (X_off and X_text divide by ${bench.cells}; B3's boxes " +
             "at its first step are not counted here)" + (if (bench.source.isEmpty()) " in ${bench.faces} face(s)" else ", ${bench.source}") +
             "; records at ${bench.at}: phase A ${bench.bytes(0)} B to ${bench.end(0)} " +
-            "(B0–B3), phase B ${bench.bytes(1)} B to ${bench.end(1)} (B4's image, over phase A)" + (if (roomWords.isEmpty()) "" else ", in $roomWords") +
-            "; ${TxBench.NAMES.joinToString(" ")} each ${TxBench.PLAYS} times " +
-            "in slot ${TxBench.SLOT}, T ${TxBench.T} at P ${TxBench.PERIOD}, level 0 over rows ${TxBench.AREA.y}..${TxBench.AREA.bottom - 1}")
+            "(${bench.names.take(bench.phaseB).joinToString(" ")}), phase B ${bench.bytes(1)} B to ${bench.end(1)} (B4's image, over phase A)" + (if (roomWords.isEmpty()) "" else ", in $roomWords") +
+            "; ${bench.names.joinToString(" ")} each ${TxBench.PLAYS} times " +
+            "in slot ${TxBench.SLOT}, T ${TxBench.T} at P ${TxBench.PERIOD}, level 0 over rows ${TxBench.AREA.y}..${TxBench.AREA.bottom - 1}" +
+            (if ("B5" in bench.names) "" else "; B5 (the cells as ROWS) and B5b (boxed) not played: the glasses report no DamageCaps bit 12"))
     }
 
     /**
@@ -94,16 +97,16 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
             if (r.acked && tagIn != null && tagIn != t) end("slot ${TxBench.SLOT} holds another PLAY (tag 0x%04x), not its own 0x%04x".format(tagIn, t))
             return null
         }
-        if (r.reported == TxBench.NAMES.size * TxBench.PLAYS) { end("done"); return null }
-        if (r.phase == 0 && r.reported == TxBench.PHASE_B * TxBench.PLAYS) {
+        if (r.reported == r.bench.names.size * TxBench.PLAYS) { end("done"); return null }
+        if (r.phase == 0 && r.reported == r.bench.phaseB * TxBench.PLAYS) {
             r.phase = 1; r.records = recordsOf(r.bench, 1)
-            say("txbench", "phase B: B0–B3 played; ${r.bench.bytes(1)} B of B4's records (${r.records.size}) written over phase A's at ${r.bench.at}")
+            say("txbench", "phase B: ${r.bench.names.take(r.bench.phaseB).joinToString(" ")} played; ${r.bench.bytes(1)} B of B4's records (${r.records.size}) written over phase A's at ${r.bench.at}")
             return null
         }
         levelZero()?.let { end(it); return null }
         val i = r.reported / TxBench.PLAYS
         val tag = TAG + (tags++ and 0xFFF)
-        val msg = try { r.bench.play(i, tag) } catch (e: LintError) { end("${TxBench.NAMES[i]}'s PLAY is refused offline (${e.message})"); return null }
+        val msg = try { r.bench.play(i, tag) } catch (e: LintError) { end("${r.bench.names[i]}'s PLAY is refused offline (${e.message})"); return null }
         r.tag = tag; r.index = i; r.flush = null; r.acked = false
         return msg
     }
@@ -123,7 +126,7 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
         if (!ok) { end("the flush carrying its PLAY failed ($error)"); return }
         val t = r.tag ?: return
         r.acked = true
-        say("motion", "test program played: txbench ${TxBench.NAMES[r.index]} (play ${r.reported % TxBench.PLAYS + 1} of ${TxBench.PLAYS}, " +
+        say("motion", "test program played: txbench ${r.bench.names[r.index]} (play ${r.reported % TxBench.PLAYS + 1} of ${TxBench.PLAYS}, " +
             "slot ${TxBench.SLOT}, tag 0x%04x, T ${TxBench.T} at P ${TxBench.PERIOD}, list '${r.list}')".format(t))
     }
 
@@ -135,10 +138,10 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
         if (n.tag != r.tag || detail.substringAfter(" slot ", "").substringBefore(' ') != TxBench.SLOT.toString()) return false
         if (n.outcome == "closed" && r.closedThis < CLOSED_MAX) {
             r.closed++; r.closedThis++; r.tag = null
-            say("txbench", "${TxBench.NAMES[r.index]} play ${r.reported % TxBench.PLAYS + 1} of ${TxBench.PLAYS} (tag 0x%04x) closed by a frame meeting its area (§5.6) — played again (${r.closedThis} of $CLOSED_MAX for this play, ${r.closed} in the run)".format(n.tag))
+            say("txbench", "${r.bench.names[r.index]} play ${r.reported % TxBench.PLAYS + 1} of ${TxBench.PLAYS} (tag 0x%04x) closed by a frame meeting its area (§5.6) — played again (${r.closedThis} of $CLOSED_MAX for this play, ${r.closed} in the run)".format(n.tag))
             return true
         }
-        if (n.outcome != "drew") { end("RIGHT's report for ${TxBench.NAMES[r.index]} (tag 0x%04x): ${n.outcome}".format(n.tag) +
+        if (n.outcome != "drew") { end("RIGHT's report for ${r.bench.names[r.index]} (tag 0x%04x): ${n.outcome}".format(n.tag) +
             if (n.outcome == "closed") " — closed by a frame ${CLOSED_MAX + 1} times running: the screen keeps changing" else ""); return true }
         r.closedThis = 0
         r.stepUs[r.index] += "${n.stepUs ?: "?"}" + if ((n.folded ?: 0L) != 0L) " (${n.folded} folded)" else ""
@@ -152,10 +155,10 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
         val r = run ?: return
         run = null
         closeOwed = true
-        say("txbench", "ended — $why; ${r.reported} of ${TxBench.NAMES.size * TxBench.PLAYS} plays reported on '${r.list}'" +
+        say("txbench", "ended — $why; ${r.reported} of ${r.bench.names.size * TxBench.PLAYS} plays reported on '${r.list}'" +
             (if (r.closed == 0) "" else ", ${r.closed} play(s) closed by a frame and played again") +
-            (if (r.reported == 0) "" else ", stepUs by program: " + TxBench.NAMES.indices.filter { r.stepUs[it].isNotEmpty() }
-                .joinToString("; ") { "${TxBench.NAMES[it]} ${r.stepUs[it].joinToString(", ")}" }) +
+            (if (r.reported == 0) "" else ", stepUs by program: " + r.bench.names.indices.filter { r.stepUs[it].isNotEmpty() }
+                .joinToString("; ") { "${r.bench.names[it]} ${r.stepUs[it].joinToString(", ")}" }) +
             "; its ${r.records.size} records leave the books (the room is free again)")
     }
 
@@ -199,11 +202,11 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
         /** The probe's records for [view]'s text laid in `[at, end)` (refused, [LintError], where they do not fit); their
          *  [TxBench.Bench.source] says which faces the cells came from. */
         internal fun bench(view: WindowView.ListView, kit: ContentKit, layout: wm.damage.core.geom.Layout, ct: wm.damage.core.comp.CachedText, at: Int, end: Int,
-                           fx: wm.damage.core.motion.Motion.Effects): TxBench.Bench {
+                           fx: wm.damage.core.motion.Motion.Effects, rows: Boolean = false): TxBench.Bench {
             val atlas = ct.atlas ?: throw LintError("no atlas holds the list's faces")
             val survey = glyphsOf(view, kit, layout, ct)
             val (faces, cells) = TxBench.cells(survey.glyphs) { atlas.entry(it)!!.images.toList() }
-            return TxBench.lay(faces, cells, TxBench.picture(faces, cells), at, end, fx).also { it.source = survey.words(faces.mapNotNull { f -> f.spec }) }
+            return TxBench.lay(faces, cells, TxBench.picture(faces, cells), at, end, fx, rows).also { it.source = survey.words(faces.mapNotNull { f -> f.spec }) }
         }
 
         /** Its tags: 0x9000 + a counter, apart from the lanes' 0xA000, the wrap's 0xB000, a transition's 0xC000 / 0xD000
