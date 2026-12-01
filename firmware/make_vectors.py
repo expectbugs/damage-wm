@@ -4501,7 +4501,7 @@ def dm_matrix_prog(g, strip4, band4, rain4, step, T, swap):
 def vectors_v5_dm(kf):
     """C3 stage DM-2a's hand-made input (decisions DW 6, 7; the DM spec §5's vector): one NEW file, `v5-dm-rain-fire` —
     every earlier file stays byte-identical (Main's Matrix ship act, `v5-ship-ring-matrix-352`, comes from the Kotlin
-    `ShipVectors`). Main's own Matrix pans at 352 on its ring list of eight (pitch −rowH, P 35, T 8 — the staging's fast-path
+    `ShipVectors`). Main's own Matrix pans at 352 on its ring list of eight (pitch −rowH, P 29, T 10 — the staging's fast-path
     fit, modeled): a reveal-0 rain inside a WAIT-only level track over moving DRAW tracks, fired and COMMITted — mid-list
     after T (the last step drawn: it lights nothing), while it draws (adopted), both wraps, a burst of two closing each
     other — then a SET of the same pan naming a reveal-1 rain record, accepted (a SET walks no named record) and refused
@@ -4511,7 +4511,7 @@ def vectors_v5_dm(kf):
     never an edit). S as RIGHT counts it; cursors and parameters as §7.8 computes them on a ring, for the COMMITs only."""
     v = []
     g = DM_GEO
-    P, T, swap = 35, 8, 3                            # the staging's period and steps at 352 (modeled) and `ListStaging.swapOf(8)`
+    P, T, swap = 29, 10, 4                           # the staging's period and steps at 352 (FIT, modeled) and `ListStaging.swapOf(10)`
     lx, ly, lw, lh = g["lens"]
     rh, rw, n, mg = g["rowH"], g["rowW"], g["rows"], g["margin"]
     c, s = Cache2(), Seq()
@@ -4643,7 +4643,7 @@ def vectors_v5_dm2b(kf):
     never an edit). S as RIGHT counts it; cursors and parameters as §7.8 computes them on a ring, for the COMMITs only."""
     v = []
     g = DM_GEO
-    P, T = 37, 8                                     # the staging's period and steps at 352 (modeled; `Version2MotionTest` pins them)
+    P, T = 29, 10                                    # the staging's period and steps at 352 (FIT, modeled; `Version2MotionTest` pins them)
     noise = max(1, T // 3)                           # the product's N = max(1, ⌊T / 3⌋)
     lx, ly, lw, lh = g["lens"]
     rh, rw, n, mg, kA, kB = g["rowH"], g["rowW"], g["rows"], g["margin"], g["kA"], g["kB"]
