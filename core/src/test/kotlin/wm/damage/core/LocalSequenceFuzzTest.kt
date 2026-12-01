@@ -833,9 +833,9 @@ class LocalSequenceFuzzTest {
     // ----------------------------------------------------------------------------------------- the seeded cases
     /** A scripted sequence with fixed delays: [script] drives it, then every invariant at rest and, unless [live] is
      *  false, the two liveness checks; [extra] adds the case's own observable. Fails with every invariant that broke. */
-    private fun seeded(taps: Taps, live: Boolean = true, rows: Int = 3, residualS33: Boolean = false, ring: Boolean = false, script: (LocalHarness) -> Unit,
-                       extra: (LocalHarness) -> List<String> = { emptyList() }) {
-        val h = LocalHarness(42, taps, ring = ring)
+    private fun seeded(taps: Taps, live: Boolean = true, rows: Int = 3, residualS33: Boolean = false, ring: Boolean = false, list1: Boolean = false,
+                       script: (LocalHarness) -> Unit, extra: (LocalHarness) -> List<String> = { emptyList() }) {
+        val h = LocalHarness(42, taps, ring = ring, list1 = list1)
         h.fixed = true
         if (System.getenv("LOCAL_FUZZ_TRACE") != null) h.trace = { println(it) }
         repeat(rows) { h.gesture(1, answer = true, band = "none"); h.runUntil(h.now + 600) }
@@ -1360,6 +1360,43 @@ class LocalSequenceFuzzTest {
                 "the notch after Back: ${h.verdicts.filter { it.first == gm }.map { it.second }}" else null) })
     }
 
+    /** S39 (decisions D12 item 1, D19, D32): the mirrored order's harmful case, which the random kind does not reach (its
+     *  notch's stock message waits one band at most, so it lands inside its burst's Q). List 1 bound at rest, withdrawn
+     *  under its window (no owe, no burst open), and 10 ms later a notch on the entries RIGHT still holds (the CLEARs in
+     *  flight): reported naming list 1 with no list in front, so applied as today with its owe; its stock message held by
+     *  the band to 100 ms past the burst's lone SETTLE, inside that SETTLE's carry, the lane holding the new staging until
+     *  after it. The kept place carries the owe and the message pays it: one notch, one row ((8) on list 1). On the rules
+     *  before D19's cure the SETTLE cleared the owe and the message moved list 1's row a second time. Watched to fail on
+     *  `88d7695e`'s `LocalRules.kt`. */
+    @Test fun seededS39_aMirroredNotchsEchoAfterItsSettlePaysItsKeptOwe_D19() {
+        var withdrawn = false; var g = -1; var settles0 = 0; var settles = 0; var settleAt: Long? = null; var frontAtEcho: Int? = -1; var echoAt = -1L
+        seeded(Taps.REPORT, ring = true, list1 = true, script = { h ->
+            h.openWindowList(same = true, run = 0)
+            h.runUntil(h.now + 1000)                        // the lane's write and read (≤ 700 ms, modeled)
+            h.rest()
+            withdrawn = h.rules.front?.list == 1 && h.withdraw1()
+            h.holdLane1(h.now + 1500)
+            h.runUntil(h.now + 10)
+            settles0 = h.loneSettles.size
+            g = h.gesture(1, answer = true, band = "delay:${h.rules.q + 100}")
+            val t0 = h.now
+            while (h.verdicts.count { it.first == g } < 2 && h.now < t0 + 3000) {
+                settles = h.loneSettles.size; settleAt = h.loneSettles.lastOrNull(); frontAtEcho = h.rules.front?.list
+                h.runUntil(h.now + 1); echoAt = h.now
+            }
+            h.rest()
+            h.back()
+            h.rest()
+        }, extra = { h -> val vs = h.verdicts.filter { it.first == g }.map { it.second }; listOfNotNull(
+            if (!withdrawn) "list 1 was not bound at rest to be withdrawn (the shape did not happen)" else null,
+            if (h.fires[g]?.listR != 1 || h.fires[g]?.sR == null) "RIGHT did not report the notch on list 1's entries (list ${h.fires[g]?.listR}, S ${h.fires[g]?.sR}): the shape did not happen" else null,
+            if (settles <= settles0 || frontAtEcho != null || settleAt == null || echoAt - settleAt!! >= LocalRules.BAND_DRAIN_MS)
+                "the echo at $echoAt: lone SETTLEs ${settles - settles0} since the notch, the last at $settleAt, list in front ${frontAtEcho}: not after the burst's SETTLE inside its carry with no list in front (the shape did not happen)" else null,
+            if (vs.size != 2 || vs[0] !is LocalRules.Verdict.Apply || vs[1] != LocalRules.Verdict.Nothing)
+                "the notch: $vs (its report applied as today, its echo paying the kept owe)" else null,
+            if ((h.moves1[g] ?: 0) > 1) "(8) the notch moved list 1's row ${h.moves1[g]} times" else null) })
+    }
+
     @Test fun seededS24_aRefusedTailOnRightIsSeenAtTheSettle() = seeded(Taps.REPORT, live = false, script = { h ->
         h.refuse27On = Arm.RIGHT
         val t0 = h.now
@@ -1567,9 +1604,10 @@ class LocalSequenceFuzzTest {
      *  echo the band dropped pays its own later notch), while the kept owes are live (a burst open or their carry running).
      *  Its gap form ([LocalHarness] names it too) was reached by no sequence of the four bases at 2,000 before the mirrored
      *  race kind (stage RACE); with it, two at the default timing (measured, stage RACE-F's watch: 100101492, 424200512).
-     *  Decisions D19: a withdrawal AT REST keeps the place, and an owe a later report opens there is carried — [LocalHarness]
-     *  declares that one apart ("… paid by an owe its kept place carried: …"), live only, and no seed is named for it. */
+     *  Decisions D19: a withdrawal AT REST keeps the place, and an owe a later report opens there is carried; no form is
+     *  declared for it (decisions D32: no sequence reached one), so the first that does fails. */
     private val FRONT_ECHO_KEPT = "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a notch's echo the band dropped"
+    private val FRONT_GAP_KEPT = "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a lost report's gap owe"
 
     /** Decisions BQ: the smallest set of the four bases' seeds (at 2,000 a base) holding one sequence of each declared class
      *  of (9) and (10), run beside the gate's 60 + 60 so that a change turning a declared shape into an undeclared failure
@@ -1618,6 +1656,8 @@ class LocalSequenceFuzzTest {
         // decisions D6 (stage RACE): a declared class of list 1 is named here, not in [RING_GATE_SEEDS] (whose seeds carry no
         // list 1) — a notch on list 1 withdrawn under its window, paid by the owe its withdrawal kept (one of three at 2,000)
         100496L to listOf(FRONT_ECHO_KEPT),
+        // decisions D32: its gap form (a lost report's gap owe), one of two at 2,000 (RACE-F's watch: 100101492, 424200512)
+        100101492L to listOf(FRONT_GAP_KEPT),
         // DW2a-supersede-any-list: the close onto Main with a CLEAR of the wheel's tap entry 0 owed (Main's entry 0 too)
         424200653L to listOf("$W2 a close onto main", "$W2 a commit by the tap rule"),
         // DW2a-tap-on-phones-row (spec §7.2's seeded case: the tap acted on the phone's row)
