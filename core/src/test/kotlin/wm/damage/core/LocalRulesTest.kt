@@ -445,6 +445,25 @@ class LocalRulesTest {
         assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), t.r.stock(Stock.NEXT, -1, t.now), "the cover's own notch is applied there")
     }
 
+    /** Decisions D12 item 1 and D19 (the mirrored order): a list withdrawn AT REST under its own window (no owe, no burst
+     *  open), then a notch RIGHT still draws on its entries (the CLEARs in flight) and reports, naming the list: no list in
+     *  front, so it is applied as today with its owe open; that burst's lone SETTLE carries the owe — the place is kept, not
+     *  only the owes open at the withdrawal — so the notch's late stock message pays it: one notch, one row. */
+    @Test
+    fun aNotchOnAListWithdrawnAtRestIsCarriedPastItsSettle_D12() {
+        val t = R(row = 3)
+        t.r.front(null, -1, stays = true); t.r.tail(-1, t.now)  // withdrawn at rest under its window: no owe, no burst
+        t.now += 20
+        assertTrue(t.scroll(1, 4) is Verdict.Apply, "no list in front: the report is applied as today, its owe open")
+        assertEquals(1, t.r.owesScroll)
+        t.batch()                                               // the slot's answer: the burst's SETTLE may fall due
+        t.now += t.r.q
+        t.r.loneSettle(t.row, t.now)
+        assertFalse(t.r.burstOpen, "the burst's lone SETTLE went")
+        t.now += 100
+        assertEquals(Verdict.Nothing, t.r.stock(Stock.NEXT, -1, t.now), "the late echo pays the kept owe: one notch, one row")
+    }
+
     /** Decisions D12 item 3: the withdrawn list bound again (the lane's new staging, 100–700 ms after the act) takes its
      *  kept owes back into the front with it — a late echo after the re-bind pays one, as before the withdrawal. */
     @Test
