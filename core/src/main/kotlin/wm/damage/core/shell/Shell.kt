@@ -6436,6 +6436,8 @@ class Shell(
         var listBindPumps = 0L
         /** C3 DM-1 (D3): the last "plays its fallback" note ([listBindPlaysNote]). */
         var listBindPlaysSaid: String? = null
+        /** C4 K3c: the reason Main is not on text rows last said (D46 item 9), so it is said once per change. */
+        var listBindRowsSaid: String? = null
 
         /**
          * Decisions BF (G4): the period follows the MEASURED step. Each complete motion of the bound list (its slot's local
@@ -6889,6 +6891,9 @@ class Shell(
             // FF: so does its fit, at every height — the fast path's programs never stay bound while fires run C2's path
             // (a hand disarm), nor C2's fit while every fire runs the fast path (a staging made before EFFECTS landed)
             st.bind && ms.stage5 != st.effects -> "the stage-5 form and fit ${if (ms.stage5) "no longer match: EFFECTS is not in force" else "are wanted: EFFECTS is in force"}"
+            // C4 K3c: the text rows follow ROWS in force for Main (D46 item 10) — a staging made under the other value goes
+            st.bind && form == wm.damage.core.motion.ListForm.MAIN_BANDS && (ResidentRows.notInForce(st, cachedText != null) == null) != ms.rowsAsked ->
+                "text rows ${if (ms.rowsAsked) "are no longer in force for $who (${ResidentRows.notInForce(st, cachedText != null)})" else "are in force for $who now"}"
             // C3 DM-2aF (decisions EV 2): the records rule, left standing while the list is covered (he may only be passing
             // through the row, `listBindReprogram`), is acted on here with the list in front and no burst open — before the
             // offer, so no SET names the old pans then. A burst still open at the return to Main (Main picked from the
@@ -7026,7 +7031,19 @@ class Shell(
         val stage5 = st.effects
         // C3 DM-1: the gate's token for Crush's and Flip's version-2 pans, made from the link state now and never kept
         val fx = effectsToken(st)
-        val what = "$lay $listD/$bandD $n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}"
+        // C4 K3c (D46 items 2, 3, 9, 10): Main's rows go on text rows where ROWS is in force for it this session — the gate's
+        // token made now and never kept, a refusal of it carried as the reason; elsewhere stage 5's staging byte for byte,
+        // the reason said once per change of it where ladder stage 6 is armed (a session below it says nothing new)
+        val rowsWhy = if (form == wm.damage.core.motion.ListForm.MAIN_BANDS) ResidentRows.notInForce(st, cachedText != null) else "not Main's list"
+        if (form == wm.damage.core.motion.ListForm.MAIN_BANDS && st.rowsStage && rowsWhy != listBindRowsSaid) {
+            if (rowsWhy != null) note("on pictures, not text rows — $rowsWhy (FIRMWARE.md §8.9)")
+            listBindRowsSaid = rowsWhy
+        }
+        var rowsOff: String? = null
+        val rowsTok = if (rowsWhy != null) null else try { wm.damage.core.motion.Motion.rows(wm.damage.core.wire.DamageMsg.Caps(st.damageContract, st.damageFeatures), st.flagsInForce, st.rowsStage) }
+            catch (e: wm.damage.core.geom.LintError) { rowsOff = "the text-row gate refuses: ${e.message}"; null }
+        val what = "$lay $listD/$bandD $n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
+            (if (rowsWhy == null) " rows" else "")
         if (listBindRefusedFor == what) return false
         if (this === mainList && wheelBind.offered != null && mainWaitsForWheel == what) return false     // C3 DW-1b-1 (CK A6), below
         // decisions DE (the second review's finding 2): a row count the window form can never take is refused before any row
@@ -7044,7 +7061,9 @@ class Shell(
             listBindPaintFor = what; listBindPaintVersions = ct?.wantVersion to ct?.seenVersion
             ListStaging.Paint(lay, surface.view() ?: return false, kit, bands = form == wm.damage.core.motion.ListForm.MAIN_BANDS,
                 // C3 DM-2b: Scramble's cells are made from the rows' text runs, recorded as they are painted for the staging
-                runs = ct?.takeIf { form == wm.damage.core.motion.ListForm.MAIN_BANDS && motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE }).also { listBindPaint = it }
+                runs = ct?.takeIf { form == wm.damage.core.motion.ListForm.MAIN_BANDS && (motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE || rowsTok != null) },
+                // C4 K3c: and on text rows each row's paint as well, which its records are made from (`ListStaging.textRowsOf`)
+                rowsPaint = rowsTok != null).also { listBindPaint = it }
         }
         if (!pt.done) {
             val t0 = System.nanoTime()
@@ -7091,7 +7110,7 @@ class Shell(
             // the bound list's pans only (AF.10); one strip at every cache size (K1-2 stage 1, decisions BC O1: a row form's
             // change withdraws the list, at 256 KiB as at 160)
             ListStaging.assemble(pt, listD, bandD, st.cacheSize, region.first, region.last + 1, listOf(ListStaging.WHOLE), motion = motionInForce(), room = room, stage5 = stage5, fx = fx, bandRoom = bandRoom,
-                text = chromeText)
+                text = chromeText, rows = rowsTok, rowsOff = rowsOff)
         } catch (e: wm.damage.core.geom.LintError) {
             listBindRefused(what, "$who's rows cannot be staged: ${e.message} — the list stays unbound (its scrolls and taps go as today) until $who's layout, planes, rows or their content change, or the next session", pt)
             return false
@@ -7143,6 +7162,9 @@ class Shell(
             (if (ms.ring) "; the stage-5 form: a ring list (LIST-RING), the strip's margins ${ms.margin} rows of the other end, no wrap record " +
                 "— the wrap notch fires on the glasses" else if (ms.wrap == null && ms.rows > ms.layout.rowsAbove + ms.layout.rowsBelow + 1) "; the wrap's own record left out (the region " +
                 "does not hold it): the wrap goes as the shell's frames" else "") +
+            // C4 K3c: the text-row part, first in the region (D46 item 10), or why the staging is on pictures
+            (ms.textRows?.let { tr -> "; text rows ${tr.bytes.size} B first at ${tr.at}..${tr.end} (two tables, the face block, ${2 * ms.rows} records): " +
+                "the glasses draw Main's rows as text (ROWS, FIRMWARE.md §8.4)" } ?: ms.rowsRefused?.let { "; on pictures, not text rows — $it" } ?: "") +
             (if (listBehindClock()) " — behind the clock: the list is bound when Main is in front" else "")) +
             "; assembled in ${"%.0f".format(assembleMs)} ms on the loop")
         listBindPlaysNote(ms)

@@ -130,9 +130,12 @@ object MainLocalCheck {
 
         /** The staging as the shell builds it for the bound list: the whole list's pans only (AF.10), one strip at every
          *  cache size (K1-2 stage 1, decisions BC O1). */
-        fun staging(cacheSize: Int, region: IntRange, motion: ListStaging.ScrollMotion? = ListStaging.ScrollMotion.DEFAULT, stage5: Boolean = false): ListStaging =
+        fun staging(cacheSize: Int, region: IntRange, motion: ListStaging.ScrollMotion? = ListStaging.ScrollMotion.DEFAULT, stage5: Boolean = false,
+                    /** C4 K3c: at ladder stage 6 on a bit-12 build (ROWS in force: Main on text rows; needs [cached]). */
+                    rows: Boolean = false): ListStaging =
             ListStaging.build(layout, view, kit, listD, bandD, cacheSize, region.first, region.last + 1,
-                widths = listOf(ListStaging.WHOLE), motion = motion, stage5 = stage5, fx = effectsAt(stage5), text = text, runs = cachedText)
+                widths = listOf(ListStaging.WHOLE), motion = motion, stage5 = stage5 || rows, fx = effectsAt(stage5 || rows), text = text, runs = cachedText,
+                rows = if (rows) rowsAt() else null)
     }
 
     /** Runs every case at [heights] × [cachesKib] for [effects]; [frames] keeps the strips' frames (the desktop writes them). */
@@ -387,6 +390,8 @@ object MainLocalCheck {
     internal fun flags(stage5: Boolean) = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_BIND or (if (stage5) DamageMsg.FLAG_EFFECTS else 0)
     /** C3 DM-1: the gate's token as the model's link state gives it — a bit-11 build with EFFECTS armed at stage 5; none below. */
     fun effectsAt(stage5: Boolean): Motion.Effects? = if (stage5) Motion.effects(DamageMsg.Caps(2, FEATURES_C3), flags(true)) else null
+    /** C4 K3c: the text-row gate's token as a stage-6 session on a bit-12 build gives it. */
+    fun rowsAt(): Motion.Rows = Motion.rows(DamageMsg.Caps(2, FEATURES_C3 or DamageMsg.FEATURE_ROWS), flags(true), rowsStage = true)
 
     internal class Lens(val sim: GlassFirmwareSim, val cacheSize: Int) {
         var now = 1_000L
