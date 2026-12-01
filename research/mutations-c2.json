@@ -14429,5 +14429,60 @@
   ],
   "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19",
   "from": "LO-1F"
+ },
+ {
+  "id": "FIT-cell-term-under-m0",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "const val FAST_US_PER_CELL = 33.1",
+    "const val FAST_US_PER_CELL = 33.0"
+   ]
+  ],
+  "tests": [
+   "*FitRatesTest"
+  ],
+  "expect": [
+   "theCellTermCoversACellAsHisGlassesDrewIt_FIT"
+  ],
+  "note": "FIT: the cell term a tenth under its figure ((13,485 - 645) / 389 = 33.01 us from M0's longest B3 and shortest B0) predicts B3 under its longest play",
+  "from": "FIT"
+ },
+ {
+  "id": "FIT-rain-term-under-m0",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "const val FAST_US_PER_RAIN_CELL = 33.1",
+    "const val FAST_US_PER_RAIN_CELL = 33.0"
+   ]
+  ],
+  "tests": [
+   "*FitRatesTest"
+  ],
+  "expect": [
+   "theRainTermCoversACellAsHisGlassesDrewIt_FIT"
+  ],
+  "note": "FIT: the rain term a tenth under M0's cell (a box filled and a glyph drawn, the work of a lit rain cell)",
+  "from": "FIT"
+ },
+ {
+  "id": "FIT-cell-term-under-scramble",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "const val FAST_US_PER_CELL = 33.1",
+    "const val FAST_US_PER_CELL = 24.0"
+   ]
+  ],
+  "tests": [
+   "*FitRatesTest"
+  ],
+  "expect": [
+   "theCellTermCoversACellAsHisGlassesDrewIt_FIT",
+   "mainsScrambleAt352FitsTheLongestStepHisGlassesMeasured_FIT"
+  ],
+  "note": "FIT: a cell term at which Scramble's fit at 352, at the fewest cells his 11-27 staging's P 39 allows, falls under the longest step his glasses measured (23,256 us)",
+  "from": "FIT"
  }
 ]
