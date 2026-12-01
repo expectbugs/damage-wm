@@ -51,8 +51,10 @@ object Motion {
     /** §7.2: kind 4 `new` (DRAW, REVEAL, PIECES layer new); PIECES kind 0 is layer old (in place). */
     const val KIND_NEW = 4
     const val LAYER_OLD = 0; const val LAYER_NEW = KIND_NEW
-    /** §7.2 GLYPHS kinds. */
-    const val CELLS = 0; const val RAIN = 1
+    /** §7.2 GLYPHS kinds; §8.4 (build C4) kind 2 ROWS. */
+    const val CELLS = 0; const val RAIN = 1; const val ROWS = 2
+    /** §8.5 ROWS' roles (aux1 bits 8–9). */
+    const val ROLE_PLAIN = 0; const val ROLE_OUT = 1; const val ROLE_IN = 2
     /** §7.2 backdrop `new`: this lens's track area of the live shadow. */
     const val BACKDROP_NEW = 0x21
     /** §7.2 header flags. */
@@ -271,6 +273,93 @@ object Motion {
             .also { put16(it, 4, font.off4); put16(it, 6, alphabet.off4) }
     }
 
+    // ------------------------------------------------------------------------------- build C4: ROWS (§8.4)
+    /** §8.4 a row record's item: its level L (opt bits 0–3) and its place from the row's origin. */
+    sealed class RowItem(val level: Int, val x: Int, val y: Int) {
+        init {
+            if (level !in 0..15) throw LintError("a row item's level $level is not 0..15 (§8.4: opt bits 4–7 zero, 5)")
+            if (x !in Short.MIN_VALUE..Short.MAX_VALUE || y !in Short.MIN_VALUE..Short.MAX_VALUE) throw LintError("a row item's x $x / y $y are not s16")
+        }
+        abstract val bytes: ByteArray
+        /** The rows [y, y + ink) the item's ink covers ([alphabet]: the noise's glyphs too, §8.4's band rule); null when
+         *  it names no glyph (a RUN of only codes 0 and 32: its y is free). */
+        internal abstract fun ink(alphabet: Alphabet?): Int?
+    }
+
+    /** §8.4 RUN (10 + 2n B): [glyphs] (code, adv s8) in pen order in [font] — p_0 = x, p_(k+1) = p_k + adv_k. */
+    class Run(val font: Font, x: Int, y: Int, val glyphs: List<Pair<Int, Int>>, level: Int = 15) : RowItem(level, x, y) {
+        init {
+            if (glyphs.size !in 1..255) throw LintError("a RUN holds 1..255 glyphs, not ${glyphs.size} (§8.4, 5)")
+            for ((c, adv) in glyphs) {
+                if (c != 0 && c !in 32..255) throw LintError("a RUN's code $c is not 0 or 32..255 (§8.4, 5)")
+                if (adv !in -128..127) throw LintError("a RUN's adv $adv is not an s8 (§8.4)")
+                font.glyph(c)
+            }
+        }
+        /** The codes that name a glyph record (§8.4: 0 and 32 name none). */
+        val named: List<Int> get() = glyphs.map { it.first }.filter { it != 0 && it != 32 }
+        override val bytes: ByteArray get() = ByteArray(10 + 2 * glyphs.size).also { b ->
+            b[0] = 1; b[1] = level.toByte(); put16(b, 2, font.off4); put16(b, 4, x); put16(b, 6, y); b[8] = glyphs.size.toByte()
+            glyphs.forEachIndexed { k, (c, adv) -> b[10 + 2 * k] = c.toByte(); b[11 + 2 * k] = adv.toByte() }
+        }
+        override fun ink(alphabet: Alphabet?): Int? = if (named.isEmpty()) null
+            else (named + (alphabet?.drawn ?: emptyList())).maxOf { font.glyph(it)!!.h }
+    }
+
+    /** §8.4 PIECE (8 B): a v2 image record drawn unscaled with its corner at (x, y). */
+    class Piece(val record: Source.Record, x: Int, y: Int, level: Int = 15) : RowItem(level, x, y) {
+        override val bytes: ByteArray get() = ByteArray(8).also { b -> b[0] = 2; b[1] = level.toByte(); put16(b, 2, record.off4); put16(b, 4, x); put16(b, 6, y) }
+        override fun ink(alphabet: Alphabet?) = record.h
+    }
+
+    /** §8.4 FILL (10 B): the rect [x, x + w) × [y, y + h) at ⌊L·lvl / 15⌋. */
+    class FillItem(x: Int, y: Int, val w: Int, val h: Int, level: Int = 15) : RowItem(level, x, y) {
+        init { if (w !in 1..0xFFFF || h !in 1..255) throw LintError("a FILL of ${w}x$h: w 1..65535, h 1..255 (§8.4, 5)") }
+        override val bytes: ByteArray get() = ByteArray(10).also { b -> b[0] = 3; b[1] = level.toByte(); put16(b, 2, x); put16(b, 4, y); put16(b, 6, w); b[8] = h.toByte() }
+        override fun ink(alphabet: Alphabet?) = h
+    }
+
+    /** §8.4 a row record at [off4]: `len u16 · top s8 · h u8`, then its [items]; the band [top, top + h) holds every item's
+     *  ink (checked here for the codes; with a noise alphabet at the segment, [MotionProgram]'s check). */
+    class RowRecord(val off4: Int, val top: Int, val h: Int, val items: List<RowItem>) {
+        init {
+            if (off4 !in 0..0xFFFF) throw LintError("a row record at off4 $off4 is outside the u16 field")
+            if (top !in -128..127 || h !in 0..255) throw LintError("a row record's top $top (s8) / h $h (u8) are out of range")
+            if (4 + items.sumOf { it.bytes.size } > 0xFFFF) throw LintError("a row record past 65,535 B")
+            bandHolds(null)
+        }
+        /** §8.4 (5): every item's ink [y, y + ih) inside [top, top + h). */
+        internal fun bandHolds(alphabet: Alphabet?) {
+            for (it in items) { val ih = it.ink(alphabet) ?: continue
+                if (it.y < top || it.y + ih > top + h) throw LintError("a row item's ink rows [${it.y}, ${it.y + ih}) leave the band [$top, ${top + h}) (§8.4, 5)") }
+        }
+        val bytes: ByteArray get() {
+            val body = items.fold(ByteArray(0)) { a, i -> a + i.bytes }
+            return pad4(ByteArray(4).also { put16(it, 0, 4 + body.size); it[2] = top.toByte(); it[3] = h.toByte() } + body)
+        }
+        /** The record's own bytes (the read range's: [bytes] without the padding). */
+        val length: Int get() = 4 + items.sumOf { it.bytes.size }
+    }
+
+    /** §8.4 a row table at [off4]: `n u16 (1..1024) · pitch s16 · alphabet off4 u16 (0xFFFF none) · flags u8 (bit 0 RING) ·
+     *  0 u8 · off4[n] u16`, padded to 4 B. Entry q is [rows]`[q]`; the [alphabet] is a role's noise (role 1 or 2, N ≥ 1). */
+    class RowTable(val off4: Int, val pitch: Int, val rows: List<RowRecord>, val ring: Boolean = false, val alphabet: Alphabet? = null) {
+        init {
+            if (off4 !in 0..0xFFFF) throw LintError("a row table at off4 $off4 is outside the u16 field")
+            if (rows.size !in 1..1024) throw LintError("a row table names 1..1024 rows, not ${rows.size} (§8.4, 5)")
+            if (pitch !in Short.MIN_VALUE..Short.MAX_VALUE) throw LintError("a row table's pitch $pitch is not an s16")
+        }
+        val bytes: ByteArray get() = pad4(ByteArray(8 + 2 * rows.size).also { b ->
+            put16(b, 0, rows.size); put16(b, 2, pitch); put16(b, 4, alphabet?.off4 ?: 0xFFFF); b[6] = (if (ring) 1 else 0).toByte()
+            rows.forEachIndexed { q, r -> put16(b, 8 + 2 * q, r.off4) } })
+        /** §8.4: the record row i of a segment from [first] names — (first + i) mod n on a RING table, nothing outside
+         *  0..n − 1 on a plain one (null). */
+        fun named(first: Int, i: Int): RowRecord? {
+            val r = first + i
+            return if (ring) rows[Math.floorMod(r, rows.size)] else rows.getOrNull(r)
+        }
+    }
+
     // --------------------------------------------------------------------------------- build C3: the one gate
     /** Proof that EFFECTS is in force this session (`FIRMWARE.md` §7.11 "version 2 only at stage 5"): the only way to
      *  build a version-2 record ([program2]). Got from [effects] alone. It proves one moment, the build it was asked
@@ -297,7 +386,8 @@ object Motion {
     class Segment internal constructor(val verb: Int, val steps: Int, val ease: Ease, val kind: Int, val src: Int,
         val xL: Int, val xR: Int, val y: Int, val dxL: Int, val dxR: Int, val dy: Int, val lvl0: Int, val lvl1: Int,
         val opt: Int, val prefs: List<Pref>, val source: Source?, val h0: Int = 0, val h1: Int = 0, val anchor: Int = 0,
-        val w0: Int = 0, val w1: Int = 0, val aux0: Int = 0, val aux1: Int = 0, val cells: CellTable? = null, val rain: Rain? = null) {
+        val w0: Int = 0, val w1: Int = 0, val aux0: Int = 0, val aux1: Int = 0, val cells: CellTable? = null, val rain: Rain? = null,
+        val rows: RowTable? = null) {
         fun bytes(v2: Boolean = false): ByteArray {
             val b = ByteArray(if (v2) SEGMENT2_BYTES else SEGMENT_BYTES)
             b[0] = verb.toByte(); b[1] = steps.toByte(); b[2] = ease.code.toByte(); b[3] = kind.toByte()
@@ -457,6 +547,28 @@ object Motion {
                 lvl0, lvl1, if (mixTag) 0x80 else 0, prefs, null, h0 = seed, rain = rain))
         }
 
+        /**
+         * Build C4, GLYPHS kind 2 ROWS (§8.4), version 2: [m] rows (1..32) of [table] from row [first] (aux0, s16; a
+         * parameter may set it, pref [Field.AUX0]: a bound list's cursor, §8.5) at the table's pitch, offset by (x + off(dx),
+         * y + off(dy)), the level eased lvl0 → lvl1. [role] 0 plain, 1 out, 2 in (Scramble, §8.5) with [noise] N steps
+         * (h1; 0 with role 0) drawn from the table's alphabet. Never in place; any version-2 program, OWN or not.
+         */
+        fun rows(table: RowTable, m: Int, first: Int = 0, n: Int, role: Int = ROLE_PLAIN, noise: Int = 0, ease: Ease = Ease.Linear,
+                 x: Int = 0, y: Int = 0, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, lvl0: Int = 15, lvl1: Int = 15,
+                 seed: Int = 0, mixTag: Boolean = false, prefs: List<Pref> = emptyList()) {
+            v2Only("GLYPHS")
+            onePair(xR, dxR)
+            if (m !in 1..32) throw LintError("ROWS draws 1..32 rows, not $m (§8.4, 5)")
+            if (role !in ROLE_PLAIN..ROLE_IN) throw LintError("ROWS' role $role is 0 plain, 1 out or 2 in (§8.4, 5)")
+            if (noise !in 0..255 || (role == ROLE_PLAIN && noise != 0)) throw LintError("ROWS' N $noise: 0..255, and 0 with role 0 (§8.4, 5)")
+            if (first !in Short.MIN_VALUE..Short.MAX_VALUE || seed !in 0..0xFFFF) throw LintError("ROWS' first row $first is an s16 and its seed $seed a u16")
+            if (role != ROLE_PLAIN && noise >= 1 && table.alphabet == null) throw LintError("ROWS with role $role and N $noise needs the table's alphabet (§8.4, 5)")
+            // §8.2/§7.2: the table and the role come from the builder (a parameter there could not be checked); aux0 may
+            usesOnly("GLYPHS ROWS", prefs, Field.SRC, Field.H1, Field.W0, Field.W1, Field.AUX1)
+            add(Segment(GLYPHS, n, ease, ROWS, table.off4, x, if (perLens) xR ?: x else 0, y, dx, if (perLens) dxR ?: dx else 0, dy,
+                lvl0, lvl1, if (mixTag) 0x80 else 0, prefs, null, h0 = seed, h1 = noise, aux0 = first and 0xFFFF, aux1 = m or (role shl 8), rows = table))
+        }
+
         private fun v2Only(verb: String) { if (!v2) throw LintError("$verb is a version-2 verb (§7.2) — a version-1 record refuses it (5)") }
 
         /** §7.2: a field a verb 4–6 does not use must be 0 after substitution (5) — so no parameter may name one. */
@@ -580,6 +692,7 @@ object Motion {
         for (t in tracks) for (s in t.segments) {
             s.cells?.let { c -> glyphTables[c.off4] = c.bytes; for (l in c.lists) { glyphTables[l.off4] = l.bytes; glyphTables[l.alphabet.off4] = l.alphabet.bytes } }
             s.rain?.let { r -> glyphTables[r.off4] = r.bytes; glyphTables[r.alphabet.off4] = r.alphabet.bytes }
+            s.rows?.let { tb -> glyphTables[tb.off4] = tb.bytes; for (r in tb.rows) glyphTables[r.off4] = r.bytes; tb.alphabet?.let { glyphTables[it.off4] = it.bytes } }
         }
         val prog = MotionProgram(at, bytes, tracks, tables.map { it.off4 to it.record } + glyphTables.toList(), records.associateBy { it.off4 },
             version = 2, own = own, land = land)
@@ -781,7 +894,7 @@ object Motion {
     fun stepOnModel(program: MotionProgram, p: IntArray, cache: ByteArray, base: ByteArray, shadow: ByteArray, left: Boolean, tag: Int = 0, k: Int): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
-        val model = MotionSim(scaled = { true }, effects = { true })
+        val model = MotionSim(scaled = { true }, effects = { true }, rows = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
         val withProg = cache.copyOf()
@@ -897,6 +1010,22 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 for (cell in l.cells) cell.font.reads(listOf(cell.old, cell.new) + l.alphabet.codes.toList(), ::add)
             }
             s.rain?.let { r -> add(r.off4 * 4, r.off4 * 4 + 16); add(r.alphabet.off4 * 4, r.alphabet.off4 * 4 + r.alphabet.bytes.size); r.font.reads(r.alphabet.codes.toList(), ::add) }
+            // build C4 (§8.5): the row table (8 + 2n B), each named row's record, the alphabet when it is the noise, every
+            // font a RUN reads with the glyphs its codes (and the noise's) name, every PIECE record
+            s.rows?.let { tb ->
+                add(tb.off4 * 4, tb.off4 * 4 + 8 + 2 * tb.rows.size)
+                val alpha = noiseOf(s.aux1, s.h1, tb)
+                alpha?.let { add(it.off4 * 4, it.off4 * 4 + it.bytes.size) }                 // padding included: the larger reading
+                for (i in 0 until (s.aux1 and ROWS_M)) {
+                    val r = tb.named(s.aux0.toShort().toInt(), i) ?: continue
+                    add(r.off4 * 4, r.off4 * 4 + r.length)
+                    for (item in r.items) when (item) {
+                        is Motion.Run -> if (item.named.isNotEmpty()) item.font.reads(item.named + (alpha?.codes?.toList() ?: emptyList()), ::add)
+                        is Motion.Piece -> add(item.record.off4 * 4, item.record.off4 * 4 + item.record.bytes)
+                        is Motion.FillItem -> {}
+                    }
+                }
+            }
         }
         return lo until hi
     }
@@ -915,6 +1044,10 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 s.cells != null -> s.cells.lists.map { l ->
                     l.cells.groupBy { it.font.off4 }.values.map { cs -> cs[0].font to (cs.flatMap { listOf(it.old, it.new) } + l.alphabet.codes.toList()).toSet() } }
                 s.rain != null -> listOf(listOf(s.rain.font to s.rain.alphabet.codes.toSet()))
+                // build C4: a ROWS segment counts every RUN of its table (a parameter may name any row) with the noise's codes
+                s.rows != null -> { val alpha = noiseOf(s.aux1, s.h1, s.rows)
+                    listOf(s.rows.rows.flatMap { it.items }.filterIsInstance<Motion.Run>().filter { it.named.isNotEmpty() }.groupBy { it.font.off4 }.values
+                        .map { rs -> rs[0].font to (rs.flatMap { it.named } + (alpha?.codes?.toList() ?: emptyList())).toSet() }) }
                 else -> continue
             }
             total += reads.maxOf { fonts -> fonts.sumOf { (f, codes) ->
@@ -924,6 +1057,8 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         }
         return total
     }
+
+    private companion object { const val ROWS_M = 0x3F }
 
     /** Tests only (C3 X3's pin): how many times [cost] was worked out for this program. */
     internal var costsWorked = 0
@@ -966,7 +1101,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             }
             Motion.PIECES -> 3 * a
             Motion.SHRINK -> if (wide) 13 * a else 3 * a
-            else -> s.cells?.let { tb ->
+            else -> s.rows?.let { rowsTerm(s, it, wa, ha) } ?: s.cells?.let { tb ->
                 val l = tb.lists[s.aux0]
                 l.cells.sumOf { cell ->
                     val gs = (listOf(cell.old, cell.new) + l.alphabet.codes.toList()).mapNotNull { cell.font.glyph(it) }
@@ -982,11 +1117,36 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         }
     }
 
+    /** Build C4, §8.5: GLYPHS ROWS' term — over every row the segment names (the cull not counted) 64 + its items': RUN
+     *  64 + per code other than 0 and 32 16·Lg + 10·g + 64 over its glyph and the noise's in the RUN's font, PIECE
+     *  16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64. Roles change no term. */
+    private fun rowsTerm(s: Resolved, tb: Motion.RowTable, wa: Long, ha: Long): Long {
+        val alpha = noiseOf(s.aux1, s.h1, tb)
+        return (0 until (s.aux1 and ROWS_M)).sumOf { i ->
+            val r = tb.named(s.aux0.toShort().toInt(), i) ?: return@sumOf 0L
+            64L + r.items.sumOf { item ->
+                when (item) {
+                    is Motion.Run -> 64L + item.named.sumOf { c ->
+                        val gs = (listOf(c) + (alpha?.drawn ?: emptyList())).map { item.font.glyph(it)!! }
+                        16L * gs.maxOf { it.rle } + 10L * gs.maxOf { it.w * it.h } + 64
+                    }
+                    is Motion.Piece -> 16L * item.record.tokenBytes() + 10L * item.record.w * item.record.h + 64
+                    is Motion.FillItem -> minOf(item.w.toLong(), wa) * minOf(item.h.toLong(), ha) + 64
+                }
+            }
+        }
+    }
+
+    /** §8.4: the alphabet a ROWS segment walks — the table's, with role 1 or 2 (aux1 bits 8–9) and N ≥ 1 (h1 bits 0–7). */
+    private fun noiseOf(aux1: Int, h1: Int, tb: Motion.RowTable): Motion.Alphabet? =
+        if ((aux1 shr 8) and 3 != Motion.ROLE_PLAIN && h1 and 0xFF >= 1) tb.alphabet else null
+
     /** One segment after substitution. */
     internal class Resolved(val verb: Int, var steps: Int, val ease: Motion.Ease, val kind: Int, var src: Int, var xL: Int, var xR: Int,
         var y: Int, var dxL: Int, var dxR: Int, var dy: Int, var lvl0: Int, var lvl1: Int, val opt: Int, var record: Motion.Source.Record?,
         var h0: Int = 0, var h1: Int = 0, val anchor: Int = 0, var w0: Int = 0, var w1: Int = 0, var aux0: Int = 0, var aux1: Int = 0,
-        val cells: Motion.CellTable? = null, val rain: Motion.Rain? = null, val touched: Set<Motion.Field> = emptySet())
+        val cells: Motion.CellTable? = null, val rain: Motion.Rain? = null, val touched: Set<Motion.Field> = emptySet(),
+        val rows: Motion.RowTable? = null)
 
     /** Every segment with [p] substituted, checked as §5.5's values position does (12) and the record walk (5). With
      *  [staticOnly] only what no parameter can change is checked (a field a parameter replaces is skipped). */
@@ -995,7 +1155,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         val out = tracks.mapIndexed { ti, t -> t.segments.map { s ->
             val touched = s.prefs.map { it.target }.toSet()
             val r = Resolved(s.verb, s.steps, s.ease, s.kind, s.src, s.xL, s.xR, s.y, s.dxL, s.dxR, s.dy, s.lvl0, s.lvl1, s.opt,
-                s.source as? Motion.Source.Record, s.h0, s.h1, s.anchor, s.w0, s.w1, s.aux0, s.aux1, s.cells, s.rain, touched)
+                s.source as? Motion.Source.Record, s.h0, s.h1, s.anchor, s.w0, s.w1, s.aux0, s.aux1, s.cells, s.rain, touched, s.rows)
             if (!staticOnly) for (pr in s.prefs) {
                 val v = p[pr.param]
                 when (pr.target) {
@@ -1098,6 +1258,14 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             if (tb != null && !skip(Motion.Field.AUX0)) {
                 if (r.aux0 >= tb.lists.size) throw LintError("track $ti: CELLS' index ${r.aux0} is at or past the cell table's n ${tb.lists.size} (§7.6) — refused (5)")
                 if (r.steps - tb.lists[r.aux0].noise < 1) throw LintError("track $ti: CELLS' n − N = ${r.steps} − ${tb.lists[r.aux0].noise} < 1 (§7.6) — refused (12)")
+            }
+            // build C4 (§8.4): with role 1 or 2, n − N ≥ 1 (12); the noise's glyphs inside every row's band (5: any row may
+            // be named, by a parameter or a RING's wrap)
+            r.rows?.let { rt ->
+                val alpha = noiseOf(r.aux1, r.h1, rt)
+                if ((r.aux1 shr 8) and 3 != Motion.ROLE_PLAIN && !skip(Motion.Field.STEPS) && r.steps - (r.h1 and 0xFF) < 1)
+                    throw LintError("track $ti: ROWS' n − N = ${r.steps} − ${r.h1 and 0xFF} < 1 (§8.4) — refused (12)")
+                if (alpha != null) for (row in rt.rows) row.bandHolds(alpha)
             }
         }
     }
