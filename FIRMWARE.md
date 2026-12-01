@@ -3364,6 +3364,469 @@ lease check on the engine thread (the end bound replaces it, §8.6); any 3-a-sec
 brightness byte written by Pulse; an RTC read. **Free after C4:** DamageCaps bits 14 and up (bit 9
 still out); flag bits 8–14; telemetry fields 44 and up; ladder stage 8; mode-26 subs 10 and up (6 and 7 only with a
 re-cut of the vectors that pin them, §8.3); row item types 4 and up; GLYPHS kinds 3 and up.
+**§12 takes** (2026-12-01): DamageCaps bits 14–17, verbs 7 and 8, PIECES model 3, `src` 0x10 and 0x11 with the ramp
+byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telemetry field, reason or ladder stage.
+
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; not built)
+
+§12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
+D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
+Shatter and Squeeze-pop whole. It adds two verbs — **FLOW** (7: the picture's lines moved along one axis by a profile)
+and **BURN** (8: a fire front rising from the bottom) — and extends three of C3's pieces: the **vacated part** of an
+in-place verb may show the new screen (`src` 0x10 at rest, 0x11 attached, with a ramp up from black); **SHRINK** gains a
+carry, a row profile and a quiver, and writes its columns through a column map (the same pixels); **PIECES** gains model
+3, the fall, with slanted cuts, edge lines and a stagger by band on layer old. One rule of §7.2 widens: a later track may
+meet a moving in-place track when it **waits out the move** (§12.8). Every piece is a version-2 verb of an OWN program,
+gated by EFFECTS as C3's are: four capability bits (14–17), no flag bit, telemetry field, reason or ladder stage, no new
+call site, thread, allocation or kept state. Grades as §7: **V-src** read in the fork's C (`private/wt/cfw-c4`, branch
+`c4` at `958075f`), **I** inferred or modeled; nothing here is measured. §12.12's examples are not normative bytes.
+
+### 12.1 What §12 carries, and the facts it stands on
+
+| piece | what it is | capability | where |
+|---|---|---|---|
+| the vacated part's new screen; the line profile; FLOW; the later track that waits out the move | `src` 0x10 / 0x11 and the ramp on SHRINK, PIECES layer old and FLOW; a profile record; verb 7; §7.2's later-track rule widened | bit 14 | §12.2–§12.4, §12.8 |
+| the squeeze | SHRINK's carry, row profile and quiver | bit 15 (needs 14) | §12.5 |
+| the column-map path | SHRINK's columns two pixels a byte | none: the same pixels | §12.5 |
+| BURN | verb 8 | bit 16 (needs 14) | §12.6 |
+| the fall | PIECES model 3 on both layers: cuts, edges, the stagger by band | bit 17 (needs 14) | §12.7 |
+
+| fact | grade | where |
+|---|---|---|
+| SHRINK writes a width-scaled row a pixel at a time (`damage_put_nibble`), each column tested against two drop marks rebuilt once a present; layer old and SHRINK fill every vacated pixel with `src`'s one level; their paint is called with the live shadow pointer in hand and passes it only to layer new | V-src | `damage_effects.c` 185–240, 242–250, 270–315, 317–335 |
+| §7.2's later-track refusal is decided from the two tracks' boxes over both lenses, with no regard to their steps | V-src | `damage_effects.c` 395–424 (`damage_effects_track_ok`) |
+| The call-scoped scratch (`eng_marks` 320 B, `eng_rowbuf` 320 B, `eng_piece` 384 B) is used under the engine word by one draw at a time and outlives no call | V-src | `cfw_context.h` 495–530 |
+| A transition's tracks start at column 0 and row 0 of the panel | V (Damage's code) | `Shell.kt` 9495 (`CLAIMS.md`, C4) |
+
+### 12.2 The vacated part: `src` on the in-place verbs and on BURN
+
+**`src`** (bit 14). On SHRINK, PIECES layer old, FLOW layer old (§12.4) and BURN (§12.6) `src` names what the **vacated
+part** shows — the pixels the verb paints that hold none of the moved picture (§7.4's and §7.5's "otherwise `src`";
+BURN's part below the fire). Its low byte **v**: 0..15 a level, as C3; **0x10 `new` at rest** — the live shadow's pixel at
+the same place (§7.3's source `new`: this lens's track area of the live shadow); **0x11 `new` attached** — the shadow's
+pixel displaced with the moving edge, as each verb defines it (FLOW §12.4, SHRINK §12.5; on PIECES and BURN 0x11 is 12);
+any other v: 12. Its high byte **r**: with a level, 0 (12 — C3's "0..15, 12" unchanged); with 0x10 or 0x11, **the
+ramp's steps**, 0 .. n with n the segment's steps after substitution (12 past n). A vacated pixel whose source value is s
+(s = 0 where its source lies outside the track's area) is drawn at the segment's local step j as s when r = 0 or j ≥ r,
+else as `make_lut(ρ)`[s] with **ρ = ⌊15·j / r⌋** (§4's level LUT, as PIECES layer new's ramp): the new screen comes up
+from black over r steps and is at full level from step r on — so at the segment's end, and so at LAND. The vacate never
+passes through G (§7.4), whatever v; j is §5.4's (0 before the segment, n after it).
+
+**It reads nothing of the base.** Every vacated pixel at step k is computed from the shadow (or the level) at step k, and
+no pixel vacated at step b is read as moved picture at a later step: each verb's moved picture at k comes only from its
+moved picture at b (§12.4, §12.5, §12.7). So a fold needs no rule beyond §7.2's, and a phone frame written under the in
+half shows in the vacated part at the in half's next step (§7.11). The vacate reads `new` only in OWN programs, where
+every in-place track and BURN already run; the phone names 0x10 and 0x11 only in in halves (§12.11). With no shadow
+published the source reads 0 — a state no owner meets (§7.3: every owner ends before the pointer is withdrawn).
+
+### 12.3 The line profile
+
+A record at an off4 (bit 14): `n u8 (1..128) · 0 u8 · P[n] u16` (each 0..4095), 2 + 2n bytes, padded to 4 B (the padding is
+not read and not in the read range); n out of range, the reserved byte not 0, an entry above 4095, or the record not
+inside the cache: 5 (the walk's, at the record). It is spread over the **NL lines** its verb names (FLOW §12.4; SHRINK the
+area's rows; BURN its column pairs): line λ (0 .. NL − 1) takes **P(λ) = P[0]** when n = 1 or NL = 1; otherwise, with
+u = λ·(n − 1), i = u / (NL − 1) and ν = u mod (NL − 1) (u32), P(λ) = P[n − 1] when i = n − 1, else
+**⌊(P[i]·(NL − 1 − ν) + P[i + 1]·ν) / (NL − 1)⌋** (u32) — linear between entries, the first on line 0 and the last on
+line NL − 1. It is in the instance's read range (a cache write that meets it closes the instance, §5.6), is walked once
+at the walk that opens the instance, and is evaluated once a line a step. A flat profile is n = 1.
+
+### 12.4 FLOW (verb 7)
+
+**The segment** (bit 14; without it verb 7 is 5). Kinds **0 old** (in place, §7.2's list gains it) and **4 new** (draws
+the shadow); any other kind 5. It uses kind, `src` (kind 0 the vacate, §12.2; kind 4: 0, else 12), ease and table, lvl0,
+lvl1, **h1** (the line profile's off4, always named), **w0, w1** (read as s16: the factor's ends f0, f1 in 1/4096) and
+**aux0** (bit 0 the **axis**: 0 **V**, the lines are column pairs moving down; 1 **H**, the lines are rows moving
+sideways; bits 1–15 zero, 5); every other field 0 (5); no opt bit (5). FLOW runs only in an OWN program (5 at a SET, a
+fire, a COMMIT, a PLAY and a PLAY-AFTER, as PIECES kind 0). Kind 0 moves pixels (§7.2) unless f1 = f0.
+
+**Lines.** Axis V: the area's columns paired from its left edge, **λ = (x − l) >> 1**, NL = (Wa + 1) >> 1 (the last line
+one pixel wide when Wa is odd); every rect's left edge must be even (12), so a line is a framebuffer byte. Axis H:
+**λ = y − t**, NL = Ha. **The offset** at local step j (e = E[j]): **F = f0 + (((f1 − f0)·e + 2048) >> 12)**, then
+**O_λ = (P(λ)·F) >> 12** (every product as §7.2: 32-bit, wrapping, `>>` arithmetic).
+
+**Kind 0 (layer old; axis V only — axis H is 12).** f0 ≥ 0 and f1 ≥ f0 (12); with §7.2's non-decreasing ease (5) O_λ
+never falls (P ≤ 4095 and F ≤ 32,767: no product wraps). With **Ō_λ = min(O_λ, Ha)**, line λ's picture is the area's first
+Ha − Ō_λ rows of that line moved down by Ō_λ: it occupies rows [t + Ō_λ, t + Ha). At instance step 0 the base is at
+F = f0 (j = 0): **f0 > 0 states that the base already holds the lines moved by O at f0** — the in half that carries an out
+half on (§12.11). From base step b to step k, with **Δ_λ = Ō_λ(k) − Ō_λ(b)** ≥ 0, every pixel (x, Y) of the area becomes:
+- when Y ≥ t + Ō_λ(k): **G(b → k)** (§7.4) of the base pixel (x, Y − Δ_λ) — a row at or above Y, inside the line's
+  picture at b;
+- otherwise the vacate (§12.2): v a level; 0x10 the shadow's (x, Y); **0x11 the shadow's (x, Y + Ha − Ō_λ(k))** — the new
+  screen's bottom edge on the line's moving top edge, and at Ō_λ = Ha the shadow at rest.
+lvl0 and lvl1 feed G as PIECES layer old's (every eased level 0..15, 12; L_0 = 15). *(Informative: each line's rows
+bottom-up read only rows at or above the one written, so no row buffer is needed; both pixels of a byte move alike.)*
+
+**Kind 4 (layer new; axis V or H).** Over the track's backdrop, the shadow's lines drawn displaced by O_λ through
+`make_lut(lvl(t))` (lvl eased lvl0 → lvl1): axis V, the pixel (x, Y) takes the shadow's (x, Y − O_λ); axis H, (X, y)
+takes (X − O_λ, y); a pixel whose source lies outside the area is not drawn (the backdrop shows). F may take any value (a
+table may leave 0..4096, §5.4), so the lines sway both ways. Every rect's left edge even with axis V (12). Stateless.
+
+**Read range:** the program, its table and the profile. **Cost (I):** kind 0 one pass over the area (moved pixels through
+G's byte table, vacated ones a fill, a copy or the ramp's table), ≈ 2.0–2.5 ms a step on the copy form and 8.8–11.7 ms on
+the phone's fit form at 352–480 (`ANIM-B1-spec.md` §2.1); kind 4 as PIECES layer new, 1–2 ms. Each line's offsets at b
+and k are computed once a step into the scratch (§12.15).
+
+### 12.5 SHRINK: the carry, the row profile, the quiver; the column-map path
+
+**On a bit-15 build** SHRINK takes opt bits 0 and 1 and the fields aux0 and dxL; with them 0 it is §7.5's exactly.
+- **The carry (opt bit 0).** At instance step 0 the size is the segment's own at j = 0 — w0 on a scaled width, h0 on a
+  scaled height, the area's on an unscaled axis — in place of (Wa, Ha): the base already holds the picture at that size
+  (the in half that carries an out half's squeeze on).
+- **The row profile (opt bit 1).** aux0 names a line profile (§12.3; its lines the area's rows, NL = Ha; without bit 1
+  aux0 is 0, 5); the width scaled and the height unscaled (12). Row r (0 .. Ha − 1) is **W_r = min(Wa, W + ((W·P(r) +
+  2048) >> 12))** wide, W the segment's width at the step (§7.5; at instance step 0 the carry's or Wa): a row with
+  P(r) = 0 follows W, a larger P(r) resists in proportion to W, and every W_r reaches 0 with W. W_r never grows while W
+  falls (P(r) ≥ 0), so §7.5's nested drop order holds row by row. From base step b to step k row r is §7.5's columns at
+  the widths W_r(b) and W_r(k) — its kept columns the first W_r of the drop order for Wa, placed by the horizontal anchor
+  — and every other pixel of the row is the vacate. Without a profile every row is W: §7.5.
+- **0x11 attached** (bit 14; on SHRINK exactly one axis scaled and its anchor 0 or 2, else 12). The vacated pixel shows
+  the shadow displaced away from the anchor by the kept size and the quiver J: width, anchor left the shadow's
+  (X − A_r, y), anchor right (X + A_r, y), **A_r = W_r(k) + J**; height, anchor top (x, Y − A), bottom (x, Y + A),
+  A = H(k) + J. The new screen's edge rides the kept picture's edge, and with a profile it bows with it. A source outside
+  the area reads 0.
+- **The quiver J** (dxL, 0..63, 12; not 0 only with 0x11, 12; dxR 0 on a per-lens track, 12). At an instance step inside
+  the segment's own steps (local step j, 1 ≤ j ≤ n) where E[j] = E[j − 1], with c the count of consecutive such steps
+  ending at j (counted back while E[i] = E[i − 1], i ≥ 1), **J = dxL when c is odd, else 0**; at every other step 0. So a
+  flat run of the table — a hold — shakes the new screen's edge back and forth while the kept picture holds; the gap it
+  opens reads 0. The phone places flat runs only at a hold (§12.12, Squeeze-pop).
+
+**The column-map path (no capability: the same pixels).** A SHRINK whose width scales writes its kept columns two pixels
+a byte: the drop order's position of every column index (a 640-entry table in the scratch, §12.15) is built once a
+present, each destination row is one pass over its columns that pairs the c-th kept column at W_r(k) with its place at
+W_r(b), and each destination byte is assembled from its two source nibbles through G's 16-entry table, a nibble only at
+an odd edge. Its pixels are §7.5's (and the profile's above) by definition. **How the vectors prove it:** the fork's
+runner runs every `v5-shrink` vector, Warp's out half and the `v7-shrink-*` vectors twice — today's pixel-at-a-time
+writer forced by a host door, then the column map — and both must equal the filled expectation (the v5 ones
+byte-identical to C3's), as §7.12's fast path is proven; a host differential compares the two writers on random areas
+(odd and even l and Wa), anchors, sizes, levels and profiles. The budget's term does not change (§12.9): the step gets
+faster, the bound stays. Warp's out half gains by it (I: its worst step ≈ 36–49 ms today, ≈ 10–24 ms on the map at
+352–480, `ANIM-B1-spec.md` §0 item 4; field 34 decides).
+
+### 12.6 BURN (verb 8)
+
+**The segment** (bit 16; without it verb 8 is 5): kind 0 (else 5). It uses `src` (what lies below the fire, §12.2's form:
+a level, or 0x10 with its ramp; 0x11 is 12), **y** (H0, the burnt height at j = 0; ≥ 0, 12), **dy** (D, the rise; ≥ 0,
+12), **h0** (the seed σ, §7.2; opt bit 7 mixes the tag), **h1** (the ragged edge: a line profile, §12.3, over the column
+pairs), **w0** (bits 0–3 the hot level, 4–7 the tip level, 8–11 the scorch level, 12–15 the ember level), **w1** (bits
+0–7 the ember density, 8–11 the char level, 12–15 zero, 5), **aux0** (bits 0–7 **Tmax**, the tongues' bound; bits 8–15
+**kw**, the knot spacing in column pairs), **aux1** (bits 0–7 **S**, the scorch rows; bits 8–15 **fl**, the flicker period
+in steps); every other field 0 (5); opt bit 7 only (5). BURN runs only in an OWN program (5, as FLOW); its ease never
+falls (5, at the walk, as an in-place track's); kw ≥ 1 when Tmax ≥ 1, and fl ≥ 1 (12); every rect's left edge even (12).
+It is not in place: it reads no base.
+
+**The paint.** Lines are column pairs, λ = (x − l) >> 1, NL = (Wa + 1) >> 1; rows count up from the area's bottom row,
+d = t + Ha − 1 − Y. At local step j, with e = E[j] and **φ = ⌊j / fl⌋**:
+- line λ's burnt height **h_λ = y + ((dy·e + 2048) >> 12) + R(λ)**, R the ragged edge's P(λ);
+- the knots' tongues **T_κ = H3(σ, κ, φ) mod (Tmax + 1)** (§7.6's H3; κ ≥ 0), and line λ's
+  **T_λ = (T_κ·(kw − ν) + T_(κ+1)·ν) / kw** with κ = λ / kw, ν = λ mod kw (u32); T_λ = 0 when Tmax = 0;
+- the pixel (x, Y) of line λ is **below** when d < h_λ − S: the below source (§12.2); **scorch** when h_λ − S ≤ d < h_λ: the
+  ember level when (H3(σ, 0x01000000 + ((Y − t) << 12) + λ, φ) & 0xFF) < the density, else the scorch level; **flame**
+  when h_λ ≤ d < h_λ + T_λ: with u = d − h_λ, the level (hot·(T_λ − u) + tip·u) / T_λ (u32); **char** when
+  h_λ + T_λ ≤ d < h_λ + Tmax: the char level; **above** when d ≥ h_λ + Tmax: **not painted** — the panel keeps what the
+  instance found there (the old screen).
+Both pixels of a pair take one value (every term is per line and row), so BURN writes whole bytes; no product wraps
+(dy ≤ 32,767, e ≤ 4,096).
+
+**Folds and the none-backdrop rule.** h_λ never falls, so each line's painted part only grows, and every painted pixel is
+a function of the program, its parameters, σ, the shadow and j: a present that folds draws what every step would have
+left. §7.2's exception widens: in an OWN program a track whose segments are WAITs and exactly one REVEAL **or BURN**,
+whose ease never falls, leaves its uncovered part to the panel's picture (two such segments in a track: 2). A later track
+over a BURN track is §7.2's (it repaints what it painted, §7.11). **Read range:** the program, its table, the ragged edge.
+**Cost (I):** the below part a fill, copy or ramp; the bands ≈ Wa·(S + Tmax) pixels two a byte, a hash a pair a row in the
+scorch band and a division a pixel in the flame band: 11.3 / 14.3 ms a step at 352 / 480 on the fit form
+(`ANIM-B1-spec.md` §2.4).
+
+### 12.7 PIECES model 3: the fall
+
+**Model 3** (aux1 & 3 = 3; bit 17; without it 5, as on C3). The grid gw × gh is §7.4's (aux0); band j is the rows
+[y_j, y_(j+1)), y_j = t + ⌊j·h/gh⌋, its middle row m_j = (y_j + y_(j+1)) >> 1. The fields keep §7.4's meanings except:
+**x** this lens's drift centre (xL / xR), **y** the cut offset bound **B** (0..255, 12), **dxL** the drift gain in 1/4096
+(dxR 0 on a per-lens track, 12), **dy** the fall at factor 4096, **h1** bits 0–7 the slant bound **A** (1/256 px a row),
+bits 8–11 the crack level, bits 12–15 the edge level (models 0–2 keep h1 0, 5), **aux1** bit 7 **edges**, bits 2–6 **m**,
+the crack steps (0..31; 0 without bit 7, 5; models 0–2 keep bits 2–7 zero, 5), bits 8–15 the stagger **s**.
+- **The cuts.** Cut i (1 ≤ i ≤ gw − 1) of band j, key c = (j << 8) | i: slant **a = (H3(σ, c, 2) mod (2A + 1)) − A**,
+  offset **o = (H3(σ, c, 3) mod (2B + 1)) − B** (σ the seed, §7.2); on home row y of the band
+  **X_i(y) = l + ⌊i·w/gw⌋ + o + ((a·(y − m_j)) >> 8)**, clamped to [l, l + w]; X_0(y) = l, X_gw(y) = l + w, and for
+  i = 1 .. gw − 1 in order X_i(y) := max(X_i(y), X_(i−1)(y)). Piece p = j·gw + i holds, on home row y, the columns
+  **[X_i(y), X_(i+1)(y))** (possibly none): each row of a band is cut into its pieces exactly, the cuts slanted, offset
+  and never crossing (trapezoids).
+- **The band's step.** n' = steps − s ≥ 1 (12; §7.4's table rule reads n'); **δ_j = ⌊(gh − 1 − j)·s / (gh − 1)⌋** on layer
+  old (the bottom band first), **⌊j·s / (gh − 1)⌋** on layer new (the top band first), 0 when gh = 1;
+  **t_j = min(max(t − δ_j, 0), n')**, e the ease at t_j over n' steps, **f_j = f0 + (((f1 − f0)·e + 2048) >> 12)**. The
+  pieces of a band move on one step. (On layer old a stagger is allowed with model 3 only; models 0–2 keep §7.4's 12.)
+- **The move.** **Dy_j = (dy·f_j + 2048) >> 12** for the whole band; **Dx_p = ((cx_p − x)·((dxL·f_j + 2048) >> 12) + 2048)
+  >> 12**, cx_p = l + ((⌊i·w/gw⌋ + ⌊(i + 1)·w/gw⌋) >> 1): the band falls as one and its pieces drift away from x in
+  proportion to their distance.
+- **Edges** (aux1 bit 7). The home edge pixels of piece p on home row y, where its columns there are not empty: its first
+  column if i ≥ 1, its last if i ≤ gw − 2, and every column on the band's top row if j ≥ 1 and on its bottom row if
+  j ≤ gh − 2 (the area's border is no edge). Layer old draws them at a step where t_j ≥ 1, at the crack level while
+  t_j < m, else at the edge level; layer new at every step, at the crack level while t_j > n' − m, else the edge level;
+  never through G or the LUT. An edge pixel is the same home pixel at every step, so what an earlier step drew there is
+  overwritten whenever its band draws edges: a fold equals every step.
+
+**Layer old** (in place): f0 = 0, f1 ≥ 0, 0 ≤ dxL ≤ 4096, dy ≥ 0, x inside [l, l + w] on its lens (12) — so no product
+wraps and Dy_j and |Dx_p| never fall. A lower band's t_j is never smaller than an upper one's, so it falls at least as far
+and the bands' moved rows never meet; in a band Dx_p grows with cx_p, so drift only separates neighbours. From base step
+b to step k every pixel q = (X, Y) of the area becomes: when Y lies in a band j's moved rows [y_j + Dy_j(k),
+y_(j+1) + Dy_j(k)), X lies in the moved columns [X_i(y) + Dx_p(k), X_(i+1)(y) + Dx_p(k)) of a piece p of that band on its
+home row y = Y − Dy_j(k), and the source (X − (Dx_p(k) − Dx_p(b)), Y − (Dy_j(k) − Dy_j(b))) lies in the area: the edge's
+level when (X − Dx_p(k), y) is an edge pixel drawn at this step, else **G(b → k)** of the base pixel at the source;
+otherwise the vacate (§12.2; 0x11 is 12). No accepted input puts q in two pieces. *(Informative: rows bottom-up read only
+rows at or above the one written; a row's pieces through the row buffer, as §7.4's.)*
+
+**Layer new:** over the track's backdrop, pieces in index order, piece p's home pixels of the shadow drawn at their moved
+places through `make_lut(lvl(t))`, clipped to the area (opt bit 4 as §7.4), its edges after it; f0, f1, dxL, dy any.
+**Cost (I):** layer old ≈ §7.4's passes, gw cuts a row and the edges a pixel at a time: 3.0 / 3.7 ms a step on the copy
+form, 9.8 / 12.9 ms on the fit form at 352 / 480 (`ANIM-B1-spec.md` §2.5).
+
+### 12.8 A later track that waits out the move
+
+§7.2 refuses (12) a later track that meets an in-place track's area while that track moves pixels. On a bit-14 build
+such a track is taken when it **waits out the move**: its segments begin with WAITs whose steps, after substitution, sum
+to at least **s_e** — the in-place track's leading WAITs' steps plus its non-WAIT segment's steps. Such a track paints
+nothing — no backdrop, no segment state — at instance steps 1 .. s_e, and from s_e + 1 on as §5.4 says (a meaning C3
+gives no accepted program: each such program is refused 12 there). Decided at the values position (12), where the
+in-place shape rules are. **Why it folds:** from s_e on the in-place track is still — its sizes, offsets and level hold,
+so its moved picture copies itself (G the identity, or 0 throughout when its last level is 0), its vacated part is drawn
+again from the shadow each step at full level (r ≤ n), and the quiver is 0 — so a later track that repaints at every step
+what it painted at the step before (§7.11, the phone's rule) leaves the same pixels whether a present draws every step or
+folds. Wobble's sway and Squeeze-pop's burst use it (§12.12), each after its in-place track has vacated its whole
+area (Ō = Ha, W = 0): that track then reads nothing of the base, so no pixel the later track drew is carried on.
+
+### 12.9 The walk's refusals in order, the budget's terms, the largest accepted case
+
+**The order** is §7.2's, each new check at its place: no shadow (4) → length (1) → the lease (3) → the busy word (14) →
+DRAW2 (9) → ENGINE (15) → EFFECTS (15, PLAY-AFTER) → slot and period (12) → **the walk (5):** the header; each segment's
+verb (7 without bit 14, 8 without bit 16, above 8: 5), kind (FLOW 0 or 4, BURN 0, PIECES model 3 without bit 17), the
+fields its verb does not use (below), opt bits, reserved bits (FLOW aux0 bits 1–15; BURN w1 bits 12–15; PIECES aux1 bits
+2–6 without bit 7 and bits 2–7 on models 0–2, h1 on models 0–2), pref codes; the context rules (FLOW and BURN only in an
+OWN program); the in-place backdrop (none) and every non-WAIT segment's ease (FLOW kind 0 among them; BURN's ease alike);
+every record — the ease table and the line profile (§12.3) → **areas (2)** → **the none-backdrop rule (2)**, BURN's
+exception → **the values (12)**, per segment as below, then the in-place shape (§7.2) with §12.8's track taken → **the
+step budget (12)** → the capture range (5) → the thread and flags at first use (11). A RETARGET is refused by its shape
+rule (12) for every program of §12 (all are OWN). A SET, a fire and a COMMIT naming FLOW or BURN: 5 (OWN only).
+
+| verb | uses (besides verb, steps, ease, table, pref0, pref1) | opt bits |
+|---|---|---|
+| FLOW | kind, src, lvl0, lvl1, h1, w0, w1, aux0 | none |
+| BURN | kind, src, y, dy, h0, h1, w0, w1, aux0, aux1 | 7 |
+| SHRINK, bit 15 | §7.2's, and dxL (the quiver), aux0 (the profile, with opt bit 1) | 0 carry, 1 profile |
+| PIECES, model 3 | §7.2's, and h1 | §7.2's |
+
+**The values (12)**, in this order: FLOW — axis H with kind 0; an odd left edge with axis V; kind 0's f0 < 0 or f1 < f0;
+`src` (kind 0 §12.2's form, kind 4 not 0); an eased level past 0..15. SHRINK — §7.5's, then opt bit 1 with the height
+scaled or the width unscaled; 0x11 without exactly one scaled axis anchored 0 or 2; dxL above 63, or not 0 without
+0x11; dxR not 0 on a per-lens track; `src` (§12.2's form). BURN — y < 0 or dy < 0 (as s16); kw = 0 with Tmax ≥ 1; fl = 0;
+an odd left edge; `src` (0x11, a level with a ramp byte, r past n). PIECES model 3 — §7.4's grid; on layer old f0 ≠ 0,
+f1 < 0, dxL outside 0..4096, dy < 0, x outside the area on its lens; y outside 0..255; dxR not 0 on a per-lens track;
+stagger ≥ steps; `src` (layer old a level or 0x10 with r ≤ n, layer new 0). And on a bit-14 build layer old's `src` of
+§12.2's form on models 0–2.
+
+**The budget's terms** (§7.12's sum and cap; A, Wa and Ha the larger lens's; unsigned 64-bit):
+- FLOW (either kind): **3·A + 64·NL**;
+- SHRINK: §7.12's (3·A, and 10·A more when the width scales), and **64·Ha** more with a profile — the column-map path
+  changes no term;
+- BURN: **3·A + 10·Wa·min(S + Tmax, Ha) + 64·(NL + ⌈NL / kw⌉ + 1)** (kw read as 1 when Tmax is 0);
+- PIECES model 3: **3·A + 16·gw·Ha**, and **20·(gw·Ha + gh·Wa)** more with edges (at most two edge pixels a piece a
+  row and the bands' top and bottom rows, a pixel at a time).
+A pixel is moved or vacated, each at most at the byte table's rate, so the vacate's copy and ramp sit inside its verb's
+3·A. The setups (64 u a line or row, 16 u a cut a row) are modeled (I), as §7.12's 1,024; field 34 checks them.
+
+**The largest accepted cases** (one instance at the cap, the panel 640 × 480; I): FLOW old 0.94 M (one in-place track
+a program); FLOW new over a level backdrop 1.26 M a track, six tracks; SHRINK with a profile 4.03 M, one; BURN with
+its bands the whole height (S + Tmax ≥ 480, kw 1) 4.04 M, one beside smaller tracks; PIECES model 3 with edges at
+64 × 4 2.08 M, three tracks.
+
+**The designed programs** (I; §12.12's two halves, full width, LAND counted in the in half; the burst a 524-B record
+in a 64 × 64 area; `private/build087/work-ac187/budget12.py`):
+
+| program | 288 | 352 | 416 | 480 | headroom (worst) |
+|---|---|---|---|---|---|
+| Melt out / in | 0.57 / 0.76 M | 0.70 / 0.92 M | 0.82 / 1.09 M | 0.94 / 1.25 M | 84 % |
+| Wobble out / in | 0.57 / 1.52 M | 0.70 / 1.85 M | 0.82 / 2.18 M | 0.94 / 2.51 M | 69 % |
+| Fire out / in (S 8, Tmax 40, kw 8) | 0.88 / 1.07 M | 1.01 / 1.23 M | 1.13 / 1.40 M | 1.25 / 1.56 M | 80 % |
+| Shatter out / in (8 × 6, edges) | 0.71 / 0.90 M | 0.86 / 1.08 M | 1.00 / 1.26 M | 1.14 / 1.44 M | 82 % |
+| Squeeze-pop out / in (profiled) | 2.42 / 2.63 M | 2.95 / 3.21 M | 3.49 / 3.79 M | 4.03 / 4.36 M | 45 % |
+
+Every designed program keeps at least 20 % of the cap at every height; a transition's halves count as the larger (§7.12's
+chain rule).
+
+### 12.10 Capabilities, flags, telemetry, the ladder
+
+- **DamageCaps bit 14 (FLOW):** verb 7, the line profile, `src` 0x10 and 0x11 with the ramp on SHRINK, PIECES layer old
+  and FLOW, the later track that waits out the move. **Bit 15 (the squeeze):** SHRINK's carry, row profile and quiver.
+  **Bit 16 (BURN):** verb 8. **Bit 17 (the fall):** PIECES model 3 on both layers with its cuts, edges and stagger. Bits
+  15–17 each need bit 14 (they read its profile and its vacate) and each can ship without the other two: a piece late
+  for one image goes in the next. A build with all four reports **features `0x3fdff`**. The column-map path has no bit.
+- **No flag bit:** every piece is a version-2 verb gated by EFFECTS (flag bit 6), as C3's are; a disarm closes nothing
+  (§7.9). **No telemetry field** (field 34 and the 114's field 9 time the steps), **no reason** (5 and 12 as §12.9), **no
+  ladder stage**: the phone offers an effect at stage 5 and above when its bits are reported (§12.11). Flag bits 8–14 and
+  telemetry fields 44 and up stay free.
+- **Without its bit** the image refuses the piece as C4 does — a verb, kind, model, opt bit or field 5; a `src` above 15
+  and a later track over a moving in-place track 12 — and the phone never sends it.
+
+### 12.11 The phone's rules (phone code; none of it is firmware)
+
+- **Two halves; the out half reads nothing of `new`.** Each effect of §12 is an out half (OWN, no LAND) played when the
+  phone acts and an in half (OWN + LAND, by PLAY-AFTER, its tracks covering the out half's owned rect), as §7.11. An out
+  half's vacated part and BURN's below are a level, never 0x10 or 0x11 — the arriving frame is being written into the
+  shadow then (§7.11's Pacing: no PLAY-AFTER before it is complete); only an in half names `new`.
+- **The in half carries the motion on** from the out half's step T — the pose a late in half finds (§7.7; a folded out
+  half ends exactly at T, E[n] = 4096 giving its final factor, size or height exactly). It names the same profile, seed,
+  grid, slants and levels and starts where the out half ended: FLOW's f0 = the out half's f1; SHRINK's carry with w0 = the
+  out half's w1; BURN's y = the out half's y + dy; PIECES model 3's out half does not move (f1 = 0), its in half starts
+  at f0 = 0. Its ease continues the out half's curve: the phone splits one curve between the two tables.
+- **What the vacated part shows before the frame is in** is the out half's level — 0 (no light on the panel) or a dark
+  pusher — and the phone keeps it small by the share of the length and the ease it gives the out half (§12.12 gives each
+  effect's figure). The in half brings the new screen up into it over r steps (the ramp) and from then on uncovers it
+  through the motion: one motion, no cover and no second beat (`MOTION.md` §7's amendment).
+- **Gates.** An effect is offered in a tier's lists only with its bits — Melt and Wobble 14; Squeeze-pop 14 and 15; Fire
+  14 and 16; Shatter 14 and 17 — at stage 5 and above; otherwise it is not offered and the journal says why. Its programs,
+  tables and profiles are written into the act's 2 KiB slot as C3's (§7.11's Pacing, §6.7 P9's count rule); the
+  pop-burst record lies in the emblem block (D27). Back plays the forward form of Melt, Fire and Wobble (D28); Shatter's
+  Back is open (§12.16).
+- **The fit:** each effect's step from §12.4–§12.7's figures (I) until the 114's field 9 corrects it (§7.12); `Auto`
+  frames by D27 (1); both halves share one period. **MotionSim** models FLOW, BURN, the vacate and its ramp, the line
+  profile, SHRINK's carry, profile and quiver, model 3 and §12.8's rule from this text; the mirrors and the truth oracle
+  draw them as every verb. The profiles are made per act from the act's seed (phone code).
+
+### 12.12 The effects as worked examples (both halves each; not normative bytes)
+
+Sized at 352 for the 450-ms tier at P 16 (28 frames, ⌊450 × 1.024 / 16⌋); the area the panel's full width; levels 15 → 15
+(G the identity) unless said. Costs: §12.9's table. A late in half finds the out half done at step T (§7.7) — each in
+half below starts from exactly that pose.
+
+**Melt** (Select, Back, Lock; "runny and curvy … deforming as it runs down", D21). One drip profile per act from its seed:
+n = 64 over the 320 column pairs, P between 2,048 (the sag) and 4,095 (deep, narrow drips). One gravity curve over the
+28 frames, F(s) = 704·(s/28)² (704 = 352·4096 / 2048: the sag's column leaves exactly at the end). *Out half* (7 frames):
+OWN, one track, FLOW kind 0, axis V, f0 = 0 → f1 = 44 (the curve at s = 7) with its table, `src` level 0. The picture
+starts to sag and its drips to run; above each column the part it has left is empty: 22 rows over the sag, 43 over the
+deepest drip — what shows before the frame is in, and while the out half holds. *In half* (21 frames): OWN + LAND, FLOW
+kind 0, the same profile, f0 = 44 → f1 = 704 with the curve's other part as its table (E_i = 4096·(F(7 + i) − 44) / 660),
+`src` 0x10 with r = 4: the empty parts fill with the new screen coming up from black over four frames while the picture
+keeps running off — the drips leave at frame ≈ 20, the sag at 28. Every pixel column pair moves rigidly (no stretch:
+§12.16).
+
+**Wobble** (Select, Back, Lock; the drop, D28). *Out half* (6 frames): FLOW kind 0, axis V, a flat profile (n = 1,
+P = 4,095), f0 = 0 → f1 = 36 with an ease-in table, `src` level 0: the screen starts to drop; 36 rows are empty above it
+before the frame is in. *In half* (22 frames): track 1, FLOW kind 0, the same profile, f0 = 36 → f1 = 353 (Ō = 352) over 8
+frames, the ease-in's other part, `src` 0x11 with r = 3, then a WAIT of 14: the new screen comes down on the old one's top
+edge, brightening, and pushes it off the bottom; track 2 (waits out the move, §12.8: WAIT 8), backdrop level 0, FLOW kind
+4, axis H, profile n = 2 (P = 4,095 at the top row, 0 at the bottom), f0 = 24, f1 = 0, a 14-entry damped-oscillation
+table (the top row's sway ≈ +10, +24, −14, +8, −5, +3, … 0 px): the landed screen wobbles like jelly, its base still, and
+settles; LAND. Both tracks' terms count (the budget is an upper bound).
+
+**Fire** (Select, Lock; "burns away from the bottom up", D21). A ragged edge per act (n = 32, R 0..16 rows); Tmax 40,
+kw 8 (a knot every 16 px), S 8, fl 2; hot 15, tip 5, scorch 3, ember 11, density 24 (≈ 9 %), char 0; one seed for both
+halves. *Out half* (7 frames): OWN, BURN, y = 0, dy = 24, ease-in, `src` level 0: the fire catches along the bottom edge
+and starts up; below its scorch band 16–32 rows are black before the frame is in (on his fit the bottom rows are often out
+of view). *In half* (21 frames): BURN, y = 24 (the carry), dy = 336 (every line's h − S reaches 352), `src` 0x10 with r = 4:
+the black below the scorch fills with the new screen coming up, and the front with its flickering tongues and char
+burns up through the old screen and off the top; LAND. The tongues flicker inside the burnt part (D28).
+
+**Shatter** (Select, Lock; Back §12.16). Grid 8 × 6, A = 96 (≤ ± 0.37 px a row), B = 24 px, edges on, crack level 15,
+edge level 5, one seed for both halves (the same cuts). *Out half* (6 frames): PIECES kind 0, model 3, f0 = f1 = 0 (no
+move), stagger 4 over n' = 2 (linear), m = 31, `src` level 0: the cracks light band by band from the bottom up and hold;
+nothing moves, so nothing is vacated — the cracked screen is what shows before the frame is in. *In half* (22 frames):
+model 3, f0 = 0 → f1 = 4,096, dy = 352, dxL = 1,024, x = 320 (the edge pieces drift out by about 70 px), stagger 10 over
+n' = 12 (a gravity table), m = 2, `src` 0x10 with r = 4: band by band from the bottom the shards flash as they break off,
+drift apart and fall away, the new screen coming up behind them; LAND. Trapezoid shards, no tumbling (D28).
+
+**Squeeze-pop whole** (Select, Back, Lock; D22, `ANIM-A-spec.md` §2.3 (a)–(d)). A bell profile over the rows (n = 9: 0,
+600, 1,500, 2,200, 2,458, 2,200, 1,500, 600, 0), anchor left. *Out half* (8 frames): OWN, SHRINK width, opt bit 1, w0 = 640
+→ w1 = 384, `src` level 2, an ease-in table: a dark pusher comes in from the right and squeezes the screen in place to
+0.6 of its width, its middle rows bulging (614 px at mid-height) — what shows before the frame is in. *In half* (20
+frames): track 1, SHRINK width, opt bits 0 and 1 (the carry: w0 = 384), w1 = 0, `src` 0x11 with r = 4, dxL = 2, 14 frames:
+its table slows from E 0 to 2,389 over 9 (W 384 → 160, a quarter; the middle rows 614 → 256, the balloon) — (a), (b): the
+pusher brightens into the new window, its edge bowing with the bulge, and the squeeze slows as the resistance builds —
+holds flat for 2 (the hold; J = 2 px then 0 — (c): the quiver drawn on the new screen's side) and reaches 4,096 in 3
+(W 160 → 80 → 24 → 0 — (d): the launch, the strip squeezed out at the left edge with the new screen following it home),
+then a WAIT of 6; track 2 (waits out the move: WAIT 14), backdrop none, a 64 × 64 area at the left edge at mid-height (inside track 1's, so §7.2's
+none-backdrop rule holds): a DRAW of the 40 × 40 pop-burst record (opt bit 4), two-axis 16 → 56 px at the centre
+anchor, levels 15 → 0 over 6 frames — the small burst flashing where it popped; LAND. The launch is a squeeze-out, not a
+rigid slide (§12.16). Step (I): the profiled column map's first step 17.8 ms at 352 on the fit form (`ANIM-B1-spec.md`
+§2.3) — P 21 and 21 frames at 450 ms there; frames give, the length holds.
+
+### 12.13 Vectors: the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
+
+Every v7 vector carries the feature sets of the builds it can run on (`0x3fdff`, and each set a build without bits 15, 16
+or 17 reports); `make_vectors.py` adds those sets to every v3–v6 vector, whose expectations come back byte-identical
+(nothing of §12 is reachable without its bits, and the column map draws §7.5's pixels). Each vector below is played at
+every step and, where it is in place, as a `"pair"` (two wake schedules, the same `P`).
+
+| vector | what it exercises |
+|---|---|
+| `v7-vacate` | `src` 0x10 and 0x11 on SHRINK (rows, columns), PIECES layer old (uniform, radial, slices) and FLOW old, r = 0, 1 and n; a level unchanged (C3's pixels); a shadow written under the in half shown in the vacated part at the next step; 0x11 on PIECES, at a centre anchor and with both axes scaled; a ramp byte with a level; r past n (each 12) |
+| `v7-profile` | P(λ) at n = 1, 2, 128, NL = 1, n > NL; an entry of 4,095 taken and 4,096 refused; n 0 and 129, the reserved byte, the record past the cache (each 5); a cache write over the profile closing the instance |
+| `v7-flow-old` | axis V with a flat and a drip profile, eases 0, 1, 2, G dimming; the vacate's three forms; odd Wa; a per-lens track (both edges even); Ō reaching Ha; the carry: an out half (f0 0 → f1) and a PLAY-AFTER in half (f0 = the out half's f1) on time and late; refusals: an odd left edge, f1 < f0, f0 < 0, axis H (12), a falling table (5), a later track over it (12), FLOW without OWN and in a SET (5) |
+| `v7-flow-new` | axes V and H with offsets from an oscillating table (signed), the level ramp, the backdrop where the source leaves the area; per lens; `src` not 0 (12) |
+| `v7-after` | §12.8 over FLOW old, SHRINK and PIECES old: a later track waiting exactly s_e (taken; nothing painted at 1 .. s_e) and s_e − 1 (12); s_e reached by substituted steps (pref 13); a fold across s_e; the same program on a build without bit 14 (12) |
+| `v7-shrink-path` | the column map against the pixel-at-a-time writer (the host door): every `v5-shrink` input and Warp's out half at 288, 352, 416 and 480; odd l, odd Wa, every anchor, W = 1 and Wa − 1, G dimming |
+| `v7-shrink-profile` | a bell and a ramp profile; the clamp at Wa; W → 0; the carry in a PLAY-AFTER continuing an out half; 0x11 at anchors left and right with the bowing edge, and on the height axis; the quiver at flat runs of 1, 2 and 3 steps, two runs in one table, dxL 0, outside the segment's steps; folds across the hold; refusals: a profile with the height scaled or the width unscaled, dxL 64, dxL without 0x11 (12), opt bits 2–7, aux0 without opt bit 1 (5) |
+| `v7-burn` | the five bands at every step; embers at density 0 and 255; fl 1 and 2 across a φ boundary; Tmax 0; S 0; kw 1 and past NL; a ragged edge; the carry in a PLAY-AFTER; the below source 0x10 with its ramp; per lens; the none-backdrop exception taken and two BURN segments in a track (2); refusals: kind 1, BURN without OWN, a falling ease, w1 bits 12–15 (5), 0x11, fl 0, kw 0 with Tmax ≥ 1, an odd left edge, y or dy < 0 (12) |
+| `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; f1 = 0 (no move: a later track taken); the out-half / in-half pair; refusals: model 3 without bit 17, aux1 bits 2–6 without bit 7, h1 on model 2 (5); f0 ≠ 0, dxL 4,097, dxL < 0, dy < 0, x outside the area, y 256, dxR on a per-lens track (12) |
+| `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps, over a level backdrop, per lens |
+| `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
+| `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); per-lens rects of different sizes judged by the larger |
+| `v7-acts` | §12.12's five effects, both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
+
+The host differential compares the column map with the pixel-at-a-time writer (§12.5); the differential fuzz
+(`firmware/fuzz_vectors.py --c3`) gains FLOW, BURN, the vacate, SHRINK's profile, carry and quiver, model 3 and §12.8's
+tracks, generated to keep the fold condition (§7.2) — the fold invariant (§7.13) is pinned on every one.
+
+### 12.14 The failure envelope (`FORK.md` §3.8: a clears · b a write that never lands · c keyed on · d other tasks, the other lens · e one read · f siblings)
+
+| piece | a | b | c | d | e | f |
+|---|---|---|---|---|---|---|
+| the vacate `new` and its ramp | no state: read from the live shadow at each step | a frame not yet complete is never read (no PLAY-AFTER before it, §7.11); a write under the in half shows at its next step | the pointer `present_shadow` last published (§7.3) | the display task under the word; each lens reads its own shadow | once a step | every other reader of `new` (DRAW, REVEAL, layer new, the backdrop, LAND) |
+| the line profile | its read range closes the instance on a meeting write (§5.6) | a profile not written: the walk refuses the play (5), the act lands at once with its note (§7.11) | walked once at the opening walk | the ui_task walks under the word; the display task reads under its claim; LEFT walks the same bytes | once a line a step | the ease table, the cell table, the read range |
+| the carry (FLOW f0, SHRINK's opt bit 0, BURN y; model 3's still out half) | parameters, no state | a lost in half: the out pose holds until the phone's CLOSE (§7.14's owns row) | the out half's slot, tag and ordinal (PLAY-AFTER's triple) | each lens folds its own out half to T | — | PLAY-AFTER's recorded triple; the out half's fold to T |
+| the quiver, BURN's bands, model 3's cuts and edges, the column map | no state: functions of the table, σ, the grid and j; the map and the drop positions built once a present | — | the segment's parameters and seed | the display task only | once a step | §7.6's hash; §7.4's grid and stagger; the drop marks |
+| §12.8's waiting track | no state: decided at the walk from step counts | — | the in-place track's s_e | the ui_task decides; the display task paints | once a walk | §7.2's later-track rule; the fold rule |
+| the scratch (1,280 B a lens) | dies with the call | — | — | the engine word's holder, one draw at a time | — | `eng_marks`, `eng_rowbuf`, `eng_piece` |
+
+§12 adds no timeout, no allocation, no new call site and no thread. Every refusal is a 114 outcome 2 with its reason.
+
+### 12.15 The engine's room
+
+| piece | code (I) | context a lens | cache (an act's slot) | paint frame |
+|---|---|---|---|---|
+| the vacate, the ramp, §12.8's rule | 0.8–1.3 KB | — | — | inside each verb's paint |
+| the line profile | 0.3–0.5 KB | the scratch | 2 + 2n ≤ 258 B a profile | — |
+| FLOW | 3–5 KB | the scratch: each line's offsets at b and k (2 × 320 × 2 B) | — | a `noinline` sibling of `damage_pieces_old` under `damage_effects_paint`, its frame no larger than the deepest sibling's |
+| SHRINK's carry, profile, quiver; the column map | 1.5–2.5 KB | the scratch: the drop positions (640 × 2 B) | — | as above (`damage_shrink`'s own) |
+| BURN | 3–4 KB | the scratch: each line's h and T (320 × 3 B) | — | as above |
+| PIECES model 3 | 2–3.5 KB | `eng_piece` (C3's) for a band's cuts a row | — | as above (`damage_pieces_old`'s own) |
+| **§12** | **≈ 11–17 KB** of the 236,972 B headroom (C4 F2, `C4-F2-built.md` §6) | **+1,280 B** (one scratch, 14,756 → 16,036 B) | an act's programs, tables and profiles ≈ 0.4–1.0 KB inside its 2 KiB slot | the display task's worst stays the stock copy's 1,916 of 2,048 B (`tools/verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) |
+
+All inside `ANIM-B1-spec.md` §1's ceiling (code ≤ 24 KB, context ≤ +1.5 KB a lens, the paint path ≤ 1,100 B, every
+designed program ≥ 20 % under the cap, an act inside its slot). The heap's fields 8 and 28 are read before the sitting
+(D28). Field 34 per verb on the glasses decides the periods.
+
+### 12.16 Not built, and open
+
+**Not built:** FLOW layer old on axis H, and any FLOW or BURN motion up or to the left (Back plays the forward form,
+D28); two-axis FLOW; Melt's stretch (a second step after his clip, D28); 0x11 on PIECES and on BURN, at a centre anchor,
+with both axes scaled; a ramp on a level vacate; a rigid launch for Squeeze-pop (below); tongues that give back the old
+screen (no copy of it exists, §7.1); rotating, tumbling or free-polygon shards; FLOW, BURN or model 3 in a bound
+program (OWN only; bound programs stay absolute); a RETARGET of any of them; a firmware curve table (every curve is
+the phone's, in the program's bytes); a flag bit, telemetry field, reason or ladder stage for §12.
+
+**Open (both readings; the recommendation):**
+1. **Shatter's Back.** D28 ruled its true reverse, from `ANIM-B1-spec.md` §2.5. The true reverse — the arriving screen's
+   shards rising into place over the leaving screen — needs the leaving screen kept behind moving shards, which nothing
+   holds (§7.1: no third buffer; a layer-new track over a still in-place track leaves its trails). Readings: **(a)** the
+   reverse over black — the leaving screen's shards fall away onto black (layer old, `src` level 0), then the arriving
+   screen's shards rise into place over black (model 3 layer new, the top band first, §12.8's waiting track): two waves
+   of shards with a black moment between, close to the "two beats" he rejected (`MOTION.md` §7); **(b)** Back plays
+   forward Shatter, as Melt, Fire and Wobble. **Recommended (b)**; model 3 on layer new stays in the contract (≈ 0.4 KB)
+   so that (a) can be tried on the simulator's clip without another image.
+2. **Squeeze-pop's launch.** One in-place track may hold one moving segment (§7.2), and the in half's squeeze and launch
+   are one track, so the strip leaves by being squeezed out to the left edge in three frames (160 → 80 → 24 → 0 px), the
+   new screen following it home — not by a rigid slide. Readings: **(a)** the squeeze-out as written; **(b)** a rigid
+   launch through a SHRINK placement shift (a new field moving the kept columns left after the hold; ≈ 0.3 KB, one more
+   value rule). **Recommended (a)**: at three frames of 16 ms the two differ only in which 50 columns the strip shows on
+   the middle frame; his eye on the clip decides, and (b) can follow in a later image.
 
 ## 9. Conformance vectors (Phase 1)
 
@@ -3780,3 +4243,7 @@ phone's keeper applies the hold-back rule before re-arming.
   no lapse check on the engine thread (an end bound of 90,000 ticks instead); a PULSE makes the thread at first use
   (11); depth signed (a dip); the post through the constant `0x00473FF7`; no inverse bit on row items; the hold-back
   lands at stage 3; the v6 list completed; Scramble's key against today's Main stated.
+- 2026-12-01 — §12 written (the animations' first engine family, `private/build087/ANIM-AC-brief.md`, D28): the
+  vacated part's new screen (`src` 0x10 / 0x11 and its ramp), the line profile, FLOW (verb 7), SHRINK's carry, row
+  profile, quiver and column-map path, BURN (verb 8), PIECES model 3, a later track that waits out the move; bits
+  14–17; the v7 set; Melt, Wobble, Fire, Shatter and Squeeze-pop as worked examples; two points open (§12.16).

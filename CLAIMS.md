@@ -227,6 +227,20 @@ arguments — instruction-level reads decide.
 | The copy hook draws the framebuffer copy, then the engine's steps, then the overlay on the direct path, and the steps alone over the kept framebuffer on the preserve path | **V** (the fork's C) | `zlib_glue.c` 1075–1133 |
 | A transition's tracks start at row 0 and cover the title bar | **V** (Damage's code) | `Shell.kt` 9495 |
 
+### §12: reshaping, fire and shards (written 2026-12-01 for `FIRMWARE.md` §12; the fork's C at `c4` `958075f`; not built)
+
+| claim | grade | basis |
+|---|---|---|
+| Today's SHRINK writes a width-scaled row a pixel at a time through the nibble writer, each column tested against two drop marks rebuilt once a present; the column-map path draws the same pixels faster | **V** (the fork's C) for today's writer; **I** for the gain | `damage_effects.c` 270–315; `FIRMWARE.md` §12.5 (the v7-shrink-path vectors and a host differential decide) |
+| Layer old and SHRINK fill every vacated pixel with `src`'s one level, and their paint has the live shadow pointer in hand without reading it, so a vacate from `new` needs no new call site | **V** (the fork's C) | `damage_effects.c` 185–250, 317–335 |
+| §7.2's later-track refusal is decided from the tracks' boxes over both lenses, with no regard to steps — the reason §12.8 is a new rule, not a reading | **V** (the fork's C) | `damage_effects.c` 395–424 |
+| The engine's call-scoped scratch (`eng_marks`, `eng_rowbuf`, `eng_piece`) is held by one draw at a time under the engine word, so §12's one 1,280-B scratch a lens adds no lock | **V** (the fork's C) | `cfw_context.h` 495–530 |
+| A vacated pixel drawn from the shadow at each step and a moved pixel read only from the moved picture at the base step make FLOW, SHRINK's profile, BURN and model 3 fold-safe (a present that folds equals every step) | **I** (the text's argument, §12.2, §12.4–§12.8) | the v7 vectors' `"pair"` schedules and the fuzz's fold invariant decide |
+| The designed programs keep ≥ 45 % of the 8,000,000-unit budget at 480 (Squeeze-pop's profiled halves the tightest, 4.36 M); the largest single accepted cases are SHRINK with a profile (4.03 M) and BURN over the full height (4.04 M) | **I** (modeled: `private/build087/work-ac187/budget12.py`, §7.12's rates and modeled setups) | field 34 on the glasses checks the rates |
+| Step times: Melt 8.8 / 11.7 ms, Fire 11.3 / 14.3 ms, Shatter 9.8 / 12.9 ms, Squeeze-pop's profiled first step 17.8 / 24.0 ms at 352 / 480 on the fit form; Warp's out half ≈ 36–49 ms today, ≈ 10–24 ms on the column map | **I** (modeled: `ANIM-B1-spec.md` §2) | field 34 and the 114's field 9 on the glasses |
+| §12's engine code ≈ 11–17 KB of the 236,972-B headroom; +1,280 B of context a lens (14,756 → 16,036); the display task's worst stack unchanged at 1,916 of 2,048 B | **I** (code and stack modeled; the headroom, context and stack today **V** from `C4-F2-built.md` §6) | `tools/verify.py` step 7 and its size guard on the candidate |
+| A layer-new track over a still in-place track cannot give Shatter's true reverse, because nothing holds the leaving screen behind moving shards | **I** (§7.1: no third buffer) | `FIRMWARE.md` §12.16 item 1, open |
+
 ## Input
 
 | claim | grade | basis |
