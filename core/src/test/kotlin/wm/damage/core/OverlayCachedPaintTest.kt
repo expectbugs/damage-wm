@@ -617,6 +617,145 @@ class OverlayCachedPaintTest {
 
     // ------------------------------------------------------------------ stage P2: the dim behind the menu
 
+    /** The brightest level of [g] inside [content] and outside [box] (content under the dim reads at most the table's top). */
+    private fun brightestOutside(g: Gray8, content: Rect, box: Rect): Int {
+        var m = 0
+        for (y in content.y until content.bottom) for (x in content.x until content.right)
+            if (!box.contains(Rect(x, y, 1, 1))) m = maxOf(m, wm.damage.core.gfx.Pack.level(g[x, y]))
+        return m
+    }
+
+    /** P2F (the first review's gap 3): no content pixel outside [box] above `PopoverDim.TABLE.max()` on either lens. */
+    private suspend fun assertDimmedOnTheGlass(r: Rig, content: Rect, box: Rect, what: String) {
+        val top = wm.damage.core.shell.PopoverDim.TABLE.max()
+        val (l, rr) = r.sample(what) { r.lens(true) to r.lens(false) }
+        for ((i, g) in listOf(l, rr).withIndex()) {
+            val m = brightestOutside(g, content, box)
+            assertTrue(m <= top, "$what: ${if (i == 0) "L" else "R"}: the content around the box is dimmed on the glass — level $m, the table's top $top")
+        }
+    }
+
+    /** [before] and [after] equal inside [content] on both lenses: every formerly dimmed pixel back. */
+    private fun assertContentBack(before: Pair<Gray8, Gray8>, after: Pair<Gray8, Gray8>, content: Rect, what: String) {
+        for ((i, pair) in listOf(before.first to after.first, before.second to after.second).withIndex()) {
+            var diffs = 0; var first: String? = null
+            for (y in content.y until content.bottom) for (x in content.x until content.right) if (pair.first[x, y] != pair.second[x, y]) { diffs++; if (first == null) first = "($x,$y) ${pair.first[x, y]} -> ${pair.second[x, y]}" }
+            assertEquals(0, diffs, "$what: ${if (i == 0) "L" else "R"}: every formerly dimmed pixel back ($diffs px, first $first)")
+        }
+    }
+
+    /** P2F (the first review of P2, finding 2): [step] put [box2] where [box1] was, over the dim already in force — no
+     *  second table, nothing of the content outside the two boxes sent, at most 1 KB, the glass equal to belief and still
+     *  dimmed around the new box. */
+    private suspend fun assertOverTheSameDim(r: Rig, step: Read, box1: Rect, box2: Rect, what: String) {
+        val content = r.sample("layout") { r.shell.layout.content }
+        val ops = step.flushes.flatMap { it.ops }
+        assertEquals(0, ops.count { it is DisplayOp.Lut }, "$what: the dim in force is not declared again (a second table halves the dimmed shadow once more and the content goes as pixels): ${step.shapes()}")
+        val x0 = minOf(box1.x, box2.x); val y0 = minOf(box1.y, box2.y)
+        val both = Rect(x0, y0, maxOf(box1.right, box2.right) - x0, maxOf(box1.bottom, box2.bottom) - y0)
+        // the old box's area comes back as the content behind it: deltas at the content's disparity, each its own width wider
+        val outside = ops.filter { it is DisplayOp.Delta && it.box.overlaps(content) &&
+            !Rect(both.x - it.disparity, both.y, both.w + 2 * it.disparity, both.h).contains(it.box) }
+        assertTrue(outside.isEmpty(), "$what: nothing of the content outside the boxes ($both, each delta's disparity beside them) is sent: ${step.shapes()}")
+        val bytes = step.flushes.sumOf(::batchBytes)
+        println("OverlayCachedPaintTest: P2F, $what: $bytes B")
+        assertTrue(bytes <= 1024, "$what: the open over the dim at most 1 KB: $bytes B, ${step.shapes()}")
+        r.assertGlassMatchesBelief(what)
+        assertDimmedOnTheGlass(r, content, box2, what)
+    }
+
+    /**
+     * P2F (finding 2): a menu row whose handler opens a confirm (Files' trash, Torrents' delete chain, Feed's "Mark all
+     * read") — the confirm opens over the dim the menu laid, as the box alone; its commit, with no box after it, brings
+     * the content back. Watched: the commit's close repainting the content undimmed and the confirm declaring a second
+     * table (the unfixed tree: a second LUT in the confirm's first flush and the content as pixels); the dim's record kept
+     * past a commit no box follows (the after-picture).
+     */
+    @Test
+    fun aConfirmOpenedFromAMenuRowOpensOverTheSameDim(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            val confirm = MenuSurface.Spec("Delete?", listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Delete")), onCommit = {})
+            rows.onTap = { s -> s.openMenu(MenuSurface.Spec("actions", listOf(MenuSurface.Item("Delete"), MenuSurface.Item("Open"),
+                MenuSurface.Item("Rename"), MenuSurface.Item("Move"), MenuSurface.Item("Copy")), onCommit = { s.openMenu(confirm, rows) }), rows) }
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            // one pass first, so the faces hold every glyph the two boxes draw: the read is of the second
+            r.gesture(EvenHubMsg.EV_CLICK, "warm: the menu"); r.gesture(EvenHubMsg.EV_CLICK, "warm: the confirm"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "warm: cancel")
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            val box1 = r.overlayBox("the menu")
+            val step = r.step("the commit that opens the confirm") { r.gesture(EvenHubMsg.EV_CLICK, "commit: the confirm") }
+            assertTrue(r.shell.menuIsOpen, "the confirm is up")
+            step.say("P2F, a confirm opened from a menu row")
+            assertOverTheSameDim(r, step, box1, r.overlayBox("the confirm"), "the confirm opened from a menu row")
+            r.gesture(EvenHubMsg.EV_CLICK, "commit the confirm")
+            assertTrue(!r.shell.menuIsOpen, "the confirm closed")
+            r.assertGlassMatchesBelief("the confirm committed")
+            val content = r.sample("layout") { r.shell.layout.content }
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the confirm committed")
+        } finally { r.close() }
+    }
+
+    /**
+     * P2F (finding 2's other door, `openMenu`'s cancel-first path): an async menu landing over an open one (Torrents'
+     * Stats over its entry menu) opens over the same dim; its cancel brings the content back. Watched: the cancel-first
+     * close repainting the content undimmed (the unfixed tree: a second LUT and the content as pixels).
+     */
+    @Test
+    fun aMenuThatLandsOverAnOpenMenuOpensOverTheSameDim(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            val stats = MenuSurface.Spec("Stats", listOf(MenuSurface.Item("Ratio 1.2"), MenuSurface.Item("Seeds 14")), onCommit = {})
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            val land: suspend () -> Unit = { r.shell.services.runOnShell { r.shell.services.openMenu(stats, rows) }; r.calm("the Stats menu") }
+            r.gesture(EvenHubMsg.EV_CLICK, "warm: the menu"); land(); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "warm: cancel")
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            val box1 = r.overlayBox("the menu")
+            val step = r.step("an async menu over the open one") { land() }
+            step.say("P2F, an async menu over an open one")
+            assertOverTheSameDim(r, step, box1, r.overlayBox("the Stats menu"), "an async menu over an open one")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            r.assertGlassMatchesBelief("the Stats menu cancelled")
+            val content = r.sample("layout") { r.shell.layout.content }
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the Stats menu cancelled")
+        } finally { r.close() }
+    }
+
+    /**
+     * P2F (the first review's note 4 and gap 1): a close that is not the menu's own (the whole-panel mode entered while
+     * the menu is up; a height change and Silent Mode close the same way) drops the dim's record, and the content comes
+     * back undimmed when the mode is left. Watched: the record kept by `MenuSurface.close` (the unfixed tree kept it
+     * there, and only `dimAgain`'s `menu.open` read kept the picture undimmed).
+     */
+    @Test
+    fun aMenuClosedByTheWholePanelModeLeavesNoDimBehind(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val stage = Stage(r.text)
+            r.shell.register(stage)
+            r.up("stage")
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            assertTrue(r.sample("the dim") { r.shell.menuDimForTest() != null }, "the dim is in force under the menu")
+            r.shell.services.runOnShell { r.shell.services.enterExclusive(stage) }; r.calm("the whole-panel mode")
+            assertTrue(r.shell.exclusiveMode && !r.shell.menuIsOpen, "the mode is on and the menu closed")
+            assertTrue(r.sample("the record") { r.shell.menuDimForTest() == null }, "the mode's close dropped the dim's record")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "leave the mode")
+            assertTrue(!r.shell.exclusiveMode, "the mode is off")
+            r.assertGlassMatchesBelief("the mode left")
+            val content = r.sample("layout") { r.shell.layout.content }
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the mode left")
+        } finally { r.close() }
+    }
+
     /** The bytes a flush's ops take in a batch (as `CfwModes` builds each, with its 2 B length). */
     private fun batchBytes(f: FlushRequest): Int = f.ops.sumOf { op -> 2 + when (op) {
         is DisplayOp.Delta -> (if (op.disparity == 0) 7 else 11) + op.payload.size
@@ -638,10 +777,11 @@ class OverlayCachedPaintTest {
     /**
      * Stage P2, A1's two sites (pack pins 1, 3 and the LUT-before-the-box order): a menu opened by a tap dims the
      * content in its own flush — ONE mode-22 op the size of the content rect, before the box's base, the open's flushes
-     * at most 1 KB — the glass agrees with the shell's belief while it is up, and a cancel brings every formerly dimmed
-     * pixel back. Watched: the LUT left out of the batch (the glass undimmed under a dimmed belief: the oracle and the
-     * count), the shadows not replaying it (the diff sends the whole dimmed content: the byte bound), site (b) removed
-     * (only the box comes back: the after-picture).
+     * at most 1 KB — the glass agrees with the shell's belief while it is up, no content pixel outside the box on either
+     * lens is above the table's top level, and a cancel brings every formerly dimmed pixel back. Watched: the LUT left
+     * out of the batch (the count), site (b) removed (only the box comes back: the after-picture), a list composed again
+     * under the dim not mapped (the level bound: P2F), the LUT after the box in the batch (the order: P2F). The shadows
+     * not replaying the table is `PopoverDimTest`'s: on this rig's rows the diff repairs the dimmed content under 1 KB.
      */
     @Test
     fun aMenuDimsTheContentInItsOwnFlushAndTheDismissBringsItBack(): Unit = runBlocking {
@@ -667,18 +807,10 @@ class OverlayCachedPaintTest {
             println("OverlayCachedPaintTest: stage P2, the open's flushes $bytes B")
             assertTrue(bytes <= 1024, "the open with its dim at most 1 KB: $bytes B, ${open.shapes()}")
             r.assertGlassMatchesBelief("the menu open, dimmed")
-            val dimmedL = r.sample("dimmed") { r.lens(true) }
-            val darker = (content.y until content.bottom).sumOf { y -> (content.x until content.right).count { x ->
-                !box.contains(Rect(x, y, 1, 1)) && dimmedL[x, y] < before.first[x, y] } }
-            assertTrue(darker > 0, "the content around the box is darker on the glass")
+            assertDimmedOnTheGlass(r, content, box, "the menu open")
             r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
             r.assertGlassMatchesBelief("the menu closed")
-            val after = r.sample("after") { r.lens(true) to r.lens(false) }
-            for ((i, pair) in listOf(before.first to after.first, before.second to after.second).withIndex()) {
-                var diffs = 0; var first: String? = null
-                for (y in content.y until content.bottom) for (x in content.x until content.right) if (pair.first[x, y] != pair.second[x, y]) { diffs++; if (first == null) first = "($x,$y) ${pair.first[x, y]} -> ${pair.second[x, y]}" }
-                assertEquals(0, diffs, "${if (i == 0) "L" else "R"}: every formerly dimmed pixel back after the dismiss ($diffs px, first $first)")
-            }
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "after the dismiss")
         } finally { r.close() }
     }
 
@@ -1258,6 +1390,13 @@ class OverlayCachedPaintTest {
 
     private val oneRow = MenuSurface.Spec("", listOf(MenuSurface.Item("Dismiss")), onCommit = {})
 
+    /** Stage P2: the content on the composed surface outside the open menu's [box] reads no level above the dim table's top. */
+    private suspend fun assertDimmedOnTheSurface(r: Rig, box: Rect, what: String) {
+        val top = wm.damage.core.shell.PopoverDim.TABLE.max()
+        val m = r.sample(what) { brightestOutside(r.shell.comp.composed, r.shell.layout.content, box) }
+        assertTrue(m <= top, "$what: the canvas under the open menu is dimmed — level $m outside the box, the table's top $top")
+    }
+
     /** The menu is open and its top rule stands whole on the composed surface (one loop sample). */
     private suspend fun assertTheMenuStandsOnTheCanvas(r: Rig, box: Rect, what: String) {
         val seen = r.sample(what) {
@@ -1287,6 +1426,9 @@ class OverlayCachedPaintTest {
             r.shell.services.runOnShell { r.shell.services.openMenu(oneRow, null) }; r.calm("the menu")
             assertTrue(r.shell.menuIsOpen, "the menu is up")
             val box = r.overlayBox("the menu")
+            // P2F (the first review's gap 2): the dim checked before the scene is read — a canvas painted again under the
+            // menu and not mapped fails here, by name, not at the shape guard below (whose model dims its next frame)
+            assertDimmedOnTheSurface(r, box, "the menu opened over the canvas")
             assertTheSceneSplits(stripAMoveExposes(r, c, 2, "the scene"), box, "a two-line move under a one-row menu")
             val top = c.top
             val moved = r.step("the canvas moved under the menu") { r.shell.services.runOnShell { c.top += 2; r.shell.services.requestRender(c) } }
@@ -1295,14 +1437,7 @@ class OverlayCachedPaintTest {
             assertTheMenuStandsOnTheCanvas(r, box, "the canvas moved two lines under the open menu")
             // stage P2: the canvas painted again under the open menu is dimmed — no level above the table's 7 outside
             // the box (watched: the canvas not mapped before its move is read)
-            val brightest = r.sample("the dim after the move") {
-                val g = r.shell.comp.composed; val content = r.shell.layout.content
-                var m = 0
-                for (y in content.y until content.bottom) for (x in content.x until content.right)
-                    if (!box.contains(Rect(x, y, 1, 1))) m = maxOf(m, wm.damage.core.gfx.Pack.level(g[x, y]))
-                m
-            }
-            assertTrue(brightest <= 7, "the canvas under the open menu stays dimmed after its move: level $brightest outside the box")
+            assertDimmedOnTheSurface(r, box, "the canvas moved under the open menu")
             // the strip was not sent blank first: the move is ONE flush of the content. With the split
             // left in `paintCanvasOf` the run behind it still puts the frame right (it composes), and
             // only this count says the strip went out blank under the menu a flush earlier

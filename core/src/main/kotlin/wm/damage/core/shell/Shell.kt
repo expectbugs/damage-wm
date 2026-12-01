@@ -189,8 +189,6 @@ class Shell(
     private val keyboard = KeyboardSurface(chromeText)
     /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
     private val stack = PopoverStack(menu, keyboard) { switcher.open }
-    /** The rect the open menu dimmed (`PopoverDim`), null with no dim up — site (b)'s record (A1). */
-    private var menuDim: Rect? = null
 
     /** The host's theme-icon source (2026-09-01) — set before start; every
      *  icon call site falls back to the drawn set when null or on a miss. */
@@ -198,6 +196,8 @@ class Shell(
 
     /** Test/introspection: is the floating context menu open, and whose? */
     val menuIsOpen: Boolean get() = menu.open
+    /** Test: the dim in force behind the menu (`MenuSurface.dim`), null with none. Loop-only. */
+    internal fun menuDimForTest(): Rect? = menu.dim
     /** The status cell's word as last derived (`Status.kt`: "ok", "ERROR …", "DIVERGE …") — tests, status lines and the
      *  health view (any thread). */
     val statusLine: String get() = statusWord
@@ -520,7 +520,7 @@ class Shell(
                 Log.w("shell", "openMenu refused: the keyboard is open")
                 return false
             }
-            if (menu.open) cancelMenu()
+            if (menu.open) cancelMenu(keepDim = true)   // P2F: the new box opens over the same dim — one table, no repaint
             settleSlidesForOverlay()
             // decision-6 semantics: the menu owns the screen like the wheel —
             // a box on screen goes back to the queue unread and returns after
@@ -2175,19 +2175,21 @@ class Shell(
      * replaced; D15: ONE content rect, before the box is drawn, the bars not dimmed). The truth is mapped through
      * [PopoverDim.TABLE] and the compositor told ([Compositor.declareLut]): one mode-22 op on a contract-2 session, the
      * shadows replayed, so the diff after it sends the box alone. The text records under the rect are retired — their
-     * pixels no longer match. [menuDim] records the rect for site (b) and for a compose under the open box (which maps
-     * the fresh content again, with no second op: the shadow already holds the first). With this call gone [menuDim]
-     * stays null and both of those do nothing.
+     * pixels no longer match. `menu.dim` records the rect for site (b) and for a compose under the open box (which maps
+     * the fresh content again, with no second op: the shadow already holds the first). With this call gone it stays null
+     * and both of those do nothing. P2F: a dim already in force (a box replacing a box over it: a commit's confirm, an
+     * async menu over an open one) is not declared again — a second table over the dimmed shadow halved it twice, and the
+     * diff sent the whole content as pixels.
      */
     private fun dimUnderMenu() {
         // no mode 22 below contract 2 (or without DRAW2): the dim would be the whole content's repaint, twice — the
         // 0.5 s his verdict removed ("less latency, not more") — so there is none
-        if (!comp.v2) return
+        if (menu.dim != null || !comp.v2) return
         val r = layout.content
         retire(r)
         PopoverDim.apply(comp.composed, r)
         comp.declareLut(r, PopoverDim.TABLE)
-        menuDim = r
+        menu.dim = r
     }
 
     private fun paintMenu() {
@@ -2197,12 +2199,12 @@ class Shell(
     }
 
     /** Close + restore what the menu covered; a box that waited behind it
-     *  shows with its grace (the decision-6 shape, shared with the wheel). */
-    private fun closeMenuSurface(restore: Boolean): MenuSurface.Spec? {
+     *  shows with its grace (the decision-6 shape, shared with the wheel). [keepDim] (P2F): the dim stays in force for the
+     *  box that follows over it — the box's own capture, the content as dimmed, is put back, and the caller composes. */
+    private fun closeMenuSurface(restore: Boolean, keepDim: Boolean = false): MenuSurface.Spec? {
         if (!menu.open) return null
-        val s = menu.close()
-        val dimmed = menuDim
-        menuDim = null
+        val dimmed = menu.dim?.takeIf { !keepDim }
+        val s = menu.close(keepDim)
         if (restore && dimmed != null) {
             // A1 site (b): the dismiss's repaint — a dim table merges levels, so it cannot be undone on the glasses; the
             // content is composed again and the diff sends what differs from the dimmed shadow (P8/K4 may swap this one
@@ -2230,19 +2232,22 @@ class Shell(
         val s = menu.current() ?: return
         val idx = menu.selected()
         if (s.items.getOrNull(idx)?.enabled != true) return   // a dim row is a visible no-op
-        closeMenuSurface(restore = true)
+        // P2F (the first review of P2, finding 2): the dim stays over the handler's run — a confirm it opens (Files' trash,
+        // Torrents' delete chain, Feed's "Mark all read") goes over the same table, its open the box alone
+        closeMenuSurface(restore = true, keepDim = true)
         try {
             s.onCommit(idx)
         } catch (e: Exception) {
             Log.e("shell", "menu commit failed", e)
             raiseFault("menu", "action failed: ${e.message}")      // P7 item 2: a failure, shown whatever the row says
         }
+        if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
         composeContent()
         scheduleSave()
     }
 
-    private fun cancelMenu() {
-        val s = closeMenuSurface(restore = true) ?: return
+    private fun cancelMenu(keepDim: Boolean = false) {
+        val s = closeMenuSurface(restore = true, keepDim = keepDim) ?: return
         try {
             s.onClose?.invoke()
         } catch (e: Exception) {
@@ -8607,8 +8612,13 @@ class Shell(
         // swap it back to the current window under a settled preview
         // (review 2026-09-01 F7). Render-only, never an activation.
         paintContentOf(contentWindow())
-        if (mode == Mode.MAIN) mainList.mainBindKeys()             // build C2, stage DM2: a row whose key changed is re-staged
-        else if (mode == Mode.WINDOW) windowList.composeCompare()  // K1-2 stage 3b: a window list's row drawing otherwise, likewise
+        // P2F (the first review of P2, finding 1): no reader of the rows while the dim is in force — a dimmed row never
+        // matches its staged copy, so every first menu over a bound list dropped its staging; the dismiss's compose reads
+        // them undimmed, so a row changed under the menu is still found
+        if (menu.dim == null) {
+            if (mode == Mode.MAIN) mainList.mainBindKeys()             // build C2, stage DM2: a row whose key changed is re-staged
+            else if (mode == Mode.WINDOW) windowList.composeCompare()  // K1-2 stage 3b: a window list's row drawing otherwise, likewise
+        }
         if (switcher.open) paintSwitcherFrame()
         if (menu.open) {
             menu.invalidateUnder()        // recapture over the fresh content
@@ -8674,9 +8684,10 @@ class Shell(
 
     /** Stage P2: content painted again under an open menu (a compose, an invalidate, a canvas that moves by itself) is
      *  mapped through the dim's table at once, so the picture under the box stays dimmed and a canvas's move is read
-     *  dimmed against dimmed; its strings' records are retired (their pixels changed). Nothing with no dim up. */
+     *  dimmed against dimmed; its strings' records are retired (their pixels changed). Nothing with no dim in force
+     *  (every close drops the record, but a commit's for the box that follows it: `MenuSurface.dim`). */
     private fun dimAgain() {
-        val r = menuDim?.takeIf { menu.open } ?: return
+        val r = menu.dim ?: return
         retire(r)
         PopoverDim.apply(comp.composed, r)
     }

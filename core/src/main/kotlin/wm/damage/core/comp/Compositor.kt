@@ -267,34 +267,19 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * Stage P2 (`FIRMWARE.md` §4, mode 22): every pixel of nominal [r] becomes [table]`[p]` on both lenses — the dim
      * behind a popover. The caller has ALREADY mapped `composed` the same way ([wm.damage.core.gfx.Pack.applyLut]); this
      * records the cheap transmission path, as [declareShift] does for a move: the next assembly replays the op on both
-     * shadows (after the declared copies, before the diff) and sends it as one sub-message, 17 B flat or 25 B as a pair.
-     * The rect is hinted too, so the diff repairs every lens pixel where the op and the truth part (another plane's ink
-     * inside the lens rect). Off a contract-2 session — no DRAW2, no mode 22 — it is plain damage: the truth's dimmed
-     * pixels go as the diff's draws. A keyframe or a reseed drops it (the panel goes whole from the truth).
+     * shadows (after the declared copies, before the diff) and sends it as one sub-message of 17 B, the nominal rect flat
+     * on both lenses (the open box is a plane piece inside it, so no pair at one disparity fits it). The rect is hinted
+     * too, so the diff repairs every lens pixel where the op and the truth part (another plane's ink inside the lens rect,
+     * the slivers a disparity leaves). Its one caller declares only on a contract-2 session; DRAW2 lost before the
+     * assembly leaves the hint alone (the diff sends the mapped truth). A keyframe or a reseed drops it (the panel goes
+     * whole from the truth); a hold of cells keeps it pending with its rect held ([assembleHolding]).
      */
     fun declareLut(r: Rect, table: IntArray) {
         if (r.w <= 0 || r.h <= 0) return
-        if (!v2) { damage(r); return }
         wm.damage.core.wire.CfwModes.lutBytes(table)          // a table the encoder would refuse is refused here, at its caller
         pendingLuts.add(PlannedLut(r, table.copyOf()))
         hint(r)
         epoch++
-    }
-
-    /** The lens rects of a declared LUT: the pair at the rect's plane disparity when it lies in one plane piece and both
-     *  shifted rects stay inside the panel (`FIRMWARE.md` §4: a pair is checked whole, one size, both inside), else the
-     *  nominal rect flat on both lenses — the diff repairs what that leaves (the hint above). */
-    private fun lutRects(r: Rect): Pair<Rect, Rect> {
-        val n = r.clip()
-        val pieces = splitByPlanes(n)
-        if (pieces.size == 1) {
-            val d = disparityAt(n.alignOut())
-            if (d != 0) {
-                val l = n.translate(-d, 0); val rr = n.translate(d, 0)
-                if (l == l.clip() && rr == rr.clip()) return l to rr
-            }
-        }
-        return n to n
     }
 
     val hasPending: Boolean get() =
@@ -462,6 +447,12 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * areas, in the flush's touched rects for its hint and a rollback.
      */
     private fun assembleHolding(rectBudget: Int, hl: ArrayList<Rect>, hr: ArrayList<Rect>, mine: List<Touched>): Assembled? {
+        // P2F (the first review of P2, finding 3): a declared dim waits with the held cells, its rect held on both lenses —
+        // taken by a round the loop then rolled back, it was lost (a rollback marks its rects unknown and never declares
+        // it again) and the dimmed content went as pixels at the release. It goes as one op once nothing is held
+        val luts = ArrayList(pendingLuts)
+        pendingLuts.clear()
+        for (lu in luts) { val w = widen(lu.rect); hl += w; hr += w }
         try {
             var rounds = 0
             while (true) {
@@ -479,7 +470,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                     throw LintError("the hold loop did not converge in $rounds rounds (${hl.size} + ${hr.size} held rects) — a keyframe re-grounds the lenses")
                 }
             }
-        } finally { holdL = emptyList(); holdR = emptyList(); cachedText?.endFrame() }
+        } finally { holdL = emptyList(); holdR = emptyList(); cachedText?.endFrame(); pendingLuts.addAll(0, luts) }
     }
 
     fun assembleFlush(rectBudget: Int): Assembled? {
@@ -649,17 +640,17 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                 ops.add(DisplayOp.Copy(c.src, c.dst, d))
                 hints.add(c.src); hints.add(c.dst)
             }
-            // stage P2: each declared LUT replayed on both shadows (Pack.applyLut, the truth's own function), its lens
-            // rects touched (a refusal marks them unknown: [rollback]), then the op; DRAW2 gone since the declaration
-            // leaves the hint alone, and the diff sends the mapped truth
+            // stage P2: each declared LUT replayed on both shadows (Pack.applyLut, the truth's own function), its rect
+            // touched on both lenses (a refusal marks it unknown: [rollback]), then the op; DRAW2 gone since the
+            // declaration leaves the hint alone, and the diff sends the mapped truth
             for (lu in luts) {
                 hints.add(lu.rect)
                 if (!v2) continue
-                val (l, r) = lutRects(lu.rect)
-                wm.damage.core.gfx.Pack.applyLut(shadowL, l, lu.table)
-                wm.damage.core.gfx.Pack.applyLut(shadowR, r, lu.table)
-                touched.addPair(l, r)
-                ops.add(DisplayOp.Lut(l, r, lu.table))
+                val n = lu.rect.clip()
+                wm.damage.core.gfx.Pack.applyLut(shadowL, n, lu.table)
+                wm.damage.core.gfx.Pack.applyLut(shadowR, n, lu.table)
+                touched.addPair(n, n)
+                ops.add(DisplayOp.Lut(n, n, lu.table))
             }
         }
 

@@ -77,6 +77,9 @@ class SeamMirrorTest {
                 wm.damage.core.transport.DisplayOp.Fill(Rect(200, 60, 8, 4), Rect(216, 60, 8, 4), 7))))
             // no font table at 0: refused on the glasses for its record (5) — a string that arrived as zeros is a code (6)
             assertTrue(ship(listOf(wm.damage.core.transport.DisplayOp.DrawText2(0, 0, 0, 400, 0x0F, byteArrayOf(0x41)))))
+            // stage P2 (the first review's gap 5): a mode-22 table across the seam, a rect of its own per lens, a table whose
+            // neighbouring entries differ (15 - p: ⌊p/2⌋ cannot show a swapped nibble), over black: 0 becomes 15
+            assertTrue(ship(listOf(wm.damage.core.transport.DisplayOp.Lut(Rect(300, 60, 8, 4), Rect(316, 60, 8, 4), IntArray(16) { 15 - it }))))
             val pl = sim.panel(Arm.LEFT); val pr = sim.panel(Arm.RIGHT)
             fun px(p: ByteArray, x: Int, y: Int) = (p[y * 320 + (x shr 1)].toInt() and 0xFF).let { if (x and 1 == 0) it shr 4 else it and 0x0F }
             assertEquals(11, px(pl, 100, 50), "the record the seam wrote draws at the LEFT lens's x")
@@ -84,6 +87,9 @@ class SeamMirrorTest {
             assertEquals(0, px(pr, 100, 50), "the right lens does not draw it at the left's x")
             assertEquals(7, px(pl, 200, 60), "the fill after it lands on the left")
             assertEquals(7, px(pr, 216, 60), "and on the right at its own rect")
+            assertEquals(15, px(pl, 300, 60), "the table's entry 0 (the high nibble of its first byte) on the left at its rect")
+            assertEquals(15, px(pr, 316, 60), "and on the right at its own rect")
+            assertEquals(0, px(pr, 300, 60), "the right lens is not mapped at the left's rect")
             assertEquals(listOf(18, 5), sim.refusalRecord(Arm.LEFT).take(2), "the string reached the glasses as its own bytes")
             client.stop()
         } finally {

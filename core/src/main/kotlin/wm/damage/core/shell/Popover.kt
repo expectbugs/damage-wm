@@ -156,12 +156,18 @@ class MenuSurface(private val text: TextRasterizer) {
         invalidateUnder()
     }
 
+    /** Stage P2: the content rect the dim behind this menu covers (`PopoverDim`; the shell's two sites), null with no dim
+     *  in force. Every [close] drops it but one that keeps it for the box that replaces this one over the same dim (a
+     *  commit's confirm, an async menu over an open one: P2F) — so no close can leave it behind. */
+    var dim: Rect? = null
+
     /** Close without running anything (the cancel/displaced path). The caller
      *  restores the under-content via [restoreUnderFinished]. */
-    fun close(): Spec? {
+    fun close(keepDim: Boolean = false): Spec? {
         val s = spec
         open = false
         spec = null
+        if (!keepDim) dim = null
         return s
     }
 

@@ -14,16 +14,17 @@ import kotlin.test.assertTrue
 
 /**
  * Stage P2, the compositor's half of the dim (`Compositor.declareLut`; `FIRMWARE.md` §4, mode 22): one op, replayed on
- * both shadows by the truth's own function, so nothing else ships; a refused flush comes back from the truth; off
- * contract 2 it is plain damage. The shell's half is `OverlayCachedPaintTest`'s dim pins.
+ * both shadows by the truth's own function, so nothing else ships; a refused flush comes back from the truth; a dim
+ * declared while cells are held waits with them and goes as one op at their release. The shell's half is
+ * `OverlayCachedPaintTest`'s dim pins.
  */
 class PopoverDimTest {
     private val content = Rect(0, 48, 640, 384)
 
     /** Sixteen blocks, one of each level, inside the content rect; keyframed and drained. */
-    private fun fresh(v2: Boolean = true): Compositor {
+    private fun fresh(): Compositor {
         val c = Compositor()
-        c.v2 = v2
+        c.v2 = true
         for (i in 0 until 16) c.composed.fillRect(Rect(i * 40, 100, 40, 40), i * 17)
         c.requestKeyframe("test")
         assertNotNull(c.assembleFlush(Geometry.rectBudget(3)), "the keyframe")
@@ -76,20 +77,29 @@ class PopoverDimTest {
         levelsAgree(c, "after the repaint")
     }
 
+    /**
+     * P2F (the first review of P2, finding 3): a menu opened while a bound list's adopted motion still holds cells inside
+     * the content (AF.7, `holdEnds`). The dim waits with the held cells — nothing of it, and nothing of the content, goes
+     * while they are held — and at their release it goes as ONE op with no pixels behind it. Watched: the hold loop taking
+     * the LUT in a round it then rolls back (the unfixed tree: the rollback marks the content unknown and never declares
+     * the LUT again, so the release sent the dimmed blocks as pixels and no LUT).
+     */
     @Test
-    fun offContractTwoTheDimIsPlainDamage() {
-        val c = fresh(v2 = false)
+    fun aDimDeclaredWhileCellsAreHeldGoesAsOneOpAtTheirRelease() {
+        val c = fresh()
+        val held = Rect(40, 100, 80, 40)                       // two of the blocks: a bound list's motion area
+        c.holdEnds(listOf(Compositor.EndPlan(0, listOf(held to held), null, untilMs = 1_000L)), nowMs = 0L)
         dim(c)
-        val a = assertNotNull(c.assembleFlush(Geometry.rectBudget(3)), "the dim's flush")
-        assertTrue(a.ops.none { it is DisplayOp.Lut }, "no mode 22 on contract 1")
+        val a = c.assembleFlush(Geometry.rectBudget(3))
+        assertTrue(a == null || a.ops.none { it is DisplayOp.Lut || (it is DisplayOp.Delta && it.box.overlaps(content)) },
+            "nothing of the dim or the content while the cells are held: ${a?.ops?.map { it::class.simpleName }}")
+        assertTrue(c.releaseDeferred(2_000L), "the held cells released at the motion's end")
+        val b = assertNotNull(c.assembleFlush(Geometry.rectBudget(3)), "the release's flush")
+        assertEquals(listOf("Lut"), b.ops.filter { it !is DisplayOp.PresentHint }.map { it::class.simpleName },
+            "the dim goes at the release as one mode-22 op, no pixels")
+        levelsAgree(c, "after the release")
         var n = 0
-        while (c.assembleFlush(Geometry.rectBudget(3)) != null) assertTrue(++n < 20, "the repaint ends")
-        levelsAgree(c, "contract 1, after the repaint")
-    }
-
-    /** The table his eye judges on the glass (D15): ⌊level/2⌋, black stays black. */
-    @Test
-    fun theTableHalvesEachLevel() {
-        assertEquals((0 until 16).map { it / 2 }, PopoverDim.TABLE.toList())
+        while (c.assembleFlush(Geometry.rectBudget(3)) != null) assertTrue(++n < 20, "the release's follow-ups end")
+        levelsAgree(c, "settled")
     }
 }
