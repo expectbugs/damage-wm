@@ -460,8 +460,8 @@ class WindowListShellTest {
         val win = Win("lw", "Listy", n = 6, list = true)
         val r = Rig(extra = listOf(win))
         try {
-            val row0 = twoNotchesThenWithdraw(r, win)
-            repeat(2) { r.t.ringStockForTest(BoundList.stockEvent(CfwModes.EV_UPROLL)!!) }   // the two late echoes
+            // the two late echoes, in the evaluation that sees the rules told the withdrawal
+            val row0 = twoNotchesThenWithdraw(r, win) { repeat(2) { r.t.ringStockForTest(BoundList.stockEvent(CfwModes.EV_UPROLL)!!) } }
             r.until("a new staging of 7 rows") { r.onLoop { r.shell.windowBoundForTest().first?.let { it.count == 7 } == true } }
             r.windowBound("7 rows")
             assertEquals(row0 + 2, r.row(), "two notches, two rows (from $row0; counters ${localCounts(r)})")
@@ -477,9 +477,11 @@ class WindowListShellTest {
         val win = Win("lw", "Listy", n = 6, list = true)
         val r = Rig(extra = listOf(win))
         try {
-            twoNotchesThenWithdraw(r, win)
-            val expired0 = localCounts(r)["owesExpired"] ?: 0
-            r.shell.postNotice(wm.damage.core.shell.Notifications.Notice("TEST · a", "t", "a notice over the window", "12:00"))
+            var expired0 = -1                                   // the notice posted in the evaluation that sees the withdrawal told
+            twoNotchesThenWithdraw(r, win) {
+                expired0 = r.shell.localCountsForTest()["owesExpired"] ?: 0
+                r.shell.postNotice(wm.damage.core.shell.Notifications.Notice("TEST · a", "t", "a notice over the window", "12:00"))
+            }
             r.until("the kept owes end under the notice, the burst still open") {
                 r.onLoop { (r.shell.localCountsForTest()["owesExpired"] ?: 0) == expired0 + 2 && r.shell.localBurstOpenForTest() } }
         } finally { r.close() }
@@ -489,19 +491,22 @@ class WindowListShellTest {
 
     /** D6's scene: [win]'s list bound; a notch drawn and reported on both lenses, its burst's lone SETTLE carrying its owe
      *  (its stock message held back), a second notch inside that carry (its burst joins it), then the view's count changed
-     *  — the list withdrawn under its window, the rules told in the pump that drops the staging. Returns the first row. */
-    private suspend fun twoNotchesThenWithdraw(r: Rig, win: Win): Int {
+     *  — the list withdrawn under its window, the rules told in the pump that drops the staging. Returns the first row.
+     *  Decisions D12 item 5: each timed step is taken on the loop in the one evaluation that sees its premise — the second
+     *  notch where the first burst is seen closed, [atWithdrawal] where the rules are seen told the withdrawal — so no
+     *  wait of the test's own thread falls inside the carry's 250 ms or the burst's Q. */
+    private suspend fun twoNotchesThenWithdraw(r: Rig, win: Win, atWithdrawal: () -> Unit): Int {
         r.up(); r.open("lw"); r.windowBound("Listy")
         val row0 = r.row()
         fun hook() { val now = System.currentTimeMillis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now) }
         hook()
         r.until("the first notch adopted") { r.row() == row0 + 1 }
-        r.until("its burst's lone SETTLE") { !r.onLoop { r.shell.localBurstOpenForTest() } }
-        hook()                                                              // inside the 250 ms the SETTLE carries its owe
+        // inside the 250 ms the SETTLE carries its owe
+        r.until("its burst's lone SETTLE, the second notch fired") { r.onLoop { !r.shell.localBurstOpenForTest() && run { hook(); true } } }
         r.until("the second notch adopted") { r.row() == row0 + 2 }
         win.n = 7
         r.onLoop { r.shell.services.requestRender(win) }
-        r.until("list 1 withdrawn") { r.notes("liststage").any { it.startsWith("dropped — the window list's rows changed") } }
+        r.until("list 1 withdrawn, the rules told") { r.onLoop { (r.shell.localFrontForTest() == -1).also { if (it) atWithdrawal() } } }
         return row0
     }
 
