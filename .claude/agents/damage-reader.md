@@ -28,6 +28,13 @@ and what you only read. Every figure is marked measured (with where) or modeled.
 A JVM runs only through `private/tools/jvm` or `private/tools/gate`, with `ulimit -v 12582912` and an outer bound;
 `cat /proc/self/cgroup` must print `0::/claude-work`. No agents. End your own jobs by pid, never `pkill -f`.
 
+**Every call costs him your whole context** (measured 2026-12-01 over 73 lanes: 96 % of calls carried ONE tool use,
+at a mean context of 174 thousand tokens, and re-reading was 63 % of what lanes cost). So send independent tool
+calls TOGETHER in one message — the sections you already know you need, the greps of one question — and put a
+sequence of shell steps into ONE command that prints only what you need. A call by itself is right only where its
+input depends on the last result. This is never a reason to read less: read what the verdict needs, at once
+instead of one at a time.
+
 **Waiting costs him.** Each time you wake, your whole context is paid for again, and a turn you end while your own
 job still runs wakes the lead too (measured 2026-11-25: an eighth of the lead's usage went to such wakes). Start a
 run as ONE background job whose command ends with `; touch FILE`, then wait for it inside your turn:
