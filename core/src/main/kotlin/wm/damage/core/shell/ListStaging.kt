@@ -895,12 +895,18 @@ class ListStaging private constructor(
         const val FAST_US_PER_PIXEL = 0.156
         /** FF (modeled, the DM spec §1.1): µs per byte decoded on the fast path. */
         const val FAST_US_PER_BYTE = 0.20
-        /** C3 DM-2a (modeled, the DM spec §1.6 and the DM-2 spec §1's "lit-rain term"): µs per lit rain cell a step — its box
-         *  filled and its glyph drawn ([ScrollEffects.rainCells]: every cell of every trail, lit every step). */
-        const val FAST_US_PER_RAIN_CELL = 65.0
-        /** C3 DM-2b (modeled, the DM spec's cell term, the DM-2 spec §1's "the fit"): µs per drawn cell a step — its box
-         *  filled and its glyph drawn ([ScrollEffects.ScrambleText.cellsPerStep]). */
-        const val FAST_US_PER_CELL = 58.0
+        /** µs per lit rain cell a step — its box filled and its glyph drawn ([ScrollEffects.rainCells]: every cell of every
+         *  trail, lit every step). Stage FIT (decisions D7; TX-spec §0.2): [FAST_US_PER_CELL]'s figure, the same work — a
+         *  box filled at level 0 and a glyph drawn; was 65 (C3 DM-2a, modeled). Matrix on Main at 352 measured up to
+         *  16.8 ms a step on his glasses (2026-11-27), under this fit (`FitRatesTest`). */
+        const val FAST_US_PER_RAIN_CELL = 33.1
+        /** µs per drawn cell a step — its box filled and its glyph drawn ([ScrollEffects.ScrambleText.cellsPerStep]). Stage
+         *  FIT (decisions D7; TX-spec §0.2; measured): the text-rate probe on his glasses (M0, 2026-11-30: 389 cells inside
+         *  the area, five plays a program) — B3, the cells with their boxes filled, less B0, one cell: (13,485 − 645) / 389 =
+         *  33.01 µs from B3's longest and B0's shortest play, rounded up to the tenth (the medians give 32.99: 27.19 a glyph,
+         *  5.80 a box). No margin on the rate: the period's [PERIOD_MARGIN] is the margin, as for every term. Was 58 (C3
+         *  DM-2b, modeled). Scramble on Main at 352 measured up to 23.3 ms a step (2026-11-27), under this fit. */
+        const val FAST_US_PER_CELL = 33.1
         /** FF (the DM spec §1.6's assumptions, counted on the PC's renderer from K1-1's local-check staging with the
          *  desktop's faces, M-PC): a real row of the strip ≈ 1,440 B (1,432–1,457), a band form 2,527 B. */
         const val FAST_ROW_BYTES = 1_440

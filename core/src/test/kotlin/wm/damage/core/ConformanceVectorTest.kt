@@ -933,8 +933,8 @@ class ConformanceVectorTest {
             if (want.isEmpty()) problems += "${spec.name}: the file holds no program"
             // (C3 FF's exception for the act the fast-path fit moved went with C3 SVR's merge, C3 MX2's for the acts Matrix
             // and X1MX2 moved with C3 SV2, K1-2 stage 1's for the acts that stage Main with C3 SV3, and K1-2 stage 3a's for
-            // the acts whose tap opens Settings with K1-2 stage 4f: their inputs are written again, so they are compared as
-            // every act is)
+            // the acts whose tap opens Settings with K1-2 stage 4f, and stage FIT's for Main's Matrix and Scramble at 352 with
+            // FIT-L: their inputs are written again, so they are compared as every act is)
             if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
                 "(${now.size} against ${want.size}; first difference at ${now.indices.firstOrNull { it >= want.size || now[it] != want[it] } ?: want.size}) — regenerate it"
         }
