@@ -676,7 +676,7 @@ class OverlayCachedPaintTest {
             val after = r.sample("after") { r.lens(true) to r.lens(false) }
             for ((i, pair) in listOf(before.first to after.first, before.second to after.second).withIndex()) {
                 var diffs = 0; var first: String? = null
-                for (y in 0 until 480) for (x in 0 until 640) if (pair.first[x, y] != pair.second[x, y]) { diffs++; if (first == null) first = "($x,$y) ${pair.first[x, y]} -> ${pair.second[x, y]}" }
+                for (y in content.y until content.bottom) for (x in content.x until content.right) if (pair.first[x, y] != pair.second[x, y]) { diffs++; if (first == null) first = "($x,$y) ${pair.first[x, y]} -> ${pair.second[x, y]}" }
                 assertEquals(0, diffs, "${if (i == 0) "L" else "R"}: every formerly dimmed pixel back after the dismiss ($diffs px, first $first)")
             }
         } finally { r.close() }
@@ -703,9 +703,10 @@ class OverlayCachedPaintTest {
             assertTrue(!r.shell.menuIsOpen, "the leftover menu closed at the start")
             r.assertGlassMatchesBelief("the next session")
             val after = r.sample("after") { r.lens(true) }
-            var diffs = 0
-            for (y in 0 until 480) for (x in 0 until 640) if (before[x, y] != after[x, y]) diffs++
-            assertEquals(0, diffs, "the content undimmed after the start")
+            val content = r.sample("layout") { r.shell.layout.content }
+            var diffs = 0; var first: String? = null
+            for (y in content.y until content.bottom) for (x in content.x until content.right) if (before[x, y] != after[x, y]) { diffs++; if (first == null) first = "($x,$y) ${before[x, y]} -> ${after[x, y]}" }
+            assertEquals(0, diffs, "the content undimmed after the start (first $first)")
         } finally { r.close() }
     }
 

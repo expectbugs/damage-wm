@@ -8612,7 +8612,6 @@ class Shell(
         if (switcher.open) paintSwitcherFrame()
         if (menu.open) {
             menu.invalidateUnder()        // recapture over the fresh content
-            menuDim?.let { retire(it); PopoverDim.apply(comp.composed, it) }   // stage P2: the dim over the fresh content (design §1)
             paintMenu()
         }
         if (keyboard.open) {
@@ -8668,8 +8667,18 @@ class Shell(
         } else when (val v = w.view()) {
             is WindowView.ListView -> kit.paintList(comp.composed, layout, v)
             is WindowView.DocView -> kit.paintDoc(comp.composed, layout, v)
-            is WindowView.CanvasView -> paintCanvasOf(v)
+            is WindowView.CanvasView -> { paintCanvasOf(v); return }   // a canvas maps itself before its move is read
         }
+        dimAgain()
+    }
+
+    /** Stage P2: content painted again under an open menu (a compose, an invalidate, a canvas that moves by itself) is
+     *  mapped through the dim's table at once, so the picture under the box stays dimmed and a canvas's move is read
+     *  dimmed against dimmed; its strings' records are retired (their pixels changed). Nothing with no dim up. */
+    private fun dimAgain() {
+        val r = menuDim?.takeIf { menu.open } ?: return
+        retire(r)
+        PopoverDim.apply(comp.composed, r)
     }
 
     /** The previous canvas frame, for [paintCanvasOf]'s shift detection — one
@@ -8708,6 +8717,7 @@ class Shell(
         prev.blit(comp.composed, r, 0, 0)
         retire(r)              // `applyCanvasFill` above may have painted this canvas a moment ago
         v.paint(comp.composed, r)
+        dimAgain()
         comp.damage(r)
         // the floor is a block worth one copy op; below it the diff is cheaper
         // than the copy plus the repairs behind it
