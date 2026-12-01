@@ -26,7 +26,8 @@ the bounds, and writes `OUT/TAG-summary.txt` — one line a step, every failing 
 `private/tools/jvm light|heavy <command>` for a single run. Every gradle line you write yourself carries, in the
 command, `GRADLE_OPTS=-Dorg.gradle.daemon=false`, `MALLOC_ARENA_MAX=4`,
 `ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process` and `ulimit -v 12582912` (the gate sets all
-four): a run without them leaves a build process and a compiler process idle with 3 GiB of the capped group for
+four; the dotted name goes in with `env NAME=value command` — bash refuses `export` of it, and the setting is then
+silently absent): a run without them leaves a build process and a compiler process idle with 3 GiB of the capped group for
 hours (2026-11-25), and a chain's own output is never named `TAG-*.log` in the gate's OUT directory (the gate's
 summary counts each such file as a step; `run-TAG.out`). A variant with a guard off goes through
 `private/tools/capped`, one at a time; ended by a limit, a bound or a signal it "ran away" — never "caught". End your
