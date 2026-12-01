@@ -80,6 +80,8 @@ private object Fw {
     }
     /** §7.9 (build C3): DamageCaps bit 11 and flag bit 6 EFFECTS. */
     const val FEATURE_EFFECTS = 1 shl 11
+    /** §8.7 (build C4): DamageCaps bit 12 ROWS (GLYPHS kind 2, gated by EFFECTS as every C3 verb). */
+    const val FEATURE_ROWS = 1 shl 12
     const val FLAG_EFFECTS = 1 shl 6
     /** §6.8 (build C2): DamageCaps bit 10 and flag bit 4 BIND. */
     const val FEATURE_BIND = 1 shl 10
@@ -156,7 +158,7 @@ class GlassFirmwareSim() : LensPanels {
         var recentPos = 0
     }
 
-    class LensCtx(scaled: () -> Boolean = { false }, effects: () -> Boolean = { false }) {
+    class LensCtx(scaled: () -> Boolean = { false }, effects: () -> Boolean = { false }, rows: () -> Boolean = { false }) {
         val stride = (Geometry.PANEL_W + 1) / 2
         /** Build C2 (§6.2 step 1): the context exists — made by this lens's first Damage message (an image message or a
          *  control op); the input hook's peek finds none before it. A reboot makes a fresh one (false). READING: which
@@ -257,7 +259,7 @@ class GlassFirmwareSim() : LensPanels {
         var directActive = false
         /** §5: this lens's motion engine — slots, counters, notify bodies; [scaled] says the build reads DRAW's h0, h1
          *  and anchor (§6.6). */
-        val motion = MotionSim(scaled, effects)
+        val motion = MotionSim(scaled, effects, rows)
         /** §6 (build C2): this lens's binding table, S and input hook; build C3 (§7.8) the ring list and kind 3. */
         val bind = BindSim(motion, effects)
     }
@@ -279,9 +281,9 @@ class GlassFirmwareSim() : LensPanels {
      *  know the heap either): JBD4010 by default, so a mode-24 hint takes the partial path. */
     @Volatile var panelRecord: Long = PANEL_JBD4010
 
-    var left = LensCtx(::bindBuild, ::effectsBuild)
+    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild)
         private set
-    var right = LensCtx(::bindBuild, ::effectsBuild)
+    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild)
         private set
     private fun ctx(arm: Arm) = if (arm == Arm.LEFT) left else right
 
@@ -290,7 +292,7 @@ class GlassFirmwareSim() : LensPanels {
      *  shadow, the lease, the texture cache, the flags — and RIGHT's uptime restarts. */
     @Synchronized
     fun rebootForTest(arm: Arm, now: Long) {
-        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild) else { right = LensCtx(::bindBuild, ::effectsBuild); uptimeOffsetMs = now; wearCached = 0 }
+        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild) else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild); uptimeOffsetMs = now; wearCached = 0 }
         diag.event("reboot", "$arm rebooted: RAM cleared")
     }
 
@@ -426,6 +428,8 @@ class GlassFirmwareSim() : LensPanels {
     /** §7.9 (build C3): DamageCaps bit 11 — version-2 records, OWN, PIECES, SHRINK, GLYPHS, PLAY-AFTER, the ring list,
      *  kind 3, refusal 19, telemetry 40, flag bit 6. */
     private fun effectsBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_EFFECTS != 0
+    /** §8.7 (build C4): DamageCaps bit 12 — GLYPHS kind 2 ROWS (its walk, cull, two-stage LUT, roles and budget term). */
+    private fun rowsBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_ROWS != 0
 
     /** `FIRMWARE.md` §5.10: in the vectors the `tick` op's value IS the OS tick the engine reads (the C's `FW_MS_TICK`,
      *  a `uint32_t`); live, the clock is milliseconds and the tick runs 1.024 per ms. Only the engine reads it. */
