@@ -1239,6 +1239,9 @@ class OverlayCachedPaintTest {
         val top = c.top
         c.top = top + lines
         try { (c.view() as WindowView.CanvasView).paint(next, region) } finally { c.top = top }
+        // stage P2: the shell maps a canvas painted under an open menu through the dim before it reads the move
+        // (`Shell.paintCanvasOf`), so the scene's model does too — dimmed against dimmed
+        if (r.shell.menuIsOpen && r.shell.comp.v2) wm.damage.core.shell.PopoverDim.apply(next, region)
         val moved = CanvasShift.detect(prev, region, next, region, minRun = maxOf(32, content.h / 8))
         if (moved == null) Rect(0, 0, 0, 0) else {
             val dst = moved.second
@@ -1290,6 +1293,16 @@ class OverlayCachedPaintTest {
             assertEquals(top + 2, c.top, "the canvas moved two lines")
             moved.say("a canvas that moved two lines under an open menu")
             assertTheMenuStandsOnTheCanvas(r, box, "the canvas moved two lines under the open menu")
+            // stage P2: the canvas painted again under the open menu is dimmed — no level above the table's 7 outside
+            // the box (watched: the canvas not mapped before its move is read)
+            val brightest = r.sample("the dim after the move") {
+                val g = r.shell.comp.composed; val content = r.shell.layout.content
+                var m = 0
+                for (y in content.y until content.bottom) for (x in content.x until content.right)
+                    if (!box.contains(Rect(x, y, 1, 1))) m = maxOf(m, wm.damage.core.gfx.Pack.level(g[x, y]))
+                m
+            }
+            assertTrue(brightest <= 7, "the canvas under the open menu stays dimmed after its move: level $brightest outside the box")
             // the strip was not sent blank first: the move is ONE flush of the content. With the split
             // left in `paintCanvasOf` the run behind it still puts the frame right (it composes), and
             // only this count says the strip went out blank under the menu a flush earlier
