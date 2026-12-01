@@ -57,6 +57,10 @@ class PopoverDimTest {
         val op = a.ops.single() as DisplayOp.Lut
         assertEquals(content, op.left, "flat over the content (no plane under it)")
         assertEquals(PopoverDim.TABLE.toList(), op.table.toList())
+        // P2G (the second review of P2, finding 1): every check above is relative to the table, so this is the one that
+        // fails if the dim stops darkening — and it holds whatever values his eye tunes the table to (D15)
+        assertTrue((0 until 16).all { PopoverDim.TABLE[it] <= it } && PopoverDim.TABLE[15] < 15,
+            "a dim darkens: no level raised and the brightest lowered — the table is ${PopoverDim.TABLE.toList()}")
         levelsAgree(c, "after the replay")
         assertNull(c.assembleFlush(Geometry.rectBudget(3)), "nothing owed after it")
     }
