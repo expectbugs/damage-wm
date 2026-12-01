@@ -14484,5 +14484,243 @@
   ],
   "note": "FIT: a cell term at which Scramble's fit at 352, at the fewest cells his 11-27 staging's P 39 allows, falls under the longest step his glasses measured (23,256 us)",
   "from": "FIT"
+ },
+ {
+  "id": "K2-run-txspec-form",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "body.write(it.codes.size); body.write(0)",
+    "body.write(0); body.write(it.codes.size); body.write(0)"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aSmallRowsBytesAreSection84sLayout"
+  ],
+  "note": "8.4: RUN in TX-spec's old form (a bh byte before n: 12 + 2n), not the contract's 10 + 2n",
+  "from": "K2"
+ },
+ {
+  "id": "K2-len-without-header",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "val len = 4 + body.size()",
+    "val len = body.size()"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aSmallRowsBytesAreSection84sLayout"
+  ],
+  "note": "8.4: len counts the 4-byte header (len >= 4)",
+  "from": "K2"
+ },
+ {
+  "id": "K2-adv-no-kern",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "+ if (k + 1 < n) kern(d.text[k], d.text[k + 1]) else 0 }",
+    "+ 0 }"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aKernedRunsAdvancesAreBlitsPen"
+  ],
+  "note": "8.4: adv_k = w_k + kern(c_k, c_k+1), CachedText.blit's pen; the kern dropped",
+  "from": "K2"
+ },
+ {
+  "id": "K2-grouped-by-type",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "for (it in row.items) {\n            s16(it.x",
+    "for (it in row.items.sortedBy { i -> if (i is Run) 1 else if (i is Piece) 2 else 3 }) {\n            s16(it.x"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "itemsKeepPaintOrder"
+  ],
+  "note": "8.5: items in record order = paint order; grouped by type",
+  "from": "K2"
+ },
+ {
+  "id": "K2-spaces-dropped",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "body.write(it.codes.size); body.write(0)",
+    "body.write(it.codes.count { c -> c != 32 }); body.write(0)"
+   ],
+   [
+    "for (k in it.codes.indices) { body.write(it.codes[k]);",
+    "for (k in it.codes.indices) if (it.codes[k] != 32) { body.write(it.codes[k]);"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aRunsOrdinalsCountSpaces"
+  ],
+  "note": "8.5 l.2958: the ordinal j counts codes 0 and 32; spaces dropped as CellLists.pens drops them",
+  "from": "K2"
+ },
+ {
+  "id": "K2-band-lineH-only",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "val gs = it.codes.filter { c -> c != 0 && c != 32 } + (faces.alphabet?.drawn ?: emptyList())",
+    "val gs = it.codes.filter { c -> c != 0 && c != 32 }"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBandCoversTheAlphabetGlyphsOfEachRunsFont"
+  ],
+  "note": "8.4: the band covers the alphabet's glyphs in the RUN's font (role 1/2); sized from the face's own glyphs",
+  "from": "K2"
+ },
+ {
+  "id": "K2-no-completeness-refusal",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "if (bad > 0) refuse(who,",
+    "if (bad < 0) refuse(who,"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "eachCaseARecordCannotHoldIsRefusedWithTheRowNamed"
+  ],
+  "note": "the picture the runs do not reproduce (icon, rule, host text, dropped run) passes silently",
+  "from": "K2"
+ },
+ {
+  "id": "K2-no-box-cut-refusal",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "if (r.x < 0 || r.y < 0 || r.x + r.w > picture.w || r.y + r.h > picture.h)",
+    "if (false)"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "eachCaseARecordCannotHoldIsRefusedWithTheRowNamed"
+  ],
+  "note": "8.4 l.2941: a RUN draws whole glyphs; a run the row's crop cut passes",
+  "from": "K2"
+ },
+ {
+  "id": "K2-no-face-pack-refusal",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "if (c !in 33..255 || !e.packs(c.toChar())) refuse(who,",
+    "if (c !in 33..255) refuse(who,"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "eachCaseARecordCannotHoldIsRefusedWithTheRowNamed"
+  ],
+  "note": "the face block names the tofu for a code the face does not pack (CachedText.kt l.86-89)",
+  "from": "K2"
+ },
+ {
+  "id": "K2-entry-default",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "val table = IntArray(224) { i -> val c = i + TextureCache.FIRST_CHAR; (own[c] ?: noiseOf[c])?.off4 ?: 0 }",
+    "val table = IntArray(224) { i -> val c = i + TextureCache.FIRST_CHAR; noiseOf[c]?.off4 ?: 0 }"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "everyCodeARunNamesMapsToItsOwnCopy"
+  ],
+  "note": "every named code its own copy; an entry pointed at the default (the guard or the noise)",
+  "from": "K2"
+ },
+ {
+  "id": "K2-budget-no-row-64",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "var c = 64L",
+    "var c = 0L"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBudgetCountIsSection85sTermsByHand"
+  ],
+  "note": "8.5: the row's 64 left out",
+  "from": "K2"
+ },
+ {
+  "id": "K2-budget-no-run-64",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "is Run -> 64L + it.codes",
+    "is Run -> 0L + it.codes"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBudgetCountIsSection85sTermsByHand"
+  ],
+  "note": "8.5: a RUN's 64 left out",
+  "from": "K2"
+ },
+ {
+  "id": "K2-budget-no-alphabet",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "(listOf(k) + (if (roles) faces.alphabet!!.drawn else emptyList()))",
+    "(listOf(k))"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBudgetCountIsSection85sTermsByHand"
+  ],
+  "note": "8.5: with a role, Lg and g over the alphabet's glyphs too; left out",
+  "from": "K2"
  }
 ]
