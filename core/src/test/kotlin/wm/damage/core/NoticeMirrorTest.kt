@@ -8,6 +8,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -140,6 +142,28 @@ class NoticeMirrorTest {
         assertEquals("torrent:c@4", s.popped.last())
         b.move { items = items + rec("torrent:b" to value(2, Notices.DISMISSED)) }
         assertEquals("torrent:b@2", s.withdrawn.last(), "a read one dismissed later is taken away too")
+    }
+
+    /** POP P1: an ask is a record like any other to the mirror — popped once past the cursor (before P5 the glasses
+     *  show it as a notice with its question, D15), and taken away when it is answered or withdrawn elsewhere. */
+    @Test
+    fun anAskPopsOnceAndLeavesWhenAnsweredOrWithdrawnElsewhere() {
+        val b = backend()
+        val m = NoticeMirror(b)
+        val s = Sink()
+        m.attach(s)
+        settle(b)
+        fun ask(occ: Long, state: String = Notices.RAISED) = JsonObject(value(occ, state) + mapOf("kind" to JsonPrimitive(Notices.ASK),
+            "choices" to buildJsonArray { add(buildJsonObject { put("id", "y"); put("label", "Yes") }) }))
+        b.move { items = rec("claude:a" to ask(1), "claude:b" to ask(2)) }
+        assertEquals(listOf("claude:a@1", "claude:b@2"), s.popped, "an ask past the cursor pops as any record")
+        b.move { items = items + rec("claude:a" to ask(1)) }
+        assertEquals(2, s.popped.size, "popped once")
+        b.move { items = items + rec("claude:a" to ask(1, Notices.ANSWERED)) }
+        assertEquals(listOf("claude:a@1"), s.withdrawn, "answered elsewhere: the box is taken away")
+        b.move { items = items + rec("claude:b" to ask(2, Notices.WITHDRAWN)) }
+        assertEquals(listOf("claude:a@1", "claude:b@2"), s.withdrawn, "withdrawn by its raiser: the box is taken away")
+        assertEquals(2, s.popped.size)
     }
 
     @Test

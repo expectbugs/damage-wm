@@ -3,6 +3,8 @@ package wm.damage.core.app
 import java.nio.file.Path
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,16 +21,38 @@ import wm.damage.core.util.Log
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
  * Build S1-2, package Q3 (the spec's §2.1, §5 rows N1–N3; `CONTRACT.md` §7; decisions A.1, A.2; S1-2 R0 §2): the PC's
  * notice record. Every notice is an item of the pseudo-window `notices` in the PC record, `rec.notices.<source>:<thread>`,
- * its value {occ, raisedAt, app, source, body, urgency, gatedBy, target, state, heldUntil?}. `occ` is both the occurrence and the unit of each interface's notice cursor, and it is written as TEXT:
+ * its value {occ, raisedAt, app, source, body, urgency, gatedBy, target, state, heldUntil?, kind, actions?, and for an
+ * ask choices, multi, text?, doc?, answer?}. `occ` is both the occurrence and the unit of each interface's notice cursor, and it is written as TEXT:
  * [Notices.RULE] reads an occurrence only as text, so a number would make every read and dismiss change nothing,
- * unsaid (R0 §2). A core raises on the PC only
- * ([NoticeCore]); reads and dismisses come from input on any interface; a state never moves backwards ([Notices.RULE]).
+ * unsaid (R0 §2). A core raises on the PC ([NoticeCore]), an agent ([Notices.ACTOR_KIND]) its own source only; reads
+ * and dismisses come from input on any interface; a state never moves backwards ([Notices.RULE]).
  * A RAISED record raised inside Quiet hours carries `heldUntil` (the PC's clock, ms): every interface reads it, none
  * decides the hold itself.
+ *
+ * POP P1 (`final_form.md` §2.5; `CONTRACT.md` §3.2 `question`; POP-spec §1, O1–O3; decisions D11, D15): one record
+ * for notices and asks. `kind` is `notice` or `ask` (absent: a notice, as every record written before P1); `actions`
+ * are ordinary ops of their own windows; an ask carries `choices`, `multi`, `text` (the label of a typed answer's row,
+ * absent when it takes none) and `doc` (a deck's document, by address). An ask is ANSWERED by the op `answer` (level
+ * control: an answer has consequences) with `answer {choices, text}` in its value; a raiser takes its record back with
+ * `withdraw`. ANSWERED and WITHDRAWN end an occurrence as DISMISSED does: the first ending stands. An unanswered ask
+ * waits; nothing answers, dismisses or withdraws it on a clock.
  */
 
 /** A notice of the record as a presenter names it: its id and the occurrence it saw. */
 data class NoticeRef(val id: String, val occ: String)
+
+/** An action a notice carries (C§7.2 item 3): an ordinary op [action] of the window [window], labelled [label]. */
+data class NoticeAction(val id: String, val label: String, val window: String, val action: String)
+
+/** One option of an ask. */
+data class NoticeChoice(val id: String, val label: String)
+
+/** What an ask asks: its [choices] (one, or several when [multi]), [text] the label of a typed answer's row (null: it
+ *  takes none), [doc] a deck's document by address (C§5). Its question is the record's `body`. */
+data class NoticeAsk(val choices: List<NoticeChoice>, val multi: Boolean = false, val text: String? = null, val doc: String? = null)
+
+/** An ask's answer as the record holds it: the choice ids checked and the typed text, if any. */
+data class NoticeAnswer(val choices: List<String>, val text: String?)
 
 /** One notice as the record holds it, read from its value; [value] is that whole value (a read or a dismiss carries it
  *  back with its state changed: the result, never a recipe). [thread] is the id's part after `<source>:`. */
@@ -46,6 +70,13 @@ data class NoticeRecord(
     val target: String?,
     val state: String,
     val heldUntil: Long?,
+    /** [Notices.NOTICE] or [Notices.ASK]. */
+    val kind: String,
+    val actions: List<NoticeAction>,
+    /** What an ask asks; null for a notice. */
+    val ask: NoticeAsk?,
+    /** An ANSWERED ask's answer, else null. */
+    val answer: NoticeAnswer?,
     val value: JsonObject,
 ) {
     val ref: NoticeRef get() = NoticeRef(id, occ)
@@ -66,60 +97,108 @@ object Notices : WindowCore {
     const val RAISE = "raise"
     const val MARK_READ = "read"
     const val DISMISS = "dismiss"
+    const val ANSWER = "answer"
+    const val WITHDRAW = "withdraw"
 
     // the states, upper case as C§7.1 writes them
     const val RAISED = "RAISED"
     const val READ = "READ"
     const val DISMISSED = "DISMISSED"
+    const val ANSWERED = "ANSWERED"
+    const val WITHDRAWN = "WITHDRAWN"
+
+    // the kinds (`final_form.md` §2.5): absent reads as a notice
+    const val NOTICE = "notice"
+    const val ASK = "ask"
 
     const val NORMAL = "NORMAL"
     const val URGENT = "URGENT"
 
-    /** The PC raises as this device, in this stream; no other device may (refused at apply time). */
+    /** The PC raises as this device, in this stream (any source). */
     const val PC = "pc"
     const val STREAM = "notices"
 
+    /** Claude's fixed device id (O3; D15): like [PC] outside the device table, an actor of kind [AGENT]. */
+    const val CLAUDE = "claude"
+    const val AGENT = "agent"
+
+    /** The fixed ids that raise beside [PC], by actor kind (D15: no device-table row yet; step 5's agent actor takes
+     *  this place). An [AGENT] raises and withdraws only its own source (the source named by its id) and nothing else. */
+    val ACTOR_KIND: Map<String, String> = mapOf(CLAUDE to AGENT)
+
     /** The state each action writes. */
-    val STATE_OF: Map<String, String> = mapOf(RAISE to RAISED, MARK_READ to READ, DISMISS to DISMISSED)
+    val STATE_OF: Map<String, String> = mapOf(RAISE to RAISED, MARK_READ to READ, DISMISS to DISMISSED,
+        ANSWER to ANSWERED, WITHDRAW to WITHDRAWN)
 
     /** A state's place in a notice's life: an op whose state ranks below the standing one of the same occurrence
-     *  would move it backwards (R0 §2) and changes nothing. */
-    private val RANK = mapOf(RAISED to 0, READ to 1, DISMISSED to 2)
+     *  would move it backwards (R0 §2) and changes nothing. The three endings share the top: the first stands (D15). */
+    private val RANK = mapOf(RAISED to 0, READ to 1, DISMISSED to 2, ANSWERED to 2, WITHDRAWN to 2)
 
-    /** Every action is a register (C§2.4), ordered by [RULE]: a new raise supersedes the shown occurrence; `read` and
-     *  `dismiss` act on the occurrence their value carries. */
+    /** Every action is a register (C§2.4), ordered by [RULE]: a new raise supersedes the shown occurrence; `read`,
+     *  `dismiss`, `answer` and `withdraw` act on the occurrence their value carries. */
     val ACTIONS = ActionTable { w, a -> if (w == WINDOW && a in STATE_OF) ActionSpec(Kind.REGISTER) else null }
 
-    /** The level [action] needs (C§4.2): reading effects are view; `raise` full, and the PC's own. */
+    /** The level [action] needs (C§4.2): reading effects are view; an answer control (O2: it has consequences); a
+     *  withdraw control from anyone but its raiser (D15; [PC] is full, an agent's own is checked by [RULE]); `raise`
+     *  full, and a raiser's own. */
     fun levelOf(action: String): String? = when (action) {
         MARK_READ, DISMISS -> Levels.VIEW
+        ANSWER, WITHDRAW -> Levels.CONTROL
         RAISE -> Levels.FULL
         else -> null
     }
 
     /** The record's apply-time rule for this window (`AppHost`, in the merge rule's place: a notice is ordered by its
-     *  occurrence, not by device clocks): a raise only from [PC], always written; every op carries its whole value (its
-     *  occurrence as text, its action's state); a reading effect is written only on the occurrence it carries and
-     *  never moves a state backwards — a `read` after a dismiss of the same occurrence, or a dismiss of an occurrence a
-     *  newer raise replaced, changes nothing (never said). */
+     *  occurrence, not by device clocks): a raise only from [PC] or an agent of [ACTOR_KIND] for its own source, always
+     *  written; every op carries its whole value (its occurrence as text, its action's state); any other op is written
+     *  only on the occurrence it carries and never moves a state backwards — a `read` after a dismiss of the same
+     *  occurrence, a dismiss of an occurrence a newer raise replaced, or an answer after a dismiss, changes nothing
+     *  (never said). An agent's withdraw names its own source; an answer names choices its ask offers. */
     val RULE = ApplyRule { rec, op -> admit(rec, op) }
 
     private fun admit(rec: RecordView, op: Op): Admit? {
         val want = STATE_OF[op.action] ?: return null
         val own = op.action == RAISE
-        if (own && op.device != PC)
-            return Admit.Refuse(Answer.Refused("a notice's ${op.action} is the PC's own, not device ${op.device}'s", Answer.LEVEL))
+        val agent = ACTOR_KIND[op.device] == AGENT
+        if (own && op.device != PC && !agent)
+            return Admit.Refuse(Answer.Refused("a notice's ${op.action} is a raiser's own, not device ${op.device}'s", Answer.LEVEL))
+        if (agent && (op.action != RAISE && op.action != WITHDRAW || op.targets.any { it.substringBefore(':') != op.device }))
+            return Admit.Refuse(Answer.Refused("the agent ${op.device} raises and withdraws only its own notices " +
+                "(${op.device}:…), not a ${op.action} of ${op.targets.joinToString()}", Answer.LEVEL))
         val r = op.result as? JsonObject
         val occ = r?.let { text(it, "occ") }
         if (r == null || occ == null || text(r, "state") != want || op.targets.size != 1)
             return Admit.Refuse(Answer.Refused("a notice's ${op.action} carries one target and its whole value: occ as " +
                 "text and state $want", Answer.INVALID))
-        if (own) return Admit.Apply
+        if (own) {
+            if (agent && text(r, "source").let { it != null && it != op.device })
+                return Admit.Refuse(Answer.Refused("the agent ${op.device} raises only its own source, not ${text(r, "source")}", Answer.LEVEL))
+            return Admit.Apply
+        }
         val standing = rec.item(Record.key(WINDOW, op.targets[0]))?.takeIf { !it.gone }?.value as? JsonObject
             ?: return Admit.Keep                                           // no notice to act on
         if (text(standing, "occ") != occ) return Admit.Keep               // another occurrence
-        if ((RANK[want] ?: 0) < (RANK[text(standing, "state")] ?: 0)) return Admit.Keep
+        val was = text(standing, "state")
+        if ((RANK[want] ?: 0) < (RANK[was] ?: 0)) return Admit.Keep
+        // the first ending of an occurrence stands (D15): another ending, or another answer, changes nothing
+        if (RANK[was] == ENDED && (want != was || r["answer"] != standing["answer"])) return Admit.Keep
+        if (op.action == ANSWER) answerProblem(standing, r)?.let { return Admit.Refuse(Answer.Refused(it, Answer.INVALID)) }
         return Admit.Apply
+    }
+
+    private const val ENDED = 2
+
+    /** Why [r]'s `answer` is not one [standing] (the ask as the record holds it) can take, or null when it is. */
+    private fun answerProblem(standing: JsonObject, r: JsonObject): String? {
+        val ask = parse("", standing)?.ask ?: return "only an ask is answered"
+        val a = answerOf(r) ?: return "an answer carries answer {choices: [ids], text?}"
+        val offered = ask.choices.map { it.id }.toSet()
+        a.choices.firstOrNull { it !in offered }?.let { return "the ask offers no choice \"$it\"" }
+        if (a.choices.toSet().size != a.choices.size) return "an answer names a choice once"
+        if (!ask.multi && a.choices.size > 1) return "the ask takes one choice, not ${a.choices.size}"
+        if (a.text != null && ask.text == null) return "the ask takes no typed answer"
+        if (a.choices.isEmpty() && a.text.isNullOrBlank()) return "an answer names a choice or carries text"
+        return null
     }
 
     /** [state]'s notices by id: every value that reads as one (only [NoticeCore] writes them, its occurrence as text). */
@@ -139,9 +218,27 @@ object Notices : WindowCore {
         val o = v as? JsonObject ?: return null
         val occ = text(o, "occ") ?: return null
         val n = occ.toLongOrNull() ?: return null
+        val kind = text(o, "kind") ?: NOTICE
+        val actions = (o["actions"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val a = e as? JsonObject ?: return@mapNotNull null
+            NoticeAction(text(a, "id") ?: return@mapNotNull null, text(a, "label") ?: "", text(a, "window") ?: return@mapNotNull null,
+                text(a, "action") ?: return@mapNotNull null)
+        }
+        val ask = if (kind != ASK) null else NoticeAsk(
+            (o["choices"] as? JsonArray).orEmpty().mapNotNull { e ->
+                (e as? JsonObject)?.let { c -> text(c, "id")?.let { NoticeChoice(it, text(c, "label") ?: it) } }
+            },
+            (o["multi"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false, text(o, "text"), text(o, "doc"))
         return NoticeRecord(id, occ, n, num(o, "raisedAt") ?: 0L, text(o, "app"), text(o, "source") ?: id.substringBefore(':'),
             id.substringAfter(':', id), text(o, "body") ?: "", text(o, "urgency") ?: NORMAL, text(o, "gatedBy"),
-            text(o, "target"), text(o, "state") ?: RAISED, num(o, "heldUntil"), o)
+            text(o, "target"), text(o, "state") ?: RAISED, num(o, "heldUntil"), kind, actions, ask, answerOf(o), o)
+    }
+
+    /** A value's `answer`, or null when it carries none in the form {choices: [ids as text], text?}. */
+    private fun answerOf(o: JsonObject): NoticeAnswer? {
+        val a = o["answer"] as? JsonObject ?: return null
+        val ids = (a["choices"] as? JsonArray ?: return null).map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: return null }
+        return NoticeAnswer(ids, text(a, "text"))
     }
 
     /** A reading effect on [r] (`read` or `dismiss`): its whole value, its occurrence included, with the
@@ -153,6 +250,16 @@ object Notices : WindowCore {
 
     fun readDraft(r: NoticeRecord) = draft(r, MARK_READ)
     fun dismissDraft(r: NoticeRecord) = draft(r, DISMISS)
+    /** The raiser's own: its record taken back (an ask no longer asked). */
+    fun withdrawDraft(r: NoticeRecord) = draft(r, WITHDRAW)
+
+    /** An answer to the ask [r]: its whole value with state ANSWERED and `answer {choices, text}` (the result, never a
+     *  recipe); the record judges it against the ask at apply time ([RULE]). */
+    fun answerDraft(r: NoticeRecord, a: NoticeAnswer): Draft = Draft(ANSWER, listOf(r.id), JsonObject(r.value +
+        ("state" to JsonPrimitive(ANSWERED)) + ("answer" to buildJsonObject {
+            put("choices", buildJsonArray { for (c in a.choices) add(JsonPrimitive(c)) })
+            a.text?.let { put("text", it) }
+        })))
 
     // ---- the description (C§3.1): the live table ----
 
@@ -171,7 +278,7 @@ object Notices : WindowCore {
     override fun level(state: WindowState, addr: String): JsonObject? =
         records(state)[addr]?.takeIf { it.live }?.let { JsonObject(it.value + ("id" to JsonPrimitive(it.id))) }
 
-    private operator fun JsonObject.plus(e: Pair<String, JsonPrimitive>): JsonObject = JsonObject(this.toMap() + e)
+    private operator fun JsonObject.plus(e: Pair<String, JsonElement>): JsonObject = JsonObject(this.toMap() + e)
 
     internal fun text(o: JsonObject, k: String): String? = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
@@ -204,6 +311,8 @@ class NoticeCore(
         val gatedBy: String,
         val urgency: String,
         val raisedAt: Long,
+        val actions: List<NoticeAction> = emptyList(),
+        val ask: NoticeAsk? = null,
     ) {
         val id: String get() = "$source:$thread"
     }
@@ -229,12 +338,18 @@ class NoticeCore(
      * Raise the notice ([source], [thread]) with [body] (fixed at the raise, never cut), naming the window [app] that
      * a tap opens at [target], gated by the Settings category [gatedBy]. Any thread: handed to the executor. There,
      * [notifyRow] (a record key of the app's Notify row; absent = on) is read once and a row that is off raises
-     * nothing; then the occurrence is minted and, for a NORMAL notice inside Quiet hours, `heldUntil` set.
+     * nothing; then the occurrence is minted and, for a NORMAL notice inside Quiet hours, `heldUntil` set. [actions]
+     * are ops of their own windows the notice offers; [ask] makes it an ask, its question [body] (POP P1).
      */
     fun raise(source: String, thread: String, body: String, app: String?, target: String?, gatedBy: String,
-              urgency: String = Notices.NORMAL, notifyRow: String? = null) {
+              urgency: String = Notices.NORMAL, notifyRow: String? = null, actions: List<NoticeAction> = emptyList(),
+              ask: NoticeAsk? = null) {
         require(':' !in source && source.isNotBlank()) { "a notice's source names no ':' and is not blank: \"$source\"" }
-        val r = Raise(source, thread, body, app, target, gatedBy, urgency, clock())
+        if (ask != null) {
+            require(ask.choices.isNotEmpty() || ask.text != null) { "an ask offers a choice or a typed answer: $source:$thread" }
+            require(ask.choices.map { it.id }.toSet().size == ask.choices.size) { "an ask's choice ids are distinct: $source:$thread" }
+        }
+        val r = Raise(source, thread, body, app, target, gatedBy, urgency, clock(), actions, ask)
         host.executor.execute("notice raise ${r.id}") {
             if (notifyRow != null && !rowOn(notifyRow)) {
                 Log.i(TAG, "${r.id} not raised: its Notify row ($notifyRow) is off")
@@ -277,6 +392,16 @@ class NoticeCore(
             put("target", r.target?.let { JsonPrimitive(it) } ?: JsonNull)
             put("state", Notices.RAISED)
             if (held != null) put("heldUntil", held)
+            put("kind", if (r.ask != null) Notices.ASK else Notices.NOTICE)
+            if (r.actions.isNotEmpty()) put("actions", buildJsonArray {
+                for (a in r.actions) add(buildJsonObject { put("id", a.id); put("label", a.label); put("window", a.window); put("action", a.action) })
+            })
+            r.ask?.let { k ->
+                put("choices", buildJsonArray { for (c in k.choices) add(buildJsonObject { put("id", c.id); put("label", c.label) }) })
+                put("multi", k.multi)
+                k.text?.let { put("text", it) }
+                k.doc?.let { put("doc", it) }
+            }
         }
         inFlight[occ] = r
         backend.submit(Notices.WINDOW, Draft(Notices.RAISE, listOf(r.id), value))

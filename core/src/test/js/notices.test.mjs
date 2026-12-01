@@ -107,6 +107,17 @@ test('two tabs of one browser each pop a new notice: the stored cursor only seed
   assert.deepEqual([ids(a.review(3, now, 0)), ids(b.review(3, now, 0))], [['n'], ['n']]);
 });
 
+const askOf = () => ({ kind: 'ask', body: 'Ship the made-up change?', choices: [{ id: 'y', label: 'Yes' }, { id: 'n', label: 'No' }], multi: false });
+
+test('POP P1: an ask pops as any record; answered or withdrawn elsewhere its toast leaves; one already answered never pops', () => {
+  const d = new NoticeDesk(mem(), 's1');
+  d.review(3, items(rec('a', 4)), 0);
+  assert.deepEqual(ids(d.review(3, items(rec('q', 5, 'RAISED', askOf()), rec('r', 6, 'RAISED', askOf())), 0)), ['q', 'r']);
+  assert.deepEqual(d.review(3, items(rec('q', 5, 'ANSWERED', askOf()), rec('r', 6, 'RAISED', askOf())), 0).withdraw, ['q']);
+  assert.deepEqual(d.review(3, items(rec('q', 5, 'ANSWERED', askOf()), rec('r', 6, 'WITHDRAWN', askOf())), 0).withdraw, ['r']);
+  assert.deepEqual(ids(d.review(3, items(rec('s', 7, 'ANSWERED', askOf())), 0)), [], 'only a RAISED record pops');
+});
+
 test('a dismiss and a read are the whole value with the state moved, its occurrence in it (L1 C1: no expectation)', () => {
   const n = { id: 'torrents:h1', v: val('h1', 7), occ: 7 };
   assert.deepEqual(dismissDraft(n), { window: 'notices', action: 'dismiss', targets: ['torrents:h1'], result: { ...val('h1', 7), state: 'DISMISSED' } });
@@ -167,6 +178,22 @@ test('a notice dismissed on another device leaves the page without input', async
   ws.frame(chgN(12, rec('torrents:h1', 1, 'DISMISSED')));
   assert.equal(toasts(p).length, 0, 'taken down');
   assert.deepEqual(ops(ws), [], 'and nothing sent');
+});
+
+test('POP P1: an ask pops as a toast showing its question, with Dismiss and no answer control; answered elsewhere it leaves', async () => {
+  const { p, ws } = await page();
+  ws.frame(snapN(10));
+  ws.frame(chgN(11, rec('claude:q1', 1, 'RAISED', askOf())));
+  const [t] = toasts(p);
+  assert.match(t.textContent, /Ship the made-up change\?/, 'its question is its body');
+  assert.deepEqual(all(t).filter((e) => e.tagName === 'BUTTON').map((b) => b.textContent), ['Dismiss'], 'no answer form before S2 (O7)');
+  assert.ok(!/Yes|No\b/.test(t.textContent), 'its choices are not drawn');
+  ws.frame(chgN(12, rec('claude:q1', 1, 'ANSWERED', { ...askOf(), answer: { choices: ['y'] } })));
+  assert.equal(toasts(p).length, 0, 'answered on another interface: taken down');
+  ws.frame(chgN(13, rec('claude:q2', 2, 'RAISED', askOf())));
+  inToast(toasts(p)[0], 'BUTTON', 'Dismiss').fire('click');
+  const op = ops(ws).at(-1);
+  assert.deepEqual([op.action, op.targets, op.result.state, op.result.kind], ['dismiss', ['claude:q2'], 'DISMISSED', 'ask'], 'Dismiss as built');
 });
 
 test('the tap-through marks the notice read on every screen and opens the window that raised it', async () => {
