@@ -9,6 +9,79 @@ import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 
+/*
+ * The popover family's surface (`POPOVER.md` §3; stage P2, `private/build087/POP-P0-design.md` §1): one modal stack
+ * the shell reads once per decision, one under-capture, the dim behind an open popover, and MENU — the first type,
+ * [MenuSurface] below (its name kept: the presenters build `MenuSurface.Spec`s, D15). NOTICE, CONFIRM and ASK join in
+ * P3–P5; until then the notice keeps its own lift-and-requeue and its own capture.
+ */
+
+/** The stack's entries, top first when read ([PopoverStack.top]). */
+enum class PopoverKind { WHEEL, MENU, KEYBOARD }
+
+/**
+ * The one modal stack (design §1). Its state is the surfaces' own `open` — no second copy to fall out of step — and
+ * the rules of what may open over what are the shell's, unchanged: MENU and the keyboard refuse each other and the
+ * wheel, the wheel displaces both, so at most one entry is up and [top] is that one. Loop-only.
+ */
+class PopoverStack(private val menu: MenuSurface, private val keyboard: KeyboardSurface, private val wheelOpen: () -> Boolean) {
+    fun top(): PopoverKind? = when {
+        wheelOpen() -> PopoverKind.WHEEL
+        menu.open -> PopoverKind.MENU
+        keyboard.open -> PopoverKind.KEYBOARD
+        else -> null
+    }
+    /** Anything up: the wheel, a menu or the keyboard. */
+    val open: Boolean get() = top() != null
+    /** A popover the window owns (MENU or the keyboard), the wheel not counted. */
+    val modal: Boolean get() = top().let { it == PopoverKind.MENU || it == PopoverKind.KEYBOARD }
+}
+
+/** What a surface covered, captured before its first paint and put back at its close (MENU and the keyboard; the
+ *  notice's joins in P3). One snapshot per box rect; a compose under the box or a layout change invalidates it, and
+ *  a null [restore] tells the caller to repaint the content instead. */
+class UnderCapture {
+    private var under: Gray8? = null
+    private var underRect: Rect? = null
+
+    fun capture(g: Gray8, box: Rect) {
+        if (underRect == box && under != null) return
+        val u = Gray8(box.w, box.h)
+        u.blit(g, box, 0, 0)
+        under = u
+        underRect = box
+    }
+
+    fun invalidate() { under = null; underRect = null }
+
+    fun restore(g: Gray8): Rect? {
+        val u = under
+        val ur = underRect
+        invalidate()
+        if (u == null || ur == null) return null
+        g.blit(u, Rect(0, 0, ur.w, ur.h), ur.x, ur.y)
+        return ur
+    }
+}
+
+/**
+ * The dim behind an open popover (`POPOVER.md` §1 verdict 3 as replaced, `MOTION.md` §6 B2: "one step with the
+ * popover's open, not animated"; D15: one content rect, the bars not dimmed). The table is the fork's mode 22's
+ * (`FIRMWARE.md` §4: every pixel p becomes lut[p]); its values are ⌊level/2⌋ until his eye on the glass says otherwise
+ * (D15, `POPOVER.md` §10 A5). [apply] maps the shell's truth the same way the compositor's shadows replay the op
+ * ([wm.damage.core.comp.Compositor.declareLut]), so where they agreed before they agree after.
+ */
+object PopoverDim {
+    val TABLE: IntArray = IntArray(16) { it / 2 }
+
+    fun apply(g: Gray8, r: Rect, table: IntArray = TABLE) {
+        for (y in maxOf(0, r.y) until minOf(g.h, r.bottom)) for (x in maxOf(0, r.x) until minOf(g.w, r.right)) {
+            val i = y * g.w + x
+            g.pix[i] = Level.of(table[wm.damage.core.gfx.Pack.level(g.pix[i].toInt() and 0xFF)]).toByte()
+        }
+    }
+}
+
 /**
  * The floating CONTEXT MENU (EXPLOSION §16.11, Adam's Files design 2026-09-01:
  * "a tap should work like a right-click"). A bespoke surface in the house
@@ -46,8 +119,7 @@ class MenuSurface(private val text: TextRasterizer) {
     private var spec: Spec? = null
     private var top = 0
 
-    private var under: Gray8? = null
-    private var underRect: Rect? = null
+    private val under = UnderCapture()
 
     private val fTitle = FontSpec(Face.SYSTEM, 13, bold = true)
     private val fRow = FontSpec(Face.SYSTEM, 17)
@@ -133,29 +205,11 @@ class MenuSurface(private val text: TextRasterizer) {
         return Rect(Geometry.snapX(cx - w / 2), Geometry.snapY(cy - h / 2), w, h)
     }
 
-    fun captureUnder(g: Gray8, box: Rect) {
-        if (underRect == box && under != null) return
-        val u = Gray8(box.w, box.h)
-        u.blit(g, box, 0, 0)
-        under = u
-        underRect = box
-    }
-
-    fun invalidateUnder() {
-        under = null
-        underRect = null
-    }
-
+    fun captureUnder(g: Gray8, box: Rect) = under.capture(g, box)
+    fun invalidateUnder() = under.invalidate()
     /** Restore what the menu covered; null when the snapshot was invalidated
      *  (the caller repaints the content instead). */
-    fun restoreUnderFinished(g: Gray8): Rect? {
-        val u = under
-        val ur = underRect
-        invalidateUnder()
-        if (u == null || ur == null) return null
-        g.blit(u, Rect(0, 0, ur.w, ur.h), ur.x, ur.y)
-        return ur
-    }
+    fun restoreUnderFinished(g: Gray8): Rect? = under.restore(g)
 
     /** Paint the menu (capture the under-content first). Returns the box. */
     fun paint(g: Gray8, l: Layout): Rect? {

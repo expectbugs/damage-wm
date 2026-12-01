@@ -187,6 +187,10 @@ class Shell(
     private val menu = MenuSurface(chromeText)
     /** §4.8 the keyboard (2026-09-01) — routed like the menu while open. */
     private val keyboard = KeyboardSurface(chromeText)
+    /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
+    private val stack = PopoverStack(menu, keyboard) { switcher.open }
+    /** The rect the open menu dimmed (`PopoverDim`), null with no dim up — site (b)'s record (A1). */
+    private var menuDim: Rect? = null
 
     /** The host's theme-icon source (2026-09-01) — set before start; every
      *  icon call site falls back to the drawn set when null or on a miss. */
@@ -1624,7 +1628,7 @@ class Shell(
             commitKeyboard(trimmed)
             return
         }
-        val w = if (mode == Mode.WINDOW && !switcher.open && !menu.open) current else null
+        val w = if (mode == Mode.WINDOW && stack.top().let { it != PopoverKind.WHEEL && it != PopoverKind.MENU }) current else null
         val accepted = try {
             w?.onTypedText(trimmed) ?: false
         } catch (e: Exception) {
@@ -2521,7 +2525,7 @@ class Shell(
             }
             return
         }
-        if ((menu.open || switcher.open || keyboard.open) && n.emergency) {
+        if (stack.open && n.emergency) {
             // §4.5: "an emergency alert cancels any pending confirm rather
             // than stacking on it" — a menu can sit open indefinitely, so an
             // emergency must not wait behind it (review 2026-09-01 F8); the
@@ -2538,7 +2542,7 @@ class Shell(
                 notifications.requeueCurrent()
                 boxLifted = false
             }
-        } else if (switcher.open || menu.open || keyboard.open || transition != null) {
+        } else if (stack.open || transition != null) {
             // decision 6: wait behind the wheel — and behind the context menu
             // (§16.11) — queued unshown until the surface closes; build C3 (DP2, K1 §9): behind a transition until its end
             notifications.post(n, layout, show = false)
@@ -3086,7 +3090,7 @@ class Shell(
         !st.draw2 || !st.leaseHeld -> "DRAW2 or the lease is not in force"
         stageFailed || !ledgerReadable(st) -> "the stage lane or the cache count is not available this session"
         mode != Mode.MAIN -> "Main is not in front"
-        switcher.open || menu.open || keyboard.open -> "an overlay is open"
+        stack.open -> "an overlay is open"
         transition != null -> "a transition is in hand (slot 2 is its out half's)"
         notifications.active -> "a notice is up (slot 2 is its)"
         else -> null
@@ -3221,7 +3225,7 @@ class Shell(
             glassesSilent || sleep != null -> "Silent Mode"
             mode != Mode.WINDOW && mode != Mode.EXCLUSIVE -> "the window is not in front"
             switcher.open -> "the wheel is open"
-            menu.open || keyboard.open -> "an overlay is open"
+            stack.modal -> "an overlay is open"
             transition != null -> "a transition is in hand"
             local.front != null -> "a list is bound in front"
             pagingInFront() -> "page staging in front"
@@ -3370,7 +3374,7 @@ class Shell(
      */
     private fun slot0(): wm.damage.core.local.BoundSurface? = when {
         switcher.open -> wheelBind.takeIf { it.offered != null }
-        menu.open || keyboard.open || notifications.active || notifications.animating -> null
+        stack.modal || notifications.active || notifications.animating -> null
         mode == Mode.MAIN -> mainList.surface
         mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) && windowListMatches() -> windowList.surface
         else -> null
@@ -8718,7 +8722,7 @@ class Shell(
      *  nothing would paint again: a menu, the keyboard, the wheel, or a notice mid-furl (a shown or
      *  unfurling notice is lifted and repainted by the pump; a furl owns its snapshot strip by
      *  strip). Read on the loop, once per decision. */
-    private fun surfaceFloats(): Boolean = menu.open || keyboard.open || switcher.open || notifications.furlingOut
+    private fun surfaceFloats(): Boolean = stack.open || notifications.furlingOut
 
     /** A canvas strip sent blank by [paintCanvasOf] whose content is still
      *  owed (§40). */
@@ -8800,13 +8804,13 @@ class Shell(
             // through the wheel's rows, which dragged the whole width forward,
             // background included (Adam's report).
             val lensD = maxOf(0, contentD - 4)
-            if (lensD != contentD && !switcher.open && !menu.open && !keyboard.open && focusedView() is WindowView.ListView) {
+            if (lensD != contentD && !stack.open && focusedView() is WindowView.ListView) {
                 planes.add(Compositor.PlaneRegion(layout.lens, lensD))      // the selection, one notch nearer
             }
             // a window's own depth regions (HOLDEM.md §9.2: the hole cards
             // come forward). Validated here, not trusted: an unaligned or
             // escaping box is rejected by the firmware in SILENCE
-            if (mode == Mode.WINDOW && !switcher.open && !menu.open && !keyboard.open) {
+            if (mode == Mode.WINDOW && !stack.open) {
                 current?.let { w ->
                     val want = w.contentPlanes(layout.content)
                     if (want.size > MAX_WINDOW_PLANES && badPlaneSaid.add("${w.id}#${want.size}")) {
@@ -8892,7 +8896,7 @@ class Shell(
     /** The lens band for the focused row of the focused list, plus the rail
      *  (§5.11: the model already moved). */
     private fun paintOptimisticLens() {
-        if (menu.open || keyboard.open || switcher.open) return   // an overlay took the surface; it painted itself
+        if (stack.open) return   // an overlay took the surface; it painted itself
         liftNotificationBox()
         val v = focusedView()
         if (v is WindowView.ListView) {
@@ -9847,7 +9851,7 @@ class Shell(
         }
         transitionCloses = transitionCloses + closes
         // the notices that waited behind it (not behind the wheel, a menu or the keyboard, which keep them)
-        if (!switcher.open && !menu.open && !keyboard.open && notifications.showNextIfIdle()) {
+        if (!stack.open && notifications.showNextIfIdle()) {
             updatePlanes(); paintNotification()
             if (quiet) scheduleSilentDismiss() else scheduleGrace()
         }
@@ -9965,7 +9969,7 @@ class Shell(
             dirtyAt = rows.mapIndexedNotNull { i, w -> if (w.dirty) i else null }.toSet(),
             stackDepth = when (mode) {
                 Mode.MAIN -> 1
-                Mode.WINDOW -> 1 + (current?.levelDepth() ?: 1) + (if (menu.open || keyboard.open) 1 else 0)
+                Mode.WINDOW -> 1 + (current?.levelDepth() ?: 1) + (if (stack.modal) 1 else 0)
                 Mode.SILENT, Mode.EXCLUSIVE -> 1
             },
             op = opText,

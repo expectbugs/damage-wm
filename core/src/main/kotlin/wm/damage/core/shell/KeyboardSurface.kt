@@ -89,8 +89,7 @@ class KeyboardSurface(private val text: TextRasterizer) {
     val draft: String get() = buf.toString()
     fun current(): Spec? = spec
 
-    private var under: Gray8? = null
-    private var underRect: Rect? = null
+    private val under = UnderCapture()
 
     // ------------------------------------------------------------------ model
     fun openWith(s: Spec, layout: String) {
@@ -215,27 +214,9 @@ class KeyboardSurface(private val text: TextRasterizer) {
         return Rect(l.content.x, y, l.content.w, h)
     }
 
-    fun captureUnder(g: Gray8, box: Rect) {
-        if (underRect == box && under != null) return
-        val u = Gray8(box.w, box.h)
-        u.blit(g, box, 0, 0)
-        under = u
-        underRect = box
-    }
-
-    fun invalidateUnder() {
-        under = null
-        underRect = null
-    }
-
-    fun restoreUnderFinished(g: Gray8): Rect? {
-        val u = under
-        val ur = underRect
-        invalidateUnder()
-        if (u == null || ur == null) return null
-        g.blit(u, Rect(0, 0, ur.w, ur.h), ur.x, ur.y)
-        return ur
-    }
+    fun captureUnder(g: Gray8, box: Rect) = under.capture(g, box)
+    fun invalidateUnder() = under.invalidate()
+    fun restoreUnderFinished(g: Gray8): Rect? = under.restore(g)
 
     // ------------------------------------------------------------------ paint
     private val fPrompt = FontSpec(Face.SYSTEM, 13, bold = true)
