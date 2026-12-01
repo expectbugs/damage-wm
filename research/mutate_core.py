@@ -40,6 +40,10 @@ wait, a daemon that could not start) left the last mutant's files to be read as 
 test run behind it. `ERROR (gradle exit N, no results)` = no testcase in a result file after the run (a
 `--tests` pattern that matches no class reads so too); `ERROR (gradle exit N, no testcase failed)` = gradle
 failed and no test did. Neither is a verdict on the guard; the line under it is what gradle said.
+`DID NOT COMPILE` = a compile error and no result file: the results are read first, because Kotlin's gradle plugin
+prints a Kotlin daemon's failed first start as an `e: ` line and then retries and compiles (MUS-L2-V1-b 5). The tool
+asks gradle for the compiler in the build process itself (`-Pkotlin.compiler.execution.strategy=in-process`), so no
+caller's environment decides whether a daemon starts.
 `ran N` is the number of testcases this run wrote. Results are keyed `Class.name`; an expected name may be
 written bare (as the lists do) or as `Class.name`, and a bare name that two classes of the run both hold is
 caught only when it failed in both.
@@ -234,14 +238,15 @@ def run_one(root, m, check_only=False, why=False):
             f.write(s)
         os.replace(temp, path)              # one rename: the source is the original or the mutant, never part of one
         clear_results(root)
-        args = ['./gradlew', ':core:cleanTest', ':core:test', '--no-build-cache', '--console=plain']
+        args = ['./gradlew', ':core:cleanTest', ':core:test', '--no-build-cache', '--console=plain',
+                '-Pkotlin.compiler.execution.strategy=in-process']
         for t in m['tests']:
             args += ['--tests', t]
         p = subprocess.run(args, cwd=root, capture_output=True, text=True)
         txt = p.stdout + p.stderr
-        if 'Compilation error' in txt or re.search(r'^e: ', txt, re.M):
-            return ['DID NOT COMPILE: ' + '; '.join(re.findall(r'^e: .*', txt, re.M))[:300]]
         r, reasons = results(root)
+        if not r and ('Compilation error' in txt or re.search(r'^e: ', txt, re.M)):
+            return ['DID NOT COMPILE: ' + '; '.join(re.findall(r'^e: .*', txt, re.M))[:300]]
         lines = [verdict(m['expect'], r, p.returncode)]
         if lines[0].startswith('ERROR'):
             lines.append('    gradle: ' + gradle_said(txt))
@@ -333,6 +338,11 @@ def selftest():
         ("a mutant that does not compile says so",
          stale_fail, {}, 1, 'e: file:///x/Guard.kt:1:1 Unresolved reference: nope\n', edit, ['pin'],
          ['DID NOT COMPILE: e: file:///x/Guard.kt:1:1 Unresolved reference: nope']),
+        ("MUS-L2-V1-b 5: a Kotlin daemon's failed first start (an `e: ` line) with results is judged, not a failed compile",
+         stale_fail, {'TEST-A.xml': xml(A, [('pin', gone)])}, 1,
+         'e: The daemon has terminated unexpectedly on startup attempt #1 with error code: 0. The daemon process output:\n'
+         'Using fallback strategy: Compile without Kotlin daemon\n', edit, ['pin'],
+         ['CAUGHT | failed: ATest.pin | ran 1', '    why ATest.pin: ' + gone]),
         ("an edit that does not apply runs nothing",
          {}, {'TEST-A.xml': xml(A, [('pin', gone)])}, 1, '', [['not in the file', 'x']], ['pin'],
          ['EDIT DID NOT APPLY (0 matches): not in the file']),
@@ -408,7 +418,8 @@ def selftest():
         if runs != bool(ran_gradle):
             notes.append('gradle %s' % ('did not run' if runs else 'ran: ' + ran_gradle))
         if runs and ran_gradle:
-            if ':core:cleanTest :core:test --no-build-cache --console=plain --tests *ATest' not in ran_gradle:
+            if (':core:cleanTest :core:test --no-build-cache --console=plain -Pkotlin.compiler.execution.strategy=in-process '
+                    '--tests *ATest') not in ran_gradle:
                 notes.append('gradle was asked %r' % ran_gradle)
             if open(os.path.join(root, 'stub-mutated')).read().strip() != '1':
                 notes.append('the edit was not in the file while gradle ran')

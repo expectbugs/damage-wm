@@ -258,6 +258,8 @@ class MusicLaneShellTest {
         /** The held set's first lane's rects now (left, right), or null: the bar alone, or Scope's strip (stage L2: the card's
          *  bar beside it is the set's second). */
         fun held(): Pair<Rect, Rect>? = onLoop { shell.comp.laneHold.firstOrNull() }
+        /** How many rects the held set has now (stage L2F: Scope's strip, and the card's bar while the card is on). */
+        fun holds(): Int = onLoop { shell.comp.laneHold.size }
 
         /** How many times RIGHT's panel inside [box] changed in [ms]. */
         suspend fun changes(box: Rect, ms: Long): Int {
@@ -360,10 +362,18 @@ class MusicLaneShellTest {
             // a seek: the chain starts again from the song's new place (a new tag, the bar written from the truth first)
             val tagBefore = r.laneTagIn(Arm.RIGHT)
             val chainsBefore = r.notes("lane").count { "a chain starts" in it }
-            r.player.seekTo(30_000)
+            // the seek runs inside a message on the loop, as one from another surface arrives (the player moves on its own
+            // thread and the window hears of it a message later): the message's own pump comes between. Stage L2F
+            // (`MUS-L2-V1-b.md` 2): `aChainRestartInMusicMode…`'s pin in Now Playing, where no paint at the release hides it
+            r.onLoop { r.player.seekTo(30_000) }
             // at once — not at the old chain's next PLAY-AFTER, half a stretch on (≈ 12 s here)
             r.until("a new chain after the seek", maxMs = 3_000) { r.notes("lane").count { "a chain starts" in it } > chainsBefore && r.laneTagIn(Arm.RIGHT).let { it != null && it != tagBefore } }
             assertTrue(r.notes("lane").any { "its key changed" in it }, "the seek changed the key: ${r.notes("lane").takeLast(4)}")
+            // under the new chain RIGHT's shadow holds what the old chain's end wrote: the seek's place, not the place before
+            // it (the panel cannot tell: the new chain draws its bar over whatever the shadow holds)
+            val under = litRun(r.sim.right.shadow.copyOf(), bar.x, bar.w, y, 8)
+            assertTrue(under >= bar.w * 7 / 10, "under the new chain RIGHT's shadow holds the seek's place: $under px lit of ${bar.w} " +
+                "(0:30 of 0:40 is ${bar.w * 3 / 4}) — lane ${r.notes("lane").takeLast(4)}")
             r.until("the seek's bar on the panel") { litRun(r.sim.right.panel.copyOf(), bar.x, bar.w, y, 8) >= bar.w * 7 / 10 }
             // a pause ends the chain: nothing of it open, the panel the truth under the bar
             r.player.pause()
@@ -569,7 +579,7 @@ class MusicLaneShellTest {
             val bar = hold.map { it.second }.firstOrNull { it != strip }
             if (hold.size != 2 || bar == null) miss += "the card's bar is not held beside the strip: the hold is $hold"
             val mmLit = wm.damage.core.windows.music.MusicGlasses.MM_BAR_LIT
-            val starts0 = r.starts(); val notes0 = r.notes("lane").size
+            val starts0 = r.starts(); val notes0 = r.notes("lane").size; val tag0 = r.laneTagIn(Arm.RIGHT)
             val shadow0 = cut(r.sim.right.shadow.copyOf(), strip)
             val barShadow0 = bar?.let { cut(r.sim.right.shadow.copyOf(), it) }
             val barLit0 = bar?.let { litRun(r.sim.right.panel.copyOf(), it.x, it.w, it.y + it.h / 2, mmLit) }
@@ -580,16 +590,23 @@ class MusicLaneShellTest {
             val moved = r.changes(lyrics, 2_500)
             assertTrue(moved >= 3, "the lyrics between the card and the strip changed $moved time(s) on RIGHT's panel in 2.5 s while Scope's chain ran " +
                 "(held ${r.held()}; lane ${r.notes("lane").takeLast(4)})")
-            delay(3_500)
-            val areas = r.notes("lane").filter { "written for its programs" in it }.map { it.substringAfter("area ").substringBefore(" ").toInt() }
-            assertTrue(areas.size >= 3, "an area a link: ${r.notes("lane")}")
+            // stage L2F (`MUS-L2-V1-b.md` 3): at T 255 a stretch is ≈ 8.5 s — the chain is seen across its first link: the
+            // first stretch drew its last step and RIGHT holds the second's tag, half a second on
+            r.until("RIGHT draws the chain's second stretch", maxMs = 12_000) { r.laneTagIn(Arm.RIGHT).let { it != null && it != tag0 } &&
+                r.notes("lane").drop(notes0).any { "stretch 1 (tag" in it && "drew its last step" in it } }
+            delay(500)
+            // the areas from the chain's own first: its start's, then one a link (not an earlier chain's, which the ring also holds)
+            val lane = r.notes("lane")
+            val first = lane.take(notes0).last { "a chain starts" in it }.substringAfter("area ").substringBefore(",").toInt()
+            val areas = listOf(first) + lane.drop(notes0).filter { "written for its programs" in it }.map { it.substringAfter("area ").substringBefore(" ").toInt() }
+            assertTrue(areas.size >= 2, "the chain's first area and an area a link: $areas — ${lane.drop(notes0)}")
             assertEquals(areas.indices.map { (areas[0] + it) % WindowLanes.AREAS }, areas, "the areas in turn")
             assertEquals(starts0, r.starts(), "the chain ran on: ${r.notes("lane").drop(notes0)}")
             assertTrue(r.notes("lane").drop(notes0).none { "ends" in it || "strike" in it }, "nothing ended it: ${r.notes("lane").drop(notes0)}")
             if (bar != null) {
                 if (!barShadow0!!.contentEquals(cut(r.sim.right.shadow.copyOf(), bar))) miss += "a write went into the card's bar while it is held"
                 val lit = litRun(r.sim.right.panel.copyOf(), bar.x, bar.w, bar.y + bar.h / 2, mmLit)
-                if (lit < barLit0!! + 5) miss += "the glasses did not grow the card's bar: $barLit0 px lit, $lit px 8 s on"
+                if (lit < barLit0!! + 5) miss += "the glasses did not grow the card's bar: $barLit0 px lit, $lit px a stretch on"
             }
             // a notice in the content's middle: its box meets the set's box (between the bar and the strip), so the chain ends
             r.shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · TEST", "t1", "one line of body", "12:00"))
@@ -669,11 +686,16 @@ class MusicLaneShellTest {
             for (l in r.lib.listeners) l.vizReady(id)
             r.until("the data arrived: Scope's chain") { r.laneTagIn(Arm.RIGHT) != null && r.held()?.second?.h == 64 }
             fun endedOpen(before: Set<Int>) = listOfNotNull(r.laneTagIn(Arm.RIGHT), r.laneTagIn(Arm.LEFT)).filter { it in before }
-            for ((row, v, h) in listOf(Triple("Visualizer", "Bars", 6), Triple("Visualizer", "Scope", 64), Triple("Music Mode · card", "off", 64), Triple("Music Mode · card", "on", 64))) {
+            // stage L2F (`MUS-L2-V1-b.md` 1): and the rects held — with Scope the card's bar is the set's second lane only
+            // while the card is on (the strip, the first, is the same either way)
+            for ((t, n) in listOf(Triple("Visualizer", "Bars", 6) to 1, Triple("Visualizer", "Scope", 64) to 2, Triple("Music Mode · card", "off", 64) to 1,
+                    Triple("Music Mode · card", "on", 64) to 2)) {
+                val (row, v, h) = t
                 val tags = setOfNotNull(r.laneTagIn(Arm.RIGHT), r.laneTagIn(Arm.LEFT))
                 val starts = r.starts()
                 r.setRow(row, v)
-                r.until("$row $v: a chain on the ${if (h == 6) "bar" else "strip"}", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == h && r.laneTagIn(Arm.RIGHT) != null }
+                r.until("$row $v: a chain on the ${if (h == 6) "bar" else "strip"}, $n rect(s) held", maxMs = 5_000) {
+                    r.shell.isQuiescent() && r.held()?.second?.h == h && r.holds() == n && r.laneTagIn(Arm.RIGHT) != null }
                 if (r.starts() > starts) assertEquals(emptyList(), endedOpen(tags), "$row $v: the ended chain's instances are closed")
                 delay(600)
                 assertTrue(r.laneTagIn(Arm.RIGHT) != null, "$row $v: running")
@@ -681,13 +703,13 @@ class MusicLaneShellTest {
             // stage SF (finding 2): Scope's chain keys on the zero its STRIP was painted at — with the card off nothing
             // paints the bar, so a seek re-keys the lane only through the strip's own zero
             r.setRow("Music Mode · card", "off")
-            r.until("card off: Scope's chain", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.laneTagIn(Arm.RIGHT) != null }
+            r.until("card off: Scope's chain, the strip alone", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.holds() == 1 && r.laneTagIn(Arm.RIGHT) != null }
             val seekStarts = r.starts(); val seekNotes = r.notes("lane").size
             r.onLoop { r.player.seekTo(25_000) }
             r.until("card off: a new chain after the seek", maxMs = 1_500) { r.starts() > seekStarts && r.laneTagIn(Arm.RIGHT) != null }
             assertTrue(r.notes("lane").drop(seekNotes).any { "its key changed" in it }, "card off: the seek changed the key: ${r.notes("lane").drop(seekNotes)}")
             r.setRow("Music Mode · card", "on")
-            r.until("card on again", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.laneTagIn(Arm.RIGHT) != null }
+            r.until("card on again: the strip and the bar", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.holds() == 2 && r.laneTagIn(Arm.RIGHT) != null }
             val tags = setOfNotNull(r.laneTagIn(Arm.RIGHT), r.laneTagIn(Arm.LEFT))
             r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
             r.until("Now Playing") { !r.shell.exclusiveMode && r.shell.isQuiescent() }
@@ -753,8 +775,11 @@ class MusicLaneShellTest {
     }
 
     /** Stage SF2 (`MM-S-V2-review.md` 2): with the deflated cache write in force, each of Scope's areas written while its
-     *  chain runs goes as ONE stage message under 1 KB on the wire — not a deflated first piece and a raw second — chosen
-     *  when the transport says a write submitted now goes deflated (ZWRITE in force, mode 25 not withdrawn this session). */
+     *  chain runs goes as ONE stage message, deflated — not a deflated first piece and a raw second — chosen when the
+     *  transport says a write submitted now goes deflated (ZWRITE in force, mode 25 not withdrawn this session). Stage L2F:
+     *  "deflated" is read against the record's own raw size (`MUS-L2-V1-a.md` 1: a loud song's area is past 1 KB deflated,
+     *  and nothing in the product is bounded there), and the writes are ONE chain's, link after link (`MUS-L2-V1-b.md` 4: a
+     *  chain that restarts writes an area at each start too). */
     @Test
     fun scopesAreaGoesAsOneDeflatedMessageWhileItsChainRuns(): Unit = runBlocking {
         val r = Rig(stage = 5)
@@ -764,6 +789,7 @@ class MusicLaneShellTest {
             r.scopeMode()
             r.until("Scope's chain open") { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.laneTagIn(Arm.RIGHT) != null }
             val j0 = r.lines().size
+            val starts0 = r.starts(); val n0 = r.notes("lane").size
             // two of Scope's stretches and a margin: an area is written once a stretch (stage L2: up to 255 steps at P 34, ≈ 8.5 s)
             delay(2L * wm.damage.core.motion.Motion.MAX_STEPS * wm.damage.core.windows.music.MusicMotion.SCOPE_PERIOD * 1_000 / 1_024 + 1_500)
             val lines = r.lines()
@@ -785,8 +811,11 @@ class MusicLaneShellTest {
                 assertTrue("piece 1 of 1 " in d, "one message: $d")
                 val id = d.substringAfter("submitted as flush ").substringBefore(" ")
                 val b = assertNotNull(done[id], "flush $id done: $d")
-                assertTrue(b < 1_024, "under 1 KB on the wire: $b B — $d")
+                val raw = d.substringAfter(" (").substringBefore(" B at ").toInt()   // "… area N (RAW B at OFF) submitted as flush …"
+                assertTrue(b * 2 < raw, "deflated on the wire: $b B for the record's $raw B — $d")
             }
+            assertEquals(starts0, r.starts(), "one chain over the window: ${r.notes("lane").drop(n0)}")
+            assertTrue(r.notes("lane").drop(n0).none { "ends" in it || "strike" in it }, "nothing ended it: ${r.notes("lane").drop(n0)}")
         } finally { r.stop() }
     }
 

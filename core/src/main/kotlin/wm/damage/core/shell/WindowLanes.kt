@@ -77,8 +77,6 @@ class LaneSpec(
         if (period !in CfwModes.MOTION_PERIODS) throw LintError("a lane's period $period is not ${CfwModes.MOTION_PERIODS}")
         if (steps !in 1..Motion.MAX_STEPS) throw LintError("a lane's stretch of $steps steps is not 1..${Motion.MAX_STEPS}")
         if (glyphs.keys.any { it !in 33..255 }) throw LintError("a lane font's codes are 33..255 (0 and 32 name no glyph, §7.6): ${glyphs.keys}")
-        if (tracks.isEmpty() || tracks.any { it !in 1..Motion.MAX_SEGMENTS } || tracks.size + (if (rects.size > 1) 1 else 0) > Motion.MAX_TRACKS)
-            throw LintError("a lane set's tracks $tracks (1..${Motion.MAX_SEGMENTS} segments each, at most ${Motion.MAX_TRACKS} with the pass-through) for ${rects.size} rect(s)")
     }
     /** The lanes' bounding box (nominal): the pass-through track's area where there is more than one, and what a notice
      *  must not meet (`Shell.laneWanted`: a notice under the owner, or its PLAY's close pass ending the chain). */

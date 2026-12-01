@@ -1942,9 +1942,7 @@ class MusicGlasses(
         // Scope's truth is its strip, keyed on the zero the strip was painted at (none painted yet: no lane)
         val zero = if (scope != null) stripZero else barZero
         if (scope != null && zero == Long.MIN_VALUE) return null
-        // stage L2: Scope's set with the card's bar has two truths — kept while either is behind (each is written from its
-        // own paint at a chain's end)
-        if (behind(zero) || (cardBar != null && behind(barZero))) return laneSpec?.takeIf { lanesAnswered && it.first == keyNow() }?.second
+        if (behind(zero)) return laneSpec?.takeIf { lanesAnswered && it.first == keyNow() }?.second
         if (laneZero == Long.MIN_VALUE || kotlin.math.abs(zero - laneZero) > SEEK_SLACK_MS) { laneZero = zero; laneGen++ }
         val key = keyNow()
         // asked at every pump: made again only when its key moved (the bar's record is a picture of its width)
