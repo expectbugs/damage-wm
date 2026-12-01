@@ -275,6 +275,10 @@ sealed class DisplayOp {
      *  [level] 0..15 — a black strip after a copy, a seam, a whole-panel reseed. */
     data class Fill(val left: Rect, val right: Rect, val level: Int) : DisplayOp()
 
+    /** Stage P2: a mode-22 level table over [left] on the left lens and [right] on the right (one size): every pixel p
+     *  becomes [table][p] (`FIRMWARE.md` §4) — the dim behind a popover. [table] is 16 entries 0..15. No fid. */
+    class Lut(val left: Rect, val right: Rect, val table: IntArray) : DisplayOp()
+
     /** A mode-20 clip for the v2 ops after it in the same batch, per lens. */
     data class Clip(val left: Rect, val right: Rect) : DisplayOp()
 

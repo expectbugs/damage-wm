@@ -615,6 +615,100 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
+    // ------------------------------------------------------------------ stage P2: the dim behind the menu
+
+    /** The bytes a flush's ops take in a batch (as `CfwModes` builds each, with its 2 B length). */
+    private fun batchBytes(f: FlushRequest): Int = f.ops.sumOf { op -> 2 + when (op) {
+        is DisplayOp.Delta -> (if (op.disparity == 0) 7 else 11) + op.payload.size
+        is DisplayOp.StereoPair -> 11 + op.payload.size
+        is DisplayOp.DrawText -> 9 + op.text.size
+        is DisplayOp.DrawText2 -> (if (op.xL == op.xR) 9 else 11) + op.text.size
+        is DisplayOp.DrawImage -> 8
+        is DisplayOp.DrawImage2 -> if (op.xL == op.xR) 8 else 10
+        is DisplayOp.Lut -> if (op.left == op.right) 17 else 25
+        is DisplayOp.Fill -> if (op.left == op.right) 10 else 18
+        is DisplayOp.Copy, is DisplayOp.CopyPair -> 33
+        is DisplayOp.Clip -> 17
+        is DisplayOp.PresentHint -> 5
+        is DisplayOp.Keyframe -> op.payload.size
+        is DisplayOp.CacheWrite -> op.payload.size
+        is DisplayOp.CacheWrite2 -> op.payload.size
+    } }
+
+    /**
+     * Stage P2, A1's two sites (pack pins 1, 3 and the LUT-before-the-box order): a menu opened by a tap dims the
+     * content in its own flush — ONE mode-22 op the size of the content rect, before the box's base, the open's flushes
+     * at most 1 KB — the glass agrees with the shell's belief while it is up, and a cancel brings every formerly dimmed
+     * pixel back. Watched: the LUT left out of the batch (the glass undimmed under a dimmed belief: the oracle and the
+     * count), the shadows not replaying it (the diff sends the whole dimmed content: the byte bound), site (b) removed
+     * (only the box comes back: the after-picture).
+     */
+    @Test
+    fun aMenuDimsTheContentInItsOwnFlushAndTheDismissBringsItBack(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            val open = r.read("the tap that opens the menu", close = { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel") }) { r.gesture(EvenHubMsg.EV_CLICK, "tap") }
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            open.say("stage P2, the menu with its dim")
+            val content = r.sample("layout") { r.shell.layout.content }
+            val luts = open.flushes.flatMap { it.ops }.filterIsInstance<DisplayOp.Lut>()
+            assertEquals(1, luts.size, "one mode-22 op in the open: ${open.shapes()}")
+            assertEquals(content.w to content.h, luts[0].left.w to luts[0].left.h, "the content rect, dimmed")
+            val box = r.overlayBox("the menu")
+            val f = open.flushes.first { fl -> fl.ops.any { it is DisplayOp.Lut } }
+            val iLut = f.ops.indexOfFirst { it is DisplayOp.Lut }
+            val iBox = f.ops.indexOfFirst { it is DisplayOp.Delta && it.box == box }
+            assertTrue(iBox > iLut, "the LUT before the box's base, in one batch: ${shape(f)}")
+            val bytes = open.flushes.sumOf(::batchBytes)
+            println("OverlayCachedPaintTest: stage P2, the open's flushes $bytes B")
+            assertTrue(bytes <= 1024, "the open with its dim at most 1 KB: $bytes B, ${open.shapes()}")
+            r.assertGlassMatchesBelief("the menu open, dimmed")
+            val dimmedL = r.sample("dimmed") { r.lens(true) }
+            val darker = (content.y until content.bottom).sumOf { y -> (content.x until content.right).count { x ->
+                !box.contains(Rect(x, y, 1, 1)) && dimmedL[x, y] < before.first[x, y] } }
+            assertTrue(darker > 0, "the content around the box is darker on the glass")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            r.assertGlassMatchesBelief("the menu closed")
+            val after = r.sample("after") { r.lens(true) to r.lens(false) }
+            for ((i, pair) in listOf(before.first to after.first, before.second to after.second).withIndex()) {
+                var diffs = 0; var first: String? = null
+                for (y in 0 until 480) for (x in 0 until 640) if (pair.first[x, y] != pair.second[x, y]) { diffs++; if (first == null) first = "($x,$y) ${pair.first[x, y]} -> ${pair.second[x, y]}" }
+                assertEquals(0, diffs, "${if (i == 0) "L" else "R"}: every formerly dimmed pixel back after the dismiss ($diffs px, first $first)")
+            }
+        } finally { r.close() }
+    }
+
+    /**
+     * Stage P2 (pack pin 5; design §1, the session start): a menu up when the session ends closes with no restore, and the
+     * next session's picture is the content undimmed. Watched: the dim's record kept across the close and applied by the
+     * start's compose (the R2#19 class: a leftover crossing the gap).
+     */
+    @Test
+    fun aSessionStartUnderAnOpenMenuComesBackUndimmed(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) }
+            r.gesture(EvenHubMsg.EV_CLICK, "tap")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            r.shell.stop()
+            r.shell.start()
+            r.calm("the next session")
+            assertTrue(!r.shell.menuIsOpen, "the leftover menu closed at the start")
+            r.assertGlassMatchesBelief("the next session")
+            val after = r.sample("after") { r.lens(true) }
+            var diffs = 0
+            for (y in 0 until 480) for (x in 0 until 640) if (before[x, y] != after[x, y]) diffs++
+            assertEquals(0, diffs, "the content undimmed after the start")
+        } finally { r.close() }
+    }
+
     /** The title's rule alone (part a's rule, read at the shell): a menu opened off a gesture —
      *  one paint, no content repaint — whose title sits on its rule. 0.63: 301 B, `proof=1`. */
     @Test
@@ -1541,6 +1635,7 @@ class OverlayCachedPaintTest {
                 is DisplayOp.DrawText2 -> "T2(${it.xL}/${it.xR},${it.y} '${textOf(it)}')"
                 is DisplayOp.DrawImage2 -> "I2(${it.xL}/${it.xR},${it.y})"
                 is DisplayOp.Fill -> "F"
+                is DisplayOp.Lut -> "L"
                 is DisplayOp.Clip -> "CL"
                 is DisplayOp.PresentHint -> "H${it.y0}-${it.y1}"
                 is DisplayOp.CacheWrite2 -> "CW2"

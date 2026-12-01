@@ -74,12 +74,7 @@ class UnderCapture {
 object PopoverDim {
     val TABLE: IntArray = IntArray(16) { it / 2 }
 
-    fun apply(g: Gray8, r: Rect, table: IntArray = TABLE) {
-        for (y in maxOf(0, r.y) until minOf(g.h, r.bottom)) for (x in maxOf(0, r.x) until minOf(g.w, r.right)) {
-            val i = y * g.w + x
-            g.pix[i] = Level.of(table[wm.damage.core.gfx.Pack.level(g.pix[i].toInt() and 0xFF)]).toByte()
-        }
-    }
+    fun apply(g: Gray8, r: Rect, table: IntArray = TABLE) = wm.damage.core.gfx.Pack.applyLut(g, r, table)
 }
 
 /**

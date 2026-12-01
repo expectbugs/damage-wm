@@ -536,6 +536,7 @@ class Shell(
             }
             menu.openWith(spec)
             updatePlanes()
+            dimUnderMenu()                 // A1 site (a): the dim's table op — removing the dim deletes this line and site (b)
             paintMenu()
             return true
         }
@@ -2169,6 +2170,26 @@ class Shell(
      */
     private fun retire(r: Rect?) { if (r != null) cachedText?.dropRecords(r) }
 
+    /**
+     * Stage P2, A1 site (a): the content behind the menu dims in the open's own flush (`POPOVER.md` §1 verdict 3 as
+     * replaced; D15: ONE content rect, before the box is drawn, the bars not dimmed). The truth is mapped through
+     * [PopoverDim.TABLE] and the compositor told ([Compositor.declareLut]): one mode-22 op on a contract-2 session, the
+     * shadows replayed, so the diff after it sends the box alone. The text records under the rect are retired — their
+     * pixels no longer match. [menuDim] records the rect for site (b) and for a compose under the open box (which maps
+     * the fresh content again, with no second op: the shadow already holds the first). With this call gone [menuDim]
+     * stays null and both of those do nothing.
+     */
+    private fun dimUnderMenu() {
+        // no mode 22 below contract 2 (or without DRAW2): the dim would be the whole content's repaint, twice — the
+        // 0.5 s his verdict removed ("less latency, not more") — so there is none
+        if (!comp.v2) return
+        val r = layout.content
+        retire(r)
+        PopoverDim.apply(comp.composed, r)
+        comp.declareLut(r, PopoverDim.TABLE)
+        menuDim = r
+    }
+
     private fun paintMenu() {
         retire(menu.rect(layout))          // the rows under the box, and the menu's own earlier paint of this frame
         menu.paint(comp.composed, layout)?.let { comp.damage(it) }
@@ -2180,7 +2201,15 @@ class Shell(
     private fun closeMenuSurface(restore: Boolean): MenuSurface.Spec? {
         if (!menu.open) return null
         val s = menu.close()
-        if (restore) {
+        val dimmed = menuDim
+        menuDim = null
+        if (restore && dimmed != null) {
+            // A1 site (b): the dismiss's repaint — a dim table merges levels, so it cannot be undone on the glasses; the
+            // content is composed again and the diff sends what differs from the dimmed shadow (P8/K4 may swap this one
+            // call for a draw by the glasses: `POP-P0-design.md` §4). Removing the dim deletes this branch.
+            menu.invalidateUnder()
+            composeContent()
+        } else if (restore) {
             val r = menu.restoreUnderFinished(comp.composed)
             // the content's pixels are back; the menu's strings of this frame are not on them
             if (r != null) { retire(r); comp.damage(r) } else composeContent()
@@ -8583,6 +8612,7 @@ class Shell(
         if (switcher.open) paintSwitcherFrame()
         if (menu.open) {
             menu.invalidateUnder()        // recapture over the fresh content
+            menuDim?.let { retire(it); PopoverDim.apply(comp.composed, it) }   // stage P2: the dim over the fresh content (design §1)
             paintMenu()
         }
         if (keyboard.open) {
