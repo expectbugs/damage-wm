@@ -195,6 +195,24 @@ arguments — instruction-level reads decide.
 | A staged Reader notch on glass: 12 B first flush, ack 79 ms median / 83 p90, wait 98 / 131 (n=4); the same book's notches as pixels 2.7 KB median / 12 KB max, ack 307 / 1,240 (n=16); as text draws 54 B, ack 84 / 137 (n=172) | **M** (2026-09-16 19:10–19:13, APK 0.57) | `HANDOFF.md` §66.1 |
 | A five-line strip of Adam's book as a v2 image record is 12–17 KB of text, 34 KB across an image — two to four times the 1× renders' model (§66) | **M** | `HANDOFF.md` §66.1; the reserve went to 64 KiB |
 
+### C4's contract (read 2026-11-30 for `FIRMWARE.md` §8; stock 2.2.6.10 at instruction level, the fork's C3 tree `40100be`)
+
+| claim | grade | basis |
+|---|---|---|
+| The stock brightness settings handler `0x0046C1C8` clamps the level to 2..100, rounds it to even and stores it at `0x20072DA8 + 1` (`strb r4,[r5,#1]` at `0x0046C208`, literal `0x0046C6A8`) | **V** (instructions) | `research/fwread.py dis`; `FIRMWARE.md` §8.3 |
+| `0x0046C18C` posts that byte through the display API table (`0x00776A3C`) entry `+0x14` with r0 = the byte, only when `0x00443484` returns 1 (the byte at `0x20074F2C` reads 1); otherwise it calls `0x00466890` when `0x0045A568` returns 1. What the byte at `0x20074F2C` means | **V** (instructions); the meaning **U** | `dis 0x0046C18C`, `dis 0x00443484`; Pulse posts only under the same test (§8.6) |
+| Entry `+0x14` is `0x00473FF6`: a type-4 message with the level to the display task's queue (96 × 36 B) through the stock's own 1,000-tick put; it returns nothing a caller uses | **V** (instructions) | `dis`, `word 0x00776A50` |
+| On the JBD4010 the brightness operation `0x00592E9C` sends seven panel commands, then `0x004807A0(1000)`: a busy wait (µs to core cycles from the clock setting at `0x40021000`, then the routine at `0x00000040` outside the image, no RTOS call) — each brightness write holds the display task ≥ 1 ms | **V** (instructions); that `0x00000040` spins **I** | `dis 0x004807A0 0x00480800`; `FIRMWARE.md` §8.3, §8.8 |
+| The brightness apply path writes no storage: no direct call at any level read is the KV store (`FUN_005411F2`) or FlashDB | **I** (the panel command writer `0x005926EE` and the logger not followed into) | `private/build087/C4-spec.md` §2.2 |
+| The glyph renderer writes a token at a time — each lit piece of an RLE token inside the clip as one run of whole bytes — and stops at the first row at or below the clip (`FIRMWARE.md` §7.12's "a pixel at a time" corrected) | **V** (the fork's C) | `damage_effects.c` 602–627, `damage_draw.c` 329–335 |
+| M0 on his glasses at 352: one-track intercept 646 µs; a kind-0 text cell 27.19 µs inside the area, 19.23 µs wholly above it, 2.81 µs below it; a box fill 5.8 µs; text against the same ink as one image record 1.144 (spread ≤ 0.8 %, five plays each) | **M** (2026-11-30 15:46) | `private/build087/M0-result.md` |
+| A ROWS glyph costs ≈ 24.9 µs (27.19 less 0.8 of the 2.81 µs per-cell overhead) | **I** | M0's figures; measured after the flash by the probe's re-run |
+| ROWS' pixels equal the same rows painted into a picture and DRAWn, at rest and at every step, over a level-0 backdrop (the two-stage LUT) | **I** until `v6-rows-pic` is filled | `FIRMWARE.md` §8.5 |
+| The designed ROWS pans (Global, app rows, categories at 288–480) cost 4–13 % of the 8,000,000-u step cap by §8.5's term | **I** | `private/build087/work-C0/rows_budget.py` |
+| Mode-26 subs 0–5 and 8 are in use; committed vectors pin subs 6 and 7 as refused (`v4-fail` step 26 → 12, `v3-rulings` step 3 → 1) and none sends sub 9, so PULSE takes sub 9 | **V** | `damage_motion.c` 142–148, 1551; the vector files |
+| The copy hook draws the framebuffer copy, then the engine's steps, then the overlay on the direct path, and the steps alone over the kept framebuffer on the preserve path | **V** (the fork's C) | `zlib_glue.c` 1075–1133 |
+| A transition's tracks start at row 0 and cover the title bar | **V** (Damage's code) | `Shell.kt` 9495 |
+
 ## Input
 
 | claim | grade | basis |
