@@ -2664,9 +2664,10 @@ and Crush have none, C3 DM-1; rain cells Matrix's alone, C3 DM-2a; drawn cells S
 worst cursor, C3 DM-2b), then the period P = ⌈⌈ms × 1.024⌉ × 1.10⌉ ticks inside 16..128 (the
 phone's rule since the first trial at stage 4: the fitted step plus 10 %, as on C2's path, §6.9) and, for `Scroll
 frames` Auto, ⌊length × 1.024 / P⌋ steps. The first two figures are modeled (I: calibrated on the table's one modeled
-figure below, Main's pan at 352 ≈ 8 ms) and the fourth too; the third is C2's measured step slope; the last two are
+figure below, Main's pan at 352 ≈ 8 ms) and the fourth too; the third is C2's measured step slope; the sixth is
 measured on his glasses (stage FIT: the text-rate probe of 2026-11-30, a glyph drawn and its box filled, 33.01 µs a
-cell, rounded up to the tenth). With
+cell, rounded up to the tenth), and the fifth is that text cell applied to a rain cell (I: taken equal to it; a rain
+cell's box is wider). With
 them Main's Depth
 comes to 6.9 / 8.8 / 10.8 / 12.7 ms a step at 288 / 352 / 416 / 480, P 16 and 19 steps at a 300-ms length at all four
 (C2's fit: P 39–59, 7–5 steps); Slide and Fall the same, at 480 P 17 and 18 steps. **The glasses correct it:** the

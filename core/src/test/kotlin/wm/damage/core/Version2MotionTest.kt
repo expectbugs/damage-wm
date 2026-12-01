@@ -36,11 +36,6 @@ import wm.damage.core.wire.TextureCache
 class Version2MotionTest {
 
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xdff), 0x7c)
-    /** Stage FIT (`private/build087/FIT-built.md`): the vectors whose key holds the period and T Main's staging at 352 had
-     *  before the cell and rain terms were re-fitted — their programs are compared at the key's own T as before, their
-     *  tie to today's staging's P and T is not, until their inputs are written again with the ship acts' (the fork's
-     *  fill is its own stage); then this set goes. */
-    private val fitKeysMoved = setOf("v5-dm-rain-fire", "v5-dm-cells-fire")
     private fun model() = MotionSim(scaled = { true }, effects = { true })
 
     // ------------------------------------------------------------------------------------------------ the vectors
@@ -335,11 +330,7 @@ class Version2MotionTest {
             assertEquals(if (i == 2) 1 else 0, rain.reveal, "the rain record's reveal")
             val step = pi("step"); val t = pi("t")
             val pan = ms.pan(wm.damage.core.shell.ListStaging.WHOLE, step)
-            if ("v5-dm-rain-fire" in fitKeysMoved) {
-                assertEquals(listOf(pan.kA, pan.kB), listOf(gi("kA"), gi("kB")), "pan $step: the rows it draws are the staging's")
-                assertTrue(listOf(ms.t, ms.period) != listOf(t, k["period"]!!.jsonPrimitive.content.toInt()), "pan $step: the key's T and P are the staging's again — the FIT exception is stale, remove it")
-            } else
-                assertEquals(listOf(ms.t, ms.period, pan.kA, pan.kB), listOf(t, k["period"]!!.jsonPrimitive.content.toInt(), gi("kA"), gi("kB")), "pan $step: T, P and the rows it draws are the staging's")
+            assertEquals(listOf(ms.t, ms.period, pan.kA, pan.kB), listOf(t, k["period"]!!.jsonPrimitive.content.toInt(), gi("kA"), gi("kB")), "pan $step: T, P and the rows it draws are the staging's")
             assertEquals(pan.rules.map { listOf(it.kind, it.arg) }, p["rules"]!!.jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.content.toInt() } }, "pan $step: the SET's rules are the staging's")
             val staged = wm.damage.core.motion.ScrollEffects.Staged(l, ms.listD, ms.bandD, band, records, recs = wm.damage.core.motion.ScrollEffects.EffectRecords(0, ByteArray(0), rain = rain))
             fun build() = wm.damage.core.motion.ScrollEffects.program(wm.damage.core.motion.ScrollEffects.Plays(wm.damage.core.motion.ScrollEffect.MATRIX, true),
@@ -397,9 +388,8 @@ class Version2MotionTest {
         assertEquals(listOf(l.lens.x, l.lens.y, l.lens.w, l.lens.h, l.rowH, l.content.x, l.content.w - wm.damage.core.geom.Layout.RAIL_W, ms.listD, ms.bandD, ms.rows, ms.margin),
             lens + listOf(gi("rowH"), gi("cx"), gi("rowW"), gi("listD"), gi("bandD"), gi("rows"), gi("margin")), "the key's geometry is Main's staging's")
         assertTrue(ms.ring && ms.plays.effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE && ms.plays.v2, "Main plays Scramble on a ring list: ${ms.plays}")
-        val keyPtn = listOf(ki("period"), vec["scramble"]!!.jsonObject["programs"]!!.jsonArray[0].jsonObject["t"]!!.jsonPrimitive.content.toInt(), ki("noise"))
-        if ("v5-dm-cells-fire" in fitKeysMoved) assertTrue(listOf(ms.period, ms.t, maxOf(1, ms.t / 3)) != keyPtn, "the key's P, T and N are the staging's again — the FIT exception is stale, remove it")
-        else assertEquals(listOf(ms.period, ms.t, maxOf(1, ms.t / 3)), keyPtn, "the key's P, T and N are the staging's")
+        assertEquals(listOf(ms.period, ms.t, maxOf(1, ms.t / 3)), listOf(ki("period"), vec["scramble"]!!.jsonObject["programs"]!!.jsonArray[0].jsonObject["t"]!!.jsonPrimitive.content.toInt(), ki("noise")),
+            "the key's P, T and N are the staging's")
         val st = ints("strip"); val bd = ints("band")
         val strip = Source.Record(st[0], st[1], st[2], st[3], cache.copyOfRange(st[0] * 4, st[0] * 4 + st[3]))
         val band = Source.Record(bd[0], bd[1], bd[2], bd[3], cache.copyOfRange(bd[0] * 4, bd[0] * 4 + bd[3]))

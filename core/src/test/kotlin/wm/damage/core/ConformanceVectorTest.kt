@@ -894,7 +894,6 @@ class ConformanceVectorTest {
         // SV-083: the transitions, then Main's scroll effects and the notice's programs ([ShipVectors.acts])
         val specs = ShipVectors.acts().filter { s -> only == null || only.any { it in s.name } }
         val problems = ArrayList<String>()
-        val fitMoved = ArrayList<String>()
         if (dump == null && only == null) {
             val files = vectorFiles(vectorDir()).map { it.fileName.toString().removeSuffix(".json") }.filter { it.startsWith(ShipVectors.PREFIX) }.toSet()
             for (n in files - specs.map { it.name }.toSet()) problems += "$n: a ship vector no spec makes"
@@ -934,22 +933,11 @@ class ConformanceVectorTest {
             if (want.isEmpty()) problems += "${spec.name}: the file holds no program"
             // (C3 FF's exception for the act the fast-path fit moved went with C3 SVR's merge, C3 MX2's for the acts Matrix
             // and X1MX2 moved with C3 SV2, K1-2 stage 1's for the acts that stage Main with C3 SV3, and K1-2 stage 3a's for
-            // the acts whose tap opens Settings with K1-2 stage 4f: their inputs are written again, so they are compared as
-            // every act is)
-            // stage FIT: an act whose period and steps the re-fitted cell and rain terms moved is not compared until the vector
-            // lane writes its inputs again and the firmware lane fills them — named here, said below, and only while it still
-            // differs and holds as many records and messages as the file's
-            if (spec.name in FIT_MOVED) {
-                if (want == now) problems += "${spec.name}: equal to its file — the FIT exception is stale, remove it"
-                else if (want.size != now.size) problems += "${spec.name}: ${now.size} records and messages against the file's ${want.size} — more moved than the fit"
-                else fitMoved += spec.name
-                continue
-            }
+            // the acts whose tap opens Settings with K1-2 stage 4f, and stage FIT's for Main's Matrix and Scramble at 352 with
+            // FIT-L: their inputs are written again, so they are compared as every act is)
             if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
                 "(${now.size} against ${want.size}; first difference at ${now.indices.firstOrNull { it >= want.size || now[it] != want[it] } ?: want.size}) — regenerate it"
         }
-        if (fitMoved.isNotEmpty()) println("ConformanceVectorTest: ${fitMoved.size} shipped act(s) moved by stage FIT's cell and rain terms, NOT " +
-            "compared until their inputs are written again and filled: ${fitMoved.joinToString()}")
         println("ConformanceVectorTest: ${specs.size} shipped acts played again${if (repeat > 1) " $repeat times each (${problems.size} problem(s))" else ""}${dump?.let { ", written to $it" } ?: ", their programs compared with the files"}")
         assertEquals(emptyList(), problems, "the ship vectors:\n" + problems.joinToString("\n"))
     }
@@ -959,11 +947,6 @@ class ConformanceVectorTest {
     private companion object {
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
-        /** Stage FIT (`private/build087/FIT-built.md`): the shipped acts whose programs the re-fitted cell and rain terms
-         *  changed — Main's Matrix and Scramble at 352, their period and steps — not compared in
-         *  [theShipVectorsHoldTheProgramsTheShellSends_X3D] until the vector lane writes their inputs again
-         *  (`DAMAGE_SHIP_DUMP`) and the firmware lane fills them; then this set goes. */
-        val FIT_MOVED = setOf("v5-ship-ring-matrix-352", "v5-ship-ring-scramble-352")
         /** §6.8: C2 adds bit 10 (bit 9, the link item, still out). */
         const val BIND_FEATURE = 1 shl 10
         const val C2_FEATURES = 0x5FF
