@@ -241,6 +241,21 @@ arguments — instruction-level reads decide.
 | §12's engine code ≈ 11–17 KB of the 236,972-B headroom; +1,280 B of context a lens (14,756 → 16,036); the display task's worst stack unchanged at 1,916 of 2,048 B | **I** (code and stack modeled; the headroom, context and stack today **V** from `C4-F2-built.md` §6) | `tools/verify.py` step 7 and its size guard on the candidate |
 | A layer-new track over a still in-place track cannot give Shatter's true reverse, because nothing holds the leaving screen behind moving shards | **I** (§7.1: no third buffer) | `FIRMWARE.md` §12.16 item 1, open |
 
+### §13: specks and lines (written 2026-12-01 for `FIRMWARE.md` §13; the fork's C at `c4` `958075f`; not built)
+
+| claim | grade | basis |
+|---|---|---|
+| No copy of the old screen exists beside the shadow and the framebuffer, so specks and lines cannot pass in front of standing old text and be erased later; they draw only on tiles that have lifted | **V** (the fork's C, §7.1's row) | `zlib_glue.c` 223, 779–799; `FIRMWARE.md` §13.1 |
+| The engine's call-scoped scratch (`eng_marks` 4 × 80 B, `eng_rowbuf` 320 B, `eng_piece`) is held by one draw at a time under the engine word, so TILES' standing bitmap and BOLT's nodes in it add no lock | **V** (the fork's C) | `cfw_context.h` 512–522 |
+| PLAY-AFTER empties the out half at the in half's first drawn step, so the old screen's lit tiles must be kept per lens (the mask), not per instance | **S** (the contract's text, §7.7; not read in C for §13) | `FIRMWARE.md` §13.4 |
+| A tile standing at step k stood at every earlier step of the act and every other pixel is a function of (mask, shadow at k, σ, τ, parameters), so TILES folds (a present that folds equals every step) | **I** (the text's argument) | `FIRMWARE.md` §13.6 |
+| The sine table S[i] = round(16,384·sin(πi/512)), i = 0..256, has no entry within 0.0004 of a half in IEEE double, and its 514 bytes have CRC-32 0x38A3AE55 | **I** (computed: `private/build087/work-ac387/calc13.py`; not yet pinned by a vector) | `FIRMWARE.md` §13.2 |
+| Content-blind budget terms refuse Swarm at 480 at 4 × 4 (≈ 8.3 M) and the logo mesh (≈ 7.5 M), so the record declares its counts (sb, vb) and the engine stops a draw past them | **I** (modeled: `budget13.py`) | `FIRMWARE.md` §13.7, §13.16 item 2, open |
+| The designed programs keep ≥ 20 % of the 8,000,000-unit cap at the grid the phone picks (the tightest Hyperspace at 480, 5.56 M median at 4 × 4); TILES' fixed part at 480 and 4 × 4 is 3.69 M | **I** (modeled: `private/build087/work-ac387/budget13.py`; lit tiles from `ANIM-B2-spec.md` §2.9) | `FIRMWARE.md` §13.9 |
+| §13's engine code ≈ 11–17 KB (TILES 6–9, LINES with the table 4.5–6.5); +2,848 B of context a lens (16,036 → 18,884: the mask and its grid 2,416, the scratch +432); the paint path ≈ 1,308 B under the stock copy's 1,512 | **I** (modeled; the context's base and the stock frame **V** from `C4-F2-built.md`) | `FIRMWARE.md` §13.15 |
+| Each lens projecting the mesh from its own eye (horizontal offsets only) gives about 6 px of disparity across the logo at eye 3 and f = dist = 1,000 | **I** (modeled) | `FIRMWARE.md` §13.8, §13.12 |
+| Arc's bolt cannot follow the leaving row out of the band without widening §7.2's none-backdrop rule to the union of earlier tracks | **I** (§7.2's text) | `FIRMWARE.md` §13.16 item 1, open |
+
 ## Input
 
 | claim | grade | basis |
