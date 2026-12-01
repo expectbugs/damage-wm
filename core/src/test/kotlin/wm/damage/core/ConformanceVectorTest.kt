@@ -900,6 +900,7 @@ class ConformanceVectorTest {
         }
         // C3 B2X: `DAMAGE_SHIP_REPEAT=n` captures each act n times in this JVM (a rate on one act; every failure is kept)
         val repeat = System.getenv("DAMAGE_SHIP_REPEAT")?.toInt() ?: 1
+        val a1Moved = ArrayList<String>()
         for (spec in specs.flatMap { s -> List(repeat) { s } }) {
             // a capture that fails its own checks is a problem of its act; the rest are still played (SV-083)
             val got = try { ShipVectors.captureAct(spec) } catch (e: IllegalStateException) { problems += "${spec.name}: the capture failed — ${e.message}"; continue }
@@ -935,9 +936,24 @@ class ConformanceVectorTest {
             // and X1MX2 moved with C3 SV2, K1-2 stage 1's for the acts that stage Main with C3 SV3, and K1-2 stage 3a's for
             // the acts whose tap opens Settings with K1-2 stage 4f: their inputs are written again, so they are compared as
             // every act is)
+            // Stage A1F: an act A1's new rows moved (the Settings root's `Animations` row counts its settings, 37 before A1
+            // and 43 with The Batman and CRT in three tiers, so list 1's row strip is 12 B longer and its base 12 B lower) is
+            // not compared until stage A2 writes its inputs again with the 16 new acts and the fork's runner fills them —
+            // named here, said below, and only while it differs in its program records alone (every SET, LIST and COMMIT
+            // as the file's)
+            if (spec.name in A1_MOVED) {
+                val off = now.indices.filter { it >= want.size || now[it] != want[it] }
+                if (want == now) problems += "${spec.name}: equal to its file — the A1 exception is stale, remove it"
+                else if (want.size != now.size || off.any { !now[it].startsWith("rec @") || !want[it].startsWith("rec @") })
+                    problems += "${spec.name}: more moved than A1's row strip (entries ${off.joinToString()}; ${now.size} against ${want.size})"
+                else a1Moved += spec.name
+                continue
+            }
             if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
                 "(${now.size} against ${want.size}; first difference at ${now.indices.firstOrNull { it >= want.size || now[it] != want[it] } ?: want.size}) — regenerate it"
         }
+        if (a1Moved.isNotEmpty()) println("ConformanceVectorTest: ${a1Moved.size} shipped act(s) moved by stage A1's rows (the Settings root's " +
+            "Animations count), NOT compared until A2 writes their inputs again and the fork fills them: ${a1Moved.joinToString()}")
         println("ConformanceVectorTest: ${specs.size} shipped acts played again${if (repeat > 1) " $repeat times each (${problems.size} problem(s))" else ""}${dump?.let { ", written to $it" } ?: ", their programs compared with the files"}")
         assertEquals(emptyList(), problems, "the ship vectors:\n" + problems.joinToString("\n"))
     }
@@ -945,6 +961,10 @@ class ConformanceVectorTest {
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
 
     private companion object {
+        /** Stage A1F (`private/build087/ANIM-A1F-built.md` §1): the shipped acts A1's new tier rows moved (their program records
+         *  name list 1's row strip, whose `Animations` row now counts 43 settings) — compared again once A2 has written their
+         *  inputs again and the fork's runner has filled them. */
+        val A1_MOVED = setOf("v5-ship-list1-main-over-depth-352")
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
         /** §6.8: C2 adds bit 10 (bit 9, the link item, still out). */
