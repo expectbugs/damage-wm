@@ -3365,8 +3365,11 @@ brightness byte written by Pulse; an RTC read. **Free after C4:** DamageCaps bit
 still out); flag bits 8–14; telemetry fields 44 and up; ladder stage 8; mode-26 subs 10 and up (6 and 7 only with a
 re-cut of the vectors that pin them, §8.3); row item types 4 and up; GLYPHS kinds 3 and up.
 **§12 takes** (2026-12-01): DamageCaps bits 14–17, verbs 7 and 8, PIECES model 3, `src` 0x10 and 0x11 with the ramp
-**§13 takes** (2026-12-01): DamageCaps bits 18 and 19 (a full build reports `0xffdff`), verbs 9 and 10; no flag bit, telemetry field, reason or ladder stage.
 byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telemetry field, reason or ladder stage.
+**§13 takes** (2026-12-01): DamageCaps bits 18 and 19 (a full build reports `0xffdff`), verbs 9 and 10; no flag bit, telemetry field, reason or ladder stage.
+**§14 takes** (2026-12-01): DamageCaps bits 20–24 (a full build reports `0x1fffdff`), backdrop 0x22 with the track
+header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields; no flag bit, telemetry
+field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
 ## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; not built)
 
@@ -4310,6 +4313,383 @@ either verb; a flag bit, telemetry field, reason or ladder stage for §13.
    terms — every tile a speck, every line its clip's extent — which refuse Swarm at 480 on every page and every mesh of
    the logo's size. **Recommended (a)**, written here.
 
+## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built)
+
+§14 is the contract for the row family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md` D23,
+D25, D28; the design `private/build087/ANIM-B1-spec.md` §2.6–§2.8 and `ANIM-B2-spec.md` §3's Shimmer and Dust scroll):
+the Phosphor trails layer and four Scroll effects, Split-flap, Shimmer, the Dust scroll and Drum. It adds one backdrop —
+**decay** (0x22: the area's last picture dimmed through a table, a level-0 fill at step T) — and four option bits on C4's
+text rows (§8.4–§8.5 as they stand, the place key included): **`flap`** (opt bit 2), **sparkle** (4), **sparks** (5) and
+**drum** (6, with a drum record). Each is a version-2 piece gated by EFFECTS as C3's are; five capability bits (20–24);
+no flag bit, telemetry field, reason or ladder stage, no new call site, thread, allocation or context byte. The decay
+backdrop is the one piece whose step reads more than (the program, its parameters, the seed, the step): it reads the
+picture the panel holds, and §14.3 bounds what that may change — before step T only. Grades as §7: **V-src** read in the
+fork's C (`private/wt/cfw-c4`, branch `c4` at `958075f`), **M** measured (where), **I** inferred or modeled; nothing here
+is measured on the glasses. §14.10's designs are not normative bytes. These are Scroll effects, not transitions: §7.11's
+two halves do not apply (each notch is one bound or played program, and nothing reads `new`).
+
+### 14.1 What §14 carries, and the facts it stands on
+
+| piece | what it is | capability | where |
+|---|---|---|---|
+| decay | backdrop 0x22 on a version-2 track that is not in place; its (f, s) in the track header's reserved byte | bit 20 | §14.2, §14.3 |
+| `flap` | ROWS opt bit 2: a place flips, the new code's top half over the old code's bottom half, on a half tile | bit 21 | §14.4 |
+| sparkle | ROWS opt bit 4: a place's noise steps draw k dots in its glyph's box in place of a noise glyph | bit 22 | §14.5 |
+| sparks | ROWS opt bit 5: a glyph place may shed one spark that drifts and fades before the segment ends | bit 23 | §14.6 |
+| drum | ROWS opt bit 6: rows squashed, moved and dimmed by their distance from a centre row, the amount eased in and out by the pan's progress; the drum record | bit 24 | §14.7 |
+
+| fact | grade | where |
+|---|---|---|
+| One painter draws a step into the framebuffer and END into the shadow (k = T): each track's backdrop (a level fill, the capture, the shadow's copy), then its segment's state, tracks in order | V-src | `damage_motion.c` 1253–1268 (`damage_motion_paint`) |
+| The copy hook's engine call knows its present's path (direct, preserve or stock) at the call; on the direct path the copy has already put the shadow in the framebuffer, on the preserve path the framebuffer holds what the last present left | V-src | `damage_motion.c` 2255–2300 (`damage_engine_present`) |
+| The byte table (`eng_bytetab`, 256 B a lens) is call-scoped scratch under the engine word, built for a track at its step | V-src | `cfw_context.h` 495 |
+| `damage_rows_paint`'s frame is 224 B against kind 0's 240 B; ROWS' deepest paint path 120 + 224 + 56 = 400 B against kind 0's 416 B; the display task's worst 1,916 of 2,048 B | M (`-fstack-usage` and `tools/verify.py` step 7 at F2) | `private/build087/C4-F2-built.md` §6 |
+| A committed vector input sends backdrop 0x22 in a version-2 PLAY without OWN, reserved byte 0, and expects 5 | V (Damage's code) | `firmware/make_vectors.py` 2862 |
+
+### 14.2 The decay backdrop (0x22)
+
+**The backdrop** (bit 20; on a build without it 0x22 is 5, as every unnamed backdrop). A version-2 track's backdrop may be
+**0x22 decay**; in a version-1 record it is 5 (§5.4's enumeration stands). The track header's reserved byte (§5.4, offset
+3), 0 with every other backdrop (5), is with 0x22 the **decay byte**: **f** = bits 4–7 (1..15; 0 is 5), **s** = bits 0–3
+(0..15). Its one map is **D(v) = max(0, ⌊v·f / 16⌋ − s)** for a level v (0..15); D(v) < v for every v ≥ 1 (f ≤ 15), so a
+pixel left to the decay reaches 0 in at most 15 steps, and D(15) is the brightest a trail can be (f 10, s 1: 15 → 8 → 4 → 1
+→ 0, D(15) = 8).
+
+**Where it may stand.** A track with 0x22 is not in place (an in-place track's backdrop is none, 5, §7.2) and **paints
+its whole area** (§7.2's none-backdrop rule: a track with backdrop none may lie inside it). 0x22 is **never in an OWN
+program** (5, a context rule beside `self`'s, §7.2): Scroll effects are bound or played programs; an owned rect's base
+would make the decay read a picture no other rule names. It may stand in any other version-2 program — played (a PLAY
+writes its END) or bound (a SET, a fire, a COMMIT) — over any verb a level backdrop may.
+
+**What it paints** at the instance's step k, on this lens, over the track's area (its rect on this lens, every pixel,
+nibble edges included):
+- **at k < T, on a present that did not copy the shadow into the framebuffer at this present** (the preserve path: the
+  engine's own refresh; §5.3): every pixel's level v becomes **D(v)**, v being what the framebuffer holds there when the
+  track paints — after the tracks before it in this program and the instances of lower slots have drawn this present;
+- **at k = T, and at every step drawn by a present that copied the shadow first** (the direct path: the present of a
+  phone message — a frame, a PLAY, any gated message — whose copy, whole or outside owned rects (§7.3), put the shadow's
+  picture in the framebuffer before the step is drawn): **a level-0 fill**, as backdrop 0.
+Then the track's segment paints as over any backdrop. END(prog, P) is step T (§5.4), so its backdrop is a level-0 fill:
+the shadow, the phone's model, END's CRC and the truth oracle see today's level-0 backdrop exactly; a local instance's
+HOLD redraws step T (§6.4), the same. **The pass** is two pixels a byte through the byte table built once a step from D
+(entry b = D(b >> 4) << 4 | D(b & 15)), a nibble at an odd edge — the backdrop `new`'s form (§7.12) through a table; the
+table is the engine's call-scoped `eng_bytetab`, built before the segment builds its own.
+
+**A step's pixels** at k < T: a pixel the track's segment (or a later track, or a later slot) writes is what it would be
+over a level backdrop, whatever lay under it. A pixel nothing paints shows D(x), x the framebuffer's level there before
+the step; one that only a max-blend paints (sparkle's dots and sparks, §14.5, §14.6; §13's lines) shows max(D(x), v).
+So the trail is the previous drawn picture, dimmed once per drawn step, under whatever the step draws. ROWS never draws a
+source 0 (§8.5), so moved rows land over the dimmed last pose; a picture strip leaves its ground to the trail only when
+its DRAW sets opt bit 4 (a source 0 not drawn, §7.4) — the phone's choice (§14.9).
+
+### 14.3 The exception to "bound programs stay absolute", and its bound
+
+§7.2: "every pixel a bound step paints is a function of its records, parameters and step alone". A track with 0x22 is the
+one exception, and only before step T. **The state beyond (program, parameters, seed, step) is the framebuffer's picture
+in the track's area on this lens before the step**: no bytes of its own, no context field. For one program with one set of
+parameters, **any two histories of presents** give, at a step k < T, the same pixels everywhere but in the pixels of a
+0x22 track's area that nothing paints at step k, or that only a max-blend paints; there each shows D(x), or max(D(x), v)
+with the same v, for some level x (a level-0 fill is D(0) = 0), so the two differ by at most **D(15)** levels. The histories that differ so:
+- **a fold** (a step passed over, §5.3) and **two lenses folding differently** (each lens draws on its own clock, §5.3):
+  the trail has fewer dimmings, or more, where the steps between were not drawn;
+- **a phone message's present mid-notch** (its copy puts the shadow in the area): that step is a level-0 fill there, so
+  it shows no trail, and the next refresh's trail starts from it; **a step drawn again on the direct path** (k ≤ d) the
+  same;
+- **the first drawn step:** a fire's, on the engine's refresh, decays the panel as the fire found it; a PLAY's step 1,
+  drawn by its own present after the copy, has no trail; **a RETARGET** restarts from what the lens last drew.
+- **Step T does not differ:** the backdrop is a level-0 fill, and every other pixel is §7.2's absolute picture — on every
+  history, on both lenses, in END, in HOLD's redraw and for the truth oracle. **Nothing remains once the list has
+  settled.**
+- Every other piece of §14 is absolute: §14.4–§14.7 are functions of (the record, the parameters, the seed, the step).
+The phone's mirror treats a drawing instance's areas as unknown until its end (§5.6), so the exception changes no phone
+model of the panel; the vectors, which carry the clock, pin the decay's pixels exactly (§14.11).
+
+### 14.4 Split-flap: `flap` (ROWS opt bit 2)
+
+**Fields** (bit 21; kind 2 with role 1 or 2, else 5): h1 bits 0–7 N as §8.4, **bits 8–11 the tile level** Lt (0..15),
+bits 12–15 zero (5); w0 = w1 = 0 (5). **The schedule:** §8.5's, with one change — **s = 1 + (H2(seed, κ) mod (n − N −
+1))**, and **n − N ≥ 2** (12, at the values, in place of §8.5's n − N ≥ 1); h = s + ⌈N / 2⌉ as §8.5. So a place's last
+flip is at s + N ≤ n − 1 and every place is whole by step n. The phone sets `flap` on both segments of a pair or on
+neither (§14.9): one place, one schedule (§8.5) needs both to use this s.
+
+**A place's code** at local step t: C(t) = its old code for t < s; the noise alphabet[H3(seed, κ, t) mod n_alpha] for
+s ≤ t < s + N; its new code for t ≥ s + N (§8.5's). **Step t is the owner's of C(t):** role 1 for t < h, role 2 for t ≥ h.
+**A flip step** is s ≤ t ≤ s + N: the place shows **C(t)'s top half over C(t − 1)'s bottom half** — the next card falling
+— and at t > s + N its new code whole. With N = 0 the one flip is at s: new over old.
+
+**What each role draws** at a place where its row has a glyph (a code other than 0 and 32), at its own pen and through its
+RUN's LUT, rows i in order and glyphs in record and pen order (§8.5):
+| step | role 1 (out) | role 2 (in) |
+|---|---|---|
+| t < s | its code whole (with `box`: §8.5's level-0 box first) | nothing |
+| s ≤ t ≤ s + N | the top half of C(t) when t < h; the bottom half of C(t − 1) when t ≤ h | the top half of C(t) when t ≥ h; the bottom half of C(t − 1) when t ≥ h + 1 |
+| t > s + N | nothing | its new code whole |
+
+With the band [y_b, y_b + hb) of row i (y_b = Y(t) + i·pitch + top, hb the record's h) and **the hinge row y_m = y_b +
+(hb >> 1)**, and the glyph's **box columns** [X(t) + p_k, X(t) + p_k + adv_k) (`box`'s, §8.5; none when adv_k ≤ 0):
+- **a top half** is: the box columns × rows [y_b, y_m) filled with **⌊Lt·lvl(t) / 15⌋**, the box columns × row y_m
+  filled with **0**, then the code's glyph drawn as §8.5 draws it, clipped to the track's area and to rows [y_b, y_m);
+- **a bottom half** is: the box columns × rows [y_m + 1, y_b + hb) filled with ⌊Lt·lvl(t) / 15⌋, then the code's glyph
+  clipped to the area and to rows [y_m + 1, y_b + hb);
+- top before bottom when one role draws both; every fill clipped to the area; a noise code 32 draws its half's tile
+  and hinge and no glyph (the tile by phase, as `box`'s); a glyph's pixels overwrite the tile (a source 0 not drawn).
+A top half and a bottom half lie on disjoint rows, so the two roles' halves at one place never cover each other, whatever
+their pens; where pens differ a half's tile covers a neighbouring place's pixels on its own rows, as `box` does. **With
+`box`** (role 1) the level-0 box is filled only at t < s; at a flip step the half tiles stand in for it. PIECEs and FILLs:
+as §8.5 (role 1 none, role 2 every step). A glyph with no partner runs its own role's cells of the table alone (§8.5): an
+old glyph alone flips through its half of the noise and its last bottom half at h, then nothing.
+
+**At rest:** a place's steps before s and after s + N are drawn as without `flap` (with this s); **step n is ROWS' step
+n without `flap`** (role 2's new codes whole, role 1 nothing, no tile), so a bound list's step T is its rest picture.
+**The paint:** the half draws are `damage_glyph_draw` with a narrower row clip (its 56-B frame); the tiles and the hinge
+a leaf beside `damage_rows_box` (40 B); the flip decision beside `damage_rows_phase` (20 B) — inside §14.13's frame rule.
+
+### 14.5 Shimmer: sparkle noise (ROWS opt bit 4)
+
+**Fields** (bit 22; role 1 or 2, else 5): h1 as §8.4 (N in bits 0–7, bits 8–15 zero); **w0** bits 0–3 **k** (1..8, else
+5), bits 4–5 **z − 1** (the dot's side z, 1..4 px), bits 6–7 zero, bits 8–11 **ℓ0** (the lowest dot level, 0..15), bits
+12–15 zero (5); w1 = 0 (5). **The alphabet is not read:** with sparkle its off4 is not read, walked, counted in the read
+range or the budget, whatever it holds (0xFFFF and an off4 outside the cache are taken).
+
+**A noise step** of a place (s ≤ t < s + N, §8.5's schedule unchanged) is drawn by its owner (role 1 for t < h, role 2
+from h) as **k dots** in that role's glyph box [X(t) + p_k, X(t) + p_k + adv_k) × [y_b, y_b + hb) (no dots when adv_k ≤ 0),
+in place of the noise glyph (none when hb is 0). Dot d (0..k − 1): r = **H3(seed, κ, (d << 8) | t)**; its corner x = X(t) + p_k + ((r &
+0xFFFF) mod adv_k), y = y_b + (((r >> 16) & 0xFFF) mod hb); its level **ℓ = ℓ0 + ((r >> 28) mod (16 − ℓ0))**; the
+square [x, x + z) × [y, y + z), clipped to the box and the track's area, each pixel written **max(pixel, lut[ℓ])** (lut
+the RUN's two-stage LUT at lvl(t), §8.5; lut[0] = 0 leaves the pixel). Dots are drawn d = 0 .. k − 1, in the glyph's place
+in the record and pen order; with `box` (role 1, t < h) after the level-0 box. Every other step is §8.5's.
+
+**At rest:** the dots are drawn only in noise steps, all before s + N ≤ n: **step n is ROWS' step n without sparkle.**
+With N = 0 nothing changes. **The paint:** one `noinline` leaf for a place's dots (a byte read and write a pixel), ≤ 40 B.
+
+### 14.6 The Dust scroll: sparks (ROWS opt bit 5)
+
+**Fields** (bit 23; role 0, else 5): h1 bits 0–7 zero, bits 8–9 **z − 1** (the spark's side, 1..4 px), bits 10–15 zero
+(5); **w0** bits 0–7 **ρ** (the chance a place sheds a spark, in 256ths), bits 8–15 **life** (1..255; 0 is 5); **w1**
+bits 0–7 **dx**, bits 8–15 **dy** (each s8, a quarter pixel a step), any value. **n − life ≥ 1** (12, at the values).
+
+**The places.** With sparks each glyph of a role-0 segment has §8.5's place (i, j) and key κ = (i << 16) | j (j counting
+the record's RUN codes, 0 and 32 included). For a place whose code is not 0 or 32: r1 = **H2(seed, κ)**, r2 =
+**H3(seed, κ, 256)**, r3 = **H3(seed, κ, 257)**. It **sheds a spark** when (r1 & 0xFF) < ρ and hb ≥ 1, born at local step **b = 1 +
+((r1 >> 8) mod (n − life))** and alive at b ≤ t < b + life (so b + life ≤ n). Its offset in the glyph's box: ox = (r2 &
+0xFFFF) mod max(adv_k, 1), oy = (r2 >> 16) mod hb; its speed σ = 4 + (r3 & 7) (eighths). At a live step t, with age
+a = t − b: its corner **x = X(t) + p_k + ox + ((dx·σ·a) >> 5)**, **y = Y(t) + i·pitch + top + oy + ((dy·σ·a) >> 5)**
+(32-bit, `>>` arithmetic: it rides with its row and drifts from it), its level **v = lut[⌊15·(life − a) / life⌋]** (the
+RUN's two-stage LUT at lvl(t)); the square [x, x + z) × [y, y + z) clipped to the track's area, each pixel written
+**max(pixel, v)**. A place's spark is drawn right after its glyph (whatever the glyph drew).
+
+**The cull with sparks:** a row is skipped when its band **grown by R rows above and R + z rows below** does not meet the
+area's rows, with R = ((|dy|·11·(life − 1)) >> 5) + 1 (a spark's farthest drift, rounded out) — so the cull still drops
+nothing that would be drawn. **At rest:** b + life ≤ n, so **no spark is drawn at step n**: step n is ROWS' step n
+without sparks. **The paint:** one `noinline` leaf for a spark, ≤ 40 B.
+
+### 14.7 Drum: the row map and the drum record (ROWS opt bit 6)
+
+**Fields** (bit 24; role 0, else 5): h1 = 0 (5); **w0** the drum record's off4; **w1** **yc** read as s16, the drum's centre
+row as an offset from the track's area top (a pair has one row range, so both lenses share it). **The drum record** at w0
+(walked at a PLAY, PLAY-AFTER, fire and COMMIT, never at a SET; inside the instance's read range):
+`n u8 (1..33) · c u8 (0..n − 1) · sh u8 (0..7) · 0 u8 · A[0..16] u16 (each 0..4096; A[0] = A[16] = 0) · 0 u16 · n × { dy
+s16 · sq u8 · dim u8 }` — 40 + 4n bytes; any field out of range, a reserved byte or the u16 not 0, or the record not
+inside the cache: 5.
+
+**The amount** at local step t: e = E[t] (the segment's eased value, as X(t) and Y(t) use it, §7.6), **e' = min(max(e, 0),
+4096)**, i = e' >> 8, ν = e' & 255; **α = 0 when i = 16, else (A[i]·(256 − ν) + A[i + 1]·ν) >> 8**. E[0] = 0 and E[n] =
+4096 (§5.4), so α = 0 at the segment's steps 0 and n whatever the curve between.
+
+**A row's entry.** Row i's centre offset **δ = Y(t) + i·pitch + top + (hb >> 1) − (t_a + yc)**, t_a the track area's top
+row (Y(t) is a panel row, §8.4), q = δ + (c << sh) (s32). For each field F of the entries (dy, sq, dim): F(q) = F[0] when q ≤ 0; F[n − 1]
+when q ≥ (n − 1) << sh; else, with i0 = q >> sh and ν = q & ((1 << sh) − 1), **F(q) = (F[i0]·((1 << sh) − ν) + F[i0 +
+1]·ν) >> sh** (32-bit, `>>` arithmetic). Then **DY = (dy(q)·α) >> 12**, **SQ = (sq(q)·α) >> 12** (0..255) and **DM =
+(dim(q)·α) >> 12** (0..255).
+
+**The row map.** The row's drawn height **H' = hb − ((hb·SQ) >> 8)** (1..hb; a band of 0 rows draws nothing), its drawn band top **y' = y_b + ((hb − H')
+>> 1) + DY**; output row o (0 ≤ o < H') at panel row y' + o shows band row **ρ(o) = ⌊(2o + 1)·hb / (2·H')⌋** (u32; the
+row map's form, §6.6) — one source row at most for each, never one twice (H' ≤ hb). Row i's items are drawn as §8.5
+draws them — record order, pen order, a source 0 never drawn — with each pixel that would lie on band row ρ placed on panel
+row y' + o for the o whose ρ(o) is ρ, and not drawn when there is none; columns unchanged; clipped to the track's area.
+**The dim** is a third factor of the LUT: **lut_D[s] = ⌊lut[s]·(255 − DM) / 255⌋**, and a FILL writes ⌊⌊L·lvl(t) / 15⌋·
+(255 − DM) / 255⌋. **The cull** is on the drawn band [y', y' + H'). At α = 0, H' = hb, y' = y_b, ρ is the identity and
+DM = 0: **ROWS' own pixels**, so steps 0 and n — a bound list's step T — are the flat list exactly.
+
+**Not a scaled ROWS for Crush or Flip** (§8.12 keeps those on pictures): the scale is vertical, never above 1, and reads
+no other row. **The paint:** the row-mapped writer is a `noinline` sibling of `damage_glyph_draw` (decoding every source
+row, writing the kept ones as runs), its frame ≤ 56 B; the entry, the amount and the map's parameters a leaf ≤ 24 B.
+
+### 14.8 The walk's refusals in order, the budget's terms, the largest accepted case
+
+**The order** is §7.2's, with §8.4–§8.5's ROWS checks at the walk; §14's checks at their places: no shadow (4) → length
+(1) → the lease (3) → the busy word (14) → DRAW2 (9) → ENGINE (15) → EFFECTS (15, PLAY-AFTER) → slot and period (12) →
+**the walk (5):** the header; **each track's backdrop** (0x22 without bit 20, or in a version-1 record) and **reserved
+byte** (with 0x22, f = 0; with any other backdrop, not 0); each segment's verb and kind; **ROWS' opt bits** — bit 2
+without bit 21, 4 without 22, 5 without 23, 6 without 24, bits 0 and 1, and every one of bits 2, 4, 5 and 6 on kinds 0
+and 1 — then **more than one of bits 2, 4, 5 and 6**, then **each bit's role** (2 and 4 need role 1 or 2; 5 and 6 need
+role 0; `box` stays §8.5's), then **the fields each bit uses** (§14.4–§14.7: h1, w0, w1, decided after substitution, so a
+SET of a segment whose w0 comes from a parameter decides sparks' life 0 there: 5), then §8.4's other fields; the pref
+codes; **the context rules** (0x22 in an OWN program: 5); every record — §8.5's walk, then **the drum record** (§14.7) →
+**areas (2)** → **the none-backdrop rule (2)** (0x22 paints its whole area) → **the values (12)**: §8.5's, with **n − N ≥
+2 under `flap`** and **n − life ≥ 1 under sparks** → **the step budget (12)** → the capture range (5) → the thread and
+flags at first use (11). A RETARGET of a ROWS instance stays 12 (§8.5); a RETARGET of a DRAW-only program with 0x22 is
+taken (it restarts from what the lens last drew, §14.3).
+
+**The budget's terms** (§7.12's sum and cap; A, Wa and Ha the larger lens's; unsigned 64-bit; I):
+- **backdrop 0x22: 3·A** (the byte table's rate, §7.12; the table's build inside the track's 1,024);
+- **`flap`:** each code of a RUN other than 0 and 32 adds **16·Lg + 10·g + min(max(adv, 0), Wa)·min(hb, Ha) + 1,116** — a
+  second (half) glyph draw at §8.5's rates, the two half tiles and the hinge at the fill rate, and three fills' setup at
+  M0's box fill (372 u each, §8.5);
+- **sparkle:** each such code adds **k·(10·z² + 64)** (a dot a pixel at a time), and Lg and g count the codes' glyph
+  records only (the alphabet is not read);
+- **sparks:** each such code adds **10·z² + 64**;
+- **drum:** each row the segment names adds **64 + 4·min(hb, Ha)** (the entry, the amount and the map); the items' terms
+  stand (the row-mapped writer decodes each token once and writes no more pixels than the glyph has).
+These sit beside §8.5's ROWS term (§8.8's rates, M0's measured box fill); field 34 and the 114's field 9 check them on
+the glasses.
+
+**The largest accepted cases** (one instance at the cap, I): decay over the whole panel 0.92 M (11.5 % of the cap) with
+the rest of the program free; `flap` at Lg 40 and 8 × 16 glyphs about 1,520 flipping places in one track, at Lg 80 about
+1,220 (m ≤ 32 rows of ≤ 255 codes names more; the cap decides, 12); sparkle at k 8 and z 4 adds 1,792 u a code; sparks
+with z 4 224 u a code; drum 1,084 u a row of 255.
+
+**The designed programs** (I; Main's and a window list's bound pan as `private/build087/work-C0/rows_budget.py` models it,
+Global's 22 glyphs a row, glyphs 8 × 16, Lg 40 / 80 B, a band 28 rows high, Scramble as three pairs of tracks;
+`private/build087/work-ac287/budget14.py`):
+
+| program | 288 | 352 | 416 | 480 |
+|---|---|---|---|---|
+| the pan alone (C4) | 0.48 / 0.59 M | 0.60 / 0.75 M | 0.73 / 0.90 M | 0.86 / 1.06 M |
+| the pan with trails | 0.72 / 0.83 M | 0.93 / 1.07 M | 1.14 / 1.31 M | 1.35 / 1.55 M |
+| Split-flap (`box`) | 1.84 / 2.23 M | 2.37 / 2.87 M | 2.90 / 3.52 M | 3.43 / 4.16 M |
+| Split-flap with trails | 2.08 / 2.48 M | 2.69 / 3.20 M | 3.31 / 3.93 M | 3.92 / 4.65 M |
+| Shimmer (k 3, z 2, `box`) | 0.93 / 1.13 M | 1.20 / 1.45 M | 1.47 / 1.78 M | 1.74 / 2.11 M |
+| the Dust scroll (z 2) | 0.49 / 0.61 M | 0.63 / 0.77 M | 0.76 / 0.93 M | 0.89 / 1.09 M |
+| Drum (three rows more at each end) | 0.74 / 0.94 M | 0.87 / 1.10 M | 1.00 / 1.25 M | 1.13 / 1.41 M |
+| Drum with trails | 0.99 / 1.18 M | 1.20 / 1.42 M | 1.41 / 1.66 M | 1.62 / 1.90 M |
+
+Every designed program keeps at least 40 % of the cap (Split-flap with trails at 480 and Lg 80, 4.65 M, the tightest).
+
+**Step times** (I, `ANIM-B1-spec.md` §2.6–§2.8 and `ANIM-B2-spec.md` §3, on §8.8's M0 rates; the glasses' field 34
+decides): the decay pass +0.8 / 1.2 ms a step on a window list's area at 352 / 480 — Global keeps P 16, T 19 at 352, P 17
+at 416 on the fit base, P 18–19 at 480; `flap` ≈ +15.5 µs a flipping glyph, about a third of a Global row's glyphs a step
+at N 6 of T 19: +1.2 ms, P 16 at 352, 17 at 416, 19 at 480; sparkle ≈ 1 µs a dot in place of a 24.9-µs noise glyph
+(cheaper than Scramble); sparks +0.1–0.3 ms a step on Global; Drum +1.1–2.2 ms (Global at 352 12.5–13.6 ms on the fit
+form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (the length holds).
+
+### 14.9 Capabilities, flags, telemetry, the ladder; the phone's rules
+
+- **DamageCaps bit 20 (decay):** backdrop 0x22 and its byte. **Bit 21 (`flap`)**, **bit 22 (sparkle)**, **bit 23
+  (sparks)**, **bit 24 (drum, with its record):** ROWS opt bits 2, 4, 5 and 6 with their fields, terms and rules. Each can
+  ship without the others and without §12's and §13's bits; bits 21–24 sit on ROWS (bit 12), bit 20 on EFFECTS alone. A
+  build with every bit of §12, §13 and §14 reports **features `0x1fffdff`**. **No flag bit** (every piece is a version-2
+  piece gated by EFFECTS, flag bit 6; a disarm closes nothing, §7.9), **no telemetry field** (field 34 and the 114's
+  field 9 time the steps), **no reason** (5 and 12 as §14.8), **no ladder stage**. **Without its bit** the image refuses
+  the piece as C4 does (a backdrop, a reserved byte or an opt bit: 5) and the phone never sends it.
+- **Trails** (Adam's "Phosphor trails": one row in the Scroll tier's sub menu, `MOTION.md` §7's amendment; its default
+  is his, D28 — off until he has seen a sequence): with the row on, bit 20 reported and stage 5 or above, every list track the phone would give a
+  level-0 backdrop gets 0x22 instead, with one (f, s) constant (10, 1 to start; his look on the six-notch clip); the tracks
+  that lie inside it keep backdrop none. A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
+  leaves the trail (at step T it lands over the level-0 fill, so END is unchanged). Every Scroll effect takes it,
+  including Arc's bolt (§13.12) and the four below.
+- **Split-flap, Shimmer, the Dust scroll and Drum** are `ScrollEffect` entries (Global and each app's row, one effect an
+  app, never random), offered on text rows only — their bit reported, stage 6 or above, Global `Cached text` on (§8.9).
+  Where a list is drawn as pictures they play their nearest picture form — Split-flap and Shimmer as Scramble's, the Dust
+  scroll and Drum as the plain pan (Slide) — and the journal says why. **Pairs:** a Split-flap or Shimmer pair sets the
+  bit on both segments with equal seeds, n, N and parameters (§8.9's pairs; `flap` changes s). **Drum:** the drum record
+  lies with the list's resident records (Main's region, re-staged as they are, §8.9), two to four more rows named at each
+  end (m ≤ 32) to fill the squashed edges, one record and one yc (the band's centre) on all three tracks of the pan, so
+  what moves moves together. **The Dust scroll:** dx and dy against the pan's direction (the notch's sign), ρ, life and z
+  constants (his look). **Shimmer:** k, z and ℓ0 constants.
+- **The fit:** each effect's step from §14.8's figures (I) until field 9 corrects it (§7.12); where it is short, frames
+  give. **MotionSim** models the decay (from the picture its own panel holds, the path of each present included), the
+  four bits and the drum record from this text; the mirrors and the truth oracle draw them as every verb, and the oracle
+  reads step T, which §14.3 leaves absolute.
+
+### 14.10 The effects as designed (not normative bytes)
+
+Main's bound pan at 352, P 16, T 19, Depth or Slide on text rows (§8.9's three tracks); each step's figure in §14.8.
+| effect | tracks and bits | parameters (his look on the six-notch clip) | at T |
+|---|---|---|---|
+| Trails | the three tracks' level-0 backdrops → 0x22 (f 10, s 1) | three steps of afterglow, ≈ 47 ms at P 16 | level-0 fill: the rest picture |
+| Split-flap | Scramble's three pairs (role 2 with 0x22 or level 0, role 1 inside it), `flap` and `box` on each | N 6, Lt 3 | every place's new code whole (s + N ≤ 18) |
+| Shimmer | Scramble's three pairs, sparkle on each | N 6, k 3, z 2, ℓ0 8 | the new codes (noise steps end by n) |
+| the Dust scroll | the pan's rows tracks and band, sparks on each | ρ 64, life 6, dx 0, dy −8 on a downward notch, z 2 | no spark (b + life ≤ n) |
+| Drum | the pan's three tracks, drum on each, m + 3 rows at each end | n 33, c 16, sh 4, sq 0 → 160, dim 0 → 140, dy toward the centre ≤ 12, A a hump peaking at e 2048 | α 0: the flat list |
+
+### 14.11 Vectors: §14's part of the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
+
+Every §14 vector carries the feature sets of the builds it can run on (`0x1fffdff`, and each set a build that has its
+bits reports); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
+back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
+`make_vectors.py` 2862's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
+opt-bit steps, which are sent in forms every build refuses 5 (bits 2 and 4 with role 0, bit 5 with w0 = 0, bit 6 with
+role 1). Each vector below is played at every step; the decay's as a `"pair"` too.
+
+| vector | what it exercises |
+|---|---|
+| `v7-decay` | a ROWS pan and a DRAW strip pan (opt bit 4) with 0x22 at every step on the engine's refresh: each step's unpainted pixels D(the last step's); (f, s) = (10, 1), (15, 0), (1, 15); odd area edges; a per-lens track; step T and END equal to the same program with a level-0 backdrop (the runner compares the CRCs); a played program (its END a level-0 fill) and a bound fire with its COMMIT and a DISCARD; a none-backdrop track inside it |
+| `v7-decay-fold` | the same program on two wake schedules, every step and with steps folded (each schedule's pixels pinned); a phone frame mid-notch (its step a level-0 fill, the next refresh's trail from it); a step drawn again on the direct path; a RETARGET of a DRAW-only program mid-motion; equal at T on every schedule |
+| `v7-rows-flap` | role 1 over role 2 at one area with `flap`, N 0, 1, an even and an odd N ≥ 3, every step 0..n, with and without `box`, Lt 0 and 9; pens equal and different; a kerned pair and adv ≤ 0 (no tile); code 32 in a row and a noise code 32 (the tile by phase); a glyph with no partner each way; band heights odd and even (the hinge row); a row partly outside the area; lvl eased; step n equal to the pair without `flap`; n − N = 2 taken, 1 refused (12) |
+| `v7-rows-sparkle` | k 1 and 8, z 1 and 4, ℓ0 0 and 15; dots at the box's edges clipped; over a lit glyph (max); with `box`; adv ≤ 0 (no dots); N 0; the alphabet's off4 0xFFFF and outside the cache (taken); step n equal to the pair without sparkle |
+| `v7-rows-sparks` | ρ 0, 128 and 255; life 1 and n − 1; dx and dy at −128, 0 and 127; z 1 and 4; a spark across the area's edge; a row culled only when its grown band misses the area, and one kept by it; RING and plain tables; opt bit 7 with a tag; no spark at step n; n − life = 0 (12) |
+| `v7-rows-drum` | SQ 0, 128 and 255 (H' = hb, about half, 1); sh 0 and 7; δ before the first entry, past the last, on one and between; A at its points and between, an overshoot ease (e clamped); DM 0 and 255; a FILL and a PIECE in a drummed row; rows culled by the drawn band; steps 0 and n equal to the plain pan; per lens |
+| `v7-rows-order` | one refusal per check in §14.8's order, each on a build with and without its bit: 0x22 in a version-1 record, in an OWN program, with f 0, the reserved byte with another backdrop; each opt bit without its bit and on kinds 0 and 1; two of bits 2, 4, 5, 6; each bit with the wrong role; each field's reserved bits; k 0 and 9; life 0; the drum record's every malformation and past the cache; a cache write over the drum record closing the instance |
+| `v7-rows-budget` | each new term (0x22, `flap`, sparkle, sparks, drum) with a sum of exactly 8,000,000 taken and one unit over refused (12); per-lens rects of different sizes judged by the larger |
+| `v7-rows-acts` | §14.10's five on Main's bound pan at 352 and 480, fired across a notch and both RING wraps, COMMIT and DISCARD; each Scroll effect with trails; the rest picture at T equal to the plain pan's |
+
+The differential fuzz (`firmware/fuzz_vectors.py`) gains 0x22 (on fixed tick lists, both sides deterministic), the four
+bits and the drum record; the host differential compares `flap`, sparkle, sparks and drum at step n, and drum at α = 0
+at every step, with plain ROWS.
+
+### 14.12 The failure envelope (`FORK.md` §3.8: a clears · b a write that never lands · c keyed on · d other tasks, the other lens · e one read · f siblings)
+
+| piece | a | b | c | d | e | f |
+|---|---|---|---|---|---|---|
+| the decay's read of the framebuffer (the state beyond the step's inputs, §14.3) | holds no bytes: a level-0 fill at step T and at every present that copied the shadow resets the trail; a close, a keyframe or a release point leaves the framebuffer to the next copy | no wait; a lost present is a fold (§14.3's bound) | this lens's framebuffer in the track's area at the moment the track paints | the display task only, under its claim; the image worker writes the shadow, never the framebuffer; LEFT folds on its own clock and cannot report | once a step, a pixel once | the in-place base (§7.2), the copy and the held copy (§7.3), LAND, END's painter (k = T), HOLD's redraw (§6.4) |
+| the decay byte and its table | parameters; the table is call-scoped (`eng_bytetab`) | — | the track header | the engine word's holder, one draw at a time | built once a step | the byte table's other users (DRAW of `new`, PIECES, SHRINK), built after it |
+| `flap`'s halves, sparkle's dots, sparks, the drum's map | no state: functions of (seed, κ, t, the record, the parameters) | — | the place (§8.5) and the segment's fields | the display task only | once a step | §8.5's schedule and `box`, §7.6's hash, the cull, the row map's form (§6.6) |
+| the drum record | its read range closes the instance on a meeting write (§5.6) | a record not written: the walk refuses the fire (5), the phone's list plays without the drum until it is proved (field 17) | walked once at the opening walk | the ui_task walks under the word; the display task reads under its claim; LEFT walks the same bytes | an entry a row a step | the row table, the alphabet, the ease table, the read range |
+| **phone:** the Trails row and the four effects' choices | settings, persisted with the Scroll tier's | — | the setting | the shell loop only | read at each notch's build | every Scroll effect's row |
+| **phone:** the drum record in Main's region | as §8.11's resident-list map: every release point and session start, re-staged with the list | a lost write: the list is not offered the drum until field 17 counts it | (list, height, session generation) | the shell loop only | — | the resident lists, the face block |
+
+§14 adds no timeout, no allocation, no new call site, no thread and no context byte. Every refusal is a 114 outcome 2
+with its reason.
+
+### 14.13 The engine's room
+
+| piece | code (I) | context a lens | cache | paint frame |
+|---|---|---|---|---|
+| decay | 0.3–0.6 KB | 0 (`eng_bytetab`, call-scoped) | 0 | a `noinline` leaf of `damage_motion_paint` beside the level fill, no deeper than the path through `damage_effects_paint` it sits beside |
+| `flap` | 1–1.5 KB | 0 | 0 | the half draws in `damage_glyph_draw` (56 B), the tiles beside `damage_rows_box` (40 B), the decision beside `damage_rows_phase` (20 B) |
+| sparkle | 0.4–0.8 KB | 0 | 0 | a leaf ≤ 40 B |
+| sparks | 0.5–1 KB | 0 | 0 | a leaf ≤ 40 B |
+| drum | 1.5–2 KB | 0 | the drum record, 40 + 4n ≤ 172 B, with a list's resident records | the row-mapped writer ≤ 56 B, the entry's leaf ≤ 24 B |
+| **§14** | **≈ 3.7–5.9 KB** of the 236,972 B headroom (`C4-F2-built.md` §6), beside §12's 11–17 KB and §13's 11–16 KB | **0** (16,036 → 18,884 B with §12 and §13, unchanged by §14) | ≤ 172 B a list height | **§8.8's rule kept:** `damage_rows_paint`'s own frame ≤ 240 B (224 B today, M) and the deepest chain below it ≤ 56 B, so ROWS' path stays ≤ kind 0's 416 B; the display task's worst stays the stock copy's 1,916 of 2,048 B (`-fstack-usage` and `tools/verify.py` step 7 decide on the candidate) |
+
+Inside `ANIM-B1-spec.md` §1's ceiling for P7–P9 (≈ 2.8–4.1 KB of it here) and `ANIM-B2-spec.md` §5's for the ROWS bits
+(+1–2 KB, +16 B of frame). The heap's fields 8 and 28 are read before the sitting (D28).
+
+### 14.14 Not built, and open
+
+**Not built:** a decay in an OWN program or on an in-place track; a decay table in the cache (D's two nibbles carry the
+look); a stateless trail (ghost redraws, 2–3× a step: `ANIM-B1-spec.md` §5 e); a flip animated within a step (the falling
+flap squashed); `flap`, sparkle, sparks or drum on kinds 0 and 1 or on pictures (the phone plays their nearest picture
+form); two of the four bits on one segment; sparks or drum with roles; Drum as a list at rest (the notch form, D28); a
+scale above 1 or a horizontal scale (Crush and Flip stay pictures, §8.12); a RETARGET of any ROWS instance; a flag bit,
+telemetry field, reason or ladder stage for §14.
+
+**Open (both readings; the recommendation):**
+1. **The decay at a present that copied the shadow.** `ANIM-B1-spec.md` §2.6 lets it decay the copy: the trail at that step
+   is the shadow's picture dimmed — the list as the phone last drew it (a bound notch's start pose) or, under a played
+   program, its END (the rows' destination) — at up to D(15), fading over the next steps; a PLAY's step 1, drawn by its own present, would show its END dimmed.
+   Readings: **(a)** a level-0 fill
+   at such a step (written above: that step shows no trail, the next starts again); **(b)** the copy decayed (no rule on
+   the path; a one-step dim picture of a pose the rows are not in). Both are exact and bounded by §14.3. **Recommended
+   (a)**: no picture appears that the motion did not draw; it costs one argument on the paint's call.
+2. **Where a spark lives.** `ANIM-B2-spec.md` §3 places a spark "at the pen's position, drifting against the motion".
+   Readings: **(a)** it rides with its row and drifts from it (written above; the cull grows by the drift alone);
+   **(b)** it stays where it was born on the panel and drifts there (the list leaves it behind; the cull must also grow by
+   the pan's whole move, |dy|·max E, read from the ease). **Recommended (a)**: with dx, dy set against the pan the dust
+   still trails the rows; (b) costs a second reach rule for the same picture to within the pan's easing, and his eye on
+   the clip decides whether it is wanted.
+
 ## 9. Conformance vectors (Phase 1)
 
 - **Location:** `damagewm/firmware/vectors/*.json` (data, no code). Inputs are written by
@@ -4726,7 +5106,10 @@ phone's keeper applies the hold-back rule before re-arming.
   (11); depth signed (a dip); the post through the constant `0x00473FF7`; no inverse bit on row items; the hold-back
   lands at stage 3; the v6 list completed; Scramble's key against today's Main stated.
 - 2026-12-01 — §12 written (the animations' first engine family, `private/build087/ANIM-AC-brief.md`, D28): the
-- 2026-12-01 — §13 written (specks and lines: TILES, verb 9, with the mask, the schedule, the specks and the overlay; LINES, verb 10, with the line, the sine table, MESH and BOLT; bits 18 and 19; the contract only, not built): two points open (§13.16).
   vacated part's new screen (`src` 0x10 / 0x11 and its ramp), the line profile, FLOW (verb 7), SHRINK's carry, row
   profile, quiver and column-map path, BURN (verb 8), PIECES model 3, a later track that waits out the move; bits
   14–17; the v7 set; Melt, Wobble, Fire, Shatter and Squeeze-pop as worked examples; two points open (§12.16).
+- 2026-12-01 — §13 written (specks and lines: TILES, verb 9, with the mask, the schedule, the specks and the overlay; LINES, verb 10, with the line, the sine table, MESH and BOLT; bits 18 and 19; the contract only, not built): two points open (§13.16).
+- 2026-12-01 — §14 written (the row effects: the decay backdrop 0x22 and its bounded exception before step T; ROWS opt
+  bits 2 `flap`, 4 sparkle, 5 sparks and 6 drum with the drum record; bits 20–24; the contract only, not built): two
+  points open (§14.14).

@@ -256,6 +256,19 @@ arguments — instruction-level reads decide.
 | Each lens projecting the mesh from its own eye (horizontal offsets only) gives about 6 px of disparity across the logo at eye 3 and f = dist = 1,000 | **I** (modeled) | `FIRMWARE.md` §13.8, §13.12 |
 | Arc's bolt cannot follow the leaving row out of the band without widening §7.2's none-backdrop rule to the union of earlier tracks | **I** (§7.2's text) | `FIRMWARE.md` §13.16 item 1, open |
 
+### §14: the row effects (written 2026-12-01 for `FIRMWARE.md` §14; the fork's C at `c4` `958075f`; not built)
+
+| claim | grade | basis |
+|---|---|---|
+| One painter draws a step into the framebuffer and END into the shadow (k = T), each track's backdrop before its segment, so a decay backdrop that is a level-0 fill at step T leaves END, its CRC, HOLD's redraw and the rest picture exactly as with backdrop 0 | **V** (the fork's C) for the painter; **I** for the consequence | `damage_motion.c` 1253–1268; `FIRMWARE.md` §14.2 |
+| The copy hook's engine call knows its present's path, so the decay can be a level-0 fill at a present whose copy put the shadow in the area (no ghost of the shadow's pose) | **V** (the fork's C) for the path; **I** for the cost (one argument on the paint's call) | `damage_motion.c` 2255–2300; `FIRMWARE.md` §14.2, §14.14 item 1, open |
+| A decay track's step k < T differs between any two histories of presents (folds, the two lenses, a message's present mid-notch) only in pixels nothing paints at k or only a max-blend paints, each by at most D(15) levels; step T never differs | **I** (the text's argument; D(v) < v for v ≥ 1 and a level-0 fill is D(0)) | `FIRMWARE.md` §14.3; `v7-decay-fold`'s pinned schedules decide |
+| `flap` with s over n − N − 1, sparkle's dots in noise steps, sparks with b + life ≤ n and the drum's amount 0 at E[0] and E[n] leave step n equal to plain ROWS, so a bound list's step T is its rest picture | **I** (the text's argument) | `FIRMWARE.md` §14.4–§14.7; the vectors' step-n comparisons and the host differential decide |
+| A committed vector input sends backdrop 0x22 in a version-2 PLAY without OWN, reserved byte 0, expecting 5; with f = 0 refused it answers 5 on a bit-20 build too | **V** (Damage's code) for the input; **I** for the answer | `firmware/make_vectors.py` 2862; `FIRMWARE.md` §14.11 |
+| The designed row effects keep ≥ 40 % of the 8,000,000-unit cap at every height (Split-flap with trails at 480 and Lg 80 the tightest, 4.65 M); decay over the whole panel is 0.92 M | **I** (modeled: `private/build087/work-ac287/budget14.py` on `work-C0/rows_budget.py`'s pan) | `FIRMWARE.md` §14.8 |
+| Step costs: the decay pass +0.8 / 1.2 ms a step at 352 / 480, `flap` ≈ +15.5 µs a flipping glyph, sparkle ≈ 1 µs a dot, sparks +0.1–0.3 ms, Drum +1.1–2.2 ms on Global | **I** (modeled: `ANIM-B1-spec.md` §2.6–§2.8, `ANIM-B2-spec.md` §3, on M0's rates) | field 34 and the 114's field 9 on the glasses |
+| §14's engine code ≈ 3.7–5.9 KB; no context byte; the drum record ≤ 172 B a list height; `damage_rows_paint` ≤ 240 B with the deepest chain below it ≤ 56 B keeps ROWS' path at kind 0's 416 B (224 + 56 today) | **I** for the new code and frames; **M** for today's frames (`-fstack-usage`, `C4-F2-built.md` §6) | `-fstack-usage` and `tools/verify.py` step 7 on the candidate |
+
 ## Input
 
 | claim | grade | basis |
