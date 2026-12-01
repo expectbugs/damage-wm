@@ -497,9 +497,17 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
                     if (now - lastL1FireAt < 300) reach("a cover over bound list 1 with a notch of it in flight") }
                 "cover" } }
             else -> {
-                // a notch racing a change of what is in front (pins 7 and 13's shapes): the change 0–40 ms after the notch
+                // a notch racing a change of what is in front (pins 7 and 13's shapes): the change 0–40 ms after the notch — or
+                // (decisions D12 item 1) the mirrored order: list 1's count change or withdrawal first, its notch 1–39 ms after,
+                // on the entries RIGHT holds until the CLEARs land (an odd d on those two kinds: the same draws)
                 val kind = 1 + r.nextInt(2); val d = r.nextInt(41).toLong(); val k = r.nextInt(4)
                 val f = rules.front?.list
+                if (f == 1 && k <= 1 && d % 2 == 1L) {
+                    val what = if (k == 0) { if (count1()) "a count change" else "nothing" } else { if (withdraw1()) "a withdrawal" else "nothing" }
+                    at(now + d) { gesture(kind) }
+                    if (what != "nothing") reach("the mirrored order: a notch on list 1 after $what" + if (rules.front == null) " (withdrawn)" else " (in place)")
+                    return "a front change racing a notch (list 1, +$d ms)"
+                }
                 gesture(kind)
                 at(now + d) {
                     val what = when {
@@ -1202,7 +1210,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (g >= 0 && g !in reportHeardAt) reportHeardAt[g] = now
         if (g >= 0) ringHeard(g, "115")
         val before = row; val before1 = row1; val before2 = row2; val carried = carriedNow(); val heardBefore = rules.sHeard
-        val opening = !rules.burstOpen
+        val opening = !rules.burstOpen; val owed0 = rules.owesScroll + rules.owesAny
         val fl = rules.front?.list; val markNow = a.list?.let { rules.markOf(it) }
         val heldFor = a.entry?.let { rules.heldEntry(it)?.list }        // C3 DW-2c: the record's list for the report's entry
         val v = rules.report(a, rowNow(), now)
@@ -1220,6 +1228,9 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             if (a.list == 0 && fl == 1) reach("pin 13: a list-0 report answered with list 1 in front ($v)")
             if (a.list == 1 && fl == 0) reach("pin 13: a list-1 report answered with Main in front ($v)")
             if (a.list == 1 && fl == 1 && a.mark != null && a.mark != markNow && a.outcome == DamageMsg.APPLIED_DREW) reach("pin 7: a fire on list 1's old mark ($v)")
+            // D12 item 1: the mirrored order's report — list 1's notch drawn on RIGHT and reported with no list in front, no owe
+            // and no burst open (a withdrawal at rest), the shape whose late echo after the burst's SETTLE meets a kept carry
+            if (a.list == 1 && fl == null && opening && owed0 == 0 && a.outcome == DamageMsg.APPLIED_DREW) reach("a list-1 notch reported with no list in front, at rest ($v)")
             if (l1 && v is LocalRules.Verdict.Adopt) { reach("a notch adopted on list 1"); if (a.wrapped) reach("a wrap notch adopted on ring list 1") }
         }
         if (wheel) {
