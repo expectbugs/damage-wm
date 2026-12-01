@@ -2931,7 +2931,7 @@ an item cut by len, or bytes left over: 5). The **band** of row i is [Y(t) + i·
 first; types other than 1..3: 5):
 | item | bytes | form | rules (5 unless marked) |
 |---|---|---|---|
-| **RUN** | 10 + 2n | `1 · opt u8 · font off4 u16 · x s16 · y s16 · n u8 · 0 u8 · n × { code u8 · adv s8 }` | n 1..255; the reserved byte 0; opt bits 0–3 the level L, bits 4–7 zero; each code 0 or 32..255; the font a 224-entry v2 table (§7.6). Glyph k sits at the pen p_k: p_0 = x, p_(k+1) = p_k + adv_k; its box's corner is (origin x + p_k, origin y + y) |
+| **RUN** | 10 + 2n | `1 · opt u8 · font off4 u16 · x s16 · y s16 · n u8 · 0 u8 · n × { code u8 · adv s8 }` | n 1..255; the reserved byte 0; opt bits 0–3 the level L, bits 4–7 zero; each code 0 or 32..255; the font a 224-entry v2 table (§7.6). Glyph k sits at the pen p_k: p_0 = x, p_(k+1) = p_k + adv_k; its glyph's corner is (origin x + p_k, origin y + y) |
 | **PIECE** | 8 | `2 · opt u8 · rec off4 u16 · x s16 · y s16` | opt as RUN's; rec a v2 image record (`w u16 · h u16 · RLE`, §4's form, every token decoding inside the cache, as `damage_image2_at`, V-src `damage_draw.c` 120–147), drawn unscaled with its corner at (origin x + x, origin y + y) by the glyph writer (§8.8's walk, `damage_glyph_draw`) reading w and h as u16 |
 | **FILL** | 10 | `3 · opt u8 · x s16 · y s16 · w u16 · h u8 · 0 u8` | opt bits 0–3 L, every other bit zero; w ≥ 1, h ≥ 1; the reserved byte 0. The rect [origin x + x, + w) × [origin y + y, + h) |
 
@@ -2954,8 +2954,8 @@ step's eased lvl(t) (lvl0 → lvl1, §7.6): for a source level s ≠ 0, **lut[s]
 is never drawn**. A RUN's glyphs and a PIECE's pixels go through it; a FILL writes ⌊L·lvl(t) / 15⌋ over its rect. At
 lvl(t) = 15 a row's pixels are those of the same row painted into a picture (`CachedText.blitImage` writes ⌊s·L / 15⌋
 for every s ≠ 0; no surface paints inverse text or icons) and DRAWn at level 15; at any lvl(t) they
-are that picture DRAWn at lvl(t) (DRAW writes ⌊p·v / 15⌋) — over a level-0 backdrop, which every list track has. The
-vector `v6-rows-pic` pins it (§8.10); until then it is I.
+are that picture DRAWn at lvl(t) (DRAW writes ⌊p·v / 15⌋) — over a level-0 backdrop, which every list track has or lies
+inside (§8.9). The vector `v6-rows-pic` pins it (§8.10); until then it is I.
 
 **The roles** (Scramble). Role 0 draws every code. With role 1 or 2, the glyph at ordinal j of row q's record (j
 counts the codes of the record's RUNs in record order from 0, codes 0 and 32 included) has the key **κ = (q << 16) | j**
@@ -2966,9 +2966,9 @@ s + N on; role 2 (**in**) nothing for t < s, the noise for s ≤ t < s + N, its 
 drawn in the RUN's font, at the glyph's pen, through the RUN's LUT. **No box is filled unless the segment sets `box`**
 (below; kind 0's cells fill one so that a noise glyph wider than the code is cleared at the next step, which a ROWS
 track's level backdrop does for the whole area every step, §8.9). PIECEs and FILLs: role 1 draws none of them; role 2
-draws them at every step. **Against today's Main:** this is kind 0's rule (V-src `damage_effects.c` 655–656: s_c = 1
-+ H2(seed, c) mod (n − N), then the
-same three phases) with the cell's list index c replaced by κ; Main's seed (`SCRAMBLE_SEED`, no tag), n and N
+draws them at every step. **Against today's Main:** this is kind 0's rule (V-src `damage_effects.c` 655–656:
+s_c = 1 + H2(seed, c) mod (n − N), then the same three phases) with the cell's list index c replaced by κ; Main's
+seed (`SCRAMBLE_SEED`, no tag), n and N
 (max(1, ⌊T / 3⌋), `ScrollEffects.kt` 591) carry over, so each glyph's step is drawn from the same uniform 1..n − N
 with the same N noise steps. **It is not the same step at a place:** today c is a cell's place in the list the
 cursor's chunk names (the chunk's new-role cells first, then its old-role ones, `ScrollEffects.kt` 704–708), so a
@@ -2997,9 +2997,11 @@ or a noise glyph wider than its advance, a band that meets the next row's), as a
 **What it is for:** the arriving rows' track (role 2) is drawn first and the leaving rows' track (role 1, `box`) after
 it over the same place (the phone's order, §8.9), so an unsettled old letter hides the arriving row's noise and letters
 under its advance — today's order (`ScrollEffects.kt` 800–803: the masks first, then the old letters over their
-boxes). The box adds no state: it is a function of the role, the bit, the schedule (seed, κ, t) and the record. **One
-difference from today's Main:** Main's box is max(w, the widest noise glyph) wide and max(lineH, the tallest noise
-glyph) high from the glyph's run y (`ScrollEffects.kt` 687–692); ROWS' is the advance by the band (D13).
+boxes). The box adds no state: it is a function of the role, the bit, the schedule (seed, κ, t) and the record. **Two
+differences from today's Main:** Main's box is max(w, the widest noise glyph) wide and max(lineH, the tallest noise
+glyph) high from the glyph's run y (`ScrollEffects.kt` 687–692); ROWS' is the advance by the band (D13). And Main's
+arriving letters sit under the same boxes (its masks: old and new code 32, fill 0, `ScrollEffects.kt` 691–692, 707),
+which role 2 does not draw.
 
 **The walk** (5), at a PLAY, a PLAY-AFTER, a fire and a COMMIT that names a ROWS segment (a RETARGET of an instance
 with a GLYPHS track is 12, as on C3: V-src `damage_motion.c` 1449, 1559): the row table (its header and n entries
@@ -3103,11 +3105,10 @@ so the floor binds only on a byte outside 2..100. **The post rule** (both signs,
 posted level when the swelled mark is set, else b — when L ≠ E, Pulse posts L (below), the last posted level := L and
 the mark := (L ≠ b); when L = E = b the mark clears without a post. At most one post a wake; L changes only at a grid
 point or with b. **The next due time** after a wake: after a torn read, 32 ticks later; otherwise the earliest that
-applies of — T0's grid point while now is before
-T0; t_(G+1) while beat k's swell is under way (v < attack + decay) or, before the last beat's swell has ended, the mark
-is set; between swells the first grid point at or after the next beat's start s_(k+1) (k + 1 < count; the thread does
-not wake between swells). When none applies, Pulse has no due time (a restore the gate held back is not retried:
-the panel's next INIT sets b, below).
+applies of — T0's grid point while now is before T0; t_(G+1) while beat k's swell is under way (v < attack + decay);
+between swells the first grid point at or after the next beat's start s_(k+1) (k + 1 < count; the thread does not wake
+between swells). When none applies, Pulse has no due time (a restore the gate held back is not retried: the panel's
+next INIT sets b, below).
 
 **The post** is a call of the stock entry `0x00473FF6` with r0 = the level, **from the engine thread only** — the
 display task consumes the queue the entry puts into, so a post from it would wait on itself. It is made as the fork
@@ -3166,8 +3167,9 @@ FLAGS_SET that clears bit 7 ends nothing** (as every disarm, §7.9): the schedul
 earliest over the slots and Pulse, and the pure plan's W (the vectors' `W`) is that earliest — Pulse's part is its due
 time less the step's last clock, a signed 32-bit difference, 0 when that is ≤ 0; with no due time Pulse adds none.
 Pulse's due time is the one its last wake computed (a tick, or none), kept by the thread beside the mark and the last
-posted level and read by the plan; a PULSE and a release point do not change it (the wake they give computes it
-again); none before a schedule's first wake.
+posted level and read by the plan: none from boot until a wake first evaluates a schedule (any wake that copies one,
+T0 ahead or not); a PULSE that replaces a schedule, a count 0 and a release point leave the last wake's due time until
+the wake they give, which computes it again.
 §7.10's late step reads slots only.
 
 ### 8.7 Flags, telemetry, capabilities, the ladder
@@ -3228,18 +3230,23 @@ walk).
 - **Resident lists** by `TX-spec.md` §0.7 and §2.4: the lists in use stay in Main's region for the session, the least
   recently used goes first, a long list keeps a window of ≤ 64 rows rebased by LIST, and the rest load at open in one
   message. Everything is re-staged after a release point (the cache is lease-scoped, §5.6), the list in front first.
-- **`box`** (D13): with Scramble on text rows the phone draws the arriving rows' track (role 2) first and the leaving
-  rows' track (role 1) after it over the same place, inside the arriving track's level-0 backdrop with backdrop none
-  (§7.2's none-backdrop rule), and sets `box` on the leaving rows per list, chosen from the fit (K3); he sees both looks
-  in the simulator before the flash.
+- **`box`** (D13, D16): with Scramble on text rows the phone draws the arriving rows' track (role 2) first and the
+  leaving rows' track (role 1) after it over the same place, inside the arriving track's level-0 backdrop with backdrop
+  none (§7.2's none-backdrop rule). It sets `box` on the leaving rows of every text-row Scramble or of none — one
+  constant, never per list and never from the fit; where the fit is short, frames give. The constant starts on (the
+  nearer look to today's Main); he sees both looks in the simulator before the flash and on glass after it. The fit
+  (K3) prices a band-high box only from a measured play, never at M0's glyph-sized 5.8 µs (§8.8): `txbench` gains a
+  boxed play beside B5 (K1's second stage), run at the flash sitting.
 - **Crush and Flip** stay on pictures (`TX-spec.md` §0.5): ROWS draws unscaled; Main keeps its pictures for those two
   effects and window lists play Slide or Depth for them.
 - **PULSE** is sent only with bit 13, stage 7 in force and flag 7 armed, never while Global Brightness is `auto` (the
-  ALS posts its own levels; the row says so); one PULSE per stretch of a few seconds from the PC's beats, each
-  stretch starting at the beat under way when it is sent (t0 ≤ 0), so a swell under way plays on (a schedule whose
-  T0 is ahead drops the panel to b, §8.6); count 0 at a
-  pause, a seek or a track change, when Brightness becomes `auto`, when the row is turned off, and before any
-  FLAGS_SET that clears bit 7. The Global row is off by default.
+  ALS posts its own levels; the row says so); one PULSE per stretch of a few seconds from the PC's beats. Each
+  stretch's PULSE is sent to land between swells where it can, its t0 (≤ 0: a schedule whose T0 is ahead drops the
+  panel to b, §8.6) naming the start of the beat whose swell has ended, taken against the handling the phone expects
+  (`MUSIC.md` §14.1's placement of the lens's clock); one that lands mid-swell moves that swell by the error of that
+  estimate (§8.6: T0 is placed at the handling). Count 0 at a pause, a seek or a track change, when Brightness
+  becomes `auto`, when the row is turned off, and before any FLAGS_SET that clears bit 7. The Global row is off by
+  default.
 - **MotionSim** models ROWS, the roles, the two-stage LUT and Pulse's levels from this text; the mirrors and the truth
   oracle draw ROWS from it as every other verb.
 
@@ -3279,8 +3286,8 @@ compares ROWS with kind-0 cells of the same glyphs at level 15 and the new walk 
 by both harnesses: the gate's failing branch is a host pin, not a vector, and so is the generation's retry (a host
 door makes the first read odd, then the two reads differ). Telemetry 42 and 43 are pinned by a host test (no vector
 key holds telemetry). A PULSE as a boot's first engine message makes the flags and the thread (`engos`); with
-`engnull` 1 or 2 it is refused 11, changes nothing, and the next
-PULSE makes them — a host pin, as a PLAY's (`host/test_damage_ext.py` 238–252); no vector key sees the thread.
+`engnull` 1 or 2 it is refused 11 and changes no schedule (with 2 the flags it made are kept), and the next PULSE
+makes what is missing — a host pin, as a PLAY's (`host/test_damage_ext.py` 246–253); no vector key sees the thread.
 
 ### 8.11 The failure envelope (`FORK.md` §3.8: a clears · b releases · c keyed on · d who else · e read once · f siblings)
 
@@ -3291,7 +3298,7 @@ PULSE makes them — a host pin, as a PLAY's (`host/test_damage_ext.py` 238–25
 | the roles' schedule and `box` | no state (seed, κ, t; the role, opt bit 3, the record) | — | — | — | — | kind 0's H2/H3 and its box fill; the bit's refusal beside every opt bit's (§7.2) |
 | bit 12, and the EFFECTS gate on version 2 | flag bit 6 clears at every release point | — | the build's capability | the settings task (FLAGS_SET) against the image lane: a disarm closes nothing (§7.9) | — | every C3 verb's gate |
 | Pulse's schedule (a lens) and its generation byte | count 0; every release point (FB_RELEASE; a fresh acquire; mode 11; a lapse when a message notices it); a reset. Past its last swell it is read as ended (derived at each wake; nothing records it). Kept over a renewal, a page rebuild with the lease held and a disarm | no firmware wait: its due time is pacing; a lost PULSE is replaced whole by the next stretch's; a torn read is due again 32 ticks later | this lens's tick at handling (T0, signed differences); the end bound keeps a schedule inside one lease period | two writers, serialized by the engine word: the PULSE handling (the ui_task, holding it) and a release point's clear (`damage_engine_decide`'s ending branch, in its masked section or at the holder's settlement); one reader, the engine thread, which never takes the word; LEFT plays its own copy | copied once a wake between two reads of the generation; a copy whose first read was odd or whose two reads differ is not used | the slots' hand-off (fields read one by one, a torn read one wake: not this one's), `damage_engine_decide`'s other stores, every release point, both lenses, MotionSim's twin, the fuzz generator, the hold-back |
-| the swelled mark, the last posted level and Pulse's due time | the mark: a post of b (the restore, or a level back at base), or an evaluation with L = E = b; the due time: each wake computes it (none before a schedule's first wake) | the restore is the post rule at a wake with nothing under way (L = b); while the gate fails the panel is down or going down and its next INIT sets b (§8.6): no retry, the mark stays set until the next evaluation | the stock byte read at each wake, never a copy | one writer, the engine thread; a PULSE and a release point write only the schedule and give the wake. The settings task's and the ALS's own type-4 posts share the one FIFO queue: the last post wins, and the next wake whose L differs, or the restore, converges — but for a restore whose put lands after a stock write that came between its read of b and its put: it waits for the next brightness write | the byte and the gate read once a wake | every stock brightness writer (`0x0046C1C8`, the ALS, boot); none reads Pulse's state; Pulse writes neither the stock byte nor storage (I, §8.3) |
+| the swelled mark, the last posted level and Pulse's due time | the mark: a post of b (the restore, or a level back at base), or an evaluation with L = E = b; the due time: each wake computes it (none from boot until a wake first evaluates a schedule; a PULSE that replaces a schedule, a count 0 and a release point leave the last wake's due time until the wake they give) | the restore is the post rule at a wake with nothing under way (L = b); while the gate fails the panel is down or going down and its next INIT sets b (§8.6): no retry, the mark stays set until the next evaluation | the stock byte read at each wake, never a copy | one writer, the engine thread; a PULSE and a release point write only the schedule and give the wake. The settings task's and the ALS's own type-4 posts share the one FIFO queue: the last post wins, and the next wake whose L differs, or the restore, converges — but for a restore whose put lands after a stock write that came between its read of b and its put: it waits for the next brightness write | the byte and the gate read once a wake | every stock brightness writer (`0x0046C1C8`, the ALS, boot); none reads Pulse's state; Pulse writes neither the stock byte nor storage (I, §8.3) |
 | the stock post's own put | the stock's: 1,000 ticks | Pulse adds no wait; the engine thread's wake is late by that put at most | — | the display task drains the queue | — | the engine thread's own puts (§5.2) |
 | PULSE's validation, flag bit 7 | no state; bit 7 clears at every release point | — | — | the settings task's FLAGS_SET against the image lane: a disarm ends nothing | read once a message | every field-range refusal (12); EFFECTS' and BIND's flag rules; a PLAY's start of the thread (11) |
 | telemetry 42, 43 | never (kept over releases, as 34, 37, 41) | — | this lens's posts | written by the engine thread, read by the settings task without the word | read once a telemetry read | telemetry 40, 41 |
