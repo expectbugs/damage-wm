@@ -271,6 +271,8 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
     var bound1: BoundList? = null
     /** When the window list's lane may bind a new staging (its rows painted, written and read; drawn per staging). */
     private var ready1At = Long.MAX_VALUE
+    /** A scripted case's hold on list 1's lane: a held staging is bound no earlier than [untilMs] (seeded S39). */
+    fun holdLane1(untilMs: Long) { ready1At = maxOf(ready1At, untilMs); at(ready1At) { pumpSoon() } }
     /** Probability that a tap acted on list 1 is a Select into a new level (a transition leaving list 1). */
     var actSelects = 0.0
     /** Gesture → the number of times it moved list 1's row ((8) per list). */
@@ -321,8 +323,8 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
 
     /** A new staging of the window list's view ([ids1]): its item table into the other slot at [writeAt], a new mark, a
      *  ring staging drawn on a ring build; bound by the lane from [readyAt]. */
-    private fun stage1New(writeAt: Long, readyAt: Long) {
-        table1Slot = 1 - table1Slot
+    private fun stage1New(writeAt: Long, readyAt: Long, flip: Boolean = true) {
+        if (flip) table1Slot = 1 - table1Slot
         staged1Ids = ids1.copyOf()
         val tbl = write19(table1At[table1Slot], itemTable(staged1Ids))
         if (writeAt <= now) sendDown(tbl) else at(writeAt) { sendDown(tbl) }
@@ -379,7 +381,9 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (inst != null && inst.drawing && inst.local && inst.tag in commitsSent) { emit(listOf(CfwModes.motionClose(0)), emptyList()); windowCuts++ }
         window = true; win1 = true
         val kept = same && staged1Key >= 0 && staged1Key == win1Key && l1Bound
-        if (!kept) { newView1(now + run, now + run + laneDelay()); reach("window change: Main → list 1, a new staging") }
+        // LO-1's timing (decisions GG 6): the staging is written at the act and the lane's time counts from it; `lane1` refuses
+        // under a run, so the bind lands at max(ready, the run's end) — the product's first poll after the end
+        if (!kept) { newView1(now, now + laneDelay()); reach("window change: Main → list 1, a new staging") }
         else reach("window change: Main → list 1, its staging kept")
         frontChanged()
         if (run > 0) { startRun(run); reach("transition Main → list 1"); rules.front(null, rowNow()) }
@@ -409,16 +413,19 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         val run = 200L + l1Rnd.nextInt(600)
         frontChanged()
         startRun(run)
-        newView1(now + run, now + run + laneDelay())
+        newView1(now, now + laneDelay())                // LO-1's timing (decisions GG 6), as `openWindowList`'s
         rules.front(null, rowNow())
         reach("transition leaving list 1: a Select into a new level")
         pumpSoon()
     }
 
     /** List 1's view changes its count (a row added or removed): a new staging, a new mark — in place with the cursor's
-     *  shift (P9's form; with no burst open, the list in front) or withdrawn at once and staged again by the lane. */
+     *  shift (P9's form; with no burst open, the list in front) or withdrawn at once and staged again by the lane. Under a
+     *  run too (decisions GG 6, LO-1's timing): the rules' front is null there, so it goes the withdraw-and-stage way — the
+     *  staging dropped and made again under the run, bound after its end — laid where the dropped one lay when that one was
+     *  never bound (the product's re-stage; a flip would write the leaving list's table, which its local may still read). */
     fun count1(): Boolean {
-        if (!list1 || !window || !win1 || trans || staged1Key != win1Key) return false
+        if (!list1 || !window || !win1 || staged1Key != win1Key) return false
         val add = ids1.size < 8 && (ids1.size <= 2 || l1Rnd.nextBoolean())
         val oldId = ids1[row1]
         val newIds = if (add) intArrayOf((0 until IDS).first { it !in ids1 }) + ids1
@@ -434,11 +441,14 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             reach("count change of bound list 1: in place (a new mark, the cursor's shift)")
         } else {
             val wasFront = rules.front?.list == 1
+            val sameSlot = trans && !l1Bound
             ids1 = newIds; row1 = newRow
             l1Bound = false
-            if (wasFront) { frontChanged(); rules.front(null, rowNow()) }
-            stage1New(now, now + laneDelay())
-            reach(if (wasFront) "count change of bound list 1: withdrawn, staged again by the lane" else "count change of unbound list 1: staged again")
+            // decisions D6: its window stays in front, uncovered — the shell's `syncLocalFront` says so (`localPlace`)
+            if (wasFront) { frontChanged(); rules.front(null, rowNow(), stays = true); noteKeptOwes() }
+            stage1New(now, now + laneDelay(), flip = !sameSlot)
+            reach(if (wasFront) "count change of bound list 1: withdrawn, staged again by the lane"
+                else if (trans) "count change of list 1 under a run: staged again, bound after the run" else "count change of unbound list 1: staged again")
         }
         pumpSoon()
         return true
@@ -465,7 +475,8 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (rules.front?.list != 1) return false
         l1Bound = false
         frontChanged()
-        rules.front(null, rowNow())
+        rules.front(null, rowNow(), stays = true)       // decisions D6: its window stays in front (the shell's `localPlace`)
+        noteKeptOwes()
         stage1New(now, now + laneDelay())
         reach("withdrawal of bound list 1")
         pumpSoon()
@@ -488,9 +499,17 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
                     if (now - lastL1FireAt < 300) reach("a cover over bound list 1 with a notch of it in flight") }
                 "cover" } }
             else -> {
-                // a notch racing a change of what is in front (pins 7 and 13's shapes): the change 0–40 ms after the notch
+                // a notch racing a change of what is in front (pins 7 and 13's shapes): the change 0–40 ms after the notch — or
+                // (decisions D12 item 1) the mirrored order: list 1's count change or withdrawal first, its notch 1–39 ms after,
+                // on the entries RIGHT holds until the CLEARs land (an odd d on those two kinds: the same draws)
                 val kind = 1 + r.nextInt(2); val d = r.nextInt(41).toLong(); val k = r.nextInt(4)
                 val f = rules.front?.list
+                if (f == 1 && k <= 1 && d % 2 == 1L) {
+                    val what = if (k == 0) { if (count1()) "a count change" else "nothing" } else { if (withdraw1()) "a withdrawal" else "nothing" }
+                    at(now + d) { gesture(kind) }
+                    if (what != "nothing") reach("the mirrored order: a notch on list 1 after $what" + if (rules.front == null) " (withdrawn)" else " (in place)")
+                    return "a front change racing a notch (list 1, +$d ms)"
+                }
                 gesture(kind)
                 at(now + d) {
                     val what = when {
@@ -872,6 +891,16 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
     /** Per front generation: the bursts opened by its taking, and the burst open then if it had joined no carry. */
     private val frontTakenSeq = HashMap<Int, Int>()
     private val frontInBurst = HashMap<Int, InBurst>()
+    /** Decisions D6: per front generation taken by list 1's withdrawal under its own window, the owes the rules kept then —
+     *  from the report that opened them (`LocalRules.owesFromMs`, S_heard before it) — for (10)'s third form. */
+    private val frontKeptOwes = HashMap<Int, InBurst>()
+    private fun noteKeptOwes() {
+        // decisions D19: at rest the rules keep the place, and an owe a later report opens there is carried as a kept one;
+        // no (10) form is declared for it (decisions D32: 0 of 16,000 sequences reached one) — the first to reach it fails
+        if (rules.owesScroll + rules.owesAny == 0) { reach("withdrawal of bound list 1 at rest: its place kept"); return }
+        frontKeptOwes[frontGen] = InBurst(rules.owesFromMs, rules.owesFromS, -1, starts)
+        reach("withdrawal of bound list 1 with owes kept")
+    }
     /** Scroll gestures RIGHT handled whose stock message the band dropped. */
     private val bandDropped = HashSet<Int>()
     /** (10)'s declared notches: gesture → (front kind, class); and the gestures already used to explain one (a dropped
@@ -892,28 +921,37 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
      * had its echo dropped by the band; or of either kind, where a report inside the burst's S span was lost (the gap's
      * owe). Each dropped echo or lost report explains one notch at most. A declared notch lowers its front's expected count
      * by that notch; (10) still judges every other notch in that front. Null when the predicate does not hold: the notch
-     * is then an undeclared (10) failure (a burst that joined a carry, finding 1's shape, is never declared).
+     * is then an undeclared (10) failure (a burst that joined a carry, finding 1's shape, is never declared). A third form
+     * (decisions D6): the front is list 1 withdrawn under its own window, whose owes the rules keep, carry included — the
+     * message paid one of them, of an echo the band dropped since those owes opened, while they were live ([live]: a burst
+     * open or the carry running before the message — correct rules drop a run-out carry before it can pay; decisions D12
+     * item 4). Its gap form (a lost report's gap owe) stays declared: the mirrored race kind reaches it (D12 item 1).
      */
-    private fun declared10(g: Int, gen: Int, os: Int, oa: Int): String? {
+    private fun declared10(g: Int, gen: Int, os: Int, oa: Int, live: Boolean): String? {
         val taken = frontTakenSeq[gen] ?: return null
         val same = frontInBurst[gen]?.takeIf { rules.burstOpen && loneSettles.size == it.settles && starts == it.starts }
-        val ib = same ?: (if (rules.burstOpen && burstSeq > taken) InBurst(burstFrom, burstS0, loneSettles.size, starts) else null) ?: return null
-        val under = if (same == null) " (the burst opened under the front)" else ""
+        val kept = frontKeptOwes[gen]?.takeIf { starts == it.starts && live }
+        val ib = same ?: kept ?: (if (rules.burstOpen && burstSeq > taken) InBurst(burstFrom, burstS0, loneSettles.size, starts) else null) ?: return null
+        val under = if (same == null && kept != null) KEPT10 else if (same == null) " (the burst opened under the front)" else ""
         val step = ringStep[g] ?: return null
         if (rules.owesScroll < os) {
             val src = reportHeardAt.entries.filter { (gk, t) -> t >= ib.from && t <= now && ringStep[gk] == step && gk in bandDropped && gk !in explaining }
                 .minByOrNull { it.value }?.key ?: return null
             explaining += src
-            return "(10) a front's notch paid by its burst's own owe$under: a notch's echo the band dropped"
+            return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a notch's echo the band dropped"
+                else "(10) a front's notch paid by its burst's own owe$under: a notch's echo the band dropped"
         }
         if (rules.owesAny < oa) {
             val src = lost115.filter { gk -> gk !in explaining && fires[gk]?.sR?.let { s -> LocalRules.after(s, ib.s0) && !LocalRules.after(s, rules.sHeard) } == true }
                 .minOrNull() ?: return null
             explaining += src
-            return "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
+            return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a lost report's gap owe"
+                else "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
         }
         return null
     }
+
+    private val KEPT10 = " (kept)"
 
     /** Refusals of the phone's messages (mode, reason, arm), those the harness induced kept apart. */
     val refusals = ArrayList<String>()
@@ -1180,7 +1218,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (g >= 0 && g !in reportHeardAt) reportHeardAt[g] = now
         if (g >= 0) ringHeard(g, "115")
         val before = row; val before1 = row1; val before2 = row2; val carried = carriedNow(); val heardBefore = rules.sHeard
-        val opening = !rules.burstOpen
+        val opening = !rules.burstOpen; val owed0 = rules.owesScroll + rules.owesAny
         val fl = rules.front?.list; val markNow = a.list?.let { rules.markOf(it) }
         val heldFor = a.entry?.let { rules.heldEntry(it)?.list }        // C3 DW-2c: the record's list for the report's entry
         val v = rules.report(a, rowNow(), now)
@@ -1198,6 +1236,9 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             if (a.list == 0 && fl == 1) reach("pin 13: a list-0 report answered with list 1 in front ($v)")
             if (a.list == 1 && fl == 0) reach("pin 13: a list-1 report answered with Main in front ($v)")
             if (a.list == 1 && fl == 1 && a.mark != null && a.mark != markNow && a.outcome == DamageMsg.APPLIED_DREW) reach("pin 7: a fire on list 1's old mark ($v)")
+            // D12 item 1: the mirrored order's report — list 1's notch drawn on RIGHT and reported with no list in front, no owe
+            // and no burst open (a withdrawal at rest), the shape whose late echo after the burst's SETTLE meets a kept carry
+            if (a.list == 1 && fl == null && opening && owed0 == 0 && a.outcome == DamageMsg.APPLIED_DREW) reach("a list-1 notch reported with no list in front, at rest ($v)")
             if (l1 && v is LocalRules.Verdict.Adopt) { reach("a notch adopted on list 1"); if (a.wrapped) reach("a wrap notch adopted on ring list 1") }
         }
         if (wheel) {
@@ -1222,6 +1263,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         if (!st.click) ringHeard(g, "stock")
         val before = row; val before1 = row1; val before2 = row2; val carried = carriedNow()
         val os = rules.owesScroll; val oa = rules.owesAny
+        val live = rules.burstOpen || now < rules.owesCarriedUntilMs       // (10)'s kept form: the owes live at the message
         val v = rules.stock(st, rowNow(), now)
         val l2 = onL2(v)
         val l1 = !l2 && onL1(v)
@@ -1237,7 +1279,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
             if (!st.click && gen == frontGen && !mainInFront()) {
                 frontMade[kind] = (frontMade[kind] ?: 0) + 1
                 if (v is LocalRules.Verdict.Apply) frontApplied[kind] = (frontApplied[kind] ?: 0) + 1
-                else declared10(g, gen, os, oa)?.let { frontDeclared[g] = kind to it } ?: run {
+                else declared10(g, gen, os, oa, live)?.let { frontDeclared[g] = kind to it } ?: run {
                     val ib = frontInBurst[gen]
                     frontMissed += "g$g ($kind, $v at $now; front taken in an uncarried burst: ${ib != null}" +
                         (if (ib != null) ", same burst open: ${rules.burstOpen && loneSettles.size == ib.settles && starts == ib.starts}" else "") +
@@ -1978,7 +2020,9 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
         deferAreas = emptyList()                        // the start's keyframe ends every motion's wait
         // K1-2 stage 4b: a start ends a transition's run (its frames are gone with the keyframe); the lane's wake is put back
         if (trans) { trans = false; frontKept() }
-        if (list1 && ready1At != Long.MAX_VALUE && !l1Bound) at(maxOf(now, ready1At)) { pumpSoon() }
+        // decisions GG 6: the product clears the stage registry at every start (`stageSessionStart` → `stageClear`), so an
+        // unbound staging is made again after it and offered at its own count — the lane's time counts again from the start
+        if (list1 && staged1Key >= 0 && !l1Bound) { ready1At = now + laneDelay(); at(ready1At) { pumpSoon() } }
         // C3 DW-2a: a start clears the wheel's offer (`Shell.localSessionStart`, 3298); it is offered again once the block
         // is counted again — an open wheel left open across the start is phone-drawn and binds mid-open
         if (wheel && bound2 != null) { l2Bound = false; ready2At = maxOf(ready2At, now + laneDelay2()); at(ready2At) { pumpSoon() } }
