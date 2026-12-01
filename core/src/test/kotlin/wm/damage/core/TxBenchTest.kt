@@ -239,8 +239,8 @@ class TxBenchTest {
      * writes before it and phase B's are the bench's without it, byte for byte (B0–B4 as C3 plays them); B5 is one ROWS
      * segment over the area with backdrop level 0, lvl0 = lvl1 = 0, T 8, one row a line of cells, its first read range in
      * phase A; drawn at level 15 by the model's ROWS paint (`FIRMWARE.md` §8.5) its rows are B4's picture — the same
-     * cells; the run plays B0 … B3, B5, then phase B's records and B4, 35 plays; without bit 12 the start note says B5 was
-     * not played.
+     * cells; K1b's B5b follows it (B5's table, role 1, N 0, `box`, level 0: §8.5's opt bit 3); the run plays B0 … B3, B5,
+     * B5b, then phase B's records and B4, 40 plays; without bit 12 the start note says B5 and B5b were not played.
      */
     @Test
     fun b5IsTheCellsAsRowsOnlyWhereBit12IsReported_K1() {
@@ -249,10 +249,17 @@ class TxBenchTest {
         val plain = TxBench.lay(faces, cells, pic, at, end, fx)
         val b = TxBench.lay(faces, cells, pic, at, end, fx, rows = true)
         assertEquals(listOf(TxBench.NAMES, TxBench.NAMES_ROWS), listOf(plain.names, b.names))
-        assertEquals(listOf(TxBench.PHASE_B, 6), listOf(plain.phaseB, b.phaseB))
+        assertEquals(listOf(TxBench.PHASE_B, 7), listOf(plain.phaseB, b.phaseB))
         fun same(x: List<Pair<Int, ByteArray>>, y: List<Pair<Int, ByteArray>>) = x.size == y.size && x.indices.all { x[it].first == y[it].first && x[it].second.contentEquals(y[it].second) }
         assertTrue(same(plain.phases[0], b.phases[0].take(plain.phases[0].size)) && same(plain.phases[1], b.phases[1]), "B0–B4's bytes are the bench's without B5")
-        assertTrue(b.programs.indices.filter { it != 5 }.all { i -> b.programs[i].bytes.contentEquals(plain.programs[if (i < 5) i else i - 1].bytes) })
+        assertTrue(b.programs.indices.filter { it != 5 && it != 6 }.all { i -> b.programs[i].bytes.contentEquals(plain.programs[if (i < 5) i else i - 2].bytes) })
+        // B5b: B5's table and rows as the leaving half, N 0, boxed, level 0 (§8.5 opt bit 3)
+        val b5b = b.programs[6].tracks.single().segments.single()
+        val s5 = b.programs[5].tracks.single().segments.single()
+        assertEquals(listOf(Motion.ROWS, s5.src, s5.aux0, 0, 0, TxBench.T, Motion.ROWS_BOX), listOf(b5b.kind, b5b.src, b5b.aux0, b5b.lvl0, b5b.lvl1, b5b.steps, b5b.opt and Motion.ROWS_BOX))
+        assertEquals(listOf(Motion.ROLE_OUT, 0), listOf((b5b.aux1 shr 8) and 3, b5b.h1 and 0xFF))
+        val r5b = b.programs[6].firstRange(IntArray(4))
+        assertTrue(r5b.first >= at && r5b.last < b.end(0), "B5b's first read range $r5b inside phase A's records")
         val b5 = b.programs[5]
         val t = b5.tracks.single()
         val s = t.segments.single()
@@ -275,7 +282,7 @@ class TxBenchTest {
             assertEquals(want, wm.damage.core.sim.EffectsSim.nib(buf, 320, a.x + x, a.y + y), "($x, $y)")
         }
         assertTrue(ink > 1000, "the picture has ink: $ink px")
-        // the run: B0 … B3, B5, phase B, B4 — 35 plays
+        // the run: B0 … B3, B5, B5b, phase B, B4 — 40 plays
         val said = Said()
         val run = TxBenchRun { k, d -> said.notes += k to d }
         val room = listOf<Any?>(Any(), null)
@@ -284,9 +291,9 @@ class TxBenchTest {
         proven(run)
         val names = ArrayList<String>()
         for (n in 0 until TxBench.NAMES_ROWS.size * TxBench.PLAYS) {
-            if (n == 6 * TxBench.PLAYS) {
+            if (n == 7 * TxBench.PLAYS) {
                 assertNull(run.pump(null, room, null) { null }, "phase B: its records first")
-                assertTrue(said.notes.last().second.startsWith("phase B: B0 B1 B1a B2 B3 B5 played"), said.notes.last().second)
+                assertTrue(said.notes.last().second.startsWith("phase B: B0 B1 B1a B2 B3 B5 B5b played"), said.notes.last().second)
                 proven(run)
             }
             val play = assertNotNull(run.pump(null, room, null) { null }, "PLAY $n")
@@ -297,11 +304,11 @@ class TxBenchTest {
         }
         assertEquals(TxBench.NAMES_ROWS.flatMap { n -> List(TxBench.PLAYS) { n } }, names)
         assertNull(run.pump(null, room, null) { null })
-        assertTrue(said.ended().single().second.startsWith("ended — done; 35 of 35"), said.ended().single().second)
+        assertTrue(said.ended().single().second.startsWith("ended — done; 40 of 40"), said.ended().single().second)
         // without bit 12: the six, and the start note says B5 was not played
         val said6 = Said()
         TxBenchRun { k, d -> said6.notes += k to d }.start("global", plain, room)
-        assertTrue("B5 (the cells as ROWS) not played" in said6.notes.single().second, said6.notes.single().second)
+        assertTrue("B5 (the cells as ROWS) and B5b (boxed) not played" in said6.notes.single().second, said6.notes.single().second)
     }
 
     /** Every ending is said once and hands the room back (its records leave the books, no PLAY follows): a reason from the

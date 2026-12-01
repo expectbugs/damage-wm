@@ -32,8 +32,11 @@ object TxBench {
     /** Build C4 stage K1 (`private/build087/C4-spec.md` §3, K1: "txbench gains B5 (the same cells as ROWS)"): where the
      *  glasses report DamageCaps bit 12, B5 — B2's cells as text rows (`FIRMWARE.md` §8.4 ROWS: one row record a line of
      *  cells, one RUN a run of cells of one face and level, each pen advanced by its glyph's width) — plays in phase A
-     *  after B3 (its RUNs read phase A's faces), then B4. Without bit 12 the run is [NAMES] and its bytes are unchanged. */
-    val NAMES_ROWS: List<String> = listOf("B0", "B1", "B1a", "B2", "B3", "B5", "B4")
+     *  after B3 (its RUNs read phase A's faces), then B4. Build C4 stage K1b (§8.9: "a boxed play beside B5"): B5b, B5's
+     *  table as the leaving half (role 1, N 0) with `box` (§8.5, opt bit 3), level 0, after B5 in phase A — its boxes fill
+     *  level 0 over level 0, so the area stays level 0 and RIGHT's stepUs prices the boxes. Without bit 12 the run is
+     *  [NAMES] and its bytes are unchanged. */
+    val NAMES_ROWS: List<String> = listOf("B0", "B1", "B1a", "B2", "B3", "B5", "B5b", "B4")
     /** Each program plays this many times. */
     const val PLAYS = 5
     const val T = 8
@@ -176,6 +179,11 @@ object TxBench {
             val tab = Motion.RowTable(off / 4, pitch, recs).also { put(it.bytes) }
             programs += Motion.program2(off / 4, fx) {
                 track(AREA, Motion.Backdrop.Level(0)) { rows(tab, recs.size, n = T, x = AREA.x, y = AREA.y, lvl0 = 0, lvl1 = 0) }
+            }.also { put(it.bytes) }
+            programs += Motion.program2(off / 4, fx) {                                                       // B5b: B5's rows, boxed
+                track(AREA, Motion.Backdrop.Level(0)) {
+                    rows(tab, recs.size, n = T, role = Motion.ROLE_OUT, x = AREA.x, y = AREA.y, lvl0 = 0, lvl1 = 0, box = true)
+                }
             }.also { put(it.bytes) }
         }
         writes = ArrayList(); off = at

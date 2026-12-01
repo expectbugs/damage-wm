@@ -38,7 +38,7 @@ class PulseSimTest {
         }
         val ok = pulse(0, 102_400, 2, 10, 64, 128)
         assertEquals(0, reason(ok))
-        assertEquals(8, reason(byteArrayOf(16, 1) + ok), "in a self-test step")
+        assertEquals(8, reason(byteArrayOf(16, 1) + ok) { assertTrue(msg(byteArrayOf(16, 0)), "the self-test's begin") }, "in a self-test step")
         assertEquals(1, reason(ok.copyOf(15)), "15 B"); assertEquals(1, reason(ok + 0), "17 B")
         assertEquals(3, reason(ok) { sim.conformanceLease(arm, false, now) }, "no lease")
         assertEquals(14, reason(ok) { sim.motionForTest(arm).holdWordForTest(true) }, "the engine word held")
@@ -308,7 +308,7 @@ class PulseSimTest {
         /** A clock past the lease from tick 1,000 (90,000 ticks). */
         const val LAPSE = 91_500L
         const val PROG4 = 64
-        const val FILL = 3
+        const val FILL = 1                                   // §5.4 verb 1 (MotionSim.FILL)
 
         fun u16(v: Int) = byteArrayOf((v and 0xFF).toByte(), ((v shr 8) and 0xFF).toByte())
         fun u32(v: Long) = ByteArray(4) { ((v shr (8 * it)) and 0xFF).toByte() }

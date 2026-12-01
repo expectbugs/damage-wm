@@ -79,7 +79,7 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
             "(${bench.names.take(bench.phaseB).joinToString(" ")}), phase B ${bench.bytes(1)} B to ${bench.end(1)} (B4's image, over phase A)" + (if (roomWords.isEmpty()) "" else ", in $roomWords") +
             "; ${bench.names.joinToString(" ")} each ${TxBench.PLAYS} times " +
             "in slot ${TxBench.SLOT}, T ${TxBench.T} at P ${TxBench.PERIOD}, level 0 over rows ${TxBench.AREA.y}..${TxBench.AREA.bottom - 1}" +
-            (if ("B5" in bench.names) "" else "; B5 (the cells as ROWS) not played: the glasses report no DamageCaps bit 12"))
+            (if ("B5" in bench.names) "" else "; B5 (the cells as ROWS) and B5b (boxed) not played: the glasses report no DamageCaps bit 12"))
     }
 
     /**
