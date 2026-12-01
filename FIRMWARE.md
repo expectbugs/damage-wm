@@ -12,7 +12,8 @@ glasses. Plain wording throughout.
 extension: DamageCaps, telemetry, flags, the presented notify, cache-keep, the self-test), §4 (Phase 2), §5 (C1), §6
 (C2) and §7 (C3) are built on both sides (the fork's C and the simulator, compared by §9's vectors); each section's
 header names its build's record in `HANDOFF.md`. §8.3–§8.12 are C4's contract (text rows and Global Pulse, written
-2026-11-30, not yet built); §8.1 and §8.2 are drafts, not in C4. What the glasses run and which stage is armed: `REMINDER.md`. The boot count stays withdrawn (§11).
+2026-11-30, not yet built); §8.1 and §8.2 are drafts, not in C4. §12–§14 (placed between §8 and §9) are the contract for the animations' three engine
+families — reshaping, fire and shards; specks and lines; the row effects — written 2026-12-01, not built. What the glasses run and which stage is armed: `REMINDER.md`. The boot count stays withdrawn (§11).
 **Only the RIGHT lens can send** (`CLAIMS.md`): every reply and notify is
 RIGHT's; the left lens's state is inferred from the same writes. CACHE_KEEP stays unarmed (the atlas skip is the
 phone's bounded one, §3). A section marked *draft* may change until its phase's test stop passes; after that it
@@ -32,7 +33,9 @@ changes only with a contract-version bump.
   (bit 0 telemetry, bit 1 flags, bit 2 the presented notify, bit 3 cache-keep, bit 4 the self-test;
   later bits are added with their features; the C1 candidate reports `0x1ff`, §5.1; bit 10 local input, §6.8;
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
-  — a C4 build reports `0x3dff`). A response without
+  — a C4 build reports `0x3dff`; contract, not built: bits 14 FLOW, 15 the squeeze, 16 BURN and 17 the fall, §12.10, bits
+  18 TILES and 19 LINES, §13.10, and bits 20 decay, 21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
+  every one reports `0x1fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
   (the `img576` lesson): the field is a few bytes and has its own number.
 - Contract versions are integers. A bump means an existing op changed shape or meaning; adding an
@@ -1986,7 +1989,8 @@ GLYPHS kind 1 whose rain record has reveal 1 or 2; its ease is its non-WAIT segm
 an OWN program:** a PIECES kind 0 or SHRINK segment in a program without OWN is 5 at a SET, a fire, a COMMIT, a PLAY and
 a PLAY-AFTER; a rain record with reveal 1 or 2 in such a program is 5 wherever the rain record is walked (a fire, a
 COMMIT, a PLAY, a PLAY-AFTER — a SET walks no named record). Bound programs therefore stay absolute: every pixel a
-bound step paints is a function of its records, parameters and step alone. An in-place track's rules: its backdrop is
+bound step paints is a function of its records, parameters and step alone (one exception, on a bit-20 build: a decay
+backdrop before step T, which §14.3 bounds). An in-place track's rules: its backdrop is
 none (5); its segments are WAITs and exactly one non-WAIT segment (12); it is the program's **first** track and the only
 in-place track (12); its ease is non-decreasing — ease 0 or 1, or a table whose E[0..n] never falls — checked at the
 walk on **every** non-WAIT segment of the track (5), before the one-non-WAIT-segment shape (12, at the values); a rain track in
@@ -3368,8 +3372,8 @@ re-cut of the vectors that pin them, §8.3); row item types 4 and up; GLYPHS kin
 byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telemetry field, reason or ladder stage.
 **§13 takes** (2026-12-01): DamageCaps bits 18 and 19 (a full build reports `0xffdff`), verbs 9 and 10; no flag bit, telemetry field, reason or ladder stage.
 **§14 takes** (2026-12-01): DamageCaps bits 20–24 (a full build reports `0x1fffdff`), backdrop 0x22 with the track
-header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields; no flag bit, telemetry
-field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
+header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
+tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
 ## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; not built)
 
