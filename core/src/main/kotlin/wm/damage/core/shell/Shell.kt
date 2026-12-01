@@ -3159,7 +3159,9 @@ class Shell(
             ?: return no("no list '$list' (main, or a Settings category: ${settingsWindow.categoryNames().joinToString(", ")})")
         val ct = cachedText ?: return no("cached text is off: no text runs are recorded")
         val fx = effectsToken(st) ?: return no("the version-2 gate refuses (the mainstage note says why)")
-        val bench = try { TxBenchRun.bench(view, kit, layout, ct, room.first, room.last + 1, fx) }
+        // C4 K1: B5 (the cells as ROWS) only where the glasses report DamageCaps bit 12 — kind 2 is refused 5 without it
+        val rows = st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT && st.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_ROWS != 0
+        val bench = try { TxBenchRun.bench(view, kit, layout, ct, room.first, room.last + 1, fx, rows) }
             catch (e: wm.damage.core.geom.LintError) {
                 val ms = mainList.listBind.staging
                 return no("its records cannot be made: ${e.message} ($roomWords${if (ms == null) "" else "; ${txbMainWords(ms)}"})" + (ms?.let { txbChooseAnother(it) } ?: ""))

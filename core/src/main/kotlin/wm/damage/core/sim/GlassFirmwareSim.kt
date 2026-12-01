@@ -72,15 +72,21 @@ private object Fw {
     const val ZWRITE_MAX = 16384
     /** §5.5: a PLAY is 18 B, a RETARGET 11, a CLOSE 3 (READING: any other sub is held to 3, as mode 23's are); §6.5 on a
      *  bit-10 build: a COMMIT 18, a DISCARD 8, a SETTLE 10, an unknown sub (6..255) 3. */
-    fun motionLength(sub: Int, c2: Boolean, c3: Boolean = false) = when {
+    fun motionLength(sub: Int, c2: Boolean, c3: Boolean = false, c4: Boolean = false) = when {
         sub == 0 -> 18; sub == 1 -> 11
         c2 && sub == 3 -> 18; c2 && sub == 4 -> 8; c2 && sub == 5 -> 10
         c3 && sub == 8 -> 17                                 // §7.7: PLAY-AFTER, 15 B after the two header bytes
+        c4 && sub == 9 -> 16                                 // §8.6: PULSE, 14 B after the two header bytes
         else -> 3
     }
     /** §7.9 (build C3): DamageCaps bit 11 and flag bit 6 EFFECTS. */
     const val FEATURE_EFFECTS = 1 shl 11
+    /** §8.7 (build C4): DamageCaps bit 12 ROWS (GLYPHS kind 2, gated by EFFECTS as every C3 verb). */
+    const val FEATURE_ROWS = 1 shl 12
     const val FLAG_EFFECTS = 1 shl 6
+    /** §8.7 (build C4): DamageCaps bit 13 and flag bit 7 PULSE (mode 26 sub 9, telemetry 42 and 43). */
+    const val FEATURE_PULSE = 1 shl 13
+    const val FLAG_PULSE = 1 shl 7
     /** §6.8 (build C2): DamageCaps bit 10 and flag bit 4 BIND. */
     const val FEATURE_BIND = 1 shl 10
     const val FLAG_BIND = 1 shl 4
@@ -156,7 +162,7 @@ class GlassFirmwareSim() : LensPanels {
         var recentPos = 0
     }
 
-    class LensCtx(scaled: () -> Boolean = { false }, effects: () -> Boolean = { false }) {
+    class LensCtx(scaled: () -> Boolean = { false }, effects: () -> Boolean = { false }, rows: () -> Boolean = { false }) {
         val stride = (Geometry.PANEL_W + 1) / 2
         /** Build C2 (§6.2 step 1): the context exists — made by this lens's first Damage message (an image message or a
          *  control op); the input hook's peek finds none before it. A reboot makes a fresh one (false). READING: which
@@ -242,6 +248,11 @@ class GlassFirmwareSim() : LensPanels {
          *  start both the panel and the shadow are zero, and the lease a session must acquire is a
          *  fresh one, which sets it. */
         var panelStale = false
+        /** §8.6 (build C4): the stock brightness byte at `0x20072DA8 + 1` Pulse reads at each wake (the vectors' stand-in:
+         *  50 at a vector's start, set by the `brightness` op) and the stock display gate at `0x20074F2C` (held at 1 by
+         *  both harnesses; a test door only). */
+        var stockBrightness = 50
+        var displayGate = 1
         /** The overlay was drawn into the framebuffer by the last present: the frame after it is full
          *  too, since its rows still show the overlay. */
         var overlayInFb = false
@@ -257,7 +268,7 @@ class GlassFirmwareSim() : LensPanels {
         var directActive = false
         /** §5: this lens's motion engine — slots, counters, notify bodies; [scaled] says the build reads DRAW's h0, h1
          *  and anchor (§6.6). */
-        val motion = MotionSim(scaled, effects)
+        val motion = MotionSim(scaled, effects, rows)
         /** §6 (build C2): this lens's binding table, S and input hook; build C3 (§7.8) the ring list and kind 3. */
         val bind = BindSim(motion, effects)
     }
@@ -279,9 +290,9 @@ class GlassFirmwareSim() : LensPanels {
      *  know the heap either): JBD4010 by default, so a mode-24 hint takes the partial path. */
     @Volatile var panelRecord: Long = PANEL_JBD4010
 
-    var left = LensCtx(::bindBuild, ::effectsBuild)
+    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild)
         private set
-    var right = LensCtx(::bindBuild, ::effectsBuild)
+    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild)
         private set
     private fun ctx(arm: Arm) = if (arm == Arm.LEFT) left else right
 
@@ -290,7 +301,7 @@ class GlassFirmwareSim() : LensPanels {
      *  shadow, the lease, the texture cache, the flags — and RIGHT's uptime restarts. */
     @Synchronized
     fun rebootForTest(arm: Arm, now: Long) {
-        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild) else { right = LensCtx(::bindBuild, ::effectsBuild); uptimeOffsetMs = now; wearCached = 0 }
+        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild) else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild); uptimeOffsetMs = now; wearCached = 0 }
         diag.event("reboot", "$arm rebooted: RAM cleared")
     }
 
@@ -426,6 +437,10 @@ class GlassFirmwareSim() : LensPanels {
     /** §7.9 (build C3): DamageCaps bit 11 — version-2 records, OWN, PIECES, SHRINK, GLYPHS, PLAY-AFTER, the ring list,
      *  kind 3, refusal 19, telemetry 40, flag bit 6. */
     private fun effectsBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_EFFECTS != 0
+    /** §8.7 (build C4): DamageCaps bit 12 — GLYPHS kind 2 ROWS (its walk, cull, two-stage LUT, roles and budget term). */
+    private fun rowsBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_ROWS != 0
+    /** §8.7 (build C4): DamageCaps bit 13 — mode 26 sub 9 PULSE, flag bit 7, telemetry 42 and 43. */
+    private fun pulseBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_PULSE != 0
 
     /** `FIRMWARE.md` §5.10: in the vectors the `tick` op's value IS the OS tick the engine reads (the C's `FW_MS_TICK`,
      *  a `uint32_t`); live, the clock is milliseconds and the tick runs 1.024 per ms. Only the engine reads it. */
@@ -793,7 +808,9 @@ class GlassFirmwareSim() : LensPanels {
         val mode = if (src.isNotEmpty()) src[0].toInt() and 0x7F else -1
         // §5.5: mode 26 takes the display gate — on a build that has it (elsewhere it has no handler, as before); §6.6:
         // mode 28 as mode 17 does, on a bit-10 build. Mode 27 is not gated (§6.3)
-        if ((mode in GATED_MODES || (mode == 26 && engineBuild()) || (mode == 28 && bindBuild())) && !c.presented) c.panelStale = true
+        // §8.6 (C4): an accepted top-level PULSE asks for no present and leaves the mark as it was; a refused one marks
+        val pulseTaken = ok && mode == 26 && src.size >= 2 && src[1].toInt() == MotionSim.SUB_PULSE && pulseBuild()
+        if ((mode in GATED_MODES || (mode == 26 && engineBuild()) || (mode == 28 && bindBuild())) && !c.presented && !pulseTaken) c.panelStale = true
         // decision A.2: the ui_task's notifies go at the end of the image worker, after its present — slot order,
         // then the refusal
         for (b in c.motion.takeUiSends()) sendMotion(arm, c, b)
@@ -1175,6 +1192,7 @@ class GlassFirmwareSim() : LensPanels {
     private fun releasePoint(c: LensCtx) {
         c.motion.endAll()
         c.bind.releasePoint()
+        c.motion.pulse.clear()                           // §8.6 (C4): every release point clears Pulse's schedule
     }
 
     /** [BindSim]'s view of [arm]'s lens at [now] (build C2): read live, so a lapse the hook notices clears the flags it
@@ -1241,6 +1259,8 @@ class GlassFirmwareSim() : LensPanels {
         return b
     }
 
+    /** A little-endian u32 at [i] (§8.6's t0 and period). */
+    private fun rd32at(b: ByteArray, i: Int): Long = (rd16at(b, i).toLong() or (rd16at(b, i + 2).toLong() shl 16)) and MotionSim.U32
     private fun rd16at(b: ByteArray, i: Int) =
         (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
 
@@ -1539,6 +1559,8 @@ class GlassFirmwareSim() : LensPanels {
     @Synchronized
     fun conformanceWake(arm: Arm, now: Long) {
         val c = ctx(arm)
+        // §8.6 (C4): Pulse's part runs at every wake, before the slots' plan (so no early return of the plan skips it)
+        if (pulseBuild()) c.motion.pulse.wake(osTick(now), c.stockBrightness, c.displayGate == 1)
         if (c.motion.plan(osTick(now)) != MotionSim.PLAN_ACT) return
         c.motion.engineFrames++
         c.motion.outstanding = true
@@ -1548,7 +1570,25 @@ class GlassFirmwareSim() : LensPanels {
     /** The thread's plan on [arm] at [now] — the vectors' `W`: a wait in OS ticks, [MotionSim.PLAN_FOREVER] with
      *  nothing drawing, [MotionSim.PLAN_ACT] when a step is due and the thread would queue at once. */
     @Synchronized
-    fun conformancePlan(arm: Arm, now: Long): Long = ctx(arm).motion.plan(osTick(now))
+    fun conformancePlan(arm: Arm, now: Long): Long {
+        val m = ctx(arm).motion
+        val slots = m.plan(osTick(now))
+        // §8.6 "The plan" (C4): W is the earliest over the slots and Pulse; Pulse's part is its due time less this clock
+        val pulse = m.pulse.wait(osTick(now)) ?: return slots
+        return if (slots == MotionSim.PLAN_FOREVER) pulse else minOf(slots, pulse)
+    }
+
+    /** §8.10 (C4): the harness's `{"brightness": n}` — both lenses' stock byte set to [n] (0..255); nothing is posted. */
+    @Synchronized
+    fun conformanceBrightness(n: Int) { left.stockBrightness = n; right.stockBrightness = n }
+
+    /** §8.10 (C4) a step's `B` on [arm]: the levels the lens posted since the last call, in order. */
+    @Synchronized
+    fun conformancePosts(arm: Arm): List<Int> = ctx(arm).motion.pulse.takePosts()
+
+    /** Test doors (§8.10: host pins): [arm]'s Pulse and its stock display gate byte. */
+    fun pulseForTest(arm: Arm): PulseSim = ctx(arm).motion.pulse
+    fun displayGateForTest(arm: Arm, v: Int) { ctx(arm).displayGate = v }
 
     /** The notify-114 bodies [arm] has sent since the last call, in send order (only RIGHT sends); a 115 sent
      *  meanwhile is taken with them and not returned ([conformanceSent] returns both). */
@@ -1723,8 +1763,9 @@ class GlassFirmwareSim() : LensPanels {
         if (c.stActive) return no(REF_MODE)
         val c2 = bindBuild()
         val c3 = effectsBuild()
+        val c4 = pulseBuild()
         val sub = if (src.size >= 2) src[1].toInt() and 0xFF else -1
-        if (sub < 0 || src.size != Fw.motionLength(sub, c2, c3)) return no(REF_LENGTH)
+        if (sub < 0 || src.size != Fw.motionLength(sub, c2, c3, c4)) return no(REF_LENGTH)
         if (!fbLeaseActive(arm, now)) return no(REF_NO_LEASE)
         // §5.5 / R1.15: the busy word claimed after the lease (14) — in the model only a word a test plants is held
         if (e.wordHeld) return no(REF_BUSY)
@@ -1781,6 +1822,14 @@ class GlassFirmwareSim() : LensPanels {
                      if (!e.localDrawingFrom(slot, s)) c.bind.setCursor(list, cursor)
                      0
                  }
+            // §8.6 (C4) PULSE: flag bit 7 (15, read under the word) → the values (12) → the schedule written; the thread
+            // made when it is the boot's first engine message. Without bit 13 sub 9 is an unknown sub (below)
+            MotionSim.SUB_PULSE -> if (!c4) REF_VALUE
+                 else if (c.damageFlags and Fw.FLAG_PULSE == 0) REF_UNARMED
+                 else { val t0 = rd32at(src, 2).toInt(); val period = rd32at(src, 6); val count = rd16at(src, 10)
+                        val depth = src[12].toInt(); val attack = src[13].toInt() and 0xFF; val decay = rd16at(src, 14)
+                        if (!PulseSim.valuesOk(t0, period, count, depth, attack, decay)) REF_VALUE
+                        else underWord(c) { e.pulse.write(tick, t0, period, count, depth, attack, decay); e.threadExists = true; 0 } }
             // ruling R1.8: an unknown sub (3..255; 6..255 on a bit-10 build) held to length 3 above, then 12 here; its
             // body carries no slot
             else -> REF_VALUE
@@ -1794,7 +1843,8 @@ class GlassFirmwareSim() : LensPanels {
         if (arm == Arm.RIGHT && sub == 3) endCrcs[Triple(slot, s, 0)] = e.lastCommitCrc
         // ruling R1.1: every accepted mode-26 message presents as the other gated modes do, a CLOSE too; §6.5: a SETTLE
         // only when it stopped one (alone, one that stopped nothing leaves the panel stale, [dispatchTop])
-        if (present && (sub != 5 || !c2 || stopped)) present(arm, now, batch)
+        // §8.6 (C4): PULSE draws nothing and asks for no present (in a batch it rides the batch's)
+        if (present && sub != MotionSim.SUB_PULSE && (sub != 5 || !c2 || stopped)) present(arm, now, batch)
         return true
     }
 
@@ -2280,7 +2330,8 @@ class GlassFirmwareSim() : LensPanels {
         // §6.8: a C2 build implements flag bit 4 BIND (feature bit 10) — a FLAGS_SET of BIND alone is taken, status 0
         val implemented = (if (contract2) DamageMsg.FLAGS_IMPLEMENTED else DamageMsg.FLAGS_IMPLEMENTED_V1) or
             (if (engineBuild()) Fw.FLAG_ENGINE else 0) or (if (ridersBuild()) Fw.FLAG_ZWRITE else 0) or
-            (if (bindBuild()) Fw.FLAG_BIND else 0) or (if (effectsBuild()) Fw.FLAG_EFFECTS else 0)
+            (if (bindBuild()) Fw.FLAG_BIND else 0) or (if (effectsBuild()) Fw.FLAG_EFFECTS else 0) or
+            (if (pulseBuild()) Fw.FLAG_PULSE else 0)     // §8.7 (C4): flag 7 needs ENGINE where it is used, so alone it is taken
         val cacheMaxKib = if (ridersBuild()) Fw.CACHE_MAX_KIB_RIDERS else DamageMsg.CACHE_BUDGET_KIB   // §5.9
         var requestId = 0
         var withCacheCrc = false
@@ -2333,6 +2384,9 @@ class GlassFirmwareSim() : LensPanels {
             if (bindBuild()) Pb.cat(Pb.v(35, c.bind.matched), Pb.v(36, c.bind.seq), Pb.v(38, 0), Pb.v(39, c.bind.field39())) else ByteArray(0),
             // §7.9 (build C3): 40 the owning slots (bits 0–3) and the PLAY-AFTER slots that have drawn nothing (4–7)
             if (effectsBuild()) Pb.v(40, c.motion.field40()) else ByteArray(0),
+            // §8.7 (build C4): 42 the last level this lens posted (0: none this boot), 43 its posts since boot — always sent
+            // on a bit-13 build
+            if (pulseBuild()) Pb.cat(Pb.v(42, c.motion.pulse.lastPosted), Pb.v(43, c.motion.pulse.posts)) else ByteArray(0),
         )
         diag.event("damage", "$arm op $op status ${c.damageStatus} flags 0x${c.damageFlags.toString(16)}")
         // only RIGHT can send: FUN_00475b14 refuses on the left lens (CLAIMS.md, 2026-09-14)
