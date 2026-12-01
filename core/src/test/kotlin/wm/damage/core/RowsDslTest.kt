@@ -52,11 +52,12 @@ class RowsDslTest {
         return Motion.RowTable(1900, 16, recs, ring = ring, alphabet = alphabet)
     }
 
-    private fun prog(tb: Motion.RowTable, m: Int = 3, first: Int = 0, role: Int = 0, noise: Int = 0, prefs: List<Pref> = emptyList(), n: Int = 6) =
+    private fun prog(tb: Motion.RowTable, m: Int = 3, first: Int = 0, role: Int = 0, noise: Int = 0, prefs: List<Pref> = emptyList(), n: Int = 6,
+                     box: Boolean = false) =
         Motion.program2(1800, fx) {
             track(Rect(100, 80, 300, 100), Motion.Backdrop.Level(0)) {
                 rows(tb, m, first = first, n = n, role = role, noise = noise, ease = Ease.EaseOut, x = 110, y = 70, dy = 12, lvl0 = 4, lvl1 = 15,
-                    seed = 0x5343, prefs = prefs)
+                    seed = 0x5343, box = box, prefs = prefs)
             }
         }
 
@@ -67,16 +68,18 @@ class RowsDslTest {
         return v as? MotionSim.Prog ?: throw AssertionError("the model refuses the DSL's ROWS program: ${-(v as Int)}")
     }
 
-    /** What the DSL builds the walk takes, at every role, on a plain and a RING table, a first row from the program's own
-     *  bytes and from a parameter (pref 16): the same cost, and the DSL's first read range holds the walk's. */
+    /** What the DSL builds the walk takes, at every role (role 1 with and without `box`, whose term counts a kerned
+     *  glyph's negative advance as 0), on a plain and a RING table, a first row from the program's own bytes and from a
+     *  parameter (pref 16): the same cost, and the DSL's first read range holds the walk's. */
     @Test
     fun theWalkTakesWhatTheDslBuildsWithTheSameCostAndRange_8_5() {
-        for (ring in listOf(false, true)) for ((role, noise) in listOf(0 to 0, 1 to 2, 2 to 3, 2 to 0)) for (first in listOf(-2, 0, 3)) {
+        for (ring in listOf(false, true)) for ((role, noise, box) in listOf(Triple(0, 0, false), Triple(1, 2, false), Triple(1, 2, true), Triple(1, 0, true),
+                                                                              Triple(2, 3, false), Triple(2, 0, false))) for (first in listOf(-2, 0, 3)) {
             val env = Env()
             val tb = table(env, ring)
-            for ((p, params) in listOf(prog(tb, first = first, role = role, noise = noise) to IntArray(4),
-                                       prog(tb, first = 0, role = role, noise = noise, prefs = listOf(Pref(1, Field.AUX0))) to intArrayOf(0, first, 0, 0))) {
-                val why = "ring $ring role $role N $noise first $first prefs ${p.tracks[0].segments[0].prefs.size}"
+            for ((p, params) in listOf(prog(tb, first = first, role = role, noise = noise, box = box) to IntArray(4),
+                                       prog(tb, first = 0, role = role, noise = noise, box = box, prefs = listOf(Pref(1, Field.AUX0))) to intArrayOf(0, first, 0, 0))) {
+                val why = "ring $ring role $role N $noise box $box first $first prefs ${p.tracks[0].segments[0].prefs.size}"
                 val prog = walked(env, p, params)
                 assertEquals(MotionSim().cost(prog), p.cost(params), why)
                 val r = p.firstRange(params)
@@ -124,6 +127,8 @@ class RowsDslTest {
         refused("N with role 0", "§8.4") { prog(tb, noise = 1) }
         refused("no alphabet with N ≥ 1", "§8.4") { prog(table(env, alphabet = null), role = 1, noise = 1) }
         refused("n − N = 0", "§8.4") { prog(tb, role = 2, noise = 6, n = 6) }
+        refused("box with role 0", "§8.5") { prog(tb, box = true) }
+        refused("box with role 2", "§8.5") { prog(tb, role = 2, noise = 1, box = true) }
         refused("a parameter on the table", "§7.2") { prog(tb, prefs = listOf(Pref(0, Field.SRC))) }
         refused("a parameter on aux1", "§7.2") { prog(tb, prefs = listOf(Pref(0, Field.AUX1))) }
         refused("a RUN's ink below its band", "§8.4") { Motion.RowRecord(3000, 0, 9, listOf(Motion.Run(env.font, 0, 0, listOf(65 to 4)))) }
@@ -140,5 +145,33 @@ class RowsDslTest {
         refused("the noise's glyph past the band", "§8.4") { prog(short, role = 1, noise = 1) }
         // a RUN of only codes 0 and 32 is free of the band
         Motion.RowRecord(3000, 0, 0, listOf(Motion.Run(env.font, 0, 50, listOf(32 to 4, 0 to 4))))
+    }
+
+    /** §8.5 `box` is opt bit 3: "on kinds 0 and 1 it stays 5" and "with role 0 or 2 it is 5" — in the model, a CELLS and a
+     *  RAIN program the DSL builds (taken) with the bit set in their segment (5); a ROWS program with role 1 and `box`
+     *  taken, and the same bytes with role 0 or 2 (5). The segment's opt is byte 20 of the one-rect track's first segment. */
+    @Test
+    fun theModelTakesBit3OnlyOnRowsWithRole1_8_5() {
+        val env = Env()
+        fun reason(p: MotionProgram, edit: (ByteArray, Int) -> Unit = { _, _ -> }): Int {
+            for ((o4, b) in p.records) b.copyInto(env.cache, o4 * 4)
+            edit(env.cache, p.at * 4 + 8 + 12)
+            val v = MotionSim(scaled = { true }, effects = { true }, rows = { true }).validate(env.cache, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true)
+            return if (v is MotionSim.Prog) 0 else -(v as Int)
+        }
+        val bit3: (ByteArray, Int) -> Unit = { c, seg -> c[seg + 20] = (c[seg + 20].toInt() or 8).toByte() }
+        val list = Motion.CellList(2600, env.alpha, 0, listOf(Motion.Cell(0, 0, 8, 12, env.font, 0, 65)))
+        val ct = Motion.CellTable(2700, listOf(list))
+        val rr = Motion.Rain(2800, 4, 3, 8, 12, env.font, env.alpha)
+        for ((o4, b) in listOf(list.off4 to list.bytes, ct.off4 to ct.bytes, rr.off4 to rr.bytes)) b.copyInto(env.cache, o4 * 4)
+        val cells = Motion.program2(1800, fx) { track(Rect(100, 80, 300, 100), Motion.Backdrop.Level(0)) { cells(ct, n = 3) } }
+        val rain = Motion.program2(1800, fx) { track(Rect(100, 80, 300, 100), Motion.Backdrop.Level(0)) { rain(rr, n = 3) } }
+        for ((why, p) in listOf("CELLS" to cells, "RAIN" to rain)) {
+            assertEquals(0, reason(p), "$why as built")
+            assertEquals(5, reason(p, bit3), "$why with opt bit 3")
+        }
+        val tb = table(env)
+        assertEquals(0, reason(prog(tb, role = 1, noise = 1, box = true)), "ROWS role 1 with box")
+        for (role in listOf(0, 2)) assertEquals(5, reason(prog(tb, role = 1, box = true)) { c, seg -> c[seg + 39] = role.toByte() }, "ROWS role $role with box")
     }
 }

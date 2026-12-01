@@ -20,7 +20,7 @@ import wm.damage.core.wire.DamageMsg
  * `FIRMWARE.md` §8.4–§8.5 (build C4, ROWS: GLYPHS kind 2) through the simulator, each rule written from the contract's
  * TEXT alone, never from the fork's C or tests: the bit-12 gate, the row table's naming (plain and RING), the walk's
  * refusals and the band rule, the two-stage LUT, item order and the kerned pen, the roles' schedule and its key's row
- * part, codes 0 and 32, the read range, the budget term and the picture claim (§8.5: ROWS at lvl(t) is the row's
+ * part (the band, K1b), the split at h and one glyph a place, `box`, codes 0 and 32, the read range, the budget term and the picture claim (§8.5: ROWS at lvl(t) is the row's
  * picture DRAWn at lvl(t)). The records come from this file's own encoder, from §8.4's tables — a reading beside
  * `make_vectors.py` and the phone's DSL.
  */
@@ -88,50 +88,159 @@ class RowsSimTest {
     }
 
     // --------------------------------------------------------------------------------------- §8.5 the roles
-    /** §8.5 roles 1 (out) and 2 (in) with N = 2 over n = 8 steps, alphabet [78]: each glyph's s = 1 + H2(seed, κ) mod
-     *  (n − N), κ = (q << 16) | j; out shows its code before s, the noise for N steps, nothing after; in the reverse.
-     *  Code 32 (ordinal 1) shows no noise in any role; role 1 draws no PIECE or FILL, role 2 draws them every step. */
+    /** §8.5 roles 1 (out) and 2 (in), N = 0..4 over n = 8 steps, alphabet [78], one segment alone (every glyph without a
+     *  partner): s = 1 + H2(seed, κ) mod (n − N), κ = (i << 16) | j (band 0, so κ = j: codes 0 and 32 counted — 66 is
+     *  ordinal 2) and h = s + ⌈N / 2⌉: out shows its code before s, the noise for s ≤ t < h, nothing from h; in shows
+     *  nothing before h, the noise for h ≤ t < s + N, its code from s + N (N 0: h = s, no noise; N 1: all the noise is
+     *  out's). Code 32 (ordinal 1) shows no noise in any role; role 1 draws no PIECE or FILL, role 2 draws them every step. */
     @Test
     fun theRolesFollowTheirScheduleAndCode32ShowsNoNoise_8_5() {
         val c = fixture()
-        val n = 8; val nN = 2; val seed = 0x5343
-        for (role in listOf(EffectsSim.ROLE_OUT, EffectsSim.ROLE_IN)) {
+        val n = 8; val seed = 0x5343
+        for (nN in 0..4) for (role in listOf(EffectsSim.ROLE_OUT, EffectsSim.ROLE_IN)) {
             val rows = assertNotNull(EffectsSim.walkRows(c, TAB_ROLES * 4, 0, 1, role, nN, EffectsSim.Reads(0, 0)))
             for (t in 0..n) {
                 val buf = ByteArray(STRIDE * 480)
                 EffectsSim.rows(buf, STRIDE, Rect(0, 0, 640, 480), rows, seed, n, t, 0, 50, 15)
-                // the RUN [65 at 0, 32 at 4, 66 at 8], then PIECE (2×2 of 9) at 12, FILL L 6 2×2 at 16; q = 0
+                // the RUN [65 at 0, 32 at 4, 66 at 8], then PIECE (2×2 of 9) at 12, FILL L 6 2×2 at 16
                 for ((j, code, x) in listOf(Triple(0, 65, 0), Triple(2, 66, 8))) {
-                    val s = 1 + EffectsSim.umod(EffectsSim.h2(seed, j), n - nN)
-                    val shows = when {
-                        t < s -> if (role == 1) code else 0
-                        t < s + nN -> 78
-                        else -> if (role == 1) 0 else code
-                    }
-                    val want = when (shows) { 65 -> 13; 66 -> 8; 78 -> 5; else -> 0 }
-                    assertEquals(want, EffectsSim.nib(buf, STRIDE, x, 50), "role $role t $t glyph $j")
+                    val shows = split(role, seed, j, n, nN, t, code)
+                    assertEquals(levelOf(shows), EffectsSim.nib(buf, STRIDE, x, 50), "N $nN role $role t $t glyph $j")
                 }
-                assertEquals(0, (4 until 7).sumOf { x -> (0 until 4).sumOf { y -> EffectsSim.nib(buf, STRIDE, x, 50 + y) } }, "role $role t $t: code 32 draws nothing, no noise")
-                assertEquals(if (role == 2) 9 else 0, EffectsSim.nib(buf, STRIDE, 12, 50), "role $role t $t: the PIECE")
-                assertEquals(if (role == 2) 6 else 0, EffectsSim.nib(buf, STRIDE, 16, 50), "role $role t $t: the FILL")
+                assertEquals(0, (4 until 7).sumOf { x -> (0 until 4).sumOf { y -> EffectsSim.nib(buf, STRIDE, x, 50 + y) } }, "N $nN role $role t $t: code 32 draws nothing, no noise")
+                assertEquals(if (role == 2) 9 else 0, EffectsSim.nib(buf, STRIDE, 12, 50), "N $nN role $role t $t: the PIECE")
+                assertEquals(if (role == 2) 6 else 0, EffectsSim.nib(buf, STRIDE, 16, 50), "N $nN role $role t $t: the FILL")
             }
         }
     }
 
-    /** §8.5: κ's row part is the table index q — the same record at entries 0 and 1 (rows 0 and 1) scrambles on two
-     *  schedules. The seed is chosen so that the two s differ; a key without q would give one. */
+    /** §8.5: κ's row part is the band's index i in the segment (r_i − aux0), never the table index q — on a RING table
+     *  read from row 2 (bands 0..3 name q 2, 0, 1, 2: the same record at bands 0 and 3) and on a plain table from row −1
+     *  (band 0 names nothing; bands 1..3 name q 0..2). Role 2, N 0: each glyph first shows at s = 1 + H2(seed, (i << 16) | j)
+     *  mod n. The seed is one at which a key by q would move some glyph in each case. */
     @Test
-    fun theKeysRowPartGivesTheSameRecordTwoSchedules_8_5() {
+    fun theKeysRowPartIsTheBandNotTheTableIndex_8_5() {
         val c = fixture()
-        val n = 8; val nN = 1
-        val seed = (1..200).first { s -> EffectsSim.umod(EffectsSim.h2(s, 0), n - nN) != EffectsSim.umod(EffectsSim.h2(s, 1 shl 16), n - nN) }
-        val rows = assertNotNull(EffectsSim.walkRows(c, TAB_TWICE * 4, 0, 2, EffectsSim.ROLE_IN, nN, EffectsSim.Reads(0, 0)))
-        val seen = (0..n).map { t ->
-            val buf = ByteArray(STRIDE * 480)
-            EffectsSim.rows(buf, STRIDE, Rect(0, 0, 640, 480), rows, seed, n, t, 0, 0, 15)
-            EffectsSim.nib(buf, STRIDE, 0, 0) to EffectsSim.nib(buf, STRIDE, 0, 10)
+        val n = 8
+        val cases = listOf(Triple(TAB_PLACE_RING, 2, listOf(2, 0, 1, 2)), Triple(TAB_PLACE_PLAIN, -1, listOf(-1, 0, 1, 2)))
+        fun s(seed: Int, row: Int, j: Int) = 1 + EffectsSim.umod(EffectsSim.h2(seed, (row shl 16) or j), n)
+        val seed = (1..500).first { sd -> cases.all { (_, _, qs) -> qs.withIndex().any { (i, q) -> q >= 0 && PLACE_PENS[q].indices.any { j -> s(sd, i, j) != s(sd, q, j) } } } }
+        for ((tab, aux0, qs) in cases) {
+            val rows = assertNotNull(EffectsSim.walkRows(c, tab * 4, aux0, qs.size, EffectsSim.ROLE_IN, 0, EffectsSim.Reads(0, 0)))
+            val first = HashMap<Pair<Int, Int>, Int>()
+            for (t in 0..n) {
+                val buf = ByteArray(STRIDE * 480)
+                EffectsSim.rows(buf, STRIDE, Rect(0, 0, 640, 480), rows, seed, n, t, 20, 100, 15)
+                for ((i, q) in qs.withIndex()) if (q >= 0) for ((j, pen) in PLACE_PENS[q].withIndex())
+                    if (EffectsSim.nib(buf, STRIDE, 20 + pen, 100 + 10 * i) != 0) first.putIfAbsent(i to j, t)
+            }
+            for ((i, q) in qs.withIndex()) if (q >= 0) for (j in PLACE_PENS[q].indices)
+                assertEquals(s(seed, i, j), first[i to j], "table $tab from $aux0: band $i (q $q) glyph $j")
         }
-        assertNotEquals(seen.map { it.first }, seen.map { it.second }, "rows 0 and 1 (q 0 and 1) on one schedule: $seen")
+    }
+
+    /** §8.5 "one place, one schedule": the leaving row (role 1) and the arriving row (role 2) over band 0 with equal seed,
+     *  n and N — rows of different lengths and pens — each drawn alone; the code each shows at each place is read at its
+     *  own pen. Where both have a glyph exactly one of the two shows one at every step (never both, never neither), as
+     *  one kind-0 cell: old → noise → new with the hand-off at h. A glyph with no partner (the other row's code 32 there,
+     *  or the other row shorter) runs its own half alone: old → ⌈N / 2⌉ noise → nothing; nothing → ⌊N / 2⌋ noise → new. */
+    @Test
+    fun theTwoRolesShowOneGlyphAPlaceAndALoneGlyphRunsItsHalf_8_5() {
+        val c = fixture()
+        val n = 9; val seed = 0x5343
+        for (nN in 0..5) {
+            val out = assertNotNull(EffectsSim.walkRows(c, TAB_PAIR * 4, 0, 1, EffectsSim.ROLE_OUT, nN, EffectsSim.Reads(0, 0)))
+            val inn = assertNotNull(EffectsSim.walkRows(c, TAB_PAIR * 4, 1, 1, EffectsSim.ROLE_IN, nN, EffectsSim.Reads(0, 0)))
+            for (t in 0..n) {
+                fun read(r: EffectsSim.Rows, pens: List<Int>): List<Int> {
+                    val buf = ByteArray(STRIDE * 480)
+                    EffectsSim.rows(buf, STRIDE, Rect(0, 0, 640, 480), r, seed, n, t, 0, 0, 15)
+                    return pens.map { codeAt(EffectsSim.nib(buf, STRIDE, it, 0)) }
+                }
+                val o = read(out, OLD_PENS); val i = read(inn, NEW_PENS)
+                for (j in 0 until maxOf(OLD.size, NEW.size)) {
+                    val old = OLD.getOrNull(j)?.takeIf { it != 32 }; val new = NEW.getOrNull(j)?.takeIf { it != 32 }
+                    val s = 1 + EffectsSim.umod(EffectsSim.h2(seed, j), n - nN); val h = s + (nN + 1) / 2
+                    val why = "N $nN t $t place $j"
+                    if (old != null && new != null) {
+                        assertEquals(1, listOf(o[j], i[j]).count { it != 0 }, "$why: one glyph drawn by the two ($o / $i)")
+                        assertEquals(if (t < s) old else if (t < s + nN) 78 else new, if (t < h) o[j] else i[j], "$why: old → noise → new")
+                    } else {
+                        if (j < OLD.size) assertEquals(if (old == null || t >= h) 0 else if (t < s) old else 78, o[j], "$why: the leaving half alone")
+                        if (j < NEW.size) assertEquals(if (new == null || t < h) 0 else if (t < s + nN) 78 else new, i[j], "$why: the arriving half alone")
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------- §8.5 `box`
+    /** §8.5 `box` (opt bit 3, role 1): each glyph whose code is not 0 or 32 fills [X + p_k, X + p_k + adv_k) × the row's
+     *  band with level 0 at every t < h, immediately before the glyph — over a backdrop of level 3. Record: band [0, 6),
+     *  RUN at y 1 of [65 adv 4, 32 adv 4, 65 adv 2, 65 adv 4, 66 adv 0], PIECE at 30, FILL at 40. Its advance, not the
+     *  glyph's width (column 3); the band, not the glyph's rows (row 5); a glyph's own 0 pixels show the box (1, 1); none
+     *  for code 32 (5, 0) nor for adv 0 (14, 0), nor the PIECE or FILL; a later glyph's box covers the earlier glyph's
+     *  column under it (10, 4: the third glyph's 13, the fourth's 0); clipped to the area; a noise code 32 keeps its box. */
+    @Test
+    fun boxFillsLevel0OverTheAdvanceByTheBandWhileTheLeavingGlyphDraws_8_5() {
+        val c = fixture()
+        val n = 8; val seed = 0x5343
+        fun paint(tab: Int, nN: Int, t: Int, box: Boolean, area: Rect = Rect(0, 0, 640, 480)): (Int, Int) -> Int {
+            val rows = assertNotNull(EffectsSim.walkRows(c, tab * 4, 0, 1, EffectsSim.ROLE_OUT, nN, EffectsSim.Reads(0, 0)))
+            val buf = ByteArray(STRIDE * 480) { 0x33 }
+            EffectsSim.rows(buf, STRIDE, area, rows, seed, n, t, 0, 0, 15, box)
+            return { x, y -> EffectsSim.nib(buf, STRIDE, x, y) }
+        }
+        val s = IntArray(5) { j -> 1 + EffectsSim.umod(EffectsSim.h2(seed, j), n) }
+        for (t in 0..n) for (box in listOf(true, false)) {
+            val px = paint(TAB_BOX, 0, t, box)
+            val b0 = if (box && t < s[0]) 0 else 3
+            val why = "box $box t $t"
+            assertEquals(b0, px(3, 0), "$why: the advance's column past the glyph")
+            assertEquals(b0, px(1, 5), "$why: the band's row below the glyph")
+            assertEquals(if (t < s[0]) 13 else 3, px(0, 1), "$why: the glyph")
+            assertEquals(b0, px(1, 1), "$why: the glyph's own 0 pixel")
+            for ((x, y) in listOf(5 to 0, 6 to 3, 14 to 0, 15 to 0, 30 to 0, 31 to 1, 40 to 0))
+                assertEquals(3, px(x, y), "$why: no box at ($x, $y) — code 32, adv 0, the PIECE, the FILL")
+            assertEquals(if (box && t < s[3]) 0 else if (t < s[2]) 13 else 3, px(10, 4), "$why: the later box over the earlier glyph")
+            val clip = paint(TAB_BOX, 0, t, box, Rect(0, 0, 640, 3))
+            assertEquals(3, clip(1, 5), "$why: clipped to the area")
+            assertEquals(b0, clip(3, 0), "$why: inside the area")
+        }
+        // alphabet [32], N 3: out's noise is code 32, which draws nothing — the box stays by phase until h = s + 2
+        val s3 = 1 + EffectsSim.umod(EffectsSim.h2(seed, 0), n - 3)
+        for (t in 0..n) assertEquals(if (t < s3) 13 else if (t < s3 + 2) 0 else 3, paint(TAB_BOX32, 3, t, true)(0, 1), "noise 32, t $t")
+    }
+
+    /** §8.5: `box` "with role 0 or 2 it is 5"; ROWS with role 1 takes it (through the 114 on a C4 build). */
+    @Test
+    fun boxIsTakenWithRole1AndRefused5WithRole0Or2_8_5() {
+        fun reason(seg: ByteArray): Int {
+            val r = Rig()
+            r.writeFixture()
+            r.write(PROG4, prog2(0, track(AREA, 0, seg)))
+            return if (r.msg(play(0, 20, PROG4, 1))) 0 else r.reason()
+        }
+        assertEquals(0, reason(rows(4, TAB_BOX, 0, 1, role = 1, opt = 8)), "role 1")
+        assertEquals(0, reason(rows(4, TAB_BOX, 0, 1, role = 1, nN = 2, opt = 0x88)), "role 1, N 2, opt bit 7")
+        assertEquals(5, reason(rows(4, TAB_BOX, 0, 1, role = 0, opt = 8)), "role 0")
+        assertEquals(5, reason(rows(4, TAB_BOX, 0, 1, role = 2, opt = 8)), "role 2")
+    }
+
+    /** §8.5's box term: each code other than 0 and 32 adds min(max(adv, 0), Wa)·min(h, Ha) + 372 — 32 rows of one record
+     *  (RING n 1; band 255) whose RUN holds one glyph 65 of adv 2 come to C = 8,000,000 with `box` (taken); adv 3 adds
+     *  32·255 (12); without `box` both are taken. */
+    @Test
+    fun theBoxTermDecidesTheCap_8_5() {
+        for ((adv, box, want) in listOf(Triple(2, true, 0), Triple(3, true, 12), Triple(2, false, 0), Triple(3, false, 0))) {
+            val r = Rig()
+            r.writeFixture()
+            // 1,024 + 307,200 + 32·(64 + 163,264 + 75,584 + (118 + 64) + (64 + 328 + 255·adv + 372)) = 8,000,000 at adv 2
+            r.write(REC_BOXCAP, record(0, 255, fillItem(15, 0, 0, 700, 255), fillItem(15, 0, 0, 640, 118), fillItem(15, 0, 0, 118, 1),
+                run(15, FONT4, 0, 0, 65 to adv)))
+            r.write(PROG4, prog2(0, track(Rect(0, 0, 640, 480), 0, rows(4, TAB_BOXCAP, 0, 32, role = 1, opt = if (box) 8 else 0))))
+            assertEquals(want, if (r.msg(play(0, 20, PROG4, 1))) 0 else r.reason(), "adv $adv box $box")
+        }
     }
 
     // --------------------------------------------------------------------------------- §8.4 the walk's refusals
@@ -342,9 +451,20 @@ class RowsSimTest {
         const val ALPHA4 = 1200
         const val IMG4 = 1210; const val BADIMG4 = 1214; const val PICIMG4 = 1600
         const val TAB_PLAIN = 1280; const val TAB_RING = 1288; const val TAB_LUT = 1296; const val TAB_ITEMS = 1300
-        const val TAB_ROLES = 1304; const val TAB_TWICE = 1308; const val TAB_BAD = 1312; const val TAB_COST = 1316; const val TAB_CAP = 1320
+        const val TAB_ROLES = 1304; const val TAB_BAD = 1312; const val TAB_COST = 1316; const val TAB_CAP = 1320
+        const val TAB_BOXCAP = 1324
+        // K1b: the place, the pair and the box (1520..1587, written by [writeFixture]); the box cap's record, by its test
+        const val TAB_PLACE_RING = 1520; const val TAB_PLACE_PLAIN = 1524; const val REC_P0 = 1528; const val REC_P1 = 1534; const val REC_P2 = 1540
+        const val TAB_PAIR = 1548; const val REC_OLD = 1552; const val REC_NEW = 1560
+        const val REC_BOX = 1568; const val TAB_BOX = 1580; const val TAB_BOX32 = 1584
+        const val REC_BOXCAP = 1588
+        const val ALPHA32 = 1202
+        /** The three place records' pens (adv 6 each); the pair's two rows (old: role 1's; new: role 2's) and their pens. */
+        val PLACE_PENS = listOf(listOf(0, 6, 12), listOf(0, 6), listOf(0, 6, 12, 18))
+        val OLD = listOf(65, 66, 32, 66); val OLD_PENS = listOf(0, 6, 12, 18)
+        val NEW = listOf(66, 32, 65, 65, 66, 65); val NEW_PENS = listOf(0, 7, 14, 21, 28, 35)
         const val REC_Q = 1344                          // three records q = 0..2, 8 words each
-        const val REC_LUT = 1370; const val REC_TWICE = 1380; const val REC_ITEMS = 1390; const val REC_ROLES = 1410; const val REC_BAD = 1440
+        const val REC_LUT = 1370; const val REC_ITEMS = 1390; const val REC_ROLES = 1410; const val REC_BAD = 1440
         const val REC_COST = 1470; const val REC_CAP = 1500
         const val MISS4 = 1900
 
@@ -381,8 +501,18 @@ class RowsSimTest {
         fun fillItem(opt: Int, x: Int, y: Int, w: Int, h: Int) = byteArrayOf(3, opt.toByte()) + u16(x) + u16(y) + u16(w) + byteArrayOf(h.toByte(), 0)
 
         /** The byte ranges [writeFixture] sends (start, length). */
-        val FIXTURE_SPANS = listOf(FONT4 * 4 - 4 to 4, FONT4 * 4 to 448, G65 * 4 to (ALPHA4 + 1 - G65) * 4, IMG4 * 4 to 32,
-            TAB_PLAIN * 4 to (REC_CAP - TAB_PLAIN) * 4, MISS4 * 4 to 4)
+        val FIXTURE_SPANS = listOf(FONT4 * 4 - 4 to 4, FONT4 * 4 to 448, G65 * 4 to (ALPHA32 + 1 - G65) * 4, IMG4 * 4 to 32,
+            TAB_PLAIN * 4 to (REC_CAP - TAB_PLAIN) * 4, TAB_PLACE_RING * 4 to (REC_BOXCAP - TAB_PLACE_RING) * 4, MISS4 * 4 to 4)
+
+        /** §8.5's split (the table): what role [role] shows at place κ [kappa] at step [t] for a glyph of [code]. */
+        fun split(role: Int, seed: Int, kappa: Int, n: Int, nN: Int, t: Int, code: Int): Int {
+            val s = 1 + EffectsSim.umod(EffectsSim.h2(seed, kappa), n - nN); val h = s + (nN + 1) / 2
+            return if (role == EffectsSim.ROLE_OUT) (if (t < s) code else if (t < h) 78 else 0)
+                   else (if (t < h) 0 else if (t < s + nN) 78 else code)
+        }
+        /** The fixture's glyphs by their pixel (0, 0): 65 → 13, 66 → 8, the noise 78 → 5; and back. */
+        fun levelOf(code: Int) = when (code) { 65 -> 13; 66 -> 8; 78 -> 5; else -> 0 }
+        fun codeAt(level: Int) = when (level) { 13 -> 65; 8 -> 66; 5 -> 78; 0 -> 0; else -> error("level $level is no glyph's") }
 
         /** The cache the tests walk: a font of codes 65, 66, 67, 78; the alphabet [78]; a 2×2 PIECE record of level 9 and
          *  one that does not decode; and the tables and records each test names. */
@@ -406,13 +536,24 @@ class RowsSimTest {
             put(c, TAB_ITEMS * 4, table(0, 0xFFFF, 0, REC_ITEMS))
             put(c, REC_ROLES * 4, record(0, 4, run(15, FONT4, 0, 0, 65 to 4, 32 to 4, 66 to 4), piece(15, IMG4, 12, 0), fillItem(6, 16, 0, 2, 2)))
             put(c, TAB_ROLES * 4, table(0, ALPHA4, 0, REC_ROLES))
-            put(c, TAB_TWICE * 4, table(10, ALPHA4, 0, REC_TWICE, REC_TWICE))
-            put(c, REC_TWICE * 4, record(0, 4, run(15, FONT4, 0, 0, 65 to 4)))
             put(c, REC_BAD * 4, record(0, 4, run(15, FONT4, 0, 0, 65 to 4)))
             put(c, TAB_BAD * 4, table(0, ALPHA4, 0, REC_BAD))
             put(c, REC_COST * 4, record(0, 4, run(15, FONT4, 0, 0, 65 to 4, 32 to 4, 66 to 4), piece(15, IMG4, 12, 0), fillItem(6, 0, 0, 50, 2)))
             put(c, TAB_COST * 4, table(0, ALPHA4, 1, REC_COST))
             put(c, TAB_CAP * 4, table(0, 0xFFFF, 1, REC_CAP))
+            put(c, TAB_BOXCAP * 4, table(0, 0xFFFF, 1, REC_BOXCAP))
+            put(c, ALPHA32 * 4, byteArrayOf(1, 32))
+            put(c, REC_P0 * 4, record(0, 4, run(15, FONT4, 0, 0, 65 to 6, 66 to 6, 65 to 6)))
+            put(c, REC_P1 * 4, record(0, 4, run(15, FONT4, 0, 0, 66 to 6, 65 to 6)))
+            put(c, REC_P2 * 4, record(0, 4, run(15, FONT4, 0, 0, 65 to 6, 65 to 6, 66 to 6, 65 to 6)))
+            put(c, TAB_PLACE_RING * 4, table(10, ALPHA4, 1, REC_P0, REC_P1, REC_P2))
+            put(c, TAB_PLACE_PLAIN * 4, table(10, ALPHA4, 0, REC_P0, REC_P1, REC_P2))
+            put(c, REC_OLD * 4, record(0, 4, run(15, FONT4, 0, 0, *OLD.map { it to 6 }.toTypedArray())))
+            put(c, REC_NEW * 4, record(0, 4, run(15, FONT4, 0, 0, *NEW.map { it to 7 }.toTypedArray())))
+            put(c, TAB_PAIR * 4, table(0, ALPHA4, 0, REC_OLD, REC_NEW))
+            put(c, REC_BOX * 4, record(0, 6, run(15, FONT4, 0, 1, 65 to 4, 32 to 4, 65 to 2, 65 to 4, 66 to 0), piece(15, IMG4, 30, 0), fillItem(15, 40, 0, 2, 2)))
+            put(c, TAB_BOX * 4, table(0, ALPHA4, 0, REC_BOX))
+            put(c, TAB_BOX32 * 4, table(0, ALPHA32, 0, REC_BOX))
             put(c, REC_CAP * 4, record(0, 255, fillItem(15, 0, 0, 700, 255), fillItem(15, 0, 0, 640, 120), fillItem(15, 0, 0, 112, 1)))
             return c
         }

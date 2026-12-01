@@ -170,6 +170,7 @@ class ConformanceVectorTest {
                         now = runOp(sim, arm, opEl.jsonObject, now, rcs) ?: run { out.problems += "$name step $i: unknown op $opEl"; return@forEachIndexed }
                     val sent = sim.conformanceSent(arm)              // taken every step, so a step's bodies are its own
                     val stockCalls = sim.conformanceStockCalls(arm)
+                    val posts = sim.conformancePosts(arm)            // §8.10 (C4) `B`: taken every step too
                     if (i >= prefix) return@forEachIndexed       // not filled: its ops ran (the state carries on), nothing compared
                     val expect = step["expect"]!!.jsonObject
                     val want = expect[lens]!!.jsonPrimitive.content
@@ -201,6 +202,10 @@ class ConformanceVectorTest {
                         }
                     }
                     if (sets != null) compareC1(name, i, arm, lens, expect, sim, now, sent, out)   // the vector's own key, not the override
+                    // §8.10 (C4): `B` {L, R}, the levels the lens posted during the step, in order. READING: a step without
+                    // the key posted none — no v1–v5 vector sends a PULSE, so the model posting there is a finding too
+                    val wantB = expect["B"]?.jsonObject?.get(lens)?.jsonArray?.map { it.jsonPrimitive.int } ?: emptyList()
+                    if (wantB != posts) out.problems += "$name step $i lens $lens: posted levels $posts, the C gives $wantB"
                     // §6.10 (C2): the stock dispatcher's calls in the step
                     val wantK = expect["K"]?.jsonObject?.get(lens)?.jsonPrimitive?.int
                     if (wantK == null) { if (c2Vector) out.problems += "$name step $i lens $lens: no stock-call (K) expectation on a C2 vector" }
@@ -231,6 +236,8 @@ class ConformanceVectorTest {
             // release point
             "stock" in op -> sim.stockRepaint(arm, now)
             "wake" in op -> sim.conformanceWake(arm, now)          // §5.10
+            // §8.10 (C4): both lenses' stock brightness byte (0..255), nothing posted
+            "brightness" in op -> sim.conformanceBrightness(op["brightness"]!!.jsonPrimitive.int.also { if (it !in 0..255) return null })
             // §6.10 (C2): the record through the input hook — on LEFT alone with "only": "L" (RIGHT's answer dropped)
             "input" in op -> {
                 val only = op["only"]?.jsonPrimitive?.content
@@ -969,8 +976,9 @@ class ConformanceVectorTest {
                         now = runOp(sim, arm, opEl.jsonObject, now, rcs) ?: run { problems += "$name step $i: unknown op $opEl"; now }
                     val sent = sim.conformanceSent(arm)
                     sim.conformanceStockCalls(arm)
-                    if (arm == Arm.RIGHT && features == featureSets(vec)?.first())
-                        println("v6 model: $name step $i rc $rcs ref ${sim.refusalRecord(arm)} sent ${sent.size}")
+                    val posts = sim.conformancePosts(arm)
+                    if (features == featureSets(vec)?.first() && (arm == Arm.RIGHT || posts.isNotEmpty()))
+                        println("v6 model: $name step $i lens $arm rc $rcs ref ${sim.refusalRecord(arm)} sent ${sent.size} B $posts W ${sim.conformancePlan(arm, now)}")
                     sim.shadowCrc32(arm) to sim.panelCrc32(arm)
                 }
                 for ((a, b) in same ?: emptyList()) {

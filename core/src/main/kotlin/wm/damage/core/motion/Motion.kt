@@ -55,6 +55,10 @@ object Motion {
     const val CELLS = 0; const val RAIN = 1; const val ROWS = 2
     /** §8.5 ROWS' roles (aux1 bits 8–9). */
     const val ROLE_PLAIN = 0; const val ROLE_OUT = 1; const val ROLE_IN = 2
+    /** §8.5 ROWS' segment opt bit 3 `box` (role 1) and its budget term's setup per box: M0's 5.8 µs at §7.12's 64 u a µs,
+     *  rounded up (371.2 → 372). */
+    const val ROWS_BOX = 0x08
+    const val BOX_SETUP = 372L
     /** §7.2 backdrop `new`: this lens's track area of the live shadow. */
     const val BACKDROP_NEW = 0x21
     /** §7.2 header flags. */
@@ -551,11 +555,13 @@ object Motion {
          * Build C4, GLYPHS kind 2 ROWS (§8.4), version 2: [m] rows (1..32) of [table] from row [first] (aux0, s16; a
          * parameter may set it, pref [Field.AUX0]: a bound list's cursor, §8.5) at the table's pitch, offset by (x + off(dx),
          * y + off(dy)), the level eased lvl0 → lvl1. [role] 0 plain, 1 out, 2 in (Scramble, §8.5) with [noise] N steps
-         * (h1; 0 with role 0) drawn from the table's alphabet. Never in place; any version-2 program, OWN or not.
+         * (h1; 0 with role 0) drawn from the table's alphabet. [box] (opt bit 3, §8.5): with role 1 only, each leaving glyph
+         * fills its advance by the band with level 0 while it draws (5 with role 0 or 2). Never in place; any version-2
+         * program, OWN or not.
          */
         fun rows(table: RowTable, m: Int, first: Int = 0, n: Int, role: Int = ROLE_PLAIN, noise: Int = 0, ease: Ease = Ease.Linear,
                  x: Int = 0, y: Int = 0, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, lvl0: Int = 15, lvl1: Int = 15,
-                 seed: Int = 0, mixTag: Boolean = false, prefs: List<Pref> = emptyList()) {
+                 seed: Int = 0, mixTag: Boolean = false, box: Boolean = false, prefs: List<Pref> = emptyList()) {
             v2Only("GLYPHS")
             onePair(xR, dxR)
             if (m !in 1..32) throw LintError("ROWS draws 1..32 rows, not $m (§8.4, 5)")
@@ -563,10 +569,12 @@ object Motion {
             if (noise !in 0..255 || (role == ROLE_PLAIN && noise != 0)) throw LintError("ROWS' N $noise: 0..255, and 0 with role 0 (§8.4, 5)")
             if (first !in Short.MIN_VALUE..Short.MAX_VALUE || seed !in 0..0xFFFF) throw LintError("ROWS' first row $first is an s16 and its seed $seed a u16")
             if (role != ROLE_PLAIN && noise >= 1 && table.alphabet == null) throw LintError("ROWS with role $role and N $noise needs the table's alphabet (§8.4, 5)")
+            if (box && role != ROLE_OUT) throw LintError("ROWS' box with role $role: box is role 1's only (§8.5, 5)")
             // §8.2/§7.2: the table and the role come from the builder (a parameter there could not be checked); aux0 may
             usesOnly("GLYPHS ROWS", prefs, Field.SRC, Field.H1, Field.W0, Field.W1, Field.AUX1)
             add(Segment(GLYPHS, n, ease, ROWS, table.off4, x, if (perLens) xR ?: x else 0, y, dx, if (perLens) dxR ?: dx else 0, dy,
-                lvl0, lvl1, if (mixTag) 0x80 else 0, prefs, null, h0 = seed, h1 = noise, aux0 = first and 0xFFFF, aux1 = m or (role shl 8), rows = table))
+                lvl0, lvl1, (if (mixTag) 0x80 else 0) or (if (box) ROWS_BOX else 0), prefs, null, h0 = seed, h1 = noise, aux0 = first and 0xFFFF,
+                aux1 = m or (role shl 8), rows = table))
         }
 
         private fun v2Only(verb: String) { if (!v2) throw LintError("$verb is a version-2 verb (§7.2) — a version-1 record refuses it (5)") }
@@ -760,6 +768,16 @@ object Motion {
     }
 
     fun close(slot: Int): ByteArray = CfwModes.motionClose(slot)
+
+    /** Build C4: mode 26 PULSE (§8.6) — a brightness swell (depth > 0) or dip (depth < 0) on each of [count] beats of
+     *  [period] (ticks × 256) from [t0] ticks after the handling, [attack] ticks up and [decay] down; count 0 ends the
+     *  glasses' schedule (the restore follows at their next wake). The fields are §8.6's values ([CfwModes.motionPulse]
+     *  lints them: a refusal the phone can foresee is never sent). */
+    fun pulse(t0: Int, period: Long, count: Int, depth: Int, attack: Int, decay: Int): ByteArray =
+        CfwModes.motionPulse(t0, period, count, depth, attack, decay)
+
+    /** Count 0: the glasses' Pulse schedule cleared (§8.6). */
+    fun pulseEnd(): ByteArray = CfwModes.motionPulse(0, 0, 0, 0, 0, 0)
 
     /** Build C2: mode 26 COMMIT of [program] (§6.5) for the report [s] at [cursor] of [list] — the parameters' checks run
      *  first, as a PLAY's (COMMIT walks the program and checks every step's values, with the H rule; a refusal the phone
@@ -1119,16 +1137,19 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
 
     /** Build C4, §8.5: GLYPHS ROWS' term — over every row the segment names (the cull not counted) 64 + its items': RUN
      *  64 + per code other than 0 and 32 16·Lg + 10·g + 64 over its glyph and the noise's in the RUN's font, PIECE
-     *  16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64. Roles change no term. */
+     *  16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64; with `box` (opt bit 3, role 1) each such code adds
+     *  min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height. Roles change no term but `box`'s. */
     private fun rowsTerm(s: Resolved, tb: Motion.RowTable, wa: Long, ha: Long): Long {
         val alpha = noiseOf(s.aux1, s.h1, tb)
+        val box = s.opt and Motion.ROWS_BOX != 0
         return (0 until (s.aux1 and ROWS_M)).sumOf { i ->
             val r = tb.named(s.aux0.toShort().toInt(), i) ?: return@sumOf 0L
             64L + r.items.sumOf { item ->
                 when (item) {
-                    is Motion.Run -> 64L + item.named.sumOf { c ->
+                    is Motion.Run -> 64L + item.glyphs.filter { it.first != 0 && it.first != 32 }.sumOf { (c, adv) ->
                         val gs = (listOf(c) + (alpha?.drawn ?: emptyList())).map { item.font.glyph(it)!! }
-                        16L * gs.maxOf { it.rle } + 10L * gs.maxOf { it.w * it.h } + 64
+                        16L * gs.maxOf { it.rle } + 10L * gs.maxOf { it.w * it.h } + 64 +
+                            (if (box) minOf(maxOf(adv, 0).toLong(), wa) * minOf(r.h.toLong(), ha) + Motion.BOX_SETUP else 0L)
                     }
                     is Motion.Piece -> 16L * item.record.tokenBytes() + 10L * item.record.w * item.record.h + 64
                     is Motion.FillItem -> minOf(item.w.toLong(), wa) * minOf(item.h.toLong(), ha) + 64

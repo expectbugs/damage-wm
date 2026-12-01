@@ -37,7 +37,7 @@ import wm.damage.core.wire.Pb
  *
  * Build C4 (`FIRMWARE.md` §8.4–§8.5, from its text alone) on a build whose [rows] answers true (DamageCaps bit 12):
  * GLYPHS kind 2 ROWS — its segment fields, the row table's walk and its refusals, the cull, the two-stage LUT, the
- * items, Scramble's roles 1 and 2 (no box) and the budget term ([EffectsSim.walkRows], [EffectsSim.rows],
+ * items, Scramble's roles 1 and 2 keyed by the place (i, j), `box` (opt bit 3) and the budget term ([EffectsSim.walkRows], [EffectsSim.rows],
  * [EffectsSim.rowsCost]). Without bit 12 kind 2 is 5, as on C3.
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
@@ -168,8 +168,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
 
     // ------------------------------------------------------------------------------------------------- state
     val slots = arrayOfNulls<Instance>(SLOTS)
-    /** §5.2: the thread exists from the first accepted PLAY of a boot and is never deleted (field 30 bit 8). */
+    /** §5.2: the thread exists from the first accepted PLAY of a boot and is never deleted (field 30 bit 8); §8.6 (C4): a
+     *  PULSE that is a boot's first engine message makes it too. */
     var threadExists = false
+    /** §8.6 (build C4): this lens's Pulse — its schedule and the engine thread's part of each wake. */
+    val pulse = PulseSim()
     /** §5.8 field 31: the last notify sequence taken (one per body, since boot). */
     var sequence = 0L
     /** Field 32: the thread's successful puts (decision A.11). */
@@ -411,8 +414,10 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             // §7.2/§7.4: PIECES opt bits 4, 6, 7; layer old: bits 4 and 6 are 5
             PIECES -> (s.kind == KIND_OLD && s.opt and 0x7F == 0) || (s.kind == KIND_NEW && s.opt and 0x2F == 0)
             SHRINK -> s.kind == 0 && s.opt == 0
-            // §8.4 (C4): kind 2 ROWS on a bit-12 build only ("on a build without bit 12 kind 2 is 5, as on C3"); opt bit 7 only
-            GLYPHS -> (s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN || (s.kind == GLYPH_ROWS && rows())) && s.opt and 0x7F == 0
+            // §8.4 (C4): kind 2 ROWS on a bit-12 build only ("on a build without bit 12 kind 2 is 5, as on C3"); opt bit 7,
+            // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution)
+            GLYPHS -> (s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x7F == 0 ||
+                s.kind == GLYPH_ROWS && rows() && s.opt and (0x7F and EffectsSim.ROWS_BOX.inv()) == 0
             else -> s.opt == 0                                 // FILL and WAIT use no opt bit
         }
     }
@@ -432,12 +437,13 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** §8.4 (C4) a ROWS segment's fields after substitution (5): h1 bits 0–7 N, bits 8–15 zero, and with role 0 the whole
-     *  h1 0; aux1 bits 0–5 m (1..32), bits 8–9 the role (3: 5), bits 6–7 and 10–15 zero; w0, w1 and the anchor 0. A SET
+     *  h1 0; aux1 bits 0–5 m (1..32), bits 8–9 the role (3: 5), bits 6–7 and 10–15 zero; w0, w1 and the anchor 0; §8.5
+     *  `box` (opt bit 3) with role 1 only ("with role 0 or 2 it is 5, decided with the role after substitution"). A SET
      *  decides them with every parameter 0, so an aux1 from pref 17 has m = 0 there (5). */
     private fun rowsFieldsOk(s: Seg): Boolean {
         val role = (s.aux1 shr 8) and 3
         return s.w0 == 0 && s.w1 == 0 && s.anchor == 0 && s.h1 and 0xFF00 == 0 && (role != 0 || s.h1 == 0) && role != 3 &&
-            (s.aux1 and ROWS_M) in 1..32 && s.aux1 and 0xFCC0 == 0
+            (s.aux1 and ROWS_M) in 1..32 && s.aux1 and 0xFCC0 == 0 && (s.opt and EffectsSim.ROWS_BOX == 0 || role == EffectsSim.ROLE_OUT)
     }
 
     /** §5.4 Parameters: "u8 fields take the low byte"; s16 fields take the parameter; u16 fields its 16 bits. §7.2
@@ -704,7 +710,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         REVEAL -> when (s.kind) { KIND_LEVEL, KIND_NEW -> a; KIND_SELF -> 10 * a; else -> 26 * s.tokens + 4 * a }
         PIECES -> 3 * a
         SHRINK -> if (s.isWScaled) 13 * a else 3 * a
-        else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha) else s.cells?.let { l ->
+        else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0) else s.cells?.let { l ->
             // CELLS: per cell its box (clipped by Wa, Ha) + 16·Lg + 10·g + 64 over the glyphs its old, new and the
             // alphabet's codes name in its font — codes 0 and 32 name no glyph for this sum
             l.cells.sumOf { cell ->
@@ -1036,7 +1042,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 GLYPHS -> when (s.kind) {
                     GLYPH_CELLS -> EffectsSim.cells(buf, stride, area, s.cells!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl)
                     GLYPH_RAIN -> EffectsSim.rain(buf, stride, shadow, area, s.rain!!, seed(o, s), j, v.e, v.x, v.y, v.lvl)
-                    else -> EffectsSim.rows(buf, stride, area, s.rows!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl)
+                    else -> EffectsSim.rows(buf, stride, area, s.rows!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl, s.opt and EffectsSim.ROWS_BOX != 0)
                 }
             }
         }
@@ -1343,6 +1349,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         const val PREF_AUX1 = 17
         /** §7.7: mode 26 sub 8. */
         const val SUB_AFTER = 8
+        /** §8.6 (build C4, bit 13): PULSE. */
+        const val SUB_PULSE = 9
         /** §7.12: the cap of the step budget, 8,000,000 u (the largest period). */
         const val BUDGET_CAP = 8_000_000L
         const val EASE_LINEAR = 0; const val EASE_OUT = 1; const val EASE_TABLE = 2

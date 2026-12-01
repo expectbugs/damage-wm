@@ -351,8 +351,9 @@ object EffectsSim {
     // ------------------------------------------------------------------------------ §8.4–§8.5 ROWS (build C4)
     /** One item of a row record (§8.4), at ([x], [y]) from the row's origin, its level L ([level], opt bits 0–3). */
     sealed class RowItem(val level: Int, val x: Int, val y: Int) {
-        /** RUN: [font] the byte offset of its 224-entry table, [codes] and [pens] (p_0 = x, p_(k+1) = p_k + adv_k). */
-        class Run(level: Int, x: Int, y: Int, val font: Int, val codes: IntArray, val pens: IntArray) : RowItem(level, x, y)
+        /** RUN: [font] the byte offset of its 224-entry table, [codes], [pens] (p_0 = x, p_(k+1) = p_k + adv_k) and
+         *  [advs] (adv_k, s8: §8.5's box is [p_k, p_k + adv_k), none where adv_k ≤ 0). */
+        class Run(level: Int, x: Int, y: Int, val font: Int, val codes: IntArray, val pens: IntArray, val advs: IntArray) : RowItem(level, x, y)
         /** PIECE: a v2 image record, drawn unscaled; [rle] its RLE stream's bytes (§8.5's L). */
         class Piece(level: Int, x: Int, y: Int, val img: MotionSim.Img, val rle: Int) : RowItem(level, x, y)
         /** FILL: the rect [x, x + w) × [y, y + h) from the origin. */
@@ -420,8 +421,9 @@ object EffectsSim {
                     val codes = IntArray(cnt) { u8(cache, p + 10 + 2 * it) }
                     if (!codes.all { codeOk(it) }) return null
                     val pens = IntArray(cnt)
+                    val advs = IntArray(cnt) { cache[p + 11 + 2 * it].toInt() }
                     var pen = x
-                    for (k in 0 until cnt) { pens[k] = pen; pen += cache[p + 11 + 2 * k].toInt() }
+                    for (k in 0 until cnt) { pens[k] = pen; pen += advs[k] }
                     val named = codes.filter { it != 0 && it != 32 }
                     if (named.isNotEmpty()) {
                         val byFont = glyphs.getOrPut(font) { HashMap() }
@@ -429,7 +431,7 @@ object EffectsSim {
                         for (code in all) if (code !in byFont) byFont[code] = glyphOf(cache, font, code, reads) ?: return null
                         if (!inBand(y, all.maxOf { byFont[it]!!.h })) return null
                     }
-                    items += RowItem.Run(opt, x, y, font, codes, pens)
+                    items += RowItem.Run(opt, x, y, font, codes, pens, advs)
                     p += 10 + 2 * cnt
                 }
                 ROW_PIECE -> {
@@ -463,13 +465,19 @@ object EffectsSim {
      * §8.5 ROWS at local step [t] of [n] steps on this lens: rows i = 0..m − 1 in order at origin ([x], [y] + i·pitch)
      * (X(t), Y(t)); the cull skips a row whose band [origin y + top, + h) misses the area's rows; otherwise its items in
      * record order and a RUN's glyphs in pen order, each clipped to [area], through [lut2] (a FILL writes ⌊L·lvl / 15⌋).
-     * Role 0 draws every code. Role 1 (out) and 2 (in): the glyph at ordinal j of row q's record (codes 0 and 32
-     * counted) has κ = (q << 16) | j and s = 1 + (H2(seed, κ) mod (n − N)); out shows its code for t < s, the noise
-     * alphabet[H3(seed, κ, t) mod n_alpha] for s ≤ t < s + N, nothing after; in shows nothing, the noise, then its code.
-     * Codes 0 and 32 draw nothing in every role. No box is filled. Role 1 draws no PIECE or FILL; role 2 draws them every step.
+     * Role 0 draws every code. Roles 1 (out) and 2 (in): the glyph at place (i, j) — i the band's index in the segment
+     * (the loop's own, rows that name nothing counted; never the table index), j its ordinal among the codes of the
+     * record's RUNs (0 and 32 counted) — has κ = (i << 16) | j, s = 1 + (H2(seed, κ) mod (n − N)) and h = s + ⌈N / 2⌉:
+     * out shows its code for t < s, the noise alphabet[H3(seed, κ, t) mod n_alpha] for s ≤ t < h, nothing from h; in
+     * shows nothing before h, the noise for h ≤ t < s + N, its code from s + N. Codes 0 and 32 draw nothing in every
+     * role. Role 1 draws no PIECE or FILL; role 2 draws them every step. [box] (opt bit 3, role 1 only — the walk refuses
+     * it elsewhere): each glyph whose code is not 0 or 32 fills [X + p_k, X + p_k + adv_k) × the row's band with level 0
+     * (not through the LUT), clipped to [area], at every t < h (by phase: a noise code 32 keeps it), immediately before
+     * that glyph or its noise is drawn; adv_k ≤ 0 has none.
      */
-    fun rows(buf: ByteArray, stride: Int, area: Rect, r: Rows, seed: Int, n: Int, t: Int, x: Int, y: Int, lvl: Int) {
+    fun rows(buf: ByteArray, stride: Int, area: Rect, r: Rows, seed: Int, n: Int, t: Int, x: Int, y: Int, lvl: Int, box: Boolean = false) {
         val span = n - r.noise
+        val half = (r.noise + 1) shr 1                                                                    // ⌈N / 2⌉
         r.rows.forEachIndexed { i, rec ->
             if (rec == null) return@forEachIndexed
             val oy = y + i * r.pitch
@@ -479,15 +487,23 @@ object EffectsSim {
                 val lut = lut2(item.level, lvl)
                 when (item) {
                     is RowItem.Run -> item.codes.forEachIndexed { k, c ->
-                        val kappa = (rec.q shl 16) or j++
+                        val kappa = (i shl 16) or j++
                         val shown = when {
-                            c == 0 || c == 32 || r.role == 0 -> c
+                            c == 0 || c == 32 || r.role == ROLE_PLAIN -> c
                             else -> {
                                 val s = 1 + umod(h2(seed, kappa), span)
-                                when {
-                                    t < s -> if (r.role == ROLE_OUT) c else 0
+                                val h = s + half
+                                if (r.role == ROLE_OUT) when {
+                                    t >= h -> 0
+                                    else -> {
+                                        if (box && item.advs[k] > 0)
+                                            Rect(x + item.pens[k], oy + rec.top, item.advs[k], rec.h).intersect(area)?.let { fill(buf, stride, it, 0) }
+                                        if (t < s) c else r.alphabet!![umod(h3(seed, kappa, t), r.alphabet.size)]
+                                    }
+                                } else when {
+                                    t < h -> 0
                                     t < s + r.noise -> r.alphabet!![umod(h3(seed, kappa, t), r.alphabet.size)]
-                                    else -> if (r.role == ROLE_OUT) 0 else c
+                                    else -> c
                                 }
                             }
                         }
@@ -502,14 +518,16 @@ object EffectsSim {
 
     /** §8.5 the budget term of GLYPHS ROWS: over every row the segment names (the cull not counted) 64 + its items' terms —
      *  RUN 64 + Σ over codes other than 0 and 32 of 16·Lg + 10·g + 64 (over the code's glyph and, with role 1 or 2 and
-     *  N ≥ 1, the alphabet's in the RUN's font), PIECE 16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64. */
-    fun rowsCost(r: Rows, wa: Long, ha: Long): Long = r.rows.sumOf { rec ->
+     *  N ≥ 1, the alphabet's in the RUN's font), PIECE 16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64; with [box]
+     *  (role 1) each such code adds min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height. */
+    fun rowsCost(r: Rows, wa: Long, ha: Long, box: Boolean = false): Long = r.rows.sumOf { rec ->
         if (rec == null) 0L else 64L + rec.items.sumOf { item ->
             when (item) {
-                is RowItem.Run -> 64L + item.codes.filter { it != 0 && it != 32 }.sumOf { c ->
+                is RowItem.Run -> 64L + item.codes.indices.filter { item.codes[it] != 0 && item.codes[it] != 32 }.sumOf { k ->
                     val font = r.glyphs[item.font]!!
-                    val gs = (listOf(c) + (r.alphabet?.filter { it != 32 } ?: emptyList())).map { font[it]!! }
-                    16L * gs.maxOf { it.rle } + 10L * gs.maxOf { it.w * it.h } + 64
+                    val gs = (listOf(item.codes[k]) + (r.alphabet?.filter { it != 32 } ?: emptyList())).map { font[it]!! }
+                    16L * gs.maxOf { it.rle } + 10L * gs.maxOf { it.w * it.h } + 64 +
+                        (if (box) minOf(maxOf(item.advs[k], 0).toLong(), wa) * minOf(rec.h.toLong(), ha) + BOX_SETUP else 0L)
                 }
                 is RowItem.Piece -> 16L * item.rle + 10L * item.img.w * item.img.h + 64
                 is RowItem.Fill -> minOf(item.w.toLong(), wa) * minOf(item.h.toLong(), ha) + 64
@@ -534,6 +552,10 @@ object EffectsSim {
     /** §8.4 row item types; §8.5 ROWS' roles (aux1 bits 8–9: 0 plain, 1 out, 2 in). */
     const val ROW_RUN = 1; const val ROW_PIECE = 2; const val ROW_FILL = 3
     const val ROLE_PLAIN = 0; const val ROLE_OUT = 1; const val ROLE_IN = 2
+    /** §8.5 segment opt bit 3 `box` (ROWS, role 1); its budget term's setup, M0's 5.8 µs a box at 64 u a µs rounded up
+     *  (371.2 → 372, `FIRMWARE.md` §8.5). */
+    const val ROWS_BOX = 0x08
+    const val BOX_SETUP = 372L
     /** §7.6 a font: a 224-entry v2 table, 448 B. */
     const val FONT_TABLE = 448
 
