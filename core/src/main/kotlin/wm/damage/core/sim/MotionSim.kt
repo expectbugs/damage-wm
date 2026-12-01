@@ -39,9 +39,16 @@ import wm.damage.core.wire.Pb
  * GLYPHS kind 2 ROWS — its segment fields, the row table's walk and its refusals, the cull, the two-stage LUT, the
  * items, Scramble's roles 1 and 2 keyed by the place (i, j), `box` (opt bit 3) and the budget term ([EffectsSim.walkRows], [EffectsSim.rows],
  * [EffectsSim.rowsCost]). Without bit 12 kind 2 is 5, as on C3.
+ *
+ * §12 (`FIRMWARE.md` §12.2–§12.5, §12.8–§12.10, from its text alone) on a build whose [flow] answers true (DamageCaps bit
+ * 14): FLOW (verb 7, both kinds), the line profile's walk and its reading ([EffectsSim.walkProfile],
+ * [EffectsSim.profileLines]), the vacate `src` 0x10 and 0x11 with the ramp on SHRINK, PIECES layer old and FLOW layer old
+ * ([EffectsSim.Vacate]), and the later track that waits out the move ([waitSe], [Prog.waitTo]); and where [squeeze]
+ * answers true too (bit 15) SHRINK's carry, row profile and quiver. Without its bit each piece is refused as C4 refuses it.
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
-                private val rows: () -> Boolean = { false }) {
+                private val rows: () -> Boolean = { false }, private val flow: () -> Boolean = { false },
+                private val squeeze: () -> Boolean = { false }) {
 
     /** Who walks a program (§7.2 "where a program may run"): a PLAY, a PLAY-AFTER and a RETARGET; the bound ones a SET,
      *  a fire, a COMMIT (no `self`, no OWN, no `new`, no in-place track). */
@@ -104,13 +111,16 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         var cells: EffectsSim.CellList? = null
         var rain: EffectsSim.Rain? = null
         var rows: EffectsSim.Rows? = null
+        /** §12.3 (bit 14): the line profile a FLOW segment names at h1, or a profiled SHRINK at aux0, as walked: P[0..n−1]. */
+        var profile: IntArray? = null
         /** §5.4's F for a REVEAL: the source's height (edges 0/1) or width (2/3). */
         var extentMax = 0
         val moves: Boolean get() = verb == DRAW || verb == REVEAL
         /** §7.2: a source that reads the shadow (DRAW, REVEAL or PIECES of kind 4). */
-        val readsNew: Boolean get() = kind == KIND_NEW && (verb == DRAW || verb == REVEAL || verb == PIECES)
-        /** §7.2's in-place verbs a program record's own bytes decide (PIECES kind 0, SHRINK); rain's reveal is its record's. */
-        val inPlaceVerb: Boolean get() = (verb == PIECES && kind == KIND_OLD) || verb == SHRINK
+        val readsNew: Boolean get() = kind == KIND_NEW && (verb == DRAW || verb == REVEAL || verb == PIECES || verb == FLOW)
+        /** §7.2's in-place verbs a program record's own bytes decide (PIECES kind 0, SHRINK; §12.4: FLOW kind 0); rain's
+         *  reveal is its record's. */
+        val inPlaceVerb: Boolean get() = (verb == PIECES && kind == KIND_OLD) || verb == SHRINK || (verb == FLOW && kind == KIND_OLD)
     }
 
     class Track(val rectL: Rect, val rectR: Rect, val backdrop: Int, val perLens: Boolean, val segs: List<Seg>) {
@@ -131,6 +141,9 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         /** §7.3 (as ruled, `C3-decisions.md` H): the MEETING BOX — the bounding box of all the tracks' pairs, over both
          *  lenses — decides every meeting on both lenses alike; the held present and LAND use each lens's own [owned]. */
         val ownedBoth: Rect get() = owned(true).union(owned(false))
+        /** §12.8 (bit 14): per track, s_e when it is a waiting track — it paints nothing at instance steps 1 .. s_e — else 0;
+         *  set by the values check that accepts the program. */
+        val waitTo = IntArray(tracks.size)
     }
 
     /** The values a track shows at one step, on this lens (§5.11 row 1's "last drawn values"); [h] a scaled DRAW's
@@ -230,16 +243,31 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             if (prog.version == 1) {
                 if (t.backdrop == BD_NONE && prog.tracks.take(i).none { o ->
                         o.backdrop != BD_NONE && o.rectL.contains(t.rectL) && o.rectR.contains(t.rectR) }) return -REF_BOUNDS
-            } else if (!paintsWhole(t) && !(prog.own && revealKeeps(t)) && prog.tracks.take(i).none { o ->
-                    paintsWhole(o) && o.rectL.contains(t.rectL) && o.rectR.contains(t.rectR) }) return -REF_BOUNDS
+            } else if (!paintsWhole(prog, i) && !(prog.own && revealKeeps(t)) && (0 until i).none { j -> val o = prog.tracks[j]
+                    paintsWhole(prog, j) && o.rectL.contains(t.rectL) && o.rectR.contains(t.rectR) }) return -REF_BOUNDS
         }
         if (!valuesOk(prog, op)) return -REF_VALUE
         return prog
     }
 
     /** §7.2's none-backdrop rule for a version-2 record: a track paints its whole area when its backdrop is a level,
-     *  `self` or `new`, or it is in place. */
-    private fun paintsWhole(t: Track) = t.backdrop != BD_NONE || t.inPlace
+     *  `self` or `new`, or it is in place — §12.8: and it is not a waiting track. */
+    private fun paintsWhole(prog: Prog, i: Int) = prog.tracks[i].let { t -> t.backdrop != BD_NONE || t.inPlace } && waitSe(prog, i) == 0
+
+    /** §12.8 (bit 14): s_e when track [i] is a waiting track — a later track that meets, by the box, the in-place track
+     *  while it moves pixels, and whose segments begin with WAITs whose steps (after substitution) sum to at least s_e,
+     *  the in-place track's leading WAITs' steps plus its non-WAIT segment's steps; else 0. READING: "an in-place track"
+     *  is track 0 of §7.2's shape (WAITs and one non-WAIT segment) — where the shape is not met the values refuse the
+     *  program (12) whatever this answers, so no track is taken as waiting there (the other reading: any in-place track,
+     *  which changes only which of 2 and 12 such a program is refused with). */
+    private fun waitSe(prog: Prog, i: Int): Int {
+        if (!flow() || i == 0 || !prog.tracks[0].inPlace) return 0
+        val ip = prog.tracks[0]
+        val moving = ip.segs.filter { it.verb != WAIT }
+        if (moving.size != 1 || !movesPixels(moving[0]) || !prog.tracks[i].bbox.overlaps(ip.bbox)) return 0
+        val se = ip.segs.takeWhile { it.verb == WAIT }.sumOf { it.steps } + moving[0].steps
+        return if (prog.tracks[i].segs.takeWhile { it.verb == WAIT }.sumOf { it.steps } >= se) se else 0
+    }
 
     /** §7.2 (as ruled, `C3-decisions.md` H): the exception in an OWN program — a track whose segments are WAITs and exactly
      *  one REVEAL, whose ease never falls (two REVEALs in one such track are not excepted: 2). */
@@ -314,10 +342,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         }
         if (pos != end) return null                            // §5.4: parsing must end exactly at `length`
         // build C2: a fire, a COMMIT and a SET refuse `self` (5); C3's context rules (§7.2, each 5): `self` never in an
-        // OWN program; `new` only in one; PIECES kind 0 and SHRINK only in one (rain's reveal is decided at its record)
+        // OWN program; `new` only in one; PIECES kind 0 and SHRINK only in one (rain's reveal is decided at its record);
+        // §12.4: FLOW of either kind only in one
         for (t in tracks) {
             if ((op.bound || own) && t.usesSelf) return null
-            if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb })) return null
+            if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb || it.verb == FLOW })) return null
         }
         if (ownOnly) return Prog(tracks, Span(off, end), version, own, land)
         var lo = off; var hi = end
@@ -375,6 +404,15 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 s.tableE = e
                 lo = minOf(lo, tOff); hi = maxOf(hi, tOff + 2 + 2 * n)
             }
+            // §12.3 (bit 14): the line profile FLOW names at h1, and SHRINK at aux0 with opt bit 1 (bit 15), walked whole (5)
+            // and counted in the first read range without its padding (structure has refused verb 7 and the opt bit where
+            // the build lacks the bit)
+            val prof = when { s.verb == FLOW -> s.h1; s.verb == SHRINK && s.opt and SHRINK_PROFILE != 0 -> s.aux0; else -> -1 }
+            if (prof >= 0) {
+                val p = EffectsSim.walkProfile(cache, prof * 4) ?: return null
+                s.profile = p
+                lo = minOf(lo, prof * 4); hi = maxOf(hi, prof * 4 + 2 + 2 * p.size)
+            }
         }
         // §7.2: an in-place track's backdrop is none and its ease never falls (5). Ruled (C3, the seventeen): every non-WAIT segment of
         // an in-place track is checked (the text names "its non-WAIT segment's" ease; two of them are 12 at the values)
@@ -399,7 +437,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             s.verb == DRAW && scaled() -> a <= ANCHOR_BOTTOM
             else -> a == 0
         }
-        if (s.verb > (if (s.v2) GLYPHS else REVEAL) || u8(s.raw, 21) != 0 || u8(s.raw, 29) != 0 || !anchorOk) return false
+        // §12.9: verb 7 is 5 without bit 14 (verb 8 stays 5 here: BURN is not this model's yet)
+        if (s.verb > (if (!s.v2) REVEAL else if (flow()) FLOW else GLYPHS) || u8(s.raw, 21) != 0 || u8(s.raw, 29) != 0 || !anchorOk) return false
         for (pr in intArrayOf(u8(s.raw, 30), u8(s.raw, 31))) if (pr and 0x80 != 0 && ((pr shr 2) and 0x1F) > (if (s.v2) PREF_AUX1 else PREF_STEPS)) return false
         // build C1's ruling R1.3: `ease` is checked on every segment (0..2, else 5), whatever the verb
         if (s.ease > EASE_TABLE) return false
@@ -413,7 +452,10 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 s.opt and REVEAL_OPT.inv() == 0
             // §7.2/§7.4: PIECES opt bits 4, 6, 7; layer old: bits 4 and 6 are 5
             PIECES -> (s.kind == KIND_OLD && s.opt and 0x7F == 0) || (s.kind == KIND_NEW && s.opt and 0x2F == 0)
-            SHRINK -> s.kind == 0 && s.opt == 0
+            // §12.5 (bit 15): opt bit 0 the carry, bit 1 the row profile
+            SHRINK -> s.kind == 0 && s.opt and (if (squeeze()) (SHRINK_CARRY or SHRINK_PROFILE) else 0).inv() == 0
+            // §12.4 (bit 14): kinds 0 old and 4 new, no opt bit
+            FLOW -> (s.kind == KIND_OLD || s.kind == KIND_NEW) && s.opt == 0
             // §8.4 (C4): kind 2 ROWS on a bit-12 build only ("on a build without bit 12 kind 2 is 5, as on C3"); opt bit 7,
             // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution)
             GLYPHS -> (s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x7F == 0 ||
@@ -431,7 +473,12 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         WAIT, FILL, REVEAL -> s.w0 == 0 && s.w1 == 0 && s.aux0 == 0 && s.aux1 == 0
         DRAW -> s.kind == KIND_RECORD || (s.aux0 == 0 && s.aux1 == 0)
         PIECES -> s.h1 == 0 && s.anchor == 0 && s.aux1 and 3 != 3 && s.aux1 and 0xFC == 0
-        SHRINK -> s.xL == 0 && s.xR == 0 && s.y == 0 && s.dxL == 0 && s.dxR == 0 && s.dy == 0 && s.aux0 == 0 && s.aux1 == 0
+        // §12.5 (bit 15): dxL the quiver (0..63 and dxR 0 on a per-lens track are values, 12), aux0 the profile with opt
+        // bit 1 (without it 0, 5); without bit 15 both are unused fields (5) as on C3
+        SHRINK -> if (squeeze()) s.xL == 0 && s.xR == 0 && s.y == 0 && s.dy == 0 && s.aux1 == 0 && (s.opt and SHRINK_PROFILE != 0 || s.aux0 == 0)
+                  else s.xL == 0 && s.xR == 0 && s.y == 0 && s.dxL == 0 && s.dxR == 0 && s.dy == 0 && s.aux0 == 0 && s.aux1 == 0
+        // §12.4: FLOW uses kind, src, lvl0, lvl1, h1, w0, w1 and aux0 (bit 0 the axis, bits 1–15 zero); every other field 0
+        FLOW -> s.xL == 0 && s.xR == 0 && s.y == 0 && s.dxL == 0 && s.dxR == 0 && s.dy == 0 && s.h0 == 0 && s.aux1 == 0 && s.aux0 and 0xFFFE == 0
         else -> if (s.kind == GLYPH_ROWS) rowsFieldsOk(s)
                 else s.h1 == 0 && s.w0 == 0 && s.w1 == 0 && s.aux1 == 0 && s.anchor == 0 && (s.kind == GLYPH_CELLS || s.aux0 == 0)
     }
@@ -478,7 +525,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             if (moving.size != 1) return false
             val s = moving[0]
             if (s.verb == GLYPHS && (s.dxL != 0 || s.dxR != 0 || s.dy != 0)) return false
-            if (movesPixels(s) && prog.tracks.drop(1).any { it.bbox.overlaps(t.bbox) }) return false
+            // §12.8 (bit 14): a later track that waits out the move is taken
+            if (movesPixels(s) && (1 until prog.tracks.size).any { prog.tracks[it].bbox.overlaps(t.bbox) && waitSe(prog, it) == 0 }) return false
         }
         for (t in prog.tracks) {
             for (s in t.segs) {
@@ -523,7 +571,28 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                         val a = t.rectL
                         if (s.isWScaled && !(s.w1 <= s.w0 && s.w0 <= a.w)) return false
                         if (s.isScaled && !(s.h1 <= s.h0 && s.h0 <= a.h)) return false
-                        if (s.src > 15) return false
+                        // §12.9's SHRINK values after §7.5's (12): a profile with the height scaled or the width unscaled;
+                        // 0x11 without exactly one scaled axis anchored 0 or 2; dxL above 63 (or below 0), or not 0 without
+                        // 0x11; dxR not 0 on a per-lens track; `src` of §12.2's form (C3's 0..15 without bit 14)
+                        val attached = s.src and 0xFF == VAC_ATTACHED
+                        if (s.opt and SHRINK_PROFILE != 0 && (s.isScaled || !s.isWScaled)) return false
+                        if (attached && (s.isWScaled == s.isScaled ||
+                                (if (s.isWScaled) (s.anchor shr 2) and 3 else s.anchor and 3) == ANCHOR_CENTRE)) return false
+                        if (s.dxL !in 0..63 || (s.dxL != 0 && !attached)) return false
+                        if (t.perLens && s.dxR != 0) return false
+                        if (!srcOk(s, attachedOk = true)) return false
+                        s.e = easeE(s.ease, s.steps, s.tableE)
+                        if (s.e.any { eased(s.lvl0, s.lvl1 - s.lvl0, it) !in 0..15 }) return false
+                    }
+                    // §12.4, §12.9's FLOW values (12): axis H with kind 0; an odd left edge with axis V (either lens); kind
+                    // 0's f0 < 0 or f1 < f0 (s16); `src` (kind 0 §12.2's form, kind 4 not 0); an eased level past 0..15
+                    FLOW -> {
+                        val axisH = s.aux0 and 1 != 0
+                        val f0 = s.w0.toShort().toInt(); val f1 = s.w1.toShort().toInt()
+                        if (s.kind == KIND_OLD && axisH) return false
+                        if (!axisH && (t.rectL.x and 1 != 0 || t.rectR.x and 1 != 0)) return false
+                        if (s.kind == KIND_OLD && (f0 < 0 || f1 < f0)) return false
+                        if (if (s.kind == KIND_OLD) !srcOk(s, attachedOk = true) else s.src != 0) return false
                         s.e = easeE(s.ease, s.steps, s.tableE)
                         if (s.e.any { eased(s.lvl0, s.lvl1 - s.lvl0, it) !in 0..15 }) return false
                     }
@@ -539,7 +608,18 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 }
             }
         }
-        return prog.T <= T_MAX
+        if (prog.T > T_MAX) return false
+        for (i in prog.tracks.indices) prog.waitTo[i] = waitSe(prog, i)
+        return true
+    }
+
+    /** §12.2's form of a vacate `src` (12 otherwise): v (the low byte) a level 0..15 with r (the high byte) 0; on a bit-14
+     *  build also 0x10, and 0x11 where the verb defines it ([attachedOk]: SHRINK and FLOW layer old), each with r ≤ n,
+     *  the segment's steps after substitution. Without bit 14 C3's 0..15 alone. */
+    private fun srcOk(s: Seg, attachedOk: Boolean): Boolean {
+        val v = s.src and 0xFF; val r = s.src shr 8
+        if (v <= 15) return r == 0
+        return flow() && (v == VAC_NEW || (v == VAC_ATTACHED && attachedOk)) && r <= s.steps
     }
 
     /** §7.4's values (12) for a PIECES segment, and its eases: the grid, the model's rules, stagger, the layers' rules,
@@ -556,7 +636,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         if (stagger != 0 && (s.kind != KIND_NEW || s.steps - stagger < 1)) return false
         if (s.kind == KIND_NEW && s.src != 0) return false
         if (s.kind == KIND_OLD) {
-            if (s.src > 15 || f0 != 0) return false
+            // §12.9: "on a bit-14 build layer old's `src` of §12.2's form on models 0–2" (0x11 is 12 on PIECES)
+            if (!srcOk(s, attachedOk = false) || f0 != 0) return false
             if (model == EffectsSim.MODEL_RADIAL && f1 < 0) return false
             if (model == EffectsSim.MODEL_RANDOM && (gw != 1 || s.dy != 0)) return false
         }
@@ -577,6 +658,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         PIECES -> !(s.w1.toShort().toInt() == 0 ||
                     ((s.aux1 and 3) != EffectsSim.MODEL_RADIAL && s.dxL == 0 && s.dxR == 0 && s.dy == 0))
         SHRINK -> s.isWScaled || s.isScaled
+        // §12.4: FLOW kind 0 moves pixels unless f1 = f0
+        FLOW -> s.w1.toShort() != s.w0.toShort()
         else -> false
     }
 
@@ -709,7 +792,9 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         }
         REVEAL -> when (s.kind) { KIND_LEVEL, KIND_NEW -> a; KIND_SELF -> 10 * a; else -> 26 * s.tokens + 4 * a }
         PIECES -> 3 * a
-        SHRINK -> if (s.isWScaled) 13 * a else 3 * a
+        // §12.9: SHRINK 64·Ha more with a profile; FLOW (either kind) 3·A + 64·NL (NL: axis V (Wa + 1) >> 1, axis H Ha)
+        SHRINK -> (if (s.isWScaled) 13 * a else 3 * a) + (if (s.opt and SHRINK_PROFILE != 0) 64 * ha else 0L)
+        FLOW -> 3 * a + 64 * (if (s.aux0 and 1 != 0) ha else (wa + 1) / 2)
         else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0) else s.cells?.let { l ->
             // CELLS: per cell its box (clipped by Wa, Ha) + 16·Lg + 10·g + 64 over the glyphs its old, new and the
             // alphabet's codes name in its font — codes 0 and 32 name no glyph for this sum
@@ -1002,6 +1087,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
      *  step of an in-place track (§7.2: b = d, the step the instance last drew). */
     fun paint(o: Instance, k: Int, buf: ByteArray, stride: Int, left: Boolean, shadow: ByteArray? = null, b: Int = 0) {
         o.prog.tracks.forEachIndexed { i, t ->
+            // §12.8 (bit 14): a waiting track paints nothing — no backdrop, no segment state — at steps 1 .. s_e
+            if (k in 1..o.prog.waitTo[i]) return@forEachIndexed
             val area = t.rect(left)
             when (t.backdrop) {
                 BD_NONE -> {}
@@ -1033,11 +1120,26 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 PIECES -> {
                     val a = piecesArgs(o, t, s, left)
                     if (s.kind == KIND_NEW) EffectsSim.piecesNew(buf, stride, shadow!!, area, a, j, v.lvl, s.opt and 0x10 != 0)
-                    else EffectsSim.piecesOld(buf, stride, area, a, stateAt(t, b)!!.second, j, gTable(t, b, k), s.src)
+                    else EffectsSim.piecesOld(buf, stride, area, a, stateAt(t, b)!!.second, j, gTable(t, b, k), vacate(s, j, shadow, stride, area))
                 }
                 SHRINK -> {
                     val (wb, hb) = shrinkSize(t, s, b, left); val (wk, hk) = shrinkSize(t, s, k, left)
-                    EffectsSim.shrink(buf, stride, area, wb, hb, wk, hk, s.anchor, gTable(t, b, k), s.src)
+                    // §12.5 (bit 15): with a profile row r is W_r = min(Wa, W + ((W·P(r) + 2048) >> 12)) wide (NL = Ha)
+                    val prof = s.profile?.let { EffectsSim.profileLines(it, area.h) }
+                    fun rowsAt(w: Int) = IntArray(area.h) { r -> if (prof == null) w else minOf(area.w, w + ((w * prof[r] + 2048) shr 12)) }
+                    EffectsSim.shrinkRows(buf, stride, area, rowsAt(wb), hb, rowsAt(wk), hk, s.anchor, gTable(t, b, k),
+                        vacate(s, j, shadow, stride, area), quiver(t, s, k), s.isWScaled)
+                }
+                // §12.4 (bit 14): F = f0 + (((f1 − f0)·e + 2048) >> 12), O_λ = (P(λ)·F) >> 12 over the lines of the axis
+                FLOW -> {
+                    val axisH = s.aux0 and 1 != 0
+                    val nl = if (axisH) area.h else (area.w + 1) shr 1
+                    val p = EffectsSim.profileLines(s.profile!!, nl)
+                    val f0 = s.w0.toShort().toInt(); val f1 = s.w1.toShort().toInt()
+                    fun offs(jj: Int): IntArray { val f = f0 + (((f1 - f0) * s.e[jj] + 2048) shr 12); return IntArray(nl) { (p[it] * f) shr 12 } }
+                    if (s.kind == KIND_NEW) EffectsSim.flowNew(buf, stride, shadow!!, area, offs(j), axisH, v.lvl)
+                    else EffectsSim.flowOld(buf, stride, area, offs(stateAt(t, b)!!.second).let { o -> IntArray(nl) { minOf(o[it], area.h) } },
+                        offs(j).let { o -> IntArray(nl) { minOf(o[it], area.h) } }, gTable(t, b, k), vacate(s, j, shadow, stride, area))
                 }
                 GLYPHS -> when (s.kind) {
                     GLYPH_CELLS -> EffectsSim.cells(buf, stride, area, s.cells!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl)
@@ -1050,6 +1152,23 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
 
     /** §7.3 the source `new`: this lens's track area of the live shadow, of the area's width and height. */
     private fun newSource(shadow: ByteArray, stride: Int, area: Rect) = Img(area.w, area.h, EffectsSim.grab(shadow, stride, area))
+
+    /** §12.2: the vacated part of [s] at its local step [j] — `src`'s low byte v and its ramp r, read from this lens's
+     *  live [shadow] (null: none published, the source reads 0) inside [area]. */
+    private fun vacate(s: Seg, j: Int, shadow: ByteArray?, stride: Int, area: Rect) =
+        EffectsSim.Vacate(s.src and 0xFF, s.src shr 8, j, shadow, stride, area)
+
+    /** §12.5 the quiver J at instance step [k]: at a step inside the segment's own steps (local step j, 1 ≤ j ≤ n) where
+     *  E[j] = E[j − 1], with c the count of consecutive such steps ending at j, dxL when c is odd; at every other step 0.
+     *  READING: J is dxL on both lenses (a per-lens track's dxR is 0, 12; on one rect dxR is dxL). */
+    private fun quiver(t: Track, s: Seg, k: Int): Int {
+        if (s.dxL == 0) return 0
+        val j = k - t.segs.takeWhile { it !== s }.sumOf { it.steps }
+        if (j !in 1..s.steps) return 0
+        var c = 0; var i = j
+        while (i >= 1 && s.e[i] == s.e[i - 1]) { c++; i-- }
+        return if (c % 2 == 1) s.dxL else 0
+    }
 
     /** §7.2: a PIECES or GLYPHS seed — h0 after substitution, exclusive-or the instance's tag with opt bit 7. */
     private fun seed(o: Instance, s: Seg): Int = s.h0 xor (if (s.opt and 0x80 != 0) o.tag else 0)
@@ -1067,10 +1186,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     })
 
     /** §7.5: SHRINK's size (W, H) at instance [step] — (Wa, Ha) at step 0, else W and H eased at the state's local step
-     *  (an unscaled axis keeps the area's size). */
+     *  (an unscaled axis keeps the area's size). §12.5 (bit 15) the carry (opt bit 0): at step 0 the segment's own size at
+     *  j = 0 — w0 on a scaled width, h0 on a scaled height, the area's on an unscaled axis. */
     private fun shrinkSize(t: Track, s: Seg, step: Int, left: Boolean): Pair<Int, Int> {
         val a = t.rect(left)
-        if (step == 0) return a.w to a.h
+        if (step == 0) return if (s.opt and SHRINK_CARRY != 0) (if (s.isWScaled) s.w0 else a.w) to (if (s.isScaled) s.h0 else a.h) else a.w to a.h
         val e = s.e[stateAt(t, step)!!.second]
         return (if (s.isWScaled) eased(s.w0, s.w1 - s.w0, e) else a.w) to (if (s.isScaled) eased(s.h0, s.h1 - s.h0, e) else a.h)
     }
@@ -1168,7 +1288,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     else Vals(eased(f.x, x0 + dx - f.x, e), eased(f.y, s.y + s.dy - f.y, e), eased(f.lvl, s.lvl1 - f.lvl, e).coerceIn(0, 15), 0, h, w, src!!.first, src.second)
             REVEAL -> Vals(x0, s.y, 15, (if (f == null) eased(0, s.extentMax, e) else eased(f.e, s.extentMax - f.e, e)).coerceIn(0, s.extentMax))
             // §7.4–§7.6: PIECES' and GLYPHS' offsets and levels eased as DRAW's (never restarted: RETARGET refuses them)
-            PIECES, SHRINK, GLYPHS -> Vals(eased(x0, dx, e), eased(s.y, s.dy, e), eased(s.lvl0, s.lvl1 - s.lvl0, e), e)
+            PIECES, SHRINK, GLYPHS, FLOW -> Vals(eased(x0, dx, e), eased(s.y, s.dy, e), eased(s.lvl0, s.lvl1 - s.lvl0, e), e)
             else -> Vals(0, 0, if (s.verb == FILL) s.kind else 0, 0)
         }
     }
@@ -1339,6 +1459,12 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         const val WAIT = 0; const val FILL = 1; const val DRAW = 2; const val REVEAL = 3
         /** §7.2: verbs 4 PIECES · 5 SHRINK · 6 GLYPHS; kinds 0 old (PIECES) · 4 `new`; GLYPHS 0 CELLS · 1 RAIN. */
         const val PIECES = 4; const val SHRINK = 5; const val GLYPHS = 6
+        /** §12.4 (bit 14): verb 7 FLOW. */
+        const val FLOW = 7
+        /** §12.5 (bit 15): SHRINK's opt bit 0 the carry, bit 1 the row profile. */
+        const val SHRINK_CARRY = 0x01; const val SHRINK_PROFILE = 0x02
+        /** §12.2 (bit 14): the vacate's v — 0x10 `new` at rest, 0x11 `new` attached. */
+        const val VAC_NEW = 0x10; const val VAC_ATTACHED = 0x11
         const val KIND_OLD = 0; const val KIND_NEW = 4
         const val GLYPH_CELLS = 0; const val GLYPH_RAIN = 1
         /** §8.4 (build C4): GLYPHS kind 2 ROWS; aux1 bits 0–5 m. */

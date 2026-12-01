@@ -74,6 +74,10 @@ object DamageMsg {
     /** Bit 12 (build C4, `FIRMWARE.md` §8.7): ROWS — GLYPHS kind 2, the text rows of §8.4 (kind 2 is refused 5 without
      *  it). Read only by the probe `txbench` (B5) in C4's first stage; the ladder's stage 6 is not built. */
     const val FEATURE_ROWS = 1 shl 12
+    /** `FIRMWARE.md` §12.10: bit 14 FLOW (verb 7, the line profile, the vacate 0x10/0x11, the waiting track); bit 15 the
+     *  squeeze (SHRINK's carry, row profile and quiver; needs 14). The phone offers an effect only with its bits (§12.11). */
+    const val FEATURE_FLOW = 1 shl 14
+    const val FEATURE_SQUEEZE = 1 shl 15
     const val PHASE1_FEATURES = FEATURE_TELEMETRY or FEATURE_FLAGS or FEATURE_PRESENTED or FEATURE_CACHE_KEEP or FEATURE_SELF_TEST
     const val PHASE2_FEATURES = PHASE1_FEATURES or FEATURE_DRAW2 or FEATURE_LINK
 
