@@ -6756,6 +6756,8 @@ class Shell(
     internal fun localQForTest(): Long = local.q
     /** K1-1: whether a burst is open (the rules' P7), loop-only. */
     internal fun localBurstOpenForTest(): Boolean = local.burstOpen
+    /** Decisions D12 item 5 (the D6 pins): the list the rules hold in front (−1: none), loop-only. */
+    internal fun localFrontForTest(): Int = local.front?.list ?: -1
     /** The rules' counters (`unreported`, `lateEcho`, …), read on the loop. */
     internal fun localCountsForTest(): Map<String, Int> = local.counts.toMap()
     internal fun motionMsForTest(): Long = mainList.listBind.staging?.let { it.t * it.periodInForce * 1000L / 1024 } ?: 0L

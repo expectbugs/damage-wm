@@ -1787,6 +1787,35 @@ class MainLocalShellTest {
         } finally { r.close() }
     }
 
+    /** Decisions D12 item 2 (D6 on Main): Main is withdrawn under Main whenever a row's form changes — with a track playing,
+     *  at every lit block of its progress (`MainSurface`'s row key). Two notches the glasses draw and report, their stock
+     *  messages held back; row 3's form changed meanwhile, its write held until the burst's close: Main withdrawn under
+     *  Main while the lone SETTLE's carry runs. The rules keep both owes (`Shell.localPlace`'s Main branch), so the two
+     *  late echoes pay them: two notches, two rows. Were Main's place unknown, the withdrawal would be a leaving, the carry
+     *  would go, and each echo would move a second row. */
+    @Test
+    fun aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12(): Unit = runBlocking {
+        val r = Rig(Taps.REPORT)
+        try {
+            r.up()
+            val row0 = r.row()
+            fun hook() { val now = System.currentTimeMillis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now) }
+            hook()
+            r.until("the first notch adopted") { r.row() == row0 + 1 }
+            hook()
+            r.until("the second notch adopted") { r.row() == row0 + 2 }
+            r.rows[3].s = r.rows[3].s.copy(line = "summary 33")
+            r.shell.services.requestRender(r.rows[3])
+            // the two late echoes, in the evaluation that sees the rules told Main's withdrawal
+            r.until("Main withdrawn under Main, the rules told") { r.onLoop { (r.shell.localFrontForTest() == -1).also { told ->
+                if (told) repeat(2) { r.t.ringStockForTest(BoundList.stockEvent(CfwModes.EV_UPROLL)!!) } } } }
+            r.until("re-staged", 15_000) { r.notes("mainstage").any { it.startsWith("row 3 re-staged") } }
+            r.bound("offered again")
+            assertEquals(row0 + 2, r.row(), "two notches, two rows (from $row0; counters ${r.onLoop { r.shell.localCountsForTest() }})")
+            r.assertOracle("at rest")
+        } finally { r.close() }
+    }
+
     /** G1 item 5 (his glasses, 0.79, 2026-11-19 14:46:56): `Scroll length` 600 (T 13 at P 46), a notch to the last row
      *  and 6 ms later a notch past the edge (the wrap) — the as-on-glass mirror (the start rig's own model) must agree
      *  with belief throughout: no `divergence` note, belief equal to both lenses after. */
