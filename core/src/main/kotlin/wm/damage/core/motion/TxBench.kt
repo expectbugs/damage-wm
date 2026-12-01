@@ -29,6 +29,11 @@ import wm.damage.core.wire.TextureCache
 object TxBench {
     /** §1.2's programs, in the order they play. */
     val NAMES: List<String> = listOf("B0", "B1", "B1a", "B2", "B3", "B4")
+    /** Build C4 stage K1 (`private/build087/C4-spec.md` §3, K1: "txbench gains B5 (the same cells as ROWS)"): where the
+     *  glasses report DamageCaps bit 12, B5 — B2's cells as text rows (`FIRMWARE.md` §8.4 ROWS: one row record a line of
+     *  cells, one RUN a run of cells of one face and level, each pen advanced by its glyph's width) — plays in phase A
+     *  after B3 (its RUNs read phase A's faces), then B4. Without bit 12 the run is [NAMES] and its bytes are unchanged. */
+    val NAMES_ROWS: List<String> = listOf("B0", "B1", "B1a", "B2", "B3", "B5", "B4")
     /** Each program plays this many times. */
     const val PLAYS = 5
     const val T = 8
@@ -55,7 +60,10 @@ object TxBench {
 
     /** The laid records: [phases] (A, B), each its writes (offset, bytes) in write order from [at]; the six [programs]
      *  in [NAMES]' order. */
-    class Bench(val at: Int, val phases: List<List<Pair<Int, ByteArray>>>, val programs: List<MotionProgram>, val cells: Int, val faces: Int) {
+    class Bench(val at: Int, val phases: List<List<Pair<Int, ByteArray>>>, val programs: List<MotionProgram>, val cells: Int, val faces: Int,
+                val names: List<String> = NAMES) {
+        /** The index of the first program of phase B (B4). */
+        val phaseB: Int get() = names.indexOf("B4")
         /** C3 TXBF (GI 4): what the cells came from — the faces used, of how many the list draws, the characters skipped
          *  for a face the atlas has no entry for — set by the survey's caller ([wm.damage.core.shell.TxBenchRun.bench]),
          *  said in the start note; empty where no list was surveyed. */
@@ -122,8 +130,9 @@ object TxBench {
     }
 
     /** [faces], [cells] and [image] laid from byte [at] in two phases (see the class), refused where either runs past
-     *  [end]: the records and programs. */
-    fun lay(faces: List<Face>, cells: List<Cell>, image: TextureCache.Image2, at: Int, end: Int, fx: Motion.Effects): Bench {
+     *  [end]: the records and programs. [rows] (DamageCaps bit 12 reported): B5's row records, table and program after
+     *  B3's in phase A ([NAMES_ROWS]). */
+    fun lay(faces: List<Face>, cells: List<Cell>, image: TextureCache.Image2, at: Int, end: Int, fx: Motion.Effects, rows: Boolean = false): Bench {
         if (at % 4 != 0) throw LintError("the probe's records at $at are not 4-byte aligned")
         if (cells.size !in 1..CELLS || faces.isEmpty()) throw LintError("the probe lays 1..$CELLS cells in at least one face, not ${cells.size} in ${faces.size}")
         var writes = ArrayList<Pair<Int, ByteArray>>()
@@ -146,10 +155,33 @@ object TxBench {
         val table = Motion.CellTable(off / 4, lists).also { put(it.bytes) }
         val programs = ArrayList<MotionProgram>()
         for (i in 0 until PHASE_B) programs += program(i, off / 4, table, null, fx).also { put(it.bytes) }
+        if (rows) {
+            // B5: the cells' lines (cells() sets them a pitch apart from the area's top) as rows of one table
+            val lines = cells.groupBy { it.y }.toSortedMap().values.toList()
+            val tops = lines.map { it[0].y }
+            val glyphOf = { c: Cell -> fonts[c.face].glyph(c.code) ?: throw LintError("code ${c.code} names no glyph") }
+            val pitch = if (tops.size > 1) tops[1] - tops[0] else lines[0].maxOf { glyphOf(it).h }
+            if (tops.withIndex().any { (k, y) -> y != AREA.y + k * pitch }) throw LintError("B5: the cells' lines are not $pitch apart from the area's top")
+            val recs = lines.map { line ->
+                val runs = ArrayList<List<Cell>>()
+                for (c in line) {
+                    val last = runs.lastOrNull()?.last()
+                    if (last != null && last.face == c.face && last.level == c.level && runs.last().size < 255) runs[runs.size - 1] = runs.last() + c
+                    else runs += listOf(c)
+                }
+                Motion.RowRecord(off / 4, 0, pitch, runs.map { r ->
+                    Motion.Run(fonts[r[0].face], r[0].x - AREA.x, 0, r.map { it.code to glyphOf(it).w }, level = r[0].level)
+                }).also { put(it.bytes) }
+            }
+            val tab = Motion.RowTable(off / 4, pitch, recs).also { put(it.bytes) }
+            programs += Motion.program2(off / 4, fx) {
+                track(AREA, Motion.Backdrop.Level(0)) { rows(tab, recs.size, n = T, x = AREA.x, y = AREA.y, lvl0 = 0, lvl1 = 0) }
+            }.also { put(it.bytes) }
+        }
         writes = ArrayList(); off = at
         val rec = image.encode().let { b -> Motion.Source.record(off / 4, b).also { put(b) } }
         for (i in PHASE_B until NAMES.size) programs += program(i, off / 4, table, rec, fx).also { put(it.bytes) }
-        val bench = Bench(at, listOf(phaseA, writes), programs, cells.size, faces.size)
+        val bench = Bench(at, listOf(phaseA, writes), programs, cells.size, faces.size, if (rows) NAMES_ROWS else NAMES)
         for (k in bench.phases.indices) if (bench.end(k) > end)
             throw LintError("the probe's phase ${"AB"[k]} records take ${bench.end(k) - at} B from $at, past the room's end $end (${end - at} B)")
         return bench
