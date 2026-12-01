@@ -860,4 +860,56 @@ class TransitionsTest {
         // an explicit Frames is honoured
         assertEquals(Transitions.timing(450, 10), Transitions.timingFor(Transitions.Effect.ENCODE, 450, 10, area, cells = 50), "Encode at 450 ms / 10")
     }
+
+    /** Build C4 K3b (D46 item 7), the lift's class: under `Auto` Encode and Matrix play their own fit — past the 5 and 8
+     *  steps a half their own tests take (DMT, MX2) — so at every height and every length of the tier rows, over a short,
+     *  a typical and a dense page (the DM spec's cells, as [encodeAndMatrixBudgetsAndTimingsAtTheFourHeights_DMT]), both
+     *  halves are built, keep their share and their walk, and are taken offline as the shell asks for them: the out half's
+     *  PLAY, then the in half's PLAY-AFTER with the out half still drawing (X2P2's rule for the path effects). */
+    @Test
+    fun encodeAndMatrixAreTakenAtEveryLengthUnderAuto_K3b() {
+        val glyphs = (('A'..'Z') + ('a'..'z') + ('0'..'9')).associateWith { ch ->
+            wm.damage.core.wire.TextureCache.Image(12, 20, ByteArray(240) { i -> (((i * 7 + ch.code) % 5) * 3 + (i / 12) % 2).toByte() })
+        }
+        val tofu = wm.damage.core.wire.TextureCache.Image(6, 20, ByteArray(120) { 5 })
+        val builder = wm.damage.core.wire.TextureCache.Builder(v2 = true, capacity = 160 * 1024)
+        val font = builder.addFont(glyphs, tofu)
+        val entry = wm.damage.core.comp.GlyphAtlas.Entry(font, Array(224) { glyphs[(32 + it).toChar()] ?: tofu }, 20, glyphs, tofu,
+            builder.content().size, BooleanArray(224) { (32 + it).toChar() in glyphs }, builder.content().size)
+        val spec = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.READER, 20)
+        val face = wm.damage.core.motion.CellLists.face(spec, entry)!!
+        val refused = ArrayList<String>()
+        val taken = StringBuilder()
+        var most = 0
+        for ((h, typical) in listOf(288 to 160, 352 to 200, 416 to 240, 480 to 280)) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            fun take(what: String, e: Transitions.Effect, t: Transitions.Timing, g: Transitions.Glyphs) {
+                most = maxOf(most, t.steps)
+                val at = "$what, Auto: ${t.steps} × ${t.period}"
+                try {
+                    val b = Transitions.build(fx, e, false, area, t, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = g)
+                    if (!b.withinShare) refused += "$at: ${b.outCost} / ${b.inCost} u past ${Transitions.SHARE_MAX_PERCENT} % of the cap"
+                    if (maxOf(b.out.walkBytes(), b.inn.walkBytes()) > Motion.WALK_BYTES_MAX) refused += "$at: the walk ${b.out.walkBytes()} / ${b.inn.walkBytes()} B"
+                    Motion.play(b.out, 2, t.period, 0xC000, 0, IntArray(4), cost = b.outCost)
+                    Motion.playAfter(b.inn, 3, t.period, 0xD000, 2, IntArray(4), listOf(Motion.Drawing(b.outCost)), 0, cost = b.inCost)
+                    taken.append("$at\n")
+                } catch (x: wm.damage.core.geom.LintError) { refused += "$at: ${x.message}" }
+            }
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
+                for ((name, cells) in listOf("short" to 45, "typical" to typical, "dense" to ((h - 32) / 24) * 45)) {
+                    val runs = (0 until (cells + 44) / 45).map { i ->
+                        val n = minOf(45, cells - 45 * i)
+                        wm.damage.core.comp.TextDraw(Rect(8, 8 + 24 * i % (h - 28), 12 * n, 20), "Ab3".repeat(15).take(n), spec, 8, 8 + (24 * i) % (h - 28), 255)
+                    }
+                    val screen = wm.damage.core.motion.CellLists.screen(runs, { entry }, { { _, _ -> 0 } }, { 0 }, area)
+                    val g = Transitions.Glyphs(face, screen, screen, (256 * 1024 - 32 * 1024) / 4, 32 * 1024)
+                    take("Encode $name at $h, $len ms", Transitions.Effect.ENCODE, Transitions.timingFor(Transitions.Effect.ENCODE, len, 0, area, g.cells), g)
+                }
+                take("Matrix at $h, $len ms", Transitions.Effect.MATRIX, Transitions.timingFor(Transitions.Effect.MATRIX, len, 0, area), Transitions.Glyphs(rain = face))
+            }
+        }
+        println("K3b, Encode and Matrix under Auto (modeled):\n$taken")
+        assertTrue(most > 8, "the lift takes them past the cap's 8 steps a half (the most here: $most)")
+        assertTrue(refused.isEmpty(), "under Auto, ${refused.size} play(s) not taken:\n" + refused.joinToString("\n"))
+    }
 }
