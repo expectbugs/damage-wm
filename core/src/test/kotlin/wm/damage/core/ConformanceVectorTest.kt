@@ -104,9 +104,14 @@ class ConformanceVectorTest {
         // DM-2b's for its two new files, `v5-dm-cells-fire` and Main's Scramble ship act (ended with DM-2bL's comparison),
         // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), and C3 stage LO-1F's for
         // the twelve ship acts LO-1 moved (ended with LO-1L's comparison) — are gone: every unfilled file in the repo
-        // fails like any other.
-        for (n in out.notFilled)
+        // fails like any other. One stands: Music stage L2's ([MUS_L2_UNFILLED]) — exactly its names are reported, not
+        // failed, until the fork's runner fills them; a filled one names the exception stale.
+        val l2 = out.notFilled.filter { it.substringBefore(" (") in MUS_L2_UNFILLED }
+        if (l2.isNotEmpty()) println("ConformanceVectorTest: ${l2.size} Music stage-L2 vector(s) not filled until the fork's runner fills them: ${l2.joinToString("; ")}")
+        for (n in out.notFilled - l2.toSet())
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
+        for (m in MUS_L2_UNFILLED) if (Files.exists(dir.resolve("$m.json")) && out.notFilled.none { it.substringBefore(" (") == m })
+            out.problems += "$m: filled — the stage-L2 exception MUS_L2_UNFILLED is stale, remove it"
     }
 
     private fun vectorFiles(dir: Path): List<Path> =
@@ -957,5 +962,10 @@ class ConformanceVectorTest {
         const val X3_HINT = "v5-x3-hint"
         /** §7.13's four fold pairs (`make_vectors.py`'s `"pair"` keys). */
         val FOLD_PAIRS = setOf("v5-fold-dim", "v5-fold-pieces", "v5-fold-rain", "v5-fold-shrink")
+        /** Music stage L2 (`private/build087/MUS-L2-built.md`; MUS-spec §4, D11 (8)): the pass-through's two files, Scope's
+         *  tracks with the bar's, and Scope's two files written again (L2's reserve moved their tables and T) — written by
+         *  `MusicLaneVectorsTest` from the shell's own builder, not filled until the fork's runner fills them (never by
+         *  hand). Exactly these names; the fill's comparison removes the set. */
+        val MUS_L2_UNFILLED = setOf("v5-mml-pass", "v5-mml-pass-chain", "v5-mml-bar-scope", "v5-mml-scope", "v5-mml-scope-chain")
     }
 }

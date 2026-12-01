@@ -3239,13 +3239,15 @@ class Shell(
                 return null to "a lane off the grid"
             }
         }
-        // a notice box over a lane: its paint goes there, and its PLAY's close pass would end its own timer (spec §4.1) —
-        // the box at its nearer depth and the lanes at theirs, each widened by the largest shift (32 px) either way
+        // a notice box over the lanes' box: its paint goes there, and its PLAY's close pass would end its own timer (spec
+        // §4.1) — the notice at its nearer depth and the lanes at theirs, each widened by the largest shift (32 px) either
+        // way. The lanes' BOX (Music stage L2, MUS-spec §4): with more than one lane the chain owns their bounding box, and
+        // a notice between them would lie under the owner
         val n = notifications.current
         if (notifications.active && n != null) {
             val box = notifications.fullRect(n, layout, false)
             val wide = Rect(box.x - 32, box.y, box.w + 64, box.h)
-            if (spec.rects.any { Rect(it.x - 32, it.y, it.w + 64, it.h).overlaps(wide) }) return null to "a notice box over a lane"
+            if (spec.box.let { Rect(it.x - 32, it.y, it.w + 64, it.h) }.overlaps(wide)) return null to "a notice box over a lane"
         }
         return spec to null
     }

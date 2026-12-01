@@ -1915,10 +1915,10 @@ class MusicGlasses(
         val t = st.track ?: return null
         val dur = st.durMs.takeIf { it > 0 } ?: t.durMs.toLong()
         if (dur <= 0) return null
-        // stage S: Scope is Music Mode's lane once its data is in hand — the strip ALONE: one program holding the bar and the
-        // strip would own the box between them (`FIRMWARE.md` §7.3: an owner's rect is its tracks' bounding box), and the
-        // lyrics and the peek there would reach the shadow but not the panel while chains run (`MM-S-built.md` §0). The bar
-        // is then the window's own, painted each second with the time line
+        // stage S: Scope is Music Mode's lane once its data is in hand. Stage L2 (MUS-spec §1 point 2): with the card shown its
+        // bar is the set's second lane, in the same programs — they own the two lanes' bounding box (`FIRMWARE.md` §7.3) and
+        // play first a pass-through track over it, so the lyrics, the peek and the time line between reach the panel at the
+        // next step (`WindowLanes`). With the card off the strip is alone
         val strip = mmLayoutCache?.viz
         val scope = if (exclusive && strip != null && scopeTruth()) scopeData() else null
         val (bar, lit) = when {
@@ -1933,20 +1933,25 @@ class MusicGlasses(
         val off = lyricsOffset().toLong()
         // the set is `bar` and `lit`: Scope's strip or the card's bar, so the visualizer, Music Mode's switch for it and
         // Scope's data move the key only where they change the set (`MM-decisions.md`, stage S review pass 1, item 3)
-        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur)
+        // stage L2: with Scope, the card's bar too (null: the card is off)
+        val cardBar = if (scope != null) mmBar else null
+        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar)
         // finding 1's class: the key moves with the zero the bar's truth was PAINTED at, so a chain that ends on it is written
         // from a truth that shows the new place — a seek reaches the player a message before the window hears of it, and a
         // pump can come between. Until the paint that move brings, an open chain goes on and none starts
         // Scope's truth is its strip, keyed on the zero the strip was painted at (none painted yet: no lane)
         val zero = if (scope != null) stripZero else barZero
         if (scope != null && zero == Long.MIN_VALUE) return null
-        if (behind(zero)) return laneSpec?.takeIf { lanesAnswered && it.first == keyNow() }?.second
+        // stage L2: Scope's set with the card's bar has two truths — kept while either is behind (each is written from its
+        // own paint at a chain's end)
+        if (behind(zero) || (cardBar != null && behind(barZero))) return laneSpec?.takeIf { lanesAnswered && it.first == keyNow() }?.second
         if (laneZero == Long.MIN_VALUE || kotlin.math.abs(zero - laneZero) > SEEK_SLACK_MS) { laneZero = zero; laneGen++ }
         val key = keyNow()
         // asked at every pump: made again only when its key moved (the bar's record is a picture of its width)
         laneSpec?.takeIf { it.first == key }?.let { return it.second }
         val heard = { t1: Long -> MusicMotion.heardAt(t1, clock(), player.positionMs(), true, off) }
-        return (if (scope != null) MusicMotion.scopeLanes(key, bar, scope, heard) else MusicMotion.barLanes(key, bar, lit, BAR_UNLIT, dur, heard))
+        return (if (scope != null) MusicMotion.scopeLanes(key, bar, scope, cardBar?.let { MusicMotion.BarLane(it, MM_BAR_LIT, BAR_UNLIT, dur) }, heard)
+            else MusicMotion.barLanes(key, bar, lit, BAR_UNLIT, dur, heard))
             .also { laneSpec = key to it }
     }
     private var laneSpec: Pair<List<Any?>, LaneSpec>? = null

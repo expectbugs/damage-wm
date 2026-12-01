@@ -93,11 +93,15 @@ object MusicMotion {
      *  level; [rec] the lit record ([barRecord], [area]'s size); [grow] px over [steps] steps. P0 / P1: the record's x on
      *  the left / right lens at step 0. */
     fun barProgram(at4: Int, fx: Motion.Effects, rec: Motion.Source.Record, area: Rect, d: Int, unlit: Int, grow: Int, steps: Int): MotionProgram =
-        Motion.program2(at4, fx, own = true, records = listOf(rec)) {
-            track(area.translate(-d, 0), area.translate(d, 0), Motion.Backdrop.Level(unlit)) {
-                draw(rec, area.x - d - area.w, area.y, dx = grow, n = steps, xR = area.x + d - area.w,
-                    prefs = listOf(Motion.Pref(0, Motion.Field.XL), Motion.Pref(1, Motion.Field.XR)))
-            }
+        Motion.program2(at4, fx, own = true, records = listOf(rec)) { barTrack(this, rec, area, d, unlit, grow, steps, 0) }
+
+    /** The bar's one track (its programs': [barProgram]'s, and Scope's with the bar, stage L2): [area] at disparity [d] on
+     *  backdrop [unlit], the lit record [rec] drawn [grow] px over [steps] steps from P[[p]] / P[[p] + 1] (its x on the left
+     *  / right lens at step 0). */
+    fun barTrack(b: Motion.ProgramBuilder, rec: Motion.Source.Record, area: Rect, d: Int, unlit: Int, grow: Int, steps: Int, p: Int) =
+        b.track(area.translate(-d, 0), area.translate(d, 0), Motion.Backdrop.Level(unlit)) {
+            draw(rec, area.x - d - area.w, area.y, dx = grow, n = steps, xR = area.x + d - area.w,
+                prefs = listOf(Motion.Pref(p, Motion.Field.XL), Motion.Pref(p + 1, Motion.Field.XR)))
         }
 
     /** P0 / P1 for a stretch whose step 1 shows the song at [posMs]: the record placed so its right edge is at the lit
@@ -116,11 +120,20 @@ object MusicMotion {
     fun barLanes(key: Any, bar: Rect, lit: Int, unlit: Int, durMs: Long, heard: (Long) -> Long): LaneSpec {
         val period = barPeriod(bar.w, durMs)
         val grow = barGrowth(bar.w, durMs, period, BAR_STEPS)
-        return LaneSpec(listOf(key, bar, lit, unlit, durMs), listOf(bar), period, BAR_STEPS, listOf(barRecord(bar.w, bar.h, lit))) { at: LaneAt ->
+        return LaneSpec(listOf(key, bar, lit, unlit, durMs), listOf(bar), period, BAR_STEPS, BAR_TRACKS, listOf(barRecord(bar.w, bar.h, lit))) { at: LaneAt ->
             val rec = at.statics[0]
             LanePlan(barProgram(at.at4, at.fx, rec, bar, at.d, unlit, grow, at.steps),
                 barParams(bar, at.d, heard(at.stepOneMs), durMs, grow, at.steps))
         }
+    }
+
+    /** The bar's own tracks' segments: one track, one DRAW. */
+    val BAR_TRACKS = listOf(1)
+
+    /** Stage L2: the card's bar in Scope's chain (MUS-spec §1 point 2) — [rect] as the window painted it (nominal, on the
+     *  grid), its [lit] / [unlit] levels (0..15), the song of [durMs]. */
+    class BarLane(val rect: Rect, val lit: Int, val unlit: Int, val durMs: Long) {
+        val key: List<Any> get() = listOf(rect, lit, unlit, durMs)
     }
 
     // ------------------------------------------------------------------------------------------- stage S: Scope
@@ -168,9 +181,10 @@ object MusicMotion {
         -g.cols to Math.ceil((SCOPE_SLACK_MS + steps * stepMs) / ScopeViz.MS_PER_COL).toInt() + 1
 
     /** T from the room (ruling 4): the most steps (≤ 255) whose stretch's cells fit the tables' room an area leaves after
-     *  [statics], the font of [glyphs] and the program's own room — every column drawn (a loud passage: the worst case). */
-    fun scopeSteps(g: ScopeGeo, statics: List<Gray8>, glyphs: Map<Int, TextureCache.Image>, stepMs: Double): Int {
-        val cellsMax = (WindowLanes.tableRoom(statics, glyphs) - 8 - 4 - 8) / 12      // the table, the alphabet, the list's head
+     *  [statics], the font of [glyphs] and the program's own [programBytes] — every column drawn (a loud passage: the worst
+     *  case). */
+    fun scopeSteps(g: ScopeGeo, statics: List<Gray8>, glyphs: Map<Int, TextureCache.Image>, stepMs: Double, programBytes: Int): Int {
+        val cellsMax = (WindowLanes.tableRoom(statics, glyphs, programBytes) - 8 - 4 - 8) / 12      // the table, the alphabet, the list's head
         val t = (Motion.MAX_STEPS downTo 1).firstOrNull { scopeSpan(g, it, stepMs).let { (lo, hi) -> hi - lo + 1 } <= minOf(cellsMax, 512) }
         return t ?: throw LintError("Scope's strip ${g.a} leaves no room for a stretch of one step ($cellsMax cells fit an area)")
     }
@@ -182,22 +196,27 @@ object MusicMotion {
      *  [d] — first track its background (level 0) and the zero line ([line], a static), the second inside it the columns:
      *  a GLYPHS CELLS list of [cells], offset by P0 / P1 (x on the left / right lens at step 0) and moved by [dx] over the
      *  stretch. With no column (silence, before the track) the list holds one cell of code 32, which draws nothing, so
-     *  every stretch has the same shape. */
+     *  every stretch has the same shape. Stage L2: with [bar] (the card's, its record [barRec] grown [grow] px) the
+     *  program plays first the pass-through over [box] (the two lanes' box on each lens, [WindowLanes.passThrough]) and
+     *  last the bar's track ([barTrack], from P2 / P3). */
     fun scopeProgram(at4: Int, tables4: Int, fx: Motion.Effects, line: Motion.Source.Record, font: Motion.Font, g: ScopeGeo, d: Int,
-                     cells: List<Pair<Int, Int>>, dx: Int, steps: Int): MotionProgram {
+                     cells: List<Pair<Int, Int>>, dx: Int, steps: Int, box: Pair<Rect, Rect>? = null, bar: BarLane? = null,
+                     barRec: Motion.Source.Record? = null, grow: Int = 0): MotionProgram {
         val a = g.a
         val alphabet = Motion.Alphabet(tables4 + 2, intArrayOf(CODE0))
         val list = Motion.CellList(tables4 + 3, alphabet, 0, cells.map { (bx, lv) ->
             Motion.Cell(bx, g.cy - g.maxHalf, ScopeViz.COL_W, 2 * g.maxHalf, font, CODE0 + lv, CODE0 + lv)
         }.ifEmpty { listOf(Motion.Cell(a.right - ScopeViz.COL_W, g.cy - g.maxHalf, ScopeViz.COL_W, 2 * g.maxHalf, font, CODE0, CODE0)) })
         val table = Motion.CellTable(tables4, listOf(list))
-        return Motion.program2(at4, fx, own = true, records = listOf(line)) {
+        return Motion.program2(at4, fx, own = true, records = listOfNotNull(line, barRec)) {
+            if (box != null) WindowLanes.passThrough(this, box, steps)
             track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.Level(0)) {
                 draw(line, a.x - d, g.cy - Geometry.Y_STEP, n = steps, xR = a.x + d)
             }
             track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.None) {
                 cells(table, 0, n = steps, x = 0, dx = dx, xR = 0, dxR = dx, prefs = listOf(Motion.Pref(0, Motion.Field.XL), Motion.Pref(1, Motion.Field.XR)))
             }
+            if (bar != null) barTrack(this, barRec!!, bar.rect, d, bar.unlit, grow, steps, 2)
         }
     }
 
@@ -209,16 +228,24 @@ object MusicMotion {
      * puts the same column — and 1 px further left each 5 ms. A stretch's cells are laid for an anchor on that 40-ms grid at
      * or before its place at step 0, kept while later plans stay within [SCOPE_SLACK_MS] of it (the planner's one state);
      * the place past the anchor rides in P0 / P1. [heard] is the song as heard at a phone time ([heardAt]).
+     *
+     * Stage L2 (MUS-spec §1 points 1–2, §5 points 5 and 9): with [bar] the card's bar is the set's second lane — its track
+     * in the same programs at P 34 (it still moves at most a pixel a step), placed by P2 / P3 — under the pass-through over
+     * the two lanes' box, so the lyrics and the peek between them reach the panel at the next step.
      */
-    fun scopeLanes(key: Any, strip: Rect, data: VizData, heard: (Long) -> Long): LaneSpec {
+    fun scopeLanes(key: Any, strip: Rect, data: VizData, bar: BarLane? = null, heard: (Long) -> Long): LaneSpec {
         val g = ScopeGeo(strip)
         val line = scopeLine(strip.w)
         val glyphs = (1..15).associate { (CODE0 + it) to scopeGlyph(g, it) }
         val stepMs = SCOPE_PERIOD * 1000.0 / 1024.0
-        val steps = scopeSteps(g, listOf(line), glyphs, stepMs)
+        val rects = listOfNotNull(strip, bar?.rect)
+        val statics = listOfNotNull(line, bar?.let { barRecord(it.rect.w, it.rect.h, it.lit) })
+        val tracks = SCOPE_TRACKS + (if (bar != null) BAR_TRACKS else emptyList())
+        val steps = scopeSteps(g, statics, glyphs, stepMs, WindowLanes.programBytes(rects.size, tracks))
         val dx = -Math.round(steps * stepMs / MS_PER_PX).toInt()
+        val grow = bar?.let { barGrowth(it.rect.w, it.durMs, SCOPE_PERIOD, steps) } ?: 0
         var anchor = Long.MIN_VALUE
-        return LaneSpec(listOf(key, strip), listOf(strip), SCOPE_PERIOD, steps, listOf(line), glyphs) { at: LaneAt ->
+        return LaneSpec(listOf(key, strip) + (bar?.key ?: emptyList()), rects, SCOPE_PERIOD, steps, tracks, statics, glyphs) { at: LaneAt ->
             val p0 = Math.round(heard(at.stepOneMs) - at.stepMs)
             if (anchor == Long.MIN_VALUE || p0 < anchor || p0 - anchor >= SCOPE_SLACK_MS)
                 anchor = Math.floorDiv(p0 - ScopeViz.MS_PER_COL / 2, ScopeViz.MS_PER_COL) * ScopeViz.MS_PER_COL + ScopeViz.MS_PER_COL / 2
@@ -226,9 +253,14 @@ object MusicMotion {
             val (lo, hi) = scopeSpan(g, at.steps, at.stepMs)
             val cells = (lo..hi).mapNotNull { j -> scopeLevel(data, kq + j).takeIf { it > 0 }?.let { lv -> (strip.right - ScopeViz.COL_W + j * ScopeViz.COL_PITCH) to lv } }
             val x = -Math.round((p0 - anchor).toDouble() / MS_PER_PX).toInt()
-            LanePlan(scopeProgram(at.at4, at.tables4, at.fx, at.statics[0], at.font!!, g, at.d, cells, dx, at.steps), intArrayOf(x - at.d, x + at.d, 0, 0))
+            val bp = bar?.let { barParams(it.rect, at.d, heard(at.stepOneMs), it.durMs, grow, at.steps) }
+            LanePlan(scopeProgram(at.at4, at.tables4, at.fx, at.statics[0], at.font!!, g, at.d, cells, dx, at.steps, at.box, bar, at.statics.getOrNull(1), grow),
+                intArrayOf(x - at.d, x + at.d, bp?.get(0) ?: 0, bp?.get(1) ?: 0))
         }
     }
+
+    /** Scope's own tracks' segments: its strip's background and zero line, then its columns. */
+    val SCOPE_TRACKS = listOf(1, 1)
 
     /** The continuous bar as the window paints it: [x, x + lit) at [litLevel], the rest at [unlitLevel] (0..255 values). */
     fun paintBar(g: Gray8, r: Rect, lit: Int, litLevel: Int, unlitLevel: Int) {

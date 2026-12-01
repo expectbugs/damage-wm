@@ -90,7 +90,7 @@ object ScopeRehearsal {
         val t0 = 2_000L
         val zeroMs = ms(t0) - scene.fromMs
         val heard = { t: Long -> MusicMotion.heardAt(t, t, Math.round(t - zeroMs), true, 0) }
-        val spec = MusicMotion.scopeLanes("rehearsal", strip, scene.data, heard)
+        val spec = MusicMotion.scopeLanes("rehearsal", strip, scene.data, heard = heard)
         val p = spec.period; val n = spec.steps
         val frames = ArrayList<Frame>()
         val bodies = ArrayList<DamageMsg.Motion>()
