@@ -20,7 +20,8 @@ import wm.damage.core.transport.effects
  * time from a cue sheet ([FilmSheet]) and writes what LEFT's lens shows: `OUT/film.mkv` (640×480, 60 fps, FFV1,
  * lossless), `OUT/final.mp4` (1920×1080, the film at 2× with each label in the band above it, the song — or, without
  * one, a click on each cue), and `OUT/times.txt` (every source of time in the film, measured or modeled). Scratch under
- * `OUT/work/`; nothing under `~/.damage` is read, no port is bound, no window opens, nothing is started on the PC.
+ * `OUT/work/`, where each take's scene gets its own copy of `books=` ([takeBooks]); nothing under `~/.damage` is read, no
+ * port is bound, no window opens, nothing is started on the PC.
  *
  * The run: the sheet is read whole first; then a warm-up take and the recorded take, each on a fresh [SceneWorld] (the
  * snapshot judge's PC arrangement) over a fresh model at stage 5 with a 256 KiB session, from a stored ladder record.
@@ -28,15 +29,20 @@ import wm.damage.core.transport.effects
  * the model's lock. Ring cues go through the input hook on both lenses, then the ring's stock message
  * ([SimTransport.ringFire]). Every present on LEFT is copied with its stamp (the clock read inside the lock), and a
  * writer turns the stamps into a constant 60 fps stream: frame k is the last present stamped at or before k/60 s — a
- * writer or an encoder that falls behind changes no frame. A recorded take with a step dropped, or one later than one
- * output frame ([LATE_LIMIT_MS]), fails, and the exit says so (1); the late steps' count and the worst go beside the clip.
+ * writer or an encoder that falls behind changes no frame. A recorded take fails, and the exit says so (1), on a step
+ * dropped, one later than one output frame ([LATE_LIMIT_MS]), or an up or down cue that opened no play on LEFT's model
+ * within [NOTCH_PLAY_MS] ([rule]); the verdict, the late steps' count and worst and the misses open `times.txt`.
  */
 internal object Film {
     const val FPS = 60
-    /** A step later than this (a quarter frame) is a late step: counted, its time's sources written in `times.txt`. */
+    /** A step later than this (a quarter frame) is a late step: counted, with the worst, on `times.txt`'s first line. */
     const val LATE_NOTE_MS = 4.0
     /** A step later than this (one output frame) fails the take (`decisions.md` D24, D29): it can show a frame late. */
     const val LATE_LIMIT_MS = 1000.0 / FPS
+    /** D42: an up or down cue opens a play on LEFT's model within this of its fired time — the ring's hook opens it inside
+     *  the fire's hold of the model's lock and the engine notes it at its next poll; a program the shell sends in answer
+     *  takes the 30 ms down pipe ([TIMING]) at least, so it cannot count. */
+    const val NOTCH_PLAY_MS = 20L
     /** §1.3: the fit 60 ms + 50 ms/KB through the four Phase 2 medians measured on his glasses (`REMINDER.md`: < 500 B
      *  71 · 0.5–1.5 KB 98 · 1.5–3 KB 193 · 3–6 KB 276 ms) — the fit and its 30/30 split of the floor are modeled. */
     val TIMING = SimTransport.Timing(ackMs = 0, bytesPerSec = 20_480.0, downMs = 30, upMs = 30)
@@ -59,21 +65,15 @@ internal object Film {
     /** One play the engine saw open on LEFT (an instance's slot, or a restart of it), with its steps so far. */
     class Play(val atMs: Long, val slot: Int, val period: Int, val steps: Int) { var drawn = 0; var folded = 0 }
 
-    /** A step later than [LATE_NOTE_MS]: when (film ms), on which lens, how late, and where the time went — the engine
-     *  thread's gap from its last poll to this one's try of the lock (its sleep, the scheduler), its wait for the lock
-     *  (a write, a fire or a present holding it), and the JVM's collection time in that gap. */
-    class Late(val atMs: Long, val arm: Arm, val lateMs: Double, val gapMs: Double, val lockMs: Double, val gcMs: Long)
-
     /** One take's figures. */
     class Take(val n: Int) {
         val late = Array(2) { ArrayList<Double>() }
-        val lates = ArrayList<Late>()
         /** Each wake's cost on this PC (µs): the model's step — its draw and present, and the recorder's copy — per lens. */
         val wakeUs = Array(2) { ArrayList<Long>() }
         val plays = ArrayList<Play>()
         val fired = ArrayList<Pair<FilmSheet.Cue, Long>>()     // each acting cue and its time on the film's clock
-        /** Each gesture's hold of the model's lock on this PC (µs): the hook on both lenses, in [SimTransport.ringFire]. */
-        val fireUs = ArrayList<Long>()
+        /** The up and down cues that opened no play on LEFT within [NOTCH_PLAY_MS] ([notchMisses]), once the take ended. */
+        var misses: List<FilmSheet.Cue> = emptyList()
         var presents = 0
         var highWater = 0
         var frames = 0
@@ -85,6 +85,7 @@ internal object Film {
         val failures = ArrayList<String>()
         fun lateOver(): Int = late.sumOf { l -> l.count { it > LATE_NOTE_MS } }
         fun worst(): Double = late.maxOf { l -> l.maxOrNull() ?: 0.0 }
+        fun notches(): Int = fired.count { isNotch(it.first) }
     }
 
     /** The recorded take's rule (D24, D29): no step dropped, and none later than one output frame. */
@@ -93,8 +94,26 @@ internal object Film {
         val why = listOfNotNull(
             if (dropped > 0) "$dropped step(s) dropped" else null,
             if (over > 0) "$over step(s) later than one frame (%.1f ms; the worst %.1f ms)".format(LATE_LIMIT_MS, lateMs.max()) else null)
-        return if (why.isEmpty()) null else "the recorded take has ${why.joinToString(" and ")} (times.txt says where each late step's time went)"
+        return if (why.isEmpty()) null else "the recorded take has ${why.joinToString(" and ")}"
     }
+
+    private fun isNotch(c: FilmSheet.Cue): Boolean = (c.act as? FilmSheet.Gesture)?.word.let { it == "up" || it == "down" }
+
+    /** D42: the up and down cues of [fired] (each with its fired time on the film's clock) that opened no play on LEFT
+     *  within [NOTCH_PLAY_MS]; [playsAt] is each play's film ms as the engine noted it. Such a notch the shell drew as a
+     *  plain shift (an effect re-staging after a `set`), and the take held with no word of it. */
+    fun notchMisses(fired: List<Pair<FilmSheet.Cue, Long>>, playsAt: List<Long>): List<FilmSheet.Cue> =
+        fired.filter { (c, at) -> isNotch(c) && playsAt.none { it in at..at + NOTCH_PLAY_MS } }.map { it.first }
+
+    /** Cues by sheet line, a repeat's number after it. */
+    fun lines(cues: List<FilmSheet.Cue>): String = cues.joinToString(", ") { "line ${it.line}" + if (it.rep > 1) " #${it.rep}" else "" }
+
+    /** D42's part of the rule: every notch opened a play. */
+    fun notchFailure(misses: List<FilmSheet.Cue>, notches: Int): String? = if (misses.isEmpty()) null else
+        "${misses.size} of $notches up/down cue(s) opened no play on the glasses' model within $NOTCH_PLAY_MS ms: ${lines(misses)}"
+
+    /** The recorded take's whole rule (D24, D29, D42): empty when it holds. */
+    fun rule(t: Take): List<String> = listOfNotNull(lateFailure(t.late.flatMap { it }, t.dropped), notchFailure(t.misses, t.notches()))
 
     fun run(a: Args): Int {
         val beats = try { readBeats(a.beats) } catch (e: Exception) { println("film: the beat list ${a.beats} cannot be read: $e"); return 1 }
@@ -106,16 +125,22 @@ internal object Film {
         a.song?.let { if (!Files.isRegularFile(it)) { println("film: the song $it is not a file — nothing run"); return 1 } }
         val out = a.out
         val work = out.resolve("work")
+        a.books?.let { b ->
+            if (!Files.isDirectory(b)) { println("film: the books folder $b is not a folder — nothing run"); return 1 }
+            val o = out.toAbsolutePath().normalize()
+            if (listOf(b.toRealPath(), b.toAbsolutePath().normalize()).any { o.startsWith(it) || it.startsWith(o) }) {
+                println("film: the books folder $b and OUT $out lie one inside the other — nothing run"); return 1
+            }
+        }
         Files.createDirectories(work)
         for (f in listOf("film.mkv", "final.mp4", "times.txt")) Files.deleteIfExists(out.resolve(f))
-        val books = a.books ?: Files.createDirectories(work.resolve("books"))
         println("film: ${sheet.cues.size} cues, ${FilmSheet.fmt(sheet.endMs / 1000.0)} s; a warm-up take, then the recorded take")
-        val warm = take(1, sheet, work, books, null)
+        val warm = take(1, sheet, work, a.books, null)
         println("film: warm-up take: ${summary(warm)}")
-        val rec = take(2, sheet, work, books, out.resolve("film.mkv"))
+        val rec = take(2, sheet, work, a.books, out.resolve("film.mkv"))
         println("film: recorded take: ${summary(rec)}")
         val failures = ArrayList(rec.failures)
-        lateFailure(rec.late.flatMap { it }, rec.dropped)?.let { failures += it }
+        failures += rule(rec)
         if (failures.isEmpty() || Files.isRegularFile(out.resolve("film.mkv"))) {
             val joined = join(sheet, out, work, a.song)
             if (joined != null) failures += joined
@@ -140,11 +165,28 @@ internal object Film {
         }
     }
 
-    private fun take(n: Int, sheet: FilmSheet.Sheet, work: Path, books: Path, film: Path?): Take = runBlocking {
+    /** D42: the books a take's scene sees — a copy of [src] (`books=`) in the take's own scratch [dir], made before the
+     *  scene exists, or an empty folder without one. Files' Trash in a scene and the take's cleanup then reach only the
+     *  copy; each take copies afresh, so the recorded take sees what the warm-up saw. Links are followed, so the copy
+     *  holds plain files and folders only and no delete under [dir] reaches through one. */
+    fun takeBooks(src: Path?, dir: Path): Path {
+        val dest = Files.createDirectories(dir.resolve("books"))
+        if (src == null) return dest
+        Files.walk(src, java.nio.file.FileVisitOption.FOLLOW_LINKS).use { s ->
+            s.forEach { p ->
+                val d = dest.resolve(src.relativize(p).toString())
+                if (Files.isDirectory(p)) Files.createDirectories(d) else Files.copy(p, d)
+            }
+        }
+        return dest
+    }
+
+    private fun take(n: Int, sheet: FilmSheet.Sheet, work: Path, src: Path?, film: Path?): Take = runBlocking {
         val t = Take(n)
         val dir = work.resolve("take$n")
         dir.toFile().deleteRecursively()
         Files.createDirectories(dir)
+        val books = takeBooks(src, dir)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = FEATURES }
         val c1 = dir.resolve("c1-stage")
@@ -170,6 +212,7 @@ internal object Film {
                 folds0 = longArrayOf(sim.left.motion.foldsSinceBoot, sim.right.motion.foldsSinceBoot)
                 if (film != null) recorder = Recorder(sim, now, sim.snapshot(Arm.LEFT), sheet.endMs, film, work.resolve("ffmpeg-film.txt"), t).also { sim.attachListener(it) }
                 engine.from = now
+                engine.until = now + sheet.endMs
                 now
             }
             t.t0Ms = t0
@@ -178,11 +221,7 @@ internal object Film {
             for (cue in sheet.cues) {
                 sleepUntil(t0 + cue.atMs)
                 when (val act = cue.act) {
-                    is FilmSheet.Gesture -> {
-                        val f0 = System.nanoTime()
-                        t.fired += cue to (transport.ringFire(act.eventId, act.stock) - t0)
-                        t.fireUs += (System.nanoTime() - f0) / 1000
-                    }
+                    is FilmSheet.Gesture -> t.fired += cue to (transport.ringFire(act.eventId, act.stock) - t0)
                     is FilmSheet.SetKeys -> {
                         val at = clock()
                         shell.updateSettings { FilmSheet.apply(it, act.kv) }
@@ -209,6 +248,7 @@ internal object Film {
             recorder?.let { r -> if (r.thread.isAlive) { r.stop = true; r.thread.join() } }
             world.close()
         }
+        t.misses = notchMisses(t.fired, t.plays.map { it.atMs })       // the engine has stopped: its plays are all noted
         t
     }
 
@@ -244,12 +284,13 @@ internal object Film {
      * The glasses' engine thread (`MotionSim`'s one thread, which the model leaves to its caller): every millisecond, in
      * ONE hold of the model's lock with the clock read inside it, each lens plans and a step due is drawn. A step's
      * lateness is the wake's tick minus its due tick from the previous poll's plan; a step the previous plan did not
-     * know (a program opened since) is charged the whole gap since that poll. From [from] on it counts lateness and
-     * notes the plays that open on LEFT.
+     * know (a program opened since) is charged the whole gap since that poll. From [from] to [until] (film t = 0 to
+     * `end`, as the dropped steps are counted) it counts lateness and notes the plays that open on LEFT.
      */
     private class Engine(val sim: GlassFirmwareSim, val t: Take) {
         @Volatile var running = true
         @Volatile var from = Long.MAX_VALUE
+        @Volatile var until = Long.MAX_VALUE
         private val due = LongArray(2) { -1 }
         private val polled = LongArray(2)
         private val seen = arrayOfNulls<MotionSim.Instance>(MotionSim.SLOTS)
@@ -259,26 +300,18 @@ internal object Film {
 
         private fun loop() {
             synchronized(sim) { val tick = ticks(clock()); polled.fill(tick) }
-            val gc = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()
-            fun gcMs() = gc.sumOf { maxOf(0L, it.collectionTime) }
-            var prevEnd = System.nanoTime()
-            var gcPrev = gcMs()
             while (running) {
-                val before = System.nanoTime()
                 synchronized(sim) {
-                    val locked = System.nanoTime()
                     val now = clock()
                     val tick = ticks(now)
+                    val measured = now in from..until
                     for (arm in Arm.entries) {
                         val i = arm.ordinal
                         var guard = 0
                         while (sim.conformancePlan(arm, now) == MotionSim.PLAN_ACT && guard++ < 4) {
-                            val measured = now >= from
                             if (measured) {
                                 val d = due[i]
-                                val lateMs = (if (d in 0..tick) tick - d else tick - polled[i]) / 1.024
-                                t.late[i].add(lateMs)
-                                if (lateMs > LATE_NOTE_MS) t.lates += Late(now - from, arm, lateMs, (before - prevEnd) / 1e6, (locked - before) / 1e6, gcMs() - gcPrev)
+                                t.late[i].add((if (d in 0..tick) tick - d else tick - polled[i]) / 1.024)
                             }
                             due[i] = tick
                             val w0 = System.nanoTime()
@@ -289,10 +322,8 @@ internal object Film {
                         due[i] = when (w) { MotionSim.PLAN_FOREVER -> -1; MotionSim.PLAN_ACT -> tick; else -> tick + w }
                         polled[i] = tick
                     }
-                    if (now >= from) plays(now)
+                    if (measured) plays(now)
                 }
-                prevEnd = System.nanoTime()
-                gcPrev = gcMs()
                 Thread.sleep(1)
             }
         }
@@ -438,8 +469,8 @@ internal object Film {
             "max ${"%.1f".format(l.lastOrNull() ?: 0.0)} ms, ${t.lateOver()} over $LATE_NOTE_MS ms, ${l.count { it > LATE_LIMIT_MS }} over one frame " +
             "(${"%.1f".format(LATE_LIMIT_MS)} ms), ${t.dropped} dropped; a step's cost on this PC p50 " +
             "${"%.2f".format((w.getOrNull(w.size / 2) ?: 0L) / 1000.0)} max ${"%.2f".format((w.lastOrNull() ?: 0L) / 1000.0)} ms; " +
-            "a fire's ${t.fireUs.sorted().let { f -> "p50 %.1f max %.1f".format((f.getOrNull(f.size / 2) ?: 0L) / 1000.0, (f.lastOrNull() ?: 0L) / 1000.0) }} ms; " +
-            "${t.plays.size} plays; " +
+            "${t.plays.size} plays; ${t.notches()} notches, " +
+            (if (t.misses.isEmpty()) "each opened a play; " else "${t.misses.size} opened no play within $NOTCH_PLAY_MS ms (${lines(t.misses)}); ") +
             "${t.presents} presents, queue high-water ${t.highWater}, ${t.frames} frames" + (if (t.failures.isEmpty()) "" else "; ${t.failures.size} failure(s)")
     }
 
@@ -447,13 +478,13 @@ internal object Film {
     private fun writeTimes(path: Path, a: Args, sheet: FilmSheet.Sheet, warm: Take, rec: Take, journal: Path) {
         val o = StringBuilder()
         fun line(s: String = "") { o.append(s).append('\n') }
+        line("the recorded take ${if (rule(rec).isEmpty()) "holds" else "FAILS"} (measured on this PC; the rule: none dropped, none later than one frame, " +
+            "every notch opens a play): late steps ${rec.lateOver()} later than $LATE_NOTE_MS ms, the worst ${"%.1f".format(rec.worst())} ms " +
+            "(one frame ${"%.1f".format(LATE_LIMIT_MS)} ms); ${rec.dropped} dropped; ${rec.notches()} up/down cues, " +
+            (if (rec.misses.isEmpty()) "each opened a play within $NOTCH_PLAY_MS ms" else "${rec.misses.size} opened no play within $NOTCH_PLAY_MS ms: ${lines(rec.misses)}"))
         line("# FILM F1 — ${a.sheet} — written ${java.time.LocalDateTime.now().withNano(0)}")
         line("# Film time is song time (F1 joins no logo: L = 0). 'measured' below is this PC's run of the simulator in real time;")
         line("# 'modeled' is from a fit; nothing here was measured on his glasses unless it says so.")
-        line()
-        line("late steps (measured on this PC, the recorded take): ${rec.lateOver()} later than $LATE_NOTE_MS ms, the worst " +
-            "${"%.1f".format(rec.worst())} ms; ${rec.dropped} dropped; the rule: none dropped, none later than one frame (${"%.1f".format(LATE_LIMIT_MS)} ms) — " +
-            if (lateFailure(rec.late.flatMap { it }, rec.dropped) == null) "holds" else "FAILS")
         line()
         line("link (modeled): Timing(ackMs ${TIMING.ackMs}, bytesPerSec ${TIMING.bytesPerSec.toInt()}, downMs ${TIMING.downMs}, upMs ${TIMING.upMs}) — the fit")
         line("  60 ms + 50 ms/KB through the four Phase 2 medians measured on his glasses (REMINDER.md); the fit and the 30/30 split are modeled")
@@ -495,8 +526,6 @@ internal object Film {
                 val l = t.late[arm.ordinal].sorted()
                 if (l.isNotEmpty()) line("  $arm: ${l.size} steps, lateness p50 %.1f p99 %.1f max %.1f ms".format(l[l.size / 2], l[minOf(l.size - 1, (l.size * 0.99).toInt())], l.last()))
             }
-            for (x in t.lates) line("  late: film %.3f s %s %.1f ms — engine gap %.1f ms, lock wait %.1f ms, collection %d ms".format(
-                x.atMs / 1000.0, x.arm, x.lateMs, x.gapMs, x.lockMs, x.gcMs))
             for (f in t.failures) line("  FAILURE: $f")
         }
         line()

@@ -127,4 +127,54 @@ class FilmSheetTest {
         val dropped = Film.lateFailure(listOf(0.0, 1.0), 3)!!
         assertTrue("3 step(s) dropped" in dropped && "later than" !in dropped, dropped)
     }
+
+    /** D42: every up or down cue opens a play on LEFT's model within 20 ms of its fired time, or the take fails and names
+     *  the cue's line — the first clip's Matrix and Scramble notches were plain shifts, and that take held. Watched to
+     *  fail with the check removed (the old code had none). */
+    @Test
+    fun aNotchThatOpensNoPlayFailsTheTake() {
+        val s = parse("""
+            1  down x2 /1
+            3  tap
+            4  up
+            5  end
+        """)
+        val fired = s.cues.filter { it.act is FilmSheet.Gesture }.map { it to it.atMs + 1 }
+        // the first down's play noted 20 ms after its fire, the second's 21 ms after (a program the shell sent), a play
+        // 1 ms before the up's fire (not the up's); the tap is no notch
+        val misses = Film.notchMisses(fired, listOf(1021L, 2022L, 4000L))
+        assertEquals(listOf(2000L, 4000L), misses.map { it.atMs })
+        val f = Film.notchFailure(misses, 3)!!
+        assertTrue("2 of 3 up/down cue(s) opened no play" in f && "line 1 #2, line 3" in f, f)
+        assertNull(Film.notchFailure(Film.notchMisses(fired, listOf(1001L, 2001L, 4021L)), 3), "each opened a play: it holds")
+    }
+
+    /** D42: `books=` is copied into the take's scratch before the scene sees it, so a scene's Trash (the provider's own
+     *  move, as Files' Trash row commits it) and the take's cleanup reach only the copy, and the source reads back as it
+     *  was. Watched to fail with the copy removed (the old code handed the folder itself to the scene). */
+    @Test
+    fun aTakeThatTrashesABookLeavesTheSourceUntouched() {
+        val root = Files.createTempDirectory("damage-film-books")
+        try {
+            val src = Files.createDirectories(root.resolve("books"))
+            Files.writeString(src.resolve("a.epub"), "the first book")
+            Files.writeString(Files.createDirectories(src.resolve("shelf")).resolve("b.epub"), "the second book")
+            fun read(d: java.nio.file.Path) = Files.walk(d).use { w -> w.filter { Files.isRegularFile(it) }.toList() }
+                .associate { d.relativize(it).toString() to Files.readString(it) }
+            val before = read(src)
+            val take = root.resolve("out/work/take2")
+            val books = Film.takeBooks(src, take)
+            assertEquals(before, read(books), "the scene's books are a copy of the source")
+            val world = take.resolve("world")
+            val files = wm.damage.core.windows.files.LocalFilesProvider(books, world.resolve("trash"),
+                { throw AssertionError("opened $it") }, mountsFile = world.resolve("no-mounts"))
+            files.trash(books.resolve("a.epub").toString())
+            files.trash(books.resolve("shelf").toString())
+            assertEquals(emptyMap(), read(books), "both moved out of the scene's books")
+            world.toFile().deleteRecursively()                    // the take's cleanup (SceneWorld.close)
+            take.toFile().deleteRecursively()                     // the next run's start
+            assertEquals(before, read(src), "the source untouched")
+            assertEquals(0L, Files.list(Film.takeBooks(null, take)).use { it.count() }, "no books=: an empty folder")
+        } finally { root.toFile().deleteRecursively() }
+    }
 }
