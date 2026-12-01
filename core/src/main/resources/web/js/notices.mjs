@@ -5,6 +5,8 @@
 // pops only records raised past its notice cursor (epoch, occ); the cursor is kept per stream in local storage, so a
 // reload pops nothing it already handled, and first contact or a new epoch adopts the highest occ and pops nothing
 // (C§7.3). Quiet hours hold what the record says they hold (`heldUntil`, set on the PC); the page decides none of it.
+// POP P1 (O7): an ask (`kind: 'ask'`) is a record like any other here — its question is its body, Dismiss as built, no
+// answer form before S2; it leaves when ANSWERED or WITHDRAWN elsewhere, as when DISMISSED (none of them is live).
 // Pure: the storage and the clock are handed in.
 
 export const WINDOW = 'notices';
