@@ -764,7 +764,8 @@ class MusicLaneShellTest {
             r.scopeMode()
             r.until("Scope's chain open") { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.laneTagIn(Arm.RIGHT) != null }
             val j0 = r.lines().size
-            delay(9_500)                                         // three links of ≈ 2.9 s
+            // two of Scope's stretches and a margin: an area is written once a stretch (stage L2: up to 255 steps at P 34, ≈ 8.5 s)
+            delay(2L * wm.damage.core.motion.Motion.MAX_STEPS * wm.damage.core.windows.music.MusicMotion.SCOPE_PERIOD * 1_000 / 1_024 + 1_500)
             val lines = r.lines()
             val done = lines.filter { "\"ev\":\"done\"" in it }.associate {
                 Regex("\"id\":(\\d+)").find(it)!!.groupValues[1] to Regex("\"bytes\":(\\d+)").find(it)!!.groupValues[1].toInt() }
