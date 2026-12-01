@@ -959,14 +959,21 @@ class ConformanceVectorTest {
     fun theSameKeysStepsAnswerAlike_8_10() {
         val problems = ArrayList<String>()
         var pairs = 0
+        // §12.13 (AK1a): a v7 input's sets answer alike at every step (shadow, panel, the refusal record, the codes), and
+        // a "pair" key's two vectors (two wake schedules) end alike — the model's half of what the fork's runner fills
+        val finals = HashMap<String, MutableList<Pair<String, Any>>>()
         for (f in vectorFiles(vectorDir())) {
             val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
             val name = vec["name"]!!.jsonPrimitive.content
             val same = vec["same"]?.jsonArray?.map { p -> p.jsonArray.map { it.jsonPrimitive.int } }
-            if (same == null && !name.startsWith("v6-")) continue
+            val v7 = name.startsWith("v7-")
+            if (same == null && !name.startsWith("v6-") && !v7) continue
             if (name.startsWith("v6-") && featureSets(vec)?.contains(C4_FEATURES) != true) problems += "$name: its features ${vec["features"]} do not list 0x3dff (§8.10)"
+            if (v7 && featureSets(vec)?.let { fs -> fs.contains(C5_FEATURES) || fs.none { it and (1 shl 14) != 0 } } != true)
+                problems += "$name: its features ${vec["features"]} list neither 0x3fdff nor only builds without bit 14 (§12.13)"
             val steps = vec["steps"]!!.jsonArray
             val contract = vec["contract"]?.jsonPrimitive?.int ?: 1
+            val bySet = HashMap<Arm, MutableList<Pair<Int?, List<Any>>>>()
             for (features in featureSets(vec) ?: listOf(null)) for (arm in Arm.entries) {
                 val sim = newSim(contract, features)
                 var now = 0L
@@ -979,7 +986,12 @@ class ConformanceVectorTest {
                     val posts = sim.conformancePosts(arm)
                     if (features == featureSets(vec)?.first() && (arm == Arm.RIGHT || posts.isNotEmpty()))
                         println("v6 model: $name step $i lens $arm rc $rcs ref ${sim.refusalRecord(arm)} sent ${sent.size} B $posts W ${sim.conformancePlan(arm, now)}")
-                    sim.shadowCrc32(arm) to sim.panelCrc32(arm)
+                    if (v7) listOf(sim.shadowCrc32(arm), sim.panelCrc32(arm), sim.refusalRecord(arm).toList(), rcs.toList())
+                    else sim.shadowCrc32(arm) to sim.panelCrc32(arm)
+                }
+                if (v7) {
+                    bySet.getOrPut(arm) { ArrayList() } += features to answers
+                    vec["pair"]?.jsonPrimitive?.content?.let { p -> finals.getOrPut("$p@$features $arm") { ArrayList() } += name to answers.last() }
                 }
                 for ((a, b) in same ?: emptyList()) {
                     pairs++
@@ -987,8 +999,14 @@ class ConformanceVectorTest {
                         "${answers[a]} and ${answers[b]} (shadow, panel); its \"same\" key says they are equal"
                 }
             }
+            for ((arm, runs) in bySet) for ((fs, ans) in runs.drop(1)) {
+                val i = ans.indices.firstOrNull { ans[it] != runs[0].second[it] } ?: continue
+                problems += "$name lens $arm step $i: 0x${fs?.toString(16)} answers ${ans[i]}, 0x${runs[0].first?.toString(16)} ${runs[0].second[i]} (§12.13: the sets answer alike)"
+            }
         }
-        println("ConformanceVectorTest: $pairs \"same\" step pair(s) compared on the model")
+        for ((key, ends) in finals) if (ends.size != 2 || ends[0].second != ends[1].second)
+            problems += "pair $key: ${ends.map { it.first }} end ${ends.map { it.second }} (§7.13: two wake schedules, the same P)"
+        println("ConformanceVectorTest: $pairs \"same\" step pair(s) compared on the model; ${finals.size} v7 pair end(s)")
         assertEquals(emptyList(), problems, problems.joinToString("\n"))
     }
 
@@ -997,6 +1015,8 @@ class ConformanceVectorTest {
     private companion object {
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
+        /** `FIRMWARE.md` §12.10: a build with the four §12 bits (14–17). */
+        const val C5_FEATURES = 0x3FDFF
         /** §6.8: C2 adds bit 10 (bit 9, the link item, still out). */
         const val BIND_FEATURE = 1 shl 10
         const val C2_FEATURES = 0x5FF

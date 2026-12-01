@@ -71,6 +71,13 @@ version-2 tracks; prefs 14–17 (and into unused fields) with parameters near th
 a cell index set by a parameter (also as list programs a SET's kind 2 or 3 drives). Its sets are written under
 `private/c3-design/fuzz-c3x/` (seeds 2 and 1002), never into the repository.
 
+`--c5a` (with `--c3`; stage AK1a, `FIRMWARE.md` §12.13) adds §12's bits 14 and 15 — FLOW of both kinds over line
+profiles, the vacate 0x10 and 0x11 with its ramp, SHRINK's carry, row profile, 0x11 and quiver, PIECES layer old's 0x10,
+and §12.8's waiting tracks — generated to keep the fold condition (§7.2): a later track lies apart from a moving in-place
+track, or waits it out (its leading WAITs ≥ s_e) and then paints its whole area (a level backdrop). Every draw is behind
+the switch, after `--c3`'s, so `--c3` seeds write the vectors they wrote before; "features": [0xfdff, 0x1fdff, 0x3fdff].
+Its sets are written under the stage's scratch; the fork's runner fills them (`build087/decisions.md` D50 item 4).
+
 `--dw` (with `--c3`; stage DW-3h, `C3-decisions.md` EB) adds the app switcher's shapes `--c3` never made, every draw
 behind the switch so that `--c3` seeds write the vectors they wrote before: version-2 records bound on a list (§7.2: a
 SET, a fire and a COMMIT may name one that is not OWN) — the wheel's down and up programs, `make_vectors.wheel_prog`'s
@@ -101,6 +108,7 @@ from make_vectors import (  # noqa: E402
     UNIFORM, RADIAL, RANDOM, F_AUX0, TOP, BOTTOM, LEFT, RIGHT, SLIDE, K_LEVEL,
     TABLE, F_W0, F_W1, F_AUX1, pcost, CAP,
     WHEEL_GEO, wheel_prog, wheel_tables, wheel_cell, K_ITEM, ANY, RING, TAP, UP, DOWN,
+    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_SETS,
 )
 
 DRAW2, PROBE = 0x0004, 0x8000
@@ -110,6 +118,7 @@ C2 = False
 C3 = False
 C3X = False
 DW = False
+C5A = False
 def rnd_rect(r, wild=False):
     if wild and r.random() < 0.35:
         l = r.choice([0, 1, 639, 640, 641, 65535])
@@ -666,6 +675,7 @@ def rnd_prog2(r, cc, tame):
 def rnd_play2(r, cc, slot, pv):
     """A PLAY of a version-2 program, or a PLAY-AFTER (§7.7) — after the slot of the last owning PLAY two times in three."""
     p4, rec = r.choice(cc["v2"]) if r.random() < 0.93 else (r.randrange(0x10000), b"")
+    if cc.get("c5a") and r.random() < 0.6: p4, rec = r.choice(cc["v2c5"])       # --c5a: §12's programs most of the time
     period = r.choice([16, 34, 34, 50, 128, r.randrange(15, 130)])
     P = [pv() for _ in range(4)] if r.random() < 0.3 else [0, 0, 0, 0]
     if cc.get("c3x"):
@@ -692,6 +702,90 @@ def rnd_ring(r, cc):
     ev = r.choice([4, 5])
     return bind_set(r.randrange(8), 0xFF, ev, lst, 1 if ev == 4 else -1, r.choice([0, 0, 1, 2, 3]), 34,
                     r.choice(cc["lprogs"]), [(K_CUR, r.choice([0, 0, 1, -1, 32767, -32768]))] + [(2, 0)] * r.randrange(0, 3))
+
+# ---- --c5a (with --c3; stage AK1a, `FIRMWARE.md` §12.13): bits 14 and 15's forms. Only gen_c1's c3 path with C5A reaches it.
+def build_c5a(r, c, cc):
+    """Line profiles (n 1..8, one flat at 4095), a table with flat runs (the quiver) and a signed one (FLOW new), and 3–6
+    OWN programs of §12's pieces (`rnd_prog_c5a`), kept apart in cc["v2c5"] and also among cc["v2"]."""
+    cc["c5a"] = True
+    profs = [c.add(profile([r.randrange(4096) for _ in range(r.randrange(1, 9))])) for _ in range(3)] + [c.add(profile([4095]))]
+    flat, osc = c.add(easing([1000, 1000, 2000, 2000, 2000, 3000, 4096])), c.add(easing([2048, 4096, 2048, 0, -2048, 0, 4096]))
+    cc["v2c5"] = []
+    for _ in range(r.randrange(3, 7)):
+        rec = rnd_prog_c5a(r, profs, flat, osc)
+        cc["v2c5"].append((c.add(rec), rec))
+    cc["v2"] += cc["v2c5"]
+    cc["rec_bytes"] = {o4: d for o4, d in c.entries}
+
+def rnd_prog_c5a(r, profs, flat, osc):
+    """An OWN program (a third with LAND): an in-place track (FLOW old, SHRINK with bit 15's fields, PIECES layer old with
+    0x10) three times in four, each with a vacate of §12.2's form; then 0–3 later tracks — a waiting track over the
+    in-place area (its WAITs ≥ s_e, then FILL or FLOW new over a level backdrop) or a FLOW new track apart from it. One in
+    five has one byte of its first segment perturbed (a refusal at the walk or the values)."""
+    def area():
+        a = rnd_area2(r)
+        return (a[0] & ~1, a[1], a[2], a[3])          # an even left edge (§12.4's axis V)
+    def vac(n, att):
+        return r.choice([r.randrange(16), VAC_NEW | r.randrange(0, n + 1) << 8] + ([VAC_ATT | r.randrange(0, n + 1) << 8] if att else []))
+    def flow_new(a):
+        n = r.choice([r.randrange(1, 9), 6])
+        ez = dict(ease=TABLE, table=osc) if n == 6 and r.random() < 0.5 else dict(ease=r.choice([0, 1]))
+        return fl2(n, K_NEW, r.choice(profs), f=(r.randrange(-4096, 4097), r.randrange(-4096, 4097)), axis=r.choice([0, AXIS_H]),
+                   lvl=(r.randrange(16), r.randrange(16)), **ez)
+    tracks, A, se, moving = [], None, 0, False
+    k = r.randrange(4)
+    if k < 3:
+        A = area(); l, t, w, h = A
+        lead = [w2(r.randrange(1, 3))] if r.random() < 0.3 else []
+        if k == 0:                                    # FLOW old (§12.4): axis V, f0 ≥ 0, f1 ≥ f0, an ease that never falls
+            n = r.randrange(1, 9)
+            f0 = r.choice([0, 0, r.randrange(0, 2000)])
+            f1 = f0 + r.choice([0, r.randrange(1, 6000), 32767 - f0])
+            sg = fl2(n, K_OLD, r.choice(profs), f=(f0, f1), vacate=vac(n, True), lvl=(15, r.randrange(16)), ease=r.choice([0, 1]))
+            moving = f1 != f0
+        elif k == 1:                                  # SHRINK on bit 15 (§12.5): the carry, the row profile, 0x11, the quiver
+            n = 6 if r.random() < 0.4 else r.randrange(1, 9)
+            ez = dict(ease=TABLE, table=flat) if n == 6 else dict(ease=r.choice([0, 1]))
+            carry, wide = r.random() < 0.3, r.random() < 0.7
+            w0 = (r.randrange(1, w + 1) if carry else w) if wide else 0
+            wsc = (w0, r.randrange(0, w0 + 1)) if wide else (0, 0)
+            h0 = (r.randrange(1, h + 1) if carry else h) if not wide or r.random() < 0.3 else 0
+            hsc = (h0, r.randrange(0, h0 + 1)) if h0 else (0, 0)
+            one_axis = wide != bool(h0)
+            prof = wide and not h0 and r.random() < 0.6
+            att = one_axis and r.random() < 0.6
+            an = anc(r.choice([0, 2]) if att and not wide else r.randrange(3), r.choice([0, 2]) if att and wide else r.randrange(3))
+            opt = (SH_CARRY if carry else 0) | (SH_PROFILE if prof else 0)
+            sg = sh(n, w=wsc, h=hsc, an=an, vacate=(VAC_ATT | r.randrange(0, n + 1) << 8) if att else vac(n, False),
+                    lvl=(15, r.randrange(16)), opt=opt, aux0=r.choice(profs) if prof else 0,
+                    dxL=r.choice([0, r.randrange(1, 64)]) if att else 0, **ez)
+            moving = True
+        else:                                         # PIECES layer old (§7.4) with §12.2's 0x10
+            n = r.randrange(1, 9)
+            model = r.choice([UNIFORM, RADIAL, RANDOM])           # §7.4's grids: uniform 1 × 1, random 1 × gh
+            grid = (1, 1) if model == UNIFORM else ((1, r.randrange(1, 17)) if model == RANDOM else (r.randrange(1, 9), r.randrange(1, 9)))
+            sg = pc(n, K_OLD, grid=grid, model=model, x=l + r.randrange(w), y=t + r.randrange(h),
+                    dx=0 if model == RADIAL else r.randrange(-80, 81), dy=r.randrange(-40, 41) if model == UNIFORM else 0,
+                    f=(0, r.choice([1024, 4096])), lvl=(15, r.randrange(16)), vacate=vac(n, False), ease=r.choice([0, 1]))
+            moving = True
+        tracks.append(track(rect(*A), 0xFF, *lead, sg))
+        se = sum(sg_[1] for sg_ in lead) + n
+    for _ in range(r.randrange(0 if tracks else 1, 4)):
+        if A is not None and moving and r.random() < 0.5:   # §12.8: a waiting track over the in-place area
+            waits = [w2(se)] if r.random() < 0.6 else [w2(se - se // 2), w2(se // 2)] if se > 1 else [w2(se)]
+            tracks.append(track(rect(*A), r.randrange(16), *waits, r.choice([f2(r.randrange(1, 5), r.randrange(16)), flow_new(A)])))
+            continue
+        a = rnd_area2(r, A if A is not None else None)
+        if a is None: continue
+        a = (a[0] & ~1, a[1], a[2], a[3])
+        if A is not None and overlaps(a, A): continue
+        tracks.append(track(rect(*a), r.randrange(16), flow_new(a)))
+    rec = bytearray(prog2(*tracks, fl=OWN | (LAND if r.random() < 0.3 else 0), reg=False))
+    if r.random() < 0.2 and len(rec) > 12:
+        seg0 = 8 + 4 + (16 if rec[10] else 8)
+        off = seg0 + r.choice([3, 4, 5, 20, 26, 27, 36, 37])
+        if off < len(rec): rec[off] = r.randrange(256)
+    return bytes(rec)
 
 # ---- --c3x (stage X2D, `C3-decisions.md` Y, C-2): what `--c3` never made. Only gen_c1's c3 path with C3X reaches it.
 def overlaps(a, b):
@@ -873,6 +967,7 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
     if c3: build_c3(r, c, cc)                         # every draw for C3 behind its flag: --c1 and --c2 seeds keep their vectors
     if c3 and C3X: build_c3x(r, c, cc)
     if c3 and DW: build_dw(r, c, cc)                  # every --dw draw behind its switch: --c3 seeds keep their vectors
+    if c3 and C5A: build_c5a(r, c, cc)                # every --c5a draw behind its switch, after --c3's: --c3 seeds keep theirs
     full =DRAW2 | ENGINE | ZWRITE | (BIND if c2 else 0) | (EFFECTS if c3 else 0)
     armed = full if r.random() < 0.85 else r.choice([DRAW2 | ENGINE, DRAW2 | ZWRITE, ENGINE | ZWRITE]) | (BIND if c2 else 0)
     if c3 and armed != full and r.random() < 0.5: armed |= EFFECTS
@@ -949,11 +1044,12 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
             ops.append(msg(m))
             ops += extra
         steps.append(step(*ops))
-    return {"name": f"fuzz{'dw' if c3 and DW else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2, "panel": True,
-            "features": FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1, "steps": steps}
+    return {"name": f"fuzz{'dw' if c3 and DW else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
+            "panel": True, "features": list(V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
+            "steps": steps}
 
 def main():
-    global CORRUPT, C1, C2, C3, C3X, DW
+    global CORRUPT, C1, C2, C3, C3X, DW, C5A
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", help="directory to write the vectors into")
     ap.add_argument("count", type=int, help="how many vectors")
@@ -971,8 +1067,12 @@ def main():
     ap.add_argument("--dw", action="store_true", help="with --c3: the app switcher's shapes --c3 never made — the wheel's "
                     "version-2 programs bound as entries 6 and 7 on list 2 as a ring, the report-only tap held by two "
                     "lists in turn, the item table rewritten in place (stage DW-3h)")
+    ap.add_argument("--c5a", action="store_true", help="with --c3: §12's bits 14 and 15 — FLOW over line profiles, the "
+                    "vacate 0x10/0x11 and its ramp, SHRINK's carry, row profile and quiver, waiting tracks (stage AK1a)")
     a = ap.parse_args()
     CORRUPT = a.corrupt
+    C5A = a.c5a
+    if C5A and not a.c3: ap.error("--c5a extends --c3; give both")
     C1, C2, C3, C3X, DW = a.c1, a.c2, a.c3, a.c3x, a.dw
     if C1 + C2 + C3 > 1: ap.error("--c1, --c2 and --c3 are three sets; give one")
     if C3X and not C3: ap.error("--c3x extends --c3; give both")
