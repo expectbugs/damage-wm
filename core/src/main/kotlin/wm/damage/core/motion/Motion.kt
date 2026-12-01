@@ -384,6 +384,24 @@ object Motion {
         return Effects()
     }
 
+    /** Build C4 (D46 item 3: C4's version of C3's gate above): proof that text rows may be staged this session. Got from
+     *  [rows] alone, under the same rule as [Effects] (asked at each build, never kept). The DSL's own ROWS builder does
+     *  not ask it (D45: no DSL refusal of ROWS without bit 12) — the phone's builders of text-row lists do. */
+    class Rows internal constructor(val effects: Effects)
+
+    /** The phone's gate for text rows (`FIRMWARE.md` §8.9: "only with DamageCaps bit 12, a stored stage ≥ 6 in force"):
+     *  [effects]' two conditions (ROWS is gated by EFFECTS, §8.7), DamageCaps bit 12, and stage 6 armed by this session's
+     *  start ([rowsStage]: `LinkState.rowsStage` — its flags are stage 5's, so they cannot say it). Otherwise a
+     *  [LintError] naming the condition. Global `Cached text` and the session's size are the shell's
+     *  (`ResidentRows.notInForce`). */
+    fun rows(caps: DamageMsg.Caps?, flagsInForce: Int, rowsStage: Boolean): Rows {
+        val e = effects(caps, flagsInForce)
+        if (!caps!!.has(DamageMsg.FEATURE_ROWS))
+            throw LintError("§8.9: text rows only at stage 6 — this build reports no text rows (DamageCaps bit 12; caps $caps)")
+        if (!rowsStage) throw LintError("§8.9: text rows only with ladder stage 6 in force — this session's start armed a lower stage")
+        return Rows(e)
+    }
+
     /** One segment as the builder took it (before any parameter). [h0], [h1] and [anchor] (build C2, §6.6) are DRAW's
      *  only, and 0 unless the program is built for a bit-10 build. Build C3: [w0], [w1], [aux0], [aux1] (a version-2
      *  segment's last 8 B) and what a GLYPHS segment names. */

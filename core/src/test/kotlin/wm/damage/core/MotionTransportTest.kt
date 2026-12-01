@@ -294,12 +294,12 @@ class MotionTransportTest {
     @Test
     fun aStoredStageThatCannotBeUsedReadsAs0AndIsSaid_C1P(): Unit = runBlocking {
         val base = startWire(0x1ff, 0)
-        // build C3 (§7.9) makes 5 a stage: the unusable example is 6
-        for (text in listOf("6", "-1", "x", "")) {
+        // build C3 (§7.9) makes 5 a stage, build C4 (§8.7) 6: the unusable example is 7
+        for (text in listOf("7", "-1", "x", "")) {
             Files.writeString(stageFile, text)
             assertEquals(base, startWire(0x1ff, 0, store = stageFile), "'$text' starts at stage 0")
             waitUntil(10_000, message = { "'$text' is said: $notes" }) { sayings("C1 ladder: the stored stage '$text'") > 0 }
-            assertEquals(1, sayings("C1 ladder: the stored stage '$text' is not 0..5 — stage 0"), "'$text' is said: $notes")
+            assertEquals(1, sayings("C1 ladder: the stored stage '$text' is not 0..6 — stage 0"), "'$text' is said: $notes")
         }
         Files.delete(stageFile); Files.createDirectory(stageFile)       // a name that cannot be read as a file
         assertEquals(base, startWire(0x1ff, 0, store = stageFile), "an unreadable store starts at stage 0")

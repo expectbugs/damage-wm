@@ -389,15 +389,18 @@ phone's working copy and queue — pull the phone's journal before, `python3 too
 - **The ladder's stage** is kept on the phone (`c1-stage` in its files) and armed at each session start: 0 nothing ·
   1 ZWRITE · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (local input; only on a build that reports
   DamageCaps bit 10 — on the C1 image a stored 4 arms stage 3's bytes) · 5 and EFFECTS (C3; only on a build that
-  reports bit 11 — on the C2 image a stored 5 arms stage 4's). Set by hand only: the replica WebSocket's
+  reports bit 11 — on the C2 image a stored 5 arms stage 4's) · 6 and text rows (C4; stage 5's flags, what it adds is
+  the phone's: lists may be staged as text rows, `FIRMWARE.md` §8.9 — only on a build that reports bit 12; elsewhere a
+  stored 6 arms 5). Set by hand only: the replica WebSocket's
   `{"t":"probe","name":"c1","value":"N"}`; it changes the STORED stage, and the next session start arms it (rest on,
   then off, starts one). A lens reset after an arming steps the stage down by itself and says so (`holdback`).
 - **The session's cache size** is the stored last one after an app install or restart; it rises to the
   stage's 256 KiB only at a start after about 103 s with no lease renewal — in daily use the first start after a
   night in the case.
 - **Without a Claude session:** `python3 tools/ladder.py state` says what RIGHT reports now; `python3 tools/ladder.py
-  4` (or `5`) stores the stage and starts a session so it arms — the display blanks for about two seconds. Stage 5
+  4` (or `5`, `6`) stores the stage and starts a session so it arms — the display blanks for about two seconds. Stage 5
   (EFFECTS: the transitions, the ring list, the fast DRAW path) is stage 4's bytes plus one flag; 4 is the way back.
+  Stage 6 sends exactly stage 5's bytes; 5 is its way back.
 - **Other probes** (same door): `local=state` (what is armed and why not), `local=rearm` (the Settings row `Local
   input`'s re-arm: lifts a hold-back, keeps the stored stage), `taps=phone|report|glasses` (also the
   Settings row, shown on a C2 build), `hold=on|off` and `motion=NAME` (test pictures; both refused while BIND is in

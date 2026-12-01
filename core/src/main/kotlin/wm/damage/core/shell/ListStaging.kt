@@ -882,9 +882,9 @@ class ListStaging private constructor(
          * 39.8 and 43.6 ms measured on C2's path). At 352 Depth's pan comes to 8.8 ms (the spec's §1.6). The measured period
          * (decisions BF, the 114's field 9) raises the period from the glasses' own steps, as on C2's path.
          */
-        fun fastStepMs(areaPx: Int, walkBytes: Int, pixelPx: Int = 0, rainCells: Int = 0, cells: Int = 0): Double =
+        fun fastStepMs(areaPx: Int, walkBytes: Int, pixelPx: Int = 0, rainCells: Int = 0, cells: Int = 0, glyphs: Int = 0): Double =
             FAST_STEP_MS + (FAST_US_PER_PX * areaPx + FAST_US_PER_PIXEL * pixelPx + FAST_US_PER_BYTE * walkBytes + FAST_US_PER_RAIN_CELL * rainCells +
-                FAST_US_PER_CELL * cells) / 1000.0
+                FAST_US_PER_CELL * cells + FAST_US_PER_GLYPH * glyphs) / 1000.0
         /** FF (modeled, the DM spec §1.1): a step's fixed part on the fast path (ms). */
         const val FAST_STEP_MS = 0.5
         /** FF (modeled, the DM spec §1.1): µs per output pixel written as bytes on the fast path. */
@@ -901,6 +901,16 @@ class ListStaging private constructor(
         /** C3 DM-2b (modeled, the DM spec's cell term, the DM-2 spec §1's "the fit"): µs per drawn cell a step — its box
          *  filled and its glyph drawn ([ScrollEffects.ScrambleText.cellsPerStep]). */
         const val FAST_US_PER_CELL = 58.0
+        /** Build C4 K3b (D46 item 4; `C4-spec.md` §4: "ROWS' fit term is the same rate"): µs per glyph a text-row step draws
+         *  ([rowGlyphs] of the rows in the area) — M0's measured X_text on his glasses at 352, 27.19 µs a cell (M,
+         *  `M0-result.md`), not the 24.9 µs §8.8 models for ROWS (I). No term for a band-high `box` until the probe's B5b
+         *  has measured one on glass (D16 N4, §8.9): with `box` on the fit is short and frames give. */
+        const val FAST_US_PER_GLYPH = 27.19
+
+        /** Build C4 K3b: the glyphs [row] draws a step at rest or in a role — every code of its RUNs but 0 and 32, which
+         *  draw nothing (§8.4); a PIECE's and a FILL's pixels are the fit's [FAST_US_PER_PX] terms, not glyphs. */
+        fun rowGlyphs(row: wm.damage.core.motion.Motion.RowRecord): Int =
+            row.items.sumOf { item -> if (item is wm.damage.core.motion.Motion.Run) item.glyphs.count { (c, _) -> c != 0 && c != 32 } else 0 }
         /** FF (the DM spec §1.6's assumptions, counted on the PC's renderer from K1-1's local-check staging with the
          *  desktop's faces, M-PC): a real row of the strip ≈ 1,440 B (1,432–1,457), a band form 2,527 B. */
         const val FAST_ROW_BYTES = 1_440

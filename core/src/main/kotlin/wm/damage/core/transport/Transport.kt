@@ -477,6 +477,10 @@ data class LinkState(
     val damageContract: Int = 0,
     val damageFeatures: Int = 0,
     val flagsInForce: Int = 0,
+    /** Build C4 (`FIRMWARE.md` §8.7): this session's start armed ladder stage 6 — the stored stage 6 on a build that
+     *  reports DamageCaps bit 12 (a stored 6 elsewhere arms 5). Its flags are stage 5's (0x7c), so the flags cannot say
+     *  it; [rows] reads it with EFFECTS in force. False until a start decides it. */
+    val rowsStage: Boolean = false,
     /** `FIRMWARE.md` §4, op 5: the texture cache's size this session (64 KiB until a contract-2
      *  build took a larger one). */
     val cacheSize: Int = wm.damage.core.wire.CfwModes.TEXTURE_CACHE_SIZE,
@@ -538,6 +542,14 @@ val LinkState.effects: Boolean
     get() = damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_EFFECTS != 0 &&
         flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_EFFECTS != 0 && draw2 &&
         flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE != 0
+
+/** Build C4 (`FIRMWARE.md` §8.7, §8.9): ladder stage 6 in force — DamageCaps bit 12 reported, this session's start
+ *  armed stage 6 ([LinkState.rowsStage]) and EFFECTS in force (ROWS is gated by EFFECTS on the glasses). The first of
+ *  §8.9's conditions for text rows; the shell's whole condition (Cached text, the session's size) is
+ *  `ResidentRows.notInForce`. */
+val LinkState.rows: Boolean
+    get() = damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT &&
+        damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_ROWS != 0 && rowsStage && effects
 
 /** Build C3 (DP2): where the transitions' records lie this session — the [wm.damage.core.wire.CfwModes.TRANSITION_REGION]
  *  bytes right above the atlas's layout ([atlasCapacity]), below Main's region and the stage reserve; null without

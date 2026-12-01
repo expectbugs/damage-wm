@@ -47,6 +47,7 @@ import wm.damage.core.transport.LadderRecord
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
 import wm.damage.core.transport.bind
+import wm.damage.core.transport.rows
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.CfwModes.BindParam
 import wm.damage.core.wire.DamageMsg
@@ -360,7 +361,8 @@ class BindTransportTest {
      *  stage files were written from. [holdBack] puts a stage-4 hold-back in force the way its evidence would
      *  ([CfwTransportBase.ladderRecordForTest]). `Taps` is not the transport's (stage DP2, decisions N.1): its start bytes
      *  are one file per stage, and the bind batch per `Taps` value is the shell's (`LocalStartTest`). */
-    private suspend fun startWire(features: Int, stage: Int, holdBack: Boolean = false, keep: Boolean = false): List<String> {
+    private suspend fun startWire(features: Int, stage: Int, holdBack: Boolean = false, keep: Boolean = false,
+                                  check: (StartRig) -> Unit = {}): List<String> {
         val glass = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = features }
         var now = 1_763_000_000_000L
         val t = StartRig(glass, scope, clock = { now }, instantPacing = false)
@@ -383,6 +385,7 @@ class BindTransportTest {
             assertEquals(1, t.connects, "stage BW: the start after the kept restart adopted the link — no second connect")
             assertEquals(0, t.disconnects, "stage BW: the kept restart ended nothing")
         }
+        check(t)
         t.stop()
         return got
     }
@@ -451,6 +454,24 @@ class BindTransportTest {
         assertWire("awake-start-c2-stage4.txt", startWire(0x5ff, 5), "0x5ff stage 5: this build can arm 4")
         assertWire("awake-start-c1-stage3.txt", startWire(0xdff, 5, holdBack = true), "0xdff stage 5 held back: stage 3")
         assertWire("awake-start-c1-stage3.txt", startWire(0x5ff, 5, holdBack = true), "0x5ff stage 5 held back: stage 3")
+    }
+
+    /** Build C4 K3b (`FIRMWARE.md` §8.7; D46 item 3): stage 6 sends exactly stage 5's bytes — what it adds is the phone's
+     *  — and on a bit-12 build its session says text rows are in force (`LinkState.rowsStage`, `rows`) and records stage 6
+     *  as armed; on a build without bit 12 a stored 6 arms 5 (stage 5's bytes, no text rows); held back, a stored 6 arms
+     *  stage 3 and writes exactly stage 3's file, as stages 4 and 5 do. */
+    @Test
+    fun stage6SendsStage5sBytesAndArmsTextRowsOnlyOnABit12Build_8_7(): Unit = runBlocking {
+        fun armed(rows: Boolean, stage: Int, what: String): (StartRig) -> Unit = { t ->
+            assertEquals(rows, t.state.value.rowsStage, "$what: the session's stage 6")
+            assertEquals(rows, t.state.value.let { st -> st.rows }, "$what: text rows in force")
+            assertEquals(stage, t.ladder.armed, "$what: the stage the arming recorded")
+        }
+        assertWire("awake-start-c3-stage5.txt", startWire(0x1dff, 6, check = armed(true, 6, "0x1dff stage 6")), "0x1dff stage 6")
+        assertWire("awake-start-c3-stage5.txt", startWire(0xdff, 6, check = armed(false, 5, "0xdff stage 6")), "0xdff stage 6: this build can arm 5")
+        assertWire("awake-start-c3-stage5.txt", startWire(0x1dff, 5, check = armed(false, 5, "0x1dff stage 5")), "0x1dff stage 5")
+        assertWire("awake-start-c1-stage3.txt", startWire(0x1dff, 6, holdBack = true, check = armed(false, 3, "0x1dff stage 6 held back")),
+            "0x1dff stage 6 held back: stage 3")
     }
 
     /** Stage BW (Adam's word, 2026-11-25): a start over a link kept through the restart writes exactly the bytes of the

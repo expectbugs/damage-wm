@@ -324,7 +324,8 @@ abstract class CfwTransportBase(
                 emitNote("keeper", "C1 ladder: stage ${was.stage} → $n (${ladderSays(n)}) — the next session start arms it" +
                     (caps?.let { if (!isC1(it)) "; this build reports no C1 bit, so it arms nothing"
                         else if (n >= BIND_STAGE && !hasBind(it)) "; this build reports no local input (bit 10), so it arms stage 3"
-                        else if (n == LADDER_TOP_STAGE && !hasEffects(it)) "; this build can arm 4 (no effects, bit 11)" else "" } ?: "") +
+                        else if (n >= EFFECTS_STAGE && !hasEffects(it)) "; this build can arm 4 (no effects, bit 11)"
+                        else if (n >= ROWS_STAGE && !hasRows(it)) "; this build can arm 5 (no text rows, bit 12)" else "" } ?: "") +
                     (if (n >= BIND_STAGE && was.holdBackAt != null) "; local input's hold-back (${was.holdBackWhy}) is lifted" else ""))
                 refreshLocalState()
             }
@@ -1159,7 +1160,9 @@ abstract class CfwTransportBase(
      *  a rung counts only when its own change goes out): ENGINE is stage 3's, the 256 KiB size stage 2's, ZWRITE
      *  stage 1's. A build without the engine (0x17f) at stage 3 thus records 2, and its hold-back drops the size. */
     private fun ladderStageOf(set: Int): Int = when {
-        set and DamageMsg.FLAG_EFFECTS != 0 && hasEffects(damageCaps) -> LADDER_TOP_STAGE   // build C3: EFFECTS is stage 5's
+        // build C4 (§8.7): stage 6 arms stage 5's flags (0x7c) and adds only the phone's text rows — it is 6 when this
+        // session's start armed it ([LinkState.rowsStage]: the stored stage 6 on a bit-12 build), else 5
+        set and DamageMsg.FLAG_EFFECTS != 0 && hasEffects(damageCaps) -> if (_state.value.rowsStage) ROWS_STAGE else EFFECTS_STAGE   // build C3: EFFECTS is stage 5's
         set and DamageMsg.FLAG_BIND != 0 && hasBind(damageCaps) -> BIND_STAGE      // build C2: BIND is stage 4's
         set and DamageMsg.FLAG_ENGINE != 0 -> C1_TOP_STAGE
         ladderSizeInForce -> LADDER_SIZE_STAGE
@@ -1180,7 +1183,8 @@ abstract class CfwTransportBase(
             (if (stage >= 3 && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_ENGINE else 0) or
             (if (stage >= BIND_STAGE && hasBind(caps) && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_BIND else 0) or
             // build C3 (§7.9): stage 5 is EFFECTS with stage 4's flags (0x7c), on a bit-11 build only
-            (if (stage >= LADDER_TOP_STAGE && hasEffects(caps) && hasBind(caps) && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_EFFECTS else 0)
+            // build C4 (§8.7): stage 6 adds no flag (ROWS is gated by EFFECTS on the glasses)
+            (if (stage >= EFFECTS_STAGE && hasEffects(caps) && hasBind(caps) && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_EFFECTS else 0)
     }
 
     /** The flag bits the ladder owns on a build with [caps]: ZWRITE and ENGINE on a C1 build, and BIND on a bit-10 build.
@@ -1191,8 +1195,13 @@ abstract class CfwTransportBase(
     /** Build C3: a build that reports effects (`FIRMWARE.md` §7.9: features bit 11, contract 2). */
     private fun hasEffects(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_EFFECTS)
 
-    /** Build C3: the highest stage this build arms — 5 with bit 11, 4 with bit 10, else 3 (§6.8, §7.9). */
-    private fun buildTop(caps: DamageMsg.Caps?): Int = if (hasEffects(caps) && hasBind(caps)) LADDER_TOP_STAGE else if (hasBind(caps)) BIND_STAGE else C1_TOP_STAGE
+    /** Build C4: a build that reports text rows (`FIRMWARE.md` §8.7: features bit 12, contract 2). */
+    private fun hasRows(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_ROWS)
+
+    /** Build C3: the highest stage this build arms — 5 with bit 11, 4 with bit 10, else 3 (§6.8, §7.9); build C4 (§8.7): 6
+     *  with bit 12 as well (a stored 6 on a build without it arms 5). */
+    private fun buildTop(caps: DamageMsg.Caps?): Int = if (hasEffects(caps) && hasBind(caps)) (if (hasRows(caps)) ROWS_STAGE else EFFECTS_STAGE)
+        else if (hasBind(caps)) BIND_STAGE else C1_TOP_STAGE
 
     /** Build C2: a build that reports local input (`FIRMWARE.md` §6.8: features bit 10, contract 2). */
     private fun hasBind(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_BIND)
@@ -1202,9 +1211,13 @@ abstract class CfwTransportBase(
     private fun effectiveStage(): Int = record.let { r -> if (r.stage >= BIND_STAGE && r.holdBackAt != null) C1_TOP_STAGE else r.stage }
 
     /** What a hold-back of the stored stage [stage] keeps off on a build with [caps], in words (§7.9: the row and the
-     *  keeper's note say it): local input at stage 4, effects and local input where the build arms 5. */
-    private fun heldBackWhat(stage: Int, caps: DamageMsg.Caps?): String =
-        if (minOf(stage, buildTop(caps)) >= LADDER_TOP_STAGE) "effects and local input" else "local input"
+     *  keeper's note say it): local input at stage 4, effects and local input where the build arms 5, and text rows too
+     *  where it arms 6 (§8.7: a reset after stage 6 lands at stage 3, as stages 4 and 5 do). */
+    private fun heldBackWhat(stage: Int, caps: DamageMsg.Caps?): String = when {
+        minOf(stage, buildTop(caps)) >= ROWS_STAGE -> "text rows, effects and local input"
+        minOf(stage, buildTop(caps)) >= EFFECTS_STAGE -> "effects and local input"
+        else -> "local input"
+    }
 
     /** The cache size a start asks for at [stage]: 256 KiB from stage 2 on a bit-8 build, else §4's 160. */
     private fun ladderKib(stage: Int, caps: DamageMsg.Caps?): Int =
@@ -1218,13 +1231,16 @@ abstract class CfwTransportBase(
             2 -> "ZWRITE and the 256 KiB cache"
             3 -> "ZWRITE, the 256 KiB cache and ENGINE"
             4 -> "ZWRITE, the 256 KiB cache, ENGINE and BIND"
-            else -> "ZWRITE, the 256 KiB cache, ENGINE, BIND and EFFECTS"
+            5 -> "ZWRITE, the 256 KiB cache, ENGINE, BIND and EFFECTS"
+            else -> "ZWRITE, the 256 KiB cache, ENGINE, BIND, EFFECTS and text rows"
         }
         return when {
             caps == null || stage == 0 -> words
             !isC1(caps) -> "$words — this build reports no C1 bit, so it arms nothing"
             stage >= BIND_STAGE && !hasBind(caps) -> "${ladderSays(C1_TOP_STAGE)}: stage 3, as this build reports no local input (bit 10)"
-            stage >= LADDER_TOP_STAGE && !hasEffects(caps) -> "${ladderSays(BIND_STAGE)}: this build can arm 4 (no effects, bit 11)"
+            stage >= EFFECTS_STAGE && !hasEffects(caps) -> "${ladderSays(BIND_STAGE)}: this build can arm 4 (no effects, bit 11)"
+            // build C4 (§8.7): a stored 6 on a build without bit 12 arms 5
+            stage >= ROWS_STAGE && !hasRows(caps) -> "${ladderSays(EFFECTS_STAGE)}: this build can arm 5 (no text rows, bit 12)"
             else -> words
         }
     }
@@ -3136,7 +3152,7 @@ abstract class CfwTransportBase(
                 _events.emit(TransportEvent.Fault("capability", msg))
                 throw CapabilityRefused(msg)
             }
-            updateState { it.copy(capability = cap, damageContract = damageCaps?.contract ?: 0, damageFeatures = damageCaps?.features ?: 0, flagsInForce = 0) }
+            updateState { it.copy(capability = cap, damageContract = damageCaps?.contract ?: 0, damageFeatures = damageCaps?.features ?: 0, flagsInForce = 0, rowsStage = false) }
             // build C1-P's restore note, once, now that the build is known (build C2-FA, decisions AG.4: what it arms here)
             c1StageRestored?.let { n ->
                 c1StageRestored = null
@@ -3289,6 +3305,10 @@ abstract class CfwTransportBase(
                 // build C1 (spec §6.1): the ladder's stage, read ONCE, after its own hold-back (decided here, before the
                 // size, since stage 2 is a size); stage 0 — the default, and every build without a C1 bit — adds nothing
                 val stage = ladderAtStart(caps2)
+                // build C4 (§8.7, §8.9): stage 6 is in force for this session when the stage this start arms is 6 on a
+                // bit-12 build — its flags are stage 5's, so only this says it ([LinkState.rows] reads it with EFFECTS);
+                // written before the arming, so the rung's record ([ladderStageOf]) is stage 6's
+                updateState { it.copy(rowsStage = minOf(stage, buildTop(caps2)) >= ROWS_STAGE) }
                 // a session that will not arm DRAW2 draws with v1 shapes over the first 64 KiB, so
                 // asking for 160 would spend 96 KiB of arena 13 against §4's budget for nothing
                 val want = if (heldBack) DamageMsg.CACHE_MIN_KIB else ladderKib(stage, caps2)
@@ -4828,10 +4848,15 @@ abstract class CfwTransportBase(
         private const val REASON_BUSY = 14
         /** Build C1: the ladder's top stage (spec §6.1) and the two flag bits it owns. */
         const val C1_TOP_STAGE = 3
-        /** Build C2 (`FIRMWARE.md` §6.8): the ladder's stage 4, BIND. */
-        /** Build C3 (§7.9): the ladder's top, stage 5 = EFFECTS with stage 4's flags. */
-        const val LADDER_TOP_STAGE = 5
-        /** Build C2 (§6.8): stage 4 = BIND; its hold-back rule is also stage 5's. */
+        /** Build C4 (`FIRMWARE.md` §8.7; D46 item 8): the ladder's top, stage 6 — what the stored stage and `probe c1=N`
+         *  take (0..6; stage 7, PULSE, comes with K5). */
+        const val LADDER_TOP_STAGE = 6
+        /** Build C3 (§7.9): stage 5 = EFFECTS with stage 4's flags (0x7c). */
+        const val EFFECTS_STAGE = 5
+        /** Build C4 (§8.7): stage 6 = ROWS — stage 5's flags; what it adds is the phone's: it stages lists as text rows
+         *  (§8.9). On a build without DamageCaps bit 12 a stored 6 arms 5. */
+        const val ROWS_STAGE = 6
+        /** Build C2 (§6.8): stage 4 = BIND; its hold-back rule is also stage 5's and 6's. */
         const val BIND_STAGE = 4
         /** §6.8: "the first start on a later calendar day (04:00 local)". */
         const val DAY_STARTS_AT_HOUR = 4

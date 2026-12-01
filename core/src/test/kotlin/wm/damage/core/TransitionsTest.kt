@@ -299,6 +299,14 @@ class TransitionsTest {
             val base = Transitions.timing(len, f)
             val t = Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h), cells)
             val at = "${e.label} at $h, $len ms / $f${if (cells > 0) ", $cells cells" else ""}: ${t.steps} × ${t.period} against the setting's ${base.steps} × ${base.period}"
+            if (f == 0 && e in Transitions.OWN_FIT_UNDER_AUTO) {
+                // build C4 K3b (D46 item 7): under `Auto` the effect plays its own fit — as many frames as the length holds
+                // at the fit's period, not the setting's 16-frame cap (the length holds, frames give, as below)
+                val held = (Math.floor(len * 1.024 / fit).toInt().coerceAtMost(2 * Motion.MAX_STEPS) / 2 * 2).coerceAtLeast(2)
+                assertEquals(Transitions.Timing(held / 2, maxOf(fit, Math.floor(len * 1.024 / held).toInt()).coerceAtMost(last)), t,
+                    "$at — Auto plays the fit's frames")
+                return t
+            }
             assertTrue(t.steps <= base.steps, "$at — more steps than the setting's")
             assertTrue(t.period in wm.damage.core.wire.CfwModes.MOTION_PERIODS, "$at — a period the PLAY refuses")
             val half = len * 1.024 / 2
@@ -345,8 +353,16 @@ class TransitionsTest {
         assertEquals(Transitions.Timing(3, 128), Transitions.timingFor(Transitions.Effect.ENCODE, 800, 8, Rect(0, 0, Geometry.PANEL_W, 480), 1500))
         assertEquals(Transitions.Timing(1, 118), Transitions.timingFor(Transitions.Effect.ENCODE, 225, 0, Rect(0, 0, Geometry.PANEL_W, 480), 1600))
         for ((_, e, _) in pathPlays.filter { it.second != Transitions.Effect.WARP && it.second != Transitions.Effect.FLIP }.distinctBy { it.second })
-            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) for (h in heights)
-                assertEquals(Transitions.timing(len, f), Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h)), "${e.label} keeps its timing")
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) for (h in heights) {
+                val t = Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h))
+                val base = Transitions.timing(len, f)
+                if (f == 0 && e in Transitions.OWN_FIT_UNDER_AUTO) {
+                    // C4 K3b (D46 item 7): under Auto the seven are not held at 16 frames — never fewer steps than the cap
+                    // gives, and the length still holds (each period rounded to whole ticks: under a ms a step, both halves)
+                    assertTrue(t.steps >= base.steps, "${e.label} at $len ms, Auto: ${t.steps} steps under the cap's ${base.steps}")
+                    assertTrue(Math.abs(2.0 * t.halfMs - len) <= t.steps, "${e.label} at $len ms, Auto: ${t.steps}×${t.period} plays ${2 * t.halfMs} ms")
+                } else assertEquals(base, t, "${e.label} keeps its timing")
+            }
         println("X1MX2 item 3 and X2MX2 item 1, Warp's and Flip's timings (352 measured, the other heights modeled):\n$table")
     }
 
@@ -828,5 +844,20 @@ class TransitionsTest {
     private companion object {
         /** C3 MX2: the most of the area's cells a step of Matrix's rain may light — a trail is a third of the rows. */
         const val WASH_MAX = 0.40
+    }
+
+    /** Build C4 K3b (D46 item 7; decisions D27 (1)): the seven transitions he has played on glass play their own fit under
+     *  `Auto`, past 16 frames where the length holds more; an explicit `Frames` and the other effects keep today's rule. */
+    @Test
+    fun theSevenPlayTheirOwnFitUnderAutoPast16Frames_K3b() {
+        assertEquals(setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.FALL, Transitions.Effect.GLITCH, Transitions.Effect.ENCODE, Transitions.Effect.MATRIX, Transitions.Effect.EXPLODE), Transitions.OWN_FIT_UNDER_AUTO)
+        val area = Rect(0, 0, Geometry.PANEL_W, 352)
+        // no step fit: one frame a 45 ms without the cap — 800 ms is 18 frames, not 16
+        for (e in listOf(Transitions.Effect.FALL, Transitions.Effect.GLITCH, Transitions.Effect.EXPLODE)) assertEquals(9, Transitions.timingFor(e, 800, 0, area).steps, "${e.label} at 800 ms, Auto")
+        assertEquals(8, Transitions.timingFor(Transitions.Effect.DEPTH, 800, 0, area).steps, "Depth, not one of the seven, keeps the cap")
+        // a step fit at the period's floor (Encode over a short page): as many frames as 450 ms holds at 16 ticks — 28
+        assertEquals(Transitions.Timing(14, 16), Transitions.timingFor(Transitions.Effect.ENCODE, 450, 0, area, cells = 50), "Encode at 450 ms, Auto")
+        // an explicit Frames is honoured
+        assertEquals(Transitions.timing(450, 10), Transitions.timingFor(Transitions.Effect.ENCODE, 450, 10, area, cells = 50), "Encode at 450 ms / 10")
     }
 }

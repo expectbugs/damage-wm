@@ -141,6 +141,8 @@ data class WireState(
     // build C2 (stage DP1): the `Local input` row's words and S_heard at the start, so a shell across the seam reads the
     // far end's local input; an older peer reads the defaults ("", 0). (`Taps` is a Settings row since DP2.)
     val localInput: String = "", val bindSHeard0: Int = 0, val bindArmUptime: Long = 0,
+    // build C4 (§8.7): stage 6 in force on the far end; an older peer reads false (pictures)
+    val rowsStage: Boolean = false,
 )
 
 // named on both sides: the two classes order their fields differently, and a
@@ -155,7 +157,7 @@ private fun LinkState.toWire() = WireState(connected = connected, started = star
     floorSamples = floorSamples, transferSamples = transferSamples,
     worn = worn, wearSwitch = wearSwitch,
     linkIntervalMs = linkIntervalMs, linkLatency = linkLatency, carrierUp = carrierUp,
-    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime)
+    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime, rowsStage = rowsStage)
 
 private fun WireState.toState() = LinkState(connected = connected, started = started, leaseHeld = leaseHeld,
     inFlight = inFlight, window = window, ackMsEma = ackMsEma, bytesPerSecEma = bytesPerSecEma,
@@ -166,7 +168,7 @@ private fun WireState.toState() = LinkState(connected = connected, started = sta
     worn = worn, wearSwitch = wearSwitch,
     floorSamples = floorSamples, transferSamples = transferSamples,
     linkIntervalMs = linkIntervalMs, linkLatency = linkLatency, carrierUp = carrierUp,
-    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime,
+    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime, rowsStage = rowsStage,
     capability = capability, rssiDbm = rssiDbm, transportName = "remote:$transportName", detail = detail)
 
 private fun DataOutputStream.send(c: Ctl, blob: ByteArray? = null) {
