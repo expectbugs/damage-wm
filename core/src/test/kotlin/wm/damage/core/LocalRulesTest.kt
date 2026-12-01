@@ -464,6 +464,34 @@ class LocalRulesTest {
         assertEquals(Verdict.Nothing, t.r.stock(Stock.NEXT, -1, t.now), "the late echo pays the kept owe: one notch, one row")
     }
 
+    /** Decisions D19, the cure's bound: a kept owe can take a real later notch's message — when its own echo never comes
+     *  (the band dropped it), the window's next notch on the unbound list (a stock message, no report) pays it: one notch
+     *  lost instead of one doubled, the residual of every carry (P5). Bounded as a carry's: one message per kept owe, and
+     *  only inside the carry ([LocalRules.BAND_DRAIN_MS] an owe from the lone SETTLE, D12 item 4); past it the owe has run
+     *  out and the notch is applied. The place stays kept after its owes have gone: a later owe there is carried again. */
+    @Test
+    fun aKeptOweTakesOneLaterNotchAtMostAndOnlyInsideItsCarry_D19() {
+        val t = R(row = 3)
+        t.r.front(null, -1, stays = true); t.r.tail(-1, t.now)  // withdrawn at rest under its window
+        t.now += 20; t.scroll(1, 4); t.batch()                  // the mirrored order's notch: applied as today, its owe open
+        t.now += t.r.q; t.r.loneSettle(t.row, t.now)
+        assertEquals(t.now + LocalRules.BAND_DRAIN_MS, t.r.owesCarriedUntilMs, "one owe carried: one band")
+        t.now += 100                                            // its echo never comes; the window's next notch does
+        assertEquals(Verdict.Nothing, t.r.stock(Stock.NEXT, -1, t.now), "inside the carry the kept owe takes the next notch's message")
+        t.now += 50
+        assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), t.r.stock(Stock.NEXT, -1, t.now), "one kept owe takes one message at most")
+        val u = R(row = 3)
+        u.r.front(null, -1, stays = true); u.r.tail(-1, u.now)
+        u.now += 20; u.scroll(1, 4); u.batch()
+        u.now += u.r.q; u.r.loneSettle(u.row, u.now)
+        u.now += LocalRules.BAND_DRAIN_MS                       // the carry's end: run out
+        assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), u.r.stock(Stock.NEXT, -1, u.now), "past its carry the kept owe takes nothing")
+        assertEquals(0, u.r.owesScroll)
+        u.now += 20; u.scroll(2, 5); u.batch()                  // another notch drawn on the old entries, reported
+        u.now += u.r.q; u.r.loneSettle(u.row, u.now)
+        assertEquals(u.now + LocalRules.BAND_DRAIN_MS, u.r.owesCarriedUntilMs, "the place, not the owe, is kept: a later owe there is carried")
+    }
+
     /** Decisions D12 item 3: the withdrawn list bound again (the lane's new staging, 100–700 ms after the act) takes its
      *  kept owes back into the front with it — a late echo after the re-bind pays one, as before the withdrawal. */
     @Test

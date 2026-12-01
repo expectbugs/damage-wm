@@ -201,8 +201,12 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     /** Decisions D6 (cure (a) of GJ 6): the list withdrawn while its own window stays in front, uncovered ([front]'s
      *  `stays`: a count change, a row form change, the wheel's block meeting it), whose scroll owes and carry are kept as
      *  if it were in front — its notch's late stock message then pays its owe rather than moving the same rows a second
-     *  time. −1: none. Ended by the next [front] that is not this list (a cover, another window: the list leaves the front
-     *  then), by the owes going ([dropScrollOwes]) and at a session start. */
+     *  time. −1: none. It is the place that is kept, not the owes open at the withdrawal (decisions D19): it lives exactly
+     *  as long as the place — ended by the next [front] without `stays` (a cover, another window: the list leaves the
+     *  front then; the list bound again: its owes go to the front with it), at a session start and at BIND read off — so an
+     *  owe a later report opens there (the mirrored order: a notch RIGHT draws on the old entries before their CLEARs
+     *  land, reported with no list in front) is carried past its burst's lone SETTLE like any kept one, and the owes
+     *  running out or paid end nothing of it. */
     private var keptFor = -1
 
     /** `carryMaxMs`: the running carry ended at [atMs] — its window's end when it ran out, the payment that left no scroll
@@ -248,7 +252,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         if (owesCarriedUntil != Long.MIN_VALUE && owesScroll + owesAny > 0) count("owesExpired", owesScroll + owesAny)
         carryEnds(endMs)
         owesScroll = 0; owesAny = 0; owesDir.clear(); owesCarriedUntil = Long.MIN_VALUE
-        joinedDir.clear(); joinedAny = 0; keptFor = -1
+        joinedDir.clear(); joinedAny = 0
     }
     /** The owes open at [nowMs] that no carry holds (the fuzz's invariant (4) at rest): a carried owe, live or run out
      *  before the next event clears it, is not counted. */
@@ -344,8 +348,9 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     private var bindFlag = true
     /** RIGHT's read of BIND. Off (a hand FLAGS_CLEAR inside a burst's wait): the burst can no longer close by its SETTLE
      *  (no rule sends one while unbound), so it is closed here — else the save, a re-stage's pieces and the period waited
-     *  on it until the next session (the focused read of B082, N1). Its scroll owes go with it (C1: no SETTLE can come). */
-    fun bindInForce(on: Boolean) { bindFlag = on; if (!on) { tapsLive = false; burstOpen = false; dropScrollOwes() } }
+     *  on it until the next session (the focused read of B082, N1). Its scroll owes go with it (C1: no SETTLE can come), and a
+     *  withdrawn list's kept place ([keptFor], D19). */
+    fun bindInForce(on: Boolean) { bindFlag = on; if (!on) { tapsLive = false; burstOpen = false; dropScrollOwes(); keptFor = -1 } }
 
     // ---------------------------------------------------------------------------------------- the list in front
     /** The entries the phone SETs for [list] under the current `Taps` (§6.7): its scroll entries, and the tap entry in
@@ -367,7 +372,8 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      * [BoundList], its [shift] the cursor's move in the new staging) — in the batch that draws it (P9, "the bound list is
      * the list in front"): CLEARs of the old list's entries, SETs of the new one's, a LIST for a staging the glasses do
      * not hold. [row] is the row in the new list. [stays] (decisions D6): with no list in front, the list that was is
-     * withdrawn while its own window stays in front, uncovered — its owes and carry are kept ([keptFor]); the shell says
+     * withdrawn while its own window stays in front, uncovered — its place is kept with its owes and carry, and the owes a
+     * later report opens there ([keptFor], D19); the shell says
      * so again at every change while that holds, and a call without it ends them.
      */
     fun front(list: BoundList?, row: Int, shift: Int = 0, stays: Boolean = false) {
