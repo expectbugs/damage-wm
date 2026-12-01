@@ -65,6 +65,11 @@ day, an eighth of the lead's usage). So:
   what to do with each result) and end your turn. You are not woken again: a fresh lane takes the result from that
   file and your report (Adam, 2026-11-29: a session woken after its turn has ended writes its whole context again —
   $685 of the project's $891 of such writes). Never end a turn on a status line ("waiting", "queued").
+- **A run you expect to pass about an hour is the job's, not yours** (Adam, 2026-12-01) — a whole mutation sweep,
+  a count of a slow class, a long fuzz. Write it as `runs.sh` in your scratch (every command through the lock or
+  `capped` as above, each result in a file you name, the last line `touch runs.done`), say in your report and in
+  `STATE.md` what each result means and what a fresh lane must do with it, and end. The job runs `runs.sh` after
+  its gate is green; you are not woken. Shorter runs you start and wait for as above.
 - Nothing runs in the foreground that can pass five minutes: start it in the background and wait with `waitdone`.
 - When your work ends, no background command of yours is still running (2026-11-29: leftover waits woke eight old
   sub-sessions and used the rest of his usage credits in two minutes).

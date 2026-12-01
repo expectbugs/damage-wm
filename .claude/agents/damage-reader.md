@@ -39,7 +39,10 @@ instead of one at a time.
 job still runs wakes the lead too (measured 2026-11-25: an eighth of the lead's usage went to such wakes). Start a
 run as ONE background job whose command ends with `; touch FILE`, then wait for it inside your turn:
 `private/tools/waitdone FILE` as a foreground command with the tool's `timeout` at 300000, again each time it prints
-`STILL RUNNING`, with no text between the calls. Nothing runs in the foreground that can pass five minutes. End your
+`STILL RUNNING`, with no text between the calls. A run you expect to pass about an hour (a whole sweep, a count of a
+slow class) is the job's, not yours (Adam, 2026-12-01): write it as `runs.sh` in your scratch — each result in a
+file you name, the last line `touch runs.done` — say in your report what each result means, and end; the job runs
+it and a fresh lane takes the result. Nothing runs in the foreground that can pass five minutes. End your
 turn before the result only after an hour of that, with a state file beside your report (what ran, where its result
 will be, what to do with it): you are not woken again — a fresh lane takes the result (Adam, 2026-11-29). When your
 work ends, no background command of yours is still running. Never end a turn on a status line.

@@ -269,7 +269,9 @@ Since then:
   cost and polls of the build queue 9 %). Independent tool calls go out together and a sequence of shell steps is
   one command. A builder runs the compile and the classes it needs, writes the gate's steps to its scratch and
   ends; the job that started it runs the stage's gate (`private/tools/stagegate`) and, on a red, the triage count,
-  and a fresh lane takes the red. The build lock has three light slots. **A lane's context is not trimmed to save
+  and a fresh lane takes the red. A run expected to pass about an hour (a whole mutation sweep, a count of a slow
+  class, a long fuzz) is left as `runs.sh` in the lane's scratch for the same job, and a fresh lane takes its
+  result. The build lock has three light slots. **A lane's context is not trimmed to save
   usage** (the same ruling: "context matters, I don't want to risk poorer results"): its fixed prompt stays whole,
   and a stage is not cut smaller for the meter's sake.
 - **A review pass has a second reader only where a count says it finds things** (Adam, 2026-11-29): each reader's
