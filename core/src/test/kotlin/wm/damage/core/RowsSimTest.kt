@@ -381,13 +381,14 @@ class RowsSimTest {
         fun fillItem(opt: Int, x: Int, y: Int, w: Int, h: Int) = byteArrayOf(3, opt.toByte()) + u16(x) + u16(y) + u16(w) + byteArrayOf(h.toByte(), 0)
 
         /** The byte ranges [writeFixture] sends (start, length). */
-        val FIXTURE_SPANS = listOf(FONT4 * 4 to 448, G65 * 4 to (ALPHA4 + 1 - G65) * 4, IMG4 * 4 to 32,
+        val FIXTURE_SPANS = listOf(FONT4 * 4 - 4 to 4, FONT4 * 4 to 448, G65 * 4 to (ALPHA4 + 1 - G65) * 4, IMG4 * 4 to 32,
             TAB_PLAIN * 4 to (REC_CAP - TAB_PLAIN) * 4, MISS4 * 4 to 4)
 
         /** The cache the tests walk: a font of codes 65, 66, 67, 78; the alphabet [78]; a 2×2 PIECE record of level 9 and
          *  one that does not decode; and the tables and records each test names. */
         fun fixture(): ByteArray {
             val c = ByteArray(16384)
+            put16(c, FONT4 * 4 - 2, G65)          // the entry a code 31 would read (font − 2) names a glyph: only the code rule refuses it
             put(c, FONT4 * 4, ByteArray(448).also { f -> for ((code, g) in listOf(65 to G65, 66 to G66, 67 to G67, 78 to G78)) put16(f, 2 * (code - 32), g) })
             put(c, G65 * 4, glyph(3, 4, 13, 0, 13, 0, 13, 0, 13, 13, 13, 0, 0, 13))      // 9 B of RLE
             put(c, G66 * 4, glyph(2, 4, 8, 8, 0, 0, 8, 8, 8, 8))                         // 3 B

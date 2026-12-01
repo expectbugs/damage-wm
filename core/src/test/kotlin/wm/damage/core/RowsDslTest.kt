@@ -37,7 +37,8 @@ class RowsDslTest {
             val b = TextureCache.Image(w, h, levels(w, h, i + 1)).encode(); val o = put(b); Motion.Glyph.of(o, b) }
         val font = Motion.Font(0, IntArray(224) { glyphs[it % 4].off4 }, glyphs).let { f -> val o = put(f.bytes); Motion.Font(o, f.entries, glyphs) }
         val alpha = Motion.Alphabet(put(ByteArray(4)), intArrayOf(32, 65, 66)).also { it.bytes.copyInto(cache, it.off4 * 4) }
-        val img = TextureCache.Image2(2, 3, levels(2, 3, 5)).encode().let { b -> Source.record(put(b), b) }
+        /** Past the program, table and records (1800..2080), so no other read's span holds it. */
+        val img = TextureCache.Image2(2, 3, levels(2, 3, 5)).encode().let { b -> b.copyInto(cache, 3000 * 4); Source.record(3000, b) }
     }
 
     private fun table(env: Env, ring: Boolean = false, alphabet: Motion.Alphabet? = env.alpha): Motion.RowTable {
