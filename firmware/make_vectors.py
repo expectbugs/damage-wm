@@ -1766,6 +1766,9 @@ FEATURES_C5A = 0xFDFF                      # §12.10, §12.13: C4's 0x3dff plus 
 FEATURES_C5B = 0x1FDFF                     # §12.13: with bit 16 (BURN) too
 FEATURES_C5 = 0x3FDFF                      # §12.10: a build with all four §12 bits (14–17)
 V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5]   # §12.13: the sets every v7 vector carries, added to every v3–v6 list
+FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the fork's build that
+                                           # reports it answers every v7 input as 0x1fdff does (the fill, its filter off)
+V7_INPUT_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # the v7 inputs' own lists (v3–v6 keep V7_SETS)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
@@ -5046,7 +5049,7 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
                 assert walk_prog(cache, off) == len(rec); n_progs += 1
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
         if c5:                                          # §12.13: the v7 sets, or a `-c4` vector's builds without bit 14
-            assert vec["features"] in (V7_SETS, [FEATURES_C3, FEATURES_C4]) and vec["panel"] is True, f"{vec['name']}: features or panel"
+            assert vec["features"] in (V7_INPUT_SETS, [FEATURES_C3, FEATURES_C4]) and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
             assert vec["features"] == [FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
             for i, j in vec.get("same", []):            # §8.10 v6-rows-pic: two steps of this vector whose answers are equal
@@ -5706,49 +5709,100 @@ def vectors_v6_rows(kf):
         vec_["features"] = [FEATURES_C4] + V7_SETS                     # §8.10: every v6 vector carries 0x3dff; §12.13 the §12 builds
     return v
 
+def warp_out(c, H):
+    """Warp's out half as `Transitions` builds it (core/…/motion/Transitions.kt: `paths` Effect.WARP, `build`, `timingFor`,
+    `tableFor`) at the Select tier's defaults (ShellSettings.kt: selectLength 450, selectFrames 10) over Rect(0, 0, 640, H):
+    its ease table (EaseKind.IN, E[j] = 4096·(j + 1)² / n²) at the returned off4, then the program right after it, as
+    `build` lays them out. Returns (the table's off4, the program's off4, the steps). ConformanceVectorTest compares the
+    bytes with `Transitions.build` (the vector's "warp" key)."""
+    import math
+    L, frames = 450, 10
+    steps = max(1, frames // 2)                                                      # stepsOf
+    base_p = min(max(math.floor(L / 2.0 / steps * 1.024 + 0.5), 16), 128)            # unclamped, MOTION_PERIODS 16..128
+    ms = 0.5 + (58.8 - 0.5) * (640.0 * H) / (640.0 * 352)                            # WARP_STEP_MS_352, MEASURED_PX
+    fit = min(max(math.ceil(math.ceil(ms * 1.024) * 1.10), 16), 128)
+    if fit > base_p:
+        steps = max(min(steps * 2, math.floor(L * 1.024 / fit)) // 2 * 2, 2) // 2
+    n = steps
+    tab = c.add(easing([(4096 * (j + 1) * (j + 1)) // (n * n) for j in range(n)]))
+    prog = c.add(prog2(track(rect(0, 0, 640, H), BD_NONE, sh(n, w=(640, max(1, 640 // 8)), h=(H, max(1, H // 8)), an=anc(1, 1),
+                                                            lvl=(15, 4), ease=TABLE, table=tab)), fl=OWN))
+    return tab, prog, n
+
 def vectors_v7(kf, v5):
     """Build C5 stage AK1a (`FIRMWARE.md` §12.13): the v7 inputs of bits 14 and 15 — the vacate and its ramp (§12.2), the
     line profile (§12.3), FLOW (§12.4), the waiting track (§12.8), SHRINK's carry, row profile, 0x11 and quiver (§12.5),
     and the bit-14/15 cases of `v7-order` and `v7-budget` (§12.9; BURN's are AK1b's, model 3's AK2's). Every vector carries
-    "panel" and the features [0xfdff, 0x1fdff, 0x3fdff] (a `-c4` vector: [0xdff, 0x3dff], the builds without bit 14); every
-    input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a` every step,
-    `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs)."""
+    "panel" and the features [0xfdff, 0x1fdff, 0x11fdff, 0x3fdff] (a `-c4` vector: [0xdff, 0x3dff], the builds without bit
+    14); every input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
+    every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
+    AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
+    the code it is meant to get ("code": 0 taken, else the refusal's reason) and, for a taken PLAY or PLAY-AFTER, the
+    last step of its case ("to"; ConformanceVectorTest fails where such a case changes no pixel of the picture, unless
+    the entry says why it is meant to draw nothing: "still"). Every case `plays` runs is seeded first: a one-step
+    program paints the shadow's picture (the keyframe's pattern) over the panel, so no case plays into an area the case
+    before it left uniform."""
     v = []
     P = 34                                                        # §5.3's starting period
+    SEED_WHY = "the seed: paints the shadow's picture before the next case (no change where the panel already shows it)"
     def writes(c): return [msg(m) for m in c.messages()]
-    def vec(name, steps, feats=None, **extra):
+    def em(m, code=0, span=1, still=None):
+        """An engine message and its intent (taken, or refused with `code`; a taken case's steps)."""
+        o = msg(m); o["_i"] = (code, span, still); return o
+    def vec(name, steps, feats=None, intent0=(), **extra):
+        intent = list(intent0)
+        for i, st_ in enumerate(steps):
+            for j, op in enumerate(st_["ops"]):
+                if "_i" not in op: continue
+                code, span, still = op.pop("_i")
+                e = {"step": i, "op": j, "code": code}
+                if code == 0 and span: e["to"] = i + span - 1
+                if still: e["still"] = still
+                intent.append(e)
+        named = {(e["step"], e["op"]) for e in intent}
+        bare = [(i, j) for i, st_ in enumerate(steps) for j, op in enumerate(st_["ops"])
+                if "msg" in op and op["msg"][:2] in ("1a", "1b") and (i, j) not in named]
+        assert not bare, f"{name}: engine messages with no intent at (step, op) {bare[:5]}"
         v.append({"name": name, "steps": steps, "contract": 2, "start": "zero", "panel": True,
-                  "features": list(V7_SETS if feats is None else feats), **extra})
+                  "features": list(V7_INPUT_SETS if feats is None else feats), "intent": intent, **extra})
     def arm(c, t=1000):
         return step(tk(t), {"lease": "acquire"}, flags(FULL5), page(True), msg(kf), *writes(c))
-    def plays(items, t=2000, tag=0x7100):
-        """Each (prog4, T[, P]) played in slot 0 at t (its present draws step 1), then a wake at each later step to T."""
+    def seedp(c):
+        """The seed (AK1aF): one step of a track over the whole panel whose backdrop is `new` (§7.2) — the shadow's picture."""
+        return c.add(prog2(track(rect(0, 0, 640, 480), BD_NEW, w2(1)), fl=OWN))
+    def plays(items, t=2000, tag=0x7100, seed=None, code=0):
+        """Each (prog4, T[, P]) played in slot 0 at t (its present draws step 1), then a wake at each later step to T —
+        after `seed`'s one step (the shadow's picture over the panel); every PLAY meant to get `code`."""
         st = []
         for i, it in enumerate(items):
             p4, T, Pv = (tuple(it) + ((),))[:3]
-            st += [step(tk(t), msg(play(0, P, p4, tag + i, P=Pv)))] + [step(tk(t + k * P), wake()) for k in range(1, T)]
+            if seed is not None:
+                st += [step(tk(t), em(play(0, P, seed, tag + 0x40 + i), still=SEED_WHY))]; t += 50
+            st += [step(tk(t), em(play(0, P, p4, tag + i, P=Pv), code, T))] + [step(tk(t + k * P), wake()) for k in range(1, T)]
             t += T * P + 100
         return st, t
-    def refused(ok, ms, t, tag=0x7200):
-        """v5-order's form: each refused message, then an accepted PLAY of `ok` (T 4) and a wake at its last step."""
+    def refused(ok, ms, t, tag=0x7200, codes=None):
+        """v5-order's form: each refused message (its code from `codes`), then an accepted PLAY of `ok` (T 4) and a wake at
+        its last step."""
+        assert codes is not None and len(codes) == len(ms), "every refused message names its code"
         st = []
         for i, m in enumerate(ms):
-            st += [step(tk(t), msg(m), tk(t + 5), msg(play(0, P, ok, tag + i))), step(tk(t + 5 + 3 * P), wake())]
+            st += [step(tk(t), em(m, codes[i]), tk(t + 5), em(play(0, P, ok, tag + i), 0, 2)), step(tk(t + 5 + 3 * P), wake())]
             t += 200
         return st, t
     def after(out, inn, t, late, tag):
         """§12.4, §12.5 the carry: an out half (T 6) in slot 2, its in half (T 6) by PLAY-AFTER in slot 3 — on time (named
         at the out half's step 3) or late (named after the out half's end); a wake at every step of both."""
-        st = [step(tk(t), msg(play(2, P, out, tag)))] + [step(tk(t + k * P), wake()) for k in range(1, 3 if not late else 7)]
         k0 = 3 if not late else 7
-        st += [step(tk(t + k0 * P - 10), msg(play_after(3, P, inn, tag + 1, 2)))]
+        st = [step(tk(t), em(play(2, P, out, tag), 0, k0))] + [step(tk(t + k * P), wake()) for k in range(1, k0)]
+        st += [step(tk(t + k0 * P - 10), em(play_after(3, P, inn, tag + 1, 2), 0, 11))]
         st += [step(tk(t + k * P), wake()) for k in range(k0, k0 + 10)]
         return st, t + (k0 + 10) * P + 100
     def pair(name, build, T, wakes_b, Pv=()):
         """§7.13: the same messages, "-a" waking at every step and "-b" at a few; both end at step T (the "pair" key)."""
         for sfx, wk in (("a", range(1, T)), ("b", wakes_b)):
             c, p_ = build()
-            st = [arm(c), step(tk(2000), msg(play(0, P, p_, 0x7F01, P=Pv)))] + [step(tk(2000 + k * P), wake()) for k in wk]
+            st = [arm(c), step(tk(2000), em(play(0, P, p_, 0x7F01, P=Pv), 0, 1 + len(wk)))] + [step(tk(2000 + k * P), wake()) for k in wk]
             vec(f"{name}-{sfx}", st, pair=name)
     OA, OA_R = rect(100, 60, 300, 200), rect(116, 60, 300, 200)      # even left edges (§12.4)
     DRIP = [0, 4095, 1000, 3000, 500]
@@ -5759,7 +5813,7 @@ def vectors_v7(kf, v5):
     # and BURN 0x11 is 12); any other v: 12. Its high byte r: with a level, 0 (12 ...); with 0x10 or 0x11, the ramp's
     # steps, 0 .. n (12 past n)"; "a phone frame written under the in half shows in the vacated part at the in half's next
     # step"; §12.13: the refusal v5-pieces-old and v5-shrink sent with 16 carried with a src no bit defines (0x12).
-    c = Cache2(); ok = okp(c); drip = c.add(profile(DRIP))
+    c = Cache2(); ok = okp(c); drip = c.add(profile(DRIP)); sd = seedp(c)
     own = lambda *segs, area=OA: c.add(prog2(track(area, BD_NONE, *segs), fl=OWN))
     good = [own(sh(8, w=(300, 0), vacate=VAC_NEW)),                                    # SHRINK rows (the width), 0x10, r 0
             own(sh(8, w=(300, 20), an=anc(0, 2), vacate=VAC_ATT | 8 << 8)),            # the width, anchor right, 0x11, r = n
@@ -5770,9 +5824,9 @@ def vectors_v7(kf, v5):
             own(pc(8, K_OLD, grid=(1, 8), model=RANDOM, dx=120, vacate=VAC_NEW | 8 << 8)),   # slices (random, 1 × 8), r = n
             own(fl2(8, K_OLD, drip, vacate=VAC_NEW)),                                  # FLOW old, 0x10
             own(fl2(8, K_OLD, drip, vacate=VAC_ATT | 3 << 8))]                         # FLOW old, 0x11, r 3
-    st, t = plays([(p_, 8) for p_ in good])
+    st, t = plays([(p_, 8) for p_ in good], seed=sd)
     under = own(sh(8, w=(300, 0), vacate=VAC_NEW | 2 << 8))
-    st += [step(tk(t), msg(play(0, P, under, 0x7180))), step(tk(t + P), wake()),
+    st += [step(tk(t), em(play(0, P, under, 0x7180), 0, 8)), step(tk(t + P), wake()),
            step(tk(t + P + 5), msg(delta(300, 100, 80, 40, 1, pattern(80, 40, 71))))]
     st += [step(tk(t + k * P), wake()) for k in range(2, 8)]; t += 8 * P + 100
     bad = [own(pc(8, K_OLD, dx=60, vacate=VAC_ATT)),                       # 0x11 on PIECES (12)
@@ -5784,7 +5838,7 @@ def vectors_v7(kf, v5):
            own(pc(8, K_OLD, dx=60, vacate=0x12)),                         # §12.13 v5-pieces-old's refusal (12)
            own(sh(8, w=(300, 0), vacate=0x12)),                                        # §12.13 v5-shrink's (12)
            own(fl2(8, K_OLD, drip, vacate=0x12))]                                      # and FLOW's (12)
-    s2, t = refused(ok, [play(0, P, b, 0x7190 + i) for i, b in enumerate(bad)], t)
+    s2, t = refused(ok, [play(0, P, b, 0x7190 + i) for i, b in enumerate(bad)], t, codes=[12] * len(bad))
     vec("v7-vacate", [arm(c)] + st + s2)
     def b_vac():
         c = Cache2()
@@ -5795,18 +5849,18 @@ def vectors_v7(kf, v5):
     # v7-profile — §12.3 "n u8 (1..128) · 0 u8 · P[n] u16 (each 0..4095) ... n out of range, the reserved byte not 0, an
     # entry above 4095, or the record not inside the cache: 5"; P(λ) = P[0] when n = 1 or NL = 1, else linear; "It is in
     # the instance's read range (a cache write that meets it closes the instance, §5.6)".
-    c = Cache2(); ok = okp(c)
-    one, two = c.add(profile([2000])), c.add(profile([0, 4095]))
+    c = Cache2(); ok = okp(c); sd = seedp(c)
+    one, two = c.add(profile([300])), c.add(profile([0, 4095]))           # n 1: O = (300·F) >> 12, 50 a step, inside Ha at 1–3
     big = c.add(profile([(k * 4095) // 127 for k in range(128)]))
     newp = lambda prof4, area=OA, **kw: c.add(prog2(track(area, 2, fl2(6, K_NEW, prof4, **kw)), fl=OWN))
     good = [newp(one), newp(two), newp(big), newp(big, area=rect(100, 60, 40, 200)),    # n 1, 2, 128; n > NL (NL 20)
             newp(two, area=rect(100, 60, 300, 1), axis=AXIS_H), newp(big, axis=AXIS_H)]   # NL = 1; n 128 over 200 rows
-    st, t = plays([(p_, 6) for p_ in good])
+    st, t = plays([(p_, 6) for p_ in good], seed=sd)
     bads = [c.add(profile([0, 4096])), c.add(profile([], n=0)), c.add(profile([0] * 129)), c.add(profile([7], res=1))]
     st += [step(tk(t), msg(cache_write2((16383, bytes([2, 0, 0, 0])))))]; t += 50      # n 2 at a 64 KiB cache's last word
-    s2, t = refused(ok, [play(0, P, newp(b), 0x7290 + i) for i, b in enumerate(bads + [16383])], t)
+    s2, t = refused(ok, [play(0, P, newp(b), 0x7290 + i) for i, b in enumerate(bads + [16383])], t, codes=[5] * 5)
     cl = newp(two, f=(-4096, 4096))
-    s3 = [step(tk(t), msg(play(0, P, cl, 0x72A0))), step(tk(t + P), wake()),
+    s3 = [step(tk(t), em(play(0, P, cl, 0x72A0), 0, 5)), step(tk(t + P), wake()),
           step(tk(t + P + 5), msg(cache_write2((two, profile([0, 4095]))))), step(tk(t + 2 * P), wake()), step(tk(t + 3 * P), wake())]
     vec("v7-profile", [arm(c)] + st + s2 + s3)
 
@@ -5814,20 +5868,20 @@ def vectors_v7(kf, v5):
     # v7-flow-old — §12.4 kind 0: "Ō_λ = min(O_λ, Ha), line λ's picture is the area's first Ha − Ō_λ rows of that line moved
     # down by Ō_λ"; the vacate's three forms; odd Wa (the last line a nibble); per lens; the carry ("f0 > 0 states that the
     # base already holds the lines moved by O at f0"); f1 = 32,767 with P 4,095; §12.9's refusals.
-    c = Cache2(); ok = okp(c)
+    c = Cache2(); ok = okp(c); sd = seedp(c)
     flat, drip, full = c.add(profile([2048])), c.add(profile(DRIP)), c.add(profile([4095]))
     rise = c.add(easing([300, 1200, 1200, 2600, 3000, 3900, 4000, 4096]))
     fall = c.add(easing([1500, 1200, 3000, 4096]))
     own = lambda *tr, fl=OWN: c.add(prog2(*tr, fl=fl))
-    good = [own(track(OA, BD_NONE, fl2(8, K_OLD, flat))),                                            # flat, ease 0
-            own(track(OA, BD_NONE, fl2(8, K_OLD, drip, ease=EASE_OUT, lvl=(15, 6)))),               # a drip, ease 1, G dimming
+    good = [own(track(OA, BD_NONE, fl2(8, K_OLD, flat, f=(0, 400)))),                                # flat, ease 0: O = F/2 → Ha at step 8
+            own(track(OA, BD_NONE, fl2(8, K_OLD, drip, f=(0, 240), ease=EASE_OUT, lvl=(15, 6)))),   # a drip, ease 1, G dimming
             own(track(OA, BD_NONE, fl2(8, K_OLD, drip, ease=TABLE, table=rise, vacate=VAC_NEW | 4 << 8))),   # ease 2, 0x10
             own(track(OA, BD_NONE, fl2(8, K_OLD, drip, vacate=VAC_ATT))),                            # 0x11
             own(track(rect(100, 60, 301, 200), BD_NONE, fl2(8, K_OLD, drip, vacate=7))),             # odd Wa, a level
             own(track((OA, OA_R), BD_NONE, fl2(8, K_OLD, drip, vacate=VAC_ATT | 8 << 8))),          # per lens, both edges even
             own(track(OA, BD_NONE, fl2(8, K_OLD, full, f=(0, 300), vacate=VAC_ATT))),               # Ō reaching Ha
-            own(track(OA, BD_NONE, fl2(8, K_OLD, full, f=(0, 32767), vacate=VAC_NEW)))]             # the largest accepted offset
-    st, t = plays([(p_, 8) for p_ in good])
+            own(track(OA, BD_NONE, fl2(8, K_OLD, full, f=(0, 32767), vacate=VAC_NEW | 8 << 8)))]    # the largest accepted offset, ramped
+    st, t = plays([(p_, 8) for p_ in good], seed=sd)
     out = own(track(OA, BD_NONE, fl2(6, K_OLD, drip, f=(0, 1000))))
     inn = own(track(OA, BD_NONE, fl2(6, K_OLD, drip, f=(1000, 4096), vacate=VAC_ATT | 2 << 8)))
     s_, t = after(out, inn, t, False, 0x7310); st += s_
@@ -5841,30 +5895,32 @@ def vectors_v7(kf, v5):
            own(track(OA, BD_NONE, fl2(8, K_OLD, drip)), track(OA, 3, f2(2, 9))),     # a later track over it (12)
            one(fl2(8, K_OLD, drip), fl=0)]                                             # without OWN (5)
     ms = [play(0, P, b, 0x7390 + i) for i, b in enumerate(bad)] + [bind_set(0, RING, TAP, 0, 0, 0, P, good[0])]   # in a SET (5)
-    s2, t = refused(ok, ms, t)
+    s2, t = refused(ok, ms, t, codes=[12, 12, 12, 12, 12, 5, 5, 5, 12, 5, 5])
     vec("v7-flow-old", [arm(c)] + st + s2)
     def b_flow():
         c = Cache2(); d_ = c.add(profile(DRIP))
-        return c, c.add(prog2(track(OA, BD_NONE, fl2(8, K_OLD, d_, ease=EASE_OUT, vacate=VAC_ATT | 3 << 8, lvl=(15, 10))), fl=OWN))
+        return c, c.add(prog2(track(OA, BD_NONE, fl2(8, K_OLD, d_, f=(0, 240), ease=EASE_OUT, vacate=VAC_ATT | 3 << 8, lvl=(15, 10))), fl=OWN))
     pair("v7-flow-old-fold", b_flow, 8, (2, 5, 7))
 
     # ---------------------------------------------------------------------------------------------------------------
     # v7-flow-new — §12.4 kind 4: "the shadow's lines drawn displaced by O_λ through make_lut(lvl(t)) ... a pixel whose source
     # lies outside the area is not drawn (the backdrop shows). F may take any value"; §12.15 an offset kept in 2 bytes is
     # saturated and draws the same pixels; `src` not 0 (12).
-    c = Cache2(); ok = okp(c)
+    c = Cache2(); ok = okp(c); sd = seedp(c)
     drip, hump, full = c.add(profile(DRIP)), c.add(profile([0, 4095, 0])), c.add(profile([4095]))
     osc = c.add(easing([2048, 4096, 2048, 0, -2048, 0, 2048, 4096]))
     wide = c.add(easing([8192, -8192, 8192, 4096]))
+    near = c.add(easing([8192, 8200, 6144, 4096]))     # f (0, 32767), P 4095: O 65,518, 65,582, 49,138, 32,759 — s16 −18, 46, …
     nw = lambda *tr: c.add(prog2(*tr, fl=OWN))
     good = [(nw(track(OA, 3, fl2(8, K_NEW, drip, f=(-2048, 2048), ease=TABLE, table=osc))), 8),                # axis V, signed offsets
             (nw(track(OA, 3, fl2(8, K_NEW, drip, f=(-2048, 2048), lvl=(0, 15)))), 8),       # the level ramp (a signed ease takes it past 0..15: 12)
             (nw(track(OA, 3, fl2(8, K_NEW, hump, f=(-4096, 4096), ease=TABLE, table=osc, axis=AXIS_H))), 8),     # axis H
             (nw(track((OA, OA_R), 5, fl2(8, K_NEW, drip, lvl=(15, 8)))), 8),                                     # per lens
             (nw(track(OA, 3, fl2(4, K_NEW, full, f=(-32768, 32767), ease=TABLE, table=wide))), 4),              # F past s16, O saturated
-            (nw(track(OA, 3, fl2(4, K_NEW, full, f=(-32768, 32767), ease=TABLE, table=wide, axis=AXIS_H))), 4)]
-    st, t = plays(good)
-    s2, t = refused(ok, [play(0, P, nw(track(OA, 3, fl2(8, K_NEW, drip, vacate=1))), 0x7490)], t)   # src not 0 (12)
+            (nw(track(OA, 3, fl2(4, K_NEW, full, f=(-32768, 32767), ease=TABLE, table=wide, axis=AXIS_H))), 4),
+            (nw(track(OA, 3, fl2(4, K_NEW, full, f=(0, 32767), ease=TABLE, table=near))), 4)]                 # saturated, not wrapped
+    st, t = plays(good, seed=sd)
+    s2, t = refused(ok, [play(0, P, nw(track(OA, 3, fl2(8, K_NEW, drip, vacate=1))), 0x7490)], t, codes=[12])   # src not 0 (12)
     vec("v7-flow-new", [arm(c)] + st + s2)
 
     # ---------------------------------------------------------------------------------------------------------------
@@ -5881,15 +5937,17 @@ def vectors_v7(kf, v5):
         good = [prg(so, later(6)), prg(po, later(6)), prg(so, [w2(3), w2(3), f2(2, 9)])]
         bad = [prg(so, later(5)), prg(po, later(5))]
         if with_new:
-            good += [prg(fo, later(6)), prg([w2(2), sh(4, w=(300, 0), vacate=VAC_NEW | 4 << 8)], later(6))]
+            good += [prg(fo, later(6)), prg([w2(2), sh(4, w=(300, 0), vacate=VAC_NEW | 4 << 8)], later(6)),
+                     c.add(prog2(track(OA, BD_NONE, *so), track(rect(300, 60, 200, 200), 5, *later(6)), fl=OWN))]   # §7.2's subject: backdrop none only
             bad += [prg(fo, later(5))]
         sub = prg(so, [w2(1, pref0=pref(0, F_STEPS)), f2(2, 12)])            # s_e reached by a substituted WAIT (pref 13)
         return good, bad, sub
     for name, feats, wn in (("v7-after", None, True), ("v7-after-c4", [FEATURES_C3, FEATURES_C4], False)):
-        c = Cache2(); ok = okp(c)
+        c = Cache2(); ok = okp(c); sd = seedp(c)
         good, bad, sub = after_progs(c, wn)
-        st, t = plays([(p_, 8) for p_ in good] + [(sub, 8, (6,))])
-        s2, t = refused(ok, [play(0, P, b, 0x7590 + i) for i, b in enumerate(bad)] + [play(0, P, sub, 0x759F, P=(5,))], t)
+        st, t = plays([(p_, 8) for p_ in good] + [(sub, 8, (6,))], seed=sd, code=0 if wn else 12)   # C3/C4: each waiting program 12
+        s2, t = refused(ok, [play(0, P, b, 0x7590 + i) for i, b in enumerate(bad)] + [play(0, P, sub, 0x759F, P=(5,))], t,
+                        codes=[12] * (len(bad) + 1))
         vec(name, [arm(c)] + st + s2, feats=feats)
     def b_after():
         c = Cache2()
@@ -5905,21 +5963,38 @@ def vectors_v7(kf, v5):
     st = copy.deepcopy(next(x for x in v5 if x["name"] == "v5-shrink")["steps"])
     for s_ in st: s_["expect"] = {}
     t = max(op["tick"] for s_ in st for op in s_["ops"] if "tick" in op) + 1000
-    c = Cache2()
+    # the replayed steps' intents: v5-shrink's own answers as the C filled them (C4), but its `src` 16 case, now §12.2's
+    # 0x10 and taken (the fill: drawn one step, closed by the next acquire)
+    shr = json.loads((OUT / "v5-shrink.json").read_text())
+    assert [x["ops"] for x in shr["steps"]] == [x["ops"] for x in st], "v5-shrink's committed inputs are the generator's"
+    rintent = []
+    for i, x in enumerate(shr["steps"]):
+        k = 0
+        for j, op in enumerate(x["ops"]):
+            if "msg" not in op: continue
+            rc, ref = x["expect"]["rc"]["L"][k], x["expect"]["ref"]["L"]; k += 1
+            if op["msg"][:2] not in ("1a", "1b"): continue
+            code = 0 if rc == 0 else ref[1]
+            if i == 53: assert code == 12; code = 0                  # §12.13: "src 16 now §12.2's 0x10"
+            rintent.append({"step": i, "op": j, "code": code})
+    c = Cache2(); sd = seedp(c)
     own = lambda area, s: c.add(prog2(track(area, BD_NONE, s), fl=OWN))
-    items = [(own(rect(0, 0, 640, H), sh(8, w=(640, 64), h=(H, H // 4), an=anc(1, 1), lvl=(15, 8))), 8) for H in (288, 352, 416, 480)]
+    warp, items = [], []
+    for H in (288, 352, 416, 480):
+        at4, p4, n = warp_out(c, H)
+        warp.append([H, at4, p4]); items.append((p4, n))
     items += [(own(rect(101, 61, 301, 201), sh(6, w=(301, 1) if (va + ha) % 2 == 0 else (301, 300),
                                                h=(201, 200) if va % 2 == 0 else (201, 1), an=anc(va, ha), lvl=(15, 4))), 6)
               for va in range(3) for ha in range(3)]
-    s_, t2 = plays(items, t + 100)
+    s_, t2 = plays(items, t + 100, seed=sd)
     st += [step(tk(t), {"lease": "acquire"}, flags(FULL5), msg(kf), *writes(c))] + s_
-    vec("v7-shrink-path", st)
+    vec("v7-shrink-path", st, intent0=rintent, warp=warp)
 
     # ---------------------------------------------------------------------------------------------------------------
     # v7-shrink-profile — §12.5 "W_r = min(Wa, W + ((W·P(r) + 2048) >> 12))"; the carry ("At instance step 0 the size is the
     # segment's own at j = 0"); 0x11 "A_r = W_r(k) + J"; the quiver "J = dxL when c is odd, else 0; at every other step 0";
     # §12.9's SHRINK refusals.
-    c = Cache2(); ok = okp(c)
+    c = Cache2(); ok = okp(c); sd = seedp(c)
     bell, ramp = c.add(profile([0, 1000, 3000, 4095, 3000, 1000, 0])), c.add(profile([0, 4095]))
     q = c.add(easing([500, 500, 1500, 1500, 1500, 2500, 2500, 2500, 2500, 4096]))   # flat runs of 1, 2 and 3 steps
     own = lambda *tr: c.add(prog2(*tr, fl=OWN))
@@ -5934,7 +6009,7 @@ def vectors_v7(kf, v5):
              (one(sh(10, w=(300, 0), ease=TABLE, table=q, vacate=VAC_ATT)), 10),                       # dxL 0
              (own(track(OA, BD_NONE, w2(2), sh(10, w=(300, 0), ease=TABLE, table=q, an=anc(0, 2), vacate=VAC_ATT, dxL=63,
                                                 opt=SH_PROFILE, aux0=ramp)), track(rect(0, 400, 200, 40), 2, f2(14, 6))), 14)]   # outside its steps
-    st, t = plays(items)
+    st, t = plays(items, seed=sd)
     out = one(sh(6, w=(300, 150), opt=SH_PROFILE, aux0=bell))
     inn = one(sh(6, w=(150, 0), opt=SH_CARRY | SH_PROFILE, aux0=bell, vacate=VAC_ATT | 2 << 8))
     s_, t = after(out, inn, t, False, 0x7610); st += s_
@@ -5946,7 +6021,7 @@ def vectors_v7(kf, v5):
            own(track((OA, OA_R), BD_NONE, sh(8, w=(300, 0), vacate=VAC_ATT, dxL=2, dxR=2))),   # dxR on a per-lens track (12)
            one(sh(8, w=(300, 0), opt=4)), one(sh(8, w=(300, 0), opt=0x80)),         # opt bits 2–7 (5)
            one(sh(8, w=(300, 0), aux0=bell))]                                       # aux0 without opt bit 1 (5)
-    s2, t = refused(ok, [play(0, P, b, 0x7690 + i) for i, b in enumerate(bad)], t)
+    s2, t = refused(ok, [play(0, P, b, 0x7690 + i) for i, b in enumerate(bad)], t, codes=[12, 12, 12, 12, 12, 5, 5, 5])
     vec("v7-shrink-profile", [arm(c)] + st + s2)
     def b_quiver():
         c = Cache2(); q_ = c.add(easing([500, 500, 1500, 1500, 1500, 2500, 2500, 2500, 2500, 4096])); r_ = c.add(profile([0, 4095]))
@@ -5970,7 +6045,7 @@ def vectors_v7(kf, v5):
     ms += [nw(fl2(8, K_NEW, drip, **{k: 2})) for k in ("xL", "y", "dxL", "dy", "h0", "aux1", "opt")]   # unused fields (5)
     ms += [c.add(prog2(track((OA, OA_R), 3, fl2(8, K_NEW, drip, **{k: 2})), fl=OWN)) for k in ("xR", "dxR")]
     ms += [nw(fl2(8, K_NEW, drip, axis=0x8000))]                                      # aux0 bit 15 (5)
-    s2, t = refused(ok, [play(0, P, m_, 0x7790 + i) for i, m_ in enumerate(ms)], 2000)
+    s2, t = refused(ok, [play(0, P, m_, 0x7790 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 2, 2, 5, 5] + [5] * 10)
     vec("v7-order", [arm(c)] + s2)
     c = Cache2(); ok = okp(c); drip = c.add(profile(DRIP))
     ms = [nw(fl2(8, K_NEW, drip)), nw(sh(8, w=(300, 0), opt=SH_CARRY), bd=BD_NONE),   # verb 7, opt bit 0 (5)
@@ -5978,7 +6053,7 @@ def vectors_v7(kf, v5):
           nw(sh(8, w=(300, 0), vacate=VAC_ATT, dxL=2), bd=BD_NONE),                   # dxL (5)
           nw(sh(8, w=(300, 0), vacate=VAC_NEW), bd=BD_NONE),                          # 0x10 (12)
           c.add(prog2(track(OA, BD_NONE, sh(8, w=(300, 0))), track(OA, 5, w2(8), f2(2, 12)), fl=OWN))]   # a waiting track (12)
-    s2, t = refused(ok, [play(0, P, m_, 0x77A0 + i) for i, m_ in enumerate(ms)], 2000)
+    s2, t = refused(ok, [play(0, P, m_, 0x77A0 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 5, 5, 5, 12, 12])
     vec("v7-order-c4", [arm(c)] + s2, feats=[FEATURES_C3, FEATURES_C4])
 
     # ---------------------------------------------------------------------------------------------------------------
@@ -6017,7 +6092,11 @@ def vectors_v7(kf, v5):
              [track((rect(0, 0, 600, 120), rect(40, 0, 600, 120)), 2, fl2(4, K_NEW, prof))], # per lens, one size (§7.2; READING)
              [track(TOP, BD_NONE, sh(4, w=(640, 100), opt=SH_PROFILE, aux0=prof))]]        # SHRINK, a profile: 13·A + 64·Ha
     items = [o for cs in cases for o in exact(cs)]
-    st, t = plays([(o, 4) for o in items])
+    sd = seedp(c)
+    st = []; t = 2000
+    for i in range(0, len(items), 2):                                # (CAP taken, CAP + 1 refused 12) a case
+        s_, t = plays([(items[i], 4)], t, 0x7800 + i, seed=sd); st += s_
+        s_, t = plays([(items[i + 1], 4)], t, 0x7801 + i, code=12); st += s_
     vec("v7-budget", [arm(c)] + st)
     return v
 

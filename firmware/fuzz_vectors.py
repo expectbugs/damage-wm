@@ -108,7 +108,7 @@ from make_vectors import (  # noqa: E402
     UNIFORM, RADIAL, RANDOM, F_AUX0, TOP, BOTTOM, LEFT, RIGHT, SLIDE, K_LEVEL,
     TABLE, F_W0, F_W1, F_AUX1, pcost, CAP,
     WHEEL_GEO, wheel_prog, wheel_tables, wheel_cell, K_ITEM, ANY, RING, TAP, UP, DOWN,
-    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_SETS,
+    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_INPUT_SETS,
 )
 
 DRAW2, PROBE = 0x0004, 0x8000
@@ -706,10 +706,12 @@ def rnd_ring(r, cc):
 # ---- --c5a (with --c3; stage AK1a, `FIRMWARE.md` §12.13): bits 14 and 15's forms. Only gen_c1's c3 path with C5A reaches it.
 def build_c5a(r, c, cc):
     """Line profiles (n 1..8, one flat at 4095), a table with flat runs (the quiver) and a signed one (FLOW new), and 3–6
-    OWN programs of §12's pieces (`rnd_prog_c5a`), kept apart in cc["v2c5"] and also among cc["v2"]."""
+    OWN programs of §12's pieces (`rnd_prog_c5a`), kept apart in cc["v2c5"] and also among cc["v2"]. Both tables hold 6
+    entries, the steps of the segments that name them: §5.4 refuses a table whose n is not the segment's steps (5)
+    (review AK1a-V1 b, gap 1: with 7 entries every table-eased segment was refused at the walk)."""
     cc["c5a"] = True
     profs = [c.add(profile([r.randrange(4096) for _ in range(r.randrange(1, 9))])) for _ in range(3)] + [c.add(profile([4095]))]
-    flat, osc = c.add(easing([1000, 1000, 2000, 2000, 2000, 3000, 4096])), c.add(easing([2048, 4096, 2048, 0, -2048, 0, 4096]))
+    flat, osc = c.add(easing([1000, 1000, 2000, 2000, 3000, 4096])), c.add(easing([2048, 4096, 0, -2048, 0, 4096]))
     cc["v2c5"] = []
     for _ in range(r.randrange(3, 7)):
         rec = rnd_prog_c5a(r, profs, flat, osc)
@@ -1045,7 +1047,7 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
             ops += extra
         steps.append(step(*ops))
     return {"name": f"fuzz{'dw' if c3 and DW else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
-            "panel": True, "features": list(V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
+            "panel": True, "features": list(V7_INPUT_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
             "steps": steps}
 
 def main():

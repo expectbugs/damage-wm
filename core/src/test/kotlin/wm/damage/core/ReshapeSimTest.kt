@@ -29,12 +29,12 @@ class ReshapeSimTest {
 
     // ------------------------------------------------------------------------------------------------ §12.10 the bits
     /** §12.10: FLOW needs bit 14 (verb 7 is 5 without it, §12.9), SHRINK's carry needs bit 15; through the sim's
-     *  `damageFeatures`. READING: bit 15 without bit 14 is read as neither ("Bits 15–17 each need bit 14"). */
+     *  `damageFeatures`. No build reports bit 15 without bit 14 ("Bits 15–17 each need bit 14"): no case here. */
     @Test
     fun theBitsGateFlowAndTheSqueezeThroughTheSim_12_10() {
         val flow = prog2(OWN, track(AREA, BD_NONE, flowSeg()))
         val carry = prog2(OWN, track(AREA, BD_NONE, shrinkSeg(opt = 1, w0 = 48)))
-        for ((features, wantFlow, wantCarry) in listOf(Triple(C4, 5, 5), Triple(F14, 0, 5), Triple(F15, 0, 0), Triple(0xBDFF, 5, 5))) {
+        for ((features, wantFlow, wantCarry) in listOf(Triple(C4, 5, 5), Triple(F14, 0, 5), Triple(F15, 0, 0))) {
             for ((prog, want) in listOf(flow to wantFlow, carry to wantCarry)) {
                 val r = Rig(features)
                 r.write(PROF4, profile(4095)); r.write(PROG4, prog)
@@ -303,6 +303,26 @@ class ReshapeSimTest {
         assertEquals(0, why(p(Rect(164, 100, 64, 32)), f15 = false))
     }
 
+    /** §7.2's none-backdrop rule binds "a track whose backdrop is none" (l. 2022); §12.8's "a waiting track does not paint
+     *  its whole area" only stops a waiting track serving as the track another lies inside (review AK1a-V1 a, finding 1):
+     *  a waiting track with a level backdrop that meets the moving in-place track without lying inside it is taken —
+     *  the model and the DSL alike; the same track with backdrop none is the rule's subject (2). */
+    @Test
+    fun aWaitingTrackWithALevelBackdropNeedNotLieInsideAnother_12_8() {
+        val out = Rect(140, 100, 64, 32)                     // meets AREA (x 100..163) and leaves it
+        fun p(bd: Int) = prog2(OWN, track(AREA, BD_NONE, shrinkSeg()), track(out, bd, seg2(WAIT, 4), seg2(FILL, 2, kind = 12)))
+        assertEquals(0, why(p(5), f15 = false), "a level backdrop: not the rule's subject")
+        assertEquals(2, why(p(BD_NONE), f15 = false), "backdrop none: the subject, inside no track that paints its whole area")
+        val prog = Motion.program2(PROG4, FX, own = true) {
+            track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0) }
+            track(out, Backdrop.Level(5)) { wait(4); fill(12, 2) } }
+        Motion.play(prog, 0, 34, 1, 0, IntArray(4))
+        assertEquals(0, reason(model(f15 = false).validate(records(prog), PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true)), "the DSL's bytes")
+        assertFailsWith<LintError>("the DSL: backdrop none outside track 0") { Motion.program2(PROG4, FX, own = true) {
+            track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0) }
+            track(out, Backdrop.None) { wait(4); fill(12, 2) } } }
+    }
+
     /** §12.8: a waiting track paints nothing — no backdrop, no segment state — at steps 1 .. s_e, then as §5.4. */
     @Test
     fun aWaitingTrackPaintsNothingThroughSe_12_8() {
@@ -377,6 +397,9 @@ class ReshapeSimTest {
             "SHRINK a profile on the height" to { own { track(AREA, Backdrop.None) { shrink(4, h0 = 32, h1 = 0, profile = prof) } } },
             "SHRINK a level with a ramp" to { own { track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0, vacate = 5, ramp = 1) } } },
             "PIECES 0x11" to { own { track(AREA, Backdrop.None) { pieces(Motion.LAYER_OLD, 4, dx = 8, vacate = Motion.VACATE_ATTACHED) } } },
+            // §7.4: layer new's src must be 0 (12) — a ramp or a vacate there is refused, never dropped (review AK1a-V1 a, notes)
+            "PIECES layer new with a ramp" to { own { track(AREA, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 4, ramp = 2) } } },
+            "PIECES layer new with a vacate" to { own { track(AREA, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 4, vacate = Motion.VACATE_NEW) } } },
             "a later track short of s_e" to { own {
                 track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0) }
                 track(AREA, Backdrop.Level(3)) { wait(3); fill(12, 2) } } })

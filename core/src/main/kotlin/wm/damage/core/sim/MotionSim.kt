@@ -243,7 +243,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             if (prog.version == 1) {
                 if (t.backdrop == BD_NONE && prog.tracks.take(i).none { o ->
                         o.backdrop != BD_NONE && o.rectL.contains(t.rectL) && o.rectR.contains(t.rectR) }) return -REF_BOUNDS
-            } else if (!paintsWhole(prog, i) && !(prog.own && revealKeeps(t)) && (0 until i).none { j -> val o = prog.tracks[j]
+            } else if (t.backdrop == BD_NONE && !paintsWhole(prog, i) && !(prog.own && revealKeeps(t)) && (0 until i).none { j -> val o = prog.tracks[j]
                     paintsWhole(prog, j) && o.rectL.contains(t.rectL) && o.rectR.contains(t.rectR) }) return -REF_BOUNDS
         }
         if (!valuesOk(prog, op)) return -REF_VALUE
@@ -251,7 +251,9 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** §7.2's none-backdrop rule for a version-2 record: a track paints its whole area when its backdrop is a level,
-     *  `self` or `new`, or it is in place — §12.8: and it is not a waiting track. */
+     *  `self` or `new`, or it is in place — §12.8: and it is not a waiting track. The rule's subject is a track "whose
+     *  backdrop is none" (§7.2): a waiting track with a level backdrop is not one, and only stops serving as the track
+     *  another lies inside (review AK1a-V1 a, finding 1). */
     private fun paintsWhole(prog: Prog, i: Int) = prog.tracks[i].let { t -> t.backdrop != BD_NONE || t.inPlace } && waitSe(prog, i) == 0
 
     /** §12.8 (bit 14): s_e when track [i] is a waiting track — a later track that meets, by the box, the in-place track
@@ -343,10 +345,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         if (pos != end) return null                            // §5.4: parsing must end exactly at `length`
         // build C2: a fire, a COMMIT and a SET refuse `self` (5); C3's context rules (§7.2, each 5): `self` never in an
         // OWN program; `new` only in one; PIECES kind 0 and SHRINK only in one (rain's reveal is decided at its record);
-        // §12.4: FLOW of either kind only in one
+        // §12.4: FLOW of either kind only in one — kind 0 is an in-place verb, kind 4 reads `new`, any other kind is 5 at
+        // the structure
         for (t in tracks) {
             if ((op.bound || own) && t.usesSelf) return null
-            if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb || it.verb == FLOW })) return null
+            if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb })) return null
         }
         if (ownOnly) return Prog(tracks, Span(off, end), version, own, land)
         var lo = off; var hi = end

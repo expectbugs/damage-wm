@@ -526,6 +526,7 @@ object Motion {
                    mixTag: Boolean = false, prefs: List<Pref> = emptyList(), ramp: Int = 0) {
             v2Only("PIECES")
             if (layer == LAYER_OLD) vacateOk("PIECES layer old", vacate, ramp, attached = false)
+            else if (vacate != 0 || ramp != 0) throw LintError("§7.4: PIECES layer new's src must be 0 — a vacate ($vacate) or ramp ($ramp) is refused (12)")
             onePair(xR, dxR)
             if (layer != LAYER_OLD && layer != LAYER_NEW) throw LintError("PIECES' kind is 0 (old) or 4 (new), not $layer — refused (5, §7.2)")
             if (layer == LAYER_OLD && (transparent || reseed)) throw LintError("§7.4: layer old's opt bits 4 and 6 are refused (5)")
@@ -555,7 +556,10 @@ object Motion {
             if (anchor !in 0..2 || hAnchor !in 0..2) throw LintError("SHRINK's anchors $anchor / $hAnchor are not 0..2 — refused (5, §7.2)")
             if (listOf(w0, w1, h0, h1).any { it !in 0..0xFFFF }) throw LintError("SHRINK's w0/w1/h0/h1 are u16")
             // xR and dxR are unused fields (5) only on a per-lens track: on one rect no rule reads them (the meeting's ruling R)
-            usesOnly("SHRINK", prefs, Field.XL, Field.X, Field.Y, Field.DXL, Field.DX, Field.DY, Field.AUX0, Field.AUX1,
+            prefs.firstOrNull { it.target == Field.DXL || it.target == Field.DX || it.target == Field.AUX0 }?.let {
+                throw LintError("§12.5: SHRINK's ${it.target} is the quiver (dxL) or the row profile (aux0), set by the builder's `quiver` and " +
+                    "`profile` — no parameter names it here") }
+            usesOnly("SHRINK", prefs, Field.XL, Field.X, Field.Y, Field.DY, Field.AUX1,
                 *(if (perLens) arrayOf(Field.XR, Field.DXR) else emptyArray()))
             val opt = (if (carry) SHRINK_CARRY else 0) or (if (profile != null) SHRINK_PROFILE else 0)
             add(Segment(SHRINK, n, ease, 0, vacate or (ramp shl 8), 0, 0, 0, quiver, 0, 0, lvl0, lvl1, opt, prefs, null, h0, h1,
@@ -748,7 +752,7 @@ object Motion {
         }
         if (ip.isNotEmpty() && ip != listOf(0)) throw LintError("§7.2: the in-place track is the program's first and only in-place track (tracks $ip) — refused (12)")
         // §7.2's none-backdrop rule for a version-2 record (2)
-        for ((i, t) in tracks.withIndex()) if (!paintsWhole(tracks, i) && !(own && revealKeeps(t)) &&
+        for ((i, t) in tracks.withIndex()) if (t.backdrop is Backdrop.None && !paintsWhole(tracks, i) && !(own && revealKeeps(t)) &&
                 (0 until i).none { j -> paintsWhole(tracks, j) && tracks[j].areaL.contains(t.areaL) && tracks[j].areaR.contains(t.areaR) })
             throw LintError("§7.2: track $i's `none` backdrop does not paint its whole area and is not inside one earlier track that does" +
                 (if (own) " (nor is it WAITs and one REVEAL whose ease never falls)" else "") + " — refused (2)")
@@ -788,7 +792,8 @@ object Motion {
     }
 
     /** §7.2: a track paints its whole area when its backdrop is a level, `self` or `new`, or it is in place — §12.8: and
-     *  it is not a waiting track (decided from the builder's own steps and factors). */
+     *  it is not a waiting track (decided from the builder's own steps and factors). The rule's subject is a track whose
+     *  backdrop is none: a waiting track with a level backdrop only stops serving as the container. */
     private fun paintsWhole(tracks: List<Track>, i: Int) = (tracks[i].backdrop !is Backdrop.None || tracks[i].inPlace) &&
         !waits(tracks.map { t -> t.segments.map { it.verb to it.steps } }, i, tracks[0].segments.firstOrNull { it.verb != WAIT }?.let {
             tracks[0].inPlace && tracks[0].segments.count { s -> s.verb != WAIT } == 1 && moves(it.verb, it.w0, it.w1, it.h0, it.h1, it.aux1, it.dxL, it.dxR, it.dy) } == true,
