@@ -70,6 +70,8 @@ internal object Film {
         val wakeUs = Array(2) { ArrayList<Long>() }
         val plays = ArrayList<Play>()
         val fired = ArrayList<Pair<FilmSheet.Cue, Long>>()     // each acting cue and its time on the film's clock
+        /** Each gesture's hold of the model's lock on this PC (µs): the hook on both lenses, in [SimTransport.ringFire]. */
+        val fireUs = ArrayList<Long>()
         var presents = 0
         var highWater = 0
         var frames = 0
@@ -99,7 +101,7 @@ internal object Film {
         val rec = take(2, sheet, work, books, out.resolve("film.mkv"))
         println("film: recorded take: ${summary(rec)}")
         val failures = ArrayList(rec.failures)
-        if (rec.lateOver() > 0) failures += "the recorded take has ${rec.lateOver()} step(s) later than $LATE_LIMIT_MS ms (a loaded CPU makes steps late; run it alone)"
+        if (rec.lateOver() > 0) failures += "the recorded take has ${rec.lateOver()} step(s) later than $LATE_LIMIT_MS ms (times.txt says where each one's time went)"
         if (failures.isEmpty() || Files.isRegularFile(out.resolve("film.mkv"))) {
             val joined = join(sheet, out, work, a.song)
             if (joined != null) failures += joined
@@ -160,7 +162,11 @@ internal object Film {
             for (cue in sheet.cues) {
                 sleepUntil(t0 + cue.atMs)
                 when (val act = cue.act) {
-                    is FilmSheet.Gesture -> t.fired += cue to (transport.ringFire(act.eventId, act.stock) - t0)
+                    is FilmSheet.Gesture -> {
+                        val f0 = System.nanoTime()
+                        t.fired += cue to (transport.ringFire(act.eventId, act.stock) - t0)
+                        t.fireUs += (System.nanoTime() - f0) / 1000
+                    }
                     is FilmSheet.SetKeys -> {
                         val at = clock()
                         shell.updateSettings { FilmSheet.apply(it, act.kv) }
@@ -414,6 +420,7 @@ internal object Film {
         return "ready in ${t.readyMs} ms; ${l.size} steps, lateness p50 ${"%.1f".format(pct(0.5))} p99 ${"%.1f".format(pct(0.99))} " +
             "max ${"%.1f".format(l.lastOrNull() ?: 0.0)} ms, ${t.lateOver()} over $LATE_LIMIT_MS ms; a step's cost on this PC p50 " +
             "${"%.2f".format((w.getOrNull(w.size / 2) ?: 0L) / 1000.0)} max ${"%.2f".format((w.lastOrNull() ?: 0L) / 1000.0)} ms; " +
+            "a fire's ${t.fireUs.sorted().let { f -> "p50 %.1f max %.1f".format((f.getOrNull(f.size / 2) ?: 0L) / 1000.0, (f.lastOrNull() ?: 0L) / 1000.0) }} ms; " +
             "${t.plays.size} plays; " +
             "${t.presents} presents, queue high-water ${t.highWater}, ${t.frames} frames" + (if (t.failures.isEmpty()) "" else "; ${t.failures.size} failure(s)")
     }
