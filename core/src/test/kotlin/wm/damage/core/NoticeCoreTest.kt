@@ -313,6 +313,26 @@ class NoticeCoreTest {
         assertEquals(NoticeAnswer(emptyList(), "later, at home"), record(h, "torrent:q3").answer, "a typed answer alone")
     }
 
+    /** POP P1X pin (review POP-P1-V1 finding 1): on a multi-choice ask, every row unchecked and Done is an answer — the
+     *  owner reads "none of these"; refused, only Dismiss would end the ask, which the owner cannot tell from "ignored". */
+    @Test
+    fun anEmptyAnswerEndsAMultiChoiceAskAndIsStillRefusedOnASingleChoiceOne() {
+        val h = host()
+        val c = core(h)
+        val checks = NoticeAsk(listOf(NoticeChoice("a", "Milk"), NoticeChoice("b", "Bread")), multi = true)
+        c.raise("lists", "m1", "Drop these from the list?", "lists", "l:m1", "Lists", ask = checks)
+        c.raise("torrent", "s1", "Which one?", "torrents", "t:s1", "Torrents", ask = NoticeAsk(yesNo.choices))
+        drain(h)
+        assertIs<Answer.Seen>(ask(h, op("phone", Notices.answerDraft(record(h, "lists:m1"), NoticeAnswer(emptyList(), null)))),
+            "no row checked, Done: an answer on a multi-choice ask")
+        assertEquals(Notices.ANSWERED, record(h, "lists:m1").state)
+        assertEquals(NoticeAnswer(emptyList(), null), record(h, "lists:m1").answer)
+        val single = ask(h, op("phone", Notices.answerDraft(record(h, "torrent:s1"), NoticeAnswer(emptyList(), null))))
+        assertIs<Answer.Refused>(single, "a single-choice ask with no typed row still needs its one choice")
+        assertEquals(Answer.INVALID, single.code)
+        assertEquals(Notices.RAISED, record(h, "torrent:s1").state)
+    }
+
     @Test
     fun anAnswerAndAWithdrawNeedControlAReadView() {
         val h = host()
@@ -336,16 +356,18 @@ class NoticeCoreTest {
         assertEquals(Notices.ANSWERED, record(h, "torrent:q4").state)
     }
 
+    /** A raise as the agent sends it today (P6 routes it through [NoticeCore]): its occurrence written by hand. */
+    private fun raised(id: String, source: String, occ: String) = Draft(Notices.RAISE, listOf(id), buildJsonObject {
+        put("occ", occ); put("raisedAt", now); put("source", source); put("body", "Ship the made-up change?")
+        put("urgency", Notices.NORMAL); put("gatedBy", "Claude"); put("state", Notices.RAISED); put("kind", Notices.ASK)
+        put("choices", buildJsonArray { add(buildJsonObject { put("id", "y"); put("label", "Yes") }) }); put("multi", false)
+    })
+
     @Test
     fun claudeRaisesAndWithdrawsOnlyItsOwnSource() {
         val h = host()
         core(h).raise("torrent", "p5", "done · the PC's", "torrents", "t:p5", "Torrents")
         drain(h)
-        fun raised(id: String, source: String, occ: String) = Draft(Notices.RAISE, listOf(id), buildJsonObject {
-            put("occ", occ); put("raisedAt", now); put("source", source); put("body", "Ship the made-up change?")
-            put("urgency", Notices.NORMAL); put("gatedBy", "Claude"); put("state", Notices.RAISED); put("kind", Notices.ASK)
-            put("choices", buildJsonArray { add(buildJsonObject { put("id", "y"); put("label", "Yes") }) }); put("multi", false)
-        })
         assertIs<Answer.Seen>(ask(h, op(Notices.CLAUDE, raised("claude:q5", "claude", "5"))), "its own source")
         assertEquals(Notices.ASK, record(h, "claude:q5").kind)
         assertEquals("claude", item(h, "claude:q5").by, "recorded as the agent that raised it")
@@ -365,5 +387,24 @@ class NoticeCoreTest {
         assertFalse(record(h, "claude:q5").live, "a withdrawn record leaves the live table")
         assertIs<Answer.Seen>(ask(h, op(Notices.PC, Notices.withdrawDraft(record(h, "torrent:p5")))), "the PC withdraws its own")
         assertEquals(Notices.WITHDRAWN, record(h, "torrent:p5").state)
+    }
+
+    /** POP P1X pin (review POP-P1-V1 finding 2): a raise that is not above its id's standing occurrence changes nothing —
+     *  the agent's raise sent again after a lost reply, once he has answered, or a late one with a lower occurrence. */
+    @Test
+    fun aRaiseNotAboveItsIdsStandingOccurrenceChangesNothing() {
+        val h = host()
+        assertIs<Answer.Seen>(ask(h, op(Notices.CLAUDE, raised("claude:q6", "claude", "5"))))
+        assertIs<Answer.Seen>(ask(h, op("phone", Notices.answerDraft(record(h, "claude:q6"), NoticeAnswer(listOf("y"), null)))))
+        val answered = item(h, "claude:q6")
+        for (occ in listOf("5", "4")) {
+            assertIs<Answer.Seen>(ask(h, op(Notices.CLAUDE, raised("claude:q6", "claude", occ))), "occ $occ is taken")
+            val r = record(h, "claude:q6")
+            assertEquals("5" to Notices.ANSWERED, r.occ to r.state, "a raise at occ $occ leaves the answered occurrence 5")
+            assertEquals(NoticeAnswer(listOf("y"), null), r.answer, "the answer stays")
+            assertEquals(answered.by to answered.at, item(h, "claude:q6").let { it.by to it.at })
+        }
+        assertIs<Answer.Seen>(ask(h, op(Notices.CLAUDE, raised("claude:q6", "claude", "6"))))
+        assertEquals("6" to Notices.RAISED, record(h, "claude:q6").let { it.occ to it.state }, "a newer occurrence supersedes")
     }
 }
