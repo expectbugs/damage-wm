@@ -170,6 +170,7 @@ class ConformanceVectorTest {
                         now = runOp(sim, arm, opEl.jsonObject, now, rcs) ?: run { out.problems += "$name step $i: unknown op $opEl"; return@forEachIndexed }
                     val sent = sim.conformanceSent(arm)              // taken every step, so a step's bodies are its own
                     val stockCalls = sim.conformanceStockCalls(arm)
+                    val posts = sim.conformancePosts(arm)            // §8.10 (C4) `B`: taken every step too
                     if (i >= prefix) return@forEachIndexed       // not filled: its ops ran (the state carries on), nothing compared
                     val expect = step["expect"]!!.jsonObject
                     val want = expect[lens]!!.jsonPrimitive.content
@@ -201,6 +202,10 @@ class ConformanceVectorTest {
                         }
                     }
                     if (sets != null) compareC1(name, i, arm, lens, expect, sim, now, sent, out)   // the vector's own key, not the override
+                    // §8.10 (C4): `B` {L, R}, the levels the lens posted during the step, in order. READING: a step without
+                    // the key posted none — no v1–v5 vector sends a PULSE, so the model posting there is a finding too
+                    val wantB = expect["B"]?.jsonObject?.get(lens)?.jsonArray?.map { it.jsonPrimitive.int } ?: emptyList()
+                    if (wantB != posts) out.problems += "$name step $i lens $lens: posted levels $posts, the C gives $wantB"
                     // §6.10 (C2): the stock dispatcher's calls in the step
                     val wantK = expect["K"]?.jsonObject?.get(lens)?.jsonPrimitive?.int
                     if (wantK == null) { if (c2Vector) out.problems += "$name step $i lens $lens: no stock-call (K) expectation on a C2 vector" }
@@ -231,6 +236,8 @@ class ConformanceVectorTest {
             // release point
             "stock" in op -> sim.stockRepaint(arm, now)
             "wake" in op -> sim.conformanceWake(arm, now)          // §5.10
+            // §8.10 (C4): both lenses' stock brightness byte (0..255), nothing posted
+            "brightness" in op -> sim.conformanceBrightness(op["brightness"]!!.jsonPrimitive.int.also { if (it !in 0..255) return null })
             // §6.10 (C2): the record through the input hook — on LEFT alone with "only": "L" (RIGHT's answer dropped)
             "input" in op -> {
                 val only = op["only"]?.jsonPrimitive?.content
@@ -934,8 +941,8 @@ class ConformanceVectorTest {
             if (want.isEmpty()) problems += "${spec.name}: the file holds no program"
             // (C3 FF's exception for the act the fast-path fit moved went with C3 SVR's merge, C3 MX2's for the acts Matrix
             // and X1MX2 moved with C3 SV2, K1-2 stage 1's for the acts that stage Main with C3 SV3, and K1-2 stage 3a's for
-            // the acts whose tap opens Settings with K1-2 stage 4f: their inputs are written again, so they are compared as
-            // every act is)
+            // the acts whose tap opens Settings with K1-2 stage 4f, and stage FIT's for Main's Matrix and Scramble at 352 with
+            // FIT-L: their inputs are written again, so they are compared as every act is)
             // Stage A1F: an act A1's new rows moved (the Settings root's `Animations` row counts its settings, 37 before A1
             // and 43 with The Batman and CRT in three tiers, so list 1's row strip is 12 B longer and its base 12 B lower) is
             // not compared until stage A2 writes its inputs again with the 16 new acts and the fork's runner fills them —
@@ -958,6 +965,49 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), problems, "the ship vectors:\n" + problems.joinToString("\n"))
     }
 
+    /** Build C4 (`FIRMWARE.md` §8.10, `v6-rows-pic`): a vector's `"same"` key names pairs of its steps whose answers are
+     *  equal — each lens's shadow and panel, at each of its feature sets — here on the model, every step run whether
+     *  filled or not (§8.5's claim is the model's as much as the C's). No repo vector carries the key until the fork fills
+     *  the v6 set; `DAMAGE_VECTOR_DIR` points the class at the inputs. Every step of a `v6-` vector is run too (an op the
+     *  runner does not know is a problem), and RIGHT's return codes and refusal record per step are printed: what the
+     *  model answers to the inputs, for the record until the C answers them. */
+    @Test
+    fun theSameKeysStepsAnswerAlike_8_10() {
+        val problems = ArrayList<String>()
+        var pairs = 0
+        for (f in vectorFiles(vectorDir())) {
+            val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
+            val name = vec["name"]!!.jsonPrimitive.content
+            val same = vec["same"]?.jsonArray?.map { p -> p.jsonArray.map { it.jsonPrimitive.int } }
+            if (same == null && !name.startsWith("v6-")) continue
+            if (name.startsWith("v6-") && featureSets(vec)?.contains(C4_FEATURES) != true) problems += "$name: its features ${vec["features"]} do not list 0x3dff (§8.10)"
+            val steps = vec["steps"]!!.jsonArray
+            val contract = vec["contract"]?.jsonPrimitive?.int ?: 1
+            for (features in featureSets(vec) ?: listOf(null)) for (arm in Arm.entries) {
+                val sim = newSim(contract, features)
+                var now = 0L
+                val answers = steps.mapIndexed { i, stepEl ->
+                    val rcs = ArrayList<Int>()
+                    for (opEl in stepEl.jsonObject["ops"]!!.jsonArray)
+                        now = runOp(sim, arm, opEl.jsonObject, now, rcs) ?: run { problems += "$name step $i: unknown op $opEl"; now }
+                    val sent = sim.conformanceSent(arm)
+                    sim.conformanceStockCalls(arm)
+                    val posts = sim.conformancePosts(arm)
+                    if (features == featureSets(vec)?.first() && (arm == Arm.RIGHT || posts.isNotEmpty()))
+                        println("v6 model: $name step $i lens $arm rc $rcs ref ${sim.refusalRecord(arm)} sent ${sent.size} B $posts W ${sim.conformancePlan(arm, now)}")
+                    sim.shadowCrc32(arm) to sim.panelCrc32(arm)
+                }
+                for ((a, b) in same ?: emptyList()) {
+                    pairs++
+                    if (answers[a] != answers[b]) problems += "$name@${features?.let { "0x" + it.toString(16) }} lens $arm: steps $a and $b answer " +
+                        "${answers[a]} and ${answers[b]} (shadow, panel); its \"same\" key says they are equal"
+                }
+            }
+        }
+        println("ConformanceVectorTest: $pairs \"same\" step pair(s) compared on the model")
+        assertEquals(emptyList(), problems, problems.joinToString("\n"))
+    }
+
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
 
     private companion object {
@@ -972,6 +1022,9 @@ class ConformanceVectorTest {
         const val C2_FEATURES = 0x5FF
         /** §7.9: C3 adds bit 11. */
         const val C3_FEATURES = 0xDFF
+        /** §8.7: C4 adds bit 12 (ROWS) and bit 13 (PULSE); `make_vectors.py` lists it in every v3–v5 vector and is every
+         *  v6 vector's own (§8.10). */
+        const val C4_FEATURES = 0x3DFF
         /** Stage X3D's model-follows-§7.3 file (`make_vectors.py`): a hinted present with an owner open (the R1.21 row's
          *  names). */
         const val X3_HINT = "v5-x3-hint"

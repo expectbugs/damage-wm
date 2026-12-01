@@ -620,8 +620,10 @@ object CfwModes {
     const val MOTION_PLAY = 0
     const val MOTION_RETARGET = 1
     const val MOTION_CLOSE = 2
-    /** §7.7 (build C3): sub 8 PLAY-AFTER (subs 6, 7 and 9..255 stay unknown). */
+    /** §7.7 (build C3): sub 8 PLAY-AFTER (subs 6, 7 and 10..255 stay unknown). */
     const val MOTION_PLAY_AFTER = 8
+    /** §8.6 (build C4, DamageCaps bit 13): sub 9 PULSE. */
+    const val MOTION_PULSE = 9
     /** CLOSE's slot for every instance (§5.5). */
     const val MOTION_ALL = 0xFF
     const val MOTION_SLOTS = 4
@@ -655,6 +657,27 @@ object CfwModes {
         put16(out, 4, prog4); put16(out, 6, tag)
         out[8] = after.toByte()
         putParams(out, 9, p)
+        return out
+    }
+
+    /** Mode 26 sub 9 PULSE (build C4, `FIRMWARE.md` §8.6): `t0 s32 · period u32 · count u16 · depth s8 · attack u8 · decay
+     *  u16`, little-endian — 16 B with the header. Count 0 clears the glasses' schedule and its other fields are not read
+     *  (sent as 0 here); with count ≥ 1 the fields hold §8.6's values (12 otherwise, linted here): t0 −65,536..65,536
+     *  ticks, period 87,552..1,048,576 (ticks × 256), count 1..256, depth ±1..25, decay ≥ 1, attack + decay ≤ ⌊period /
+     *  256⌋ and t0 + ⌊(count − 1)·period / 256⌋ + attack + decay ≤ 90,000. Sent only with bit 13, stage 7 and flag 7 (§8.9). */
+    fun motionPulse(t0: Int, period: Long, count: Int, depth: Int, attack: Int, decay: Int): ByteArray {
+        if (count !in 0..256) throw LintError("mode-26 PULSE count $count is not 0..256 (§8.6, 12)")
+        val out = byteArrayOf(MOTION_MODE.toByte(), MOTION_PULSE.toByte()) + ByteArray(14)
+        if (count == 0) return out
+        if (t0 !in -65_536..65_536) throw LintError("mode-26 PULSE t0 $t0 is not −65,536..65,536 ticks (§8.6, 12)")
+        if (period !in 87_552L..1_048_576L) throw LintError("mode-26 PULSE period $period is not 87,552..1,048,576 (§8.6, 12)")
+        if (depth == 0 || depth !in -25..25) throw LintError("mode-26 PULSE depth $depth is not ±1..25 (§8.6, 12)")
+        if (attack !in 0..255 || decay !in 1..0xFFFF) throw LintError("mode-26 PULSE attack $attack (u8) / decay $decay (1..65,535) (§8.6, 12)")
+        if (attack + decay > period / 256) throw LintError("mode-26 PULSE attack + decay ${attack + decay} > floor(period / 256) ${period / 256} (§8.6, 12)")
+        val end = t0 + (count - 1).toLong() * period / 256 + attack + decay
+        if (end > 90_000) throw LintError("mode-26 PULSE ends at $end ticks past its handling, over 90,000 (§8.6, 12)")
+        for (k in 0 until 4) { out[2 + k] = (t0 shr (8 * k)).toByte(); out[6 + k] = (period shr (8 * k)).toByte() }
+        put16(out, 10, count); out[12] = depth.toByte(); out[13] = attack.toByte(); put16(out, 14, decay)
         return out
     }
 

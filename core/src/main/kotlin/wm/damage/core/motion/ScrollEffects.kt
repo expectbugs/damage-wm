@@ -601,15 +601,19 @@ object ScrollEffects {
      *  (`GlyphAtlas`'s render: an advance-width box the face's ink height tall, quantised to 4 bits) — private copies
      *  inside the staging, so no atlas write ever meets a bound program's read range (§7.6). A code the face cannot
      *  draw: refused ([LintError]; the effect then plays Depth, said). */
-    private fun noise(text: TextRasterizer, b: Blob4, who: String): List<Motion.Glyph> {
+    private fun noise(text: TextRasterizer, b: Blob4, who: String): List<Motion.Glyph> =
+        noiseRecords(text, who).map { rec -> Motion.Glyph.of(b.here4(), rec).also { b.put(rec) } }
+
+    /** The noise set's v1 glyph records, one per [NOISE_CODES] code in order, as [noise] lays them — shared with C4's
+     *  face block (`RowRecords.faceBlock`), whose alphabet is the same set. */
+    internal fun noiseRecords(text: TextRasterizer, who: String): List<ByteArray> {
         val h = text.metrics(NOISE_FACE).let { it.ascent + it.descent }.coerceIn(1, CfwModes.MAX_TEXTURE_DIM)
         return NOISE_CODES.map { c ->
             val s = c.toChar().toString()
             val adv = if (text.covers(s, NOISE_FACE)) text.measure(s, NOISE_FACE) else 0
             if (adv !in 1..CfwModes.MAX_TEXTURE_DIM) throw LintError("$who's noise face $NOISE_FACE cannot draw '$s' (its advance $adv)")
             val g = Gray8(adv, h).also { text.draw(it, 0, 0, s, NOISE_FACE, 255) }
-            val rec = TextureCache.Image(adv, h, ByteArray(adv * h) { Pack.level(g.pix[it].toInt() and 0xFF).toByte() }).encode()
-            Motion.Glyph.of(b.here4(), rec).also { b.put(rec) }
+            TextureCache.Image(adv, h, ByteArray(adv * h) { Pack.level(g.pix[it].toInt() and 0xFF).toByte() }).encode()
         }
     }
 
