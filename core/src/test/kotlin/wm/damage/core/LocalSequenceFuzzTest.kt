@@ -1566,7 +1566,9 @@ class LocalSequenceFuzzTest {
     /** Decisions D6: list 1 withdrawn under its own window keeps its owes; P5's residual reaching that window (an owe whose
      *  echo the band dropped pays its own later notch), while the kept owes are live (a burst open or their carry running).
      *  Its gap form ([LocalHarness] names it too) was reached by no sequence of the four bases at 2,000 before the mirrored
-     *  race kind (stage RACE); with it, two at the default timing (measured, stage RACE-F's watch: 100101492, 424200512). */
+     *  race kind (stage RACE); with it, two at the default timing (measured, stage RACE-F's watch: 100101492, 424200512).
+     *  Decisions D19: a withdrawal AT REST keeps the place, and an owe a later report opens there is carried — [LocalHarness]
+     *  declares that one apart ("… paid by an owe its kept place carried: …"), live only, and no seed is named for it. */
     private val FRONT_ECHO_KEPT = "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a notch's echo the band dropped"
 
     /** Decisions BQ: the smallest set of the four bases' seeds (at 2,000 a base) holding one sequence of each declared class

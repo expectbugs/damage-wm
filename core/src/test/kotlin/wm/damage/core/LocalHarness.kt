@@ -892,8 +892,17 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
     /** Decisions D6: per front generation taken by list 1's withdrawal under its own window, the owes the rules kept then —
      *  from the report that opened them (`LocalRules.owesFromMs`, S_heard before it) — for (10)'s third form. */
     private val frontKeptOwes = HashMap<Int, InBurst>()
+    /** Decisions D19: per front generation taken by list 1's withdrawal AT REST under its own window (no owe open), the
+     *  withdrawal's time and S_heard then — the rules keep the place, so an owe a later report opens there (the mirrored
+     *  order: a notch RIGHT draws on the old entries before their CLEARs land) is carried past its burst's SETTLE as a
+     *  kept one; (10)'s kept-place form bounds that owe's source by them. */
+    private val frontKeptPlace = HashMap<Int, InBurst>()
     private fun noteKeptOwes() {
-        if (rules.owesScroll + rules.owesAny == 0) return
+        if (rules.owesScroll + rules.owesAny == 0) {
+            frontKeptPlace[frontGen] = InBurst(now, rules.sHeard, -1, starts)
+            reach("withdrawal of bound list 1 at rest: its place kept")
+            return
+        }
         frontKeptOwes[frontGen] = InBurst(rules.owesFromMs, rules.owesFromS, -1, starts)
         reach("withdrawal of bound list 1 with owes kept")
     }
@@ -922,19 +931,25 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
      * message paid one of them, of an echo the band dropped since those owes opened, while they were live ([live]: a burst
      * open or the carry running before the message — correct rules drop a run-out carry before it can pay; decisions D12
      * item 4). Its gap form (a lost report's gap owe) stays declared: the mirrored race kind reaches it (D12 item 1).
+     * A fourth (decisions D19): list 1 withdrawn AT REST under its own window, its place kept — the message paid an owe a
+     * report opened after the withdrawal and the kept place carried past that burst's SETTLE, of an echo the band dropped
+     * or a lost report's gap, while live; with that burst still open the second form declares it (it is read first).
      */
     private fun declared10(g: Int, gen: Int, os: Int, oa: Int, live: Boolean): String? {
         val taken = frontTakenSeq[gen] ?: return null
         val same = frontInBurst[gen]?.takeIf { rules.burstOpen && loneSettles.size == it.settles && starts == it.starts }
         val kept = frontKeptOwes[gen]?.takeIf { starts == it.starts && live }
-        val ib = same ?: kept ?: (if (rules.burstOpen && burstSeq > taken) InBurst(burstFrom, burstS0, loneSettles.size, starts) else null) ?: return null
-        val under = if (same == null && kept != null) KEPT10 else if (same == null) " (the burst opened under the front)" else ""
+        val opened = if (rules.burstOpen && burstSeq > taken) InBurst(burstFrom, burstS0, loneSettles.size, starts) else null
+        val place = frontKeptPlace[gen]?.takeIf { starts == it.starts && live }
+        val ib = same ?: kept ?: opened ?: place ?: return null
+        val under = if (same != null) "" else if (kept != null) KEPT10 else if (opened != null) " (the burst opened under the front)" else PLACE10
         val step = ringStep[g] ?: return null
         if (rules.owesScroll < os) {
             val src = reportHeardAt.entries.filter { (gk, t) -> t >= ib.from && t <= now && ringStep[gk] == step && gk in bandDropped && gk !in explaining }
                 .minByOrNull { it.value }?.key ?: return null
             explaining += src
             return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a notch's echo the band dropped"
+                else if (under == PLACE10) "(10) a withdrawn list's notch paid by an owe its kept place carried: a notch's echo the band dropped"
                 else "(10) a front's notch paid by its burst's own owe$under: a notch's echo the band dropped"
         }
         if (rules.owesAny < oa) {
@@ -942,12 +957,14 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
                 .minOrNull() ?: return null
             explaining += src
             return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a lost report's gap owe"
+                else if (under == PLACE10) "(10) a withdrawn list's notch paid by an owe its kept place carried: a lost report's gap owe"
                 else "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
         }
         return null
     }
 
     private val KEPT10 = " (kept)"
+    private val PLACE10 = " (kept place)"
 
     /** Refusals of the phone's messages (mode, reason, arm), those the harness induced kept apart. */
     val refusals = ArrayList<String>()
