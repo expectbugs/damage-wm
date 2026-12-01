@@ -921,7 +921,7 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
      * (decisions D6): the front is list 1 withdrawn under its own window, whose owes the rules keep, carry included — the
      * message paid one of them, of an echo the band dropped since those owes opened, while they were live ([live]: a burst
      * open or the carry running before the message — correct rules drop a run-out carry before it can pay; decisions D12
-     * item 4). A lost report's gap owe is not declared in that form: none of 24,000 sequences reached it.
+     * item 4). Its gap form (a lost report's gap owe) stays declared: the mirrored race kind reaches it (D12 item 1).
      */
     private fun declared10(g: Int, gen: Int, os: Int, oa: Int, live: Boolean): String? {
         val taken = frontTakenSeq[gen] ?: return null
@@ -938,11 +938,11 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
                 else "(10) a front's notch paid by its burst's own owe$under: a notch's echo the band dropped"
         }
         if (rules.owesAny < oa) {
-            if (under == KEPT10) return null
             val src = lost115.filter { gk -> gk !in explaining && fires[gk]?.sR?.let { s -> LocalRules.after(s, ib.s0) && !LocalRules.after(s, rules.sHeard) } == true }
                 .minOrNull() ?: return null
             explaining += src
-            return "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
+            return if (under == KEPT10) "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a lost report's gap owe"
+                else "(10) a front's notch paid by its burst's own owe$under: a lost report's gap owe"
         }
         return null
     }

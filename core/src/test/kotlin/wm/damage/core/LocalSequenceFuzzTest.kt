@@ -1565,8 +1565,8 @@ class LocalSequenceFuzzTest {
     private val FRONT_GAP_UNDER = "(10) a front's notch paid by its burst's own owe (the burst opened under the front): a lost report's gap owe"
     /** Decisions D6: list 1 withdrawn under its own window keeps its owes; P5's residual reaching that window (an owe whose
      *  echo the band dropped pays its own later notch), while the kept owes are live (a burst open or their carry running).
-     *  Its gap form is not declared (decisions D12 item 4: none of 24,000 sequences reached it, stage RACE): a first reach
-     *  fails as (10). */
+     *  Its gap form ([LocalHarness] names it too) was reached by no sequence of the four bases at 2,000 before the mirrored
+     *  race kind (stage RACE); with it, two at the default timing (measured, stage RACE-F's watch: 100101492, 424200512). */
     private val FRONT_ECHO_KEPT = "(10) a withdrawn list's notch paid by an owe its withdrawal kept: a notch's echo the band dropped"
 
     /** Decisions BQ: the smallest set of the four bases' seeds (at 2,000 a base) holding one sequence of each declared class
