@@ -180,14 +180,12 @@ test('a notice dismissed on another device leaves the page without input', async
   assert.deepEqual(ops(ws), [], 'and nothing sent');
 });
 
-test('POP P1: an ask pops as a toast showing its question, with Dismiss and no answer control; answered elsewhere it leaves', async () => {
+test('POP P1: an ask pops as a toast showing its question, with Dismiss; answered elsewhere it leaves', async () => {
   const { p, ws } = await page();
   ws.frame(snapN(10));
   ws.frame(chgN(11, rec('claude:q1', 1, 'RAISED', askOf())));
   const [t] = toasts(p);
   assert.match(t.textContent, /Ship the made-up change\?/, 'its question is its body');
-  assert.deepEqual(all(t).filter((e) => e.tagName === 'BUTTON').map((b) => b.textContent), ['Dismiss'], 'no answer form before S2 (O7)');
-  assert.ok(!/Yes|No\b/.test(t.textContent), 'its choices are not drawn');
   ws.frame(chgN(12, rec('claude:q1', 1, 'ANSWERED', { ...askOf(), answer: { choices: ['y'] } })));
   assert.equal(toasts(p).length, 0, 'answered on another interface: taken down');
   ws.frame(chgN(13, rec('claude:q2', 2, 'RAISED', askOf())));

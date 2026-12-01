@@ -24,7 +24,7 @@ import wm.damage.core.util.Log
  * its value {occ, raisedAt, app, source, body, urgency, gatedBy, target, state, heldUntil?, kind, actions?, and for an
  * ask choices, multi, text?, doc?, answer?}. `occ` is both the occurrence and the unit of each interface's notice cursor, and it is written as TEXT:
  * [Notices.RULE] reads an occurrence only as text, so a number would make every read and dismiss change nothing,
- * unsaid (R0 §2). A core raises on the PC ([NoticeCore]), an agent ([Notices.ACTOR_KIND]) its own source only; reads
+ * unsaid (R0 §2). A core raises on the PC ([NoticeCore]), the agent ([Notices.CLAUDE]) its own source only; reads
  * and dismisses come from input on any interface; a state never moves backwards ([Notices.RULE]).
  * A RAISED record raised inside Quiet hours carries `heldUntil` (the PC's clock, ms): every interface reads it, none
  * decides the hold itself.
@@ -118,13 +118,9 @@ object Notices : WindowCore {
     const val PC = "pc"
     const val STREAM = "notices"
 
-    /** Claude's fixed device id (O3; D15): like [PC] outside the device table, an actor of kind [AGENT]. */
+    /** Claude's fixed device id (O3; D15): like [PC] outside the device table; the agent raises and withdraws only its
+     *  own source (the source named by its id) and nothing else (step 5's actor row brings the actor's kind). */
     const val CLAUDE = "claude"
-    const val AGENT = "agent"
-
-    /** The fixed ids that raise beside [PC], by actor kind (D15: no device-table row yet; step 5's agent actor takes
-     *  this place). An [AGENT] raises and withdraws only its own source (the source named by its id) and nothing else. */
-    val ACTOR_KIND: Map<String, String> = mapOf(CLAUDE to AGENT)
 
     /** The state each action writes. */
     val STATE_OF: Map<String, String> = mapOf(RAISE to RAISED, MARK_READ to READ, DISMISS to DISMISSED,
@@ -149,17 +145,18 @@ object Notices : WindowCore {
     }
 
     /** The record's apply-time rule for this window (`AppHost`, in the merge rule's place: a notice is ordered by its
-     *  occurrence, not by device clocks): a raise only from [PC] or an agent of [ACTOR_KIND] for its own source, always
-     *  written; every op carries its whole value (its occurrence as text, its action's state); any other op is written
-     *  only on the occurrence it carries and never moves a state backwards — a `read` after a dismiss of the same
-     *  occurrence, a dismiss of an occurrence a newer raise replaced, or an answer after a dismiss, changes nothing
-     *  (never said). An agent's withdraw names its own source; an answer names choices its ask offers. */
+     *  occurrence, not by device clocks): a raise only from [PC] or the agent [CLAUDE] for its own source, written only
+     *  above its id's standing occurrence; every op carries its whole value (its occurrence as text, its action's
+     *  state); any other op is written only on the occurrence it carries and never moves a state backwards — a `read`
+     *  after a dismiss of the same occurrence, a dismiss of an occurrence a newer raise replaced, or an answer after
+     *  a dismiss, changes nothing (never said). An agent's withdraw names its own source; an answer names choices its
+     *  ask offers (none, on a multi-choice ask, is an answer). */
     val RULE = ApplyRule { rec, op -> admit(rec, op) }
 
     private fun admit(rec: RecordView, op: Op): Admit? {
         val want = STATE_OF[op.action] ?: return null
         val own = op.action == RAISE
-        val agent = ACTOR_KIND[op.device] == AGENT
+        val agent = op.device == CLAUDE
         if (own && op.device != PC && !agent)
             return Admit.Refuse(Answer.Refused("a notice's ${op.action} is a raiser's own, not device ${op.device}'s", Answer.LEVEL))
         if (agent && (op.action != RAISE && op.action != WITHDRAW || op.targets.any { it.substringBefore(':') != op.device }))
@@ -170,13 +167,15 @@ object Notices : WindowCore {
         if (r == null || occ == null || text(r, "state") != want || op.targets.size != 1)
             return Admit.Refuse(Answer.Refused("a notice's ${op.action} carries one target and its whole value: occ as " +
                 "text and state $want", Answer.INVALID))
+        val standing = rec.item(Record.key(WINDOW, op.targets[0]))?.takeIf { !it.gone }?.value as? JsonObject
         if (own) {
             if (agent && text(r, "source").let { it != null && it != op.device })
                 return Admit.Refuse(Answer.Refused("the agent ${op.device} raises only its own source, not ${text(r, "source")}", Answer.LEVEL))
-            return Admit.Apply
+            // a raise not above its id's standing occurrence changes nothing: one sent again after a lost reply, or late
+            val stood = standing?.let { text(it, "occ")?.toLongOrNull() }
+            return if (stood != null && stood >= (occ.toLongOrNull() ?: Long.MIN_VALUE)) Admit.Keep else Admit.Apply
         }
-        val standing = rec.item(Record.key(WINDOW, op.targets[0]))?.takeIf { !it.gone }?.value as? JsonObject
-            ?: return Admit.Keep                                           // no notice to act on
+        if (standing == null) return Admit.Keep                            // no notice to act on
         if (text(standing, "occ") != occ) return Admit.Keep               // another occurrence
         val was = text(standing, "state")
         if ((RANK[want] ?: 0) < (RANK[was] ?: 0)) return Admit.Keep
@@ -197,7 +196,7 @@ object Notices : WindowCore {
         if (a.choices.toSet().size != a.choices.size) return "an answer names a choice once"
         if (!ask.multi && a.choices.size > 1) return "the ask takes one choice, not ${a.choices.size}"
         if (a.text != null && ask.text == null) return "the ask takes no typed answer"
-        if (a.choices.isEmpty() && a.text.isNullOrBlank()) return "an answer names a choice or carries text"
+        if (!ask.multi && a.choices.isEmpty() && a.text.isNullOrBlank()) return "an answer names a choice or carries text"
         return null
     }
 
