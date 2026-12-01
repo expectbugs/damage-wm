@@ -89,7 +89,7 @@ class WheelResidentTest {
         val late = Channel<Triple<Long, Arm, ByteArray>>(Channel.UNLIMITED)
         t.onNotify = { a, p -> if (StartRig.sid(p) == EvenHubMsg.SID) { late.trySend(Triple(System.currentTimeMillis() + 100, a, p)); null } else p }
         scope.launch { for ((due, a, p) in late) { val w = due - System.currentTimeMillis(); if (w > 0) delay(w); t.deliver(a, p) } }
-        scope.launch { while (true) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now); delay(4) } }
+        scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         val p = Persistence(dir.resolve("s.json"))
         p.put("shell.settings", ShellSettings(heightMode = height, depth = 8, cachedText = "on").toJson())
         val shell = Shell(CachedText(FakeText()), t, p, null, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
@@ -250,7 +250,7 @@ class WheelResidentTest {
         init {
             for (r in rows) shell.register(r)
             sim.imageObserver = { a, img -> images += a to img.copyOf() }
-            scope.launch { while (true) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now); delay(4) } }
+            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)

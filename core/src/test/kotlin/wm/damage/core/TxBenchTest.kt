@@ -415,7 +415,7 @@ class TxBenchTest {
         init {
             for (i in 0 until 7) shell.register(Row("w$i", "Win $i"))
             for (w in extra) shell.register(w)
-            scope.launch { while (true) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now); delay(4) } }
+            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
         fun <T> onLoop(block: () -> T): T {
             val out = java.util.concurrent.CompletableFuture<T>()

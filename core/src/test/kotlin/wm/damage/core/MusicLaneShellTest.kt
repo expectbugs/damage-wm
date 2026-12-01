@@ -163,7 +163,7 @@ class MusicLaneShellTest {
         init {
             shell.register(win)
             t.devProbe("c1", "$stage")
-            scope.launch { while (true) { val now = clock(); for (a in Arm.entries) sim.conformanceWake(a, now); delay(4) } }
+            scope.launch { while (true) { synchronized(sim) { val now = clock(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)
