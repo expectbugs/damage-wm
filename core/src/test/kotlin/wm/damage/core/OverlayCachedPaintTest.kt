@@ -803,11 +803,12 @@ class OverlayCachedPaintTest {
             val iLut = f.ops.indexOfFirst { it is DisplayOp.Lut }
             val iBox = f.ops.indexOfFirst { it is DisplayOp.Delta && it.box == box }
             assertTrue(iBox > iLut, "the LUT before the box's base, in one batch: ${shape(f)}")
+            r.assertGlassMatchesBelief("the menu open, dimmed")
+            // before the byte bound (P2F, the first review's gap 3): a dim missing is named as such, whatever the content's bytes
+            assertDimmedOnTheGlass(r, content, box, "the menu open")
             val bytes = open.flushes.sumOf(::batchBytes)
             println("OverlayCachedPaintTest: stage P2, the open's flushes $bytes B")
             assertTrue(bytes <= 1024, "the open with its dim at most 1 KB: $bytes B, ${open.shapes()}")
-            r.assertGlassMatchesBelief("the menu open, dimmed")
-            assertDimmedOnTheGlass(r, content, box, "the menu open")
             r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
             r.assertGlassMatchesBelief("the menu closed")
             assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "after the dismiss")
