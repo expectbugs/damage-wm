@@ -188,7 +188,7 @@ class Shell(
     /** §4.8 the keyboard (2026-09-01) — routed like the menu while open. */
     private val keyboard = KeyboardSurface(chromeText)
     /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
-    private val stack = PopoverStack(menu, keyboard) { switcher.open }
+    private val stack = PopoverStack(menu, keyboard, notifications) { switcher.open }
 
     /** The host's theme-icon source (2026-09-01) — set before start; every
      *  icon call site falls back to the drawn set when null or on a miss. */
@@ -526,7 +526,7 @@ class Shell(
             // a box on screen goes back to the queue unread and returns after
             if (notifications.active) {
                 if (notifications.furlingOut) {
-                    notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                    notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                     notifications.abandonFurl()
                 } else {
                     liftNotificationBox()
@@ -568,7 +568,7 @@ class Shell(
             settleSlidesForOverlay()
             if (notifications.active) {
                 if (notifications.furlingOut) {
-                    notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                    notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                     notifications.abandonFurl()
                 } else {
                     liftNotificationBox()
@@ -1945,7 +1945,7 @@ class Shell(
         // an UNFURLING box is lifted like a shown one (round 3 S1) — only a
         // furl owns its snapshot strip by strip and must not be disturbed
         if (!notifications.active || notifications.furlingOut) return
-        val lifted = notifications.restoreUnderFinished(comp.composed) ?: return
+        val lifted = notifications.surface.restoreUnderFinished(comp.composed) ?: return
         // the box's strings of this frame go with its pixels: a lift is followed by a slide that
         // moves the records under it, or by a requeue that never paints this rect again
         retire(lifted)
@@ -2067,7 +2067,7 @@ class Shell(
         }
         comp.planes = emptyList()
         comp.damageAll()
-        if (notifications.active) { notifications.invalidateUnder(); paintNotification() }
+        if (notifications.active) { notifications.surface.invalidateUnder(); paintNotification() }
     }
 
     /** Only the surfaces that moved — one rect each (the fid budget). */
@@ -2444,7 +2444,7 @@ class Shell(
         // a box mid-furl finishes at once and stays dismissed.
         if (notifications.active) {
             if (notifications.furlingOut) {
-                notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                 notifications.abandonFurl()
             } else {
                 liftNotificationBox()
@@ -2526,7 +2526,7 @@ class Shell(
         val key = sel.window?.id ?: "@main"
         if (previewPainted == key) return false
         previewPainted = key
-        notifications.invalidateUnder()     // preview repaints beneath the box
+        notifications.surface.invalidateUnder()     // preview repaints beneath the box
         paintContentOf(sel.window)          // no lifecycle hooks — render only
         paintSwitcherFrame()
         // the box (grace holds while the wheel is open) goes back on top with
@@ -2654,8 +2654,8 @@ class Shell(
     private fun paintNotification() {
         val n = notifications.current ?: return
         val silent = quiet
-        val full = notifications.fullRect(n, layout, silent)
-        notifications.captureUnder(comp.composed, full)
+        val full = notifications.surface.fullRect(n, layout, silent)
+        notifications.surface.captureUnder(comp.composed, full)
         retire(notifications.boxRect(layout, silent))      // the box at its current unfurl step: what `paint` fills
         val box = notifications.paint(comp.composed, layout, silent)
         if (box != null) comp.damage(box)
@@ -2853,7 +2853,7 @@ class Shell(
     private fun noticeLayoutKey(st: LinkState): List<Any>? {
         if (st.flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE == 0) return null
         val region = CfwModes.noticeRegion(st.cacheSize, st.bind) ?: return null
-        return listOf(region.first, layout.notificationMax, layout.content, notifications.ruleOffset(), notifications.maxLines(layout),
+        return listOf(region.first, layout.notificationMax, layout.content, notifications.surface.ruleOffset(), notifications.surface.maxLines(layout),
             settings.depth, settings.popupFade, settings.popupSlide, settings.popupLength, settings.popupFrames)
     }
 
@@ -2866,14 +2866,14 @@ class Shell(
             CfwModes.noticeRegion(st.cacheSize, st.bind) == null -> "no notice region in a ${st.cacheSize / 1024} KiB cache without BIND"
             // the coordinator's ruling (a): a notice costs Reader nothing — the slice is Page staging's while it pages
             pagingInFront() -> "page staging in front"
-            noticeCover(n) > Notifications.BAR_INSET -> "a nearer plane covers ${noticeCover(n)} of the box's edge columns (the bar's run starts ${Notifications.BAR_INSET} in)"
+            noticeCover(n) > NoticeSurface.BAR_INSET -> "a nearer plane covers ${noticeCover(n)} of the box's edge columns (the bar's run starts ${NoticeSurface.BAR_INSET} in)"
             sliceHeld(CfwModes.noticeRegion(st.cacheSize, st.bind)!!) -> "page staging's strips hold the slice"
             !st.draw2 || !st.leaseHeld || glassesSilent || sleep != null -> return null
             !ledgerReadable(st) -> "its programs cannot be counted on the glasses (Cached text off, or no count on this build)"
             noticeProgsFor != noticeLayoutKey(st) -> "its programs are not laid out for this layout yet"
             else -> null
         }
-        val lines = notifications.linesFor(n, layout)
+        val lines = notifications.surface.linesFor(n, layout)
         val p = if (why == null) noticeProgs.firstOrNull { it.style == style && it.lines == lines } else null
         if (p != null && p.rec.state == StagedRecord.State.PROVEN) return p
         if (style == PopupPrograms.Style.TIMER) noticeStepsSay(why ?: "its program is not counted on the glasses yet")
@@ -3011,8 +3011,8 @@ class Shell(
     private fun noticeLayout(st: LinkState, key: List<Any>) {
         val region = CfwModes.noticeRegion(st.cacheSize, st.bind) ?: return
         val out = ArrayList<NoticeProg>()
-        for (lines in 1..notifications.maxLines(layout)) {
-            val geo = PopupPrograms.Geo(notifications.windowBox(lines, layout), notifications.ruleOffset(), Notifications.BAR_INSET, settings.depth)
+        for (lines in 1..notifications.surface.maxLines(layout)) {
+            val geo = PopupPrograms.Geo(notifications.surface.windowBox(lines, layout), notifications.surface.ruleOffset(), NoticeSurface.BAR_INSET, settings.depth)
             val (pa, fa) = ListStaging.timing(geo.areaPx, ListStaging.ScrollMotion(settings.popupLength, settings.popupFrames))
             val hold = (wm.damage.core.motion.Motion.MAX_STEPS - fa - 1).coerceAtLeast(1)
             for (style in PopupPrograms.Style.entries) {
@@ -3050,7 +3050,7 @@ class Shell(
     private fun noticeCover(n: Notifications.Notice): Int {
         val d = settings.depth
         if (d <= 0) return 0
-        val box = notifications.fullRect(n, layout, false)
+        val box = notifications.surface.fullRect(n, layout, false)
         var near = d
         // the box's neighbourhood on each side, as far as its shift reaches: every REGION there (fix C-1: the remainder,
         // plane 0 with no region, is the base the compositor copies first and paints every region over — it never
@@ -3281,7 +3281,7 @@ class Shell(
         // the box at its nearer depth and the lanes at theirs, each widened by the largest shift (32 px) either way
         val n = notifications.current
         if (notifications.active && n != null) {
-            val box = notifications.fullRect(n, layout, false)
+            val box = notifications.surface.fullRect(n, layout, false)
             val wide = Rect(box.x - 32, box.y, box.w + 64, box.h)
             if (spec.rects.any { Rect(it.x - 32, it.y, it.w + 64, it.h).overlaps(wide) }) return null to "a notice box over a lane"
         }
@@ -8590,7 +8590,7 @@ class Shell(
             // up to its 5 s early (a silent-clock size from the record, a restyle or the Cached text row
             // landing inside them). As every sibling of this arm does after its clear
             // ([enterSilent], [handleSilentTick], the quiet furl's end, [paintExclusiveFull]).
-            if (notifications.active) { notifications.invalidateUnder(); paintNotification() }
+            if (notifications.active) { notifications.surface.invalidateUnder(); paintNotification() }
             return
         }
         retire(Rect(0, 0, comp.width, comp.height))      // the bars' cells and the content: all of it is painted again
@@ -8606,7 +8606,7 @@ class Shell(
         if (mode == Mode.SILENT) return
         contentComposes++
         slides = emptyList()
-        notifications.invalidateUnder()   // the content beneath is repainting
+        notifications.surface.invalidateUnder()   // the content beneath is repainting
         // while the wheel is open the backdrop belongs to the PREVIEWED entry
         // (§4.3) — an async repaint (an icon resolve, an invalidate) must not
         // swap it back to the current window under a settled preview
@@ -8898,7 +8898,7 @@ class Shell(
             if (switcher.open) planes.addAll(switcher.planes(layout, d, switcherMargin()))
             val n = notifications.current
             if (n != null) {
-                val box = notifications.fullRect(n, layout, silent = false)
+                val box = notifications.surface.fullRect(n, layout, silent = false)
                 val plane = when {
                     n.emergency && notifications.focused -> -4               // crossed: plane +1
                     notifications.focused -> 0
@@ -9174,12 +9174,12 @@ class Shell(
             val silent = quiet
             val n0 = notifications.current
             if (n0 != null) {
-                val full = notifications.fullRect(n0, layout, silent)
-                notifications.captureUnder(comp.composed, full)
+                val full = notifications.surface.fullRect(n0, layout, silent)
+                notifications.surface.captureUnder(comp.composed, full)
             }
             val more = notifications.stepUnfurl(layout, silent)
             notifications.lastVacated?.let { strip ->
-                if (!notifications.restoreUnder(comp.composed, strip)) {
+                if (!notifications.surface.restoreUnder(comp.composed, strip)) {
                     // snapshot invalidated (content repainted beneath): repaint
                     // the whole surface under it once, loudly correct
                     composeContent()
@@ -9191,7 +9191,7 @@ class Shell(
                 // box paints (queue-advance included); the plane-map diff in
                 // updatePlanes re-renders its region and cleans its old seams
                 if (quiet) {
-                    notifications.invalidateUnder()
+                    notifications.surface.invalidateUnder()
                     if (mode == Mode.EXCLUSIVE) paintExclusiveFull()
                     else {
                         val c = wallClock()
@@ -9200,7 +9200,7 @@ class Shell(
                         comp.damageAll()
                     }
                 } else {
-                    val restored = notifications.restoreUnderFinished(comp.composed)
+                    val restored = notifications.surface.restoreUnderFinished(comp.composed)
                     if (restored != null) { retire(restored); comp.damage(restored) } else composeContent()
                 }
                 updatePlanes()
@@ -9488,7 +9488,7 @@ class Shell(
                 val why = encodeUnplayable(st)
                 if (why != null) { pool.remove(e); k.leftOut += e to why; continue }
                 // the box's own rect, not its plane: with Global and the window's Depth both 0 there is no plane map
-                val box = notifications.current?.let { notifications.fullRect(it, layout, silent = mode == Mode.SILENT) }
+                val box = notifications.current?.let { notifications.surface.fullRect(it, layout, silent = mode == Mode.SILENT) }
                 if (record) k.cells = screenCells(screenRuns().filter { box == null || !it.rect.overlaps(box) }, Rect(0, 0, comp.width, layout.safe.bottom))
             }
             k.pick = e
@@ -9597,7 +9597,7 @@ class Shell(
         // K1 §9: a box on screen goes back to the queue unread, and returns after the transition
         if (notifications.active) {
             if (notifications.furlingOut) {
-                notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                 notifications.abandonFurl()
             } else {
                 liftNotificationBox()

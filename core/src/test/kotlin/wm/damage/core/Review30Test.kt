@@ -102,7 +102,7 @@ class Review30Test {
         n.takeFocus()
         val g = Gray8(640, 480)
         val box = n.paint(g, l, silent = false)!!
-        val full = n.fullRect(n.current!!, l, silent = false)
+        val full = n.surface.fullRect(n.current!!, l, silent = false)
         assertEquals(full, box, "the box should be fully unfurled")
         // the source rule is the first full-width run of its own level; none
         // of its rows may carry anything else

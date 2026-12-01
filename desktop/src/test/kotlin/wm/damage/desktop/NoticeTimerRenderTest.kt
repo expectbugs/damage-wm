@@ -172,7 +172,7 @@ class NoticeTimerRenderTest {
             repeat(Notifications.GRACE_STEPS) { shell.graceStepByHand(); calm("warm: step") }
             shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); calm("warm: dismissed")
             val n = notice()
-            val wrapped = idle("wrap") { shell.notifications.bodyLines(n, shell.layout) }
+            val wrapped = idle("wrap") { shell.notifications.surface.bodyLines(n, shell.layout) }
             assertEquals(lines, wrapped.size, "the $tag body wraps to $lines line(s): $wrapped")
             val arrival = priced("arrival") { shell.postNotice(n) }
             if (pictures) picture("nt-$tag-s0")

@@ -8,37 +8,51 @@ import wm.damage.core.gfx.Level
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
+import wm.damage.core.text.Wrap
 
 /*
  * The popover family's surface (`POPOVER.md` §3; stage P2, `private/build087/POP-P0-design.md` §1): one modal stack
- * the shell reads once per decision, one under-capture, the dim behind an open popover, and MENU — the first type,
- * [MenuSurface] below (its name kept: the presenters build `MenuSurface.Spec`s, D15). NOTICE, CONFIRM and ASK join in
- * P3–P5; until then the notice keeps its own lift-and-requeue and its own capture.
+ * the shell reads once per decision, one under-capture, the dim behind an open popover, MENU — the first type,
+ * [MenuSurface] below (its name kept: the presenters build `MenuSurface.Spec`s, D15) — and NOTICE (stage P3a,
+ * [NoticeSurface]: the box's geometry, paint and capture; `Notifications` keeps the policy). CONFIRM and ASK join in
+ * P4–P5.
  */
 
 /** The stack's entries, top first when read ([PopoverStack.top]). */
-enum class PopoverKind { WHEEL, MENU, KEYBOARD }
+enum class PopoverKind { WHEEL, MENU, KEYBOARD, NOTICE }
 
 /**
- * The one modal stack (design §1). Its state is the surfaces' own `open` — no second copy to fall out of step — and
- * the rules of what may open over what are the shell's, unchanged: MENU and the keyboard refuse each other and the
- * wheel, the wheel displaces both, so at most one entry is up and [top] is that one. Loop-only.
+ * The one modal stack (design §1). Its state is the surfaces' own `open` and the notice's `active` — no second copy to
+ * fall out of step — and the rules of what may open over what are the shell's: MENU and the keyboard refuse each other
+ * and the wheel, the wheel displaces both, and a notice sits under whichever is up (P3a, D54 item 3: beneath a menu,
+ * shown; behind the wheel or the keyboard, queued). [top] is the one that has focus. Loop-only.
  */
-class PopoverStack(private val menu: MenuSurface, private val keyboard: KeyboardSurface, private val wheelOpen: () -> Boolean) {
+class PopoverStack(private val menu: MenuSurface, private val keyboard: KeyboardSurface, private val notice: Notifications,
+                   private val wheelOpen: () -> Boolean) {
     fun top(): PopoverKind? = when {
         wheelOpen() -> PopoverKind.WHEEL
         menu.open -> PopoverKind.MENU
         keyboard.open -> PopoverKind.KEYBOARD
+        notice.active -> PopoverKind.NOTICE
         else -> null
     }
-    /** Anything up: the wheel, a menu or the keyboard. */
-    val open: Boolean get() = top() != null
+    /** Up over the window and over any notice: the wheel, a menu or the keyboard. */
+    val open: Boolean get() = top().let { it != null && it != PopoverKind.NOTICE }
     /** A popover the window owns (MENU or the keyboard), the wheel not counted. */
     val modal: Boolean get() = top().let { it == PopoverKind.MENU || it == PopoverKind.KEYBOARD }
+    /** P3a (D54 items 3 and 7): a notice shown beneath an open menu — no focus, its timer waiting, one [STEP] back; it
+     *  comes up when the menu closes. A furl never runs beneath (a withdraw there drops the box at once). */
+    val noticeBeneath: Boolean get() = menu.open && notice.active && !notice.furlingOut
+
+    companion object {
+        /** `Popover step` (`POPOVER.md` §3.4; D54 item 6): how far behind the top popover's plane 0 the one beneath
+         *  sits — one notch, one constant until his look on glass. */
+        const val STEP = 4
+    }
 }
 
-/** What a surface covered, captured before its first paint and put back at its close (MENU and the keyboard; the
- *  notice's joins in P3). One snapshot per box rect; a compose under the box or a layout change invalidates it, and
+/** What a surface covered, captured before its first paint and put back at its close (MENU, the keyboard and the
+ *  notice: the furl puts it back strip by strip, [restorePart]). One snapshot per box rect; a compose under the box or a layout change invalidates it, and
  *  a null [restore] tells the caller to repaint the content instead. */
 class UnderCapture {
     private var under: Gray8? = null
@@ -53,6 +67,15 @@ class UnderCapture {
     }
 
     fun invalidate() { under = null; underRect = null }
+
+    /** Put back the part [r] (panel coordinates) and keep the snapshot; false where no snapshot covers it. */
+    fun restorePart(g: Gray8, r: Rect): Boolean {
+        val u = under ?: return false
+        val ur = underRect ?: return false
+        if (!ur.contains(r)) return false
+        g.blit(u, Rect(r.x - ur.x, r.y - ur.y, r.w, r.h), r.x, r.y)
+        return true
+    }
 
     fun restore(g: Gray8): Rect? {
         val u = under
@@ -310,5 +333,279 @@ class MenuSurface(private val text: TextRasterizer) {
         const val ROW_H = 24
         const val TITLE_H = 18
         const val CHROME_H = TITLE_H + 4 + 8   // title + rule gap + bottom pad (kept even)
+    }
+}
+
+/**
+ * NOTICE — the family's box for a notice (stage P3a; `POPOVER.md` §4.2: `Notifications` keeps the policy — the queue,
+ * coalescing, focus and its grace, the unfurl's step — and the presentation is here). Bespoke, deliberately not the
+ * switcher (`DESIGN.md` §4.5): the box is a HOLE, not a card — it clears its region to transparency and floats marks in
+ * the gap, bracketed by two horizontal rules (RLE-cheap). It unfurls downward from a rule (the reveal costs the same bytes
+ * as one static paint), arrives at the content plane, and STEPS FORWARD when it takes focus after the grace — which it
+ * shows: its top rule fills and its ink fades in as the timer runs. Emergencies get the 608-wide doubled-rule band at
+ * plane +1. Its under-capture is the family's [UnderCapture].
+ */
+class NoticeSurface(private val text: TextRasterizer) {
+
+    private val under = UnderCapture()
+
+    /** Capture the under-content from [g] for [box] if not yet captured. Call BEFORE the first paint of a new box. */
+    fun captureUnder(g: Gray8, box: Rect) = under.capture(g, box)
+    /** The content beneath changed (composeContent while a box is up): the snapshot no longer restores truthfully. */
+    fun invalidateUnder() = under.invalidate()
+    /** Restore the under-content region [r] (panel coords) into [g] — a furl's vacated strip; false if no valid snapshot
+     *  covers it. */
+    fun restoreUnder(g: Gray8, r: Rect): Boolean = under.restorePart(g, r)
+    /** The furl finished: restore the whole covered region and clear the snapshot. Returns the restored rect for damage,
+     *  or null when the snapshot was invalidated (caller repaints instead). */
+    fun restoreUnderFinished(g: Gray8): Rect? = under.restore(g)
+
+    private val fSmall = FontSpec(Face.SYSTEM, 13, bold = true)
+    private val fTiny = FontSpec(Face.SYSTEM, 12, bold = true)
+    private val fBody = FontSpec(Face.SYSTEM, 17)
+    private val fBig = FontSpec(Face.SYSTEM, 21, bold = true)
+
+    /**
+     * The box's vertical rhythm, MEASURED from the chrome face (review §28
+     * #10, the menu's rule applied here): a 16 px source band and a 24 px
+     * body pitch are what Clear Sans 13 bold / 17 fit at 100 %, and they stay
+     * exactly that there; under the global font scale the source line's
+     * baseline fell below its rule and the body lines ran into each other.
+     * Even values only (the box is a damage rect). The line count follows
+     * from the room the layout gives the box, never the other way round.
+     */
+    private fun srcH(): Int = maxOf(16, evenUp(text.metrics(fSmall).ascent))
+
+    /**
+     * Where a line of [f] is drawn so its BASELINE lands on the source band's
+     * last row — i.e. so the rule below the band is clear of every cap.
+     *
+     * 🔴 The band is 16 px and the face INKS 20 (Clear Sans 13 bold: ascent 16,
+     * descent 4), so a constant offset cannot place it: drawn at `+2` the caps
+     * ran to row 17 and the rule at 16-17 struck straight through the source
+     * line, the queue badge and the timestamp (review §30, seen in
+     * `snapshots/08-notification-focused.png`). Placed from the MEASURED
+     * ascent the ink ends at `srcH - 1`, one row above the rule, at every
+     * step of the font ladder; descenders still hang into the rule, which is
+     * the same overlap `Draw.lineBelow` allows everywhere else.
+     */
+    private fun srcY(f: FontSpec): Int = srcH() - text.metrics(f).ascent
+    private fun pitch(): Int = maxOf(24, evenUp(text.metrics(fBody).let { it.ascent + it.descent } - 1))
+    private fun evenUp(v: Int): Int = (v + 1) / 2 * 2
+    /** Body lines the WINDOW form can show inside [Layout.notificationMax]. */
+    private fun roomFor(l: Layout): Int = ((l.notificationMax.h - srcH() - 16) / pitch()).coerceIn(1, 3)
+
+    // ------------------------------------------------------------------ paint
+    /** The box rect at the CURRENT unfurl step (grows downward from its top
+     *  rule, §4.5), in whole lines so it quantizes for free. */
+    fun boxRect(n: Notifications.Notice, unfurl: Int, l: Layout, silent: Boolean): Rect {
+        val full = fullRect(n, l, silent)
+        if (unfurl >= 4) return full
+        val h = maxOf(2, Geometry.snapY(full.h * unfurl / 4))
+        return Rect(full.x, full.y, full.w, h)
+    }
+
+    fun fullRect(n: Notifications.Notice, l: Layout, silent: Boolean): Rect {
+        if (n.emergency) {
+            // full-content-width band, doubled rules, plane +1 (§4.5)
+            return Rect(l.content.x, Geometry.snapY(l.content.y + l.content.h / 2 - 38), 608.coerceAtMost(l.content.w), 76)
+        }
+        if (silent) {
+            val cx = l.safe.x + l.safe.w / 2
+            val h = srcH() + 8 + pitch() + 8                      // 56 at 100 %
+            return Rect(Geometry.snapX(cx - SILENT_W / 2), Geometry.snapY(l.content.y + l.content.h / 2 - h / 2), SILENT_W, h)
+        }
+        return windowBox(linesFor(n, l), l)
+    }
+
+    /** Build K1-4a: the window form's box rect for a body of [lines] visible lines at [l] (the engine's programs are
+     *  laid out per line count), the visible lines of [n], the most a box holds, and its top rule's row offset. */
+    fun linesFor(n: Notifications.Notice, l: Layout): Int = bodyLines(n, l).size.coerceIn(1, roomFor(l))
+    fun maxLines(l: Layout): Int = roomFor(l)
+    fun ruleOffset(): Int = srcH()
+
+    fun windowBox(lines: Int, l: Layout): Rect {
+        val h = srcH() + 2 + 6 + lines * pitch() + 6 + 2
+        val m = l.notificationMax
+        // CENTRED on its own height, the way the silent box two lines above
+        // already is (review §30): the box is 104 at 100 % — the design's own
+        // number, so that render is unchanged — but a shorter box (a
+        // one-liner, or the two lines a 130 % face leaves room for) hung from
+        // the design box's TOP edge and sat above the axis every other
+        // surface shares
+        return Rect(m.x, Geometry.snapY(l.content.y + l.content.h / 2 - h / 2), m.w, h)
+    }
+
+    internal fun maxLinesFor(n: Notifications.Notice, l: Layout) = if (n.emergency) 1 else roomFor(l)
+
+    /** Wrapped against the box's fixed width — NOT fullRect, whose height
+     *  depends on this count (that cycle was a real stack overflow, caught by
+     *  the first selfcheck run).
+     *
+     *  ⚠ The width is per FORM (review 2026-09-03): the window box is 248 px,
+     *  the silent one only [SILENT_W]. Wrapping the silent form to the window
+     *  width ran its body up to 40 px past its own box — cut on the glass with
+     *  no mark, and the part outside the damaged rect was ink in `composed`
+     *  that nothing would ever send. */
+    fun bodyLines(n: Notifications.Notice, l: Layout, silent: Boolean = false): List<String> =
+        // wrapped on the string `paint` DRAWS (R3, review 2 2A-1): each paragraph substituted
+        // first (a character the face lacks, a control code, becomes its `?`), '\n' kept for
+        // the wrap. A raw wrap measured a joiner as 0 px; drawn as an 8 px `?`, a line that
+        // filled the width came back wider and `Draw.fit` cut its tail, on no other line.
+        Wrap.wrap(n.body.split('\n').joinToString("\n") { Draw.dynamic(text, it, fBody) },
+            fBody, text, bodyWidth(l, silent))
+
+    private fun bodyWidth(l: Layout, silent: Boolean): Int =
+        (if (silent) SILENT_W else l.notificationMax.w) - 16
+
+    /** Paint [n]'s box at [box] (its rect at the unfurl's step: [boxRect]) over the content, as the policy's state says:
+     *  [focused], its timer on the glasses ([engine]) or at [graceStep], its body at [scroll], [queued] behind it. */
+    fun paint(g: Gray8, l: Layout, silent: Boolean, n: Notifications.Notice, box: Rect, focused: Boolean, engine: Boolean,
+              graceStep: Int, scroll: Int, queued: Int): Rect {
+        g.fillRect(box, Level.BG)                        // the hole — level 0 is see-through
+        val full = fullRect(n, l, silent)
+
+        if (n.emergency) {
+            for (yy in intArrayOf(full.y, full.y + 4, full.bottom - 6, full.bottom - 2)) {
+                if (yy < box.bottom) g.fillRect(full.x, yy, full.w, 2, Level.HOT)
+            }
+            // the same grace, so the same timer (§4.5 rule 3): the outer top rule is its bar — dim, and lit at its
+            // own level under the text column to the timer's share — until the band takes focus. No fade: level 15 is
+            // spent here.
+            if (!focused) {
+                g.fillRect(full.x, full.y, full.w, 2, Level.MID)
+                g.fillRect(full.x + BAND_INSET, full.y, barShare(full.w - 2 * BAND_INSET, focused, graceStep), 2, Level.HOT)
+            }
+            if (box.h >= 30) drawStr(g, full.x + 16, full.y + 12, "EMERGENCY ALERT", Level.HOT, fSmall)
+            // FITTED: the band is 608 px and the body is external text — an
+            // unbounded draw at fBig walks off the band into undamaged pixels
+            // (review 2 2026-09-02, the same class as the source line below)
+            if (box.h >= 56) Draw.fit(g, text, full.x + 16, full.y + 32,
+                Draw.dynamic(text, n.body, fBig), Level.HOT, fBig, full.w - 32, Level.HOT)
+            return box
+        }
+
+        // dim until focus (§4.5): the window form fades in with the timer ([graceInk]); the quiet forms never take
+        // focus and have no timer — they keep the one dim level they always had
+        val bright = if (focused) 1.0 else 0.6
+        fun lv(base: Int) = when {
+            silent -> (base * bright).toInt()
+            focused || engine -> base
+            else -> graceInk(base, graceStep)
+        }
+        val srcH = srcH()
+        val pitch = pitch()
+        // top rule + source line. In the window form before focus the rule is the timer's bar (2026-11-19): level 1,
+        // and lit at [BAR_LIT] under the text column to the timer's share — one run a row more, no new mark; at focus
+        // the rule as it always was, whole at its own level. Drawn once the box has grown past it (the unfurl's first frames are shorter: ink
+        // outside the box is never sent)
+        if (box.h >= srcH + 2) {
+            if (silent || focused) g.fillRect(full.x, full.y + srcH, full.w, 2, lv(Level.DIM))
+            else {
+                g.fillRect(full.x, full.y + srcH, full.w, 2, Level.FAINT)
+                g.fillRect(full.x + BAR_INSET, full.y + srcH, if (engine) full.w - 2 * BAR_INSET else barShare(full.w - 2 * BAR_INSET, focused, graceStep), 2, BAR_LIT)
+            }
+        }
+        if (box.h >= 16) {
+            val tw = text.measure(n.timeHHMM, fTiny)
+            // the source is a HANDLE and shares its line with the queue badge
+            // and the clock: fit it to the room before whichever comes first,
+            // or "DAMAGE · compositor" overprints both (every internal source
+            // is long enough to reach the badge — review 2 2026-09-02)
+            val srcEnd = if (queued == 0) full.right - 8 - tw - 6 else full.x + full.w / 2 - 16
+            Draw.fit(g, text, full.x + 8, full.y + srcY(fSmall), Draw.dynamic(text, n.source, fSmall),
+                lv(Level.HEAD), fSmall, srcEnd - (full.x + 8), lv(Level.DIM))
+            val tinyY = full.y + srcY(fTiny)
+            if (queued > 0) {
+                drawStr(g, full.x + full.w / 2 - 12, tinyY, "+$queued", lv(Level.DIM), fTiny)
+            }
+            drawStr(g, full.right - 8 - tw, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
+        }
+        val lines = bodyLines(n, l, silent)
+        val visible = if (silent) 1 else maxLinesFor(n, l)
+        // FITTED, not drawn raw: the wrap above already fits this form's width,
+        // and the fit is what makes a residue impossible rather than a matter
+        // of the two widths agreeing (review 2026-09-03)
+        var lastY = -1
+        var drawn = 0
+        // the silent box holds exactly ONE body line by height: when more
+        // exist, reserve the continuation mark's own room so it can never
+        // land on the tail of the text
+        val markRoom = if (silent && lines.size > 1) 16 else 0
+        for (i in 0 until visible) {
+            val idx = scroll + i
+            if (idx >= lines.size) break
+            val y = full.y + srcH + 8 + i * pitch
+            if (y + pitch - 4 > box.bottom) break
+            Draw.fit(g, text, full.x + 8, y, Draw.dynamic(text, lines[idx], fBody),
+                lv(Level.BODY), fBody, full.w - 16 - markRoom, lv(Level.DIM))
+            lastY = y
+            drawn++
+        }
+        // the SILENT form shows one line and has no scroll rule to advertise
+        // the rest: mark the cut, never hide it (§2.4 r3 — the box is still in
+        // the queue and shows in full on wake)
+        if (silent && lastY >= 0 && scroll + drawn < lines.size) {
+            wm.damage.core.gfx.Icons.tri(g, full.right - 14, lastY + 5, 11, lv(Level.DIM))
+        }
+        // bottom rule carries scroll position within the message (§4.5)
+        if (box.h >= full.h) {
+            g.fillRect(full.x, full.bottom - 2, full.w, 2, Level.FAINT)
+            if (lines.size > visible) {
+                val frac = scroll.toDouble() / (lines.size - visible)
+                val span = full.w * visible / lines.size
+                g.fillRect(full.x + ((full.w - span) * frac).toInt(), full.bottom - 2, span, 2, lv(Level.HEAD))
+            }
+        }
+        return box
+    }
+
+    /** The width of the bar's run [span] the timer has lit: [GRACE_STEPS] equal parts, each a multiple of 4 px. */
+    fun barShare(span: Int, focused: Boolean, graceStep: Int): Int =
+        if (focused) span else span * graceStep / Notifications.GRACE_STEPS / 4 * 4
+
+    companion object {
+        /** The silent/exclusive box's width (§1.5) — narrower than the window
+         *  form's [Layout.notificationMax], which is why [bodyLines] must know
+         *  which form it is wrapping for. */
+        const val SILENT_W = 200
+        /**
+         * How far in from each end of its rule the bar runs: under the text column (the box's text is 8 px in, the
+         * band's 16), so a step never changes the rule's ends. Measured (build NT, `NoticeTimerRenderTest`): with the
+         * bar running from the box's edge, a step that changed the rule's first pixels — the first step, an input's
+         * reset — reached, through the box's depth shift, cells the plane beside it owns; the compositor then refused
+         * the box's strings as draws and sent its text as pixels (437 B for a one-line box where a step is 80).
+         */
+        const val BAR_INSET = 8
+        /** The bar's lit part: the body's reading level, so it reads against the level-1 rule it fills — "make the
+         *  focus timer more obvious" (the lead's look at the renders, 2026-11-19: the rule's own level 3 on 1 was too
+         *  close). Not faded: the bar is the timer, not the box's ink. */
+        val BAR_LIT = Level.BODY
+        const val BAND_INSET = 16
+        /** The window form's ink before focus: "from like 30% to 90% gradually as the timer goes" (his words). */
+        const val ARRIVAL_PCT = 30
+        const val LAST_PCT = 90
+
+        /**
+         * The ink of a mark whose focused level is [base] (a [Level] value) at grace step [step]: [ARRIVAL_PCT] % of
+         * its level at arrival (step 0), rising evenly to [LAST_PCT] % at the last step before focus
+         * ([GRACE_STEPS] − 1), rounded to the nearest of the 16 levels and never below level 1 — a mark that shows
+         * at focus shows throughout. At focus the box draws its full levels. The table per element is
+         * `DESIGN.md` §4.5's "The timer is visible" (pinned by `NoticeTimerTest`).
+         */
+        fun graceInk(base: Int, step: Int): Int {
+            val lvl = (base + 8) / 17
+            if (lvl == 0) return 0
+            val span = Notifications.GRACE_STEPS - 1
+            val pctSpan = ARRIVAL_PCT * span + (LAST_PCT - ARRIVAL_PCT) * step.coerceIn(0, span)   // percent × span
+            return Level.of(maxOf(1, (2 * lvl * pctSpan + 100 * span) / (200 * span)))
+        }
+    }
+
+    private fun drawStr(g: Gray8, x: Int, y: Int, s: String, lv: Int, f: FontSpec) {
+        // notice text is external (SMS bodies, session tails): '?'-substitute
+        // uncoverable glyphs — silent tofu on glass is the §Type failure
+        // (review 2026-09-01 L1)
+        text.draw(g, x / 4 * 4, y / 2 * 2, Draw.dynamic(text, s, f), f, lv)
     }
 }
