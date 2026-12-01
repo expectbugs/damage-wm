@@ -338,7 +338,8 @@ class Shell(
     private var flushFailStreak = 0
     private var chromeDirty = true
     private var chromeIdleFlush = false
-    /** The [flushesSubmitted] number of the latest flush an idle tick's chrome sync damaged (loop-only; decisions D7). */
+    /** The [flushesSubmitted] number of the latest flush that carried an idle tick's chrome, set where that flush is counted
+     *  (loop-only; decisions D7, D15). */
     private var idleChromeFlush = -1L
     private val msgs = Channel<Msg>(Channel.UNLIMITED)
     private val queued = java.util.concurrent.atomic.AtomicInteger(0)
@@ -9180,6 +9181,7 @@ class Shell(
         refreshStatusWord(st)
         val firstOfGesture = pumpPriority && inputFlushPending
         val allowTelemetry = !firstOfGesture && (pumpPriority || animated || chromeIdleFlush)
+        var idleChromeSynced = false              // D15: an idle tick's sync damaged a cell; the flush that carries it records it
         if ((chromeDirty || allowTelemetry) && !quiet && (comp.hasPending || animated || chromeIdleFlush)) {
             // One rect per BAR, never one per cell (§2.4 rule 2). A sync with
             // nothing dirty paints only the cells that changed — the readout
@@ -9192,7 +9194,7 @@ class Shell(
             val held = if (idleOnly && flushesSubmitted <= idleChromeFlush) chromeThru else null
             val s0 = chromeState()
             val cells = chrome.sync(comp.composed, layout, if (held != null) s0.copy(thru = held) else s0, allowTelemetry)
-            if (idleOnly && cells.isNotEmpty()) idleChromeFlush = flushesSubmitted + 1
+            idleChromeSynced = idleOnly && cells.isNotEmpty()
             val top = cells.filter { it.y < layout.topDivider.bottom }
             val bottom = cells.filter { it.y >= layout.bottomDivider.y }
             if (top.isNotEmpty()) comp.damage(top.reduce(Rect::union))
@@ -9332,6 +9334,7 @@ class Shell(
                     if (localTail.isNotEmpty()) { localTailFlushes += id; for (h in lists) h.listBind.tailSent(id, h.listBindEntriesSent()) }
                     inflightFlushes[id] = assembled
                     flushesSubmitted++
+                    if (idleChromeSynced) idleChromeFlush = flushesSubmitted   // D15: never for a pump that sent nothing
                     cachedRectsShipped += comp.cachedRectsThisAssemble
                     stagedRectsShipped += comp.stagedRectsThisAssemble
                     if (pumpPriority) inputFlushPending = false
