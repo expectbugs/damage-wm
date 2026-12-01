@@ -405,12 +405,12 @@ class NoticeEngineTest {
     /**
      * P3a (D54 items 3 and 4): a menu opened over a box whose timer runs on the glasses — the timer in slot 2 is closed
      * by the menu's write over its box (the transport's rule), no PLAY goes and no step is owed while the box is beneath
-     * (the engine's flag down), and the glasses' shadow is the shell's belief; at the menu's close the timer's PLAY goes
-     * again (the box's grace from the close) and the shadow is still the belief. Watched on the unfixed tree: the box
-     * lifted back to the queue.
+     * (the engine's flag down), and the glasses' shadow is the shell's belief; at the menu's close the box takes focus
+     * (D54 item 4): no PLAY goes, nothing is open in slot 2, no step is owed, and the shadow is still the belief. Watched
+     * on the unfixed tree: the box lifted back to the queue.
      */
     @Test
-    fun aMenuOverABoxWithItsTimerOnTheGlassesClosesItAndTheCloseStartsItAgain_P3a(): Unit = runBlocking {
+    fun aMenuOverABoxWithItsTimerOnTheGlassesClosesItAndTheCloseHandsItFocus_P3a(): Unit = runBlocking {
         val r = Rig()
         try {
             r.shell.register(Rows("list"))
@@ -431,8 +431,8 @@ class NoticeEngineTest {
             r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); r.settle("the close"); r.calmCache("the close")
             assertTrue(!r.shell.menuIsOpen, "the menu closed")
             val u = r.snap("up")
-            assertTrue(u.engine && u.open != null && !u.focused, "the close: the timer's PLAY again (engine ${u.engine}, open ${u.open})")
-            r.assertTimerAlive("after the menu's close")
+            assertTrue(u.focused && u.open == null, "the close: the box holds focus and no timer plays (open ${u.open})")
+            assertTrue(!r.sample("owed after") { r.shell.graceState().second }, "no step owed for a box that holds focus")
             r.assertShadowIsBelief("the box after the menu's close")
         } finally { r.close() }
     }

@@ -1072,10 +1072,10 @@ class OverlayCachedPaintTest {
 
     /**
      * P3a (D54 items 3, 4 and 7): a notice arriving over an open menu shows beneath it — no focus, no timer, one step back,
-     * dimmed with the content — and gestures stay with the menu; at the menu's close it comes up with its grace (rule 1:
-     * from the close) and takes focus at the grace's end; dismissed, the content is back as it was before the menu (its
-     * capture, retaken by the close's compose, holds neither the menu nor the dim). Watched on the unfixed tree: the box
-     * queued unshown behind the menu (`handleNotice`'s `show = false`). Prints the first flushes the report quotes.
+     * dimmed with the content — and gestures stay with the menu; at the menu's close it takes focus in the closing flush
+     * (full ink, plane 0); dismissed, the content is back as it was before the menu (its capture, retaken by the close's
+     * compose, holds neither the menu nor the dim). Watched on the unfixed tree: the box queued unshown behind the menu
+     * (`handleNotice`'s `show = false`). Prints the first flushes the report quotes.
      */
     @Test
     fun aNoticeArrivingOverAMenuShowsBeneathItAndComesUpAtItsClose_P3a(): Unit = runBlocking {
@@ -1100,6 +1100,9 @@ class OverlayCachedPaintTest {
             assertTrue(r.sample("shown") { r.shell.notifications.active }, "the notice is shown, not queued unshown behind the menu")
             assertTrue(r.shell.menuIsOpen && !r.sample("focus") { r.shell.notifications.focused }, "the menu keeps focus; the box has none")
             assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no timer runs for a box beneath a menu")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch of the menu")
+            assertTrue(r.shell.menuIsOpen && !r.sample("focus") { r.shell.notifications.focused }, "the notch went to the menu")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "an input to the menu arms no timer for the box beneath")
             val box = boxRectOf(r, "the box")
             assertTrue(box.h > menuBox.h, "the box ($box) is taller than the menu ($menuBox): it shows above and below it")
             val (plane, first) = boxPlane(r, box, "beneath")
@@ -1111,14 +1114,18 @@ class OverlayCachedPaintTest {
             var ink = 0
             for (y in box.y until menuBox.y) for (x in box.x + 8 until box.right - 8) ink = maxOf(ink, wm.damage.core.gfx.Pack.level(l[x, y]))
             assertTrue(ink in 1..wm.damage.core.shell.PopoverDim.TABLE.max(), "the box's ink above the menu is on the glass, dimmed: level $ink")
-            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the menu")
+            val close = r.step("cancel the menu") { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }
+            println("OverlayCachedPaintTest: P3a, the hand-over at a dimmed menu's cancel: ${close.flushes.map(::batchBytes)} B: ${close.shapes()}")
             assertTrue(!r.shell.menuIsOpen, "the double-tap went to the menu: it closed")
-            assertTrue(r.sample("up") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is up, without focus yet")
-            assertTrue(r.sample("timer") { r.shell.graceState().second }, "the box's grace runs from the menu's close")
-            assertEquals(8, boxPlane(r, box, "up").first, "the box in its grace sits with the content")
-            r.assertGlassMatchesBelief("the box up after the menu's close")
-            graceToFocus(r, "the box after the menu")
-            assertEquals(0, boxPlane(r, box, "focused").first, "focused, the box steps forward to plane 0")
+            assertTrue(r.sample("up") { r.shell.notifications.active && r.shell.notifications.focused }, "the box took focus at the menu's close")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no grace runs for a box that holds focus")
+            assertEquals(0, boxPlane(r, box, "focused").first, "focused at the close, the box steps forward to plane 0")
+            assertHandedOverInTheFirstFlush(close, box)
+            r.assertGlassMatchesBelief("the box focused at the menu's close")
+            val (l2, _) = r.sample("the glass, focused") { r.lens(true) to r.lens(false) }
+            var ink2 = 0
+            for (y in box.y until menuBox.y) for (x in box.x + 8 until box.right - 8) ink2 = maxOf(ink2, wm.damage.core.gfx.Pack.level(l2[x, y]))
+            assertEquals(wm.damage.core.gfx.Pack.level(Level.HEAD), ink2, "the box at full ink on the glass at the close (its source line)")
             r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the box")
             assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box is gone")
             r.assertGlassMatchesBelief("the box dismissed")
@@ -1127,10 +1134,10 @@ class OverlayCachedPaintTest {
     }
 
     /**
-     * P3a (D54 item 3): a menu opened over a shown box keeps it in the stack beneath — dim, one step back, no focus, no
-     * timer — the step back riding the open's own flush (`POPOVER.md` §3.9); at the menu's close the box comes up with its
-     * grace from that flush and takes focus at its end. Watched on the unfixed tree: the box lifted and queued
-     * ("decision-6"). Prints the open's and the close's first flushes.
+     * P3a (D54 items 3 and 4): a menu opened over a shown box keeps it in the stack beneath — dim, one step back, no
+     * focus, no timer — the step back riding the open's own flush (`POPOVER.md` §3.9); at the menu's close the box takes
+     * focus in the closing flush (full ink, the step forward). Watched on the unfixed tree: the box lifted and queued
+     * ("decision-6"). Prints the open's and the close's flushes.
      */
     @Test
     fun aMenuOpenedOverAShownNoticeKeepsItBeneathOneStepBack_P3a(): Unit = runBlocking {
@@ -1163,14 +1170,110 @@ class OverlayCachedPaintTest {
             r.assertGlassMatchesBelief("the menu over the box")
             val close = r.step("the menu's close") { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }
             println("OverlayCachedPaintTest: P3a, the hand-over at the menu's close: ${close.flushes.map(::batchBytes)} B: ${close.shapes()}")
-            assertTrue(!r.shell.menuIsOpen && r.sample("up") { r.shell.notifications.active && !r.shell.notifications.focused },
-                "the menu closed and the box is up, its grace from the close")
-            assertTrue(r.sample("timer") { r.shell.graceState().second }, "the grace runs")
-            r.assertGlassMatchesBelief("the box after the menu's close")
-            graceToFocus(r, "the box after the menu")
-            assertEquals(0, boxPlane(r, box, "focused again").first, "plane 0 at focus")
+            assertTrue(!r.shell.menuIsOpen && r.sample("up") { r.shell.notifications.active && r.shell.notifications.focused },
+                "the menu closed and the box took focus in its flush")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no grace runs for a box that holds focus")
+            assertEquals(0, boxPlane(r, box, "focused again").first, "plane 0 at the close")
+            assertHandedOverInTheFirstFlush(close, box)
             r.assertGlassMatchesBelief("the box focused again")
         } finally { r.close() }
+    }
+
+    /**
+     * P3a (D54 item 4): a commit of a menu row with a box beneath (the handler opening nothing after it) hands focus to the
+     * box in the commit's own compose — full ink, plane 0, no grace. Watched: the hand-over after the handler removed.
+     */
+    @Test
+    fun aCommitOfAMenuRowHandsFocusToTheBoxBeneath_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            var committed = -1
+            val menu = MenuSurface.Spec("", listOf(MenuSurface.Item("Keep"), MenuSurface.Item("Dismiss")), onCommit = { committed = it })
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menu, w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertTrue(r.shell.menuIsOpen && r.sample("beneath") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box beneath the menu")
+            val box = boxRectOf(r, "the box")
+            val commit = r.step("commit the first row") { r.shell.postGesture(EvenHubMsg.EV_CLICK) }
+            println("OverlayCachedPaintTest: P3a, the hand-over at a menu row's commit: ${commit.flushes.map(::batchBytes)} B: ${commit.shapes()}")
+            assertEquals(0, committed, "the tap went to the menu: its first row committed")
+            assertTrue(!r.shell.menuIsOpen && r.sample("focus") { r.shell.notifications.active && r.shell.notifications.focused },
+                "the menu closed and the box took focus in the commit's flush")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no grace runs for a box that holds focus")
+            assertEquals(0, boxPlane(r, box, "focused").first, "plane 0 at the commit")
+            assertHandedOverInTheFirstFlush(commit, box)
+            r.assertGlassMatchesBelief("the box focused at the commit")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3a (the envelope's withdraw row): the box beneath a menu withdrawn by another interface is dropped at once — no
+     * furl, which would draw over the menu — and the menu stays whole on the glass; the next close brings the content
+     * back. Watched: the withdraw folding the box beneath like a shown one (`silent = quiet` alone).
+     */
+    @Test
+    fun aWithdrawOfTheBoxBeneathAMenuDropsItAndLeavesTheMenuWhole_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            val content = r.sample("layout") { r.shell.layout.content }
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            val menuBox = r.overlayBox("the menu")
+            val ref = wm.damage.core.app.NoticeRef("n1", "o1")
+            r.shell.postNotice(longNotice().copy(record = ref)); r.calm("a record's box beneath the menu")
+            assertTrue(r.sample("beneath") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box beneath the menu")
+            fun menuPixels(g: Gray8) = (menuBox.y until menuBox.bottom).flatMap { y -> (menuBox.x until menuBox.right).map { x -> g[x, y] } }
+            val menuBefore = r.sample("the menu on the glass") { menuPixels(r.lens(true)) }
+            r.shell.withdrawNotice(ref, queuedOnly = false); r.calm("the withdraw")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box beneath is dropped")
+            assertTrue(r.shell.menuIsOpen, "the menu stays up")
+            assertTrue(menuBefore == r.sample("the menu after") { menuPixels(r.lens(true)) }, "the menu is whole on the glass after the withdraw")
+            r.assertGlassMatchesBelief("the box beneath withdrawn")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the menu")
+            r.assertGlassMatchesBelief("the menu closed")
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the menu closed after the withdraw")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3a (the session start; a wake from the glasses' Silent Mode is one): a menu up with a box beneath it when the
+     * session ends — the next session closes the menu with no restore, and the box comes back from the record over the
+     * window with its grace (the start is no dismiss: no focus), no dim left behind.
+     */
+    @Test
+    fun aSessionStartWithABoxBeneathAMenuBringsTheBoxBackWithItsGrace_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertTrue(r.shell.menuIsOpen && r.sample("beneath") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box beneath the menu")
+            r.shell.stop()
+            r.shell.start()
+            r.calm("the next session")
+            assertTrue(!r.shell.menuIsOpen, "the leftover menu closed at the start")
+            assertTrue(r.sample("back") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is back, without focus")
+            assertTrue(r.sample("timer") { r.shell.graceState().second }, "its grace runs")
+            assertTrue(r.sample("the record") { r.shell.menuDimForTest() == null }, "no dim left behind")
+            r.assertGlassMatchesBelief("the next session")
+        } finally { r.close() }
+    }
+
+    /** The hand-over rides the close's first flush: the box's step forward (an op at plane 0 inside its rect) is in it. */
+    private fun assertHandedOverInTheFirstFlush(close: Read, box: Rect) {
+        val first = close.flushes.firstOrNull() ?: throw AssertionError("the close sent nothing")
+        assertTrue(first.ops.any { it is DisplayOp.Delta && it.disparity == 0 && it.box.overlaps(box) },
+            "the box's step forward to plane 0 rides the close's first flush: ${close.shapes()}")
     }
 
     /** P3a: an emergency over a menu with a box beneath it cancels the menu, parks the box in the queue and shows first

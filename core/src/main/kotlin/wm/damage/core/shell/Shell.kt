@@ -2208,12 +2208,17 @@ class Shell(
         chromeDirty = true
     }
 
-    /** Close + restore what the menu covered; the box beneath it comes up, or a box that waited in the queue shows, with
-     *  its grace (P3a). [keepDim] (P2F): the dim stays in force for the
+    /** Close + restore what the menu covered; the box beneath it takes focus, or a box that waited in the queue shows
+     *  with its grace (P3a). [keepDim] (P2F): the dim stays in force for the
      *  box that follows over it — the box's own capture, the content as dimmed, is put back, and the caller composes. */
     private fun closeMenuSurface(restore: Boolean, keepDim: Boolean = false): MenuSurface.Spec? {
         if (!menu.open) return null
-        val beneath = stack.noticeBeneath
+        // P3a (D54 item 4): a dismiss (a cancel; a commit's, in [commitMenu]) hands focus to the box beneath in this closing
+        // flush — full ink, the step forward — taken before the restore so the compose of site (b) paints it focused. A
+        // close that keeps the dim for a box over it (a commit's, a cancel-first) leaves it beneath; one that is no dismiss
+        // (a window change's, a session start's: [restore] false) brings it up with its grace, as any box over a window
+        val beneath = stack.noticeBeneath && !keepDim
+        if (beneath && restore) { stopGrace(); notifications.takeFocus() }
         val dimmed = menu.dim?.takeIf { !keepDim }
         val s = menu.close(keepDim)
         if (restore && dimmed != null) {
@@ -2230,14 +2235,10 @@ class Shell(
             menu.invalidateUnder()
         }
         updatePlanes()
-        // P3a (D54 item 4, grace rule 1 whole): the box that sat beneath comes up in this flush — out of the recede, its
-        // grace from now (the timer's PLAY in this flush, or the phone's steps), focus at the grace's end; or a box that
-        // waited in the queue shows with its grace. A close that keeps the dim for a box over it (a commit's, a
-        // cancel-first) leaves the box beneath: [commitMenu] hands it over after the handler when no menu followed
-        if ((beneath && !keepDim) || notifications.showNextIfIdle()) {
+        if (beneath || notifications.showNextIfIdle()) {
             updatePlanes()
             paintNotification()
-            if (!quiet) scheduleGrace()
+            if (!quiet) scheduleGrace()   // nothing for a box that took focus above ([graceRuns])
         }
         chromeDirty = true
         return s
@@ -2258,9 +2259,13 @@ class Shell(
             raiseFault("menu", "action failed: ${e.message}")      // P7 item 2: a failure, shown whatever the row says
         }
         if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
+        // P3a (D54 item 4): the box that sat beneath, with no menu after the handler (a confirm keeps it beneath; a
+        // transition the handler started sent it back to the queue), takes focus in this compose's flush
+        if (beneath && !menu.open && notifications.active && !notifications.furlingOut && !quiet) {
+            stopGrace()
+            notifications.takeFocus()
+        }
         composeContent()
-        // P3a: the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this flush
-        if (beneath && !menu.open && notifications.active && !notifications.furlingOut && !quiet) scheduleGrace()
         scheduleSave()
     }
 
