@@ -92,8 +92,11 @@ class ScopeLaneTest {
             assertTrue(prog.tracks[0].backdrop is Motion.Backdrop.New && prog.tracks[0].segments.single().verb == Motion.WAIT, "height $h: backdrop new, one WAIT")
             assertEquals(4, prog.tracks.size, "height $h: the box, the strip's two, the bar's")
             assertEquals(b.translate(-8, 0), prog.tracks[3].areaL, "height $h: the bar's track last")
-            val want = MusicMotion.barParams(b, 8, 60_000, 180_000, MusicMotion.barGrowth(b.w, 180_000, MusicMotion.SCOPE_PERIOD, spec.steps), spec.steps)
+            val grow = MusicMotion.barGrowth(b.w, 180_000, MusicMotion.SCOPE_PERIOD, spec.steps)
+            val want = MusicMotion.barParams(b, 8, 60_000, 180_000, grow, spec.steps)
             assertEquals(listOf(want[0], want[1]), listOf(plan.p[2], plan.p[3]), "height $h: P2 / P3 place the bar")
+            // the bar grows at the chain's period, not its own (MUS-spec §5 point 5): the stretch's song time in pixels
+            assertEquals(listOf(grow, grow), prog.tracks[3].segments.single().let { listOf(it.dxL, it.dxR) }, "height $h: the bar's growth over a stretch at P ${MusicMotion.SCOPE_PERIOD}")
             assertEquals(spec.box, box)
         }
     }
