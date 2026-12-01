@@ -36,7 +36,8 @@ import wm.damage.core.wire.TextureCache
 class Version2MotionTest {
 
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xdff), 0x7c)
-    private fun model() = MotionSim(scaled = { true }, effects = { true })
+    // the DSL's peer is a build with bits 14 and 15 (D50 item 8: the DSL refuses nothing by capability)
+    private fun model() = MotionSim(scaled = { true }, effects = { true }, flow = { true }, squeeze = { true })
 
     // ------------------------------------------------------------------------------------------------ the vectors
     private fun vectorDir(): Path {
@@ -775,7 +776,7 @@ class Version2MotionTest {
         // SHRINK (12)
         refused("SHRINK w1 > w0", "§7.5") { own { track(a, Backdrop.None) { shrink(3, w0 = 100, w1 = 120) } } }
         refused("SHRINK w0 past the area", "§7.5") { own { track(a, Backdrop.None) { shrink(3, w0 = 201, w1 = 10) } } }
-        refused("SHRINK's vacate level 16", "§7.5") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, vacate = 16) } } }
+        refused("SHRINK's vacate 0x12 (no bit defines it)", "§12.2") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, vacate = 0x12) } } }
         refused("SHRINK's level leaving 0..15", "§7.2") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, lvl1 = 17) } } }
         // GLYPHS and its tables (5, 12)
         refused("a CELLS index at n (by a parameter)", "§7.6") { Motion.play(bound { track(a, Backdrop.Level(0)) { cells(table(), n = 3, prefs = listOf(Pref(0, Field.AUX0))) } }, 0, 34, 1, 0, intArrayOf(1, 0, 0, 0)) }

@@ -5717,7 +5717,8 @@ def vectors_v7(kf, v5):
     P = 34                                                        # §5.3's starting period
     def writes(c): return [msg(m) for m in c.messages()]
     def vec(name, steps, feats=None, **extra):
-        v.append({"name": name, "features": list(V7_SETS if feats is None else feats), "panel": True, "steps": steps, **extra})
+        v.append({"name": name, "steps": steps, "contract": 2, "start": "zero", "panel": True,
+                  "features": list(V7_SETS if feats is None else feats), **extra})
     def arm(c, t=1000):
         return step(tk(t), {"lease": "acquire"}, flags(FULL5), page(True), msg(kf), *writes(c))
     def plays(items, t=2000, tag=0x7100):
@@ -5856,7 +5857,8 @@ def vectors_v7(kf, v5):
     osc = c.add(easing([2048, 4096, 2048, 0, -2048, 0, 2048, 4096]))
     wide = c.add(easing([8192, -8192, 8192, 4096]))
     nw = lambda *tr: c.add(prog2(*tr, fl=OWN))
-    good = [(nw(track(OA, 3, fl2(8, K_NEW, drip, f=(-2048, 2048), ease=TABLE, table=osc, lvl=(0, 15)))), 8),    # axis V, the level ramp
+    good = [(nw(track(OA, 3, fl2(8, K_NEW, drip, f=(-2048, 2048), ease=TABLE, table=osc))), 8),                # axis V, signed offsets
+            (nw(track(OA, 3, fl2(8, K_NEW, drip, f=(-2048, 2048), lvl=(0, 15)))), 8),       # the level ramp (a signed ease takes it past 0..15: 12)
             (nw(track(OA, 3, fl2(8, K_NEW, hump, f=(-4096, 4096), ease=TABLE, table=osc, axis=AXIS_H))), 8),     # axis H
             (nw(track((OA, OA_R), 5, fl2(8, K_NEW, drip, lvl=(15, 8)))), 8),                                     # per lens
             (nw(track(OA, 3, fl2(4, K_NEW, full, f=(-32768, 32767), ease=TABLE, table=wide))), 4),              # F past s16, O saturated
@@ -5892,7 +5894,7 @@ def vectors_v7(kf, v5):
     def b_after():
         c = Cache2()
         return c, c.add(prog2(track(OA, BD_NONE, w2(2), sh(4, w=(300, 0), an=anc(0, 2), vacate=VAC_ATT)),
-                              track(rect(100, 60, 400, 200), 6, w2(6), f2(2, 11)), fl=OWN))
+                              track(rect(140, 100, 200, 120), 6, w2(6), f2(2, 11)), fl=OWN))   # inside: a waiting track paints not its whole area
     pair("v7-after-fold", b_after, 8, (3, 6, 7))
 
     # ---------------------------------------------------------------------------------------------------------------
@@ -6012,7 +6014,7 @@ def vectors_v7(kf, v5):
         return out
     cases = [[track(TOP, BD_NONE, fl2(4, K_OLD, prof))],                                    # FLOW old: 3·A + 64·(Wa + 1 >> 1)
              [track(TOP, 2, fl2(4, K_NEW, prof, axis=AXIS_H))],                             # FLOW new, axis H: 3·A + 64·Ha
-             [track((TOP, rect(0, 0, 600, 100)), 2, fl2(4, K_NEW, prof))],                  # per-lens rects: the larger
+             [track((rect(0, 0, 600, 120), rect(40, 0, 600, 120)), 2, fl2(4, K_NEW, prof))], # per lens, one size (§7.2; READING)
              [track(TOP, BD_NONE, sh(4, w=(640, 100), opt=SH_PROFILE, aux0=prof))]]        # SHRINK, a profile: 13·A + 64·Ha
     items = [o for cs in cases for o in exact(cs)]
     st, t = plays([(o, 4) for o in items])
@@ -6077,6 +6079,10 @@ def main():
     check_found(found3 | found4 | found5 | found6 | found7)
     n_neutral = check_neutral(v12 + v3)
     n_neutral3 = check_neutral_c3(v12 + v3 + v4)
+    # every input names its contract and start: without them a runner plays contract 1, where modes 17-28 are refused 8
+    # and every feature set answers alike by refusing (AK1a's first v7 cut)
+    bare = [v_["name"] for v_ in v12 + v3 + v4 + v5 + v5x + v6 + v7 if v_.get("contract") not in (1, 2) or v_.get("start") != "zero"]
+    assert not bare, f"vectors with no contract or start: {bare}"
     for build, got in ((vectors_v3, v3), (vectors_v4, v4), (vectors_v5, v5), (lambda k: vectors_v5_x2(k) + vectors_v5_x3(k) + vectors_v5_dw(k) + vectors_v5_dm(k) + vectors_v5_dm2b(k) + vectors_v5_txb(k), v5x), (vectors_v6_rows, v6), (lambda k: vectors_v7(k, vectors_v5(k)), v7)):
         assert json.dumps(build(kf)) == json.dumps(got), f"{build.__name__} is not deterministic"
     print(f"self-check: {len(v3)} C1 vectors, {n_msgs} mode-25/26 messages decoded, {n_progs} named programs walked; "

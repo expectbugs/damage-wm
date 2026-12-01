@@ -992,6 +992,9 @@ class ConformanceVectorTest {
                 if (v7) {
                     bySet.getOrPut(arm) { ArrayList() } += features to answers
                     vec["pair"]?.jsonPrimitive?.content?.let { p -> finals.getOrPut("$p@$features $arm") { ArrayList() } += name to answers.last() }
+                    // a fold pair plays programs that are taken: a refused one ends both alike by drawing nothing
+                    if (vec["pair"] != null && answers.any { a -> (a as List<*>)[3].let { rc -> (rc as List<*>).any { (it as Int) < 0 } } })
+                        problems += "$name@${features?.let { "0x" + it.toString(16) }} lens $arm: a fold pair has a refused message"
                 }
                 for ((a, b) in same ?: emptyList()) {
                     pairs++
