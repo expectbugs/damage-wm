@@ -3473,7 +3473,10 @@ class Shell(
         wheelBind.offered = null                  // C3 DW-1b-1: the wheel is offered again only once its block is counted again
         val f = localFront()
         localFrontNow = f?.second
-        localKept = false; localPlaceNow = if (f != null) localPlace() else null      // D6: the start clears the rules' kept owes
+        // D6: load-bearing, not hygiene — after a start `syncLocalFront` returns while the same list stays in front, so the
+        // place told with it is set only here; left as it was, a start in front of another place than the last one bound
+        // keeps the old place, and the first withdrawal there is taken for a leaving (decisions D12 item 6)
+        localKept = false; localPlaceNow = if (f != null) localPlace() else null
         localOnlyFlushes.clear(); localTailFlushes.clear(); for (h in lists) h.listBind.tailsForgotten()
         transitionEnd("a session start"); transitionCloses = emptyList()      // build C3 (DP2): the start's keyframe ends every instance
         glyphHoldUntilMs = 0L                                       // X2T item 1: so nothing is left to land on either lens
