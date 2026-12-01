@@ -203,7 +203,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      *  if it were in front — its notch's late stock message then pays its owe rather than moving the same rows a second
      *  time. −1: none. It is the place that is kept, not the owes open at the withdrawal (decisions D19): it lives exactly
      *  as long as the place — ended by the next [front] without `stays` (a cover, another window: the list leaves the
-     *  front then; the list bound again: its owes go to the front with it), at a session start and at BIND read off — so an
+     *  front then; the list bound again: its owes go to the front with it) and at a session start — so an
      *  owe a later report opens there (the mirrored order: a notch RIGHT draws on the old entries before their CLEARs
      *  land, reported with no list in front) is carried past its burst's lone SETTLE like any kept one, and the owes
      *  running out or paid end nothing of it. */
@@ -348,9 +348,8 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     private var bindFlag = true
     /** RIGHT's read of BIND. Off (a hand FLAGS_CLEAR inside a burst's wait): the burst can no longer close by its SETTLE
      *  (no rule sends one while unbound), so it is closed here — else the save, a re-stage's pieces and the period waited
-     *  on it until the next session (the focused read of B082, N1). Its scroll owes go with it (C1: no SETTLE can come), and a
-     *  withdrawn list's kept place ([keptFor], D19). */
-    fun bindInForce(on: Boolean) { bindFlag = on; if (!on) { tapsLive = false; burstOpen = false; dropScrollOwes(); keptFor = -1 } }
+     *  on it until the next session (the focused read of B082, N1). Its scroll owes go with it (C1: no SETTLE can come). */
+    fun bindInForce(on: Boolean) { bindFlag = on; if (!on) { tapsLive = false; burstOpen = false; dropScrollOwes() } }
 
     // ---------------------------------------------------------------------------------------- the list in front
     /** The entries the phone SETs for [list] under the current `Taps` (§6.7): its scroll entries, and the tap entry in
@@ -373,8 +372,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      * the list in front"): CLEARs of the old list's entries, SETs of the new one's, a LIST for a staging the glasses do
      * not hold. [row] is the row in the new list. [stays] (decisions D6): with no list in front, the list that was is
      * withdrawn while its own window stays in front, uncovered — its place is kept with its owes and carry, and the owes a
-     * later report opens there ([keptFor], D19); the shell says
-     * so again at every change while that holds, and a call without it ends them.
+     * later report opens there ([keptFor], D19); the next call without it ends them.
      */
     fun front(list: BoundList?, row: Int, shift: Int = 0, stays: Boolean = false) {
         val old = front

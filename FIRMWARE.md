@@ -1392,8 +1392,9 @@ is stated there.
   lasts exactly as long as the place, and owes running out or paid end nothing of it. So **the mirrored order is
   covered too**: after a withdrawal with no owe open, a notch RIGHT still draws on the old entries before their CLEARs
   land is reported with no list in front and applied as today with its owe; that burst's lone SETTLE carries the owe as
-  a kept one, and its stock message, held by the band past that SETTLE, pays it (D12 item 1's probe, now a pin). The
-  residual is every carry's: an owe whose message never comes takes the window's next notch on the unbound list inside
+  a kept one, and its stock message, held by the band past that SETTLE, pays it (`LocalRulesTest`'s
+  `aNotchOnAListWithdrawnAtRestIsCarriedPastItsSettle_D12`, the fuzz's seeded S39). The residual is every carry's: an
+  owe whose message never comes takes the window's or Main's next notch on the unbound list inside
   its 250 ms, one notch at most an owe. A carry still running when a new burst opens joins
   that burst's owes: they do not run out inside that burst, and its lone SETTLE carries what is left again for
   250 ms each from then. The carry's length is not capped and is counted (`carryMaxMs`; decisions BO, BR). u clears at a session start and when S_heard advances. Until an owe clears, an unpaid one can swallow
