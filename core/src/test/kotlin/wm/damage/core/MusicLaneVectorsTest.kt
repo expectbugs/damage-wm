@@ -29,7 +29,7 @@ import wm.damage.core.geom.Rect
  * Stage W (MUS-spec §4 item 3; written again at WF, review b 2): `v5-mml-wipe`, one stretch of the lyric Wipe with the card's bar —
  * the box track's dim DRAWs of three lines' records, the first from its middle, each record's REVEAL from the left by an easing
  * table, the bar — with a phone write between the bar and the line while it wipes, drawn to its end; `v5-mml-wipe-chain`, the line alone (its dim line a track of its own), a PLAY from the middle of a line and two
- * PLAY-AFTERs, the second over an empty line. Their expectations are the fork's runner's to fill (`MUS_W_UNFILLED`).
+ * PLAY-AFTERs, the second over an empty line. Their expectations are the fork's runner's.
  *
  * `DAMAGE_MML_DUMP=DIR` writes them; otherwise each committed file's inputs must equal what the builder sends today.
  */
