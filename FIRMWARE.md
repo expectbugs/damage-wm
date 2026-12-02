@@ -3301,8 +3301,8 @@ walk).
   its room stages Main again whole.
 - **What later parts read of it is one bound: the END of Main's staging** (the last byte of its second pan slot,
   4-byte aligned). It comes from the layout in force — the rows' words, the atlas, the height — and is no constant of
-  the map. The wheel's block stands at the end of Main's region (its last byte byte 229,376's predecessor, P9) and has
-  its place first; resident lists live between Main's end and the wheel's base; Main wins an overlap with one of them.
+  the map. The wheel's block is laid down from the end of Main's region (byte 229,376, P9) and has its place
+  first; resident lists live between Main's end and the wheel's base; Main wins an overlap with one of them.
 - **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush, Flip or Matrix chosen; a
   session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
   short — the reason said in the journal. With Cached text off Main is not staged at any stage.
