@@ -411,6 +411,58 @@ class MainTextRowsTest {
         inPlace("music", MUSIC.copy(line = "playing · Go — U2", detail = "Go · q 1/1 · queue"), MUSIC.copy(line = "playing · $full — Nobody", detail = "$full · q 1/1 · queue"), heights = listOf(352, 480))
     }
 
+    /**
+     * C4 K3G: Main staged as the shell asks AFTER its rows have changed (K1-2's O12: a changed row's slot is the largest) — six
+     * of the eight, every one but Files and Settings, in Main's own face on 256 KiB. The slots for full lines are the two
+     * spares; with every changed row's slot that size too the text rows were given up at 352 (an atlas holding all of
+     * Latin-1) and the wheel's block of nine cells, 15,668 B, was not placed beside them at 288 and 352 (an ASCII atlas). And
+     * Music's change to a full-width title is still written in place.
+     */
+    @Test
+    fun rowsThatChangedKeepTextRowsAndTheWheelsBlock_K3G() {
+        val relay: (Gray8, () -> Unit) -> Unit = { _, b -> b() }
+        val full = "The Assassination of Somebody by a Coward With a Long Surname and Then Some"
+        for (ascii in listOf(false, true)) for (h in listOf(288, 352, 416, 480)) {
+            val rows = MainLocalCheck.sampleRows()
+            val m = MainLocalCheck.MainRig(ClearSansText, h, rows, cached = true)
+            if (ascii) m.cachedText!!.atlas = wm.damage.core.comp.GlyphAtlas(ClearSansText, v2 = true, capacity = CfwModes.CACHE2_MAX).also { a ->
+                for (f in wm.damage.core.shell.MainSurface.FACES) assertTrue(a.add(f, wm.damage.core.comp.GlyphAtlas.allCodes(true).also { it.clear(127, 1024) })) }
+            val p = ListStaging.Paint(m.layout, m.view, m.kit, runs = m.cachedText, rowsPaint = true)
+            while (!p.done) p.step(relay)
+            fun staged(room: IntArray?, band: IntArray?) = ListStaging.assemble(p, m.listD, m.bandD, cache, region.first, region.last + 1, listOf(ListStaging.WHOLE),
+                motion = motion(ScrollEffect.DEPTH), room = room, stage5 = true, fx = MainLocalCheck.effectsAt(true), bandRoom = band, text = ClearSansText, rows = MainLocalCheck.rowsAt())
+            val first = staged(null, null)
+            val changed = rows.indices.filter { rows[it].id != "files" && rows[it].id != "settings" }
+            val ms = staged(IntArray(rows.size) { if (it in changed) ListStaging.roomFor(first.seenMax[it]) else 0 }, IntArray(rows.size) { if (it in changed) first.bands[it].encoded.size else 0 })
+            println("K3G six rows changed, h$h ${if (ascii) "ASCII" else "Latin-1"}: ${first.end - first.regionStart} B, then ${ms.end - ms.regionStart} B, ${ms.freeSpan} B free")
+            assertNotNull(ms.textRows, "$h: on text rows with six rows changed (ascii atlas $ascii): ${ms.rowsRefused}")
+            assertNotNull(ms.progSlots, "$h: and with the spare pan slot")
+            if (ascii) assertNull(wm.damage.core.shell.WheelResident.refusal(region.last + 1, 15_668, ms.end), "$h: the wheel's block beside it")
+            val music = rows.indexOfFirst { it.id == "music" }
+            rows[music].s = rows[music].s.copy(line = "playing · $full — Nobody", detail = "$full · q 1/1 · queue")
+            m.repainted()
+            val r = ms.restage(music, m.view, m.kit, relay, runs = m.cachedText)
+            assertTrue(r is ListStaging.Restage.Changed && r.rowWrites.isNotEmpty() && r.band != null, "$h: a full-width title in place: ${(r as? ListStaging.Restage.Outgrown)?.why ?: r}")
+        }
+    }
+
+    /** C4 K3G: where the pictures fit after the text rows and only the programs pass the region's end, the text rows are given
+     *  up with the reason and Main is made on pictures, as where the pictures do not fit (it was refused whole: the list
+     *  unbound at stage 6 where stage 5 binds it). */
+    @Test
+    fun textRowsAreGivenUpWhereOnlyTheProgramsPassTheRegion_K3G() {
+        for (h in listOf(288, 480)) {
+            val m = rig(h)
+            fun at(end: Int) = ListStaging.build(m.layout, m.view, m.kit, m.listD, m.bandD, cache, region.first, end, widths = listOf(ListStaging.WHOLE), motion = motion(ScrollEffect.DEPTH),
+                stage5 = true, fx = MainLocalCheck.effectsAt(true), text = BoxFace, runs = m.cachedText, rows = MainLocalCheck.rowsAt())
+            val ms = at(region.last + 1)
+            assertNotNull(ms.textRows, "$h: on text rows: ${ms.rowsRefused}")
+            val tight = at((ms.progSlots!![0] + 40) and 3.inv())
+            assertNull(tight.textRows, "$h: on pictures")
+            assertTrue(tight.rowsRefused.orEmpty().startsWith("does not fit: "), "$h: the reason: ${tight.rowsRefused}")
+        }
+    }
+
     /** A title's first curly quote: a character the host draws that no row held at the staging — its small picture goes into
      *  the record's own room. */
     @Test

@@ -1271,8 +1271,10 @@ class ListStaging private constructor(
             val bandMax = maxOf(bandPics.maxOf { it.second.size }, bandRoom?.maxOrNull() ?: 0)
             // C4 K3F: on text rows the spare slots also hold a band form whose lines have grown full (D85 1 (d); that size
             // is the full form's already, so it takes no quarter more)
+            // C4 K3G: the spares alone — a changed row's own slot stays the largest band form drawn (below text rows the two
+            // are one size): every changed row at the full size took the wheel's block's place, then the text rows' (352)
             val bigSlot = maxOf(slack(bandMax), ((textRows?.bandFull ?: 0) + 3) and 3.inv())
-            val bands = bandPics.mapIndexed { i, (g, enc) -> val sz = if ((bandRoom?.getOrNull(i) ?: 0) > 0) bigSlot else slack(enc.size)
+            val bands = bandPics.mapIndexed { i, (g, enc) -> val sz = if ((bandRoom?.getOrNull(i) ?: 0) > 0) slack(bandMax) else slack(enc.size)
                 Picture("band $i", g, levelsOf(g), enc, next(sz), sz) }
             // two spare band slots, the largest (K1-2 stage 1, O12): a change writes into a free one and switches the item
             // table to it. Two, so a row whose own slot is its own size keeps a free slot of the largest size after its first
@@ -1402,6 +1404,8 @@ class ListStaging private constructor(
             if (at > regionEnd && recEffect != null) return withoutRecords("does not fit: ${recEffect.word}'s records (${recs?.bytes?.size} B) end at $at, " +
                 "past Main's region's end $regionEnd")
             if (at > regionEnd) lessOrNull(spareFirst = true)?.let { return it }
+            // C4 K3G: the pictures fit after the text rows and the programs do not — the text rows are given up here too
+            if (at > regionEnd && textRows != null) return withoutRows("does not fit: Main's programs pass its region's end $regionEnd after its text rows (${textRows.bytes.size} B)")
             if (at > regionEnd) throw DoesNotFit("Main's staging ends at $at, past its region's end $regionEnd: ${at - regionStart} B " +
                 "for a ${regionEnd - regionStart} B region (the strip ${strip.slot} B, $n band forms ${bands.sumOf { it.slot }} B and two spare slots of $spareSlot B)")
             val progBytes = joined(progs)
