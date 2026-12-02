@@ -993,4 +993,152 @@ class MusicLaneShellTest {
             assertTrue(r.notes("lane").isEmpty(), "nothing said: ${r.notes("lane")}")
         } finally { r.stop() }
     }
+
+    // ------------------------------------------------------------------------------------------------ stage W: the Wipe
+    /** Synced lyrics: a line every 2,400 ms from the song's start, each 60 digits of its own (so [DigitText] draws it as a
+     *  row of boxes of one height, different from its neighbours'), the fourth an empty one. */
+    private val WIPE_LYRICS = wm.damage.core.windows.music.Lyrics("test", (0 until 16).joinToString("\n") { i ->
+        "[%02d:%02d.%02d]%s".format(i * 2400 / 60_000, i * 2400 / 1000 % 60, i * 2400 % 1000 / 10, if (i == 3) "" else "${1 + i % 9}".repeat(60)) })
+
+    /** What RIGHT's panel shows of a lyric row at one moment: the song's place, the bright columns and the dim ones (a
+     *  column's level is its strongest pixel), and whether every bright one stands left of every dim one. */
+    private class Wiped(val place: Long, val bright: Int, val dim: Int, val inOrder: Boolean)
+
+    /** RIGHT's panel inside [row] sampled each ≈ 10 ms for [ms]: [full] is the level the line has once sung. */
+    private suspend fun wiped(r: Rig, row: Rect, full: Int, ms: Long): List<Wiped> {
+        val out = ArrayList<Wiped>()
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            val place = r.player.positionMs(); val p = r.sim.right.panel.copyOf()
+            val col = IntArray(row.w) { x -> (row.y until row.bottom).maxOf { y -> lv(p, row.x + x, y) } }
+            val bright = col.indices.filter { col[it] == full }; val dim = col.indices.filter { col[it] in 1 until full }
+            out += Wiped(place, bright.size, dim.size, bright.isEmpty() || dim.isEmpty() || bright.last() < dim.first())
+            delay(10)
+        }
+        return out
+    }
+
+    /** What is wrong with [s] as a Wipe of [WIPE_LYRICS] (empty: nothing): the lines are seen part bright, part dim, the
+     *  bright part on the left, and as far as the song is into the line — the median within 5 % of a line (120 ms). */
+    private fun wipeMisses(what: String, s: List<Wiped>): List<String> {
+        val part = s.filter { it.bright > 0 && it.dim > 0 }
+        val off = part.map { kotlin.math.abs(it.bright.toDouble() / (it.bright + it.dim) - (it.place % 2400) / 2400.0) }.sorted()
+        val lines = part.map { it.place / 2400 }.toSet()
+        return listOfNotNull(
+            if (part.size < s.size / 4 || lines.size < 2) "$what: part bright and part dim in ${part.size} of ${s.size} samples, over the lines $lines" else null,
+            part.count { !it.inOrder }.takeIf { it > 0 }?.let { "$what: in $it of ${part.size} samples a bright column stands right of a dim one" },
+            if (off.isNotEmpty() && off[off.size / 2] > 0.05) "$what: the bright part is ${"%.0f".format(off[off.size / 2] * 2400)} ms of a line from the song's place (median)" else null)
+    }
+
+    /** Stage W (MUS-spec §3): Now Playing's lyric line is the chain's second lane — the glasses change it at its stamp and
+     *  brighten it left to right as it is sung, across two area links, while the phone writes nothing into its row; the bar
+     *  grows in the same chain. A pause writes the window's own picture of the line; `Lyrics effect` None leaves the bar
+     *  alone held. Every finding is collected, so the unfixed tree names each. */
+    @Test
+    fun nowPlayingsLyricLineIsWipedByTheGlassesWhileThePhoneWritesNothingIntoIt(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.lyricsFor = { WIPE_LYRICS }
+            r.up()
+            r.until("a chain open on the glasses") { r.laneTagIn(Arm.RIGHT) != null && r.laneTagIn(Arm.LEFT) != null && r.held()?.second?.h == 10 }
+            delay(2_000)                                         // the lyrics in hand, their chain open
+            val bar = r.held()!!.second
+            val row = Rect(0, bar.y + 74, 640, 18)               // two rows of 40 px under the bar's own (`paintNowPlaying`)
+            val miss = ArrayList<String>()
+            val hold = r.onLoop { r.shell.comp.laneHold.toList() }
+            if (hold.size != 2 || hold[1].second.y != row.y) miss += "the lyric line's row is not held beside the bar: the hold is $hold"
+            r.until("early in a line", 6_000) { r.player.positionMs() % 2400 in 300..500 }
+            val starts0 = r.starts(); val notes0 = r.notes("lane").size
+            val shadow0 = cut(r.sim.right.shadow.copyOf(), row)
+            val lit0 = litRun(r.sim.right.panel.copyOf(), bar.x, bar.w, bar.y + bar.h / 2, 8)
+            val seen = wiped(r, row, 6, 6_000)
+            miss += wipeMisses("Now Playing", seen)
+            if (!shadow0.contentEquals(cut(r.sim.right.shadow.copyOf(), row))) miss += "the phone wrote into the lyric row while its chain ran"
+            if (r.starts() != starts0) miss += "the chain did not run on: ${r.notes("lane").drop(notes0)}"
+            val lit = litRun(r.sim.right.panel.copyOf(), bar.x, bar.w, bar.y + bar.h / 2, 8)
+            if (lit < lit0 + 30) miss += "the glasses did not grow the bar: $lit0 px lit, $lit px 6 s on"
+            // a pause in a line: the window's own picture — the whole line at its level, the panel the truth
+            r.until("in the middle of a line with words", 12_000) { r.player.positionMs().let { it % 2400 in 900..1300 && it / 2400 != 3L } }
+            r.player.pause()
+            r.until("the chain closed on both lenses") { r.laneTagIn(Arm.RIGHT) == null && r.laneTagIn(Arm.LEFT) == null && !r.onLoop { r.shell.lanesOpenForTest } }
+            r.until("settled") { r.shell.isQuiescent() }
+            delay(300)
+            val still = wiped(r, row, 6, 50).last()
+            if (still.bright < 100 || still.dim > 0) miss += "paused: the row shows ${still.bright} bright and ${still.dim} dim columns, not the whole line"
+            // `Lyrics effect` None: the bar alone, at its own period
+            if (r.onLoop { r.win.appSettings().none { it.name == "Lyrics effect" } }) miss += "there is no row `Lyrics effect`"
+            else {
+                r.setRow("Lyrics effect", "None")
+                r.player.play()
+                r.until("a chain again", maxMs = 5_000) { r.laneTagIn(Arm.RIGHT) != null && r.held() != null }
+                delay(800)
+                if (r.holds() != 1) miss += "with `Lyrics effect` None ${r.holds()} rects are held"
+                if (r.notes("lane").none { "at P 34" in it } || r.notes("lane").last { "a chain starts" in it }.contains("at P 34 ")) miss += "None: the bar's own period is back: ${r.notes("lane").last { "a chain starts" in it }}"
+            }
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** Stage W in Music Mode (no Scope): the current line's row is held beside the card's bar and wiped, the other lines
+     *  move on as the phone's frames beside it; with the card off the line is the set alone, and a seek inside one line
+     *  starts its chain again (the zero the line was painted at: D54 item 8); with Scope chosen the set is L2's. */
+    @Test
+    fun musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.lyricsFor = { WIPE_LYRICS }; r.lib.vizFor = { SCOPE_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Scope", "Music Mode · visualizer" to "off")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("Music Mode's chain open") { r.shell.exclusiveMode && r.shell.isQuiescent() && r.held()?.second?.h == 6 && r.laneTagIn(Arm.RIGHT) != null }
+            delay(2_000)
+            val miss = ArrayList<String>()
+            val hold = r.onLoop { r.shell.comp.laneHold.map { it.second } }
+            val row = hold.firstOrNull { it.w > 500 }
+            if (hold.size != 2 || row == null) miss += "the current line's row is not held beside the card's bar: the hold is $hold"
+            else {
+                r.until("early in a line", 6_000) { r.player.positionMs() % 2400 in 300..500 }
+                val shadow0 = cut(r.sim.right.shadow.copyOf(), row); val starts0 = r.starts(); val notes0 = r.notes("lane").size
+                val below = Rect(row.x, row.bottom, row.w, 2 * row.h)
+                val before = cut(r.sim.right.panel.copyOf(), below)
+                miss += wipeMisses("Music Mode", wiped(r, row, 12, 6_000))
+                if (!shadow0.contentEquals(cut(r.sim.right.shadow.copyOf(), row))) miss += "the phone wrote into the current line's row while its chain ran"
+                if (before.contentEquals(cut(r.sim.right.panel.copyOf(), below))) miss += "the lines under the current one did not move on in 6 s"
+                if (r.starts() != starts0) miss += "the chain did not run on: ${r.notes("lane").drop(notes0)}"
+                r.setRow("Music Mode · card", "off")
+                r.until("card off: the line alone", maxMs = 5_000) { r.shell.isQuiescent() && r.holds() == 1 && r.held()!!.second.w > 500 && r.laneTagIn(Arm.RIGHT) != null }
+                r.until("early in a line", 6_000) { r.player.positionMs() % 2400 in 300..500 }
+                val s1 = r.starts()
+                r.onLoop { r.player.seekTo(r.player.positionMs() + 1_200) }
+                r.until("card off: a new chain after a seek inside the line", maxMs = 3_000) { r.starts() > s1 && r.laneTagIn(Arm.RIGHT) != null }
+                miss += wipeMisses("card off, after the seek", wiped(r, r.held()!!.second, 12, 5_000))
+                r.setRow("Music Mode · card", "on")
+                r.setRow("Music Mode · visualizer", "on")
+                r.until("Scope: the strip and the bar", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.holds() == 2 && r.laneTagIn(Arm.RIGHT) != null }
+            }
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** Stage W (MUS-spec §1 point 8): below stage 5 Now Playing loads its lyrics itself and moves its line on at each stamp —
+     *  neither the Lyrics level nor Music Mode was opened. */
+    @Test
+    fun belowStage5NowPlayingLoadsItsLyricsAndMovesItsLineOn(): Unit = runBlocking {
+        val r = Rig(stage = 4)
+        try {
+            r.lib.lyricsFor = { WIPE_LYRICS }
+            r.up()
+            delay(1_500)
+            assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
+            // the row under the volume's, at 480: below the art's (160 px), the bar's and the volume's rows
+            val low = Rect(0, 300, 640, 140)
+            val first = cut(r.sim.right.panel.copyOf(), low)
+            val p0 = r.player.positionMs()
+            val changes = r.changes(low, 6_000)
+            val p1 = r.player.positionMs()
+            val stamps = (p1 / 2400 - p0 / 2400).toInt()
+            assertTrue(first.any { it.toInt() != 0 } && changes >= stamps - 1 && changes >= 2,
+                "Now Playing's lyric row changed $changes time(s) while $stamps lines began (an empty row at the start: ${first.all { it.toInt() == 0 }})")
+        } finally { r.stop() }
+    }
 }
