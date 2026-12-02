@@ -557,8 +557,8 @@ object Motion {
             if (listOf(w0, w1, h0, h1).any { it !in 0..0xFFFF }) throw LintError("SHRINK's w0/w1/h0/h1 are u16")
             // xR and dxR are unused fields (5) only on a per-lens track: on one rect no rule reads them (the meeting's ruling R)
             prefs.firstOrNull { it.target == Field.DXL || it.target == Field.DX || it.target == Field.AUX0 }?.let {
-                throw LintError("§12.5: SHRINK's ${it.target} is the quiver (dxL) or the row profile (aux0), set by the builder's `quiver` and " +
-                    "`profile` — no parameter names it here") }
+                throw LintError("§7.2: a parameter into SHRINK's ${it.target}, a field §7.2 does not list for SHRINK, is refused (5) — on a " +
+                    "bit-15 build (§12.5) dxL is the quiver and aux0 the row profile, set by the builder's `quiver` and `profile`, never by a parameter") }
             usesOnly("SHRINK", prefs, Field.XL, Field.X, Field.Y, Field.DY, Field.AUX1,
                 *(if (perLens) arrayOf(Field.XR, Field.DXR) else emptyArray()))
             val opt = (if (carry) SHRINK_CARRY else 0) or (if (profile != null) SHRINK_PROFILE else 0)
@@ -1010,7 +1010,9 @@ object Motion {
     fun stepOnModel(program: MotionProgram, p: IntArray, cache: ByteArray, base: ByteArray, shadow: ByteArray, left: Boolean, tag: Int = 0, k: Int): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
-        val model = MotionSim(scaled = { true }, effects = { true }, rows = { true })
+        // the build the DSL builds for: it takes §12's pieces as a bit-14/15 build does (D50 item 8 — no refusal by
+        // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12 (AK1aG)
+        val model = MotionSim(scaled = { true }, effects = { true }, rows = { true }, flow = { true }, squeeze = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
         val withProg = cache.copyOf()
