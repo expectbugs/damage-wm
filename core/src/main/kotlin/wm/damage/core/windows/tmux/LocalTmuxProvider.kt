@@ -37,8 +37,12 @@ class LocalTmuxProvider(
      *  Settings → Tmux → Update adjusts it live via [setCapturePacing]. */
     private val capturePacingMs: Long = 1_000,
     /** Context rows asked from every capture (`-S -n`); tmux clamps to what
-     *  exists and an alternate-screen pane has none (TmuxModel.PaneFrame). */
-    private val contextRows: Int = 12,
+     *  exists and an alternate-screen pane has none (TmuxModel.PaneFrame).
+     *  SCR S1a L: 100 — the first notches into the scrollback have their lines
+     *  on the phone already (about 10 KB of JSON a changed second over the
+     *  home network, nothing on the radio). At most 255: `TermRender.fitFor`
+     *  keys on it in 8 bits. */
+    private val contextRows: Int = 100,
 ) : TmuxProvider {
 
     /** Build S1-3 B13: one run of a terminal's bytes — [literal] printable text, else control characters (C0 and

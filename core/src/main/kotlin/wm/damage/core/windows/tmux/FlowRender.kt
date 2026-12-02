@@ -336,3 +336,25 @@ class FlowRender(private val text: TextRasterizer) {
         private const val RULE_CHARS = "─━═╌╍┄┅┈┉—-=_"
     }
 }
+
+/** The fewest lines [joinOlder] takes for a match where the pane's own count of lines above its screen says less. */
+private const val JOIN_MIN = 8
+
+/**
+ * SCR S1a L: [capture]'s older lines above the frozen [local] ones (a live capture's, [context] of them at least above
+ * its screen — those no longer change), by an EXACT match of the local top lines; null without one. The newer lines of
+ * [capture] are not taken: the scrollback is frozen. The first local line is not part of the match and [capture]'s takes
+ * its place: a capture begins at a ROW, which can lie inside a wrapped logical line, and its colour codes begin from
+ * nothing. Where the lines match in more than one place (output that repeats itself) the longest match wins, then the
+ * newest.
+ */
+internal fun joinOlder(local: List<String>, context: Int, capture: List<String>): List<String>? {
+    var most = maxOf(context - 1, minOf(JOIN_MIN, local.size - 1)) - 1
+    var at = -1
+    for (i in capture.indices.reversed()) {
+        var n = 0
+        while (1 + n < local.size && i + 1 + n < capture.size && local[1 + n] == capture[i + 1 + n]) n++
+        if (n > most) { most = n; at = i }
+    }
+    return if (at < 0) null else capture.subList(0, at + 1) + local.subList(1, local.size)
+}

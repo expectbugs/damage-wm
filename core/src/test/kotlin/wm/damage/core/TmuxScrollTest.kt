@@ -37,6 +37,7 @@ import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.Transport
 import wm.damage.core.wire.EvenHubMsg
 import wm.damage.core.windows.tmux.FlowRender
+import wm.damage.core.windows.tmux.joinOlder
 import wm.damage.core.windows.tmux.PaneFrame
 import wm.damage.core.windows.tmux.TmuxConfig
 import wm.damage.core.windows.tmux.TmuxProvider
@@ -350,6 +351,128 @@ class TmuxScrollTest {
                 assertTrue(c.all { it in new } && c.any { it !in old }, "lines of the new wrap only: $c")
             }
         }
+    }
+
+    // ================================================================ L — the first notches are local
+    /** One notch in whatever HISTORY is, as the shell gives it. */
+    private fun notch(w: TmuxWindow, svc: LoopServices, d: Int) = svc.on {
+        when (val v = w.view()) {
+            is WindowView.CanvasView -> v.onScroll!!(d)
+            is WindowView.DocView -> {
+                val max = maxOf(0, v.lineCount() - 256 / v.lineHeight)
+                v.model.topLine = (v.model.topLine + d * v.stepLines()).coerceIn(0, max)
+            }
+            else -> {}
+        }
+    }
+
+    private fun nr(s: String) = s.removePrefix("out ").substringBefore(' ').toInt()
+
+    /** While the PC's answer is held the first notch shows the pane's own lines and the next ones move in them; the
+     *  answer — newer than the frame: more output came — leaves the lines on screen where they were, and more are above.
+     *  Unfixed: "capturing scrollback…", every notch dropped until the answer. */
+    @Test
+    fun theFirstNotchesAreLocalAndTheAnswerHoldsHisPlace() {
+        val spy = WrapSpy()
+        withWindow(spy) { w, p, svc ->
+            val gate = CountDownLatch(1)
+            p.gate = gate
+            p.answer = (1..540).map { ScrollTmux.line(it) }                       // 40 lines newer than the frame
+            p.frame(ScrollTmux.pane(500, context = 100))
+            content(w, svc, spy)
+            up(w, svc)
+            val first = content(w, svc, spy).map { nr(it) }
+            assertTrue(first.size >= 8 && first.last() in 490..499, "the first notch shows the pane's lines: $first")
+            repeat(3) { notch(w, svc, -1) }
+            val place = content(w, svc, spy)
+            assertEquals(nr(place.first()), first.first() - 15, "the notches move while the capture is in flight")
+            val title = w.title()
+            gate.countDown()
+            wait("the answer is laid out") { spy.wrappedOn.isNotEmpty() }
+            repeat(30) {
+                Thread.sleep(10)
+                assertEquals(place, content(w, svc, spy), "his place holds when the older lines arrive")
+            }
+            assertEquals(title, w.title(), "and the title's distance from the live edge")
+            repeat(30) { notch(w, svc, -1); content(w, svc, spy) }
+            val far = content(w, svc, spy).map { nr(it) }
+            assertEquals((far.first()..far.last()).toList(), far, "one text, no line missing or doubled")
+            assertTrue(far.last() < 379, "he is above the pane's own lines: $far")
+            assertEquals(1, p.asks.get(), "one capture an entry")
+        }
+    }
+
+    @Test
+    fun withoutAnExactMatchTheLocalLinesStayAndTheTitleSaysIt() {
+        val spy = WrapSpy()
+        withWindow(spy) { w, p, svc ->
+            p.answer = (1..300).map { "another text $it" }
+            p.frame(ScrollTmux.pane(500, context = 100))
+            content(w, svc, spy)
+            up(w, svc)
+            val place = content(w, svc, spy)
+            wait("the title says it: ${w.title()}") { "older lines not joined" in svc.on { w.title() } }
+            assertEquals(place, content(w, svc, spy), "the local lines stay")
+            svc.on { w.back() }
+            assertEquals("claude", svc.on { w.title() }, "and the words go with the history they are about")
+        }
+    }
+
+    /** Unfixed: a failed capture took him back to LIVE out of whatever he was reading. */
+    @Test
+    fun aFailedCaptureLeavesHimInTheLocalLinesAndSaysSo() {
+        val spy = WrapSpy()
+        withWindow(spy) { w, p, svc ->
+            p.fails = true
+            p.frame(ScrollTmux.pane(500, context = 100))
+            content(w, svc, spy)
+            up(w, svc)
+            wait("the title says it") { "failed" in svc.on { w.title() } }
+            assertTrue("history" in svc.on { w.title() }, "still in the scrollback: ${w.title()}")
+            assertTrue(content(w, svc, spy).all { it.startsWith("out ") }, "its lines are there")
+            p.fails = false
+            p.answer = (1..500).map { ScrollTmux.line(it) }
+            svc.on { w.back() }
+            up(w, svc)
+            wait("the next entry asks again and gets them") { spy.wrappedOn.isNotEmpty() }
+            assertTrue("failed" !in svc.on { w.title() }, w.title())
+        }
+    }
+
+    /** An answer asked for by an entry he has left is not shown in the next one. Unfixed: it was. */
+    @Test
+    fun aLateAnswerOfAnEarlierEntryIsNotShownInTheNext() {
+        val spy = WrapSpy()
+        withWindow(spy) { w, p, svc ->
+            val gate = CountDownLatch(1)
+            p.gate = gate
+            p.answer = (1..300).map { "the first session $it" }
+            p.frame(ScrollTmux.pane(500, context = 0))
+            up(w, svc)
+            wait("the first ask is out") { p.asks.get() == 1 }
+            svc.on { w.back() }
+            p.gate = null
+            p.answer = (1..500).map { ScrollTmux.line(it) }
+            up(w, svc)
+            fun good() = content(w, svc, spy).let { c -> c.size >= 8 && c.all { it.startsWith("out ") } }
+            wait("the second entry's lines") { good() }
+            gate.countDown()
+            repeat(30) { Thread.sleep(10); assertTrue(good(), "the second entry's lines stay: ${content(w, svc, spy)}") }
+        }
+    }
+
+    @Test
+    fun olderLinesJoinByAnExactMatchOfTheLocalTopLines() {
+        fun t(r: IntRange) = r.map { "line $it" }
+        assertEquals(t(1..120), joinOlder(t(81..120), 20, t(1..150)), "the older ones above, the newer ones not taken")
+        assertEquals(t(1..120), joinOlder(listOf("81 cut") + t(82..120), 20, t(1..150)), "a first line cut at a row: the whole one takes its place")
+        assertEquals(t(81..120), joinOlder(t(81..120), 20, t(81..130)), "nothing above: the local lines")
+        assertEquals(t(1..120), joinOlder(t(81..120), 20, t(1..105) + listOf("redrawn")), "the screen's lines may have changed, those above may not")
+        assertEquals(null, joinOlder(t(81..120), 20, t(1..90) + listOf("x") + t(91..130)), "one line that differs above the screen: no match")
+        assertEquals(null, joinOlder(t(81..120), 1, t(1..86)), "a handful of lines is not a match")
+        assertEquals(null, joinOlder(t(81..120), 20, emptyList()), "an empty answer: no match")
+        val rep = List(60) { "again" }
+        assertEquals(List(100) { "again" } , joinOlder(rep, 20, List(100) { "again" })!!.takeLast(100), "output that repeats reads as one text")
     }
 
     private companion object { const val LOOP = "test-loop" }

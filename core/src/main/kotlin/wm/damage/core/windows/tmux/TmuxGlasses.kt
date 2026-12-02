@@ -127,6 +127,11 @@ class TmuxGlasses(
         /** The frozen logical lines, the same laid out at [width], and whether a font change left that stale. */
         var raw: List<String>? = null
         var lines: List<FlowRender.DLine>? = null
+        /** SCR S1a L: [raw] is the live capture's own lines, this many of them at least above its screen: the PC's answer
+         *  goes above them ([joinOlder]), it does not replace them. 0: there were none to start from. */
+        var context = 0
+        /** What went wrong in THIS history, for the title while he is in it. */
+        var said: String? = null
         var width = 0
         var stale = false
         /** The newest wrap asked ([layHistory]): an older one's result is dropped. */
@@ -557,6 +562,15 @@ class TmuxGlasses(
     private fun enterHistory() {
         val t = target ?: return
         val h = Hist()
+        val f = frame
+        // SCR S1a L: a normal pane's capture carries lines above its screen — the first notch moves in those (already
+        // wrapped: the live pane's own layout), and the PC's 1,000 lines go above them when they arrive
+        if (f != null && !f.alternate && f.contextRows > 0) {
+            h.raw = f.lines
+            h.context = f.contextRows
+            h.width = wrapWidth()
+            h.lines = flow.wrap(f.lines, h.width)
+        }
         hist = h
         histOffset = HIST_STEP           // one notch into the past
         level = Level_.HISTORY
@@ -570,17 +584,23 @@ class TmuxGlasses(
         }
     }
 
-    /** SCR S1a W: lay [h]'s lines out OFF the loop (1,000 lines parsed, sanitized and measured — WINDOWS.md §6.5), in a
-     *  renderer of its own. Asked on the loop with the width and the style of now; a later ask (a font, a width, the
-     *  answer) supersedes it, so lines of two widths never meet and an old wrap never lands. Until it lands the lines on
-     *  screen stay, or — after a font change, which they no longer fit — a line says what is happening. */
+    /** SCR S1a W: lay [h]'s lines out — the PC's answer joined above the local ones first — OFF the loop (1,000 lines
+     *  parsed, sanitized and measured; WINDOWS.md §6.5), in a renderer of its own. Asked on the loop with the width and
+     *  the style of now; a later ask (a font, a width, the answer) supersedes it, so lines of two widths never meet and
+     *  an old wrap never lands. Until it lands the lines on screen stay, or — after a font change, which they no longer
+     *  fit — a line says what is happening. */
     private fun layHistory(h: Hist) {
-        val raw = h.answer ?: h.raw ?: return
+        val answer = h.answer
+        val local = h.raw
+        if (answer == null && local == null) return          // still capturing
         val ask = ++h.ask
         val width = wrapWidth()
         bg.launch {
             try {
                 val t0 = System.nanoTime()
+                val joined = if (answer != null && local != null) joinOlder(local, h.context, answer) else null
+                val unjoined = answer != null && local != null && joined == null
+                val raw = joined ?: local ?: answer!!
                 val lines = FlowRender(tx).wrap(raw, width)
                 Log.i("tmux", "scrollback: ${raw.size} lines laid out as ${lines.size} in ${(System.nanoTime() - t0) / 1_000_000} ms")
                 onShell {
@@ -590,22 +610,28 @@ class TmuxGlasses(
                     h.width = width
                     h.answer = null
                     h.stale = false
+                    if (unjoined) {
+                        Log.w("tmux", "scrollback: the capture's ${answer!!.size} lines do not hold the pane's top lines — not joined")
+                        h.said = "older lines not joined"
+                    }
                     services?.requestRender(this@TmuxGlasses)
                 }
             } catch (e: Exception) {
-                historyFailed(h, "laying the scrollback out", e)
+                historyFailed(h, "laying the scrollback out", e, ask)
             }
         }
     }
 
     /** A capture or a wrap that failed must not strand HISTORY (2026-08-31: a flag left set froze the window until a
-     *  restart): back to LIVE, with the notice. Any thread. */
-    private fun historyFailed(h: Hist, what: String, e: Exception) {
+     *  restart): the lines he is reading stay, and the title says it; without any, back to LIVE with the notice. Any
+     *  thread. */
+    private fun historyFailed(h: Hist, what: String, e: Exception, ask: Int? = null) {
         Log.e("tmux", "$what failed: ${e.message}")
         onShell {
-            if (hist !== h) return@onShell            // he left it: the log has it
-            leaveHistory()
-            notice = "$what failed: ${e.message?.take(90)}"
+            if (hist !== h || (ask != null && ask != h.ask)) return@onShell       // he left it, or a newer wrap runs: the log has it
+            val said = "$what failed: ${e.message?.take(90)}"
+            if (h.lines != null && !h.stale) h.said = said
+            else { leaveHistory(); notice = said }
             services?.requestRender(this)
         }
     }
@@ -897,7 +923,7 @@ class TmuxGlasses(
             Level_.KILL_CONFIRM -> "kill?"
             Level_.TYPE_CONFIRM -> "confirm"
         }
-        notice?.let { return "$base · ! $it" }
+        (hist?.said ?: notice)?.let { return "$base · ! $it" }
         // §10.5's staleness surface reaches EVERY level (review §30): the live
         // pane paints `provState` itself, but on the sessions list — and in
         // Main's row — a host that had stopped answering said nothing at all
