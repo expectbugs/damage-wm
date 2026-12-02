@@ -334,7 +334,7 @@ class TransitionsTest {
         val table = StringBuilder()
         for ((e, ms) in listOf(Transitions.Effect.WARP to Transitions.WARP_STEP_MS_352, Transitions.Effect.FLIP to Transitions.FLIP_STEP_MS_352)) {
             table.append("${e.label} (measured ${ms} ms a step at 352): length / frames | ${heights.joinToString(" | ")}   (T steps a half × P ticks: the setting's → the effect's = both halves in ms)\n")
-            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) {
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
                 val base = Transitions.timing(len, f)
                 val cells = heights.map { h ->
                     // the step fit's own period at this height (the fit's form: 0.5 ms + the measured rate per pixel)
@@ -346,7 +346,7 @@ class TransitionsTest {
             }
         }
         // the lead's extension: Matrix at every setting, Encode at pages of typical to very dense cell counts
-        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) for (h in heights) {
+        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) for (h in heights) {
             val px = Geometry.PANEL_W.toDouble() * h
             rule(Transitions.Effect.MATRIX, len, f, h, 0, periodOf(0.5 + 0.036e-3 * px + 0.065 * Transitions.rainCols(Rect(0, 0, Geometry.PANEL_W, h)) * Transitions.RAIN_TRAIL))
             for (cells in listOf(200, 600, 810, 1200, 1500, 1600)) rule(Transitions.Effect.ENCODE, len, f, h, cells, periodOf(0.5 + 0.036e-3 * px + 0.058 * cells))
@@ -360,7 +360,7 @@ class TransitionsTest {
         assertEquals(Transitions.Timing(1, 118), Transitions.timingFor(Transitions.Effect.ENCODE, 225, 0, Rect(0, 0, Geometry.PANEL_W, 480), 1600))
         // (stage A1: the Batman and CRT under Auto have their own row, `theBatmanAndCrtPlayTheirOwnFitUnderAuto_A1`)
         for ((_, e, _) in pathPlays.filter { it.second !in setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.BATMAN, Transitions.Effect.CRT) }.distinctBy { it.second })
-            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) for (h in heights)
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) for (h in heights)
                 assertEquals(Transitions.timing(len, f), Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h)), "${e.label} keeps its timing")
         println("X1MX2 item 3 and X2MX2 item 1, Warp's and Flip's timings (352 measured, the other heights modeled):\n$table")
     }
@@ -933,6 +933,20 @@ class TransitionsTest {
         // the frames that give, for the record
         assertEquals(Transitions.Timing(7, 16), Transitions.timing(225, 28)); assertEquals(Transitions.Timing(9, 17), Transitions.timing(300, 20))
         assertEquals(Transitions.Timing(3, 102), Transitions.timing(600, 4)); assertEquals(Transitions.Timing(4, 102), Transitions.timing(800, 6))
+    }
+
+    /** Stage A1Y item 8 (reader a: the `Frames` normalization had neither pin nor row): a tier's stored 20, 24 or 28 loads
+     *  as stored — the normalization reads the tiers' own list, [wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS] — and
+     *  a count no row offers loads as the default, 10. */
+    @Test
+    fun aTiersStoredFramesLoadAsStored_A1Y() {
+        fun stored(select: Int, back: Int, lock: Int) = wm.damage.core.shell.ShellSettings.fromJson(kotlinx.serialization.json.buildJsonObject {
+            put("selectFrames", kotlinx.serialization.json.JsonPrimitive(select)); put("backFrames", kotlinx.serialization.json.JsonPrimitive(back))
+            put("lockFrames", kotlinx.serialization.json.JsonPrimitive(lock)) })
+        val s = stored(28, 24, 20)
+        assertEquals(Triple(28, 24, 20), Triple(s.selectFrames, s.backFrames, s.lockFrames), "the new rows' counts load as stored")
+        val odd = stored(14, 30, 2)
+        assertEquals(Triple(10, 10, 10), Triple(odd.selectFrames, odd.backFrames, odd.lockFrames), "a count no row offers loads as the default")
     }
 
     /**

@@ -169,4 +169,123 @@ class EmblemBlockTest {
             assertTrue(firstBlock < firstNotice, "the block's write (RIGHT's image $firstBlock) goes before the notice's first program (image $firstNotice)")
         } finally { r.close() }
     }
+
+    /**
+     * Stage A1Y item 5 (reader b, finding 1): the PROVEN clause. An act made while the block's write is acked and not yet
+     * counted (the count's lag after the ack: up to about 1 s on his glasses, at every start and right after he checks the
+     * tier) leaves the Batman out with that reason and plays the tier's default; once the count comes, the block is PROVEN.
+     * The pumps are held from the moment the write reaches a lens: its ack still lands (not a pump), no reading follows.
+     */
+    @Test
+    fun anActWhileTheBlocksWriteIsAckedAndNotCountedLeavesTheBatmanOut_A1Y(): Unit = runBlocking {
+        val r = TransitionShellTest.Rig(stage = 5)
+        try {
+            r.up()
+            val block = assertNotNull(r.t.state.value.emblemBlock, "an emblem block at stage 5")
+            val held = java.util.concurrent.atomic.AtomicBoolean(false)
+            // on the model's own thread, as a lens is handed the block's write: before its ack goes back
+            r.onImage = { _, img -> if (writesInto(img, block) && held.compareAndSet(false, true)) r.shell.pumpHeldForTest = true }
+            r.shell.updateSettings { it.withTier(Transitions.Tier.SELECT, effects = listOf(Transitions.Effect.BATMAN.id)) }
+            r.until("the block's write reaches the glasses") { held.get() }
+            r.onImage = null
+            r.until("its ack lands") { r.onLoop { r.shell.emblemRecordForTest()?.state } == StagedRecord.State.ACKED }
+            r.tap(); r.until("w0 opens") { r.onLoop { r.shell.currentWindowId() } == "w0" }
+            r.until("the act is owed") { owed(r).isNotEmpty() }
+            assertEquals(StagedRecord.State.ACKED, r.onLoop { r.shell.emblemRecordForTest()?.state }, "not counted while the pumps are held")
+            r.shell.pumpHeldForTest = false; r.shell.postIdleTick()
+            assertTrue(owed(r).first().startsWith("owed: Select Depth"), "the tier's default plays: ${owed(r)}")
+            assertTrue(r.notes("transition").any { it.startsWith("left out of this act's pick: The Batman (The Batman: the emblem block's write is not counted yet (acked))") },
+                "the Batman left out while its write is acked and not counted: ${r.notes("transition")}")
+            r.until("the act ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }
+            r.untilEmblem()
+            assertEquals(StagedRecord.State.PROVEN, r.onLoop { r.shell.emblemRecordForTest()?.state }, "counted once the pumps go on")
+        } finally { r.close() }
+    }
+
+    /**
+     * Stage A1Y item 6 (reader b, finding 2; reader a's third gap): the block's lane waits while a glyph run holds the cache
+     * writes (D6) — the block lies inside an Encode or Matrix run's read range. A Matrix Select held in its frame phase (its
+     * in half not asked yet), the Batman then checked in another tier, idle ticks: no write into the block on RIGHT and no
+     * record for it while the run holds; once the run has ended, the block is written and counted.
+     */
+    @Test
+    fun theBlocksWriteWaitsForAGlyphRunsEnd_A1Y(): Unit = runBlocking {
+        val r = TransitionShellTest.Rig(stage = 5)
+        try {
+            r.up { it.withTier(Transitions.Tier.SELECT, effects = listOf(Transitions.Effect.MATRIX.id)) }
+            val block = assertNotNull(r.t.state.value.emblemBlock, "an emblem block at stage 5")
+            val into = java.util.concurrent.atomic.AtomicInteger()
+            r.onImage = { a, img -> if (a == Arm.RIGHT && writesInto(img, block)) into.incrementAndGet() }
+            r.shell.transitionHoldInHalfForTest = true
+            r.tap()
+            r.until("the frame phase") { r.onLoop { r.shell.transitionPhaseForTest() } == "FRAME" }
+            assertTrue(r.onLoop { r.shell.cacheWritesHeldForTest() }, "a Matrix run holds the cache writes")
+            r.shell.updateSettings { it.withTier(Transitions.Tier.BACK, effects = listOf(Transitions.Effect.BATMAN.id)) }
+            repeat(8) { r.shell.postIdleTick(); r.onLoop { }; delay(20) }
+            assertTrue(r.onLoop { r.shell.cacheWritesHeldForTest() }, "the run still holds")
+            assertEquals(0, into.get(), "no write into the block on RIGHT while the run holds")
+            assertNull(r.onLoop { r.shell.emblemRecordForTest() }, "no record for the block while the run holds")
+            r.shell.transitionHoldInHalfForTest = false; r.shell.postIdleTick()
+            r.until("the Matrix Select ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }
+            r.untilEmblem()
+            assertEquals(StagedRecord.State.PROVEN, r.onLoop { r.shell.emblemRecordForTest()?.state }, "written and counted after the run")
+            assertTrue(into.get() > 0, "the block's write reached RIGHT after the run")
+            r.onImage = null
+        } finally { r.close() }
+    }
+
+    /**
+     * Stage A1Y item 8 (reader a: the SENT → WANTED re-arm had neither pin nor row): a write of the block the glasses refuse
+     * leaves its record SENT and no longer in flight; the lane marks it wanted again and writes it once more, and that
+     * write is counted. At his session's size (256 KiB with BIND), whose rig can answer for RIGHT.
+     */
+    @Test
+    fun aRefusedWriteOfTheBlockGoesAgain_A1Y(): Unit = runBlocking {
+        val r = TransitionShellTest.Rig(stage = 5, kib256 = true)
+        try {
+            r.up()
+            val block = assertNotNull(r.t.state.value.emblemBlock, "an emblem block at stage 5")
+            val refused = java.util.concurrent.atomic.AtomicBoolean(false)
+            val writes = java.util.concurrent.atomic.AtomicInteger()
+            r.onImage = { a, img -> if (a == Arm.RIGHT && writesInto(img, block)) writes.incrementAndGet() }
+            // the first image ack while the block's record is SENT comes back refused (status 5, as `BindTransportTest`'s
+            // refusals): the lane submits only with nothing in flight, so that ack is the block's write's (the model acks a
+            // message before it decodes it, so the decode's observer cannot mark it in time)
+            (r.t as StartRig).onNotify = { _, p ->
+                val ack = if (StartRig.sid(p) == EvenHubMsg.SID && (p[7].toInt() and 0xFF) == EvenHubMsg.FLAG_ACK) EvenHubMsg.parseAck(StartRig.body(p)) else null
+                val rec = r.shell.emblemRecordForTest()
+                if (ack != null && ack.ackType == EvenHubMsg.CMD_IMAGE + 1 && rec != null && rec.state == StagedRecord.State.SENT && rec.off == block.first &&
+                    refused.compareAndSet(false, true))
+                    StartRig.reframe(p, Pb.cat(Pb.v(1, (EvenHubMsg.CMD_IMAGE + 1).toLong()), Pb.v(2, ack.msgId.toLong()), Pb.l(5, Pb.v(8, 5))))
+                else p
+            }
+            r.shell.updateSettings { it.withTier(Transitions.Tier.SELECT, effects = listOf(Transitions.Effect.BATMAN.id)) }
+            r.until({ "the block's first write refused (refused ${refused.get()}, writes on RIGHT ${writes.get()}, stage notes ${r.notes("stage").takeLast(4)})" }) {
+                r.notes("stage").any { it.startsWith("the emblem block's write") && "failed" in it } }
+            r.untilEmblem()
+            assertEquals(StagedRecord.State.PROVEN, r.onLoop { r.shell.emblemRecordForTest()?.state }, "written again and counted")
+            assertEquals(2, writes.get(), "RIGHT handed the block's write twice: the refused one and the one counted")
+        } finally { r.close() }
+    }
+
+    /**
+     * Stage A1Y item 8 (reader a: the foreign writer's `emblemReset()` had neither pin nor row): another writer's bytes in the
+     * live cache mid-session drop the block's record with the atlas — the block may hold its bytes now — so no act draws from
+     * the old record.
+     */
+    @Test
+    fun anotherWriterInTheCacheDropsTheBlocksRecord_A1Y(): Unit = runBlocking {
+        val r = TransitionShellTest.Rig(stage = 5)
+        try {
+            r.up { it.withTier(Transitions.Tier.SELECT, effects = listOf(Transitions.Effect.BATMAN.id)) }
+            val first = assertNotNull(r.onLoop { r.shell.emblemRecordForTest() }, "the block written")
+            assertEquals(StagedRecord.State.PROVEN, r.onLoop { first.state }, "and counted")
+            // as `AtlasCarryTest`'s takeover: another driver's cache write through the same transport
+            val foreign = CfwModes.cacheUpdate(listOf(CfwModes.CacheWrite(CfwModes.TEXTURE_CACHE_SIZE - 64, ByteArray(32) { 7 })))
+            r.t.submit(FlushRequest(listOf(DisplayOp.CacheWrite(foreign)), 1L, "ATLAS", writer = "another-shell"))
+            r.until("the foreign write is on record") { r.t.state.value.cacheWriter == "another-shell" }
+            r.shell.postIdleTick()
+            r.until("the block's record dropped") { r.onLoop { r.shell.emblemRecordForTest() } !== first }
+        } finally { r.close() }
+    }
 }
