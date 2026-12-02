@@ -12,6 +12,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
@@ -126,7 +133,7 @@ class GamesWindowTest {
             r.await("the bankroll menu") { r.shell.menuIsOpen }
             r.menuPick("Refill")
             r.await("the refill confirm") { r.shell.menuIsOpen }
-            val said = r.shell.menuLabels + r.shell.menuDetails + listOfNotNull(r.shell.menuTitle)
+            val said = listOf(r.shell.boxNow()!!.confirm!!.confirm.body)
             assertTrue(said.any { it.contains("LOSE") } &&
                 said.any { it.contains("$3,400") },
                 "the confirm must say the money goes down, and from what: $said")
@@ -138,7 +145,7 @@ class GamesWindowTest {
             r.await("the bankroll menu again") { r.shell.menuIsOpen }
             r.menuPick("Refill")
             r.await("the refill confirm again") { r.shell.menuIsOpen }
-            val said2 = r.shell.menuLabels + r.shell.menuDetails + listOfNotNull(r.shell.menuTitle)
+            val said2 = listOf(r.shell.boxNow()!!.confirm!!.confirm.body)
             assertTrue(said2.none { it.contains("LOSE") },
                 "a real refill must not warn about losing anything: $said2")
         } finally {
@@ -146,6 +153,91 @@ class GamesWindowTest {
         }
     }
 
+
+    /** The record's item [name] now, and a write of it by another surface. */
+    private fun item(r: Rig, name: String): JsonElement? =
+        r.record.executor.call { r.record.stateOf("games").itemNamed(name)?.takeIf { !it.gone }?.value }
+    private suspend fun elsewhere(r: Rig, name: String, v: JsonElement) {
+        r.record.executor.call { r.record.submit("games", wm.damage.core.app.Draft(wm.damage.core.windows.games.GamesCore.A_PLAY, listOf(name), v)) }
+        delay(100); r.settle("$name written by another surface")
+    }
+    private fun log(r: Rig) = (item(r, "table") as JsonObject)["table"]!!.jsonObject["log"]!!.jsonArray
+
+    /**
+     * POP P4s (D96): Games' confirms are the one confirm: a buy-in, an action, a cash-out and a refill rest on Cancel, where a
+     * tap does nothing, and act on what the box named. A table another surface replaced under an action's box is not
+     * acted on, and neither is a cash that changed under a refill's; both are said in words. The record in memory.
+     */
+    @Test
+    fun gamesConfirmsActOnTheTableAndTheCashTheyNamed_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-games-confirms")
+        val r = Rig(tmp)
+        val h = ConfirmHands(r.shell)
+        try {
+            r.start()
+            r.await("the games root") { r.win.title() == "games" }
+            h.tap(); r.await("the table list") { r.win.title() == "hold'em" }
+            h.down(HoldemRules.Table.REGULAR.ordinal)
+            val cash = r.win.bankroll.cash
+            h.tap()
+            val b = h.asked("the buy-in"); h.rest("the buy-in")
+            assertEquals(cash, r.win.bankroll.cash, "a tap at rest buys nothing"); assertFalse(r.win.tableRunning)
+            h.one(b, "Sit down?", "Sit down", false, HoldemRules.Table.REGULAR.label)
+            h.tap(); h.asked("the buy-in"); h.act()
+            r.await("the table") { r.win.levelDepth() == 2 && r.win.title().startsWith("hold'em ·") }
+            r.await("your turn") { r.win.isMyTurn }; r.settle()
+
+            // an action: the give-up row
+            val n = log(r).size
+            h.tap()
+            val row = r.shell.boxNow()!!.rows[0]
+            h.pick(row)
+            val a = h.asked("the action"); h.rest("the action")
+            assertTrue(r.win.isMyTurn && log(r).size == n, "a tap at rest plays nothing")
+            h.one(a, "$row?", "Confirm · $row", false)
+            // another surface writes the table under the box: that one is not acted on
+            h.tap(); h.pick(row); h.asked("the action")
+            val v = item(r, "table")!!.jsonObject
+            elsewhere(r, "table", JsonObject(v + ("myStake" to JsonPrimitive(1 + v["myStake"]!!.jsonPrimitive.int))))
+            h.act()
+            h.said("Nothing done", "table")
+            assertTrue(r.win.isMyTurn && log(r).size == n, "nothing played on the other table: ${log(r)}")
+            // cash out: rests, then the same question
+            h.tap(); h.pick("Cash out")
+            val o = h.asked("the cash-out"); h.rest("the cash-out")
+            assertTrue(r.win.isMyTurn && log(r).size == n, "a tap at rest leaves nothing")
+            h.one(o, "Cash out?", "Fold and leave", false, "fold")
+            h.tap(); h.pick("Cash out"); h.asked("the cash-out")
+            elsewhere(r, "table", v)
+            h.act()
+            h.said("Nothing done", "table")
+            assertTrue(r.win.isMyTurn && log(r).size == n, "nothing folded on the other table")
+            // and the act, on the table the box was opened over
+            h.tap(); h.pick(row); h.asked("the action"); h.act()
+            r.await("played") { log(r).size > n || r.win.handIsComplete }
+
+            // the refill: the cash it names
+            h.back()
+            r.await("the games root again") { r.win.title() == "games" && r.shell.currentWindowId() == "games" }; r.settle()
+            h.down((2 - r.shell.onLoop { (r.win.view() as WindowView.ListView).model.cursor }).mod(4))
+            h.tap(); r.await("the bankroll level") { r.win.levelName == "BANKROLL" }; r.settle()
+            elsewhere(r, "bankroll", wm.damage.core.windows.games.kit.Bankroll(cash = 3_400).toJson())
+            h.tap(); h.pick("Refill")
+            val f = h.asked("the refill"); h.rest("the refill")
+            assertEquals(3_400 to 0, r.win.bankroll.cash to r.win.bankroll.loserCount, "a tap at rest refills nothing")
+            h.one(f, "Refill?", "Refill", false, "$3,400", "LOSE")
+            h.tap(); h.pick("Refill"); h.asked("the refill")
+            elsewhere(r, "bankroll", wm.damage.core.windows.games.kit.Bankroll(cash = 9_000).toJson())
+            h.act()
+            h.said("Nothing done", "cash")
+            assertEquals(9_000 to 0, r.win.bankroll.cash to r.win.bankroll.loserCount, "a cash the box did not name stands")
+            h.tap(); h.pick("Refill"); h.asked("the refill"); h.act()
+            r.await("refilled") { r.win.bankroll.cash == 1_000 && r.win.bankroll.loserCount == 1 }
+        } finally {
+            r.stop()
+            tmp.toFile().deleteRecursively()
+        }
+    }
 
     /**
      * 🔴 The CASH OUT row is walked to a real completion, from the spot the
