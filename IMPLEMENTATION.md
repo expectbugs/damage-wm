@@ -1155,7 +1155,9 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain; three refusals in a session
   turn the lanes off. Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
-  one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`)), the
+  one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
+  seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
+  damage, the pre-merge keeps to a side of it, a cached string's box grown into it goes as pixels), the
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
   `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` and

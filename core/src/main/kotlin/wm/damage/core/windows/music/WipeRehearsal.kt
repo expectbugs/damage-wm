@@ -55,7 +55,7 @@ object WipeRehearsal {
 
     fun play(scene: Scene, stretches: Int = 6): Result {
         val heard = ScopeRehearsal.heardFrom(scene.fromMs)
-        val spec = MusicMotion.wipeLanes("rehearsal", scene.line, scene.bar, heard)
+        val spec = MusicMotion.wipeLanes("rehearsal", scene.line, scene.bar, heard = heard)
         val p = ScopeRehearsal.chain(spec, stretches, 15, heard) { place, got ->
             miss(scene.line, place, got, ScopeRehearsal.D) ?: scene.bar?.let { ScopeRehearsal.barMiss(it, place, got) }
         }

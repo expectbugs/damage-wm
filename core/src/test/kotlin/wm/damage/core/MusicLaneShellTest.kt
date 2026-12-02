@@ -271,6 +271,20 @@ class MusicLaneShellTest {
 
         fun starts() = notes("lane").count { "a chain starts" in it }
 
+        /** Stage W, the report's figures: the flushes submitted after the journal's line [from] — label, operations, bytes on the
+         *  wire (its `done`) and the ms after the first of them; the flushes a lane's note names say the note's first words. */
+        fun flushesSince(from: Int, ms: Long): String {
+            val all = lines().drop(from)
+            fun num(l: String, k: String) = l.substringAfter("\"$k\":").takeWhile { it.isDigit() }.toLong()
+            val subs = all.filter { "\"ev\":\"submit\"" in it }
+            val t0 = subs.firstOrNull()?.let { num(it, "t") } ?: return "none"
+            return subs.filter { num(it, "t") - t0 <= ms }.joinToString("; ") { l ->
+                val id = num(l, "id")
+                val b = all.firstOrNull { "\"ev\":\"done\"" in it && num(it, "id") == id }?.let { num(it, "bytes") }
+                "#$id +${num(l, "t") - t0} ms ${l.substringAfter("\"label\":\"").substringBefore("\"")} ${b ?: "?"} B (${Regex("\"op\":\"(\\w+)\"").findAll(l).map { it.groupValues[1] }.groupingBy { it }.eachCount()})"
+            }
+        }
+
         /** Stage SF (finding 1): pause half a second past a whole second of the place (the strip's last once-a-second
          *  paint is then ≈ 100 px behind), wait for the chain to close on both lenses and the shell to settle, then the
          *  oracle at the pause: both lenses' whole panels are the truth (exclusive mode has no planes: `composed` on each),
@@ -1057,6 +1071,14 @@ class MusicLaneShellTest {
             if (r.starts() != starts0) miss += "the chain did not run on: ${r.notes("lane").drop(notes0)}"
             val lit = litRun(r.sim.right.panel.copyOf(), bar.x, bar.w, bar.y + bar.h / 2, 8)
             if (lit < lit0 + 30) miss += "the glasses did not grow the bar: $lit0 px lit, $lit px 6 s on"
+            // a seek inside the song: a new chain, its first stretch from the new place
+            val j0 = r.lines().size; val s0 = r.starts()
+            r.onLoop { r.player.seekTo(r.player.positionMs() + 5_000) }
+            r.until("a new chain after the seek", maxMs = 4_000) { r.starts() > s0 && r.laneTagIn(Arm.RIGHT) != null }
+            delay(300)
+            val sent = r.flushesSince(j0, 2_500)
+            if (" WINDOW " !in sent.substringBefore(";")) miss += "after a seek something goes before the window's own frame: $sent"
+            println("MUSW Now Playing after a seek: $sent — ${r.notes("lane").takeLast(4).map { it.substringAfter("\"detail\":").take(160) }}")
             // a pause in a line: the window's own picture — the whole line at its level, the panel the truth
             r.until("in the middle of a line with words", 12_000) { r.player.positionMs().let { it % 2400 in 900..1300 && it / 2400 != 3L } }
             r.player.pause()
@@ -1108,9 +1130,13 @@ class MusicLaneShellTest {
                 r.setRow("Music Mode · card", "off")
                 r.until("card off: the line alone", maxMs = 5_000) { r.shell.isQuiescent() && r.holds() == 1 && r.held()!!.second.w > 500 && r.laneTagIn(Arm.RIGHT) != null }
                 r.until("early in a line", 6_000) { r.player.positionMs() % 2400 in 300..500 }
-                val s1 = r.starts()
+                val s1 = r.starts(); val j1 = r.lines().size
                 r.onLoop { r.player.seekTo(r.player.positionMs() + 1_200) }
                 r.until("card off: a new chain after a seek inside the line", maxMs = 3_000) { r.starts() > s1 && r.laneTagIn(Arm.RIGHT) != null }
+                delay(200)
+                val sent = r.flushesSince(j1, 2_500)
+                if (" EXCLUSIVE " !in sent.substringBefore(";")) miss += "after a seek something goes before Music Mode's own frame: $sent"
+                println("MUSW Music Mode after a seek: $sent — ${r.notes("lane").takeLast(4).map { it.substringAfter("\"detail\":").take(160) }}")
                 miss += wipeMisses("card off, after the seek", wiped(r, r.held()!!.second, 12, 5_000))
                 r.setRow("Music Mode · card", "on")
                 r.setRow("Music Mode · visualizer", "on")

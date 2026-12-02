@@ -1994,7 +1994,7 @@ class MusicGlasses(
         laneSpec?.takeIf { it.first == key }?.let { return it.second }
         val heard = { t1: Long -> MusicMotion.heardAt(t1, clock(), player.positionMs(), true, off) }
         return (if (scope != null) MusicMotion.scopeLanes(key, bar!!, scope, cardBar?.let { MusicMotion.BarLane(it, MM_BAR_LIT, BAR_UNLIT, dur) }, heard)
-            else if (line != null) MusicMotion.wipeLanes(key, line, barLane(), heard)
+            else if (line != null) MusicMotion.wipeLanes(key, line, barLane(), { !behind(barZero) }, heard)
             else MusicMotion.barLanes(key, bar!!, lit, BAR_UNLIT, dur, heard))
             .also { laneSpec = key to it }
     }

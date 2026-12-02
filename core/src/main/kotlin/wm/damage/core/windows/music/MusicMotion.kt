@@ -358,7 +358,7 @@ object MusicMotion {
      * first stretch is laid [lead] ahead and kept until it is [WIPE_KEEP_MS] late. Where the line heard then is nearly over
      * and the next has no room beside it, the chain starts at the next line. [heard] is read once a plan.
      */
-    fun wipeLanes(key: Any, line: LineLane, bar: BarLane?, heard: (Long) -> Long): LaneSpec {
+    fun wipeLanes(key: Any, line: LineLane, bar: BarLane?, painted: () -> Boolean = { true }, heard: (Long) -> Long): LaneSpec {
         val a = line.rect
         val statics = wipeStatics(bar)
         val room = wipeRoom(bar)
@@ -380,7 +380,8 @@ object MusicMotion {
         return LaneSpec(listOf(key, line.key) + (bar?.key ?: emptyList()), rects, SCOPE_PERIOD, Motion.MAX_STEPS, wipeTracks(bar), statics,
             passSegs = WIPE_PIECES, ahead = true) { at: LaneAt ->
             val h = heard(at.stepOneMs)
-            val ps = lay(at.first, h, at.stepMs)
+            // behind a seek the window has not painted yet nothing is laid: an area from the new place would go before its frame
+            val ps = if (painted()) lay(at.first, h, at.stepMs) else emptyList()
             if (ps.isEmpty()) null else {
                 var o4 = at.tables4
                 fun take(bytes: Int): Int = o4.also { o4 += pad(bytes) / 4 }
