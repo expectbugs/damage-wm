@@ -109,18 +109,13 @@ internal object ShipVectors {
      *  ([GLYPHS_OFF4]), Encode at 480 into and out of a page dense enough for two cell lists, and one Encode act with a
      *  write under its in half; then C3 X4T's: one Encode Select into a page too dense for one compressed message (the in
      *  lists apart, under the out half), and one Encode and one Matrix Select cut by a second Select inside their in half
-     *  (as `cut-select-warp-352`). */
-    /** Stage A1 (the lead's open item 3 (a)): the Batman's and CRT's acts are written as inputs only (`DAMAGE_SHIP_DUMP`
-     *  into a folder outside `firmware/vectors/`, `private/build087/work-A1/v5/`) and held out of the compared specs until
-     *  the fork's runner fills them (stage A2) — a committed unfilled file fails R1.21, a spec with no file fails X3D. */
-    private val UNFILLED = setOf(Transitions.Effect.BATMAN, Transitions.Effect.CRT)
-    private val dumping: Boolean get() = System.getenv("DAMAGE_SHIP_DUMP") != null
-
+     *  (as `cut-select-warp-352`). Stage A1: The Batman's and CRT's acts join as every effect
+     *  does, filled at stage A2's comparison. */
     fun specs(): List<Spec> {
         val out = ArrayList<Spec>()
         fun n(tier: String, e: Transitions.Effect, rev: Boolean, h: Int, extra: String = "") =
             "$PREFIX$tier-${e.id}${if (rev) "-rev" else ""}$extra-$h"
-        fun of(tier: Transitions.Tier, glyphs: Boolean) = Transitions.effectsOf(tier).filter { it.glyphs == glyphs && (it !in UNFILLED || dumping) }
+        fun of(tier: Transitions.Tier, glyphs: Boolean) = Transitions.effectsOf(tier).filter { it.glyphs == glyphs }
         for (h in listOf(352, 480)) {
             for (e in of(Transitions.Tier.SELECT, false)) out += Spec(n("select", e, false, h), Transitions.Tier.SELECT, e, false, h)
             for (e in of(Transitions.Tier.BACK, false)) out += Spec(n("back", e, true, h), Transitions.Tier.BACK, e, true, h)
