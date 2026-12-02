@@ -569,11 +569,72 @@ class MusicWindowTest {
         assertEquals(4_800L, LyricsSync.heardPos(5_000, 200))
         // next flush: line at 5 000 heard at 5 200 (offset 200) — from position 4 000 the flush is due in 5200-4000-70 = 1130 ms
         assertEquals(1_130L, LyricsSync.nextFlushDelay(p.lines, 4_000, 200, 70))
-        assertEquals(0L, LyricsSync.nextFlushDelay(p.lines, 5_150, 200, 70))       // never in the past
+        assertEquals(0L, LyricsSync.nextFlushDelay(p.lines, 5_150, 200, 70))       // never in the past: inside a line's lead, the tick's own question
+        // stage WF: the flush's callback asks from the place its paint used (the lead on the place, no display time): the line after
+        assertEquals(14_930L, LyricsSync.nextFlushDelay(p.lines, 5_130 + 70, 200, 0))
         assertNull(LyricsSync.nextFlushDelay(p.lines, 70_000, 0, 70))               // nothing follows
         assertEquals(0..2, LyricsSync.window(p.lines, 0, 2, 3)); assertEquals(1..3, LyricsSync.window(p.lines, 3, 2, 3))
         assertEquals(2, LyricsSync.pages("a\nb\nc\nd\ne", 2).size + 0 - 1)
         assertTrue(LyricsSync.parse("just text").isEmpty)
+    }
+
+    /** A test's one clock and thread: what is launched on it, and each delay, runs at its own moment ([run]). */
+    @OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+    private class Ticks(@Volatile var now: Long) : kotlinx.coroutines.CoroutineDispatcher(), kotlinx.coroutines.Delay {
+        private class Ev(val t: Long, val n: Long, val f: () -> Unit)
+        private val q = java.util.PriorityQueue<Ev>(compareBy<Ev>({ it.t }, { it.n }))
+        private var n = 0L
+        fun at(t: Long, f: () -> Unit): Unit = synchronized(q) { q += Ev(t, n++, f) }
+        fun armedAt(t: Long): Boolean = synchronized(q) { q.any { it.t == t } }
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = at(now) { block.run() }
+        override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: kotlinx.coroutines.CancellableContinuation<Unit>) =
+            at(now + timeMillis) { continuation.resumeWith(Result.success(Unit)) }
+        fun run(until: Long) {
+            while (true) { val e = synchronized(q) { q.peek()?.takeIf { it.t <= until }?.also { q.poll() } } ?: break; now = maxOf(now, e.t); e.f() }
+            now = maxOf(now, until)
+        }
+    }
+
+    /** Stage WF (review a F1): the line's repaint goes a lead ahead of its stamp, and the next is armed from the place that paint used —
+     *  one render a line, not one after another through the whole lead (each takes the loop's time: 5 ms here). A player's tick
+     *  inside the lead may add one. */
+    @Test
+    fun aLineChangeIsRenderedOnceWhateverItsLead() {
+        val got = LinkedHashMap<String, Int>()
+        for (tick in listOf(false, true)) for (lead in listOf(70L, 130L, 370L)) {
+            val ticks = Ticks(1_000_000)
+            val lib = TestLib()
+            val player = SimMusicPlayer(lib, { ticks.now })
+            player.cachedTracks += 1
+            val scope = CoroutineScope(SupervisorJob() + ticks)
+            try {
+                val win = MusicWindow(ScalingText(), lib, player, scope, clock = { ticks.now })
+                var renders = 0
+                val svc = object : wm.damage.core.shell.ShellServices by MusicProbeServices {
+                    override fun requestRender(window: wm.damage.core.shell.DamageWindow) { renders++; ticks.now += 5 }
+                    override fun runOnShell(action: () -> Unit) = ticks.at(ticks.now, action)
+                    override fun runOnShell(key: String, action: () -> Unit) = ticks.at(ticks.now, action)
+                    override fun flushMs(bytes: Int): Long { assertEquals(512, bytes, "Now Playing's line change"); return lead }
+                }
+                win.onRegistered(svc)
+                player.playQueue(listOf(lib.tracks[0].ref()), 0, Mode.QUEUE, "test")
+                val zero = ticks.now - player.positionMs()
+                win.onActivate(svc, wm.damage.core.shell.ActivationSource.SWITCHER)
+                ticks.run(ticks.now); win.view()
+                // the lyrics come from a thread of their own: their arm for the first stamp says they are in hand
+                val stop = System.currentTimeMillis() + 20_000
+                while (!ticks.armedAt(zero + 1_000 - lead) && System.currentTimeMillis() < stop) { Thread.sleep(2); ticks.run(ticks.now) }
+                assertTrue(ticks.armedAt(zero + 1_000 - lead), "the first line's flush is armed (lead $lead)")
+                ticks.run(zero + 4_000)
+                val before = renders
+                if (tick) ticks.at(zero + 5_000 - lead / 2) { player.advance() }
+                ticks.run(zero + 6_500)
+                got["lead $lead${if (tick) ", a tick inside it" else ""}"] = renders - before
+            } finally { scope.cancel() }
+        }
+        println("MusicWindowTest: renders over one line change: $got")
+        assertEquals(listOf(1, 1, 1), got.filterKeys { "tick" !in it }.values.toList(), "one a line change: $got")
+        assertTrue(got.values.all { it in 1..2 }, "a tick adds one at most: $got")
     }
 
     /** Review §29 (the live walk): the idle Now Playing caption sat at a

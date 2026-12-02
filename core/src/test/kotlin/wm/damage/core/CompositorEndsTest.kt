@@ -3,10 +3,15 @@ package wm.damage.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import wm.damage.core.comp.CachedText
 import wm.damage.core.comp.Compositor
+import wm.damage.core.comp.GlyphAtlas
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.gfx.Level
+import wm.damage.core.text.Face
+import wm.damage.core.text.FontSpec
 import wm.damage.core.transport.DisplayOp
 
 /**
@@ -252,21 +257,88 @@ class CompositorEndsTest {
      *  move up. None of it is held with the lane: what changed beside it goes, and only the lane waits. */
     @Test
     fun whatMovesAboveAndBelowAHeldLaneIsSentBesideIt() {
-        for (copied in listOf(false, true)) {
+        // stage WF: also with the lane in a plane at disparity 8, as Now Playing's is — each lens has its own rect then
+        for (d in listOf(0, 8)) for (copied in listOf(false, true)) {
             val c = fresh()
             val all = Rect(band.x - 32, band.y - 40, 560, 96)
-            c.laneHold = listOf(band to band); c.keepOut = c.laneHold
+            if (d != 0) {
+                c.planes = listOf(Compositor.PlaneRegion(Rect(16, 34, 608, 416), d)); c.damageAll()
+                var n = 0
+                while ((c.hasPending || c.needsKeyframe) && n++ < 40) c.assembleFlush(Geometry.rectBudget(1))
+            }
+            c.laneHold = listOf(band.translate(-d, 0) to band.translate(d, 0)); c.keepOut = c.laneHold
             for (y in all.y until all.bottom step 4) for (x in all.x until all.right step 16)
                 if (!Rect(x, y, 8, 2).overlaps(band)) c.composed.fillRect(Rect(x, y, 8, 2), 12 * 17)
             if (copied) c.declareShift(Rect(all.x, all.y + 8, all.w, all.h - 8), Rect(all.x, all.y, all.w, all.h - 8))
             c.damage(all)
             repeat(12) { c.assembleFlush(Geometry.rectBudget(1)) }
             for (left in listOf(true, false)) {
-                assertEquals(emptyList(), c.heldRects(left), "copied $copied: nothing is held with the lane on the ${if (left) "left" else "right"} lens")
-                val s = c.shadowForTest(left)
-                val off = (all.y until all.bottom).sumOf { y -> (all.x until all.right).count { x -> !band.contains(Rect(x, y, 1, 1)) && s[x, y] != c.composed[x, y] } }
-                assertEquals(0, off, "copied $copied: $off px beside the lane not sent on the ${if (left) "left" else "right"} lens")
+                val lens = "disparity $d, copied $copied, the ${if (left) "left" else "right"} lens"
+                assertEquals(emptyList(), c.heldRects(left), "$lens: nothing is held with the lane")
+                val s = c.shadowForTest(left); val dx = if (left) -d else d
+                val off = (all.y until all.bottom).sumOf { y -> (all.x until all.right).count { x -> !band.contains(Rect(x, y, 1, 1)) && s[x + dx, y] != c.composed[x, y] } }
+                assertEquals(0, off, "$lens: $off px beside the lane not sent")
             }
+        }
+    }
+
+    /** A contract-2 compositor whose strings go as cached draws: [f] packed and live, [CachedText] recording what is drawn into it. */
+    private class Cached {
+        val f = FontSpec(Face.SYSTEM, 18)
+        val c = Compositor().also { it.v2 = true }
+        val ct = CachedText(NoisyText()).also { t ->
+            val atlas = GlyphAtlas(NoisyText(), v2 = true, capacity = 160 * 1024)
+            assertTrue(atlas.add(f, GlyphAtlas.allCodes(true)), "the face packs")
+            t.atlas = atlas; t.live = setOf(f); t.target = c.composed
+        }
+        init {
+            c.cachedText = ct
+            c.requestKeyframe("test")
+            assertTrue(c.assembleFlush(Geometry.rectBudget(3)) != null, "the keyframe")
+        }
+        fun draw(x: Int, y: Int, s: String): Rect { ct.draw(c.composed, x, y, s, f, Level.BODY); return Rect(x, y, ct.measure(s, f), 24) }
+    }
+
+    private fun draws(a: Compositor.Assembled?): Int = (a?.ops ?: emptyList()).count { it is DisplayOp.DrawText2 }
+    private fun pixelBytes(a: Compositor.Assembled?): Int = (a?.ops ?: emptyList()).sumOf { if (it is DisplayOp.Delta) it.payload.size else 0 }
+
+    /** Stage WF (review b 7): a cached string beside art, a held lane under it. The art's piece and the string's first cells are
+     *  one planned rect whose draw makes it grow over the lane: as a cached draw it would be held whole with the lane, the art
+     *  unsent until the chain ends. It goes as pixels; the lane alone waits. */
+    @Test
+    fun aCachedStringBesideArtThatGrowsOverAHeldLaneGoesAsPixels() {
+        val k = Cached(); val c = k.c
+        val lane = Rect(168, 118, 200, 6)
+        c.laneHold = listOf(lane to lane); c.keepOut = c.laneHold
+        val art = Rect(16, 40, 96, 96)
+        for (y in art.y until art.bottom) for (x in art.x until art.right) c.composed[x, y] = Level.of((x * 7 + y * 3) % 13 + 1)
+        c.damage(art)
+        c.damage(k.draw(100, 44, "a title beside the picture of its album"))
+        val asm = (0 until 6).mapNotNull { c.assembleFlush(Geometry.rectBudget(1)) }
+        for (left in listOf(true, false)) {
+            assertEquals(emptyList(), c.heldRects(left), "nothing is held with the lane (left $left)")
+            val s = c.shadowForTest(left)
+            assertEquals(0, (art.y until art.bottom).sumOf { y -> (art.x until art.right).count { x -> s[x, y] shr 4 != c.composed[x, y] shr 4 } }, "the art is sent (left $left)")
+        }
+        assertTrue(asm.isNotEmpty())
+    }
+
+    /** Stage WF (review a F5): a keyframe or a reseed holds nothing, so a cached string over a held lane goes as a cached draw in it
+     *  as with no lane — the same ops, the same bytes. Any other frame holds the lane. */
+    @Test
+    fun aFrameThatRegroundsTheLensesKeepsTheCachedStringsOverAHeldLane() {
+        for (how in listOf("keyframe", "reseed")) {
+            val got = listOf(false, true).map { held ->
+                val k = Cached(); val c = k.c
+                val row = k.draw(32, 200, "the line the glasses wipe stands here as the window painted it").alignOut()
+                c.damage(row)
+                if (held) { c.laneHold = listOf(row to row); c.keepOut = c.laneHold }
+                if (how == "keyframe") c.requestKeyframe("test") else c.requestReseed("test")
+                val a = c.assembleFlush(Geometry.rectBudget(1))
+                Triple(draws(a), pixelBytes(a), c.cacheMissSummary())
+            }
+            assertTrue(got[0].first > 0, "$how: cached draws with no lane (else this proves nothing): ${got[0]}")
+            assertEquals(got[0], got[1], "$how: (cached draws, pixel bytes, misses) with a lane held against none")
         }
     }
 }

@@ -63,25 +63,25 @@ object WipeRehearsal {
     }
 
     /** What is wrong with [line]'s row on both lenses ([got], packed panels, left then right) at the song's [place] and
-     *  disparity [d] (null: nothing): one of the lines heard within [TOL_MS] of it, its columns as the window paints them as
-     *  far as it is sung, those past that darker — each within [TOL_MS] of the line's time. */
-    fun miss(line: MusicMotion.LineLane, place: Long, got: List<ByteArray>, d: Int): String? {
-        val near = listOf(place, place - TOL_MS, place + TOL_MS).map { LyricsSync.lineAt(line.lines, it) }.distinct()
-        val why = near.map { i -> got.withIndex().firstNotNullOfOrNull { (k, panel) -> columnsMiss(line, i, place, panel, if (k == 0) -d else d)?.let { "${if (k == 0) "L" else "R"} $it" } } ?: return null }
+     *  disparity [d] (null: nothing): one of the lines heard within [tol] of it, its columns as the window paints them as
+     *  far as it is sung, those past that darker — each within [tol] ms of the line's time. */
+    fun miss(line: MusicMotion.LineLane, place: Long, got: List<ByteArray>, d: Int, tol: Long = TOL_MS): String? {
+        val near = listOf(place, place - tol, place + tol).map { LyricsSync.lineAt(line.lines, it) }.distinct()
+        val why = near.map { i -> got.withIndex().firstNotNullOfOrNull { (k, panel) -> columnsMiss(line, i, place, panel, if (k == 0) -d else d, tol)?.let { "${if (k == 0) "L" else "R"} $it" } } ?: return null }
         return "at the song's place $place ms the row is not line ${near[0]} as far as it is sung: $why"
     }
 
-    private fun columnsMiss(line: MusicMotion.LineLane, i: Int, place: Long, panel: ByteArray, dx: Int): String? {
+    private fun columnsMiss(line: MusicMotion.LineLane, i: Int, place: Long, panel: ByteArray, dx: Int, tol: Long): String? {
         val a = line.rect; val g = line.picture(i)
         val start = line.lines.getOrNull(i)?.tMs ?: 0L
         val span = minOf((line.lines.getOrNull(i + 1)?.tMs ?: Long.MAX_VALUE) - start, MusicMotion.WIPE_MAX_MS).coerceAtLeast(1L)
         val ink = (g.w - 1 downTo 0).firstOrNull { x -> (0 until g.h).any { Pack.level(g[x, it]) > 0 } }?.plus(1) ?: 0
         fun sung(t: Long) = (ink * (t - start).toDouble() / span)
-        val bright = sung(place - TOL_MS) - 2; val dark = sung(place + TOL_MS) + 2
+        val bright = sung(place - tol) - 2; val dark = sung(place + tol) + 2
         for (x in 0 until g.w) for (y in 0 until g.h) {
             val want = Pack.level(g[x, y]); val lv = ScopeRehearsal.level(panel, a.x + dx + x, a.y + y)
             if (x < bright && lv != want) return "line $i: column $x of $ink is sung, its level is $lv and not $want"
-            if (x > dark && (lv > want || (want >= 4 && lv == want))) return "line $i: column $x of $ink is not sung yet, its level is $lv of $want"
+            if (x > dark && (lv > want || (want >= 4 && (lv == want || lv == 0)))) return "line $i: column $x of $ink is not sung yet, its level is $lv of $want"
             if (lv > want) return "line $i: column $x is $lv, the window's is $want"
         }
         return null

@@ -337,7 +337,10 @@ class MusicLaneShellTest {
      *  box: a time-text repaint changed nothing and sent nothing, and no gate here could see the time text at all. */
     private class DigitText : wm.damage.core.text.TextRasterizer by FakeText() {
         override fun draw(surface: wm.damage.core.gfx.Gray8, x: Int, y: Int, text: String, font: wm.damage.core.text.FontSpec, level: Int) {
-            for ((i, ch) in text.withIndex()) if (ch != ' ') {
+            for ((i, ch) in text.withIndex()) if (ch == '#') {     // stage WF: a full cell of noise (a record of about a byte a pixel)
+                for (yy in 0 until 12) for (xx in 0 until 8) if (x + i * 8 + xx in 0 until surface.w && y + yy in 0 until surface.h)
+                    surface[x + i * 8 + xx, y + yy] = if (level == 0) 0 else level * (1 + (xx * 5 + yy * 3 + xx * yy) % 4) / 4
+            } else if (ch != ' ') {
                 val h = if (ch.isDigit()) 1 + (ch - '0') else 10
                 surface.fillRect(x + i * 8, y + 12 - h, 6, h, level)
             }
@@ -1019,17 +1022,43 @@ class MusicLaneShellTest {
     private class Wiped(val place: Long, val bright: Int, val dim: Int, val inOrder: Boolean)
 
     /** RIGHT's panel inside [row] sampled each ≈ 10 ms for [ms]: [full] is the level the line has once sung. */
-    private suspend fun wiped(r: Rig, row: Rect, full: Int, ms: Long): List<Wiped> {
+    private suspend fun wiped(r: Rig, row: Rect, full: Int, ms: Long, look: (Long) -> Unit = {}): List<Wiped> {
         val out = ArrayList<Wiped>()
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) {
             val place = r.player.positionMs(); val p = r.sim.right.panel.copyOf()
+            look(place)
             val col = IntArray(row.w) { x -> (row.y until row.bottom).maxOf { y -> lv(p, row.x + x, y) } }
             val bright = col.indices.filter { col[it] == full }; val dim = col.indices.filter { col[it] in 1 until full }
             out += Wiped(place, bright.size, dim.size, bright.isEmpty() || dim.isEmpty() || bright.last() < dim.first())
             delay(10)
         }
         return out
+    }
+
+    /** Stage WF (review b 4): the glass against the truth while the lanes are held inside areas the window paints — one evaluation
+     *  on the loop, the shell at rest with the chain open: outside the held rects (the lanes, and what the hold grew with them)
+     *  each lens's shadow is what was composed for it. Empty: nothing is wrong. */
+    private suspend fun besideTheLanes(r: Rig, what: String): List<String> {
+        fun look(): Pair<Boolean, List<Triple<List<String>, Int, List<Rect>>>> {
+            val c = r.shell.comp
+            val lens = listOf(true, false).map { left ->
+                val held = c.laneHold.map { if (left) it.first else it.second } + c.heldRects(left)
+                val shadow = synchronized(r.sim) { (if (left) r.sim.left else r.sim.right).shadow.copyOf() }
+                val truth = c.truthForTest(left)
+                val off = ArrayList<String>(); var n = 0
+                for (y in 0 until Geometry.PANEL_H) for (x in 0 until Geometry.PANEL_W) if (held.none { x >= it.x && x < it.right && y >= it.y && y < it.bottom }) {
+                    n++; if (lv(shadow, x, y) != Pack.level(truth[x, y])) off += "($x,$y) shows ${lv(shadow, x, y)} of ${Pack.level(truth[x, y])}" }
+                Triple(off, n, held)
+            }
+            return r.shell.lanesOpenForTest to lens
+        }
+        var got = r.shell.sampleIdle(::look); var n = 0
+        while (got?.first != true && n++ < 100) { delay(10); got = r.shell.sampleIdle(::look) }
+        if (got == null) return listOf("$what: the shell never held still long enough to sample")
+        return listOfNotNull(if (!got.first) "$what: no chain is open" else null) + got.second.withIndex().flatMap { (k, l) -> listOfNotNull(
+            if (l.first.isEmpty()) null else "$what, the ${if (k == 0) "left" else "right"} lens: ${l.first.size} px beside the held rects ${l.third} are not what was composed (${l.first.first()})",
+            if (l.second > Geometry.PANEL_W * Geometry.PANEL_H * 3 / 4) null else "$what: only ${l.second} px compared, held ${l.third}") }
     }
 
     /** What is wrong with [s] as a Wipe of [WIPE_LYRICS] (empty: nothing): the lines are seen part bright, part dim, the
@@ -1069,6 +1098,10 @@ class MusicLaneShellTest {
             miss += wipeMisses("Now Playing", seen)
             if (!shadow0.contentEquals(cut(r.sim.right.shadow.copyOf(), row))) miss += "the phone wrote into the lyric row while its chain ran"
             if (r.starts() != starts0) miss += "the chain did not run on: ${r.notes("lane").drop(notes0)}"
+            miss += besideTheLanes(r, "Now Playing")
+            // stage WF (review b 10): the lead a line's repaint goes ahead by is the transport's own running estimate for its bytes
+            val (lead, est) = r.onLoop { r.t.state.value.let { r.shell.services.flushMs(512) to Math.round(it.floorMsEma + it.transferMsPerKbEma * 512 / 1024) } }
+            if (lead != est || lead <= 0) miss += "flushMs(512) is $lead ms, the transport's estimate $est"
             val lit = litRun(r.sim.right.panel.copyOf(), bar.x, bar.w, bar.y + bar.h / 2, 8)
             if (lit < lit0 + 30) miss += "the glasses did not grow the bar: $lit0 px lit, $lit px 6 s on"
             // a seek inside the song: a new chain, its first stretch from the new place
@@ -1123,10 +1156,32 @@ class MusicLaneShellTest {
                 val shadow0 = cut(r.sim.right.shadow.copyOf(), row); val starts0 = r.starts(); val notes0 = r.notes("lane").size
                 val below = Rect(row.x, row.bottom, row.w, 2 * row.h)
                 val before = cut(r.sim.right.panel.copyOf(), below)
-                miss += wipeMisses("Music Mode", wiped(r, row, 12, 6_000))
+                // stage WF (review b 9): the rows beside the fixed one, read in the middle of each line: the row under it at line i and
+                // the row over it at line i + 2 are the same line (its ink, at another level)
+                fun ink(at: Rect): List<Boolean> { val sh = r.sim.right.shadow.copyOf(); return (at.y until at.bottom).flatMap { y -> (at.x until at.right).map { x -> lv(sh, x, y) > 0 } } }
+                val over = HashMap<Long, List<Boolean>>(); val under = HashMap<Long, List<Boolean>>()
+                val look = { place: Long -> if (place % 2400 in 900..1800 && place / 2400 !in over) {
+                    over[place / 2400] = ink(Rect(row.x, row.y - row.h, row.w, row.h)); under[place / 2400] = ink(Rect(row.x, row.bottom, row.w, row.h)) } }
+                miss += wipeMisses("Music Mode", wiped(r, row, 12, 6_000, look))
+                val pairs = under.keys.filter { it + 2 in over }
+                if (pairs.isEmpty()) miss += "no line was seen under the current row and again over it: ${under.keys} and ${over.keys}"
+                for (i in pairs) if (under[i] != over[i + 2] || under.getValue(i).none { it }) miss += "the row under line $i and the row over line ${i + 2} differ: ${under.getValue(i).count { it }} and ${over.getValue(i + 2).count { it }} px of ink"
+                miss += besideTheLanes(r, "Music Mode")
                 if (!shadow0.contentEquals(cut(r.sim.right.shadow.copyOf(), row))) miss += "the phone wrote into the current line's row while its chain ran"
                 if (before.contentEquals(cut(r.sim.right.panel.copyOf(), below))) miss += "the lines under the current one did not move on in 6 s"
                 if (r.starts() != starts0) miss += "the chain did not run on: ${r.notes("lane").drop(notes0)}"
+                // ... and at the song's start, where fewer lines than rows have passed: blank rows over it, the next line under it
+                val s0 = r.starts()
+                r.onLoop { r.player.seekTo(0) }
+                r.until("the first line, its chain open", maxMs = 6_000) { r.starts() > s0 && r.holds() == 2 && r.laneTagIn(Arm.RIGHT) != null && r.player.positionMs() in 900..2000 }
+                r.until("the first line's frame", maxMs = 1_000) { r.shell.isQuiescent() }
+                val top = ink(Rect(row.x, row.y - 2 * row.h, row.w, 2 * row.h)).count { it }; val next = ink(Rect(row.x, row.bottom, row.w, row.h)).count { it }
+                if (top != 0 || next == 0 || r.held()!!.let { _ -> r.onLoop { r.shell.comp.laneHold.map { it.second } } } != hold) miss += "at the first line: $top px over the current row, $next under it, the hold ${r.onLoop { r.shell.comp.laneHold }}"
+                // (review b 10) with Music Mode's lyrics off there is no line to wipe: the card's bar alone is held
+                r.setRow("Music Mode · lyrics", "off")
+                r.until("lyrics off: the bar alone", maxMs = 5_000) { r.shell.isQuiescent() && r.holds() == 1 && r.held()!!.second.h == 6 && r.laneTagIn(Arm.RIGHT) != null }
+                r.setRow("Music Mode · lyrics", "on")
+                r.until("lyrics on: the bar and the line", maxMs = 5_000) { r.shell.isQuiescent() && r.holds() == 2 && r.laneTagIn(Arm.RIGHT) != null }
                 r.setRow("Music Mode · card", "off")
                 r.until("card off: the line alone", maxMs = 5_000) { r.shell.isQuiescent() && r.holds() == 1 && r.held()!!.second.w > 500 && r.laneTagIn(Arm.RIGHT) != null }
                 r.until("early in a line", 6_000) { r.player.positionMs() % 2400 in 300..500 }
@@ -1143,6 +1198,23 @@ class MusicLaneShellTest {
                 r.until("Scope: the strip and the bar", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.holds() == 2 && r.laneTagIn(Arm.RIGHT) != null }
             }
             assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** Stage WF (review a F6): a line whose record fits no area is the phone's frames and the journal says so — the line's number, its
+     *  bytes and the room — once, not at every pump; the bar goes on alone. */
+    @Test
+    fun aLineThatFitsNoAreaIsNamedOnceInTheJournal(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.lyricsFor = { wm.damage.core.windows.music.Lyrics("test", "[00:00.00]${"1".repeat(60)}\n[00:07.00]${"#".repeat(70)}\n[00:14.00]${"2".repeat(60)}") }
+            r.up()
+            r.until("the second line", 12_000) { r.player.positionMs() > 8_500 }
+            r.until("the bar alone held", 4_000) { r.holds() == 1 }
+            val said = r.notes("lane").filter { "fits no area" in it }
+            assertEquals(1, said.size, "named once: $said — ${r.notes("lane").takeLast(6)}")
+            val (got, room) = Regex("(\\d+) B of its record and its table, (\\d+) B of room").find(said[0])?.destructured ?: throw AssertionError("no bytes against the room: ${said[0]}")
+            assertTrue("line 2 " in said[0] && got.toInt() > room.toInt() && room.toInt() in 3_000..5_440, said[0])
         } finally { r.stop() }
     }
 

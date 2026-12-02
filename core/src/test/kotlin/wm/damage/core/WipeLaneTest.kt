@@ -174,4 +174,172 @@ class WipeLaneTest {
         r.runUntil(r.nowMs + 45_000)
         assertTrue(r.lanes.open && r.lanes.off == null, "running again: ${r.notes.takeLast(8)}")
     }
+
+    // ------------------------------------------------------------------------------------------------ stage WF: the fix stage
+    /** Runs [r] until its first message has been answered and its Wipe shows (or 10 s have gone), then samples the row each 50 ms for
+     *  [ms]: what was wrong, with its time. */
+    private fun sampled(r: LaneRig, ms: Long): List<String> {
+        val out = ArrayList<String>()
+        val until = r.nowMs + ms
+        while (r.nowMs < until) { r.runUntil(r.nowMs + 50); if (r.wipeShown()) r.wipeMiss()?.let { out += "[${r.nowMs}] $it" } }
+        return out
+    }
+
+    /** Review b 1: a first stretch is laid for one place. Its PLAY held 400 ms behind another flush would show its words that late
+     *  for up to 8.5 s: the chain ends as soon as the answer says so, and the next first stretch shows them at the right place.
+     *  Held 100 ms, it plays; the PLAY's journal line says how late it landed either way. */
+    @Test
+    fun aFirstPlayThatLandsLateEndsTheChainAndTheNextShowsTheWordsInTheirPlace() {
+        for ((held, late) in listOf(100L to false, 400L to true)) {
+            val r = LaneRig(44, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 40).map { it * 2_300L to 2 })
+            r.upExtraNext = held
+            r.pump()
+            while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+            val miss = ArrayList<String>()
+            r.runUntil(r.lastUp + 60)                          // landed and answered
+            if (r.notes.none { "its PLAY landed" in it }) miss += "held $held ms: the journal does not say how late the PLAY landed: ${r.notes.takeLast(3)}"
+            if (r.notes.count { "the chain ends after 1 stretch(es) — its PLAY landed" in it } != (if (late) 1 else 0)) miss += "held $held ms: ended ${r.notes.count { "ends" in it }} time(s), open ${r.lanes.open}"
+            miss += sampled(r, 12_000).take(3).map { "held $held ms: $it" }
+            if (!r.wipeShown()) miss += "held $held ms: the Wipe does not show 12 s on: ${r.notes.takeLast(4)}"
+            val plays = r.sent.count { it[3] == 0L }
+            if (plays != (if (late) 2 else 1)) miss += "held $held ms: $plays first stretches"
+            if (r.notes.any { "a strike" in it }) miss += "held $held ms: ${r.notes.filter { "a strike" in it }}"
+            assertEquals(emptyList(), miss)
+        }
+    }
+
+    /** The same rule on a link that is slow for minutes: each late first PLAY lets the next be twice as late, so a chain runs after
+     *  a few (here the third: 312 ms against 100, 200, 400), never an unbounded row of first stretches; the first that lands in
+     *  time again takes the measure back. */
+    @Test
+    fun onALinkSlowForMinutesAFewFirstStretchesReachAStart() {
+        val r = LaneRig(45, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 90).map { it * 2_300L to 2 })
+        r.laneExtra = 350
+        r.pump(); r.runUntil(r.nowMs + 60_000)
+        fun lateEnds() = r.notes.count { "the chain ends after 1 stretch(es) — its PLAY landed" in it }
+        assertEquals(2, lateEnds(), "late starts in a minute — ${r.notes.filter { "PLAY landed" in it }}")
+        assertEquals(3, r.sent.count { it[3] == 0L }, "first stretches in a minute")
+        assertTrue(r.lanes.open && r.sent.size > 20 && r.lanes.off == null, "the third start's chain runs on: ${r.sent.size} messages, ${r.notes.takeLast(3)}")
+        r.laneExtra = 0; r.seek(1_000)
+        r.runUntil(r.nowMs + 4_000)                            // a PLAY in time
+        assertEquals(2, lateEnds()); assertTrue(r.lanes.open)
+        r.upExtraNext = 250; r.seek(1_000)                     // 212 ms late: past 100, inside the 400 the slow link had reached
+        r.runUntil(r.nowMs + 4_000)
+        assertEquals(3, lateEnds(), "judged by the first measure again: ${r.notes.takeLast(4)}")
+        assertTrue(r.lanes.open && r.lanes.off == null, "and running again")
+    }
+
+    /** A seek, a pause or a session start between a first PLAY's submit and its answer: the late answer meets no chain of its own —
+     *  no second end, no strike — and the Wipe shows the right words afterwards. */
+    @Test
+    fun aSeekAPauseOrASessionStartWhileAFirstPlayIsLate() {
+        for (what in listOf("seek", "pause", "session")) {
+            val r = LaneRig(46, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 40).map { it * 2_300L to 2 })
+            r.upExtraNext = 600
+            r.pump()
+            while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+            r.runUntil(r.nowMs + 200)                          // its PLAY is on its way
+            when (what) { "seek" -> r.seek(5_000); "pause" -> { r.pause(); r.runUntil(r.nowMs + 300); r.play() }; else -> r.session() }
+            r.runUntil(r.nowMs + 1_500)
+            val miss = sampled(r, 8_000)
+            assertEquals(emptyList(), miss.take(3), what)
+            assertTrue(r.wipeShown() && r.notes.none { "a strike" in it }, "$what: ${r.notes.takeLast(5)}")
+            assertEquals(0, r.notes.count { "its PLAY landed" in it && "ends" in it }, "$what: the ended chain's late answer ends nothing: ${r.notes}")
+        }
+    }
+
+    /** Review a F4: once the next stretch's area is proven nothing is planned again until its message may go — over one stretch of
+     *  2.4 s, pumped each 20 ms (a visualizer's frames pump as often), a handful of plans and not three a pump. */
+    @Test
+    fun whileTheNextStretchsMessageMayNotGoYetItIsNotPlannedAgain() {
+        val r = LaneRig(47, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 40).map { it * 2_400L to 40 })
+        r.pump()
+        val stop = r.nowMs + 30_000
+        while (r.sent.size < 3 && r.nowMs < stop) r.runUntil(r.nowMs + 10)
+        assertEquals(3, r.sent.size, "a PLAY and two PLAY-AFTERs: ${r.notes}")
+        r.runUntil(r.lastUp + 30)                              // the third's answer in hand
+        val from = r.nowMs; val plans = r.plans; var pumps = 0
+        while (r.sent.size < 4 && r.nowMs < stop) { r.runUntil(r.nowMs + 20); r.pump(); pumps++ }
+        println("WipeLaneTest: one stretch of ${r.nowMs - from} ms: ${r.plans - plans} plans in $pumps pumps of the test's own (modeled)")
+        assertTrue(r.nowMs - from > 2_000 && pumps > 100, "a whole stretch: ${r.nowMs - from} ms, $pumps pumps")
+        assertTrue(r.plans - plans <= 24, "${r.plans - plans} plans over one stretch")
+        assertEquals(emptyList(), r.notes.filter { "ends" in it })
+    }
+
+    /** Review b 5: what the early send is for ([WindowLanes.AHEAD_MS]): the PLAY-AFTER behind a stretch of 2.2 s held 1,400 ms by
+     *  another flush is still there in time (sent at half of the stretch it lands 330 ms late). */
+    @Test
+    fun aPlayAfterHeldBehindALongStretchIsStillInTime() {
+        val song = ArrayList<Pair<Long, Int>>(); var t = 400L
+        for (k in 0 until 40) { song += t to 40; t += listOf(2_400L, 1_000, 1_300, 900, 2_200, 1_100)[k % 6] }
+        val r = LaneRig(43, 34, 120, fixed = true, wipe = true, joined = true, song = song)
+        r.pump()
+        val stop = r.nowMs + 60_000; var held = 0; var seen = 0
+        while (held < 3 && r.nowMs < stop) {
+            r.runUntil(r.nowMs + 10)
+            if (r.sent.size > seen) { seen = r.sent.size; if (seen > 1 && r.tagT[r.sent.last()[0].toInt()] in 65..68) { held++; r.upExtraNext = 1_400 } }
+        }
+        r.runUntil(r.nowMs + 6_000)
+        assertEquals(3, held, "three stretches of 2.2 s: ${r.sent.map { r.tagT[it[0].toInt()] }}")
+        assertEquals(emptyList(), r.notes.filter { "ends" in it }, "one chain")
+    }
+
+    /** Review b 6: the next stretch's area is written as soon as the last message landed, not when its own message may go: with the
+     *  proof 700 ms late and one line an area, only so is a line of 0.9 s there in time. */
+    @Test
+    fun theNextAreaIsWrittenBeforeItsMessageMayGo() {
+        val song = ArrayList<Pair<Long, Int>>(); var t = 400L
+        for (k in 0 until 40) { song += t to 40; t += listOf(2_400L, 1_000, 1_300, 900, 2_200, 1_100)[k % 6] }
+        val r = LaneRig(43, 34, 120, fixed = true, wipe = true, joined = true, song = song)
+        r.proofExtra = 700
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 10_000) r.runUntil(r.nowMs + 10)
+        r.runUntil(r.nowMs + 40_000)
+        assertEquals(emptyList(), r.notes.filter { "ends" in it }, "one chain: ${r.sent.size} messages")
+        assertTrue(r.sent.size > 20, "${r.sent.size} messages")
+    }
+
+    /** The short-first rule (`v5-mml-wipe`'s song of stage W): the line heard then has 28 steps left and the next has no room beside
+     *  it, so the first stretch is laid from the next line's start — that line alone, for its place. */
+    @Test
+    fun aFirstStretchTooShortToFollowStartsAtTheNextLine() {
+        val r = LaneRig(18, 34, 60, fixed = true, wipe = true, joined = true, song = listOf(0L to 2, 1_500L to 1, 2_600L to 3, 12_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        val tag = r.sent[0][0].toInt()
+        assertEquals(1 to 253, r.tagPics[tag] to r.tagT[tag], "one picture, 253 steps")
+        assertTrue(r.sent[0][2] in 2_400..2_640, "its PLAY goes for the second line's end, not at 1,600: ${r.sent[0][2]}")
+        r.runUntil(r.sent[0][2] + 1_000)
+        assertNull(r.wipeMiss())
+    }
+
+    /** Review a F2: Music Mode with Bars at 12 a second beside the Wipe on a timed link (modeled: [LaneRig.Link]). At LE 2M's medians
+     *  one chain holds over twenty lines and the words are in their place; on a link twice as slow the figures are said (what it
+     *  does there is the lead's to rule). */
+    @Test
+    fun theChainHoldsBesideAMovingVisualizerOnATimedLink() {
+        for ((what, link) in listOf("LE 2M" to LaneRig.Link.LE2M, "twice as slow" to LaneRig.Link.LE2M.slower(2.0))) {
+            val song = ArrayList<Pair<Long, Int>>(); var t = 400L
+            for (k in 0 until 40) { song += t to 1 + k % 4; t += listOf(2_600L, 3_100, 1_800, 4_200, 2_300, 3_600)[k % 6] }
+            val r = LaneRig(48, 34, 120, fixed = true, wipe = true, joined = true, song = song)
+            r.link = link
+            r.pump(); r.visualizer(12)
+            while (r.sent.isEmpty() && r.nowMs < 20_000) r.runUntil(r.nowMs + 10)
+            val from = r.nowMs; val lines = song.count { it.first > r.nowMs }.let { song.size - it }
+            val miss = ArrayList<String>(); var shown = 0; var samples = 0
+            while (r.nowMs < 20_000 || song.count { it.first <= r.nowMs } < lines + 21) {
+                r.runUntil(r.nowMs + 50); samples++
+                if (r.wipeShown()) { shown++; r.wipeMiss(250)?.let { miss += "[${r.nowMs}] $it" } }
+            }
+            val ends = r.notes.filter { "the chain ends" in it }
+            println("WipeLaneTest: beside Bars at 12/s, $what (${link.frameMs.toInt()} ms a frame, modeled): ${song.count { it.first <= r.nowMs } - lines} lines in ${(r.nowMs - from) / 1000} s, " +
+                "${r.sent.size} stretches sent, ${r.vizFrames} frames of the visualizer, ${r.areasWritten().size} areas, the Wipe shown in $shown of $samples samples, ${miss.size} wrong, ${ends.size} chain end(s)" +
+                ends.groupingBy { it.substringAfter("— ").replace(Regex("[0-9]+"), "N") }.eachCount().entries.joinToString("") { "\n    ×${it.value} ${it.key}" })
+            if (what == "LE 2M") {
+                assertEquals(emptyList(), ends, "one chain over twenty lines")
+                assertEquals(emptyList(), miss.take(5), "${miss.size} of $shown samples")
+                assertTrue(shown > samples * 9 / 10, "shown in $shown of $samples samples")
+            }
+        }
+    }
 }
