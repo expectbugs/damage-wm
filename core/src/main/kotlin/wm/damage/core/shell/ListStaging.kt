@@ -968,6 +968,10 @@ class ListStaging private constructor(
 
     }
 
+    /** C4 K3G: Main's staging past its region's end after everything a staging gives up ([assemble]'s order): the shell
+     *  says it and leaves the list unbound (`Shell.listBindStage`, AF.6); `MainLocalCheck` tells it from a defect by this. */
+    class DoesNotFit(message: String) : LintError(message)
+
     companion object {
         /** The widths the probe plays (as asked; [pan] caps them at what the height shows). */
         val WIDTHS = listOf(1, 2, 3)
@@ -1398,7 +1402,7 @@ class ListStaging private constructor(
             if (at > regionEnd && recEffect != null) return withoutRecords("does not fit: ${recEffect.word}'s records (${recs?.bytes?.size} B) end at $at, " +
                 "past Main's region's end $regionEnd")
             if (at > regionEnd) lessOrNull(spareFirst = true)?.let { return it }
-            if (at > regionEnd) throw LintError("Main's staging ends at $at, past its region's end $regionEnd: ${at - regionStart} B " +
+            if (at > regionEnd) throw DoesNotFit("Main's staging ends at $at, past its region's end $regionEnd: ${at - regionStart} B " +
                 "for a ${regionEnd - regionStart} B region (the strip ${strip.slot} B, $n band forms ${bands.sumOf { it.slot }} B and two spare slots of $spareSlot B)")
             val progBytes = joined(progs)
             val itemBytes = ByteArray(2 * n).also { b -> itemOffs.forEachIndexed { i, v -> put16(b, 2 * i, v) } }

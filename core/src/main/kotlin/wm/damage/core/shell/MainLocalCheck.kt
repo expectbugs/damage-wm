@@ -141,30 +141,45 @@ object MainLocalCheck {
                 rows = if (rows) rowsAt() else null)
     }
 
+    /** C4 K3G: one staging the check makes, as the shell asks for it at ladder [stage] 4, 5 or 6 in a [kib] KiB session. */
+    class At(val height: Int, val kib: Int, val stage: Int, val effect: ScrollEffect) {
+        val tag = "h$height-${kib}k" + (if (effect == ScrollEffect.DEPTH) "" else "-${effect.id}") + if (stage > 4) "-s$stage" else ""
+        fun rig(text: TextRasterizer, rows: List<DamageWindow> = sampleRows(), depth: Int = 8) =
+            MainRig(text, height, rows, depth, cached = effect == ScrollEffect.SCRAMBLE || stage == 6)
+        /** Main staged there, or the refusal the shell would meet ([ListStaging.DoesNotFit]). */
+        fun staging(m: MainRig): ListStaging = m.staging(kib * 1024, CfwModes.mainRegion(kib * 1024, bind = true),
+            ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5 = stage >= 5, rows = stage == 6)
+    }
+
+    /** C4 K3G: every staging [run] makes, in its order — one place, so a test that asks whether each fits its region follows
+     *  the check. C3 DM-0: each effect at stage 4 and at stage 5 on a bit-11 build (the ring form where Main wraps, 288 and
+     *  352; today's elsewhere). C4 K3F: and at stage 6 on a bit-12 build, 256 KiB (`ResidentRows.notInForce`) — Main on text
+     *  rows, for the effects that play on them. The re-make and the pitch switch stage Depth's again. */
+    fun walk(heights: List<Int> = ShellSettings.HEIGHTS, cachesKib: List<Int> = listOf(160, 256), effects: List<ScrollEffect> = ScrollEffect.entries): List<At> =
+        heights.flatMap { h -> cachesKib.flatMap { kib -> (if (kib == 256) listOf(4, 5, 6) else listOf(4, 5)).flatMap { stage ->
+            (listOf(ScrollEffect.DEPTH) + (if (stage == 6) ScrollEffects.ROWS_EFFECTS.filter { it in effects } else effects).filter { it != ScrollEffect.DEPTH })
+                .map { At(h, kib, stage, it) } } } }
+
+    /** C4 K3G: what the check says where Main's staging does not fit the shared reserve of a 160 KiB session whatever it gave
+     *  up — the shell's own rule (`Shell.listBindStage`: said once, the list stays unbound, its notches and taps go as today
+     *  until what it was sized for changes). At 256 KiB, his session's size, the refusal ends the check. */
+    private fun unstaged(name: String, about: String, kib: Int, e: ListStaging.DoesNotFit): Case {
+        if (kib == 256) throw e
+        return Case(name, about, Rect(0, 0, 1, 1), emptyList(), listOf("$NOT_STAGED: ${e.message}"), emptyList())
+    }
+    const val NOT_STAGED = "NOT STAGED, as in the shell (it says so and leaves the list unbound: the phone draws its notches)"
+
     /** Runs every case at [heights] × [cachesKib] for [effects]; [frames] keeps the strips' frames (the desktop writes them). */
     fun run(text: TextRasterizer, heights: List<Int> = ShellSettings.HEIGHTS, cachesKib: List<Int> = listOf(160, 256),
             depth: Int = 8, frames: Boolean = true, effects: List<ScrollEffect> = ScrollEffect.entries): Result {
         val cases = ArrayList<Case>()
         val table = ArrayList<String>()
-        for (h in heights) for (kib in cachesKib) {
-            // C3 DM-0: and each at stage 5 on a bit-11 build — the ring form where Main wraps (288, 352), today's elsewhere
-            for (stage5 in listOf(false, true)) {
-                for (e in listOf(ScrollEffect.DEPTH) + effects.filter { it != ScrollEffect.DEPTH }) {
-                    val r = runOne(text, h, kib, depth, frames, e, asked5 = stage5)
-                    cases += r.first
-                    table += r.second
-                }
-                cases += reprogramCase(text, h, kib, depth, stage5)
-                // C3 DM-1 (S6): the switch between the two pitch forms, at stage 5
-                if (stage5) cases += pitchSwitchCase(text, h, kib, depth)
-            }
-            // C4 K3F: and at stage 6 on a bit-12 build, 256 KiB (`ResidentRows.notInForce`) — Main on text rows, for the
-            // effects that play on them
-            if (kib == 256) {
-                for (e in ScrollEffects.ROWS_EFFECTS.filter { it == ScrollEffect.DEPTH || it in effects }.sortedBy { it != ScrollEffect.DEPTH })
-                    runOne(text, h, kib, depth, frames, e, rows6 = true).let { cases += it.first; table += it.second }
-                cases += reprogramCase(text, h, kib, depth, rows = true)
-            }
+        for ((where, asked) in walk(heights, cachesKib, effects).groupBy { Triple(it.height, it.kib, it.stage) }) {
+            val (h, kib, stage) = where
+            for (a in asked) runOne(text, a, depth, frames).let { cases += it.first; table += it.second }
+            cases += reprogramCase(text, h, kib, depth, asked5 = stage == 5, rows = stage == 6)
+            // C3 DM-1 (S6): the switch between the two pitch forms, at stage 5
+            if (stage == 5) cases += pitchSwitchCase(text, h, kib, depth)
         }
         for (h in heights) table += worstCase(text, h, depth)
         // C3 DW-1a: the wheel's block beside Main's staging at stage 5 on 256 KiB, where it is resident
@@ -206,7 +221,7 @@ object MainLocalCheck {
         val cases = ArrayList<Case>()
         val table = ArrayList<String>()
         for (stage5 in listOf(false, true)) for (h in heights) for (e in ScrollEffect.entries) {
-            val r = runOne(text, h, 256, depth, true, e, pansOnly = true, asked5 = stage5)
+            val r = runOne(text, At(h, 256, if (stage5) 5 else 4, e), depth, true, pansOnly = true)
             val s5 = if (stage5) "-s5" else ""
             val tag = "h$h-256k" + (if (e == ScrollEffect.DEPTH) "" else "-${e.id}") + s5
             for (c0 in r.first) {
@@ -458,18 +473,18 @@ object MainLocalCheck {
         return n
     }
 
-    private fun runOne(text: TextRasterizer, height: Int, kib: Int, depth: Int, keepFrames: Boolean,
-                       effect: ScrollEffect = ScrollEffect.DEPTH, pansOnly: Boolean = false, asked5: Boolean = false,
-                       /** C4 K3F: at ladder stage 6 on a bit-12 build: Main on text rows. */
-                       rows6: Boolean = false): Pair<List<Case>, String> {
-        val stage5 = asked5 || rows6
+    private fun runOne(text: TextRasterizer, a: At, depth: Int, keepFrames: Boolean, pansOnly: Boolean = false): Pair<List<Case>, String> {
+        val height = a.height; val kib = a.kib; val effect = a.effect; val tag = a.tag
+        /** C4 K3F: at ladder stage 6 on a bit-12 build: Main on text rows. */
+        val rows6 = a.stage == 6
+        val stage5 = a.stage >= 5
         val rows = sampleRows()
-        val m = MainRig(text, height, rows, depth, cached = effect == ScrollEffect.SCRAMBLE || rows6)
+        val m = a.rig(text, rows, depth)
         val cacheSize = kib * 1024
         val region = CfwModes.mainRegion(cacheSize, bind = true)
-        val ms = m.staging(cacheSize, region, ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5, rows = rows6)
+        val ms = try { a.staging(m) } catch (e: ListStaging.DoesNotFit) {
+            return listOf(unstaged("$tag-unstaged", "Main's staging against its region", kib, e)) to "$tag: ${effect.word}, $NOT_STAGED: ${e.message}" }
         val list = ms.boundList(1)
-        val tag = "h$height-${kib}k" + (if (effect == ScrollEffect.DEPTH) "" else "-${effect.id}") + if (rows6) "-s6" else if (stage5) "-s5" else ""
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(stage5) or (if (rows6) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
         val lens = Lens(sim, cacheSize)
         val setup = ArrayList<String>()
@@ -495,7 +510,7 @@ object MainLocalCheck {
             setup += "${effect.word}'s records are given up at 256 KiB, stage 5: ${ms.plays.why}"
         val tableLine = "$tag: ${effect.word}, ${ms.bytes} B at ${ms.start}..${ms.end} (${if (region.last + 1 == cacheSize) "shared reserve" else "Main's region"}), " +
             "strip ${ms.blobs[0].bytes.size} B in a ${ms.strip.slot} B slot, band forms ${ms.blobs.drop(1).take(ms.rows).sumOf { it.bytes.size }} B in ${ms.bands.sumOf { it.slot }} B of slots, " +
-            "${ms.wrap?.let { "wrap record ${it.encoded.size} B in a ${it.slot} B slot, " } ?: ""}programs ${ms.blobs.first { it.name == "programs" }.bytes.size} B${ms.progSlots?.let { " (pan slots of ${ms.progSlot} B at ${it[0]} and ${it[1]})" } ?: " (no spare pan slot)"}; " +
+            "${ms.wrap?.let { "wrap record ${it.encoded.size} B in a ${it.slot} B slot, " } ?: if (!ms.ring && ListStaging.ringFits(ms.layout, ms.rows)) "no wrap record (given up), " else ""}programs ${ms.blobs.first { it.name == "programs" }.bytes.size} B${ms.progSlots?.let { " (pan slots of ${ms.progSlot} B at ${it[0]} and ${it[1]})" } ?: " (no spare pan slot)"}; " +
             "whole list ${whole.kA}+${whole.kB} rows, ${whole.program.tracks.size} tracks, ${whole.areaPx} px a step, P ${ms.period} T ${ms.t}, press ${ms.bandD}→${ms.press.pressD}; " +
             "the region's free span ${ms.freeSpan} B" +
             // C3 DM-2a: an effect with records says where they lie, or that it plays its fallback and why ("does not fit → Depth")
@@ -858,8 +873,8 @@ object MainLocalCheck {
         val m = MainRig(text, height, sampleRows(), depth, cached = rows)
         val cacheSize = kib * 1024
         val region = CfwModes.mainRegion(cacheSize, bind = true)
-        val ms = m.staging(cacheSize, region, stage5 = stage5, rows = rows)
         val tag = "h$height-${kib}k${if (rows) "-s6" else if (stage5) "-s5" else ""}-reprogram"
+        val ms = try { m.staging(cacheSize, region, stage5 = stage5, rows = rows) } catch (e: ListStaging.DoesNotFit) { return unstaged(tag, "the pans re-made alone", kib, e) }
         val fails = ArrayList<String>(); val lines = ArrayList<String>()
         val slots = ms.progSlots ?: return Case(tag, "the pans re-made alone", Rect(0, 0, 1, 1), emptyList(),
             listOf("no spare pan slot in this region: a change of the scroll rows is a full staging (${ms.bytes} B)"), emptyList())
@@ -967,8 +982,8 @@ object MainLocalCheck {
         val cacheSize = kib * 1024
         val region = CfwModes.mainRegion(cacheSize, bind = true)
         val fx = effectsAt(true)
-        val ms = m.staging(cacheSize, region, stage5 = true)
         val tag = "h$height-${kib}k-s5-pitchswitch"
+        val ms = try { m.staging(cacheSize, region, stage5 = true) } catch (e: ListStaging.DoesNotFit) { return unstaged(tag, "the switch between the pitch forms", kib, e) }
         val fails = ArrayList<String>(); val lines = ArrayList<String>()
         val slots = ms.progSlots ?: return Case(tag, "the switch between the pitch forms", Rect(0, 0, 1, 1), emptyList(),
             listOf("no spare pan slot in this region: a change of the scroll rows is a full staging (${ms.bytes} B)"), emptyList())

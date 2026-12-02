@@ -2,11 +2,13 @@ package wm.damage.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import wm.damage.core.gfx.Rle
 import wm.damage.core.motion.BoxFace
+import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListBinding
 import wm.damage.core.shell.MainLocalCheck
@@ -69,6 +71,43 @@ class MainBindTest {
         assertEquals(8, r.cases.count { it.name.endsWith("-pitchswitch") && it.lines.size == 2 }, "the pitch switch both ways at every height and cache at stage 5")
         assertEquals(0, r.cases.count { it.name.contains("-s5-") && it.name.contains("-wrap-") && !it.name.contains("-ring-") }, "no phone-played wrap case on a ring staging")
         assertEquals(20, r.cases.count { it.name.endsWith("-reprogram") && it.lines.isNotEmpty() && it.lines.none { l -> l.startsWith("no spare") } }, "the re-make ran at every height and cache, at the three stages")
+    }
+
+    /** C4 K3G: the check's own condition, in the face Main is drawn in ([ClearSansText]: the box face's rows weigh less, and the
+     *  fast set was green where the desktop's check stopped) — every staging the check makes fits its region at 256 KiB, his
+     *  session's size, on text rows at stage 6; at 160 KiB the one the shared reserve cannot hold, whatever is given up, is the
+     *  ring form at 352 (stage 5; the windows' real words). A staging that grows past a region anywhere else is seen here. */
+    @Test
+    fun mainsStagingFitsItsRegionWhereverTheCheckStagesIt_K3G() {
+        val unfit = ArrayList<String>()
+        var free256 = Int.MAX_VALUE
+        for (a in MainLocalCheck.walk()) try {
+            val ms = a.staging(a.rig(ClearSansText))
+            if (a.kib == 256) free256 = minOf(free256, ms.freeSpan)
+            if (a.stage == 6) assertNotNull(ms.textRows, "${a.tag}: on text rows (${ms.rowsRefused})")
+        } catch (e: ListStaging.DoesNotFit) { unfit += a.tag; println("K3G ${a.tag}: ${e.message}") }
+        println("K3G: ${MainLocalCheck.walk().size} stagings; at 256 KiB the least free span is $free256 B")
+        assertEquals(MainLocalCheck.walk(listOf(352), listOf(160)).filter { it.stage == 5 }.map { it.tag }, unfit, "the stagings that do not fit")
+    }
+
+    /** C4 K3G: where the shared reserve cannot hold Main the check says so, as the shell does, and goes on (K3F's gate: it
+     *  ended at its first such configuration and said nothing of the others) — each staging of 352 at 160 KiB has its line,
+     *  stage 4's notches ran. At 256 KiB the refusal still ends the check: a face whose every row is past the region. */
+    @Test
+    fun theCheckSaysWhatTheShellLeavesUnboundAndGoesOn_K3G() {
+        val r = MainLocalCheck.run(ClearSansText, heights = listOf(352), cachesKib = listOf(160), frames = false, effects = listOf(ScrollEffect.DEPTH))
+        assertTrue(r.failures.isEmpty(), "failures:\n" + r.failures.take(20).joinToString("\n"))
+        assertEquals(1, r.table.count { it.startsWith("h352-160k-s5: ") && "NOT STAGED" in it && "past its region's end 163840" in it }, "said in the table: ${r.table}")
+        assertEquals(listOf("h352-160k-s5-unstaged", "h352-160k-s5-reprogram", "h352-160k-s5-pitchswitch"),
+            r.cases.filter { c -> c.lines.any { "NOT STAGED" in it } }.map { it.name }, "each of its cases says so")
+        assertTrue(r.cases.any { it.name == "h352-160k-down" && it.lines.isNotEmpty() }, "stage 4's notches ran: ${r.cases.map { it.name }}")
+        val solid = object : wm.damage.core.text.TextRasterizer by BoxFace {
+            override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: wm.damage.core.text.FontSpec, level: Int) {
+                for (yy in 0 until metrics(font).ascent) for (xx in 0 until measure(text, font) step 2) surface[x + xx, y + yy] = level
+            }
+        }
+        // (`effectStrips`, `--motion-check`'s: 256 KiB alone, the same staging and answer without the wheel's and the worst case's)
+        assertFailsWith<ListStaging.DoesNotFit>("at 256 KiB a staging that does not fit ends the check") { MainLocalCheck.effectStrips(solid, heights = listOf(352)) }
     }
 
     /** K1-2 stage 2 (the K1-2 spec §7's stage-2 row): a window's list in the window form through the hook — Settings'

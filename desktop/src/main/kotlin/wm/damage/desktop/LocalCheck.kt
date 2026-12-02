@@ -21,6 +21,8 @@ import wm.damage.core.shell.WindowListCheck
  * row re-staged in place. It writes `DIR/<case>.png` — one notch's frames (the one before the fire, then every step),
  * the left lens above the right, cropped to the program's areas, at true 1x — and `DIR/<case>.txt` with what was checked
  * and what failed, plus `DIR/staging.txt` (bytes, slots, P and T per height and cache). Exit 0 only when every case holds.
+ * C4 K3G: where the shared reserve cannot hold Main whatever the staging gives up, the shell leaves the list unbound: the
+ * check says "NOT STAGED" for that configuration and goes on; at 256 KiB it ends the check.
  * C4 K3F: and at ladder stage 6 on a bit-12 build, 256 KiB — Main on text rows for the five effects that play on them
  * (`-s6`): the same checks, a changed row's records written in place (`-detail`, `-line`), the wheel's block beside them.
  * K1-2 stage 2: and a window's list in the window form ([WindowListCheck]: Settings' categories, Global and a three-row
@@ -65,6 +67,7 @@ object LocalCheck {
         Files.writeString(outDir.resolve("wheel-bound.txt"), k.table.joinToString("\n", postfix = "\n"))
         for (l in k.table) out.println("  $l")
         val failures = r.failures + w.failures + k.failures
+        r.table.count { MainLocalCheck.NOT_STAGED in it }.let { if (it > 0) out.println("local-check: $it of Main's ${MainLocalCheck.walk().size} stagings do not fit a 160 KiB session's reserve (the shell leaves the list unbound there): their lines above") }
         out.println("local-check: ${r.cases.size} case(s) of Main's, ${w.cases.size} of a window's list and ${k.cases.size} of the wheel into $outDir")
         if (failures.isEmpty()) { out.println("local-check: ALL HOLD"); return 0 }
         out.println("local-check: ${failures.size} FAILURE(S):")

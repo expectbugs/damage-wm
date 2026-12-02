@@ -45,7 +45,9 @@ class MainTextRowsShellTest {
 
     /** The transport made over a stored ladder record of [stage] and a [kib] KiB last session (`LadderRecord.sessionKib`),
      *  so its first start arms that stage and asks that size, as the phone's does. */
-    private class Rig(stage: Int, features: Int, kib: Int = 256) {
+    private class Rig(stage: Int, features: Int, kib: Int = 256,
+                      /** C4 K3G: the face, and the windows Main lists (null: seven with short words). */
+                      text: wm.damage.core.text.TextRasterizer = FakeText(), val sample: List<wm.damage.core.shell.MainLocalCheck.SampleRow>? = null) {
         /** [StartRig] with the session's stage-6 state in the test's hand. */
         class T(sim: GlassFirmwareSim, scope: CoroutineScope, f: java.nio.file.Path) : StartRig(sim, scope, c1StageFile = f) {
             fun rowsStage(on: Boolean) = updateState { it.copy(rowsStage = on) }
@@ -57,10 +59,10 @@ class MainTextRowsShellTest {
         val t = T(sim, scope, tmp.resolve("c1-stage").also { f ->
             Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = kib).encode()) })
         val journal = tmp.resolve("journal.jsonl")
-        val shell = Shell(CachedText(FakeText()), t, Persistence(tmp.resolve("state.json")), journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        val shell = Shell(CachedText(text), t, Persistence(tmp.resolve("state.json")), journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val rows = (0 until 7).map { Row("w$it", "Win $it", DamageWindow.Summary("summary $it", detail = "detail of $it", progress = if (it == 3) 0.25 else null)) }
 
-        init { for (r in rows) shell.register(r) }
+        init { for (r in sample ?: rows) shell.register(r) }
 
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)
             .filter { "\"ev\":\"note\",\"kind\":\"$kind\"" in it }.map { it.substringAfter("\"detail\":\"").substringBefore("\"") }
@@ -135,6 +137,34 @@ class MainTextRowsShellTest {
             assertNull(s5.offered("Main's list offered").textRows, "stage 5: on pictures")
             assertTrue(s5.notes("mainstage").none { "text rows" in it }, "stage 5 says nothing of text rows: ${s5.notes("mainstage")}")
         } finally { s5.close() }
+    }
+
+    /**
+     * C4 K3G: what the shell does where Main's staging does not fit its region — the windows' real words in Main's own face
+     * at 352 on a 160 KiB session, at stage 5 and at stage 6 (text rows need 256 KiB): it says so once and leaves the list
+     * unbound; the loop lives, a notch is drawn by the phone; with short words Main is staged and offered.
+     */
+    @Test
+    fun aStagingTheSmallCacheCannotHoldIsSaidAndTheListStaysUnbound_K3G(): Unit = runBlocking {
+        for (stage in listOf(5, 6)) {
+            val sample = wm.damage.core.shell.MainLocalCheck.sampleRows().dropLast(1)          // the shell's own Settings is the eighth
+            val r = Rig(stage, 0x1dff, kib = 160, text = ClearSansText, sample = sample)
+            try {
+                r.up("on")
+                assertEquals(160 * 1024, r.t.state.value.cacheSize, "a 160 KiB session from the stored record")
+                r.until("stage $stage: the refusal said") { r.notes("mainstage").any { it.startsWith("Main's rows cannot be staged") } }
+                r.settle("stage $stage: refused")
+                assertEquals(1, r.notes("mainstage").count { it.startsWith("Main's rows cannot be staged: Main's staging ends at") && "past its region's end 163840" in it && "the list stays unbound" in it },
+                    "stage $stage: said once: ${r.notes("mainstage")}")
+                assertEquals(null to false, r.staged(), "stage $stage: nothing staged, nothing offered")
+                val c0 = r.onLoop { r.shell.focusedRowForTest() }
+                r.t.ringStockForTest(wm.damage.core.wire.EvenHubMsg.EV_SCROLL_BOTTOM)
+                r.until("stage $stage: the phone draws the notch") { r.onLoop { r.shell.focusedRowForTest() } != c0 }
+                r.settle("stage $stage: after the notch")
+                for (w in sample) { w.s = DamageWindow.Summary("s", detail = "d"); r.shell.services.requestRender(w) }
+                assertNull(r.offered("stage $stage: offered with short words").textRows, "on pictures at 160 KiB")
+            } finally { r.close() }
+        }
     }
 
     /**
