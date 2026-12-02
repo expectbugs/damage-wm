@@ -243,6 +243,12 @@ object MainLocalCheck {
                          ScrollEffect.SCRAMBLE, ScrollEffect.MATRIX),
                      fast: List<ScrollEffect> = listOf(ScrollEffect.DEPTH, ScrollEffect.CRUSH),
                      /** Each burst handed over as it is made (the desktop writes its strip); the list then keeps it without frames. */
+                     /** C4 K3c: at ladder stage 6 on a bit-12 build — Main on text rows where its effect plays on them
+                      *  (`scroll-<effect>-h<H>-s6-<kind>`); false: stage 5's, as before. */
+                     rows: Boolean = false,
+                     /** C4 K3c: the bytes each staging record is written with (the strips' look at a variant: K3c's
+                      *  `box` off for his eye); the record's own by default. */
+                     bytesOf: (ListStaging.Blob) -> ByteArray = { it.bytes },
                      onBurst: ((Burst) -> Unit)? = null): List<Burst> {
         val out = ArrayList<Burst>()
         fun keep(b: Burst) { if (onBurst == null) out += b else { onBurst(b); out += Burst(b.name, b.about, b.crop, emptyList(), b.lines, b.failures) } }
@@ -250,12 +256,12 @@ object MainLocalCheck {
         val three = List(3) { 1 to FAST_GAP_TICKS }
         val three45 = List(3) { 1 to FAST45_GAP_TICKS }
         for (e in effects) {
-            keep(sequence(text, height, depth, e, "burst", 1, burst,
+            keep(sequence(text, height, depth, e, "burst", 1, burst, rows, bytesOf,
                 "six notches down $BURST_GAP_TICKS ticks apart (224 ms: the floor of the stock scroll messages that reach the phone, " +
                     "not his fastest fires, which come 13-150 ms apart for one gap in six in his fast session), a pause of $BURST_PAUSE_TICKS ticks, six up"))
             if (e in fast) {
-                keep(sequence(text, height, depth, e, "fast", 2, three, "three notches down $FAST_GAP_TICKS ticks apart (his 100-150 ms gaps), then rest"))
-                keep(sequence(text, height, depth, e, "fast45", 2, three45, "three notches down $FAST45_GAP_TICKS ticks apart (his commonest gap under 224 ms, 30-60 ms), then rest"))
+                keep(sequence(text, height, depth, e, "fast", 2, three, rows, bytesOf, "three notches down $FAST_GAP_TICKS ticks apart (his 100-150 ms gaps), then rest"))
+                keep(sequence(text, height, depth, e, "fast45", 2, three45, rows, bytesOf, "three notches down $FAST45_GAP_TICKS ticks apart (his commonest gap under 224 ms, 30-60 ms), then rest"))
             }
         }
         return out
@@ -264,14 +270,14 @@ object MainLocalCheck {
     /** [effectBursts]' one sequence: [notches] (+1 down or −1 up, and the ticks after the notch before: the first's is not
      *  read) fired from row [c0]. */
     private fun sequence(text: TextRasterizer, height: Int, depth: Int, effect: ScrollEffect, kind: String, c0: Int,
-                         notches: List<Pair<Int, Long>>, about: String): Burst {
+                         notches: List<Pair<Int, Long>>, rows: Boolean, bytesOf: (ListStaging.Blob) -> ByteArray, about: String): Burst {
         val kib = 256
-        val m = MainRig(text, height, sampleRows(), depth, cached = effect == ScrollEffect.SCRAMBLE)
+        val m = MainRig(text, height, sampleRows(), depth, cached = effect == ScrollEffect.SCRAMBLE || rows)
         val cacheSize = kib * 1024
-        val ms = m.staging(cacheSize, CfwModes.mainRegion(cacheSize, bind = true), ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5 = true)
+        val ms = m.staging(cacheSize, CfwModes.mainRegion(cacheSize, bind = true), ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5 = true, rows = rows)
         val list = ms.boundList(1)
-        val name = "scroll-${effect.id}-h$height-s5-$kind"
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(true); it.clockIsOsTick = true }
+        val name = "scroll-${effect.id}-h$height-s${if (rows) 6 else 5}-$kind"
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(true) or (if (rows) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
         val lens = Lens(sim, cacheSize)
         val fails = ArrayList<String>(); val lines = ArrayList<String>()
         for (arm in Arm.entries) {
@@ -279,12 +285,12 @@ object MainLocalCheck {
             sim.conformanceControl(arm, DamageMsg.OP_CACHE_SIZE, kib, lens.now)
             sim.conformanceControl(arm, DamageMsg.OP_FLAGS_SET, flags(true), lens.now)
         }
-        for (b in ms.blobs) lens.write(b.off, b.bytes, b.name, fails)
+        for (b in ms.blobs) lens.write(b.off, bytesOf(b), b.name, fails)
         for (s in list.sets()) lens.send("a SET", s, fails)
         lens.send("the LIST", list.listMessage(0), fails)
         val pans = listOf(1, -1).associateWith { ms.pan(ListStaging.WHOLE, it) }
         val crop = union(pans.values.flatMap { it.areasL + it.areasR })
-        lines += "${effect.word} at stage 5 (plays ${ms.plays.effect.word}${if (ms.plays.v2) " in version 2" else ""}), P ${ms.period} T ${ms.t}, " +
+        lines += "${effect.word} at stage ${if (rows) "6${if (ms.textRows != null) " on text rows" else " (on pictures: ${ms.rowsRefused ?: "its effect does not play on text rows"})"}" else "5"} (plays ${ms.plays.effect.word}${if (ms.plays.v2) " in version 2" else ""}), P ${ms.period} T ${ms.t}, " +
             "${if (ms.ring) "a ring list" else "a plain list"} of ${ms.rows} rows, 256 KiB; $about"
         if (fails.isNotEmpty()) return Burst(name, about, crop, emptyList(), lines, fails)
         val rows = ArrayList<List<Frame>>()

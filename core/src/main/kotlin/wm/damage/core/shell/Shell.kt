@@ -6891,9 +6891,6 @@ class Shell(
             // FF: so does its fit, at every height — the fast path's programs never stay bound while fires run C2's path
             // (a hand disarm), nor C2's fit while every fire runs the fast path (a staging made before EFFECTS landed)
             st.bind && ms.stage5 != st.effects -> "the stage-5 form and fit ${if (ms.stage5) "no longer match: EFFECTS is not in force" else "are wanted: EFFECTS is in force"}"
-            // C4 K3c: the text rows follow ROWS in force for Main (D46 item 10) — a staging made under the other value goes
-            st.bind && form == wm.damage.core.motion.ListForm.MAIN_BANDS && (ResidentRows.notInForce(st, cachedText != null) == null) != ms.rowsAsked ->
-                "text rows ${if (ms.rowsAsked) "are no longer in force for $who (${ResidentRows.notInForce(st, cachedText != null)})" else "are in force for $who now"}"
             // C3 DM-2aF (decisions EV 2): the records rule, left standing while the list is covered (he may only be passing
             // through the row, `listBindReprogram`), is acted on here with the list in front and no burst open — before the
             // offer, so no SET names the old pans then. A burst still open at the return to Main (Main picked from the
@@ -7164,7 +7161,10 @@ class Shell(
                 "does not hold it): the wrap goes as the shell's frames" else "") +
             // C4 K3c: the text-row part, first in the region (D46 item 10), or why the staging is on pictures
             (ms.textRows?.let { tr -> "; text rows ${tr.bytes.size} B first at ${tr.at}..${tr.end} (two tables, the face block, ${2 * ms.rows} records): " +
-                "the glasses draw Main's rows as text (ROWS, FIRMWARE.md §8.4)" } ?: ms.rowsRefused?.let { "; on pictures, not text rows — $it" } ?: "") +
+                "the glasses draw Main's rows as text (ROWS, FIRMWARE.md §8.4)" +
+                // D53 (3): a row form or band form that goes as pixels, each with its reason
+                (if (tr.asPixels.isEmpty()) "" else "; ${tr.asPixels.size} of them as pixels (one PIECE of the picture each): ${tr.asPixels.joinToString("; ")}") } ?:
+                ms.rowsRefused?.let { "; on pictures, not text rows — $it" } ?: "") +
             (if (listBehindClock()) " — behind the clock: the list is bound when Main is in front" else "")) +
             "; assembled in ${"%.0f".format(assembleMs)} ms on the loop")
         listBindPlaysNote(ms)
@@ -7293,7 +7293,7 @@ class Shell(
         val ct = cachedText
         val want0 = ct?.wantVersion; val seen0 = ct?.seenVersion
         val view = surface.view() ?: return false
-        val r = try { ms.restage(row, view, kit, listBindRelay()) }
+        val r = try { ms.restage(row, view, kit, listBindRelay(), runs = cachedText) }
             catch (e: wm.damage.core.geom.LintError) { listBindDrop("$who's row $row cannot be painted again: ${e.message}"); return true }
         if (ct != null && (ct.wantVersion != want0 || ct.seenVersion != seen0)) {
             // the atlas first: the row stays marked, and is painted again once the atlas holds what it drew

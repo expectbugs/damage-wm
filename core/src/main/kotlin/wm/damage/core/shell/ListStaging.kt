@@ -140,7 +140,8 @@ class ListStaging private constructor(
     /** C4 K3c: why this staging gave its text rows up (stage 5's form while ROWS is in force for Main); null otherwise. */
     val rowsRefused: String? = null,
     /** C4 K3c: the text rows were asked for this staging (ROWS in force for Main when it was made: the gate's token, or
-     *  its refusal in [rowsRefused]) — the poll stages again whole when that no longer matches the session. */
+     *  its refusal in [rowsRefused]) — a change of effect onto text rows then stages again whole ([recordsRule]). ROWS in
+     *  force changes only at a session start, which stages Main again. */
     val rowsAsked: Boolean = false,
 ) {
     /** The tap's press — Main's alone (a window list stages none). */
@@ -493,9 +494,12 @@ class ListStaging private constructor(
                       /** B082: the row's writes into the wrap's record, its pictures there, and that record's segment
                        *  lengths when its tail was laid out again. */
                       val wrapWrites: List<Write> = emptyList(), internal val wrapRows: List<Pair<Int, Gray8>> = emptyList(),
-                      internal val wrapRelaid: IntArray? = null) : Restage() {
-            /** In write order: the strip's segments, the wrap record's, the band form, its switch (last: it names the rest). */
-            val writes: List<Write> get() = strip + wrapWrites + listOfNotNull(band?.write, band?.switch)
+                      internal val wrapRelaid: IntArray? = null,
+                      /** C4 K3c: the row's text-row records written in place, and the records (index into the text rows'). */
+                      val rowWrites: List<Write> = emptyList(), internal val rowRecs: List<Pair<Int, Motion.RowRecord>> = emptyList()) : Restage() {
+            /** In write order: the strip's segments, the wrap record's, the text-row records, the band form, its switch (last:
+             *  it names the rest). */
+            val writes: List<Write> get() = strip + wrapWrites + rowWrites + listOfNotNull(band?.write, band?.switch)
             val bytes: Int get() = writes.sumOf { it.bytes.size }
         }
         class Outgrown(val why: String) : Restage() { override fun toString() = "Outgrown($why)" }
@@ -521,19 +525,60 @@ class ListStaging private constructor(
 
     /** Re-paints row [row] (its row form at every strip row that shows it, its band form) and compares the raw pixels
      *  with what the glasses were last sent. [force]: the writes even when nothing changed (a write that failed). */
-    fun restage(row: Int, view: WindowView.ListView, kit: ContentKit, relay: (Gray8, () -> Unit) -> Unit, force: Boolean = false): Restage {
+    fun restage(row: Int, view: WindowView.ListView, kit: ContentKit, relay: (Gray8, () -> Unit) -> Unit, force: Boolean = false,
+                /** C4 K3c: the cached text the row is painted through again for its text-row records (a text-row staging). */
+                runs: wm.damage.core.comp.CachedText? = null): Restage {
         if (row !in 0 until rows) throw LintError("Main has no row $row to re-stage (it stages $rows)")
-        // C4 K3c: a text-row staging re-stages nothing in place — a row whose row form or band form changed changes its
-        // records (and maybe the face block), so Main is staged again whole (`C4-K3c-built.md`: not built in place)
-        staged.rows?.let {
-            val g = paintStripRow(view, layout, row, relay)
-            val bg = paintBandForm(view, kit, layout, row, relay)
-            val sq = stripRow.indexOfFirst { it == row }
-            val w = strip.raw.w
-            val same = !force && sq >= 0 && java.util.Arrays.equals(g.pix, 0, g.pix.size, strip.raw.pix, sq * layout.rowH * w, (sq + 1) * layout.rowH * w) &&
-                bg.pix.contentEquals(bands[row].raw.pix)
-            return if (same) Restage.Same else Restage.Outgrown("row $row changed on a text-row staging: its records change with it, so Main is staged again whole")
+        val pic = restagePictures(row, view, kit, relay, force)
+        // C4 K3c: on a text-row staging a changed row's two records are written in place beside its pictures, in their room
+        // ([recordRoom]); a record that cannot be (no room, a code or a face the face block lacks, more glyphs than the fit
+        // was made for) stages Main again whole
+        val tr = staged.rows ?: return pic
+        if (pic !is Restage.Changed) return pic
+        val ct = runs ?: return Restage.Outgrown("row $row changed on a text-row staging and no paint was recorded for its records: Main is staged again whole")
+        return try { textRowWrites(tr, row, view, kit, ct).let { (ws, recs) ->
+            Restage.Changed(pic.row, pic.strip, pic.stripRows, pic.band, pic.relaid, pic.wrapWrites, pic.wrapRows, pic.wrapRelaid, ws, recs) } }
+        catch (e: LintError) { Restage.Outgrown("row $row's text-row records cannot be written in place (${e.message}): Main is staged again whole") }
+    }
+
+    /** C4 K3c: row [row]'s row record and band record made again from its paint (recorded through [ct]) against the staged
+     *  face block, each at its place: the writes and the records (index into [ScrollEffects.TextRows.recs]). Refused (a
+     *  LintError) where one does not fit its room, names a face or code the face block does not hold, or draws more glyphs
+     *  than the staging's fit counted. */
+    private fun textRowWrites(tr: ScrollEffects.TextRows, row: Int, view: WindowView.ListView, kit: ContentKit,
+                              ct: wm.damage.core.comp.CachedText): Pair<List<Write>, List<Pair<Int, Motion.RowRecord>>> {
+        val faces = tr.faces ?: throw LintError("no face block")
+        val a = ct.atlas ?: throw LintError("no atlas holds Main's faces")
+        fun recorded(paint: ((Gray8, () -> Unit) -> Unit) -> Gray8, dx: Int, dy: Int): Pair<Gray8, List<wm.damage.core.comp.PaintDraw>> {
+            var drawn: MutableList<wm.damage.core.comp.PaintDraw>? = null
+            val g = paint { tmp, b -> drawn = ArrayList<wm.damage.core.comp.PaintDraw>().also { d -> ct.survey(tmp, true, b, null, d) } }
+            return g to movedPaint(drawn ?: throw LintError("its paint went past the cached text"), dx, dy)
         }
+        val n = rows
+        val ws = ArrayList<Write>(); val recs = ArrayList<Pair<Int, Motion.RowRecord>>()
+        val forms = listOf(
+            Triple("Main", row, recorded({ via -> paintStripRow(view, layout, row, via) }, -layout.content.x, 0)),
+            Triple("Main's band", n + row, recorded({ via -> paintBandForm(view, kit, layout, row, via) }, -layout.lens.x, -layout.lens.y)))
+        for ((list, k, gp) in forms) {
+            val (g, ps) = gp
+            val entries = ps.filterIsInstance<wm.damage.core.comp.TextDraw>().map { it.spec }.distinct()
+                .associateWith { f -> a.entry(f) ?: throw LintError("its face $f is not in the atlas") }
+            val r = describedRow(list, row, g, ps, entries, { f -> ct.kernOf(f) }, ArrayList())
+            for (it in r.items) if (it is RowRecords.Run && !it.blank) {
+                val font = faces.fonts[it.face] ?: throw LintError("its face ${it.face} is not in the face block")
+                for (c in it.codes) if (c != 0 && c != 32 && (c !in 32..255 || font.entries[c - 32] == 0)) throw LintError("code $c is not in the face block's ${it.face}")
+            }
+            val rec = RowRecords.record(r, faces, tr.recAt[k] / 4)
+            if (rec.bytes.size > tr.recRoom[k]) throw LintError("$list row $row's record of ${rec.bytes.size} B passes its room of ${tr.recRoom[k]} B")
+            if (rowGlyphs(rec) > tr.glyphCap[k]) throw LintError("$list row $row draws ${rowGlyphs(rec)} glyphs, the fit counted ${tr.glyphCap[k]}")
+            ws += Write(tr.recAt[k], pad(rec.bytes), "$list row $row's text-row record")
+            recs += k to rec
+        }
+        return ws to recs
+    }
+
+    /** [restage]'s pictures: the row form at every strip row that shows it, the band form (stage 5's re-stage). */
+    private fun restagePictures(row: Int, view: WindowView.ListView, kit: ContentKit, relay: (Gray8, () -> Unit) -> Unit, force: Boolean): Restage {
         val l = layout
         val c = strip
         val writes = ArrayList<Write>()
@@ -685,6 +730,8 @@ class ListStaging private constructor(
             for (wr in r.wrapWrites) { val at = wr.off - wp.off; enc = enc.copyOf(maxOf(enc.size, at + wr.bytes.size)).also { wr.bytes.copyInto(it, at) } }
             wp.encoded = enc
         }
+        // C4 K3c: the text rows' records as the writes leave them
+        staged.rows?.let { tr -> for ((k, rec) in r.rowRecs) { tr.recs[k] = rec; if (k < rows) tr.rowGlyphs[k] = rowGlyphs(rec) else tr.bandGlyphs[k - rows] = rowGlyphs(rec) } }
         r.band?.let { m ->
             val old = bands[m.row]
             retired[old.off4] = old
@@ -910,16 +957,6 @@ class ListStaging private constructor(
         private fun moved(rs: List<wm.damage.core.comp.TextDraw>, dx: Int, dy: Int) = rs.map { d ->
             wm.damage.core.comp.TextDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.text, d.spec, d.x + dx, d.y + dy, d.level) }
 
-        /** C4 K3c: a paint list recorded on a picture before its crop, in the crop's coordinates — text runs as [moved],
-         *  icons and fills by the same offset (the shared move helper `C4-K3a-built.md` §5 left to this stage). */
-        private fun movedPaint(ps: List<wm.damage.core.comp.PaintDraw>, dx: Int, dy: Int): List<wm.damage.core.comp.PaintDraw> = ps.map { d ->
-            when (d) {
-                is wm.damage.core.comp.TextDraw -> wm.damage.core.comp.TextDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.text, d.spec,
-                    d.x + dx, d.y + dy, d.level, d.keep, d.keepEnd)
-                is wm.damage.core.comp.IconDraw -> wm.damage.core.comp.IconDraw(d.x + dx, d.y + dy, d.w, d.h, d.levels)
-                is wm.damage.core.comp.FillDraw -> wm.damage.core.comp.FillDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.v)
-            }
-        }
     }
 
     companion object {
@@ -1489,21 +1526,62 @@ class ListStaging private constructor(
             val n = paint.n
             fun drawn(i: Int, ps: Array<List<wm.damage.core.comp.PaintDraw>?>, what: String) =
                 ps[i] ?: throw LintError("row $i's $what was painted without its paint recorded")
-            val faces = (0 until n).flatMap { drawn(it, paint.rowPaint, "row form") + drawn(it, paint.bandPaint, "band form") }
+            val specs = (0 until n).flatMap { drawn(it, paint.rowPaint, "row form") + drawn(it, paint.bandPaint, "band form") }
                 .filterIsInstance<wm.damage.core.comp.TextDraw>().map { it.spec }.distinct()
-            val entries = faces.associateWith { f -> a.entry(f) ?: throw LintError("its face $f is not in the atlas") }
+            val entries = specs.associateWith { f -> a.entry(f) ?: throw LintError("its face $f is not in the atlas") }
             val kern: (wm.damage.core.text.FontSpec) -> (Char, Char) -> Int = { f -> ct.kernOf(f) }
-            val rows = (0 until n).map { i -> RowRecords.describe("Main", i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern) }
-            val bands = (0 until n).map { i -> RowRecords.describe("Main's band", i, paint.bandForms[i]!!, drawn(i, paint.bandPaint, "band form"), entries, kern) }
+            // D53 (3): a row the description refuses (ink no item records — a character outside the atlas's 32..255 the
+            // host drew, Settings' "…" among them — or a glyph the picture cuts) goes as pixels: its record is one PIECE of
+            // its own picture at L 15, which draws it pixel for pixel at rest; the reason is kept and said
+            val asPixels = ArrayList<String>()
+            val rows = (0 until n).map { i -> describedRow("Main", i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern, asPixels) }
+            val bands = (0 until n).map { i -> describedRow("Main's band", i, paint.bandForms[i]!!, drawn(i, paint.bandPaint, "band form"), entries, kern, asPixels) }
             val tab = (8 + 2 * n + 3) and 3.inv()
-            val laid = RowRecords.lay(at + 2 * tab, rows + bands, entries, ScrollEffects.noiseRecords(noiseText, "Main's text rows"))
+            // [tables][faces][rows] (§8.9): the face block, then each record in its room ([recordRoom]: a changed row is
+            // written in place while it fits) — rows 0..n − 1, then the bands
+            val faces = RowRecords.faceBlock(at + 2 * tab, rows + bands, entries, ScrollEffects.noiseRecords(noiseText, "Main's text rows"))
+            val out = java.io.ByteArrayOutputStream()
+            var here = faces.end
+            val recs = ArrayList<Motion.RowRecord>(2 * n)
+            val recAt = IntArray(2 * n); val recRoom = IntArray(2 * n)
+            for ((k, r) in (rows + bands).withIndex()) {
+                val rec = RowRecords.record(r, faces, here / 4)
+                recAt[k] = here; recRoom[k] = recordRoom(rec.bytes.size)
+                out.write(rec.bytes); repeat(recRoom[k] - rec.bytes.size) { out.write(0) }
+                recs += rec; here += recRoom[k]
+            }
             val l = paint.layout
-            val rowTable = Motion.RowTable(at / 4, l.rowH, laid.records.subList(0, n), ring, laid.faces.alphabet)
-            val bandTable = Motion.RowTable((at + tab) / 4, l.lens.h, laid.records.subList(n, 2 * n), ring, laid.faces.alphabet)
-            val bytes = rowTable.bytes + bandTable.bytes + laid.bytes
+            val rowTable = Motion.RowTable(at / 4, l.rowH, recs.subList(0, n), ring, faces.alphabet)
+            val bandTable = Motion.RowTable((at + tab) / 4, l.lens.h, recs.subList(n, 2 * n), ring, faces.alphabet)
+            val bytes = rowTable.bytes + bandTable.bytes + faces.bytes + out.toByteArray()
             return ScrollEffects.TextRows(at, bytes, rowTable, bandTable,
-                IntArray(n) { rowGlyphs(rowTable.rows[it]) }, IntArray(n) { rowGlyphs(bandTable.rows[it]) })
+                IntArray(n) { rowGlyphs(rowTable.rows[it]) }, IntArray(n) { rowGlyphs(bandTable.rows[it]) }, asPixels,
+                faces, recAt, recRoom, recs, IntArray(2 * n) { rowGlyphs(recs[it]) })
         }
+
+        /** C4 K3c: a paint list recorded on a picture before its crop, in the crop's coordinates — text runs as `Paint`'s
+         *  runs, icons and fills by the same offset (the shared move helper `C4-K3a-built.md` §5 left to this stage). */
+        internal fun movedPaint(ps: List<wm.damage.core.comp.PaintDraw>, dx: Int, dy: Int): List<wm.damage.core.comp.PaintDraw> = ps.map { d ->
+            when (d) {
+                is wm.damage.core.comp.TextDraw -> wm.damage.core.comp.TextDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.text, d.spec,
+                    d.x + dx, d.y + dy, d.level, d.keep, d.keepEnd)
+                is wm.damage.core.comp.IconDraw -> wm.damage.core.comp.IconDraw(d.x + dx, d.y + dy, d.w, d.h, d.levels)
+                is wm.damage.core.comp.FillDraw -> wm.damage.core.comp.FillDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.v)
+            }
+        }
+
+        /** C4 K3c: the record room a text row's record is laid in — its size and a quarter more, at least 16 B — so a changed
+         *  row's record is written in place ([restage]) while it fits. */
+        internal fun recordRoom(size: Int): Int = ((size + 3) and 3.inv()) + (((size / 4 + 16) + 3) and 3.inv())
+
+        /** C4 K3c: [list]'s row [i] described from its picture [pic] and the paint [ps] it was drawn with — or, refused
+         *  (D53 (3)), one PIECE of the picture at L 15, the reason added to [asPixels]. */
+        internal fun describedRow(list: String, i: Int, pic: Gray8, ps: List<wm.damage.core.comp.PaintDraw>, entries: Map<wm.damage.core.text.FontSpec, wm.damage.core.comp.GlyphAtlas.Entry>,
+                                  kern: (wm.damage.core.text.FontSpec) -> (Char, Char) -> Int, asPixels: MutableList<String>): RowRecords.Row =
+            try { RowRecords.describe(list, i, pic, ps, entries, kern) } catch (e: LintError) {
+                asPixels += e.message ?: "$list row $i"
+                RowRecords.Row(list, i, listOf(RowRecords.Piece(pic.w, pic.h, ByteArray(pic.w * pic.h) { Pack.level(pic.pix[it].toInt() and 0xFF).toByte() }, 0, 0, 15)))
+            }
 
         /** C3 DM-2b: Scramble's text from [paint]'s runs ([Paint.runs]: its atlas's entries and its kerning) — refused
          *  where no runs were recorded (cached text off, or no atlas): Scramble then plays Depth, said. */

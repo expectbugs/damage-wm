@@ -881,7 +881,13 @@ object ScrollEffects {
      *  them, Scramble's roles too). [rowGlyphs] and [bandGlyphs]: the glyphs each row's two records draw at rest
      *  (`ListStaging.rowGlyphs`), the fit's term. */
     class TextRows(val at: Int, val bytes: ByteArray, val rows: Motion.RowTable, val bands: Motion.RowTable,
-                   val rowGlyphs: IntArray, val bandGlyphs: IntArray) {
+                   val rowGlyphs: IntArray, val bandGlyphs: IntArray,
+                   /** D53 (3): why each row or band form that goes as pixels (one PIECE of its picture) could not be text. */
+                   val asPixels: List<String> = emptyList(),
+                   /** The face block the records name; each record's byte offset and room (rows 0..n − 1, then the bands);
+                    *  the records themselves, which [rows] and [bands] view; the glyphs each drew when the fit was made. */
+                   internal val faces: RowRecords.FaceBlock? = null, internal val recAt: IntArray = IntArray(0), internal val recRoom: IntArray = IntArray(0),
+                   internal val recs: MutableList<Motion.RowRecord> = ArrayList(), internal val glyphCap: IntArray = IntArray(0)) {
         val end: Int get() = at + bytes.size
     }
 

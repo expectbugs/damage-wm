@@ -71,6 +71,11 @@ import wm.damage.core.wire.Pb
 internal object ShipVectors {
     const val PREFIX = "v5-ship-"
     private const val FEATURES = 0xDFF
+    /** C4 K3c (`FIRMWARE.md` §8.10; D46 item 10): stage 6's acts — Main on text rows — are v6 inputs, every v6 vector
+     *  carrying the C4 build's bits; the rig's model reports bit 12 (Pulse, bit 13, is K5's and changes no act here). */
+    const val PREFIX6 = "v6-ship-"
+    private const val FEATURES6 = 0x3DFF
+    private const val FEATURES6_RIG = 0x1DFF
     private const val ACT_TICK = 2000L
 
     /** C3 SV2: LATE — the window's frame takes several flushes and the link has no room from its first one until the out
@@ -427,6 +432,17 @@ internal object ShipVectors {
         return out
     }
 
+    /**
+     * C4 K3c (D46 item 10; `FIRMWARE.md` §8.9, §8.10): stage 6's acts — Main on text rows at ladder stage 6 on a bit-12
+     * build, 256 KiB with BIND: a notch down and a notch up for each effect that plays on text rows at 352 (a ring
+     * list: RING tables) and for Depth and Scramble at 480 (a plain list: plain tables). INPUTS ONLY: they are not
+     * among [acts] (X3D compares committed files), are written by `ShipRowsTest` with `DAMAGE_SHIP_DUMP=DIR`, and get
+     * their expectations from the fork's runner — as K1's v6-rows inputs. T and P are the staging's (0 here: as staged).
+     */
+    fun rowsActs(): List<ScrollSpec> =
+        wm.damage.core.motion.ScrollEffects.ROWS_EFFECTS.map { e -> ScrollSpec("${PREFIX6}scroll-${e.id}-rows-352", e, 352, 0, 0, stage = 6) } +
+            listOf(ScrollEffect.DEPTH, ScrollEffect.SCRAMBLE).map { e -> ScrollSpec("${PREFIX6}scroll-${e.id}-rows-480", e, 480, 0, 0, stage = 6) }
+
     /** SV-083 item 2: each of the three programs (the timer, the Fade and the Slide arrival) at 352 and 480, whole; at 480 a
      *  notch while the timer draws, and the withdrawal that uncovers Main with the timer still drawing. */
     fun noticeSpecs(): List<NoticeSpec> {
@@ -741,15 +757,20 @@ internal object ShipVectors {
         .joinToString(", ") { "slot ${it.slot} tag %04x outcome ${it.outcome} drawn ${it.drawn} folded ${it.folded}".format(it.tag ?: 0) }
 
     private suspend fun captureScroll(spec: ScrollSpec): Captured {
-        val r = TransitionShellTest.Rig(stage = spec.stage, kib256 = true, nRows = MAIN_WINDOWS)
+        val r = TransitionShellTest.Rig(features = if (spec.stage >= 6) FEATURES6_RIG else 0xdff, stage = spec.stage, kib256 = true, nRows = MAIN_WINDOWS)
         try {
             val rec = Recorder(r, listOf(0, 1))
             r.upAt(spec.height) { it.copy(scrollEffect = spec.effect.id, scrollLength = spec.lengthMs, frames = spec.frames) }
             ready(r, spec.name)
             val staged = r.onLoop { r.shell.mainBinding.staging?.let { s -> listOf(s.motion?.effect, s.t, s.period, s.periodInForce) } }
-            check(staged == listOf(spec.effect, spec.t, spec.period, spec.period)) {
-                "${spec.name}: Main's staging holds (effect, T, P, P in force) $staged, not ${spec.effect.word} T ${spec.t} P ${spec.period}" }
-            checkPlays(r, spec.name, spec.effect, spec.stage == 5)
+            // C4 K3c: a stage-6 act's T and P are its staging's (spec 0: as staged), and Main is on text rows
+            val specT = if (spec.t == 0) staged?.get(1) as? Int ?: 0 else spec.t
+            val specP = if (spec.period == 0) staged?.get(2) as? Int ?: 0 else spec.period
+            check(staged == listOf(spec.effect, specT, specP, specP)) {
+                "${spec.name}: Main's staging holds (effect, T, P, P in force) $staged, not ${spec.effect.word} T $specT P $specP" }
+            checkPlays(r, spec.name, spec.effect, spec.stage >= 5)
+            if (spec.stage >= 6) check(r.onLoop { r.shell.mainBinding.staging?.textRows } != null) {
+                "${spec.name}: Main is not on text rows at stage 6 (${r.onLoop { r.shell.mainBinding.staging?.rowsRefused }})" }
             val count = r.onLoop { r.shell.mainBoundForTest().first?.count } ?: error("${spec.name}: Main's list not bound")
             check(count >= 4) { "${spec.name}: Main's list holds $count rows, a burst needs 4" }
             fun drawing(a: Arm, s: Int) = r.sim.motionForTest(a).slots[s]?.drawing == true
@@ -793,7 +814,8 @@ internal object ShipVectors {
             val st = r.t.state.value
             val finalCrc = synchronized(r.sim) { Arm.entries.associateWith { r.sim.shadowCrc32(it) } }
             val words = ArrayList<String>()
-            val vec = vector(spec.name, rec.events.toList(), st.cacheSize / 1024, st.flagsInForce, finalCrc, ArrayList(), listOf(0, 1), ANY_TAG) { _, bodies ->
+            val vec = vector(spec.name, rec.events.toList(), st.cacheSize / 1024, st.flagsInForce, finalCrc, ArrayList(), listOf(0, 1), ANY_TAG,
+                features = if (spec.stage >= 6) FEATURES6 else FEATURES) { _, bodies ->
                 val local = bodies.filter { it.slot in 0..1 }
                 check(bodies.none { it.outcome == DamageMsg.OUTCOME_REFUSED }) { "${spec.name}: a refusal on RIGHT: ${said(bodies, 0..3)}" }
                 val drew = local.filter { it.outcome == DamageMsg.OUTCOME_DREW }
@@ -801,15 +823,15 @@ internal object ShipVectors {
                 val closed = local.count { it.outcome == DamageMsg.OUTCOME_CLOSED }
                 when (spec.form) {
                     // each pan to its last step: a DREW body at T, or (None, T 1) the COMMIT's body with the one step drawn
-                    ScrollForm.NOTCHES -> check(closed == 0 && local.groupBy { it.tag }.let { g -> g.size == 2 && g.values.all { b -> b.maxOf { it.drawn ?: 0L } == spec.t.toLong() } }) {
+                    ScrollForm.NOTCHES -> check(closed == 0 && local.groupBy { it.tag }.let { g -> g.size == 2 && g.values.all { b -> b.maxOf { it.drawn ?: 0L } == specT.toLong() } }) {
                         "${spec.name}: not two pans whole on RIGHT: ${said(local, 0..1)}" }
                     ScrollForm.WRAP -> check(drew.count { it.slot == ListStaging.WRAP_SLOT } == 2) { "${spec.name}: not two wraps whole on RIGHT: ${said(local, 0..1)}" }
                     ScrollForm.BURST -> check(drew.size == 1 && closed == 2) { "${spec.name}: not two pans cut and the last whole: ${said(local, 0..1)}" }
                 }
                 words += "RIGHT's bodies: ${said(local, 0..1)}"
             }
-            val t = spec.t
-            return Captured(spec, vec, listOf("${spec.effect.word} T $t P ${spec.period} (${spec.lengthMs} ms ${if (spec.frames == 0) "Auto" else "${spec.frames} frames"}), " +
+            val t = specT
+            return Captured(spec, vec, listOf("${spec.effect.word} T $t P $specP (${spec.lengthMs} ms ${if (spec.frames == 0) "Auto" else "${spec.frames} frames"}), " +
                 "stage ${spec.stage}, ${spec.form.name.lowercase()}: $commits COMMIT(s), $wraps wrap PLAY(s); flags 0x${st.flagsInForce.toString(16)}") + words)
         } finally { r.close() }
     }
@@ -2137,7 +2159,8 @@ internal object ShipVectors {
         is String -> JsonPrimitive(v); is Boolean -> JsonPrimitive(v); is LongArray -> JsonArray(v.map { JsonPrimitive(it) })
         else -> JsonPrimitive(v as Number) }))
 
-    private fun newSim() = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = FEATURES; it.clockIsOsTick = true }
+    /** The model the act is laid out on: the rig's build ([features]; C4 K3c: a v6 act's model reports bit 12 as the rig's). */
+    private fun newSim(features: Int = FEATURES) = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features; it.clockIsOsTick = true }
 
     /**
      * The vector of one act from the rig's [events]: each lens's images (the same, checked), the inputs, the act's
@@ -2162,6 +2185,8 @@ internal object ShipVectors {
     private fun vector(name: String, events: List<Event>, cacheKib: Int, flags: Int, finalCrc: Map<Arm, Long>,
                        halves: MutableList<String>, slots: List<Int> = TRANSITION_SLOTS, accept: (Int) -> Boolean = TRANSITION_TAG,
                        applied: MutableList<DamageMsg.Applied>? = null,
+                       /** C4 K3c: the bits of the build the vector runs on (a v6 act's, [FEATURES6]). */
+                       features: Int = FEATURES,
                        endCheck: (all: List<DamageMsg.Motion>, act: List<DamageMsg.Motion>) -> Unit): JsonObject {
         // C3 B2X: what the model did from the act's start, and the rig's act events as recorded — added to any failure here
         val trace = ArrayList<String>()
@@ -2175,7 +2200,7 @@ internal object ShipVectors {
                 "${left.indices.firstOrNull { it >= right.size || !left[it].msg!!.contentEquals(right[it].msg!!) }})" }
         // one ordered list: RIGHT's images and the inputs, each at the progress RIGHT's model held when it went
         val seq = events.filter { it.arm != Arm.LEFT }
-        val sim = newSim()
+        val sim = newSim(if (features == FEATURES6) FEATURES6_RIG else features)
         val seen = HashMap<Int, Int>()
         val steps = ArrayList<JsonObject>()
         var now = 1000L
@@ -2249,7 +2274,7 @@ internal object ShipVectors {
         // C3 B2X: `DAMAGE_SHIP_TRACE=part` says the evidence of a green capture too (the acts whose names hold `part`)
         if (System.getenv("DAMAGE_SHIP_TRACE")?.let { it.isNotEmpty() && it in name } == true) println("ShipVectors: $name, green:\n${evidence()}")
         return JsonObject(mapOf("name" to JsonPrimitive(name), "steps" to JsonArray(steps), "contract" to JsonPrimitive(2),
-            "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray(listOf(JsonPrimitive(FEATURES)))))
+            "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray(listOf(JsonPrimitive(features)))))
         } catch (e: IllegalStateException) { throw IllegalStateException("${e.message}\n${evidence()}", e) }
     }
 
