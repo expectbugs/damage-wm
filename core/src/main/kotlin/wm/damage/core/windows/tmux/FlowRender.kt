@@ -28,7 +28,8 @@ import wm.damage.core.text.TextRasterizer
  * single glyph wider than the wrap width ships whole, the Wrap.kt rule).
  *
  * The §17.2 divider-bleed guard applies here as everywhere: a line whose box
- * (+2 px of AA slack) would cross rect.bottom is not drawn.
+ * (+2 px of slack: the box holds all of the line's ink) would cross rect.bottom
+ * is not drawn.
  */
 class FlowRender(private val text: TextRasterizer) {
 
@@ -301,7 +302,10 @@ class FlowRender(private val text: TextRasterizer) {
             var fg = if (r.flags and Sgr.REVERSE != 0) r.bg else r.fg
             if (r.flags and Sgr.BOLD != 0) fg = minOf(15, fg + 2)
             if (r.flags and Sgr.DIM != 0) fg = maxOf(1, fg - 3)
-            if (r.text.isNotBlank()) text.draw(g, x, y + 1, r.text, f, Level.of(fg))
+            // SCR S1a F1: at the line's top, never a row below it. The box [lineH] gives is the ink's height rounded up to
+            // even, so one row down a face with an EVEN ink reached one row into the next line: the recorded draws
+            // overlapped line after line and a scroll's strip went as pixels (`growing`) instead of text draws
+            if (r.text.isNotBlank()) text.draw(g, x, y, r.text, f, Level.of(fg))
             if (r.flags and Sgr.UNDERLINE != 0) g.fillRect(x, y + lh - 2, w, 1, Level.of(fg))
             x += w
         }
