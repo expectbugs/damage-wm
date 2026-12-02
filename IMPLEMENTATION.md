@@ -1047,14 +1047,15 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
-  · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c). Set only by `c1=N`, armed at the next session start, never above the build's top
+  · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c) · 6 and the phone's
+  text rows (C4; stage 5's flags) · 7 and PULSE (C4; 0xfc). Set only by `c1=N`, armed at the next session start, never above the build's top
   stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops stages 1–3 one stage
-  and arms a stored 4 or 5 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
+  and arms a stored 4..7 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
   arming, the case-in, the hold-back and the session's cache size in the phone's files, so an install keeps them.
   `MotionTransportTest` (each stage adds only its own change; stage 0 writes the awake start byte for byte),
   `BindTransportTest`, `LocalStartTest`.
-- **`tools/ladder.py state|4|5`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
-  0x7c stage 5) and sends nothing; `4` or `5` sends `c1=N`, `rest=on`, `rest=off` over the phone's replica WebSocket,
+- **`tools/ladder.py state|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
+  0x7c stage 5 or 6, 0xfc stage 7) and sends nothing; a stage sends `c1=N`, `rest=on`, `rest=off` over the phone's replica WebSocket,
   so a session start arms it. Reads `token`, `phoneHost`, `replicaPort` from the config; the system Python's
   `websockets`; no self-test. Stage 4 is the way back from 5 without a Claude session.
 - **The motion DSL and its encoders** (`motion/Motion.kt`, from §5's and §7's text, never the fork's C):

@@ -551,6 +551,12 @@ val LinkState.rows: Boolean
     get() = damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT &&
         damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_ROWS != 0 && rowsStage && effects
 
+/** Build C4 (`FIRMWARE.md` §8.7, §8.9): ladder stage 7 in force — stage 6's conditions, BIND, DamageCaps bit 13 reported and
+ *  PULSE armed. Only then does the phone send a PULSE (mode 26 sub 9); what else it needs is `PulseChain`'s. */
+val LinkState.pulse: Boolean
+    get() = rows && bind && damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 &&
+        flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_PULSE != 0
+
 /** Build C3 (DP2): where the transitions' records lie this session — the [wm.damage.core.wire.CfwModes.TRANSITION_REGION]
  *  bytes right above the atlas's layout ([atlasCapacity]), below Main's region and the stage reserve; null without
  *  EFFECTS. */

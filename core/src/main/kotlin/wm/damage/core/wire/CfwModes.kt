@@ -844,6 +844,32 @@ object CfwModes {
         return one(image, 0, image.size)
     }
 
+    /** Build C4 (§8.9's gate): whether [image] carries a PULSE (mode 26 sub 9) — top level, in a batch or in a self-test
+     *  step. */
+    fun carriesPulse(image: ByteArray): Boolean {
+        fun one(m: ByteArray, from: Int, to: Int): Boolean {
+            if (to - from < 2) return false
+            val mode = m[from].toInt() and 0x7F
+            val sub = m[from + 1].toInt() and 0xFF
+            return when {
+                mode == MOTION_MODE -> sub == MOTION_PULSE
+                mode == 8 -> {
+                    var i = from + 2
+                    var k = 0
+                    while (k < sub && i + 2 <= to) {
+                        val len = (m[i].toInt() and 0xFF) or ((m[i + 1].toInt() and 0xFF) shl 8)
+                        if (one(m, i + 2, minOf(to, i + 2 + len))) return true
+                        i += 2 + len; k++
+                    }
+                    false
+                }
+                mode == SELF_TEST_MODE && to - from >= 3 && sub == 1 -> one(m, from + 2, to)
+                else -> false
+            }
+        }
+        return one(image, 0, image.size)
+    }
+
     /** Mode 26 sub 3 COMMIT (§6.5): `slot u8 · S u16 · list u8 · cursor u16 · prog u16 · P0..P3 s16` — 18 B with the
      *  header. The phone agrees with the report S: END(prog, P) into both shadows. */
     fun motionCommit(slot: Int, s: Int, list: Int, cursor: Int, prog4: Int, p: IntArray): ByteArray {
