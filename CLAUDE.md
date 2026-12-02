@@ -58,7 +58,7 @@ is never rewritten.
   truth oracle on every settle, both contracts; more than once, twenty times for a rate) · `desktop --snapshot DIR`
   (look at the renders; run it, and any harness you suspect, more than once) · `--epub-check ~/books` ·
   `--music-check` · `--games-check` · `--feed-check` (`live` fetches the real sites once, read-only) ·
-  `--motion-check DIR` and `--local-check DIR` (ALL HOLD) · `tools/lint.py` · `./gradlew :phone:assembleDebug` **in
+  `--motion-check DIR` and `--local-check DIR` (ALL HOLD) · `tools/lint.py` · `./gradlew :phone:assembleRelease` **in
   its own gradle invocation**, then `python3 tools/check_apk_wiring.py` (exit 0) · `node --test
   'core/src/test/js/*.test.mjs'` · the `--selftest` of `research/mutate_core.py`, `tools/journal_report.py`,
   `tools/journal_pull.py`, `tools/check_apk_wiring.py` and `tools/snapdiff.py`. After a card-art change also
