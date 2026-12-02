@@ -665,7 +665,12 @@ class Version2MotionTest {
             if (v !is MotionSim.Prog) { bad += "#$i: the walk refuses ($v) what the DSL built: own $own land $land, ${prog.tracks.map { t -> t.segments.map { it.verb } }}"; return@repeat }
             if (prog.cost(p) != sim.cost(v)) bad += "#$i: C ${prog.cost(p)} against the model's ${sim.cost(v)}"
             val panel = ByteArray(320 * 480) { (it * 31).toByte() }; val shadow = ByteArray(320 * 480) { (it * 17 + 5).toByte() }
-            Motion.endOnModel(prog, p, cache, panel, shadow, r.nextBoolean(), tag = r.nextInt(65536))
+            try { Motion.endOnModel(prog, p, cache, panel, shadow, r.nextBoolean(), tag = r.nextInt(65536)) }
+            catch (e: LintError) {
+                bad += "#$i: END on the model: ${e.message} — own $own land $land, the walk above took it ($op); tracks " +
+                    prog.tracks.map { t -> "${t.areaL} bd ${t.backdrop.code} ${t.segments.map { s -> "${s.verb}/${s.steps}" }}" }
+                return@repeat
+            }
             for (t in prog.tracks) for (s in t.segments) verbs[s.verb]++
             built++
         }

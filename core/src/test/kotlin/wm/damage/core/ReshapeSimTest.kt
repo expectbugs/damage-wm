@@ -323,6 +323,25 @@ class ReshapeSimTest {
             track(out, Backdrop.None) { wait(4); fill(12, 2) } } }
     }
 
+    /** §12.8 through [Motion.endOnModel]: the DSL takes a waiting track as a bit-14 build does (D50 item 8), so the model
+     *  that draws a DSL program's END is that build's. A model without bit 14 refuses the program (12, §7.2: a later track
+     *  meets the moving in-place track) and the END of a program the DSL built cannot be drawn (AK1aG: the random set of
+     *  `Version2MotionTest` met one). Both backdrops of the waiting track; its END is the fill it paints after s_e. */
+    @Test
+    fun theEndOfAWaitingTrackIsDrawnOnTheBuildTheDslBuildsFor_12_8() {
+        val inner = Rect(120, 104, 16, 8)                    // inside AREA, so the none backdrop lies inside track 0
+        for (bd in listOf(Backdrop.Level(5), Backdrop.None)) {
+            val prog = Motion.program2(PROG4, FX, own = true) {
+                track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0) }
+                track(inner, bd) { wait(4); fill(12, 2) } }
+            val base = ByteArray(STRIDE * 480) { 0x33 }
+            val end = Motion.endOnModel(prog, IntArray(4), records(prog), base, base.copyOf(), left = true)
+            for (y in inner.y until inner.bottom) for (x in inner.x until inner.right)
+                assertEquals(12, EffectsSim.nib(end, STRIDE, x, y), "backdrop ${bd.code}: the waiting track's fill at ($x, $y)")
+            assertEquals(0, EffectsSim.nib(end, STRIDE, 100, 100), "backdrop ${bd.code}: track 0 vacated at level 0")
+        }
+    }
+
     /** §12.8: a waiting track paints nothing — no backdrop, no segment state — at steps 1 .. s_e, then as §5.4. */
     @Test
     fun aWaitingTrackPaintsNothingThroughSe_12_8() {
