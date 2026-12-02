@@ -1532,6 +1532,7 @@ class Shell(
                     is Msg.Notice -> handleNotice(m.n)
                     // P6 item 2 (LC-1): a parked window's request composes nothing; its divider tick rides the chrome
                     is Msg.Invalidate -> if (!showsRequestOf(m.windowId)) chromeDirty = true
+                        else if (m.windowId != null && menuConfirm != null) heldRender = m.windowId
                         else if (mode == Mode.EXCLUSIVE) paintExclusiveDelta()
                         else if (mode != Mode.SILENT) { syncLayout(); composeContent() }
                     is Msg.Run -> m.action()
@@ -2326,6 +2327,7 @@ class Shell(
         }
         if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
         composeContent()
+        askHeldRender()
         // P3a (D67): the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this
         // flush, focus at its end. A confirm the handler opened keeps it beneath; the keyboard it opened, or the whole-panel
         // mode it entered, sent it back to the queue
@@ -2338,6 +2340,11 @@ class Shell(
         scheduleSave()
     }
 
+    /** P4a: the window that asked for a render while a confirm is up, asked again at the box's end. The content behind the box
+     *  is dimmed, so a live pane's repaints go out as pixels and the notch to the act waits behind them. Loop-only. */
+    private var heldRender: String? = null
+    private fun askHeldRender() { heldRender?.let { heldRender = null; post(Msg.Invalidate(it)) } }
+
     /** The box's end where the caller repaints the panel itself. */
     private fun dropMenu(why: String) {
         if (!menu.open) return
@@ -2349,6 +2356,7 @@ class Shell(
     /** After every close that is not a commit ([why]): a confirm's end is said in the journal, then the spec's own handler. */
     private fun menuDropped(s: MenuSurface.Spec?, why: String) {
         if (s == null) return
+        askHeldRender()
         if (s is ConfirmSpec) confirmNote(s, "closed — $why: nothing done")
         try {
             s.onClose?.invoke()

@@ -1693,7 +1693,7 @@ class OverlayCachedPaintTest {
         override fun close() {}
         fun push(vararg names: String) = listeners.forEach { l -> l.status(names.map {
             wm.damage.core.windows.tmux.TmuxSessionInfo("local", it, 1, attached = false, activity = 1, waiting = false, lastLine = "tail of $it") }, wm.damage.core.windows.tmux.TmuxConfig()) }
-        fun frame(t: wm.damage.core.windows.tmux.TmuxTarget) = listeners.forEach { it.frame(t, wm.damage.core.windows.tmux.PaneFrame(List(22) { i -> "row $i of the pane, words on it" }, 80, 22, 0, 0, true, false, 0)) }
+        fun frame(t: wm.damage.core.windows.tmux.TmuxTarget, words: String = "words on it") = listeners.forEach { it.frame(t, wm.damage.core.windows.tmux.PaneFrame(List(22) { i -> "row $i of the pane, $words" }, 80, 22, 0, 0, true, false, 0)) }
     }
 
     /** Tmux in front, the session `claude` open with its pane drawn. */
@@ -1862,6 +1862,39 @@ class OverlayCachedPaintTest {
             }
             r.gesture(EvenHubMsg.EV_CLICK, "Kill session…"); check("kill")
             r.spy.injectText("make"); r.calm("the confirm"); check("a typed line")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a: a pane that keeps writing behind a typed line's confirm (a Claude session at work: the line he types goes into one).
+     * The content behind the box is dimmed, so each of the pane's repaints went out as pixels and the notch to the act waited
+     * behind them; the level the confirm was before did not draw the pane. The content behind a confirm holds still, and the
+     * box's end shows the pane as it then is — with no dim too (contract 1: the close puts back what the box covered, not a
+     * new compose). Watched on the confirm without the hold.
+     */
+    @Test
+    fun thePaneBehindAConfirmHoldsStillAndComesUpFresh_P4a() = paneBehindAConfirm(2)
+
+    @Test
+    fun thePaneBehindAConfirmComesUpFreshWithNoDim_P4a() = paneBehindAConfirm(1)
+
+    private fun paneBehindAConfirm(contract: Int): Unit = runBlocking {
+        val r = rig(contract)
+        try {
+            val (_, p) = tmuxUp(r)
+            val t = wm.damage.core.windows.tmux.TmuxTarget("local", "claude")
+            val words = listOf("a build at work", "more of its lines", "the tests run now", "green to the end")
+            for (x in words) { p.frame(t, x); r.calm("warm") }
+            val bare = r.step("a frame of the live pane") { p.frame(t, words[0]) }
+            r.spy.injectText("make"); r.calm("the confirm")
+            val behind = words.drop(1).map { r.step("a frame behind the confirm") { p.frame(t, it) } }
+            println("OverlayCachedPaintTest: P4a, contract $contract, a frame of the live pane (measured, simulator): ${price(bare)}; behind a typed line's confirm: ${behind.map(::price)}")
+            val held = behind.sumOf { it.flushes.size }
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            val after = r.step("the same frame again") { r.shell.requestRepaint() }
+            assertEquals(0, held, "no flush for the pane while the box is up")
+            assertEquals(0, after.flushes.sumOf { it.ops.size }, "the close brought the pane up as it is: ${after.shapes()}")
+            r.assertGlassMatchesBelief("the pane's last frame, the box gone")
         } finally { r.close() }
     }
 
