@@ -347,8 +347,8 @@ internal object Film {
             }
             t.t0Ms = t0
             recorder()?.thread?.start()
-            // the player's own ticks, twice a second as the phone's player gives them
-            if (song != null) scope.launch { while (true) { delay(500); world.music.player.advance() } }
+            // the player's own ticks, once a second as the phone's player gives them while it is in front
+            if (song != null) scope.launch { while (true) { delay(1_000); world.music.player.advance() } }
             /** One ring gesture now, noted as [cue]'s; a notch is D42's where Main is in front. */
             fun fire(cue: FilmSheet.Cue, g: FilmSheet.Gesture) {
                 val onMain = shell.currentWindowId() == null && !shell.menuIsOpen

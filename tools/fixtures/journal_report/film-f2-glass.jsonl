@@ -10,3 +10,5 @@
 {"t": 1800000025070, "ev": "done", "id": 5, "ok": true, "ackMs": 70, "bytes": 400}
 {"t": 1800000030000, "ev": "submit", "id": 6, "epoch": 1, "label": "READER", "via": "ble", "handleMs": 9, "assembleMs": 2, "in": 1, "inWaitMs": 0, "ops": []}
 {"t": 1800000030070, "ev": "done", "id": 6, "ok": true, "ackMs": 70, "bytes": 400}
+{"t": 1800000035000, "ev": "submit", "id": 7, "epoch": 1, "label": "TRANSITION+back", "via": "ble", "handleMs": -1, "assembleMs": 2, "in": 1, "inWaitMs": 0, "ops": []}
+{"t": 1800000035074, "ev": "done", "id": 7, "ok": true, "ackMs": 74, "bytes": 400}

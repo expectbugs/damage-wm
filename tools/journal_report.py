@@ -93,6 +93,8 @@ BURST_GAP_MS = 1200
 # them here read as a 660 → 485 B win that was only the two numbers disagreeing.
 BASELINE_FIRST_BYTES = {'WINDOW': (401, 3307), 'MAIN': (106, 485)}
 
+# FILM F2's comparison: a film's cues may be a beat or less apart, so its gestures are parted at this gap, in both journals
+COMPARE_GAP_MS = 250
 # one output frame of the film (60 fps), the difference FILM F2's comparison says (`FILM-spec.md` §4.5)
 FRAME_MS = 16.7
 def med(v): return int(statistics.median(v)) if v else None
@@ -181,7 +183,7 @@ def lines_of(paths, spans):
             with open(path, encoding='utf-8') as f:
                 yield from f
 
-def gesture_bursts(done, done_in, done_inwait):
+def gesture_bursts(done, done_in, done_inwait, gap=None):
     """The gestures of a journal's completed flushes (rows in the order of their submits: t, bytes, ack, via, handle,
     assemble, label, submit t): {label: [burst]}, and how many rows had no submit record. A burst is [name, first bytes,
     first ack, flushes, bytes, first wait, input -> done, first handle]."""
@@ -210,7 +212,7 @@ def gesture_bursts(done, done_in, done_inwait):
         # a ring event's flush that follows a flush no input started — an idle tick, an animation
         # frame, a push — is a gesture of its own, whoever opened the burst: glued on, its first
         # flush (the number the gesture is priced by) was counted as the burst's second or third
-        if cur is None or prev_t is None or ts - prev_t > BURST_GAP_MS or (started == 1 and prev_in == 0):
+        if cur is None or prev_t is None or ts - prev_t > (gap or BURST_GAP_MS) or (started == 1 and prev_in == 0):
             if cur: bursts[cur[0]].append(cur)
             # a journal that holds rows from before the flag existed (an APK before 0.63) and after:
             # the old rows cannot be split, and under the plain label they would put the idle
@@ -242,30 +244,31 @@ def compare(film, glass, since_ms=0):
                     s = sub.get(r['id'])
                     if s: rows.append((s, r))
         rows.sort(key=lambda sr: sr[0]['t'])
-        done = [(r['t'], r['bytes'], r['ackMs'], s.get('via', '?'), s.get('handleMs'), s.get('assembleMs'), s.get('label', '?'), s['t']) for s, r in rows]
         flag = lambda s, k: s.get(k) if isinstance(s.get(k), int) and s.get(k) >= 0 else None
-        b, _ = gesture_bursts(done, [flag(s, 'in') for s, _ in rows], [flag(s, 'inWaitMs') for s, _ in rows])
-        # a row's figures: n, the shell's work, submit -> done, the act (with the wait for a slot where it is journaled)
-        out = {}
-        for lab, v in b.items():
-            if lab.endswith(')'): continue                                # "(no input)", "(flag not journaled)"
-            v = [x for x in v if x[7] is not None]
-            if v: out[lab] = (len(v), med([x[7] for x in v]), med([x[5] for x in v]), med([x[7] + (x[6] if x[6] is not None else x[5]) for x in v]))
-        return out
+        done = [(r['t'], r['bytes'], r['ackMs'], s.get('via', '?'), flag(s, 'handleMs'), s.get('assembleMs'), s.get('label', '?'), s['t']) for s, r in rows]
+        b, _ = gesture_bursts(done, [flag(s, 'in') for s, _ in rows], [flag(s, 'inWaitMs') for s, _ in rows], COMPARE_GAP_MS)
+        return {lab: v for lab, v in b.items() if not lab.endswith(')')}        # "(no input)", "(flag not journaled)"
+    def figures(v, shell):
+        # n; the shell's work (None where a journal does not say it: a flush the glasses play, -1); submit -> done; the act
+        work = [x[7] for x in v if x[7] is not None]
+        if shell: v = [x for x in v if x[7] is not None]
+        return len(v), med(work) if shell else None, med([x[5] for x in v]), med([(x[7] if shell else 0) + (x[6] if x[6] is not None else x[5]) for x in v])
     a, b = load(film, 0), load(glass, since_ms)
     print('the acts against his glasses (the film: the shell on this PC measured, its link modeled; the glasses: measured, the')
     print(f'  journal {os.path.basename(glass)}); medians of each gesture\'s first flush, ms: shell = its work on the loop before the submit,')
-    print(f'  link = submit -> done, act = both and the wait for a window slot; one frame is {FRAME_MS} ms:')
+    print(f'  link = submit -> done, act = both and the wait for a window slot; one frame is {FRAME_MS} ms;')
+    print('  shell "-": one of the journals does not say it (a flush whose picture the glasses play), and act is then without it:')
     if not a or not b:
         print(f'  NOTHING COMPARED: the {"film" if not a else "glasses"} journal holds no gesture'); return 1
     print(f'  {"act":28s} {"n film":>6s} {"n glass":>7s}  {"shell":>13s}  {"link":>13s}  {"act":>13s}  {"glass-film":>10s}')
     fast = []
-    for lab in sorted(set(a) & set(b), key=lambda l: -a[l][0]):
-        (n, s, l, t), (gn, gs, gl, gt) = a[lab], b[lab]
+    for lab in sorted(set(a) & set(b), key=lambda l: -len(a[l])):
+        shell = all(any(x[7] is not None for x in v) for v in (a[lab], b[lab]))
+        (n, s, l, t), (gn, gs, gl, gt) = figures(a[lab], shell), figures(b[lab], shell)
         d = gt - t
         word = 'the film is faster' if d > FRAME_MS else 'the film is slower' if d < -FRAME_MS else 'within a frame'
-        if d > FRAME_MS: fast.append(f'{lab} by {d} ms (the shell\'s work {gs - s}, the link {gl - l})')
-        print(f'  {lab:28s} {n:6d} {gn:7d}  {s:5d} / {gs:5d}  {l:5d} / {gl:5d}  {t:5d} / {gt:5d}  {d:10d}  {word}')
+        if d > FRAME_MS: fast.append(f'{lab} by {d} ms (' + (f'the shell\'s work {gs - s}, ' if shell else 'the shell\'s work not journaled, ') + f'the link {gl - l})')
+        print(f'  {lab:28s} {n:6d} {gn:7d}  {s if shell else "-":>5} / {gs if shell else "-":>5}  {l:5d} / {gl:5d}  {t:5d} / {gt:5d}  {d:10d}  {word}')
     print('  faster in the film than on his glasses by more than one frame: ' + ('; '.join(fast) if fast else 'no act'))
     for who, only in (('film', sorted(set(a) - set(b))), ('glasses journal', sorted(set(b) - set(a)))):
         if only: print(f'  only in the {who}, not compared: ' + ', '.join(only))
@@ -1340,11 +1343,11 @@ def selftest():
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         code = compare(os.path.join(FIXTURES, 'film-f2-film.jsonl'), os.path.join(FIXTURES, 'film-f2-glass.jsonl'))
-        empty = compare(os.path.join(FIXTURES, 'fixC.jsonl'), os.path.join(FIXTURES, 'notes-p5-loop.jsonl'))
+        empty = compare(os.path.join(FIXTURES, 'battery-sim.jsonl'), os.path.join(FIXTURES, 'notes-p5-loop.jsonl'))
     cm = buf.getvalue()
     case('F2: --compare prints both medians of an act, says which the film runs faster and what it does not compare',
          code == 0 and line(cm, 'TRANSITION+select ').split() == 'TRANSITION+select 2 3 5 / 45 90 / 100 95 / 155 60 the film is faster'.split()
-         and line(cm, 'MAIN ').split()[-3:] == ['within', 'a', 'frame'] and 'by more than one frame: TRANSITION+select by 60 ms (the shell\'s work 40, the link 10)\n' in cm
+         and line(cm, 'MAIN ').split()[-3:] == ['within', 'a', 'frame'] and line(cm, 'TRANSITION+back ').split()[3:9] == ['-', '/', '-', '70', '/', '74'] and 'by more than one frame: TRANSITION+select by 60 ms (the shell\'s work 40, the link 10)\n' in cm
          and 'only in the film, not compared: MENU\n' in cm and 'only in the glasses journal, not compared: READER\n' in cm and '(no input)' not in cm, cm[:1500])
     case('F2: a journal with no gesture is said, exit 1', empty == 1 and 'NOTHING COMPARED' in cm, cm[-300:])
     missed = 0
