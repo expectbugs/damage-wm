@@ -432,6 +432,10 @@ internal object ShipVectors {
         return out
     }
 
+    /** The feature sets a `v6-ship-` vector lists: the builds that have ROWS and answer these acts alike (D60 item 3's rule;
+     *  `private/build087/C4-K3F-brief.md` §6): C4's `0x3dff` and the image's `0x11fdff`. */
+    val ROWS_SETS = listOf(0x3dff, 0x11fdff)
+
     /**
      * C4 K3c (D46 item 10; `FIRMWARE.md` §8.9, §8.10): stage 6's acts — Main on text rows at ladder stage 6 on a bit-12
      * build, 256 KiB with BIND: a notch down and a notch up for each effect that plays on text rows at 352 (a ring
@@ -2274,7 +2278,7 @@ internal object ShipVectors {
         // C3 B2X: `DAMAGE_SHIP_TRACE=part` says the evidence of a green capture too (the acts whose names hold `part`)
         if (System.getenv("DAMAGE_SHIP_TRACE")?.let { it.isNotEmpty() && it in name } == true) println("ShipVectors: $name, green:\n${evidence()}")
         return JsonObject(mapOf("name" to JsonPrimitive(name), "steps" to JsonArray(steps), "contract" to JsonPrimitive(2),
-            "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray(listOf(JsonPrimitive(features)))))
+            "start" to JsonPrimitive("zero"), "panel" to JsonPrimitive(true), "features" to JsonArray((if (name.startsWith(PREFIX6)) ROWS_SETS else listOf(features)).map { JsonPrimitive(it) })))
         } catch (e: IllegalStateException) { throw IllegalStateException("${e.message}\n${evidence()}", e) }
     }
 
