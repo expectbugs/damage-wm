@@ -1158,6 +1158,14 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
   `MusicLaneFuzzTest`, `ScopeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` strips.
+- **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
+  period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
+  next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone after the frame;
+  `pulseStopNow` submits count 0 before Brightness goes to auto and before a sleep; a failed one is said, never sent
+  again · `ShellServices.beatsFrom`: Music offers the beats of what Damage's own player plays, in front or not, and loads
+  them only while `pulseOn` · the transport's `pulseGate`, and `endPulse` before a probe's disarm. The journal's `pulse`
+  notes say each one sent, stopped, failed, refused and why none is. `PulseChainTest`, `PulseShellTest`,
+  `BindTransportTest`.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND
   build, one row per tier opening its sub menu (0.84): Scroll (`Scroll effect`, `Scroll length` 300 ms, `Scroll
   frames` Auto); at stage 5 Select, Close / Back, Lock Screen (450 ms, 10 frames, a checkbox per effect; Depth, Depth,
