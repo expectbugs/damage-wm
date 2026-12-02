@@ -23,15 +23,20 @@ no upload, no paste to an outside service — a report is a file under `private/
 **Runs:** `cat /proc/self/cgroup` must print `0::/claude-work`; say `oom_kill` at the start and the end. A JVM runs
 only through the lock: `private/tools/gate TREE OUT TAG steps…` for a chain (it holds the lock, the memory limit and
 the bounds, and writes `OUT/TAG-summary.txt` — one line a step, every failing test, `RESULT green|red`),
-`private/tools/jvm light|heavy <command>` for a single run. Every gradle line you write yourself carries, in the
+`private/tools/jvm light|heavy <command>` for a single run. The lock is taken PER RUN, never around a loop of runs (a
+loop that holds it holds every other lane's runs back). Every gradle line you write yourself carries, in the
 command, `GRADLE_OPTS=-Dorg.gradle.daemon=false`, `MALLOC_ARENA_MAX=4`,
 `ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process` and `ulimit -v 12582912` (the gate sets all
 four; the dotted name goes in with `env NAME=value command` — bash refuses `export` of it, and the setting is then
 silently absent): a run without them leaves a build process and a compiler process idle with 3 GiB of the capped group for
 hours (2026-11-25), and a chain's own output is never named `TAG-*.log` in the gate's OUT directory (the gate's
 summary counts each such file as a step; `run-TAG.out`). A variant with a guard off goes through
-`private/tools/capped`, one at a time; ended by a limit, a bound or a signal it "ran away" — never "caught". End your
-own jobs by pid, never `pkill -f`. Never run the `desktop` binary without a tool flag. No agents.
+`private/tools/capped`, one at a time; ended by a limit, a bound or a signal it "ran away" — never "caught". Never run
+the `desktop` binary without a tool flag. No agents.
+A probe, a check or a cleanup that sends a signal targets ONLY processes you started, by the pid, process group or
+session id your own call returned, checked again at the moment of the signal — never a text filter over `ps`, never
+a name pattern (`pkill -f`), never a session or group you did not create. Other lanes' builds, counts and mutation
+rows run on the machine beside yours.
 A test or a check never reaches a program of his or his desktop: a rig that drives a real provider or runner
 through taps it does not script one by one (a walk, a fuzz) forwards only a named list of calls and stubs every call
 that starts a process, opens a window or leaves the rig's own directory (2026-11-25: a walk's "Open on PC" opened a
@@ -68,9 +73,10 @@ day, an eighth of the lead's usage). So:
   $685 of the project's $891 of such writes). Never end a turn on a status line ("waiting", "queued").
 - **A run you expect to pass about an hour is the job's, not yours** (Adam, 2026-12-01) — a whole mutation sweep,
   a count of a slow class, a long fuzz. Write it as `runs.sh` in your scratch (every command through the lock or
-  `capped` as above, each result in a file you name, the last line `touch runs.done`), say in your report and in
-  `STATE.md` what each result means and what a fresh lane must do with it, and end. The job runs `runs.sh` after
-  its gate is green; you are not woken. Shorter runs you start and wait for as above.
+  `capped` as above, each result in a file you name, the last line `touch runs.done`), say in your report what each
+  result means and what a fresh lane must do with it, and end. The job runs `runs.sh` after its gate is green; you are
+  not woken. A `STATE.md` is written only where you must stop before the stage is done; one beside a `runs.sh` left for
+  the job does not mean "unfinished". Shorter runs you start and wait for as above.
 - Nothing runs in the foreground that can pass five minutes: start it in the background and wait with `waitdone`.
 - When your work ends, no background command of yours is still running (2026-11-29: leftover waits woke eight old
   sub-sessions and used the rest of his usage credits in two minutes).

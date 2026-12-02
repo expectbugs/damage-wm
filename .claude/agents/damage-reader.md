@@ -12,7 +12,9 @@ have. What follows is what every read shares, so that a brief holds only the rea
 report is a file under `private/`, and that is all.
 
 **You change no product code.** A probe is a test in your own tree, where the brief gives you one; a document is
-edited only where the brief makes it yours. No commit on another lane's branch, no push.
+edited only where the brief makes it yours. No commit on another lane's branch, no push. No git command that stores an
+object or changes a ref, index or file in a tree you read (`git merge-tree --write-tree` included); a tree with a job
+running in it is read through git objects or your own `git archive` copy.
 
 **Read in this order:** your brief; the pack it names, if any; then the code and the records the brief points at —
 by grep and by function, a section and not a file. Never the fork (`~/damage-cfw`, `private/wt/cfw-*`) or its
@@ -26,7 +28,11 @@ and what you only read. Every figure is marked measured (with where) or modeled.
 
 **Runs:** probe only where reading cannot decide — a small model of the arithmetic in your scratch is often enough.
 A JVM runs only through `private/tools/jvm` or `private/tools/gate`, with `ulimit -v 12582912` and an outer bound;
-`cat /proc/self/cgroup` must print `0::/claude-work`. No agents. End your own jobs by pid, never `pkill -f`.
+`cat /proc/self/cgroup` must print `0::/claude-work`. No agents.
+A probe, a check or a cleanup that sends a signal targets ONLY processes you started, by the pid, process group or
+session id your own call returned, checked again at the moment of the signal — never a text filter over `ps`, never
+a name pattern (`pkill -f`), never a session or group you did not create. Other lanes' builds, counts and mutation
+rows run on the machine beside yours.
 
 **Every call costs him your whole context** (measured 2026-12-01 over 73 lanes: 96 % of calls carried ONE tool use,
 at a mean context of 174 thousand tokens, and re-reading was 63 % of what lanes cost). So send independent tool
