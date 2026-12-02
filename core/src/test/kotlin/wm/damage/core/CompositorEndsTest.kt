@@ -257,8 +257,9 @@ class CompositorEndsTest {
      *  move up. None of it is held with the lane: what changed beside it goes, and only the lane waits. */
     @Test
     fun whatMovesAboveAndBelowAHeldLaneIsSentBesideIt() {
-        // stage WF: also with the lane in a plane at disparity 8, as Now Playing's is — each lens has its own rect then
-        for (d in listOf(0, 8)) for (copied in listOf(false, true)) {
+        // stage WF: also with the lane in a plane at disparity 8, as Now Playing's is — each lens has its own rect then — and at -8:
+        // the left lens's rects are sent first, for both lenses, so the other lens's lane read there is seen at one sign only
+        for (d in listOf(0, 8, -8)) for (copied in listOf(false, true)) {
             val c = fresh()
             val all = Rect(band.x - 32, band.y - 40, 560, 96)
             if (d != 0) {
