@@ -90,6 +90,53 @@ class FeedWindowTest {
     private fun readOf(r: Rig, src: String) = FeedCore.readOf(r.win.source.state(), src)
     private fun rec(r: Rig, name: String) = r.win.source.state().itemNamed(name)?.takeIf { !it.gone }?.value
 
+    /**
+     * POP P4s (D96): Mark all read is the one confirm. At rest on Cancel, where a tap marks nothing; the act marks the items
+     * the box counted — one that arrives under it stays unread — and a source gone from the list meanwhile is said in words.
+     */
+    @Test
+    fun markAllReadMarksWhatTheBoxCounted_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-feed-confirm")
+        val r = Rig(tmp)
+        val h = ConfirmHands(r.shell)
+        dump = { "title='${r.win.title()}' menu=${r.shell.menuIsOpen}/${r.shell.menuLabels} read=${readOf(r, "popular").size}" }
+        suspend fun ask(): BoxNow { h.up(); h.tap(); h.pick("Mark all read"); return h.asked("mark all read") }
+        try {
+            r.start()
+            awaitTrue("the source list") { r.win.summary().line.contains("new") && r.shell.isQuiescent() }
+            h.tap()
+            awaitTrue("popular opens") { r.win.title() == "popular" && s(r, "itemCursorId") != null && r.shell.isQuiescent() }
+            val b = ask()
+            h.rest("mark all read")
+            assertTrue(readOf(r, "popular").isEmpty(), "a tap at rest marks nothing")
+            h.one(b, "Mark all read?", "Mark read", false, "popular")
+            h.down()                                          // off the menu row, so `ask` walks to it again
+            val before = r.feed.items("popular", 0, 100).items.map { it.id }.toSet()
+            ask()
+            val fresh = r.feed.fireNew("popular").id
+            awaitTrue("the list holds the new item") { r.shell.isQuiescent() && r.feed.ops.count { it.startsWith("items:popular:") } >= 2 }
+            delay(200); h.settle("the new item in the list")
+            h.act()
+            awaitTrue("marked") { readOf(r, "popular").isNotEmpty() }
+            assertFalse(fresh in readOf(r, "popular"), "an item that arrived under the box stays unread")
+            assertTrue(readOf(r, "popular").all { it in before })
+
+            // a browsed source, forgotten elsewhere under the box
+            r.feed.browse(SourceKind.REDDIT, "rust")
+            h.back(); awaitTrue("the sources") { r.win.title() == "feed" && r.shell.isQuiescent() }
+            h.back(); awaitTrue("main") { r.shell.currentWindowId() == null && r.shell.isQuiescent() }
+            h.tap(); awaitTrue("the browsed source listed") { r.win.title() == "feed" && r.feed.ops.any { it.startsWith("items:r:rust:") } && r.shell.isQuiescent() }
+            r.shell.services.runOnShell { r.win.open("src:r:rust") }
+            awaitTrue("r/rust opens") { r.win.title() == "r/rust" && r.shell.isQuiescent() }
+            ask()
+            r.feed.forget("r:rust"); r.feed.fireNew("popular")     // the list is read again without it
+            delay(200); h.settle("the list without it")
+            h.act()
+            h.said("Nothing done", "r/rust")
+            assertTrue(readOf(r, "r:rust").isEmpty(), "nothing marked")
+        } finally { r.stop(); tmp.toFile().deleteRecursively() }
+    }
+
     @Test
     fun sourcesItemsArticleActionsCommentsAndFlag(): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-feed-win")

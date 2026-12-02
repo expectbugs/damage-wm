@@ -14,6 +14,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import wm.damage.core.app.Answer
+import wm.damage.core.app.Confirm
 import wm.damage.core.app.Draft
 import wm.damage.core.app.LocalWindowSource
 import wm.damage.core.app.MemoryRecord
@@ -40,6 +41,7 @@ import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -1044,19 +1046,19 @@ class FeedGlasses(
         services?.openMenu(MenuSurface.Spec(src.name.lowercase(), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
+    /** POP P4s (D96): the one confirm, over the items it counts: one that arrives while the box is up stays unread. */
     private fun confirmMarkAllRead(src: SourceStatus) {
-        services?.openMenu(MenuSurface.Spec("Mark all of ${src.name} read?",
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Mark read", detail = "${items.size} items")),
-            onCommit = { idx ->
-                if (idx == 1) {
-                    val r = reading(src.id)
-                    for (it in items) r.read.add(it.id)
-                    while (r.read.size > READ_CAP) r.read.remove(r.read.first())
-                    recount(src.id, items)
-                    send(FeedCore.readDraft(FeedCore.A_MARK_ALL, src.id, r.read))
-                    setNotice("all read")
-                }
-            }))
+        val ids = items.map { it.id }
+        val ok = services.ask(this, Confirm("Mark all read?", "The ${ids.size} items of ${src.name} loaded here.", "Mark read"),
+            { if (sourceOf(src.id) == null) "${src.name} is not in the list any more" else null }) {
+            val r = reading(src.id)
+            r.read.addAll(ids)
+            while (r.read.size > READ_CAP) r.read.remove(r.read.first())
+            if (openSource == src.id) recount(src.id, items)
+            send(FeedCore.readDraft(FeedCore.A_MARK_ALL, src.id, r.read))
+            setNotice("all read")
+        }
+        if (!ok) setNotice("the confirm did not open")
     }
 
     private fun openSubredditKeyboard() {

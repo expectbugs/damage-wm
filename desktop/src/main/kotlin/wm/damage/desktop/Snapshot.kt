@@ -1472,7 +1472,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_CLICK)             // the menu again (the cursor is still on its row)
         waitFor("r/linux's menu again") { shell.menuIsOpen && shell.menuTitle == "r/linux" }
         menuRow(shell, "Mark all read")
-        waitFor("the mark-all-read confirm") { shell.menuIsOpen && shell.menuTitle == "Mark all of r/linux read?" }
+        waitFor("the mark-all-read confirm") { shell.menuIsOpen && shell.menuTitle == "Mark all read?" }
         menuRow(shell, "Mark read")
         noticed("all read")
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)     // the menu row → the first item
