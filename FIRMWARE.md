@@ -3320,7 +3320,8 @@ walk).
   other face, the digits and the formats' characters (`%.,:;+-/()` and the units' letters of a size, a rate and a time),
   but of a face a single row names (a preview of a font) only what it draws. So a changed count, rate, time or ASCII
   title is codes; any other character is a PIECE in its record's own room. **The room** of a record is the larger of
-  the room its own size asks and the room the longest record of its form in the list asks.
+  the room its own size asks and the room the longest record of its form in the list asks, and never less than 160 B past
+  its own size: one such character with its picture.
 - **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
   per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
   form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages

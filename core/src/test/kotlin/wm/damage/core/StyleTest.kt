@@ -86,7 +86,7 @@ class StyleTest {
         assertEquals(wm.damage.core.motion.ScrollEffect.FALL, s.scrollEffectOf("reader"), "default follows Animations'")
         assertEquals(wm.damage.core.motion.ScrollEffect.FALL, s.scrollEffectOf("games"), "an app never set follows Animations'")
         assertEquals(s, ShellSettings.fromJson(s.toJson()), "the record round-trips")
-        assertEquals(listOf("default", "none", "depth", "slide", "fall"), ShellSettings.APP_SCROLL_EFFECTS)
+        assertEquals(listOf("default", "none", "depth", "slide", "fall", "scramble"), ShellSettings.APP_SCROLL_EFFECTS)
     }
 
     @Test

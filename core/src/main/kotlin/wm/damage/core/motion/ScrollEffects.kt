@@ -161,6 +161,10 @@ object ScrollEffects {
     /** The effects a window list plays itself ([playsFor]): its pan slots are sized by the largest of them. */
     val WINDOW_EFFECTS = listOf(ScrollEffect.NONE, ScrollEffect.DEPTH, ScrollEffect.SLIDE, ScrollEffect.FALL)
 
+    /** C4 K4b (`FIRMWARE.md` §8.9): the effects an app's own `Scroll effect` may name — the window form's and, on text rows,
+     *  Scramble, which every list plays there (below ladder stage 6 it plays Depth, as before). */
+    val APP_EFFECTS = WINDOW_EFFECTS + ScrollEffect.SCRAMBLE
+
     /** The list's pitch for what plays (decisions AD's S6): +rowH for Crush (its kind-2 values are source-window first
      *  rows, `FIRMWARE.md` §7.5), −rowH for every other form (the strips' start y). */
     fun pitch(p: Plays, l: Layout, form: ListForm = ListForm.MAIN_BANDS): Int =
@@ -868,8 +872,14 @@ object ScrollEffects {
     const val ROWS_BOX = true
 
     /** What plays for [asked] on a text-row staging: itself in version 2 (GLYPHS kind 2 is a version-2 verb, §8.4), or
-     *  null where it does not play on text rows ([ROWS_EFFECTS]: a change to it is a full staging in stage 5's form). */
-    fun playsOnRows(asked: ScrollEffect): Plays? = if (asked in ROWS_EFFECTS) Plays(asked, true) else null
+     *  null where it does not play on text rows ([ROWS_EFFECTS]: a change to it is a full staging in stage 5's form). C4
+     *  K4b: a window's list ([form]) has no picture form to go to, so there Crush plays Slide, Flip and Matrix Depth, said. */
+    fun playsOnRows(asked: ScrollEffect, form: ListForm = ListForm.MAIN_BANDS): Plays? = when {
+        asked in ROWS_EFFECTS -> Plays(asked, true)
+        form == ListForm.STRIP_WINDOWS -> Plays(if (asked == ScrollEffect.CRUSH) ScrollEffect.SLIDE else ScrollEffect.DEPTH, true,
+            "${asked.word} does not play on a window list's text rows (they play ${ROWS_EFFECTS.joinToString { it.word }})")
+        else -> null
+    }
 
     /** C4 K3c (D46 item 10): Main's text-row part, [bytes] laid from byte [at] at the start of Main's region as §8.9 lays
      *  records out — the row table [rows] (each row's row form, pitch rowH), the band table [bands] (each row's band form),

@@ -6407,6 +6407,9 @@ class Shell(
         open fun began(ms: ListStaging) {}
         /** A staging was refused ([listBindRefused]); [pt] its paint where every row was painted, else null. */
         open fun refused(pt: ListStaging.Paint?) {}
+        /** C4 K4b: row [row]'s record passes its room ([why]) — true where the staging stands all the same (a window's list
+         *  that was staged whole for one already, [WindowListBind.keepsOutgrown]); false: staged whole, as Main always. */
+        open fun keepsOutgrown(row: Int, why: String): Boolean = false
         /** The rows it lists now. */
         abstract fun rows(): Int
         /** A row's key ([MainSurface.rowKey]: what a compose compares) and identity ([MainSurface.rowIdentity]: what carries
@@ -6537,7 +6540,26 @@ class Shell(
         var stagedFor: Pair<ListStaging, WindowListView>? = null
 
         override fun stagingOf(): Any? = windowFront()?.id
-        override fun began(ms: ListStaging) { stagedFor = windowFront()?.let { ms to it.id }; refusedRows = null; if (stagedFor?.second != allChangedFor) allChangedFor = null }
+        override fun began(ms: ListStaging) {
+            stagedFor = windowFront()?.let { ms to it.id }; refusedRows = null
+            if (stagedFor?.second != allChangedFor) allChangedFor = null
+            if (stagedFor?.second != wholeFor) wholeFor = null
+            outgrownSaid.clear()
+        }
+
+        /** C4 K4b (§8.9 "A window's changed row"): the view staged whole for a record past its room — once while it stays in
+         *  front: a list whose rows outgrow their room again and again (a folder of pictures, a thumbnail a row he rests on)
+         *  is not staged whole at each. Cleared when another view is staged ([began]). [outgrownSaid]: the rows kept since,
+         *  each said once a staging. */
+        private var wholeFor: WindowListView? = null
+        private val outgrownSaid = HashSet<Int>()
+        override fun keepsOutgrown(row: Int, why: String): Boolean {
+            if (listBind.staging?.textRows == null) return false
+            val id = stagedFor?.second ?: return false
+            if (id != wholeFor) { wholeFor = id; return false }
+            if (outgrownSaid.add(row)) note("row $row keeps its staged record, and the phone repaints it after a notch — $why; this list was staged whole for one already")
+            return true
+        }
 
         /** K1-2 stage 3b (pin 6's content half; decisions AF.6): a staging refused with every row painted — each row form's
          *  hash ([rectHash]), the view and the layout it was painted for. A compose of that view that shows one of those rows
@@ -6599,6 +6621,9 @@ class Shell(
             // decisions DF: once per view — a second time with no other view staged between, it is a live list: its rows,
             // each marked above, go one at a time and the staging and its mark are kept
             if (ms != null && compared > 0 && differ == compared && allChanged !== ms && f.id != allChangedFor) { allChanged = ms; allChangedFor = f.id; post(Msg.Pump) }
+            // C4 K4b: on text rows the band itself is staged, so it is compared with its picture, as the rows are
+            val bandIs = ms?.stagedBandIs(c, g, l.lens.x, l.lens.y)
+            if (bandIs != null) { if (!bandIs) listBind.differs(c); bandSeen = null; return }
             val band = rectHash(g, l.lens.x, l.lens.y, l.lens.w - Layout.RAIL_W, l.lens.h)
             val b = bandSeen
             if (b != null && b.first === ref && b.second == c && b.third != band) { if (ms != null) listBind.differs(c) else retry = true }
@@ -7043,8 +7068,9 @@ class Shell(
         // C4 K3c (D46 items 2, 3, 9, 10): Main's rows go on text rows where ROWS is in force for it this session — the gate's
         // token made now and never kept, a refusal of it carried as the reason; elsewhere stage 5's staging byte for byte,
         // the reason said once per change of it where ladder stage 6 is armed (a session below it says nothing new)
-        val rowsWhy = if (form == wm.damage.core.motion.ListForm.MAIN_BANDS) ResidentRows.notInForce(st, cachedText != null) else "not Main's list"
-        if (form == wm.damage.core.motion.ListForm.MAIN_BANDS && st.rowsStage && rowsWhy != listBindRowsSaid) {
+        // C4 K4b: and a window's list by the same gate, its strip form below it
+        val rowsWhy = ResidentRows.notInForce(st, cachedText != null)
+        if (st.rowsStage && rowsWhy != listBindRowsSaid) {
             if (rowsWhy != null) note("on pictures, not text rows — $rowsWhy (FIRMWARE.md §8.9)")
             listBindRowsSaid = rowsWhy
         }
@@ -7068,9 +7094,9 @@ class Shell(
         // is painted for this same key — a change of layout, planes, rows or their content starts the paint again
         val pt = listBindPaint?.takeIf { listBindPaintFor == what && it.n == n } ?: run {
             listBindPaintFor = what; listBindPaintVersions = ct?.wantVersion to ct?.seenVersion
-            ListStaging.Paint(lay, surface.view() ?: return false, kit, bands = form == wm.damage.core.motion.ListForm.MAIN_BANDS,
+            ListStaging.Paint(lay, surface.view() ?: return false, kit, bands = form == wm.damage.core.motion.ListForm.MAIN_BANDS || rowsTok != null,
                 // C3 DM-2b: Scramble's cells are made from the rows' text runs, recorded as they are painted for the staging
-                runs = ct?.takeIf { form == wm.damage.core.motion.ListForm.MAIN_BANDS && (motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE || rowsTok != null) },
+                runs = ct?.takeIf { rowsTok != null || form == wm.damage.core.motion.ListForm.MAIN_BANDS && motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE },
                 // C4 K3c: and on text rows each row's paint as well, which its records are made from (`ListStaging.textRowsOf`)
                 rowsPaint = rowsTok != null).also { listBindPaint = it }
         }
@@ -7115,7 +7141,7 @@ class Shell(
             // K1-2 stage 3: a window's list in the window form, laid out down from the region's end (the wheel's block's base)
             // and refused below its start (Main's end) — its strip and two pan slots, the spare given up first
             if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS) ListStaging.assembleWindow(pt, listD, bandD, st.cacheSize, motionInForce(), fx,
-                floor = region.first, top = region.last + 1, room = room) else
+                floor = region.first, top = region.last + 1, room = room, rows = rowsTok, rowsOff = rowsOff, text = chromeText) else
             // the bound list's pans only (AF.10); one strip at every cache size (K1-2 stage 1, decisions BC O1: a row form's
             // change withdraws the list, at 256 KiB as at 160)
             ListStaging.assemble(pt, listD, bandD, st.cacheSize, region.first, region.last + 1, listOf(ListStaging.WHOLE), motion = motionInForce(), room = room, stage5 = stage5, fx = fx, bandRoom = bandRoom,
@@ -7194,13 +7220,17 @@ class Shell(
         val m = mainList.listBind.staging
         val top = region.last + 1
         return "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache: " +
-            "${windowFront()?.id?.words()} — ${ms.rows} rows in the window form, the strip ${ms.blobs[0].bytes.size} B in its slot of ${ms.strip.slot} B, " +
+            "${windowFront()?.id?.words()} — ${ms.rows} rows " + (ms.textRows?.let { tr ->
+                "on text rows (§8.9): ${tr.bytes.size} B (two tables, its own face block ${tr.faces?.bytes?.size} B, ${2 * ms.rows} records)" +
+                    (if (tr.asPixels.isEmpty()) "" else "; ${tr.asPixels.size} of them as pixels (one PIECE of the picture each): ${tr.asPixels.joinToString("; ")}") + ", "
+            } ?: "in the window form, the strip ${ms.blobs[0].bytes.size} B in its slot of ${ms.strip.slot} B, ") +
             "${ms.progSlots?.size ?: 1} pan slot(s) of ${ms.progSlot} B${if (ms.progSlots == null) " (no spare: an effect change is a full staging)" else ""}; " +
             "its space ${region.first}..$top (${top - region.first} B, from ${if (m != null && m.end == region.first) "Main's staging's end" else "the region's start"} " +
             "to ${if (wheel.block?.base == top) "the wheel's block's base" else "the region's end"}), ${ms.start - region.first} B of it left below the list; " +
             "planes ${ms.listD}/${ms.bandD}; ${listBind.stagings} staging(s) and ${listBind.stagedBytes} B this process; " +
             "${ms.motion?.effect?.word} (${effectFrom()}), ${motionWords(ms)}" +
-            (if (ms.ring) "; a ring list (LIST-RING), the strip's margins ${ms.margin} rows of the other end" else "; a plain list, its staged edge") +
+            (if (!ms.ring) "; a plain list, its staged edge" else if (ms.textRows != null) "; a ring list (LIST-RING)" else "; a ring list (LIST-RING), the strip's margins ${ms.margin} rows of the other end") +
+            (ms.rowsRefused?.let { "; on pictures, not text rows — $it" } ?: "") +
             // K1-2 stage 4a: what its paint cost the loop, and how much of it went while a transition was in hand
             "; its ${pt.n} rows painted in ${"%.1f".format(pt.ns / 1e6)} ms, one a loop turn, ${pt.underRun} under a transition"
     }
@@ -7318,7 +7348,8 @@ class Shell(
         }
         when (r) {
             ListStaging.Restage.Same -> { listBind.sameWhileWithdrawn(row); post(Msg.Pump) }
-            is ListStaging.Restage.Outgrown -> listBindDrop("a full staging is owed (a new mark): ${r.why}")
+            is ListStaging.Restage.Outgrown -> if (keepsOutgrown(row, r.why)) { listBind.sameWhileWithdrawn(row); post(Msg.Pump) }
+                else listBindDrop("a full staging is owed (a new mark): ${r.why}")
             is ListStaging.Restage.Changed -> if (!write) { listBind.changed(row); post(Msg.Pump) }
             // a strip write needs the list withdrawn (decisions Z; at every cache size since K1-2 stage 1, BC O1), and so does a
             // text-row record's (C4 K3F, D85 2)
@@ -8473,7 +8504,7 @@ class Shell(
             HostSetting(APP_SCROLL_ROW, { appScrollOptions() },
                 { settings.appStyle(id).scrollEffect.let { v -> if (v == "default") appScrollDefault() else wm.damage.core.motion.ScrollEffect.byId(v)?.word ?: appScrollDefault() } },
                 { v -> applySettings(settings.withAppStyle(id) { s ->
-                    s.copy(scrollEffect = wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS.firstOrNull { it.word == v }?.id ?: "default") }) }),
+                    s.copy(scrollEffect = wm.damage.core.motion.ScrollEffects.APP_EFFECTS.firstOrNull { it.word == v }?.id ?: "default") }) }),
         )
     }
 
@@ -8481,10 +8512,14 @@ class Shell(
      *  list plays itself) and its "default" option's words — "default", or "default (plays …)" where `Animations`' effect
      *  is not one of [wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS] and a window's list plays its fallback
      *  ([wm.damage.core.motion.ScrollEffects.playsFor]; decisions CV). */
-    private fun appScrollOptions(): List<String> = listOf(appScrollDefault()) + wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS.map { it.word }
+    private fun appScrollOptions(): List<String> = listOf(appScrollDefault()) +
+        (if (windowRowsInForce()) wm.damage.core.motion.ScrollEffects.APP_EFFECTS else wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS).map { it.word }
+    /** C4 K4b: a window's list goes on text rows this session (§8.9): there it plays Scramble too. */
+    private fun windowRowsInForce() = ResidentRows.notInForce(transport.state.value, cachedText != null) == null
     private fun appScrollDefault(): String {
         val g = wm.damage.core.motion.ScrollEffect.byId(settings.scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT
-        val w = wm.damage.core.motion.ScrollEffects.playsFor(g, wm.damage.core.motion.ListForm.STRIP_WINDOWS, null).words(g)
+        val w = (if (windowRowsInForce()) wm.damage.core.motion.ScrollEffects.playsOnRows(g, wm.damage.core.motion.ListForm.STRIP_WINDOWS)!!
+            else wm.damage.core.motion.ScrollEffects.playsFor(g, wm.damage.core.motion.ListForm.STRIP_WINDOWS, null)).words(g)
         return if (w.isEmpty()) "default" else "default ($w)"
     }
 

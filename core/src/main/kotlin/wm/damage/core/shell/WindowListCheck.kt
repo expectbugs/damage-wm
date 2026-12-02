@@ -40,6 +40,10 @@ import wm.damage.core.wire.DamageMsg
  *   [ListStaging.paintEndOf] puts into belief — byte for byte;
  * - at a plain list's end (the staged edge): nothing changes on either lens.
  * And per list and height the tap entry, report-only under `Taps · glasses` too (no press on a window list).
+ *
+ * C4 K4b (`FIRMWARE.md` §8.9 "A window's list on text rows"): the same lists at ladder stage 6 on a bit-12 build (tags
+ * `…-s6`), over Main's text rows, for each of [ScrollEffects.ROWS_EFFECTS] — the staging its text rows and its programs, and
+ * END the window's own paint in every area, the band with its rules.
  */
 object WindowListCheck {
     /** Decisions BD: a window's list is glasses list 1, its entries 3 (down), 4 (up) and 5 (the tap). */
@@ -84,7 +88,15 @@ object WindowListCheck {
     /** A window's list at [height] as the shell draws it: Settings ([sample]'s list) with the planes `Shell.updatePlanes`
      *  gives a window at Global `Depth` [depth] (the content at d, the band one notch nearer), `ContentKit.paintList` over
      *  its view, and the per-lens truth the compositor renders under those planes. */
-    class WindowRig(text: TextRasterizer, val height: Int, val sample: Sample, val depth: Int = 8) {
+    class WindowRig(text0: TextRasterizer, val height: Int, val sample: Sample, val depth: Int = 8,
+                    /** C4 K4b: the list drawn through a cached text whose atlas packs, whole, each face the list draws (as
+                     *  `MainLocalCheck.MainRig`'s does Main's three) — what its text rows are made from. */
+                    cached: Boolean = false,
+                    /** C4 K4b: another list in place of Settings' (the tests' own rows). */
+                    own: ((TextRasterizer) -> WindowView.ListView)? = null) {
+        private val raw = text0
+        val cachedText: wm.damage.core.comp.CachedText? = if (!cached) null else wm.damage.core.comp.CachedText(text0)
+        private val text: TextRasterizer = cachedText ?: text0
         val layout: Layout = Layout().let { if (height >= Geometry.PANEL_H) it else it.withHeightMode(height, VPos.TOP) }
         val comp = Compositor()
         val kit = ContentKit(comp)
@@ -95,7 +107,7 @@ object WindowListCheck {
         private val window = SettingsWindow(text, { settings }, {}, { shellRows }, apps = { APPS.map { (n, k) -> n to appRows(n, k, values) } }, effectsInForce = { true })
         /** The app category [sample] opens (Bastion's three rows for [Sample.APP3]), or null. */
         val app: String? = if (sample == Sample.APP3) APPS.first { it.second == 3 }.first else null
-        val view: WindowView.ListView = run {
+        val view: WindowView.ListView = own?.invoke(text) ?: run {
             val root = window.view() as WindowView.ListView
             when (sample) {
                 Sample.CATEGORIES -> root
@@ -106,6 +118,23 @@ object WindowListCheck {
         val rows: Int get() = view.rowCount()
         val listD = depth
         val bandD = if (depth == 0) 0 else maxOf(0, depth - Geometry.X_STEP)
+
+        init {
+            cachedText?.let { ct ->
+                val a = wm.damage.core.comp.GlyphAtlas(text0, v2 = true, capacity = CfwModes.CACHE2_MAX)
+                ct.atlas = a
+                // every face a row or a band names: drawn once with nothing live, packed whole, then all of them live
+                val specs = LinkedHashSet<wm.damage.core.text.FontSpec>()
+                for (i in 0 until rows) for (band in listOf(false, true)) {
+                    val g = Gray8(Geometry.PANEL_W, Geometry.PANEL_H)
+                    val missed = ArrayList<Pair<wm.damage.core.text.FontSpec, String>>()
+                    ct.survey(g, true, { if (band) kit.paintLensBand(g, layout, view, i) else view.paintRow(g, i, Rect(layout.content.x, 0, layout.content.w - Layout.RAIL_W, layout.rowH), false) }, missed)
+                    for ((f, _) in missed) specs += f
+                }
+                for (f in specs) if (!a.add(f, wm.damage.core.comp.GlyphAtlas.allCodes(true))) throw wm.damage.core.geom.LintError("the rig's atlas refuses $f")
+                ct.live = specs
+            }
+        }
 
         private fun planes(): List<Compositor.PlaneRegion> {
             val out = ArrayList<Compositor.PlaneRegion>()
@@ -151,6 +180,11 @@ object WindowListCheck {
             return g
         }
 
+        /** C4 K4b: the list staged for [effect] on text rows at stage 6 (the strip form where they are refused). */
+        fun rowsStaging(effect: ScrollEffect, floor: Int, top: Int, motion: ListStaging.ScrollMotion = ListStaging.ScrollMotion.DEFAULT.copy(effect = effect)): ListStaging =
+            ListStaging.buildWindow(layout, view, kit, listD, bandD, CfwModes.CACHE2_MAX_RIDERS, motion, MainLocalCheck.effectsAt(true), floor, top,
+                rows = MainLocalCheck.rowsAt(), runs = cachedText, text = raw)
+
         /** The window form staged for [effect] at stage 5 on 256 KiB in `[floor, top)`. */
         fun staging(effect: ScrollEffect, floor: Int, top: Int): ListStaging =
             ListStaging.buildWindow(layout, view, kit, listD, bandD, CfwModes.CACHE2_MAX_RIDERS, ListStaging.ScrollMotion.DEFAULT.copy(effect = effect),
@@ -158,10 +192,10 @@ object WindowListCheck {
     }
 
     /** Main's end at [height] on 256 KiB, stage 5: its eight sample rows staged as the shell stages them (the floor). */
-    private fun mainEnd(text: TextRasterizer, height: Int, depth: Int): Int {
+    fun mainEnd(text: TextRasterizer, height: Int, depth: Int, rows: Boolean = false): Int {
         val cache = CfwModes.CACHE2_MAX_RIDERS
-        return MainLocalCheck.MainRig(text, height, MainLocalCheck.sampleRows(), depth)
-            .staging(cache, CfwModes.mainRegion(cache, bind = true), ListStaging.ScrollMotion.DEFAULT, stage5 = true).end
+        return MainLocalCheck.MainRig(text, height, MainLocalCheck.sampleRows(), depth, cached = rows)
+            .staging(cache, CfwModes.mainRegion(cache, bind = true), ListStaging.ScrollMotion.DEFAULT, stage5 = true, rows = rows).end
     }
 
     /** The window list's top at [height] and Global `Depth` [depth] (C3 DW-1b-2, decisions DA (c) 3: one source, no
@@ -183,6 +217,12 @@ object WindowListCheck {
                 cases += r.first
                 table += r.second
             }
+            val floor6 = mainEnd(text, h, depth, rows = true)
+            for (sample in Sample.entries) for (e in ScrollEffects.ROWS_EFFECTS) {
+                val r = runOne(text, h, sample, e, depth, floor6, top, frames, tapCase = e == ScrollEffect.DEPTH, rows6 = true)
+                cases += r.first
+                table += r.second
+            }
         }
         return MainLocalCheck.Result(cases, table)
     }
@@ -197,11 +237,13 @@ object WindowListCheck {
         for (h in heights) {
             val floor = mainEnd(text, h, depth)
             val top = top(text, h, depth)
-            for (e in ScrollEffects.WINDOW_EFFECTS) {
-                val r = runOne(text, h, Sample.GLOBAL, e, depth, floor, top, true, midOnly = true)
+            val floor6 = mainEnd(text, h, depth, rows = true)
+            // C4 K4b: and on text rows (`scroll-list-rows-…`)
+            for ((e, rows6) in ScrollEffects.WINDOW_EFFECTS.map { it to false } + ScrollEffects.ROWS_EFFECTS.map { it to true }) {
+                val r = runOne(text, h, Sample.GLOBAL, e, depth, if (rows6) floor6 else floor, top, true, midOnly = true, rows6 = rows6)
                 for (c0 in r.first) {
                     val dir = c0.name.substringAfterLast('-')
-                    val c = MainLocalCheck.Case("scroll-list-${e.id}-h$h-$dir", "a window's list (Settings' Global) in the window form, ${e.word}: ${c0.about}",
+                    val c = MainLocalCheck.Case("scroll-list-${if (rows6) "rows-" else ""}${e.id}-h$h-$dir", "a window's list (Settings' Global) ${if (rows6) "on text rows" else "in the window form"}, ${e.word}: ${c0.about}",
                         c0.crop, c0.frames, c0.lines, c0.failures)
                     if (onCase == null) cases += c else { onCase(c); cases += MainLocalCheck.Case(c.name, c.about, c.crop, emptyList(), c.lines, c.failures) }
                 }
@@ -212,13 +254,13 @@ object WindowListCheck {
     }
 
     private fun runOne(text: TextRasterizer, height: Int, sample: Sample, effect: ScrollEffect, depth: Int, floor: Int, top: Int, keepFrames: Boolean,
-                       midOnly: Boolean = false, tapCase: Boolean = false): Pair<List<MainLocalCheck.Case>, String> {
-        val rig = WindowRig(text, height, sample, depth)
+                       midOnly: Boolean = false, tapCase: Boolean = false, rows6: Boolean = false): Pair<List<MainLocalCheck.Case>, String> {
+        val rig = WindowRig(text, height, sample, depth, cached = rows6)
         val cacheSize = CfwModes.CACHE2_MAX_RIDERS
-        val ms = rig.staging(effect, floor, top)
+        val ms = if (rows6) rig.rowsStaging(effect, floor, top) else rig.staging(effect, floor, top)
         val list = ms.boundList(1, list = LIST, entryIds = ENTRIES)
-        val tag = "list-${sample.id}-h$height-${effect.id}"
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = MainLocalCheck.features(true); it.clockIsOsTick = true }
+        val tag = "list-${sample.id}-h$height-${effect.id}${if (rows6) "-s6" else ""}"
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = MainLocalCheck.features(true) or (if (rows6) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
         val lens = MainLocalCheck.Lens(sim, cacheSize)
         val setup = ArrayList<String>()
         for (arm in Arm.entries) {
@@ -228,17 +270,24 @@ object WindowListCheck {
         }
         if (ms.ring != ListStaging.ringFits(ms.layout, ms.rows)) setup += "the staging's form: ring ${ms.ring} with ${ms.rows} rows at $height"
         if (ms.start < floor || ms.end > top) setup += "the staging ${ms.start}..${ms.end} leaves its space $floor..$top"
+        if (rows6 && ms.textRows == null) setup += "the list is not on text rows: ${ms.rowsRefused}"
         if (ms.blobs.size != 2 || ms.bands.isNotEmpty() || ms.wrap != null) setup += "a window list stages its strip and its programs alone: ${ms.blobs.map { it.name }}"
         for (b in ms.blobs) lens.write(b.off, b.bytes, b.name, setup)
         for (s in list.sets()) lens.send("a SET", s, setup)
         lens.send("the LIST", list.listMessage(0), setup)
         for (arm in Arm.entries) if (sim.bindForTest(arm).lists[LIST].ring != ms.ring) setup += "$arm: the list's RING flag is not ${ms.ring} after the LIST"
         val whole = ms.pan(ListStaging.WHOLE, 1)
-        val stripRows = ms.strip.raw.h / ms.layout.rowH
         val avail = top - floor
-        val perRow = ms.strip.slot.toDouble() / stripRows
-        val fits = ((avail - (ms.progSlots?.size ?: 1) * ms.progSlot) / perRow).toInt() - (stripRows - ms.rows)
-        val tableLine = "h$height ${sample.id} (${ms.rows} rows, ${if (ms.ring) "ring" else "plain"}) ${effect.word}: ${ms.bytes} B at ${ms.start}..${ms.end} — the strip " +
+        /** C4 K4b: what the band's area holds at END — the row's row form in the window form, the band itself on text rows. */
+        fun wantAt(c: Int, left: Boolean, area: Rect) = if (ms.textRows != null) rig.truth(c, left) else rig.withBandRow(rig.truth(c, left), c, left, area)
+        val tr = ms.textRows
+        val stripRows = if (tr != null) 0 else ms.strip.raw.h / ms.layout.rowH
+        val perRow = if (tr != null) 0.0 else ms.strip.slot.toDouble() / stripRows
+        val fits = if (tr != null) 0 else ((avail - (ms.progSlots?.size ?: 1) * ms.progSlot) / perRow).toInt() - (stripRows - ms.rows)
+        val tableLine = if (tr != null) "h$height ${sample.id} (${ms.rows} rows, ${if (ms.ring) "ring" else "plain"}) ${effect.word} on text rows: ${ms.bytes} B at ${ms.start}..${ms.end} — " +
+            "the face block ${tr.faces?.bytes?.size} B of ${tr.bytes.size} B (${tr.asPixels.size} form(s) as pixels), programs ${ms.blobs[1].bytes.size} B, two pan slots of ${ms.progSlot} B; " +
+            "P ${ms.period} T ${ms.t}; Main's end $floor (its text rows), the window list's top $top: $avail B"
+            else "h$height ${sample.id} (${ms.rows} rows, ${if (ms.ring) "ring" else "plain"}) ${effect.word}: ${ms.bytes} B at ${ms.start}..${ms.end} — the strip " +
             "${ms.blobs[0].bytes.size} B in a ${ms.strip.slot} B slot ($stripRows strip rows: ${"%.0f".format(perRow)} B a strip row in the region, " +
             "${"%.0f".format(ms.strip.encoded.size.toDouble() / stripRows)} B written), programs ${ms.blobs[1].bytes.size} B" +
             (ms.progSlots?.let { " (pan slots of ${ms.progSlot} B at ${it[0]} and ${it[1]})" } ?: " (no spare pan slot)") +
@@ -309,7 +358,7 @@ object WindowListCheck {
                     for (arm in Arm.entries) {
                         val left = arm == Arm.LEFT
                         val areas = pan.areas(left)
-                        val want = rig.withBandRow(rig.truth(cP, left), cP, left, areas[2])
+                        val want = wantAt(cP, left, areas[2])
                         val held = lens.panel(arm)
                         MainLocalCheck.differ(held, want, areas).let { if (it > 0) fails += "$name from $c $arm: $it px at HOLD where the lens is not the list's paint at $cP (the band's area: its row form)" }
                         MainLocalCheck.differ(held, rig.truth(c, left), null).let { n -> val inA = MainLocalCheck.differ(held, rig.truth(c, left), areas); if (n - inA > 0) fails += "$name from $c $arm: ${n - inA} px outside the areas changed at HOLD" }
@@ -320,7 +369,7 @@ object WindowListCheck {
                         val left = arm == Arm.LEFT
                         val belief = rig.truth(c, left).copy().also { ms.paintEndOf(prog4, p, left, it) }
                         MainLocalCheck.differ(lens.shadow(arm), belief, null).let { if (it > 0) fails += "$name from $c $arm: $it px where COMMIT's END in the shadow is not what belief takes" }
-                        MainLocalCheck.differ(lens.shadow(arm), rig.withBandRow(rig.truth(cP, left), cP, left, pan.areas(left)[2]), pan.areas(left)).let {
+                        MainLocalCheck.differ(lens.shadow(arm), wantAt(cP, left, pan.areas(left)[2]), pan.areas(left)).let {
                             if (it > 0) fails += "$name from $c $arm: $it px of END not the list's paint at $cP (the band's area: its row form)" }
                         if (sim.panelCrc32(arm) != sim.shadowCrc32(arm)) fails += "$name from $c $arm: after the COMMIT the lens does not show the shadow"
                     }
@@ -330,7 +379,7 @@ object WindowListCheck {
                 if (frames != null) kept = frames
             }
             cases += MainLocalCheck.Case("$tag-$name", "a notch $name ${if (midOnly) "from row $mid" else "at every cursor (the strip: from row $mid)"}: the report as predicted, " +
-                "the last step the list's paint in the rows' areas and the entering row's row form in the band's area (its rules left out), COMMIT's END belief's",
+                "the last step the list's paint in the rows' areas and ${if (tr != null) "the band's" else "the entering row's row form in the band's area (its rules left out)"}, COMMIT's END belief's",
                 MainLocalCheck.union(pan.areasL + pan.areasR), kept, lines, fails)
         }
 

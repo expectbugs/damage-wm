@@ -531,17 +531,26 @@ class ListStaging private constructor(
         return true
     }
 
+    /** C4 K4b: on a text-row staging, whether the band a compose painted at ([x], [y]) of [g] is the phone's own picture of
+     *  row [row]'s band record; null on a picture staging (a window's strip holds no band), or where the rect leaves [g]. */
+    fun stagedBandIs(row: Int, g: Gray8, x: Int, y: Int): Boolean? {
+        if (staged.rows == null || row !in 0 until rows) return null
+        val b = rowPics[rows + row]
+        if (x < 0 || y < 0 || x + b.w > g.w || y + b.h > g.h) return null
+        return (0 until b.h).all { k -> java.util.Arrays.equals(g.pix, (y + k) * g.w + x, (y + k) * g.w + x + b.w, b.pix, k * b.w, (k + 1) * b.w) }
+    }
+
     /** Re-paints row [row] (its row form at every strip row that shows it, its band form) and compares the raw pixels
      *  with what the glasses were last sent. [force]: the writes even when nothing changed (a write that failed). */
     fun restage(row: Int, view: WindowView.ListView, kit: ContentKit, relay: (Gray8, () -> Unit) -> Unit, force: Boolean = false,
                 /** C4 K3c: the cached text the row is painted through again for its text-row records (a text-row staging). */
                 runs: wm.damage.core.comp.CachedText? = null): Restage {
-        if (row !in 0 until rows) throw LintError("Main has no row $row to re-stage (it stages $rows)")
+        if (row !in 0 until rows) throw LintError("${rowNames(form).first} has no row $row to re-stage (it stages $rows)")
         val tr = staged.rows ?: return restagePictures(row, view, kit, relay, force)
         // C4 K3c: on a text-row staging a changed row's records are written in place, in their room ([recordRoom],
         // [wordsRoom]); a record that cannot be (no room, a face the face block lacks) stages Main again whole
         return try { restageRows(tr, row, view, kit, relay, runs, force) }
-            catch (e: LintError) { Restage.Outgrown("row $row's text-row records cannot be written in place (${e.message}): Main is staged again whole") }
+            catch (e: LintError) { Restage.Outgrown("row $row's text-row records cannot be written in place (${e.message}): ${rowNames(form).first} is staged again whole") }
     }
 
     /** C4 K4a: [restage] on a text-row staging — row [row]'s row form and band form painted again (through [ct]'s survey,
@@ -549,7 +558,9 @@ class ListStaging private constructor(
      *  record of one that draws otherwise ([force]: both) made again from its paint against the staged face block and
      *  written at its place, nothing else. A small picture the block does not hold (C4 K3F: a title's first curly quote,
      *  drawn by the host; a letter the block lacks, [RowRecords.split]) is laid at the end of the record's own room. Refused
-     *  (a LintError) where they do not fit it, or a face is not in the face block. */
+     *  (a LintError) where they do not fit it, or a face is not in the face block. C4 K4b (§8.9): a window's band form is
+     *  painted again only for a row whose row form changed or the row under the cursor — a presenter may start a load from
+     *  its lens paint (Files' thumbnails), and the round-robin's repaints would ask for one after another without end. */
     private fun restageRows(tr: ScrollEffects.TextRows, row: Int, view: WindowView.ListView, kit: ContentKit, relay: (Gray8, () -> Unit) -> Unit,
                             ct: wm.damage.core.comp.CachedText?, force: Boolean): Restage {
         fun recorded(dx: Int, dy: Int, paint: ((Gray8, () -> Unit) -> Unit) -> Gray8): Pair<Gray8, List<wm.damage.core.comp.PaintDraw>> {
@@ -558,9 +569,11 @@ class ListStaging private constructor(
             val g = paint { tmp, b -> drawn = ArrayList<wm.damage.core.comp.PaintDraw>().also { d -> ct.survey(tmp, true, b, null, d) } }
             return g to movedPaint(drawn ?: throw LintError("its paint went past the cached text"), dx, dy)
         }
-        val forms = listOf(
-            Triple("Main", row, recorded(-layout.content.x, 0) { via -> paintStripRow(view, layout, row, via) }),
-            Triple("Main's band", rows + row, recorded(-layout.lens.x, -layout.lens.y) { via -> paintBandForm(view, kit, layout, row, via) }))
+        val (rowName, bandName) = rowNames(form)
+        val rowForm = recorded(-layout.content.x, 0) { via -> paintStripRow(view, layout, row, via) }
+        val bandToo = form != ListForm.STRIP_WINDOWS || force || view.model.cursor == row || !rowForm.first.pix.contentEquals(rowPics[row].pix)
+        val forms = listOf(Triple(rowName, row, rowForm)) + (if (!bandToo) emptyList() else
+            listOf(Triple(bandName, rows + row, recorded(-layout.lens.x, -layout.lens.y) { via -> paintBandForm(view, kit, layout, row, via) })))
         val owed = forms.filter { (_, k, gp) ->
             val was = rowPics[k]; val g = gp.first
             val same = g.pix.contentEquals(was.pix)
@@ -570,7 +583,7 @@ class ListStaging private constructor(
             force || !same }
         if (owed.isEmpty()) return Restage.Same
         val faces = tr.faces ?: throw LintError("no face block")
-        val a = (ct ?: throw LintError("no paint was recorded")).atlas ?: throw LintError("no atlas holds Main's faces")
+        val a = (ct ?: throw LintError("no paint was recorded")).atlas ?: throw LintError("no atlas holds its faces")
         val ws = ArrayList<Write>(); val recs = ArrayList<Pair<Int, Motion.RowRecord>>()
         for ((list, k, gp) in owed) {
             val (g, ps) = gp
@@ -805,7 +818,7 @@ class ListStaging private constructor(
      *  while the refusal stands adds one [ScrollEffects.timing] (arithmetic over the layout), never a layout. */
     fun recordsRule(want: ScrollMotion, fx: Motion.Effects?): String? {
         // C4 K3c: the text rows are staging records — a change to an effect that does not play on them is staged again whole
-        if (staged.rows != null) return if (want.effect in ScrollEffects.ROWS_EFFECTS) null
+        if (staged.rows != null) return if (ScrollEffects.playsOnRows(want.effect, form) != null) null
             else "${want.effect.word} does not play on text rows (this staging holds them): a change out of them is staged again whole"
         // and a staging asked on text rows that did not make them for its effect alone is staged again whole for one that plays on them
         if (rowsAsked && rowsRefused == null && want.effect in ScrollEffects.ROWS_EFFECTS)
@@ -834,7 +847,7 @@ class ListStaging private constructor(
      *  C3 DM-2bF (the lead's ruling on DM-2aF's last point): his own change of `Scroll length` or `Scroll frames` asks
      *  another motion, so the records are tried once more — one full staging per change he makes. */
     private fun playsHere(want: ScrollMotion, fx: Motion.Effects?): ScrollEffects.Plays {
-        if (staged.rows != null) ScrollEffects.playsOnRows(want.effect)?.let { return it }
+        if (staged.rows != null) ScrollEffects.playsOnRows(want.effect, form)?.let { return it }
         val p = ScrollEffects.playsFor(want.effect, form, fx)
         return if (ScrollEffects.hasRecords(p.effect) && recordEffect == null && want == motion) plays else p
     }
@@ -1475,7 +1488,11 @@ class ListStaging private constructor(
         fun assembleWindow(paint: Paint, listD: Int, bandD: Int, cacheSize: Int, motion: ScrollMotion, fx: Motion.Effects?,
                            floor: Int = CfwModes.mainRegion(cacheSize, bind = true).first,
                            top: Int = CfwModes.mainRegion(cacheSize, bind = true).last + 1,
-                           room: IntArray? = null, progSpare: Boolean = true): ListStaging {
+                           room: IntArray? = null, progSpare: Boolean = true,
+                           /** C4 K4b (`FIRMWARE.md` §8.9 "A window's list on text rows"): the text-row gate's token — the list is then
+                            *  [assembleRows]', and what refuses it leaves the strip form, the reason kept ([rowsRefused]). [rowsOff]:
+                            *  why the token was not given where it was asked; [text]: what draws the alphabet's noise. */
+                           rows: Motion.Rows? = null, rowsOff: String? = null, text: TextRasterizer? = null): ListStaging {
             val l = paint.layout
             if (fx == null) throw LintError("a window list is bound at stage 5 only (decisions BC O2): its programs are version 2, built through the gate")
             if (cacheSize != CfwModes.CACHE2_MAX_RIDERS) throw LintError("no window list in a ${cacheSize / 1024} KiB session (decisions BC O4: 256 KiB only)")
@@ -1484,6 +1501,9 @@ class ListStaging private constructor(
             if (!paint.done) throw LintError("a window list's staging assembled before its ${paint.n} rows were painted (${paint.next} so far)")
             val n = paint.n
             windowCountRefusal(l, n)?.let { throw LintError(it) }
+            val rowsWhy = rowsOff ?: if (rows == null) null
+                else try { return assembleRows(paint, listD, bandD, cacheSize, floor, top, motion, true, rows, text, ListForm.STRIP_WINDOWS) }
+                catch (e: LintError) { "its rows cannot be text rows: ${e.message}" }
             val mA = l.rowsAbove; val mB = l.rowsBelow
             val ring = ringFits(l, n)                                   // `ContentKit.wrapIndex`: the list's paint wraps
             val sA = mA + (if (ring) 1 else 0); val sB = mB + (if (ring) 1 else 0)
@@ -1514,7 +1534,8 @@ class ListStaging private constructor(
             val blobs = listOf(Blob(strip.name, strip.off, pad(strip.encoded), strip.raw), Blob("programs", slotA, pad(progBytes), null))
             return ListStaging(l, listD, bandD, n, cacheSize, laid.period, laid.t, floor, top, strip, ArrayList(), CfwModes.ITEMS_NONE, IntArray(0),
                 HashMap(), laid.pans, null, blobs, sl.stripRow, motion, sl.seen, null, IntArray(0), staged,
-                if (slots == 2) intArrayOf(slotA, slotA + progSlot) else null, progSlot, ring, true, laid.plays, ListForm.STRIP_WINDOWS)
+                if (slots == 2) intArrayOf(slotA, slotA + progSlot) else null, progSlot, ring, true, laid.plays, ListForm.STRIP_WINDOWS,
+                rowsRefused = rowsWhy, rowsAsked = rowsWhy != null)
         }
 
         /** K1-2 stage 2: a window list's [view] painted (its row forms alone) and staged by [assembleWindow] — the checks'
@@ -1522,10 +1543,12 @@ class ListStaging private constructor(
         fun buildWindow(layout: Layout, view: WindowView.ListView, kit: ContentKit, listD: Int, bandD: Int, cacheSize: Int, motion: ScrollMotion,
                         fx: Motion.Effects?, floor: Int = CfwModes.mainRegion(cacheSize, bind = true).first,
                         top: Int = CfwModes.mainRegion(cacheSize, bind = true).last + 1,
-                        relay: (Gray8, () -> Unit) -> Unit = { _, b -> b() }): ListStaging {
-            val p = Paint(layout, view, kit, bands = false)
+                        relay: (Gray8, () -> Unit) -> Unit = { _, b -> b() },
+                        /** C4 K4b: at ladder stage 6 — the token, the cached text its rows are recorded through, the noise's text. */
+                        rows: Motion.Rows? = null, runs: wm.damage.core.comp.CachedText? = null, text: TextRasterizer? = null): ListStaging {
+            val p = Paint(layout, view, kit, bands = rows != null, runs = runs.takeIf { rows != null }, rowsPaint = rows != null)
             while (!p.done) p.step(relay)
-            return assembleWindow(p, listD, bandD, cacheSize, motion, fx, floor, top)
+            return assembleWindow(p, listD, bandD, cacheSize, motion, fx, floor, top, rows = rows, text = text)
         }
 
         /**
@@ -1535,37 +1558,52 @@ class ListStaging private constructor(
          * (LIST's items 0xFFFF). The phone keeps the rows' pictures unsent ([rowPics]). Every record has the room its words can
          * need from the start ([wordsRoom]), so a row that changed in an earlier staging takes no more. A [LintError] where a
          * row, a pan or the press is refused, or the region ends before the second pan slot.
+         *
+         * C4 K4b (§8.9 "A window's list on text rows"): [form] [ListForm.STRIP_WINDOWS] — the same without a press (its tap
+         * entry is report-only), laid DOWNWARD so that the second pan slot ends at [regionEnd], and refused where its first
+         * byte would lie below [regionStart] (Main's end: Main wins).
          */
         private fun assembleRows(paint: Paint, listD: Int, bandD: Int, cacheSize: Int, regionStart: Int, regionEnd: Int, motion: ScrollMotion,
-                                 stage5: Boolean, rows: Motion.Rows, text: TextRasterizer?): ListStaging {
+                                 stage5: Boolean, rows: Motion.Rows, text: TextRasterizer?, form: ListForm = ListForm.MAIN_BANDS): ListStaging {
+            val window = form == ListForm.STRIP_WINDOWS
             val l = paint.layout
             val n = paint.n
             val mA = l.rowsAbove; val mB = l.rowsBelow
             val ring = stage5 && ringFits(l, n)
-            val tr = textRowsOf(paint, regionStart, ring, text)
-            val staged = ScrollEffects.Staged(l, listD, bandD, null, emptyList(), rows = tr)
-            val pressAt = (tr.end + 3) and 3.inv()
-            val press = rowsPress(staged, tr, pressAt / 4, rows.effects)
-            checkEveryCursor(Pan(WHOLE, 0, 0, 0, press.program, press.rules, pitch = 0), n, ring, IntArray(0))
-            val slotA = pressAt + ((press.program.bytes.size + 3) and 3.inv())
+            val d = describeRows(paint, text, form)
             val specs = intArrayOf(1, -1).map { PanSpec(WHOLE, mA, mB, it, 0) }
             fun noPicture(@Suppress("UNUSED_PARAMETER") strip: Int): Motion.Source.Record = throw LintError("a text-row pan names no picture")
             // C4 K3c: the fit — a pan's area and its glyphs a step (the ROWS term, D46 item 4)
-            fun fit(pl: ScrollEffects.Plays, m: ScrollMotion) = ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, mA, mB, ring))
-            val asked = ScrollEffects.playsOnRows(motion.effect) ?: throw LintError("${motion.effect.word} does not play on text rows")
-            val laid = lay(staged, asked, rows.effects, slotA, specs, 0, n, ring, IntArray(0), ::noPicture) { pl -> fit(pl, motion) }
-            if (laid.plays != asked) throw LintError(laid.plays.why ?: "its text-row pans were refused")
+            fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, mA, mB, ring))
+            fun stagedOf(tr: ScrollEffects.TextRows) = ScrollEffects.Staged(l, listD, bandD, null, emptyList(), form, rows = tr)
             // each pan slot holds the largest of the pans a programs-only re-make can reach (K1-1): a change out of these effects
-            // is a full staging ([recordsRule])
-            val progSlot = slack(ScrollEffects.ROWS_EFFECTS.maxOf { e -> ScrollEffects.playsOnRows(e)!!.let { pl ->
-                joined(layPans(staged, pl, fit(pl, motion.copy(effect = e)).second, slotA, specs, 0, rows.effects, ::noPicture).second).size } })
+            // is a full staging ([recordsRule]; on a window's list every effect plays as one of them). Its bytes do not depend
+            // on the offsets it names
+            fun slotSize(tr: ScrollEffects.TextRows, off: Int) = slack(ScrollEffects.ROWS_EFFECTS.maxOf { e -> ScrollEffects.playsOnRows(e)!!.let { pl ->
+                joined(layPans(stagedOf(tr), pl, fit(tr, pl, motion.copy(effect = e)).second, off, specs, 0, rows.effects, ::noPicture).second).size } })
+            val first = layRows(paint, d, regionStart, ring, form)
+            val tr = if (!window) first else {
+                val need = ((first.bytes.size + 3) and 3.inv()) + 2 * slotSize(first, regionStart)
+                if (regionEnd - need < regionStart) throw DoesNotFit("a window's list of $n text rows needs $need B (the face block ${first.faces!!.bytes.size} B); " +
+                    "the space from $regionStart to $regionEnd holds ${regionEnd - regionStart} B")
+                layRows(paint, d, (regionEnd - need) and 3.inv(), ring, form)
+            }
+            val staged = stagedOf(tr)
+            val pressAt = (tr.end + 3) and 3.inv()
+            val press = if (window) null else rowsPress(staged, tr, pressAt / 4, rows.effects)
+            if (press != null) checkEveryCursor(Pan(WHOLE, 0, 0, 0, press.program, press.rules, pitch = 0), n, ring, IntArray(0))
+            val slotA = pressAt + ((press?.program?.bytes?.size ?: 0) + 3 and 3.inv())
+            val asked = ScrollEffects.playsOnRows(motion.effect, form) ?: throw LintError("${motion.effect.word} does not play on text rows")
+            val laid = lay(staged, asked, rows.effects, slotA, specs, 0, n, ring, IntArray(0), ::noPicture) { pl -> fit(tr, pl, motion) }
+            if (laid.plays != asked) throw LintError(laid.plays.why ?: "its text-row pans were refused")
+            val progSlot = slotSize(tr, slotA)
             val end = slotA + 2 * progSlot
-            if (end > regionEnd || slotA / 4 > 0xFFFF) throw DoesNotFit("Main's text rows (${tr.bytes.size} B), its press and two pan slots of $progSlot B end at $end, past its region's end $regionEnd")
-            val blobs = listOf(Blob("text rows", tr.at, pad(tr.bytes), null), Blob("programs", pressAt, pad(joined(listOf(pressAt to press.program.bytes) + laid.parts)), null))
+            if (end > regionEnd || slotA / 4 > 0xFFFF) throw DoesNotFit("${rowNames(form).first}'s text rows (${tr.bytes.size} B), its ${if (window) "" else "press and "}two pan slots of $progSlot B end at $end, past its region's end $regionEnd")
+            val blobs = listOf(Blob("text rows", tr.at, pad(tr.bytes), null), Blob("programs", pressAt, pad(joined(listOfNotNull(press?.let { pressAt to it.program.bytes }) + laid.parts)), null))
             val seen = IntArray(n) { levelsOf(paint.rowForms[it]!!).let { lv -> rleSize(lv, 0, lv.size) } }
             return ListStaging(l, listD, bandD, n, cacheSize, laid.period, laid.t, regionStart, regionEnd, null, ArrayList(), CfwModes.ITEMS_NONE, IntArray(0),
                 HashMap(), laid.pans, press, blobs, IntArray(0), motion, seen, null, IntArray(0), staged, intArrayOf(slotA, slotA + progSlot), progSlot,
-                ring, stage5, laid.plays, rowsAsked = true, rowPics = (0 until 2 * n).mapTo(ArrayList()) { (if (it < n) paint.rowForms[it] else paint.bandForms[it - n])!! })
+                ring, stage5, laid.plays, form, rowsAsked = true, rowPics = (0 until 2 * n).mapTo(ArrayList()) { (if (it < n) paint.rowForms[it] else paint.bandForms[it - n])!! })
         }
 
         /** C4 K4a (§8.9; §6.4 "The tap press"): the press of a text-row staging — the band table's row at the cursor (kind 3, arg
@@ -1592,9 +1630,44 @@ class ListStaging private constructor(
          * ([Paint.rowPaint], [Paint.bandPaint]) and checked against that picture pixel for pixel (`RowRecords.describe`);
          * refused (the row named) where a row cannot be a text row — the staging is then stage 5's ([rowsRefused]).
          */
-        internal fun textRowsOf(paint: Paint, at: Int, ring: Boolean, text: TextRasterizer?): ScrollEffects.TextRows {
+        internal fun textRowsOf(paint: Paint, at: Int, ring: Boolean, text: TextRasterizer?, form: ListForm = ListForm.MAIN_BANDS): ScrollEffects.TextRows =
+            layRows(paint, describeRows(paint, text, form), at, ring, form)
+
+        /** What a text-row staging calls its rows and its bands: Main's, or C4 K4b a window's list's. */
+        internal fun rowNames(form: ListForm): Pair<String, String> =
+            if (form == ListForm.STRIP_WINDOWS) "the window's list" to "the window's list's band" else "Main" to "Main's band"
+
+        /** C4 K4b: a list's rows as [describeRows] found them — laid at any place by [layRows] without painting or comparing
+         *  a pixel again. [beside]: what the face block holds beside the codes drawn (a window's list: [besideOf]). */
+        internal class DescribedRows(val rows: List<RowRecords.Row>, val bands: List<RowRecords.Row>, val asPixels: List<String>,
+                                     val entries: Map<wm.damage.core.text.FontSpec, wm.damage.core.comp.GlyphAtlas.Entry>, val noise: List<ByteArray>,
+                                     val whole: Set<wm.damage.core.text.FontSpec>, val beside: Map<wm.damage.core.text.FontSpec, Set<Int>>)
+
+        /** C4 K4b (§8.9 "The face block of a window's list"; decisions D103 item 8): the characters the formats write — a count,
+         *  a size, a rate, a share, a time, an age — which a live row's change brings. */
+        internal const val FORMAT_CHARS = "0123456789.,:;%/()+-·KMGTBkisbhmdwago"
+
+        /** C4 K4b: what a window's record can always grow by — one character the block lacks: its picture (an accented letter or a
+         *  curly quote of an 18 to 22 px face took up to 130 B, measured with Clear Sans), its PIECE and the RUN's second head. */
+        internal const val WINDOW_GROWTH = 160
+
+        /** C4 K4b: what a window's face block holds beside the codes its rows draw, per face — its line faces (the face that
+         *  draws the most characters of the row forms, and that of the band forms: where a title is) every ASCII character;
+         *  every other face two rows or more name [FORMAT_CHARS]; a face one row alone names (a font's preview) nothing. */
+        internal fun besideOf(rowPaint: List<List<wm.damage.core.comp.PaintDraw>>, bandPaint: List<List<wm.damage.core.comp.PaintDraw>>): Map<wm.damage.core.text.FontSpec, Set<Int>> {
+            fun texts(p: List<wm.damage.core.comp.PaintDraw>) = p.filterIsInstance<wm.damage.core.comp.TextDraw>()
+            fun line(ps: List<List<wm.damage.core.comp.PaintDraw>>) = ps.flatMap { texts(it) }.groupBy { it.spec }.maxByOrNull { (_, ds) -> ds.sumOf { it.text.length } }?.key
+            val lines = setOfNotNull(line(rowPaint), line(bandPaint))
+            val named = rowPaint.indices.flatMap { i -> (texts(rowPaint[i]) + texts(bandPaint[i])).map { it.spec }.distinct() }.groupingBy { it }.eachCount()
+            return named.filter { (f, k) -> f in lines || k > 1 }.mapValues { (f, _) -> if (f in lines) (33..126).toSet() else FORMAT_CHARS.mapTo(HashSet()) { it.code } }
+        }
+
+        /** Each row's and each band's description from its recorded paint, checked against its picture ([textRowsOf]), and
+         *  what the face block is to hold. Refused (a [LintError]) where no paint, atlas or noise text is there. */
+        private fun describeRows(paint: Paint, text: TextRasterizer?, form: ListForm): DescribedRows {
+            val window = form == ListForm.STRIP_WINDOWS
             val ct = paint.runs ?: throw LintError("no paint was recorded for them (cached text is off)")
-            val a = ct.atlas ?: throw LintError("no atlas holds Main's faces")
+            val a = ct.atlas ?: throw LintError("no atlas holds its faces")
             val noiseText = text ?: throw LintError("no text draws the alphabet's noise")
             val n = paint.n
             fun drawn(i: Int, ps: Array<List<wm.damage.core.comp.PaintDraw>?>, what: String) =
@@ -1603,30 +1676,46 @@ class ListStaging private constructor(
                 .filterIsInstance<wm.damage.core.comp.TextDraw>().map { it.spec }.distinct()
             // C4 K3F (D85 1 (b)): the line face's every ASCII character beside what the atlas packs of it — which is only what
             // has been drawn (`HANDOFF.md` §73), and a new title brings letters it gains after this staging
-            val line = MainSurface.FACES[1]
-            val entries = (specs + line).distinct().associateWith { f -> (if (f == line) a.withAscii(f) else a.entry(f)) ?: throw LintError("its face $f is not in the atlas") }
+            // — C4 K4b: a window's list by its own rule ([besideOf]), the entries with every ASCII character beside for its faces
+            val whole = if (window) emptySet() else setOf(MainSurface.FACES[1])
+            val beside = if (window) besideOf((0 until n).map { drawn(it, paint.rowPaint, "row form") }, (0 until n).map { drawn(it, paint.bandPaint, "band form") }) else emptyMap()
+            val entries = (specs + whole).distinct().associateWith { f -> (if (f in whole || f in beside) a.withAscii(f) else a.entry(f)) ?: throw LintError("its face $f is not in the atlas") }
             val kern: (wm.damage.core.text.FontSpec) -> (Char, Char) -> Int = { f -> ct.kernOf(f) }
             // D53 (3), the last fallback: a row the description refuses (ink no item records, a glyph the picture cuts) goes
             // as pixels: its record is one PIECE of its own picture at L 15, which draws it pixel for pixel at rest; the
             // reason is kept and said. A character the atlas does not pack is its own small PIECE (D85 1 (a))
             val asPixels = ArrayList<String>()
-            val rows = (0 until n).map { i -> describedRow("Main", i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern, asPixels) }
-            val bands = (0 until n).map { i -> describedRow("Main's band", i, paint.bandForms[i]!!, drawn(i, paint.bandPaint, "band form"), entries, kern, asPixels) }
+            val (rowName, bandName) = rowNames(form)
+            val rows = (0 until n).map { i -> describedRow(rowName, i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern, asPixels) }
+            val bands = (0 until n).map { i -> describedRow(bandName, i, paint.bandForms[i]!!, drawn(i, paint.bandPaint, "band form"), entries, kern, asPixels) }
+            return DescribedRows(rows, bands, asPixels, entries, ScrollEffects.noiseRecords(noiseText, "${rowNames(form).first}'s text rows"), whole, beside)
+        }
+
+        /** [d]'s tables, face block and records laid from byte [at], each record in its room: Main's by what its words can need
+         *  ([wordsRoom]); C4 K4b a window's by the longest record of its form in the list, so a short row takes a long one's
+         *  words, and never under [WINDOW_GROWTH] past its own size. */
+        private fun layRows(paint: Paint, d: DescribedRows, at: Int, ring: Boolean, form: ListForm): ScrollEffects.TextRows {
+            val n = paint.n
+            val rows = d.rows; val bands = d.bands
             val tab = (8 + 2 * n + 3) and 3.inv()
             // [tables][faces][rows] (§8.9): the face block, then each record in its room ([recordRoom], [wordsRoom]: a changed
             // row is written in place while it fits) — rows 0..n − 1, then the bands
-            val faces = RowRecords.faceBlock(at + 2 * tab, rows + bands, entries, ScrollEffects.noiseRecords(noiseText, "Main's text rows"), setOf(line))
-            val le = entries.getValue(line)
+            val faces = RowRecords.faceBlock(at + 2 * tab, rows + bands, d.entries, d.noise, d.whole, d.beside)
+            val line = MainSurface.FACES[1]
+            val le = d.entries[line]
             val rowW = paint.layout.content.w - Layout.RAIL_W
             fun words(r: RowRecords.Row, band: Boolean) = MainSurface.words(rowW, band,
                 r.items.filterIsInstance<RowRecords.Run>().filter { it.face != line }.maxOfOrNull { it.x + it.advs.sum() } ?: 0)
+            val largest = if (form != ListForm.STRIP_WINDOWS) emptyList() else listOf(rows, bands).map { rs -> rs.maxOf { RowRecords.record(it, faces, faces.end / 4).bytes.size } }
+            fun roomOf(r: RowRecords.Row, band: Boolean, size: Int) = maxOf(recordRoom(size),
+                if (form == ListForm.STRIP_WINDOWS) maxOf(recordRoom(largest[if (band) 1 else 0]), size + WINDOW_GROWTH) else wordsRoom(r, words(r, band), line, le!!))
             val out = java.io.ByteArrayOutputStream()
             var here = faces.end
             val recs = ArrayList<Motion.RowRecord>(2 * n)
             val recAt = IntArray(2 * n); val recRoom = IntArray(2 * n)
             for ((k, r) in (rows + bands).withIndex()) {
                 val rec = RowRecords.record(r, faces, here / 4)
-                recAt[k] = here; recRoom[k] = maxOf(recordRoom(rec.bytes.size), wordsRoom(r, words(r, k >= n), line, le))
+                recAt[k] = here; recRoom[k] = roomOf(r, k >= n, rec.bytes.size)
                 out.write(rec.bytes); repeat(recRoom[k] - rec.bytes.size) { out.write(0) }
                 recs += rec; here += recRoom[k]
             }
@@ -1635,7 +1724,7 @@ class ListStaging private constructor(
             val bandTable = Motion.RowTable((at + tab) / 4, l.lens.h, recs.subList(n, 2 * n), ring, faces.alphabet)
             val bytes = rowTable.bytes + bandTable.bytes + faces.bytes + out.toByteArray()
             return ScrollEffects.TextRows(at, bytes, rowTable, bandTable,
-                IntArray(n) { rowGlyphs(rowTable.rows[it]) }, IntArray(n) { rowGlyphs(bandTable.rows[it]) }, asPixels,
+                IntArray(n) { rowGlyphs(rowTable.rows[it]) }, IntArray(n) { rowGlyphs(bandTable.rows[it]) }, d.asPixels,
                 faces, recAt, recRoom, recs)
         }
 
@@ -1702,7 +1791,7 @@ class ListStaging private constructor(
             val pans = specs.map { sp ->
                 // C4 K3c: on a text-row staging the pans draw the rows' records (§8.9): no picture of it exists to name ([rec])
                 val prog = staged.rows?.let { tr -> ScrollEffects.rowsPan(plays.effect, staged, tr, sp.kA, sp.kB, sp.step, t, at / 4, tables,
-                    fx ?: throw LintError("§8.4: ROWS is a version-2 verb — Main's text-row pans are built only through the gate (EFFECTS in force)")) }
+                    fx ?: throw LintError("§8.4: ROWS is a version-2 verb — text-row pans are built only through the gate (EFFECTS in force)")) }
                     ?: ScrollEffects.program(plays, staged, rec(sp.strip), sp.kA, sp.kB, sp.step, t, at / 4, tables, fx)
                 parts += at to prog.bytes
                 at += (prog.bytes.size + 3) and 3.inv()
@@ -1729,9 +1818,10 @@ class ListStaging private constructor(
                 if (p.v2) for (pan in pans) checkEveryCursor(pan, n, ring, itemOffs)
                 return Laid(p, period, t, pans, parts)
             }
-            // K1-2 stage 2: a window list's every form is version 2 and has no other to fall back to — a refusal refuses
-            // the staging (the caller says why)
-            if (!plays0.v2 || staged.form == ListForm.STRIP_WINDOWS) return once(plays0)
+            // K1-2 stage 2: a window list's every strip form is version 2 and has no other to fall back to — a refusal refuses
+            // the staging (the caller says why). C4 K4b: on text rows a refused pan comes back as its fallback, as Main's, and
+            // the caller gives the text rows up (a re-make: staged again whole)
+            if (!plays0.v2 || staged.form == ListForm.STRIP_WINDOWS && staged.rows == null) return once(plays0)
             return try { once(plays0) } catch (e: LintError) {
                 once(ScrollEffects.fallback(plays0.effect, "the offline check refuses its version-2 pans: ${e.message}"))
             }

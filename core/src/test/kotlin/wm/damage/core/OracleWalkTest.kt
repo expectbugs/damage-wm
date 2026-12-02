@@ -976,6 +976,43 @@ class OracleWalkTest {
         assertTrue(wheelCancels > 0, "the wheel cancelled at least once over the four heights")
     }
 
+    /**
+     * C4 K4b (`FIRMWARE.md` §8.9, "A window's list on text rows"): [localEventsOnWindowListsKeepTheOracleAtStage5_K12S4c]'s walk
+     * at ladder stage 6 on a bit-12 build — every window list that binds on text rows (Settings' categories and their rows,
+     * Files' locations and folders, the walk's Surfaces), one list at a time, the wheel taking its bytes and giving them
+     * back — at the four heights, Depth and Scramble by turns (both at 352). The truth oracle at every settle; no divergence;
+     * each walk drew list-1 notches on text rows with the effect asked, and one at least wrote a row's records in place.
+     */
+    @Test
+    fun localEventsOnWindowListsOnTextRowsKeepTheOracleAtStage6_K4b(): Unit = runBlocking {
+        val byWindow = java.util.TreeMap<String, Int>()
+        var inPlace = 0
+        for ((h, effect) in listOf(288 to "scramble", 352 to "depth", 352 to "scramble", 416 to "depth", 480 to "scramble")) {
+            val rig = Rig(h, seed = 0x4C_12_5A4CL + h + effect.length, contract = 2, cached = true, stage5 = true, files = true, scrollEffect = effect, stage6 = true)
+            val tag = "c4 stage 6 window lists h=$h $effect"
+            try {
+                val c = windowListWalk(rig, tag)
+                val b = rig.shell.windowListBinding
+                println("$tag: ${c.l1Local} local event(s) on list 1, ${c.l1Drew} notch(es) drew (${c.l1Rows} on text rows, ${c.l1Effects}), by window ${c.l1ByWindow}; " +
+                    "${c.mainDrew} on Main's drew; ${b.stagings} staging(s), ${b.restageCount} row(s) written in place; ${c.chords} chord(s), ${c.l2Drew} notch(es) on list 2; " +
+                    "${rig.shell.divergencesReported} divergence(s); steps digest %08x".format(c.trace.toString().hashCode()))
+                assertTrue(rig.filesRefused.isEmpty(), "$tag: the walk's Files rig was asked for what it does not run: ${rig.filesRefused}")
+                assertTrue(rig.transport.state.value.rows, "$tag: ROWS in force")
+                assertTrue(c.l1Drew > 0, "$tag: no local notch on list 1 drew (${c.l1Local} fired)")
+                assertEquals(c.l1Drew, c.l1Rows, "$tag: every list-1 notch that drew, drew from text rows")
+                assertEquals(setOf(effect), c.l1Effects.keys.toSet(), "$tag: the effect the window lists played")
+                assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
+                c.l1ByWindow.forEach { (k, v) -> byWindow.merge(k, v, Int::plus) }
+                inPlace += b.restageCount
+            } finally {
+                rig.stop()
+            }
+        }
+        println("c4 stage 6 window lists: list-1 local events by window $byWindow; $inPlace row(s) written in place")
+        assertTrue((byWindow["settings"] ?: 0) > 0 && (byWindow["files"] ?: 0) > 0, "list-1 local events in Settings and in Files: $byWindow")
+        assertTrue(inPlace > 0, "no row's records were written in place over the walks — they prove less than they claim")
+    }
+
     /** What [windowListWalk] counted, and its steps as one line (two runs of a pinned seed compare it). */
     private class WalkCounts {
         var l1Local = 0; var l1Drew = 0; var l1Taps = 0; var l1Edges = 0; var mainLocal = 0; var mainDrew = 0
@@ -988,6 +1025,9 @@ class OracleWalkTest {
         var startTries = 0
         var boundAtOpen = 0; var boundMidOpen = 0; var neverBound = 0; var firstMidOpen = false
         val l1ByWindow = java.util.TreeMap<String, Int>()
+        /** C4 K4b: the list-1 notches that drew while the list's staging was on text rows, and what it played. */
+        var l1Rows = 0
+        val l1Effects = java.util.TreeMap<String, Int>()
         val trace = StringBuilder()
     }
 
@@ -1104,6 +1144,7 @@ class OracleWalkTest {
                 }
                 val e = list.entries[k]
                 val before = rig.sim.bindForTest(Arm.RIGHT).seq
+                val staged = rig.shell.onLoop { rig.shell.windowListBinding.staging }   // C4 K4b
                 val now = System.currentTimeMillis()
                 for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, e.eventId.toLong(), 0, now)
                 val fired = rig.sim.bindForTest(Arm.RIGHT).seq != before
@@ -1132,6 +1173,8 @@ class OracleWalkTest {
                     if (fired && !e.isTap && f is wm.damage.core.local.BoundList.Fire.Edge) c.l1Edges++
                     if (fired && !e.isTap && f is wm.damage.core.local.BoundList.Fire.Drew) {
                         c.l1Drew++
+                        if (staged?.textRows != null) c.l1Rows++
+                        staged?.plays?.effect?.let { c.l1Effects.merge(it.id, 1, Int::plus) }
                         assertEquals(f.cursor, rowAfter, "$where: the window's row after a notch that drew on the lens (the report adopted)")
                     }
                 } else {

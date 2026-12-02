@@ -221,7 +221,9 @@ object RowRecords {
      * [whole]: a face whose rows' words change in place is laid with every code its entry has a glyph for (33..255), named or not
      * (C4 K3F, decisions D85 1: a new title finds its letters), a face no row names yet included.
      */
-    fun faceBlock(at: Int, rows: List<Row>, entries: Map<FontSpec, GlyphAtlas.Entry>, noise: List<ByteArray>?, whole: Set<FontSpec> = emptySet()): FaceBlock {
+    fun faceBlock(at: Int, rows: List<Row>, entries: Map<FontSpec, GlyphAtlas.Entry>, noise: List<ByteArray>?, whole: Set<FontSpec> = emptySet(),
+                  /** C4 K4b: codes a face holds beside those its rows name (a window's list: `ListStaging.besideOf`), where it packs them. */
+                  beside: Map<FontSpec, Set<Int>> = emptyMap()): FaceBlock {
         if (at % 4 != 0) throw LintError("a face block at byte $at is not 4-byte aligned")
         val b = Lay(at)
         val alphaCodes = ScrollEffects.NOISE_CODES
@@ -235,14 +237,14 @@ object RowRecords {
             val m = named.getOrPut(it.face) { java.util.TreeMap() }
             for (c in it.codes) if (c != 0 && c != 32) m.putIfAbsent(c, r.name)
         }
-        for (f in whole) named.getOrPut(f) { java.util.TreeMap() }
+        for (f in whole + beside.keys) named.getOrPut(f) { java.util.TreeMap() }
         val fonts = LinkedHashMap<FontSpec, Motion.Font>()
         for ((face, codes) in named) {
             val e = entries[face] ?: refuse(codes.firstEntry()?.value ?: "the rows", "its face $face is not among the atlas entries")
             for ((c, who) in codes) if (c !in 33..255 || !e.packs(c.toChar())) refuse(who, "code $c in $face is not a glyph the face packs (the tofu)")
             val own = java.util.TreeMap<Int, Motion.Glyph>()
             for (c in (codes.keys + (if (noise != null) alphaCodes.filter { e.packs(it.toChar()) } else emptyList()) +
-                (if (face in whole) (33..255).filter { e.packs(it.toChar()) } else emptyList())).toSortedSet())
+                (if (face in whole) (33..255).filter { e.packs(it.toChar()) } else emptyList()) + (beside[face]?.filter { e.packs(it.toChar()) } ?: emptyList())).toSortedSet())
                 own[c] = e.images[c - TextureCache.FIRST_CHAR].encode().let { rec -> Motion.Glyph.of(b.here4(), rec).also { b.put(rec) } }
             val table = IntArray(224) { i -> val c = i + TextureCache.FIRST_CHAR; (own[c] ?: noiseOf[c])?.off4 ?: 0 }
             fonts[face] = Motion.Font(b.here4(), table, own.values + (noiseGlyphs ?: emptyList())).also { b.put(it.bytes) }

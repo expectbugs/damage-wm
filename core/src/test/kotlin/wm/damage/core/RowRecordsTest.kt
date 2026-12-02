@@ -285,8 +285,9 @@ class RowRecordsTest {
         assertEquals(listOf("Row 7", "a PIECE"), host.items.map { if (it is RowRecords.Run) String(CharArray(it.codes.size) { k -> it.codes[k].toChar() }) else if (it is RowRecords.Piece) "a PIECE" else "$it" })
         // ink written past the atlas's runs, IconPaint.blit and Gray8.fillRect (a pixel set by hand): no item records it
         refused("a pixel set by hand") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7", main, 255); for (x in 0 until 160) g[x, 22] = 255 }) }
-        // a run the survey's keep rule dropped (its box leaves the temp): painted clipped, not recorded
-        refused("a dropped run") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 12, "Row", main, 255) }) }
+        // a run the survey's keep rule dropped (its box leaves the temp): painted clipped and, since C4 K4b, recorded as the
+        // ink it left there — a PIECE of its own, no run
+        assertEquals(listOf(true), rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 12, "Row", main, 255) }).items.map { it is RowRecords.Piece }, "a cut run's ink")
         // ink cut at the row's box: the temp cropped as `ListStaging.paintStripRow` crops it
         refused("a run cut at the box") {
             val (g, runs) = rig.paint(160, 24) { g -> rig.ct.draw(g, 4, 2, "Row 7", main, 255) }

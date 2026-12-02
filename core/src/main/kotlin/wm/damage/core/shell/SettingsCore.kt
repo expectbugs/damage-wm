@@ -261,7 +261,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
                 Row("$item.depth", "Depth", name, "glasses",
                     listOf(p(ShellSettings.GLOBAL_DEPTH) to "global") + ShellSettings.DEPTHS.map { p(it) to "$it" }, item = item, field = "depth"),
                 Row("$item.scrollEffect", "Scroll effect", name, "glasses",
-                    listOf(p("default") to "default") + ScrollEffects.WINDOW_EFFECTS.map { p(it.id) to it.word }, item = item, field = "scrollEffect"),
+                    listOf(p("default") to "default") + ScrollEffects.APP_EFFECTS.map { p(it.id) to it.word }, item = item, field = "scrollEffect"),
             )
         }
 

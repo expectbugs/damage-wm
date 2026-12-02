@@ -1124,25 +1124,41 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         val list = surveyPaint.takeIf { onRelay } ?: return base.draw(surface, x, y, unit, font, level)
         val x0 = maxOf(0, x - HOST_OVERHANG_PX)
         val y0 = maxOf(0, y)
-        val w = minOf(surface.w, x + base.measure(unit, font) + HOST_OVERHANG_PX) - x0
-        val h = minOf(surface.h, y + base.metrics(font).let { it.ascent + it.descent }) - y0
-        if (w <= 0 || h <= 0) return base.draw(surface, x, y, unit, font, level)
+        val w = x + base.measure(unit, font) + HOST_OVERHANG_PX - x0
+        val h = y + base.metrics(font).let { it.ascent + it.descent } - y0
+        inked(list, surface, x0, y0, w, h, relayDx, relayDy) { base.draw(surface, x, y, unit, font, level) }
+    }
+
+    /** What [draw] changes of [surface] inside [bw]×[bh] from ([bx], [by]) (clipped), recorded in a survey's paint [list] as a
+     *  small picture — the 4-bit levels, cut to their ink — moved by ([dx], [dy]): a character the host draws, and C4 K4b a
+     *  polygon, an ellipse, a copied picture ([paintLog]) and a run whose glyph boxes leave the temp ([cachedRun]). A 0
+     *  drawn over ink is in no record: the description's pixel check then refuses the row, as before. */
+    private fun inked(list: MutableList<PaintDraw>, surface: Gray8, bx: Int, by: Int, bw: Int, bh: Int, dx: Int, dy: Int, draw: () -> Unit) {
+        val x0 = maxOf(0, bx); val y0 = maxOf(0, by)
+        val w = minOf(surface.w, bx + bw) - x0
+        val h = minOf(surface.h, by + bh) - y0
+        if (w <= 0 || h <= 0) return draw()
         fun lv(q: Int) = Pack.level(surface[x0 + q % w, y0 + q / w])
         val was = IntArray(w * h) { lv(it) }
-        base.draw(surface, x, y, unit, font, level)
+        draw()
         val now = IntArray(w * h) { q -> lv(q).let { if (it == was[q]) 0 else it } }
         val ink = now.indices.filter { now[it] != 0 }
         if (ink.isEmpty()) return
         val l = ink.minOf { it % w }; val r = ink.maxOf { it % w } + 1
         val t = ink.first() / w; val b = ink.last() / w + 1
-        list += IconDraw(x0 + l + relayDx, y0 + t + relayDy, r - l, b - t, ByteArray((r - l) * (b - t)) { q -> now[(t + q / (r - l)) * w + l + q % (r - l)].toByte() })
+        list += IconDraw(x0 + l + dx, y0 + t + dy, r - l, b - t, ByteArray((r - l) * (b - t)) { q -> now[(t + q / (r - l)) * w + l + q % (r - l)].toByte() })
     }
 
     /** One run of packed codes: blitted from the atlas at [px] and recorded where it lands. */
     private fun cachedRun(surface: Gray8, px: Int, y: Int, run: String, e: GlyphAtlas.Entry, font: FontSpec, level: Int,
         kern: (Char, Char) -> Int, onTarget: Boolean, onRelay: Boolean, keep: Int, keepEnd: Int) {
-        blit(surface, px, y, run, e, level, kern)
         val (inkL, inkR) = inkSpan(run, e, kern)      // the rect is the INK's, not the pen's
+        // C4 K4b: under a paint survey a run whose boxes leave the temp (a lens line whose glyph box passes the band's bottom) is
+        // no text draw; what it draws there goes into the paint as a picture, so the row's other runs stay text
+        surveyPaint?.takeIf { onRelay && !relayKeep.contains(Rect(px + relayDx + inkL, y + relayDy, inkR - inkL, e.lineH)) }?.let { list ->
+            return inked(list, surface, px + inkL, y, inkR - inkL, e.lineH, relayDx, relayDy) { blit(surface, px, y, run, e, level, kern) }
+        }
+        blit(surface, px, y, run, e, level, kern)
         if (onTarget) record(px, y, inkL, inkR, e, run, font, level, keep, keepEnd)
         else if (onRelay) {
             // the draw lands on the target translated. A box the strip
@@ -1198,9 +1214,11 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     }
 
     /** C4 K3a: [tmp]'s fills and icons into a survey's paint [list], moved by ([dx], [dy]) as its text runs are; an icon
-     *  as the levels its blit left where its bitmap has ink. */
+     *  as the levels its blit left where its bitmap has ink. C4 K4b: a polygon, an ellipse and a copied picture as their ink
+     *  ([inked]). */
     private fun paintLog(list: MutableList<PaintDraw>, tmp: Gray8, dx: Int, dy: Int) = object : wm.damage.core.gfx.PaintLog {
         override fun fill(x: Int, y: Int, w: Int, h: Int, v: Int) { list += FillDraw(Rect(x + dx, y + dy, w, h), v and 0xFF) }
+        override fun ink(x: Int, y: Int, w: Int, h: Int, draw: () -> Unit) = inked(list, tmp, x, y, w, h, dx, dy, draw)
         override fun icon(bm: Gray8, x: Int, y: Int) {
             list += IconDraw(x + dx, y + dy, bm.w, bm.h, ByteArray(bm.w * bm.h) { q ->
                 val px = x + q % bm.w

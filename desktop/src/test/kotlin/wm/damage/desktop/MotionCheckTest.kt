@@ -53,8 +53,9 @@ class MotionCheckTest {
             // each effect at each stage: the notch both ways at the four heights and the wrap both ways at the two that wrap
             assertEquals(2 * effects * (4 * 2 + 2 * 2) + bursts.size + bursts6.size, files(dir).count { it.startsWith("scroll-") && !it.startsWith("scroll-list-") && it.endsWith(".png") }, "the scroll strips: ${files(dir).filter { it.startsWith("scroll-") }}")
             // K1-2 stage 2: a window's list in the window form — None, Depth, Slide and Fall at the four heights, the notch from
-            // the middle row down and up — beside its staging table
-            val lists = listOf("none", "depth", "slide", "fall").flatMap { e -> listOf(288, 352, 416, 480).flatMap { h -> listOf("down", "up").map { "scroll-list-$e-h$h-$it" } } }
+            // the middle row down and up — beside its staging table; C4 K4b: and on text rows at stage 6, Scramble among them
+            val lists = (listOf("none", "depth", "slide", "fall") + listOf("none", "depth", "slide", "fall", "scramble").map { "rows-$it" })
+                .flatMap { e -> listOf(288, 352, 416, 480).flatMap { h -> listOf("down", "up").map { "scroll-list-$e-h$h-$it" } } }
             assertEquals(lists.sorted(), files(dir).filter { it.startsWith("scroll-list-") && it.endsWith(".png") }.map { it.removeSuffix(".png") }, "the window list's strips")
             for (n in lists) assertTrue("checks: all hold" in Files.readString(dir.resolve("$n.txt")), "$n:\n${Files.readString(dir.resolve("$n.txt"))}")
             assertTrue(Files.exists(dir.resolve("scroll-list-staging.txt")), "scroll-list-staging.txt")

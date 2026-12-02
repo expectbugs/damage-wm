@@ -50,7 +50,7 @@ class WindowListShellTest {
     }
 
     /** A window in Main's list (its own view a list of [n] rows, each row drawn as marks of its own, when [list]). */
-    private class Win(id: String, name: String, @Volatile var n: Int = 0, val list: Boolean = false) : DamageWindow(id, name, IconKind.FILES) {
+    internal class Win(id: String, name: String, @Volatile var n: Int = 0, val list: Boolean = false) : DamageWindow(id, name, IconKind.FILES) {
         @Volatile var heavy = false
         /** K1-2 stage 4a: rows 10 to 19 drawn as noise in runs of two pixels across their whole rect (the strip's run-length
          *  form then costs about a byte per two pixels; a run of one pixel everywhere is a strip row the segment padding
@@ -89,8 +89,8 @@ class WindowListShellTest {
         override fun restoreState(state: JsonObject) {}
     }
 
-    private class Rig(val stage: Int = 5, features: Int = 0xdff, nRows: Int = 4, text: wm.damage.core.text.TextRasterizer = FakeText(),
-                      startOn: String? = null, val extra: List<Win> = emptyList(), names: List<String>? = null,
+    internal class Rig(val stage: Int = 5, features: Int = 0xdff, nRows: Int = 4, text: wm.damage.core.text.TextRasterizer = FakeText(),
+                      startOn: String? = null, val extra: List<DamageWindow> = emptyList(), names: List<String>? = null,
                       tweak: (ShellSettings) -> ShellSettings = { it }) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val tmp = Files.createTempDirectory("damage-windowlist")
@@ -103,7 +103,9 @@ class WindowListShellTest {
             if (startOn != null) p.put("shell.state", JsonObject(mapOf("mode" to kotlinx.serialization.json.JsonPrimitive("WINDOW"),
                 "current" to kotlinx.serialization.json.JsonPrimitive(startOn))))
         }
-        val shell = Shell(CachedText(text), t, persistence, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        /** C4 K4b: the cached text the shell draws through, for a window that draws text. */
+        val ct = CachedText(text)
+        val shell = Shell(ct, t, persistence, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val rows = names?.mapIndexed { i, n -> Win("w$i", n) } ?: (0 until nRows).map { Win("w$it", "W$it") }
         val right = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
         /** K1-2 stage 3b: called with each image RIGHT takes, before the model applies it (the sim's own thread). */
@@ -233,7 +235,7 @@ class WindowListShellTest {
 
     /** One notch on the bound window list: adopted and committed (a COMMIT of its S on RIGHT), the row moved by its step
      *  (modulo the count on a ring list), no snap-back, belief equal to both lenses once the motion has ended. */
-    private suspend fun notch(r: Rig, eventId: Int, what: String) {
+    internal suspend fun notch(r: Rig, eventId: Int, what: String) {
         r.settle("$what: before")
         val list = r.list()
         val e = assertNotNull(list.entryFor(eventId))
@@ -815,7 +817,7 @@ class WindowListShellTest {
             println("K12S3b reorder: rows 1 and 11 re-staged ${bytes1 - bytes0} B in ${took} ms on the rig (one per 5 s); compose marks ${marks1 - marks0}; " +
                 "${r.notes("liststage").filter { it.startsWith("withdrawn") || "re-staged" in it }.takeLast(4)}")
             assertTrue(marks1 - marks0 >= 2, "the compose compare marked the two rows")
-            assertTrue(r.notes("liststage").count { it.startsWith("withdrawn — row 1'") || it.startsWith("withdrawn — row 11'") } == 2, "each withdrawn for its strip write")
+            assertTrue(r.notes("liststage").count { it.startsWith("withdrawn — row 1 changed: its strip segment(s)") || it.startsWith("withdrawn — row 11 changed: its strip segment(s)") } == 2, "each withdrawn for its strip write")
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms && r.list().mark == mark, "the same staging and mark")
             assertEquals(staged, r.notes("liststage").count { it.startsWith("staged") }, "no new staging")
             assertTrue(r.notes("liststage").none { it.startsWith("dropped") }, "${r.notes("liststage")}")

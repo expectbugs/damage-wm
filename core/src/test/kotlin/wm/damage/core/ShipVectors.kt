@@ -653,7 +653,9 @@ internal object ShipVectors {
      */
     enum class ListForm { NOTCHES, ADJUST, KEPT, SELECT_LEVEL, COUNT, APP_EFFECT, MAIN_OVER }
 
-    data class ListSpec(override val name: String, val effect: ScrollEffect, val height: Int, val form: ListForm) : Act
+    data class ListSpec(override val name: String, val effect: ScrollEffect, val height: Int, val form: ListForm,
+                        /** C4 K4b: 6 — ladder stage 6 on a bit-12 build: the window's list on text rows, drawn in [CodeFace] ([rowsListActs]). */
+                        val stage: Int = 5) : Act
 
     /** K1-2 stage 4f: the list-1 acts — each form once; the effects and heights spread as Main's acts spread them. */
     fun list1Acts(): List<Act> = listOf(
@@ -664,6 +666,19 @@ internal object ShipVectors {
         ListSpec("${PREFIX}list1-count-fall-288", ScrollEffect.FALL, 288, ListForm.COUNT),
         ListSpec("${PREFIX}list1-app-slide-352", ScrollEffect.SLIDE, 352, ListForm.APP_EFFECT),
         ListSpec("${PREFIX}list1-main-over-depth-352", ScrollEffect.DEPTH, 352, ListForm.MAIN_OVER))
+
+    /**
+     * C4 K4b (`FIRMWARE.md` §8.9 "A window's list on text rows", §8.10; `private/build087/C4-K4b-brief.md`, "Ship inputs"): a
+     * window's list on text rows at stage 6, at 352, in [CodeFace] (which tells the letters apart) — Settings' Global, a ring
+     * list 1: a notch down and up and the two wraps on the rows' pans for Depth and for Scramble ([ListForm.NOTCHES]: the
+     * program shapes "a window list's pan" and "a notch across a ring list's wrap on list 1"), and a changed row's records
+     * written in place with the list withdrawn, then a notch on the programs staged before it ([ListForm.ADJUST]). INPUTS
+     * ONLY: written by `ShipRowsListTest` with `DAMAGE_SHIP_DUMP=DIR`, filled by the fork's runner, not among [acts] until then.
+     */
+    fun rowsListActs(): List<ListSpec> = listOf(
+        ListSpec("${PREFIX6}list1-rows-depth-352", ScrollEffect.DEPTH, 352, ListForm.NOTCHES, stage = 6),
+        ListSpec("${PREFIX6}list1-rows-scramble-352", ScrollEffect.SCRAMBLE, 352, ListForm.NOTCHES, stage = 6),
+        ListSpec("${PREFIX6}list1-rows-changed-352", ScrollEffect.DEPTH, 352, ListForm.ADJUST, stage = 6))
 
     /**
      * C3 DW-3 (decisions DQ (1)–(3); the acts as listed before the capture: `private/c3-design/C3-DW3-built.md` §2): the
@@ -1460,8 +1475,8 @@ internal object ShipVectors {
             .withTier(Transitions.Tier.SELECT, effects = emptyList()).withTier(Transitions.Tier.BACK, effects = emptyList())
             .withTier(Transitions.Tier.LOCK, effects = emptyList())
             .let { if (spec.form == ListForm.APP_EFFECT) it.withAppStyle("files") { a -> a.copy(scrollEffect = spec.effect.id) } else it }
-        val r = TransitionShellTest.Rig(stage = 5, kib256 = true, nRows = MAIN_WINDOWS, text = if (over) NoisyText() else FakeText(),
-            startOn = if (over) "settings" else null, startSettings = base(wm.damage.core.shell.ShellSettings()))
+        val r = TransitionShellTest.Rig(features = if (spec.stage == 6) 0x1dff else 0xdff, stage = spec.stage, kib256 = true, nRows = MAIN_WINDOWS,
+            text = if (spec.stage == 6) CodeFace() else if (over) NoisyText() else FakeText(), startOn = if (over) "settings" else null, startSettings = base(wm.damage.core.shell.ShellSettings()))
         try {
             if (lw != null) r.shell.register(lw)
             val withRun = spec.form == ListForm.KEPT || spec.form == ListForm.SELECT_LEVEL
@@ -1596,6 +1611,8 @@ internal object ShipVectors {
             }
             idle(r, spec.name)
             val refusals0 = r.onLoop { r.shell.windowListRefusalsForTest() }
+            if (spec.stage == 6) r.onLoop { r.shell.windowListBinding.staging }.let { ms -> check(ms?.textRows != null) { "${spec.name}: the list is not on text rows: ${r.notes("liststage").takeLast(2)}" }
+                words += "list 1 on text rows: ${ms!!.bytes} B at ${ms.start}..${ms.end}, ${ms.rows} rows" }
 
             // ---- the act
             when (spec.form) {
