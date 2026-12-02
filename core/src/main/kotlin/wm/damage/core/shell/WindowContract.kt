@@ -364,11 +364,10 @@ interface ShellServices {
     fun noticeFormatter(app: String, format: ((wm.damage.core.app.NoticeRecord) -> String)?) {}
 
     /** Build C4 K5 (`FIRMWARE.md` §8.9; decisions D84 item 4): the window whose player is Damage's own offers the beats of
-     *  what plays — [offer] is asked on the loop once a pump while [pulseOn], and answers null where nothing plays there
-     *  (or the place stands still). null removes it. The shell owns the fit, the chain and the sending. */
+     *  what plays — [offer] is asked on the loop once a pump, only while the Global row `Pulse` is on and may send (so what
+     *  it asks for, it loads then alone), and answers null where nothing plays there (or the place stands still). null
+     *  removes it. The shell owns the fit, the chain and the sending. */
     fun beatsFrom(offer: (() -> BeatsNow?)?) {}
-    /** Global `Pulse` is on and may be sent: a window that offers beats loads them, in front or not. */
-    fun pulseOn(): Boolean = false
 
     /** The current document content width in px (safe-rect relative, §2.2b) —
      *  windows must wrap against THIS, never a hardcoded 640-derived number. */

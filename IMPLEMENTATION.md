@@ -1163,7 +1163,7 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone after the frame;
   `pulseStopNow` submits count 0 before Brightness goes to auto and before a sleep; a failed one is said, never sent
   again · `ShellServices.beatsFrom`: Music offers the beats of what Damage's own player plays, in front or not, and loads
-  them only while `pulseOn` · the transport's `pulseGate`, and `endPulse` before a probe's disarm. The journal's `pulse`
+  them only when the shell asks (the row on and able to send) · the transport's `pulseGate`, and `endPulse` before a probe's disarm. The journal's `pulse`
   notes say each one sent, stopped, failed, refused and why none is. `PulseChainTest`, `PulseShellTest`,
   `BindTransportTest`.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND

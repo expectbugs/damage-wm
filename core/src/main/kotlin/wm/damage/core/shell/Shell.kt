@@ -478,7 +478,6 @@ class Shell(
         }
 
         override fun beatsFrom(offer: (() -> BeatsNow?)?) { beatsOffer = offer }
-        override fun pulseOn(): Boolean = settings.pulse != PulseLook.OFF && pulseHeld(transport.state.value) == null
 
         override fun setOperation(op: String) {
             post(Msg.Run { if (opText != op) { opText = op; chromeDirty = true } })

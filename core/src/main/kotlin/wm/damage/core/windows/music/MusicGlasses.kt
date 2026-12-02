@@ -1800,14 +1800,14 @@ class MusicGlasses(
         val stalled = beatStill.stalled(clock(), st.play == PlayState.PLAYING, player.positionMs())
         val t = st.track
         if (stalled || st.play != PlayState.PLAYING || st.backend == Backend.SPOTIFY || t == null) return null
-        demandViz()
+        demandViz(forPulse = true)
         val off = lyricsOffset().toLong()
         return BeatsNow(listOf(st.entry?.qid, t.id), vizCache[t.id]?.beatsMs) { at -> MusicMotion.heardAt(at, clock(), player.positionMs(), true, off) }
     }
     private val beatStill = MusicMotion.StillPlace(SEEK_SLACK_MS)
 
-    private fun demandViz() {
-        if (!active && !exclusive && services?.pulseOn() != true) return
+    private fun demandViz(forPulse: Boolean = false) {
+        if (!active && !exclusive && !forPulse) return
         val id = st.track?.id ?: return
         if (vizCache.containsKey(id) || id in vizPending) return
         vizPending.add(id)
