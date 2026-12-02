@@ -18,12 +18,13 @@ import kotlinx.serialization.json.jsonObject
  * `v5-mml-bar`, one stretch of the bar drawn to its end, and `v5-mml-chain`, a PLAY and two PLAY-AFTERs. Stage S (ruling
  * 14): Scope's lane in Music Mode — `v5-mml-scope`, one stretch (its area: the zero line, the column font, the program,
  * its cell list) drawn to its end, and `v5-mml-scope-chain`, a PLAY and two PLAY-AFTERs, a new area written at each link.
- * Their expectations are the fork's runner's (the bar's two filled at K1-2 stage 4h's comparison, Scope's two at stage SF's).
+ * Their expectations are the fork's runner's (the bar's two filled at K1-2 stage 4h's comparison, Scope's two at stage SF's,
+ * L2's five at stage L2Z's).
  * Stage L2 (MUS-spec §4): `v5-mml-pass`, two bars as one set under the pass-through over their box, one stretch with a
  * phone write between the bars mid-stretch; `v5-mml-pass-chain`, the same over a PLAY and two PLAY-AFTERs with the write
  * landing after the first stretch's last step, so the PLAY-AFTER's first step shows it; `v5-mml-bar-scope`, Scope's
  * tracks with the card's bar under the box track, one stretch. L2's reserve moves Scope's tables and T: Scope's two files
- * are written again (`ConformanceVectorTest`'s MUS_L2_UNFILLED until the fork's runner fills all five).
+ * are written again.
  *
  * `DAMAGE_MML_DUMP=DIR` writes them; otherwise each committed file's inputs must equal what the builder sends today.
  */
