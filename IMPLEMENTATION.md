@@ -716,7 +716,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   below `PlayerCore.QUIET_PCT` = 10 %; **scroll = volume, tap = the Music menu**) → QUEUE (follows `qid`) · TRACK
   INFO · BROWSE · LYRICS (scroll = ±50 ms per output) · SEEK · VOLUME · MUSIC MODE (the shell's EXCLUSIVE mode:
   `enterExclusive`/`exitExclusive`, `paintExclusive(g, safe, full)` returning one rect per surface). Delete
-  playlist is Cancel-first with the unrecoverable row at index 2; Save over is asked twice. Global holds
+  playlist and Save over are asked twice in the one confirm. Global holds
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
@@ -771,7 +771,7 @@ deviations). To work on it:
   sequence within an epoch) and `RemoteTorrentsProvider` (phone: 2 s focused / 15 s idle, event replay).
 - **`TorrentsGlasses`** over `TorrentsCore` (`TorrentsWindow(…)` the factory; "The shared window core" above) —
   TRANSFERS (six filters incl. **seeding < 1 week**; the cursor follows row identity) →
-  the transfer MENU (… Delete + files behind a double confirm, the unrecoverable row at index 2) → DETAILS · the
+  the transfer MENU (… Delete + files asked twice in the one confirm) → DETAILS · the
   wrap-end MENU (Browse · Search via the keyboard · …) → CATEGORIES → LISTING → TORRENT → the add MENU.
   Notifications `torrent · done/error`, raised on the PC, deep-link to `t:<hash>`, gated by Settings → Torrents;
   `open("t:<hash>")` / `open("tl:<fid>")`. Face Fira Sans; icon theme `qbittorrent`.
