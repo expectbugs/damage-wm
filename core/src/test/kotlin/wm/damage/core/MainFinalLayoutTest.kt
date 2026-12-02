@@ -3,6 +3,8 @@ package wm.damage.core
 import java.util.zip.CRC32
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -54,8 +56,21 @@ class MainFinalLayoutTest {
                 assertEquals(CfwModes.ITEMS_NONE, list.items4, "$what: no item table")
                 assertNull(list.items, what)
                 for (en in list.entries) assertTrue(en.params.all { it.kind == CfwModes.KIND_CURSOR || it.kind == CfwModes.KIND_ARG }, "$what entry ${en.entry}: ${en.params}")
+                // the spare slot holds the pans of every other effect that plays on text rows: a change of it writes the programs alone
+                for (to in ScrollEffects.ROWS_EFFECTS - e) assertIs<ListStaging.Remake.Owed>(ms.remake(motion(to), MainLocalCheck.effectsAt(true)), "$what to ${to.word}")
             }
         }
+    }
+
+    /** A region that ends one word before Main's second pan slot refuses the text rows (the pictures, larger, do not fit it
+     *  either, so the staging is refused whole): nothing of Main's is laid past its region's end, where the wheel's block is. */
+    @Test
+    fun aRegionShortOfTheSecondPanSlotHoldsNoTextRows_K4a() {
+        val rig = MainLocalCheck.MainRig(CodeFace(), 352, rows(), cached = true)
+        val ms = rig.staging(cache, region, motion(ScrollEffect.DEPTH), rows = true)
+        assertNotNull(ms.textRows, "on text rows (${ms.rowsRefused})")
+        assertNotNull(rig.staging(cache, region.first until ms.end, motion(ScrollEffect.DEPTH), rows = true).textRows, "a region that ends where Main does")
+        assertFailsWith<ListStaging.DoesNotFit> { rig.staging(cache, region.first until ms.end - 4, motion(ScrollEffect.DEPTH), rows = true) }
     }
 
     /** The press on a text-row staging is one ROWS segment of the band table, and through the input hook at every cursor of
