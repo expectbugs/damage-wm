@@ -284,13 +284,14 @@ class TmuxScrollTest {
     private class WrapSpy : TextRasterizer {
         val wrappedOn = CopyOnWriteArrayList<String>()
         val drawn = CopyOnWriteArrayList<String>()
+        /** A wrap off the loop waits here, at the line that starts with [holdAt]. */
         @Volatile var hold: CountDownLatch? = null
+        @Volatile var holdAt = "out 1 "
+        @Volatile var held = false
         override fun measure(text: String, font: FontSpec): Int {
-            if (text.startsWith("out 1 ")) {
-                val t = Thread.currentThread().name
-                wrappedOn.add(t)
-                if (t != LOOP) hold?.await(20, TimeUnit.SECONDS)
-            }
+            val t = Thread.currentThread().name
+            if (text.startsWith("out 1 ")) wrappedOn.add(t)
+            if (t != LOOP && text.startsWith(holdAt)) hold?.let { held = true; it.await(20, TimeUnit.SECONDS) }
             return text.length * maxOf(4, font.sizePx * 6 / 10)
         }
         override fun metrics(font: FontSpec) = FontMetrics(font.sizePx, 4, font.sizePx + 4)
@@ -349,22 +350,23 @@ class TmuxScrollTest {
             p.answer = raw
             p.frame(ScrollTmux.pane(400, context = 0))
             val first = CountDownLatch(1)
+            spy.holdAt = "out 400 "          // the last line: everything before it is laid out at the old size
             spy.hold = first
             up(w, svc)
-            wait("the wrap has started") { spy.wrappedOn.isNotEmpty() }
+            wait("the wrap is at its last line") { spy.held }
+            spy.hold = null
             svc.on {
                 w.styleTransform = { StyleTransform(scale = 1.3).apply(it) }
                 w.onFontScaleChanged(1.3)
                 w.onLayoutChanged()
             }
-            spy.hold = null
-            first.countDown()
             fun pieces(scale: Double) = FlowRender(StyledText(WrapSpy()) { StyleTransform(scale = scale).apply(it) }).wrap(raw, 564)
                 .filterIsInstance<FlowRender.DLine.Text>().flatMap { l -> l.runs.map { it.text } }.filter { it.isNotBlank() }.toSet()
             val new = pieces(1.3)
             val old = pieces(1.0)
             wait("the scrollback at the new size") { content(w, svc, spy).let { c -> c.size >= 8 && c.all { it in new } } }
-            repeat(20) {           // a late hand-over of the old wrap would replace it
+            first.countDown()      // the old wrap ends after the new one: its hand-over must not replace it
+            repeat(20) {
                 Thread.sleep(10)
                 val c = content(w, svc, spy)
                 assertTrue(c.all { it in new } && c.any { it !in old }, "lines of the new wrap only: $c")
