@@ -420,7 +420,7 @@ class ReshapeSimTest {
         assertContentEquals(prog2(OWN, track(AREA, BD_NONE, s)), prog.bytes, "the same segment")
         assertEquals(0, why(prog2(OWN, track(AREA, 0, s))), "OWN over a level")
         val plain = prog2(0, track(AREA, 0, s))
-        for (op in MotionSim.Op.entries) assertEquals(5, why(plain, op = op), "not OWN, $op")
+        assertEquals(MotionSim.Op.entries.map { it to 5 }, MotionSim.Op.entries.map { it to why(plain, op = it) }, "not OWN, every op")
         assertEquals(false, model().ownStructureOk(cache(plain, PROF4 to profile(4095)), PROG4, armed = true), "not OWN, a SET's own structure")
         val v = model().validate(c, PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true) as MotionSim.Prog
         assertEquals(MotionSim.Span(PROG4 * 4, PROF4 * 4 + 10), v.first, "the model's first read range")
