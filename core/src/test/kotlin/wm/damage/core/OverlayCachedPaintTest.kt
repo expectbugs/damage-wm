@@ -1672,6 +1672,277 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
+    // ------------------------------------------------------------------ POP P4a: Tmux's confirms
+
+    /** Tmux's provider in the rig: every call recorded, nothing run — no tmux, no socket, no process. */
+    private class TapedTmux : wm.damage.core.windows.tmux.TmuxProvider {
+        val listeners = java.util.concurrent.CopyOnWriteArrayList<wm.damage.core.windows.tmux.TmuxProvider.Listener>()
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        override fun addListener(l: wm.damage.core.windows.tmux.TmuxProvider.Listener) { listeners.add(l) }
+        override fun removeListener(l: wm.damage.core.windows.tmux.TmuxProvider.Listener) { listeners.remove(l) }
+        override fun subscribe(l: wm.damage.core.windows.tmux.TmuxProvider.Listener, target: wm.damage.core.windows.tmux.TmuxTarget?) {}
+        override fun sendKeys(target: wm.damage.core.windows.tmux.TmuxTarget, keys: List<String>) { sent.add("keys:${target.label}:${keys.joinToString("+")}") }
+        override fun sendLiteral(target: wm.damage.core.windows.tmux.TmuxTarget, text: String) { sent.add("lit:${target.label}:$text") }
+        override fun history(target: wm.damage.core.windows.tmux.TmuxTarget, lines: Int): List<String> = emptyList()
+        override fun windows(target: wm.damage.core.windows.tmux.TmuxTarget): List<wm.damage.core.windows.tmux.TmuxWinInfo> = emptyList()
+        override fun newSession(host: String): String = fail("no session is made in this rig")
+        override fun killSession(target: wm.damage.core.windows.tmux.TmuxTarget) { sent.add("kill:${target.label}") }
+        override fun renameSession(target: wm.damage.core.windows.tmux.TmuxTarget, newName: String) { sent.add("ren:${target.label}:$newName") }
+        override fun selectWindow(target: wm.damage.core.windows.tmux.TmuxTarget, idx: Int) {}
+        override fun resizeWindow(target: wm.damage.core.windows.tmux.TmuxTarget, cols: Int, rows: Int) {}
+        override fun close() {}
+        fun push(vararg names: String) = listeners.forEach { l -> l.status(names.map {
+            wm.damage.core.windows.tmux.TmuxSessionInfo("local", it, 1, attached = false, activity = 1, waiting = false, lastLine = "tail of $it") }, wm.damage.core.windows.tmux.TmuxConfig()) }
+        fun frame(t: wm.damage.core.windows.tmux.TmuxTarget) = listeners.forEach { it.frame(t, wm.damage.core.windows.tmux.PaneFrame(List(22) { i -> "row $i of the pane, words on it" }, 80, 22, 0, 0, true, false, 0)) }
+    }
+
+    /** Tmux in front, the session `claude` open with its pane drawn. */
+    private suspend fun tmuxUp(r: Rig, vararg names: String = arrayOf("claude", "spare")): Pair<wm.damage.core.windows.tmux.TmuxGlasses, TapedTmux> {
+        val p = TapedTmux()
+        val w = wm.damage.core.windows.tmux.TmuxWindow(r.text, p, r.scope)
+        r.shell.register(w)
+        r.up("tmux")
+        p.push(*names); r.calm("the sessions")
+        r.gesture(EvenHubMsg.EV_CLICK, "open claude")
+        p.frame(wm.damage.core.windows.tmux.TmuxTarget("local", "claude")); r.calm("the pane")
+        return w to p
+    }
+
+    /** From the live pane to Session…, its cursor on "Kill session…" (Alerts, Fit, Rename, Kill, back). */
+    private suspend fun toKillRow(r: Rig, w: wm.damage.core.windows.tmux.TmuxGlasses) {
+        r.gesture(EvenHubMsg.EV_CLICK, "the keys"); r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to Session…"); r.gesture(EvenHubMsg.EV_CLICK, "Session…")
+        assertTrue(w.title().endsWith("· session"), w.title())
+        repeat(3) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "to Kill session…") }
+    }
+
+    private fun price(x: Read) = "${x.flushes.map(::batchBytes)} B"
+
+    /**
+     * P4a (D96 item 4; `POPOVER.md` §4.3): a typed line is staged in the one confirm, Cancel at rest — a tap at rest runs
+     * nothing and drops the line; the act is one notch away and runs the line whole, then Enter. Watched on the list level
+     * (the cursor rested on Run: the tap ran it).
+     */
+    @Test
+    fun aTypedLineRestsOnCancelAndATapAtRestRunsNothing_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            r.spy.injectText("Git status --short"); r.calm("the confirm")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap at rest")
+            delay(100)
+            assertEquals(emptyList(), p.sent.toList(), "a tap at rest sends nothing")
+            assertTrue(!r.shell.menuIsOpen, "and closes the confirm")
+            r.spy.injectText("Git status --short"); r.calm("the confirm again")
+            assertEquals("Cancel" to 0, r.sample("at rest") { (r.shell.menuLabels.firstOrNull() ?: "") to r.shell.menuCursor })
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
+            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
+            assertEquals(listOf("lit:claude:Git status --short", "keys:claude:Enter"), p.sent.toList(), "the line whole, then Enter")
+            assertEquals("claude", w.title(), "watching it run")
+            r.assertGlassMatchesBelief("the line run")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (D96 item 3): ending a session asks twice — the first act opens the second step and sends nothing; a close between
+     * the two forgets the first; the second step's act ends the session the box named, once. Watched on the list level (the
+     * first act ended it).
+     */
+    @Test
+    fun endingASessionAsksTwiceAndACloseForgetsTheFirst_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            toKillRow(r, w)
+            suspend fun firstAct() {
+                r.gesture(EvenHubMsg.EV_CLICK, "Kill session…")
+                assertEquals(0, r.sample("at rest") { r.shell.menuCursor }, "the box rests on Cancel")
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the first act")
+                delay(100)
+                assertEquals(emptyList(), p.sent.toList(), "the first act sends nothing")
+                assertTrue(r.shell.menuIsOpen, "and the box asks again")
+                assertEquals(0, r.sample("at rest") { r.shell.menuCursor }, "the second step rests on Cancel")
+            }
+            firstAct()
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "closed between the steps")
+            assertTrue(!r.shell.menuIsOpen, "closed")
+            firstAct()                                                   // the first is not remembered: it asks from step one
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap at the second step's rest")
+            delay(100)
+            assertEquals(emptyList(), p.sent.toList(), "Cancel at the second step sends nothing")
+            assertTrue(!r.shell.menuIsOpen && w.title().endsWith("· session"), "back in Session… (${w.title()})")
+            firstAct()
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the second act")
+            waitUntil(10_000, 5, { "the session ended (${p.sent})" }) { p.sent.isNotEmpty() }
+            r.calm("after the act")
+            assertEquals(listOf("kill:claude"), p.sent.toList(), "the session the box named, once")
+            assertEquals("sessions", w.title())
+            r.assertGlassMatchesBelief("the session ended")
+        } finally { r.close() }
+    }
+
+    private fun liveOn(session: String, window: Int = -1) = buildJsonObject {
+        put("level", kotlinx.serialization.json.JsonPrimitive("live")); put("host", kotlinx.serialization.json.JsonPrimitive("local"))
+        put("session", kotlinx.serialization.json.JsonPrimitive(session)); put("window", kotlinx.serialization.json.JsonPrimitive(window)) }
+    private suspend fun swap(r: Rig, w: DamageWindow, to: JsonObject) { r.shell.services.runOnShell { w.restoreState(to) }; r.calm("the state under the box changed") }
+    private suspend fun awaitNothingSent(r: Rig, what: String) = waitUntil(10_000, 5, { "$what: words (${r.shell.noticesNow()})" }) {
+        r.shell.noticesNow().any { it.body.startsWith("Nothing sent") && it.answer } }
+
+    /**
+     * P4a (the envelope's captured act): what the box confirms is captured at its open. The view moves to another window of
+     * the session under the box: the line goes to the window the box named. It moves to another session, or the peer's
+     * state says the session was left: words, and nothing is sent — not to the session named, and not to the one now in
+     * view. Watched on the list level (`typeCommit` read the target at the commit: the line went to the other session, and
+     * with none in view the tap did nothing without a word).
+     */
+    @Test
+    fun aTypedLineGoesWhereTheBoxSaysOrNowhere_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            swap(r, w, liveOn("claude", 1))
+            suspend fun stageAndMove(to: JsonObject) {
+                r.spy.injectText("make"); r.calm("the confirm")
+                swap(r, w, to)
+                assertTrue(r.shell.menuIsOpen, "the box is still up")
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
+            }
+            stageAndMove(liveOn("claude", -1))
+            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
+            assertEquals(listOf("lit:claude:1:make", "keys:claude:1:Enter"), p.sent.toList(), "the window the box named, not the one now in view")
+            for ((what, to) in listOf("another session" to liveOn("spare"), "left" to buildJsonObject {})) {
+                swap(r, w, liveOn("claude"))
+                p.sent.clear()
+                stageAndMove(to)
+                awaitNothingSent(r, what)
+                delay(100)
+                assertEquals(emptyList(), p.sent.toList(), "$what: nothing is sent anywhere")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the words"); r.calm("$what: dismissed")
+            }
+        } finally { r.close() }
+    }
+
+    /** P4a: the same for ending a session — and one the PC's list held at the open and does not at the act is gone: words, no
+     *  kill. Watched on the list level (the session now in view was ended). */
+    @Test
+    fun endingASessionThatIsGoneSaysSoAndSendsNothing_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            for ((what, move) in listOf<Pair<String, suspend () -> Unit>>(
+                "another session" to { swap(r, w, liveOn("spare")) },
+                "ended on the PC" to { p.push("spare"); r.calm("the list") })) {
+                swap(r, w, liveOn("claude")); p.push("claude", "spare"); r.calm("$what: the pane")
+                p.sent.clear()
+                toKillRow(r, w)
+                r.gesture(EvenHubMsg.EV_CLICK, "Kill session…")
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the first act")
+                move()
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the second act")
+                awaitNothingSent(r, what)
+                delay(100)
+                assertEquals(emptyList(), p.sent.toList(), "$what: nothing is sent")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the words"); r.calm("$what: dismissed")
+            }
+        } finally { r.close() }
+    }
+
+    /** P4a (what K4 waits for): no Tmux confirm is a list — the level under the box stays Session…'s, and the box covers
+     *  whatever list is in front, so slot 0 is nobody's. Watched on the list levels (a two-row list at depth 5). */
+    @Test
+    fun noTmuxConfirmIsAList_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, _) = tmuxUp(r)
+            toKillRow(r, w)
+            val rows = (w.view() as WindowView.ListView).rowCount()
+            suspend fun check(what: String) {
+                assertEquals(Triple(4, rows, true), r.sample(what) { Triple(w.levelDepth(), (w.view() as? WindowView.ListView)?.rowCount() ?: -1, r.shell.menuIsOpen) },
+                    "$what: a box over Session…, the window's own list untouched")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            }
+            r.gesture(EvenHubMsg.EV_CLICK, "Kill session…"); check("kill")
+            r.spy.injectText("make"); r.calm("the confirm"); check("a typed line")
+        } finally { r.close() }
+    }
+
+    /** P4a (D96 item 4): one typed line at a time — a second while the confirm is up is refused in words, the first kept. */
+    @Test
+    fun aSecondTypedLineWhileTheFirstIsAskedIsRefusedInWords_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (_, p) = tmuxUp(r)
+            r.spy.injectText("first"); r.calm("the confirm")
+            r.spy.injectText("second")
+            waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow()})" }) { r.shell.noticesNow().any { "a confirm is open — answer it first" in it.body } }
+            r.calm("refused")
+            assertEquals("in claude:\nfirst", r.sample("the box") { r.shell.menuConfirm!!.confirm.body }, "the first line is the one asked")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
+            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
+            assertEquals(listOf("lit:claude:first", "keys:claude:Enter"), p.sent.toList())
+        } finally { r.close() }
+    }
+
+    /** P4a (D96 item 4, a rename): the new name is a typed line, asked the same way; the arming is spent by the line. */
+    @Test
+    fun aRenameIsAskedInTheSameConfirm_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            toKillRow(r, w)
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "to Rename"); r.gesture(EvenHubMsg.EV_CLICK, "arm it")
+            r.spy.injectText("build two"); r.calm("the confirm")
+            assertEquals(listOf("Rename the session?", "'claude' becomes:\nbuild two", "Rename", "false"),
+                r.sample("the box") { r.shell.menuConfirm!!.confirm.let { listOf(it.title, it.body, it.act, "${it.double}") } })
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "rename")
+            waitUntil(10_000, 5, { "the rename (${p.sent})" }) { p.sent.isNotEmpty() }
+            assertEquals(listOf("ren:claude:build two"), p.sent.toList())
+            r.spy.injectText("ls"); r.calm("the next line")
+            assertEquals("Run this line?", r.sample("the next box") { r.shell.menuTitle!! }, "the arming was for one line")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a: what a Tmux confirm costs as the family's box (measured, simulator; the faces warm), against `POPOVER.md` §3.9 —
+     * open ≤ 1 KB, a notch inside ≤ 500 B, a dismiss ≤ 3 KB. As list levels (the same rig, `f75fd70c`): kill open 261 B, a
+     * notch [110, 316, 166, 75] B, cancel 440 B, the act 312 B; a typed line open 247 B, run 1,235 B.
+     */
+    @Test
+    fun aTmuxConfirmsPricesAsAPopover_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            toKillRow(r, w)
+            fun bytes(x: Read) = x.flushes.map(::batchBytes)
+            val say = { what: String, x: Read -> println("OverlayCachedPaintTest: P4a, $what (measured, simulator): ${price(x)} — ${x.shapes()} misses ${x.misses}") }
+            val cancel: suspend () -> Unit = { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel") }
+            // warm: both steps and a cancel of each, once
+            val toSecond: suspend () -> Unit = { r.gesture(EvenHubMsg.EV_CLICK, "ask"); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act"); r.gesture(EvenHubMsg.EV_CLICK, "asked again") }
+            repeat(2) { toSecond(); cancel() }
+            val open = r.read("kill: open", close = cancel) { r.gesture(EvenHubMsg.EV_CLICK, "ask") }
+            val notch = r.step("kill: notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act") }
+            val again = r.step("kill: asked again") { r.gesture(EvenHubMsg.EV_CLICK, "the first act") }
+            val close = r.step("kill: cancel") { cancel() }
+            toSecond(); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "not yet")
+            say("a Tmux kill, the open", open); say("the notch to the act", notch); say("the first act, asked again", again); say("cancelled", close)
+            val typed = r.read("typed: open", close = cancel) { r.spy.injectText("git status --short && make -j12 check") }
+            val typedNotch = r.step("typed: notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act") }
+            say("a typed line, the open", typed); say("its notch", typedNotch)
+            val run = r.step("typed: run") { r.gesture(EvenHubMsg.EV_CLICK, "run it") }
+            say("the line run, to the live pane", run)
+            p.sent.clear()
+            toKillRow(r, w)
+            toSecond(); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act")
+            val act = r.step("kill: the act") { r.gesture(EvenHubMsg.EV_CLICK, "the second act") }
+            say("the kill's act, to the session list", act)
+            assertEquals(listOf("kill:claude"), p.sent.toList())
+            assertTrue("'Kill session?'" in "${open.shapes()}", "the title is drawn as it is worded, its case kept: ${open.shapes()}")
+            for ((what, x) in listOf("kill" to open, "typed" to typed)) assertTrue(bytes(x).sum() <= 1024, "$what: an open at most 1 KB: ${bytes(x)}")
+            for ((what, x) in listOf("kill" to notch, "typed" to typedNotch)) assertTrue(bytes(x).sum() <= 500, "$what: a notch at most 500 B: ${bytes(x)}")
+            for ((what, x) in listOf("cancel" to close, "act" to act, "run" to run)) assertTrue(bytes(x).sum() <= 3072, "$what: a dismiss at most 3 KB: ${bytes(x)}")
+        } finally { r.close() }
+    }
+
     /** P3bF (D80 item 5): the first row says what its tap does — Dismiss where the notice names no window (a bus alert),
      *  Open where it does. Read on the glass: the rig's face gives every character its own width, so where the row's ink
      *  ends names the word. Watched on `eb7c477b` (Open on both). */

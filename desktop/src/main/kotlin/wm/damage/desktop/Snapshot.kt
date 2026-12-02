@@ -1246,8 +1246,10 @@ object Snapshot {
      * a waiting session's alert box over Main (09f), the sessions list with the waiting session in the lens (09g) and
      * with its waiting mark on a row (09h), the session's Alerts row muted (09i), Main with the muted session still
      * waiting and its next edge raising nothing (09j), a full-screen program's grid with its context rows (09k) and
-     * with the Context rows row off (09l), the live pane at the 288 size (09m). Starts and ends on Main; the Context
-     * rows and Size rows are put back, claude stays muted.
+     * with the Context rows row off (09l), the live pane at the 288 size (09m). POP P4a: the confirm of a typed line (09n),
+     * of ending a session (09o) and its second step (09p), and one at 288 whose line is longer than the box, its last lines in
+     * sight (09q) — each cancelled, nothing sent. Starts and ends on Main; the Context rows and Size rows are put back, claude
+     * stays muted.
      */
     private suspend fun tmuxMoreScenes(shell: Shell, sim: GlassFirmwareSim, out: Path,
         tmuxWin: wm.damage.core.windows.tmux.TmuxWindow, scripted: ScriptedTmux, toWindow: suspend (String) -> Unit,
@@ -1297,6 +1299,29 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_CLICK)             // row 0, "Alerts: on — tap to mute"
         settle(shell, "tmux-muted")
         save(sim, out, "09i-tmux-muted")
+        suspend fun cancelConfirm() {
+            shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            waitFor("the confirm closed") { !shell.menuIsOpen }
+            settle(shell, "tmux-confirm-closed")
+            if (scripted.sent.any { it.startsWith("kill:") || "make" in it }) failures.add("a cancelled Tmux confirm sent something")
+        }
+        shell.services.runOnShell { tmuxWin.onTypedText("git status --short && make -j12 check") }
+        waitFor("the typed line's confirm") { shell.menuConfirm != null }
+        settle(shell, "tmux-confirm-line")
+        save(sim, out, "09n-tmux-confirm-line")
+        cancelConfirm()
+        repeat(3) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }      // → Kill session…
+        settle(shell, "tmux-kill-row")
+        shell.postGesture(EvenHubMsg.EV_CLICK)
+        waitFor("the kill's confirm") { shell.menuConfirm?.confirm?.double == true }
+        settle(shell, "tmux-kill-confirm")
+        save(sim, out, "09o-tmux-kill-confirm")
+        shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)     // → the act
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // asked again
+        waitFor("the second step") { shell.menuConfirm?.second == true }
+        settle(shell, "tmux-kill-second")
+        save(sim, out, "09p-tmux-kill-second")
+        cancelConfirm()
         toMain("tmux-muted-main")
         // build S1-3 B16: the PC's core reads the mute from the PC record (on the phone it arrives through the working copy)
         waitFor("claude's mute in the PC record") {
@@ -1343,6 +1368,13 @@ object Snapshot {
         waitFor("claude at 288") { tmuxWin.title() == "claude" && scripted.sent.count { it == "sub:claude" } > subs288 }
         settle(shell, "tmux-288-live")
         save(sim, out, "09m-tmux-live-288")
+        shell.services.runOnShell { tmuxWin.onTypedText("make " + (1..24).joinToString(" ") { "target-$it" }) }
+        waitFor("the long line's confirm") { shell.menuConfirm != null }
+        settle(shell, "tmux-confirm-long")
+        shell.postGesture(EvenHubMsg.EV_SCROLL_TOP)        // up from Cancel: the body's last lines
+        settle(shell, "tmux-confirm-long-body")
+        save(sim, out, "09q-tmux-confirm-long-288")
+        cancelConfirm()
         shell.services.runOnShell { tmuxWin.appSettings().first { it.name == "Size" }.apply("480") }   // its default
         toMain("tmux-more-done")
     }

@@ -577,6 +577,10 @@ private class FakeServices : ShellServices {
     override fun runOnShell(action: () -> Unit) = action()
     override fun docContentWidth(): Int = 560
     override fun docContentHeight(): Int = 384
+    /** The box up (a confirm is one: POP P4a), and a tap on its row [i]: closed first, as the shell does. */
+    var box: wm.damage.core.shell.MenuSurface.Spec? = null
+    override fun openMenu(spec: wm.damage.core.shell.MenuSurface.Spec, owner: DamageWindow?): Boolean { box = spec; return true }
+    fun tap(i: Int) { val b = box!!; box = null; b.onCommit(i) }
 }
 
 class TmuxWindowTest {
@@ -721,19 +725,22 @@ class TmuxWindowTest {
 
     @Test
     fun typedTextStagesAConfirmAndRunsLiteralPlusEnter() {
-        val (w, p, _) = build()
+        val (w, p, svc) = build()
         p.pushStatus(session("claude"))
         assertFalse(w.onTypedText("ls"), "no session open: refused, the shell narrates")
         (w.view() as WindowView.ListView).onCommit(0)
         assertTrue(w.onTypedText("echo hi"), "staged behind the confirm")
-        assertTrue(w.title().contains("confirm"))
+        val c = (svc.box as wm.damage.core.shell.ConfirmSpec).confirm
+        assertEquals(listOf("Run this line?", "in claude:\necho hi", "Run it (sends + Enter)", "Cancel", "false"),
+            listOf(c.title, c.body, c.act, c.cancel, "${c.double}"), "the line whole, where it goes, asked once")
+        assertEquals("claude" to 2, w.title() to w.levelDepth(), "no level of the window's own (POP P4a)")
         assertTrue(p.sent.none { it.startsWith("lit:") }, "NOTHING ran before the confirm")
-        (w.view() as WindowView.ListView).onCommit(0)
+        svc.tap(1)
         await { p.sent.contains("lit:claude:echo hi") && p.sent.contains("keys:claude:Enter") }
         assertEquals("claude", w.title(), "watching it run")
         // a discarded line runs nothing
         assertTrue(w.onTypedText("rm -rf /"))
-        (w.view() as WindowView.ListView).onCommit(1)
+        svc.tap(0)
         assertTrue(p.sent.none { "rm -rf" in it }, "discard means discard")
     }
 
@@ -762,8 +769,11 @@ class TmuxWindowTest {
         val rows = (w.view() as WindowView.ListView)
         val killIx = 4     // Alerts, Fit, Select (window 1 viewed), Rename, KILL
         rows.onCommit(killIx)
-        assertTrue(w.title().contains("kill"), w.title())
-        (w.view() as WindowView.ListView).onCommit(0)
+        assertEquals("Kill session?" to true, (svc.box as wm.damage.core.shell.ConfirmSpec).confirm.let { it.title to it.double }, "asked twice, as `TmuxCore` says (D96 item 3)")
+        assertTrue("'claude'" in (svc.box as wm.damage.core.shell.ConfirmSpec).confirm.body, (svc.box as wm.damage.core.shell.ConfirmSpec).confirm.body)
+        svc.tap(1)
+        assertTrue((svc.box as wm.damage.core.shell.ConfirmSpec).second && p.sent.none { it.startsWith("kill:") }, "the first act asks again and sends nothing")
+        svc.tap(1)
         await { p.sent.any { it.startsWith("kill:claude") } }
         assertEquals("sessions", w.title(), "back at sessions after the kill")
     }

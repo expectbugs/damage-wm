@@ -711,8 +711,12 @@ object SelfCheck {
         settle(shell, "tmux-key-sent")
         check("sending a key drops back to the live view", tmuxWin.title() == "claude")
         transport.injectText("echo staged")                 // the replica typed-text path
-        awaitTrue("typed text stages a confirm") { tmuxWin.title().contains("confirm") }
+        awaitTrue("typed text stages the confirm") { shell.menuConfirm?.title == "Run this line?" }
+        settle(shell, "tmux-typed-confirm")
+        check("the confirm rests on Cancel", shell.menuCursor == 0 && shell.menuLabels.first() == "Cancel")
         check("nothing ran before the confirm", tmuxScripted.sent.none { it.startsWith("lit:") })
+        shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)      // Cancel → Run
+        settle(shell, "tmux-typed-act")
         shell.postGesture(EvenHubMsg.EV_CLICK)              // Run
         awaitTrue("the confirmed line ran literal + Enter") {
             tmuxScripted.sent.contains("lit:claude:echo staged") &&

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonElement
 import wm.damage.core.app.Answer
+import wm.damage.core.app.Confirm
 import wm.damage.core.app.LocalWindowSource
 import wm.damage.core.app.MemoryRecord
 import wm.damage.core.app.Op
@@ -55,8 +56,9 @@ import wm.damage.core.util.Log
  *   KEYS (list)      the quick dozen (verdict 4) + Snippets/Type/Windows/
  *                    Session…; every send drops back to LIVE to watch it run
  *   plus SNIPPETS, WINDOWS (view any window non-invasively), SESSION_ACTIONS
- *   (mute · fit-to-glass · select-window · rename · kill), KILL_CONFIRM and
- *   TYPE_CONFIRM (typed text ALWAYS stages here before anything runs).
+ *   (mute · fit-to-glass · select-window · rename · kill). Ending a session
+ *   and typed text ask in the shell's one confirm, over whatever level is up
+ *   (POP P4a, [ask]; typed text ALWAYS stages there before anything runs).
  *
  * Keys reach ONE explicitly opened target only (the G2CC rule). Every
  * provider failure lands in the one-shot [notice] riding the title (their D3
@@ -88,7 +90,7 @@ class TmuxGlasses(
     val source: WindowSource,
 ) : DamageWindow("tmux", "Tmux", IconKind.TERMINAL) {
 
-    private enum class Level_ { SESSIONS, LIVE, HISTORY, KEYS, SNIPPETS, WINDOWS, SESSION_ACTIONS, KILL_CONFIRM, TYPE_CONFIRM }
+    private enum class Level_ { SESSIONS, LIVE, HISTORY, KEYS, SNIPPETS, WINDOWS, SESSION_ACTIONS }
 
     private var level = Level_.SESSIONS
     private val sesModel = ListModel()
@@ -96,7 +98,6 @@ class TmuxGlasses(
     private val snipModel = ListModel()
     private val winModel = ListModel()
     private val actModel = ListModel()
-    private val confirmModel = ListModel()
 
     /** Every measure/draw goes through the per-app style (Style.kt). */
     private val tx = styledText(text)
@@ -127,10 +128,6 @@ class TmuxGlasses(
     private var wins: List<TmuxWinInfo> = emptyList()
 
     // ---- typed text (verdict 1: via the replicas; always confirm-to-run) ----
-    private enum class TypedPurpose { SEND, RENAME }
-    private var typed: String? = null
-    private var typedPurpose = TypedPurpose.SEND
-    private var typedReturn = Level_.LIVE
     /** The §4.8 keyboard's draft, kept across a cancel (Adam: draft kept). */
     private var typedDraft = ""
     /** Rename armed from Session… — the NEXT typed line is the new name. */
@@ -150,7 +147,6 @@ class TmuxGlasses(
 
     private val fRow = FontSpec(Face.MONO, 18)
     private val fSmall = FontSpec(Face.MONO, 14)
-    private val fRead = FontSpec(Face.MONO, 16)
     private val fBig = FontSpec(Face.MONO, 18, bold = true)
 
     override val preferredHeight: Int? get() = heightPref
@@ -333,7 +329,7 @@ class TmuxGlasses(
         // directly into the last session where I left off".
         if (from == ActivationSource.MAIN) goRoot()
         // the subscription keys to the TARGET, not the level (R6#1): parking
-        // at a DEEP level (Snippets, Session…, a confirm) unsubscribed, and
+        // at a DEEP level (Snippets, Session…) unsubscribed, and
         // returning + backing to LIVE re-armed nothing — a silently frozen
         // pane. While a target exists, focus re-arms it.
         if (target != null) resubscribe()
@@ -351,7 +347,6 @@ class TmuxGlasses(
         histRaw = null
         histLoading = false
         histOffset = 0
-        typed = null
         renameArmed = false
         provider.subscribe(listener, null)
         level = Level_.SESSIONS
@@ -406,12 +401,6 @@ class TmuxGlasses(
         Level_.SESSION_ACTIONS -> listView(actModel, { actionRows().size },
             { g, i, r, dim -> paintPlainRow(g, actionRows()[i], i, r, dim) },
             { g, r, i -> paintPlainLens(g, r, actionRows().getOrElse(i) { "" }) }, { i -> actionCommit(i) })
-        Level_.KILL_CONFIRM -> listView(confirmModel, { 2 },
-            { g, i, r, dim -> paintPlainRow(g, killRows()[i], i, r, dim) },
-            { g, r, i -> paintPlainLens(g, r, killRows().getOrElse(i) { "" }) }, { i -> killCommit(i) })
-        Level_.TYPE_CONFIRM -> listView(confirmModel, { 2 },
-            { g, i, r, dim -> paintPlainRow(g, typeRows()[i], i, r, dim) },
-            { g, r, _ -> paintTypedLens(g, r) }, { i -> typeCommit(i) })
     }
 
     private fun listView(model: ListModel, count: () -> Int,
@@ -499,7 +488,6 @@ class TmuxGlasses(
         if (spec == target) return false
         val cut = spec.lastIndexOf(':')
         if (cut <= 0 || cut == spec.length - 1) return false
-        typed = null
         open(TmuxTarget(spec.substring(0, cut), spec.substring(cut + 1)))
         return true
     }
@@ -612,7 +600,7 @@ class TmuxGlasses(
             i == qk.size -> { level = Level_.SNIPPETS; snipModel.cursor = 0 }
             i == qk.size + 1 -> {
                 // the §4.8 keyboard (2026-09-01): the composed line still stages
-                // TYPE_CONFIRM exactly like a replica-typed one; the quick keys
+                // the confirm exactly like a replica-typed one; the quick keys
                 // ride along as the LIVE row (a composed line cannot carry an Esc)
                 // the live row: the quick keys a composed line cannot carry
                 // (single characters are typed, not sent), HARMLESS ones first
@@ -756,54 +744,60 @@ class TmuxGlasses(
                 notice = "type the new name on the phone strip, browser page or desktop preview"
                 services?.requestRender(this)
             }
-            rows[i].startsWith("Kill") -> { confirmModel.cursor = 1; level = Level_.KILL_CONFIRM }
+            rows[i].startsWith("Kill") -> killAsk(t)
         }
     }
 
-    private fun killRows(): List<String> {
-        val t = target
-        return listOf("KILL '${t?.session}'${hostSuffix(t?.host ?: "")} — tap to confirm", "cancel")
+    // ------------------------------------------------------------------ the confirms (POP P4a; D96)
+    /**
+     * Ask [c] and run [act] on [t] as it was at this call — the view may move under the box; null asks nothing. A session
+     * that has gone from under the box is said in words and nothing is sent: the view let go of it or is on another one, or
+     * the PC listed it at the open and does not at the act. False: the box did not open.
+     */
+    private fun ask(t: TmuxTarget, c: Confirm?, act: () -> Unit): Boolean {
+        if (c == null) { act(); return true }
+        fun listed() = sessions.any { it.host == t.host && it.name == t.session }
+        val was = listed()
+        return services?.openConfirm(c, owner = this) {
+            val gone = when {
+                target?.let { mutedKey(it) } != mutedKey(t) -> "is not the session in view any more"
+                was && !listed() -> "is not on the PC's list any more"
+                else -> null
+            }
+            if (gone == null) { notice = null; act() }
+            else services?.notifyInternal("tmux", "Nothing sent — '${t.session}' $gone", answer = true)
+        } == true
     }
 
-    private fun killCommit(i: Int) {
-        val t = target ?: return
-        if (i != 0) { level = Level_.SESSION_ACTIONS; return }
-        level = Level_.SESSIONS
-        target = null
-        provider.subscribe(listener, null)
-        busy("ending the session") { provider.killSession(t) }
+    private fun killAsk(t: TmuxTarget) {
+        val opened = ask(t, TmuxCore.confirmOf(TmuxCore.END, "Kill session?",
+            "'${t.session}'${hostSuffix(t.host)} ends, with every program running in it.", "Kill")) {
+            level = Level_.SESSIONS
+            target = null
+            provider.subscribe(listener, null)
+            busy("ending the session") { provider.killSession(t) }
+        }
+        if (!opened) { notice = "the confirm did not open"; services?.requestRender(this) }
     }
 
-    // ------------------------------------------------------------------ typed text
+    /** A typed line (the keyboard's or a replica's): staged in the confirm, whole — nothing has run. A cancel, and any other
+     *  end of the box, drops it. */
     override fun onTypedText(line: String): Boolean {
-        if (target == null || level == Level_.SESSIONS) return false
-        typed = line
-        typedPurpose = if (renameArmed) TypedPurpose.RENAME else TypedPurpose.SEND
-        renameArmed = false
-        typedReturn = if (level == Level_.TYPE_CONFIRM) typedReturn else level
-        confirmModel.cursor = 0
-        level = Level_.TYPE_CONFIRM
-        return true   // staged behind the confirm — nothing has run
+        val t = target ?: return false
+        if (level == Level_.SESSIONS) return false
+        if (renameArmed) return renameAsk(t, line).also { if (it) renameArmed = false }
+        return ask(t, TmuxCore.confirmOf(TmuxCore.LINE, "Run this line?", "in ${t.label}${hostSuffix(t.host)}:\n$line", "Run it (sends + Enter)")) {
+            level = Level_.LIVE
+            busy("typing into ${t.label}") {
+                provider.sendLiteral(t, line)
+                provider.sendKeys(t, listOf("Enter"))   // always-run on confirm (G2CC, Adam 2026-06-18)
+            }
+        }
     }
 
-    private fun typeRows(): List<String> = listOf(
-        if (typedPurpose == TypedPurpose.RENAME) "Rename the session — tap to apply"
-        else "Run it (sends + Enter) — tap to confirm",
-        "discard",
-    )
-
-    private fun paintTypedLens(g: Gray8, r: Rect) {
-        val head = if (typedPurpose == TypedPurpose.RENAME) "rename → " else "type → "
-        drawFit(g, r.x + 16, r.y + 6, head + (target?.label ?: ""), Level.HEAD, fSmall, r.w - 32)
-        drawFit(g, r.x + 16, Draw.lineBelow(tx, fSmall, r.y + 6, r.y + 26), sanitizeKeepMono(typed ?: ""), Level.BODY, fRow, r.w - 32)
-    }
-
-    private fun typeCommit(i: Int) {
-        val t = target ?: return
-        val line = typed
-        typed = null
-        if (i != 0 || line == null) { level = typedReturn; return }
-        if (typedPurpose == TypedPurpose.RENAME) {
+    /** The new name is a typed line, and a typed line always asks (verdict 1) — the core's rename by itself does not. */
+    private fun renameAsk(t: TmuxTarget, line: String): Boolean =
+        ask(t, Confirm("Rename the session?", "'${t.session}'${hostSuffix(t.host)} becomes:\n$line", "Rename")) {
             level = Level_.SESSION_ACTIONS
             busy("renaming") {
                 provider.renameSession(t, line)
@@ -820,14 +814,7 @@ class TmuxGlasses(
                     }
                 }
             }
-        } else {
-            level = Level_.LIVE
-            busy("typing into ${t.label}") {
-                provider.sendLiteral(t, line)
-                provider.sendKeys(t, listOf("Enter"))   // always-run on confirm (G2CC, Adam 2026-06-18)
-            }
         }
-    }
 
     // ------------------------------------------------------------------ chrome
     override fun title(): String {
@@ -842,8 +829,6 @@ class TmuxGlasses(
             Level_.SNIPPETS -> "snippets"
             Level_.WINDOWS -> "${target?.session} · windows"
             Level_.SESSION_ACTIONS -> "${target?.label} · session"
-            Level_.KILL_CONFIRM -> "kill?"
-            Level_.TYPE_CONFIRM -> "confirm"
         }
         notice?.let { return "$base · ! $it" }
         // §10.5's staleness surface reaches EVERY level (review §30): the live
@@ -881,7 +866,6 @@ class TmuxGlasses(
         Level_.LIVE -> 2
         Level_.HISTORY, Level_.KEYS -> 3
         Level_.SNIPPETS, Level_.WINDOWS, Level_.SESSION_ACTIONS -> 4
-        Level_.KILL_CONFIRM, Level_.TYPE_CONFIRM -> 5
     }
 
     override fun back(): Boolean = when (level) {
@@ -897,8 +881,6 @@ class TmuxGlasses(
         Level_.KEYS -> { level = Level_.LIVE; true }
         Level_.SNIPPETS, Level_.WINDOWS -> { level = Level_.KEYS; true }
         Level_.SESSION_ACTIONS -> { renameArmed = false; level = Level_.KEYS; true }
-        Level_.KILL_CONFIRM -> { level = Level_.SESSION_ACTIONS; true }
-        Level_.TYPE_CONFIRM -> { typed = null; level = typedReturn; true }
     }
 
     // ------------------------------------------------------------------ settings
@@ -953,7 +935,7 @@ class TmuxGlasses(
             // the record says the peer LEFT (or ended) the session: keeping
             // the stale target had the new override resubscribe a closed pane —
             // a 1 Hz failing exec forever (R4#2). Gate on HOLDING a target,
-            // not on a level list (R6#3): at Snippets/Session…/a confirm the
+            // not on a level list (R6#3): at Snippets/Session… the
             // three-level gate skipped this, kept the orphan poll, and the
             // next save re-stamped level=live over the peer's newer record.
             // And UNSUBSCRIBE like back() does (R5#2).
@@ -999,18 +981,6 @@ class TmuxGlasses(
      *  renders true, with the per-glyph coverage fallback. */
     private fun sanitize(s: String): String = buildString(s.length) {
         for (ch in s) append(if (ch.code in 0x20..0x7E) ch else '·')
-    }
-
-    /** History lines keep what JetBrains Mono can draw (box drawing included);
-     *  only genuinely uncovered glyphs become '·'. */
-    private fun sanitizeKeepMono(s: String): String = buildString(s.length) {
-        for (ch in s) {
-            append(when {
-                ch.code in 0x20..0x7E -> ch
-                tx.covers(ch.toString(), fRead) -> ch
-                else -> '·'
-            })
-        }
     }
 
     /** Through the shared kit (§16.11, 2026-09-01): a cut is ADVERTISED with
