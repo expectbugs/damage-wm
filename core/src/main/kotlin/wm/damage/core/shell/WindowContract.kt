@@ -385,6 +385,20 @@ interface ShellServices {
 }
 
 /**
+ * POP P4s (D96): how a window of the glasses asks before an act, [w] in front: [c] (the core's `confirmOf` where there is one;
+ * null asks nothing and acts at once) in the one confirm. [act] holds what it acts on from THIS call. At the tap [gone] says why
+ * what it was about is not there any more (null: it is): then those words are shown, whatever the settings say, and nothing is done.
+ * False where the box did not open: the caller says so.
+ */
+fun ShellServices?.ask(w: DamageWindow, c: Confirm?, gone: () -> String? = { null }, act: () -> Unit): Boolean {
+    if (c == null) { act(); return true }
+    return this?.openConfirm(c, owner = w) {
+        val why = gone()
+        if (why == null) act() else notifyInternal(w.id, "Nothing done — $why", answer = true)
+    } == true
+}
+
+/**
  * CONFIRM's box (stage P4a; `POPOVER.md` §4.3, D96): a form of MENU on the shell's one stack that carries the [confirm] it asks
  * — its title, its body whole, Cancel at rest, the act one notch away. A tap on the act runs `onAct`, once, after the box
  * closed; where [confirm] asks twice ([Confirm.double]) the first tap opens the [second] step through `again`, and a close

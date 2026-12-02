@@ -2,9 +2,9 @@ package wm.damage.core.app
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * POP P1 (`CONTRACT.md` §4.3; POP-spec O4; decisions D11, D15): the one shape of a confirm. Today four cores mark a
- * confirm each its own way (Reader's text, Tmux's flag, Files' and Torrents' objects); they move onto this class in
- * P4, with the confirm sites (`REPLAN.md` §18.3 step 5), so their call sites change once.
+ * POP P1 (`CONTRACT.md` §4.3; POP-spec O4; decisions D11, D15): the one shape of a confirm. Since P4a (D96 item 8) every
+ * confirm on the glasses is one. Whether an action asks, and whether twice, has one source: the window core's action
+ * list where it has one (`FilesCore`, `TorrentsCore`, `TmuxCore`, `ReaderCore`: their `confirmOf`), the presenter elsewhere.
  */
 
 /**

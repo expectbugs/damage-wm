@@ -14,6 +14,7 @@ import wm.damage.core.app.ActionSpec
 import wm.damage.core.app.ActionTable
 import wm.damage.core.app.Admit
 import wm.damage.core.app.ApplyRule
+import wm.damage.core.app.Confirm
 import wm.damage.core.app.Draft
 import wm.damage.core.app.Item
 import wm.damage.core.app.Kind
@@ -69,7 +70,7 @@ class FilesCore(
                 put("id", a.id); put("label", a.label); put("kind", a.kind); put("level", Levels.FULL)
                 put("into", a.into ?: "view")
                 if (a.job) put("job", true)
-                a.confirm?.let { put("confirm", it) }
+                if (a.confirm) put("confirm", buildJsonObject { put("double", a.double) })
             })
         })
         put("settings", settings(state))
@@ -78,9 +79,10 @@ class FilesCore(
     /** Files' levels are PC-served scopes (`FilesScopes`), not record levels. */
     override fun level(state: WindowState, addr: String): JsonObject? = null
 
-    /** One action as the description lists it (C§4.1; kinds as C§12 gives them). */
+    /** One action as the description lists it (C§4.1; kinds as C§12 gives them). [confirm]: it asks first; [double] (D96 item
+     *  3): it asks twice, because it cannot be undone. */
     data class ActionDesc(val id: String, val label: String, val kind: String, val into: String?, val job: Boolean = false,
-                          val confirm: JsonObject? = null)
+                          val confirm: Boolean = false, val double: Boolean = false)
 
     companion object {
         const val WINDOW = "files"
@@ -145,11 +147,16 @@ class FilesCore(
             ActionDesc(RENAME, "Rename", "i", "program", job = true),
             ActionDesc(MKDIR, "New folder", "i", "program", job = true),
             ActionDesc(UPLOAD, "Upload", "i", "program", job = true),
-            ActionDesc(TRASH, "Move to Trash", "r", "program", job = true, confirm = buildJsonObject { put("double", false) }),
+            ActionDesc(TRASH, "Move to Trash", "r", "program", job = true, confirm = true),
             ActionDesc(RESTORE, "Restore", "r", "program", job = true),
-            ActionDesc(PURGE, "Delete forever", "i", "program", job = true, confirm = buildJsonObject { put("double", true) }),
+            ActionDesc(PURGE, "Delete forever", "i", "program", job = true, confirm = true, double = true),
             ActionDesc(STATS, "Stats", "job", "program", job = true),
         )
+
+        /** The one source of whether an action asks, and whether twice (D96 item 8): null where it does not. The words are
+         *  the presenter's. */
+        fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
+            ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act, double = it.double) else null }
 
         /** Files' rule at apply time (L1 F2: no check of the rows' values — every reader drops a value that is not
          *  one): the core's clear of a cut ([clearCutDraft]) changes nothing unless the clipboard still holds that
