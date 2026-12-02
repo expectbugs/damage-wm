@@ -1132,7 +1132,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     /** What [draw] changes of [surface] inside [bw]×[bh] from ([bx], [by]) (clipped), recorded in a survey's paint [list] as a
      *  small picture — the 4-bit levels, cut to their ink — moved by ([dx], [dy]): a character the host draws, and C4 K4b a
      *  polygon, an ellipse, a copied picture ([paintLog]) and a run whose glyph boxes leave the temp ([cachedRun]). A 0
-     *  drawn over ink is in no record: the description's pixel check then refuses the row, as before. */
+     *  drawn over ink (a picture's 0 is transparent: a glyph's faint edge on the lens band's rule) goes before it as fills. */
     private fun inked(list: MutableList<PaintDraw>, surface: Gray8, bx: Int, by: Int, bw: Int, bh: Int, dx: Int, dy: Int, draw: () -> Unit) {
         val x0 = maxOf(0, bx); val y0 = maxOf(0, by)
         val w = minOf(surface.w, bx + bw) - x0
@@ -1142,6 +1142,13 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         val was = IntArray(w * h) { lv(it) }
         draw()
         val now = IntArray(w * h) { q -> lv(q).let { if (it == was[q]) 0 else it } }
+        var q = 0
+        while (q < w * h) {
+            var e = q
+            while (e < w * h && e / w == q / w && was[e] != 0 && lv(e) == 0) e++
+            if (e > q) list += FillDraw(Rect(x0 + q % w + dx, y0 + q / w + dy, e - q, 1), 0)
+            q = maxOf(e, q + 1)
+        }
         val ink = now.indices.filter { now[it] != 0 }
         if (ink.isEmpty()) return
         val l = ink.minOf { it % w }; val r = ink.maxOf { it % w } + 1

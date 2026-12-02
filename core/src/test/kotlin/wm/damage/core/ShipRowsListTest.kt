@@ -16,9 +16,10 @@ import kotlinx.serialization.json.jsonObject
  * Build C4 stage K4b (`FIRMWARE.md` §8.9 "A window's list on text rows", §8.10): a window's list on text rows as glasses list 1 —
  * its pans for Depth and for Scramble with both wraps, a changed row's records written in place and then a notch on the
  * programs staged before it ([ShipVectors.rowsListActs]) — as v6 conformance-vector INPUTS: each act plays on the firmware
- * model with no refusal, both lenses ending on the rig's shadow, every pan whole on RIGHT; each vector lists the feature sets that have ROWS and carries no expectation (the fork's runner fills
- * them; none is edited by hand). With `DAMAGE_SHIP_DUMP=DIR` the inputs are written into DIR, never into
- * `firmware/vectors/`. Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device.
+ * model with no refusal, both lenses ending on the rig's shadow, every pan whole on RIGHT; each captured vector lists the
+ * feature sets that have ROWS and carries no expectation (the fork's runner fills them; none is edited by hand). With
+ * `DAMAGE_SHIP_DUMP=DIR` the inputs are written into DIR, never into `firmware/vectors/`. Context for the reader: Adam's own
+ * glasses on his own firmware fork; nothing here contacts a device.
  */
 class ShipRowsListTest {
 

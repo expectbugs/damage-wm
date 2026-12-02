@@ -47,6 +47,8 @@ class WindowRowsTest {
     class Rows(val n: Int, private val tx: TextRasterizer) {
         val titles = Array(n) { i -> listOf("The Long Way Home", "Night Drive", "debian-13.iso", "Zebra and Fox", "q")[i % 5] + " $i" }
         val details = Array(n) { i -> "${i * 7 % 100}% ${i + 1}.2 MB/s" }
+        /** A line the band form alone draws ("": none). */
+        val lens = Array(n) { "" }
         /** The marks drawn in each row: bit 0 a polygon, 1 a copied picture, 2 an icon. */
         val marks = IntArray(n) { it % 8 }
         private val row = FontSpec(Face.SYSTEM, 18)
@@ -67,6 +69,7 @@ class WindowRowsTest {
             { g, r, i ->
                 tx.draw(g, r.x + 24, r.y + 4, titles[i], head, Level.HEAD)
                 tx.draw(g, r.right - 60 - tx.measure(details[i], small), r.y + 6, details[i], small, Level.DIM)
+                if (lens[i].isNotEmpty()) tx.draw(g, r.x + 300, r.y + 6, lens[i], small, Level.DIM)
                 tx.draw(g, r.x + 24, r.bottom - tx.metrics(small).let { it.ascent + it.descent } + 1, "row $i of $n, its line past the band", small, Level.BODY)
                 mark(g, i, r)
             }, {})
@@ -271,7 +274,9 @@ class WindowRowsTest {
             g.blit(Gray8(8, 8).also { it.fillRect(2, 2, 4, 4, 204) }, Rect(0, 0, 8, 8), 20, 6)
             g.fillEllipse(34, 5, 9, 9, 170)
             g.outlineEllipse(48, 5, 9, 9, 255, 2)
+            g.fillRect(0, 28, 60, 2, 51)
             g.blit(Gray8(8, 8).also { it.fillRect(0, 0, 8, 8, 85) }, Rect(0, 0, 8, 8), 56, 26)      // cut at the surface's corner
+            g.blit(Gray8(8, 8).also { it.fillRect(2, 2, 4, 4, 204) }, Rect(0, 0, 8, 8), 30, 22)     // its empty rows over the rule
         }
         val plain = Gray8(60, 30).also { paint(it) }
         val g = Gray8(60, 30)
@@ -281,7 +286,8 @@ class WindowRowsTest {
         val icons = drawn.filterIsInstance<wm.damage.core.comp.IconDraw>()
         assertEquals(listOf(Triple(22, 8, 4 to 4), Triple(56, 26, 4 to 4)), listOf(icons[1], icons[4]).map { Triple(it.x, it.y, it.w to it.h) }, "a copy is cut to its ink and to the surface")
         val row = RowRecords.describe("the test", 0, g, drawn, emptyMap()) { _ -> { _, _ -> 0 } }
-        assertEquals(5, row.items.size, "five pictures, no row as pixels: ${row.items}")
+        assertEquals(listOf(6, 3), listOf(row.items.count { it is RowRecords.Piece }, row.items.count { it is RowRecords.Fill }),
+            "six pictures, the rule, and what the last copy's empty rows cleared of it as two fills — no row as pixels: ${row.items}")
         assertEquals(null, g.paintLog, "the log is off after the survey")
     }
 

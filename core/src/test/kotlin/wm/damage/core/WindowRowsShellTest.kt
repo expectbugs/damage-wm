@@ -72,6 +72,7 @@ class WindowRowsShellTest {
     fun aChangedRowIsWrittenInPlaceByTheShell_K4b(): Unit = runBlocking {
         val win = TextWin(12)
         val r = rig(win)
+        win.rows.lens[0] = "lens 12"
         try {
             r.up(); r.open("tw"); r.windowBound("Texty")
             val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
@@ -96,6 +97,7 @@ class WindowRowsShellTest {
             change("digits beside the band", 1) { it.details[1] = "98% 0.7 MB/s" }
             change("a title beside the band", 11) { it.titles[11] = "Jazz & Quiet Wives" }
             change("digits under the band", 0) { it.details[0] = "55% 4.4 MB/s" }
+            change("a line the band form alone draws, under the band", 0) { it.lens[0] = "lens 57" }
             lists.notch(r, CfwModes.EV_UPROLL, "onto the first changed row")
             lists.notch(r, CfwModes.EV_DOWNROLL, "back"); lists.notch(r, CfwModes.EV_DOWNROLL, "onto the second, across the wrap")
         } finally { r.close() }
