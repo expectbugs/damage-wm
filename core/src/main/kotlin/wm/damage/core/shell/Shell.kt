@@ -1500,7 +1500,9 @@ class Shell(
                     is Msg.Notice -> handleNotice(m.n)
                     // P6 item 2 (LC-1): a parked window's request composes nothing; its divider tick rides the chrome
                     is Msg.Invalidate -> if (!showsRequestOf(m.windowId)) chromeDirty = true
-                        else if (mode == Mode.EXCLUSIVE) paintExclusiveDelta()
+                        // Music stage L2X: the window's own height (a Size set while its whole-panel mode is up) re-lays the
+                        // shell here as in the window mode — the swap repaints the panel whole
+                        else if (mode == Mode.EXCLUSIVE) { if (!syncLayout()) paintExclusiveDelta() }
                         else if (mode != Mode.SILENT) { syncLayout(); composeContent() }
                     is Msg.Run -> m.action()
                     is Msg.Shutdown -> try {
