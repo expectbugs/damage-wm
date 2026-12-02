@@ -113,6 +113,8 @@ class MainTextRowsShellTest {
             val tr = assertNotNull(ms.textRows, "on text rows: ${ms.rowsRefused}; mainstage ${r.notes("mainstage").takeLast(4)}")
             assertEquals(CfwModes.mainRegion(r.t.state.value.cacheSize, true).first, tr.at, "first in Main's region")
             assertTrue(r.notes("mainstage").any { it.startsWith("staged") && "text rows ${tr.bytes.size} B first at" in it }, "the staged note says so: ${r.notes("mainstage")}")
+            // C4 K4a: the text-row staging's own words — no strip, no band picture, and no clause that is 0 at every staging
+            assertTrue(r.notes("mainstage").filter { it.startsWith("staged") }.none { "strip" in it || "at that size" in it || "band slot" in it }, "nothing of a picture staging: ${r.notes("mainstage")}")
             assertTrue(r.notes("mainstage").none { it.startsWith("on pictures") }, "no pictures line: ${r.notes("mainstage")}")
         } finally { r.close() }
     }
@@ -250,8 +252,8 @@ class MainTextRowsShellTest {
     }
 
     /**
-     * C4 K3F (D85 2, reader a's finding 2): a change of a row's detail alone — its row form as it was — writes both text-row
-     * records only while no entry is live on either lens, whatever the pieces: the records' bytes on the glasses are compared
+     * C4 K3F (D85 2, reader a's finding 2): a change of a row's detail alone — its row form as it was — writes its band's
+     * text-row record (C4 K4a: that one alone) only while no entry is live on either lens, whatever the pieces: both records' bytes on the glasses are compared
      * before every packet, and a notch fired there, while a piece is under way, matches no entry (the phone draws that one).
      */
     @Test
@@ -288,6 +290,8 @@ class MainTextRowsShellTest {
             r.t.onWrite = null
             look()
             assertTrue(changes.size >= 2, "both lenses' records changed: $changes")
+            assertTrue(r.notes("mainstage").first { it.startsWith("row 3 re-staged") }.let { "Main's band row 3's text-row record" in it && "Main row 3's text-row record" !in it },
+                "the band's record alone: ${r.notes("mainstage").takeLast(4)}")
             assertEquals(emptyList<String>(), wrong.toList(), "the records written with no entry live")
             assertTrue(r.notes("mainstage").any { it.startsWith("withdrawn — row 3 changed: its text-row records go") }, "said: ${r.notes("mainstage").takeLast(5)}")
             assertTrue(r.notes("mainstage").none { it.startsWith("dropped") }, "nothing dropped: ${r.notes("mainstage").takeLast(4)}")

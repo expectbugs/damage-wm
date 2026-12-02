@@ -829,24 +829,26 @@ class OracleWalkTest {
      * C4 K3F (reader b's finding 2): the local walk at ladder stage 6 on a bit-12 build (256 KiB, `FIRMWARE.md` §8.9) with
      * Depth and with Scramble on Main, at the four heights — Main on text rows, one of its rows holding characters the host
      * draws ("—" and "…": small PIECEs in a text row) and changing its words through the walk, so its records are written
-     * in place between the notches. The truth oracle at every settle; no divergence; text rows in force at the end.
+     * in place between the notches. C4 K4a: the Depth walks under `Taps · glasses`, so the taps among the events play the
+     * press from the band's records and the act's repaint closes it. The truth oracle at every settle; no divergence; text
+     * rows in force at the end.
      */
     @Test
     fun localEventsOnTextRowsKeepTheOracleAtStage6_K3F(): Unit = runBlocking {
-        var restaged = 0; var drawn = 0
+        var restaged = 0; var drawn = 0; var pressed = 0
         for (h in ShellSettings.HEIGHTS) for (effect in listOf("depth", "scramble")) {
-            val taps = wm.damage.core.local.Taps.REPORT
+            val taps = if (effect == "depth") wm.damage.core.local.Taps.GLASSES else wm.damage.core.local.Taps.REPORT
             val rig = Rig(h, seed = 0xD4_11CAL + h + effect.length, contract = 2, cached = true, stage5 = true, taps = taps, scrollEffect = effect, stage6 = true)
             val tag = "c4 stage 6 h=$h $effect"
             rig.surfaces.line = WALK_LINES[0]
             try {
-                val (local, drew, _, _) = localWalk(rig, tag, taps) { step ->
+                val (local, drew, presses, _) = localWalk(rig, tag, taps) { step ->
                     if (step % 12 == 0) { rig.surfaces.line = WALK_LINES[step / 12 % WALK_LINES.size]; rig.shell.services.requestRender(rig.surfaces) }
                 }
                 val b = rig.shell.mainBinding
                 val ms = b.staging
                 val tr = ms?.textRows
-                println("$tag: $local local event(s), $drew notch(es) drew; plays ${ms?.plays}; ${b.restageCount} row(s) re-staged, ${b.stagings} staging(s); " +
+                println("$tag: $local local event(s), $drew notch(es) drew, $presses press(es); plays ${ms?.plays}; ${b.restageCount} row(s) re-staged, ${b.stagings} staging(s); " +
                     "${rig.shell.divergencesReported} divergence(s) reported")
                 assertTrue(rig.transport.state.value.rows, "$tag: ROWS in force")
                 assertTrue(tr != null && tr.asPixels.isEmpty(), "$tag: Main on text rows, every row text: ${ms?.rowsRefused ?: tr?.asPixels}")
@@ -855,12 +857,13 @@ class OracleWalkTest {
                 assertEquals(wm.damage.core.motion.ScrollEffect.byId(effect), ms.plays.effect, "$tag: Main's staging plays $effect")
                 assertTrue(drew >= 2, "$tag: the walk fired $local local event(s), $drew notches that drew — it proves less than it claims")
                 assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
-                restaged += b.restageCount; drawn += drew
+                restaged += b.restageCount; drawn += drew; pressed += presses
             } finally {
                 rig.stop()
             }
         }
         assertTrue(restaged >= 4 && drawn >= 40, "the eight walks re-staged $restaged row(s) in place and drew $drawn notches in all — they prove less than they claim")
+        assertTrue(pressed >= 4, "the four Depth walks played $pressed press(es) — they prove less than they claim")
     }
 
     /**

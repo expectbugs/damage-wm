@@ -530,7 +530,10 @@ internal object ShipVectors {
                         val taps: Taps = Taps.REPORT, val atLast: Boolean = false,
                         /** C3 DM-2aF (decisions FA 3): captured with [NoisyText], whose glyphs differ code by code, where a fill
                          *  must see which glyph the firmware draws (Matrix's noise); else [FakeText]. */
-                        val noisy: Boolean = false) : Act
+                        val noisy: Boolean = false,
+                        /** C4 K4a: the ladder stage of the act's session. 6: Main on text rows on a bit-12 build, captured with
+                         *  [CodeFace], which tells every letter apart ([rowsRingActs]). */
+                        val stage: Int = 5) : Act
 
     /**
      * C3 SVR: at 288 and 352 (the heights where his eight rows wrap, so Main is a ring list), each Scroll effect's NOTCHES
@@ -604,6 +607,22 @@ internal object ShipVectors {
      *  C3 DM-2bF (decisions FA 3): captured with [NoisyText], so the fill sees which glyph and which
      *  private font each cell draws. */
     fun dm2bActs(): List<Act> = listOf(RingSpec("${PREFIX}ring-scramble-352", ScrollEffect.SCRAMBLE, 352, RingForm.NOTCHES, noisy = true))
+
+    /**
+     * C4 K4a (`FIRMWARE.md` §8.9, §8.10; `private/build087/C4-K4a-brief.md`, "Ship inputs"; D103, the fill's findings 1 and
+     * 3): what stage 6's seven scroll acts ([rowsActs]) do not hold, at 352 (a ring list) with [CodeFace], which tells the
+     * letters apart, so a row one too high is another panel: the press — one ROWS segment of the band's table at the tap's
+     * own cursor — at row 0 and at the last row; a notch each way in the middle and across the ring's wrap, for Depth and for
+     * Scramble (the alphabet's table across the wrap); a changed row's records written in place with the list withdrawn, a
+     * notch in between, then notches on the programs staged before it ([RingForm.WITHDRAW]). INPUTS ONLY: written by
+     * `ShipRowsRingTest` with `DAMAGE_SHIP_DUMP=DIR`, filled by the fork's runner, not among [acts] until then.
+     */
+    fun rowsRingActs(): List<RingSpec> = listOf(
+        RingSpec("${PREFIX6}rows-press-row0-352", ScrollEffect.DEPTH, 352, RingForm.TAP, Taps.GLASSES, stage = 6),
+        RingSpec("${PREFIX6}rows-press-last-352", ScrollEffect.DEPTH, 352, RingForm.TAP, Taps.GLASSES, atLast = true, stage = 6),
+        RingSpec("${PREFIX6}rows-wrap-depth-352", ScrollEffect.DEPTH, 352, RingForm.NOTCHES, stage = 6),
+        RingSpec("${PREFIX6}rows-wrap-scramble-352", ScrollEffect.SCRAMBLE, 352, RingForm.NOTCHES, stage = 6),
+        RingSpec("${PREFIX6}rows-changed-352", ScrollEffect.DEPTH, 352, RingForm.WITHDRAW, stage = 6))
 
     /** C3 stage X2MX2 (decisions CM (2)): Crush's notch on Main's ring list at 352 answered only after its END ([RingForm.LATE]). */
     fun x2mx2Acts(): List<Act> = listOf(RingSpec("${PREFIX}ring-crush-late-352", ScrollEffect.CRUSH, 352, RingForm.LATE))
@@ -942,7 +961,9 @@ internal object ShipVectors {
     }
 
     private suspend fun captureRing(spec: RingSpec): Captured {
-        val r = TransitionShellTest.Rig(stage = 5, kib256 = true, taps = spec.taps, nRows = MAIN_WINDOWS, text = if (spec.noisy) NoisyText() else FakeText())
+        val rows6 = spec.stage >= 6
+        val r = TransitionShellTest.Rig(features = if (rows6) FEATURES6_RIG else 0xdff, stage = spec.stage, kib256 = true, taps = spec.taps, nRows = MAIN_WINDOWS,
+            text = if (rows6) CodeFace() else if (spec.noisy) NoisyText() else FakeText())
         try {
             // the slots whose instances place the act's events: Main's pans (0, 1); with a transition, its halves (2, 3) too
             val slots = if (spec.form == RingForm.TAP || spec.form == RingForm.UNDER_BACK) listOf(0, 1, 2, 3) else listOf(0, 1)
@@ -957,6 +978,8 @@ internal object ShipVectors {
                 "${spec.name}: Main's staging holds (ring, effect, T, P, P in force) $staged, not the ring form of ${spec.effect.word} with its period in force" }
             val t = staged[2] as Int; val period = staged[3] as Int
             checkPlays(r, spec.name, spec.effect, stage5 = true)
+            check((r.onLoop { r.shell.mainBinding.staging?.textRows } != null) == rows6) {
+                "${spec.name}: Main is ${if (rows6) "not on text rows at stage 6" else "on text rows at stage 5"} (${r.onLoop { r.shell.mainBinding.staging?.rowsRefused }})" }
             val pressT = r.onLoop { r.shell.mainBinding.staging!!.press.program.T }
             val list = r.onLoop { r.shell.mainBoundForTest().first } ?: error("${spec.name}: Main's list not bound")
             val count = list.count
@@ -1286,7 +1309,8 @@ internal object ShipVectors {
             check(st.flagsInForce == 0x7c) { "${spec.name}: flags in force 0x${st.flagsInForce.toString(16)}, not stage 5's 0x7c" }
             val finalCrc = synchronized(r.sim) { Arm.entries.associateWith { r.sim.shadowCrc32(it) } }
             val applied = ArrayList<DamageMsg.Applied>()
-            val vec = vector(spec.name, recorded, st.cacheSize / 1024, st.flagsInForce, finalCrc, ArrayList(), slots, ANY_TAG, applied) { _, bodies ->
+            val vec = vector(spec.name, recorded, st.cacheSize / 1024, st.flagsInForce, finalCrc, ArrayList(), slots, ANY_TAG, applied,
+                features = if (rows6) FEATURES6 else FEATURES) { _, bodies ->
                 check(bodies.none { it.outcome == DamageMsg.OUTCOME_REFUSED }) { "${spec.name}: a refusal on RIGHT: ${said(bodies, 0..3)}" }
                 check(bodies.filter { it.outcome == DamageMsg.OUTCOME_DREW }.all { (it.folded ?: 0L) == 0L }) { "${spec.name}: a step folded: ${said(bodies, 0..3)}" }
                 val pans = bodies.filter { it.slot == ListStaging.SLOT && it.tag?.let { g -> g and 0xC000 == 0 } == true }
@@ -1402,7 +1426,7 @@ internal object ShipVectors {
             }
             words += "RIGHT's 115s: ${applied.joinToString(" | ") { it.describe().substringBefore(" uptime") }}"
             val answers = act.filter { ss -> ss.any { answerList(it) >= 0 } }.map { shape(it) }.distinct()
-            return Captured(spec, vec, listOf("${spec.effect.word} T $t P $period, ring at ${spec.height}, stage 5 (flags 0x${st.flagsInForce.toString(16)}), " +
+            return Captured(spec, vec, listOf("${spec.effect.word} T $t P $period, ring at ${spec.height}, stage ${spec.stage} (flags 0x${st.flagsInForce.toString(16)}), " +
                 "${spec.form.name.lowercase()}${if (spec.form == RingForm.TAP) " ${spec.taps.name.lowercase()} ${if (spec.atLast) "last row" else "row 0"}" else ""}: " +
                 "${commits.size} COMMIT(s); the bind batch [${shape(bind)}]; the act's answer batches ${answers.map { "[$it]" }}") + words)
         } finally { r.close() }
