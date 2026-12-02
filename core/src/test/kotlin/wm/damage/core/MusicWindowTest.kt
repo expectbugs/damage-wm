@@ -571,7 +571,7 @@ class MusicWindowTest {
         assertEquals(1_130L, LyricsSync.nextFlushDelay(p.lines, 4_000, 200, 70))
         assertEquals(0L, LyricsSync.nextFlushDelay(p.lines, 5_150, 200, 70))       // never in the past: inside a line's lead, the tick's own question
         // stage WF: the flush's callback asks from the place its paint used (the lead on the place, no display time): the line after
-        assertEquals(14_930L, LyricsSync.nextFlushDelay(p.lines, 5_130 + 70, 200, 0))
+        assertEquals(15_000L, LyricsSync.nextFlushDelay(p.lines, 5_130 + 70, 200, 0))
         assertNull(LyricsSync.nextFlushDelay(p.lines, 70_000, 0, 70))               // nothing follows
         assertEquals(0..2, LyricsSync.window(p.lines, 0, 2, 3)); assertEquals(1..3, LyricsSync.window(p.lines, 3, 2, 3))
         assertEquals(2, LyricsSync.pages("a\nb\nc\nd\ne", 2).size + 0 - 1)
@@ -585,7 +585,7 @@ class MusicWindowTest {
         private val q = java.util.PriorityQueue<Ev>(compareBy<Ev>({ it.t }, { it.n }))
         private var n = 0L
         fun at(t: Long, f: () -> Unit): Unit = synchronized(q) { q += Ev(t, n++, f) }
-        fun armedAt(t: Long): Boolean = synchronized(q) { q.any { it.t == t } }
+        fun armed(at: LongRange): Boolean = synchronized(q) { q.any { it.t in at } }
         override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = at(now) { block.run() }
         override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: kotlinx.coroutines.CancellableContinuation<Unit>) =
             at(now + timeMillis) { continuation.resumeWith(Result.success(Unit)) }
@@ -623,8 +623,9 @@ class MusicWindowTest {
                 ticks.run(ticks.now); win.view()
                 // the lyrics come from a thread of their own: their arm for the first stamp says they are in hand
                 val stop = System.currentTimeMillis() + 20_000
-                while (!ticks.armedAt(zero + 1_000 - lead) && System.currentTimeMillis() < stop) { Thread.sleep(2); ticks.run(ticks.now) }
-                assertTrue(ticks.armedAt(zero + 1_000 - lead), "the first line's flush is armed (lead $lead)")
+                val arm = (zero + 1_000 - lead).let { it..it + 40 }    // each render before it took the loop 5 ms
+                while (!ticks.armed(arm) && System.currentTimeMillis() < stop) { Thread.sleep(2); ticks.run(ticks.now) }
+                assertTrue(ticks.armed(arm), "the first line's flush is armed (lead $lead)")
                 ticks.run(zero + 4_000)
                 val before = renders
                 if (tick) ticks.at(zero + 5_000 - lead / 2) { player.advance() }

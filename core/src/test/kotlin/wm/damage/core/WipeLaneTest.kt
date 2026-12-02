@@ -190,12 +190,12 @@ class WipeLaneTest {
      *  Held 100 ms, it plays; the PLAY's journal line says how late it landed either way. */
     @Test
     fun aFirstPlayThatLandsLateEndsTheChainAndTheNextShowsTheWordsInTheirPlace() {
+        val miss = ArrayList<String>()
         for ((held, late) in listOf(100L to false, 400L to true)) {
             val r = LaneRig(44, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 40).map { it * 2_300L to 2 })
             r.upExtraNext = held
             r.pump()
             while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
-            val miss = ArrayList<String>()
             r.runUntil(r.lastUp + 60)                          // landed and answered
             if (r.notes.none { "its PLAY landed" in it }) miss += "held $held ms: the journal does not say how late the PLAY landed: ${r.notes.takeLast(3)}"
             if (r.notes.count { "the chain ends after 1 stretch(es) — its PLAY landed" in it } != (if (late) 1 else 0)) miss += "held $held ms: ended ${r.notes.count { "ends" in it }} time(s), open ${r.lanes.open}"
@@ -204,8 +204,8 @@ class WipeLaneTest {
             val plays = r.sent.count { it[3] == 0L }
             if (plays != (if (late) 2 else 1)) miss += "held $held ms: $plays first stretches"
             if (r.notes.any { "a strike" in it }) miss += "held $held ms: ${r.notes.filter { "a strike" in it }}"
-            assertEquals(emptyList(), miss)
         }
+        assertEquals(emptyList(), miss)
     }
 
     /** An area proven just past the place its stretch was laid for (142 ms: its PLAY would land as late): laid again, twice as far

@@ -292,6 +292,7 @@ class CompositorEndsTest {
             t.atlas = atlas; t.live = setOf(f); t.target = c.composed
         }
         init {
+            c.planes = listOf(Compositor.PlaneRegion(Rect(16, 34, 608, 416), 8))   // a keyframe seeds a depth plane black: its text follows as draws
             c.cachedText = ct
             c.requestKeyframe("test")
             assertTrue(c.assembleFlush(Geometry.rectBudget(3)) != null, "the keyframe")
@@ -309,7 +310,7 @@ class CompositorEndsTest {
     fun aCachedStringBesideArtThatGrowsOverAHeldLaneGoesAsPixels() {
         val k = Cached(); val c = k.c
         val lane = Rect(168, 118, 200, 6)
-        c.laneHold = listOf(lane to lane); c.keepOut = c.laneHold
+        c.laneHold = listOf(lane.translate(-8, 0) to lane.translate(8, 0)); c.keepOut = c.laneHold
         val art = Rect(16, 40, 96, 96)
         for (y in art.y until art.bottom) for (x in art.x until art.right) c.composed[x, y] = Level.of((x * 7 + y * 3) % 13 + 1)
         c.damage(art)
@@ -317,8 +318,8 @@ class CompositorEndsTest {
         val asm = (0 until 6).mapNotNull { c.assembleFlush(Geometry.rectBudget(1)) }
         for (left in listOf(true, false)) {
             assertEquals(emptyList(), c.heldRects(left), "nothing is held with the lane (left $left)")
-            val s = c.shadowForTest(left)
-            assertEquals(0, (art.y until art.bottom).sumOf { y -> (art.x until art.right).count { x -> s[x, y] shr 4 != c.composed[x, y] shr 4 } }, "the art is sent (left $left)")
+            val s = c.shadowForTest(left); val dx = if (left) -8 else 8
+            assertEquals(0, (art.y until art.bottom).sumOf { y -> (art.x until art.right).count { x -> s[x + dx, y] shr 4 != c.composed[x, y] shr 4 } }, "the art is sent (left $left)")
         }
         assertTrue(asm.isNotEmpty())
     }
@@ -332,7 +333,7 @@ class CompositorEndsTest {
                 val k = Cached(); val c = k.c
                 val row = k.draw(32, 200, "the line the glasses wipe stands here as the window painted it").alignOut()
                 c.damage(row)
-                if (held) { c.laneHold = listOf(row to row); c.keepOut = c.laneHold }
+                if (held) { c.laneHold = listOf(row.translate(-8, 0) to row.translate(8, 0)); c.keepOut = c.laneHold }
                 if (how == "keyframe") c.requestKeyframe("test") else c.requestReseed("test")
                 val a = c.assembleFlush(Geometry.rectBudget(1))
                 Triple(draws(a), pixelBytes(a), c.cacheMissSummary())

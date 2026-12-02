@@ -102,8 +102,8 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     fun wipeMiss(tolMs: Long = wm.damage.core.windows.music.WipeRehearsal.TOL_MS): String? =
         wm.damage.core.windows.music.WipeRehearsal.miss(line, heard(nowMs), Arm.entries.map { sim.snapshot(it) }, d, tolMs)
     /** Stage WF: the glasses are showing the Wipe of the line heard now — the window wants it, its chain is open and drawing on
-     *  both lenses from messages that have all landed. */
-    fun wipeShown(): Boolean = wipe && bar == LINE && playing && !boxOver && stallPlace == null && lanes.open && lastUp < nowMs && answered < nowMs &&
+     *  both lenses, every message of the chain's landed and answered. */
+    fun wipeShown(): Boolean = wipe && bar == LINE && playing && !boxOver && stallPlace == null && lanes.open && answered < nowMs &&
         line.fits(heard(nowMs), if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) &&
         lanes.openTags.map { it.second }.let { open -> Arm.entries.all { a -> (0..1).any { s -> sim.motionTagIn(a, s)?.let { it in open && (tagPics[it] ?: 0) > 0 } == true } } }
 
@@ -193,7 +193,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private val unanswered = ArrayList<Long>()
     private fun inFlight(): Int { unanswered.removeAll { it <= nowMs }; return unanswered.size }
     private fun spread(ms: Double): Long = maxOf(10L, Math.round(ms * Math.exp(rnd.nextGaussian() * link!!.sigma)))
-    /** When the last lane message's answer is (or was) in hand. */
+    /** When the last lane message's answer is (or was) in hand; far ahead while it is on its way. */
     private var answered = 0L
     /** The last flush's write end and its answer ([link]). */
     private var wroteAt = 0L
@@ -355,6 +355,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
             val extra = upExtraNext + laneExtra
             upExtraNext = 0
             val g0 = linkGen
+            answered = Long.MAX_VALUE
             up(extra, link?.smallMs) {
                 deliver(m)
                 if (link != null) return@up
@@ -467,6 +468,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     /** A session start after a release point: the lease again frees the cache and ends every instance. */
     fun session() {
         linkGen++
+        answered = 0
         noticeMayClose = true
         for (a in Arm.entries) {
             sim.conformanceLease(a, false, tick()); sim.conformanceLease(a, true, tick())
