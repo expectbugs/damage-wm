@@ -491,6 +491,8 @@ SHA256: abc</pre>
             events.add(e)
             for (l in listeners) { l.snapshot(snap()); l.event(e) }
         }
+        /** P4s: the host's table as it is now, pushed as a poll's. */
+        fun push(t: List<Transfer>) { transfers = t; version++; for (l in listeners) l.snapshot(snap()) }
         override fun detail(hash: String) = TransferDetail(hash, listOf(TFile("f", 1, 1.0, 1)))
         override fun start(hashes: List<String>) { ops.add("start:${hashes.joinToString("|")}") }
         override fun stop(hashes: List<String>) { ops.add("stop:${hashes.joinToString("|")}") }
@@ -603,6 +605,99 @@ SHA256: abc</pre>
         } finally {
             tmp.toFile().deleteRecursively()
         }
+    }
+
+    /**
+     * POP P4s (D96): Torrents' confirms are the one confirm. Deleting with the files asks twice because `TorrentsCore` says
+     * so, its act under Cancel with no row between; a close between the steps forgets the first; the act goes to the
+     * hash the box was opened on, whatever the list does under it; and a torrent gone from qBittorrent meanwhile is said
+     * in words and nothing is sent (qBittorrent answers a delete of a hash it does not hold with success). A scripted provider.
+     */
+    @Test
+    fun deletingATorrentRestsOnCancelAndWithItsFilesAsksTwice_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-torrents-confirm")
+        val fake = FakeTorrents()
+        val long = "Some.Show.S01.Complete.2160p." + "WEB-DL.Case.Kept.".repeat(5) + "x".repeat(50)
+        fake.transfers = fake.transfers.map { if (it.hash == "aa01") it.copy(name = long) else it }
+        val r = Rig(tmp, fake)
+        val h = ConfirmHands(r.shell)
+        val deletes = { fake.ops.filter { it.startsWith("delete:") } }
+        try {
+            r.start()
+            awaitTrue("transfers open") { r.win.title() == "transfers" && r.shell.isQuiescent() }
+            h.tap(); h.pick("Delete + files")
+            val b = h.asked("with its files")
+            h.rest("with its files")
+            assertEquals(emptyList(), deletes(), "a tap at rest sends nothing")
+            h.tap(); h.pick("Delete + files"); h.asked("with its files"); h.act()
+            h.again("with its files", deletes)
+            h.one(b, "Delete it and its files?", "Delete with files", true, long)
+            h.back()
+            assertEquals(null, r.shell.boxNow()?.rows, "closed between the steps")
+            h.tap(); h.pick("Delete + files")
+            assertEquals(false, h.asked("anew").confirm?.second, "the close forgot the first step")
+            h.act(); h.again("anew", deletes)
+            // another download starts and sorts first under the box: the act is still the torrent the box named
+            fake.push(listOf(fake.transfers[0].copy(hash = "ee05", name = "A.New.One", dlSpeed = 9_000_000)) + fake.transfers)
+            h.settle("a snapshot under the box")
+            h.act()
+            awaitTrue("the delete reached the provider") { deletes().isNotEmpty() }
+            assertEquals(listOf("delete:aa01:true"), deletes(), "the hash the box named, once, with its files")
+
+            // keep the files: asked once
+            h.settle("the transfers again")
+            r.shell.services.runOnShell { r.win.open("t:dd04") }
+            awaitTrue("details") { r.win.title() == "details" && r.shell.isQuiescent() }
+            h.tap(); h.pick("Delete")
+            val keep = h.asked("the files stay")
+            h.rest("the files stay")
+            assertEquals(1, deletes().size, "a tap at rest sends nothing")
+            h.one(keep, "Delete the torrent?", "Delete", false, "Old.Seed")
+
+            // it goes from qBittorrent's list under the box (deleted on the page): words, nothing sent
+            h.tap(); h.pick("Delete"); h.asked("the files stay")
+            fake.push(fake.transfers.filter { it.hash != "dd04" })
+            h.settle("gone under the box")
+            h.act()
+            h.said("Nothing done", "Old.Seed", "qBittorrent's list")
+            assertEquals(1, deletes().size, "nothing sent for a torrent that is gone")
+
+            // and one that is there goes, its files kept
+            fake.push(fake.transfers + fake.transfers[0].copy(hash = "ff06", name = "Another"))
+            r.shell.services.runOnShell { r.win.open("t:ff06") }
+            h.settle("the details of another")
+            h.tap(); h.pick("Delete"); h.asked("another"); h.act()
+            awaitTrue("deleted, its files kept") { deletes().last() == "delete:ff06:false" }
+            assertEquals(2, deletes().size, "asked once")
+            r.stop()
+        } finally { r.scope.cancel(); tmp.toFile().deleteRecursively() }
+    }
+
+    /** POP P4s (D96): Add and Add stopped are outbound, so each asks once in the one confirm; a tap at rest adds nothing. */
+    @Test
+    fun addingFromTheTrackerRestsOnCancel_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-torrents-add")
+        val r = Rig(tmp)
+        val h = ConfirmHands(r.shell)
+        try {
+            r.start()
+            awaitTrue("transfers open") { r.win.title() == "transfers" && r.shell.isQuiescent() }
+            r.shell.services.runOnShell { r.win.open("tl:f0") }
+            awaitTrue("the torrent page") { r.win.title() == "torrent" && r.shell.isQuiescent() }
+            for ((row, title, act, stopped) in listOf(listOf("Add to qBittorrent", "Add the torrent?", "Add", "false"),
+                    listOf("Add stopped", "Add it stopped?", "Add stopped", "true"))) {
+                r.fake.added.clear()
+                h.tap(); h.pick(row)
+                val b = h.asked(row)
+                h.rest(row)
+                assertEquals("[]", r.fake.added.toString(), "a tap at rest adds nothing")
+                h.one(b, title, act, false, "Item of f0", "~/Downloads")
+                h.tap(); h.pick(row); h.asked(row); h.act()
+                awaitTrue("added") { r.fake.added.isNotEmpty() }
+                assertEquals(listOf("f0:$stopped"), r.fake.added.toList())
+            }
+            r.stop()
+        } finally { r.scope.cancel(); tmp.toFile().deleteRecursively() }
     }
 
     @Test

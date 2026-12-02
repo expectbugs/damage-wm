@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import wm.damage.core.app.Confirm
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.IconKind
@@ -32,6 +33,7 @@ import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -828,24 +830,21 @@ class TorrentsGlasses(
         services?.openMenu(MenuSurface.Spec(dm(t.name), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
+    /** POP P4s: this window's confirms (D96), whether each asks and whether twice read from the core's list. */
+    private fun ask(c: Confirm?, gone: () -> String? = { null }, act: () -> Unit) {
+        if (!services.ask(this, c, gone, act)) setNotice("the confirm did not open")
+    }
+
     private fun confirmDelete(t: Transfer, withFiles: Boolean) {
-        val name = dm(t.name)
-        if (!withFiles) {
-            services?.openMenu(MenuSurface.Spec("Delete '$name'?",
-                listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Delete", detail = "files stay")),
-                onCommit = { idx -> if (idx == 1) runOp("deleting") { provider.delete(listOf(t.hash), false); "deleted" } }))
-            return
+        // qBittorrent answers a delete of a hash it does not hold with success, so a torrent that has gone is asked about here
+        val gone = { if (snap?.transfers?.none { it.hash == t.hash } == true) "'${t.name}' is not on qBittorrent's list any more" else null }
+        if (withFiles) ask(TorrentsCore.confirmOf(TorrentsCore.DELETE_FILES, "Delete it and its files?",
+            "'${t.name}' leaves qBittorrent's list, and its files (${Fmt.bytes(t.size)}) leave the PC's disk.", "Delete with files"), gone) {
+            runOp("deleting with files") { provider.delete(listOf(t.hash), true); "deleted with files" }
+        } else ask(TorrentsCore.confirmOf(TorrentsCore.DELETE, "Delete the torrent?",
+            "'${t.name}' leaves qBittorrent's list. Its files stay on the PC.", "Delete"), gone) {
+            runOp("deleting") { provider.delete(listOf(t.hash), false); "deleted" }
         }
-        services?.openMenu(MenuSurface.Spec("Delete '$name' AND its files?",
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Continue", detail = "asks once more")),
-            onCommit = { idx ->
-                // the unrecoverable act sits at index 2 behind a disabled
-                // spacer — never index 0/1 (WINDOWS.md §1; the Files purge shape)
-                if (idx == 1) services?.openMenu(MenuSurface.Spec("Really delete the files?",
-                    listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("this cannot be undone", enabled = false),
-                        MenuSurface.Item("Delete files", detail = "unrecoverable")),
-                    onCommit = { j -> if (j == 2) runOp("deleting with files") { provider.delete(listOf(t.hash), true); "deleted with files" } }))
-            }))
     }
 
     private fun openTorrentsMenu() {
@@ -1399,7 +1398,7 @@ class TorrentsGlasses(
     private fun openAddMenu() {
         val fid = openFid ?: return
         val d = tlDetail
-        val name = dm(d?.name ?: listing.firstOrNull { it.fid == fid }?.name ?: fid)
+        val name = d?.name ?: listing.firstOrNull { it.fid == fid }?.name ?: fid
         val items = ArrayList<MenuSurface.Item>()
         val acts = ArrayList<() -> Unit>()
         fun add(label: String, detail: String = "", act: () -> Unit) {
@@ -1412,16 +1411,14 @@ class TorrentsGlasses(
             val url = d?.url ?: "https://www.torrentleech.org/torrent/$fid"
             runOp("opening on PC") { provider.openOnPc(url); "opened on the PC" }
         }
-        services?.openMenu(MenuSurface.Spec(name, items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
+        services?.openMenu(MenuSurface.Spec(dm(name), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
     /** Add is an outbound act: it stages a confirm (§16.11). */
-    private fun confirmAdd(fid: String, name: String, stopped: Boolean) {
-        services?.openMenu(MenuSurface.Spec("Add '$name'?",
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item(if (stopped) "Add stopped" else "Add", detail = "to ~/Downloads")),
-            onCommit = { idx ->
-                if (idx == 1) runOp("adding") { "added · " + provider.tlAdd(fid, stopped) }   // runOp sanitizes the notice on the loop
-            }))
+    private fun confirmAdd(fid: String, name: String, stopped: Boolean) = ask(
+        if (stopped) TorrentsCore.confirmOf(TorrentsCore.ADD_STOPPED, "Add it stopped?", "'$name' goes to qBittorrent, not started, into ~/Downloads.", "Add stopped")
+        else TorrentsCore.confirmOf(TorrentsCore.ADD, "Add the torrent?", "'$name' goes to qBittorrent and starts now, into ~/Downloads.", "Add")) {
+        runOp("adding") { "added · " + provider.tlAdd(fid, stopped) }   // runOp sanitizes the notice on the loop
     }
 
     // ================================================================ stats
