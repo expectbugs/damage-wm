@@ -403,10 +403,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 val n = u8(cache, tOff)
                 // decision A.9: n ≠ steps and E[n] ≠ 4096 are 5; the table's reserved byte is required 0. §7.4: under
                 // a PIECES stagger the n compared is steps − stagger, and with stagger ≥ steps that comparison alone is
-                // skipped (the table is still walked). Ruled (C3, the seventeen): "with stagger" reads aux1 >> 8 on either layer
-                // (layer old's stagger is 12 at the values, after this)
+                // skipped (the table is still walked); a stagger of 0 is none, so steps a parameter makes 0 match no table.
+                // Ruled (C3, the seventeen): "with stagger" reads aux1 >> 8 on either layer (layer old's stagger is 12 at
+                // the values, after this)
                 val stagger = if (s.verb == PIECES) s.aux1 shr 8 else 0
-                val nWant = if (stagger >= s.steps) -1 else s.steps - stagger
+                val nWant = if (stagger > 0 && stagger >= s.steps) -1 else s.steps - stagger
                 if (n < 1 || u8(cache, tOff + 1) != 0 || tOff + 2 + 2 * n > cache.size || (nWant >= 0 && n != nWant)) return null
                 val e = IntArray(n) { s16(cache, tOff + 2 + 2 * it) }
                 if (e[n - 1] != 4096) return null
@@ -947,11 +948,13 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         return ended
     }
 
-    /** §5.6: a cache write (12, 19, 25) whose entries meet an open instance's read ranges closes it first. */
+    /** §5.6: a cache write (12, 19, 25) whose entries meet an open instance's read ranges closes it first — entry by entry
+     *  in the message's order, an entry's closes lowest slot first, each sequence taken at its close (ruled 2026-12-02). The
+     *  ranges are the instance's from its walk, so the closes of every entry may run before the first is written. */
     fun closeMeeting(writes: List<Span>, uptime: Long) {
-        for (i in 0 until SLOTS) {
+        for (w in writes) for (i in 0 until SLOTS) {
             val o = slots[i] ?: continue
-            if (writes.any { w -> w.lo < w.hi && (w.meets(o.prog.first) || o.cap?.meets(w) == true) }) close(i, uptime)
+            if (w.lo < w.hi && (w.meets(o.prog.first) || o.cap?.meets(w) == true)) close(i, uptime)
         }
     }
 

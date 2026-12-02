@@ -47,6 +47,15 @@ class BurnSimTest {
             assertEquals(5, why(burning(), prof = p), "the edge: $what")
     }
 
+    /** §5.4 on a BURN: the table's n is compared with the steps a parameter gives (5 at the walk, 0 steps too), and only a BURN
+     *  without a table answers 0 steps with the values' 12. */
+    @Test
+    fun aBurnsStepsFromAParameterAgainstItsTable_5_4() {
+        fun s(ease: Int) = burning(seg(ease = ease, table = TAB4).also { it[30] = (0x80 or (13 shl 2)).toByte() })   // pref0: P0 into the steps
+        for ((p0, want) in listOf(4 to 0, 3 to 5, 0 to 5, 256 to 5)) assertEquals(want, why(s(2), p0 = p0), "a table of 4, P0 = $p0")
+        for ((p0, want) in listOf(4 to 0, 0 to 12)) assertEquals(want, why(s(0), p0 = p0), "no table, P0 = $p0")
+    }
+
     /** §12.6, §7.2: a `none` track of WAITs and one BURN leaves what it does not paint to the panel (taken); two BURNs, or a
      *  BURN and a REVEAL, in such a track: 2. Over a level backdrop two BURNs are taken. */
     @Test
@@ -171,8 +180,8 @@ class BurnSimTest {
         var now = 1000L
         fun msg(m: ByteArray) = sim.conformanceMessage(arm, m, now)
         fun write(off4: Int, b: ByteArray) = assertTrue(msg(byteArrayOf(19) + u16(off4) + u16(pad(b).size) + pad(b)), "mode 19 at $off4")
-        /** The PLAY at 5000, period 20: 0 taken, else the refusal's reason. Step k is drawn at 5000 + (k − 1)·20. */
-        fun start(): Int { now = 5000; return if (msg(byteArrayOf(26, 0, 0, 20) + u16(PROG4) + u16(TAG) + u16(0) + ByteArray(8))) 0 else sim.refusalRecord(arm)[1] }
+        /** The PLAY at 5000, period 20, P0 = [p0]: 0 taken, else the refusal's reason. Step k is drawn at 5000 + (k − 1)·20. */
+        fun start(p0: Int = 0): Int { now = 5000; return if (msg(byteArrayOf(26, 0, 0, 20) + u16(PROG4) + u16(TAG) + u16(0) + u16(p0) + ByteArray(6))) 0 else sim.refusalRecord(arm)[1] }
         fun step(k: Int) { now = 5000L + (k - 1) * 20; sim.conformanceWake(arm, now) }
         fun px(x: Int, y: Int) = EffectsSim.nib(sim.panel(arm), STRIDE, x, y)
         init {
@@ -199,8 +208,8 @@ class BurnSimTest {
             seg2(BURN, 4, ease, kind, src, xL, xR, y, dxL, dxR, dy, lvl0, lvl1, opt, table, h0 = 7, h1 = PROF4, anchor = anchor, w0 = w0, w1 = w1, aux0 = aux0, aux1 = aux1)
         fun burning(s: ByteArray = seg(), flags: Int = OWN, backdrop: Int = BD_NONE, area: Rect = AREA) = prog2(flags, track(area, backdrop, s))
         /** The simulator's answer to a PLAY of [prog] (0 taken, else the reason), the edge at PROF4 and a table at TAB4. */
-        fun why(prog: ByteArray, features: Int = BURNS, prof: ByteArray = profile(0, 9, 3), tab: ByteArray = table(1000, 1000, 1000, 4096)): Int =
-            Rig(features).run { write(PROF4, prof); write(TAB4, tab); write(PROG4, prog); start() }
+        fun why(prog: ByteArray, features: Int = BURNS, prof: ByteArray = profile(0, 9, 3), tab: ByteArray = table(1000, 1000, 1000, 4096), p0: Int = 0): Int =
+            Rig(features).run { write(PROF4, prof); write(TAB4, tab); write(PROG4, prog); start(p0) }
 
         fun u16(v: Int) = byteArrayOf((v and 0xFF).toByte(), ((v shr 8) and 0xFF).toByte())
         fun pad(b: ByteArray) = b.copyOf((b.size + 3) and 3.inv())

@@ -408,6 +408,65 @@ class MotionSimTest {
         assertEquals(listOf(1L, 3L), r.bodies().single().let { listOf(it[4], it[3]) }, "the write closed the instance (outcome 1)")
     }
 
+    /** §5.4: a table's n must equal the segment's steps (5), "every check runs after substitution", and the walk (5) comes
+     *  before the values (12): steps a parameter makes 0 equal no table's n. Without a table they are the values' 12. */
+    @Test
+    fun stepsAParameterMakes0NeverMatchATable_5_4() {
+        fun why(p0: Int, verb: Int = DRAW, ease: Int = 2): Int {
+            val r = Rig()
+            r.write(96, easing(1000, 2000, 3000, 4096)); r.write(112, image2(4, 2, 7))
+            r.write(64, prog(track(rect(0, 100, 50, 10), 3, seg(verb, 4, ease = ease, kind = 0, src = 112, y = 100, dxL = 20, lvl0 = 15, lvl1 = 15, table = 96, pref0 = pref(0, 13)))))
+            r.now = 2000
+            return if (r.msg(play(0, 34, 64, 1, p = intArrayOf(p0)))) 0 else r.sim.refusalRecord(r.arm)[1]
+        }
+        assertEquals(0, why(4), "the table's own n"); assertEquals(5, why(3), "another n")
+        for (p0 in intArrayOf(0, 256, -32768)) {                       // a u8 field takes the low byte
+            assertEquals(5, why(p0), "a DRAW's table, P0 = $p0"); assertEquals(5, why(p0, verb = WAIT), "a WAIT's table, P0 = $p0")
+            assertEquals(12, why(p0, ease = 0), "no table, P0 = $p0")
+        }
+        // a RETARGET walks again with its own parameters: the instance stays
+        val r = Rig()
+        r.write(96, easing(1000, 2000, 3000, 4096))
+        r.write(64, prog(track(rect(0, 100, 50, 10), 3, seg(FILL, 4, ease = 2, kind = 9, table = 96, pref0 = pref(0, 13)))))
+        r.now = 2000
+        assertTrue(r.msg(play(0, 34, 64, 1, p = intArrayOf(4))))
+        assertFalse(r.msg(retarget(0))); assertEquals(5, r.sim.refusalRecord(r.arm)[1], "a RETARGET with steps 0")
+    }
+
+    /** §5.6 (ruled 2026-12-02): a cache write is applied entry by entry, in the message's order — each entry closes every
+     *  open instance it meets, lowest slot first, and the notify sequence numbers are taken at those moments; the bodies go
+     *  out in slot order (§5.8). The three cache writes alike. */
+    @Test
+    fun aWriteOfSeveralEntriesNumbersItsClosesEntryByEntry_5_6() {
+        val four = byteArrayOf(1, 2, 3, 4)
+        /** The programs at 64, 128, 192 and 240 play in slots 3, 1, 2 and 0, opened in that order; the last two also name the
+         *  record at 256. [entries] (off4, bytes) is one message; (slot, sequence counted from the first close) as sent. */
+        fun run(mode: Int, vararg entries: Pair<Int, ByteArray>): List<Pair<Long, Long>> {
+            val r = Rig()
+            r.write(256, image2(4, 2, 7))
+            fun p(y: Int, src: Int) = prog(track(rect(0, y, 50, 10), 1, if (src == 0) seg(FILL, 8, kind = 9) else seg(DRAW, 8, kind = 0, src = src, y = y, dxL = 40, lvl0 = 15, lvl1 = 15)))
+            r.write(64, p(100, 0)); r.write(128, p(120, 0)); r.write(192, p(140, 256)); r.write(240, p(160, 256))
+            r.now = 2000
+            for ((slot, at) in listOf(3 to 64, 1 to 128, 2 to 192, 0 to 240)) assertTrue(r.msg(play(slot, 34, at, 0x0100 + slot)))
+            assertTrue(r.bodies().isEmpty())
+            val before = r.sim.motionForTest(r.arm).sequence
+            r.now = 2010
+            val list = entries.fold(ByteArray(0)) { a, (off4, b) -> a + u16(if (mode == 12) off4 * 4 else off4) + u16(b.size) + b }
+            assertTrue(r.msg(byteArrayOf(mode.toByte()) + if (mode == 25) Zl.deflate(list) else list), "mode $mode")
+            return r.bodies().map { m -> assertEquals(1L, m[4], "closed while drawing"); m[2]!! to m[1]!! - before }
+        }
+        for (mode in intArrayOf(12, 19, 25)) {
+            assertEquals(listOf(1L to 2L, 3L to 1L), run(mode, 64 to four, 128 to four), "mode $mode: the first entry meets the higher slot")
+            assertEquals(listOf(1L to 1L, 3L to 2L), run(mode, 128 to four, 64 to four), "mode $mode: the first entry meets the lower slot")
+        }
+        // the record two programs name: one entry, two instances, the lowest slot first whichever was opened first
+        assertEquals(listOf(0L to 1L, 2L to 2L), run(19, 256 to four), "one entry meets two")
+        // entry 1 closes slot 3; entry 2 slots 0 and 2; entry 3 meets slot 2 again (closed already) and entry 4 slot 1
+        assertEquals(listOf(0L to 2L, 1L to 4L, 2L to 3L, 3L to 1L), run(19, 64 to four, 256 to four, 192 to four, 128 to four), "each closed once, where it was first met")
+        // an entry with no data writes nothing and closes nothing
+        assertEquals(listOf(1L to 2L, 3L to 1L), run(19, 128 to ByteArray(0), 64 to four, 128 to four), "an empty entry")
+    }
+
     /** R1.4: inside a batch or a self-test step the container's own list decides first, whatever the message's length:
      *  mode 25 in a batch is refused 8 with the batch's byte; 25 or 26 in a step 8 with the message's byte (a refused
      *  26 still a body, decision A.2). Mode 26 still rides a batch. */
