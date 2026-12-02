@@ -168,6 +168,32 @@ object RowRecords {
         return out
     }
 
+    /**
+     * [row] with each code [faces]' font of its RUN does not hold — a letter its atlas gained after the block was laid — as a
+     * PIECE of the glyph [entries] names, at the RUN's pen and level: the pixels the RUN would draw at rest ([drawAtRest]).
+     * C4 K3F, decisions D85 1 (a): a character the block cannot hold is its own small PIECE and the row stays text.
+     */
+    fun split(row: Row, faces: FaceBlock, entries: Map<FontSpec, GlyphAtlas.Entry>): Row = Row(row.list, row.index, row.items.flatMap { r ->
+        val font = (r as? Run)?.let { faces.fonts[it.face] } ?: return@flatMap listOf(r)
+        val out = ArrayList<Item>()
+        var from = 0
+        var x0 = r.x
+        var x = r.x
+        fun cut(to: Int) { if (to > from) out += Run(r.face, x0, r.y, r.level, r.codes.copyOfRange(from, to), r.advs.copyOfRange(from, to)) }
+        for (k in r.codes.indices) {
+            val c = r.codes[k]
+            if (c != 0 && c != 32 && font.entries[c - TextureCache.FIRST_CHAR] == 0) {
+                cut(k)
+                from = k + 1
+                x0 = x + r.advs[k]
+                entries.getValue(r.face).images[c - TextureCache.FIRST_CHAR].let { g -> out += Piece(g.w, g.h, g.levels, x, r.y, r.level) }
+            }
+            x += r.advs[k]
+        }
+        cut(r.codes.size)
+        out
+    })
+
     /** The face block laid from byte [at]: [fonts] by face (each a 224-entry table whose named codes are private copies),
      *  the [alphabet] when the lists may scramble, the private PIECE records by picture. */
     class FaceBlock(val at: Int, val bytes: ByteArray, val fonts: Map<FontSpec, Motion.Font>, val alphabet: Motion.Alphabet?,
@@ -192,8 +218,10 @@ object RowRecords {
      * code its noise glyph, every other entry off4 0, the cache's zero guard (never read; read, refused); then the
      * alphabet; then one private v2 record per PIECE picture (first use first). Refused (the row named): a face [entries]
      * does not hold, a code the face does not pack.
+     * [whole]: a face whose rows' words change in place is laid with every code its entry has a glyph for (33..255), named or not
+     * (C4 K3F, decisions D85 1: a new title finds its letters), a face no row names yet included.
      */
-    fun faceBlock(at: Int, rows: List<Row>, entries: Map<FontSpec, GlyphAtlas.Entry>, noise: List<ByteArray>?): FaceBlock {
+    fun faceBlock(at: Int, rows: List<Row>, entries: Map<FontSpec, GlyphAtlas.Entry>, noise: List<ByteArray>?, whole: Set<FontSpec> = emptySet()): FaceBlock {
         if (at % 4 != 0) throw LintError("a face block at byte $at is not 4-byte aligned")
         val b = Lay(at)
         val alphaCodes = ScrollEffects.NOISE_CODES
@@ -207,12 +235,14 @@ object RowRecords {
             val m = named.getOrPut(it.face) { java.util.TreeMap() }
             for (c in it.codes) if (c != 0 && c != 32) m.putIfAbsent(c, r.name)
         }
+        for (f in whole) named.getOrPut(f) { java.util.TreeMap() }
         val fonts = LinkedHashMap<FontSpec, Motion.Font>()
         for ((face, codes) in named) {
-            val e = entries[face] ?: refuse(codes.firstEntry().value, "its face $face is not among the atlas entries")
+            val e = entries[face] ?: refuse(codes.firstEntry()?.value ?: "the rows", "its face $face is not among the atlas entries")
             for ((c, who) in codes) if (c !in 33..255 || !e.packs(c.toChar())) refuse(who, "code $c in $face is not a glyph the face packs (the tofu)")
             val own = java.util.TreeMap<Int, Motion.Glyph>()
-            for (c in (codes.keys + (if (noise != null) alphaCodes.filter { e.packs(it.toChar()) } else emptyList())).toSortedSet())
+            for (c in (codes.keys + (if (noise != null) alphaCodes.filter { e.packs(it.toChar()) } else emptyList()) +
+                (if (face in whole) (33..255).filter { e.packs(it.toChar()) } else emptyList())).toSortedSet())
                 own[c] = e.images[c - TextureCache.FIRST_CHAR].encode().let { rec -> Motion.Glyph.of(b.here4(), rec).also { b.put(rec) } }
             val table = IntArray(224) { i -> val c = i + TextureCache.FIRST_CHAR; (own[c] ?: noiseOf[c])?.off4 ?: 0 }
             fonts[face] = Motion.Font(b.here4(), table, own.values + (noiseGlyphs ?: emptyList())).also { b.put(it.bytes) }
@@ -232,9 +262,10 @@ object RowRecords {
      * picture's private record), FILL. The band is the union of the items' [y, y + ih) (the DSL's ink rule: a RUN's ih
      * the tallest glyph record its codes name and, when [faces] carries an alphabet — the lists may scramble —, the
      * tallest the alphabet names in its font; a PIECE's and a FILL's their h; a blank RUN binds nothing), so the ink
-     * stays in the band (5 at the walk otherwise). Any field outside its range: refused, the row named.
+     * stays in the band (5 at the walk otherwise). Any field outside its range: refused, the row named. [more]: the
+     * records of PIECE pictures the block does not hold, by [Piece.key] (C4 K3F: a changed row's new ones, laid beside it).
      */
-    fun record(row: Row, faces: FaceBlock, off4: Int): Motion.RowRecord {
+    fun record(row: Row, faces: FaceBlock, off4: Int, more: Map<Any, Motion.Source.Record> = emptyMap()): Motion.RowRecord {
         val who = row.name
         try {
             val items = row.items.map { it ->
@@ -243,7 +274,7 @@ object RowRecords {
                         val font = faces.fonts[it.face] ?: if (it.blank) BLANK_FONT else refuse(who, "its face ${it.face} is not in the face block")
                         Motion.Run(font, it.x, it.y, it.codes.indices.map { k -> it.codes[k] to it.advs[k] }, it.level)
                     }
-                    is Piece -> Motion.Piece(faces.pieceOf(it) ?: refuse(who, "its PIECE of ${it.w}x${it.h} is not in the face block"), it.x, it.y, it.level)
+                    is Piece -> Motion.Piece(faces.pieceOf(it) ?: more[it.key] ?: refuse(who, "its PIECE of ${it.w}x${it.h} is not in the face block"), it.x, it.y, it.level)
                     is Fill -> Motion.FillItem(it.x, it.y, it.w, it.h, it.level)
                 }
             }

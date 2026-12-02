@@ -343,6 +343,15 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
             BooleanArray(n) { i -> (i + TextureCache.FIRST_CHAR).toChar() in glyphs }, builder.used)
     }
 
+    /** C4 K3F (decisions D85 1 (b)): resident [spec]'s entry as it would stand with every ASCII character beside what it
+     *  packs — what a private face block is laid from, so a letter the atlas only gains later is in the block. Nothing is
+     *  packed or uploaded and the entry the recorder reads does not change. Null for a face not here. */
+    fun withAscii(spec: FontSpec): Entry? = entries[spec]?.let { cur ->
+        val ascii = java.util.BitSet().also { it.set(TextureCache.FIRST_CHAR, LAST_GLYPH + 1) }
+        val f = render(spec, ascii)
+        entryOf(cur.font, f, cur.glyphs + glyphsFor(f, ascii), cur.bytes)
+    }
+
     /** The bytes [spec] would take in the cache as it stands, packed with [codes] (table
      *  included, records already present counted once) — what an eviction must free. */
     fun price(spec: FontSpec, codes: java.util.BitSet): Int =
@@ -1094,7 +1103,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
                         if (afterHost) HOST_OVERHANG_PX else 0, HOST_OVERHANG_PX)
                     runStart = -1
                 }
-                if (end - s > 1 || text[s] != ' ') base.draw(surface, x + ux, y, text.substring(s, end), font, level)
+                if (end - s > 1 || text[s] != ' ') hostUnit(surface, x + ux, y, text.substring(s, end), font, level, onRelay)
                 afterHost = true
                 // counted where the character goes out as PIXELS: the target, or a slide's strip on its
                 // way there — not a strip rendered for staging (the relay that keeps nothing,
@@ -1105,6 +1114,28 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         if (runStart >= 0) cachedRun(surface, x + runX, y, text.substring(runStart), e, font, level, kern, onTarget, onRelay,
             if (afterHost) HOST_OVERHANG_PX else 0, 0)
         if (unpacked > 0) unpackedDrawn += unpacked     // loop-only writer (target and relay draws are the loop's)
+    }
+
+    /** One unit the host draws (a character [GlyphAtlas.Entry] does not pack: a dash, an ellipsis). Under a paint survey
+     *  ([surveyPaint]) it is also recorded as a small picture — the 4-bit levels the draw changed, cut to their ink — so a
+     *  row that holds one stays text (C4 K3F, decisions D85 1: `RowRecords.describe` makes it a PIECE). Ink outside the box
+     *  read here is in no record; the description's pixel check then refuses the row, as before. */
+    private fun hostUnit(surface: Gray8, x: Int, y: Int, unit: String, font: FontSpec, level: Int, onRelay: Boolean) {
+        val list = surveyPaint.takeIf { onRelay } ?: return base.draw(surface, x, y, unit, font, level)
+        val x0 = maxOf(0, x - HOST_OVERHANG_PX)
+        val y0 = maxOf(0, y)
+        val w = minOf(surface.w, x + base.measure(unit, font) + HOST_OVERHANG_PX) - x0
+        val h = minOf(surface.h, y + base.metrics(font).let { it.ascent + it.descent }) - y0
+        if (w <= 0 || h <= 0) return base.draw(surface, x, y, unit, font, level)
+        fun lv(q: Int) = Pack.level(surface[x0 + q % w, y0 + q / w])
+        val was = IntArray(w * h) { lv(it) }
+        base.draw(surface, x, y, unit, font, level)
+        val now = IntArray(w * h) { q -> lv(q).let { if (it == was[q]) 0 else it } }
+        val ink = now.indices.filter { now[it] != 0 }
+        if (ink.isEmpty()) return
+        val l = ink.minOf { it % w }; val r = ink.maxOf { it % w } + 1
+        val t = ink.first() / w; val b = ink.last() / w + 1
+        list += IconDraw(x0 + l + relayDx, y0 + t + relayDy, r - l, b - t, ByteArray((r - l) * (b - t)) { q -> now[(t + q / (r - l)) * w + l + q % (r - l)].toByte() })
     }
 
     /** One run of packed codes: blitted from the atlas at [px] and recorded where it lands. */

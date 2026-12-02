@@ -23,6 +23,13 @@ import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowListCheck
 import wm.damage.core.wire.CfwModes
 
+/** Main's sample rows with the two summaries the digests below and the committed v-dm vectors were read with (C4 K3F gave
+ *  the sample rows the windows' own words, a dash and an ellipsis among them). */
+internal fun rowsBeforeK3F() = MainLocalCheck.sampleRows().onEach {
+    if (it.id == "music") it.s = DamageWindow.Summary("Night Drive - Low Tide", detail = "2:31 / 4:05", more = true, progress = 0.62)
+    if (it.id == "settings") it.s = DamageWindow.Summary("Global and 8 apps")
+}
+
 /**
  * K1-1 (`MOTION.md` §7; `private/build083/K1-1-brief.md`): the Scroll tier's effects on Main's bound list and the re-make of
  * the pans alone. Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device.
@@ -64,7 +71,7 @@ class ScrollEffectsTest {
     fun depthIsTodaysProgramsByteForByte_K11() {
         for ((key, want) in todays) {
             val (h, kib) = key
-            val ms = staging(h, kib * 1024)
+            val ms = staging(h, kib * 1024, rig = MainLocalCheck.MainRig(BoxFace, h, rowsBeforeK3F()))
             assertEquals(want.first, ms.pans.joinToString(",") { "${it.strip}:${it.step}" }, "$h at $kib KiB: the pans in order")
             assertEquals(want.second, digest(ms.pans), "$h at $kib KiB: Depth's records are today's byte for byte")
         }
@@ -397,7 +404,7 @@ class ScrollEffectsTest {
     fun aStagingWithoutRecordsIsTodaysAndRecordsAreGivenUpFirst_DM2a() {
         var n = 0
         for (h in heights) {
-            val rig = MainLocalCheck.MainRig(BoxFace, h, MainLocalCheck.sampleRows())
+            val rig = MainLocalCheck.MainRig(BoxFace, h, rowsBeforeK3F())
             for (cache in caches) for (s5 in listOf(false, true)) {
                 val region = CfwModes.mainRegion(cache, true)
                 fun st(e: ScrollEffect, end: Int = region.last + 1) = ListStaging.build(rig.layout, rig.view, rig.kit, rig.listD, rig.bandD, cache, region.first, end,

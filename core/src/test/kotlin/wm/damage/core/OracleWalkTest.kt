@@ -27,6 +27,7 @@ import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.transport.Arm
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
+import wm.damage.core.transport.rows
 import wm.damage.core.transport.bind
 import wm.damage.core.transport.effects
 import wm.damage.core.wire.EvenHubMsg
@@ -70,17 +71,19 @@ class OracleWalkTest {
                       scrollEffect: String = ShellSettings().scrollEffect,
                       /** K1-2 stage 4c: Files registered over a disposable world in [tmp] ([walkFiles]), its provider's calls
                        *  counted in [filesIo]. */
-                      files: Boolean = false) {
+                      files: Boolean = false,
+                      /** C4 K3F (with [stage5]): a bit-12 build (0x1dff) at the ladder's stage 6 — ROWS armed, Main on text rows. */
+                      stage6: Boolean = false) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val tmp: java.nio.file.Path = Files.createTempDirectory("damage-walk")
         val store = Persistence(tmp.resolve("state.json"))
         // build C2, stage DM2: a bit-10 build (DamageCaps 0x5ff) at the ladder's stage 4, so BIND is in force and the
         // shell stages Main's list
-        val sim = GlassFirmwareSim().also { if (contract > 1) it.damageContract = contract; if (stage4) it.damageFeatures = 0x5ff; if (stage5) it.damageFeatures = 0xdff }
+        val sim = GlassFirmwareSim().also { if (contract > 1) it.damageContract = contract; if (stage4) it.damageFeatures = 0x5ff; if (stage5) it.damageFeatures = if (stage6) 0x1dff else 0xdff }
         // C3 DM-T: the stage-5 walk on a 256 KiB session (a stored ladder record's last size, `MainLocalShellTest`'s form),
         // as stage 5 runs on his glasses — Encode plays only there
         val transport: wm.damage.core.transport.CfwTransportBase = if (stage5) StartRig(sim, scope, c1StageFile = java.nio.file.Files.createTempFile("damage-walk", ".c1").also { f ->
-                java.nio.file.Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = 5, sessionKib = 256).encode()); f.toFile().deleteOnExit() })
+                java.nio.file.Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = if (stage6) 6 else 5, sessionKib = 256).encode()); f.toFile().deleteOnExit() })
             else SimTransport(sim, scope, SimTransport.Timing(instant = true)).also { if (stage4) it.devProbe("c1", "4") }
         val clock = Shell.LocalClock(12, 0, "12:00", "PM")
         val text = if (cached) wm.damage.core.comp.CachedText(FakeText()) else FakeText()
@@ -105,6 +108,7 @@ class OracleWalkTest {
         /** K1-2 stage 4c: Files' "Open on PC" taken (counted, never run), and the provider calls the rig refused ([walkFiles]). */
         val filesOpened = java.util.concurrent.atomic.AtomicInteger()
         val filesRefused = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val surfaces = SurfaceWindow()
 
         init {
             // DP2: every tier's every effect checked, at the shortest length, so the walk meets them all quickly
@@ -113,7 +117,7 @@ class OracleWalkTest {
                     a.withTier(t, length = 225, frames = 6, effects = wm.damage.core.motion.Transitions.effectsOf(t).map { it.id }) } }.toJson())
             // Games is the one real window core can build with no host at all
             shell.register(GamesWindow(FakeText(), scope) { 1_757_000_000_000L })
-            shell.register(SurfaceWindow())
+            shell.register(surfaces)
             shell.register(WalkDocWindow())
             if (files) shell.register(wm.damage.core.windows.files.FilesWindow(FakeText(), walkFiles(tmp, filesIo, filesOpened, filesRefused), scope))
             // the glasses' engine thread: a step due is drawn (the model draws only when woken)
@@ -537,7 +541,9 @@ class OracleWalkTest {
             else -> false
         }
 
-        override fun summary() = Summary("surfaces")
+        /** C4 K3F: the walk's to change (a row of Main's re-staged under the oracle). */
+        @Volatile var line = "surfaces"
+        override fun summary() = Summary(line)
         override fun levelDepth() = 1 + level
         override fun back(): Boolean = if (level > 0) { level--; true } else false
         override fun saveState() = kotlinx.serialization.json.buildJsonObject { }
@@ -750,12 +756,13 @@ class OracleWalkTest {
 
     /** One local walk of [LOCAL_STEPS] (stage DI's body, shared by the stage-4 and the C3 DM-1 stage-5 walks): (local events,
      *  notches that drew, presses, taps that fired the entry). */
-    private suspend fun localWalk(rig: Rig, tag: String, taps: wm.damage.core.local.Taps): List<Int> {
+    private suspend fun localWalk(rig: Rig, tag: String, taps: wm.damage.core.local.Taps, each: (Int) -> Unit = {}): List<Int> {
         var local = 0; var drew = 0; var presses = 0; var acted = 0
         rig.shell.start()
         rig.settle("$tag boot")
         rig.assertOracle("$tag boot")
         for (step in 1..LOCAL_STEPS) {
+            each(step)
             rig.settle("$tag before step $step")
             val offer = if (rig.surface() == "main") rig.shell.sampleIdle { rig.shell.mainBoundForTest() } else null
             val list = offer?.first
@@ -816,6 +823,44 @@ class OracleWalkTest {
                 rig.stop()
             }
         }
+    }
+
+    /**
+     * C4 K3F (reader b's finding 2): the local walk at ladder stage 6 on a bit-12 build (256 KiB, `FIRMWARE.md` §8.9) with
+     * Depth and with Scramble on Main, at the four heights — Main on text rows, one of its rows holding characters the host
+     * draws ("—" and "…": small PIECEs in a text row) and changing its words through the walk, so its records are written
+     * in place between the notches. The truth oracle at every settle; no divergence; text rows in force at the end.
+     */
+    @Test
+    fun localEventsOnTextRowsKeepTheOracleAtStage6_K3F(): Unit = runBlocking {
+        var restaged = 0; var drawn = 0
+        for (h in ShellSettings.HEIGHTS) for (effect in listOf("depth", "scramble")) {
+            val taps = wm.damage.core.local.Taps.REPORT
+            val rig = Rig(h, seed = 0xD4_11CAL + h + effect.length, contract = 2, cached = true, stage5 = true, taps = taps, scrollEffect = effect, stage6 = true)
+            val tag = "c4 stage 6 h=$h $effect"
+            rig.surfaces.line = WALK_LINES[0]
+            try {
+                val (local, drew, _, _) = localWalk(rig, tag, taps) { step ->
+                    if (step % 12 == 0) { rig.surfaces.line = WALK_LINES[step / 12 % WALK_LINES.size]; rig.shell.services.requestRender(rig.surfaces) }
+                }
+                val b = rig.shell.mainBinding
+                val ms = b.staging
+                val tr = ms?.textRows
+                println("$tag: $local local event(s), $drew notch(es) drew; plays ${ms?.plays}; ${b.restageCount} row(s) re-staged, ${b.stagings} staging(s); " +
+                    "${rig.shell.divergencesReported} divergence(s) reported")
+                assertTrue(rig.transport.state.value.rows, "$tag: ROWS in force")
+                assertTrue(tr != null && tr.asPixels.isEmpty(), "$tag: Main on text rows, every row text: ${ms?.rowsRefused ?: tr?.asPixels}")
+                assertTrue(tr!!.rows.rows.any { row -> row.items.count { it is wm.damage.core.motion.Motion.Piece } >= 2 && row.items.any { it is wm.damage.core.motion.Motion.Run } },
+                    "$tag: a text row that holds a character's PIECE beside its icon's")
+                assertEquals(wm.damage.core.motion.ScrollEffect.byId(effect), ms.plays.effect, "$tag: Main's staging plays $effect")
+                assertTrue(drew >= 2, "$tag: the walk fired $local local event(s), $drew notches that drew — it proves less than it claims")
+                assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
+                restaged += b.restageCount; drawn += drew
+            } finally {
+                rig.stop()
+            }
+        }
+        assertTrue(restaged >= 4 && drawn >= 40, "the eight walks re-staged $restaged row(s) in place and drew $drawn notches in all — they prove less than they claim")
     }
 
     /**
@@ -1118,6 +1163,8 @@ class OracleWalkTest {
         const val TRANSITION_STEPS = 90
         /** The local walk's steps per height (each local event waits for its picture to be held). */
         const val LOCAL_STEPS = 120
+        /** C4 K3F: the line of the stage-6 walk's changing row (Music's form: "—" and "…" drawn by the host). */
+        val WALK_LINES = listOf("playing · Night Drive — Low Tide", "paused · Night Drive — Low Tide", "playing · Velvet Fox — Jazz & Quiet Waves", "global · reader · …")
         const val HANDOFF_EVERY = 17
         /** K1-2 stage 4c: the window-list walk's steps per height, and how often it opens a window whose list binds. */
         const val WINDOW_LIST_STEPS = 120

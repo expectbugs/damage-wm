@@ -279,8 +279,10 @@ class RowRecordsTest {
             val e = assertFailsWith<LintError>(why) { block() }
             assertTrue("row 4 of Test" in (e.message ?: ""), "$why names the row: ${e.message}")
         }
-        // text the host drew (a code the face does not pack): painted, not in a run
-        refused("host-drawn text") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7z", main, 255) }) }
+        // text the host drew (a code the face does not pack) is no refusal since C4 K3F (D85 1 (a)): its own PIECE beside the
+        // run, and nothing else — what the host draws inside a text draw is no fill of the row's
+        val host = rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7z", main, 255) })
+        assertEquals(listOf("Row 7", "a PIECE"), host.items.map { if (it is RowRecords.Run) String(CharArray(it.codes.size) { k -> it.codes[k].toChar() }) else if (it is RowRecords.Piece) "a PIECE" else "$it" })
         // ink written past the atlas's runs, IconPaint.blit and Gray8.fillRect (a pixel set by hand): no item records it
         refused("a pixel set by hand") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7", main, 255); for (x in 0 until 160) g[x, 22] = 255 }) }
         // a run the survey's keep rule dropped (its box leaves the temp): painted clipped, not recorded
@@ -446,8 +448,8 @@ class RowRecordsTest {
      *  (a) A run holding one is refused by the description itself, the code and the row named, before any face block or
      *  record is made — watched red with that check removed (the face's packing then refuses it as a tofu, another rule).
      *  (b) Main's rows with control codes in their names and summaries, on a face that draws them as nothing, are
-     *  recorded, with none; (c) on one that draws them (the rig's box face) each such row is refused, loud, the row
-     *  named — the host's ink is in no item. */
+     *  recorded, with none; (c) on one that draws them (the rig's box face) the host's ink is a small PIECE since C4 K3F
+     *  (D85 1 (a)), so the row is recorded with none of those codes in a RUN, or refused, loud, the row named. */
     @Test
     fun noCode1To31FromATitleReachesARecord_K3a() {
         val rig = Rig(mapOf(main to "Row 7"))

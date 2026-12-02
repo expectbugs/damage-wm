@@ -16,6 +16,7 @@ import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.motion.ScrollEffects
 import wm.damage.core.text.TextRasterizer
 import wm.damage.core.wire.CfwModes
+import wm.damage.core.wire.TextureCache
 
 /**
  * Build C2, the spec's package DM (`C2-spec.md` §6.4; `C2-decisions.md` B.4, F, P and V — V replaces B.1 and K): Main's rows staged on the
@@ -530,9 +531,8 @@ class ListStaging private constructor(
                 runs: wm.damage.core.comp.CachedText? = null): Restage {
         if (row !in 0 until rows) throw LintError("Main has no row $row to re-stage (it stages $rows)")
         val pic = restagePictures(row, view, kit, relay, force)
-        // C4 K3c: on a text-row staging a changed row's two records are written in place beside its pictures, in their room
-        // ([recordRoom]); a record that cannot be (no room, a code or a face the face block lacks, more glyphs than the fit
-        // was made for) stages Main again whole
+        // C4 K3c: on a text-row staging a changed row's two records are written in place beside its band form, in their room
+        // ([recordRoom], [wordsRoom]); a record that cannot be (no room, a face the face block lacks) stages Main again whole
         val tr = staged.rows ?: return pic
         if (pic !is Restage.Changed) return pic
         val ct = runs ?: return Restage.Outgrown("row $row changed on a text-row staging and no paint was recorded for its records: Main is staged again whole")
@@ -542,9 +542,10 @@ class ListStaging private constructor(
     }
 
     /** C4 K3c: row [row]'s row record and band record made again from its paint (recorded through [ct]) against the staged
-     *  face block, each at its place: the writes and the records (index into [ScrollEffects.TextRows.recs]). Refused (a
-     *  LintError) where one does not fit its room, names a face or code the face block does not hold, or draws more glyphs
-     *  than the staging's fit counted. */
+     *  face block, each at its place: the writes and the records (index into [ScrollEffects.TextRows.recs]). A small picture
+     *  the block does not hold (C4 K3F: a title's first curly quote, drawn by the host; a letter the block lacks,
+     *  [RowRecords.split]) is laid at the end of the record's own room. Refused (a LintError) where they do not fit it, or a
+     *  face is not in the face block. */
     private fun textRowWrites(tr: ScrollEffects.TextRows, row: Int, view: WindowView.ListView, kit: ContentKit,
                               ct: wm.damage.core.comp.CachedText): Pair<List<Write>, List<Pair<Int, Motion.RowRecord>>> {
         val faces = tr.faces ?: throw LintError("no face block")
@@ -563,15 +564,20 @@ class ListStaging private constructor(
             val (g, ps) = gp
             val entries = ps.filterIsInstance<wm.damage.core.comp.TextDraw>().map { it.spec }.distinct()
                 .associateWith { f -> a.entry(f) ?: throw LintError("its face $f is not in the atlas") }
-            val r = describedRow(list, row, g, ps, entries, { f -> ct.kernOf(f) }, ArrayList())
-            for (it in r.items) if (it is RowRecords.Run && !it.blank) {
-                val font = faces.fonts[it.face] ?: throw LintError("its face ${it.face} is not in the face block")
-                for (c in it.codes) if (c != 0 && c != 32 && (c !in 32..255 || font.entries[c - 32] == 0)) throw LintError("code $c is not in the face block's ${it.face}")
+            val r = RowRecords.split(describedRow(list, row, g, ps, entries, { f -> ct.kernOf(f) }, ArrayList()), faces, entries)
+            val at = tr.recAt[k]
+            var end = at + tr.recRoom[k]
+            val more = LinkedHashMap<Any, Motion.Source.Record>()
+            for (it in r.items) if (it is RowRecords.Piece && faces.pieceOf(it) == null && it.key !in more) {
+                val b = pad(TextureCache.Image2(it.w, it.h, it.levels).encode())
+                end -= b.size
+                more[it.key] = Motion.Source.record(end / 4, b)
+                ws += Write(end, b, "$list row $row's new ${it.w}x${it.h} picture")
             }
-            val rec = RowRecords.record(r, faces, tr.recAt[k] / 4)
-            if (rec.bytes.size > tr.recRoom[k]) throw LintError("$list row $row's record of ${rec.bytes.size} B passes its room of ${tr.recRoom[k]} B")
-            if (rowGlyphs(rec) > tr.glyphCap[k]) throw LintError("$list row $row draws ${rowGlyphs(rec)} glyphs, the fit counted ${tr.glyphCap[k]}")
-            ws += Write(tr.recAt[k], pad(rec.bytes), "$list row $row's text-row record")
+            val rec = RowRecords.record(r, faces, at / 4, more)
+            val bytes = pad(rec.bytes)
+            if (bytes.size > end - at) throw LintError("$list row $row's record passes its room of ${tr.recRoom[k]} B by ${bytes.size - (end - at)} B")
+            ws += Write(at, bytes, "$list row $row's text-row record")
             recs += k to rec
         }
         return ws to recs
@@ -605,6 +611,9 @@ class ListStaging private constructor(
             // B082: a row that changes keeps the largest picture it has drawn, for the room its segment is given
             if (row < changed.size) { changed[row] = true; seenMax[row] = maxOf(seenMax[row], rle) }
             newStrip += s to g
+            // C4 K3F: nothing on the glasses reads the strip of a text-row staging (its pans draw the records, its press the
+            // band form; a change out of text rows is staged whole): the phone's own copy is brought to date, nothing sent
+            if (staged.rows != null) continue
             val seg = rlePadded(lv, 0, lv.size, segLen[s])
             if (seg == null) { if (outgrown < 0) outgrown = s; continue }
             writes += Write(c.off + segOff[s], seg, "strip row $s")
@@ -693,7 +702,7 @@ class ListStaging private constructor(
                 put16(word, 2 * k, v) }
             band = BandMove(row, bg!!, enc, off, slot, Write(off, pad(enc), "band form $row"), Write(items4 * 4 + 2 * w0, word, "item $row"), old!!.off4)
         }
-        return if (writes.isEmpty() && wWrites.isEmpty() && band == null) Restage.Same
+        return if (writes.isEmpty() && wWrites.isEmpty() && band == null && newStrip.isEmpty()) Restage.Same
             else Restage.Changed(row, writes, newStrip, band, relaid, wWrites, wRows, wRelaid)
     }
 
@@ -1256,7 +1265,9 @@ class ListStaging private constructor(
             // one size, the spares and its own, as when every slot had it
             val bandPics = (0 until n).map { i -> paint.bandForms[i]!!.let { g -> g to TextureCacheImage.encode(g) } }
             val bandMax = maxOf(bandPics.maxOf { it.second.size }, bandRoom?.maxOrNull() ?: 0)
-            val bigSlot = slack(bandMax)
+            // C4 K3F: on text rows the spare slots also hold a band form whose lines have grown full (D85 1 (d); that size
+            // is the full form's already, so it takes no quarter more)
+            val bigSlot = maxOf(slack(bandMax), ((textRows?.bandFull ?: 0) + 3) and 3.inv())
             val bands = bandPics.mapIndexed { i, (g, enc) -> val sz = if ((bandRoom?.getOrNull(i) ?: 0) > 0) bigSlot else slack(enc.size)
                 Picture("band $i", g, levelsOf(g), enc, next(sz), sz) }
             // two spare band slots, the largest (K1-2 stage 1, O12): a change writes into a free one and switches the item
@@ -1534,25 +1545,32 @@ class ListStaging private constructor(
                 ps[i] ?: throw LintError("row $i's $what was painted without its paint recorded")
             val specs = (0 until n).flatMap { drawn(it, paint.rowPaint, "row form") + drawn(it, paint.bandPaint, "band form") }
                 .filterIsInstance<wm.damage.core.comp.TextDraw>().map { it.spec }.distinct()
-            val entries = specs.associateWith { f -> a.entry(f) ?: throw LintError("its face $f is not in the atlas") }
+            // C4 K3F (D85 1 (b)): the line face's every ASCII character beside what the atlas packs of it — which is only what
+            // has been drawn (`HANDOFF.md` §73), and a new title brings letters it gains after this staging
+            val line = MainSurface.FACES[1]
+            val entries = (specs + line).distinct().associateWith { f -> (if (f == line) a.withAscii(f) else a.entry(f)) ?: throw LintError("its face $f is not in the atlas") }
             val kern: (wm.damage.core.text.FontSpec) -> (Char, Char) -> Int = { f -> ct.kernOf(f) }
-            // D53 (3): a row the description refuses (ink no item records — a character outside the atlas's 32..255 the
-            // host drew, Settings' "…" among them — or a glyph the picture cuts) goes as pixels: its record is one PIECE of
-            // its own picture at L 15, which draws it pixel for pixel at rest; the reason is kept and said
+            // D53 (3), the last fallback: a row the description refuses (ink no item records, a glyph the picture cuts) goes
+            // as pixels: its record is one PIECE of its own picture at L 15, which draws it pixel for pixel at rest; the
+            // reason is kept and said. A character the atlas does not pack is its own small PIECE (D85 1 (a))
             val asPixels = ArrayList<String>()
             val rows = (0 until n).map { i -> describedRow("Main", i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern, asPixels) }
             val bands = (0 until n).map { i -> describedRow("Main's band", i, paint.bandForms[i]!!, drawn(i, paint.bandPaint, "band form"), entries, kern, asPixels) }
             val tab = (8 + 2 * n + 3) and 3.inv()
-            // [tables][faces][rows] (§8.9): the face block, then each record in its room ([recordRoom]: a changed row is
-            // written in place while it fits) — rows 0..n − 1, then the bands
-            val faces = RowRecords.faceBlock(at + 2 * tab, rows + bands, entries, ScrollEffects.noiseRecords(noiseText, "Main's text rows"))
+            // [tables][faces][rows] (§8.9): the face block, then each record in its room ([recordRoom], [wordsRoom]: a changed
+            // row is written in place while it fits) — rows 0..n − 1, then the bands
+            val faces = RowRecords.faceBlock(at + 2 * tab, rows + bands, entries, ScrollEffects.noiseRecords(noiseText, "Main's text rows"), setOf(line))
+            val le = entries.getValue(line)
+            val rowW = paint.layout.content.w - Layout.RAIL_W
+            fun words(r: RowRecords.Row, band: Boolean) = MainSurface.words(rowW, band,
+                r.items.filterIsInstance<RowRecords.Run>().filter { it.face != line }.maxOfOrNull { it.x + it.advs.sum() } ?: 0)
             val out = java.io.ByteArrayOutputStream()
             var here = faces.end
             val recs = ArrayList<Motion.RowRecord>(2 * n)
             val recAt = IntArray(2 * n); val recRoom = IntArray(2 * n)
             for ((k, r) in (rows + bands).withIndex()) {
                 val rec = RowRecords.record(r, faces, here / 4)
-                recAt[k] = here; recRoom[k] = recordRoom(rec.bytes.size)
+                recAt[k] = here; recRoom[k] = maxOf(recordRoom(rec.bytes.size), wordsRoom(r, words(r, k >= n), line, le))
                 out.write(rec.bytes); repeat(recRoom[k] - rec.bytes.size) { out.write(0) }
                 recs += rec; here += recRoom[k]
             }
@@ -1562,7 +1580,31 @@ class ListStaging private constructor(
             val bytes = rowTable.bytes + bandTable.bytes + faces.bytes + out.toByteArray()
             return ScrollEffects.TextRows(at, bytes, rowTable, bandTable,
                 IntArray(n) { rowGlyphs(rowTable.rows[it]) }, IntArray(n) { rowGlyphs(bandTable.rows[it]) }, asPixels,
-                faces, recAt, recRoom, recs, IntArray(2 * n) { rowGlyphs(recs[it]) })
+                faces, recAt, recRoom, recs, bands.withIndex().maxOf { (i, r) -> fullBand(r, words(r, true), paint.bandForms[i]!!, line, le) })
+        }
+
+        /** The letters and digits [e] packs: what the two sizes below measure the line face by. */
+        private fun wordCodes(e: wm.damage.core.comp.GlyphAtlas.Entry): List<Int> =
+            (33..255).filter { it.toChar().isLetterOrDigit() && e.packs(it.toChar()) }.ifEmpty { throw LintError("the line face packs no letter") }
+
+        /** C4 K3F (decisions D85 1 (d)): the longest record [r]'s words can need while they fit its form ([words]): its icon
+         *  and its name as they are, and, of the form's cases, the most its lines take — each line the codes of the line
+         *  face's narrowest letter its width holds (2 B each, a RUN head a [wm.damage.core.comp.CachedText.MAX_RUN]) —, its
+         *  blocks and its lines' marks (a FILL is 10 B, §8.4) and the band's two rules. A line of real text is shorter by a
+         *  third (modeled), which is what a character the host draws takes (a PIECE, a RUN head more, its picture). */
+        internal fun wordsRoom(r: RowRecords.Row, words: List<MainSurface.Companion.Words>, line: wm.damage.core.text.FontSpec, e: wm.damage.core.comp.GlyphAtlas.Entry): Int {
+            val narrow = wordCodes(e).minOf { e.images[it - 32].w }
+            val fixed = 4 + 8 + r.items.sumOf { if (it is RowRecords.Run && it.face != line) 10 + 2 * it.codes.size else 0 } + (if (words[0].widths.size > 1) 20 else 0)
+            val most = words.maxOf { w -> 10 * w.fills + w.widths.sumOf { px -> (px / narrow).let { c -> 2 * c + 10 * ((c + wm.damage.core.comp.CachedText.MAX_RUN - 1) / wm.damage.core.comp.CachedText.MAX_RUN) } } }
+            return (fixed + most + 3) and 3.inv()
+        }
+
+        /** C4 K3F: what the band form [g] of [r] encodes to with its lines full (modeled): its bytes now, and the line
+         *  face's own bytes a pixel (its letters' records over their widths) for the width its words do not draw yet. */
+        private fun fullBand(r: RowRecords.Row, words: List<MainSurface.Companion.Words>, g: Gray8, line: wm.damage.core.text.FontSpec, e: wm.damage.core.comp.GlyphAtlas.Entry): Int {
+            val ims = wordCodes(e).map { e.images[it - 32] }
+            val left = words.maxOf { it.widths.sum() } - r.items.sumOf { if (it is RowRecords.Run && it.face == line) it.advs.sum() else 0 }
+            return TextureCacheImage.encode(g).size + maxOf(0, left) * ims.sumOf { it.encode().size } / ims.sumOf { it.w }
         }
 
         /** C4 K3c: a paint list recorded on a picture before its crop, in the crop's coordinates — text runs as `Paint`'s

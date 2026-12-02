@@ -294,7 +294,7 @@ class Version2MotionTest {
         fun ints(key: String) = k[key]!!.jsonArray.map { it.jsonPrimitive.content.toInt() }
         val g = k["geo"]!!.jsonObject
         fun gi(key: String) = g[key]!!.jsonPrimitive.content.toInt()
-        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, k["height"]!!.jsonPrimitive.content.toInt(), wm.damage.core.shell.MainLocalCheck.sampleRows())
+        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, k["height"]!!.jsonPrimitive.content.toInt(), rowsBeforeK3F())
         val cacheSize = wm.damage.core.wire.CfwModes.CACHE2_MAX_RIDERS
         val ms = rig.staging(cacheSize, wm.damage.core.wire.CfwModes.mainRegion(cacheSize, true),
             wm.damage.core.shell.ListStaging.ScrollMotion.DEFAULT.copy(effect = wm.damage.core.motion.ScrollEffect.MATRIX), stage5 = true)
@@ -379,7 +379,7 @@ class Version2MotionTest {
         fun ki(key: String) = k[key]!!.jsonPrimitive.content.toInt()
         val g = k["geo"]!!.jsonObject
         fun gi(key: String) = g[key]!!.jsonPrimitive.content.toInt()
-        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, ki("height"), wm.damage.core.shell.MainLocalCheck.sampleRows(), cached = true)
+        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, ki("height"), rowsBeforeK3F(), cached = true)
         val cacheSize = wm.damage.core.wire.CfwModes.CACHE2_MAX_RIDERS
         val ms = rig.staging(cacheSize, wm.damage.core.wire.CfwModes.mainRegion(cacheSize, true),
             wm.damage.core.shell.ListStaging.ScrollMotion.DEFAULT.copy(effect = wm.damage.core.motion.ScrollEffect.SCRAMBLE), stage5 = true)

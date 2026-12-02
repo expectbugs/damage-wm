@@ -21,6 +21,8 @@ import wm.damage.core.shell.WindowListCheck
  * row re-staged in place. It writes `DIR/<case>.png` — one notch's frames (the one before the fire, then every step),
  * the left lens above the right, cropped to the program's areas, at true 1x — and `DIR/<case>.txt` with what was checked
  * and what failed, plus `DIR/staging.txt` (bytes, slots, P and T per height and cache). Exit 0 only when every case holds.
+ * C4 K3F: and at ladder stage 6 on a bit-12 build, 256 KiB — Main on text rows for the five effects that play on them
+ * (`-s6`): the same checks, a changed row's records written in place (`-detail`, `-line`), the wheel's block beside them.
  * K1-2 stage 2: and a window's list in the window form ([WindowListCheck]: Settings' categories, Global and a three-row
  * category at the four heights, stage 5, 256 KiB, every effect of the form at every cursor both ways, the report-only
  * tap) — `DIR/list-<list>-h<height>-<effect>-<down|up|tap>` beside `DIR/list-staging.txt`.

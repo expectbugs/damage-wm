@@ -49,6 +49,8 @@ import wm.damage.core.wire.Pb
  * `-fast45` for Depth and Crush (three notches down 120 or 45 ticks apart: his 100–150 ms gaps and his commonest under
  * 224 ms): one strip row a notch, every step, each with its `.txt` (where each notch was cut and the rows' travel left
  * there); their checks count as the strips' do.
+ * C4 K3F: and the same at ladder stage 6 on a bit-12 build, Main on text rows (`scroll-<effect>-h352-s6-…`, the five effects
+ * that play on them, the fast three for Depth).
  * K1-2 stage 2: and a window's list in the window form ([WindowListCheck.strips]: Settings' Global, a ring list at every
  * height, stage 5, 256 KiB) — `DIR/scroll-list-<none|depth|slide|fall>-h<height>-<down|up>` (the notch from its middle row,
  * every step) beside `DIR/scroll-list-staging.txt`; their checks count as the strips' do.
@@ -257,7 +259,7 @@ object MotionCheck {
     private fun scrollBursts(outDir: Path, out: java.io.PrintStream): List<String> {
         val failures = ArrayList<String>()
         try {
-            MainLocalCheck.effectBursts(AwtText()) { b ->
+            val write: (MainLocalCheck.Burst) -> Unit = { b ->
                 if (b.rows.isNotEmpty()) burstStrip(outDir.resolve("${b.name}.png"), b.rows, b.crop)
                 Files.writeString(outDir.resolve("${b.name}.txt"), buildString {
                     appendLine("${b.name}: ${b.about}")
@@ -272,6 +274,9 @@ object MotionCheck {
                 failures += b.failures.map { "${b.name}: $it" }
                 out.println("  ${if (b.failures.isEmpty()) "held" else "FAILED"}: ${b.name} -> ${b.name}.png, ${b.name}.txt")
             }
+            MainLocalCheck.effectBursts(AwtText(), onBurst = write)
+            // C4 K3F: and at ladder stage 6 on a bit-12 build, Main on text rows — the effects that play on them
+            MainLocalCheck.effectBursts(AwtText(), effects = wm.damage.core.motion.ScrollEffects.ROWS_EFFECTS.toList(), fast = listOf(wm.damage.core.motion.ScrollEffect.DEPTH), rows = true, onBurst = write)
         } catch (e: Exception) { return failures + "scroll bursts: ${e.javaClass.simpleName}: ${e.message}" }
         return failures
     }

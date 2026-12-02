@@ -885,9 +885,11 @@ object ScrollEffects {
                    /** D53 (3): why each row or band form that goes as pixels (one PIECE of its picture) could not be text. */
                    val asPixels: List<String> = emptyList(),
                    /** The face block the records name; each record's byte offset and room (rows 0..n − 1, then the bands);
-                    *  the records themselves, which [rows] and [bands] view; the glyphs each drew when the fit was made. */
+                    *  the records themselves, which [rows] and [bands] view. */
                    internal val faces: RowRecords.FaceBlock? = null, internal val recAt: IntArray = IntArray(0), internal val recRoom: IntArray = IntArray(0),
-                   internal val recs: MutableList<Motion.RowRecord> = ArrayList(), internal val glyphCap: IntArray = IntArray(0)) {
+                   internal val recs: MutableList<Motion.RowRecord> = ArrayList(),
+                   /** C4 K3F: the encoded size a band form may grow to with its lines full (the spare band slots' size). */
+                   internal val bandFull: Int = 0) {
         val end: Int get() = at + bytes.size
     }
 
