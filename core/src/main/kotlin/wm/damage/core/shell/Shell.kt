@@ -2264,7 +2264,7 @@ class Shell(
         // P3a (D67): the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this
         // flush, focus at its end. A confirm the handler opened keeps it beneath; the keyboard it opened, or the whole-panel
         // mode it entered, sent it back to the queue
-        if (beneath && !menu.open && notifications.active && !notifications.furlingOut && !quiet) scheduleGrace()
+        if (beneath) scheduleGrace()     // [graceRuns] holds the rest: up, unfurled, no focus, not furling, not quiet, not beneath
         scheduleSave()
     }
 
@@ -8355,7 +8355,7 @@ class Shell(
         for (w in windows) w.onLayoutChanged()
         comp.composed.clear(0)
         composeFullSurface()
-        if (wasBeneath && !quiet) scheduleGrace()     // P3a: the box beneath the closed menu comes up with its grace
+        if (wasBeneath) scheduleGrace()     // P3a: the box beneath the closed menu comes up with its grace ([graceRuns]: not quiet)
         comp.requestReseed("the height changed")     // a height change re-lays out the whole shell (§4.2); v2: a fill + draws
         return true
     }
