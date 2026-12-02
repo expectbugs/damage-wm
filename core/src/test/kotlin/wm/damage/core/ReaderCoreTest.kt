@@ -92,6 +92,9 @@ class ReaderCoreTest {
         assertEquals(alpha, d["recent"]!!.jsonPrimitive.content)
         assertEquals(listOf("open", "place", "bookmark", "jump", "rescan", "reset"),
             d["actions"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
+        // POP P4s: what a page reads of a confirm is as it was
+        assertEquals(mapOf("reset" to "\"cancel first\""), d["actions"]!!.jsonArray.map { it.jsonObject }.filter { "confirm" in it }
+            .associate { it["id"]!!.jsonPrimitive.content to it["confirm"].toString() })
         val settings = d["settings"]!!.jsonArray.associate { it.jsonObject["id"]!!.jsonPrimitive.content to it.jsonObject["value"]!! }
         assertEquals(JsonPrimitive(3), settings[ReaderCore.SCROLL_LINES])
         assertEquals(JsonPrimitive(false), settings[ReaderCore.SCROLL_ACCEL], "a row the record lacks shows its default")
@@ -219,10 +222,13 @@ class ReaderCoreTest {
     }
 
     @Test
-    fun resetProgressOffersCancelFirst_andRemovesTheRecordsPlace(): Unit = runBlocking {
+    fun resetProgressRestsOnCancel_andRemovesTheRecordsPlace(): Unit = runBlocking {
         val ids = rig.writeBooks()
         val h = rig.pc()
-        val services = ReaderServices()
+        val boxes = ArrayList<wm.damage.core.shell.MenuSurface.Spec>()
+        val services = object : ReaderServices() {
+            override fun openMenu(spec: wm.damage.core.shell.MenuSurface.Spec, owner: wm.damage.core.shell.DamageWindow?) = boxes.add(spec)
+        }
         val g = rig.pcGlasses(h, services)
         assertTrue(g.open("book:${ids[0]}"))
         readerAwait("opens") { g.title().contains("p.") }
@@ -230,15 +236,73 @@ class ReaderCoreTest {
         readerAwait("the place is in the record") { rig.placeOffset(h, ids[0]) != null }
         val row = g.appSettings().single { it.name == "Reset progress" }
         val options = services.onLoop { row.options() }
-        assertEquals("cancel", options.first(), "cancel first, as built")
-        services.onLoop { row.apply("cancel") }
-        h.executor.call {}
-        assertTrue(rig.placeOffset(h, ids[0]) != null, "cancel changes nothing")
+        assertEquals(row.current(), options.first(), "the row's own value first: a tap there picks nothing")
         services.onLoop { row.apply(options[1]) }
+        assertEquals(listOf("Cancel", "Reset"), boxes.single().items.map { it.label }, "the pick asks in the one confirm (D96 item 9)")
+        services.onLoop { boxes.single().onCommit(0) }
+        h.executor.call {}
+        assertTrue(rig.placeOffset(h, ids[0]) != null, "Cancel changes nothing")
+        services.onLoop { boxes.single().onCommit(wm.damage.core.shell.ConfirmSpec.ACT) }
         readerAwait("the record's place is removed") { rig.place(h, ids[0])?.gone == true }
         assertEquals("local", rig.place(h, ids[0])!!.by)
         assertTrue(services.onLoop { g.saveSubState() }["book.${ids[0]}"] == null, "and the local copy's")
         assertEquals("library", g.title(), "the open book closed: a first open again")
+    }
+
+    /**
+     * POP P4s (D96 item 9): the row picks the book and the one confirm asks, at rest on Cancel: a tap there resets nothing;
+     * the act resets the book the box named, by its id; a place gone from under it is said in words. A real shell
+     * over Settings, a temp shelf.
+     */
+    @Test
+    fun resetProgressAsksInTheOneConfirm_P4s(): Unit = runBlocking {
+        val ids = rig.writeBooks()
+        val h = rig.pc()
+        val core = ReaderCore(LocalContent(rig.books), scope)
+        val src = rig.keep(wm.damage.core.app.LocalWindowSource(core, wm.damage.core.app.HostBackend(h, "local", "glasses")))
+        val win = wm.damage.core.windows.reader.ReaderGlasses(FakeText(), core, src, scope)
+        val tmp = Files.createTempDirectory("damage-reader-confirm")
+        val shell = wm.damage.core.shell.Shell(FakeText(), wm.damage.core.transport.SimTransport(wm.damage.core.sim.GlassFirmwareSim(), scope,
+            wm.damage.core.transport.SimTransport.Timing(instant = true)), wm.damage.core.shell.Persistence(tmp.resolve("state.json")), null, scope)
+        shell.register(win)
+        val hands = ConfirmHands(shell)
+        try {
+            fun options() = shell.onLoop { win.appSettings().single { it.name == "Reset progress" }.options() }
+            shell.start(); hands.settle("the start")
+            for ((i, b) in ids.withIndex()) rig.otherDevicePlace(h, "page", "s", (i + 1).toLong(), b, 900)
+            waitUntil(20_000, 10, { "Reader never took the two places: ${options()}" }) { options().size == 3 && "alpha" in options()[1] }
+            shell.services.runOnShell { shell.services.openWindow("settings", "cat:Reader") }
+            hands.settle("Settings")
+            val sw = shell.settingsWindowForTest()
+            waitUntil(20_000, 10, { "Settings did not open Reader's rows: ${shell.currentWindowId()} '${sw.title()}'" }) { shell.currentWindowId() == "settings" && shell.onLoop { sw.title() } == "reader" }
+            suspend fun row() {
+                var n = 0
+                while (shell.onLoop { sw.rowsForTest("Reader")[(sw.view() as WindowView.ListView).model.cursor].first } != "Reset progress" && n++ < 20) hands.down()
+                hands.tap()
+            }
+            fun live() = ids.filter { rig.place(h, it)?.gone == false }
+            val titles = options()
+            row(); hands.tap()
+            assertEquals(null, shell.boxNow()?.rows, "the resting value asks nothing")
+            assertEquals(ids, live())
+            row(); hands.down(); hands.tap()
+            val b = hands.asked("the reset")
+            hands.rest("the reset")
+            assertEquals(ids, live(), "a tap at rest resets nothing")
+            hands.one(b, "Reset progress?", "Reset", false, titles[1])
+            row(); hands.down(); hands.tap(); hands.asked("the reset"); hands.act()
+            waitUntil(20_000, 10, { "not reset: ${live()}" }) { live().size == 1 }
+            val left = live().single()
+            assertEquals(ids[1], left, "the book the box named, not the other")
+            // the other book's place is reset on a page under the box
+            row(); hands.down(); hands.tap(); hands.asked("the other book")
+            h.act(Op("page", OpId.Queued("s", 9), ReaderCore.WINDOW, ReaderCore.RESET, listOf(ReaderCore.placeItem(left)), JsonNull, at = rig.now.get())) {}
+            h.executor.call {}
+            waitUntil(20_000, 10, { "the place is still here" }) { options().size == 1 }
+            hands.settle("reset elsewhere")
+            hands.act()
+            hands.said("Nothing done", "no place")
+        } finally { shell.stop(); tmp.toFile().deleteRecursively() }
     }
 
     @Test
