@@ -348,7 +348,7 @@ class WipeLaneTest {
             }
             val ends = r.notes.filter { "the chain ends" in it }
             println("WipeLaneTest: beside Bars at 12/s, $what (${link.frameMs.toInt()} ms a frame, modeled): ${song.count { it.first <= r.nowMs } - lines} lines in ${(r.nowMs - from) / 1000} s, " +
-                "${r.sent.size} stretches sent, ${r.vizFrames} frames of the visualizer, ${r.areasWritten().size} areas, the Wipe shown in $shown of $samples samples, ${miss.size} wrong, ${ends.size} chain end(s)" +
+                "${r.sent.size} stretches sent, ${r.vizFrames} frames of the visualizer, ${r.areasWritten().size} areas placed, ${r.writeBytes.size} of them sent, the Wipe shown in $shown of $samples samples, ${miss.size} wrong, ${ends.size} chain end(s)" +
                 ends.groupingBy { it.substringAfter("— ").replace(Regex("[0-9]+"), "N") }.eachCount().entries.joinToString("") { "\n    ×${it.value} ${it.key}" })
             if (what == "LE 2M") {
                 assertEquals(emptyList(), ends, "one chain over twenty lines")

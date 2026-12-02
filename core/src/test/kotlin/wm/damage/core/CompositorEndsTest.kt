@@ -303,18 +303,22 @@ class CompositorEndsTest {
     private fun draws(a: Compositor.Assembled?): Int = (a?.ops ?: emptyList()).count { it is DisplayOp.DrawText2 }
     private fun pixelBytes(a: Compositor.Assembled?): Int = (a?.ops ?: emptyList()).sumOf { if (it is DisplayOp.Delta) it.payload.size else 0 }
 
-    /** Stage WF (review b 7): a cached string beside art, a held lane under it. The art's piece and the string's first cells are
-     *  one planned rect whose draw makes it grow over the lane: as a cached draw it would be held whole with the lane, the art
-     *  unsent until the chain ends. It goes as pixels; the lane alone waits. */
+    /** Stage WF (review b 7): a cached string beside art, a held lane under the string. The art and the string's first cells (the
+     *  rest of it stands on the glass already) are one planned rect, and the string's draw makes it grow over the lane: as a
+     *  cached draw it would be held whole with the lane, the art unsent until the chain ends. It goes as pixels, refused by name. */
     @Test
     fun aCachedStringBesideArtThatGrowsOverAHeldLaneGoesAsPixels() {
         val k = Cached(); val c = k.c
-        val lane = Rect(168, 118, 200, 6)
+        c.damage(k.draw(144, 44, "AB title beside the picture"))
+        while (c.assembleFlush(Geometry.rectBudget(1)) != null) Unit
+        val lane = Rect(176, 118, 200, 6)
         c.laneHold = listOf(lane.translate(-8, 0) to lane.translate(8, 0)); c.keepOut = c.laneHold
-        val art = Rect(16, 40, 96, 96)
+        val art = Rect(32, 40, 96, 96)
         for (y in art.y until art.bottom) for (x in art.x until art.right) c.composed[x, y] = Level.of((x * 7 + y * 3) % 13 + 1)
         c.damage(art)
-        c.damage(k.draw(100, 44, "a title beside the picture of its album"))
+        c.composed.fillRect(Rect(144, 40, 400, 32), 0)
+        c.damage(k.draw(144, 44, "CD title beside the picture"))
+        val before = c.cacheMissSummary()
         val asm = (0 until 6).mapNotNull { c.assembleFlush(Geometry.rectBudget(1)) }
         for (left in listOf(true, false)) {
             assertEquals(emptyList(), c.heldRects(left), "nothing is held with the lane (left $left)")
@@ -322,6 +326,7 @@ class CompositorEndsTest {
             assertEquals(0, (art.y until art.bottom).sumOf { y -> (art.x until art.right).count { x -> s[x + dx, y] shr 4 != c.composed[x, y] shr 4 } }, "the art is sent (left $left)")
         }
         assertTrue(asm.isNotEmpty())
+        assertTrue("lane=" in c.cacheMissSummary(), "the refusal was reached (misses before: $before, after: ${c.cacheMissSummary()})")
     }
 
     /** Stage WF (review a F5): a keyframe or a reseed holds nothing, so a cached string over a held lane goes as a cached draw in it
