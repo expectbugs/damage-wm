@@ -1416,18 +1416,20 @@ class MusicGlasses(
     private fun lyricLeadMs(): Long { val b = if (exclusive) MM_LYRIC_BYTES else LYRIC_BYTES; return services?.flushMs(b) ?: LYRIC_DISPLAY_MS }
 
     /** Arm the next line's repaint AHEAD of its stamp ([lyricLeadMs]);
-     *  generation-stamped, one arm at a time. */
-    private fun scheduleLyricFlush() {
+     *  generation-stamped, one arm at a time. [painted] (stage WF): from a flush's own callback, whose paint already shows the line
+     *  heard a lead from now — the next is asked from that place, or it would be armed at 0 ms again through the whole lead. */
+    private fun scheduleLyricFlush(painted: Boolean = false) {
         val p = lyricsParsed ?: return
         if (st.play != PlayState.PLAYING) return
         val gen = ++lyricsGen
-        val delay = LyricsSync.nextFlushDelay(p.lines, player.positionMs(), lyricsOffset().toLong(), lyricLeadMs()) ?: return
+        val lead = lyricLeadMs(); val off = lyricsOffset().toLong()
+        val delay = (if (painted) LyricsSync.nextFlushDelay(p.lines, player.positionMs() + lead, off, 0) else LyricsSync.nextFlushDelay(p.lines, player.positionMs(), off, lead)) ?: return
         bg.launch {
             delay(delay)
             onShell {
                 if (gen != lyricsGen) return@onShell
                 if (lyricsFront()) render()
-                if (st.play == PlayState.PLAYING) scheduleLyricFlush()
+                if (st.play == PlayState.PLAYING) scheduleLyricFlush(painted = true)
             }
         }
     }
@@ -1978,7 +1980,9 @@ class MusicGlasses(
         // stage W: the current lyric line beside the bar, or alone with the card off (with Scope the set is L2's) — while the line
         // heard now fits a stretch's area; one that does not is the phone's frames, and the bar goes on alone (D54 item 1)
         fun barLane() = bar?.let { MusicMotion.BarLane(it, lit, BAR_UNLIT, dur) }
-        val line = lineLane()?.takeIf { it.fits(MusicMotion.heardAt(now, now, player.positionMs(), true, off), barLane()) }
+        val at = MusicMotion.heardAt(now, now, player.positionMs(), true, off)
+        val line = lineLane()?.takeIf { l -> l.fits(at, barLane()) || l.needs(at, barLane()).let { (i, bytes, room) ->
+            services?.laneSay("lyric line ${i + 1} fits no area: $bytes B of its record and its table, $room B of room — the phone's frames show it"); false } }
         if (bar == null && line == null) return null
         fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key)
         // finding 1's class: the key moves with the zero the bar's truth was PAINTED at, so a chain that ends on it is written

@@ -127,7 +127,8 @@ class WindowLanes(private val say: (String) -> Unit) {
     class Env(val nowMs: Long, val spec: LaneSpec?, val why: String?, val d: Int, val region: IntRange?, val fx: Motion.Effects?,
               val written: (Pair<Rect, Rect>) -> Boolean, val tagIn: (Int) -> Int?)
 
-    private class Stretch(val n: Int, val slot: Int, val tag: Int, val area: Int, val stepOneMs: Long, val after: Boolean, val cost: Long, val lenMs: Double) {
+    /** [laid]: a chain's first stretch laid for one place ([LanePlan.notBefore]), its step 1 due at [stepOneMs]. */
+    private class Stretch(val n: Int, val slot: Int, val tag: Int, val area: Int, val stepOneMs: Long, val after: Boolean, val cost: Long, val lenMs: Double, val laid: Boolean = false) {
         var flush: Long? = null
         /** Phone time its message landed (the write's end and its answer's midpoint), and when its step 1 showed. */
         var landedMs: Long? = null
@@ -138,6 +139,8 @@ class WindowLanes(private val say: (String) -> Unit) {
     private class Chain(val key: Any, val areas: List<Pair<Rect, Rect>>, val period: Int, val steps: Int, val d: Int) {
         val stretches = ArrayList<Stretch>()
         var n = 0
+        /** Stage WF: the stretch after which the next one's area was last found proven, its message not yet due: not planned again till then. */
+        var readyAfter = 0
         val stepMs: Double get() = period * 1000.0 / 1024.0
     }
 
@@ -146,6 +149,8 @@ class WindowLanes(private val say: (String) -> Unit) {
     private var chain: Chain? = null
     private var tags = 0
     private var strikes = 0
+    /** Stage WF: first PLAYs in a row that landed past what they were allowed ([flushDone]). */
+    private var lateStarts = 0
     private var send: ByteArray? = null
     private var sendFor: Stretch? = null
     private val release = ArrayList<Pair<Rect, Rect>>()
@@ -248,7 +253,8 @@ class WindowLanes(private val say: (String) -> Unit) {
         val bytes = try { Motion.play(plan.program, SLOT_A, spec.period, tag, 0, plan.p, cost = cost) }
             catch (e: LintError) { strike("its PLAY is refused offline (${e.message})"); return }
         val c = Chain(spec.key, perLens(spec, env.d), spec.period, spec.steps, env.d)
-        val s = Stretch(++c.n, SLOT_A, tag, area, stepOne, false, cost, plan.program.T * stepMs)
+        val laid = plan.notBefore > 0
+        val s = Stretch(++c.n, SLOT_A, tag, area, if (laid) plan.notBefore + SEND_MS else stepOne, false, cost, plan.program.T * stepMs, laid)
         c.stretches += s
         chain = c
         send = bytes; sendFor = s
@@ -262,14 +268,14 @@ class WindowLanes(private val say: (String) -> Unit) {
         val start = last.startMs ?: return                     // its message has not landed yet
         val due = start + Math.round(last.lenMs)               // the next stretch's step 1 if its PLAY-AFTER lands in time
         val sendAt = if (spec.ahead) start + AHEAD_MS else due - Math.round(last.lenMs / 2)
-        if (env.nowMs < sendAt) { wakeAt = sendAt; if (!spec.ahead) return }
+        if (env.nowMs < sendAt) { wakeAt = sendAt; if (!spec.ahead || ch.readyAfter == ch.n) return }
         val stepOne = maxOf(due, env.nowMs + SEND_MS)
         if (spec.ahead) {                                      // stage W: its area is written before its PLAY-AFTER may go
             if (stepOne > due + LATE_MS) { end("its next stretch was not ready ${stepOne - due} ms after it was due", true); return }
             if (env.nowMs >= sendAt) wakeAt = due + LATE_MS    // the latest this is looked at again (an unproven area, no plan)
         }
         val (area, plan) = place(env, spec, stepOne, ch.stepMs, chainArea = last.area) ?: return
-        if (env.nowMs < sendAt) return
+        if (env.nowMs < sendAt) { ch.readyAfter = ch.n; return }
         wakeAt = null
         val slot = if (last.slot == SLOT_A) SLOT_B else SLOT_A
         val tag = nextTag()
@@ -318,7 +324,10 @@ class WindowLanes(private val say: (String) -> Unit) {
     // ------------------------------------------------------------------------------------------- the transport's words
     /** The flush that carried a stretch's message completed: where its step 1 is on the phone's clock. A PLAY starts
      *  when it lands; a PLAY-AFTER that lands before its predecessor's end starts at that end (`FIRMWARE.md` §7.7), and
-     *  one that lands later than [LATE_MS] past the place it was planned for shows the past: the chain starts again. */
+     *  one that lands later than [LATE_MS] past the place it was planned for shows the past: the chain starts again. So does
+     *  a first PLAY laid for one place (stage WF; the bar's and Scope's are laid for wherever they land) — its stretch would show
+     *  its words that late to its end. Each such end lets the next be twice as late, so a link that is slow for minutes reaches a
+     *  start; one in time takes the measure back. */
     fun flushDone(id: Long, ok: Boolean, nowMs: Long, wroteAtMs: Long, ackAtMs: Long): Boolean {
         val c = chain ?: return false
         val s = c.stretches.firstOrNull { it.flush == id } ?: return false
@@ -326,7 +335,15 @@ class WindowLanes(private val say: (String) -> Unit) {
         if (!ok) { end("its $what's flush failed", true); return true }
         val landed = when { wroteAtMs > 0 && ackAtMs > 0 -> (wroteAtMs + ackAtMs) / 2; ackAtMs > 0 -> ackAtMs; else -> nowMs }
         s.landedMs = landed
-        if (!s.after) { s.startMs = landed; return true }
+        if (!s.after) {
+            s.startMs = landed
+            if (s.laid) {
+                val late = landed - s.stepOneMs
+                if (late > (LATE_MS shl minOf(lateStarts, 10))) { lateStarts++; end("its PLAY landed $late ms after the place it was laid for — it would show the past", true) }
+                else { if (late <= LATE_MS) lateStarts = 0; say("its PLAY landed $late ms after the place it was laid for") }
+            }
+            return true
+        }
         val late = landed - s.stepOneMs
         s.startMs = maxOf(s.stepOneMs, landed)
         if (late > LATE_MS) end("stretch ${s.n}'s PLAY-AFTER landed $late ms after its step 1 was due — it would show the past", true)
@@ -365,7 +382,7 @@ class WindowLanes(private val say: (String) -> Unit) {
         chain?.let { release += it.areas }
         chain = null; send = null; sendFor = null; wakeAt = null
         for (i in areas.indices) areas[i] = null
-        strikes = 0; off = null
+        strikes = 0; lateStarts = 0; off = null
     }
 
     /** The slice goes back to Page staging (Reader in front), or a range write met it: the records leave the books. */

@@ -480,6 +480,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * withheld for the slots the flush holds).
      */
     var laneHold: List<Pair<Rect, Rect>> = emptyList()
+    /** ... as this assemble holds them: none in a frame that regrounds the lenses (stage WF). */
+    private var laneNow: List<Pair<Rect, Rect>> = emptyList()
     private var laneGrownL: List<Rect> = emptyList()
     private var laneGrownR: List<Rect> = emptyList()
 
@@ -532,6 +534,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // a reseed owed on a session that no longer answers the v2 ops (DRAW2 went with a lease) is a
         // keyframe: a mode-21 fill there would be refused and leave belief black over the old glass
         if (needsReseed && !v2) { needsReseed = false; needsKeyframe = true }
+        laneNow = if (needsKeyframe || needsReseed) emptyList() else laneHold
         val keyframe = needsKeyframe
         val why = if (keyframe || needsReseed) wholeWhy else null
         val ops = ArrayList<DisplayOp>()
@@ -1117,7 +1120,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      *  text-run rects made assembly cubic — seconds on the shell loop). Music stage W: never over a held lane of this lens —
      *  a band's rects are united by the side of each lane they lie on. */
     private fun coarsen(rects: List<Rect>, maxN: Int, left: Boolean): List<Rect> {
-        val lanes = laneHold.map { if (left) it.first else it.second }
+        val lanes = laneNow.map { if (left) it.first else it.second }
         fun sides(r: Rect) = lanes.map { h -> when { r.bottom <= h.y -> 0; r.y >= h.bottom -> 1; r.right <= h.x -> 2; else -> 3 } }
         var cur = rects
         var band = CH * 4
@@ -1533,7 +1536,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         }
         // Music stage W: a box grown into a held lane would be held whole with it, all it covers unsent until the chain ends
         // (the card's art, merged with a string's first cells, grew over the bar) — its planned rect goes as pixels instead
-        if (laneHold.any { (hl, hr) -> r.translate(-d, 0).overlaps(hl) || r.translate(d, 0).overlaps(hr) }) return miss("lane")
+        if (laneNow.any { (hl, hr) -> r.translate(-d, 0).overlaps(hl) || r.translate(d, 0).overlaps(hr) }) return miss("lane")
         if (knownToFail(r, d)) return null
         if (draws.size + images.size > MAX_CACHED_DRAWS || r.w <= 0 || r.h <= 0) return miss("too-many-draws")
         // the batch's count ([subsLeft]): the base and the draws; as in [emitCachedAt], not remembered

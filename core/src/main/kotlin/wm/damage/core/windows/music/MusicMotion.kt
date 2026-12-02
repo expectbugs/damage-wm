@@ -273,9 +273,10 @@ object MusicMotion {
     /** A place within this of a line's stamp is that line's start: what the links' rounding and the first PLAY's landing leave. */
     const val WIPE_SNAP_MS = 100L
     /** A first stretch is laid this far ahead — its area is written and proven on the way (doubled after one that was not in
-     *  time, so a slow link still gets one) — and sent up to [WIPE_KEEP_MS] after that moment; later, it is laid again. */
+     *  time, so a slow link still gets one) — and sent up to [WIPE_KEEP_MS] after that moment; later, it is laid again (its PLAY
+     *  would land past what the kernel lets a first one be late, [WindowLanes.LATE_MS], or too near it). */
     const val WIPE_LEAD_MS = 600L
-    const val WIPE_KEEP_MS = 250L
+    const val WIPE_KEEP_MS = WindowLanes.LATE_MS / 2
     /** No stretch is cut shorter than this where it can be helped: the next one's message and area need the time (≈ 1 s). */
     private const val WIPE_MIN_STEPS = 30
 
@@ -295,9 +296,12 @@ object MusicMotion {
             val right = (g.w - 1 downTo 0).firstOrNull { x -> (0 until g.h).any { y -> g.pix[y * g.w + x].toInt() != 0 } } ?: -1
             Pic(wm.damage.core.shell.TextureCacheImage.encode(g), (right + 1) * 4096 / g.w)
         }
-        /** Whether a stretch can show the line heard at [pos] (its record with the longest easing table); else the line is the
-         *  phone's frames (D54 item 1). */
-        fun fits(pos: Long, bar: BarLane?): Boolean = pad(pic(LyricsSync.lineAt(lines, pos + WIPE_SNAP_MS)).record.size) + pad(2 + 2 * Motion.MAX_STEPS) <= wipeRoom(bar)
+        /** The line heard at [pos] (its place in [lines]), the bytes it needs in an area — its record with the longest easing table —
+         *  and the room an area has for them. */
+        fun needs(pos: Long, bar: BarLane?): Triple<Int, Int, Int> = LyricsSync.lineAt(lines, pos + WIPE_SNAP_MS)
+            .let { Triple(it, pad(pic(it).record.size) + pad(2 + 2 * Motion.MAX_STEPS), wipeRoom(bar)) }
+        /** Whether a stretch can show that line; else it is the phone's frames (D54 item 1). */
+        fun fits(pos: Long, bar: BarLane?): Boolean = needs(pos, bar).let { (_, bytes, room) -> bytes <= room }
     }
 
     private fun pad(n: Int) = (n + 3) / 4 * 4
