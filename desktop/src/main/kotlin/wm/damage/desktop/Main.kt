@@ -55,7 +55,7 @@ import wm.damage.core.windows.reader.ReaderWindow
  *
  *   --selfcheck · --snapshot [DIR] · --epub-check [DIR] · --music-check · --games-check [deep]
  *   --feed-check [DIR] [live] · --card-render [DIR] · --motion-check DIR · --local-check DIR
- *   --film SHEET OUT [song=FILE] [beats=FILE] [books=DIR]
+ *   --film SHEET OUT [song= beats= books= lyrics= logo= cuts= journal=]
  *   --host-only · --ble-info
  *   --devices · --approve CODE LEVEL · --deny CODE · --revoke ID   (client calls to the running service, S1-1 P6)
  *   --help | -h
@@ -99,8 +99,9 @@ fun main(args: Array<String>) {
         // FILM F1: the film likewise — before the config and any stack, headless; it reads only what its arguments name
         if (cli is Cli.Film) {
             System.setProperty("java.awt.headless", "true")
-            val status = Film.run(Film.Args(Path.of(cli.sheet), Path.of(cli.out), cli.song?.let { Path.of(it) },
-                cli.beats?.let { Path.of(it) }, cli.books?.let { Path.of(it) }))
+            val f = cli.inputs.mapValues { Path.of(it.value) }
+            val status = Film.run(Film.Args(Path.of(cli.sheet), Path.of(cli.out), f["song"], f["beats"], f["books"],
+                f["lyrics"], f["logo"], f["cuts"], f["journal"]))
             kotlin.system.exitProcess(status)
         }
         // C3 X1W: the wheel's cells with the theme's icons likewise (it reads the theme under /usr/share/icons only)
@@ -177,10 +178,10 @@ internal sealed interface Cli {
     data class WheelIcons(val dir: String) : Run {
         override val headless: Boolean get() = true
     }
-    /** FILM F1: the shell on the simulator from the cue sheet [sheet], its lens filmed into [out]; [song], [beats] and
-     *  [books] are the run's other inputs (null: none — a click on each cue, seconds only, an empty books directory).
-     *  Always headless; it reads no config. */
-    data class Film(val sheet: String, val out: String, val song: String?, val beats: String?, val books: String?) : Run {
+    /** FILM F1, F2: the shell on the simulator from the cue sheet [sheet], its lens filmed into [out]; [inputs] are the
+     *  run's other inputs by [FILM_INPUTS]' names (absent: none — a click on each cue, seconds only, an empty books
+     *  directory, no logo, no check against a journal). Always headless; it reads no config. */
+    data class Film(val sheet: String, val out: String, val inputs: Map<String, String> = emptyMap()) : Run {
         override val headless: Boolean get() = true
     }
     data class BleInfo(override val headless: Boolean = false) : Run
@@ -199,8 +200,8 @@ internal sealed interface Cli {
     }
 }
 
-/** FILM F1: the film's own inputs, `key=FILE` words after its SHEET and OUT. */
-private val FILM_INPUTS = setOf("song", "beats", "books")
+/** FILM F1, F2: the film's own inputs, `key=FILE` words after its SHEET and OUT. */
+private val FILM_INPUTS = setOf("song", "beats", "books", "lyrics", "logo", "cuts", "journal")
 
 /** The exit status of a refused argument list (the common "usage" status). */
 internal const val CLI_REFUSED = 2
@@ -249,12 +250,17 @@ internal val USAGE: String = """
       --wheel-icons DIR          the switcher wheel's cells and block painted with the theme's icons
                                  beside the drawn set's, bytes into DIR/wheel-icons.txt; reads only
                                  /usr/share/icons, converts into DIR/icons; reads no config
-      --film SHEET OUT [song=FILE] [beats=FILE] [books=DIR]
+      --film SHEET OUT [song=FILE] [beats=FILE] [books=DIR] [lyrics=FILE] [logo=FILE] [cuts=DIR] [journal=FILE]
                                  the shell on the simulator in real time from the cue sheet SHEET:
                                  the lens at 60 fps into OUT/film.mkv, OUT/final.mp4 with the song
                                  (without one, a click on each cue) and the labels, OUT/times.txt;
-                                 beats is viz.py's DVIZ or one time in seconds a line; reads no
-                                 config, opens no window; exit 1 when a take fails
+                                 beats is viz.py's DVIZ (then Music's visualizer data too) or one
+                                 time in seconds a line; the song is Music's one track, lyrics its
+                                 .lrc; logo a clip ahead of the film, whose length is the song time
+                                 the film starts at; cuts the folder of `cut`'s clips (default: the
+                                 sheet's); journal a glasses journal to compare with (run from the
+                                 repository: tools/journal_report.py); reads no config, opens no
+                                 window; exit 1 when a take fails
       --host-only                the content host alone, no shell
       --ble-info                 the BlueZ adapter and the devices it knows, no discovery
 
@@ -334,7 +340,7 @@ internal fun parseArgs(args: Array<String>): Cli {
                     if (opts.put(k, w.substringAfter('=')) != null) return Cli.Refused("--film: $k= is given twice")
                     i++
                 }
-                Cli.Film(sheet, out, opts["song"], opts["beats"], opts["books"])
+                Cli.Film(sheet, out, opts)
             }
             "--host-only" -> Cli.HostOnly(headless)
             "--ble-info" -> Cli.BleInfo(headless)

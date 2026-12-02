@@ -6,20 +6,35 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import wm.damage.core.geom.Geometry
 import wm.damage.core.sim.GlassFirmwareSim
+import wm.damage.core.shell.SettingsCore
 import wm.damage.core.sim.MotionSim
 import wm.damage.core.transport.Arm
 import wm.damage.core.transport.LadderRecord
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.effects
+import wm.damage.core.windows.music.TrackMeta
+import wm.damage.core.windows.music.VizData
+
+/** FILM F2: the film's song in the scripted Music scene — its one [track] (the file's length and tags), its visualizer
+ *  data and its lyrics (an `.lrc`'s text), and the player's clock: the place stands until film t = 0 ([t0Ms]) and runs
+ *  with the run's clock from there, so Music and the cues read one clock. */
+class FilmSong(val track: TrackMeta, val viz: VizData?, val lrc: String?) {
+    /** Film t = 0 on the run's clock; 0 before it. */
+    @Volatile var t0Ms = 0L
+    fun now(): Long = Snapshot.FEED_T0 + (if (t0Ms == 0L) 0 else System.currentTimeMillis() - t0Ms)
+}
 
 /**
- * FILM F1 (`FILM-spec.md` §1, F1's part of §3): `desktop --film SHEET OUT` runs the real shell on the simulator in real
+ * FILM F1, F2 (`FILM-spec.md` §1, §3): `desktop --film SHEET OUT` runs the real shell on the simulator in real
  * time from a cue sheet ([FilmSheet]) and writes what LEFT's lens shows: `OUT/film.mkv` (640×480, 60 fps, FFV1,
  * lossless), `OUT/final.mp4` (1920×1080, the film at 2× with each label in the band above it, the song — or, without
- * one, a click on each cue), and `OUT/times.txt` (every source of time in the film, measured or modeled). Scratch under
+ * one, a click on each cue), and `OUT/times.txt` (every source of time in the film, measured or modeled). F2: a logo clip
+ * ahead of the film (film t = 0 is song time L, its length), clips from outside over it (`cut`), the song as Music's one
+ * track with its visualizer data and lyrics ([FilmSong]), and a comparison with a glasses journal. Scratch under
  * `OUT/work/`, where each take's scene gets its own copy of `books=` ([takeBooks]); nothing under `~/.damage` is read, no
  * port is bound, no window opens, nothing is started on the PC.
  *
@@ -60,7 +75,14 @@ internal object Film {
     private const val FONT = "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf"
     private val clock: () -> Long = System::currentTimeMillis
 
-    data class Args(val sheet: Path, val out: Path, val song: Path?, val beats: Path?, val books: Path?)
+    data class Args(val sheet: Path, val out: Path, val song: Path?, val beats: Path?, val books: Path?,
+                    val lyrics: Path? = null, val logo: Path? = null, val cuts: Path? = null, val journal: Path? = null)
+    /** The journal comparison (§1.4 row 3), from the repository the run is started in. */
+    private val JOURNAL_REPORT = Path.of("tools/journal_report.py")
+    /** The logo clip and its length in whole output frames. */
+    private class Logo(val file: Path, val frames: Int) { val ms: Long get() = Math.round(frames * 1000.0 / FPS) }
+    /** What a take runs on. */
+    private class Job(val sheet: FilmSheet.Sheet, val work: Path, val books: Path?, val song: () -> FilmSong?)
 
     /** One play the engine saw open on LEFT (an instance's slot, or a restart of it), with its steps so far. */
     class Play(val atMs: Long, val slot: Int, val period: Int, val steps: Int) { var drawn = 0; var folded = 0 }
@@ -72,6 +94,12 @@ internal object Film {
         val wakeUs = Array(2) { ArrayList<Long>() }
         val plays = ArrayList<Play>()
         val fired = ArrayList<Pair<FilmSheet.Cue, Long>>()     // each acting cue and its time on the film's clock
+        /** The up and down cues fired with Main in front: D42's rule is theirs (a menu's or a window's notch may be the
+         *  shell's own to draw); [otherNotches] counts the rest. */
+        val mainNotches = ArrayList<Pair<FilmSheet.Cue, Long>>()
+        var otherNotches = 0
+        /** Each present on LEFT whose picture differs from the one before it (film ms). */
+        val changes = ArrayList<Long>()
         /** The up and down cues that opened no play on LEFT within [NOTCH_PLAY_MS] ([notchMisses]), once the take ended. */
         var misses: List<FilmSheet.Cue> = emptyList()
         var presents = 0
@@ -85,7 +113,9 @@ internal object Film {
         val failures = ArrayList<String>()
         fun lateOver(): Int = late.sumOf { l -> l.count { it > LATE_NOTE_MS } }
         fun worst(): Double = late.maxOf { l -> l.maxOrNull() ?: 0.0 }
-        fun notches(): Int = fired.count { isNotch(it.first) }
+        fun notches(): Int = mainNotches.size
+        /** The first panel change after the [i]th fired cue and before the next one fired; null when there is none. */
+        fun landed(i: Int): Long? = firstChange(changes, fired[i].second, fired.getOrNull(i + 1)?.second ?: Long.MAX_VALUE)
     }
 
     /** The recorded take's rule (D24, D29): no step dropped, and none later than one output frame. */
@@ -105,8 +135,15 @@ internal object Film {
     fun notchMisses(fired: List<Pair<FilmSheet.Cue, Long>>, playsAt: List<Long>): List<FilmSheet.Cue> =
         fired.filter { (c, at) -> isNotch(c) && playsAt.none { it in at..at + NOTCH_PLAY_MS } }.map { it.first }
 
+    fun firstChange(changes: List<Long>, after: Long, until: Long): Long? = changes.firstOrNull { it > after && it <= until }
+
+    /** `@`'s lags: for each cue that has one, from its input to the first panel change in the warm-up take [t] (ms), by
+     *  line and repeat; a cue with no change before the next input is not in it. */
+    fun lags(t: Take): Map<Pair<Int, Int>, Long> = t.fired.withIndex().filter { it.value.first.land }
+        .mapNotNull { (i, f) -> t.landed(i)?.let { (f.first.line to f.first.rep) to it - f.second } }.toMap()
+
     /** Cues by sheet line, a repeat's number after it. */
-    fun lines(cues: List<FilmSheet.Cue>): String = cues.joinToString(", ") { "line ${it.line}" + if (it.rep > 1) " #${it.rep}" else "" }
+    fun lines(cues: List<FilmSheet.Cue>): String = cues.joinToString(", ") { "line ${it.line}" + if (it.rep > 1) " #${it.rep}" else if (it.rep < 0) " notch ${it.rep}" else "" }
 
     /** D42's part of the rule: every notch opened a play. */
     fun notchFailure(misses: List<FilmSheet.Cue>, notches: Int): String? = if (misses.isEmpty()) null else
@@ -117,12 +154,23 @@ internal object Film {
 
     fun run(a: Args): Int {
         val beats = try { readBeats(a.beats) } catch (e: Exception) { println("film: the beat list ${a.beats} cannot be read: $e"); return 1 }
-        val sheet = try { FilmSheet.parse(Files.readString(a.sheet), beats) } catch (e: FilmSheet.SheetError) {
+        for (tool in listOf("ffmpeg", "ffprobe")) if (exec(listOf(tool, "-hide_banner", "-version"), null) != 0) { println("film: $tool is not runnable — nothing run"); return 1 }
+        if (!Files.isRegularFile(Path.of(FONT))) { println("film: the label face $FONT is missing — nothing run"); return 1 }
+        for (f in listOfNotNull(a.song, a.lyrics, a.logo, a.journal)) if (!Files.isRegularFile(f)) { println("film: $f is not a file — nothing run"); return 1 }
+        if (a.lyrics != null && a.song == null) { println("film: lyrics= needs song= — nothing run"); return 1 }
+        if (a.journal != null && !Files.isRegularFile(JOURNAL_REPORT)) { println("film: journal= needs $JOURNAL_REPORT: run from the repository — nothing run"); return 1 }
+        val logo = a.logo?.let { f -> Logo(f, Math.round((clipS(f) ?: run { println("film: the logo $f has no length — nothing run"); return 1 }) * FPS).toInt()) }
+        val sheet = try { FilmSheet.parse(Files.readString(a.sheet), beats, logo?.ms ?: 0) } catch (e: FilmSheet.SheetError) {
             println("film: ${a.sheet}: ${e.message} — nothing run"); return 1
         }
-        for (tool in listOf("ffmpeg")) if (exec(listOf(tool, "-hide_banner", "-version"), null) != 0) { println("film: $tool is not runnable — nothing run"); return 1 }
-        if (!Files.isRegularFile(Path.of(FONT))) { println("film: the label face $FONT is missing — nothing run"); return 1 }
-        a.song?.let { if (!Files.isRegularFile(it)) { println("film: the song $it is not a file — nothing run"); return 1 } }
+        val clips = LinkedHashMap<FilmSheet.Cue, Path>()
+        for (c in sheet.cues) {
+            val cut = c.act as? FilmSheet.Cut ?: continue
+            val f = (a.cuts ?: a.sheet.toAbsolutePath().parent).resolve(cut.file)
+            cutFailure(f, cut.lenMs)?.let { println("film: ${a.sheet}: line ${c.line} ('${c.source}'): $it — nothing run"); return 1 }
+            clips[c] = f
+        }
+        val song = try { a.song?.let { songOf(it, a.beats, a.lyrics) } } catch (e: Exception) { println("film: the song ${a.song}: ${e.message} — nothing run"); return 1 }
         val out = a.out
         val work = out.resolve("work")
         a.books?.let { b ->
@@ -134,18 +182,29 @@ internal object Film {
         }
         Files.createDirectories(work)
         for (f in listOf("film.mkv", "final.mp4", "times.txt")) Files.deleteIfExists(out.resolve(f))
-        println("film: ${sheet.cues.size} cues, ${FilmSheet.fmt(sheet.endMs / 1000.0)} s; a warm-up take, then the recorded take")
-        val warm = take(1, sheet, work, a.books, null)
+        println("film: ${sheet.cues.size} cues, ${FilmSheet.fmt(sheet.endMs / 1000.0)} s from song time ${sheet.songS(0)} s; a warm-up take, then the recorded take")
+        val job = Job(sheet, work, a.books) { song?.let { FilmSong(it.track, it.viz, it.lrc) } }
+        val warm = take(1, job, null, emptyMap())
         println("film: warm-up take: ${summary(warm)}")
-        val rec = take(2, sheet, work, a.books, out.resolve("film.mkv"))
+        val lags = lags(warm)
+        val rec = take(2, job, out.resolve("film.mkv"), lags)
         println("film: recorded take: ${summary(rec)}")
         val failures = ArrayList(rec.failures)
+        val blind = rec.fired.map { it.first }.filter { it.land && (it.line to it.rep) !in lags }
+        if (blind.isNotEmpty()) failures += "`@`: the warm-up take saw no panel change after ${lines(blind)} before the next input: fired at the sheet's time"
         failures += rule(rec)
         if (failures.isEmpty() || Files.isRegularFile(out.resolve("film.mkv"))) {
-            val joined = join(sheet, out, work, a.song)
+            val joined = join(sheet, out, work, a.song, logo, clips)
             if (joined != null) failures += joined
         }
-        writeTimes(out.resolve("times.txt"), a, sheet, warm, rec, work.resolve("take2/journal.jsonl"))
+        val journal = work.resolve("take2/journal.jsonl")
+        val compared = a.journal?.let { g ->
+            val log = work.resolve("journal-compare.txt")
+            val rc = exec(listOf("python3", "$JOURNAL_REPORT", "--compare", "$journal", "$g"), log)
+            if (rc != 0) failures += "the comparison with $g ended with $rc (its output: $log)"
+            Files.readString(log)
+        }
+        writeTimes(out.resolve("times.txt"), a, sheet, warm, rec, lags, journal, compared)
         println("film: wrote ${out.resolve("film.mkv")}, ${out.resolve("final.mp4")}, ${out.resolve("times.txt")}")
         if (warm.failures.isNotEmpty()) println("film: the warm-up take said (not counted): ${warm.failures}")
         if (failures.isEmpty()) { println("film: HOLDS"); return 0 }
@@ -154,12 +213,44 @@ internal object Film {
         return 1
     }
 
+    /** What ffprobe says of [f]: `duration` and the tags `title`, `artist`, `album`, each where the file has it. */
+    private fun probe(f: Path): Map<String, String> {
+        val p = ProcessBuilder("ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=title,artist,album:stream_tags=title,artist,album",
+            "-of", "default=noprint_wrappers=1", f.toString()).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val said = String(p.inputStream.readAllBytes())
+        p.waitFor()
+        return said.lines().filter { '=' in it }.reversed().associate { it.substringBefore('=').removePrefix("TAG:").lowercase() to it.substringAfter('=') }
+    }
+
+    /** A clip's length in seconds; null when ffprobe gives none (not a clip, or a still). */
+    fun clipS(f: Path): Double? = probe(f)["duration"]?.toDoubleOrNull()?.takeIf { it > 0 }
+
+    /** Why [lenMs] of the clip [f] cannot be cut in; null when it can. */
+    fun cutFailure(f: Path, lenMs: Long): String? {
+        if (!Files.isRegularFile(f)) return "$f is not a file"
+        val s = clipS(f) ?: return "$f has no length"
+        return if (lenMs > s * 1000) "$f is ${FilmSheet.fmt(s)} s long" else null
+    }
+
+    /** The song [f] as Music's one track: its length and tags as ffprobe reads them (the file's name for a missing title),
+     *  its visualizer data where [beats] is viz.py's DVIZ, its lyrics from [lyrics], which must hold a timed line. */
+    fun songOf(f: Path, beats: Path?, lyrics: Path?): FilmSong {
+        val tags = probe(f)
+        val s = tags["duration"]?.toDoubleOrNull() ?: throw IllegalArgumentException("ffprobe gives it no length")
+        val blob = beats?.let { Files.readAllBytes(it) }?.takeIf { isDviz(it) }
+        val lrc = lyrics?.let { Files.readString(it) }
+        if (lrc != null && wm.damage.core.windows.music.LyricsSync.parse(lrc).isEmpty) throw IllegalArgumentException("$lyrics holds no timed line")
+        return FilmSong(TrackMeta(1, tags["title"] ?: f.fileName.toString().substringBeforeLast('.'), tags["artist"] ?: "", tags["album"] ?: "",
+            durMs = Math.round(s * 1000).toInt(), hasLyrics = lrc != null), blob?.let { VizData.decode(it) }, lrc)
+    }
+
+    private fun isDviz(b: ByteArray): Boolean = b.size >= 4 && String(b, 0, 4, Charsets.US_ASCII) == "DVIZ"
+
     /** The beat list: viz.py's DVIZ (its beat times, `VizData`), or plain text with one time in seconds a line. */
     fun readBeats(p: Path?): List<Double> {
         if (p == null) return emptyList()
         val b = Files.readAllBytes(p)
-        if (b.size >= 4 && String(b, 0, 4, Charsets.US_ASCII) == "DVIZ")
-            return wm.damage.core.windows.music.VizData.decode(b).beatsMs.map { it / 1000.0 }
+        if (isDviz(b)) return VizData.decode(b).beatsMs.map { it / 1000.0 }
         return String(b).lines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.map {
             it.toDoubleOrNull() ?: throw IllegalArgumentException("'$it' is not a time in seconds")
         }
@@ -175,14 +266,39 @@ internal object Film {
         Files.walk(src, java.nio.file.FileVisitOption.FOLLOW_LINKS).use { s ->
             s.forEach { p ->
                 val d = dest.resolve(src.relativize(p).toString())
-                if (Files.isDirectory(p)) Files.createDirectories(d) else Files.copy(p, d)
+                if (Files.isDirectory(p)) Files.createDirectories(d) else Files.copy(p, d, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES)
             }
         }
         return dest
     }
 
-    private fun take(n: Int, sheet: FilmSheet.Sheet, work: Path, src: Path?, film: Path?): Take = runBlocking {
+    /** One `set`: each key of [kv] is one write of its own, and the next waits until the shell and its settings record both
+     *  read it back — one change that moves two keys can put one of them back when the record's word of the first arrives
+     *  before the second's (`ANIM-A1X-built.md` §0). Null when every key holds; else the first that does not. The bound is
+     *  the harness's backstop, never a policy. */
+    suspend fun setKeys(shell: wm.damage.core.shell.Shell, kv: List<Pair<String, kotlinx.serialization.json.JsonElement>>): String? {
+        suspend fun held(keys: List<Pair<String, kotlinx.serialization.json.JsonElement>>): String? {
+            val f = kotlinx.coroutines.CompletableDeferred<wm.damage.core.shell.ShellSettings>()
+            shell.services.runOnShell { f.complete(shell.settings) }             // after the write, on the loop
+            return FilmSheet.mismatch(kotlinx.coroutines.withTimeoutOrNull(10_000) { f.await() } ?: return "the shell's loop did not answer", keys)
+        }
+        for (one in kv) {
+            shell.updateSettings { FilmSheet.apply(it, listOf(one)) }
+            val start = clock()
+            val rec = shell.settingsSource?.takeIf { SettingsCore.known(one.first) }
+            while (rec != null && SettingsCore.valueIn(rec.state(), one.first) != one.second) {
+                if (clock() - start >= 10_000) return "the settings record did not take ${one.first}=${one.second}"
+                delay(1)
+            }
+            held(listOf(one))?.let { return it }
+        }
+        return held(kv)
+    }
+
+    private fun take(n: Int, job: Job, film: Path?, lags: Map<Pair<Int, Int>, Long>): Take = runBlocking {
         val t = Take(n)
+        val (sheet, work, src) = Triple(job.sheet, job.work, job.books)
+        val song = job.song()
         val dir = work.resolve("take$n")
         dir.toFile().deleteRecursively()
         Files.createDirectories(dir)
@@ -194,15 +310,26 @@ internal object Film {
         val transport = SimTransport(sim, scope, TIMING, c1StageFile = c1)
         val opens = CheckOpensNothing()
         val world = SceneWorld(Files.createDirectories(dir.resolve("world")), books.toString(), dir.resolve("journal.jsonl"),
-            scope, sim, transport, opens)
+            scope, sim, transport, opens, song)
         val engine = Engine(sim, t)
         engine.thread.start()
-        var recorder: Recorder? = null
+        var watch: Watch? = null
+        val recorder: () -> Recorder? = { watch as? Recorder }
         try {
             val shell = world.shell
             val setupAt = clock()
+            // the song plays from song time L; its place stands until film t = 0 (FilmSong's clock). Scope is Music Mode's
+            // visualizer from the start; another is chosen through Settings' own rows
+            if (song != null) world.music.player.run {
+                cachedTracks += song.track.id
+                playQueue(listOf(song.track.ref()), 0, wm.damage.core.windows.music.Mode.QUEUE, song.track.title)
+                seekTo(sheet.startMs)
+            }
             shell.start()
             shell.updateSettings { it.copy(heightMode = sheet.height ?: it.heightMode, cachedText = "on") }
+            if (song != null) shell.services.runOnShell {
+                for ((row, v) in listOf("Visualizer" to "Scope", "Music Mode · visualizer" to "on")) world.music.win.appSettings().first { it.name == row }.apply(v)
+            }
             if (!ready(world, sim, transport, t)) return@runBlocking t
             t.readyMs = clock() - setupAt
             // film t = 0: the present on LEFT now, and every later one stamped, from one hold of the model's lock
@@ -210,46 +337,94 @@ internal object Film {
             val t0 = synchronized(sim) {
                 val now = clock()
                 folds0 = longArrayOf(sim.left.motion.foldsSinceBoot, sim.right.motion.foldsSinceBoot)
-                if (film != null) recorder = Recorder(sim, now, sim.snapshot(Arm.LEFT), sheet.endMs, film, work.resolve("ffmpeg-film.txt"), t).also { sim.attachListener(it) }
+                val first = sim.snapshot(Arm.LEFT)
+                watch = (if (film == null) Watch(sim, now, first, t) else Recorder(sim, now, first, sheet.endMs, film, work.resolve("ffmpeg-film.txt"), t))
+                    .also { sim.attachListener(it) }
+                song?.t0Ms = now
                 engine.from = now
                 engine.until = now + sheet.endMs
                 now
             }
             t.t0Ms = t0
-            recorder?.thread?.start()
-            val readBacks = ArrayList<Pair<FilmSheet.Cue, java.util.concurrent.CompletableFuture<wm.damage.core.shell.ShellSettings>>>()
+            recorder()?.thread?.start()
+            // the player's own ticks, twice a second as the phone's player gives them
+            if (song != null) scope.launch { while (true) { delay(500); world.music.player.advance() } }
+            /** One ring gesture now, noted as [cue]'s; a notch is D42's where Main is in front. */
+            fun fire(cue: FilmSheet.Cue, g: FilmSheet.Gesture) {
+                val onMain = shell.currentWindowId() == null && !shell.menuIsOpen
+                val f = cue to (transport.ringFire(g.eventId, g.stock) - t0)
+                t.fired += f
+                if (g.word == "up" || g.word == "down") { if (onMain) t.mainNotches += f else t.otherNotches++ }
+            }
+            var opened: FilmSheet.Cue? = null
+            /** `open`'s word kept: the window in front at the next cue is the one it named. */
+            fun checkOpened() {
+                val c = opened ?: return
+                opened = null
+                val name = (c.act as FilmSheet.Open).name
+                if (shell.currentWindowId() != name) t.failures += "line ${c.line} ('${c.source}'): ${shell.currentWindowId() ?: "Main"} is in front, not $name"
+            }
             for (cue in sheet.cues) {
-                sleepUntil(t0 + cue.atMs)
-                when (val act = cue.act) {
-                    is FilmSheet.Gesture -> t.fired += cue to (transport.ringFire(act.eventId, act.stock) - t0)
+                val act = cue.act
+                if (act is FilmSheet.Label || act is FilmSheet.Cut) continue
+                // `@`: early by the warm-up's lag, never before the film nor before the cue written ahead of it
+                val lag = if (cue.land) lags[cue.line to cue.rep] ?: 0 else 0
+                val due = t0 + maxOf(0, cue.atMs - lag)
+                if (act is FilmSheet.Open) notches(cue, act, t0, lag, sim, t, ::fire)
+                sleepUntil(due)
+                checkOpened()
+                when (act) {
+                    is FilmSheet.Gesture -> fire(cue, act)
+                    is FilmSheet.Open -> { fire(cue, TAP); opened = cue }
                     is FilmSheet.SetKeys -> {
-                        val at = clock()
-                        shell.updateSettings { FilmSheet.apply(it, act.kv) }
-                        val f = java.util.concurrent.CompletableFuture<wm.damage.core.shell.ShellSettings>()
-                        shell.services.runOnShell { f.complete(shell.settings) }     // after the update, on the loop
-                        readBacks += cue to f
-                        t.fired += cue to (at - t0)
+                        t.fired += cue to (clock() - t0)
+                        setKeys(shell, act.kv)?.let { t.failures += "line ${cue.line} ('${cue.source}'): $it" }
                     }
-                    is FilmSheet.Label, FilmSheet.End -> {}
+                    else -> {}
                 }
             }
             sleepUntil(t0 + sheet.endMs)
             t.dropped = synchronized(sim) { sim.left.motion.foldsSinceBoot - folds0[0] + sim.right.motion.foldsSinceBoot - folds0[1] }
-            recorder?.let { r -> r.thread.join(); sim.detachListener(r); r.finish()?.let { t.failures += it } }
-            for ((cue, f) in readBacks) {
-                val s = try { f.get(10, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { null }
-                val miss = if (s == null) "the shell's loop did not answer" else FilmSheet.mismatch(s, (cue.act as FilmSheet.SetKeys).kv)
-                if (miss != null) t.failures += "line ${cue.line} ('${cue.source}'): $miss"
-            }
+            recorder()?.let { r -> r.thread.join(); r.finish()?.let { t.failures += it } }
+            watch?.let { sim.detachListener(it) }
             opens.failure()?.let { t.failures += it }
         } finally {
             engine.running = false
             engine.thread.join()
-            recorder?.let { r -> if (r.thread.isAlive) { r.stop = true; r.thread.join() } }
+            recorder()?.let { r -> if (r.thread.isAlive) { r.stop = true; r.thread.join() } }
             world.close()
         }
-        t.misses = notchMisses(t.fired, t.plays.map { it.atMs })       // the engine has stopped: its plays are all noted
+        t.misses = notchMisses(t.mainNotches, t.plays.map { it.atMs })       // the engine has stopped: its plays are all noted
         t
+    }
+
+    private val TAP = FilmSheet.GESTURES.getValue("tap").let { (id, stock) -> FilmSheet.Gesture("tap", id, stock) }
+
+    /** `open`'s notches: as many as Main's row lies from the cursor the glasses' list holds (RIGHT's, read until the first
+     *  one is due — a cue before this one may still move it), each at its time less [lag]. A first notch already past its
+     *  time when the cues before it are done is a failure: they do not fit. */
+    private fun notches(cue: FilmSheet.Cue, o: FilmSheet.Open, t0: Long, lag: Long, sim: GlassFirmwareSim, t: Take, fire: (FilmSheet.Cue, FilmSheet.Gesture) -> Unit) {
+        fun fail(what: String) { t.failures += "line ${cue.line} ('${cue.source}'): $what" }
+        var n = 0
+        while (true) {
+            val (count, cursor) = synchronized(sim) { sim.bindForTest(Arm.RIGHT).lists[0].let { it.count to it.cursor } }
+            n = o.row - cursor
+            val k = kotlin.math.abs(n)
+            val due = if (k == 0) cue.atMs else o.notchMs.getOrNull(k - 1)
+            if (count != SceneWorld.MAIN.size) {
+                if (clock() >= t0 + cue.atMs - lag) return fail("the glasses hold no list of Main's rows ($count rows)")
+            } else if (due == null) return fail("its $k notches would begin before the film")
+            else if (clock() >= t0 + due - lag) {
+                if (k > 0 && clock() - (t0 + due - lag) > NOTCH_PLAY_MS) fail("its $k notches do not fit between the cue before it and its tap")
+                break
+            }
+            Thread.sleep(1)
+        }
+        val (id, stock) = FilmSheet.GESTURES.getValue(if (n > 0) "down" else "up")
+        for (k in kotlin.math.abs(n) downTo 1) {
+            sleepUntil(t0 + o.notchMs[k - 1] - lag)
+            fire(cue.copy(atMs = o.notchMs[k - 1] - lag, rep = -k, land = false), FilmSheet.Gesture(if (n > 0) "down" else "up", id, stock))
+        }
     }
 
     /** Setup is done when one evaluation reads: the shell at rest, no cache work in flight, RIGHT's table holding Main's
@@ -346,13 +521,33 @@ internal object Film {
         private fun ticks(ms: Long): Long = ms * 1024 / 1000
     }
 
+    /** A take's presents on LEFT, stamped and compared under the model's lock: each whose picture differs from the one
+     *  before it is noted ([Take.changes]) — both takes, so `@`'s lag and where a cue landed are read the same way. */
+    private open class Watch(val sim: GlassFirmwareSim, val t0: Long, first: ByteArray, val t: Take) : GlassFirmwareSim.SimDiag {
+        private var last = first
+        override fun event(kind: String, detail: String) {}
+        override fun notify(arm: Arm, packet: ByteArray) {}
+        override fun panelChanged(arm: Arm) {
+            if (arm != Arm.LEFT) return
+            synchronized(sim) {
+                val now = clock()
+                val p = sim.snapshot(Arm.LEFT)
+                if (!p.contentEquals(last)) t.changes += now - t0
+                last = p
+                t.presents++
+                keep(now, p)
+            }
+        }
+        protected open fun keep(at: Long, panel: ByteArray) {}
+    }
+
     /**
      * The stamped presents and the constant-rate writer. A present on LEFT is copied with its stamp under the model's
      * lock (queue order is stamp order); the writer takes frame k at t0 + k/60 s once the clock has passed it and the
      * lock has been held once since (a present inside it has been queued), and pipes it, tinted, into ffmpeg.
      */
-    private class Recorder(val sim: GlassFirmwareSim, val t0: Long, first: ByteArray, endMs: Long, val film: Path, val log: Path,
-                           val t: Take) : GlassFirmwareSim.SimDiag {
+    private class Recorder(sim: GlassFirmwareSim, t0: Long, first: ByteArray, endMs: Long, val film: Path, val log: Path,
+                           t: Take) : Watch(sim, t0, first, t) {
         private val queue = java.util.concurrent.LinkedBlockingQueue<Pair<Long, ByteArray>>()
         private var current = first
         private val frames = Math.round(endMs * FPS / 1000.0).toInt()
@@ -361,15 +556,9 @@ internal object Film {
         @Volatile private var error: String? = null
         val thread = Thread({ write() }, "film-writer").apply { isDaemon = true }
 
-        override fun event(kind: String, detail: String) {}
-        override fun notify(arm: Arm, packet: ByteArray) {}
-        override fun panelChanged(arm: Arm) {
-            if (arm != Arm.LEFT) return
-            synchronized(sim) {
-                queue.add(clock() to sim.snapshot(Arm.LEFT))
-                t.presents++
-                if (queue.size > t.highWater) t.highWater = queue.size
-            }
+        override fun keep(at: Long, panel: ByteArray) {
+            queue.add(at to panel)
+            if (queue.size > t.highWater) t.highWater = queue.size
         }
 
         private fun write() {
@@ -416,9 +605,10 @@ internal object Film {
     }
 
     /** `OUT/final.mp4` (§1.6): the film 2× nearest-neighbour at (320, 120) on 1920×1080, each label in the 120 px band
-     *  above it in the lens's level-15 green, the song from 0 — or, with no song, ffmpeg's own tone for 30 ms at each cue.
+     *  above it in the lens's level-15 green; each of [clips] full-frame over it for its length; the [logo] clip ahead of
+     *  it all; the song from 0 — or, with no song, ffmpeg's own tone for 30 ms at each cue. A clip's own sound is dropped.
      *  Null when it was written; else why not. */
-    private fun join(sheet: FilmSheet.Sheet, out: Path, work: Path, song: Path?): String? {
+    private fun join(sheet: FilmSheet.Sheet, out: Path, work: Path, song: Path?, logo: Logo?, clips: Map<FilmSheet.Cue, Path>): String? {
         val endS = sheet.endMs / 1000.0
         val labels = ArrayList<Triple<String, Double, Double>>()
         var open: Pair<String, Double>? = null
@@ -437,8 +627,21 @@ internal object Film {
             v.append(",drawtext=fontfile=${q(FONT)}:textfile=${q(f.toString())}:fontcolor=$green:fontsize=56" +
                 ":x=(w-text_w)/2:y=(120-text_h)/2:enable='gte(t,${l.second})*lt(t,${l.third})'")
         }
-        v.append("[v];")
-        val clicks = sheet.cues.filter { it.act !is FilmSheet.Label && it.act != FilmSheet.End }.map { it.atMs / 1000.0 }.distinct()
+        // the other inputs follow the film (0) and the sound (1): the cuts, then the logo
+        val full = "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:-1:-1:color=black,setsar=1,format=yuv420p"
+        v.append(",setsar=1,format=yuv420p[f0];")
+        for ((i, c) in clips.keys.withIndex()) {
+            val (at, len) = c.atMs / 1000.0 to (c.act as FilmSheet.Cut).lenMs / 1000.0
+            v.append("[${i + 2}:v]fps=$FPS,trim=duration=$len,setpts=PTS-STARTPTS+$at/TB,$full[c$i];" +
+                "[f$i][c$i]overlay=enable='gte(t,$at)*lt(t,${at + len})'[f${i + 1}];")
+        }
+        val film = "[f${clips.size}]"
+        // the logo in whole frames, its last one held where the clip is a fraction short, so the film starts at L exactly
+        if (logo == null) v.append("${film}null[v];")
+        else v.append("[${clips.size + 2}:v]fps=$FPS,$full,tpad=stop_mode=clone:stop=2,trim=end_frame=${logo.frames},setpts=PTS-STARTPTS[l];" +
+            "${film}fps=$FPS,setpts=PTS-STARTPTS[f];[l][f]concat=n=2:v=1:a=0[v];")
+        val clicks = sheet.cues.filter { it.act !is FilmSheet.Label && it.act !is FilmSheet.Cut && it.act != FilmSheet.End }
+            .map { (it.atMs + sheet.startMs) / 1000.0 }.distinct()
         val a = if (song != null) "[1:a]anull[a]"
         else if (clicks.isEmpty()) "[1:a]volume=volume=0[a]"
         else "[1:a]volume=volume=0:enable='not(${clicks.joinToString("+") { "between(t,$it,${it + 0.03})" }})'[a]"
@@ -446,7 +649,7 @@ internal object Film {
         Files.writeString(filter, v.toString() + a)
         val audio = if (song != null) listOf("-i", song.toString()) else listOf("-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000")
         val cmd = listOf("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", out.resolve("film.mkv").toString()) + audio +
-            listOf("-/filter_complex", filter.toString(), "-map", "[v]", "-map", "[a]", "-t", "$endS", "-r", "$FPS",
+            (clips.values + listOfNotNull(logo?.file)).flatMap { listOf("-i", it.toString()) } + listOf("-/filter_complex", filter.toString(), "-map", "[v]", "-map", "[a]", "-t", "${endS + sheet.startMs / 1000.0}", "-r", "$FPS",
                 "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", out.resolve("final.mp4").toString())
         val rc = exec(cmd, work.resolve("ffmpeg-join.txt"))
         return if (rc == 0) null else "the join ended with $rc (its log: ${work.resolve("ffmpeg-join.txt")}; the filter: $filter)"
@@ -469,21 +672,23 @@ internal object Film {
             "max ${"%.1f".format(l.lastOrNull() ?: 0.0)} ms, ${t.lateOver()} over $LATE_NOTE_MS ms, ${l.count { it > LATE_LIMIT_MS }} over one frame " +
             "(${"%.1f".format(LATE_LIMIT_MS)} ms), ${t.dropped} dropped; a step's cost on this PC p50 " +
             "${"%.2f".format((w.getOrNull(w.size / 2) ?: 0L) / 1000.0)} max ${"%.2f".format((w.lastOrNull() ?: 0L) / 1000.0)} ms; " +
-            "${t.plays.size} plays; ${t.notches()} notches, " +
+            "${t.plays.size} plays; ${t.notches()} notches on Main, " +
             (if (t.misses.isEmpty()) "each opened a play; " else "${t.misses.size} opened no play within $NOTCH_PLAY_MS ms (${lines(t.misses)}); ") +
+            (if (t.otherNotches == 0) "" else "${t.otherNotches} more notches in windows and menus, not judged; ") +
             "${t.presents} presents, queue high-water ${t.highWater}, ${t.frames} frames" + (if (t.failures.isEmpty()) "" else "; ${t.failures.size} failure(s)")
     }
 
     /** `OUT/times.txt` (§1.4): every source of time in the film, each said measured, modeled or exact. */
-    private fun writeTimes(path: Path, a: Args, sheet: FilmSheet.Sheet, warm: Take, rec: Take, journal: Path) {
+    private fun writeTimes(path: Path, a: Args, sheet: FilmSheet.Sheet, warm: Take, rec: Take, lags: Map<Pair<Int, Int>, Long>, journal: Path, compared: String?) {
         val o = StringBuilder()
         fun line(s: String = "") { o.append(s).append('\n') }
         line("the recorded take ${if (rule(rec).isEmpty()) "holds" else "FAILS"} (measured on this PC; the rule: none dropped, none later than one frame, " +
-            "every notch opens a play): late steps ${rec.lateOver()} later than $LATE_NOTE_MS ms, the worst ${"%.1f".format(rec.worst())} ms " +
-            "(one frame ${"%.1f".format(LATE_LIMIT_MS)} ms); ${rec.dropped} dropped; ${rec.notches()} up/down cues, " +
+            "every notch on Main opens a play): late steps ${rec.lateOver()} later than $LATE_NOTE_MS ms, the worst ${"%.1f".format(rec.worst())} ms " +
+            "(one frame ${"%.1f".format(LATE_LIMIT_MS)} ms); ${rec.dropped} dropped; ${rec.notches()} up/down cues on Main, " +
             (if (rec.misses.isEmpty()) "each opened a play within $NOTCH_PLAY_MS ms" else "${rec.misses.size} opened no play within $NOTCH_PLAY_MS ms: ${lines(rec.misses)}"))
-        line("# FILM F1 — ${a.sheet} — written ${java.time.LocalDateTime.now().withNano(0)}")
-        line("# Film time is song time (F1 joins no logo: L = 0). 'measured' below is this PC's run of the simulator in real time;")
+        line("# FILM F2 — ${a.sheet} — written ${java.time.LocalDateTime.now().withNano(0)}")
+        line("# Times are seconds of the song; the film's first frame is at ${sheet.songS(0)} s (L" + (a.logo?.let { ", the length of the logo $it" } ?: ": no logo") +
+            "). 'measured' below is this PC's run of the simulator in real time;")
         line("# 'modeled' is from a fit; nothing here was measured on his glasses unless it says so.")
         line()
         line("link (modeled): Timing(ackMs ${TIMING.ackMs}, bytesPerSec ${TIMING.bytesPerSec.toInt()}, downMs ${TIMING.downMs}, upMs ${TIMING.upMs}) — the fit")
@@ -496,11 +701,20 @@ internal object Film {
         if (sheet.beatsUsed.isEmpty()) line("  none") else for ((b, s) in sheet.beatsUsed) line("  $b = ${"%.3f".format(s)} s")
         line()
         line("labels (exact, from the sheet; drawn in the band above the picture):")
-        for (c in sheet.cues) (c.act as? FilmSheet.Label)?.let { line("  %-9s %s".format("%.3f".format(c.atMs / 1000.0), it.text ?: "(none)")) }
+        for (c in sheet.cues) (c.act as? FilmSheet.Label)?.let { line("  %-9s %s".format(sheet.songS(c.atMs), it.text ?: "(none)")) }
+        line()
+        line("cuts (exact, from the sheet; each full-frame over the film, its own sound dropped):")
+        for (c in sheet.cues) (c.act as? FilmSheet.Cut)?.let { line("  %-9s %s for ${FilmSheet.fmt(it.lenMs / 1000.0)} s".format(sheet.songS(c.atMs), it.file)) }
+        if (a.song != null) line("Music: the song is its one track, at song time ${sheet.songS(0)} s on the film's first frame, on the cues' clock (exact);" +
+            " visualizer data: " + (if (a.beats != null && isDviz(Files.readAllBytes(a.beats))) "${a.beats}" else "NONE (beats= is not viz.py's DVIZ)") +
+            "; lyrics: ${a.lyrics ?: "none"}")
         line()
         line("cues (sheet time exact; fired = the hook's time on the run's clock, measured; flushes from that cue to the next, bytes")
-        line("  sent, and the first flush's submit-to-ack time on this run's link — modeled):")
-        line("  %-9s %-9s %-7s %-34s %8s %8s %10s %12s".format("sheet s", "fired s", "late ms", "cue", "flushes", "bytes", "1st bytes", "1st ms(mod)"))
+        line("  sent, and the first flush's submit-to-ack time on this run's link — modeled; @lag = how early an `@` cue was due, the")
+        line("  time from its input to the first panel change in the warm-up take, measured on this PC; change = the first panel change")
+        line("  after this input and before the next, from the fired time, and landed = the same from the sheet's time: measured on this PC.")
+        line("  Under a visualizer, the clock's second or a play still running, the first change is that picture's next step):")
+        line("  %-9s %-9s %-7s %-34s %5s %9s %9s %8s %8s %10s %12s".format("sheet s", "fired s", "late ms", "cue", "@lag", "change ms", "landed ms", "flushes", "bytes", "1st bytes", "1st ms(mod)"))
         val flushes = journalFlushes(journal)
         for ((i, f) in rec.fired.withIndex()) {
             val (cue, firedMs) = f
@@ -509,15 +723,18 @@ internal object Film {
             val to = rec.fired.getOrNull(i + 1)?.second ?: Long.MAX_VALUE
             val mine = flushes.filter { it.atMs - rec.t0Ms in from until to }
             val first = mine.firstOrNull()
-            line("  %-9s %-9s %-7s %-34s %8d %8d %10s %12s".format("%.3f".format(cue.atMs / 1000.0), "%.3f".format(firedMs / 1000.0),
-                "${firedMs - cue.atMs}", (source + if (cue.rep > 1) " (#${cue.rep})" else "").take(34), mine.size, mine.sumOf { it.bytes },
+            val lag = if (cue.land) lags[cue.line to cue.rep] else null
+            val landed = rec.landed(i)
+            line("  %-9s %-9s %-7s %-34s %5s %9s %9s %8d %8d %10s %12s".format(sheet.songS(cue.atMs), sheet.songS(firedMs),
+                "${firedMs - cue.atMs + (lag ?: 0)}", (source + if (cue.rep > 1) " (#${cue.rep})" else if (cue.rep < 0) " (notch ${cue.rep})" else "").take(34),
+                lag?.toString() ?: "-", landed?.let { "${it - firedMs}" } ?: "-", landed?.let { "${it - cue.atMs}" } ?: "-", mine.size, mine.sumOf { it.bytes },
                 first?.bytes?.toString() ?: "-", first?.ackMs?.toString() ?: "-"))
         }
         line()
         line("plays on LEFT (P and T as sent: modeled; drawn/folded as this run's model drew them; 'glass P' is his journal's field 9,")
         line("  for the lead to fill — a period on glass above the one sent is a finding for the fit, never copied into the film):")
-        line("  %-9s %4s %5s %8s %4s %10s %6s %6s %8s".format("film s", "slot", "P", "P ms", "T", "length ms", "drawn", "folded", "glass P"))
-        for (p in rec.plays) line("  %-9s %4d %5d %8.1f %4d %10.1f %6d %6d %8s".format("%.3f".format(p.atMs / 1000.0), p.slot, p.period,
+        line("  %-9s %4s %5s %8s %4s %10s %6s %6s %8s".format("song s", "slot", "P", "P ms", "T", "length ms", "drawn", "folded", "glass P"))
+        for (p in rec.plays) line("  %-9s %4d %5d %8.1f %4d %10.1f %6d %6d %8s".format(sheet.songS(p.atMs), p.slot, p.period,
             p.period / 1.024, p.steps, p.period * p.steps / 1.024, p.drawn, p.folded, "____"))
         line()
         for (t in listOf(warm, rec)) {
@@ -529,8 +746,10 @@ internal object Film {
             for (f in t.failures) line("  FAILURE: $f")
         }
         line()
-        line("not in the film (F1): the panel's refresh (2.8–4.4 ms, measured on Phase 2) is left out; the shell's own work is the")
-        line("  PC's JVM, not the phone's (F2 compares the journals); a ring's coalescing is not modeled.")
+        compared?.let { for (l in it.trimEnd().lines()) line(l) } ?: line("the shell's own work against his glasses: not compared (no journal=)")
+        line()
+        line("not in the film: the panel's refresh (2.8–4.4 ms, measured on Phase 2) is left out; the shell's own work is the")
+        line("  PC's JVM, not the phone's (the comparison above); a ring's coalescing is not modeled.")
         Files.writeString(path, o.toString())
     }
 

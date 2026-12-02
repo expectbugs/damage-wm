@@ -93,6 +93,8 @@ BURST_GAP_MS = 1200
 # them here read as a 660 → 485 B win that was only the two numbers disagreeing.
 BASELINE_FIRST_BYTES = {'WINDOW': (401, 3307), 'MAIN': (106, 485)}
 
+# one output frame of the film (60 fps), the difference FILM F2's comparison says (`FILM-spec.md` §4.5)
+FRAME_MS = 16.7
 def med(v): return int(statistics.median(v)) if v else None
 
 def refusal_report(notes):
@@ -178,6 +180,96 @@ def lines_of(paths, spans):
         else:
             with open(path, encoding='utf-8') as f:
                 yield from f
+
+def gesture_bursts(done, done_in, done_inwait):
+    """The gestures of a journal's completed flushes (rows in the order of their submits: t, bytes, ack, via, handle,
+    assemble, label, submit t): {label: [burst]}, and how many rows had no submit record. A burst is [name, first bytes,
+    first ack, flushes, bytes, first wait, input -> done, first handle]."""
+    bursts = collections.defaultdict(list)
+    prev_t = None; cur = None
+    unjoined = 0
+    # §73: whether a flush's pump followed a ring event (`in`, written since APK 0.63). Where the
+    # journal says, a burst that no input started — the 5 s idle chrome tick, a provider's push —
+    # is listed apart: on 2026-11-09 they were 91 % of the "WINDOW" row and made it read 58 B / 64 ms.
+    # The flag rides each ROW (the submit this completion was joined to): flush ids start over
+    # with every process, so a table keyed by id read one session's flag for another's flush.
+    prev_in = None                           # the `in` flag of the flush before this one
+    split_by_in = any(i is not None for i in done_in)
+    for (t, b, a, via, hm, am, lab, ts), started, inw in zip(done, done_in, done_inwait):
+        # not gestures — and they must not extend one either: leaving `prev_t` on an atlas chunk
+        # glued the next real gesture onto the burst before it and lost that gesture's own first
+        # flush, the number `WINDOWS.md` §6 judges a window by (2026-09-15, the third review)
+        if lab in ('SILENT', 'ATLAS', 'STAGE'): continue   # §66: staged-record writes are not gestures either
+        if ts is None:
+            # no submit record for this flush — the usual cause is `?tail=N`, which cuts the file
+            # at a byte offset. Falling back to the ACK time put the flush in whatever burst was
+            # running then and made a whole gesture disappear (2026-09-16 review); it is counted
+            # and left out instead.
+            unjoined += 1
+            continue
+        # a ring event's flush that follows a flush no input started — an idle tick, an animation
+        # frame, a push — is a gesture of its own, whoever opened the burst: glued on, its first
+        # flush (the number the gesture is priced by) was counted as the burst's second or third
+        if cur is None or prev_t is None or ts - prev_t > BURST_GAP_MS or (started == 1 and prev_in == 0):
+            if cur: bursts[cur[0]].append(cur)
+            # a journal that holds rows from before the flag existed (an APK before 0.63) and after:
+            # the old rows cannot be split, and under the plain label they would put the idle
+            # ticks back into the gesture row — listed apart, named for what they are
+            name = lab if started == 1 else f'{lab} (no input)' if started == 0 else f'{lab} (flag not journaled)' if split_by_in else lab
+            # package G (E3): "input -> done" = the time the ring event waited in the shell for a window slot
+            # (`inWaitMs`, APK 0.66+) plus submit -> done; None where the journal does not say
+            cur = [name, b, a, 0, 0, t - ts, (t - ts + inw) if inw is not None else None, hm]
+        cur[3] += 1; cur[4] += b
+        prev_t = ts
+        prev_in = started
+    if cur: bursts[cur[0]].append(cur)
+    return bursts, unjoined
+
+def compare(film, glass, since_ms=0):
+    """FILM F2 (`FILM-spec.md` §1.4, row 3): the film's acts beside a glasses journal's — per label, the medians of each
+    gesture's first flush: the shell's own work before it (`handleMs`), submit -> done, and both with the wait for a
+    window slot (`inWaitMs`). Prints in `times.txt`'s words; only gestures (an input's) are compared where the journal
+    says which they are."""
+    def load(path, since):
+        sub, rows = {}, []
+        with open(path) as f:
+            for line in f:
+                try: r = json.loads(line)
+                except Exception: continue
+                if not isinstance(r, dict) or r.get('t', 0) < since: continue
+                if r.get('ev') == 'submit': sub[r['id']] = r
+                elif r.get('ev') == 'done' and r.get('ok') and 'bytes' in r:
+                    s = sub.get(r['id'])
+                    if s: rows.append((s, r))
+        rows.sort(key=lambda sr: sr[0]['t'])
+        done = [(r['t'], r['bytes'], r['ackMs'], s.get('via', '?'), s.get('handleMs'), s.get('assembleMs'), s.get('label', '?'), s['t']) for s, r in rows]
+        flag = lambda s, k: s.get(k) if isinstance(s.get(k), int) and s.get(k) >= 0 else None
+        b, _ = gesture_bursts(done, [flag(s, 'in') for s, _ in rows], [flag(s, 'inWaitMs') for s, _ in rows])
+        # a row's figures: n, the shell's work, submit -> done, the act (with the wait for a slot where it is journaled)
+        out = {}
+        for lab, v in b.items():
+            if lab.endswith(')'): continue                                # "(no input)", "(flag not journaled)"
+            v = [x for x in v if x[7] is not None]
+            if v: out[lab] = (len(v), med([x[7] for x in v]), med([x[5] for x in v]), med([x[7] + (x[6] if x[6] is not None else x[5]) for x in v]))
+        return out
+    a, b = load(film, 0), load(glass, since_ms)
+    print('the acts against his glasses (the film: the shell on this PC measured, its link modeled; the glasses: measured, the')
+    print(f'  journal {os.path.basename(glass)}); medians of each gesture\'s first flush, ms: shell = its work on the loop before the submit,')
+    print(f'  link = submit -> done, act = both and the wait for a window slot; one frame is {FRAME_MS} ms:')
+    if not a or not b:
+        print(f'  NOTHING COMPARED: the {"film" if not a else "glasses"} journal holds no gesture'); return 1
+    print(f'  {"act":28s} {"n film":>6s} {"n glass":>7s}  {"shell":>13s}  {"link":>13s}  {"act":>13s}  {"glass-film":>10s}')
+    fast = []
+    for lab in sorted(set(a) & set(b), key=lambda l: -a[l][0]):
+        (n, s, l, t), (gn, gs, gl, gt) = a[lab], b[lab]
+        d = gt - t
+        word = 'the film is faster' if d > FRAME_MS else 'the film is slower' if d < -FRAME_MS else 'within a frame'
+        if d > FRAME_MS: fast.append(f'{lab} by {d} ms (the shell\'s work {gs - s}, the link {gl - l})')
+        print(f'  {lab:28s} {n:6d} {gn:7d}  {s:5d} / {gs:5d}  {l:5d} / {gl:5d}  {t:5d} / {gt:5d}  {d:10d}  {word}')
+    print('  faster in the film than on his glasses by more than one frame: ' + ('; '.join(fast) if fast else 'no act'))
+    for who, only in (('film', sorted(set(a) - set(b))), ('glasses journal', sorted(set(b) - set(a)))):
+        if only: print(f'  only in the {who}, not compared: ' + ', '.join(only))
+    return 0
 
 def main(paths, since_ms=0, glasslog=False):
     if isinstance(paths, str): paths = [paths]
@@ -405,44 +497,9 @@ def main(paths, since_ms=0, glasslog=False):
     # flushes less than BURST_GAP_MS apart; its first flush's bytes and ack are
     # what the eye waits for. The silent clock's minute tick and atlas chunks
     # are not gestures.
-    bursts = collections.defaultdict(list)
-    prev_t = None; cur = None
-    unjoined = 0
-    # §73: whether a flush's pump followed a ring event (`in`, written since APK 0.63). Where the
-    # journal says, a burst that no input started — the 5 s idle chrome tick, a provider's push —
-    # is listed apart: on 2026-11-09 they were 91 % of the "WINDOW" row and made it read 58 B / 64 ms.
-    # The flag rides each ROW (the submit this completion was joined to): flush ids start over
-    # with every process, so a table keyed by id read one session's flag for another's flush.
-    prev_in = None                           # the `in` flag of the flush before this one
+    # `gesture_bursts` (FILM F2 moved it out, unchanged): `--compare` reads the same gestures
     split_by_in = any(i is not None for i in done_in)
-    for (t, b, a, via, hm, am, lab, ts), started, inw in zip(done, done_in, done_inwait):
-        # not gestures — and they must not extend one either: leaving `prev_t` on an atlas chunk
-        # glued the next real gesture onto the burst before it and lost that gesture's own first
-        # flush, the number `WINDOWS.md` §6 judges a window by (2026-09-15, the third review)
-        if lab in ('SILENT', 'ATLAS', 'STAGE'): continue   # §66: staged-record writes are not gestures either
-        if ts is None:
-            # no submit record for this flush — the usual cause is `?tail=N`, which cuts the file
-            # at a byte offset. Falling back to the ACK time put the flush in whatever burst was
-            # running then and made a whole gesture disappear (2026-09-16 review); it is counted
-            # and left out instead.
-            unjoined += 1
-            continue
-        # a ring event's flush that follows a flush no input started — an idle tick, an animation
-        # frame, a push — is a gesture of its own, whoever opened the burst: glued on, its first
-        # flush (the number the gesture is priced by) was counted as the burst's second or third
-        if cur is None or prev_t is None or ts - prev_t > BURST_GAP_MS or (started == 1 and prev_in == 0):
-            if cur: bursts[cur[0]].append(cur)
-            # a journal that holds rows from before the flag existed (an APK before 0.63) and after:
-            # the old rows cannot be split, and under the plain label they would put the idle
-            # ticks back into the gesture row — listed apart, named for what they are
-            name = lab if started == 1 else f'{lab} (no input)' if started == 0 else f'{lab} (flag not journaled)' if split_by_in else lab
-            # package G (E3): "input -> done" = the time the ring event waited in the shell for a window slot
-            # (`inWaitMs`, APK 0.66+) plus submit -> done; None where the journal does not say
-            cur = [name, b, a, 0, 0, t - ts, (t - ts + inw) if inw is not None else None]
-        cur[3] += 1; cur[4] += b
-        prev_t = ts
-        prev_in = started
-    if cur: bursts[cur[0]].append(cur)
+    bursts, unjoined = gesture_bursts(done, done_in, done_inwait)
     if unjoined:
         print(f'\n({unjoined} completed flush(es) had no submit record — the file starts mid-stream; '
               'they are left out of the gesture table. A larger &tail= gives a fuller one; fetch the '
@@ -1278,6 +1335,18 @@ def selftest():
     case("LO-1: glyph runs apart; a stale act (Back, then another window's list), an offer with no act and a re-offer with no staging not counted",
          "glyph runs: 1 open(s) — act → offered median 1,500 ms (min 1,500, max 1,500); the run's end → offered median 600 ms (min 600, max 600); "
          "no pending reading; no in-half step folded" in lo and lo.count('the window list after a transition') == 2, lo[-700:])
+    # FILM F2: the film's journal beside a glasses journal, both written by hand: one label the film runs faster (the shell's
+    # work), one within a frame, an idle tick and a label of one journal alone left out of the rows
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = compare(os.path.join(FIXTURES, 'film-f2-film.jsonl'), os.path.join(FIXTURES, 'film-f2-glass.jsonl'))
+        empty = compare(os.path.join(FIXTURES, 'fixC.jsonl'), os.path.join(FIXTURES, 'notes-p5-loop.jsonl'))
+    cm = buf.getvalue()
+    case('F2: --compare prints both medians of an act, says which the film runs faster and what it does not compare',
+         code == 0 and line(cm, 'TRANSITION+select ').split() == 'TRANSITION+select 2 3 5 / 45 90 / 100 95 / 155 60 the film is faster'.split()
+         and line(cm, 'MAIN ').split()[-3:] == ['within', 'a', 'frame'] and 'by more than one frame: TRANSITION+select by 60 ms (the shell\'s work 40, the link 10)\n' in cm
+         and 'only in the film, not compared: MENU\n' in cm and 'only in the glasses journal, not compared: READER\n' in cm and '(no input)' not in cm, cm[:1500])
+    case('F2: a journal with no gesture is said, exit 1', empty == 1 and 'NOTHING COMPARED' in cm, cm[-300:])
     missed = 0
     for name, holds, said in results:
         print(('ok    ' if holds else 'MISS  ') + name + ('' if holds else '\n        said: ' + (said or '(no such line)')))
@@ -1286,6 +1355,7 @@ def selftest():
     return 1 if missed else 0
 
 USAGE = '''usage: journal_report.py [PATH ...] [-] [--since YYYY-MM-DD[THH:MM]] [--glasslog]
+       journal_report.py --compare FILM.jsonl GLASSES.jsonl [--since YYYY-MM-DD[THH:MM]]
        journal_report.py --selftest
 
 Reads the phone's journal (`curl '.../journal?token=...&tail=2000000' | journal_report.py -`; drop
@@ -1300,6 +1370,8 @@ Among several PATHs each must be a regular file (a pipe or `<(…)` is read alon
 A journal that spans the upgrade to APK 0.64: pass --since with the time of the upgrade. The `cached
 text:` line's counts changed unit there (a failed proof counts once per box per flush from 0.64 on, and
 a rect already brought to the truth is not counted), so one sum over both builds is two units added.
+--compare sets a film's journal (`desktop --film`, OUT/work/take2/journal.jsonl) beside a glasses journal: the medians
+of each gesture's first flush by label, and which acts the film runs faster (--since: of the glasses journal alone).
 --selftest runs the report's own checks over tools/fixtures/journal_report/ (synthetic journals).
 Exit status: 0 a report (an empty one included) or a self-test with every case held, 1 a self-test
 case missed, 2 the input was not a journal, or among several inputs one was not a regular file (nothing read).'''
@@ -1318,6 +1390,11 @@ if __name__ == '__main__':
         i = args.index('--since')
         since = int(datetime.datetime.fromisoformat(args[i + 1]).timestamp() * 1000)
         del args[i:i + 2]
+    if '--compare' in args:
+        args.remove('--compare')
+        if len(args) != 2 or not all(os.path.isfile(a) for a in args):
+            print(USAGE); raise SystemExit(f'\n--compare takes two files, the film\'s journal and the glasses\': {args}')
+        raise SystemExit(compare(args[0], args[1], since))
     show_glass = '--glasslog' in args
     if show_glass: args.remove('--glasslog')
     # an unknown flag used to be taken as the path (2026-09-16 review): say so rather than report

@@ -1,0 +1,12 @@
+{"t": 1800000005000, "ev": "submit", "id": 1, "epoch": 1, "label": "TRANSITION+select", "via": "ble", "handleMs": 40, "assembleMs": 2, "in": 1, "inWaitMs": 0, "ops": []}
+{"t": 1800000005100, "ev": "done", "id": 1, "ok": true, "ackMs": 100, "bytes": 400}
+{"t": 1800000010000, "ev": "submit", "id": 2, "epoch": 1, "label": "TRANSITION+select", "via": "ble", "handleMs": 45, "assembleMs": 2, "in": 1, "inWaitMs": 10, "ops": []}
+{"t": 1800000010100, "ev": "done", "id": 2, "ok": true, "ackMs": 100, "bytes": 400}
+{"t": 1800000015000, "ev": "submit", "id": 3, "epoch": 1, "label": "TRANSITION+select", "via": "ble", "handleMs": 70, "assembleMs": 2, "in": 1, "inWaitMs": 20, "ops": []}
+{"t": 1800000015110, "ev": "done", "id": 3, "ok": true, "ackMs": 110, "bytes": 400}
+{"t": 1800000020000, "ev": "submit", "id": 4, "epoch": 1, "label": "MAIN", "via": "ble", "handleMs": 9, "assembleMs": 2, "in": 1, "inWaitMs": 0, "ops": []}
+{"t": 1800000020070, "ev": "done", "id": 4, "ok": true, "ackMs": 70, "bytes": 400}
+{"t": 1800000025000, "ev": "submit", "id": 5, "epoch": 1, "label": "MAIN", "via": "ble", "handleMs": 90, "assembleMs": 2, "in": 0, "inWaitMs": 0, "ops": []}
+{"t": 1800000025070, "ev": "done", "id": 5, "ok": true, "ackMs": 70, "bytes": 400}
+{"t": 1800000030000, "ev": "submit", "id": 6, "epoch": 1, "label": "READER", "via": "ble", "handleMs": 9, "assembleMs": 2, "in": 1, "inWaitMs": 0, "ops": []}
+{"t": 1800000030070, "ev": "done", "id": 6, "ok": true, "ackMs": 70, "bytes": 400}

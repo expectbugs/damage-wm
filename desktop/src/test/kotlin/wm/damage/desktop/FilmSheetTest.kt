@@ -88,9 +88,11 @@ class FilmSheetTest {
         assertTrue("past the beat list" in refused("b61 tap\nb62 end"))
         assertTrue("past the beat list" in refused("b58 down x4 /1b\n31 end"), "a repeat past the last beat")
         assertTrue("past the beat list" in refused("b0 tap\n1 end"))
-        assertTrue("F2" in refused("@b2 tap\n3 end"))
-        assertTrue("F2" in refused("1 open music\n3 end"))
-        assertTrue("F2" in refused("1 cut lens.mp4 3.0\n3 end"))
+        assertTrue("for an input" in refused("@b2 label x\n3 end"))
+        assertTrue("Main shows no 'musik'" in refused("1 open musik\n3 end"))
+        assertTrue("takes no more" in refused("1 open music 0.2\n3 end"))
+        assertTrue("needs both" in refused("1 cut lens.mp4\n3 end"))
+        assertTrue("not a LEN" in refused("1 cut lens.mp4 long\n3 end"))
         assertTrue("no `end`" in refused("1 tap"))
         assertTrue("after `end`" in refused("1 end\n2 tap"))
         assertTrue("after `end`" in refused("0 tap x3 /1\n1.5 end"), "a repeat after the end")
@@ -99,6 +101,102 @@ class FilmSheetTest {
         assertTrue("neither seconds nor bN" in refused("-1 tap\n5 end"))
         assertTrue("height" in refused("height 300\n1 end"))
         assertTrue("once" in refused("1 tap\nheight 352\n2 end"))
+    }
+
+    /** FILM F2: the spec's own lines — `open` with its notches' times, `@`, `cut` — and what may lie under a cut. */
+    @Test
+    fun openLandAndCutReadAsWritten() {
+        val s = parse("""
+            b3     label Music
+            @b22   open music /0.25
+            b30    double
+            @b32   down x2 /1b
+            b34    cut a clip.mp4 2.0
+            b34    label On the lens
+            b38    end
+        """)
+        val open = s.cues.single { it.act is FilmSheet.Open }
+        val o = open.act as FilmSheet.Open
+        assertEquals(11_000L, open.atMs)
+        assertTrue(open.land)
+        assertEquals("music" to 4, o.name to o.row, "Main's fifth row")
+        assertEquals(listOf(10_750L, 10_500, 10_250, 10_000, 9750, 9500, 9250), o.notchMs, "the kth notch before the tap")
+        assertEquals(listOf(true, true), s.cues.filter { it.line == 4 }.map { it.land }, "every repeat lands")
+        assertEquals(FilmSheet.Cut("a clip.mp4", 2000), s.cues.single { it.act is FilmSheet.Cut }.act)
+        val b = parse("b3 open tmux /1b\n5 end").cues[0].act as FilmSheet.Open
+        assertEquals(listOf(1000L, 500), b.notchMs, "a beat apart, and none before the first beat")
+        assertTrue("would cover line 2" in refused("1 cut a.mp4 2\n2 tap\n5 end"))
+        assertTrue("would cover line 1" in refused("1 tap x2 /1\n1.5 cut a.mp4 2\n5 end"), "a repeat under it")
+        assertTrue("would cover line 2" in refused("1 cut a.mp4 2\n2 end"))
+        assertTrue("would cover line 2" in refused("1 cut a.mp4 2\n2 cut b.mp4 1\n5 end"))
+        assertEquals(5000, parse("1 cut a.mp4 2\n3 tap\n5 end").endMs, "a cue as it ends is clear of it")
+        assertTrue("is not a file" in Film.cutFailure(java.nio.file.Path.of("no-such-clip.mp4"), 1000)!!)
+    }
+
+    /** FILM F2: the film's first frame is at song time L, the logo's length: every cue's film time is L less. */
+    @Test
+    fun theLogosLengthIsTheFilmsStart() {
+        val s = FilmSheet.parse("b9 down x2 /1b\n@6 open tmux\n10 end", beats, 4000)
+        assertEquals(listOf(500L, 1000, 2000), s.cues.dropLast(1).map { it.atMs })
+        assertEquals(1750L, (s.cues[2].act as FilmSheet.Open).notchMs[0])
+        assertEquals(6000, s.endMs)
+        assertEquals("4.500", s.songS(500))
+        assertTrue("under the logo" in assertFailsWith<FilmSheet.SheetError> { FilmSheet.parse("3 tap\n9 end", beats, 4000) }.message!!)
+    }
+
+    /** FILM F2: `@`'s lag is the time from its input to the first panel change before the next input; a cue with none is
+     *  not in the list (the take then fails by its line). */
+    @Test
+    fun theLagIsTheFirstPanelChangeAfterTheInput() {
+        val s = parse("@1 tap\n2 tap\n@3 double\n@4 down x2 /0.5\n6 end")
+        val t = Film.Take(1)
+        for (c in s.cues.dropLast(1)) t.fired += c to c.atMs + 1
+        t.changes += listOf(400L, 1001, 1091, 1200, 2050, 4033, 4517, 4600)
+        assertEquals(mapOf((1 to 1) to 90L, (4 to 1) to 32L, (4 to 2) to 16L), Film.lags(t), "line 3's double changed nothing before line 4's")
+    }
+
+    /** D-entry "The settings fault ba1x87 reports": two keys in one `set` both hold — each is one record write, read back
+     *  before the next. The record here answers each write 80 ms late, so the first's word reaches the shell before the
+     *  second is in it. Watched to fail with F1's one change of both keys (the second goes back to its old value). */
+    @Test
+    fun twoKeysInOneSetBothHold(): Unit = kotlinx.coroutines.runBlocking {
+        val tmp = Files.createTempDirectory("damage-film-set")
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        val host = wm.damage.core.app.AppHost.inScratchDir(Files.createDirectories(tmp.resolve("record")))
+        val real = wm.damage.core.app.HostBackend(host, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())
+        val slow = object : wm.damage.core.app.RecordBackend by real {
+            override fun submit(window: String, draft: wm.damage.core.app.Draft) { Thread.sleep(80); real.submit(window, draft) }
+        }
+        val shell = wm.damage.core.shell.Shell(AwtText(), wm.damage.core.transport.SimTransport(wm.damage.core.sim.GlassFirmwareSim(), scope,
+            wm.damage.core.transport.SimTransport.Timing(instant = true)), wm.damage.core.shell.Persistence(tmp.resolve("state.json")), null, scope)
+        shell.settingsSource = wm.damage.core.app.LocalWindowSource(wm.damage.core.shell.SettingsCore(), slow)
+        try {
+            shell.start()
+            val kv = (parse("0 set scrollEffect=matrix selectEffects=[\"glitch\"]\n1 end").cues[0].act as FilmSheet.SetKeys).kv
+            assertNull(Film.setKeys(shell, kv))
+            kotlinx.coroutines.delay(400)                                   // every late word of the record has arrived
+            assertNull(FilmSheet.mismatch(shell.settings, kv), "both keys hold")
+        } finally {
+            shell.stop(); host.close(); scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel(); tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /** FILM F2: the film's song is Music's one track, its place standing until film t = 0 and then on the run's clock. */
+    @Test
+    fun theSongIsMusicsOneTrackOnTheFilmsClock() {
+        val viz = wm.damage.core.windows.music.VizData(20, 1, 0, ByteArray(0), 0, ByteArray(0), intArrayOf(500))
+        val song = FilmSong(wm.damage.core.windows.music.TrackMeta(1, "Test Clicks", "Rig", durMs = 100_000), viz, "[00:01.00] one")
+        val lib = ScriptedMusic(song)
+        assertEquals(listOf("Test Clicks"), lib.catalog().tracks.map { it.title })
+        assertEquals("[00:01.00] one", lib.lyrics(1)!!.synced)
+        assertEquals(viz, lib.viz(1))
+        val player = wm.damage.core.windows.music.SimMusicPlayer(lib, now = song::now)
+        player.playQueue(listOf(song.track.ref()), 0, wm.damage.core.windows.music.Mode.QUEUE, "")
+        player.seekTo(4000)
+        Thread.sleep(20)
+        assertEquals(4000L, player.positionMs(), "the place stands before the film")
+        song.t0Ms = System.currentTimeMillis() - 2500
+        assertTrue(player.positionMs() in 6500L..7500L, "L + the film's time: ${player.positionMs()}")
     }
 
     @Test
