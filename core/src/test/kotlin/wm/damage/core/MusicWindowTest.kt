@@ -769,7 +769,7 @@ class MusicWindowTest {
             awaitTrue("playlists") { r.win.title() == "playlists" }
             r.tap(); awaitTrue("playlist rows") { r.win.title() == "Hard Stuff" && r.win.saveState()["stack"]!!.jsonArray.size == 3 }
             awaitTrue("rows loaded") { r.shell.isQuiescent() }
-            r.tap(); awaitTrue("replace confirm") { r.shell.menuIsOpen && r.shell.menuTitle == "replace the queue?" }
+            r.tap(); awaitTrue("replace confirm") { r.shell.menuIsOpen && r.shell.menuTitle == "Replace the queue?" }
             r.down(); r.tap()
             awaitTrue("played at random") { player.state.label == "Hard Stuff" && player.state.mode == Mode.SHUFFLE }
             r.up(); r.tap(); awaitTrue("playlist menu") { r.shell.menuIsOpen && r.shell.menuTitle == "Hard Stuff" }
@@ -779,11 +779,11 @@ class MusicWindowTest {
             r.menuPick("Save queue as playlist")
             awaitTrue("name keyboard") { r.shell.keyboardIsOpen && r.shell.keyboardTitle == "playlist name" }
             r.transport.injectText("hard stuff")
-            awaitTrue("first confirm") { r.shell.menuIsOpen && (r.shell.menuTitle ?: "").startsWith("'hard stuff' exists") }
+            awaitTrue("first confirm") { r.shell.menuIsOpen && r.shell.menuConfirm?.second == false && r.shell.menuTitle == "Replace the playlist?" }
             assertTrue(lib.ops.none { it.startsWith("save:") })
             r.down(); r.tap()
-            awaitTrue("second confirm") { r.shell.menuIsOpen && (r.shell.menuTitle ?: "").startsWith("really replace") }
-            r.down(); r.down(); r.tap()
+            awaitTrue("second confirm") { r.shell.menuIsOpen && r.shell.menuConfirm?.second == true }
+            r.down(); r.tap()
             awaitTrue("saved over") { lib.ops.any { it.startsWith("save:hard stuff:[") && it.endsWith("]:true") } }
             // a YouTube result grab stages a confirm; the done push offers the track
             r.menuPick("Browse")
@@ -792,7 +792,7 @@ class MusicWindowTest {
             awaitTrue("yt keyboard") { r.shell.keyboardIsOpen && r.shell.keyboardTitle == "search youtube" }
             r.transport.injectText("dragula live")
             awaitTrue("yt results") { r.win.title() == "youtube" && r.shell.isQuiescent() }
-            r.tap(); awaitTrue("grab confirm") { r.shell.menuIsOpen && (r.shell.menuTitle ?: "").startsWith("grab '") }
+            r.tap(); awaitTrue("grab confirm") { r.shell.menuIsOpen && r.shell.menuTitle == "Grab from YouTube?" }
             assertTrue(lib.ops.none { it.startsWith("grab:") })
             r.down(); r.tap(); awaitTrue("grab started") { lib.ops.contains("grab:v1") }
             lib.grabDone()
@@ -813,6 +813,144 @@ class MusicWindowTest {
             awaitTrue("track change notice") { r.shell.notifications.active && r.shell.notifications.current?.body?.startsWith("playing · ") == true }
             assertTrue(r.win.dirty)
             // the mirror rule: Music Mode is not available on this host → said, not silent (the exclusive shell lands with M3)
+            r.stop()
+        } catch (e: Throwable) {
+            r.stop(); throw e
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /**
+     * POP P4s (D96): Music's confirms are the one confirm. Each rests on Cancel, where a tap calls nothing; a name is whole in
+     * its case; the act is the call it always was, on what the box named. Deleting a playlist and replacing one ask
+     * twice, and a close between the steps forgets the first. What goes from under a box is said in words. The test
+     * library and the model player; no audio.
+     */
+    @Test
+    fun musicConfirmsRestOnCancelAndActOnWhatTheyNamed_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-music-confirm")
+        val lib = TestLib()
+        val long = "Hard Stuff Of The Long Name " + "Case Kept ".repeat(6) + "x".repeat(50)
+        val base = lib.cat
+        lib.cat = base.copy(playlists = base.playlists.map { if (it.id == 7) it.copy(name = long) else it })
+        fun playlists(v: Long, l: List<wm.damage.core.windows.music.Playlist>) {
+            lib.cat = lib.cat.copy(version = "c$v", playlists = l)
+            for (x in lib.listeners) x.catalogChanged(lib.cat)
+        }
+        val r = Rig(tmp, 480, lib)
+        val h = ConfirmHands(r.shell)
+        val player = r.player as SimMusicPlayer
+        val acts = { lib.ops.filter { o -> listOf("ask:", "save:", "delete:", "grab:").any { o.startsWith(it) } } }
+        fun queue() = player.state.queue.map { it.track.id }
+        suspend fun playlist(menu: String) {                    // the playlist level's own menu: its wrap-end row
+            r.shell.services.runOnShell { r.win.open("pl:7") }
+            awaitTrue("the playlist and its rows") {
+                r.win.title().startsWith("Hard") && r.shell.onLoop { (r.win.view() as? WindowView.ListView)?.rowCount?.invoke() ?: 0 } >= 4 && r.shell.isQuiescent()
+            }
+            h.up(1); h.tap(); h.pick(menu)
+        }
+        try {
+            r.start()
+            awaitTrue("music opens") { r.win.title() == "music" && r.shell.isQuiescent() }
+
+            // a typed line = an Ask: outbound, staged
+            r.transport.injectText("Some Metal please")
+            val q = h.asked("the typed ask"); h.rest("the typed ask")
+            assertEquals(emptyList(), acts(), "a tap at rest asks nothing")
+            h.one(q, "Ask for music?", "Ask", false, "Some Metal please")
+            r.transport.injectText("Some Metal please"); h.asked("again"); h.act()
+            awaitTrue("asked") { acts().isNotEmpty() }
+            assertEquals(listOf("ask:Some Metal please"), acts())
+
+            // clear the queue
+            player.playQueue(listOf(t(1), t(2)), 0, Mode.QUEUE, "Q One")
+            awaitTrue("playing") { queue() == listOf(1, 2) && player.state.play == PlayState.PLAYING }
+            r.menuPick("Clear queue")
+            val c = h.asked("the clear"); h.rest("the clear")
+            assertEquals(listOf(1, 2), queue(), "a tap at rest clears nothing")
+            h.one(c, "Clear the queue?", "Clear", false, "2 tracks")
+            // another surface plays something else under the box: that queue is not the one the box asked about
+            r.menuPick("Clear queue"); h.asked("the clear over another queue")
+            player.playQueue(listOf(t(3)), 0, Mode.QUEUE, "Q Two")
+            awaitTrue("another queue") { queue() == listOf(3) }
+            h.settle("another queue")
+            h.act()
+            h.said("Nothing done", "queue")
+            assertEquals(listOf(3), queue(), "the other queue stands")
+            r.menuPick("Clear queue"); h.asked("the clear"); h.act()
+            awaitTrue("cleared") { queue().isEmpty() }
+
+            // replace the queue while something plays
+            player.playQueue(listOf(t(1), t(2)), 0, Mode.QUEUE, "Q One")
+            awaitTrue("playing again") { queue() == listOf(1, 2) && player.state.play == PlayState.PLAYING }
+            playlist("Play at random")
+            val rep = h.asked("the replace"); h.rest("the replace")
+            assertEquals(listOf(1, 2), queue(), "a tap at rest replaces nothing")
+            h.one(rep, "Replace the queue?", "Replace", false, long)
+            playlist("Play at random"); h.asked("the replace"); h.act()
+            awaitTrue("replaced") { queue().sorted() == listOf(3, 4) && player.state.mode == Mode.SHUFFLE && player.state.label == long }
+
+            // save the queue over the playlist: twice
+            lib.ops.clear()
+            playlist("Save queue over this")
+            val sv = h.asked("the save"); h.rest("the save")
+            assertEquals(emptyList(), acts(), "a tap at rest saves nothing")
+            playlist("Save queue over this"); h.asked("the save"); h.act()
+            h.again("the save", acts)
+            h.one(sv, "Replace the playlist?", "Replace", true, long)
+            h.back()
+            playlist("Save queue over this")
+            assertEquals(false, h.asked("anew").confirm?.second, "the close forgot the first step")
+            h.act(); h.again("the save anew", acts)
+            val want = queue()
+            // the queue moves on under the box: what is saved is what the box counted
+            player.playQueue(listOf(t(1)), 0, Mode.QUEUE, "Q Three"); awaitTrue("the queue moved") { queue() == listOf(1) }
+            h.settle("the queue moved")
+            h.act()
+            awaitTrue("saved over") { acts().isNotEmpty() }
+            assertEquals(listOf("save:$long:$want:true"), acts(), "what the box was asked about, once")
+            // renamed on another surface under the box: an overwrite by name would make a new playlist
+            lib.ops.clear()
+            playlist("Save queue over this"); h.asked("over a rename"); h.act(); h.again("over a rename", acts)
+            val was = lib.cat.playlists
+            playlists(2, was.map { if (it.id == 7) it.copy(name = "Renamed") else it })
+            h.settle("renamed"); h.act()
+            h.said("Nothing done", long)
+            assertEquals(emptyList(), acts(), "nothing saved")
+            playlists(3, was)
+
+            // delete the playlist: twice
+            playlist("Delete")
+            val d = h.asked("the delete"); h.rest("the delete")
+            assertEquals(emptyList(), acts(), "a tap at rest deletes nothing")
+            playlist("Delete"); h.asked("the delete"); h.act(); h.again("the delete", acts)
+            h.one(d, "Delete the playlist?", "Delete", true, long)
+            h.back()
+            playlist("Delete")
+            assertEquals(false, h.asked("anew").confirm?.second, "the close forgot the first step")
+            h.act(); h.again("the delete anew", acts)
+            playlists(4, was.filter { it.id != 7 })                // deleted on the page meanwhile
+            h.settle("gone"); h.act()
+            h.said("Nothing done", "is not in the library any more")
+            assertEquals(emptyList(), acts(), "nothing sent for a playlist that is gone")
+            playlists(5, was)
+            playlist("Delete"); h.asked("the delete"); h.act(); h.again("the delete", acts); h.act()
+            awaitTrue("deleted") { acts() == listOf("delete:7") }
+
+            // a grab from YouTube: outbound, once
+            lib.ops.clear()
+            r.menuPick("Browse"); awaitTrue("browse") { r.win.title() == "browse" && r.shell.isQuiescent() }
+            h.down(7); h.tap()
+            awaitTrue("yt keyboard") { r.shell.keyboardIsOpen && r.shell.keyboardTitle == "search youtube" }
+            r.transport.injectText("Dragula Live")
+            awaitTrue("yt results") { r.win.title() == "youtube" && r.shell.isQuiescent() }
+            h.tap()
+            val g = h.asked("the grab"); h.rest("the grab")
+            assertEquals(emptyList(), acts(), "a tap at rest grabs nothing")
+            h.one(g, "Grab from YouTube?", "Grab and add", false, "Dragula Live video", "chan")
+            h.tap(); h.asked("the grab"); h.act()
+            awaitTrue("grabbed") { acts() == listOf("grab:v1") }
             r.stop()
         } catch (e: Throwable) {
             r.stop(); throw e
