@@ -219,7 +219,8 @@ class SettingsWindow(
             Entry("${t.title} frames", {
                 val f = get().framesOf(t)
                 val tm = wm.damage.core.motion.Transitions.timing(get().lengthOf(t), f)
-                (if (f == 0) "auto" else "$f") + " (${tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms a half)" +
+                // C4 K3F: under Auto each effect plays its own fit (`Transitions.timingFor`), so one figure would be wrong for most
+                (if (f == 0) "auto (each effect's own fit)" else "$f (${tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms a half)") +
                     if (f == ShellSettings().framesOf(t)) " (default)" else ""
             }, { s, d ->
                 val fs = ShellSettings.FRAME_COUNTS

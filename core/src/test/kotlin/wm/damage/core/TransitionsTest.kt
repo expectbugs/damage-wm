@@ -398,6 +398,11 @@ class TransitionsTest {
         // every tier row says "(default)" at its default, as Scroll's rows do (X2T item 7), the scroll rows included
         assertEquals("450 ms (default)", v["Select length"]); assertEquals("10 (5 × 45 ms a half) (default)", v["Select frames"])
         assertEquals("auto (10 × 45 ms) (default)", v["Scroll frames"])
+        // C4 K3F (reader a's finding 6): under Auto each effect plays its own fit, so the line names no figure
+        val auto = st
+        st = st.withTier(Transitions.Tier.SELECT, frames = 0)
+        assertEquals("auto (each effect's own fit)", tiers().toMap()["Select frames"])
+        st = auto
         assertEquals("on (default)", v["Select · Depth"]); assertEquals("off (default)", v["Select · Warp"])
         assertEquals("on (default)", v["Close / Back · Depth"]); assertEquals("on (default)", v["Lock Screen · Fade"]); assertEquals("off (default)", v["Lock Screen · Encode"])
         st = st.withTier(Transitions.Tier.SELECT, effects = wm.damage.core.shell.ShellSettings.tierEffects(Transitions.Tier.SELECT, st.selectEffects + "warp"))
