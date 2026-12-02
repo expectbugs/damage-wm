@@ -110,11 +110,11 @@ class MainFinalLayoutTest {
             }
             val ends = ArrayList<Int>()
             for (k in 0..rows.size) {
-                // the books of the staging before: its first k rows changed (each one's words, a block lit)
+                // the books of the staging before: its first k rows changed, both forms (each one's words, a block lit)
                 val before = staged(null, null)
                 for (i in 0 until k) {
                     val was = rows[i].s
-                    rows[i].s = was.copy(detail = (was.detail ?: "") + ".", progress = if (was.progress == null) null else 0.93)
+                    rows[i].s = was.copy(line = was.line + ".", detail = (was.detail ?: "") + ".", progress = if (was.progress == null) null else 0.93)
                     m.repainted()
                     val r = before.restage(i, m.view, m.kit, relay, runs = m.cachedText)
                     if (r is ListStaging.Restage.Changed) before.apply(r)
@@ -126,7 +126,7 @@ class MainFinalLayoutTest {
                 m.repainted()
                 val ms = staged(IntArray(rows.size) { if (before.changed[it]) ListStaging.roomFor(before.seenMax[it]) else 0 }, before.bandSeen.copyOf())
                 val what = "h$h ${if (ascii) "ASCII" else "Latin-1"} $k changed"
-                assertEquals(k, before.changed.indices.count { before.changed[it] || before.bandSeen[it] > 0 }, "$what: rows the books hold")
+                assertEquals(k to k, before.changed.count { it } to before.bandSeen.count { it > 0 }, "$what: rows the books hold, for the rooms of a later picture staging (both forms)")
                 assertNotNull(ms.textRows, "$what: on text rows: ${ms.rowsRefused}")
                 assertNull(WheelResident.refusal(region.last + 1, 15_668, ms.end), "$what: the block of nine cells beside Main's ${ms.end - ms.regionStart} B")
                 assertNull(WheelResident.refusal(region.last + 1, WheelResident.CAP, ms.end), "$what: a block at its cap beside them")
