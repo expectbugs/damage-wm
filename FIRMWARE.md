@@ -3285,6 +3285,27 @@ walk).
   [rows] so the one read range stays tight; a cache write that meets an open ROWS instance's read range — the whole
   interval, which with [faces][rows] spans every resident row between the face block and the farthest row named, not
   only the rows it names — waits for it (≤ one motion, ≈ 0.3 s; TX-spec §2.4's P9).
+- **Main's staging on text rows** — where ROWS is staged for Main (the condition above, a 256 KiB session with BIND) and
+  the asked effect plays on rows: None, Depth, Slide, Fall, Scramble. It lies in one piece from the start of Main's
+  region (§6.9: byte 98,304): the row table (a record per row form, pitch the row height) and the band table (a record
+  per band form, pitch the band's height), both RING where the list is a ring list (§7.8); the face block; the records,
+  every row form's, then every band form's, each in a room its words can grow into; the press; two pan slots of one
+  size, the pans in force in one and the other free for a change of the scroll rows. **Nothing else of Main's is
+  staged there:** no strip, no band pictures, no spare band slots, no item table (LIST's items 0xFFFF). Every parameter
+  of the pans and of the press is kind 3 (§7.8) or kind 0. **The press** (§6.4) is one ROWS segment of the band table,
+  m 1, role 0, its first row the cursor (kind 3, arg 0 — a tap's step is 0), from the band's plane one depth notch
+  forward over 3 steps on the ease-out, over a level-0 backdrop of the band's area, then HOLD. The phone keeps its own
+  picture of every row form and band form, unsent: each record was checked against it pixel for pixel when it was made,
+  belief's END is painted from it, and a row painted again is compared with it. **A changed row:** the record of each
+  form that draws otherwise is written in place, in its room, with no entry live (P9), and nothing else; a record past
+  its room stages Main again whole.
+- **What later parts read of it is one bound: the END of Main's staging** (the last byte of its second pan slot,
+  4-byte aligned). It comes from the layout in force — the rows' words, the atlas, the height — and is no constant of
+  the map. The wheel's block stands at the end of Main's region (its last byte byte 229,376's predecessor, P9) and has
+  its place first; resident lists live between Main's end and the wheel's base; Main wins an overlap with one of them.
+- **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush, Flip or Matrix chosen; a
+  session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
+  short — the reason said in the journal. With Cached text off Main is not staged at any stage.
 - **Resident lists** by `TX-spec.md` §0.7 and §2.4: the lists in use stay in Main's region for the session, the least
   recently used goes first, a long list keeps a window of ≤ 64 rows rebased by LIST, and the rest load at open in one
   message. Everything is re-staged after a release point (the cache is lease-scoped, §5.6), the list in front first.
