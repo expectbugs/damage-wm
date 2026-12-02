@@ -714,6 +714,8 @@ class Version2MotionTest {
         // the fields each verb uses, opt bits and anchors (5)
         refused("a parameter into REVEAL's w0", "§7.2") { bound { track(a, Backdrop.Level(1)) { reveal(pic, Edge.TOP, n = 3, x = 100, y = 100, prefs = listOf(Pref(0, Field.W0))) } } }
         refused("a parameter into SHRINK's aux0", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.AUX0))) } } }
+        refused("a parameter into SHRINK's dxL", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.DXL))) } } }
+        refused("a parameter into SHRINK's dx", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.DX))) } } }
         refused("a parameter into PIECES' h1", "§7.2") { own { track(a, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 3, prefs = listOf(Pref(0, Field.H1))) } } }
         refused("a parameter into GLYPHS' w0", "§7.2") { bound { track(a, Backdrop.Level(0)) { cells(table(), n = 3, prefs = listOf(Pref(0, Field.W0))) } } }
         refused("a parameter into RAIN's aux0", "§7.2") { bound { track(a, Backdrop.Level(0)) { rain(rainRec(), 3, prefs = listOf(Pref(0, Field.AUX0))) } } }

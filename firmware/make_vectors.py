@@ -5739,9 +5739,10 @@ def vectors_v7(kf, v5):
     AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
     the code it is meant to get ("code": 0 taken, else the refusal's reason) and, for a taken PLAY or PLAY-AFTER, the
     last step of its case ("to"; ConformanceVectorTest fails where such a case changes no pixel of the picture, unless
-    the entry says why it is meant to draw nothing: "still"). Every case `plays` runs is seeded first: a one-step
-    program paints the shadow's picture (the keyframe's pattern) over the panel, so no case plays into an area the case
-    before it left uniform."""
+    the entry says why it is meant to draw nothing: "still"). "to" is the window of that changed-pixel check, not a claim
+    about where the program ends (a write inside the program is a step of its own and moves the end past it). Every case
+    `plays` runs is seeded first: a one-step program paints the shadow's picture (the keyframe's pattern) over the panel,
+    so no case plays into an area the case before it left uniform."""
     v = []
     P = 34                                                        # §5.3's starting period
     SEED_WHY = "the seed: paints the shadow's picture before the next case (no change where the panel already shows it)"
@@ -5911,7 +5912,7 @@ def vectors_v7(kf, v5):
     drip, hump, full = c.add(profile(DRIP)), c.add(profile([0, 4095, 0])), c.add(profile([4095]))
     osc = c.add(easing([2048, 4096, 2048, 0, -2048, 0, 2048, 4096]))
     wide = c.add(easing([8192, -8192, 8192, 4096]))
-    near = c.add(easing([8192, 8200, 6144, 4096]))     # f (0, 32767), P 4095: O 65,518, 65,582, 49,138, 32,759 — s16 −18, 46, …
+    near = c.add(easing([8192, 8200, 6144, 4096]))     # f (0, 32767), P 4095: O 65,518, 65,581, 49,139, 32,759 — s16 −18, 45, …
     nw = lambda *tr: c.add(prog2(*tr, fl=OWN))
     good = [(nw(track(OA, 3, fl2(8, K_NEW, drip, f=(-2048, 2048), ease=TABLE, table=osc))), 8),                # axis V, signed offsets
             (nw(track(OA, 3, fl2(8, K_NEW, drip, f=(-2048, 2048), lvl=(0, 15)))), 8),       # the level ramp (a signed ease takes it past 0..15: 12)
