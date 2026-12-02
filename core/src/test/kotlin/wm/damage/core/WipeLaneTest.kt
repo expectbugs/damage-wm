@@ -208,6 +208,21 @@ class WipeLaneTest {
         }
     }
 
+    /** An area proven just past the place its stretch was laid for (142 ms: its PLAY would land as late): laid again, twice as far
+     *  ahead — not sent to be ended for it ([MusicMotion.WIPE_KEEP_MS] against [WindowLanes.LATE_MS]). */
+    @Test
+    fun anAreaProvenPastItsPlaceIsLaidAgainAndNotSentLate() {
+        val r = LaneRig(49, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 40).map { it * 2_300L to 2 })
+        r.proofExtra = 695                                     // proven at 1,780; the stretch was laid for a PLAY at 1,600
+        r.pump()
+        r.runUntil(1_700); assertEquals(0, r.sent.size)
+        r.proofExtra = 0
+        r.runUntil(3_400)
+        assertEquals(emptyList(), r.notes.filter { "ends" in it }, "no late start")
+        assertEquals(1, r.sent.count { it[3] == 0L }, "one first stretch: ${r.notes}")
+        assertEquals(emptyList(), sampled(r, 6_000).take(3))
+    }
+
     /** The same rule on a link that is slow for minutes: each late first PLAY lets the next be twice as late, so a chain runs after
      *  a few (here the third: 312 ms against 100, 200, 400), never an unbounded row of first stretches; the first that lands in
      *  time again takes the measure back. */

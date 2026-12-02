@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import wm.damage.core.geom.Rect
 
 /**
  * Music's motion update, stage L: the held lanes' program shapes as conformance vector INPUTS (`CLAUDE.md`: a new program
