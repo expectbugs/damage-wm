@@ -3303,6 +3303,32 @@ walk).
   4-byte aligned). It comes from the layout in force — the rows' words, the atlas, the height — and is no constant of
   the map. The wheel's block is laid down from the end of Main's region (byte 229,376, P9) and has its place
   first; resident lists live between Main's end and the wheel's base; Main wins an overlap with one of them.
+- **A window's list on text rows** — every list other than Main's, where ROWS is staged (the condition above, a
+  256 KiB session with BIND). One such list is staged at a time, the one in front, as glasses list 1, entries 3–5,
+  slot 0, its tap report-only (no press). **What is staged**, in one piece: the row table and the band table (both RING
+  where the list is a ring list, §7.8), **the list's own face block**, the records — every row form's, then every band
+  form's, the band as the window's lens paints it with its rules, each in its room —, two pan slots of one size;
+  nothing else (no strip, no item table). The pans are Main's: the rows above, the rows below and the band, each naming
+  its first row by a kind-3 parameter, at the planes the window is drawn at; a notch's END is the window's own paint at
+  the moved cursor, the band with it. **Which effects play:** None, Depth, Slide, Fall and Scramble on every list as
+  asked (Scramble's alphabet named by the list's own two tables, its roles and `box` as below); Crush plays Slide, Flip
+  and Matrix play Depth, said. **Where it lies:** laid downward so that it ends at the wheel block's base and starts at
+  or after the END of Main's staging. Both bounds are read from the layouts in force and are no constants of the map;
+  the wheel's block has its place first, and Main wins an overlap.
+- **The face block of a window's list** holds, beside the codes its rows draw: every ASCII character of its **line
+  faces** — the face that draws the most characters of its row forms, and the one of its band forms — and, of every
+  other face, the digits and the formats' characters (`%.,:;+-/()` and the units' letters of a size, a rate and a time),
+  but of a face a single row names (a preview of a font) only what it draws. So a changed count, rate, time or ASCII
+  title is codes; any other character is a PIECE in its record's own room. **The room** of a record is the larger of
+  the room its own size asks and the room the longest record of its form in the list asks.
+- **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
+  per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
+  form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages
+  the list whole, once while that list stays in front, said; a later one keeps its staged record, and the phone
+  repaints that row after a notch.
+- **Where a window's list gives text rows up** — a row or a pan refused from records (the 80 % check at every cursor
+  included), a face its atlas lacks, the space too short — it is staged as at stage 5 (§6.9, the strip), the reason
+  said in the journal, and unbound where that form refuses it too.
 - **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush, Flip or Matrix chosen; a
   session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
   short — the reason said in the journal. With Cached text off Main is not staged at any stage.
