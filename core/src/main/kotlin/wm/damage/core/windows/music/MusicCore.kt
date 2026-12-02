@@ -94,6 +94,7 @@ class MusicCore : WindowCore {
         const val SIZE = "glasses.size"
         const val VIZ = "glasses.viz"
         const val VIZ_RATE = "glasses.vizRate"
+        const val LYRICS_EFFECT = "glasses.lyricsEffect"
         const val MM = "glasses.mm."
 
         // ---- the hosts and `now`'s states ----
@@ -231,6 +232,9 @@ class MusicCore : WindowCore {
 
         fun viz(rec: RecordView): String = text(live(rec, VIZ)) ?: "Off"
 
+        /** Stage W (D54 item 5): how the current lyric line is shown where held lanes run. */
+        fun lyricsEffect(rec: RecordView): String = text(live(rec, LYRICS_EFFECT))?.takeIf { it in LYRICS_EFFECTS } ?: "Wipe"
+
         fun vizRate(rec: RecordView): Int = int(live(rec, VIZ_RATE))?.takeIf { it in listOf(4, 8, 12) } ?: 8
 
         /** A Music Mode surface row; absent = its default (card, lyrics, clock and PC link on). */
@@ -240,6 +244,7 @@ class MusicCore : WindowCore {
         // ---- the rows in the record, as the glasses and the Settings page show them (C§6) ----
 
         val LYRICS_SOURCES = listOf("lrclib+local", "+netease", "+musixmatch")
+        val LYRICS_EFFECTS = listOf("None", "Wipe")
         val VIZ_NAMES = listOf("Off", "Bars", "Scope", "Pulse", "Meter")
 
         private fun texts(xs: List<String>) = xs.map { JsonPrimitive(it) to it }
@@ -259,6 +264,7 @@ class MusicCore : WindowCore {
             StoredRow(DEFAULT_MODE, "Default mode", "shared", Mode.entries.map { JsonPrimitive(it.name) to it.label },
                 JsonPrimitive(Mode.SHUFFLE.name)),
             StoredRow(LYRIC_SOURCES, "Lyrics sources", "shared", texts(LYRICS_SOURCES), JsonPrimitive("lrclib+local")),
+            StoredRow(LYRICS_EFFECT, "Lyrics effect", "glasses", texts(LYRICS_EFFECTS), JsonPrimitive("Wipe")),
             StoredRow(VIZ, "Visualizer", "glasses", texts(VIZ_NAMES), JsonPrimitive("Off")),
             StoredRow(VIZ_RATE, "Visualizer rate", "glasses", listOf(4, 8, 12).map { JsonPrimitive(it) to "$it" }, JsonPrimitive(8)),
             onOff(MM + "card", "Music Mode · card", "glasses", true),

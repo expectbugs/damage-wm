@@ -104,10 +104,18 @@ class ConformanceVectorTest {
         // DM-2b's for its two new files, `v5-dm-cells-fire` and Main's Scramble ship act (ended with DM-2bL's comparison),
         // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), C3 stage LO-1F's for
         // the twelve ship acts LO-1 moved (ended with LO-1L's comparison) and Music stage L2's for its five lane files
-        // (ended with the fork's fill, stage L2Z) — are gone: every unfilled file in the repo fails like any other.
-        for (n in out.notFilled)
+        // (ended with the fork's fill, stage L2Z) — are gone: every unfilled file in the repo fails like any other. One
+        // exception stands: Music stage W's two lane files ([MUS_W_UNFILLED]), until the fork's fill.
+        val w = out.notFilled.filter { it.substringBefore(" (") in MUS_W_UNFILLED }
+        if (w.isNotEmpty()) println("ConformanceVectorTest: not filled yet, Music stage W's inputs (MUS_W_UNFILLED): ${w.joinToString()}")
+        for (m in MUS_W_UNFILLED) if (Files.exists(dir.resolve("$m.json")) && out.notFilled.none { it.substringBefore(" (") == m })
+            out.problems += "$m: filled — the not-filled exception MUS_W_UNFILLED is stale, remove it"
+        for (n in out.notFilled - w.toSet())
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
+
+    /** Music stage W: its two lane files, committed before the fork's runner filled them. */
+    private val MUS_W_UNFILLED = setOf("v5-mml-wipe", "v5-mml-wipe-chain")
 
     private fun vectorFiles(dir: Path): List<Path> =
         Files.list(dir).use { s -> s.filter { it.toString().endsWith(".json") }.sorted().toList() }

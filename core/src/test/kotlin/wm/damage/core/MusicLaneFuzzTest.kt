@@ -25,8 +25,10 @@ class MusicLaneFuzzTest {
 
     /** Stage S adds SCOPE: Music Mode's Scope lane at P 34 and the T its room gives, a new area written at every link
      *  (the ring of three) — its layout event switches the visualizer to Bars and back. Stage L2 adds SCOPEBAR: Scope with
-     *  the card's bar, two lanes under the pass-through over their box (the notice clear of the lane is clear of the box). */
-    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T) }
+     *  the card's bar, two lanes under the pass-through over their box (the notice clear of the lane is clear of the box).
+     *  Stage W adds WIPE and WIPEBAR: the lyric line alone and under the card's bar, each stretch as long as its lines (T 120
+     *  here paces the events). */
+    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T), WIPE(34, 120), WIPEBAR(34, 120) }
 
     private fun lenMs(t: Timing) = t.steps * t.period * 1000L / 1024
 
@@ -268,7 +270,8 @@ class MusicLaneFuzzTest {
                        val strikes: List<String>, val samePump: Int, val nextPump: Int, val splits: Int, val stalls: Int, val writes: List<IntArray>)
 
     private fun walk(seed: Long, t: Timing): Walk {
-        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR)
+        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR,
+            wipe = t == Timing.WIPE || t == Timing.WIPEBAR)
         val fails = ArrayList<String>()
         val len = lenMs(t)
         var events = 0
@@ -321,9 +324,13 @@ class MusicLaneFuzzTest {
         // nothing in the way: once a held message (up to 1.5 stretches) and a stretch have passed, the chain runs again
         // (unless off for strikes)
         r.runUntil(r.nowMs + 3 * len + 1_000)
+        // stage W: a chain that ended at a short line starts again within the first stretch's lead, its line and the links
+        val until = r.nowMs + 20_000
+        while (r.wipe && r.lanes.off == null && !(r.lanes.open && r.laneTagsOpen().isNotEmpty()) && r.nowMs < until) r.runUntil(r.nowMs + 50)
         if (r.lanes.off == null && !(r.lanes.open && r.laneTagsOpen().isNotEmpty())) fails += "the chain did not run again: ${r.notes.takeLast(4)}"
         val drew = r.bodies.filter { it[1] and 0xF000 == WindowLanes.TAG && it[2] == 0 }
-        for (b in drew) if (b[3] + b[4] != t.steps) fails += "tag 0x%04x drew %d + folded %d, not T %d".format(b[1], b[3], b[4], t.steps)
+        for (b in drew) { val n = r.tagT[b[1]]?.takeIf { it > 0 } ?: if (r.wipe) 255 else t.steps         // the bar alone in a Wipe rig: 255
+            if (b[3] + b[4] != n) fails += "tag 0x%04x drew %d + folded %d, not T %d".format(b[1], b[3], b[4], n) }
         fails += r.noticeClosedByLane
         if (r.startsInTheEndingPump > 0) fails += "${r.startsInTheEndingPump} chain(s) started in the pump that ended one (its frame held the slots)"
         fails += r.ringMeets                                     // stage S: no area written under an open stretch reading it

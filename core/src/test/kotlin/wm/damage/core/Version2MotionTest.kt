@@ -461,8 +461,8 @@ class Version2MotionTest {
         val k12 = ShipVectors.list1Acts().size
         // Music's motion update, stage L: the held lanes' two (`v5-mml-*`, `MusicLaneVectorsTest`), their programs read too;
         // stage S: Scope's two (one stretch, and a chain writing an area at each link); stage L2: the pass-through's two and
-        // Scope's with the card's bar
-        val mml = 7                                         // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope
+        // Scope's with the card's bar; stage W: the lyric Wipe's two
+        val mml = 9                                         // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain
         // C3 DW-3: the wheel's acts (in `acts()`) and the hand-made v5-dw-fire (its programs pinned by [theWheelsProgramsInVDwFireAreTheProductsBytes_DW3])
         val dw = ShipVectors.wheelActs().size
         // C3 DM-2a: Main's Matrix act (in `acts()`) and the hand-made v5-dm-rain-fire (its programs pinned by [mainsMatrixPansInVDmRainFireAreTheProductsBytes_DM2a])

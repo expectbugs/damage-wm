@@ -262,6 +262,152 @@ object MusicMotion {
     /** Scope's own tracks' segments: its strip's background and zero line, then its columns. */
     val SCOPE_TRACKS = listOf(1, 1)
 
+    // ------------------------------------------------------------------------------------------- stage W: the Wipe
+    /** Stage W (MUS-spec §3, D54): a line is sung from its stamp to the next, at most this long (D11 (6)); after that it
+     *  stands whole, as it does when no line follows. */
+    const val WIPE_MAX_MS = 8_000L
+    /** The not yet sung part's level, of 15: the record is drawn through it (Music Mode's 12 shows as 6, Now Playing's 6 as 3). */
+    const val WIPE_DIM = 8
+    /** The line records a program shows at most (a segment each on its two tracks, of the engine's 8). */
+    const val WIPE_PIECES = 5
+    /** A place within this of a line's stamp is that line's start: what the links' rounding and the first PLAY's landing leave. */
+    const val WIPE_SNAP_MS = 100L
+    /** A first stretch is laid this far ahead — its area is written and proven on the way (doubled after one that was not in
+     *  time, so a slow link still gets one) — and sent up to [WIPE_KEEP_MS] after that moment; later, it is laid again. */
+    const val WIPE_LEAD_MS = 600L
+    const val WIPE_KEEP_MS = 250L
+    /** No stretch is cut shorter than this where it can be helped: the next one's message and area need the time (≈ 1 s). */
+    private const val WIPE_MIN_STEPS = 30
+
+    /** One lyric line's time in a stretch: line [i] (−1: before the first) for [n] steps, wiped from [from] (of 4096 of its
+     *  ink's width, sung already) to the whole; 4096: it stands whole. */
+    class WipePiece(val i: Int, val n: Int, val from: Int)
+
+    /** The current lyric line as a lane: its [rect] as the window paints it (nominal, on the grid), the song's [lines], the
+     *  window's own paint of line i alone in a picture of the rect's size ([picture]; −1 and an empty line: what the window
+     *  shows there). [key]: everything those follow. The lines' records are kept here, made when first asked for (the loop's). */
+    class LineLane(val key: Any, val rect: Rect, val lines: List<LyricsSync.Line>, val picture: (Int) -> Gray8) {
+        /** A line's v2 image record, as wide as [rect], and how far right its ink goes (of 4096 of that width). */
+        class Pic(val record: ByteArray, val ink: Int)
+        private val pics = HashMap<Int, Pic>()
+        fun pic(i: Int): Pic = pics.getOrPut(i) {
+            val g = picture(i)
+            val right = (g.w - 1 downTo 0).firstOrNull { x -> (0 until g.h).any { y -> g.pix[y * g.w + x].toInt() != 0 } } ?: -1
+            Pic(wm.damage.core.shell.TextureCacheImage.encode(g), (right + 1) * 4096 / g.w)
+        }
+        /** Whether a stretch can show the line heard at [pos] (its record with the longest easing table); else the line is the
+         *  phone's frames (D54 item 1). */
+        fun fits(pos: Long, bar: BarLane?): Boolean = pad(pic(LyricsSync.lineAt(lines, pos + WIPE_SNAP_MS)).record.size) + pad(2 + 2 * Motion.MAX_STEPS) <= wipeRoom(bar)
+    }
+
+    private fun pad(n: Int) = (n + 3) / 4 * 4
+    private fun wipeStatics(bar: BarLane?) = listOfNotNull(bar?.let { barRecord(it.rect.w, it.rect.h, it.lit) })
+    /** The Wipe's own tracks' segments: the line's bright track and the bar's; with no bar the dim track, then the bright one
+     *  (with a bar the dim line is the pass-through track's: D54 item 2). */
+    private fun wipeTracks(bar: BarLane?) = if (bar != null) listOf(WIPE_PIECES) + BAR_TRACKS else listOf(WIPE_PIECES, WIPE_PIECES)
+    private fun wipeRoom(bar: BarLane?) = WindowLanes.tableRoom(wipeStatics(bar), emptyMap(), WindowLanes.programBytes(if (bar != null) 2 else 1, wipeTracks(bar), WIPE_PIECES))
+
+    /**
+     * The lines a stretch shows from the song's place [h] (as heard) at its step 1: the line heard then, then each next one
+     * whole while [room] holds them, at most [WIPE_PIECES] and 255 steps (D54 items 1, 3, 4, 7). Each change falls on the
+     * step nearest its stamp, counted from step 1 (no error adds up). A line is wiped until the next stamp or its cap; past the
+     * cap, and before the first line, it stands — that part alone is cut where 255 steps end, never leaving less than
+     * [WIPE_MIN_STEPS] for the stretch after. Empty: not even the first one has room.
+     */
+    fun wipePieces(lines: List<LyricsSync.Line>, h: Long, stepMs: Double, room: (List<WipePiece>) -> Boolean): List<WipePiece> {
+        val out = ArrayList<WipePiece>()
+        var total = 0
+        var i = LyricsSync.lineAt(lines, h + WIPE_SNAP_MS)
+        while (out.size < WIPE_PIECES && total < Motion.MAX_STEPS) {
+            val place = h + total * stepMs
+            val next = lines.getOrNull(i + 1)?.tMs
+            val start = lines.getOrNull(i)?.tMs
+            val sung = if (start == null) Long.MIN_VALUE else minOf(next ?: Long.MAX_VALUE, start + WIPE_MAX_MS)
+            fun until(t: Long) = Math.round((t - h) / stepMs).toInt() - total
+            val left = Motion.MAX_STEPS - total
+            if (start != null && place < sung - WIPE_SNAP_MS) {
+                val n = until(sung)
+                val from = if (place - start > WIPE_SNAP_MS) Math.round(4096 * (place - start) / (sung - start)).toInt().coerceIn(1, 4095) else 0
+                val p = WipePiece(i, n, from)
+                if (n > left || !room(out + p)) break
+                out += p; total += n
+                if (sung == next) i++
+            } else {
+                val rest = if (next == null) Int.MAX_VALUE else until(next)
+                if (rest <= 0) { i++; continue }
+                val n = if (rest <= left) rest else if (rest - left >= WIPE_MIN_STEPS) left else rest - WIPE_MIN_STEPS
+                val p = WipePiece(i, n, 4096)
+                if (n <= 0 || !room(out + p)) break
+                out += p; total += n
+                if (n < rest) break
+                i++
+            }
+        }
+        return out
+    }
+
+    /**
+     * The Wipe's lane set: the current line [line], with [bar] the window's bar beside it (null: the card is off). P 34, each
+     * stretch as long as its lines ([wipePieces]). Its program: the dim line — on the pass-through over the two lanes' box, or
+     * with no bar on its own track over level 0 — and on the next track the same record REVEALed as stored from its left edge
+     * over the time it is sung, by an easing table over its INK's width (a short line ends with its time, not before; what was
+     * sung before step 1 is there from the start); a line that stands is DRAWn whole; last the bar, grown as in Scope's set.
+     *
+     * The planner's one state is the stretch laid last: its place at step 1 ([h0]) and its lines. A plan within half
+     * [WIPE_SNAP_MS] of it keeps it, so the same stretch asked again gives the same bytes (its area is written once); a
+     * first stretch is laid [lead] ahead and kept until it is [WIPE_KEEP_MS] late. Where the line heard then is nearly over
+     * and the next has no room beside it, the chain starts at the next line. [heard] is read once a plan.
+     */
+    fun wipeLanes(key: Any, line: LineLane, bar: BarLane?, heard: (Long) -> Long): LaneSpec {
+        val a = line.rect
+        val statics = wipeStatics(bar)
+        val room = wipeRoom(bar)
+        fun need(ps: List<WipePiece>) = ps.map { it.i }.distinct().sumOf { pad(line.pic(it).record.size) } + ps.sumOf { if (it.from < 4096) pad(2 + 2 * it.n) else 0 }
+        var h0 = 0L
+        var laidFirst = false
+        var pieces: List<WipePiece>? = null
+        var lead = WIPE_LEAD_MS
+        fun lay(first: Boolean, h: Long, stepMs: Double): List<WipePiece> {
+            pieces?.let { if (laidFirst == first && (if (first) h - h0 in -10 * WIPE_LEAD_MS..WIPE_KEEP_MS else kotlin.math.abs(h - h0) <= WIPE_SNAP_MS / 2)) return it }
+            lead = if (first && laidFirst && pieces != null) minOf(2 * lead, 4 * WIPE_LEAD_MS) else WIPE_LEAD_MS
+            fun at(p: Long): List<WipePiece> { h0 = p; return wipePieces(line.lines, p, stepMs) { need(it) <= room } }
+            var ps = at(if (first) h + lead else h)
+            if (first && ps.sumOf { it.n } < WIPE_MIN_STEPS) ps = at(h0 + Math.round(ps.sumOf { it.n } * stepMs))
+            laidFirst = first; pieces = ps
+            return ps
+        }
+        val rects = listOfNotNull(bar?.rect, a)
+        return LaneSpec(listOf(key, line.key) + (bar?.key ?: emptyList()), rects, SCOPE_PERIOD, Motion.MAX_STEPS, wipeTracks(bar), statics,
+            passSegs = WIPE_PIECES, ahead = true) { at: LaneAt ->
+            val h = heard(at.stepOneMs)
+            val ps = lay(at.first, h, at.stepMs)
+            if (ps.isEmpty()) null else {
+                var o4 = at.tables4
+                fun take(bytes: Int): Int = o4.also { o4 += pad(bytes) / 4 }
+                val recs = ps.map { it.i }.distinct().associateWith { val b = line.pic(it).record; Motion.Source.record(take(b.size), b) }
+                val eases = ps.map { p ->
+                    if (p.from == 4096) null else Motion.Ease.table(take(2 + 2 * p.n), IntArray(p.n) { j ->
+                        if (j == p.n - 1) 4096 else (p.from + (4096 - p.from) * (j + 1) / p.n) * line.pic(p.i).ink / 4096 })
+                }
+                val steps = ps.sumOf { it.n }
+                val grow = bar?.let { barGrowth(it.rect.w, it.durMs, SCOPE_PERIOD, steps) } ?: 0
+                fun dim(b: Motion.TrackBuilder) { for (p in ps) b.draw(recs.getValue(p.i), a.x - at.d, a.y, lvl0 = WIPE_DIM, lvl1 = WIPE_DIM, n = p.n, xR = a.x + at.d) }
+                val prog = Motion.program2(at.at4, at.fx, own = true, records = at.statics + recs.values) {
+                    if (at.box != null) WindowLanes.passThrough(this, at.box, steps) { dim(this) }
+                    else track(a.translate(-at.d, 0), a.translate(at.d, 0), Motion.Backdrop.Level(0)) { dim(this) }
+                    track(a.translate(-at.d, 0), a.translate(at.d, 0), Motion.Backdrop.None) {
+                        for ((k, p) in ps.withIndex())
+                            if (p.from == 4096) draw(recs.getValue(p.i), a.x - at.d, a.y, n = p.n, xR = a.x + at.d)
+                            else reveal(recs.getValue(p.i), Motion.Edge.LEFT, ease = eases[k]!!, n = p.n, x = a.x - at.d, y = a.y, xR = a.x + at.d)
+                    }
+                    if (bar != null) barTrack(this, at.statics[0], bar.rect, at.d, bar.unlit, grow, steps, 0)
+                }
+                LanePlan(prog, bar?.let { barParams(it.rect, at.d, h, it.durMs, grow, steps) } ?: IntArray(4), recs.values.toList(),
+                    if (at.first) at.stepOneMs + (h0 - h) - WindowLanes.SEND_MS else 0L)
+            }
+        }
+    }
+
     /** The continuous bar as the window paints it: [x, x + lit) at [litLevel], the rest at [unlitLevel] (0..255 values). */
     fun paintBar(g: Gray8, r: Rect, lit: Int, litLevel: Int, unlitLevel: Int) {
         val l = lit.coerceIn(0, r.w)

@@ -266,6 +266,9 @@ interface ShellServices {
     fun lanesInForce(): Boolean = false
     /** Stage S: the window in front's lanes are open on the glasses now (their cells held): read at a paint, on the loop. */
     fun lanesHeld(): Boolean = false
+    /** Stage W (D54 item 6): how long a frame of [bytes] takes to show, by the transport's own running estimate (its floor and
+     *  its time a KB) — what a repaint meant to land on a moment is sent ahead by. */
+    fun flushMs(bytes: Int): Long = 70L
 
     /** Raise an internal notification (§4.5). The §16.5 signature (2026-09-01):
      *  [thread] is the coalescing key (same source+thread replaces/merges),
