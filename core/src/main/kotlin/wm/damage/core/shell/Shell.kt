@@ -7158,24 +7158,28 @@ class Shell(
         listBindRefusalSaid = null
         stageRecount()
         note((if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS) windowStagedWords(ms, st, region, pt) else "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache " +
-            "(${if (shared) "the shared reserve" else "Main's own region"}): the strip ${ms.blobs[0].bytes.size} B, ${ms.rows} band forms " +
+            "(${if (shared) "the shared reserve" else "Main's own region"}): " +
+            // C4 K3c: the text-row part, first in the region (D46 item 10); C4 K4a: and the programs behind it, all there is (§8.9)
+            (ms.textRows?.let { tr -> "text rows ${tr.bytes.size} B first at ${tr.at}..${tr.end} (two tables, the face block, ${2 * ms.rows} records): " +
+                "the glasses draw Main's rows as text (ROWS, FIRMWARE.md §8.4)" +
+                // D53 (3): a row form or band form that goes as pixels, each with its reason
+                (if (tr.asPixels.isEmpty()) "" else "; ${tr.asPixels.size} of them as pixels (one PIECE of the picture each): ${tr.asPixels.joinToString("; ")}") +
+                "; the press and two pan slots of ${ms.progSlot} B; " } ?:
+            "the strip ${ms.blobs[0].bytes.size} B, ${ms.rows} band forms " +
             "${ms.blobs.drop(1).take(ms.rows).sumOf { it.bytes.size }} B in ${ms.bands.sumOf { it.slot }} B of slots each its own size " +
             "(two spares of ${ms.free.values.max()} B, the largest; ${ms.bands.count { it.slot == ms.free.values.max() }} row(s) at that size), " +
             "the item table and ${ms.pans.size + 1} programs ${ms.blobs.filter { it.name == "items" || it.name == "programs" }.sumOf { it.bytes.size }} B; " +
             // C3 DM-2a: the record effect's records, laid last
-            (ms.recordEffect?.let { e -> "${e.word}'s records ${ms.blobs.last().bytes.size} B last; " } ?: "") +
+            (ms.recordEffect?.let { e -> "${e.word}'s records ${ms.blobs.last().bytes.size} B last; " } ?: "")) +
             "the region's free span ${ms.freeSpan} B at ${ms.end}..${ms.regionEnd}; " +
             "planes $listD/$bandD, press to ${ms.press.pressD}; ${listBind.stagings} staging(s) and ${listBind.stagedBytes} B this process; " +
             "${motionWords(ms)}${if (ms.stage5) " (the fast DRAW path's fit: EFFECTS in force)" else ""}" +
-            (if (ms.ring) "; the stage-5 form: a ring list (LIST-RING), the strip's margins ${ms.margin} rows of the other end, no wrap record " +
-                "— the wrap notch fires on the glasses" else if (ms.wrap == null && ms.rows > ms.layout.rowsAbove + ms.layout.rowsBelow + 1) "; the wrap's own record left out (the region " +
+            (if (ms.ring && ms.textRows != null) "; a ring list (LIST-RING) — the wrap notch fires on the glasses"
+                else if (ms.ring) "; the stage-5 form: a ring list (LIST-RING), the strip's margins ${ms.margin} rows of the other end, no wrap record " +
+                "— the wrap notch fires on the glasses" else if (ms.textRows == null && ms.wrap == null && ms.rows > ms.layout.rowsAbove + ms.layout.rowsBelow + 1) "; the wrap's own record left out (the region " +
                 "does not hold it): the wrap goes as the shell's frames" else "") +
-            // C4 K3c: the text-row part, first in the region (D46 item 10), or why the staging is on pictures
-            (ms.textRows?.let { tr -> "; text rows ${tr.bytes.size} B first at ${tr.at}..${tr.end} (two tables, the face block, ${2 * ms.rows} records): " +
-                "the glasses draw Main's rows as text (ROWS, FIRMWARE.md §8.4)" +
-                // D53 (3): a row form or band form that goes as pixels, each with its reason
-                (if (tr.asPixels.isEmpty()) "" else "; ${tr.asPixels.size} of them as pixels (one PIECE of the picture each): ${tr.asPixels.joinToString("; ")}") } ?:
-                ms.rowsRefused?.let { "; on pictures, not text rows — $it" } ?: "") +
+            // C4 K3c: why the staging is on pictures where text rows were asked
+            (ms.rowsRefused?.let { "; on pictures, not text rows — $it" } ?: "") +
             (if (listBehindClock()) " — behind the clock: the list is bound when Main is in front" else "")) +
             "; assembled in ${"%.0f".format(assembleMs)} ms on the loop")
         listBindPlaysNote(ms)

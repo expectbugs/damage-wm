@@ -345,9 +345,6 @@ object ScrollEffects {
                 tables: List<Motion.Ease.Table> = emptyList(), fx: Motion.Effects? = null): MotionProgram {
         val e = p.effect
         if (p.v2 && fx == null) throw LintError("§7.11: ${e.word}'s version-2 pans are built only through the gate (EFFECTS in force)")
-        // C4 K3c: on a text-row staging the effects of [ROWS_EFFECTS] draw the rows' records (§8.9), never the pictures
-        s.rows?.let { tr -> return rowsPan(e, s, tr, kA, kB, step, t, at4, tables,
-            fx ?: throw LintError("§8.4: ROWS is a version-2 verb — Main's text-row pans are built only through the gate (EFFECTS in force)")) }
         if (s.form == ListForm.STRIP_WINDOWS) return windowPan(e, s, strip, kA, kB, step, t, at4, tables,
             fx ?: throw LintError("§7.11: a window list's pans are version 2 (source windows), built only through the gate (EFFECTS in force)"))
         if (e == ScrollEffect.CRUSH) return crush(s, strip, kA, kB, step, t, at4, tables, fx!!)
@@ -887,9 +884,7 @@ object ScrollEffects {
                    /** The face block the records name; each record's byte offset and room (rows 0..n − 1, then the bands);
                     *  the records themselves, which [rows] and [bands] view. */
                    internal val faces: RowRecords.FaceBlock? = null, internal val recAt: IntArray = IntArray(0), internal val recRoom: IntArray = IntArray(0),
-                   internal val recs: MutableList<Motion.RowRecord> = ArrayList(),
-                   /** C4 K3F: the encoded size a band form may grow to with its lines full (the spare band slots' size). */
-                   internal val bandFull: Int = 0) {
+                   internal val recs: MutableList<Motion.RowRecord> = ArrayList()) {
         val end: Int get() = at + bytes.size
     }
 
@@ -954,7 +949,7 @@ object ScrollEffects {
      *   share a schedule; no tag (opt bit 7 clear: a bound fire's tag is each lens's own, D26).
      * END: every leaving glyph is past its noise (s + N ≤ n), so the arriving rows alone show at rest — Main's paint at c'.
      */
-    private fun rowsPan(e: ScrollEffect, s: Staged, tr: TextRows, kA: Int, kB: Int, step: Int, t: Int, at4: Int,
+    internal fun rowsPan(e: ScrollEffect, s: Staged, tr: TextRows, kA: Int, kB: Int, step: Int, t: Int, at4: Int,
                         tables: List<Motion.Ease.Table>, fx: Motion.Effects): MotionProgram {
         if (e !in ROWS_EFFECTS) throw LintError("${e.word} does not play on text rows (${ROWS_EFFECTS.joinToString { it.word }} only)")
         val l = s.layout

@@ -52,6 +52,79 @@ internal class BarFace : CodeFace() {
     }
 }
 
+/** The glasses' side of a changed row (C4 K3F, reader b's finding 8): [ms] written to the firmware model and its list SET
+ *  once; a re-stage's writes go on top ([write]) and nothing of the staging is written again, so what a notch or a tap draws
+ *  is the old cache, those writes and the OLD programs. */
+internal class RowsGlass(val rig: MainLocalCheck.MainRig, val ms: ListStaging) {
+    val fails = ArrayList<String>()
+    private val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1dff; it.clockIsOsTick = true }
+    private val lens = MainLocalCheck.Lens(sim, ms.cacheSize)
+    private val list = ms.boundList(1)
+    init {
+        for (arm in Arm.entries) {
+            sim.conformanceLease(arm, true, lens.now)
+            sim.conformanceControl(arm, DamageMsg.OP_CACHE_SIZE, ms.cacheSize / 1024, lens.now)
+            sim.conformanceControl(arm, DamageMsg.OP_FLAGS_SET, MainLocalCheck.flags(true), lens.now)
+        }
+        for (b in ms.blobs) lens.write(b.off, b.bytes, b.name, fails)
+        for (m in list.sets()) lens.send("a SET", m, fails)
+        lens.send("the LIST", list.listMessage(0), fails)
+    }
+    fun write(r: ListStaging.Restage.Changed) { for (w in r.writes) lens.write(w.off, w.bytes, w.what, fails) }
+    /** The lens with Main drawn at cursor [c], the list's cursor there. */
+    private fun at(c: Int) {
+        lens.now += 1_000
+        lens.keyframe(rig.truth(c, true), rig.truth(c, false))
+        lens.send("DISCARD to cursor $c", CfwModes.motionDiscard(ListStaging.SLOT, 1, ListStaging.LIST, c), fails)
+    }
+    /** Every notch of the list through the input hook: after its last step both lenses hold Main's own paint at the new
+     *  cursor in the pan's areas. Returns the notches. */
+    fun notchesDrawMain(what: String): Int {
+        var n = 0
+        for (c in 0 until ms.rows) for (id in listOf(CfwModes.EV_UPROLL, CfwModes.EV_DOWNROLL)) {
+            val e = list.entryFor(id)!!
+            val f = list.predict(c, e) as? wm.damage.core.local.BoundList.Fire.Drew ?: continue
+            at(c)
+            val a = lens.fire(CfwModes.DEV_RING, e.eventId)
+            assertTrue(a != null && a.outcome == DamageMsg.APPLIED_DREW && a.cursor == f.cursor, "$what: the notch $c→${f.cursor} drew: ${a?.describe()}")
+            val t0 = lens.now
+            for (k in 0..ms.programAt(a.prog!!).stepsWith(a.params!!)) lens.wake(t0 + k.toLong() * e.period)
+            for (arm in Arm.entries) {
+                val left = arm == Arm.LEFT
+                assertEquals(0, MainLocalCheck.differ(lens.panel(arm), rig.truth(f.cursor, left), ms.pan(ListStaging.WHOLE, e.step).areas(left)),
+                    "$what: px where $arm's last step of the notch $c→${f.cursor} is not Main's paint")
+            }
+            n++
+        }
+        assertTrue(fails.isEmpty(), "$what: $fails")
+        return n
+    }
+
+    /** C4 K4a: the ring's tap at every cursor through the input hook (the press entry, `Taps · glasses`): the report as
+     *  predicted, each step drawn, and at HOLD both lenses hold Main's band at the press depth — which is belief's END of the
+     *  press — with Main's paint around it. Returns the taps. */
+    fun tapsPressTheBand(what: String): Int {
+        val e = list.entryFor(CfwModes.EV_TAP)!!
+        for (c in 0 until ms.rows) {
+            at(c)
+            val f = list.predict(c, e) as wm.damage.core.local.BoundList.Fire.Drew
+            val a = lens.fire(CfwModes.DEV_RING, e.eventId)
+            assertTrue(a != null && a.outcome == DamageMsg.APPLIED_DREW && a.cursor == c && a.prog == ms.press.prog4 && a.params.contentEquals(f.p!!), "$what: the tap at $c: ${a?.describe()}, predicted P ${f.p?.toList()}")
+            val t0 = lens.now
+            for (k in 0..ListStaging.PRESS_T) lens.wake(t0 + k.toLong() * e.period)
+            for (arm in Arm.entries) {
+                val left = arm == Arm.LEFT
+                val areas = ms.press.areas(left)
+                assertEquals(0, MainLocalCheck.differ(lens.panel(arm), rig.truth(c, left, band = ms.press.pressD), areas), "$what: px of the press at $c, $arm, that are not Main's band at depth ${ms.press.pressD}")
+                val belief = rig.truth(c, left).copy().also { ms.paintEndOf(ms.press.prog4, f.p!!, left, it) }
+                assertEquals(0, MainLocalCheck.differ(lens.panel(arm), belief, null), "$what: px where the press held at $c, $arm, is not belief's END of it on Main's paint")
+            }
+        }
+        assertTrue(fails.isEmpty(), "$what: $fails")
+        return ms.rows
+    }
+}
+
 /**
  * Build C4 stage K3c (`FIRMWARE.md` §8.9; decisions D46 items 5 and 10, D53): Main's list on text rows where ROWS is in
  * force for it. Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work, nothing here
@@ -92,7 +165,7 @@ class MainTextRowsTest {
     /**
      * D46 item 10: where ROWS is in force for Main and the asked effect plays on text rows (None, Depth, Slide, Fall,
      * Scramble), the text-row part takes the start of Main's region — the row table, the band table, the face block and
-     * the records ([tables, faces][rows], §8.9) — Main's pictures after it; one row record and one band record per row,
+     * the records ([tables, faces][rows], §8.9; what follows it: `MainFinalLayoutTest`); one row record and one band record per row,
      * both tables RING exactly where the staging is the ring form; the effect plays itself in version 2, every pan's
      * segments GLYPHS ROWS (no DRAW of a picture). Printed: the part's size at each height.
      */
@@ -108,8 +181,7 @@ class MainTextRowsTest {
                 assertNull(ms.rowsRefused, what)
                 assertEquals(region.first, tr.at, "$what: the text rows at the start of Main's region")
                 assertEquals(region.first, ms.start, "$what: the staging starts with them")
-                assertEquals("text rows", ms.blobs.last().name, "$what: the text rows' record")
-                assertTrue(ms.blobs.dropLast(1).all { it.off >= tr.end }, "$what: every picture after the text rows: ${ms.blobs.map { it.name to it.off }}")
+                assertEquals("text rows", ms.blobs.first().name, "$what: the text rows' record")
                 assertEquals(ms.rows, tr.rows.rows.size, "$what: a row record per row")
                 assertEquals(ms.rows, tr.bands.rows.size, "$what: a band record per row")
                 assertEquals(ms.ring, tr.rows.ring, "$what: RING where the staging is the ring form")
@@ -283,53 +355,8 @@ class MainTextRowsTest {
         assertTrue(ms.restage(2, rig.view, rig.kit, { _, b -> b() }, runs = rig.cachedText) is ListStaging.Restage.Same, "an unchanged row is the same")
     }
 
-    /** The glasses' side of a changed row (reader b's finding 8): [ms] written to the firmware model and its list SET once;
-     *  a re-stage's writes go on top ([write]) and nothing of the staging is written again, so what a notch draws is the old
-     *  cache, those writes and the OLD programs. */
-    private inner class Glass(val rig: MainLocalCheck.MainRig, val ms: ListStaging) {
-        val fails = ArrayList<String>()
-        private val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1dff; it.clockIsOsTick = true }
-        private val lens = MainLocalCheck.Lens(sim, ms.cacheSize)
-        private val list = ms.boundList(1)
-        init {
-            for (arm in Arm.entries) {
-                sim.conformanceLease(arm, true, lens.now)
-                sim.conformanceControl(arm, DamageMsg.OP_CACHE_SIZE, ms.cacheSize / 1024, lens.now)
-                sim.conformanceControl(arm, DamageMsg.OP_FLAGS_SET, MainLocalCheck.flags(true), lens.now)
-            }
-            for (b in ms.blobs) lens.write(b.off, b.bytes, b.name, fails)
-            for (m in list.sets()) lens.send("a SET", m, fails)
-            lens.send("the LIST", list.listMessage(0), fails)
-        }
-        fun write(r: ListStaging.Restage.Changed) { for (w in r.writes) lens.write(w.off, w.bytes, w.what, fails) }
-        /** Every notch of the list through the input hook: after its last step both lenses hold Main's own paint at the new
-         *  cursor in the pan's areas. Returns the notches. */
-        fun notchesDrawMain(what: String): Int {
-            var n = 0
-            for (c in 0 until ms.rows) for (id in listOf(CfwModes.EV_UPROLL, CfwModes.EV_DOWNROLL)) {
-                val e = list.entryFor(id)!!
-                val f = list.predict(c, e) as? wm.damage.core.local.BoundList.Fire.Drew ?: continue
-                lens.now += 1_000
-                lens.keyframe(rig.truth(c, true), rig.truth(c, false))
-                lens.send("DISCARD to cursor $c", CfwModes.motionDiscard(ListStaging.SLOT, 1, ListStaging.LIST, c), fails)
-                val a = lens.fire(CfwModes.DEV_RING, e.eventId)
-                assertTrue(a != null && a.outcome == DamageMsg.APPLIED_DREW && a.cursor == f.cursor, "$what: the notch $c→${f.cursor} drew: ${a?.describe()}")
-                val t0 = lens.now
-                for (k in 0..ms.programAt(a.prog!!).stepsWith(a.params!!)) lens.wake(t0 + k.toLong() * e.period)
-                for (arm in Arm.entries) {
-                    val left = arm == Arm.LEFT
-                    assertEquals(0, MainLocalCheck.differ(lens.panel(arm), rig.truth(f.cursor, left), ms.pan(ListStaging.WHOLE, e.step).areas(left)),
-                        "$what: px where $arm's last step of the notch $c→${f.cursor} is not Main's paint")
-                }
-                n++
-            }
-            assertTrue(fails.isEmpty(), "$what: $fails")
-            return n
-        }
-    }
-
     /** Main's rows with [row]'s summary [from] — staged on text rows at [h] for [e] — then each of [to] in turn, each written
-     *  IN PLACE (`Changed`, the row's two records among the writes, no strip byte), after which every notch on the glasses'
+     *  IN PLACE (`Changed`: the record of each of its two forms that draws otherwise, nothing else), after which every notch on the glasses'
      *  model is Main's new paint, and so is the phone's belief. Returns the notches. */
     private fun inPlace(row: String, from: DamageWindow.Summary, vararg to: DamageWindow.Summary, heights: List<Int> = ShellSettings.HEIGHTS): Int {
         var n = 0
@@ -346,22 +373,24 @@ class MainTextRowsTest {
             val ms = rig.staging(cache, region, motion(e), rows = true)
             val tr = assertNotNull(ms.textRows, "h$h ${e.word}: on text rows (${ms.rowsRefused})")
             assertEquals(emptyList(), tr.asPixels, "h$h ${e.word}: every row is text")
-            val glass = Glass(rig, ms)
+            val glass = RowsGlass(rig, ms)
             for (s in to) {
                 val what = "h$h ${e.word} $row \"${rows[k].s.line}\" → \"${s.line}\" (${s.detail}, ${s.progress})"
+                fun forms() = listOf(ListStaging.paintStripRow(rig.view, rig.layout, k, relay), ListStaging.paintBandForm(rig.view, rig.kit, rig.layout, k, relay))
+                val was = forms()
                 rows[k].s = s
                 rig.repainted()
+                val owed = forms().mapIndexedNotNull { i, g -> if (g.pix.contentEquals(was[i].pix)) null else if (i == 0) k else ms.rows + k }
                 val r = ms.restage(k, rig.view, rig.kit, relay, runs = rig.cachedText)
                 assertTrue(r is ListStaging.Restage.Changed, "$what: written in place, not $r")
-                assertEquals(listOf(k, ms.rows + k), r.rowRecs.map { it.first }, "$what: the row's two records")
-                assertTrue(r.strip.isEmpty() && r.wrapWrites.isEmpty(), "$what: no strip byte (no program of a text-row staging reads it): ${r.writes.map { it.what }}")
+                assertEquals(owed, r.rowRecs.map { it.first }, "$what: the record of each form that draws otherwise")
+                assertEquals(r.rowWrites, r.writes, "$what: nothing but its records: ${r.writes.map { it.what }}")
                 for ((i, w) in r.rowWrites.withIndex()) {
                     val at = tr.recAt.indices.single { w.off in tr.recAt[it] until tr.recAt[it] + tr.recRoom[it] }
                     assertTrue(at in listOf(k, ms.rows + k) && w.off + w.bytes.size <= tr.recAt[at] + tr.recRoom[at], "$what: write $i (${w.what}) inside the row's own room")
                 }
                 glass.write(r)
                 ms.apply(r)
-                r.band?.let { ms.release(it.oldOff4) }
                 n += glass.notchesDrawMain(what)
                 for (nt in notches(ms)) for (left in listOf(true, false)) {
                     val belief = rig.truth(nt.c, left).copy().also { ms.paintEnd(nt.pan, nt.p, left, it) }
@@ -411,58 +440,6 @@ class MainTextRowsTest {
         inPlace("music", MUSIC.copy(line = "playing · Go — U2", detail = "Go · q 1/1 · queue"), MUSIC.copy(line = "playing · $full — Nobody", detail = "$full · q 1/1 · queue"), heights = listOf(352, 480))
     }
 
-    /**
-     * C4 K3G: Main staged as the shell asks AFTER its rows have changed (K1-2's O12: a changed row's slot is the largest) — six
-     * of the eight, every one but Files and Settings, in Main's own face on 256 KiB. The slots for full lines are the two
-     * spares; with every changed row's slot that size too the text rows were given up at 352 (an atlas holding all of
-     * Latin-1) and the wheel's block of nine cells, 15,668 B, was not placed beside them at 288 and 352 (an ASCII atlas). And
-     * Music's change to a full-width title is still written in place.
-     */
-    @Test
-    fun rowsThatChangedKeepTextRowsAndTheWheelsBlock_K3G() {
-        val relay: (Gray8, () -> Unit) -> Unit = { _, b -> b() }
-        val full = "The Assassination of Somebody by a Coward With a Long Surname and Then Some"
-        for (ascii in listOf(false, true)) for (h in listOf(288, 352, 416, 480)) {
-            val rows = MainLocalCheck.sampleRows()
-            val m = MainLocalCheck.MainRig(ClearSansText, h, rows, cached = true)
-            if (ascii) m.cachedText!!.atlas = wm.damage.core.comp.GlyphAtlas(ClearSansText, v2 = true, capacity = CfwModes.CACHE2_MAX).also { a ->
-                for (f in wm.damage.core.shell.MainSurface.FACES) assertTrue(a.add(f, wm.damage.core.comp.GlyphAtlas.allCodes(true).also { it.clear(127, 1024) })) }
-            val p = ListStaging.Paint(m.layout, m.view, m.kit, runs = m.cachedText, rowsPaint = true)
-            while (!p.done) p.step(relay)
-            fun staged(room: IntArray?, band: IntArray?) = ListStaging.assemble(p, m.listD, m.bandD, cache, region.first, region.last + 1, listOf(ListStaging.WHOLE),
-                motion = motion(ScrollEffect.DEPTH), room = room, stage5 = true, fx = MainLocalCheck.effectsAt(true), bandRoom = band, text = ClearSansText, rows = MainLocalCheck.rowsAt())
-            val first = staged(null, null)
-            val changed = rows.indices.filter { rows[it].id != "files" && rows[it].id != "settings" }
-            val ms = staged(IntArray(rows.size) { if (it in changed) ListStaging.roomFor(first.seenMax[it]) else 0 }, IntArray(rows.size) { if (it in changed) first.bands[it].encoded.size else 0 })
-            println("K3G six rows changed, h$h ${if (ascii) "ASCII" else "Latin-1"}: ${first.end - first.regionStart} B, then ${ms.end - ms.regionStart} B, ${ms.freeSpan} B free")
-            assertNotNull(ms.textRows, "$h: on text rows with six rows changed (ascii atlas $ascii): ${ms.rowsRefused}")
-            assertNotNull(ms.progSlots, "$h: and with the spare pan slot")
-            if (ascii) assertNull(wm.damage.core.shell.WheelResident.refusal(region.last + 1, 15_668, ms.end), "$h: the wheel's block beside it")
-            val music = rows.indexOfFirst { it.id == "music" }
-            rows[music].s = rows[music].s.copy(line = "playing · $full — Nobody", detail = "$full · q 1/1 · queue")
-            m.repainted()
-            val r = ms.restage(music, m.view, m.kit, relay, runs = m.cachedText)
-            assertTrue(r is ListStaging.Restage.Changed && r.rowWrites.isNotEmpty() && r.band != null, "$h: a full-width title in place: ${(r as? ListStaging.Restage.Outgrown)?.why ?: r}")
-        }
-    }
-
-    /** C4 K3G: where the pictures fit after the text rows and only the programs pass the region's end, the text rows are given
-     *  up with the reason and Main is made on pictures, as where the pictures do not fit (it was refused whole: the list
-     *  unbound at stage 6 where stage 5 binds it). */
-    @Test
-    fun textRowsAreGivenUpWhereOnlyTheProgramsPassTheRegion_K3G() {
-        for (h in listOf(288, 480)) {
-            val m = rig(h)
-            fun at(end: Int) = ListStaging.build(m.layout, m.view, m.kit, m.listD, m.bandD, cache, region.first, end, widths = listOf(ListStaging.WHOLE), motion = motion(ScrollEffect.DEPTH),
-                stage5 = true, fx = MainLocalCheck.effectsAt(true), text = BoxFace, runs = m.cachedText, rows = MainLocalCheck.rowsAt())
-            val ms = at(region.last + 1)
-            assertNotNull(ms.textRows, "$h: on text rows: ${ms.rowsRefused}")
-            val tight = at((ms.progSlots!![0] + 40) and 3.inv())
-            assertNull(tight.textRows, "$h: on pictures")
-            assertTrue(tight.rowsRefused.orEmpty().startsWith("does not fit: "), "$h: the reason: ${tight.rowsRefused}")
-        }
-    }
-
     /** A title's first curly quote: a character the host draws that no row held at the staging — its small picture goes into
      *  the record's own room. */
     @Test
@@ -510,14 +487,13 @@ class MainTextRowsTest {
             assertEquals(0, tr.faces!!.fonts.getValue(wm.damage.core.shell.MainSurface.FACES[0]).entries['Z'.code - 32], "$what: no row's name holds a Z (names are drawn in capitals)")
             val pieces = { i: Int -> tr.recs[i].items.count { it is Motion.Piece } }
             val was = listOf(pieces(k), pieces(ms.rows + k))
-            val glass = Glass(rig, ms)
+            val glass = RowsGlass(rig, ms)
             rows[k] = MainLocalCheck.SampleRow("tmux", "Tmuz", wm.damage.core.gfx.IconKind.TERMINAL, rows[k].s)
             rig.repainted()
             val r = ms.restage(k, rig.view, rig.kit, relay, runs = rig.cachedText)
             assertTrue(r is ListStaging.Restage.Changed, "$what: written in place, not $r")
             glass.write(r)
             ms.apply(r)
-            r.band?.let { ms.release(it.oldOff4) }
             assertEquals(was.map { it + 1 }, listOf(pieces(k), pieces(ms.rows + k)), "$what: the Z a PIECE in both records, every other letter a RUN's code")
             glass.notchesDrawMain(what)
         }
@@ -526,7 +502,7 @@ class MainTextRowsTest {
     /**
      * D85 1 (a), (b): a character the atlas does not pack ("—", "…") is one small PIECE in its row's records and the row is
      * text beside it; END on the model is Main's paint and belief at every cursor, the four heights, each effect on rows.
-     * The line face's block font holds every ASCII character and every other code its atlas entry packs. Printed: what the rooms and the spare band slots take.
+     * The line face's block font holds every ASCII character and every other code its atlas entry packs. Printed: what the rooms take.
      */
     @Test
     fun aCharacterTheBlockCannotHoldIsItsOwnPieceAndTheRowStaysText_K3F() {

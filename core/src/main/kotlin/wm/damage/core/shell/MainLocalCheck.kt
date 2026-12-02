@@ -509,12 +509,14 @@ object MainLocalCheck {
         if (stage5 && !rows6 && kib == 256 && wm.damage.core.motion.ScrollEffects.hasRecords(effect) && ms.recordEffect == null)
             setup += "${effect.word}'s records are given up at 256 KiB, stage 5: ${ms.plays.why}"
         val tableLine = "$tag: ${effect.word}, ${ms.bytes} B at ${ms.start}..${ms.end} (${if (region.last + 1 == cacheSize) "shared reserve" else "Main's region"}), " +
-            "strip ${ms.blobs[0].bytes.size} B in a ${ms.strip.slot} B slot, band forms ${ms.blobs.drop(1).take(ms.rows).sumOf { it.bytes.size }} B in ${ms.bands.sumOf { it.slot }} B of slots, " +
-            "${ms.wrap?.let { "wrap record ${it.encoded.size} B in a ${it.slot} B slot, " } ?: if (!ms.ring && ListStaging.ringFits(ms.layout, ms.rows)) "no wrap record (given up), " else ""}programs ${ms.blobs.first { it.name == "programs" }.bytes.size} B${ms.progSlots?.let { " (pan slots of ${ms.progSlot} B at ${it[0]} and ${it[1]})" } ?: " (no spare pan slot)"}; " +
+            // C4 K4a (§8.9): a text-row staging is its records and programs alone
+            (if (rows6) "text rows ${ms.textRows?.bytes?.size} B first, " else
+            "strip ${ms.blobs[0].bytes.size} B in a ${ms.strip.slot} B slot, band forms ${ms.blobs.drop(1).take(ms.rows).sumOf { it.bytes.size }} B in ${ms.bands.sumOf { it.slot }} B of slots, ") +
+            "${ms.wrap?.let { "wrap record ${it.encoded.size} B in a ${it.slot} B slot, " } ?: if (!rows6 && !ms.ring && ListStaging.ringFits(ms.layout, ms.rows)) "no wrap record (given up), " else ""}programs ${ms.blobs.first { it.name == "programs" }.bytes.size} B${ms.progSlots?.let { " (pan slots of ${ms.progSlot} B at ${it[0]} and ${it[1]})" } ?: " (no spare pan slot)"}; " +
             "whole list ${whole.kA}+${whole.kB} rows, ${whole.program.tracks.size} tracks, ${whole.areaPx} px a step, P ${ms.period} T ${ms.t}, press ${ms.bandD}→${ms.press.pressD}; " +
             "the region's free span ${ms.freeSpan} B" +
             // C3 DM-2a: an effect with records says where they lie, or that it plays its fallback and why ("does not fit → Depth")
-            (if (rows6) "; text rows ${ms.textRows?.bytes?.size} B first" else if (!wm.damage.core.motion.ScrollEffects.hasRecords(effect)) "" else if (ms.recordEffect != null) "; ${effect.word}'s records ${ms.blobs.last().bytes.size} B last, at ${ms.blobs.last().off}"
+            (if (rows6 || !wm.damage.core.motion.ScrollEffects.hasRecords(effect)) "" else if (ms.recordEffect != null) "; ${effect.word}'s records ${ms.blobs.last().bytes.size} B last, at ${ms.blobs.last().off}"
                 else if (ms.plays.why?.startsWith("does not fit") == true) "; does not fit → ${ms.plays.effect.word} (${ms.plays.why})" else "; plays ${ms.plays.effect.word} (${ms.plays.why})")
         val cases = ArrayList<Case>()
         if (setup.isNotEmpty()) { cases += Case("$tag-setup", "the staging written and the list SET", Rect(0, 0, 1, 1), emptyList(), emptyList(), setup); return cases to tableLine }
@@ -732,12 +734,12 @@ object MainLocalCheck {
             val r = ms.restage(music, m.view, m.kit, relay0, runs = m.cachedText)
             if (r !is ListStaging.Restage.Changed || r.rowWrites.isEmpty()) fails += "a change of Music's $name: ${(r as? ListStaging.Restage.Outgrown)?.why ?: r}, not its records in place"
             else {
-                if (r.strip.isNotEmpty() || r.wrapWrites.isNotEmpty()) fails += "a change of Music's $name sent strip bytes no program of the text rows reads: ${r.writes.map { it.what }}"
+                if (r.writes != r.rowWrites) fails += "a change of Music's $name sent more than its records: ${r.writes.map { it.what }}"
                 for (e in cur.entries) lens.send("CLEAR ${e.entry}", CfwModes.bindClear(e.entry), fails)
                 if (fireHeld(down, c0, fails) != null) fails += "a notch while the entries are cleared still matched an entry"
                 for (w in r.writes) lens.write(w.off, w.bytes, w.what, fails)
                 ms.apply(r)
-                val nl = ms.boundList(cur.mark, previous = if (r.band != null) cur else null)
+                val nl = ms.boundList(cur.mark)
                 for (b in nl.sets()) lens.send("a SET again", b, fails)
                 for ((e, from) in listOf(down to c0, up to music + 1)) {
                     val a = fireHeld(e, from, fails)
@@ -750,7 +752,6 @@ object MainLocalCheck {
                             .let { if (it > 0) fails += "after the records' write, from $from $arm: $it px of END not Main's new paint" }
                     }
                 }
-                r.band?.let { ms.release(it.oldOff4) }; nl.previous = null
                 cur = nl
                 lines += "Music's $name changed with the entries cleared: ${r.bytes} B written (${r.writes.joinToString { "${it.what} ${it.bytes.size} B" }}), then ${nl.entries.size} SETs"
             }
