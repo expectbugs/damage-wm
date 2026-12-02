@@ -228,6 +228,25 @@ class TmuxScrollTest {
         }
     }
 
+    /** H: the scrollback is a document, and the notch that reaches the live edge is LIVE again — through the shell, with the
+     *  glass as believed. Without the hook the document stops at its end: a frozen pane that looks live. */
+    @Test
+    fun theNotchThatReachesTheLiveEdgeIsLiveAgain() = withRig { r ->
+        r.tmux.answer = (1..300).map { ScrollTmux.line(it) }
+        r.up(ScrollTmux.pane(300, context = 100))
+        for (ups in listOf(1, 3)) {
+            repeat(ups) { r.notch(-1); r.rest("up $it of $ups") }
+            assertEquals("claude · history −${5 * ups}", r.win.title())
+            assertTrue(r.win.view() is WindowView.DocView, "the scrollback is a document")
+            repeat(ups - 1) { r.notch(1); r.rest("down $it of $ups") }
+            assertEquals("claude · history −5", r.win.title())
+            r.notch(1)
+            r.rest("the last notch down")
+            assertEquals("claude", r.win.title(), "the live pane")
+            r.assertGlassMatchesBelief("after $ups up and down")
+        }
+    }
+
     /** (b) No recorded box of a flow line passes its line's box, at the four font scales, in a face with an even ink. */
     @Test
     fun theFlowLinesTextBoxStaysInsideItsLine() {

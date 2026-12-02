@@ -40,8 +40,6 @@ class FlowRender(private val text: TextRasterizer) {
         object Rule : DLine()
     }
 
-    data class HistView(val offset: Int, val maxOffset: Int)
-
     /** Bumped by [invalidate]; keys every cache so a style/layout change can
      *  never serve a stale wrap (the TermRender lesson, twice over). */
     private var epoch = 0
@@ -252,32 +250,8 @@ class FlowRender(private val text: TextRasterizer) {
         }
     }
 
-    /** Frozen scrollback through the SAME flow: [all], wrapped at [wrapWidth],
-     *  [offset] display lines back from the live edge, a slim position rail at
-     *  the right edge. */
-    fun renderHistory(g: Gray8, rect: Rect, all: List<DLine>, offset: Int): HistView {
-        val widthPx = wrapWidth(rect.w)
-        val lh = lineH()
-        val fit = maxOf(1, (rect.h - PAD_TOP - 2) / lh)   // agrees with the bleed guard
-        val maxOffset = maxOf(0, all.size - fit)
-        val at = offset.coerceIn(0, maxOffset)
-        val end = all.size - at
-        val start = maxOf(0, end - fit)
-        var y = rect.y + PAD_TOP
-        for (i in start until end) {
-            if (y + lh + 2 > rect.bottom) break
-            draw(g, all[i], rect.x + PAD_X, y, widthPx)
-            y += lh
-        }
-        if (maxOffset > 0) {
-            val track = rect.h - 8
-            val span = maxOf(16, track * fit / all.size)
-            val ty = rect.y + 4 + ((track - span) * (maxOffset - at).toDouble() / maxOffset).toInt()
-            g.fillRect(rect.right - 6, rect.y + 4, 3, track, Level.FAINT)
-            g.fillRect(rect.right - 6, ty, 3, span, Level.DIM)
-        }
-        return HistView(at, maxOffset)
-    }
+    /** One line of the scrollback's document (SCR S1a H) in the kit's line rect: the SAME flow as the live tail. */
+    fun paintLine(g: Gray8, dl: DLine, rect: Rect) = draw(g, dl, rect.x + PAD_X, rect.y, rect.w - 2 * PAD_X)
 
     private fun draw(g: Gray8, dl: DLine, x0: Int, y: Int, widthPx: Int) {
         val lh = lineH()

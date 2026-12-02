@@ -1892,6 +1892,7 @@ class Shell(
                 val old = v.model.topLine
                 val step = v.stepLines().coerceAtLeast(1) * docAccelFactor(v, delta)
                 val top = (old + delta * step).coerceIn(0, maxTop)
+                if (delta > 0 && top == maxTop && v.onPastEnd != null) { liftNotificationBox(); v.onPastEnd.invoke(); composeContent(); scheduleSave(); return }
                 if (top == old) return
                 v.model.topLine = top
                 liftNotificationBox()

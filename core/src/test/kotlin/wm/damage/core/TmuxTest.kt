@@ -257,18 +257,20 @@ class FlowRenderTest {
         assertFalse(texts.contains("line 0"), "the oldest overflowed off the top")
     }
 
+    /** SCR S1a H (D114 C 4): the live pane and the scrollback's document are ONE flow — the same break, the same column,
+     *  the same pixels of a line; the document's place, clamp and rail are the kernel's. */
     @Test
-    fun historyOffsetsClampAndTheRailAppears() {
-        val rec = RecFake()
-        val fr = FlowRender(rec)
-        val g = Gray8(640, 480)
-        val lines = List(120) { "history $it" }
-        val hv = fr.renderHistory(g, Rect(16, 34, 608, 416), fr.wrap(lines, FlowRender.wrapWidth(608)), offset = 10_000)
-        assertTrue(hv.offset == hv.maxOffset && hv.maxOffset > 0, "offset clamps to the oldest view")
-        assertTrue(rec.drawn.any { it.first.startsWith("history 0") }, "the oldest lines show at max offset")
-        var rail = 0
-        for (y in 34 until 450) if (g[16 + 608 - 6, y].toInt() != 0) rail++
-        assertTrue(rail > 0, "the position rail is drawn")
+    fun aLineOfTheScrollbackIsTheLivePanesLine() {
+        val fr = FlowRender(MonoFake())
+        val long = listOf("${E}[1mbold${E}[0m and a long line " + "word ".repeat(30).trim(), "${E}[7m reversed ${E}[0m tail", "─".repeat(30))
+        val live = Gray8(640, 480)
+        fr.renderTail(live, Rect(16, 34, 608, 416), frame(long))
+        val lines = fr.wrap(long, FlowRender.wrapWidth(608))
+        assertTrue(lines.size > long.size, "the long line wrapped: ${lines.size}")
+        val lh = fr.lineH()
+        val doc = Gray8(640, 480)
+        for ((i, dl) in lines.withIndex()) fr.paintLine(doc, dl, Rect(16, 34 + FlowRender.PAD_TOP + i * lh, 596, lh))
+        assertEquals(live.pix.toList(), doc.pix.toList(), "the same pixels, line for line")
     }
 }
 
@@ -689,19 +691,20 @@ class TmuxWindowTest {
         for (y in 34 until 450) for (x in 16 until 624) if (g[x, y].toInt() != 0) ink++
         assertTrue(ink > 200, "the live grid painted")
         // scroll-up = time: the frozen history arrives, rendered through the
-        // LIVE fit (same face/size/width), one notch into the past
+        // LIVE fit (same face/size/width), one notch into the past — as a
+        // document on the kernel's slide (SCR S1a H)
         live.onScroll!!(-1)
         assertTrue(w.title().contains("history"))
         await { runCatching {
-            val hv = w.view() as WindowView.CanvasView
+            val hv = w.view() as WindowView.DocView
             val hg = Gray8(640, 480)
-            hv.paint(hg, Rect(16, 34, 608, 416))
+            for (i in hv.model.topLine until hv.lineCount()) hv.paintLine(hg, i, Rect(16, 34, 596, hv.lineHeight))
             var hink = 0
             for (y in 34 until 450) for (x in 16 until 624) if (hg[x, y].toInt() != 0) hink++
             hink > 200
         }.getOrDefault(false) }
         // the notch toward now at the live edge RETURNS TO LIVE seamlessly
-        (w.view() as WindowView.CanvasView).onScroll!!(1)
+        (w.view() as WindowView.DocView).onPastEnd!!()
         assertEquals("claude", w.title(), "scroll-down at the live edge returns to live")
         live.onScroll!!(-1)   // re-enter, then back out via double-tap
         assertTrue(w.title().contains("history"))

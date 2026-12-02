@@ -234,6 +234,10 @@ sealed interface WindowView {
          *  next and previous notch's lines as cached images and turns a notch into one draw; null
          *  (the default) stages nothing. */
         val contentKey: () -> Any? = { null },
+        /** SCR S1a (D114 C 4): the notch toward the end that reaches it, or would pass it, calls this instead of moving — a
+         *  document that ends in another view (Tmux's scrollback ends in the live pane). It changes the window's state;
+         *  the shell composes after it. Null (the default): the document stops at its end. */
+        val onPastEnd: (() -> Unit)? = null,
     ) : WindowView
 
     /** The window owns everything, including damage (Tmux's live grid is the

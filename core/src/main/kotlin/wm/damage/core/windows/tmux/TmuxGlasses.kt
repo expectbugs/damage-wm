@@ -20,6 +20,7 @@ import wm.damage.core.gfx.IconKind
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.ActivationSource
 import wm.damage.core.shell.DamageWindow
+import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.Draw
 import wm.damage.core.shell.HostSetting
 import wm.damage.core.shell.KeyboardSurface
@@ -45,13 +46,14 @@ import wm.damage.core.util.Log
  *                    rules, a tail cursor marker; the GRID (TermRender)
  *                    survives only for alternate-screen TUIs. Scroll-up
  *                    enters history, tap descends to keys
- *   HISTORY (canvas) a FROZEN scrollback snapshot (G2CC's lesson: history
- *                    does not shift under the reader) through the SAME flow —
- *                    same face, size, width, colours (Adam 2026-08-31: no
- *                    font/size switch when scrolling); notches move 5 display
- *                    lines, and the notch that reaches the live edge RETURNS
- *                    TO LIVE; double-tap returns too; a single tap does
- *                    nothing (Adam, 2026-11-17)
+ *   HISTORY (document, SCR S1a H: the kernel's slide moves it) a FROZEN
+ *                    scrollback snapshot (G2CC's lesson: history does not
+ *                    shift under the reader) through the SAME flow — same
+ *                    face, size, width, colours (Adam 2026-08-31: no font/size
+ *                    switch when scrolling); notches move 5 display lines, and
+ *                    the notch that reaches the live edge RETURNS TO LIVE;
+ *                    double-tap returns too; a single tap does nothing (Adam,
+ *                    2026-11-17)
  *   KEYS (list)      the quick dozen (verdict 4) + Snippets/Type/Windows/
  *                    Session…; every send drops back to LIVE to watch it run
  *   plus SNIPPETS, WINDOWS (view any window non-invasively), SESSION_ACTIONS
@@ -116,8 +118,8 @@ class TmuxGlasses(
     private var target: TmuxTarget? = null
     private var frame: PaneFrame? = null
 
-    // ---- history (frozen at entry; rendered through the LIVE fit — same
-    // face, size and width as the pane, an offset back from the live edge) ----
+    // ---- history (frozen at entry; through the LIVE flow — same face, size
+    // and width as the pane; its place is the document's top line) ----
     /** SCR S1a: what HISTORY shows, ONE object per entry and null outside it (shell loop only). The PC's answer and a
      *  wrap on their way name the object they were started for, so once he has left — or is in another session's
      *  history — there is nothing for them to land in. */
@@ -138,8 +140,7 @@ class TmuxGlasses(
         var ask = 0
     }
     private var hist: Hist? = null
-    private var histOffset = 0
-    private var histMax = 0
+    private val histModel = DocModel()
 
     // ---- windows level ----
     private var wins: List<TmuxWinInfo> = emptyList()
@@ -367,7 +368,6 @@ class TmuxGlasses(
         target = null
         frame = null
         hist = null
-        histOffset = 0
         typed = null
         renameArmed = false
         provider.subscribe(listener, null)
@@ -386,7 +386,9 @@ class TmuxGlasses(
     override fun onLayoutChanged() {
         renderer.invalidate()
         flow.invalidate()
-        hist?.let { if (it.width != wrapWidth()) layHistoryAgain(it) }
+        val h = hist ?: return
+        if (h.width != wrapWidth()) layHistoryAgain(h)
+        else if (!h.stale) histModel.topLine = minOf(histModel.topLine, histMaxTop(h))      // a taller content shows more lines
     }
 
     override fun onFontScaleChanged(scale: Double) {
@@ -417,10 +419,7 @@ class TmuxGlasses(
         )
         // a single tap in scrollback does nothing (Adam, 2026-11-17): a swipe read as a tap opened the keys, and
         // backing out of them landed on live, losing his place. Double-tap or a scroll past the end leaves it.
-        Level_.HISTORY -> WindowView.CanvasView(
-            paint = { g, r -> paintHistory(g, r) },
-            onScroll = { d -> histScroll(d) },
-        )
+        Level_.HISTORY -> historyView()
         Level_.KEYS -> listView(keysModel, { keysRows().size }, { g, i, r, dim -> paintPlainRow(g, keysRows()[i], i, r, dim) },
             { g, r, i -> paintPlainLens(g, r, keysRows().getOrElse(i) { "" }) }, { i -> keysCommit(i) })
         Level_.SNIPPETS -> listView(snipModel, { cfg.snippets.size + 1 },
@@ -572,7 +571,7 @@ class TmuxGlasses(
             h.lines = flow.wrap(f.lines, h.width)
         }
         hist = h
-        histOffset = HIST_STEP           // one notch into the past
+        histModel.topLine = maxOf(0, histMaxTop(h) - HIST_STEP)          // one notch into the past
         level = Level_.HISTORY
         bg.launch {
             try {
@@ -605,11 +604,15 @@ class TmuxGlasses(
                 Log.i("tmux", "scrollback: ${raw.size} lines laid out as ${lines.size} in ${(System.nanoTime() - t0) / 1_000_000} ms")
                 onShell {
                     if (hist !== h || h.ask != ask) return@onShell
+                    // his place holds: as many lines below the top one as before (what joins goes above them); the first
+                    // lines of an entry start one notch back
+                    val below = h.lines?.let { it.size - histModel.topLine }
                     h.raw = raw
                     h.lines = lines
                     h.width = width
                     h.answer = null
                     h.stale = false
+                    histModel.topLine = (if (below != null) lines.size - below else histMaxTop(h) - HIST_STEP).coerceIn(0, histMaxTop(h))
                     if (unjoined) {
                         Log.w("tmux", "scrollback: the capture's ${answer!!.size} lines do not hold the pane's top lines — not joined")
                         h.said = "older lines not joined"
@@ -638,36 +641,33 @@ class TmuxGlasses(
 
     private fun leaveHistory() {
         hist = null
-        histOffset = 0
         level = Level_.LIVE
     }
 
-    /** Scroll IS time both ways: up goes older, down toward now — and the
-     *  notch that reaches the live edge RETURNS TO LIVE (the terminal's own
-     *  wheel grammar; the whole reason history is a canvas, not a doc). */
-    private fun histScroll(d: Int) {
-        if (d < 0) {
-            histOffset = (histOffset + HIST_STEP).coerceAtMost(maxOf(histMax, HIST_STEP))
-        } else {
-            histOffset -= HIST_STEP
-            if (histOffset <= 0) leaveHistory()
-        }
-    }
+    /** The document's last top line: the live edge at the foot of the content. */
+    private fun histMaxTop(h: Hist): Int =
+        maxOf(0, (h.lines?.size ?: 0) - (services?.docContentHeight() ?: 384) / flow.lineH())
 
-    private fun paintHistory(g: Gray8, rect: Rect) {
+    /**
+     * Scroll IS time both ways: up goes older, down toward now — and the notch that reaches the live edge RETURNS TO LIVE
+     * (the terminal's own wheel grammar; `onPastEnd`). History IS the flow (scrollback is normal-screen text even when
+     * the live pane runs a TUI). SCR S1a H: a document, so a notch is the kernel's slide — a declared copy and the lines
+     * that come in — not a whole canvas painted, searched for its shift and compared. No content key: no strip of it is
+     * staged; no acceleration. Until it has lines to show it is a canvas that says why; a notch down leaves that too.
+     */
+    private fun historyView(): WindowView {
         val h = hist
-        val lines = h?.lines
-        g.fillRect(rect, Level.BG)
-        if (lines == null || h.stale) {
-            drawFit(g, rect.x + 16, rect.y + 12, if (lines == null) "capturing scrollback…" else "laying the scrollback out…",
-                Level.DIM, fRow, rect.w - 32)
-            return
-        }
-        // history IS the flow (scrollback is normal-screen text even when the
-        // live pane runs a TUI): same face, size and wrap as the live view
-        val hv = flow.renderHistory(g, rect, lines, histOffset)
-        histOffset = hv.offset
-        histMax = hv.maxOffset
+        if (h?.lines == null || h.stale) return WindowView.CanvasView(
+            paint = { g, r ->
+                g.fillRect(r, Level.BG)
+                drawFit(g, r.x + 16, r.y + 12, if (h?.lines == null) "capturing scrollback…" else "laying the scrollback out…",
+                    Level.DIM, fRow, r.w - 32)
+            },
+            onScroll = { d -> if (d > 0) leaveHistory() },
+        )
+        return WindowView.DocView(histModel, { h.lines?.size ?: 0 }, flow.lineH(),
+            { g, i, r -> h.lines?.getOrNull(i)?.let { flow.paintLine(g, it, r) } },
+            onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() })
     }
 
     // ------------------------------------------------------------------ keys
@@ -915,7 +915,7 @@ class TmuxGlasses(
         val base = when (level) {
             Level_.SESSIONS -> "sessions"
             Level_.LIVE -> target?.label ?: "sessions"
-            Level_.HISTORY -> "${target?.label} · history −${histOffset}"
+            Level_.HISTORY -> "${target?.label} · history −${hist?.let { histMaxTop(it) - histModel.topLine } ?: 0}"
             Level_.KEYS -> "${target?.label} · keys"
             Level_.SNIPPETS -> "snippets"
             Level_.WINDOWS -> "${target?.session} · windows"
