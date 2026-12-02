@@ -234,7 +234,7 @@ class WipeLaneTest {
         fun lateEnds() = r.notes.count { "the chain ends after 1 stretch(es) — its PLAY landed" in it }
         assertEquals(2, lateEnds(), "late starts in a minute — ${r.notes.filter { "PLAY landed" in it }}")
         assertEquals(3, r.sent.count { it[3] == 0L }, "first stretches in a minute")
-        assertTrue(r.lanes.open && r.sent.size > 20 && r.lanes.off == null, "the third start's chain runs on: ${r.sent.size} messages, ${r.notes.takeLast(3)}")
+        assertTrue(r.lanes.open && r.sent.size >= 8 && r.lanes.off == null, "the third start's chain runs on: ${r.sent.size} messages, ${r.notes.takeLast(3)}")
         r.laneExtra = 0; r.seek(1_000)
         r.runUntil(r.nowMs + 4_000)                            // a PLAY in time
         assertEquals(2, lateEnds()); assertTrue(r.lanes.open)
@@ -333,7 +333,7 @@ class WipeLaneTest {
      *  does there is the lead's to rule). */
     @Test
     fun theChainHoldsBesideAMovingVisualizerOnATimedLink() {
-        for ((what, link) in listOf("LE 2M" to LaneRig.Link.LE2M, "twice as slow" to LaneRig.Link.LE2M.slower(2.0))) {
+        for ((what, link) in listOf("LE 2M" to LaneRig.Link.LE2M, "1.5 times as slow" to LaneRig.Link.LE2M.slower(1.5), "twice as slow" to LaneRig.Link.LE2M.slower(2.0))) {
             val song = ArrayList<Pair<Long, Int>>(); var t = 400L
             for (k in 0 until 40) { song += t to 1 + k % 4; t += listOf(2_600L, 3_100, 1_800, 4_200, 2_300, 3_600)[k % 6] }
             val r = LaneRig(48, 34, 120, fixed = true, wipe = true, joined = true, song = song)

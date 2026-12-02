@@ -597,7 +597,7 @@ class MusicWindowTest {
 
     /** Stage WF (review a F1): the line's repaint goes a lead ahead of its stamp, and the next is armed from the place that paint used —
      *  one render a line, not one after another through the whole lead (each takes the loop's time: 5 ms here). A player's tick
-     *  inside the lead may add one. */
+     *  inside the lead adds its own two: the card's pace and one flush at once. */
     @Test
     fun aLineChangeIsRenderedOnceWhateverItsLead() {
         val got = LinkedHashMap<String, Int>()
@@ -635,7 +635,7 @@ class MusicWindowTest {
         }
         println("MusicWindowTest: renders over one line change: $got")
         assertEquals(listOf(1, 1, 1), got.filterKeys { "tick" !in it }.values.toList(), "one a line change: $got")
-        assertTrue(got.values.all { it in 1..2 }, "a tick adds one at most: $got")
+        assertEquals(listOf(3, 3, 3), got.filterKeys { "tick" in it }.values.toList(), "a tick inside the lead adds two, whatever the lead: $got")
     }
 
     /** Review §29 (the live walk): the idle Now Playing caption sat at a
