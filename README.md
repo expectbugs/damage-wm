@@ -98,7 +98,7 @@ Three facts about this display shape most of the design:
 ./gradlew :desktop:run --args="--help"                # the usage text; an argument the program does not know is refused (exit 2) and nothing starts
 ./gradlew :desktop:run --args="--transport ble"       # PC-direct BLE (the at-the-desk fallback); stop the service first (exit 4 otherwise)
 ./gradlew :desktop:run                                # auto = the data host + preview (4x); it never drives by itself (PC-direct BLE is a manual choice); stop the service first (exit 4 otherwise)
-./gradlew :phone:assembleDebug                        # the APK (deploy flow: :phone:stageApk → the setup page)
+./gradlew :phone:assembleRelease                      # the APK (deploy flow: :phone:stageApk → the setup page)
 tools/lint.py                # design gate: SYM (every string literal), GEO (DESIGN.md's declared cells), BUD (ink from the renders); --selftest names what it covers
 python3 design/render_shots.py   # design renders at true 1x, priced through the firmware's RLE
 python3 research/verify_cfw.py   # rebuilds the CFW offline and checks every pinned hash

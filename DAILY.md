@@ -197,7 +197,8 @@ without writing a row.
   the display (the PC claims nothing). The service runs the stable `~/.damage/damage.jar`; never replace the
   jar under a running instance. **When the lane protocol or the record changes, the PC deploy and the APK install
   are ONE sitting** — the section "Deploying APK 0.70" below.
-- **Deploying a new APK:** bump versionCode/Name, `./gradlew :phone:stageApk`, download from the setup page
+- **Deploying a new APK:** bump versionCode/Name, `./gradlew :phone:stageApk` (it builds and stages the `release`
+  variant; the debug type stays buildable), download from the setup page
   (`http://beardos:7300/setup` on the tailnet, `SetupServer.kt`), install over; `MY_PACKAGE_REPLACED` restarts
   the phone service by itself. Before any uninstall, pull the archives first (`python3 tools/journal_pull.py
   --live`).
@@ -208,7 +209,7 @@ without writing a row.
   scratch root). Exit 143 / 129 = ended by SIGTERM / SIGHUP with the source put back; a signal that arrives as the
   list ends stops nothing and the report is printed; a stop before the first entry says so. 29 entries print
   `NO PIN (declared)`; a `NOT RUN` makes the run exit 1. **The wiring gate** (`tools/check_apk_wiring.py`, after
-  `:phone:assembleDebug`): judged by content — an output older than the manifest that agrees with
+  `:phone:assembleRelease`, the staged variant): judged by content — an output older than the manifest that agrees with
   it is a `note` line; exit 2 only for a missing output or one that is older and differs.
 - Tmux knobs: `~/.damage/config.json` (`tmuxHosts` — add slappy back when it is actually on — `tmuxQuickKeys`,
   `tmuxSnippets`, `tmuxWaitPatterns`); on-glass settings in Settings → Tmux. The wait alert works for ANY pane,
@@ -375,7 +376,7 @@ new build's commit:
 2. **The PC:** `./gradlew :desktop:stageJar && sudo rc-service damage restart`. Read its first start: `grep -E '
    (record|migrate): ' ~/.damage/damage.log | tail` — the record opened with its epoch kept, the `migrate` lines
    naming the rows written, and none at any later start.
-3. **The APK:** `./gradlew :phone:stageApk` (versionCode and name already bumped), then **he installs** it from the
+3. **The APK:** `./gradlew :phone:stageApk` (the `release` variant; versionCode and name already bumped), then **he installs** it from the
    setup page; `MY_PACKAGE_REPLACED` restarts the phone's service.
 4. **Check:** the moved windows' state on the glasses as he left it, then their pages on the desk browser.
 

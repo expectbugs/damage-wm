@@ -48,7 +48,8 @@ Standing constraint behind 3 and 4: *less latency, not more.*
   cache through a LUT. Dimming what is on the panel = repainting it. The fork's builds from Phase 2 on
   add mode 22, a LUT over a rect (`FIRMWARE.md` §4; verdict 3's note).
 - Cached draws are FLAT (plane 0). The LUT `top` (0–15) scales a draw's levels; our recorder already
-  dims text with it. A plane change of an existing rect is a per-lens mode-9 copy (+4 B, `DESIGN.md` §8.4).
+  dims text with it. A plane change of an existing rect can go as a per-lens
+  mode-9 copy pair, which the compositor prices at 35 B (modeled).
 - Only mode 3 burns a fid; the budget is 5 per flush.
 
 ### 2.3 Costs (modeled: the firmware's RLE + zlib 6; phone path ≈ 70 ms + 120 ms/KB)
@@ -61,7 +62,7 @@ Standing constraint behind 3 and 4: *less latency, not more.*
 | an image OF a text table (564×416) | 8.4 KB | 1.1 s |
 | the same table as cached text | ~1.5 KB | 0.3 s |
 | an 8-bar chart, flat fills, 564×240 | 2 KB | 0.3 s |
-| a plane step of a popover | +4 B per rect | — |
+| a plane step of a popover (the recede, in a menu's open; a box of 104 rows, a menu of 78) | +155 B (measured on the simulator; a copy pair 35 B, modeled) | — |
 
 ### 2.4 Elsewhere
 - Claude Code's Bash tool caps one call at 10 min (default 2) → an answer must be durable.
@@ -102,8 +103,10 @@ plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.
 
 ### 3.4 Depth and stacking
 - Content at −1. **The focused popover owns plane 0** (flat: cached text lands there for free).
-- A second popover: the first **recedes** by `Popover step` notches with a per-lens mode-9 copy
-  (+4 B per rect), the new one takes plane 0. Dismissing the top brings the one beneath back.
+- A second popover: the first **recedes** by `Popover step` notches, the new one takes plane 0. The step goes as
+  deltas of the box's visible parts and the content beside it, not as a copy pair: +155 B in a menu's open at a box of
+  104 rows and a menu of 78 (measured on the simulator; that geometry's price). Dismissing the top brings the one
+  beneath back (its focus: §3.5).
 - **At most two visible.** Further arrivals queue behind with the `+N` badge on the notice band.
 - Global `Depth` moves everything together (`DESIGN.md` §3.1 ladder). `Popover step` default 1 notch (4 px);
   calibrated on glass (§2.4).
@@ -115,8 +118,10 @@ plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.
   (NOTICE marks read, as today). Long-press per `DESIGN.md` §1.2.
 - Cursor rest: the first row that can act, never an irreversible one, never Done (`DESIGN.md` §1.7).
 - **An arrival never steals focus from an interactive popover** (rows or a text draft): it shows
-  DIM above and takes focus when the top is dismissed — `DESIGN.md` §4.5's arrival/focus language. The §4.5
-  grace applies when a popover appears over a window. An emergency cancels MENU/CONFIRM/PEEK and
+  DIM above and takes focus only after the top has closed — `DESIGN.md` §4.5's arrival/focus language. The §4.5
+  grace applies when a popover appears over a window. **A box beneath a menu** gets its grace from the menu's close
+  and focus at the grace's end, when the menu is cancelled and when a row is committed alike: until then taps and
+  scrolls go to the window. An emergency cancels MENU/CONFIRM/PEEK and
   takes focus over DECK/ASK.
 - The window's paint stays suspended under an open popover (as today; banners out means no layered
   repaint). Close restores the under-pixels; the compositor's diff ships only what changed.
@@ -147,7 +152,7 @@ The replica shows every popover (it mirrors the frame); input arrives through `i
 | open, text only | ≤ 1 KB | ≤ 250 ms |
 | a notch inside | ≤ 500 B | ≤ 120 ms |
 | dismiss | ≤ 3 KB | ≤ 500 ms |
-| a plane step (stack) | +4 B/rect | in the same flush |
+| a plane step (stack) | +155 B (simulator; §2.3's geometry) | in the same flush |
 | an image block | its strips, later flush | stated as the pixels cost |
 
 ## 4. Migration of the existing surfaces (inside the one build)

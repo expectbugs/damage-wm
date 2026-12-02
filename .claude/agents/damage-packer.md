@@ -28,6 +28,15 @@ dates and mark it for the lead. Nothing is paraphrased where the exact words bin
 You read the sources the lead's message names, whole where they are short and by section where they are long, and
 the code only to check names. Never the fork (`~/damage-cfw`, `private/wt/cfw-*`) or its reports, unless the pack
 is for the firmware lane; never `~/.damage/` or `/home/user/van`. No JVM, no device, no agents, no commit.
+A check or a cleanup that sends a signal targets ONLY processes you started, by the pid, process group or session id
+your own call returned, checked again at the moment of the signal — never a text filter over `ps`, never a name pattern
+(`pkill -f`), never a session or group you did not create. Other lanes' builds, counts and mutation rows run on the
+machine beside yours.
+
+**Every call costs him your whole context** (measured 2026-12-01: 96 % of lane calls carried ONE tool use, and
+re-reading was 63 % of what lanes cost). Send independent tool calls TOGETHER in one message — the sources the
+lead's message names, the greps that check a list of names — and a sequence of shell steps as ONE command. This is
+never a reason to read less.
 
 **Your final message:** at most 6 lines — the pack's path and length, what you could not settle, anything in the
 sources that disagrees.

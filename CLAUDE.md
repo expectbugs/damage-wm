@@ -58,7 +58,7 @@ is never rewritten.
   truth oracle on every settle, both contracts; more than once, twenty times for a rate) · `desktop --snapshot DIR`
   (look at the renders; run it, and any harness you suspect, more than once) · `--epub-check ~/books` ·
   `--music-check` · `--games-check` · `--feed-check` (`live` fetches the real sites once, read-only) ·
-  `--motion-check DIR` and `--local-check DIR` (ALL HOLD) · `tools/lint.py` · `./gradlew :phone:assembleDebug` **in
+  `--motion-check DIR` and `--local-check DIR` (ALL HOLD) · `tools/lint.py` · `./gradlew :phone:assembleRelease` **in
   its own gradle invocation**, then `python3 tools/check_apk_wiring.py` (exit 0) · `node --test
   'core/src/test/js/*.test.mjs'` · the `--selftest` of `research/mutate_core.py`, `tools/journal_report.py`,
   `tools/journal_pull.py`, `tools/check_apk_wiring.py` and `tools/snapdiff.py`. After a card-art change also
@@ -264,7 +264,17 @@ Since then:
   lead's whole context again (2026-11-29: 13 such writes were $28 of a session's first $59). The lead ends every
   turn with `private/RESUME.md` current; before stepping away from a long session he compacts it or starts a fresh
   one (`/compact`, `/clear`: his keystroke); the window stays at 375k.
-- **A review pass has a second reader only where a count says it finds things** (the same ruling): each reader's
+- **A lane's calls are batched, and no model waits in the build queue** (Adam, 2026-12-01; measured that day over
+  73 lanes: 96 % of calls carried one tool use at a mean context of 174k tokens, re-reading was 63 % of what lanes
+  cost and polls of the build queue 9 %). Independent tool calls go out together and a sequence of shell steps is
+  one command. A builder runs the compile and the classes it needs, writes the gate's steps to its scratch and
+  ends; the job that started it runs the stage's gate (`private/tools/stagegate`) and, on a red, the triage count,
+  and a fresh lane takes the red. A run expected to pass about an hour (a whole mutation sweep, a count of a slow
+  class, a long fuzz) is left as `runs.sh` in the lane's scratch for the same job, and a fresh lane takes its
+  result. The build lock has three light slots. **A lane's context is not trimmed to save
+  usage** (the same ruling: "context matters, I don't want to risk poorer results"): its fixed prompt stays whole,
+  and a stage is not cut smaller for the meter's sake.
+- **A review pass has a second reader only where a count says it finds things** (Adam, 2026-11-29): each reader's
   accepted findings over the last ten reviewed stages are counted first (`REMINDER.md`, Next).
 
 ## Clean-room: no GPL code in Damage

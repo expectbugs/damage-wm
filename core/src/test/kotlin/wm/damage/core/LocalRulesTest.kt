@@ -425,6 +425,86 @@ class LocalRulesTest {
         assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), t.r.stock(Stock.NEXT, -1, t.now), "the window's own notch is applied there")
     }
 
+    /** Decisions D6 (GJ 6; stage RACE): a list withdrawn while its own window stays in front (`front`'s `stays`: a count
+     *  change) keeps its owes — the burst's lone SETTLE carries them, so a notch's late echo pays its owe rather than
+     *  moving the row a second time — until that window leaves the front (a cover): the owes then end as the list's leaving
+     *  ends them, and the cover's own notch is applied there. */
+    @Test
+    fun aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6() {
+        val t = R(row = 3)
+        t.scroll(1, 4); t.scroll(2, 5); t.batch()               // S 1 and 2 adopted; their echoes held back by the band
+        t.r.front(null, -1, stays = true); t.r.tail(-1, t.now)  // withdrawn under its window, the burst open
+        t.now += t.r.q
+        t.r.loneSettle(-1, t.now)                               // two owes carried though no list is in front
+        t.now += 100
+        assertEquals(Verdict.Nothing, t.r.stock(Stock.NEXT, -1, t.now), "a late echo pays a kept owe: one notch, one row")
+        assertEquals(1, t.r.counts["lateEcho"])
+        t.r.front(null, -1); t.r.tail(-1, t.now)                // a cover over the window: the kept owe ends
+        assertEquals(0, t.r.owesScroll, "the kept owes end with the window leaving the front")
+        t.now += 50
+        assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), t.r.stock(Stock.NEXT, -1, t.now), "the cover's own notch is applied there")
+    }
+
+    /** Decisions D12 item 1 and D19 (the mirrored order): a list withdrawn AT REST under its own window (no owe, no burst
+     *  open), then a notch RIGHT still draws on its entries (the CLEARs in flight) and reports, naming the list: no list in
+     *  front, so it is applied as today with its owe open; that burst's lone SETTLE carries the owe — the place is kept, not
+     *  only the owes open at the withdrawal — so the notch's late stock message pays it: one notch, one row. */
+    @Test
+    fun aNotchOnAListWithdrawnAtRestIsCarriedPastItsSettle_D12() {
+        val t = R(row = 3)
+        t.r.front(null, -1, stays = true); t.r.tail(-1, t.now)  // withdrawn at rest under its window: no owe, no burst
+        t.now += 20
+        assertTrue(t.scroll(1, 4) is Verdict.Apply, "no list in front: the report is applied as today, its owe open")
+        assertEquals(1, t.r.owesScroll)
+        t.batch()                                               // the slot's answer: the burst's SETTLE may fall due
+        t.now += t.r.q
+        t.r.loneSettle(t.row, t.now)
+        assertFalse(t.r.burstOpen, "the burst's lone SETTLE went")
+        t.now += 100
+        assertEquals(Verdict.Nothing, t.r.stock(Stock.NEXT, -1, t.now), "the late echo pays the kept owe: one notch, one row")
+    }
+
+    /** Decisions D19, the cure's bound: a kept owe can take a real later notch's message — when its own echo never comes
+     *  (the band dropped it), the window's next notch on the unbound list (a stock message, no report) pays it: one notch
+     *  lost instead of one doubled, the residual of every carry (P5). Bounded as a carry's: one message per kept owe, and
+     *  only inside the carry ([LocalRules.BAND_DRAIN_MS] an owe from the lone SETTLE, D12 item 4); past it the owe has run
+     *  out and the notch is applied. The place stays kept after its owes have gone: a later owe there is carried again. */
+    @Test
+    fun aKeptOweTakesOneLaterNotchAtMostAndOnlyInsideItsCarry_D19() {
+        val t = R(row = 3)
+        t.r.front(null, -1, stays = true); t.r.tail(-1, t.now)  // withdrawn at rest under its window
+        t.now += 20; t.scroll(1, 4); t.batch()                  // the mirrored order's notch: applied as today, its owe open
+        t.now += t.r.q; t.r.loneSettle(t.row, t.now)
+        assertEquals(t.now + LocalRules.BAND_DRAIN_MS, t.r.owesCarriedUntilMs, "one owe carried: one band")
+        t.now += 100                                            // its echo never comes; the window's next notch does
+        assertEquals(Verdict.Nothing, t.r.stock(Stock.NEXT, -1, t.now), "inside the carry the kept owe takes the next notch's message")
+        t.now += 50
+        assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), t.r.stock(Stock.NEXT, -1, t.now), "one kept owe takes one message at most")
+        val u = R(row = 3)
+        u.r.front(null, -1, stays = true); u.r.tail(-1, u.now)
+        u.now += 20; u.scroll(1, 4); u.batch()
+        u.now += u.r.q; u.r.loneSettle(u.row, u.now)
+        u.now += LocalRules.BAND_DRAIN_MS                       // the carry's end: run out
+        assertEquals(Verdict.Apply(EvenHubMsg.EV_SCROLL_BOTTOM), u.r.stock(Stock.NEXT, -1, u.now), "past its carry the kept owe takes nothing")
+        assertEquals(0, u.r.owesScroll)
+        u.now += 20; u.scroll(2, 5); u.batch()                  // another notch drawn on the old entries, reported
+        u.now += u.r.q; u.r.loneSettle(u.row, u.now)
+        assertEquals(u.now + LocalRules.BAND_DRAIN_MS, u.r.owesCarriedUntilMs, "the place, not the owe, is kept: a later owe there is carried")
+    }
+
+    /** Decisions D12 item 3: the withdrawn list bound again (the lane's new staging, 100–700 ms after the act) takes its
+     *  kept owes back into the front with it — a late echo after the re-bind pays one, as before the withdrawal. */
+    @Test
+    fun aWithdrawnListBoundAgainKeepsItsOwes_D12() {
+        val t = R(row = 3)
+        t.scroll(1, 4); t.batch()
+        t.r.front(null, -1, stays = true); t.r.tail(-1, t.now)  // withdrawn under its window, the burst open
+        t.now += t.r.q; t.r.loneSettle(-1, t.now)               // its owe carried though no list is in front
+        t.now += 50; t.r.front(t.l, t.row); t.batch()           // the same list bound again
+        t.now += 50
+        assertEquals(Verdict.Nothing, t.stock(Stock.NEXT), "the late echo after the re-bind pays the kept owe: one notch, one row")
+    }
+
     /** `carryMaxMs` (B083 v3, decisions BO.2; counting only): the longest carry of the session, from the lone SETTLE that
      *  began it to its end — the window running out (two owes: 500 ms, one of them paid on the way), the payment that left
      *  no scroll owe (one owe paid at +120 ms: shorter, the count stays), a carry a new burst joined running on through that

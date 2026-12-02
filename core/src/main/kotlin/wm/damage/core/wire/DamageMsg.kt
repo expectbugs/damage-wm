@@ -71,6 +71,9 @@ object DamageMsg {
      *  LIST-RING (mode 27 sub 4), kind 3, refusal 19, the 115's field 18, telemetry 40, flag bit 6. Features 0xdff. The
      *  phone sends none of it below ladder stage 5. */
     const val FEATURE_EFFECTS = 1 shl 11
+    /** Bit 12 (build C4, `FIRMWARE.md` §8.7): ROWS — GLYPHS kind 2, the text rows of §8.4 (kind 2 is refused 5 without
+     *  it). Read only by the probe `txbench` (B5) in C4's first stage; the ladder's stage 6 is not built. */
+    const val FEATURE_ROWS = 1 shl 12
     const val PHASE1_FEATURES = FEATURE_TELEMETRY or FEATURE_FLAGS or FEATURE_PRESENTED or FEATURE_CACHE_KEEP or FEATURE_SELF_TEST
     const val PHASE2_FEATURES = PHASE1_FEATURES or FEATURE_DRAW2 or FEATURE_LINK
 
