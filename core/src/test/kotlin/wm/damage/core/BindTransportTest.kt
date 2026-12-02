@@ -472,6 +472,18 @@ class BindTransportTest {
         assertWire("awake-start-c3-stage5.txt", startWire(0x1dff, 5, check = armed(false, 5, "0x1dff stage 5")), "0x1dff stage 5")
         assertWire("awake-start-c1-stage3.txt", startWire(0x1dff, 6, holdBack = true, check = armed(false, 3, "0x1dff stage 6 held back")),
             "0x1dff stage 6 held back: stage 3")
+        // C4 K3F (reader b's finding 11): cleared at a connect — a start on a build with no DRAW2 never reaches the arming
+        var clock = day0
+        val sim = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = 0x1dff }
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "6")
+        t.start(full)
+        assertTrue(t.state.value.rowsStage, "stage 6 armed: ${said()}")
+        assertTrue(t.restartSession("test: another build")); clock += 110_000L
+        sim.damageFeatures = 0
+        t.start(full)
+        assertTrue(!t.state.value.rowsStage, "the session on a build without DRAW2 says no stage 6: ${t.state.value}")
+        t.stop()
     }
 
     /** Stage BW (Adam's word, 2026-11-25): a start over a link kept through the restart writes exactly the bytes of the

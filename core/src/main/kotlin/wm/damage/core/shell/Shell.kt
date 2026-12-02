@@ -5125,27 +5125,8 @@ class Shell(
                                     onBooked: (() -> Unit)? = null) {
         val c = StageCursor(rec, stagePieces(parts, namesLast, st.cacheSize, chunk), mayGo, onBooked)
         stageCursor = c
-        if (stageRowsHeld(c)) return            // build C4 K3b: its first piece goes from [pumpStagePiece] once the hold ends
         stageSendPiece(st)
     }
-
-    /** Build C4 K3b (`FIRMWARE.md` §8.9, §8.11): the next piece of [c] waits while its bytes meet the read range of the
-     *  text-row list bound on the glasses ([ResidentRows.held]: the whole interval from the head to the farthest row it
-     *  names, not only those rows) and that list's motion may still draw — a burst open, or a motion the compositor
-     *  defers to (both end with a pump already: the SETTLE, the motion's end). At most one motion, ≈ 0.3 s. Said once a
-     *  record. Every write of Main's region goes through this lane; the atlas's, the transitions', the emblem's, the
-     *  notice's and Music's lie outside it by the layout. */
-    private fun stageRowsHeld(c: StageCursor): Boolean {
-        val r = stage.rows.held(c.pieces[c.next].ranges, listBindBurstOpen() || listMotionMayDraw()) ?: return false
-        if (stageRowsHeldSaid !== c.rec) {
-            stageRowsHeldSaid = c.rec
-            journal.note("stage", "${c.rec.key}: piece ${c.next + 1} of ${c.pieces.size} waits — its bytes meet the text rows' read range " +
-                "${r.first}..${r.last} while their motion may draw (FIRMWARE.md §8.9)")
-        }
-        return true
-    }
-    /** The record whose hold was last said ([stageRowsHeld]). */
-    private var stageRowsHeldSaid: StagedRecord? = null
 
     /** [parts] as pieces of one mode-19 message each: consecutive data parts packed at their own offsets, split so a
      *  message carries at most [chunk] bytes of data (its entries' 4-byte headers beside them; parts are 4-byte
@@ -5221,7 +5202,6 @@ class Shell(
         if (st.inFlight != 0 || comp.hasPending || comp.needsKeyframe) return false
         if (ledgerBaseOwed(st)) return tryLedgerRead(st)
         if (atlasResendMissing > 0L || !c.mayGo()) return false
-        if (stageRowsHeld(c)) return false      // build C4 K3b: a text-row motion's read range
         stageSendPiece(st)
         return true
     }
@@ -7335,12 +7315,13 @@ class Shell(
             ListStaging.Restage.Same -> { listBind.sameWhileWithdrawn(row); post(Msg.Pump) }
             is ListStaging.Restage.Outgrown -> listBindDrop("a full staging is owed (a new mark): ${r.why}")
             is ListStaging.Restage.Changed -> if (!write) { listBind.changed(row); post(Msg.Pump) }
-            // a strip write needs the list withdrawn (decisions Z; at every cache size since K1-2 stage 1, BC O1)
-            else if (r.strip.isNotEmpty() && listBind.withdrawnFor != row) {
-                // the strip is named only inside the pan programs: its segments are written with no entry live (X.2)
+            // a strip write needs the list withdrawn (decisions Z; at every cache size since K1-2 stage 1, BC O1), and so does a
+            // text-row record's (C4 K3F, D85 2)
+            else if ((r.strip.isNotEmpty() || r.rowWrites.isNotEmpty()) && listBind.withdrawnFor != row) {
+                // the strip and the records are named only inside the pan programs: written with no entry live (X.2)
                 listBind.withdraw(row, listBindPumps)
                 surface.offered = null
-                note("withdrawn — row $row's row form changed: its strip segment(s) go once the entries are cleared, and the list is offered again after them")
+                note("withdrawn — row $row changed: its ${if (r.strip.isNotEmpty()) "strip segment(s)" else "text-row records"} go once the entries are cleared, and the list is offered again after them")
                 post(Msg.Pump)
             } else {
                 val key = ListStageKey(ms, ListBinding.PATCH_KEY + row, "row $row's re-stage", "$who's")

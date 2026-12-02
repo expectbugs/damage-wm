@@ -44,8 +44,9 @@ class SeamMirrorTest {
     fun theSeamCarriesContractTwoStateAndItsOpsBytes(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val port = freePort()
-        val sim = GlassFirmwareSim().also { it.damageContract = 2 }
-        val inner = SimTransport(sim, scope, SimTransport.Timing(instant = true))
+        // C4 K3F: a bit-12 build at ladder stage 6, whose session says so (`LinkState.rowsStage`)
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1dff }
+        val inner = SimTransport(sim, scope, SimTransport.Timing(instant = true)).also { it.devProbe("c1", "6") }
         val server = RemoteTransportServer(inner, port, "tok", scope)
         server.start()
         try {
@@ -59,6 +60,7 @@ class SeamMirrorTest {
             while (!(client.state.value.draw2 && client.state.value.cacheSize == 160 * 1024) && System.currentTimeMillis() - t0 < 5_000) delay(5)
             assertTrue(client.state.value.draw2, "the far end's DRAW2 reaches the client: ${client.state.value}")
             assertEquals(160 * 1024, client.state.value.cacheSize)
+            assertTrue(inner.state.value.rowsStage && client.state.value.rowsStage, "and stage 6 in force crosses with it: ${client.state.value}")
             suspend fun ship(ops: List<wm.damage.core.transport.DisplayOp>): Boolean {
                 val id = client.submit(FlushRequest(ops, 1L, "seam-v2"))
                 val t1 = System.currentTimeMillis()

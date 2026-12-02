@@ -147,9 +147,6 @@ class StageRing(val start: Int, val end: Int) {
 class Staging {
     var ring: StageRing? = null
     val records = LinkedHashMap<StageKey, StagedRecord>()
-    /** Build C4 K3b: the text-row lists resident in Main's region — their records are this registry's, so its [clear]
-     *  (every release point the shell sees) is theirs too (`FIRMWARE.md` §8.11: "every release point and session start"). */
-    val rows = ResidentRows()
 
     /** The record whose pixels hold [line] of the layout [content] at this line box and width, if any
      *  — for a paint that can blit the line instead of drawing it. Any state: the pixels are right
@@ -182,7 +179,6 @@ class Staging {
     fun clear() {
         ring?.clear()
         records.clear()
-        rows.clear()
     }
 
     fun count(state: StagedRecord.State): Int = records.values.count { it.state == state }
