@@ -5677,6 +5677,22 @@ def vectors_v6_rows(kf):
     st += [step(tk(3040), flags(FULL5))] + wakes(3064, 3096, 3432, 3800, 4000)                 # disarmed: it plays on
     vec("v6-pulse-fail", st)
 
+    # v6-pulse-ahead (K5; decisions D84 item 1) — the phone's own stretches: attack 32, decay 192 and a period that is no
+    # whole number of ticks (157,627 = 615.73). A first beat named AHEAD of the handling with nothing running (t0 > 0: no
+    # level before T0); the next stretch naming the beat whose swell has ended (t0 < 0: that swell is not played again);
+    # a t0 > 0 that replaces one mid-swell (back to b until its T0, then a dip); a count 0 before a schedule's T0 (nothing
+    # ever plays); one that lands after some of its beats, and one whose every swell is past at its handling.
+    ph = lambda t0, n, d: pulse(t0, 157_627, n, d, 32, 192)
+    st = [arm_p(1000), step(tk(2000), msg(ph(700, 4, 20)))]
+    st += wakes(2000, 2400, 2699, 2700, 2732, 2764, 2860, 2924, 2956, 3315, 3340, 3372, 3580, 4547, 4590, 4771, 4803)
+    st += [step(tk(4805), msg(ph(-258, 6, 20)))] + wakes(4805, 4840, 5162, 5187, 5219)
+    st += [step(tk(5240), msg(ph(300, 3, -20)))] + wakes(5240, 5272, 5540, 5572, 5604, 5764, 5796)
+    st += [step(tk(9000), msg(ph(1000, 3, 10)))] + wakes(9000) + [step(tk(9100), msg(pulse(0, 0, 0, 0, 0, 0)))]
+    st += wakes(9100, 10_000, 10_032)
+    st += [step(tk(12_000), msg(ph(-1_900, 6, -10)))] + wakes(12_000, 12_032, 12_600, 12_632, 12_664)
+    st += [step(tk(15_000), msg(ph(-4_000, 2, 25)))] + wakes(15_000, 15_032)
+    vec("v6-pulse-ahead", st)
+
     for vec_ in v:
         vec_["contract"] = 2
         vec_["start"] = "zero"
