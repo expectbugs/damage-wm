@@ -246,4 +246,27 @@ class CompositorEndsTest {
         c.laneRelease(c.laneHold); c.laneHold = emptyList()
         assertTrue(c.heldRects(true).isEmpty() && c.heldRects(false).isEmpty(), "the release clears them")
     }
+
+    /** Music stage W: the lyric line the glasses wipe is a held lane with lines the phone goes on painting above and below it —
+     *  many small pieces each side (more than the pre-merge keeps apart), and the whole band declared as a copy when the lines
+     *  move up. None of it is held with the lane: what changed beside it goes, and only the lane waits. */
+    @Test
+    fun whatMovesAboveAndBelowAHeldLaneIsSentBesideIt() {
+        for (copied in listOf(false, true)) {
+            val c = fresh()
+            val all = Rect(band.x - 32, band.y - 40, 560, 96)
+            c.laneHold = listOf(band to band); c.keepOut = c.laneHold
+            for (y in all.y until all.bottom step 4) for (x in all.x until all.right step 16)
+                if (!Rect(x, y, 8, 2).overlaps(band)) c.composed.fillRect(Rect(x, y, 8, 2), 12 * 17)
+            if (copied) c.declareShift(Rect(all.x, all.y + 8, all.w, all.h - 8), Rect(all.x, all.y, all.w, all.h - 8))
+            c.damage(all)
+            repeat(12) { c.assembleFlush(Geometry.rectBudget(1)) }
+            for (left in listOf(true, false)) {
+                assertEquals(emptyList(), c.heldRects(left), "copied $copied: nothing is held with the lane on the ${if (left) "left" else "right"} lens")
+                val s = c.shadowForTest(left)
+                val off = (all.y until all.bottom).sumOf { y -> (all.x until all.right).count { x -> !band.contains(Rect(x, y, 1, 1)) && s[x, y] != c.composed[x, y] } }
+                assertEquals(0, off, "copied $copied: $off px beside the lane not sent on the ${if (left) "left" else "right"} lens")
+            }
+        }
+    }
 }

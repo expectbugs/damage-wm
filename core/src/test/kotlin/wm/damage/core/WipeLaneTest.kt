@@ -133,7 +133,7 @@ class WipeLaneTest {
             while (r.nowMs < from + 90_000) { r.runUntil(r.nowMs + 50); seen++; r.wipeMiss()?.let { if (r.lanes.open) miss += "[${r.nowMs}] $it" } }
             assertEquals(emptyList(), miss.take(5), "${miss.size} of $seen samples (joined $joined) — ${r.notes.takeLast(6)}")
             assertEquals(emptyList(), r.notes.filter { "ends" in it }, "one chain over the minute and a half")
-            assertTrue(r.areasWritten().size in r.sent.size..r.sent.size + 1, "an area a stretch: ${r.areasWritten().size} writes, ${r.sent.size} stretches")
+            assertTrue(r.areasWritten().size <= r.sent.size + 1, "an area a stretch at most (the same bytes are not written again): ${r.areasWritten().size} writes, ${r.sent.size} stretches")
             assertEquals(emptyList(), r.ringMeets)
             val drew = r.bodies.filter { it[1] and 0xF000 == WindowLanes.TAG && it[2] == 0 }
             assertTrue(drew.size >= 10, "RIGHT said ${drew.size} stretches drew")
@@ -142,18 +142,36 @@ class WipeLaneTest {
         }
     }
 
-    /** The next stretch cannot be there in time (its area's proof held past the stretch's end): the chain ends as soon as that
-     *  is known, so no finished line is held; the next starts again, and the lead doubles until one is in time. */
+    /** Music Mode's own case: a line's record fills an area (one line a stretch) and many lines are short, on a link whose area
+     *  write is proven 400 ms late — the next stretch is written and sent early enough ([LaneSpec.ahead]) that one chain holds. */
+    @Test
+    fun shortLinesWithARecordAnAreaKeepOneChain() {
+        val song = ArrayList<Pair<Long, Int>>(); var t = 400L
+        for (k in 0 until 40) { song += t to 40; t += listOf(2_400L, 1_000, 1_300, 900, 2_200, 1_100)[k % 6] }
+        val r = LaneRig(43, 34, 120, fixed = true, wipe = true, joined = true, song = song)
+        r.proofExtra = 400
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 10_000) r.runUntil(r.nowMs + 10)
+        r.runUntil(r.nowMs + 100)
+        val from = r.nowMs; val miss = ArrayList<String>()
+        while (r.nowMs < from + 40_000) { r.runUntil(r.nowMs + 50); r.wipeMiss()?.let { miss += "[${r.nowMs}] $it" } }
+        println("WipeLaneTest: lines of 0.9-2.4 s, records of ${r.line.pic(0).record.size} B: ${r.sent.size} stretches in ${(r.nowMs - from) / 1000} s, area writes ${r.writeBytes.take(6).joinToString { "${it[0]} B (${it[1]} B deflated)" }} (modeled)")
+        assertEquals(emptyList(), r.notes.filter { "ends" in it }, "one chain")
+        assertEquals(emptyList(), miss.take(5), "${miss.size} samples — ${r.notes.takeLast(6)}")
+    }
+
+    /** The next stretch cannot be there in time (its area's proof held past the two stretches the lenses have by then): the
+     *  chain ends as soon as that is known, so no finished line is held; the next starts again, and the lead doubles until one is in time. */
     @Test
     fun aSlowLinkEndsTheChainAndAnotherStarts() {
-        val r = LaneRig(42, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 60).map { it * 2_300L to 99 - 97 })
+        val r = LaneRig(42, 34, 120, fixed = true, wipe = true, joined = true, song = (0 until 60).map { it * 2_300L to 2 })
         r.pump(); r.runUntil(r.nowMs + 3_000)
         assertTrue(r.lanes.open, "running: ${r.notes}")
-        r.proofExtra = 9_000
-        r.runUntil(r.nowMs + 12_000)
+        r.proofExtra = 30_000
+        r.runUntil(r.nowMs + 32_000)
         assertTrue(r.notes.any { "its next stretch was not ready" in it }, "ended for it: ${r.notes}")
         r.proofExtra = 900                                    // longer than the first lead: the doubled one is in time
-        r.runUntil(r.nowMs + 25_000)
+        r.runUntil(r.nowMs + 45_000)
         assertTrue(r.lanes.open && r.lanes.off == null, "running again: ${r.notes.takeLast(8)}")
     }
 }

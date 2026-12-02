@@ -769,7 +769,7 @@ class MusicLaneShellTest {
             if (!within(5_000) { r.shell.isQuiescent() && r.held()?.second == bar && r.holds() == 1 && r.laneTagIn(Arm.RIGHT) != null })
                 wrong += "card on again: no chain on the card's bar (held ${r.held()}, ${r.holds()} rect(s), RIGHT's tag ${r.laneTagIn(Arm.RIGHT)})"
             delay(300)
-            level7(art).let { if (it < art0 * 95 / 100) wrong += "card on again: the card's art is not on RIGHT's shadow ($it of $art0 px)" }
+            level7(art).let { if (it < art0 * 95 / 100) wrong += "card on again: the card's art is not on RIGHT's shadow ($it of $art0 px; held ${r.onLoop { r.shell.comp.heldRects(false) }})" }
             shadowChanges(times, 2_500).let { if (it < 1) wrong += "card on again: its time line stood on RIGHT's shadow for 2.5 s" }
             r.setRow("Size", "352")
             if (!within(3_000) { r.onLoop { r.shell.layout.safe.h } == 352 && r.shell.isQuiescent() })

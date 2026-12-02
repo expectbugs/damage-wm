@@ -96,7 +96,11 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     /** What both lenses show in the line's row now against the song's place (`WipeRehearsal.miss`; null: right). */
     fun wipeMiss(): String? = wm.damage.core.windows.music.WipeRehearsal.miss(line, heard(nowMs), Arm.entries.map { sim.snapshot(it) }, d)
 
-    fun spec(): LaneSpec? {
+    /** The window's answer; a Wipe rig's keeps each program's T by its place ([planT]). */
+    fun spec(): LaneSpec? = windowSpec()?.let { s -> if (!wipe) s else
+        LaneSpec(s.key, s.rects, s.period, s.steps, s.tracks, s.statics, s.glyphs, s.passSegs, s.ahead) { at -> s.plan(at)?.also { planT[at.at4] = it.program.T } } }
+
+    private fun windowSpec(): LaneSpec? {
         val stalled = still.stalled(nowMs, playing, place())
         if (!playing || boxOver || stalled) return null
         if (bar == STRIP) return scopeSpec?.takeIf { it.first == keyGen }?.second
@@ -109,9 +113,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
             if (!fits && card == null) return null
             val key = listOf(keyGen, fits)
             return (wipeSpec?.takeIf { it.first == key } ?: (key to (if (!fits) MusicMotion.barLanes(key, MM_BAR, 8, 1, durMs) { heard(it) }
-                else MusicMotion.wipeLanes(key, line, card) { heard(it) }.let { s ->
-                    LaneSpec(s.key, s.rects, s.period, s.steps, s.tracks, s.statics, s.glyphs, s.passSegs, s.ahead) { at -> s.plan(at)?.also { planT[at.at4] = it.program.T } }
-                })).also { wipeSpec = it }).second
+                else MusicMotion.wipeLanes(key, line, card) { heard(it) })).also { wipeSpec = it }).second
         }
         val grow = MusicMotion.barGrowth(bar.w, durMs, period, steps)
         val b = bar; val dur = durMs

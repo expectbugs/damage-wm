@@ -543,6 +543,14 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // their replay below)
         val copies = if (needsReseed && !keyframe) ArrayList() else ArrayList(pendingCopies)
         pendingCopies.clear()
+        // Music stage W: a declared copy over a held lane (the lyric rows moving up past the line the glasses wipe) is damage
+        // instead: its rects would be held whole, and all they cover, until the chain ends
+        if (laneHold.isNotEmpty()) copies.removeAll { c ->
+            val d = disparityAt(c.dst.alignOut())
+            val met = laneHold.any { (hl, hr) -> listOf(c.src, c.dst).any { it.translate(-d, 0).overlaps(hl) || it.translate(d, 0).overlaps(hr) } }
+            if (met) { pendingDamage.add(c.src); pendingDamage.add(c.dst) }
+            met
+        }
         val hints = ArrayList(pendingDamage)
         pendingDamage.clear()
         val continuing = residual != null
@@ -909,7 +917,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                     // pixels un-shifted on both lenses, outside the scanned
                     // area, with belief and glass agreeing on the wrong thing
                     // (review 2026-09-03). Keep only the plane-0 pieces.
-                    own == OWNER_REMAINDER -> for (r in coarsen(rectsOf(cells), COARSE_MAX)) {
+                    own == OWNER_REMAINDER -> for (r in coarsen(rectsOf(cells), COARSE_MAX, left)) {
                         for (piece in remainderPieces(r)) {
                             deltas.getOrPut(piece to 0) { Planned.Delta(piece, 0, own) }
                         }
@@ -917,7 +925,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                     else -> {
                         val piece = pieces[own.toInt()]
                         val shift = if (left) piece.d else -piece.d
-                        for (r in coarsen(rectsOf(cells), COARSE_MAX)) {
+                        for (r in coarsen(rectsOf(cells), COARSE_MAX, left)) {
                             val nominal = r.translate(shift, 0).intersect(piece.rect) ?: continue
                             deltas.getOrPut(nominal to piece.d) { Planned.Delta(nominal, piece.d, own) }
                         }
@@ -1106,12 +1114,15 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
 
     /** Cheap pre-merge for the O(n²)-per-step merger: union rects by
      *  doubling row bands until at most [maxN] remain (round 6: hundreds of
-     *  text-run rects made assembly cubic — seconds on the shell loop). */
-    private fun coarsen(rects: List<Rect>, maxN: Int): List<Rect> {
+     *  text-run rects made assembly cubic — seconds on the shell loop). Music stage W: never over a held lane of this lens —
+     *  a band's rects are united by the side of each lane they lie on. */
+    private fun coarsen(rects: List<Rect>, maxN: Int, left: Boolean): List<Rect> {
+        val lanes = laneHold.map { if (left) it.first else it.second }
+        fun sides(r: Rect) = lanes.map { h -> when { r.bottom <= h.y -> 0; r.y >= h.bottom -> 1; r.right <= h.x -> 2; else -> 3 } }
         var cur = rects
         var band = CH * 4
         while (cur.size > maxN && band <= height * 2) {
-            cur = cur.groupBy { it.y / band }.values.map { g -> g.reduce(Rect::union) }
+            cur = cur.groupBy { it.y / band to sides(it) }.values.map { g -> g.reduce(Rect::union) }
             band *= 2
         }
         return cur
@@ -1520,6 +1531,9 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             r = u
             if (pass == 3) return miss("growing")
         }
+        // Music stage W: a box grown into a held lane would be held whole with it, all it covers unsent until the chain ends
+        // (the card's art, merged with a string's first cells, grew over the bar) — its planned rect goes as pixels instead
+        if (laneHold.any { (hl, hr) -> r.translate(-d, 0).overlaps(hl) || r.translate(d, 0).overlaps(hr) }) return miss("lane")
         if (knownToFail(r, d)) return null
         if (draws.size + images.size > MAX_CACHED_DRAWS || r.w <= 0 || r.h <= 0) return miss("too-many-draws")
         // the batch's count ([subsLeft]): the base and the draws; as in [emitCachedAt], not remembered

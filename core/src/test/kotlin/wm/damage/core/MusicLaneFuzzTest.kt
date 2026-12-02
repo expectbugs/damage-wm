@@ -329,7 +329,7 @@ class MusicLaneFuzzTest {
         while (r.wipe && r.lanes.off == null && !(r.lanes.open && r.laneTagsOpen().isNotEmpty()) && r.nowMs < until) r.runUntil(r.nowMs + 50)
         if (r.lanes.off == null && !(r.lanes.open && r.laneTagsOpen().isNotEmpty())) fails += "the chain did not run again: ${r.notes.takeLast(4)}"
         val drew = r.bodies.filter { it[1] and 0xF000 == WindowLanes.TAG && it[2] == 0 }
-        for (b in drew) { val n = r.tagT[b[1]]?.takeIf { it > 0 } ?: if (r.wipe) 255 else t.steps         // the bar alone in a Wipe rig: 255
+        for (b in drew) { val n = r.tagT[b[1]]?.takeIf { it > 0 } ?: t.steps             // stage W: a stretch of its own length
             if (b[3] + b[4] != n) fails += "tag 0x%04x drew %d + folded %d, not T %d".format(b[1], b[3], b[4], n) }
         fails += r.noticeClosedByLane
         if (r.startsInTheEndingPump > 0) fails += "${r.startsInTheEndingPump} chain(s) started in the pump that ended one (its frame held the slots)"
