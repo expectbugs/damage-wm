@@ -256,8 +256,8 @@ class TransitionsTest {
      * (the content's Depth 0..8 and 12..16), every play's two programs are taken offline exactly as the shell asks for
      * them: built into one record slot, the out half's PLAY and the in half's PLAY-AFTER judged by the step budget with
      * the out half still drawing. So no setting leaves an in half without its out half. Printed for the lead (item 7):
-     * what each length and frame count really plays at — the period is clamped to 16..128 ticks, so a long length with
-     * few frames plays shorter than set.
+     * what each length and frame count really plays at — since stage A1Y the frames give where the setting's would need
+     * a period outside 16..128 ticks, so each plays its length within a tick a step.
      */
     @Test
     fun everyPlaysTwoHalvesAreTakenAtEveryHeightLengthAndFrameCount_X2P2() {
@@ -278,16 +278,16 @@ class TransitionsTest {
         }
         assertTrue(refused.isEmpty(), "${refused.size} refused:\n" + refused.take(20).joinToString("\n"))
         assertEquals(5 * 10 * pathPlays.size * 4 * 2, checked)
-        val table = StringBuilder("length \\ frames | " + wm.damage.core.shell.ShellSettings.FRAME_COUNTS.joinToString(" | ") { if (it == 0) "Auto" else "$it" } +
+        val table = StringBuilder("length \\ frames | " + wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.joinToString(" | ") { if (it == 0) "Auto" else "$it" } +
             "   (each cell: what a transition plays, 2 × T × P, in ms — T steps a half at P ticks)\n")
         for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
             table.append("$len ms | ")
-            table.append(wm.damage.core.shell.ShellSettings.FRAME_COUNTS.joinToString(" | ") { f ->
+            table.append(wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.joinToString(" | ") { f ->
                 val t = Transitions.timing(len, f); "${2 * t.halfMs} (${t.steps} × ${t.period})" })
             table.append("\n")
         }
         println("X2P2 item 7, what each length and frame count plays (the same at every height):\n$table")
-        assertEquals(500L, 2 * Transitions.timing(800, 4).halfMs, "the review's example: 800 ms at 4 frames plays 500 ms")
+        assertEquals(796L, 2 * Transitions.timing(800, 4).halfMs, "the review's example: 800 ms at 4 frames plays 796 ms since A1Y (4 × 102 a half: the frames gave), 500 before")
     }
 
     /**
@@ -409,14 +409,18 @@ class TransitionsTest {
         assertEquals("on (default)", tiers().toMap()["Select · Depth"])
         st = st.withTier(Transitions.Tier.SELECT, effects = listOf("warp"))
         assertEquals("off", tiers().toMap()["Select · Depth"])
-        // the Length row says what really plays when the period's clamp changes it (decisions AG (4); C3-X2P2-built.md item 7's
-        // table): 600 ms at 4 frames plays 500, 800 at 6 plays 750, 225 at 16 plays 250; 450 at 10 is only rounded (448)
-        for ((lf, want) in listOf((600 to 4) to "600 ms (plays 500 ms)", (800 to 6) to "800 ms (plays 750 ms)", (225 to 16) to "225 ms (plays 250 ms)",
-                (450 to 10) to "450 ms (default)", (600 to 10) to "600 ms", (800 to 0) to "800 ms")) {
-            st = st.withTier(Transitions.Tier.BACK, length = lf.first, frames = lf.second)
-            assertEquals(want, tiers().toMap()["Close / Back length"], "length ${lf.first} at ${lf.second} frames")
+        // stage A1Y (decisions D74 item 1): the length always plays — the frames give where the setting's would need a period
+        // outside 16..128 ticks — so the Length row says the length alone at every frame count (decisions AG (4)'s "plays N
+        // ms" can no longer show), and the Frames row what plays: 600 ms at 4 frames is 3 steps a half, 225 at 16 is 7
+        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
+            st = st.withTier(Transitions.Tier.BACK, length = len, frames = f)
+            assertEquals("$len ms" + if (len == 450) " (default)" else "", tiers().toMap()["Close / Back length"], "length $len at $f frames")
         }
-        assertEquals(500L, Transitions.clampedPlayMs(600, 4)); assertEquals(null, Transitions.clampedPlayMs(450, 10)); assertEquals(250L, Transitions.clampedPlayMs(225, 16))
+        for ((lf, want) in listOf((600 to 4) to "4 (3 × 100 ms a half)", (800 to 6) to "6 (4 × 100 ms a half)", (225 to 16) to "16 (7 × 16 ms a half)",
+                (300 to 28) to "28 (9 × 17 ms a half)", (450 to 10) to "10 (5 × 45 ms a half) (default)")) {
+            st = st.withTier(Transitions.Tier.BACK, length = lf.first, frames = lf.second)
+            assertEquals(want, tiers().toMap()["Close / Back frames"], "frames ${lf.second} at ${lf.first} ms")
+        }
         st = st.withTier(Transitions.Tier.BACK, length = 450, frames = 10)
         fun stored(vararg ids: String) = wm.damage.core.shell.ShellSettings.fromJson(kotlinx.serialization.json.buildJsonObject {
             put("lockEffects", kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) })) })
@@ -896,6 +900,39 @@ class TransitionsTest {
             }
         }
         assertEquals(Transitions.Timing(14, 16), Transitions.timing(450, 28), "the new row's 28 frames at 450 ms")
+    }
+
+    /**
+     * Stage A1Y item 1 (decisions D74 item 1; reader a's note 1; `MOTION.md` §7: "a transition always plays in full at the
+     * tier's length — the length holds, frames give"): at every length the tier rows offer and every frame count, every
+     * effect with no step fit above the floor (all but Warp, Flip, Encode and Matrix, whose rule is
+     * `warpAndFlipFitTheirMeasuredStep_X1MX2`'s) plays both halves within a tick a step of the length, at the four heights
+     * — at the period's floor (20, 24, 28 frames at 225 and 300 ms; 16 at 225) the frames give, as `Auto` does, and at its
+     * ceiling (600 ms at 4 frames, 800 at 4 and 6) too. Item 2: CRT's timing is the Batman's at every setting and height.
+     */
+    @Test
+    fun theLengthHoldsAtEveryFrameCountTheRowsReach_A1Y() {
+        val fitted = setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.ENCODE, Transitions.Effect.MATRIX)
+        val off = ArrayList<String>()
+        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
+            val half = len * 1.024 / 2
+            fun check(what: String, t: Transitions.Timing) {
+                if (t.period !in wm.damage.core.wire.CfwModes.MOTION_PERIODS || Math.abs(t.steps.toDouble() * t.period - half) > t.steps)
+                    off += "$what, $len ms / ${if (f == 0) "Auto" else "$f"}: ${t.steps} × ${t.period} plays ${2 * t.halfMs} ms"
+            }
+            check("the setting's timing", Transitions.timing(len, f))
+            for (e in Transitions.Effect.entries.filter { it !in fitted }) for (h in listOf(288, 352, 416, 480))
+                check("${e.label} at $h", Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h)))
+            for (h in listOf(288, 352, 416, 480)) {
+                val area = Rect(0, 0, Geometry.PANEL_W, h)
+                assertEquals(Transitions.timingFor(Transitions.Effect.BATMAN, len, f, area), Transitions.timingFor(Transitions.Effect.CRT, len, f, area),
+                    "CRT plays as the Batman at $h, $len ms / $f")
+            }
+        }
+        assertTrue(off.isEmpty(), "${off.size} play off their length by more than a tick a step:\n" + off.distinctBy { it.substringAfter(", ") }.take(30).joinToString("\n"))
+        // the frames that give, for the record
+        assertEquals(Transitions.Timing(7, 16), Transitions.timing(225, 28)); assertEquals(Transitions.Timing(9, 17), Transitions.timing(300, 20))
+        assertEquals(Transitions.Timing(3, 102), Transitions.timing(600, 4)); assertEquals(Transitions.Timing(4, 102), Transitions.timing(800, 6))
     }
 
     /**

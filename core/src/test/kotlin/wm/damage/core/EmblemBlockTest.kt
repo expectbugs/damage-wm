@@ -5,12 +5,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import wm.damage.core.motion.Transitions
 import wm.damage.core.shell.StagedRecord
+import wm.damage.core.transport.Arm
+import wm.damage.core.transport.DisplayOp
+import wm.damage.core.transport.FlushRequest
+import wm.damage.core.transport.bind
 import wm.damage.core.transport.emblemBlock
 import wm.damage.core.transport.transitionRegion
 import wm.damage.core.wire.CfwModes
+import wm.damage.core.wire.EvenHubMsg
+import wm.damage.core.wire.Pb
 
 /**
  * Stage A1 (`private/build087/ANIM-A-spec.md` §2.1, §3; decisions D27): the Batman's resident emblem block on the shell —
@@ -24,6 +31,24 @@ import wm.damage.core.wire.CfwModes
  */
 class EmblemBlockTest {
     private fun owed(r: TransitionShellTest.Rig) = r.notes("transition").filter { it.startsWith("owed: ") }
+
+    private fun u16(b: ByteArray, at: Int) = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
+    private fun hex(s: String): ByteArray = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+    /** A cache write's entries as (byte offset, length) — mode 19, or 25 inflated; empty for any other image (as
+     *  `TransitionShellTest`'s). */
+    private fun cacheWrites(img: ByteArray): List<Pair<Int, Int>> {
+        val list = when (img[0].toInt() and 0x7F) {
+            19 -> img.copyOfRange(1, img.size)
+            25 -> wm.damage.core.gfx.Zl.inflate(img.copyOfRange(1, img.size), CfwModes.ZWRITE_MAX)
+            else -> return emptyList()
+        }
+        val out = ArrayList<Pair<Int, Int>>()
+        var i = 0
+        while (i + 4 <= list.size) { val n = u16(list, i + 2); out += u16(list, i) * 4 to n; i += 4 + n }
+        return out
+    }
+    /** [img] writes some byte of [range] in the cache. */
+    private fun writesInto(img: ByteArray, range: IntRange) = cacheWrites(img).any { (off, n) -> off <= range.last && off + n > range.first }
 
     /**
      * (i) A Select made before the block's write is counted leaves the Batman out of its pick with the reason and plays
@@ -96,6 +121,52 @@ class EmblemBlockTest {
             r.tap(); r.until("w0 opens") { r.onLoop { r.shell.currentWindowId() } == "w0" }; r.settle("in w0")
             assertNull(r.onLoop { r.shell.emblemRecordForTest() }, "nothing written for the block below stage 5")
             assertTrue(owed(r).isEmpty(), "no transition below stage 5: ${owed(r)}")
+        } finally { r.close() }
+    }
+
+    /**
+     * Stage A1Y item 3 (decisions D74 item 3; both readers): with `Cached text` off nothing counts the block, so its lane
+     * never writes it, and each act's journal names that cause — the notice's sibling's words — not "not made yet". The
+     * pick is as it was: the Batman leaves it and the tier's default plays.
+     */
+    @Test
+    fun withCachedTextOffTheBatmanLeavesThePickSayingWhy_A1Y(): Unit = runBlocking {
+        val r = TransitionShellTest.Rig(stage = 5)
+        try {
+            r.up()
+            r.shell.updateSettings { it.copy(cachedText = "off").withTier(Transitions.Tier.SELECT, effects = listOf(Transitions.Effect.BATMAN.id)) }
+            r.settle("Cached text off, the Batman checked")
+            r.tap(); r.until("w0 opens") { r.onLoop { r.shell.currentWindowId() } == "w0" }
+            r.until("the act is owed") { owed(r).isNotEmpty() }
+            r.until("the act ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("in w0")
+            assertTrue(owed(r).first().startsWith("owed: Select Depth"), "the tier's default plays: ${owed(r)}")
+            val left = r.notes("transition").filter { it.startsWith("left out of this act's pick: The Batman") }
+            assertTrue(left.isNotEmpty() && left.all { "(Cached text off, or no count on this build)" in it }, "the cause named: ${r.notes("transition")}")
+            assertNull(r.onLoop { r.shell.emblemRecordForTest() }, "nothing written for the block while Cached text is off")
+        } finally { r.close() }
+    }
+
+    /**
+     * Stage A1Y item 4 (decisions D74 item 4, in place of D66 item 11): at his session's size (256 KiB with BIND: a notice
+     * region) the block's lane runs ahead of the notice's — after the atlas, Main's staging and the list lane — so after a
+     * start the block waits for one count of its own, not for the notice's programs: RIGHT is handed the block's write
+     * before the notice's first program.
+     */
+    @Test
+    fun theBlockGoesAheadOfTheNoticesProgramsAtHisSession_A1Y(): Unit = runBlocking {
+        val r = TransitionShellTest.Rig(stage = 5, kib256 = true)
+        try {
+            r.up { it.withTier(Transitions.Tier.SELECT, effects = listOf(Transitions.Effect.BATMAN.id)) }
+            val st = r.t.state.value
+            val block = assertNotNull(st.emblemBlock, "an emblem block at stage 5")
+            val notice = assertNotNull(CfwModes.noticeRegion(st.cacheSize, st.bind), "a notice region at 256 KiB with BIND")
+            assertTrue(r.onLoop { r.shell.noticeProgramsForTest() }.isNotEmpty(), "the notice's programs laid out this session")
+            assertEquals(StagedRecord.State.PROVEN, r.onLoop { r.shell.emblemRecordForTest()?.state }, "the block counted")
+            val right = r.allImages.filter { it.startsWith("R ") }.map { hex(it.substring(2)) }
+            val firstBlock = right.indexOfFirst { writesInto(it, block) }
+            val firstNotice = right.indexOfFirst { writesInto(it, notice) }
+            assertTrue(firstBlock >= 0 && firstNotice >= 0, "both written on RIGHT: the block at image $firstBlock, the notice at $firstNotice")
+            assertTrue(firstBlock < firstNotice, "the block's write (RIGHT's image $firstBlock) goes before the notice's first program (image $firstNotice)")
         } finally { r.close() }
     }
 }

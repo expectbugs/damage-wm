@@ -68,24 +68,23 @@ object Transitions {
         val halfMs: Long get() = steps.toLong() * period * 1000L / 1024
     }
 
+    /** Stage A1Y (decisions D74 item 1; `MOTION.md` §7, "a transition always plays in full at the tier's length — the
+     *  length holds, frames give"): where the setting's frames would need a period outside the engine's 16..128 ticks, the
+     *  frames give — at most as many steps a half as keep the period at 16 ticks or more (225 and 300 ms at 16 frames and
+     *  more: 14 and 18 frames), at least as many as keep it at 128 or less (600 ms at 4 frames: 6; 800 ms at 4 and 6: 8) —
+     *  so every length plays within a tick a step of itself at every frame count the rows offer, at every effect. */
     fun timing(lengthMs: Int, frames: Int): Timing {
-        val steps = stepsOf(lengthMs, frames)
-        val p = unclamped(lengthMs, steps).coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
-        return Timing(steps, p)
+        val half = lengthMs * 1.024 / 2                                         // a half's length in ticks
+        val most = maxOf(1, Math.floor(half / CfwModes.MOTION_PERIODS.first).toInt())     // the floor: 16 ticks a step
+        val fewest = Math.ceil(half / CfwModes.MOTION_PERIODS.last).toInt()               // the ceiling: 128 ticks a step
+        val steps = stepsOf(lengthMs, frames).coerceAtMost(most).coerceAtLeast(fewest)
+        // the period's bound to the engine's range acts only on a length outside the rows' (under 32 ms)
+        return Timing(steps, unclamped(lengthMs, steps).coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last))
     }
 
     private fun stepsOf(lengthMs: Int, frames: Int): Int =
         maxOf(1, (if (frames > 0) frames else (Math.round(lengthMs / 45.0).toInt().coerceIn(4, 16) + 1) / 2 * 2) / 2)
     private fun unclamped(lengthMs: Int, steps: Int): Int = Math.round(lengthMs / 2.0 / steps * 1.024).toInt()
-
-    /** C3 X2T item 7 (decisions AG (4), AM (3)): the ms a transition of [lengthMs] at [frames] really plays (both halves)
-     *  when the period's clamp to 16..128 ticks changes it — 600 ms at 4 frames plays 500 — else null (a length only
-     *  rounded to whole ticks is not said). Encode's and Matrix's "the length holds, frames give" is not a clamp. */
-    fun clampedPlayMs(lengthMs: Int, frames: Int): Long? {
-        val steps = stepsOf(lengthMs, frames)
-        if (unclamped(lengthMs, steps) in CfwModes.MOTION_PERIODS) return null
-        return 2 * timing(lengthMs, frames).halfMs
-    }
 
     /**
      * The DM spec §3, "the length holds, frames give": Encode's and Matrix's step is longer than the period [timing] gives
@@ -99,10 +98,10 @@ object Transitions {
      * four): where the fit gave the frames, the period is then the whole tick that fills the half with them
      * (⌊length·1.024 / frames⌋, at least the fit, at most 128) — a half plays its length less under a tick a step, as the
      * effects off the fit do. Stage A1 (decisions D27 (1), (2)): the Batman and CRT under `Auto` play their own fit, not
-     * clamped at 16 frames — as many steps a half as the length holds at the fit's period (CRT: its step by the phone's form
-     * over its tracks' areas, 16 ticks at every height, so 28 frames at 450 ms; the Batman: its period from the length, 16
-     * ticks the floor, its peak steps folding on the glasses — field 9 says by how much); an explicit `Frames` is
-     * honoured as for every effect. Every other effect: [timing].
+     * clamped at 16 frames — as many steps a half as the length holds at 16 ticks, the floor (their period from the length;
+     * the Batman's peak steps fold on the glasses — field 9 says by how much — and CRT's step, 0.5 ms + 0.036 µs a pixel of
+     * its in half's tracks, is 14 ticks at 640 × 480, under the floor at every height: A1Y item 2 took its model out), so 28
+     * frames at 450 ms; an explicit `Frames` plays as [timing] gives it, as for every effect. Every other effect: [timing].
      */
     fun timingFor(effect: Effect, lengthMs: Int, frames: Int, area: Rect, cells: Int = 0): Timing {
         val base = timing(lengthMs, frames)
@@ -113,14 +112,13 @@ object Transitions {
             Effect.MATRIX -> 0.5 + 0.036e-3 * px + 0.065 * rainCols(area) * RAIN_TRAIL
             Effect.WARP -> 0.5 + (WARP_STEP_MS_352 - 0.5) * px / MEASURED_PX
             Effect.FLIP -> 0.5 + (FLIP_STEP_MS_352 - 0.5) * px / MEASURED_PX
-            // stage A1: the in half's two tracks (the larger half), the line's band over the whole area
-            Effect.CRT -> 0.5 + 0.036e-3 * (px + area.w * CRT_BAND_H)
-            Effect.BATMAN -> 0.0                                   // the period from the length: the floor, 16 ticks
+            Effect.BATMAN, Effect.CRT -> 0.0                       // the period from the length: the floor, 16 ticks
             else -> return base
         }
         val fit = Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt().coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
         // C3 X1MX2 item 3's class: the frames give only to a longer period — at the setting's own period (rounded to whole
-        // ticks, so 2·T·P may pass the length by under a tick a step) the setting's frames play, as for every other effect
+        // ticks, so 2·T·P may pass the length by under a tick a step) the setting's frames play, as for every other effect;
+        // stage A1Y: that period is never the clamp's ([timing] holds the length at the floor and the ceiling)
         if (!auto && fit <= base.period) return base
         val held = Math.floor(lengthMs * 1.024 / fit).toInt()
         val f = ((if (auto) held.coerceAtMost(2 * Motion.MAX_STEPS) else minOf(base.steps * 2, held)) / 2 * 2).coerceAtLeast(2)

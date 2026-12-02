@@ -2941,7 +2941,7 @@ class Shell(
     }
 
     /**
-     * The notice's programs (idle lane, after the atlas and before Page staging): laid out again when the box's
+     * The notice's programs (idle lane, after the atlas and the emblem block's lane, before Page staging): laid out again when the box's
      * geometry, the depth, the cache or the arrival rows change, and each written into its slot of the notice region by
      * the stage lane and counted by the ledger as a staged strip is. A record a cleared lane left SENT goes again.
      */
@@ -3071,8 +3071,10 @@ class Shell(
     /** Some tier checks the Batman (else the block is not written: nothing would draw from it). */
     private fun emblemWanted(): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { wm.damage.core.motion.Transitions.Effect.BATMAN.id in settings.effectsOf(it) }
 
-    /** The block's lane (idle, after the notice's programs): its one record at the block's first byte, written through the
-     *  stage lane's own door ([stageOwnRecord]) and counted by the ledger. Not while a glyph run holds the cache writes:
+    /** The block's lane (idle, after the atlas, Main's staging pieces and the list lane, ahead of the notice's programs —
+     *  stage A1Y, decisions D74 item 4: after a wake the block waits for one count of its own, not for the notice's three to
+     *  nine): its one record at the block's first byte, written through the stage lane's own door ([stageOwnRecord]) and
+     *  counted by the ledger. Not while a glyph run holds the cache writes:
      *  the block lies between the atlas's fonts and the slots, inside an Encode or Matrix run's read range (§7.11, Pacing). */
     private suspend fun pumpEmblemStage(st: LinkState): Boolean {
         val block = st.emblemBlock ?: return false
@@ -3097,6 +3099,9 @@ class Shell(
         val block = st.emblemBlock ?: throw wm.damage.core.geom.LintError("The Batman: no emblem block below stage 5")
         emblemRefused?.let { throw wm.damage.core.geom.LintError("The Batman: the emblem's record is not readable ($it)") }
         val rec = emblemRec
+        // stage A1Y (decisions D74 item 3): the cause where the lane cannot write — the notice's sibling's words
+        if (rec == null && !ledgerReadable(st))
+            throw wm.damage.core.geom.LintError("The Batman: the emblem block's write cannot be counted on the glasses (Cached text off, or no count on this build)")
         val state = rec?.state
         if (rec == null || rec.off != block.first || state != StagedRecord.State.PROVEN)
             throw wm.damage.core.geom.LintError("The Batman: the emblem block's write is " + (if (rec == null) "not made yet" else "not counted yet (${state?.name?.lowercase()})"))
@@ -9475,7 +9480,7 @@ class Shell(
             // the wheel's preview over Main before Main's staging step (decisions AL.1): a staging's paint turns are not
             // what the preview waits for
             if (!animated && !pumpLedger(st) && !pumpAtlas(st) && !settlePreview() && !pumpStagePiece(st) && !mainList.pumpLane(st) &&
-                !pumpNoticeStage(st) && !pumpEmblemStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)
+                !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)
         }
         lanesAfter()                          // stage L: the chain's PLAY or PLAY-AFTER alone, after the frame
         txbAfter(st)                          // C3 stage TXB: the probe's next PLAY alone, after the frame

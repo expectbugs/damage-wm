@@ -204,14 +204,14 @@ class SettingsWindow(
     /** Build C3, stage DP2 (`MOTION.md` §7): per transition tier its length, its frames (both halves) and one checkbox per
      *  effect — a random pick among the checked at each use, none checked = None. C3 X2T item 7: the
      *  tiers named as his plan names them ([wm.damage.core.motion.Transitions.Tier.title]); every row says "(default)" at
-     *  its default as Scroll's rows do; `Length` says what really plays when the period's clamp changes it. C3 AS: each
+     *  its default as Scroll's rows do; `Frames` says what plays, T steps × P a half (stage A1Y: the frames give where the
+     *  setting's would need a period outside 16..128 ticks, so the length always plays and `Length` says it alone). C3 AS: each
      *  tier is one row of the page (between Scroll and Popups) and these rows are its sub menu. */
     private val transitionTiers: List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
         Entry(t.title, { checked(wm.damage.core.motion.Transitions.effectsOf(t).filter { it.id in get().effectsOf(t) }.map { it.label }) }, null, sub = listOf(
             Entry("${t.title} length", {
                 val l = get().lengthOf(t)
-                "$l ms" + (wm.damage.core.motion.Transitions.clampedPlayMs(l, get().framesOf(t))?.let { " (plays $it ms)" } ?: "") +
-                    if (l == ShellSettings().lengthOf(t)) " (default)" else ""
+                "$l ms" + if (l == ShellSettings().lengthOf(t)) " (default)" else ""
             }, { s, d ->
                 val ls = ShellSettings.SCROLL_LENGTHS
                 s.withTier(t, length = ls[(ls.indexOf(s.lengthOf(t)).coerceAtLeast(0) + d).coerceIn(0, ls.size - 1)])
