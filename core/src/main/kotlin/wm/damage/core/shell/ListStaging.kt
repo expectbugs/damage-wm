@@ -71,6 +71,11 @@ import wm.damage.core.wire.TextureCache
  * ([ListForm.STRIP_WINDOWS], [assembleWindow]): the strip and its two pan slots alone, laid out down from the wheel block's
  * base, every pan drawing the strip as source windows at pitch +rowH and the entering row's ROW form in the band — no band
  * forms, no item table, no press, no wrap record. The shell stages one for the window's list in front at stage 5 (glasses list 1).
+ *
+ * C4 K4a (`FIRMWARE.md` §8.9): Main on text rows (ladder stage 6, an effect of [ScrollEffects.ROWS_EFFECTS]) stages none of the
+ * pictures above — its records ([textRows]), the press drawn from the band's records and two pan slots ([assembleRows]); every
+ * parameter is kind 3 or 0, the list names no item table, a changed row's records are written in place with the list withdrawn
+ * ([restageRows]), and the phone's own copy is [rowPics], never sent. Where text rows are given up it is as above, whole.
  */
 class ListStaging private constructor(
     val layout: Layout,

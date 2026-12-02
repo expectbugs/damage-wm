@@ -6314,7 +6314,8 @@ class Shell(
      * whose picture changes is painted again and re-staged, paced per row ([ListBinding.RESTAGE_PACE_MS]), only while
      * no burst is open and nothing is in flight, and never under a table that still names what is written (decisions
      * X.2): its band form goes into a free slot and the one item-table word that names it follows in the same flush (the
-     * report's P names the slot drawn, before and after); its strip segments go only with the list withdrawn — the rules'
+     * report's P names the slot drawn, before and after); its strip segments — on text rows its records, all that goes
+     * there — go only with the list withdrawn — the rules'
      * CLEAR rides a flush between, since the idle step that writes never runs in a pump that flushes, and the SETs come
      * back after the write. A row older than Main's truth is not a reason to discard (X.1). A full re-stage (the layout,
      * the planes, the rows or the region changed, a row outgrew its slot) withdraws the list the same way. The envelope
