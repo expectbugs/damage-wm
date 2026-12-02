@@ -250,6 +250,34 @@ object EffectsSim {
         }
     }
 
+    // -------------------------------------------------------------------------------------------- §12.6 BURN
+    /** §12.6 BURN (kind 0) at one step, over what [buf] holds: lines are the column pairs λ = (x − l) >> 1, d = t + Ha − 1 − Y
+     *  counts up from the area's bottom row, [h] is h_λ and [phi] φ. Per line the tongue T_λ between the knots' T_κ = H3(σ, κ,
+     *  φ) mod (Tmax + 1), [aux0] = Tmax | kw << 8; then by d: below h_λ − S the [below] source, below h_λ the scorch — the
+     *  ember level where (H3(σ, 0x01000000 + (r << 12) + λ, φ) & 0xFF) < the density, r = Y − t — below h_λ + T_λ the flame
+     *  from the hot level to the tip level, below h_λ + Tmax the char level, and above that nothing is painted. [w0] holds
+     *  hot | tip << 4 | scorch << 8 | ember << 12, [w1] the density and the char level at bits 8–11. READING: h_λ is exact
+     *  here (§12.15 allows a 2-byte h saturated to 65,535: every d is below 480, so both draw the same pixels). */
+    fun burn(buf: ByteArray, stride: Int, area: Rect, h: IntArray, sigma: Int, phi: Int, w0: Int, w1: Int, aux0: Int, scorch: Int, below: Vacate) {
+        val tmax = aux0 and 0xFF; val kw = aux0 shr 8
+        val hot = w0 and 15; val tip = (w0 shr 4) and 15; val scorchLvl = (w0 shr 8) and 15; val ember = w0 shr 12
+        val density = w1 and 0xFF; val char = (w1 shr 8) and 15
+        fun knot(k: Int) = umod(h3(sigma, k, phi), tmax + 1)
+        for (lam in h.indices) {
+            val tongue = if (tmax == 0) 0 else { val k = lam / kw; val nu = lam % kw; (knot(k) * (kw - nu) + knot(k + 1) * nu) / kw }
+            for (r in 0 until area.h) {
+                val d = area.h - 1 - r
+                if (d >= h[lam] + tmax) continue
+                for (c in 2 * lam until minOf(2 * lam + 2, area.w)) setNib(buf, stride, area.x + c, area.y + r, when {
+                    d < h[lam] - scorch -> below.at(area.x + c, area.y + r)
+                    d < h[lam] -> if (h3(sigma, 0x01000000 + (r shl 12) + lam, phi) and 0xFF < density) ember else scorchLvl
+                    d < h[lam] + tongue -> { val u = d - h[lam]; (hot * (tongue - u) + tip * u) / tongue }
+                    else -> char
+                })
+            }
+        }
+    }
+
     /** One axis of SHRINK: for each place q of an axis of [size] cells, the base place (at size [sb]) of the kept index
      *  q is the place of at size [sk], or −1 when q is no place. The kept indices at a size are the first ones of the
      *  drop order for [size]; the r-th kept index in increasing order lies at a + r (a: 0, (size − kept) >> 1 or

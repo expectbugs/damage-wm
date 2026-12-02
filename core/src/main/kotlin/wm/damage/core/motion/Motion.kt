@@ -51,6 +51,8 @@ object Motion {
     /** §12.4 (DamageCaps bit 14): verb 7 FLOW, its axes (aux0 bit 0). */
     const val FLOW = 7
     const val AXIS_V = 0; const val AXIS_H = 1
+    /** §12.6 (DamageCaps bit 16): verb 8 BURN. */
+    const val BURN = 8
     /** §12.5 (bit 15): SHRINK's opt bit 0 the carry, bit 1 the row profile. */
     const val SHRINK_CARRY = 0x01; const val SHRINK_PROFILE = 0x02
     /** §12.2 (bit 14): a vacate's v — 0x10 `new` at rest, 0x11 `new` attached (SHRINK, FLOW layer old); the high byte of
@@ -122,7 +124,7 @@ object Motion {
     }
 
     /** §12.3 (bit 14): a line profile at [off4] — `n u8 (1..128) · 0 u8 · P[n] u16` (each 0..4095), padded to 4 B —
-     *  spread over the lines its verb names (FLOW's lines, SHRINK's rows). A flat profile is n = 1. */
+     *  spread over the lines its verb names (FLOW's lines, SHRINK's rows, BURN's column pairs). A flat profile is n = 1. */
     class Profile(val off4: Int, val p: IntArray) {
         init {
             if (off4 !in 0..0xFFFF) throw LintError("a line profile at off4 $off4 is outside the u16 field")
@@ -441,9 +443,9 @@ object Motion {
         fun area(left: Boolean) = if (left) areaL else areaR
         val usesSelf: Boolean get() = backdrop is Backdrop.Self || segments.any { (it.verb == DRAW || it.verb == REVEAL) && it.kind == KIND_SELF }
         /** Build C3 (§7.2): a `new` source (DRAW, REVEAL, PIECES layer new) or backdrop; a rain with reveal 1 reads the
-         *  shadow too. */
+         *  shadow too, and so do a vacate and BURN's below of 0x10 or 0x11 (§12.2). */
         val usesNew: Boolean get() = backdrop is Backdrop.New || segments.any { ((it.verb in DRAW..PIECES || it.verb == FLOW) && it.kind == KIND_NEW) ||
-            it.rain?.reveal == 1 || (it.inPlace && it.verb != GLYPHS && it.src and 0xFF >= VACATE_NEW) }
+            it.rain?.reveal == 1 || (((it.inPlace && it.verb != GLYPHS) || it.verb == BURN) && it.src and 0xFF >= VACATE_NEW) }
         val inPlace: Boolean get() = segments.any { it.inPlace }
         /** §5.5's pair form: the bounding box of the track's rects over both lenses. */
         val box: Rect get() = areaL.union(areaR)
@@ -585,6 +587,28 @@ object Motion {
                 throw LintError("FLOW: a parameter on ${it.target} is not built (the profile and the axis are the builder's; every other field is 0, 5)") }
             add(Segment(FLOW, n, ease, layer, vacate or (ramp shl 8), 0, 0, 0, 0, 0, 0, lvl0, lvl1, 0, prefs, null,
                 h1 = profile.off4, w0 = f0 and 0xFFFF, w1 = f1 and 0xFFFF, aux0 = axis, profile = profile))
+        }
+
+        /** §12.6 (DamageCaps bit 16), BURN, version 2, OWN programs only: a fire that climbs over what the area shows, its
+         *  columns in pairs (every rect's left edge even). The burnt height is [y] + off([dy]) + the ragged [edge]'s line
+         *  (y ≥ 0 and dy ≥ 0, an ease that never falls; y > 0 is the carry). Under it [below] (a level, or [VACATE_NEW] with
+         *  [ramp] steps up from black); its top [scorch] rows the level [scorchLvl] with embers of [ember] at [density] in
+         *  256; over it the tongues, up to [tongue] px (Tmax) between knots every [knot] pairs, from the level [hot] to
+         *  [tip], newly drawn every [flicker] steps; then [char] up to Tmax. Above that nothing is painted: the panel — or the
+         *  track's backdrop — keeps its picture. A parameter may set y, dy and the steps only. */
+        fun burn(n: Int, edge: Profile, dy: Int, ease: Ease = Ease.Linear, y: Int = 0, tongue: Int = 0, knot: Int = 1, scorch: Int = 0,
+                 flicker: Int = 1, hot: Int = 15, tip: Int = 5, scorchLvl: Int = 3, ember: Int = 11, density: Int = 0, char: Int = 1,
+                 below: Int = 0, ramp: Int = 0, seed: Int = 0, mixTag: Boolean = false, prefs: List<Pref> = emptyList()) {
+            v2Only("BURN")
+            vacateOk("BURN", below, ramp, attached = false)
+            if (listOf(hot, tip, scorchLvl, ember, char).any { it !in 0..15 }) throw LintError("§12.6: BURN's levels hot $hot, tip $tip, scorch $scorchLvl, ember $ember and char $char are 0..15")
+            if (listOf(density, tongue, knot, scorch, flicker).any { it !in 0..255 }) throw LintError("§12.6: BURN's density $density, tongue $tongue, knot $knot, scorch $scorch and flicker $flicker are bytes")
+            if (seed !in 0..0xFFFF) throw LintError("BURN's seed $seed is a u16 (h0)")
+            prefs.firstOrNull { it.target !in setOf(Field.Y, Field.DY, Field.STEPS) }?.let {
+                throw LintError("BURN: a parameter on ${it.target} is not built (the levels, the edge and the flame are the builder's; every other field is 0, 5)") }
+            add(Segment(BURN, n, ease, 0, below or (ramp shl 8), 0, 0, y, 0, 0, dy, 0, 0, if (mixTag) 0x80 else 0, prefs, null, h0 = seed, h1 = edge.off4,
+                w0 = hot or (tip shl 4) or (scorchLvl shl 8) or (ember shl 12), w1 = density or (char shl 8), aux0 = tongue or (knot shl 8),
+                aux1 = scorch or (flicker shl 8), profile = edge))
         }
 
         /** §12.2: a vacate is a level 0..15 with no ramp byte, or 0x10 (and 0x11 where the verb defines it, [attached])
@@ -740,6 +764,8 @@ object Motion {
         for ((i, t) in tracks.withIndex()) {
             areasOk(i, t)
             if (own && t.usesSelf) throw LintError("§7.2: track $i uses `self` — never in an OWN program (5)")
+            if (!own && t.segments.any { it.verb == BURN }) throw LintError("§12.6: track $i holds BURN — only in an OWN program (5)")
+            if (t.segments.any { it.verb == BURN && !nonDecreasing(it.ease) }) throw LintError("§12.6: track $i's BURN has an ease that falls — refused (5)")
             if (!own && t.usesNew) throw LintError("§7.2: track $i reads `new` (a source, the backdrop or a rain's reveal 1) — only in an OWN program (5)")
             if (!own && t.inPlace) throw LintError("§7.2: track $i is in place (PIECES layer old, SHRINK, a rain with reveal 1 or 2) — only in an OWN program (5)")
         }
@@ -755,7 +781,7 @@ object Motion {
         for ((i, t) in tracks.withIndex()) if (t.backdrop is Backdrop.None && !paintsWhole(tracks, i) && !(own && revealKeeps(t)) &&
                 (0 until i).none { j -> paintsWhole(tracks, j) && tracks[j].areaL.contains(t.areaL) && tracks[j].areaR.contains(t.areaR) })
             throw LintError("§7.2: track $i's `none` backdrop does not paint its whole area and is not inside one earlier track that does" +
-                (if (own) " (nor is it WAITs and one REVEAL whose ease never falls)" else "") + " — refused (2)")
+                (if (own) " (nor is it WAITs and one REVEAL or BURN whose ease never falls)" else "") + " — refused (2)")
         val body = ArrayList<Byte>()
         for (t in tracks) {
             body += listOf(t.segments.size, t.backdrop.code, if (t.perLens) 1 else 0, 0).map { it.toByte() }
@@ -819,8 +845,9 @@ object Motion {
         else -> false
     }
 
-    /** §7.2's exception in an OWN program: WAITs and exactly one REVEAL, whose ease never falls. */
-    private fun revealKeeps(t: Track) = t.segments.filter { it.verb != WAIT }.let { m -> m.size == 1 && m[0].verb == REVEAL && nonDecreasing(m[0].ease) }
+    /** §7.2's exception in an OWN program: WAITs and exactly one REVEAL or, §12.6, one BURN, whose ease never falls. */
+    private fun revealKeeps(t: Track) = t.segments.filter { it.verb != WAIT }.let { m ->
+        m.size == 1 && (m[0].verb == REVEAL || m[0].verb == BURN) && nonDecreasing(m[0].ease) }
 
     private fun nonDecreasing(e: Ease) = e !is Ease.Table || e.nonDecreasing
 
@@ -1010,9 +1037,9 @@ object Motion {
     fun stepOnModel(program: MotionProgram, p: IntArray, cache: ByteArray, base: ByteArray, shadow: ByteArray, left: Boolean, tag: Int = 0, k: Int): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
-        // the build the DSL builds for: it takes §12's pieces as a bit-14/15 build does (D50 item 8 — no refusal by
+        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16 build does (D50 item 8 — no refusal by
         // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12 (AK1aG)
-        val model = MotionSim(scaled = { true }, effects = { true }, rows = { true }, flow = { true }, squeeze = { true })
+        val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
         val withProg = cache.copyOf()
@@ -1222,6 +1249,11 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             // §12.9: SHRINK 64·Ha more with a profile; FLOW (either kind) 3·A + 64·NL (axis V (Wa + 1) >> 1 lines, H Ha)
             Motion.SHRINK -> (if (wide) 13 * a else 3 * a) + (if (s.opt and Motion.SHRINK_PROFILE != 0) 64 * ha else 0L)
             Motion.FLOW -> 3 * a + 64 * (if (s.aux0 and 1 != 0) ha else (wa + 1) / 2)
+            // §12.9: BURN 3·A + 10·Wa·min(S + Tmax, Ha) + 64·(NL + ⌈NL / kw⌉ + 1), kw read as 1 when Tmax is 0
+            Motion.BURN -> {
+                val tmax = s.aux0 and 0xFF; val kw = if (tmax == 0) 1 else s.aux0 shr 8; val nl = (wa + 1) / 2
+                3 * a + 10 * wa * minOf(((s.aux1 and 0xFF) + tmax).toLong(), ha) + 64 * (nl + (nl + kw - 1) / kw + 1)
+            }
             else -> s.rows?.let { rowsTerm(s, it, wa, ha) } ?: s.cells?.let { tb ->
                 val l = tb.lists[s.aux0]
                 l.cells.sumOf { cell ->
@@ -1401,6 +1433,16 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             if (!skip(Motion.Field.STEPS) && (if (r.kind == Motion.LAYER_OLD) !vacateForm(r, attached = true) else r.src != 0))
                 throw LintError("track $ti: FLOW's src 0x${r.src.toString(16)} (§12.2, §12.4) — refused (12)")
             if (levelsBad(e)) throw LintError("track $ti: FLOW's level leaves 0..15 along its ease (§12.4) — refused (12)")
+        }
+        if (r.verb == Motion.BURN) {
+            // §12.6, §12.9's BURN values (12): y or dy < 0; kw 0 with Tmax ≥ 1; fl 0; an odd left edge; §12.2's form without 0x11
+            val t = tracks[ti]
+            if (!skip(Motion.Field.Y, Motion.Field.DY) && (r.y < 0 || r.dy < 0)) throw LintError("track $ti: BURN's y ${r.y} / dy ${r.dy} is below 0 (§12.6) — refused (12)")
+            if (r.aux0 and 0xFF != 0 && r.aux0 shr 8 == 0) throw LintError("track $ti: BURN's kw 0 with tongues (§12.6) — refused (12)")
+            if (r.aux1 shr 8 == 0) throw LintError("track $ti: BURN's fl 0 (§12.6) — refused (12)")
+            if (t.areaL.x and 1 != 0 || t.areaR.x and 1 != 0) throw LintError("track $ti: BURN with an odd left edge (${t.areaL.x}, ${t.areaR.x}) (§12.6) — refused (12)")
+            if (!skip(Motion.Field.STEPS) && !vacateForm(r, attached = false))
+                throw LintError("track $ti: BURN's below 0x${r.src.toString(16)} is not of §12.2's form (a level, or 0x10 with r ≤ ${r.steps}) — refused (12)")
         }
         if (r.verb == Motion.GLYPHS) {
             if (levelsBad(e)) throw LintError("track $ti: GLYPHS' level leaves 0..15 along its ease (§7.2) — refused (12)")

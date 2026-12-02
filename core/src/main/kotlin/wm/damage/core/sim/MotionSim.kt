@@ -45,10 +45,14 @@ import wm.damage.core.wire.Pb
  * [EffectsSim.profileLines]), the vacate `src` 0x10 and 0x11 with the ramp on SHRINK, PIECES layer old and FLOW layer old
  * ([EffectsSim.Vacate]), and the later track that waits out the move ([waitSe], [Prog.waitTo]); and where [squeeze]
  * answers true too (bit 15) SHRINK's carry, row profile and quiver. Without its bit each piece is refused as C4 refuses it.
+ *
+ * §12.6 (from its text alone) on a build whose [burn] answers true (bit 16, with bit 14): BURN (verb 8), a fire that climbs
+ * over the panel or a backdrop in an OWN program ([EffectsSim.burn]). It reads no base, so it is not in place, and a `none`
+ * track whose one moving segment is BURN leaves the rest of its area to the panel's picture ([revealKeeps]).
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
                 private val rows: () -> Boolean = { false }, private val flow: () -> Boolean = { false },
-                private val squeeze: () -> Boolean = { false }) {
+                private val squeeze: () -> Boolean = { false }, private val burn: () -> Boolean = { false }) {
 
     /** Who walks a program (§7.2 "where a program may run"): a PLAY, a PLAY-AFTER and a RETARGET; the bound ones a SET,
      *  a fire, a COMMIT (no `self`, no OWN, no `new`, no in-place track). */
@@ -111,7 +115,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         var cells: EffectsSim.CellList? = null
         var rain: EffectsSim.Rain? = null
         var rows: EffectsSim.Rows? = null
-        /** §12.3 (bit 14): the line profile a FLOW segment names at h1, or a profiled SHRINK at aux0, as walked: P[0..n−1]. */
+        /** §12.3 (bit 14): the line profile a FLOW segment or a BURN's ragged edge (§12.6) names at h1, or a profiled SHRINK
+         *  at aux0, as walked: P[0..n−1]. */
         var profile: IntArray? = null
         /** §5.4's F for a REVEAL: the source's height (edges 0/1) or width (2/3). */
         var extentMax = 0
@@ -272,8 +277,9 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** §7.2 (as ruled, `C3-decisions.md` H): the exception in an OWN program — a track whose segments are WAITs and exactly
-     *  one REVEAL, whose ease never falls (two REVEALs in one such track are not excepted: 2). */
-    private fun revealKeeps(t: Track) = t.segs.filter { it.verb != WAIT }.let { m -> m.size == 1 && m[0].verb == REVEAL && nonDecreasing(m[0]) }
+     *  one REVEAL or, §12.6, one BURN, whose ease never falls (two such segments in one track are not excepted: 2). */
+    private fun revealKeeps(t: Track) = t.segs.filter { it.verb != WAIT }.let { m ->
+        m.size == 1 && (m[0].verb == REVEAL || m[0].verb == BURN) && nonDecreasing(m[0]) }
 
     /** §7.2: ease 0 or 1, or a table whose E[0..n] never falls (E[0] = 0). */
     private fun nonDecreasing(s: Seg): Boolean {
@@ -346,10 +352,10 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         // build C2: a fire, a COMMIT and a SET refuse `self` (5); C3's context rules (§7.2, each 5): `self` never in an
         // OWN program; `new` only in one; PIECES kind 0 and SHRINK only in one (rain's reveal is decided at its record);
         // §12.4: FLOW of either kind only in one — kind 0 is an in-place verb, kind 4 reads `new`, any other kind is 5 at
-        // the structure
+        // the structure; §12.6: BURN only in one
         for (t in tracks) {
             if ((op.bound || own) && t.usesSelf) return null
-            if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb })) return null
+            if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb || it.verb == BURN })) return null
         }
         if (ownOnly) return Prog(tracks, Span(off, end), version, own, land)
         var lo = off; var hi = end
@@ -407,10 +413,10 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 s.tableE = e
                 lo = minOf(lo, tOff); hi = maxOf(hi, tOff + 2 + 2 * n)
             }
-            // §12.3 (bit 14): the line profile FLOW names at h1, and SHRINK at aux0 with opt bit 1 (bit 15), walked whole (5)
-            // and counted in the first read range without its padding (structure has refused verb 7 and the opt bit where
-            // the build lacks the bit)
-            val prof = when { s.verb == FLOW -> s.h1; s.verb == SHRINK && s.opt and SHRINK_PROFILE != 0 -> s.aux0; else -> -1 }
+            // §12.3 (bit 14): the line profile FLOW and BURN (§12.6) name at h1, and SHRINK at aux0 with opt bit 1 (bit 15),
+            // walked whole (5) and counted in the first read range without its padding (structure has refused verbs 7 and 8
+            // and the opt bit where the build lacks the bit)
+            val prof = when { s.verb == FLOW || s.verb == BURN -> s.h1; s.verb == SHRINK && s.opt and SHRINK_PROFILE != 0 -> s.aux0; else -> -1 }
             if (prof >= 0) {
                 val p = EffectsSim.walkProfile(cache, prof * 4) ?: return null
                 s.profile = p
@@ -420,6 +426,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         // §7.2: an in-place track's backdrop is none and its ease never falls (5). Ruled (C3, the seventeen): every non-WAIT segment of
         // an in-place track is checked (the text names "its non-WAIT segment's" ease; two of them are 12 at the values)
         for (t in tracks) if (t.inPlace && (t.backdrop != BD_NONE || t.segs.any { it.verb != WAIT && !nonDecreasing(it) })) return null
+        // §12.6: a BURN's ease never falls (5), whatever its track's backdrop
+        for (t in tracks) if (t.segs.any { it.verb == BURN && !nonDecreasing(it) }) return null
         return Prog(tracks, Span(lo, hi), version, own, land)
     }
 
@@ -440,8 +448,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             s.verb == DRAW && scaled() -> a <= ANCHOR_BOTTOM
             else -> a == 0
         }
-        // §12.9: verb 7 is 5 without bit 14 (verb 8 stays 5 here: BURN is not this model's yet)
-        if (s.verb > (if (!s.v2) REVEAL else if (flow()) FLOW else GLYPHS) || u8(s.raw, 21) != 0 || u8(s.raw, 29) != 0 || !anchorOk) return false
+        // §12.9: verb 7 is 5 without bit 14, verb 8 without bit 16
+        if (s.verb > (if (s.v2 && burn()) BURN else if (!s.v2) REVEAL else if (flow()) FLOW else GLYPHS) || u8(s.raw, 21) != 0 || u8(s.raw, 29) != 0 || !anchorOk) return false
         for (pr in intArrayOf(u8(s.raw, 30), u8(s.raw, 31))) if (pr and 0x80 != 0 && ((pr shr 2) and 0x1F) > (if (s.v2) PREF_AUX1 else PREF_STEPS)) return false
         // build C1's ruling R1.3: `ease` is checked on every segment (0..2, else 5), whatever the verb
         if (s.ease > EASE_TABLE) return false
@@ -459,6 +467,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             SHRINK -> s.kind == 0 && s.opt and (if (squeeze()) (SHRINK_CARRY or SHRINK_PROFILE) else 0).inv() == 0
             // §12.4 (bit 14): kinds 0 old and 4 new, no opt bit
             FLOW -> (s.kind == KIND_OLD || s.kind == KIND_NEW) && s.opt == 0
+            // §12.6 (bit 16): kind 0, opt bit 7 only
+            BURN -> s.kind == 0 && s.opt and 0x7F == 0
             // §8.4 (C4): kind 2 ROWS on a bit-12 build only ("on a build without bit 12 kind 2 is 5, as on C3"); opt bit 7,
             // and on kind 2 bit 3 `box` (§8.5: "on kinds 0 and 1 it stays 5"; its role is decided after substitution)
             GLYPHS -> (s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x7F == 0 ||
@@ -482,6 +492,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                   else s.xL == 0 && s.xR == 0 && s.y == 0 && s.dxL == 0 && s.dxR == 0 && s.dy == 0 && s.aux0 == 0 && s.aux1 == 0
         // §12.4: FLOW uses kind, src, lvl0, lvl1, h1, w0, w1 and aux0 (bit 0 the axis, bits 1–15 zero); every other field 0
         FLOW -> s.xL == 0 && s.xR == 0 && s.y == 0 && s.dxL == 0 && s.dxR == 0 && s.dy == 0 && s.h0 == 0 && s.aux1 == 0 && s.aux0 and 0xFFFE == 0
+        // §12.6: BURN uses src, y, dy, h0, h1, w0, w1 (bits 12–15 zero), aux0 and aux1; every other field 0
+        BURN -> s.xL == 0 && s.xR == 0 && s.dxL == 0 && s.dxR == 0 && s.lvl0 == 0 && s.lvl1 == 0 && s.w1 and 0xF000 == 0
         else -> if (s.kind == GLYPH_ROWS) rowsFieldsOk(s)
                 else s.h1 == 0 && s.w0 == 0 && s.w1 == 0 && s.aux1 == 0 && s.anchor == 0 && (s.kind == GLYPH_CELLS || s.aux0 == 0)
     }
@@ -598,6 +610,16 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                         if (if (s.kind == KIND_OLD) !srcOk(s, attachedOk = true) else s.src != 0) return false
                         s.e = easeE(s.ease, s.steps, s.tableE)
                         if (s.e.any { eased(s.lvl0, s.lvl1 - s.lvl0, it) !in 0..15 }) return false
+                    }
+                    // §12.6, §12.9's BURN values (12): H0 < 0 or D < 0 (s16); kw 0 with Tmax ≥ 1; fl 0; an odd left edge
+                    // (either lens); `src` (§12.2's form without 0x11). Every level is a nibble of w0 or w1
+                    BURN -> {
+                        if (s.y < 0 || s.dy < 0) return false
+                        if (s.aux0 and 0xFF != 0 && s.aux0 shr 8 == 0) return false
+                        if (s.aux1 shr 8 == 0) return false
+                        if (t.rectL.x and 1 != 0 || t.rectR.x and 1 != 0) return false
+                        if (!srcOk(s, attachedOk = false)) return false
+                        s.e = easeE(s.ease, s.steps, s.tableE)
                     }
                     GLYPHS -> {
                         s.e = easeE(s.ease, s.steps, s.tableE)
@@ -798,6 +820,11 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         // §12.9: SHRINK 64·Ha more with a profile; FLOW (either kind) 3·A + 64·NL (NL: axis V (Wa + 1) >> 1, axis H Ha)
         SHRINK -> (if (s.isWScaled) 13 * a else 3 * a) + (if (s.opt and SHRINK_PROFILE != 0) 64 * ha else 0L)
         FLOW -> 3 * a + 64 * (if (s.aux0 and 1 != 0) ha else (wa + 1) / 2)
+        // §12.9: BURN 3·A + 10·Wa·min(S + Tmax, Ha) + 64·(NL + ⌈NL / kw⌉ + 1), kw read as 1 when Tmax is 0
+        BURN -> {
+            val tmax = s.aux0 and 0xFF; val kw = if (tmax == 0) 1 else s.aux0 shr 8; val nl = (wa + 1) / 2
+            3 * a + 10 * wa * minOf(((s.aux1 and 0xFF) + tmax).toLong(), ha) + 64 * (nl + (nl + kw - 1) / kw + 1)
+        }
         else -> if (s.kind == GLYPH_ROWS) EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0) else s.cells?.let { l ->
             // CELLS: per cell its box (clipped by Wa, Ha) + 16·Lg + 10·g + 64 over the glyphs its old, new and the
             // alphabet's codes name in its font — codes 0 and 32 name no glyph for this sum
@@ -1144,6 +1171,12 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     else EffectsSim.flowOld(buf, stride, area, offs(stateAt(t, b)!!.second).let { o -> IntArray(nl) { minOf(o[it], area.h) } },
                         offs(j).let { o -> IntArray(nl) { minOf(o[it], area.h) } }, gTable(t, b, k), vacate(s, j, shadow, stride, area))
                 }
+                // §12.6 (bit 16): h_λ = H0 + ((D·e + 2048) >> 12) + R(λ) over the column pairs, the flicker's φ = ⌊j / fl⌋
+                BURN -> {
+                    val r = EffectsSim.profileLines(s.profile!!, (area.w + 1) shr 1)
+                    EffectsSim.burn(buf, stride, area, IntArray(r.size) { s.y + ((s.dy * s.e[j] + 2048) shr 12) + r[it] }, seed(o, s),
+                        j / (s.aux1 shr 8), s.w0, s.w1, s.aux0, s.aux1 and 0xFF, vacate(s, j, shadow, stride, area))
+                }
                 GLYPHS -> when (s.kind) {
                     GLYPH_CELLS -> EffectsSim.cells(buf, stride, area, s.cells!!, seed(o, s), s.steps, j, v.x, v.y, v.lvl)
                     GLYPH_RAIN -> EffectsSim.rain(buf, stride, shadow, area, s.rain!!, seed(o, s), j, v.e, v.x, v.y, v.lvl)
@@ -1464,6 +1497,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         const val PIECES = 4; const val SHRINK = 5; const val GLYPHS = 6
         /** §12.4 (bit 14): verb 7 FLOW. */
         const val FLOW = 7
+        /** §12.6 (bit 16): verb 8 BURN. */
+        const val BURN = 8
         /** §12.5 (bit 15): SHRINK's opt bit 0 the carry, bit 1 the row profile. */
         const val SHRINK_CARRY = 0x01; const val SHRINK_PROFILE = 0x02
         /** §12.2 (bit 14): the vacate's v — 0x10 `new` at rest, 0x11 `new` attached. */

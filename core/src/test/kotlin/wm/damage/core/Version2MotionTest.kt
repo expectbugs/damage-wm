@@ -36,8 +36,8 @@ import wm.damage.core.wire.TextureCache
 class Version2MotionTest {
 
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xdff), 0x7c)
-    // the DSL's peer is a build with bits 14 and 15 (D50 item 8: the DSL refuses nothing by capability)
-    private fun model() = MotionSim(scaled = { true }, effects = { true }, flow = { true }, squeeze = { true })
+    // the DSL's peer is a build with bits 14 to 16 (D50 item 8: the DSL refuses nothing by capability)
+    private fun model() = MotionSim(scaled = { true }, effects = { true }, flow = { true }, squeeze = { true }, burn = { true })
 
     // ------------------------------------------------------------------------------------------------ the vectors
     private fun vectorDir(): Path {

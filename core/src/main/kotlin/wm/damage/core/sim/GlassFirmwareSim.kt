@@ -88,9 +88,11 @@ private object Fw {
     const val FEATURE_PULSE = 1 shl 13
     const val FLAG_PULSE = 1 shl 7
     /** §12.10: DamageCaps bit 14 (FLOW, the line profile, the vacate 0x10/0x11 and its ramp, the waiting track) and bit 15
-     *  (the squeeze: SHRINK's carry, row profile and quiver; it needs bit 14). No flag bit: gated by EFFECTS. */
+     *  (the squeeze: SHRINK's carry, row profile and quiver) and bit 16 (BURN, verb 8), each with bit 14. No flag bit:
+     *  gated by EFFECTS. */
     const val FEATURE_FLOW = 1 shl 14
     const val FEATURE_SQUEEZE = 1 shl 15
+    const val FEATURE_BURN = 1 shl 16
     /** §6.8 (build C2): DamageCaps bit 10 and flag bit 4 BIND. */
     const val FEATURE_BIND = 1 shl 10
     const val FLAG_BIND = 1 shl 4
@@ -167,7 +169,7 @@ class GlassFirmwareSim() : LensPanels {
     }
 
     class LensCtx(scaled: () -> Boolean = { false }, effects: () -> Boolean = { false }, rows: () -> Boolean = { false },
-                  flow: () -> Boolean = { false }, squeeze: () -> Boolean = { false }) {
+                  flow: () -> Boolean = { false }, squeeze: () -> Boolean = { false }, burn: () -> Boolean = { false }) {
         val stride = (Geometry.PANEL_W + 1) / 2
         /** Build C2 (§6.2 step 1): the context exists — made by this lens's first Damage message (an image message or a
          *  control op); the input hook's peek finds none before it. A reboot makes a fresh one (false). READING: which
@@ -273,7 +275,7 @@ class GlassFirmwareSim() : LensPanels {
         var directActive = false
         /** §5: this lens's motion engine — slots, counters, notify bodies; [scaled] says the build reads DRAW's h0, h1
          *  and anchor (§6.6). */
-        val motion = MotionSim(scaled, effects, rows, flow, squeeze)
+        val motion = MotionSim(scaled, effects, rows, flow, squeeze, burn)
         /** §6 (build C2): this lens's binding table, S and input hook; build C3 (§7.8) the ring list and kind 3. */
         val bind = BindSim(motion, effects)
     }
@@ -295,9 +297,9 @@ class GlassFirmwareSim() : LensPanels {
      *  know the heap either): JBD4010 by default, so a mode-24 hint takes the partial path. */
     @Volatile var panelRecord: Long = PANEL_JBD4010
 
-    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild)
+    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild)
         private set
-    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild)
+    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild)
         private set
     private fun ctx(arm: Arm) = if (arm == Arm.LEFT) left else right
 
@@ -306,8 +308,8 @@ class GlassFirmwareSim() : LensPanels {
      *  shadow, the lease, the texture cache, the flags — and RIGHT's uptime restarts. */
     @Synchronized
     fun rebootForTest(arm: Arm, now: Long) {
-        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild)
-        else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild); uptimeOffsetMs = now; wearCached = 0 }
+        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild)
+        else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild); uptimeOffsetMs = now; wearCached = 0 }
         diag.event("reboot", "$arm rebooted: RAM cleared")
     }
 
@@ -447,9 +449,11 @@ class GlassFirmwareSim() : LensPanels {
     private fun rowsBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_ROWS != 0
     /** §8.7 (build C4): DamageCaps bit 13 — mode 26 sub 9 PULSE, flag bit 7, telemetry 42 and 43. */
     private fun pulseBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_PULSE != 0
-    /** §12.10: bit 14; bit 15 only with it ("Bits 15–17 each need bit 14" — READING: a build reporting 15 alone has neither). */
+    /** §12.10: bit 14; bits 15 and 16 only with it ("Bits 15–17 each need bit 14" — READING: a build reporting one of them
+     *  without 14 has neither). */
     private fun flowBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_FLOW != 0
     private fun squeezeBuild() = flowBuild() && features() and Fw.FEATURE_SQUEEZE != 0
+    private fun burnBuild() = flowBuild() && features() and Fw.FEATURE_BURN != 0
 
     /** `FIRMWARE.md` §5.10: in the vectors the `tick` op's value IS the OS tick the engine reads (the C's `FW_MS_TICK`,
      *  a `uint32_t`); live, the clock is milliseconds and the tick runs 1.024 per ms. Only the engine reads it. */

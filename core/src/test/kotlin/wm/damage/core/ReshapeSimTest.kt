@@ -23,7 +23,8 @@ import wm.damage.core.wire.DamageMsg
  * `FIRMWARE.md` §12 bits 14 and 15 (AK1a) through the simulator and the DSL, each rule written from the contract's TEXT:
  * the bits (§12.10), the line profile's walk and reading (§12.3), FLOW's fields, context, values and both kinds' pixels
  * (§12.4), the vacate's form and ramp (§12.2), SHRINK's carry, row profile, 0x11 and quiver (§12.5), the waiting track
- * (§12.8) and the budget's terms (§12.9). The records come from this file's own encoder, from the contract's tables.
+ * (§12.8) and the budget's terms (§12.9). The records come from this file's own encoder, from the contract's tables. Bit 16
+ * (AK1b-1): BURN's contexts at the validator, its budget term and its DSL; its pictures and refusals are [BurnSimTest]'s.
  */
 class ReshapeSimTest {
 
@@ -364,7 +365,13 @@ class ReshapeSimTest {
             11264L to Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.Level(0)) { flow(Motion.LAYER_NEW, 4, prof, axis = Motion.AXIS_H) } },
             (1024L + 2016 + 3 * 2016 + 64 * 32) to Motion.program2(PROG4, FX, own = true) { track(odd, Backdrop.Level(0)) { flow(Motion.LAYER_NEW, 4, prof) } },
             29696L to Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0, profile = prof) } })
-        for ((want, prog) in cases) {
+        // §12.6: 3·A + 10·Wa·min(S + Tmax, Ha) + 64·(NL + ⌈NL / kw⌉ + 1), kw read as 1 when Tmax is 0
+        fun burn(area: Rect, s: Int, tmax: Int, kw: Int) =
+            Motion.program2(PROG4, FX, own = true) { track(area, Backdrop.None) { burn(4, prof, dy = 8, scorch = s, tongue = tmax, knot = kw) } }
+        val burns = listOf(
+            (1024L + 3 * 2048 + 10 * 64 * 20 + 64 * (32 + 4 + 1)) to burn(AREA, 8, 12, 8), (1024L + 3 * 2048 + 10 * 64 * 32 + 64 * (32 + 5 + 1)) to burn(AREA, 8, 40, 7),
+            (1024L + 3 * 2048 + 64 * (32 + 32 + 1)) to burn(AREA, 0, 0, 0), (1024L + 3 * 2016 + 10 * 63 * 9 + 64 * (32 + 1 + 1)) to burn(odd, 0, 9, 200))
+        for ((want, prog) in cases + burns) {
             val v = model().validate(records(prog), PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true)
             assertTrue(v is MotionSim.Prog, "the model takes it ($v)")
             assertEquals(want, model().cost(v as MotionSim.Prog), "the model"); assertEquals(want, prog.cost(IntArray(4)), "the DSL")
@@ -385,7 +392,9 @@ class ReshapeSimTest {
             12 to Motion.program2(PROG4, FX, own = true) {
                 track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0, vacate = Motion.VACATE_NEW, ramp = 4) }
                 track(AREA, Backdrop.Level(3)) { wait(4); fill(12, 2) }
-            })
+            },
+            5 to Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.None) { wait(2)
+                burn(4, prof, dy = 300, y = 40, ease = ease, tongue = 40, knot = 8, scorch = 8, flicker = 2, density = 24, below = Motion.VACATE_NEW, ramp = 3, seed = 9, mixTag = true) } })
         for ((i, c) in cases.withIndex()) {
             val (without, prog) = c
             Motion.play(prog, 0, 34, 1, 0, IntArray(4))
@@ -393,11 +402,49 @@ class ReshapeSimTest {
             val v = model().validate(cache, PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true)
             assertTrue(v is MotionSim.Prog, "#$i: the model takes what the DSL built ($v)")
             assertEquals(prog.cost(IntArray(4)), model().cost(v as MotionSim.Prog), "#$i: the cost")
-            assertEquals(without, reason(model(f14 = false).validate(cache, PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true)), "#$i without bit 14")
+            assertEquals(without, reason(model(f14 = false).validate(cache, PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true)), "#$i without bits 14 to 16")
         }
     }
 
-    /** The DSL refuses at the build or the play what the walk refuses (§12.2–§12.5, §12.8). */
+    /** §12.6: BURN runs only in an OWN program, so a SET, a fire and a COMMIT naming it are 5; a RETARGET is 12 (§12.9). The
+     *  walk's first read range holds the ragged edge without its padding — the DSL's and the model's alike. */
+    @Test
+    fun burnIsRefusedWhereAProgramIsBoundAndItsEdgeIsRead_12_6() {
+        val prof = Motion.Profile(PROF4, intArrayOf(0, 2048, 4095, 7))
+        val prog = Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.None) { burn(4, prof, dy = 8) } }
+        val c = records(prog)
+        for (op in MotionSim.Op.entries) assertEquals(if (op.bound) 5 else 0, reason(model().validate(c, PROG4, IntArray(4), op, armed = true)), "$op")
+        assertEquals(false, model().ownStructureOk(c, PROG4, armed = true), "a SET's own structure")
+        val v = model().validate(c, PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true) as MotionSim.Prog
+        assertEquals(MotionSim.Span(PROG4 * 4, PROF4 * 4 + 10), v.first, "the model's first read range")
+        assertEquals(PROG4 * 4 until PROF4 * 4 + 10, prog.firstRange(IntArray(4)), "the DSL's")
+        fun below(v: Int) = Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, below = v) } }.tracks[0].usesNew
+        assertEquals(listOf(false, true), listOf(below(9), below(Motion.VACATE_NEW)), "a level below reads no shadow, 0x10 does")
+    }
+
+    /** END on the model walks the build the DSL builds for (AK1aG's class): a BURN's last step, its below under the burnt height,
+     *  the panel's own picture above the fire. */
+    @Test
+    fun theEndOfABurnIsDrawnOnTheBuildTheDslBuildsFor_12_6() {
+        val prog = Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.None) { burn(4, Motion.Profile(PROF4, intArrayOf(0)), dy = 10, tongue = 0, scorch = 2, scorchLvl = 6, below = 9) } }
+        val base = ByteArray(STRIDE * 480) { 0x33 }
+        val end = Motion.endOnModel(prog, IntArray(4), records(prog), base, base.copyOf(), left = true)
+        assertEquals(List(8) { 9 } + listOf(6, 6) + List(22) { 3 }, (0 until 32).map { d -> EffectsSim.nib(end, STRIDE, 120, 131 - d) })
+    }
+
+    /** §12.6: every field of the DSL's BURN where the contract puts it — the DSL's record equals this file's own encoder's. */
+    @Test
+    fun theDslsBurnIsTheContractsBytes_12_6() {
+        val built = Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.None) {
+            burn(5, Motion.Profile(PROF4, intArrayOf(4095)), dy = 0x123, ease = Motion.Ease.EaseOut, y = 0x45, tongue = 0x67, knot = 0x89, scorch = 0xAB, flicker = 0xCD, hot = 1, tip = 2,
+                scorchLvl = 3, ember = 4, density = 0xEF, char = 5, below = Motion.VACATE_NEW, ramp = 4, seed = 0x6789, mixTag = true,
+                prefs = listOf(Motion.Pref(2, Motion.Field.Y))) } }
+        val want = seg2(8, 5, ease = 1, src = 0x410, y = 0x45, dy = 0x123, opt = 0x80, h0 = 0x6789, h1 = PROF4, w0 = 0x4321, w1 = 0x05EF, aux0 = 0x8967, aux1 = 0xCDAB)
+        want[30] = (0x80 or (4 shl 2) or 2).toByte()                                  // §5.4's pref: field 4 (y) from P2
+        assertContentEquals(prog2(OWN, track(AREA, BD_NONE, want)), built.bytes)
+    }
+
+    /** The DSL refuses at the build or the play what the walk refuses (§12.2–§12.6, §12.8). */
     @Test
     fun theDslRefusesWhatTheWalkRefuses_12() {
         val prof = Motion.Profile(PROF4, intArrayOf(4095))
@@ -419,10 +466,28 @@ class ReshapeSimTest {
             // §7.4: layer new's src must be 0 (12) — a ramp or a vacate there is refused, never dropped (review AK1a-V1 a, notes)
             "PIECES layer new with a ramp" to { own { track(AREA, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 4, ramp = 2) } } },
             "PIECES layer new with a vacate" to { own { track(AREA, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 4, vacate = Motion.VACATE_NEW) } } },
+            // §12.6, §12.9: BURN's context and ease (5), the none rule (2), its values (12)
+            "BURN not OWN" to { Motion.program2(PROG4, FX) { track(AREA, Backdrop.Level(0)) { burn(4, prof, dy = 8) } } },
+            "BURN, a falling ease" to { own { track(AREA, Backdrop.Level(0)) { burn(4, prof, dy = 8, ease = Motion.Ease.table(TAB4, intArrayOf(3000, 2000, 3000, 4096))) } } },
+            "two BURNs over none" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8); burn(4, prof, dy = 8, y = 8) } } },
+            "BURN y −1" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, y = -1) } } },
+            "BURN dy −1" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = -1) } } },
+            "BURN kw 0 with tongues" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, tongue = 1, knot = 0) } } },
+            "BURN fl 0" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, flicker = 0) } } },
+            "BURN on an odd left edge" to { own { track(Rect(101, 100, 64, 32), Backdrop.None) { burn(4, prof, dy = 8) } } },
+            "BURN 0x11" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, below = Motion.VACATE_ATTACHED) } } },
+            "BURN ramp past n" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, below = Motion.VACATE_NEW, ramp = 5) } } },
+            "BURN, a level 16" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, hot = 16) } } },
+            "BURN, a tongue of 256" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, tongue = 256) } } },
+            "BURN, a parameter on the seed" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, prefs = listOf(Motion.Pref(0, Motion.Field.H0))) } } },
             "a later track short of s_e" to { own {
                 track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0) }
                 track(AREA, Backdrop.Level(3)) { wait(3); fill(12, 2) } } })
         for ((what, build) in cases) assertFailsWith<LintError>(what) { Motion.play(build(), 0, 34, 1, 0, IntArray(4)) }
+        // BURN's y and dy by parameters are read at the PLAY, not at the build
+        val byParams = own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, y = 4, prefs = listOf(Motion.Pref(0, Motion.Field.DY), Motion.Pref(1, Motion.Field.Y))) } }
+        Motion.play(byParams, 0, 34, 1, 0, intArrayOf(8, 0, 0, 0))
+        for (p in listOf(intArrayOf(8, -1, 0, 0), intArrayOf(-1, 4, 0, 0))) assertFailsWith<LintError>("BURN's dy, y ${p.toList()}") { Motion.play(byParams, 0, 34, 1, 0, p) }
     }
 
     // ------------------------------------------------------------------------------- the fixture and the encoder
@@ -455,7 +520,7 @@ class ReshapeSimTest {
         val FX = Motion.effects(DamageMsg.Caps(2, 0xdff), 0x7c)
 
         fun model(f14: Boolean = true, f15: Boolean = true) =
-            MotionSim(scaled = { true }, effects = { true }, rows = { true }, flow = { f14 }, squeeze = { f14 && f15 })
+            MotionSim(scaled = { true }, effects = { true }, rows = { true }, flow = { f14 }, squeeze = { f14 && f15 }, burn = { f14 })
         fun reason(v: Any) = if (v is MotionSim.Prog) 0 else -(v as Int)
         fun cache(prog: ByteArray, vararg recs: Pair<Int, ByteArray>) =
             ByteArray(CACHE).also { c -> prog.copyInto(c, PROG4 * 4); for ((o4, b) in recs) b.copyInto(c, o4 * 4) }
