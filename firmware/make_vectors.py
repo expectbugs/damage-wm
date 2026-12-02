@@ -6076,7 +6076,7 @@ def vectors_v7(kf, v5):
             (one(w2(2), bn(6, rag, y=30, dy=60, **fire)), 8),                         # WAITs first: the state at j = 0 (φ 0, h = y + R)
             (one(bn(4, rag, dy=60, **fire), bn(4, rag, y=60, dy=60, **fire), bd=4), 8),   # two BURNs over a level backdrop
             (own(track(OA, BD_NONE, bn(8, rag, dy=100, **fire)), track(rect(120, 80, 60, 160), 5, f2(8, 12))), 8),   # a later track over it (§7.2's: taken)
-            (own(track(OA, BD_NONE, sh(4, w=(300, 0), vacate=2)), track(OA, BD_NONE, w2(4), bn(4, rag, dy=100, **fire))), 8)]   # BURN in a waiting track (§12.8)
+            (own(track(OA, BD_NONE, sh(4, w=(300, 0), vacate=2)), track(OA, BD_NONE, w2(4), bn(4, rag, dy=100, **fire))), 8)]   # BURN in a waiting track (§12.8): it lies inside the in-place track, so it is taken with or without §12.6's exception
     st, t = plays(good, seed=sd)
     under = one(bn(8, rag, y=60, dy=100, below=VAC_NEW | 2 << 8, **fire))             # a phone frame under the fire shows below it
     st += [step(tk(t), em(play(0, P, under, 0x7490), 0, 8)), step(tk(t + P), wake()),

@@ -443,9 +443,9 @@ object Motion {
         fun area(left: Boolean) = if (left) areaL else areaR
         val usesSelf: Boolean get() = backdrop is Backdrop.Self || segments.any { (it.verb == DRAW || it.verb == REVEAL) && it.kind == KIND_SELF }
         /** Build C3 (§7.2): a `new` source (DRAW, REVEAL, PIECES layer new) or backdrop; a rain with reveal 1 reads the
-         *  shadow too, and so do a vacate and BURN's below of 0x10 or 0x11 (§12.2). */
+         *  shadow too, and so does a vacate of 0x10 or 0x11 (§12.2). Not BURN's below: BURN's own rules (OWN only, no RETARGET) decide first. */
         val usesNew: Boolean get() = backdrop is Backdrop.New || segments.any { ((it.verb in DRAW..PIECES || it.verb == FLOW) && it.kind == KIND_NEW) ||
-            it.rain?.reveal == 1 || (((it.inPlace && it.verb != GLYPHS) || it.verb == BURN) && it.src and 0xFF >= VACATE_NEW) }
+            it.rain?.reveal == 1 || (it.inPlace && it.verb != GLYPHS && it.src and 0xFF >= VACATE_NEW) }
         val inPlace: Boolean get() = segments.any { it.inPlace }
         /** §5.5's pair form: the bounding box of the track's rects over both lenses. */
         val box: Rect get() = areaL.union(areaR)
@@ -794,7 +794,7 @@ object Motion {
         val bytes = byteArrayOf(2, tracks.size.toByte(), (length and 0xFF).toByte(), (length shr 8).toByte(), flags.toByte(), 0, 0, 0) + body.toByteArray()
         val tables = tracks.flatMap { t -> t.segments.mapNotNull { it.ease as? Ease.Table } }.distinctBy { it.off4 }
         val glyphTables = LinkedHashMap<Int, ByteArray>()
-        // §12.3: the line profiles FLOW and SHRINK name are the program's tables too (written with it)
+        // §12.3: the line profiles FLOW, SHRINK and BURN (its ragged edge) name are the program's tables too (written with it)
         val profiles = tracks.flatMap { t -> t.segments.mapNotNull { it.profile } }.distinctBy { it.off4 }
         for (t in tracks) for (s in t.segments) {
             s.cells?.let { c -> glyphTables[c.off4] = c.bytes; for (l in c.lists) { glyphTables[l.off4] = l.bytes; glyphTables[l.alphabet.off4] = l.alphabet.bytes } }
@@ -1430,7 +1430,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             if (!axisH && (t.areaL.x and 1 != 0 || t.areaR.x and 1 != 0)) throw LintError("track $ti: FLOW on axis V with an odd left edge (${t.areaL.x}, ${t.areaR.x}) (§12.4) — refused (12)")
             if (r.kind == Motion.LAYER_OLD && !skip(Motion.Field.W0, Motion.Field.W1) && (f0 < 0 || f1 < f0))
                 throw LintError("track $ti: FLOW layer old needs f0 ≥ 0 and f1 ≥ f0 (f0 $f0, f1 $f1) (§12.4) — refused (12)")
-            if (!skip(Motion.Field.STEPS) && (if (r.kind == Motion.LAYER_OLD) !vacateForm(r, attached = true) else r.src != 0))
+            if (!(if (r.kind == Motion.LAYER_OLD) vacateForm(r, attached = true) else r.src == 0))
                 throw LintError("track $ti: FLOW's src 0x${r.src.toString(16)} (§12.2, §12.4) — refused (12)")
             if (levelsBad(e)) throw LintError("track $ti: FLOW's level leaves 0..15 along its ease (§12.4) — refused (12)")
         }
@@ -1441,7 +1441,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             if (r.aux0 and 0xFF != 0 && r.aux0 shr 8 == 0) throw LintError("track $ti: BURN's kw 0 with tongues (§12.6) — refused (12)")
             if (r.aux1 shr 8 == 0) throw LintError("track $ti: BURN's fl 0 (§12.6) — refused (12)")
             if (t.areaL.x and 1 != 0 || t.areaR.x and 1 != 0) throw LintError("track $ti: BURN with an odd left edge (${t.areaL.x}, ${t.areaR.x}) (§12.6) — refused (12)")
-            if (!skip(Motion.Field.STEPS) && !vacateForm(r, attached = false))
+            if (!vacateForm(r, attached = false))
                 throw LintError("track $ti: BURN's below 0x${r.src.toString(16)} is not of §12.2's form (a level, or 0x10 with r ≤ ${r.steps}) — refused (12)")
         }
         if (r.verb == Motion.GLYPHS) {

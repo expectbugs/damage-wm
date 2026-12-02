@@ -406,8 +406,9 @@ class ReshapeSimTest {
         }
     }
 
-    /** §12.6: BURN runs only in an OWN program, so a SET, a fire and a COMMIT naming it are 5; a RETARGET is 12 (§12.9). The
-     *  walk's first read range holds the ragged edge without its padding — the DSL's and the model's alike. */
+    /** §12.6: BURN runs only in an OWN program. A SET, a fire and a COMMIT refuse every OWN program (§7.2, 5); the same segment
+     *  in a program that is not OWN, over a level, is BURN's own context rule: 5 at every op. The walk's first read range holds
+     *  the ragged edge without its padding — the DSL's and the model's alike. */
     @Test
     fun burnIsRefusedWhereAProgramIsBoundAndItsEdgeIsRead_12_6() {
         val prof = Motion.Profile(PROF4, intArrayOf(0, 2048, 4095, 7))
@@ -415,11 +416,15 @@ class ReshapeSimTest {
         val c = records(prog)
         for (op in MotionSim.Op.entries) assertEquals(if (op.bound) 5 else 0, reason(model().validate(c, PROG4, IntArray(4), op, armed = true)), "$op")
         assertEquals(false, model().ownStructureOk(c, PROG4, armed = true), "a SET's own structure")
+        val s = seg2(8, 4, dy = 8, h1 = PROF4, w0 = 0xB35F, w1 = 0x0100, aux0 = 0x0100, aux1 = 0x0100)
+        assertContentEquals(prog2(OWN, track(AREA, BD_NONE, s)), prog.bytes, "the same segment")
+        assertEquals(0, why(prog2(OWN, track(AREA, 0, s))), "OWN over a level")
+        val plain = prog2(0, track(AREA, 0, s))
+        for (op in MotionSim.Op.entries) assertEquals(5, why(plain, op = op), "not OWN, $op")
+        assertEquals(false, model().ownStructureOk(cache(plain, PROF4 to profile(4095)), PROG4, armed = true), "not OWN, a SET's own structure")
         val v = model().validate(c, PROG4, IntArray(4), MotionSim.Op.PLAY, armed = true) as MotionSim.Prog
         assertEquals(MotionSim.Span(PROG4 * 4, PROF4 * 4 + 10), v.first, "the model's first read range")
         assertEquals(PROG4 * 4 until PROF4 * 4 + 10, prog.firstRange(IntArray(4)), "the DSL's")
-        fun below(v: Int) = Motion.program2(PROG4, FX, own = true) { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, below = v) } }.tracks[0].usesNew
-        assertEquals(listOf(false, true), listOf(below(9), below(Motion.VACATE_NEW)), "a level below reads no shadow, 0x10 does")
     }
 
     /** END on the model walks the build the DSL builds for (AK1aG's class): a BURN's last step, its below under the burnt height,
@@ -475,11 +480,13 @@ class ReshapeSimTest {
             "BURN kw 0 with tongues" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, tongue = 1, knot = 0) } } },
             "BURN fl 0" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, flicker = 0) } } },
             "BURN on an odd left edge" to { own { track(Rect(101, 100, 64, 32), Backdrop.None) { burn(4, prof, dy = 8) } } },
+            "BURN on an odd left edge on RIGHT alone" to { own { track(AREA, Rect(107, 100, 64, 32), Backdrop.None) { burn(4, prof, dy = 8) } } },
             "BURN 0x11" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, below = Motion.VACATE_ATTACHED) } } },
             "BURN ramp past n" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, below = Motion.VACATE_NEW, ramp = 5) } } },
             "BURN, a level 16" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, hot = 16) } } },
             "BURN, a tongue of 256" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, tongue = 256) } } },
-            "BURN, a parameter on the seed" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, prefs = listOf(Motion.Pref(0, Motion.Field.H0))) } } },
+            "BURN, a seed of 65,536" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, seed = 0x10000) } } },
+            "BURN, a parameter on aux0 (Tmax and kw)" to { own { track(AREA, Backdrop.None) { burn(4, prof, dy = 8, prefs = listOf(Motion.Pref(0, Motion.Field.AUX0))) } } },
             "a later track short of s_e" to { own {
                 track(AREA, Backdrop.None) { shrink(4, w0 = 64, w1 = 0) }
                 track(AREA, Backdrop.Level(3)) { wait(3); fill(12, 2) } } })
