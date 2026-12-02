@@ -439,9 +439,10 @@ internal object ShipVectors {
     /**
      * C4 K3c (D46 item 10; `FIRMWARE.md` §8.9, §8.10): stage 6's acts — Main on text rows at ladder stage 6 on a bit-12
      * build, 256 KiB with BIND: a notch down and a notch up for each effect that plays on text rows at 352 (a ring
-     * list: RING tables) and for Depth and Scramble at 480 (a plain list: plain tables). INPUTS ONLY: they are not
-     * among [acts] (X3D compares committed files), are written by `ShipRowsTest` with `DAMAGE_SHIP_DUMP=DIR`, and get
-     * their expectations from the fork's runner — as K1's v6-rows inputs. T and P are the staging's (0 here: as staged).
+     * list: RING tables) and for Depth and Scramble at 480 (a plain list: plain tables). Among [acts] since the fork's
+     * runner filled them (C4 K3F's post-fill step): X3D plays and compares them as every act, on [recordsForms] — the row
+     * tables, the face block and the records are no program the other forms name. T and P are the staging's (0 here: as
+     * staged).
      */
     fun rowsActs(): List<ScrollSpec> =
         wm.damage.core.motion.ScrollEffects.ROWS_EFFECTS.map { e -> ScrollSpec("${PREFIX6}scroll-${e.id}-rows-352", e, 352, 0, 0, stage = 6) } +
@@ -676,7 +677,7 @@ internal object ShipVectors {
 
     /** Every ship act: the transitions ([specs]), then SV-083's scroll and notice acts, then SVR's ring acts, then SV2's,
      *  then X2MX2's, then SV3's, then K1-2 stage 4f's list-1 acts, then DW-3's wheel acts. */
-    fun acts(): List<Act> = specs() + scrollSpecs() + noticeSpecs() + ringSpecs() + sv2Acts() + x2mx2Acts() + sv3Acts() + list1Acts() + wheelActs() + dm2aActs() + dm2bActs()
+    fun acts(): List<Act> = specs() + scrollSpecs() + noticeSpecs() + ringSpecs() + sv2Acts() + x2mx2Acts() + sv3Acts() + list1Acts() + wheelActs() + dm2aActs() + dm2bActs() + rowsActs()
 
     /** [act] as the rig plays it, and its vector. */
     suspend fun captureAct(act: Act): Captured = when (act) {
