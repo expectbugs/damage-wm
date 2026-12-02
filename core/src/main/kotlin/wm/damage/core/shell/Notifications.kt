@@ -67,7 +67,7 @@ class Notifications(text: TextRasterizer) {
 
     /**
      * POP P3b (`POPOVER.md` §3.5; D54 items 2 and 9): the box's row cursor — the selected row (0 = [firstRow], then the notice's
-     * actions) or [ON_BODY] while it walks the body's hidden lines ([moveCursor]). At rest on the first row with the body at
+     * actions) or [BodyText.ON_BODY] while it walks the body's hidden lines ([moveCursor]). At rest on the first row with the body at
      * its top (every show, and a coalesce that brings other actions: a new episode); kept across one that brings the same.
      */
     var row = 0
@@ -81,20 +81,14 @@ class Notifications(text: TextRasterizer) {
      *  forms never take focus and draw none ([NoticeSurface.paint]). */
     fun rowsOf(n: Notice): Int = NoticeSurface.rowsOf(n)
 
-    /**
-     * POP P3b, R4 (`POPOVER.md` §3.5: "Scroll moves the row cursor (wrapping onto Done / the actions) or scrolls the
-     * body"): one walk over the body's hidden lines — each a scroll position, top first — and then the rows, wrapping at
-     * both ends. A body that fits adds no stop. Only for a box with rows; one without scrolls its body ([scrollBody]).
-     */
+    /** POP P3b, R4: one notch of a box with rows ([BodyText.walk]); one without scrolls its body ([scrollBody]). */
     fun moveCursor(delta: Int, l: Layout) {
         val n = current ?: return
         val rows = rowsOf(n)
         if (rows == 0) return
-        val hidden = maxOf(0, surface.bodyLines(n, l).size - surface.maxLinesFor(n, l))
-        val stops = if (hidden > 0) hidden + 1 else 0
-        val at = if (row == ON_BODY) scroll else stops + row
-        val next = (at + delta).mod(stops + rows)
-        if (next < stops) { row = ON_BODY; scroll = next } else row = next - stops
+        val (r, at) = BodyText.walk(row, scroll, delta, maxOf(0, surface.bodyLines(n, l).size - surface.maxLinesFor(n, l)), rows)
+        row = r
+        scroll = at
     }
 
     /** POP P3b: a new box's rows at rest, nothing in flight, nothing said. */
@@ -182,7 +176,7 @@ class Notifications(text: TextRasterizer) {
             scroll = 0
             // P3b: the same actions (a repeat) leave the cursor where his finger is; others (a new episode) are rows at rest
             // — but one on the body is back on the first row: the body is at its top again and may have no stop (P3b-V2 finding 2)
-            if (n.actions != cur.actions) resetRows() else if (row == ON_BODY) row = 0
+            if (n.actions != cur.actions) resetRows() else if (row == BodyText.ON_BODY) row = 0
             return oldRect
         }
         val i = queue.indexOfFirst { it.source == n.source && it.thread == n.thread }
@@ -405,8 +399,6 @@ class Notifications(text: TextRasterizer) {
         fun firstRow(n: Notice): String = if (n.appId == null) DISMISS else OPEN
         const val OPEN = "Open"
         const val DISMISS = "Dismiss"
-        /** POP P3b: [row] while the cursor walks the body's hidden lines. */
-        const val ON_BODY = -1
         /** POP P3b: an action row's words when no door runs it on this device, or its start failed (each fits a row in every
          *  font: `NoticeActionsTest`, desktop). */
         const val NOT_HERE = "Not available"

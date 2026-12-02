@@ -1123,7 +1123,7 @@ class OverlayCachedPaintTest {
                 r.shell.notifications.surface.maxLinesFor(n, r.shell.layout) } }
             assertTrue(hidden > 0, "the alert's body has lines out of sight ($hidden): the walk has body stops")
             val up = r.step("a notch up") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }
-            assertEquals(Notifications.ON_BODY to hidden, r.sample("on the body") { r.shell.notifications.row to r.shell.notifications.scroll },
+            assertEquals(wm.damage.core.shell.BodyText.ON_BODY to hidden, r.sample("on the body") { r.shell.notifications.row to r.shell.notifications.scroll },
                 "up from Dismiss: the cursor on the body, its last lines in sight")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch down, back")
             assertEquals(0, rowOf(r), "down from the body's end: Dismiss again")
@@ -1507,7 +1507,7 @@ class OverlayCachedPaintTest {
             alertBox(r, longAlert())
             graceToFocus(r, "the long body")
             r.gesture(EvenHubMsg.EV_SCROLL_TOP, "onto the body")
-            assertEquals(Notifications.ON_BODY, rowOf(r), "the cursor walks the body's hidden lines")
+            assertEquals(wm.damage.core.shell.BodyText.ON_BODY, rowOf(r), "the cursor walks the body's hidden lines")
             alertBox(r, greyAlert(text = "Grey tank nearly full"))
             assertEquals(0 to 0, r.sample("the repeat") { r.shell.notifications.row to r.shell.notifications.scroll },
                 "the same episode, a body that fits: the cursor at rest on the first row")
@@ -1544,6 +1544,131 @@ class OverlayCachedPaintTest {
                 }
                 r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss"); r.calm("gone")
             }
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ POP P4a: CONFIRM
+
+    private val longBody = "Delete \"The Long Name\"?\n" + (1..20).joinToString("\n") { "Line ${"%02d".format(it)} of what it does" }
+    private fun confirm(body: String = "It goes to the trash", double: Boolean = false) =
+        wm.damage.core.app.Confirm("Delete it?", body, "Delete", double = double)
+    private fun confirmLines(r: Rig): List<String> = if (!Files.exists(r.journalPath)) emptyList() else
+        Files.readAllLines(r.journalPath).filter { "\"kind\":\"confirm\"" in it }.map { Regex("\"detail\":\"([^\"]*)\"").find(it)!!.groupValues[1] }
+
+    /**
+     * P4a (D96 items 1 and 10): a long body is drawn over the two rows with its case kept, and one walk reaches every line of
+     * it — up from Cancel through the hidden lines, then the rows again. A tap on the body does nothing at all; Cancel is at
+     * rest, the act one notch away.
+     */
+    @Test
+    fun aConfirmsLongBodyIsReachedLineByLineAndATapOnItDoesNothing_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var acts = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openConfirm(confirm(longBody), w) { acts++ } } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "ask")
+            val m = r.shell.menu
+            val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertEquals(longBody, b.lines.joinToString("\n"), "whole, its case kept (no line of it wraps at this width)")
+            assertTrue(b.hidden > 0, "more lines than the box shows: ${b.lines.size} of ${b.visible}")
+            assertEquals(Triple(0, 0, "Cancel"), r.sample("at rest") { Triple(m.cursor, m.scroll, r.shell.menuLabels[m.cursor]) })
+            assertEquals(Level.HEAD to Level.DIM, r.sample("the bottom rule") { m.rect(r.shell.layout)!!.let { x -> r.shell.comp.composed[x.x, x.bottom - 1] to r.shell.comp.composed[x.right - 1, x.bottom - 1] } },
+                "its bottom rule says there are more lines: lit from the left end, the rest of it at its own level")
+            val seen = LinkedHashSet<Int>()
+            repeat(b.hidden + 1) {
+                r.gesture(EvenHubMsg.EV_SCROLL_TOP, "up the body")
+                val (row, at) = r.sample("on the body") { m.cursor to m.scroll }
+                assertEquals(wm.damage.core.shell.BodyText.ON_BODY, row, "notch $it up from Cancel is on the body")
+                seen += at
+            }
+            assertEquals((b.hidden downTo 0).toList(), seen.toList(), "every position of the body, the last lines first")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap on the body")
+            assertEquals(true to 0, r.shell.menuIsOpen to acts, "a tap on the body: nothing")
+            r.assertGlassMatchesBelief("the body's top, the box still up")
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap onto the act")
+            assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, r.sample("the act") { m.cursor })
+            r.gesture(EvenHubMsg.EV_CLICK, "the act")
+            assertEquals(false to 1, r.shell.menuIsOpen to acts, "the act, once")
+            r.assertGlassMatchesBelief("after the act")
+            assertEquals(listOf("'Delete it?': the act tapped"), confirmLines(r))
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (the envelope's row "a close from outside"): every other end of a confirm runs nothing, hands the spec its close,
+     * and the journal says which end it was — the cancel, the wheel, another menu, an emergency alert, another window, a
+     * whole-panel mode, a new height, a new session. The second step ends the same way, and forgets the first.
+     */
+    @Test
+    fun everyOtherEndOfAConfirmRunsNothingAndTheJournalSaysWhich_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var acts = 0
+            val stage = Stage(r.text)
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openConfirm(confirm(double = true), w) { acts++ } } }
+            r.shell.register(rows); r.shell.register(stage)
+            r.up()
+            val back: suspend () -> Unit = { r.shell.services.runOnShell { r.shell.services.openWindow("rows", null) }; r.calm("rows") }
+            val ends = listOf<Pair<String, suspend () -> Unit>>(
+                "his cancel" to { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel") },
+                "the wheel" to { r.shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the wheel"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") },
+                "another menu opened" to { r.shell.services.runOnShell { r.shell.services.openMenu(menuSpec("actions"), rows) }; r.calm("a menu"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") },
+                "an emergency alert" to { r.shell.postNotice(Notifications.Notice("ALERT · TEST", "e1", "the emergency", "12:00", emergency = true)); r.calm("the emergency") },
+                "a window opened" to { r.shell.services.runOnShell { r.shell.services.openWindow("stage", null) }; r.calm("the stage"); back() },
+                "a new height" to { r.shell.updateSettings { it.copy(heightMode = 352) }; r.calm("352") },
+                "a whole-panel mode" to { r.shell.services.runOnShell { r.shell.services.openWindow("stage", null); r.shell.services.openConfirm(confirm(double = true), stage) { acts++ }; r.shell.services.enterExclusive(stage) }; r.calm("the stage") },
+                "a new session" to { r.shell.services.runOnShell { r.shell.services.openWindow("rows", null); r.shell.services.openConfirm(confirm(double = true), rows) { acts++ } }; r.calm("a confirm"); r.shell.stop(); r.shell.start(); r.calm("again") },
+            )
+            for ((why, end) in ends) for (second in if (why == "his cancel" || why == "the wheel") listOf(false, true) else listOf(false)) {
+                val n = confirmLines(r).size
+                val own = why == "a whole-panel mode" || why == "a new session"                 // these two open theirs
+                if (!own) {
+                    r.gesture(EvenHubMsg.EV_CLICK, "ask")
+                    if (second) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act"); r.gesture(EvenHubMsg.EV_CLICK, "asked again") }
+                    assertEquals(true to second, r.sample("up") { (r.shell.menuConfirm != null) to (r.shell.menuConfirm?.second == true) }, "$why: the confirm is up")
+                }
+                end()
+                assertEquals(false, r.shell.menuIsOpen, "$why: the box is gone")
+                val said = confirmLines(r).drop(n)
+                assertEquals((if (second) listOf("'Delete it?': the act tapped — asked again") else emptyList()) +
+                    "'Delete it?'${if (second) ", second step" else ""}: closed — $why: nothing done", said, "$why: the journal's own line")
+                if (why == "an emergency alert") {
+                    waitUntil(10_000, 5, { "the alert takes focus" }) { r.shell.notifications.focused }
+                    r.gesture(EvenHubMsg.EV_CLICK, "dismissed"); r.calm("gone")
+                }
+            }
+            assertEquals(0, acts, "nothing ran")
+            r.assertGlassMatchesBelief("after every end")
+        } finally { r.close() }
+    }
+
+    /** P4a ("nothing is cut", and no work before the refusal): a title or an act wider than the widest box raises at the call,
+     *  and the box that was up is still up. One that fits only past the least width gets the wider box. */
+    @Test
+    fun aConfirmThatCannotBeDrawnWholeRaisesBeforeAnythingIsTouched_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "a menu")
+            val wide = "W".repeat(60)
+            for (c in listOf(confirm().copy(title = wide), confirm().copy(act = wide), confirm().copy(cancel = wide))) {
+                val said = CompletableDeferred<String>()
+                r.shell.services.runOnShell { said.complete(try { r.shell.services.openConfirm(c, rows) { fail("nothing acts") }; "opened" } catch (e: IllegalStateException) { e.message ?: "" }) }
+                assertTrue("a confirm is never cut" in said.await(), "raised: ${said.await()}")
+                r.calm("after the refusal")
+                assertEquals("actions", r.shell.menuTitle, "the menu that was up is still up")
+            }
+            r.assertGlassMatchesBelief("untouched")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away")
+            suspend fun width(body: String): Int {
+                r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(body), rows) {} }; r.calm("a confirm")
+                return r.sample("its box") { r.shell.menu.rect(r.shell.layout)!!.w }.also { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") }
+            }
+            assertEquals(listOf(MenuSurface.W, MenuSurface.CONFIRM_W), listOf(width("short"), width("a line of words that is wider than any confirm gets to be on the glasses, wrapped")))
         } finally { r.close() }
     }
 

@@ -184,7 +184,7 @@ class Shell(
     fun journalNote(kind: String, detail: String) = journal.note(kind, detail)
     val notifications = Notifications(chromeText).also { n -> n.arrivalFor = { noticeArrival(it) } }
     private val switcher = Switcher(chromeText, { iconSource })
-    private val menu = MenuSurface(chromeText)
+    val menu = MenuSurface(chromeText)         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
     /** §4.8 the keyboard (2026-09-01) — routed like the menu while open. */
     private val keyboard = KeyboardSurface(chromeText)
     /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
@@ -219,6 +219,8 @@ class Shell(
      *  than in its label (the Games refill confirm, review pass 3). */
     val menuDetails: List<String> get() = menu.current()?.items?.map { it.detail } ?: emptyList()
     val menuCursor: Int get() = menu.cursor
+    /** P4a: the open confirm — what it asks and which step — null with none, or a menu, open. */
+    val menuConfirm: ConfirmSpec? get() = menu.current() as? ConfirmSpec
     val keyboardIsOpen: Boolean get() = keyboard.open
     val keyboardTitle: String? get() = keyboard.current()?.title
     fun keyboardDraft(): String = keyboard.draft
@@ -541,7 +543,8 @@ class Shell(
                 Log.w("shell", "openMenu refused: the keyboard is open")
                 return false
             }
-            if (menu.open) cancelMenu(keepDim = true)   // P2F: the new box opens over the same dim — one table, no repaint
+            menu.requireFits(spec, layout)     // P4a: a confirm that cannot be drawn whole raises here, nothing touched yet
+            if (menu.open) cancelMenu("another menu opened", keepDim = true)   // P2F: the new box opens over the same dim — one table, no repaint
             settleSlidesForOverlay()
             // P3a (D54 item 3): a box on screen stays in the stack beneath the menu — dim, one step back, no focus, its
             // timer waiting — and comes up when the menu closes ([closeMenuSurface], [commitMenu]). A furl finishes at once
@@ -1128,12 +1131,7 @@ class Shell(
         // stale under-capture forward — content can change across the gap
         // (a record's change), and the close-restore would blit old pixels
         // (review 2026-09-01 R2#19). Drop it; reopening costs one tap.
-        if (menu.open) {
-            val leftover = closeMenuSurface(restore = false)
-            try { leftover?.onClose?.invoke() } catch (e: Exception) {
-                Log.e("shell", "menu close handler at session start failed", e)
-            }
-        }
+        if (menu.open) menuDropped(closeMenuSurface(restore = false), "a new session")
         dropKeyboard()                    // the same rule for the keyboard (§4.8), draft handed back
         // reported sub-keys are per SESSION (review 2026-09-01 R2#5): a key
         // restored in session N whose restore THROWS in session N+1 must not
@@ -1670,6 +1668,7 @@ class Shell(
                 mode == Mode.SILENT -> "the shell is in silent mode"
                 mode == Mode.EXCLUSIVE -> "${current?.name ?: "a window"} owns the screen (double-tap leaves it)"
                 switcher.open -> "the switcher is open"
+                menuConfirm != null -> "a confirm is open — answer it first"
                 menu.open -> "a menu is open — close it first"
                 w == null -> "no window is focused"
                 else -> "${w.name} does not accept typed text"
@@ -1781,10 +1780,10 @@ class Shell(
         // cancels) and a bare long-press stays a no-op
         if (menu.open) {
             when (type) {
-                EvenHubMsg.EV_SCROLL_TOP -> { menu.scroll(-1); paintMenu() }
-                EvenHubMsg.EV_SCROLL_BOTTOM -> { menu.scroll(1); paintMenu() }
+                EvenHubMsg.EV_SCROLL_TOP -> { menu.scroll(-1, layout); paintMenu() }
+                EvenHubMsg.EV_SCROLL_BOTTOM -> { menu.scroll(1, layout); paintMenu() }
                 EvenHubMsg.EV_CLICK -> commitMenu()
-                EvenHubMsg.EV_DOUBLE_CLICK, EvenHubMsg.EV_RING_LONG_PRESS -> cancelMenu()
+                EvenHubMsg.EV_DOUBLE_CLICK, EvenHubMsg.EV_RING_LONG_PRESS -> cancelMenu("his cancel")
             }
             return
         }
@@ -2197,11 +2196,7 @@ class Shell(
             return false
         }
         dropKeyboard()
-        if (menu.open) {
-            val s = menu.close()
-            menu.invalidateUnder()
-            try { s?.onClose?.invoke() } catch (e: Exception) { Log.e("shell", "menu close on exclusive", e) }
-        }
+        dropMenu("a whole-panel mode")
         settleSlidesForOverlay()
         slides = emptyList()
         notifications.requeueCurrent()   // the small form shows it again, auto-dismissing (§1.5)
@@ -2318,6 +2313,11 @@ class Shell(
         // P2F (the first review of P2, finding 2): the dim stays over the handler's run — a confirm it opens (Files' trash,
         // Torrents' delete chain, Feed's "Mark all read") goes over the same table, its open the box alone
         closeMenuSurface(restore = true, keepDim = true)
+        if (s is ConfirmSpec) confirmNote(s, when {
+            idx != ConfirmSpec.ACT -> "cancelled — nothing done"
+            s.confirm.double && !s.second -> "the act tapped — asked again"
+            else -> "the act tapped"
+        })
         try {
             s.onCommit(idx)
         } catch (e: Exception) {
@@ -2333,15 +2333,33 @@ class Shell(
         scheduleSave()
     }
 
-    private fun cancelMenu(keepDim: Boolean = false) {
-        val s = closeMenuSurface(restore = true, keepDim = keepDim) ?: return
+    private fun cancelMenu(why: String, keepDim: Boolean = false) {
+        menuDropped(closeMenuSurface(restore = true, keepDim = keepDim) ?: return, why)
+        scheduleSave()
+    }
+
+    /** The box's end where the caller repaints the panel itself. */
+    private fun dropMenu(why: String) {
+        if (!menu.open) return
+        val s = menu.close()
+        menu.invalidateUnder()
+        menuDropped(s, why)
+    }
+
+    /** After every close that is not a commit ([why]): a confirm's end is said in the journal, then the spec's own handler. */
+    private fun menuDropped(s: MenuSurface.Spec?, why: String) {
+        if (s == null) return
+        if (s is ConfirmSpec) confirmNote(s, "closed — $why: nothing done")
         try {
             s.onClose?.invoke()
         } catch (e: Exception) {
-            Log.e("shell", "menu close handler failed", e)
+            Log.e("shell", "menu close handler failed ($why)", e)
         }
-        scheduleSave()
     }
+
+    /** P4a: a confirm's line in the journal — its title and its end, never its body (a typed line can be in it). */
+    private fun confirmNote(s: ConfirmSpec, what: String) =
+        journal.note("confirm", "'${s.title}'${if (s.second) ", second step" else ""}: $what")
 
     // ------------------------------------------------------------------ keyboard (§4.8)
     private fun paintKeyboard() {
@@ -2460,10 +2478,8 @@ class Shell(
             switcher.close()
             previewPainted = null
         }
-        if (menu.open) {
-            // a window change repaints the whole content — no under-restore
-            closeMenuSurface(restore = false)
-        }
+        // a window change repaints the whole content — no under-restore
+        if (menu.open) menuDropped(closeMenuSurface(restore = false), "a window opened")
         dropKeyboard()                    // never carried into another window (§4.8)
         if (w === current && mode == Mode.WINDOW) {
             // already focused: no re-activation (§4.3) — but Main still MEANS
@@ -2490,11 +2506,7 @@ class Shell(
     private fun enterSilent() {
         mode = Mode.SILENT
         dropKeyboard()                    // silent repaints everything itself (§4.8)
-        if (menu.open) {
-            val s = menu.close()          // silent repaints everything itself
-            menu.invalidateUnder()
-            try { s?.onClose?.invoke() } catch (e: Exception) { Log.e("shell", "menu close on silent", e) }
-        }
+        dropMenu("silent mode")           // silent repaints everything itself
         settleSlidesForOverlay()
         slides = emptyList()
         // an on-screen box goes back to the queue UNREAD; silent shows its own
@@ -2523,7 +2535,7 @@ class Shell(
 
     // ------------------------------------------------------------------ switcher
     private fun openSwitcher() {
-        if (menu.open) cancelMenu()       // the wheel displaces the menu (§16.11)
+        if (menu.open) cancelMenu("the wheel")   // the wheel displaces the menu (§16.11)
         if (keyboard.open) cancelKeyboard()   // … and the keyboard (§4.8, draft kept)
         settleSlidesForOverlay()
         // decision 6 (HANDOFF.md §8.1): the wheel owns the screen. A box on
@@ -2653,7 +2665,7 @@ class Shell(
             // WHEEL has no auto-close either, so the same rationale covers it
             // (R3s#3). Losing a surface is safe, a missed alert is not.
             if (switcher.open) cancelSwitcher()
-            if (menu.open) cancelMenu()
+            if (menu.open) cancelMenu("an emergency alert")
             if (keyboard.open) cancelKeyboard()   // losing a draft's surface is safe; it comes back pre-filled
             // and the close must not seat a QUEUED ordinary box ahead of the
             // alert — park it back unread; post() seats emergencies at the
@@ -8412,11 +8424,7 @@ class Shell(
         slides = emptyList()
         dropKeyboard()                    // the geometry under it changed (§4.8)
         val wasBeneath = stack.noticeBeneath
-        if (menu.open) {
-            val s = menu.close()          // the geometry under it changed
-            menu.invalidateUnder()
-            try { s?.onClose?.invoke() } catch (e: Exception) { Log.e("shell", "menu close on relayout", e) }
-        }
+        dropMenu("a new height")          // the geometry under it changed
         for (w in windows) w.onLayoutChanged()
         comp.composed.clear(0)
         composeFullSurface()

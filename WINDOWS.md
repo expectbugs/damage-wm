@@ -170,8 +170,10 @@ A conversion consumes these; it does not build them:
    (`CONTRACT.md` §9).
 3. **Deep links + the notification signature** (§16.1/§16.5) — §2's `notifyInternal`/`open`.
 4. **The kit** (§16.11): `Draw.fit` (elide with the drawn ▸, always), `Draw.dynamic` ('?'-substitutes
-   uncoverable glyphs), `MenuSurface`, open-on-PC via the channel. The confirm-level helper is NOT extracted —
-   windows stage confirms by hand (the Tmux TYPE_CONFIRM / Files menu shapes).
+   uncoverable glyphs), `MenuSurface`, open-on-PC via the channel. A confirm is
+   `services.openConfirm(Confirm(title, body, act, double = …), owner) { act }` (Cancel at rest, the act second; asked
+   twice where the window's core says so), never a level or a menu of the window's own; what it acts on is captured at
+   the call. Tmux is on it; the other windows' menu-shaped confirms move in P4's second part.
 5. **The keyboard** (`DESIGN.md` §4.8): `services.openKeyboard(spec, owner)` — ring-driven wireframe,
    row-then-key, QWERTY/abc from Settings; `onCommit(text)` / `onCancel(draft)`; a requester may supply a row
    of live keys. Torrents (search), Tmux (Type…), Files (rename / new folder) ride it.

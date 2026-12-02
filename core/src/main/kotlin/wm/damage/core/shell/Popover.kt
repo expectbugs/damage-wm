@@ -13,9 +13,9 @@ import wm.damage.core.text.Wrap
 /*
  * The popover family's surface (`POPOVER.md` §3; stage P2, `private/build087/POP-P0-design.md` §1): one modal stack
  * the shell reads once per decision, one under-capture, the dim behind an open popover, MENU — the first type,
- * [MenuSurface] below (its name kept: the presenters build `MenuSurface.Spec`s, D15) — and NOTICE (stage P3a,
- * [NoticeSurface]: the box's geometry, paint and capture; `Notifications` keeps the policy). CONFIRM and ASK join in
- * P4–P5.
+ * [MenuSurface] below (its name kept: the presenters build `MenuSurface.Spec`s, D15) — NOTICE (stage P3a,
+ * [NoticeSurface]: the box's geometry, paint and capture; `Notifications` keeps the policy) and CONFIRM (stage P4a, D96 item
+ * 6: a form of MENU on the stack — a spec with a body, [ConfirmSpec]). ASK joins in P5.
  */
 
 /** The stack's entries, top first when read ([PopoverStack.top]). */
@@ -48,6 +48,66 @@ class PopoverStack(private val menu: MenuSurface, private val keyboard: Keyboard
         /** `Popover step` (`POPOVER.md` §3.4; D54 item 6): how far behind the top popover's plane 0 the one beneath
          *  sits — one notch, one constant until his look on glass. */
         const val STEP = 4
+    }
+}
+
+/**
+ * A popover's body (stage P4a, D96 item 10): plain text wrapped whole, its case kept, one pitch — the paint NOTICE's and
+ * CONFIRM's bodies share. Lines past those in sight are reached by the cursor's walk ([walk]), and the box's bottom rule
+ * says where in them it is ([scrollRule]).
+ */
+class BodyText(private val text: TextRasterizer) {
+    val font = FontSpec(Face.SYSTEM, 17)
+
+    /** MEASURED from the chrome face, even (the box is a damage rect): 24 at 100 %, the ink's own height above it. */
+    fun pitch(): Int = maxOf(24, (text.metrics(font).let { it.ascent + it.descent } / 2) * 2)
+
+    /** [s] as it is drawn: each paragraph substituted (a character the face lacks, a control code, becomes its `?`), '\n' kept. */
+    private fun drawn(s: String): String = s.split('\n').joinToString("\n") { Draw.dynamic(text, it, font) }
+
+    /**
+     * Wrapped on the string [paint] DRAWS (R3, review 2 2A-1), '\n' kept for the wrap. A raw wrap measured a joiner as
+     * 0 px; drawn as an 8 px `?`, a line that filled the width came back wider and `Draw.fit` cut its tail, on no other line.
+     */
+    fun wrap(s: String, w: Int): List<String> = Wrap.wrap(drawn(s), font, text, w)
+
+    /** The widest paragraph of [s], unwrapped. */
+    fun width(s: String): Int = drawn(s).split('\n').maxOf { text.measure(it, font) }
+
+    /** The lines from [scroll] on, [visible] of them, the first's top at [y]; none that passes [bottom] (an unfurl's step).
+     *  FITTED, not drawn raw: the wrap already fits the width, and the fit is what makes a residue impossible rather than a
+     *  matter of the two widths agreeing (review 2026-09-03). Returns how many were drawn. */
+    fun paint(g: Gray8, x: Int, y: Int, w: Int, lines: List<String>, scroll: Int, visible: Int, bottom: Int, lv: Int, mark: Int): Int {
+        val pitch = pitch()
+        var n = 0
+        while (n < visible && scroll + n < lines.size && y + n * pitch + pitch - 4 <= bottom) {
+            Draw.fit(g, text, x, y + n * pitch, Draw.dynamic(text, lines[scroll + n], font), lv, font, w, mark)
+            n++
+        }
+        return n
+    }
+
+    companion object {
+        /** The box's bottom rule carries the scroll position within the message (§4.5): nothing where every line is in sight. */
+        fun scrollRule(g: Gray8, box: Rect, scroll: Int, visible: Int, lines: Int, lv: Int) {
+            if (lines <= visible) return
+            val span = box.w * visible / lines
+            g.fillRect(box.x + ((box.w - span) * (scroll.toDouble() / (lines - visible))).toInt(), box.bottom - 2, span, 2, lv)
+        }
+
+        /** The cursor's row while it walks the body's hidden lines: on the body, no row marked. */
+        const val ON_BODY = -1
+
+        /**
+         * R4 (`POPOVER.md` §3.5: "Scroll moves the row cursor … or scrolls the body"): one walk over the body's [hidden]
+         * lines — each a scroll position, top first — and then the [rows], wrapping at both ends. A body that fits adds no
+         * stop. Takes and returns (row, scroll).
+         */
+        fun walk(row: Int, scroll: Int, delta: Int, hidden: Int, rows: Int): Pair<Int, Int> {
+            val stops = if (hidden > 0) hidden + 1 else 0
+            val next = ((if (row == ON_BODY) scroll else stops + row) + delta).mod(stops + rows)
+            return if (next < stops) ON_BODY to next else (next - stops) to scroll
+        }
     }
 }
 
@@ -118,16 +178,21 @@ object PopoverDim {
  */
 class MenuSurface(private val text: TextRasterizer) {
 
+    private val body = BodyText(text)
+
     class Item(val label: String, val detail: String = "", val enabled: Boolean = true)
 
-    class Spec(
+    open class Spec(
         val title: String,
         val items: List<Item>,
         /** Runs on the shell loop AFTER the menu closed and its under-content
          *  was restored — the handler may open another menu or navigate. */
         val onCommit: (Int) -> Unit,
-        /** Cancel path only (double-tap / displaced by wheel or silent). */
+        /** Every close that is not a commit (double-tap, the wheel, silent, another window, a new height, a new session). */
         val onClose: (() -> Unit)? = null,
+        /** P4a: the text a confirm's box draws over its rows ([ConfirmSpec]), null for a menu. A box with one keeps the case of
+         *  its words, cuts none of them, and grows in width with them. */
+        val body: String? = null,
     )
 
     var open = false
@@ -136,11 +201,14 @@ class MenuSurface(private val text: TextRasterizer) {
         private set
     private var spec: Spec? = null
     private var top = 0
+    /** P4a: a confirm's first body line in sight. */
+    var scroll = 0
+        private set
 
     private val under = UnderCapture()
 
     private val fTitle = FontSpec(Face.SYSTEM, 13, bold = true)
-    private val fRow = FontSpec(Face.SYSTEM, 17)
+    private val fRow = body.font
     private val fDetail = FontSpec(Face.SYSTEM, 13)
 
     /**
@@ -161,7 +229,7 @@ class MenuSurface(private val text: TextRasterizer) {
      *  `snapshots/13-files-menu.png`). Measured, so it holds at every step of
      *  the font ladder. */
     private fun titleY(): Int = titleH() - text.metrics(fTitle).ascent
-    private fun rowH(): Int = maxOf(ROW_H, evenUp(text.metrics(fRow).let { it.ascent + it.descent } - 1))
+    private fun rowH(): Int = body.pitch()               // one face, one pitch: the rows' and a confirm's body's
     private fun chromeH(): Int = titleH() + 4 + 8
     private fun evenUp(v: Int): Int = (v + 1) / 2 * 2
 
@@ -175,6 +243,7 @@ class MenuSurface(private val text: TextRasterizer) {
         // unchanged, the safety Cancels included.
         cursor = s.items.indexOfFirst { it.enabled }.coerceAtLeast(0)
         top = 0
+        scroll = 0
         open = true
         invalidateUnder()
     }
@@ -194,15 +263,45 @@ class MenuSurface(private val text: TextRasterizer) {
         return s
     }
 
-    fun scroll(delta: Int) {
+    /** One notch: the rows, and before them a confirm's hidden body lines ([BodyText.walk]). */
+    fun scroll(delta: Int, l: Layout) {
         val s = spec ?: return
-        val n = s.items.size
-        if (n <= 1) return
-        cursor = (cursor + delta).mod(n)
+        val (c, at) = BodyText.walk(cursor, scroll, delta, bodyOf(s, l)?.hidden ?: 0, s.items.size)
+        cursor = c
+        scroll = at
     }
 
+    /** The row under the cursor; [BodyText.ON_BODY] while it walks a confirm's body (a tap there does nothing). */
     fun selected(): Int = cursor
     fun current(): Spec? = spec
+
+    // ------------------------------------------------------------------ the confirm's form (P4a)
+    /** A confirm's body at a layout: its wrapped lines, how many of them are in sight, and the height they take with the gap
+     *  over the rows. */
+    class Body(val lines: List<String>, val visible: Int, val h: Int) { val hidden: Int get() = lines.size - visible }
+
+    /** Wrapped at each call (a notch, a paint): a font changed under the box never draws an old wrap. */
+    fun bodyOf(s: Spec, l: Layout): Body? {
+        val lines = body.wrap(s.body ?: return null, boxW(l, s) - 16)
+        val room = (l.content.h - 32 - chromeH() - BODY_GAP - s.items.size * rowH()) / rowH()
+        val visible = minOf(lines.size, maxOf(1, room))
+        return Body(lines, visible, visible * rowH() + BODY_GAP)
+    }
+
+    /** The widest a confirm is at [l] (D96 item 7): [CONFIRM_W] at 100 %, grown with the face as [W] is. */
+    private fun confirmMaxW(l: Layout): Int = Geometry.snapX((CONFIRM_W * rowH() / ROW_H).coerceAtMost(l.content.w - 16))
+
+    /** "Nothing is cut": a confirm's title and rows are one line each (the body wraps); one wider than the widest box raises
+     *  — asked by the shell before it touches anything for the box. */
+    fun requireFits(s: Spec, l: Layout) {
+        if (s.body == null) return
+        fun fits(what: String, t: String, f: FontSpec, room: Int) {
+            val w = text.measure(Draw.dynamic(text, t, f), f)
+            check(w <= room) { "the confirm's $what \"$t\" is $w px wide, its room $room: a confirm is never cut" }
+        }
+        fits("title", s.title, fTitle, confirmMaxW(l) - 16)
+        for (i in s.items) fits("row", i.label, fRow, confirmMaxW(l) - 28)
+    }
 
     // ------------------------------------------------------------------ paint
     /** Rows that fit the content area, given the box chrome. */
@@ -215,15 +314,20 @@ class MenuSurface(private val text: TextRasterizer) {
      *  the design's 248 at 100 %, grown by the same ratio the row pitch grew,
      *  so a label keeps the room it was designed with under a bigger chrome
      *  face — at 120 % the fixed box cut "Fold and leave" to "Fold and ▸".
-     *  Grid-legal, and never wider than the content. */
-    private fun boxW(l: Layout): Int =
-        Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, l.content.w - 16))
+     *  Grid-legal, and never wider than the content. P4a: a confirm's grows with its words from there to [confirmMaxW]. */
+    private fun boxW(l: Layout, s: Spec): Int {
+        val least = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, l.content.w - 16))
+        val told = s.body ?: return least
+        val rows = s.items.maxOf { text.measure(Draw.dynamic(text, it.label, fRow), fRow) } + 28
+        val words = maxOf(text.measure(Draw.dynamic(text, s.title, fTitle), fTitle), body.width(told)) + 16
+        return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, confirmMaxW(l)))
+    }
 
     fun rect(l: Layout): Rect? {
         val s = spec ?: return null
         val rows = visibleRows(l, s.items.size)
-        val h = Geometry.snapY(chromeH() + rows * rowH())
-        val w = boxW(l)
+        val h = Geometry.snapY(chromeH() + (bodyOf(s, l)?.h ?: 0) + rows * rowH())
+        val w = boxW(l, s)
         val cx = l.safe.x + l.safe.w / 2
         val cy = l.content.y + l.content.h / 2
         return Rect(Geometry.snapX(cx - w / 2), Geometry.snapY(cy - h / 2), w, h)
@@ -254,16 +358,24 @@ class MenuSurface(private val text: TextRasterizer) {
         // silently clip whatever it lands on, which is exactly how the
         // strikethrough below went unseen for so long (review §30)
         g.fillRect(box.x + 8, box.y + titleH, box.w - 16, 2, Level.FAINT)
-        Draw.fit(g, text, box.x + 8, box.y + titleY(), Draw.dynamic(text, s.title.uppercase(), fTitle), Level.DIM, fTitle, box.w - 16)
+        Draw.fit(g, text, box.x + 8, box.y + titleY(), Draw.dynamic(text, if (s.body == null) s.title.uppercase() else s.title, fTitle), Level.DIM, fTitle, box.w - 16)
 
+        // P4a: a confirm's body, its rows under it
+        val told = bodyOf(s, l)
+        if (told != null) {
+            scroll = minOf(scroll, told.hidden)                 // a font changed under the box can leave fewer hidden lines
+            body.paint(g, box.x + 8, box.y + titleH + 6, box.w - 16, told.lines, scroll, told.visible, box.bottom, Level.BODY, Level.DIM)
+            BodyText.scrollRule(g, box, scroll, told.visible, told.lines.size, Level.HEAD)
+        }
+        val rowsY = box.y + titleH + 4 + (told?.h ?: 0)
         val rows = visibleRows(l, s.items.size)
         // the pan window follows the cursor
-        if (cursor < top) top = cursor
+        if (cursor in 0 until top) top = cursor
         if (cursor >= top + rows) top = cursor - rows + 1
         for (i in 0 until rows) {
             val idx = top + i
             val it = s.items.getOrNull(idx) ?: break
-            val y = box.y + titleH + 4 + i * rowH
+            val y = rowsY + i * rowH
             val focusedRow = idx == cursor
             val lv = when {
                 !it.enabled -> Level.REST
@@ -333,6 +445,11 @@ class MenuSurface(private val text: TextRasterizer) {
         const val ROW_H = 24
         const val TITLE_H = 18
         const val CHROME_H = TITLE_H + 4 + 8   // title + rule gap + bottom pad (kept even)
+
+        /** P4a (D96 item 7): a confirm's widest box at 100 % — one constant until his look on glass; [W] is its least. */
+        const val CONFIRM_W = 320
+        /** Between a confirm's body and its rows. */
+        private const val BODY_GAP = 4
     }
 }
 
@@ -362,7 +479,8 @@ class NoticeSurface(private val text: TextRasterizer) {
 
     private val fSmall = FontSpec(Face.SYSTEM, 13, bold = true)
     private val fTiny = FontSpec(Face.SYSTEM, 12, bold = true)
-    private val fBody = FontSpec(Face.SYSTEM, 17)
+    private val body = BodyText(text)
+    private val fBody = body.font
     private val fBig = FontSpec(Face.SYSTEM, 21, bold = true)
 
     /**
@@ -390,7 +508,7 @@ class NoticeSurface(private val text: TextRasterizer) {
      * the same overlap `Draw.lineBelow` allows everywhere else.
      */
     private fun srcY(f: FontSpec): Int = srcH() - text.metrics(f).ascent
-    private fun pitch(): Int = maxOf(24, evenUp(text.metrics(fBody).let { it.ascent + it.descent } - 1))
+    private fun pitch(): Int = body.pitch()
     private fun evenUp(v: Int): Int = (v + 1) / 2 * 2
     /** Body lines the WINDOW form can show inside [Layout.notificationMax]. */
     private fun roomFor(l: Layout): Int = ((l.notificationMax.h - srcH() - 16) / pitch()).coerceIn(1, 3)
@@ -448,7 +566,7 @@ class NoticeSurface(private val text: TextRasterizer) {
     fun rowWidth(label: String): Int = text.measure(Draw.dynamic(text, label, fBody), fBody)
 
     /** P3b: the rows a box with actions draws under its body — their words ([Notifications.firstRow], then each action's label or its
-     *  last answer), the cursor's row ([Notifications.ON_BODY]: on the body, none marked), and the rows that do not act now. */
+     *  last answer), the cursor's row ([BodyText.ON_BODY]: on the body, none marked), and the rows that do not act now. */
     class Rows(val labels: List<String>, val selected: Int, val inert: BooleanArray)
 
     /** Wrapped against the box's fixed width — NOT fullRect, whose height
@@ -461,12 +579,7 @@ class NoticeSurface(private val text: TextRasterizer) {
      *  no mark, and the part outside the damaged rect was ink in `composed`
      *  that nothing would ever send. */
     fun bodyLines(n: Notifications.Notice, l: Layout, silent: Boolean = false): List<String> =
-        // wrapped on the string `paint` DRAWS (R3, review 2 2A-1): each paragraph substituted
-        // first (a character the face lacks, a control code, becomes its `?`), '\n' kept for
-        // the wrap. A raw wrap measured a joiner as 0 px; drawn as an 8 px `?`, a line that
-        // filled the width came back wider and `Draw.fit` cut its tail, on no other line.
-        Wrap.wrap(n.body.split('\n').joinToString("\n") { Draw.dynamic(text, it, fBody) },
-            fBody, text, bodyWidth(l, silent))
+        body.wrap(n.body, bodyWidth(l, silent))
 
     private fun bodyWidth(l: Layout, silent: Boolean): Int =
         (if (silent) SILENT_W else l.notificationMax.w) - 16
@@ -536,30 +649,16 @@ class NoticeSurface(private val text: TextRasterizer) {
         }
         val lines = bodyLines(n, l, silent)
         val visible = if (silent) 1 else maxLinesFor(n, l)
-        // FITTED, not drawn raw: the wrap above already fits this form's width,
-        // and the fit is what makes a residue impossible rather than a matter
-        // of the two widths agreeing (review 2026-09-03)
-        var lastY = -1
-        var drawn = 0
         // the silent box holds exactly ONE body line by height: when more
         // exist, reserve the continuation mark's own room so it can never
         // land on the tail of the text
         val markRoom = if (silent && lines.size > 1) 16 else 0
-        for (i in 0 until visible) {
-            val idx = scroll + i
-            if (idx >= lines.size) break
-            val y = full.y + srcH + 8 + i * pitch
-            if (y + pitch - 4 > box.bottom) break
-            Draw.fit(g, text, full.x + 8, y, Draw.dynamic(text, lines[idx], fBody),
-                lv(Level.BODY), fBody, full.w - 16 - markRoom, lv(Level.DIM))
-            lastY = y
-            drawn++
-        }
+        val drawn = body.paint(g, full.x + 8, full.y + srcH + 8, full.w - 16 - markRoom, lines, scroll, visible, box.bottom, lv(Level.BODY), lv(Level.DIM))
         // the SILENT form shows one line and has no scroll rule to advertise
         // the rest: mark the cut, never hide it (§2.4 r3 — the box is still in
         // the queue and shows in full on wake)
-        if (silent && lastY >= 0 && scroll + drawn < lines.size) {
-            wm.damage.core.gfx.Icons.tri(g, full.right - 14, lastY + 5, 11, lv(Level.DIM))
+        if (silent && drawn > 0 && scroll + drawn < lines.size) {
+            wm.damage.core.gfx.Icons.tri(g, full.right - 14, full.y + srcH + 8 + (drawn - 1) * pitch + 5, 11, lv(Level.DIM))
         }
         // P3b: the rows under the body, on the body's pitch (the face's measured ink), inside the box's rect — its capture,
         // plane, dim and grace ink are theirs too. The menu's marks: the cursor's lead triangle and bright label, a row that
@@ -582,11 +681,7 @@ class NoticeSurface(private val text: TextRasterizer) {
         // bottom rule carries scroll position within the message (§4.5)
         if (box.h >= full.h) {
             g.fillRect(full.x, full.bottom - 2, full.w, 2, Level.FAINT)
-            if (lines.size > visible) {
-                val frac = scroll.toDouble() / (lines.size - visible)
-                val span = full.w * visible / lines.size
-                g.fillRect(full.x + ((full.w - span) * frac).toInt(), full.bottom - 2, span, 2, lv(Level.HEAD))
-            }
+            BodyText.scrollRule(g, full, scroll, visible, lines.size, lv(Level.HEAD))
         }
         return box
     }

@@ -1,6 +1,7 @@
 package wm.damage.core.shell
 
 import kotlinx.serialization.json.JsonObject
+import wm.damage.core.app.Confirm
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.IconKind
 import wm.damage.core.geom.Rect
@@ -297,6 +298,16 @@ interface ShellServices {
     }
 
     /**
+     * CONFIRM (`POPOVER.md` §4.3; D96): ask [c] in the one confirm — its body whole, Cancel at rest, the act under it; asked
+     * twice where [Confirm.double] says so ([ConfirmSpec]). [onAct] runs on the loop, once, after the box closed;
+     * it acts on what it CAPTURED at this call and re-reads no target; a source that has gone meanwhile is its caller's to
+     * say in words. Any other end of the box runs nothing (the journal says which). [openMenu]'s refusals, and its answer:
+     * false where the box did not open — say it another way. A title or a label wider than the widest box raises.
+     */
+    fun openConfirm(c: Confirm, owner: DamageWindow? = null, onAct: () -> Unit): Boolean = openMenu(
+        ConfirmSpec(c, again = { check(openMenu(it, owner)) { "'${c.title}' could not ask again: nothing done" } }, onAct = onAct), owner)
+
+    /**
      * §4.8 the keyboard (Adam, 2026-09-01): open the ring-driven wireframe
      * keyboard over the focused window's content with [spec]'s prompt and
      * draft; `Enter` runs [KeyboardSurface.Spec.onCommit] AFTER the keyboard
@@ -371,4 +382,23 @@ interface ShellServices {
      *  DocView at its end (Tmux history's live edge) derives the visible-line
      *  count from this, never from a 480-derived constant. */
     fun docContentHeight(): Int
+}
+
+/**
+ * CONFIRM's box (stage P4a; `POPOVER.md` §4.3, D96): a form of MENU on the shell's one stack that carries the [confirm] it asks
+ * — its title, its body whole, Cancel at rest, the act one notch away. A tap on the act runs `onAct`, once, after the box
+ * closed; where [confirm] asks twice ([Confirm.double]) the first tap opens the [second] step through `again`, and a close
+ * between the two forgets the first. Any other end of the box runs nothing. Opened by [ShellServices.openConfirm].
+ */
+class ConfirmSpec(val confirm: Confirm, val second: Boolean = false, again: (ConfirmSpec) -> Unit, onAct: () -> Unit) : MenuSurface.Spec(
+    confirm.title, listOf(MenuSurface.Item(confirm.cancel), MenuSurface.Item(confirm.act)),
+    onCommit = { i -> if (i == ACT) { if (confirm.double && !second) again(ConfirmSpec(confirm, true, again, onAct)) else onAct() } },
+    body = if (second) "$SECOND\n${confirm.body}" else confirm.body) {
+
+    companion object {
+        /** D96 item 1: Cancel at rest (row 0), the act under it. */
+        const val ACT = 1
+        /** The line the second step opens its body with. */
+        const val SECOND = "This cannot be undone."
+    }
 }
