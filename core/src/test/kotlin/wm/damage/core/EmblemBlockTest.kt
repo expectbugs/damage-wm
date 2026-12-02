@@ -15,6 +15,7 @@ import wm.damage.core.transport.FlushRequest
 import wm.damage.core.transport.bind
 import wm.damage.core.transport.emblemBlock
 import wm.damage.core.transport.transitionRegion
+import wm.damage.core.wire.AaFrame
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.EvenHubMsg
 import wm.damage.core.wire.Pb
@@ -49,6 +50,21 @@ class EmblemBlockTest {
     }
     /** [img] writes some byte of [range] in the cache. */
     private fun writesInto(img: ByteArray, range: IntRange) = cacheWrites(img).any { (off, n) -> off <= range.last && off + n > range.first }
+
+    /** Stage A1Z: each image message [rig] hands the glasses, as (msgId, image), read at its last packet's write — before the
+     *  model has it, so before its ack (the model's image observer comes after the ack: `GlassFirmwareSim.imageFragment`), for
+     *  a test that answers for one message. Images of one fragment, as the block's write is. */
+    private fun beforeEachImage(rig: StartRig, seen: (Int, ByteArray) -> Unit) {
+        val re = Arm.entries.associateWith { AaFrame.Reassembler { } }
+        rig.onWrite = { a, p ->
+            val f = synchronized(re) { re.getValue(a).offer(p) }
+            if (f != null && f.sid == EvenHubMsg.SID && Pb.varintField(f.payload, 1)?.toInt() == EvenHubMsg.CMD_IMAGE) {
+                val img = Pb.bytesField(f.payload, 5)?.let { Pb.bytesField(it, 8) }
+                if (img != null && img.isNotEmpty()) seen(Pb.varintField(f.payload, 2)!!.toInt(), img)
+            }
+            p
+        }
+    }
 
     /**
      * (i) A Select made before the block's write is counted leaves the Batman out of its pick with the reason and plays
@@ -248,14 +264,15 @@ class EmblemBlockTest {
             val refused = java.util.concurrent.atomic.AtomicBoolean(false)
             val writes = java.util.concurrent.atomic.AtomicInteger()
             r.onImage = { a, img -> if (a == Arm.RIGHT && writesInto(img, block)) writes.incrementAndGet() }
-            // the first image ack while the block's record is SENT comes back refused (status 5, as `BindTransportTest`'s
-            // refusals): the lane submits only with nothing in flight, so that ack is the block's write's (the model acks a
-            // message before it decodes it, so the decode's observer cannot mark it in time)
+            // the block's first write by its message id, its ack refused (status 5, as `BindTransportTest`'s refusals). Stage A1Z:
+            // it was "the first image ack while the block's record is SENT", read off the loop, which is not always that one: on
+            // this instant link the block's ack can be back before the loop has marked the record (`stageSendPiece` marks it after
+            // the submit), and the ack of the batch ahead of it can come once the record is marked
+            val msg = java.util.concurrent.atomic.AtomicInteger(-1)
+            beforeEachImage(r.t as StartRig) { id, img -> if (writesInto(img, block)) msg.compareAndSet(-1, id) }
             (r.t as StartRig).onNotify = { _, p ->
                 val ack = if (StartRig.sid(p) == EvenHubMsg.SID && (p[7].toInt() and 0xFF) == EvenHubMsg.FLAG_ACK) EvenHubMsg.parseAck(StartRig.body(p)) else null
-                val rec = r.shell.emblemRecordForTest()
-                if (ack != null && ack.ackType == EvenHubMsg.CMD_IMAGE + 1 && rec != null && rec.state == StagedRecord.State.SENT && rec.off == block.first &&
-                    refused.compareAndSet(false, true))
+                if (ack != null && ack.ackType == EvenHubMsg.CMD_IMAGE + 1 && ack.msgId == msg.get() && refused.compareAndSet(false, true))
                     StartRig.reframe(p, Pb.cat(Pb.v(1, (EvenHubMsg.CMD_IMAGE + 1).toLong()), Pb.v(2, ack.msgId.toLong()), Pb.l(5, Pb.v(8, 5))))
                 else p
             }
@@ -282,9 +299,15 @@ class EmblemBlockTest {
             assertEquals(StagedRecord.State.PROVEN, r.onLoop { first.state }, "and counted")
             // as `AtlasCarryTest`'s takeover: another driver's cache write through the same transport
             val foreign = CfwModes.cacheUpdate(listOf(CfwModes.CacheWrite(CfwModes.TEXTURE_CACHE_SIZE - 64, ByteArray(32) { 7 })))
+            // stage A1Z: the pumps held, from the loop, until the wait has seen the record. `cacheWriter` names the LAST writer,
+            // and the shell does its part by itself: the foreign flush's end cues a pump, which drops the block's record and
+            // writes Main's pieces and the block again — its own name is on record a few milliseconds later, and a poll that
+            // looked after that never saw the foreign one
+            r.onLoop { r.shell.pumpHeldForTest = true }
             r.t.submit(FlushRequest(listOf(DisplayOp.CacheWrite(foreign)), 1L, "ATLAS", writer = "another-shell"))
             r.until("the foreign write is on record") { r.t.state.value.cacheWriter == "another-shell" }
-            r.shell.postIdleTick()
+            assertTrue(r.onLoop { r.shell.emblemRecordForTest() } === first, "the record stands until the shell's pump meets the foreign writer")
+            r.shell.pumpHeldForTest = false; r.shell.postIdleTick()
             r.until("the block's record dropped") { r.onLoop { r.shell.emblemRecordForTest() } !== first }
         } finally { r.close() }
     }
