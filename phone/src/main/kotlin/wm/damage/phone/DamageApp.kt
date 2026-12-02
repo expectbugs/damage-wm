@@ -12,7 +12,7 @@ import wm.damage.core.util.UncaughtRecord
  *
  * The manifest must name this class (`android:name=".DamageApp"` on `<application>`). An APK
  * without the attribute assembles and runs with no record; `tools/check_apk_wiring.py` reads the
- * merged manifest after `:phone:assembleDebug`, and `ShellService.onCreate` says at every start
+ * merged manifest after `:phone:assembleRelease` (the staged variant), and `ShellService.onCreate` says at every start
  * whether the handler is in place.
  */
 class DamageApp : Application() {

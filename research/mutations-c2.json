@@ -2266,8 +2266,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        menu.open || keyboard.open || notifications.active || notifications.animating -> null",
-    "        menu.open || keyboard.open || (notifications.active && notifications.focused) -> null"
+    "    private fun listCovered(): Boolean = menu.open || keyboard.open || notifications.active || notifications.animating",
+    "    private fun listCovered(): Boolean = menu.open || keyboard.open || (notifications.active && notifications.focused)"
    ]
   ],
   "tests": [
@@ -2276,7 +2276,7 @@
   "expect": [
    "aNoticeUpIsACover_AF1"
   ],
-  "note": "AF.1: only a focused notice a cover [re-pointed at C3 DW-1b-1: the switcher's case goes first in the decider]",
+  "note": "AF.1: only a focused notice a cover [re-pointed at C3 DW-1b-1: the switcher's case goes first in the decider] [re-pointed at RACE: the rule is one function, `listCovered`, which slot0 and localPlace read]",
   "from": "FB"
  },
  {
@@ -4533,19 +4533,21 @@
   "file": "local/LocalRules.kt",
   "edits": [
    [
-    "if (owesScroll + owesAny > 0 && nowMs < owesCarriedUntil && front != null) return",
-    "if (owesScroll + owesAny > 0 && owesCarriedUntil != Long.MIN_VALUE && front != null) return"
+    "if (owesScroll + owesAny > 0 && nowMs < owesCarriedUntil && (front != null || keptFor >= 0)) return",
+    "if (owesScroll + owesAny > 0 && owesCarriedUntil != Long.MIN_VALUE && (front != null || keptFor >= 0)) return"
    ]
   ],
   "tests": [
    "*LocalRulesTest.aDelayedScrollMessageAfterASettleIsPaidByTheCarriedOwe_C1",
-   "*LocalRulesTest.aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1"
+   "*LocalRulesTest.aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1",
+   "*LocalRulesTest.aKeptOweTakesOneLaterNotch*"
   ],
   "expect": [
    "aDelayedScrollMessageAfterASettleIsPaidByTheCarriedOwe_C1",
-   "aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1"
+   "aCarryOfTwoOwesEndsFiveHundredMsAfterTheSettle_C1",
+   "aKeptOweTakesOneLaterNotchAtMostAndOnlyInsideItsCarry_D19"
   ],
-  "note": "C1: a carry never runs out (owes x 250 ms not read): a message past it is swallowed (B083 v3: the literal two-owe row added)"
+  "note": "C1: a carry never runs out (owes x 250 ms not read): a message past it is swallowed (B083 v3: the literal two-owe row added) [re-pointed at RACE: the front clause reads the kept list too] [RACE-F3: and the kept owe past its carry takes nothing (decisions D32: the D19 pin's second half)]"
  },
  {
   "id": "B083v2-C1-kept-off-front",
@@ -4553,8 +4555,8 @@
   "file": "local/LocalRules.kt",
   "edits": [
    [
-    "            if (!burstOpen || owesCarriedUntil != Long.MIN_VALUE) {\n",
-    "            if (false) {\n"
+    "        if (burstOpen && owesCarriedUntil == Long.MIN_VALUE) return\n",
+    "        if (true) return\n"
    ]
   ],
   "tests": [
@@ -4565,7 +4567,7 @@
    "theCarryHoldsByDirectionAndEndsWhereItsListGoes_C1",
    "aCarryEndsWhenItsListLeavesTheFrontInsideATapsBurst_BO1"
   ],
-  "note": "C1: the carry kept when its list leaves the front, burst or not (B083 v3: the anchor is BO.1's condition)"
+  "note": "C1: the carry kept when its list leaves the front, burst or not (B083 v3: the anchor is BO.1's condition) [re-pointed at RACE: the leaving is `ownerLeaves`, its burst gate the first line]"
  },
  {
   "id": "B083v2-C1-bind-off-kept",
@@ -4649,8 +4651,8 @@
   "file": "local/LocalRules.kt",
   "edits": [
    [
-    "            if (!burstOpen || owesCarriedUntil != Long.MIN_VALUE) {\n",
-    "            if (!burstOpen) {\n"
+    "        if (burstOpen && owesCarriedUntil == Long.MIN_VALUE) return\n",
+    "        if (burstOpen) return\n"
    ]
   ],
   "tests": [
@@ -4663,7 +4665,7 @@
    "seededS36_aWindowsNotchInsideTheTapsBurstIsApplied",
    "seededS38_aNotchRacingTheReturnInsideTheTapsBurstIsApplied"
   ],
-  "note": "BO.1 undone (the tree at 1fbd543a): a carry a burst joined is kept when the list leaves the front — the window's notch is swallowed"
+  "note": "BO.1 undone (the tree at 1fbd543a): a carry a burst joined is kept when the list leaves the front — the window's notch is swallowed [re-pointed at RACE: the leaving is `ownerLeaves`]"
  },
  {
   "id": "B083v3-C1-window-20x",
@@ -13990,7 +13992,7 @@
   "file": "shell/TxBenchRun.kt",
   "edits": [
    [
-    "        if (r.phase == 0 && r.reported == TxBench.PHASE_B * TxBench.PLAYS) {",
+    "        if (r.phase == 0 && r.reported == r.bench.phaseB * TxBench.PLAYS) {",
     "        if (false) {"
    ]
   ],
@@ -14429,5 +14431,1610 @@
   ],
   "note": "LO-1 (decisions GC 2, GG 7): the offer gate also holds an offer standing at the act — a kept staging's SETs no longer ride the held frame, and a notch in the in half is not refused 19",
   "from": "LO-1F"
+ },
+ {
+  "id": "FIT-cell-term-under-m0",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "const val FAST_US_PER_CELL = 33.1",
+    "const val FAST_US_PER_CELL = 33.0"
+   ]
+  ],
+  "tests": [
+   "*FitRatesTest"
+  ],
+  "expect": [
+   "theCellTermCoversACellAsHisGlassesDrewIt_FIT"
+  ],
+  "note": "FIT: the cell term a tenth under its figure ((13,485 - 645) / 389 = 33.01 us from M0's longest B3 and shortest B0) predicts B3 under its longest play",
+  "from": "FIT"
+ },
+ {
+  "id": "FIT-rain-term-under-m0",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "const val FAST_US_PER_RAIN_CELL = 33.1",
+    "const val FAST_US_PER_RAIN_CELL = 33.0"
+   ]
+  ],
+  "tests": [
+   "*FitRatesTest"
+  ],
+  "expect": [
+   "theRainTermCoversACellAsHisGlassesDrewIt_FIT"
+  ],
+  "note": "FIT: the rain term a tenth under M0's cell (a box filled and a glyph drawn, the work of a lit rain cell)",
+  "from": "FIT"
+ },
+ {
+  "id": "FIT-cell-term-under-scramble",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "const val FAST_US_PER_CELL = 33.1",
+    "const val FAST_US_PER_CELL = 24.0"
+   ]
+  ],
+  "tests": [
+   "*FitRatesTest"
+  ],
+  "expect": [
+   "theCellTermCoversACellAsHisGlassesDrewIt_FIT",
+   "mainsScrambleAt352FitsTheLongestStepHisGlassesMeasured_FIT"
+  ],
+  "note": "FIT: a cell term at which Scramble's fit at 352, at the fewest cells his 11-27 staging's P 39 allows, falls under the longest step his glasses measured (23,256 us)",
+  "from": "FIT"
+ },
+ {
+  "id": "K2-run-txspec-form",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "body.write(it.codes.size); body.write(0)",
+    "body.write(0); body.write(it.codes.size); body.write(0)"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aSmallRowsBytesAreSection84sLayout"
+  ],
+  "note": "8.4: RUN in TX-spec's old form (a bh byte before n: 12 + 2n), not the contract's 10 + 2n",
+  "from": "K2"
+ },
+ {
+  "id": "K2-len-without-header",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "val len = 4 + body.size()",
+    "val len = body.size()"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aSmallRowsBytesAreSection84sLayout"
+  ],
+  "note": "8.4: len counts the 4-byte header (len >= 4)",
+  "from": "K2"
+ },
+ {
+  "id": "K2-adv-no-kern",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "+ if (k + 1 < n) kern(d.text[k], d.text[k + 1]) else 0 }",
+    "+ 0 }"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aKernedRunsAdvancesAreBlitsPen"
+  ],
+  "note": "8.4: adv_k = w_k + kern(c_k, c_k+1), CachedText.blit's pen; the kern dropped",
+  "from": "K2"
+ },
+ {
+  "id": "K2-grouped-by-type",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "for (it in row.items) {\n            s16(it.x",
+    "for (it in row.items.sortedBy { i -> if (i is Run) 1 else if (i is Piece) 2 else 3 }) {\n            s16(it.x"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "itemsKeepPaintOrder"
+  ],
+  "note": "8.5: items in record order = paint order; grouped by type",
+  "from": "K2"
+ },
+ {
+  "id": "K2-spaces-dropped",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "body.write(it.codes.size); body.write(0)",
+    "body.write(it.codes.count { c -> c != 32 }); body.write(0)"
+   ],
+   [
+    "for (k in it.codes.indices) { body.write(it.codes[k]);",
+    "for (k in it.codes.indices) if (it.codes[k] != 32) { body.write(it.codes[k]);"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "aRunsOrdinalsCountSpaces"
+  ],
+  "note": "8.5 l.2958: the ordinal j counts codes 0 and 32; spaces dropped as CellLists.pens drops them",
+  "from": "K2"
+ },
+ {
+  "id": "K2-band-lineH-only",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "val gs = it.codes.filter { c -> c != 0 && c != 32 } + (faces.alphabet?.drawn ?: emptyList())",
+    "val gs = it.codes.filter { c -> c != 0 && c != 32 }"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBandCoversTheAlphabetGlyphsOfEachRunsFont"
+  ],
+  "note": "8.4: the band covers the alphabet's glyphs in the RUN's font (role 1/2); sized from the face's own glyphs",
+  "from": "K2"
+ },
+ {
+  "id": "K2-no-completeness-refusal",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "if (bad > 0) refuse(who,",
+    "if (bad < 0) refuse(who,"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "eachCaseARecordCannotHoldIsRefusedWithTheRowNamed"
+  ],
+  "note": "the picture the runs do not reproduce (icon, rule, host text, dropped run) passes silently",
+  "from": "K2"
+ },
+ {
+  "id": "K2-no-box-cut-refusal",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "if (r.x < 0 || r.y < 0 || r.x + r.w > picture.w || r.y + r.h > picture.h)",
+    "if (false)"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "eachCaseARecordCannotHoldIsRefusedWithTheRowNamed"
+  ],
+  "note": "8.4 l.2941: a RUN draws whole glyphs; a run the row's crop cut passes",
+  "from": "K2"
+ },
+ {
+  "id": "K2-no-face-pack-refusal",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "if (c !in 33..255 || !e.packs(c.toChar())) refuse(who,",
+    "if (c !in 33..255) refuse(who,"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "eachCaseARecordCannotHoldIsRefusedWithTheRowNamed"
+  ],
+  "note": "the face block names the tofu for a code the face does not pack (CachedText.kt l.86-89)",
+  "from": "K2"
+ },
+ {
+  "id": "K2-entry-default",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "val table = IntArray(224) { i -> val c = i + TextureCache.FIRST_CHAR; (own[c] ?: noiseOf[c])?.off4 ?: 0 }",
+    "val table = IntArray(224) { i -> val c = i + TextureCache.FIRST_CHAR; noiseOf[c]?.off4 ?: 0 }"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "everyCodeARunNamesMapsToItsOwnCopy"
+  ],
+  "note": "every named code its own copy; an entry pointed at the default (the guard or the noise)",
+  "from": "K2"
+ },
+ {
+  "id": "K2-budget-no-row-64",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "var c = 64L",
+    "var c = 0L"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBudgetCountIsSection85sTermsByHand"
+  ],
+  "note": "8.5: the row's 64 left out",
+  "from": "K2"
+ },
+ {
+  "id": "K2-budget-no-run-64",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "is Run -> 64L + it.codes",
+    "is Run -> 0L + it.codes"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBudgetCountIsSection85sTermsByHand"
+  ],
+  "note": "8.5: a RUN's 64 left out",
+  "from": "K2"
+ },
+ {
+  "id": "K2-budget-no-alphabet",
+  "file": "motion/RowRecords.kt",
+  "edits": [
+   [
+    "(listOf(k) + (if (roles) faces.alphabet!!.drawn else emptyList()))",
+    "(listOf(k))"
+   ]
+  ],
+  "tests": [
+   "*RowRecordsTest*"
+  ],
+  "expect": [
+   "theBudgetCountIsSection85sTermsByHand"
+  ],
+  "note": "8.5: with a role, Lg and g over the alphabet's glyphs too; left out",
+  "from": "K2"
+ },
+ {
+  "id": "K1-table-n-range",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (n !in 1..1024 || flags and 0xFE != 0",
+    "if (n !in 0..1025 || flags and 0xFE != 0"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: a row table of n 0 or 1025 is refused 5",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-table-reserved",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "flags and 0xFE != 0 || u8(cache, tab + 7) != 0 ||",
+    "flags and 0xFC != 0 ||"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: the table's flags bits 1–7 and its reserved byte are 0 (5)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-record-len4",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (len < 4 || off + len > cache.size) return null",
+    "if (off + len > cache.size) return null"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: a row record's len is at least 4 (5)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-item-opt-high",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (opt and 0xF0 != 0) return null",
+    "if (opt and 0xD0 != 0) return null"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: an item's opt bits 4–7 are 0 (5) — bit 5 let through (the v1 LUT's inverse bit)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-run-n0",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (cnt == 0 || u8(cache, p + 9) != 0",
+    "if (u8(cache, p + 9) != 0"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: a RUN of n 0 is refused 5",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-run-code",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (!codes.all { codeOk(it) }) return null",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: a RUN's code 1..31 is refused 5",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-fill-wh",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (w < 1 || fh < 1 || u8(cache, p + 9) != 0",
+    "if (u8(cache, p + 9) != 0"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: a FILL of w 0 or h 0 is refused 5",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-band-run",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (!inBand(y, all.maxOf { byFont[it]!!.h })) return null",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "eachMalformedFieldOfTheTableAndRecordIs5_8_4"
+  ],
+  "note": "§8.4: a RUN's ink (its codes' and, with a role's noise, the alphabet's glyphs) inside the band, else 5",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-ring-as-plain",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val q = if (ring) Math.floorMod(r, n) else if (r in 0 until n) r else -1",
+    "val q = if (r in 0 until n) r else -1"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "aPlainRowPastAnEndNamesNothingAndARingRowWraps_8_4"
+  ],
+  "note": "§8.4: a RING table's row r names entry r mod n (Euclidean)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-plain-as-ring",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val q = if (ring) Math.floorMod(r, n) else if (r in 0 until n) r else -1",
+    "val q = Math.floorMod(r, n)"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "aPlainRowPastAnEndNamesNothingAndARingRowWraps_8_4"
+  ],
+  "note": "§8.4: on a plain table a row outside 0..n − 1 names nothing",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-lut-one-stage",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "IntArray(16) { s -> ((s * l) / 15 * lvl) / 15 }",
+    "IntArray(16) { s -> (s * ((l * lvl) / 15)) / 15 }"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theTwoStageLutAndASourceZeroNeverDrawn_8_5"
+  ],
+  "note": "§8.5: lut[s] = ⌊⌊s·L / 15⌋·lvl / 15⌋, not the one-stage ⌊s·⌊L·lvl / 15⌋ / 15⌋",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-source0-drawn",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (v != 0) setNib(buf, stride, xx, yy, lut[v])",
+    "setNib(buf, stride, xx, yy, lut[v])"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theTwoStageLutAndASourceZeroNeverDrawn_8_5",
+   "laterItemsDrawOverEarlierAndTheKernedPenFollowsAdv_8_5"
+  ],
+  "note": "§8.5: a source 0 is never drawn",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-items-reversed",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "for (item in rec.items) {",
+    "for (item in rec.items.reversed()) {"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "laterItemsDrawOverEarlierAndTheKernedPenFollowsAdv_8_5"
+  ],
+  "note": "§8.4: items draw in record order, a later one over an earlier one",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-role1-draws-pieces",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "is RowItem.Piece -> if (r.role != ROLE_OUT) pixels(",
+    "is RowItem.Piece -> if (true) pixels("
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theRolesFollowTheirScheduleAndCode32ShowsNoNoise_8_5"
+  ],
+  "note": "§8.5: role 1 draws no PIECE",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-record-not-read",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "        reads.add(off, end)\n        return RowRecord(q, top, h, items)",
+    "        return RowRecord(q, top, h, items)"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "aWriteMeetingTheReadRangeClosesTheInstance_8_5"
+  ],
+  "note": "§8.5: a named row record is in the read range — a write meeting it closes the instance",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-fill-term-unclipped",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "is RowItem.Fill -> minOf(item.w.toLong(), wa) * minOf(item.h.toLong(), ha) + 64",
+    "is RowItem.Fill -> item.w.toLong() * item.h + 64"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "aRowsProgramAtTheCapIsTakenAndOverItRefused12_8_5"
+  ],
+  "note": "§8.5: a FILL's term is min(w, Wa)·min(h, Ha) + 64 (the cap's pair has a FILL 700 wide)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-fill-level-ignores-lvl",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "fill(buf, stride, it, (item.level * lvl) / 15)",
+    "fill(buf, stride, it, item.level)"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "rowsAtEveryStepEqualTheirPictureDrawn_8_5",
+   "theTwoStageLutAndASourceZeroNeverDrawn_8_5"
+  ],
+  "note": "§8.5: a FILL writes ⌊L·lvl(t) / 15⌋ — the picture claim at every lvl(t)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-m0-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(s.aux1 and ROWS_M) in 1..32 && s.aux1 and 0xFCC0 == 0",
+    "(s.aux1 and ROWS_M) in 0..32 && s.aux1 and 0xFCC0 == 0"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "aSetOfARowsSegmentWhoseAux1IsAParameterIs5_8_4",
+   "theSegmentsFieldsAre5AndNMinusNZeroIs12_8_4"
+  ],
+  "note": "§8.4: m 1..32 (5); a SET decides with params 0, so aux1 from pref 17 is m 0 (5)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-n-minus-N",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "if (s.kind == GLYPH_ROWS && s.rows!!.role != 0 && s.steps - s.rows!!.noise < 1) return false",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theSegmentsFieldsAre5AndNMinusNZeroIs12_8_4"
+  ],
+  "note": "§8.4: n − N ≥ 1 with role 1 or 2, else 12",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-dsl-piece-term",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "is Motion.Piece -> 16L * item.record.tokenBytes() + 10L * item.record.w * item.record.h + 64",
+    "is Motion.Piece -> 10L * item.record.w * item.record.h + 64"
+   ]
+  ],
+  "tests": [
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "theWalkTakesWhatTheDslBuildsWithTheSameCostAndRange_8_5"
+  ],
+  "note": "§8.5 on the phone: the DSL's PIECE term is the model's (16·L + 10·w·h + 64)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-dsl-range-no-piece",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "is Motion.Piece -> add(item.record.off4 * 4, item.record.off4 * 4 + item.record.bytes)",
+    "is Motion.Piece -> {}"
+   ]
+  ],
+  "tests": [
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "theWalkTakesWhatTheDslBuildsWithTheSameCostAndRange_8_5"
+  ],
+  "note": "§8.5 on the phone: the DSL's first read range holds the walk's, PIECE records included",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-dsl-band-noise",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "if (alpha != null) for (row in rt.rows) row.bandHolds(alpha)",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "theDslRefusesWhatSection84Refuses_8_4"
+  ],
+  "note": "§8.4 on the phone: the noise's glyphs inside every row's band (5 on the glasses)",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-b5-run-at-area",
+  "file": "motion/TxBench.kt",
+  "edits": [
+   [
+    "Motion.Run(fonts[r[0].face], r[0].x - AREA.x, 0,",
+    "Motion.Run(fonts[r[0].face], r[0].x - AREA.x + 1, 0,"
+   ]
+  ],
+  "tests": [
+   "*TxBenchTest.b5IsTheCellsAsRowsOnlyWhereBit12IsReported_K1"
+  ],
+  "expect": [
+   "b5IsTheCellsAsRowsOnlyWhereBit12IsReported_K1"
+  ],
+  "note": "C4 K1 txbench B5: the same cells as ROWS — B5's rows draw B4's picture",
+  "from": "C4-K1"
+ },
+ {
+  "id": "K1-bit12-gate-off",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.kind == GLYPH_ROWS && rows() && s.opt",
+    "s.kind == GLYPH_ROWS && s.opt"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "kind2IsRefused5WithoutBit12AndPlaysWithIt_8_4"
+  ],
+  "note": "§8.4: kind 2 is refused 5 on a build without DamageCaps bit 12; without the gate a C3 build plays ROWS",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1-pen-ignores-adv",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val advs = IntArray(cnt) { cache[p + 11 + 2 * it].toInt() }",
+    "val advs = IntArray(cnt) { cache[p + 11 + 2 * it].toInt() and 0xFF }"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "laterItemsDrawOverEarlierAndTheKernedPenFollowsAdv_8_5"
+  ],
+  "note": "§8.4: adv is an s8 — a kerned pen moves back",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1-kappa-no-row",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val kappa = (i shl 16) or j++",
+    "val kappa = j++"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theKeysRowPartIsTheBandNotTheTableIndex_8_5"
+  ],
+  "note": "§8.5: κ = (i << 16) | j — one record at two bands has two schedules",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1-code32-noise",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "c == 0 || c == 32 || r.role == ROLE_PLAIN -> c",
+    "c == 0 || r.role == ROLE_PLAIN -> c"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theRolesFollowTheirScheduleAndCode32ShowsNoNoise_8_5"
+  ],
+  "note": "§8.4: codes 0 and 32 draw nothing in every role — no noise at a code 32",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-kappa-by-table-index",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val kappa = (i shl 16) or j++",
+    "val kappa = (rec.q shl 16) or j++"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theKeysRowPartIsTheBandNotTheTableIndex_8_5"
+  ],
+  "note": "§8.5 (C0S): the key's row part is the band index i, never the table index q",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-split-floor",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "val half = (r.noise + 1) shr 1",
+    "val half = r.noise shr 1"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theRolesFollowTheirScheduleAndCode32ShowsNoNoise_8_5"
+  ],
+  "note": "§8.5: h = s + ⌈N/2⌉ — with an odd N the leaving half runs the longer",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-out-runs-whole-noise",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                                    t >= h -> 0\n",
+    "                                    t >= s + r.noise -> 0\n"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theTwoRolesShowOneGlyphAPlaceAndALoneGlyphRunsItsHalf_8_5"
+  ],
+  "note": "§8.5: role 1 shows nothing from h — a lone leaving glyph runs its half of the noise",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-in-noise-from-s",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                                    t < h -> 0\n",
+    "                                    t < s -> 0\n"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theRolesFollowTheirScheduleAndCode32ShowsNoNoise_8_5"
+  ],
+  "note": "§8.5: role 2 shows nothing before h",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-not-drawn",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "if (box && item.advs[k] > 0)",
+    "if (false && item.advs[k] > 0)"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "boxFillsLevel0OverTheAdvanceByTheBandWhileTheLeavingGlyphDraws_8_5"
+  ],
+  "note": "§8.5: box fills level 0 over each leaving glyph's advance",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-level",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "?.let { fill(buf, stride, it, 0) }",
+    "?.let { fill(buf, stride, it, 15) }"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "boxFillsLevel0OverTheAdvanceByTheBandWhileTheLeavingGlyphDraws_8_5"
+  ],
+  "note": "§8.5: the box is level 0, not through the LUT",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-term-dropped",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "(if (box) minOf(maxOf(item.advs[k], 0).toLong(), wa) * minOf(rec.h.toLong(), ha) + BOX_SETUP else 0L)",
+    "0L"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theBoxTermDecidesTheCap_8_5"
+  ],
+  "note": "§8.5: each boxed code adds min(max(adv,0),Wa)·min(h,Ha) + 372 to the budget",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-setup",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "const val BOX_SETUP = 372L",
+    "const val BOX_SETUP = 373L"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theBoxTermDecidesTheCap_8_5"
+  ],
+  "note": "§8.5: the box's set-up term is 372",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-refused-on-rows",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "s.kind == GLYPH_ROWS && rows() && s.opt and (0x7F and EffectsSim.ROWS_BOX.inv()) == 0",
+    "s.kind == GLYPH_ROWS && rows() && s.opt and 0x7F == 0"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest",
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "boxIsTakenWithRole1AndRefused5WithRole0Or2_8_5",
+   "theModelTakesBit3OnlyOnRowsWithRole1_8_5"
+  ],
+  "note": "§8.5: opt bit 3 is taken on kind 2",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-on-cells",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x7F == 0 ||",
+    "(s.kind == GLYPH_CELLS || s.kind == GLYPH_RAIN) && s.opt and 0x77 == 0 ||"
+   ]
+  ],
+  "tests": [
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "theModelTakesBit3OnlyOnRowsWithRole1_8_5"
+  ],
+  "note": "§8.5: on kinds 0 and 1 opt bit 3 stays 5",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-any-role",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(s.opt and EffectsSim.ROWS_BOX == 0 || role == EffectsSim.ROLE_OUT)",
+    "true"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest",
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "boxIsTakenWithRole1AndRefused5WithRole0Or2_8_5",
+   "theModelTakesBit3OnlyOnRowsWithRole1_8_5"
+  ],
+  "note": "§8.5: box with role 0 or 2 is 5, decided after substitution",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-box-cost-not-passed",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "EffectsSim.rowsCost(s.rows!!, wa, ha, s.opt and EffectsSim.ROWS_BOX != 0)",
+    "EffectsSim.rowsCost(s.rows!!, wa, ha, false)"
+   ]
+  ],
+  "tests": [
+   "*RowsSimTest"
+  ],
+  "expect": [
+   "theBoxTermDecidesTheCap_8_5"
+  ],
+  "note": "§8.5: the walk judges the boxed segment by its box term",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-pulse-no-bit13",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "MotionSim.SUB_PULSE -> if (!c4) REF_VALUE",
+    "MotionSim.SUB_PULSE -> if (false) REF_VALUE"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "aPulseIsRefusedInTheContractsOrderAndTakenAtEachLimit_8_6"
+  ],
+  "note": "§8.6: without bit 13 sub 9 is an unknown sub (12)",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-pulse-length",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "c4 && sub == 9 -> 16",
+    "c4 && sub == 9 -> 17"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "aPulseIsRefusedInTheContractsOrderAndTakenAtEachLimit_8_6"
+  ],
+  "note": "§8.6: a PULSE is 16 B (1 otherwise)",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-pulse-flag7-unchecked",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "else if (c.damageFlags and Fw.FLAG_PULSE == 0) REF_UNARMED",
+    "else if (false) REF_UNARMED"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "aPulseIsRefusedInTheContractsOrderAndTakenAtEachLimit_8_6"
+  ],
+  "note": "§8.6: flag bit 7 clear refuses a PULSE (15)",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-pulse-values-unchecked",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "if (!PulseSim.valuesOk(t0, period, count, depth, attack, decay)) REF_VALUE",
+    "if (false) REF_VALUE"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "aPulseIsRefusedInTheContractsOrderAndTakenAtEachLimit_8_6"
+  ],
+  "note": "§8.6: the values (12)",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-pulse-marks-stale",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "&& !c.presented && !pulseTaken) c.panelStale = true",
+    "&& !c.presented) c.panelStale = true"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theStaleMarkAndTheThread_8_6"
+  ],
+  "note": "§8.6: an accepted top-level PULSE leaves the stale mark as it was",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-pulse-presents",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "if (present && sub != MotionSim.SUB_PULSE && (sub",
+    "if (present && (sub"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theStaleMarkAndTheThread_8_6"
+  ],
+  "note": "§8.6: a PULSE asks for no present",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-pulse-no-thread",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "e.pulse.write(tick, t0, period, count, depth, attack, decay); e.threadExists = true; 0 }",
+    "e.pulse.write(tick, t0, period, count, depth, attack, decay); 0 }"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theStaleMarkAndTheThread_8_6"
+  ],
+  "note": "§8.6: a PULSE as the boot's first engine message makes the thread",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-release-keeps-pulse",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "        c.motion.pulse.clear()                           // §8.6",
+    "        // §8.6"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "everyReleasePointEndsTheScheduleAndTheRestoreFollows_8_6"
+  ],
+  "note": "§8.6: every release point clears the schedule",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-wake-skips-pulse",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "if (pulseBuild()) c.motion.pulse.wake(",
+    "if (false) c.motion.pulse.wake("
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: each wake runs Pulse's part",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-plan-ignores-pulse",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "return if (slots == MotionSim.PLAN_FOREVER) pulse else minOf(slots, pulse)",
+    "return slots"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6 The plan: W is the earliest over the slots and Pulse",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-gate-ignored",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "c.stockBrightness, c.displayGate == 1)",
+    "c.stockBrightness, true)"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theGateTheTornReadAndTelemetry_8_6"
+  ],
+  "note": "§8.6: posts only while the stock display gate reads 1",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-flag7-not-implemented",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "(if (pulseBuild()) Fw.FLAG_PULSE else 0)",
+    "(0)"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "flag7AloneIsTakenAndADisarmEndsNothing_8_7"
+  ],
+  "note": "§8.7: flag bit 7 alone is taken on a bit-13 build",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-telemetry-42",
+  "file": "sim/GlassFirmwareSim.kt",
+  "edits": [
+   [
+    "Pb.v(42, c.motion.pulse.lastPosted)",
+    "Pb.v(42, 0)"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theGateTheTornReadAndTelemetry_8_6"
+  ],
+  "note": "§8.7: telemetry 42 is the last level posted",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-post-E-is-b",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "val e = if (mark) lastPosted else b",
+    "val e = b"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: E is the last posted level while the mark is set",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-off-grid",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "val u = ahead / GRID * GRID",
+    "val u = ahead"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: the level is the latest grid point's",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-due-swell",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "(t0 + u + GRID) and MotionSim.U32",
+    "(t0 + u + 2 * GRID) and MotionSim.U32"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theTimelineWorkedByHand_8_6"
+  ],
+  "note": "§8.6: during a swell Pulse is due at the next grid point",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-torn-read-posts",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "if (tornReads > 0) { tornReads--;",
+    "if (false) { tornReads--;"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theGateTheTornReadAndTelemetry_8_6"
+  ],
+  "note": "§8.6: a torn read posts nothing and retries 32 ticks later",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-end-bound-strict",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "+ attack + decay <= END_MAX",
+    "+ attack + decay < END_MAX"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "aPulseIsRefusedInTheContractsOrderAndTakenAtEachLimit_8_6"
+  ],
+  "note": "§8.6: the end bound 90,000 is taken",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-depth0-taken",
+  "file": "sim/PulseSim.kt",
+  "edits": [
+   [
+    "depth != 0 && depth in",
+    "depth in"
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "aPulseIsRefusedInTheContractsOrderAndTakenAtEachLimit_8_6"
+  ],
+  "note": "§8.6: depth 0 is 12",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-dsl-box-any-role",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "if (box && role != ROLE_OUT) throw LintError(",
+    "if (false) throw LintError("
+   ]
+  ],
+  "tests": [
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "theDslRefusesWhatSection84Refuses_8_4"
+  ],
+  "note": "§8.5: the DSL refuses box with role 0 or 2",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-dsl-box-term",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "(if (box) minOf(maxOf(adv, 0).toLong(), wa) * minOf(r.h.toLong(), ha) + Motion.BOX_SETUP else 0L)",
+    "0L"
+   ]
+  ],
+  "tests": [
+   "*RowsDslTest"
+  ],
+  "expect": [
+   "theWalkTakesWhatTheDslBuildsWithTheSameCostAndRange_8_5"
+  ],
+  "note": "§8.5: the DSL's twin of the box term",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-dsl-box-bit",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "(if (box) ROWS_BOX else 0), prefs, null, h0 = seed",
+    "0, prefs, null, h0 = seed"
+   ]
+  ],
+  "tests": [
+   "*TxBenchTest"
+  ],
+  "expect": [
+   "b5IsTheCellsAsRowsOnlyWhereBit12IsReported_K1"
+  ],
+  "note": "§8.5: rows(box = true) sets opt bit 3",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-enc-end-unlinted",
+  "file": "wire/CfwModes.kt",
+  "edits": [
+   [
+    "if (end > 90_000) throw LintError(",
+    "if (false) throw LintError("
+   ]
+  ],
+  "tests": [
+   "*PulseSimTest"
+  ],
+  "expect": [
+   "theEncoderWritesSection86sBytesAndLintsItsValues_8_6"
+  ],
+  "note": "§8.6: the encoder lints the end bound",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "K1b-b5b-unboxed",
+  "file": "motion/TxBench.kt",
+  "edits": [
+   [
+    "lvl0 = 0, lvl1 = 0, box = true)",
+    "lvl0 = 0, lvl1 = 0, box = false)"
+   ]
+  ],
+  "tests": [
+   "*TxBenchTest"
+  ],
+  "expect": [
+   "b5IsTheCellsAsRowsOnlyWhereBit12IsReported_K1"
+  ],
+  "note": "§8.9: the boxed play beside B5 is boxed",
+  "from": "C4-K1b"
+ },
+ {
+  "id": "RACE-withdrawal-drops-kept-owes",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "            if (list == null && stays) keptFor = old.list else ownerLeaves(old.list)\n",
+    "            ownerLeaves(old.list)\n"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "note": "D6 (GJ 6, cure (a)): a withdrawal under the list's own window drops its owes as a leaving does — the notch's late echo after the lone SETTLE moves a second row",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-settle-carries-no-kept-owe",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "        val carry = lone && (f != null || keptFor >= 0) && owesScroll + owesAny > 0",
+    "        val carry = lone && f != null && owesScroll + owesAny > 0"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6"
+  ],
+  "note": "D6: the burst's lone SETTLE does not carry the owes a withdrawn list keeps — they clear there and the late echo moves a second row",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-kept-carry-expires-unfronted",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "nowMs < owesCarriedUntil && (front != null || keptFor >= 0)) return",
+    "nowMs < owesCarriedUntil && front != null) return"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6"
+  ],
+  "note": "D6: a carry of a withdrawn list runs out at once for want of a front — the late echo moves a second row",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-kept-survives-its-window",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "        } else if (old == null && keptFor >= 0 && !(list == null && stays)) {",
+    "        } else if (false) {"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6",
+   "*WindowListShellTest.aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6"
+  ],
+  "expect": [
+   "aWithdrawnListKeepsItsOwesUntilItsWindowLeavesTheFront_D6"
+  ],
+  "note": "D6: the kept owes do not end when the withdrawn list's window leaves the front (a cover, another window) — they would swallow that front's own notch",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-shell-never-stays",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        val kept = b == null && (localFrontNow != null || localKept) && localPlace().let { it != null && it == localPlaceNow }",
+    "        val kept = false"
+   ]
+  ],
+  "tests": [
+   "*WindowListShellTest.aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "expect": [
+   "aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6"
+  ],
+  "note": "D6: the shell never tells the rules a withdrawn list's window stays — the cure is off on the real path",
+  "from": "RACE"
+ },
+ {
+  "id": "RACE-shell-kept-past-its-place",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        val kept = b == null && (localFrontNow != null || localKept) && localPlace().let { it != null && it == localPlaceNow }",
+    "        val kept = b == null && (localFrontNow != null || localKept)"
+   ]
+  ],
+  "tests": [
+   "*WindowListShellTest.aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6"
+  ],
+  "expect": [
+   "aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6"
+  ],
+  "note": "D6: the shell keeps saying the withdrawn list stays after a cover or another window took the front",
+  "from": "RACE"
+ },
+ {
+  "id": "RACEF-main-place-unknown",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        mode == Mode.MAIN -> mainList.surface\n        mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id\n",
+    "        mode == Mode.MAIN -> null\n        mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id\n"
+   ]
+  ],
+  "tests": [
+   "*MainLocalShellTest.aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12"
+  ],
+  "expect": [
+   "aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12"
+  ],
+  "note": "D12 item 2: Main's place unknown to `localPlace` — Main withdrawn under Main (a row's form, a playing track's progress) is a leaving, its carry goes and each late echo moves a second row",
+  "from": "RACE-F"
+ },
+ {
+  "id": "RACEF-rebind-drops-kept-owes",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "            if (list?.list != k) ownerLeaves(k)\n",
+    "            ownerLeaves(k)\n"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aWithdrawnListBoundAgainKeepsItsOwes_D12"
+  ],
+  "expect": [
+   "aWithdrawnListBoundAgainKeepsItsOwes_D12"
+  ],
+  "note": "D12 item 3: the withdrawn list bound again drops the owes it kept — a late echo after the re-bind moves a second row",
+  "from": "RACE-F"
+ },
+ {
+  "id": "RACEF2-kept-ends-with-its-owes",
+  "file": "local/LocalRules.kt",
+  "edits": [
+   [
+    "        dropScrollOwes(if (owesCarriedUntil == Long.MIN_VALUE) nowMs else minOf(nowMs, owesCarriedUntil))\n",
+    "        dropScrollOwes(if (owesCarriedUntil == Long.MIN_VALUE) nowMs else minOf(nowMs, owesCarriedUntil)); keptFor = -1\n"
+   ]
+  ],
+  "tests": [
+   "*LocalRulesTest.aNotchOnAListWithdrawnAtRest*",
+   "*LocalRulesTest.aKeptOweTakesOneLaterNotch*",
+   "*LocalSequenceFuzzTest.seededS39*"
+  ],
+  "expect": [
+   "aNotchOnAListWithdrawnAtRestIsCarriedPastItsSettle_D12",
+   "aKeptOweTakesOneLaterNotchAtMostAndOnlyInsideItsCarry_D19",
+   "seededS39_aMirroredNotchsEchoAfterItsSettlePaysItsKeptOwe_D19"
+  ],
+  "note": "D19: the kept place ends with its owes at the expiry a report, a stock message or a SETTLE reads (the code before the cure) — after a withdrawal at rest, a notch drawn on the old entries is applied with its owe, the burst's lone SETTLE drops it, and its late stock message moves the row a second time [RACE-F3: and the fuzz's scripted mirrored order, seeded S39 (decisions D32)]",
+  "from": "RACE-F2"
  }
 ]

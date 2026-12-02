@@ -335,12 +335,203 @@ object EffectsSim {
     }
 
     /** A glyph at (x0, y0) through [lut], its 0 pixels not drawn, clipped to [clip]. */
-    private fun glyph(buf: ByteArray, stride: Int, g: Glyph, x0: Int, y0: Int, clip: Rect, lut: IntArray) {
-        val ya = maxOf(clip.y, y0); val yb = minOf(clip.bottom, y0 + g.h)
-        val xa = maxOf(clip.x, x0); val xb = minOf(clip.right, x0 + g.w)
+    private fun glyph(buf: ByteArray, stride: Int, g: Glyph, x0: Int, y0: Int, clip: Rect, lut: IntArray) =
+        pixels(buf, stride, g.px, g.w, g.h, x0, y0, clip, lut)
+
+    /** [w]×[h] levels at (x0, y0) through [lut], a source 0 never drawn, clipped to [clip]. */
+    private fun pixels(buf: ByteArray, stride: Int, px: ByteArray, w: Int, h: Int, x0: Int, y0: Int, clip: Rect, lut: IntArray) {
+        val ya = maxOf(clip.y, y0); val yb = minOf(clip.bottom, y0 + h)
+        val xa = maxOf(clip.x, x0); val xb = minOf(clip.right, x0 + w)
         for (yy in ya until yb) for (xx in xa until xb) {
-            val v = g.px[(yy - y0) * g.w + (xx - x0)].toInt()
+            val v = px[(yy - y0) * w + (xx - x0)].toInt()
             if (v != 0) setNib(buf, stride, xx, yy, lut[v])
+        }
+    }
+
+    // ------------------------------------------------------------------------------ §8.4–§8.5 ROWS (build C4)
+    /** One item of a row record (§8.4), at ([x], [y]) from the row's origin, its level L ([level], opt bits 0–3). */
+    sealed class RowItem(val level: Int, val x: Int, val y: Int) {
+        /** RUN: [font] the byte offset of its 224-entry table, [codes], [pens] (p_0 = x, p_(k+1) = p_k + adv_k) and
+         *  [advs] (adv_k, s8: §8.5's box is [p_k, p_k + adv_k), none where adv_k ≤ 0). */
+        class Run(level: Int, x: Int, y: Int, val font: Int, val codes: IntArray, val pens: IntArray, val advs: IntArray) : RowItem(level, x, y)
+        /** PIECE: a v2 image record, drawn unscaled; [rle] its RLE stream's bytes (§8.5's L). */
+        class Piece(level: Int, x: Int, y: Int, val img: MotionSim.Img, val rle: Int) : RowItem(level, x, y)
+        /** FILL: the rect [x, x + w) × [y, y + h) from the origin. */
+        class Fill(level: Int, x: Int, y: Int, val w: Int, val h: Int) : RowItem(level, x, y)
+    }
+
+    /** A row record as walked (§8.4): table row [q] (after the RING wrap), its band's [top] (s8) and [h], its items. */
+    class RowRecord(val q: Int, val top: Int, val h: Int, val items: List<RowItem>)
+
+    /** ROWS as walked (§8.4): the table's [pitch]; per row i = 0..m − 1 its record, or null where a plain table's row
+     *  names nothing; the [role] (aux1 bits 8–9) and N ([noise], h1 bits 0–7); the alphabet (read only with role 1 or 2
+     *  and N ≥ 1, else null); the glyph records walked (font byte offset → code → glyph). */
+    class Rows(val pitch: Int, val rows: List<RowRecord?>, val role: Int, val noise: Int, val alphabet: IntArray?,
+               val glyphs: Map<Int, Map<Int, Glyph>>)
+
+    /**
+     * §8.4 the walk of a ROWS segment (5 for any fault: null): the row table at byte [tab] — `n u16 (1..1024) · pitch s16
+     * · alphabet off4 u16 · flags u8 (bit 0 RING, bits 1–7 zero) · 0 u8 · off4[n] u16`, the header and its n entries
+     * inside the cache (padding not read) — then, for the [m] rows from [first] (aux0 read as s16), each named row's record
+     * whole (its items and fields, the fonts and glyph records its RUNs name, PIECE records, the band rule). On a RING
+     * table row i is (first + i) mod n (Euclidean); on a plain one it names nothing outside 0..n − 1. With role 1 or 2
+     * and N ≥ 1 the alphabet must be named (0xFFFF: 5) and is walked, and each RUN that names a glyph walks the
+     * alphabet's codes in its font too. Codes 0 and 32 name no glyph record; a RUN of only those reads no font and its y
+     * is not bound by the band. The bytes read go to [reads] (§8.5's read range).
+     */
+    fun walkRows(cache: ByteArray, tab: Int, first: Int, m: Int, role: Int, noise: Int, reads: Reads): Rows? {
+        if (tab + 8 > cache.size) return null
+        val n = u16(cache, tab); val pitch = s16(cache, tab + 2); val alpha4 = u16(cache, tab + 4); val flags = u8(cache, tab + 6)
+        if (n !in 1..1024 || flags and 0xFE != 0 || u8(cache, tab + 7) != 0 || tab + 8 + 2 * n > cache.size) return null
+        reads.add(tab, tab + 8 + 2 * n)
+        val ring = flags and 1 != 0
+        val alphabet = if (role != 0 && noise >= 1) {
+            if (alpha4 == 0xFFFF) return null
+            walkAlphabet(cache, alpha4 * 4, reads) ?: return null
+        } else null
+        val glyphs = HashMap<Int, HashMap<Int, Glyph>>()
+        val walked = HashMap<Int, RowRecord>()
+        val rows = ArrayList<RowRecord?>(m)
+        for (i in 0 until m) {
+            val r = first + i
+            val q = if (ring) Math.floorMod(r, n) else if (r in 0 until n) r else -1
+            if (q < 0) { rows += null; continue }
+            rows += walked[q] ?: (rowRecord(cache, u16(cache, tab + 8 + 2 * q) * 4, q, alphabet, glyphs, reads) ?: return null).also { walked[q] = it }
+        }
+        return Rows(pitch, rows, role, noise, alphabet, glyphs)
+    }
+
+    /** §8.4 one row record at byte [off]: `len u16 · top s8 · h u8`, then items filling exactly len bytes (len ≥ 4). */
+    private fun rowRecord(cache: ByteArray, off: Int, q: Int, alphabet: IntArray?, glyphs: HashMap<Int, HashMap<Int, Glyph>>, reads: Reads): RowRecord? {
+        if (off + 4 > cache.size) return null
+        val len = u16(cache, off); val top = cache[off + 2].toInt(); val h = u8(cache, off + 3)
+        if (len < 4 || off + len > cache.size) return null
+        val end = off + len
+        fun inBand(y: Int, ih: Int) = y >= top && y + ih <= top + h
+        val items = ArrayList<RowItem>()
+        var p = off + 4
+        while (p < end) {
+            val opt = if (p + 1 < end) u8(cache, p + 1) else return null
+            if (opt and 0xF0 != 0) return null                                   // opt bits 0–3 L, bits 4–7 zero
+            when (u8(cache, p)) {
+                ROW_RUN -> {
+                    if (p + 10 > end) return null
+                    val font = u16(cache, p + 2) * 4; val x = s16(cache, p + 4); val y = s16(cache, p + 6); val cnt = u8(cache, p + 8)
+                    if (cnt == 0 || u8(cache, p + 9) != 0 || p + 10 + 2 * cnt > end) return null
+                    val codes = IntArray(cnt) { u8(cache, p + 10 + 2 * it) }
+                    if (!codes.all { codeOk(it) }) return null
+                    val pens = IntArray(cnt)
+                    val advs = IntArray(cnt) { cache[p + 11 + 2 * it].toInt() }
+                    var pen = x
+                    for (k in 0 until cnt) { pens[k] = pen; pen += advs[k] }
+                    val named = codes.filter { it != 0 && it != 32 }
+                    if (named.isNotEmpty()) {
+                        val byFont = glyphs.getOrPut(font) { HashMap() }
+                        val all = named + (alphabet?.filter { it != 32 } ?: emptyList())
+                        for (code in all) if (code !in byFont) byFont[code] = glyphOf(cache, font, code, reads) ?: return null
+                        if (!inBand(y, all.maxOf { byFont[it]!!.h })) return null
+                    }
+                    items += RowItem.Run(opt, x, y, font, codes, pens, advs)
+                    p += 10 + 2 * cnt
+                }
+                ROW_PIECE -> {
+                    if (p + 8 > end) return null
+                    val rec = u16(cache, p + 2) * 4; val x = s16(cache, p + 4); val y = s16(cache, p + 6)
+                    val (img, recEnd) = MotionSim.record(cache, rec) ?: return null
+                    if (!inBand(y, img.h)) return null
+                    reads.add(rec, recEnd)
+                    items += RowItem.Piece(opt, x, y, img, recEnd - rec - 4)
+                    p += 8
+                }
+                ROW_FILL -> {
+                    if (p + 10 > end) return null
+                    val x = s16(cache, p + 2); val y = s16(cache, p + 4); val w = u16(cache, p + 6); val fh = u8(cache, p + 8)
+                    if (w < 1 || fh < 1 || u8(cache, p + 9) != 0 || !inBand(y, fh)) return null
+                    items += RowItem.Fill(opt, x, y, w, fh)
+                    p += 10
+                }
+                else -> return null
+            }
+        }
+        reads.add(off, end)
+        return RowRecord(q, top, h, items)
+    }
+
+    /** §8.5's two-stage LUT of an item with level [l] at the step's eased [lvl]: lut[s] = ⌊⌊s·L / 15⌋·lvl / 15⌋ (a source
+     *  0 is never drawn — the caller skips it). */
+    fun lut2(l: Int, lvl: Int): IntArray = IntArray(16) { s -> ((s * l) / 15 * lvl) / 15 }
+
+    /**
+     * §8.5 ROWS at local step [t] of [n] steps on this lens: rows i = 0..m − 1 in order at origin ([x], [y] + i·pitch)
+     * (X(t), Y(t)); the cull skips a row whose band [origin y + top, + h) misses the area's rows; otherwise its items in
+     * record order and a RUN's glyphs in pen order, each clipped to [area], through [lut2] (a FILL writes ⌊L·lvl / 15⌋).
+     * Role 0 draws every code. Roles 1 (out) and 2 (in): the glyph at place (i, j) — i the band's index in the segment
+     * (the loop's own, rows that name nothing counted; never the table index), j its ordinal among the codes of the
+     * record's RUNs (0 and 32 counted) — has κ = (i << 16) | j, s = 1 + (H2(seed, κ) mod (n − N)) and h = s + ⌈N / 2⌉:
+     * out shows its code for t < s, the noise alphabet[H3(seed, κ, t) mod n_alpha] for s ≤ t < h, nothing from h; in
+     * shows nothing before h, the noise for h ≤ t < s + N, its code from s + N. Codes 0 and 32 draw nothing in every
+     * role. Role 1 draws no PIECE or FILL; role 2 draws them every step. [box] (opt bit 3, role 1 only — the walk refuses
+     * it elsewhere): each glyph whose code is not 0 or 32 fills [X + p_k, X + p_k + adv_k) × the row's band with level 0
+     * (not through the LUT), clipped to [area], at every t < h (by phase: a noise code 32 keeps it), immediately before
+     * that glyph or its noise is drawn; adv_k ≤ 0 has none.
+     */
+    fun rows(buf: ByteArray, stride: Int, area: Rect, r: Rows, seed: Int, n: Int, t: Int, x: Int, y: Int, lvl: Int, box: Boolean = false) {
+        val span = n - r.noise
+        val half = (r.noise + 1) shr 1                                                                    // ⌈N / 2⌉
+        r.rows.forEachIndexed { i, rec ->
+            if (rec == null) return@forEachIndexed
+            val oy = y + i * r.pitch
+            if (oy + rec.top + rec.h <= area.y || oy + rec.top >= area.bottom) return@forEachIndexed       // the cull
+            var j = 0
+            for (item in rec.items) {
+                val lut = lut2(item.level, lvl)
+                when (item) {
+                    is RowItem.Run -> item.codes.forEachIndexed { k, c ->
+                        val kappa = (i shl 16) or j++
+                        val shown = when {
+                            c == 0 || c == 32 || r.role == ROLE_PLAIN -> c
+                            else -> {
+                                val s = 1 + umod(h2(seed, kappa), span)
+                                val h = s + half
+                                if (r.role == ROLE_OUT) when {
+                                    t >= h -> 0
+                                    else -> {
+                                        if (box && item.advs[k] > 0)
+                                            Rect(x + item.pens[k], oy + rec.top, item.advs[k], rec.h).intersect(area)?.let { fill(buf, stride, it, 0) }
+                                        if (t < s) c else r.alphabet!![umod(h3(seed, kappa, t), r.alphabet.size)]
+                                    }
+                                } else when {
+                                    t < h -> 0
+                                    t < s + r.noise -> r.alphabet!![umod(h3(seed, kappa, t), r.alphabet.size)]
+                                    else -> c
+                                }
+                            }
+                        }
+                        if (shown != 0 && shown != 32) glyph(buf, stride, r.glyphs[item.font]!![shown]!!, x + item.pens[k], oy + item.y, area, lut)
+                    }
+                    is RowItem.Piece -> if (r.role != ROLE_OUT) pixels(buf, stride, item.img.px, item.img.w, item.img.h, x + item.x, oy + item.y, area, lut)
+                    is RowItem.Fill -> if (r.role != ROLE_OUT) Rect(x + item.x, oy + item.y, item.w, item.h).intersect(area)?.let { fill(buf, stride, it, (item.level * lvl) / 15) }
+                }
+            }
+        }
+    }
+
+    /** §8.5 the budget term of GLYPHS ROWS: over every row the segment names (the cull not counted) 64 + its items' terms —
+     *  RUN 64 + Σ over codes other than 0 and 32 of 16·Lg + 10·g + 64 (over the code's glyph and, with role 1 or 2 and
+     *  N ≥ 1, the alphabet's in the RUN's font), PIECE 16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64; with [box]
+     *  (role 1) each such code adds min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height. */
+    fun rowsCost(r: Rows, wa: Long, ha: Long, box: Boolean = false): Long = r.rows.sumOf { rec ->
+        if (rec == null) 0L else 64L + rec.items.sumOf { item ->
+            when (item) {
+                is RowItem.Run -> 64L + item.codes.indices.filter { item.codes[it] != 0 && item.codes[it] != 32 }.sumOf { k ->
+                    val font = r.glyphs[item.font]!!
+                    val gs = (listOf(item.codes[k]) + (r.alphabet?.filter { it != 32 } ?: emptyList())).map { font[it]!! }
+                    16L * gs.maxOf { it.rle } + 10L * gs.maxOf { it.w * it.h } + 64 +
+                        (if (box) minOf(maxOf(item.advs[k], 0).toLong(), wa) * minOf(rec.h.toLong(), ha) + BOX_SETUP else 0L)
+                }
+                is RowItem.Piece -> 16L * item.rle + 10L * item.img.w * item.img.h + 64
+                is RowItem.Fill -> minOf(item.w.toLong(), wa) * minOf(item.h.toLong(), ha) + 64
+            }
         }
     }
 
@@ -358,6 +549,13 @@ object EffectsSim {
     fun grab(buf: ByteArray, stride: Int, r: Rect): ByteArray = PixelLoops.current().grab(buf, stride, r)
 
     const val MODEL_UNIFORM = 0; const val MODEL_RADIAL = 1; const val MODEL_RANDOM = 2
+    /** §8.4 row item types; §8.5 ROWS' roles (aux1 bits 8–9: 0 plain, 1 out, 2 in). */
+    const val ROW_RUN = 1; const val ROW_PIECE = 2; const val ROW_FILL = 3
+    const val ROLE_PLAIN = 0; const val ROLE_OUT = 1; const val ROLE_IN = 2
+    /** §8.5 segment opt bit 3 `box` (ROWS, role 1); its budget term's setup, M0's 5.8 µs a box at 64 u a µs rounded up
+     *  (371.2 → 372, `FIRMWARE.md` §8.5). */
+    const val ROWS_BOX = 0x08
+    const val BOX_SETUP = 372L
     /** §7.6 a font: a 224-entry v2 table, 448 B. */
     const val FONT_TABLE = 448
 

@@ -13,8 +13,8 @@ owns, on his own home network. Plain wording throughout (`CLAUDE.md`).
 a default, or a winner** — each is a thing that *could* move, priced where a doc gives a number and marked
 "modeled" otherwise. **§6 is the refinery, RULED by Adam on 2026-11-13**; it fixes the first flash's verb set and
 `FIRMWARE.md` §5 is written on it. Read `DESIGN.md` §6 (the motion contract) and §0 (what is excluded) first;
-this file does not restate them. **§7, the animation plan, ruled on 2026-11-19 and amended on 11-21, wins over §6
-where they differ**; what is built of it is the note at its end.
+this file does not restate them. **§7, the animation plan, ruled on 2026-11-19 and amended on 11-21 and 11-30, wins over
+§6 where they differ**; what is built of it is its "As built" note.
 
 ---
 
@@ -444,3 +444,68 @@ the `Switcher` row on the main `Animations` page (Drum, None) chooses the drum o
 tier's length and frames. Below stage 5, and in an open before its offer holds, the phone draws the wheel. Measured since the modeled ≈ 50 ms a step above: Warp's
 and Flip's out halves took 58.6 and 60.3 ms a step on his glasses, and their fit was raised to that (`HANDOFF.md`
 §101.2).
+
+**Amended by Adam on 2026-11-30: nineteen more animations** (the lead's record: `private/build087/decisions.md`
+D21–D23, D25, D27, D28, D35 and D38; the engine's part is `FIRMWARE.md` §12–§14). His bar for them: "stuff that would look AWESOME … 'Whoa, holy shit! The G2 can
+DO that!?!?'". After the brainstorm: "Ok let's do em all! Except the possible-less-sure category of scroll effects, leave
+those out along with the not-for-scroll list." On the lead's ten ideas: "I love them all!" On the plan: "That all
+sounds great! It's a go!"
+
+**Thirteen transitions** (each one fixed look, offered in a transition tier's checkboxes as every effect is):
+
+| effect | the picture |
+|---|---|
+| **The Batman** | his DAMAGE logo (`design/brand/damage-logo.png`) inside a comic-burst outline appears small at the centre, grows fast and comes forward in depth until it covers the view, then shrinks back revealing the new screen; no spin. His words: "no fill inside the burst outline, keep it black(ish) with the outline and the damage logo itself being the lit pixels. We can see how it looks and adjust." |
+| **Melt** | a liquid melt, "runny and curvy … the contents not just moving, but deforming as it runs down off the screen", the new screen behind; not columns falling straight. First form: the picture in 2-pixel columns, each shifted down by a smooth curve that deepens, so that it shears and sags as it runs off; stretch is a second step, judged on a clip first. |
+| **Fire** | the screen burns away from the bottom up: the new screen below, then a band of scorch and char in which the tongues flicker, inside the part already burnt, then the ragged front rising through the old screen above. |
+| **Squeeze-pop** | his idea, with the lead's recommendations ("I like your recommendations for the squeeze one"): the new window pushes in from the right and squeezes the old one in place to about a quarter of its width; the squeeze slows as resistance builds, holds a frame or two with a quiver, then the strip is squeezed out at the left edge (the launch; his eye on the clip decides its form) and a small burst outline flashes where it popped; the bulge is the balloon kind (the middle rows swell sideways). |
+| **Swarm** | the old screen's lit tiles lift off as glowing specks (one leaving speck a tile), flock like starlings, and settle as the new screen (one arriving speck a tile). |
+| **Vector 3D** | a wireframe (the logo, a cube) spinning at full rate. |
+| **Hyperspace** | stars streak out from the centre into the new screen. |
+| **Lightning** | a jagged bolt and the glow that spreads from it, on the beat in the film: the strike is the whole bolt at full, falling to nothing over the second half; no whole-screen flash. |
+| **CRT off/on** | the screen collapses to a bright line, then a dot; the new one powers on the same way. |
+| **Dust** | the old screen blows away as glowing dust in a wind, uncovering the new one. |
+| **Shatter** | cracks flash, then slanted, brick-offset pieces fall away band by band from the bottom, without tumbling (Explode's upgrade). |
+| **Hologram** | the new screen sparkles into being. |
+| **Wobble** | the new screen arrives jiggling like jelly and settles. |
+
+In Close / Back, Melt, Fire, Wobble, Shatter and Squeeze-pop play their forward form, as in Select (`FIRMWARE.md` §12.16).
+
+**Six scroll effects** (Scroll's rule stands: ONE per app, never random):
+
+| effect | the picture |
+|---|---|
+| **Phosphor trails** | what moves leaves a short fading afterglow; a layer over any scroll effect, one row of its own in the Scroll tier's sub menu (its default his), and nothing of it remains once the list has settled. |
+| **Split-flap** | rows flip to their new text letter by letter, like a departure board. |
+| **Shimmer** | rows sparkle into their new text in place (Hologram's scroll form). |
+| **Arc** | the list moves together and a small bolt jumps from the old selected row to the new, drawn inside the selected row's band (Lightning's scroll form). |
+| **Dust** | the list moves together and sheds sparks. |
+| **Drum** | as the list moves a notch it curls into a 3D cylinder, rows squashing and dimming toward the edges, and lies flat again at rest. |
+
+**Out:**
+- Scan, Ignite and a springy overshoot.
+- Scroll forms of Swarm, Vector 3D, Hyperspace, Shatter, Melt, Fire and the Batman.
+- **Option menus for a single effect:** "too much cruft for one single transition among many, I'd rather put the
+  effort towards more cool transitions". Each effect has one fixed, good look. Where a look may need tuning, the tuning
+  lives in the program's bytes or the phone's records, not in a Settings row and not in the firmware's constants.
+
+**What binds them** (the rules above stand):
+- His 2026-11-21 reading holds for every new transition: the old picture turns INTO the new one as one motion. The
+  Batman's cover and reveal is his own design and the one exception.
+- His bar for a motion effect is 19 frames (2026-11-27; a text-replacing effect such as Scramble is forgiving at 7).
+  Where an effect's step cannot reach it at a tier's length, the design says so before it is built.
+- What moves, moves together. The selected row comes forward in depth. Depth is horizontal offsets only, never
+  different content per eye.
+- Specks and lines pass BEHIND what is left of the old text, never over it: nothing holds a copy of the old screen to
+  restore what they would cross (`FIRMWARE.md` §13.1).
+
+**The plan he approved:**
+1. The effects the installed engine already plays go first, on the phone, riding the next APK: **the Batman and CRT
+   off/on.**
+2. The other seventeen need new engine code and come in three families, each with its own contract section, fork
+   stages, simulator twin, vectors and reviews: reshaping, fire and shards (Melt, Wobble, Fire, Shatter, Squeeze-pop
+   whole: `FIRMWARE.md` §12); specks and lines (Swarm, Dust, Hologram, Vector 3D, Hyperspace, Lightning, Arc: §13);
+   the row effects (Phosphor trails, Split-flap, Shimmer, the Dust scroll, Drum: §14). Each ends in a simulator clip
+   he sees before its engine code is frozen.
+3. There is one flash sitting with what is built, reviewed and seen by the time the next build's phone side is done
+   (about a week). A family that is late goes into the image after it.

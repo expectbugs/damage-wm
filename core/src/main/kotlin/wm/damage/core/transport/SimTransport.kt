@@ -1,7 +1,9 @@
 package wm.damage.core.transport
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.util.Log
 
@@ -16,13 +18,47 @@ class SimTransport(
     scope: CoroutineScope,
     private val timing: Timing = Timing(),
     private val clock: () -> Long = System::currentTimeMillis,
-) : CfwTransportBase(scope, "sim", mirrorSim = sim) {
+    /** FILM F1: the stored ladder record (`LadderRecord`) the base reads at creation and writes with every change, as the
+     *  phone's and the PC's data directory hold it — the film's run starts from a stage-5, 256 KiB record. Null (the
+     *  default) keeps the record in memory only, as before. */
+    c1StageFile: java.nio.file.Path? = null,
+) : CfwTransportBase(scope, "sim", mirrorSim = sim, c1StageFile = c1StageFile) {
 
+    /** [downMs] and [upMs] (FILM F1): a one-way pipe each way — a packet reaches the model [downMs] after its air time
+     *  ends, a notify from the model and the ring's stock message reach the transport [upMs] after they are sent, each
+     *  way in order and in flight together (the shell rigs' `LinkRig`). 0, the default, applies a packet at its write and
+     *  hands a notify on at once, as before. */
     data class Timing(
         val ackMs: Long = 176,
         val bytesPerSec: Double = 11_000.0,
         val instant: Boolean = false,
+        val downMs: Long = 0,
+        val upMs: Long = 0,
     )
+
+    /** FILM F1: the pipes of [Timing.downMs] and [Timing.upMs] (null: none). One queue each way, each item with the time it
+     *  arrives; one consumer each, so the order is kept. */
+    private val down = if (timing.downMs > 0) Channel<Pair<Long, () -> Unit>>(Channel.UNLIMITED) else null
+    private val up = if (timing.upMs > 0) Channel<Pair<Long, () -> Unit>>(Channel.UNLIMITED) else null
+
+    init {
+        for (ch in listOfNotNull(down, up)) scope.launch { for ((due, f) in ch) { val w = due - clock(); if (w > 0) delay(w); f() } }
+    }
+
+    /** FILM F1: one ring gesture as the glasses take it (the shell rigs' `fire`): the record through the input hook on
+     *  both lenses in one hold of the model's lock, the clock read inside it, then the ring's own stock message [stockType]
+     *  behind the 115 the hook sent (`FIRMWARE.md` §6.1: the hook runs before the stock dispatcher). Returns the fire's
+     *  time on [clock]. */
+    fun ringFire(eventId: Int, stockType: Int): Long {
+        val at = synchronized(sim) {
+            val now = clock()
+            for (a in Arm.entries) sim.conformanceInput(a, wm.damage.core.wire.CfwModes.DEV_RING, eventId.toLong(), 0, now)
+            now
+        }
+        val u = up
+        if (u == null) ringStockForTest(stockType) else u.trySend(clock() + timing.upMs to { ringStockForTest(stockType) })
+        return at
+    }
 
     override val instant: Boolean get() = timing.instant
 
@@ -107,7 +143,8 @@ class SimTransport(
                 // a test may LOSE a packet on the way back (an ack that never
                 // arrives is the phone path's commonest fault, §33.4)
                 if (notifyFilter?.invoke(arm, packet) == false) return
-                onNotifyPacket(arm, packet)
+                val u = up
+                if (u == null) onNotifyPacket(arm, packet) else u.trySend(clock() + timing.upMs to { onNotifyPacket(arm, packet) })
             }
 
             override fun panelChanged(arm: Arm) {}
@@ -131,7 +168,9 @@ class SimTransport(
             val ms = (packet.size / timing.bytesPerSec * 1000).toLong()
             if (ms > 0) delay(ms)
         }
-        sim.write(arm, packet, clock())
+        val d = down
+        if (d == null) sim.write(arm, packet, clock())
+        else d.trySend(clock() + timing.downMs to { synchronized(sim) { sim.write(arm, packet, clock()) } })
     }
 
     /** Model the ack round trip per image message, then surface the sim's

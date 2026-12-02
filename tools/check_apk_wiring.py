@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The APK's wiring gate (APK 0.64, HANDOFF.md §75.1): run it after `./gradlew :phone:assembleDebug`.
+"""The APK's wiring gate (APK 0.64, HANDOFF.md §75.1): run it after `./gradlew :phone:assembleRelease`.
 
 Context for the reader: a personal device; Damage's own phone app. The uncaught-error record is
 installed by `DamageApp`, an `Application` class that Android runs only when the manifest's
@@ -7,7 +7,7 @@ installed by `DamageApp`, an `Application` class that Android runs only when the
 with a class nothing calls and no record of an uncaught error. No Kotlin test and no mutation of
 `core` can see that (the phone module has no tests), so this reads the build's own outputs.
 
-    ./gradlew :phone:assembleDebug        # its own gradle invocation
+    ./gradlew :phone:assembleRelease      # its own gradle invocation
     python3 tools/check_apk_wiring.py
     python3 tools/check_apk_wiring.py --selftest      # the gate's own checks, on a scratch root; no gradle
 
@@ -15,7 +15,7 @@ It checks, and prints one line each:
   0. the SOURCE manifest's <application> names it (`.DamageApp`) — what the two build outputs are held
      against, and a text check like 3-7: it needs no build;
   1. the MERGED manifest's <application> names wm.damage.phone.DamageApp;
-  2. the debug APK holds that class (its dex files) and that name (its binary manifest);
+  2. the release APK (the variant `stageApk` copies) holds that class (its dex files) and that name (its binary manifest);
   3. `DamageApp.onCreate` installs the record;
   4. `ShellService.onCreate` runs, in this order: startForeground, the journal's rotation, the
      pickup of the last run's record, the stack, and only then the last run's line — logged, then raised on
@@ -80,6 +80,13 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = 'wm.damage.phone.DamageApp'
+# The variant that is staged, so the one gated (Adam, 2026-11-30: `stageApk` copies the `release` build): the task that
+# writes its outputs, its merged manifest's directory and the selftest's stand-in under it, its APK. The debug type
+# stays buildable and is not read here.
+BUILD_TASK = ':phone:assembleRelease'
+MERGED_DIR = 'phone/build/intermediates/merged_manifests/release'
+MERGED_MANIFEST = MERGED_DIR + '/processReleaseManifest/AndroidManifest.xml'
+APK_PATH = 'phone/build/outputs/apk/release/phone-release.apk'
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 MAIN_SOURCES = ('core/src/main', 'desktop/src/main', 'phone/src/main')
 
@@ -337,21 +344,21 @@ def check(root=ROOT, say=print):
                          '(a manifest rewritten with the same bytes leaves the build up to date)' % what)
             return False
         unjudged.append('%s is older than phone/src/main/AndroidManifest.xml and the two do not agree on the application '
-                        '(run :phone:assembleDebug; add --rerun-tasks if that rewrites nothing)' % what)
+                        '(run %s; add --rerun-tasks if that rewrites nothing)' % (what, BUILD_TASK))
         return True
 
     # 1. the merged manifest
-    merged = sorted(glob.glob(os.path.join(root, 'phone/build/intermediates/merged_manifests/debug/**/AndroidManifest.xml'), recursive=True))
+    merged = sorted(glob.glob(os.path.join(root, MERGED_DIR, '**/AndroidManifest.xml'), recursive=True))
     if not merged:
-        unjudged.append('no merged manifest under phone/build/intermediates/merged_manifests/debug (run :phone:assembleDebug)')
+        unjudged.append('no merged manifest under %s (run %s)' % (MERGED_DIR, BUILD_TASK))
     else:
         try:
             name = application_name(merged[0])
             merged_perms = permissions(merged[0])
         except ET.ParseError as e:
             # a build output that cannot be read is not judged (R2: it ended as a Python fault)
-            unjudged.append('the merged manifest %s is not XML (%s): run :phone:assembleDebug'
-                            % (os.path.relpath(merged[0], root), e))
+            unjudged.append('the merged manifest %s is not XML (%s): run %s'
+                            % (os.path.relpath(merged[0], root), e, BUILD_TASK))
             merged = None
         if merged and not stale('the merged manifest', merged[0], src_names and name == APP):
             line(name == APP, 'the merged manifest names %s as the application' % APP,
@@ -363,9 +370,9 @@ def check(root=ROOT, say=print):
                  'it lacks %s' % ', '.join(lacking))
 
     # 2. the APK itself
-    apk = os.path.join(root, 'phone/build/outputs/apk/debug/phone-debug.apk')
+    apk = os.path.join(root, APK_PATH)
     if not os.path.isfile(apk):
-        unjudged.append('no phone/build/outputs/apk/debug/phone-debug.apk (run :phone:assembleDebug)')
+        unjudged.append('no %s (run %s)' % (APK_PATH, BUILD_TASK))
     else:
         try:
             with zipfile.ZipFile(apk) as z:
@@ -374,7 +381,7 @@ def check(root=ROOT, say=print):
                 man = z.read('AndroidManifest.xml') if 'AndroidManifest.xml' in z.namelist() else None
         except zipfile.BadZipFile as e:
             # a build output that cannot be read is not judged (R2: it ended as a Python fault)
-            unjudged.append('phone/build/outputs/apk/debug/phone-debug.apk is not a zip (%s): run :phone:assembleDebug' % e)
+            unjudged.append('%s is not a zip (%s): run %s' % (APK_PATH, e, BUILD_TASK))
             in_dex = man = None
         else:
             in_manifest = man is not None and (APP.encode('utf-16-le') in man or APP.encode('utf-8') in man)
@@ -772,8 +779,8 @@ def selftest():
     root = tempfile.mkdtemp(prefix='apk-wiring-selftest-')
     T = 1794000000                                           # a fixed time for the outputs; nothing reads the clock
     manifest = os.path.join(root, 'phone/src/main/AndroidManifest.xml')
-    merged = os.path.join(root, 'phone/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml')
-    apk = os.path.join(root, 'phone/build/outputs/apk/debug/phone-debug.apk')
+    merged = os.path.join(root, MERGED_MANIFEST)
+    apk = os.path.join(root, APK_PATH)
     tool = os.path.join(root, 'core/src/main/kotlin/wm/damage/core/util/SelftestTool.kt')
     scrap = os.path.join(root, 'Snippet.kt')
     missed, cases = 0, 0
@@ -913,7 +920,7 @@ def selftest():
         code, out = guarded()
         case('R2: an APK that is not a zip is NOT JUDGED (exit 2), with a line',
              [n for n in ['exit %r, not 2' % (code,) if code != 2 else '',
-                          'said %r' % said(out, 'FAIL', 'NOT JUDGED') if not [l for l in said(out, 'NOT JUDGED') if 'phone-debug.apk' in l] else ''] if n])
+                          'said %r' % said(out, 'FAIL', 'NOT JUDGED') if not [l for l in said(out, 'NOT JUDGED') if os.path.basename(APK_PATH) in l] else ''] if n])
         outputs()
         open(merged, 'w').write('<manifest><application')
         os.utime(merged, (T, T))
@@ -929,8 +936,7 @@ def selftest():
         code, out = run()
         case('build W: a merged manifest without ACCESS_NETWORK_STATE is a FAIL line (exit 1)',
              [n for n in ['exit %d, not 1' % code if code != 1 else '',
-                          'said %r' % said(out, 'FAIL') if said(out, 'FAIL') != ['FAIL  the permission %s is in the merged manifest: no such <uses-permission> in '
-                          'phone/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml' % NET_STATE] else ''] if n])
+                          'said %r' % said(out, 'FAIL') if said(out, 'FAIL') != ['FAIL  the permission %s is in the merged manifest: no such <uses-permission> in %s' % (NET_STATE, MERGED_MANIFEST)] else ''] if n])
         # build W, package F: the location permissions, the service's types, the adapter's providers and log lines
         outputs(loc=False)
         code, out = run()
@@ -1084,7 +1090,7 @@ def selftest():
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print('selftest: %d of %d' % (cases - missed, cases))
-    print('not covered here: a real build\'s outputs (run the gate after :phone:assembleDebug), and a Kotlin text no compiler would take')
+    print('not covered here: a real build\'s outputs (run the gate after %s), and a Kotlin text no compiler would take' % BUILD_TASK)
     return 1 if missed else 0
 
 

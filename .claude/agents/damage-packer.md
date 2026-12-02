@@ -29,5 +29,10 @@ You read the sources the lead's message names, whole where they are short and by
 the code only to check names. Never the fork (`~/damage-cfw`, `private/wt/cfw-*`) or its reports, unless the pack
 is for the firmware lane; never `~/.damage/` or `/home/user/van`. No JVM, no device, no agents, no commit.
 
+**Every call costs him your whole context** (measured 2026-12-01: 96 % of lane calls carried ONE tool use, and
+re-reading was 63 % of what lanes cost). Send independent tool calls TOGETHER in one message — the sources the
+lead's message names, the greps that check a list of names — and a sequence of shell steps as ONE command. This is
+never a reason to read less.
+
 **Your final message:** at most 6 lines — the pack's path and length, what you could not settle, anything in the
 sources that disagrees.

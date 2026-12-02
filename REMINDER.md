@@ -129,8 +129,8 @@ remaining glasses windows, then the system entire; every run sized first and bot
 0. **How the work is run, from his rulings of 2026-11-29** (`CLAUDE.md`, Gates and "Running builds"; `HANDOFF.md`
    §104.6) — the first items after the reset: **TE**, the tooling for the test rules (the gate's `fast` and `slow`
    steps from a measured list, the triage count, the flake list `private/flakes.md`, the lane's state file; brief:
-   `private/build087/TE-brief.md`); **the readers' count** (each review reader's accepted findings over the last ten
-   reviewed stages; then a second reader only where it finds things); **the sizing read for a controlled clock in
+   `private/build087/TE-brief.md`); **the readers' count is made** (2026-12-01, 24 review passes since 11-26: on the
+   two-reader passes the second reader alone raised 33 of 51 accepted findings — it stays); **the sizing read for a controlled clock in
    the test rig** (his word: "possibly 4 if it doesn't take too much time or tokens or saves a significant amount of
    either" — put to him with its size and its saving, built only if it pays; the rig's clock read inside the lock,
    owed since §103.6, is its first step either way).
