@@ -112,10 +112,11 @@ class FeedWindowTest {
             h.one(b, "Mark all read?", "Mark read", false, "popular")
             h.down()                                          // off the menu row, so `ask` walks to it again
             val before = r.feed.items("popular", 0, 100).items.map { it.id }.toSet()
+            fun rows() = r.shell.onLoop { (r.win.view() as wm.damage.core.shell.WindowView.ListView).rowCount() }
             ask()
+            val had = rows()
             val fresh = r.feed.fireNew("popular").id
-            awaitTrue("the list holds the new item") { r.shell.isQuiescent() && r.feed.ops.count { it.startsWith("items:popular:") } >= 2 }
-            delay(200); h.settle("the new item in the list")
+            awaitTrue("the list holds the new item") { rows() == had + 1 && r.shell.isQuiescent() }
             h.act()
             awaitTrue("marked") { readOf(r, "popular").isNotEmpty() }
             assertFalse(fresh in readOf(r, "popular"), "an item that arrived under the box stays unread")
@@ -129,8 +130,9 @@ class FeedWindowTest {
             r.shell.services.runOnShell { r.win.open("src:r:rust") }
             awaitTrue("r/rust opens") { r.win.title() == "r/rust" && r.shell.isQuiescent() }
             ask()
-            r.feed.forget("r:rust"); r.feed.fireNew("popular")     // the list is read again without it
-            delay(200); h.settle("the list without it")
+            val line = r.shell.onLoop { r.win.summary().line }
+            r.feed.forget("r:rust"); r.feed.fireNew("popular")     // the list is read again without it, and the count with it
+            awaitTrue("the list without it") { r.shell.onLoop { r.win.summary().line } != line && r.shell.isQuiescent() }
             h.act()
             h.said("Nothing done", "r/rust")
             assertTrue(readOf(r, "r:rust").isEmpty(), "nothing marked")
