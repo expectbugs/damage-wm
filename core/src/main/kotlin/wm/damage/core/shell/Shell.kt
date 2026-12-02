@@ -377,10 +377,26 @@ class Shell(
      * any thread (posted to the loop). A `Shell` member, not a [ShellServices] one, so the windows' contract and
      * its test fakes keep their shape.
      */
-    fun notifyFromHost(source: String, body: String, thread: String, gatedBy: String) {
+    fun notifyFromHost(source: String, body: String, thread: String, gatedBy: String,
+                       actions: List<Notifications.HostAction> = emptyList()) {
         val c = wallClock()
         post(Msg.Notice(Notifications.Notice("DAMAGE · $source", thread.ifEmpty { source }, body, c.hhmm,
-            emergency = false, gatedBy = gatedBy)))
+            emergency = false, gatedBy = gatedBy, actions = actions)))
+    }
+
+    /**
+     * POP P3b (D54 item 2): the host's ONE door for its notices' actions ([Notifications.HostAction]) — on the phone
+     * `bastion/AlertAckDoor`, the alerts' Acknowledge through `RemoteBastion.ack`, the same `ack {id, episode}` the
+     * phone's notification button sends. Set by the host builder before the first start; null (a tool, a test, the PC's
+     * shell) leaves a tap on an action row saying so on the row, nothing sent.
+     */
+    @Volatile var noticeActions: NoticeActionDoor? = null
+
+    /** POP P3b: the door of [noticeActions]. */
+    fun interface NoticeActionDoor {
+        /** Start [a] of [n]. Called on the loop and never blocks it: the act runs elsewhere and calls [answer] once, from
+         *  any thread, with whether it was done and the few words its row shows in place of its label. */
+        fun start(n: Notifications.Notice, a: Notifications.HostAction, answer: (done: Boolean, words: String) -> Unit)
     }
 
     /**
@@ -1844,6 +1860,17 @@ class Shell(
     }
 
     private fun handleNotificationGesture(type: Int) {
+        // POP P3b (D54 item 9; `POPOVER.md` §3.5): a box with rows takes the row cursor — scroll walks the body's hidden
+        // lines and the rows, a tap on an action row starts it. Open, and a tap on the body, are today's tap (below). A box
+        // without rows keeps today's grammar exactly
+        val shown = notifications.current
+        if (shown != null && notifications.rowsOf(shown) > 0) {
+            when (type) {
+                EvenHubMsg.EV_SCROLL_TOP -> { notifications.moveCursor(-1, layout); paintNotification(); return }
+                EvenHubMsg.EV_SCROLL_BOTTOM -> { notifications.moveCursor(1, layout); paintNotification(); return }
+                EvenHubMsg.EV_CLICK -> if (notifications.row > 0) { actOnRow(shown, shown.actions[notifications.row - 1]); return }
+            }
+        }
         when (type) {
             EvenHubMsg.EV_CLICK -> {
                 val n = notifications.current
@@ -1878,6 +1905,41 @@ class Shell(
             EvenHubMsg.EV_SCROLL_TOP -> { notifications.scrollBody(-1, layout); paintNotification() }
             EvenHubMsg.EV_SCROLL_BOTTOM -> { notifications.scrollBody(1, layout); paintNotification() }
         }
+    }
+
+    /** POP P3b: a tap on an action row of the focused box — one start through the host's door; the row is dim and does not
+     *  act until the answer ([noticeActionAnswered]). Nothing waits here and nothing is retried. */
+    private fun actOnRow(n: Notifications.Notice, a: Notifications.HostAction) {
+        if (a.id in notifications.rowInert) return        // in flight, or done: the dim row is a visible no-op
+        val door = noticeActions
+        if (door == null) {
+            Log.w("shell", "notice action '${a.id}' (${n.thread}): no door on this device — nothing sent")
+            notifications.rowWords[a.id] = Notifications.NOT_HERE
+            paintNotification()
+            return
+        }
+        notifications.rowInert += a.id
+        paintNotification()
+        try {
+            door.start(n, a) { done, words -> post(Msg.Run { noticeActionAnswered(n, a, done, words) }) }
+        } catch (e: Exception) {
+            Log.e("shell", "notice action '${a.id}' (${n.thread}) did not start", e)
+            noticeActionAnswered(n, a, false, Notifications.NOT_SENT)
+        }
+    }
+
+    /** POP P3b: the answer of [a], started on [n]'s box — on its row while that box (its thread, coalesced or shown again,
+     *  with the same action) is up; otherwise not done is said as an answer notice, and done is in the log. */
+    private fun noticeActionAnswered(n: Notifications.Notice, a: Notifications.HostAction, done: Boolean, words: String) {
+        Log.i("shell", "notice action '${a.id}' (${n.thread}): ${if (done) "done" else "not done"} — $words")
+        val cur = notifications.current
+        if (cur != null && cur.source == n.source && cur.thread == n.thread && a in cur.actions && !notifications.furlingOut) {
+            notifications.rowWords[a.id] = words
+            if (done) notifications.rowInert += a.id else notifications.rowInert -= a.id
+            paintNotification()
+            return
+        }
+        if (!done) services.notifyInternal(n.source.substringAfter('·').trim(), "${a.label}: $words", answer = true)
     }
 
     private fun scrollFocused(delta: Int) {
@@ -10317,6 +10379,9 @@ class Shell(
             put("gatedBy", n.gatedBy ?: "")
             put("read", n.read)
             n.record?.let { put("recordId", it.id); put("recordOcc", it.occ) }     // S1-2 Q3
+            if (n.actions.isNotEmpty()) put("actions", buildJsonArray {               // POP P3b
+                for (a in n.actions) add(buildJsonObject { put("id", a.id); put("label", a.label); put("arg", a.arg) })
+            })
         })
     }
 
@@ -10338,6 +10403,9 @@ class Shell(
                     target = o["target"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
                     gatedBy = o["gatedBy"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
                     record = if (recordId != null && recordOcc != null) wm.damage.core.app.NoticeRef(recordId, recordOcc) else null,
+                    actions = (o["actions"] as? JsonArray)?.map { a -> a.jsonObject.let { Notifications.HostAction(
+                        it["id"]!!.jsonPrimitive.content, it["label"]!!.jsonPrimitive.content, it["arg"]!!.jsonPrimitive.content) } }
+                        ?: emptyList(),
                 ))
             } catch (ex: Exception) {
                 Log.w("shell", "unreadable persisted notice skipped: ${ex.message}")

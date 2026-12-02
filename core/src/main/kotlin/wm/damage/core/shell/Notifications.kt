@@ -51,9 +51,54 @@ class Notifications(text: TextRasterizer) {
          *  raised on this host as before. A gesture on it sends its reading effect (`Shell.dismissNotice`); a move
          *  elsewhere takes it away ([withdraw]). Saved and restored with the notice. */
         val record: wm.damage.core.app.NoticeRef? = null,
+        /** POP P3b (D54 items 2 and 9): a HOST notice's actions — rows on its box under Open ([rows]); empty for every
+         *  other notice, whose box keeps today's grammar. Saved and restored with the notice. */
+        val actions: List<HostAction> = emptyList(),
     )
 
+    /**
+     * POP P3b: one action a HOST notice carries ([Notice.actions]) — data, so it is saved and restored with the notice,
+     * and run by the host's one door (`Shell.noticeActions`). [id] names the act for the host category that posted the
+     * notice ([Notice.gatedBy]); [arg] is its operand (a bus alert's Acknowledge: `ack`, `"<alert id>/<episode>"`).
+     */
+    data class HostAction(val id: String, val label: String, val arg: String)
+
     private val queue = ArrayDeque<Notice>()
+
+    /**
+     * POP P3b (`POPOVER.md` §3.5; D54 items 2 and 9): the box's row cursor — the selected row (0 = Open, then the notice's
+     * actions) or [ON_BODY] while it walks the body's hidden lines ([moveCursor]). At rest on Open with the body at its
+     * top (every show); kept across a coalesce, clamped to the new rows.
+     */
+    var row = 0
+        private set
+    /** POP P3b: an action row that does not act on a tap — its act in flight, or done — by action id; drawn dim. */
+    val rowInert = HashSet<String>()
+    /** POP P3b: the words an action row shows in place of its label — the last answer of its act — by action id. */
+    val rowWords = HashMap<String, String>()
+
+    /** The rows a box shows under its body: Open and [n]'s actions, or none (no action; the emergency band). The quiet
+     *  forms never take focus and draw none ([NoticeSurface.paint]). */
+    fun rowsOf(n: Notice): Int = NoticeSurface.rowsOf(n)
+
+    /**
+     * POP P3b, R4 (`POPOVER.md` §3.5: "Scroll moves the row cursor (wrapping onto Done / the actions) or scrolls the
+     * body"): one walk over the body's hidden lines — each a scroll position, top first — and then the rows, wrapping at
+     * both ends. A body that fits adds no stop. Only for a box with rows; one without scrolls its body ([scrollBody]).
+     */
+    fun moveCursor(delta: Int, l: Layout) {
+        val n = current ?: return
+        val rows = rowsOf(n)
+        if (rows == 0) return
+        val hidden = maxOf(0, surface.bodyLines(n, l).size - surface.maxLinesFor(n, l))
+        val stops = if (hidden > 0) hidden + 1 else 0
+        val at = if (row == ON_BODY) scroll else stops + row
+        val next = (at + delta).mod(stops + rows)
+        if (next < stops) { row = ON_BODY; scroll = next } else row = next - stops
+    }
+
+    /** POP P3b: a new box's rows at rest, nothing in flight, nothing said. */
+    private fun resetRows() { row = 0; rowInert.clear(); rowWords.clear() }
     var current: Notice? = null
         private set
 
@@ -135,6 +180,9 @@ class Notifications(text: TextRasterizer) {
             val oldRect = surface.fullRect(cur, l, silent = false)
             current = n
             scroll = 0
+            // P3b: his finger may be on a row — the cursor stays, clamped; another action list (a new episode) is unanswered
+            if (n.actions != cur.actions) { rowInert.clear(); rowWords.clear() }
+            if (row != ON_BODY) row = row.coerceAtMost(maxOf(0, rowsOf(n) - 1)) else if (rowsOf(n) == 0) row = 0
             return oldRect
         }
         val i = queue.indexOfFirst { it.source == n.source && it.thread == n.thread }
@@ -188,6 +236,7 @@ class Notifications(text: TextRasterizer) {
         if (n == null) { clearingRun = false; return false }
         current = n
         scroll = 0
+        resetRows()
         furling = false
         focused = clearingRun          // an actively-cleared queue skips the grace: bar whole, full ink
         graceStep = if (focused) GRACE_STEPS else 0
@@ -342,13 +391,22 @@ class Notifications(text: TextRasterizer) {
     /** Paint the current box (full or partially unfurled) over the content: the family's NOTICE surface draws it. */
     fun paint(g: Gray8, l: Layout, silent: Boolean): Rect? {
         val n = current ?: return null
-        return surface.paint(g, l, silent, n, boxRect(l, silent) ?: return null, focused, engine, graceStep, scroll, queue.size)
+        val rows = if (silent || rowsOf(n) == 0) null else NoticeSurface.Rows(listOf(OPEN) + n.actions.map { rowWords[it.id] ?: it.label },
+            row, BooleanArray(rowsOf(n)) { it > 0 && n.actions[it - 1].id in rowInert })
+        return surface.paint(g, l, silent, n, boxRect(l, silent) ?: return null, focused, engine, graceStep, scroll, queue.size, rows)
     }
 
     companion object {
         /** R-b H2: the category a notice of Damage's own names (`Notice.gatedBy`; the health record's): gated by
          *  Global's `Notify · Damage`, unlike a host category's, whose own rows gated it. */
         const val GLOBAL = "Global"
+        /** POP P3b: the first row of a box with actions — what a tap does today (D54 item 2: the cursor rests on it). */
+        const val OPEN = "Open"
+        /** POP P3b: [row] while the cursor walks the body's hidden lines. */
+        const val ON_BODY = -1
+        /** POP P3b: an action row's words when no door runs it on this device, or its start failed. */
+        const val NOT_HERE = "Not available here"
+        const val NOT_SENT = "Not sent"
 
         /** The grace (§4.5, Adam 2026-11-19: "let's make that 2s flat"): [GRACE_STEPS] steps of [GRACE_STEP_MS]. */
         const val GRACE_STEPS = 8

@@ -523,7 +523,7 @@ class RemoteBastion(
 
     /** Deliver a raise or a repeat, or hold it: the said mark is checked by the caller and set here, in one step. */
     private fun say(id: String, s: Seen, kind: AlertDelivery.Kind) {
-        when (delivery.alert(s.record(id), kind)) {
+        when (delivery.alert(s.record(id), kind, offered = chanUp)) {      // POP P3b: the phone alone offers no action (§7.4)
             AlertDelivery.Outcome.HELD -> if (s.heldSince == null) s.heldSince = s.raisedAt
             AlertDelivery.Outcome.DELIVERED -> { s.saidEpisode = s.episode; s.saidRepeat = s.repeatNo; s.heldSince = null }
         }
@@ -538,7 +538,7 @@ class RemoteBastion(
         for ((id, s) in alerts) {
             if (s.heldSince == null) continue
             if (s.state == AlertState.RAISED) {
-                delivery.alert(s.record(id), AlertDelivery.Kind.RELEASE)
+                delivery.alert(s.record(id), AlertDelivery.Kind.RELEASE, offered = chanUp)
                 s.saidEpisode = s.episode
                 s.saidRepeat = s.repeatNo
                 Log.i(TAG, "quiet hours over: $id (raised ${delivery.hhmm(s.raisedAt)}) delivered once")

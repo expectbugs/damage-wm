@@ -420,7 +420,10 @@ class NoticeSurface(private val text: TextRasterizer) {
 
     /** Build K1-4a: the window form's box rect for a body of [lines] visible lines at [l] (the engine's programs are
      *  laid out per line count), the visible lines of [n], the most a box holds, and its top rule's row offset. */
-    fun linesFor(n: Notifications.Notice, l: Layout): Int = bodyLines(n, l).size.coerceIn(1, roomFor(l))
+    fun linesFor(n: Notifications.Notice, l: Layout): Int = rowsOf(n).let { rows ->
+        if (rows == 0) bodyLines(n, l).size.coerceIn(1, roomFor(l))
+        else bodyLines(n, l).size.coerceIn(1, maxLinesFor(n, l)) + rows      // P3b (R3): the rows take the room's last lines
+    }
     fun maxLines(l: Layout): Int = roomFor(l)
     fun ruleOffset(): Int = srcH()
 
@@ -436,7 +439,17 @@ class NoticeSurface(private val text: TextRasterizer) {
         return Rect(m.x, Geometry.snapY(l.content.y + l.content.h / 2 - h / 2), m.w, h)
     }
 
-    internal fun maxLinesFor(n: Notifications.Notice, l: Layout) = if (n.emergency) 1 else roomFor(l)
+    /** The body lines in sight: the band's one, the room's, or with rows (P3b, R3) what the rows leave of it — one at least,
+     *  the box then taller than [Layout.notificationMax] (a large face), its timer the phone's steps (no program fits it). */
+    internal fun maxLinesFor(n: Notifications.Notice, l: Layout) = when {
+        n.emergency -> 1
+        rowsOf(n) > 0 -> maxOf(1, roomFor(l) - rowsOf(n))
+        else -> roomFor(l)
+    }
+
+    /** P3b: the rows a box with actions draws under its body — their words (Open, then each action's label or its last
+     *  answer), the cursor's row ([Notifications.ON_BODY]: on the body, none marked), and the rows that do not act now. */
+    class Rows(val labels: List<String>, val selected: Int, val inert: BooleanArray)
 
     /** Wrapped against the box's fixed width — NOT fullRect, whose height
      *  depends on this count (that cycle was a real stack overflow, caught by
@@ -461,7 +474,7 @@ class NoticeSurface(private val text: TextRasterizer) {
     /** Paint [n]'s box at [box] (its rect at the unfurl's step: [boxRect]) over the content, as the policy's state says:
      *  [focused], its timer on the glasses ([engine]) or at [graceStep], its body at [scroll], [queued] behind it. */
     fun paint(g: Gray8, l: Layout, silent: Boolean, n: Notifications.Notice, box: Rect, focused: Boolean, engine: Boolean,
-              graceStep: Int, scroll: Int, queued: Int): Rect {
+              graceStep: Int, scroll: Int, queued: Int, rows: Rows? = null): Rect {
         g.fillRect(box, Level.BG)                        // the hole — level 0 is see-through
         val full = fullRect(n, l, silent)
 
@@ -548,6 +561,24 @@ class NoticeSurface(private val text: TextRasterizer) {
         if (silent && lastY >= 0 && scroll + drawn < lines.size) {
             wm.damage.core.gfx.Icons.tri(g, full.right - 14, lastY + 5, 11, lv(Level.DIM))
         }
+        // P3b: the rows under the body, on the body's pitch (the face's measured ink), inside the box's rect — its capture,
+        // plane, dim and grace ink are theirs too. The menu's marks: the cursor's lead triangle and bright label, a row that
+        // does not act now at the rest level. Nothing is cut: a label wider than its room raises
+        if (rows != null) {
+            val room = full.w - 28
+            val first = lines.size.coerceIn(1, visible)          // the body's lines in sight, as [linesFor] counts them
+            for (i in rows.labels.indices) {
+                val y = full.y + srcH + 8 + (first + i) * pitch
+                if (y + pitch - 4 > box.bottom) break
+                val label = Draw.dynamic(text, rows.labels[i], fBody)
+                val w = text.measure(label, fBody)
+                check(w <= room) { "the notice row \"${rows.labels[i]}\" is $w px wide, its room $room: a row is never cut" }
+                val sel = i == rows.selected
+                if (sel) wm.damage.core.gfx.Icons.tri(g, full.x + 6, y + 4, 11, lv(Level.MID))
+                val lvRow = when { rows.inert[i] -> Level.REST; sel -> Level.HEAD; else -> Level.BODY }
+                Draw.fit(g, text, full.x + 20, y, label, lv(lvRow), fBody, room, lv(Level.DIM))
+            }
+        }
         // bottom rule carries scroll position within the message (§4.5)
         if (box.h >= full.h) {
             g.fillRect(full.x, full.bottom - 2, full.w, 2, Level.FAINT)
@@ -569,6 +600,9 @@ class NoticeSurface(private val text: TextRasterizer) {
          *  form's [Layout.notificationMax], which is why [bodyLines] must know
          *  which form it is wrapping for. */
         const val SILENT_W = 200
+
+        /** POP P3b: the rows a box shows under its body — Open and [n]'s actions — or none (no action; the emergency band). */
+        fun rowsOf(n: Notifications.Notice): Int = if (n.actions.isEmpty() || n.emergency) 0 else 1 + n.actions.size
         /**
          * How far in from each end of its rule the bar runs: under the text column (the box's text is 8 px in, the
          * band's 16), so a step never changes the rule's ends. Measured (build NT, `NoticeTimerRenderTest`): with the

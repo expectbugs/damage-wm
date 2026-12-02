@@ -20,6 +20,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import wm.damage.core.bastion.AckResult
+import wm.damage.core.bastion.AlertAckDoor
+import wm.damage.core.bastion.AlertDelivery
+import wm.damage.core.bastion.AlertRecord
+import wm.damage.core.bastion.AlertState
+import wm.damage.core.bastion.Severity
 import wm.damage.core.comp.CachedText
 import wm.damage.core.comp.CanvasShift
 import wm.damage.core.geom.Layout
@@ -1045,6 +1051,265 @@ class OverlayCachedPaintTest {
     // ------------------------------------------------------------------ stage P3a: the notice in the popover family
 
     /** Two rows: a menu short enough that a three-line box beneath it shows above and below it. */
+    // ------------------------------------------------------------------ POP P3b: the actions on the box
+
+    /** A bus alert as the PC raised it: the id and episode its Acknowledge must carry. */
+    private fun greyAlert(episode: Long = 3) = AlertRecord("grey_full", episode, Severity.NORMAL, 0L, AlertState.RAISED, 0L,
+        "Grey tank nearly full, empty it at the next dump station", "88", 0, false)
+
+    /**
+     * The rig's ack: it records each `ack(id, episode)` the real [AlertAckDoor] sends and answers [answers] in turn (a
+     * throw is the PC out of reach; none left: acknowledged). With [hold] it waits for [release] first, so the act's
+     * time in flight can be looked at. No test reaches the hub, the PC's service, a phone or a device.
+     */
+    private class AckStub(private val hold: Boolean = false, vararg answers: () -> AckResult) {
+        val calls = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Long>>()
+        private val next = java.util.concurrent.ConcurrentLinkedQueue(answers.toList())
+        private val gate = java.util.concurrent.CountDownLatch(1)
+        fun release() = gate.countDown()
+        fun ack(id: String, episode: Long): AckResult {
+            calls += id to episode
+            if (hold) gate.await()
+            return (next.poll() ?: { AckResult(true, AlertState.ACKED, null) })()
+        }
+    }
+
+    private suspend fun rowOf(r: Rig) = r.sample("the row") { r.shell.notifications.row }
+    private suspend fun wordsOf(r: Rig) = r.sample("the row's words") { r.shell.notifications.rowWords[AlertDelivery.ACK] ?: "" }
+    private suspend fun rowsUp(r: Rig) = r.sample("the rows") { r.shell.notifications.current?.let(r.shell.notifications::rowsOf) ?: -1 }
+
+    /** A bus alert's box up with Open and Acknowledge (said while the PC answers), through the real delivery. */
+    private suspend fun alertBox(r: Rig, rec: AlertRecord = greyAlert()) {
+        AlertDelivery(r.shell, null) { false }.alert(rec, AlertDelivery.Kind.RAISED, offered = true)
+        r.calm("the alert's box")
+        assertEquals(2, rowsUp(r), "the alert's box shows Open and Acknowledge")
+    }
+
+    /**
+     * POP P3b (the pack's §7 pin; D54 item 2: one door): a bus alert said while the PC answers shows Open and Acknowledge;
+     * said from the copy alone it shows none (`CONTRACT.md` §7.4). At focus the cursor rests on Open; one notch puts it on
+     * Acknowledge and a tap sends exactly ONE `ack {id, episode}` through the door — the row dim, a second tap sending
+     * nothing while it is in flight — then "Acknowledged", and a tap after that sends nothing either. Watched to fail with
+     * the row unwired (a tap on an action row falls to today's tap). Prints the first flushes the report quotes: the box
+     * with its rows against the same box without, a notch, the tap, the answer.
+     */
+    @Test
+    fun anAcknowledgeOnTheBoxSendsOneAckForItsAlert_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub(hold = true)
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            val delivery = AlertDelivery(r.shell, null) { false }
+            val plain = r.step("the alert's box, said from the copy alone") { delivery.alert(greyAlert(), AlertDelivery.Kind.RAISED, offered = false) }
+            assertEquals(0, rowsUp(r), "said from the copy alone: no action on the box (CONTRACT.md §7.4)")
+            graceToFocus(r, "the box without rows"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss it")
+            val withRows = r.step("the alert's box, said while the PC answers") { delivery.alert(greyAlert(), AlertDelivery.Kind.RAISED, offered = true) }
+            assertEquals(2, rowsUp(r), "Open and Acknowledge on the box")
+            println("OverlayCachedPaintTest: P3b, the alert's box, first flush without its rows ${plain.flushes.firstOrNull()?.let(::batchBytes)} B " +
+                "(all ${plain.flushes.sumOf(::batchBytes)} B), with them ${withRows.flushes.firstOrNull()?.let(::batchBytes)} B (all ${withRows.flushes.sumOf(::batchBytes)} B): ${withRows.shapes()}")
+            graceToFocus(r, "the alert's box")
+            assertEquals(0, rowOf(r), "at rest on Open")
+            // the walk (R4): up from Open goes onto the body's hidden lines, its last first; down again, back on Open
+            val hidden = r.sample("hidden") { r.shell.notifications.current!!.let { n -> r.shell.notifications.surface.bodyLines(n, r.shell.layout).size -
+                r.shell.notifications.surface.maxLinesFor(n, r.shell.layout) } }
+            assertTrue(hidden > 0, "the alert's body has lines out of sight ($hidden): the walk has body stops")
+            val up = r.step("a notch up") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }
+            assertEquals(Notifications.ON_BODY to hidden, r.sample("on the body") { r.shell.notifications.row to r.shell.notifications.scroll },
+                "up from Open: the cursor on the body, its last lines in sight")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch down, back")
+            assertEquals(0, rowOf(r), "down from the body's end: Open again")
+            val notch = r.step("a notch") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            assertEquals(1, rowOf(r), "the notch puts the cursor on Acknowledge")
+            r.assertGlassMatchesBelief("the cursor on Acknowledge")
+            val tap = r.step("the tap") { r.shell.postGesture(EvenHubMsg.EV_CLICK) }
+            waitUntil(10_000, 5, { "the ack sent (${stub.calls})" }) { stub.calls.size == 1 }
+            assertTrue(r.sample("in flight") { AlertDelivery.ACK in r.shell.notifications.rowInert }, "the row is dim while its ack is in flight")
+            r.gesture(EvenHubMsg.EV_CLICK, "a second tap while in flight")
+            assertEquals(1, stub.calls.size, "a tap while the ack is in flight sends nothing")
+            val answer = r.step("the answer") { stub.release(); waitUntil(10_000, 5, { "the answer on the row" }) { r.shell.notifications.rowWords[AlertDelivery.ACK] == AlertDelivery.ACKED_WORDS } }
+            println("OverlayCachedPaintTest: P3b, a notch up onto the body ${up.flushes.map(::batchBytes)} B, a notch Open → Acknowledge ${notch.flushes.map(::batchBytes)} B, the tap ${tap.flushes.map(::batchBytes)} B, the answer ${answer.flushes.map(::batchBytes)} B: ${answer.shapes()}")
+            assertEquals(AlertDelivery.ACKED_WORDS, wordsOf(r))
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap after the answer")
+            r.calm("after")
+            assertEquals(listOf("grey_full" to 3L), stub.calls.toList(), "exactly one ack {id, episode} for the alert")
+            assertTrue(r.sample("up") { r.shell.notifications.active }, "the box stays until he dismisses it")
+            r.assertGlassMatchesBelief("the box acknowledged")
+        } finally { r.close() }
+    }
+
+    /** POP P3b (D54 item 2: "the cursor rests on Open (today's tap)"): at focus a tap without a notch is today's tap — the
+     *  bus alert names no window, so it dismisses the box, read — and sends nothing. Watched to fail with the cursor
+     *  resting on Acknowledge. */
+    @Test
+    fun aBoxWithActionsRestsOnOpenAndItsTapIsTodaysTap_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub()
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            graceToFocus(r, "the alert's box")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap at rest")
+            r.calm("after the tap")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the tap at rest dismissed the box, as a tap does today")
+            assertEquals(0, stub.calls.size, "and sent nothing")
+            r.assertGlassMatchesBelief("the box dismissed")
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P3b (the brief; D67: focus only when the grace ends): no input acts on a row during the grace or while the box is
+     * beneath a menu. A notch and a tap in the grace go to the window (its row; a menu opens over the box), a notch and a
+     * tap beneath the menu go to the menu, a notch and a tap in the grace after its close go to the window again — the door
+     * hears nothing until the box holds focus, and then one notch and a tap send the one ack. Watched to fail with a box
+     * that has rows taking gestures before its focus.
+     */
+    @Test
+    fun aTapInTheGraceOrBeneathAMenuActsOnNoRow_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub()
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            var taps = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { s -> if (taps++ == 0) s.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            alertBox(r)
+            assertTrue(!r.sample("focus") { r.shell.notifications.focused }, "the box is in its grace")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch in the grace")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap in the grace")
+            assertEquals(1, taps, "the tap in the grace went to the window's row")
+            assertTrue(r.shell.menuIsOpen, "the window's tap opened its menu over the box")
+            assertTrue(r.sample("beneath") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box beneath the menu")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch beneath the menu")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap beneath the menu")
+            assertTrue(!r.shell.menuIsOpen, "the tap committed the menu's row")
+            assertTrue(r.sample("grace") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is up in its grace again")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch in the grace after the close")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap in the grace after the close")
+            assertEquals(2, taps, "that tap went to the window too")
+            r.calm("before focus")
+            assertEquals(0, stub.calls.size, "no input acted on a row before the box held focus")
+            graceToFocus(r, "the alert's box")
+            assertEquals(0, rowOf(r), "focus finds the cursor at rest on Open")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch at focus")
+            r.gesture(EvenHubMsg.EV_CLICK, "the tap at focus")
+            waitUntil(10_000, 5, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
+            r.calm("answered")
+            assertEquals(listOf("grey_full" to 3L), stub.calls.toList())
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P3b (the brief: "an ack that does not go through is shown"): a refused ack (the PC's "that episode has ended")
+     * and one that does not reach the PC each say so on the row in plain words, the alert stays unacknowledged, and the
+     * row acts again — one ack per tap, nothing retried by itself. Watched to fail with the answer not put on the row.
+     */
+    @Test
+    fun aRefusedOrUnreachedAckIsShownOnItsRow_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub(false, { AckResult(false, AlertState.CLEAR, "that episode has ended") }, { throw java.io.IOException("the channel is down") })
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            graceToFocus(r, "the alert's box")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge")
+            r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge")
+            waitUntil(10_000, 5, { "the refusal on the row" }) { r.shell.notifications.rowWords[AlertDelivery.ACK] == AlertDelivery.ENDED_WORDS }
+            r.calm("refused")
+            assertTrue(!r.sample("acts") { AlertDelivery.ACK in r.shell.notifications.rowInert }, "after a refusal the row acts again")
+            r.assertGlassMatchesBelief("the refusal on the row")
+            r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge again")
+            waitUntil(10_000, 5, { "out of reach on the row" }) { r.shell.notifications.rowWords[AlertDelivery.ACK] == AlertDelivery.HOME_DOWN_WORDS }
+            r.calm("out of reach")
+            assertEquals(2, stub.calls.size, "one ack per tap, nothing retried by itself")
+            assertTrue(r.sample("up") { r.shell.notifications.active }, "the box stays")
+            r.assertGlassMatchesBelief("out of reach on the row")
+        } finally { r.close() }
+    }
+
+    /** POP P3b (R1): the box's actions are data, saved and restored with it — a session start (a wake from Silent Mode, a
+     *  link's return) brings the alert's box back with Open and Acknowledge, at rest. Watched to fail with the actions
+     *  left out of the restore. */
+    @Test
+    fun aSessionStartBringsTheBoxBackWithItsActions_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            r.shell.stop()
+            r.shell.start()
+            r.calm("the next session")
+            assertEquals(2, rowsUp(r), "the box is back with Open and Acknowledge")
+            assertEquals(Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "grey_full/3"),
+                r.sample("the action") { r.shell.notifications.current!!.actions.single() })
+            assertEquals(0, rowOf(r), "at rest on Open")
+            r.assertGlassMatchesBelief("the next session")
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ POP P3b: a notice without actions, as it was
+
+    /** POP P3b: the content's pixels on both lenses (CRC-32 of the panel's content rows; the chrome bars carry the link's
+     *  readouts, which the wall clock moves). */
+    private suspend fun contentCrc(r: Rig, what: String): String {
+        val c = r.sample("$what: layout") { r.shell.layout.content }
+        val (l, rr) = r.sample(what) { r.lens(true) to r.lens(false) }
+        fun crc(g: Gray8): String { val k = java.util.zip.CRC32(); for (y in c.y until c.bottom) k.update(g.pix, y * g.w + c.x, c.w); return k.value.toString(16) }
+        return "${crc(l)}/${crc(rr)}"
+    }
+
+    /**
+     * POP P3b (the brief: "a notice with NO action keeps today's grammar exactly … its pictures and its flushes do not
+     * change, and a pin says so"): a nine-part notice without actions — shown, focused, scrolled down twice and up once,
+     * tapped away — leaves the content's pixels of both lenses exactly as the tree before P3b left them (the CRCs below
+     * were read on `68308e41`, the merge P3b starts from). Each step's first flush is printed beside the pin's line for the
+     * report (bytes, not pinned: the chrome's readouts ride some flushes). Watched to fail with rows drawn on every box.
+     */
+    @Test
+    fun aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            val out = ArrayList<String>()
+            val bytes = ArrayList<String>()
+            suspend fun mark(what: String, act: () -> Unit) {
+                val s = r.step(what) { act() }
+                bytes += "$what ${s.flushes.firstOrNull()?.let(::batchBytes) ?: 0} B"
+                out += "$what ${contentCrc(r, what)}"
+            }
+            mark("show") { r.shell.postNotice(longNotice()) }
+            graceToFocus(r, "today's box")
+            mark("focused") { }
+            mark("down") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            mark("down again") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            mark("up") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }
+            mark("tap") { r.shell.postGesture(EvenHubMsg.EV_CLICK) }
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "a tap on a box with no app dismisses it, as today")
+            r.assertGlassMatchesBelief("today's box gone")
+            val trace = out.joinToString(" | ")
+            println("OverlayCachedPaintTest: P3B-TODAY $trace")
+            println("OverlayCachedPaintTest: P3b, a notice without actions, each step's first flush: $bytes")
+            assertEquals(TODAYS_BOX, trace, "a notice without actions: the content's pixels as before P3b, step by step")
+        } finally { r.close() }
+    }
+
+    /** The content's CRCs [aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b] reads, step by step, as `68308e41` drew them. */
+    private val TODAYS_BOX = "show 2a37bdf4/66aa9875 | focused 4cd38e0d/a7e1775e | down 5956bf6a/b2644639 | down again e1084e71/a3ab722 | up 5956bf6a/b2644639 | tap e5c5e02e/1fc33b9c"
+
     private fun shortMenu() = MenuSurface.Spec("", listOf(MenuSurface.Item("Keep"), MenuSurface.Item("Dismiss")), onCommit = {})
 
     /** Nine parts of a body: three lines in sight, the box at its full height. */

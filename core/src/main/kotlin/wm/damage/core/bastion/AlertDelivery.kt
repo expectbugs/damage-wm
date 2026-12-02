@@ -4,6 +4,10 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import wm.damage.core.shell.Notifications
 import wm.damage.core.shell.QuietHours
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.ShellSettings
@@ -37,7 +41,9 @@ interface PhoneAlerts {
  * whether quiet hours hold it (R6 §3, P8; the lead's decisions B.1–B.3; the spec's §2(a)).
  *
  * - The glasses: `Notify · alerts` (a raise, a repeat, a release) and `Notify · cleared` — shared rows of the host
- *   category "Bastion" in [ShellSettings] — through [glasses] (`Shell.notifyFromHost(…, gatedBy = "Bastion")`).
+ *   category "Bastion" in [ShellSettings] — through [glasses] (`Shell.notifyFromHost(…, gatedBy = "Bastion")`). A RAISED
+ *   alert said while the PC answers carries its Acknowledge ([ackAction]; POP P3b), a row on the box run by
+ *   [AlertAckDoor]; said from the copy alone it carries none (`CONTRACT.md` §7.4: the phone alone offers no action).
  * - The phone's shade: the phone-owned `Phone · alerts` row ([phoneOn], read once per decision) through [phone].
  *   Never `Shell.onUrgent`, never Global `Phone notifications`.
  * - Quiet hours (dec. B.2): Global's one shared row. Inside the window a NORMAL raise or repeat is HELD (nothing
@@ -48,7 +54,7 @@ interface PhoneAlerts {
  * A body is never cut: the notice box scrolls, and `Draw.dynamic` shows a glyph the face lacks as `?`.
  */
 class AlertDelivery(
-    private val glasses: (source: String, body: String, thread: String, gatedBy: String) -> Unit,
+    private val glasses: (source: String, body: String, thread: String, gatedBy: String, actions: List<Notifications.HostAction>) -> Unit,
     private val settings: () -> ShellSettings,
     private val phone: PhoneAlerts?,
     private val phoneOn: () -> Boolean,
@@ -57,7 +63,7 @@ class AlertDelivery(
 ) {
     /** The phone's form (the spec's C3): the glasses through [shell]'s host entry, the rows from its settings. */
     constructor(shell: Shell, phone: PhoneAlerts?, phoneOn: () -> Boolean) : this(
-        { s, b, t, g -> shell.notifyFromHost(s, b, t, g) }, { shell.settings }, phone, phoneOn)
+        { s, b, t, g, a -> shell.notifyFromHost(s, b, t, g, a) }, { shell.settings }, phone, phoneOn)
 
     /** What happened to an alert, as delivery sees it. [ADOPT] = an alert met at first contact or carried over to a
      *  new epoch (the shade only, silently); [ACKED] = acknowledged (the shade only, silently). */
@@ -81,13 +87,14 @@ class AlertDelivery(
     /** HH:MM of [ms] in the device's zone now (24-hour). */
     fun hhmm(ms: Long): String = HHMM.format(Instant.ofEpochMilli(ms).atZone(zone()))
 
-    /** A raise, a repeat, or the release of a held raise at the end of quiet hours. */
-    fun alert(rec: AlertRecord, kind: Kind): Outcome {
+    /** A raise, a repeat, or the release of a held raise at the end of quiet hours. [offered] = the PC answers on the
+     *  channel now: the glasses' notice of a RAISED alert carries its Acknowledge (POP P3b; `CONTRACT.md` §7.4). */
+    fun alert(rec: AlertRecord, kind: Kind, offered: Boolean = false): Outcome {
         require(kind == Kind.RAISED || kind == Kind.REPEAT || kind == Kind.RELEASE) { "alert(): $kind" }
         val v = decide(kind, rec.severity, rows(), quietNow())
         if (v.hold) return Outcome.HELD
         val body = body(rec, kind)
-        if (v.glasses) glassesSay(body, rec.id)
+        if (v.glasses) glassesSay(body, rec.id, if (offered && rec.state == AlertState.RAISED) listOf(ackAction(rec)) else emptyList())
         if (v.phone) phoneShow(rec, kind, body, silent = false)
         return Outcome.DELIVERED
     }
@@ -191,8 +198,8 @@ class AlertDelivery(
 
     fun clearedBody(rec: AlertRecord, at: Long): String = "cleared · ${rec.text} · ${hhmm(at)}"
 
-    private fun glassesSay(body: String, thread: String) {
-        try { glasses(SOURCE, body, thread, CATEGORY) } catch (e: Exception) {
+    private fun glassesSay(body: String, thread: String, actions: List<Notifications.HostAction> = emptyList()) {
+        try { glasses(SOURCE, body, thread, CATEGORY, actions) } catch (e: Exception) {
             Log.e(TAG, "the glasses notice for $thread was not posted: $body", e)
         }
     }
@@ -212,6 +219,15 @@ class AlertDelivery(
         /** The coalescing thread of the "home unreachable" notice: in the watcher's reserved prefix, so no rule id
          *  can take it. */
         const val HOME_THREAD = AlertRule.BUILT_IN_PREFIX + "home"
+        /** POP P3b: the glasses box's Acknowledge — its action id, and the words its row shows after an answer (each fits
+         *  a row of the box at every height: `NoticeActionsTest`). */
+        const val ACK = "ack"
+        const val ACKED_WORDS = "Acknowledged"
+        const val ENDED_WORDS = "Not acknowledged: ended"
+        const val HOME_DOWN_WORDS = "Home not answering"
+
+        /** The Acknowledge a RAISED alert's notice carries: [ACK] with `"<id>/<episode>"`. */
+        fun ackAction(rec: AlertRecord) = Notifications.HostAction(ACK, "Acknowledge", "${rec.id}/${rec.episode}")
         private val HHMM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
         /**
@@ -231,4 +247,38 @@ class AlertDelivery(
             }
         }
     }
+}
+
+/**
+ * POP P3b (D54 item 2; `BASTION.md` B-38: "Acknowledge from any interface … glasses notice, phone action"): the glasses
+ * box's door for a bus alert's Acknowledge — the same `ack {id, episode}` the phone's notification button sends, through
+ * [ack] (`RemoteBastion.ack` on the phone: blocking, it throws when the PC is out of reach), on [scope] off the shell's
+ * loop. Out of reach nothing is queued and nothing is retried: the row says so, the alert stays unacknowledged, and a
+ * later tap sends again. The PC's `acked` push then updates the phone's shade as for the button.
+ */
+class AlertAckDoor(private val ack: (id: String, episode: Long) -> AckResult, private val scope: CoroutineScope) : Shell.NoticeActionDoor {
+    override fun start(n: Notifications.Notice, a: Notifications.HostAction, answer: (done: Boolean, words: String) -> Unit) {
+        val cut = a.arg.lastIndexOf('/')
+        val id = if (a.id == AlertDelivery.ACK && cut > 0) a.arg.substring(0, cut) else null
+        val episode = if (id != null) a.arg.substring(cut + 1).toLongOrNull() else null
+        if (id == null || episode == null) {
+            Log.e(TAG, "a notice action this door does not run: ${a.id} \"${a.arg}\" — nothing sent")
+            answer(false, Notifications.NOT_SENT)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val (done, words) = try {
+                val r = ack(id, episode)
+                if (r.ok) true to AlertDelivery.ACKED_WORDS
+                else { Log.i(TAG, "Acknowledge (the glasses) $id episode $episode refused: ${r.reason ?: r.state.wire}"); false to AlertDelivery.ENDED_WORDS }
+            } catch (e: Exception) {
+                Log.w(TAG, "Acknowledge (the glasses) $id episode $episode did not reach home: ${e.message}")
+                false to AlertDelivery.HOME_DOWN_WORDS
+            }
+            Log.i(TAG, "Acknowledge (the glasses) $id episode $episode: $words")
+            answer(done, words)
+        }
+    }
+
+    private companion object { const val TAG = "bastion" }
 }

@@ -58,7 +58,8 @@ internal class FakePhone : PhoneAlerts {
     fun loud(id: String? = null) = posts.filter { !it.silent && (id == null || it.id == id) }
 }
 
-internal data class Said(val source: String, val body: String, val thread: String, val gatedBy: String)
+internal data class Said(val source: String, val body: String, val thread: String, val gatedBy: String,
+    val actions: List<wm.damage.core.shell.Notifications.HostAction> = emptyList())
 
 /** 2026-11-13 12:00 UTC: the tests' wall clock starts here, in UTC unless a test moves the zone. */
 internal val NOON: Long = Instant.parse("2026-11-13T12:00:00Z").toEpochMilli()
@@ -70,7 +71,7 @@ internal class DeliveryRig(settings: ShellSettings = ShellSettings(), phoneOn: B
     val clock = AtomicLong(start)
     val glasses = CopyOnWriteArrayList<Said>()
     val phone = FakePhone()
-    val delivery = AlertDelivery({ s, b, t, g -> glasses += Said(s, b, t, g) }, { this.settings }, phone,
+    val delivery = AlertDelivery({ s, b, t, g, a -> glasses += Said(s, b, t, g, a) }, { this.settings }, phone,
         { this.phoneOn }, clock::get, { zone })
 
     fun said(thread: String) = glasses.filter { it.thread == thread }

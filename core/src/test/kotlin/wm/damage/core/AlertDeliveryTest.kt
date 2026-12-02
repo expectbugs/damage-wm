@@ -55,6 +55,27 @@ class AlertDeliveryTest {
         assertTrue(r.glasses.all { it.gatedBy == "Bastion" && it.source == "bastion" })
     }
 
+    /** POP P3b (D54 item 2; `CONTRACT.md` §7.4: "the phone alone … offers no action"): the glasses' notice of a RAISED
+     *  alert carries its Acknowledge — `ack` with "<id>/<episode>" — only when said while the PC answers; said from the
+     *  copy alone, an acknowledged alert, a clear and "home unreachable" carry none. */
+    @Test
+    fun aRaisedAlertSaidWhileThePcAnswersCarriesItsAcknowledge_P3b() {
+        val r = DeliveryRig()
+        val ack = wm.damage.core.shell.Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "fresh_full/3")
+        r.delivery.alert(rec(), Kind.RAISED, offered = true)
+        assertEquals(listOf(ack), r.glasses.last().actions, "raised, the PC answering: Acknowledge on the box")
+        r.delivery.alert(rec(), Kind.REPEAT, offered = true)
+        assertEquals(listOf(ack), r.glasses.last().actions, "a repeat too")
+        r.delivery.alert(rec(), Kind.RAISED)
+        assertEquals(emptyList(), r.glasses.last().actions, "said from the copy alone: none")
+        r.delivery.alert(rec(state = AlertState.ACKED), Kind.REPEAT, offered = true)
+        assertEquals(emptyList(), r.glasses.last().actions, "acknowledged already: none")
+        r.delivery.cleared(rec(), NOON, raiseSaid = true)
+        assertEquals(emptyList(), r.glasses.last().actions, "a clear: none")
+        r.delivery.homeRaise("home unreachable", release = false)
+        assertEquals(emptyList(), r.glasses.last().actions, "home unreachable: none")
+    }
+
     /** Fix round 1 (review 1, note 8): turning `Phone · alerts` off withdraws the bus notifications from the shade at
      *  once ("home unreachable" too); on again posts every RAISED alert silently — nothing loud, nothing on the
      *  glasses. */
