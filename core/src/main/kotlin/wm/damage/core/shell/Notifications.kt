@@ -181,7 +181,8 @@ class Notifications(text: TextRasterizer) {
             current = n
             scroll = 0
             // P3b: the same actions (a repeat) leave the cursor where his finger is; others (a new episode) are rows at rest
-            if (n.actions != cur.actions) resetRows()
+            // — but one on the body is back on the first row: the body is at its top again and may have no stop (P3b-V2 finding 2)
+            if (n.actions != cur.actions) resetRows() else if (row == ON_BODY) row = 0
             return oldRect
         }
         val i = queue.indexOfFirst { it.source == n.source && it.thread == n.thread }

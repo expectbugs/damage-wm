@@ -1453,7 +1453,7 @@ class OverlayCachedPaintTest {
             assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box is gone")
             stub.release()
             waitUntil(10_000, 5, { "the refusal as a notice of its own (${r.shell.noticesNow()})" }) {
-                r.shell.noticesNow().any { it.body == "Acknowledge: ${AlertDelivery.ENDED_WORDS}" && it.answer } }
+                r.shell.noticesNow().any { it.body == "${AlertDelivery.ENDED_WORDS} · Acknowledge" && it.answer } }
             r.calm("said")
             r.assertGlassMatchesBelief("the answer notice")
         } finally { r.close() }
@@ -1486,8 +1486,64 @@ class OverlayCachedPaintTest {
                 stub.release()
             }
             waitUntil(4_000, 5, { "the failure as a notice of its own (${small.get()}, ${r.shell.noticesNow()})" }) {
-                r.shell.noticesNow().any { it.body == "Acknowledge: ${AlertDelivery.HOME_DOWN_WORDS}" && it.answer } }
+                r.shell.noticesNow().any { it.body == "${AlertDelivery.HOME_DOWN_WORDS} · Acknowledge" && it.answer } }
             assertEquals(true to "grey_full", small.get(), "the alert's small form was up in the whole-panel mode")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (P3b-V2 finding 2): the same episode said again with a shorter body while the cursor walks the body — the body
+     * has no stop any more, so the cursor is on the first row, at rest. Watched on `d796330a` (ON_BODY with nothing
+     * marked: the next notch skipped Dismiss).
+     */
+    @Test
+    fun aShorterRepeatPutsTheCursorOnTheFirstRow_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.noticeActions = Shell.NoticeActionDoor { _, _, _ -> fail("no row acts in this pin") }
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r, longAlert())
+            graceToFocus(r, "the long body")
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "onto the body")
+            assertEquals(Notifications.ON_BODY, rowOf(r), "the cursor walks the body's hidden lines")
+            alertBox(r, greyAlert(text = "Grey tank nearly full"))
+            assertEquals(0 to 0, r.sample("the repeat") { r.shell.notifications.row to r.shell.notifications.scroll },
+                "the same episode, a body that fits: the cursor at rest on the first row")
+            r.assertGlassMatchesBelief("the shorter repeat")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (D95 item 2): the focus timer of a five-line box (three lines of body, two rows) is the phone's eight steps of
+     * 250 ms. Prints each step's bytes, the faces warm (the second box is the read), and holds each under `POPOVER.md`
+     * §3.9's 500 B for a step inside a popover.
+     */
+    @Test
+    fun theEightStepsOfAFiveLineBoxStayUnderANotchsLimit_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.noticeActions = Shell.NoticeActionDoor { _, _, _ -> fail("no row acts in this pin") }
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            val rec = greyAlert(text = "Grey tank nearly full, empty it at the next dump station")
+            repeat(2) { pass ->
+                alertBox(r, rec)
+                assertEquals(5, r.sample("the box") { r.shell.notifications.current!!.let { n -> r.shell.notifications.surface.linesFor(n, r.shell.layout) } }, "a five-line box")
+                val c = r.sample("content") { r.shell.layout.content }
+                val steps = (1..Notifications.GRACE_STEPS).map { k -> r.step("pass $pass, step $k") { r.shell.graceStepByHand() } }
+                assertTrue(r.sample("focus") { r.shell.notifications.focused }, "focus at the eighth step")
+                if (pass == 1) {
+                    // the status bar's readout rides some of these flushes (the wall clock moves it): left out, as P3bF's figures
+                    val bytes = steps.map { s -> s.flushes.sumOf { f -> batchBytes(f.copy(ops = f.ops.filterNot { op ->
+                        (op is DisplayOp.Delta && op.box.y >= c.bottom) || (op is DisplayOp.DrawText2 && op.y >= c.bottom) })) } }
+                    println("OverlayCachedPaintTest: P4a, the eight steps of a five-line box (measured, simulator): $bytes B, ${bytes.sum()} B in all; the eighth is the focus: ${steps.last().shapes()}")
+                    assertTrue(steps.all { it.flushes.isNotEmpty() } && bytes.dropLast(1).all { it <= 500 }, "each step of the timer at most 500 B: $bytes")
+                }
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss"); r.calm("gone")
+            }
         } finally { r.close() }
     }
 

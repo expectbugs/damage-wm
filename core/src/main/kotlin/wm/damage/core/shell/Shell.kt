@@ -1941,7 +1941,8 @@ class Shell(
             paintNotification()
             return
         }
-        if (!done) services.notifyInternal(n.source.substringAfter('·').trim(), "${a.label}: $words", answer = true)
+        // the words first: a quiet form shows one line, and the row's label alone took it (P3b-V2 finding 1)
+        if (!done) services.notifyInternal(n.source.substringAfter('·').trim(), "$words · ${a.label}", answer = true)
     }
 
     private fun scrollFocused(delta: Int) {
@@ -2982,7 +2983,7 @@ class Shell(
         val lines = notifications.surface.linesFor(n, layout)
         val p = if (why == null) noticeProgs.firstOrNull { it.style == style && it.lines == lines } else null
         if (p != null && p.rec.state == StagedRecord.State.PROVEN) return p
-        if (style == PopupPrograms.Style.TIMER) noticeStepsSay(why ?: "its program is not counted on the glasses yet")
+        if (style == PopupPrograms.Style.TIMER) noticeStepsSay(why ?: if (p == null) "no program is laid out for a box of $lines lines" else "its program is not counted on the glasses yet")
         return null
     }
 

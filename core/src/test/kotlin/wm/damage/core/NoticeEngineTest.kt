@@ -147,6 +147,8 @@ class NoticeEngineTest {
             val three = r.snap("three lines")
             assertFalse(three.engine, "three lines of body and two rows: no program for five, the phone's steps")
             assertNull(three.open, "no PLAY")
+            // P4a (P3b-V2 finding 4): the journal says why — watched on `d796330a` ("not counted on the glasses yet")
+            assertTrue(r.journalNotes("notice").any { "no program is laid out for a box of 5 lines" in it }, "the journal's reason: ${r.journalNotes("notice")}")
             repeat(Notifications.GRACE_STEPS) { r.shell.graceStepByHand(); r.settle("a step") }
             assertTrue(r.snap("three lines, focus").focused, "and focus at their end")
             r.assertShadowIsBelief("three lines")
