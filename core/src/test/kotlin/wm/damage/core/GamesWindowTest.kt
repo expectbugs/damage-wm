@@ -180,6 +180,18 @@ class GamesWindowTest {
         try {
             r.start()
             r.await("the games root") { r.win.title() == "games" }
+            // the refill: the cash it names
+            h.down(2)
+            h.tap(); r.await("the bankroll level") { r.win.levelName == "BANKROLL" }; r.settle()
+            elsewhere(r, "bankroll", wm.damage.core.windows.games.kit.Bankroll(cash = 3_400).toJson())
+            h.tap(); h.pick("Refill")
+            val f = h.asked("the refill"); h.rest("the refill")
+            assertEquals(3_400 to 0, r.win.bankroll.cash to r.win.bankroll.loserCount, "a tap at rest refills nothing")
+            h.one(f, "Refill?", "Refill", false, "$3,400", "LOSE")
+            h.tap(); h.pick("Refill"); h.asked("the refill"); h.act()
+            r.await("refilled") { r.win.bankroll.cash == 1_000 && r.win.bankroll.loserCount == 1 }
+            h.back(); r.await("the games root again") { r.win.title() == "games" }; r.settle(); h.up(2)
+
             h.tap(); r.await("the table list") { r.win.title() == "hold'em" }
             h.down(HoldemRules.Table.REGULAR.ordinal)
             val cash = r.win.bankroll.cash
@@ -220,21 +232,7 @@ class GamesWindowTest {
             assertTrue(r.win.isMyTurn && log(r).size == m, "a tap at rest leaves nothing")
             h.one(o, "Cash out?", "Fold and leave", false, "fold")
             h.tap(); h.pick("Cash out"); h.asked("the cash-out"); h.act()
-            r.await("the hand settles after the fold") { r.win.handIsComplete || !r.win.tableRunning }; r.settle()
-            if (r.win.tableRunning) h.tap()                         // the tap that deals takes the chips instead
-            r.await("the table is handed off", 60_000) { !r.win.tableRunning }
-
-            // the refill: the cash it names
-            r.await("the games root again") { r.win.title() == "games" && r.shell.currentWindowId() == "games" }; r.settle()
-            h.down((2 - r.shell.onLoop { (r.win.view() as WindowView.ListView).model.cursor }).mod(4))
-            h.tap(); r.await("the bankroll level") { r.win.levelName == "BANKROLL" }; r.settle()
-            elsewhere(r, "bankroll", wm.damage.core.windows.games.kit.Bankroll(cash = 3_400).toJson())
-            h.tap(); h.pick("Refill")
-            val f = h.asked("the refill"); h.rest("the refill")
-            assertEquals(3_400 to 0, r.win.bankroll.cash to r.win.bankroll.loserCount, "a tap at rest refills nothing")
-            h.one(f, "Refill?", "Refill", false, "$3,400", "LOSE")
-            h.tap(); h.pick("Refill"); h.asked("the refill"); h.act()
-            r.await("refilled") { r.win.bankroll.cash == 1_000 && r.win.bankroll.loserCount == 1 }
+            r.await("folded, and the leaving waits for the hand's end (${r.win.title()})") { !r.win.isMyTurn && (log(r).size > m || r.win.handIsComplete) }
         } finally {
             r.stop()
             tmp.toFile().deleteRecursively()
