@@ -112,6 +112,10 @@ data class ShellSettings(
      *  effect only on a bit-10 build at stage 4. Additive: an old record reads `report`. */
     val taps: wm.damage.core.local.Taps = wm.damage.core.local.Taps.REPORT,
 
+    /** Build C4 K5 (`FIRMWARE.md` §8.9; decisions D84 item 8): Global `Pulse` — what a beat of the music playing on Damage's
+     *  own player does to the display's level. Off by default; it has effect only at ladder stage 7. Additive, as `taps`. */
+    val pulse: PulseLook = PulseLook.OFF,
+
     /** Build ANIM (decisions AV, AW): the `Animations` category — how long one notch's motion on a bound list takes
      *  (`Scroll length`, ms) and its steps (`Frames`, 0 = Auto: as many as fit at the fitted period). On the PC record with
      *  the phone's working copy, as `taps`; additive: an older record reads the defaults, an older reader ignores them. */

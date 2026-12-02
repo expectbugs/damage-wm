@@ -28,6 +28,7 @@ import wm.damage.core.gfx.IconPaint
 import wm.damage.core.gfx.Icons
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.ActivationSource
+import wm.damage.core.shell.BeatsNow
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.Draw
@@ -427,6 +428,7 @@ class MusicGlasses(
         library.removeListener(libListener)
         player.removeListener(playerListener)
         source.removeListener(sourceListener)
+        services?.beatsFrom(null)
         player.setFocused(false)
     }
 
@@ -437,6 +439,7 @@ class MusicGlasses(
             library.addListener(libListener)
             player.addListener(playerListener)
             source.addListener(sourceListener)
+            ctx.beatsFrom(::beatsNow)
             readRows(source.state())
         }
         st = player.state
@@ -1790,8 +1793,21 @@ class MusicGlasses(
         return t.hour to t.minute
     }
 
+    /** Build C4 K5 (`FIRMWARE.md` §8.9; decisions D84 item 4): the beats of what Damage's own player plays, for Global
+     *  Pulse — asked by the shell once a pump while the row is on, whichever window is in front. null: paused, another
+     *  app's player (Spotify), no track, or the place stands still while it plays (the stream waits for data). */
+    private fun beatsNow(): BeatsNow? {
+        val stalled = beatStill.stalled(clock(), st.play == PlayState.PLAYING, player.positionMs())
+        val t = st.track
+        if (stalled || st.play != PlayState.PLAYING || st.backend == Backend.SPOTIFY || t == null) return null
+        demandViz()
+        val off = lyricsOffset().toLong()
+        return BeatsNow(listOf(st.entry?.qid, t.id), vizCache[t.id]?.beatsMs) { at -> MusicMotion.heardAt(at, clock(), player.positionMs(), true, off) }
+    }
+    private val beatStill = MusicMotion.StillPlace(SEEK_SLACK_MS)
+
     private fun demandViz() {
-        if (!active && !exclusive) return
+        if (!active && !exclusive && services?.pulseOn() != true) return
         val id = st.track?.id ?: return
         if (vizCache.containsKey(id) || id in vizPending) return
         vizPending.add(id)

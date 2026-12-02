@@ -103,7 +103,7 @@ private fun submitsMeeting(lines: List<String>, r: Rect): List<String> {
 
 class MusicLaneShellTest {
 
-    private class Lib : wm.damage.core.windows.music.MusicLibrary {
+    internal class Lib : wm.damage.core.windows.music.MusicLibrary {
         val tracks = listOf(
             TrackMeta(1, "Short", "A", "B", 40_000, 4, 1, 2020, listOf("rock")),
             TrackMeta(2, "Shorter", "A", "B", 15_000, 6, 1, 2020, listOf("rock")),

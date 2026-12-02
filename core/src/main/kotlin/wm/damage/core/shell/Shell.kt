@@ -49,6 +49,7 @@ import wm.damage.core.wire.TextureCache
 import wm.damage.core.transport.draw2
 import wm.damage.core.transport.bind
 import wm.damage.core.transport.effects
+import wm.damage.core.transport.pulse
 import wm.damage.core.transport.transitionRegion
 import wm.damage.core.transport.TransportEvent
 import wm.damage.core.util.Log
@@ -475,6 +476,9 @@ class Shell(
         override fun noticeFormatter(app: String, format: ((wm.damage.core.app.NoticeRecord) -> String)?) {
             if (format == null) noticeFormatters.remove(app) else noticeFormatters[app] = format
         }
+
+        override fun beatsFrom(offer: (() -> BeatsNow?)?) { beatsOffer = offer }
+        override fun pulseOn(): Boolean = settings.pulse != PulseLook.OFF && pulseHeld(transport.state.value) == null
 
         override fun setOperation(op: String) {
             post(Msg.Run { if (opText != op) { opText = op; chromeDirty = true } })
@@ -1087,7 +1091,9 @@ class Shell(
                 bindBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_BIND != 0 },
                 motionHint = { motionHint() },
                 scrollPlays = { scrollPlaysWords() },
-                effectsInForce = { transport.state.value.effects })
+                effectsInForce = { transport.state.value.effects },
+                pulseBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 },
+                pulseWhy = { pulseHeld(transport.state.value) ?: pulseChain.why ?: "" })
             register(settingsWindow)
         }
         for (w in windows) w.onRegistered(services)
@@ -1347,6 +1353,7 @@ class Shell(
             localSessionStart()                   // build C2 (P1): the start's bind batch rides the keyframe's tail
             noticeReset(); noticeStepsSaid.clear()  // build K1-4a: a fresh lease frees the cache — the notice's programs go again
             lanes.reset("session start"); laneSaid.clear()   // stage L: and the held lanes' areas; every instance ended with the lease
+            pulseChain.reset(); pulseLast = null             // C4 K5: nothing is sent until a stretch is due (§8.11)
             txb.end("a new session started (the lease's fresh acquire frees the cache)")   // C3 stage TXB
             // fix round 2 (R2.4): only an AWAKE start enables the atlas. A start that rests has no flags in force
             // (`draw2` false): it built a v1 atlas and moved the layout metric, every window re-wrapped while asleep,
@@ -3289,6 +3296,84 @@ class Shell(
         if (at != null && at != laneWakeAt) { laneWakeAt = at; pumpAfter(maxOf(0L, at - System.currentTimeMillis())) }
     }
 
+    // ------------------------------------------------------------------ build C4 K5: Global Pulse (`FIRMWARE.md` §8.6, §8.9; D84)
+    private val pulseChain = PulseChain { journal.note("pulse", it) }
+    /** The window whose player is Damage's own ([ShellServices.beatsFrom]). */
+    @Volatile private var beatsOffer: (() -> BeatsNow?)? = null
+    /** The Pulse messages on their way, by flush id, and the last one sent this session (what a refusal RIGHT reports
+     *  without a slot is told by). */
+    private val pulseFlushes = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    private var pulseLast: String? = null
+    private var pulseWakeAt: Long? = null
+    private var pulseWhyShown: String? = null
+
+    /** Why no PULSE may be sent now, whatever plays (the row's words, D84 items 8 and 12); null: it may. */
+    private fun pulseHeld(st: LinkState): String? = settings.let { s ->
+        when {
+            !st.pulse -> PulseChain.NO_STAGE
+            s.brightnessAuto -> PulseChain.AUTO
+            s.pulse.depth > 0 && s.brightness >= 100 -> PulseChain.FULL
+            !st.leaseHeld -> PulseChain.NO_LEASE
+            else -> null
+        }
+    }
+
+    /** After the frame: the chain's PULSE or count 0, alone (D84 item 10), and the pump owed when the next is due. */
+    private suspend fun pulseAfter(st: LinkState) {
+        val s = settings
+        if (s.pulse == PulseLook.OFF && !pulseChain.running && pulseChain.why == null) return
+        val now = System.currentTimeMillis()
+        val held = pulseHeld(st)
+        val play = if (s.pulse == PulseLook.OFF || held != null) null else beatsOffer?.invoke()
+        // the expected way to the glasses: half the link's floor, the midpoint the lanes read an answer by (D84 item 5)
+        pulseChain.step(now, s.pulse, held, pulseCanSend(st), play, Math.round(st.floorMsEma / 2))?.let {
+            pulseSubmit(it)
+            if (!pulseChain.running) post(Msg.Pump)            // after a count 0 a new play's first stretch may be due at once
+        }
+        val at = pulseChain.wakeAt
+        if (at != null && at != pulseWakeAt) { pulseWakeAt = at; pumpAfter(maxOf(0L, at - now)) }
+        if (pulseChain.why != pulseWhyShown) {
+            pulseWhyShown = pulseChain.why
+            if (contentWindow() === settingsWindow) post(Msg.Invalidate(settingsWindow.id))      // the row says it where he looks
+        }
+    }
+
+    /** A Pulse message may go out: the gate's conditions, the lease, a steady link, a shell that is awake. */
+    private fun pulseCanSend(st: LinkState): Boolean = st.pulse && st.leaseHeld && linkUpAndSteady(st) && !glassesSilent
+
+    private suspend fun pulseSubmit(msg: ByteArray) {
+        val what = if (msg[10].toInt() == 0 && msg[11].toInt() == 0) "the count 0" else "the PULSE"      // the body's count, at +8
+        try {
+            pulseFlushes[transport.submit(FlushRequest(emptyList(), comp.epoch, "PULSE", tail = listOf(msg)))] = what
+            pulseLast = what
+        }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { pulseChain.notSent("$what was not submitted (${e.message ?: e::class.simpleName})") }
+    }
+
+    /** Count 0 NOW, ahead of what the caller does next (Brightness to `auto`, a sleep): submitted before this returns —
+     *  a submit queues and does not wait. Nothing where no schedule runs; said where none may go out. */
+    private fun pulseStopNow(why: String, mayAsk: Boolean = true) {
+        val msg = pulseChain.stop(why, mayAsk && pulseCanSend(transport.state.value)) ?: return
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pulseSubmit(msg) }
+    }
+
+    /** A Pulse message's flush was answered: a failure is said, never sent again (D84 item 11). A refused one is a refused
+     *  frame: it counts in the streak that puts the shell to sleep, as content does (§36). */
+    private fun pulseFlushDone(ev: TransportEvent.FlushDone) {
+        val what = pulseFlushes.remove(ev.id) ?: return
+        if (ev.ok) { refusalStreak = 0; return }
+        journal.note("pulse", "$what failed (${ev.error}) — not sent again")
+        if (glassesSilent || ev.error?.contains("ImgResCmd") != true) return
+        if (++refusalStreak >= REFUSALS_TO_SLEEP) enterSleep(SleepReason.SILENT, "the glasses refused $refusalStreak frames in a row")
+    }
+
+    /** RIGHT reported a refused mode-26 message that names no slot (§8.6: a PULSE's refusal has none). */
+    private fun pulseNotify(detail: String) {
+        val what = pulseLast ?: return
+        if ("slot - tag - refused" in detail) journal.note("pulse", "RIGHT refused a mode-26 message without a slot — $what, as far as the phone can tell: $detail")
+    }
+
     /** RIGHT's motion body: one of a lane's stretches drew, was closed or refused. */
     private fun laneNotify(detail: String) {
         val n = MotionNotify.parse(detail) ?: return
@@ -3715,6 +3800,7 @@ class Shell(
                 // agreement check finds END on both sides (no divergence, no keyframe)
                 if (ev.kind == "motion") wm.damage.core.motion.TestPrograms.playedName(ev.detail)?.let { testProgramEndIntoBelief(it) }
                 if (ev.kind == "motion") noticeNotify(ev.detail)          // build K1-4a: a refused notice PLAY
+                if (ev.kind == "motion") pulseNotify(ev.detail)           // C4 K5: a refusal without a slot: a PULSE's
                 if (ev.kind == "motion") laneNotify(ev.detail)            // stage L: a held lane's stretch drew, was closed or refused
                 if (ev.kind == "motion" && txb.notify(ev.detail)) post(Msg.Pump)   // C3 stage TXB: RIGHT reported the probe's PLAY
             }
@@ -3731,6 +3817,7 @@ class Shell(
         // build K1-4a: the flush that carried the notice's PLAY failed — the phone's steps for that box
         if (ev.id == noticePlayFlush) { noticePlayFlush = null; if (!ev.ok && !glassesSilent) noticeFallback("the flush carrying its PLAY failed (${ev.error})") }
         if (lanes.flushDone(ev.id, ev.ok, System.currentTimeMillis(), ev.wroteAtMs, ev.ackAtMs)) post(Msg.Pump)   // stage L: a lane's PLAY landed
+        pulseFlushDone(ev)                             // C4 K5: a PULSE or a count 0 answered
         txb.flushDone(ev.id, ev.ok, ev.error)          // C3 stage TXB: the probe's PLAY landed (its tag named) or failed
         transitionFlushDone(ev)                       // build C3 (DP2): the records' write, the out half, the PLAY-AFTER, a frame's
         val a = inflightFlushes.remove(ev.id)
@@ -5873,6 +5960,9 @@ class Shell(
             journal.note("rest", "not taken — asleep for the firmware's Silent Mode already ($why)")
             return
         }
+        // C4 K5 (D84 item 12): a running Pulse is ended first, where frames are still accepted (never after a refusal, §36);
+        // the lease's release below ends it on both lenses whatever becomes of the count 0
+        pulseStopNow("the shell goes to sleep ($why)", mayAsk = refusalStreak == 0)
         sleep = reason
         transitionEnd("the shell went to sleep ($why)")             // build C3 (DP2): the session's end or the wake re-grounds
         if (was == SleepReason.REST) {
@@ -8512,6 +8602,7 @@ class Shell(
         if (input) settingsSource?.let { src -> sendSettings(src, old, s) }
         if (retaps) { local.taps(s.taps); post(Msg.Pump) }     // build C2 (§6.7 Switching): the tap entry's SET or CLEAR only
         if (restage && s.pageStaging != "on") stagePagesClear("the Page staging row is off")     // AU.2: not Main's region
+        if (rebright && s.brightnessAuto) pulseStopNow("Brightness becomes auto")     // C4 K5 (§8.9; D84 item 9): before the write below
         if (rebright) transport.setBrightness(s.brightnessAuto, s.brightness)
         if (relink) transport.setLinkPriority(s.linkPriority)
         if (recache) {
@@ -9441,6 +9532,7 @@ class Shell(
         }
         lanesAfter()                          // stage L: the chain's PLAY or PLAY-AFTER alone, after the frame
         txbAfter(st)                          // C3 stage TXB: the probe's next PLAY alone, after the frame
+        pulseAfter(st)                        // C4 K5: Global Pulse's next stretch or its end, alone, after the frame
 
         // animations continue on the next completion or message; make sure one
         // arrives even in instant-transport tests
