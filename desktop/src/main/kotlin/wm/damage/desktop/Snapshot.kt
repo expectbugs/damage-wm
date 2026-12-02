@@ -65,20 +65,13 @@ object Snapshot {
     }
 
     private suspend fun script(cfg: Config, out: Path) {
-        val tmp = Files.createTempDirectory("damage-snap")
-        val books = Path.of(cfg.booksDir)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sim = GlassFirmwareSim()
-        val transport = SimTransport(sim, scope, SimTransport.Timing(instant = true))
-        val text = wm.damage.core.comp.CachedText(AwtText())
-        val persistence = Persistence(tmp.resolve("state.json"))
-        val shell = Shell(text, transport, persistence, out.resolve(JOURNAL), scope)
+        // FILM F1: the PC arrangement is [SceneWorld]'s (the film runs in the same one)
+        val w = SceneWorld(Files.createTempDirectory("damage-snap"), cfg.booksDir, out.resolve(JOURNAL), scope, sim,
+            SimTransport(sim, scope, SimTransport.Timing(instant = true)), opens)
+        val shell = w.shell
         snapShell = shell
-        // theme icons for the eyeball scenes (2026-09-01): the REAL desktop
-        // theme (Papirus-Dark on beardos), drawn fallbacks where it misses
-        val icons = ThemeIcons(AwtImages(), tmp.resolve("icons"),
-            onLoaded = { shell.requestRepaint() })
-        shell.iconSource = icons
         // scenes wait for the resolve queue to DRAIN, not a guessed delay —
         // a late resolve repainting between settle and save tore the PNG
         // (review 2026-09-01 icons#7)
@@ -88,78 +81,12 @@ object Snapshot {
         // until the repaint it asked for requests the next name, so the wait could end between the two steps and
         // the save took the drawn folder (`11-files-locations`' project and mount rows in two of eleven sets, P5-verify §5)
         suspend fun iconsSettled() = waitFor("theme icons settled") {
-            val c = icons.completions()
-            shell.isQuiescent() && icons.pending() == 0 && icons.completions() == c
+            val c = w.icons.completions()
+            shell.isQuiescent() && w.icons.pending() == 0 && w.icons.completions() == c
         }
-        // the snapshot judge's PC arrangement (`CONTRACT.md` §11.1; build S1-1 P4): Reader's presenter over a source on
-        // a PC record — a scratch one in this run's temp directory, never the service's
-        val pcRecord = wm.damage.core.app.AppHost.inScratchDir(Files.createDirectories(tmp.resolve("record")))
-        val pcCore = wm.damage.core.windows.reader.ReaderCore(LocalContent(books), scope)
-        val reader = wm.damage.core.windows.reader.ReaderGlasses(text, pcCore,
-            wm.damage.core.app.LocalWindowSource(pcCore, wm.damage.core.app.HostBackend(pcRecord,
-                wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())), scope, AwtImages())
-        shell.register(reader)
-        settingsOn(shell, pcRecord)            // build S1-5 S: the shell's settings on the same scratch record
-        val tmuxScripted = ScriptedTmux()
-        // build S1-3 B16: Tmux's presenter over a source on the same scratch record; its alerts raised once into that
-        // record by its core (attached below, beside Torrents' notices) and shown from it by this shell's notice mirror.
-        // No new local lives past here: this method is at the JVM's size limit, and each one is saved at every pause
-        val tmuxWin = tmuxOn(text, tmuxScripted, scope, pcRecord)
-        shell.register(tmuxWin)
-        // build S1-2 J0, S1-3 close: Files' pinned world (`SceneFiles`: the locations, a made-up root, folder and trash);
-        // the provider under it reads no mount table (`SelfCheck`'s precedent)
-        val sceneFiles = SceneFiles(wm.damage.core.windows.files.LocalFilesProvider(books, tmp.resolve("trash"), opens,
-            AwtImages(), mountsFile = tmp.resolve("no-mounts")), cfg.booksDir)
-        // S1-2 Q5: Files' presenter on the scratch PC record (its rows), the provider behind the PC's job slot
-        val filesPc = wm.damage.core.windows.files.FilesPc(pcRecord, sceneFiles, cfg.booksDir, null, null)
-        val filesWin = wm.damage.core.windows.files.FilesGlasses(text, filesPc.core, filesPc.glassesSource(), filesPc.slotted,
-            scope, AwtImages(), initialBooksDir = cfg.booksDir)
-        shell.register(filesWin)
-        val torrentsScripted = ScriptedTorrents()
-        // build S1-2 Q4: Torrents' presenter over a source on the same scratch record, its notices raised once into
-        // that record by its core and shown from it by this shell's notice mirror (the PC's arrangement, `runShell`'s)
-        val pcNotices = wm.damage.core.app.NoticeCore(pcRecord)
-        val pcMirror = wm.damage.core.app.NoticeMirror(wm.damage.core.app.HostBackend(pcRecord,
-            wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
-        shell.noticeInput = pcMirror
-        pcMirror.attach(shell.noticeSink)
-        val torrentsCore = wm.damage.core.windows.torrents.TorrentsCore()
-        torrentsCore.attachNotices(torrentsScripted, torrentsScripted.epoch, pcNotices)
-        tmuxWin.core.attachAlerts(tmuxScripted, pcNotices) { tmuxState(pcRecord) }
-        val torrentsWin = wm.damage.core.windows.torrents.TorrentsGlasses(text, torrentsScripted, scope, torrentsCore,
-            wm.damage.core.app.LocalWindowSource(torrentsCore, wm.damage.core.app.HostBackend(pcRecord,
-                wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())), recordNotices = { true })
-        shell.register(torrentsWin)
-        val music = MusicScene(text, scope)
-        shell.register(music.win)
-        val gamesWin = wm.damage.core.windows.games.GamesWindow(text, scope)
-        // A PINNED world (GamesCheck's precedent, `Roster(worldSeed = ...)`).
-        // Seeded off the wall clock this harness dealt a different tournament
-        // every run, so its scenes were not the same scenes twice and its
-        // waits could sit on a legitimate outcome the script did not expect:
-        // one run in four the fold ended the whole TOURNAMENT rather than the
-        // hand, `table` went null, and "the hand finishes" never became true
-        // (review 2026-09-05).
-        gamesWin.roster.worldSeed = 20260905L
-        shell.register(gamesWin)
-        // build S1-3 J: Feed on the scene's clock — the scripted feed's stamps and the window's clock from one fixed
-        // instant that only the script moves — so every age, flag stamp and archive date reads the same in every run
-        // (on the wall clock "fetched 4m ago" turned "5m" once a run took a minute to reach it); the provider counted
-        // so a scene waits for its answers ([SceneFeed])
-        val feedClock = SceneClock(FEED_T0)
-        val feedScripted = wm.damage.core.windows.feed.ScriptedFeed(nowMs = FEED_T0)
-        val feedProvider = SceneFeed(feedScripted)
-        // build S1-3 B16: Feed's presenter over a source on the same scratch record; its core raises the notices once into
-        // that record (shown by this shell's mirror), as `runShell` arranges it
-        val feedCore = wm.damage.core.windows.feed.FeedCore(feedProvider)
-        feedCore.startOnPc(pcRecord, pcNotices) { _, _ -> }
-        val feedWin = wm.damage.core.windows.feed.FeedGlasses(text, feedProvider, scope, feedCore,
-            wm.damage.core.app.LocalWindowSource(feedCore, wm.damage.core.app.HostBackend(pcRecord,
-                wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())), clock = feedClock::now)
-        shell.register(feedWin)
         shell.start()
         iconsSettled()   // the first wave of resolves lands before any scene
-        readerScenes(shell, sim, reader, out)
+        readerScenes(shell, sim, w.reader, out)
 
         // Tmux (TMUX.md): sessions, the live SGR grid with context rows and
         // the inverted cursor, the wrapped history, the keys level
@@ -167,7 +94,7 @@ object Snapshot {
         settle(shell)
         shell.postGesture(EvenHubMsg.EV_CLICK)
         settle(shell)
-        tmuxScenes(shell, sim, out, tmuxWin)
+        tmuxScenes(shell, sim, out, w.tmuxWin)
 
         // Files (2026-09-01): locations with capacity bars, a browse listing
         // with per-type theme icons, the floating context menu. The Main
@@ -175,11 +102,11 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)                 // → Files row
         settle(shell)
         shell.postGesture(EvenHubMsg.EV_CLICK)
-        waitFor("files locations") { filesWin.summary().line.contains("locations") }
+        waitFor("files locations") { w.filesWin.summary().line.contains("locations") }
         iconsSettled()
         save(sim, out, "11-files-locations")
         shell.postGesture(EvenHubMsg.EV_CLICK)             // first location (Root)
-        waitFor("files listing") { filesWin.summary().detail.contains("folders") }
+        waitFor("files listing") { w.filesWin.summary().detail.contains("folders") }
         iconsSettled()
         save(sim, out, "12-files-browse")
         shell.postGesture(EvenHubMsg.EV_CLICK)             // tap = context menu
@@ -188,13 +115,13 @@ object Snapshot {
         save(sim, out, "13-files-menu")
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // cancel the menu
         settle(shell)
-        filesMoreScenes(shell, sim, out, filesWin, sceneFiles, ::iconsSettled)   // ends on the locations list
+        filesMoreScenes(shell, sim, out, w.filesWin, w.sceneFiles, ::iconsSettled)   // ends on the locations list
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → Main
         settle(shell)
         repeat(2) { shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }      // cursor home
         settle(shell)
 
-        torrentsScenes(shell, sim, out, transport, torrentsWin, torrentsScripted, ::iconsSettled)   // ends on the transfers
+        torrentsScenes(shell, sim, out, w.transport, w.torrentsWin, w.torrentsScripted, ::iconsSettled)   // ends on the transfers
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // transfers → Main
         settle(shell)
         repeat(3) { shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }      // cursor home
@@ -202,7 +129,7 @@ object Snapshot {
 
         // Music (MUSIC.md, 2026-09-02): scenes 30 to 39, moved into [musicScenes] unchanged (build S1-4 J: the phone
         // arrangement takes them too); entered from Main's Music row, four notches down from the cursor's home
-        musicScenes(shell, sim, out, transport, music, ::iconsSettled) {
+        musicScenes(shell, sim, out, w.transport, w.music, ::iconsSettled) {
             repeat(4) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // → Music row
             settle(shell)
             shell.postGesture(EvenHubMsg.EV_CLICK)
@@ -232,7 +159,7 @@ object Snapshot {
 
         // build S1-4 J: Size back to global, then the Output menu at 480 (the named difference of S1-4: the PC row);
         // ends on Main with its cursor on the Music row, as before
-        musicOutputScene(shell, sim, out, music)
+        musicOutputScene(shell, sim, out, w.music)
         // Settings → Music, both by NAME (build W fix round 1): Settings is reached by committing and checking, and
         // the category through Settings' own `cat:` deep link. Counting rows ("Settings is one notch down", then five
         // categories) drew Games · standings under this name once Games was registered after Music.
@@ -256,27 +183,18 @@ object Snapshot {
         settle(shell)
 
         // Games: its own function (the script method is near the JVM's 64 KB limit; stage M of S1-3)
-        gamesScenes(shell, sim, out, gamesWin, ::toWindow, ::iconsSettled)
+        gamesScenes(shell, sim, out, w.gamesWin, ::toWindow, ::iconsSettled)
 
-        feedScenes(shell, sim, out, feedWin, feedScripted, ::toWindow, ::iconsSettled)
+        feedScenes(shell, sim, out, w.feedWin, w.feedScripted, ::toWindow, ::iconsSettled)
         // build S1-3 J: the states S1-3's presenters move onto the PC record (spec B6, B14), each ending on Main
-        feedMoreScenes(shell, sim, out, transport, feedWin, feedScripted, feedProvider, feedClock, pcRecord, ::toWindow)
-        tmuxMoreScenes(shell, sim, out, tmuxWin, tmuxScripted, ::toWindow, pcRecord)
+        feedMoreScenes(shell, sim, out, w.transport, w.feedWin, w.feedScripted, w.feedProvider, w.feedClock, w.pcRecord, ::toWindow)
+        tmuxMoreScenes(shell, sim, out, w.tmuxWin, w.tmuxScripted, ::toWindow, w.pcRecord)
 
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // silent
         settle(shell)
         save(sim, out, "10-silent")
 
-        shell.stop()
-        reader.detach()
-        torrentsWin.detach()
-        torrentsCore.detachNotices()
-        tmuxWin.core.detachAlerts()
-        pcMirror.detach(shell.noticeSink)
-        pcMirror.close()
-        pcRecord.close()
-        scope.cancel()
-        tmp.toFile().deleteRecursively()
+        w.close()
     }
 
     /**
@@ -286,7 +204,7 @@ object Snapshot {
      * the card read "1:05" or "1:06" by how long a run took to reach it. The window keeps the wall clock, with the skew,
      * for its card pace and notices.
      */
-    private class MusicScene(text: wm.damage.core.text.TextRasterizer, scope: CoroutineScope,
+    internal class MusicScene(text: wm.damage.core.text.TextRasterizer, scope: CoroutineScope,
                              wc: wm.damage.core.app.RecordBackend? = null) {
         val lib = ScriptedMusic()
         val skew = java.util.concurrent.atomic.AtomicLong(0)
@@ -1273,7 +1191,7 @@ object Snapshot {
     }
 
     /** Build S1-3 B16: Tmux's presenter over a source of its own on the scratch PC record [pc] (device `local`). */
-    private fun tmuxOn(text: wm.damage.core.text.TextRasterizer, scripted: ScriptedTmux, scope: CoroutineScope,
+    internal fun tmuxOn(text: wm.damage.core.text.TextRasterizer, scripted: ScriptedTmux, scope: CoroutineScope,
                        pc: wm.damage.core.app.AppHost): wm.damage.core.windows.tmux.TmuxGlasses {
         val core = wm.damage.core.windows.tmux.TmuxCore()
         return wm.damage.core.windows.tmux.TmuxGlasses(text, scripted, scope, core, wm.damage.core.app.LocalWindowSource(core,
@@ -1281,7 +1199,7 @@ object Snapshot {
     }
 
     /** Build S1-3 B16: the scratch PC record's Tmux items, as Tmux's core reads its mutes at an alert. */
-    private fun tmuxState(pc: wm.damage.core.app.AppHost) = wm.damage.core.app.WindowState(
+    internal fun tmuxState(pc: wm.damage.core.app.AppHost) = wm.damage.core.app.WindowState(
         wm.damage.core.windows.tmux.TmuxCore.WINDOW, pc.read(wm.damage.core.windows.tmux.TmuxCore.WINDOW).third.items)
 
     /**
@@ -1713,7 +1631,7 @@ object Snapshot {
         snapShell = shell
         try {
             transport.devProbe("c1", "5")
-            scope.launch { while (true) { val now = System.currentTimeMillis(); for (a in wm.damage.core.transport.Arm.entries) sim.conformanceWake(a, now); delay(4) } }
+            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in wm.damage.core.transport.Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA's form, FILM F1)
             shell.start()
             settle(shell, "anim-start")
             waitFor("stage 5 in force") { transport.state.value.effects && shell.isQuiescent() }
@@ -1738,7 +1656,7 @@ object Snapshot {
 
     /** Build S1-5 S: [shell]'s settings on [record] (the PC's arrangement, `runShell`'s): its start folds the record's
      *  values, and every row's change is an op on it. */
-    private fun settingsOn(shell: Shell, record: wm.damage.core.app.AppHost) {
+    internal fun settingsOn(shell: Shell, record: wm.damage.core.app.AppHost) {
         shell.settingsSource = wm.damage.core.app.LocalWindowSource(wm.damage.core.shell.SettingsCore(),
             wm.damage.core.app.HostBackend(record, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
     }
@@ -1764,14 +1682,14 @@ object Snapshot {
     }
 
     /** Build S1-3 J: a scene's clock — a fixed instant that only the script moves. */
-    private class SceneClock(private val t0: Long) {
+    internal class SceneClock(private val t0: Long) {
         private val skew = java.util.concurrent.atomic.AtomicLong(0)
         fun now(): Long = t0 + skew.get()
         fun advance(ms: Long) { skew.addAndGet(ms) }
     }
 
     /** Feed's scene instant (build S1-3 J), the Music player's (C1-R6 B6-7). */
-    private const val FEED_T0 = 1_763_000_000_000L
+    internal const val FEED_T0 = 1_763_000_000_000L
 
     private suspend fun settle(shell: Shell, where: String = "?") {
         val t0 = System.currentTimeMillis()

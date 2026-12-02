@@ -55,6 +55,7 @@ import wm.damage.core.windows.reader.ReaderWindow
  *
  *   --selfcheck · --snapshot [DIR] · --epub-check [DIR] · --music-check · --games-check [deep]
  *   --feed-check [DIR] [live] · --card-render [DIR] · --motion-check DIR · --local-check DIR
+ *   --film SHEET OUT [song=FILE] [beats=FILE] [books=DIR]
  *   --host-only · --ble-info
  *   --devices · --approve CODE LEVEL · --deny CODE · --revoke ID   (client calls to the running service, S1-1 P6)
  *   --help | -h
@@ -95,6 +96,13 @@ fun main(args: Array<String>) {
             if (status != 0) kotlin.system.exitProcess(status)
             return@runCli
         }
+        // FILM F1: the film likewise — before the config and any stack, headless; it reads only what its arguments name
+        if (cli is Cli.Film) {
+            System.setProperty("java.awt.headless", "true")
+            val status = Film.run(Film.Args(Path.of(cli.sheet), Path.of(cli.out), cli.song?.let { Path.of(it) },
+                cli.beats?.let { Path.of(it) }, cli.books?.let { Path.of(it) }))
+            kotlin.system.exitProcess(status)
+        }
         // C3 X1W: the wheel's cells with the theme's icons likewise (it reads the theme under /usr/share/icons only)
         if (cli is Cli.WheelIcons) {
             System.setProperty("java.awt.headless", "true")
@@ -119,6 +127,7 @@ fun main(args: Array<String>) {
             is Cli.MotionCheck -> throw IllegalStateException("--motion-check runs before the config is read (above), never here")
             is Cli.LocalCheck -> throw IllegalStateException("--local-check runs before the config is read (above), never here")
             is Cli.WheelIcons -> throw IllegalStateException("--wheel-icons runs before the config is read (above), never here")
+            is Cli.Film -> throw IllegalStateException("--film runs before the config is read (above), never here")
             is Cli.BleInfo -> bleInfo()
             is Cli.HostOnly -> runBlocking { hostOnly(cfg) }
             is Cli.Shell -> runShell(cfg, cli.mode, cli.remoteHost, preview = cli.preview)
@@ -168,6 +177,12 @@ internal sealed interface Cli {
     data class WheelIcons(val dir: String) : Run {
         override val headless: Boolean get() = true
     }
+    /** FILM F1: the shell on the simulator from the cue sheet [sheet], its lens filmed into [out]; [song], [beats] and
+     *  [books] are the run's other inputs (null: none — a click on each cue, seconds only, an empty books directory).
+     *  Always headless; it reads no config. */
+    data class Film(val sheet: String, val out: String, val song: String?, val beats: String?, val books: String?) : Run {
+        override val headless: Boolean get() = true
+    }
     data class BleInfo(override val headless: Boolean = false) : Run
     data class HostOnly(override val headless: Boolean = false) : Run
 
@@ -184,6 +199,9 @@ internal sealed interface Cli {
     }
 }
 
+/** FILM F1: the film's own inputs, `key=FILE` words after its SHEET and OUT. */
+private val FILM_INPUTS = setOf("song", "beats", "books")
+
 /** The exit status of a refused argument list (the common "usage" status). */
 internal const val CLI_REFUSED = 2
 
@@ -192,7 +210,7 @@ internal const val CLI_REFUSED = 2
 internal val CLI_FLAGS: List<String> = listOf(
     "--transport", "--remote", "--sim", "--ble", "--no-preview",
     "--selfcheck", "--snapshot", "--epub-check", "--music-check", "--games-check", "--feed-check", "--card-render",
-    "--motion-check", "--local-check", "--wheel-icons", "--host-only", "--ble-info",
+    "--motion-check", "--local-check", "--wheel-icons", "--film", "--host-only", "--ble-info",
     "--devices", "--approve", "--deny", "--revoke",
     "--help", "-h")
 
@@ -231,6 +249,12 @@ internal val USAGE: String = """
       --wheel-icons DIR          the switcher wheel's cells and block painted with the theme's icons
                                  beside the drawn set's, bytes into DIR/wheel-icons.txt; reads only
                                  /usr/share/icons, converts into DIR/icons; reads no config
+      --film SHEET OUT [song=FILE] [beats=FILE] [books=DIR]
+                                 the shell on the simulator in real time from the cue sheet SHEET:
+                                 the lens at 60 fps into OUT/film.mkv, OUT/final.mp4 with the song
+                                 (without one, a click on each cue) and the labels, OUT/times.txt;
+                                 beats is viz.py's DVIZ or one time in seconds a line; reads no
+                                 config, opens no window; exit 1 when a take fails
       --host-only                the content host alone, no shell
       --ble-info                 the BlueZ adapter and the devices it knows, no discovery
 
@@ -299,6 +323,19 @@ internal fun parseArgs(args: Array<String>): Cli {
             "--motion-check" -> Cli.MotionCheck(value() ?: return Cli.Refused("--motion-check needs a DIR to write its strips into"))
             "--local-check" -> Cli.LocalCheck(value() ?: return Cli.Refused("--local-check needs a DIR to write its strips into"))
             "--wheel-icons" -> Cli.WheelIcons(value() ?: return Cli.Refused("--wheel-icons needs a DIR to write into"))
+            "--film" -> {
+                val sheet = value() ?: return Cli.Refused("--film needs a SHEET and an OUT directory")
+                val out = value() ?: return Cli.Refused("--film needs an OUT directory after its SHEET")
+                // its own inputs follow as key=value words (a flag is never a value)
+                val opts = HashMap<String, String>()
+                while (true) {
+                    val w = args.getOrNull(i + 1)?.takeIf { !it.startsWith("-") && it.substringBefore('=', "") in FILM_INPUTS } ?: break
+                    val k = w.substringBefore('=')
+                    if (opts.put(k, w.substringAfter('=')) != null) return Cli.Refused("--film: $k= is given twice")
+                    i++
+                }
+                Cli.Film(sheet, out, opts["song"], opts["beats"], opts["books"])
+            }
             "--host-only" -> Cli.HostOnly(headless)
             "--ble-info" -> Cli.BleInfo(headless)
             "--transport" -> {

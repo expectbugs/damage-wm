@@ -263,8 +263,8 @@ class CliTest {
      *
      * One line was added after the chain, for a flag born after it (build C1, dec. A.15): `--motion-check DIR`. The
      * chain sent it to the shell; its line here is what it means now, so the walk holds the rest of any list that
-     * carries it to the chain (one entry point, no shell flag beside it). Build C2's `--local-check DIR` the same way, and
-     * C3 X1W's `--wheel-icons DIR`.
+     * carries it to the chain (one entry point, no shell flag beside it). Build C2's `--local-check DIR` the same way,
+     * C3 X1W's `--wheel-icons DIR`, and FILM F1's `--film SHEET OUT` (the walk gives it none of its `key=` inputs).
      */
     private fun before(args: List<String>): Cli.Run {
         fun after(flag: String): String? = args.getOrNull(args.indexOf(flag) + 1)?.takeIf { !it.startsWith("-") }
@@ -281,6 +281,7 @@ class CliTest {
             "--motion-check" in args -> Cli.MotionCheck(after("--motion-check") ?: "(none)")
             "--local-check" in args -> Cli.LocalCheck(after("--local-check") ?: "(none)")
             "--wheel-icons" in args -> Cli.WheelIcons(after("--wheel-icons") ?: "(none)")
+            "--film" in args -> args.indexOf("--film").let { Cli.Film(args[it + 1], args[it + 2], null, null, null) }
             "--ble-info" in args -> Cli.BleInfo(headless)
             "--host-only" in args -> Cli.HostOnly(headless)
             else -> {

@@ -292,8 +292,8 @@ defaults for that start, loudly, and is never rewritten.
 Phone:
 
 ```
-./gradlew :phone:assembleDebug
-# -> phone/build/outputs/apk/debug/phone-debug.apk  (sideload on the Pixel 10a)
+./gradlew :phone:assembleRelease
+# -> phone/build/outputs/apk/release/phone-release.apk  (sideload on the Pixel 10a)
 ./gradlew :phone:stageApk      # -> ~/.damage/damage-wm.apk, served by the service's /setup page on :7300
 ```
 
@@ -1471,7 +1471,7 @@ the sections cited):
 ## Verification
 
 The battery is `CLAUDE.md`'s list; **the current counts are `REMINDER.md`'s**. The phone build runs in its own gradle call
-(`:phone:assembleDebug` — `:phone:stageApk` STAGES the APK for install and is never a battery step). The fork:
+(`:phone:assembleRelease` — `:phone:stageApk` STAGES the APK for install and is never a battery step). The fork:
 `tools/verify.py` · `host/run_vectors.py` · `host/run_self_test.py` · `host/test_damage_ext.py`.
 Every review's pins were run against the unfixed tree and watched to fail before they counted.
 

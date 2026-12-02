@@ -1031,12 +1031,18 @@ class ListStaging private constructor(
         const val FAST_US_PER_PIXEL = 0.156
         /** FF (modeled, the DM spec §1.1): µs per byte decoded on the fast path. */
         const val FAST_US_PER_BYTE = 0.20
-        /** C3 DM-2a (modeled, the DM spec §1.6 and the DM-2 spec §1's "lit-rain term"): µs per lit rain cell a step — its box
-         *  filled and its glyph drawn ([ScrollEffects.rainCells]: every cell of every trail, lit every step). */
-        const val FAST_US_PER_RAIN_CELL = 65.0
-        /** C3 DM-2b (modeled, the DM spec's cell term, the DM-2 spec §1's "the fit"): µs per drawn cell a step — its box
-         *  filled and its glyph drawn ([ScrollEffects.ScrambleText.cellsPerStep]). */
-        const val FAST_US_PER_CELL = 58.0
+        /** µs per lit rain cell a step — its box filled and its glyph drawn ([ScrollEffects.rainCells]: every cell of every
+         *  trail, lit every step). Stage FIT (decisions D7; TX-spec §0.2): [FAST_US_PER_CELL]'s figure, the same work — a
+         *  box filled at level 0 and a glyph drawn; was 65 (C3 DM-2a, modeled). Matrix on Main at 352 measured up to
+         *  16.8 ms a step on his glasses (2026-11-27), under this fit (`FitRatesTest`). */
+        const val FAST_US_PER_RAIN_CELL = 33.1
+        /** µs per drawn cell a step — its box filled and its glyph drawn ([ScrollEffects.ScrambleText.cellsPerStep]). Stage
+         *  FIT (decisions D7; TX-spec §0.2; measured): the text-rate probe on his glasses (M0, 2026-11-30: 389 cells inside
+         *  the area, five plays a program) — B3, the cells with their boxes filled, less B0, one cell: (13,485 − 645) / 389 =
+         *  33.01 µs from B3's longest and B0's shortest play, rounded up to the tenth (the medians give 32.99: 27.19 a glyph,
+         *  5.80 a box). No margin on the rate: the period's [PERIOD_MARGIN] is the margin, as for every term. Was 58 (C3
+         *  DM-2b, modeled). Scramble on Main at 352 measured up to 23.3 ms a step (2026-11-27), under this fit. */
+        const val FAST_US_PER_CELL = 33.1
         /** Build C4 K3b (D46 item 4; `C4-spec.md` §4: "ROWS' fit term is the same rate"): µs per glyph a text-row step draws
          *  ([rowGlyphs] of the rows in the area) — M0's measured X_text on his glasses at 352, 27.19 µs a cell (M,
          *  `M0-result.md`), not the 24.9 µs §8.8 models for ROWS (I). No term for a band-high `box` until the probe's B5b

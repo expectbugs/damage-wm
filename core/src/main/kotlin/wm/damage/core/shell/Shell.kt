@@ -338,6 +338,9 @@ class Shell(
     private var flushFailStreak = 0
     private var chromeDirty = true
     private var chromeIdleFlush = false
+    /** The [flushesSubmitted] number of the latest flush that carried an idle tick's chrome, set where that flush is counted
+     *  (loop-only; decisions D7, D15). */
+    private var idleChromeFlush = -1L
     private val msgs = Channel<Msg>(Channel.UNLIMITED)
     private val queued = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -3372,11 +3375,15 @@ class Shell(
      */
     private fun slot0(): wm.damage.core.local.BoundSurface? = when {
         switcher.open -> wheelBind.takeIf { it.offered != null }
-        menu.open || keyboard.open || notifications.active || notifications.animating -> null
+        listCovered() -> null
         mode == Mode.MAIN -> mainList.surface
         mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) && windowListMatches() -> windowList.surface
         else -> null
     }
+
+    /** A cover over any list but the wheel (decisions AF.1): a menu, the keyboard, a notice up at all — focused, floating,
+     *  unfurling or furling (its box lies over the list's rows). [slot0] and [localPlace] read it. */
+    private fun listCovered(): Boolean = menu.open || keyboard.open || notifications.active || notifications.animating
 
     /** The glasses list [slot0]'s surface binds — by identity with the three holders' surfaces — or −1 (none in front). */
     private fun slot0List(): Int = when (slot0()) { mainList.surface -> mainList.listNo; windowList.surface -> windowList.listNo; wheelBind -> WHEEL_LIST; else -> -1 }
@@ -3396,15 +3403,33 @@ class Shell(
      *  current, so a DISCARD naming it is right (decisions AF.2) — and −1 under a cover, where it cannot move. */
     private fun localRow(): Int = if (localUncovered()) boundSurface()?.row() ?: -1 else -1
 
-    /** The list in front, told to the rules in the pump that draws its change (a cover's CLEAR, a return's SET). */
+    /** Decisions D6: where a bound list stands — the switcher's wheel, Main, or the window's list view in front (its
+     *  window, level and model, whatever its count or staging) — with nothing drawn over it; null under a cover or in front
+     *  of nothing a list stands in. [slot0] without its offered and staged clauses: a list withdrawn while its own place
+     *  stays (a count change, a row's form, the wheel's block) keeps the place it was bound in. */
+    private fun localPlace(): Any? = when {
+        switcher.open -> wheelBind
+        listCovered() -> null
+        mode == Mode.MAIN -> mainList.surface
+        mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id
+        else -> null
+    }
+    /** D6: the place the list last told in front stood in, and whether the rules keep its owes as withdrawn there. */
+    private var localPlaceNow: Any? = null
+    private var localKept = false
+
+    /** The list in front, told to the rules in the pump that draws its change (a cover's CLEAR, a return's SET) — and
+     *  (D6) whether a list withdrawn with none in front stays in its own place, told again when that ends. */
     private fun syncLocalFront() {
         if (!local.active) return
         val f = localFront()
         val b = f?.second
-        if (b === localFrontNow) return
+        val kept = b == null && (localFrontNow != null || localKept) && localPlace().let { it != null && it == localPlaceNow }
+        if (b === localFrontNow && kept == localKept) return
         val was = localFrontNow
-        localFrontNow = b
-        local.front(b, f?.first?.row() ?: -1, if (b != null && was != null && was.list == b.list) f.first.shift(was, b) else 0)
+        localFrontNow = b; localKept = kept
+        if (b != null) localPlaceNow = localPlace()
+        local.front(b, f?.first?.row() ?: -1, if (b != null && was != null && was.list == b.list) f.first.shift(was, b) else 0, kept)
     }
 
     /** What the shell does with one report or stock message (P3, P5, the tap rule). */
@@ -3453,6 +3478,10 @@ class Shell(
         wheelBind.offered = null                  // C3 DW-1b-1: the wheel is offered again only once its block is counted again
         val f = localFront()
         localFrontNow = f?.second
+        // D6: load-bearing, not hygiene — after a start `syncLocalFront` returns while the same list stays in front, so the
+        // place told with it is set only here; left as it was, a start in front of another place than the last one bound
+        // keeps the old place, and the first withdrawal there is taken for a leaving (decisions D12 item 6)
+        localKept = false; localPlaceNow = if (f != null) localPlace() else null
         localOnlyFlushes.clear(); localTailFlushes.clear(); for (h in lists) h.listBind.tailsForgotten()
         transitionEnd("a session start"); transitionCloses = emptyList()      // build C3 (DP2): the start's keyframe ends every instance
         glyphHoldUntilMs = 0L                                       // X2T item 1: so nothing is left to land on either lens
@@ -6758,6 +6787,8 @@ class Shell(
     internal fun localQForTest(): Long = local.q
     /** K1-1: whether a burst is open (the rules' P7), loop-only. */
     internal fun localBurstOpenForTest(): Boolean = local.burstOpen
+    /** Decisions D12 item 5 (the D6 pins): the list the rules hold in front (−1: none), loop-only. */
+    internal fun localFrontForTest(): Int = local.front?.list ?: -1
     /** The rules' counters (`unreported`, `lateEcho`, …), read on the loop. */
     internal fun localCountsForTest(): Map<String, Int> = local.counts.toMap()
     internal fun motionMsForTest(): Long = mainList.listBind.staging?.let { it.t * it.periodInForce * 1000L / 1024 } ?: 0L
@@ -9223,11 +9254,20 @@ class Shell(
         refreshStatusWord(st)
         val firstOfGesture = pumpPriority && inputFlushPending
         val allowTelemetry = !firstOfGesture && (pumpPriority || animated || chromeIdleFlush)
+        var idleChromeSynced = false              // D15: an idle tick's sync damaged a cell; the flush that carries it records it
         if ((chromeDirty || allowTelemetry) && !quiet && (comp.hasPending || animated || chromeIdleFlush)) {
             // One rect per BAR, never one per cell (§2.4 rule 2). A sync with
             // nothing dirty paints only the cells that changed — the readout
             // on the flush it may ride, a repeated gesture's included.
-            val cells = chrome.sync(comp.composed, layout, chromeState(), allowTelemetry)
+            // decisions D7 (C4-spec §2.3): a flush's ack moves the readout's two EMAs, so an idle tick that repainted it
+            // made the next one do so again — 992 chrome-only flushes in 48 h. The readout stays as shown on the idle tick
+            // while every flush since its repaint was one an idle tick made (its own, the minute's, a battery's): only
+            // content, a gesture or an animation sends traffic worth reading. The link bars and dBm still move here.
+            val idleOnly = chromeIdleFlush && !pumpPriority && !animated
+            val held = if (idleOnly && flushesSubmitted <= idleChromeFlush) chromeThru else null
+            val s0 = chromeState()
+            val cells = chrome.sync(comp.composed, layout, if (held != null) s0.copy(thru = held) else s0, allowTelemetry)
+            idleChromeSynced = idleOnly && cells.isNotEmpty()
             val top = cells.filter { it.y < layout.topDivider.bottom }
             val bottom = cells.filter { it.y >= layout.bottomDivider.y }
             if (top.isNotEmpty()) comp.damage(top.reduce(Rect::union))
@@ -9367,6 +9407,7 @@ class Shell(
                     if (localTail.isNotEmpty()) { localTailFlushes += id; for (h in lists) h.listBind.tailSent(id, h.listBindEntriesSent()) }
                     inflightFlushes[id] = assembled
                     flushesSubmitted++
+                    if (idleChromeSynced) idleChromeFlush = flushesSubmitted   // D15: never for a pump that sent nothing
                     cachedRectsShipped += comp.cachedRectsThisAssemble
                     stagedRectsShipped += comp.stagedRectsThisAssemble
                     if (pumpPriority) inputFlushPending = false

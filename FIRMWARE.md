@@ -1385,12 +1385,27 @@ is stated there.
   opens a burst and its act opens a window, whose own notches the joined owes would otherwise swallow; the cost: a
   scroll burst that joined a carry and is covered mid-burst loses its own scroll owes with it, and under a notice
   without focus echoes still queued in the band then reach Main with no owe; a burst that joined no carry keeps its
-  owes through a cover) — at BIND read off and at a session start. One still running when a new burst opens joins
+  owes through a cover) — at BIND read off and at a session start. **A withdrawal under the list's own place** (its
+  count, a row's form, the wheel's block meeting it, the poll dropping its staging, a height or depth change: the list
+  unbound while its place — Main, the open wheel, the window's list level — stays in front with nothing over it) **is no
+  leaving:** the owes and the carry are kept as if the list were in front — the lone SETTLE carries them — until that
+  place changes or is covered (another window, a Select into a level, Back within the window, Settings' adjust level,
+  the switcher, a cover: they end then as at a leaving) or the list is bound again (they stay with it in front); while
+  kept they are paid or run out as a carry's (decisions D6; a notch adopted just before a withdrawal, its stock message
+  after it, moved the row twice). What is kept is the place, not the owes open at the withdrawal (decisions D19): it
+  lasts exactly as long as the place, and owes running out or paid end nothing of it. So **the mirrored order is
+  covered too**: after a withdrawal with no owe open, a notch RIGHT still draws on the old entries before their CLEARs
+  land is reported with no list in front and applied as today with its owe; that burst's lone SETTLE carries the owe as
+  a kept one, and its stock message, held by the band past that SETTLE, pays it (`LocalRulesTest`'s
+  `aNotchOnAListWithdrawnAtRestIsCarriedPastItsSettle_D12`, the fuzz's seeded S39). The residual is every carry's: an
+  owe whose message never comes takes the window's or Main's next notch on the unbound list inside
+  its 250 ms, one notch at most an owe. A carry still running when a new burst opens joins
   that burst's owes: they do not run out inside that burst, and its lone SETTLE carries what is left again for
   250 ms each from then. The carry's length is not capped and is counted (`carryMaxMs`; decisions BO, BR). u clears at a session start and when S_heard advances. Until an owe clears, an unpaid one can swallow
   one later unowed stock message — an unreported scroll message, which the next report's cursor (P3) or the SETTLE
   repairs; inside a carry, the message of a notch the lens did not report, which is then lost (none in that session
-  against the 13 late echoes); or a click whose 115 was lost, which is then neither acted on nor journaled
+  against the 13 late echoes) — under a withdrawn list's kept owes, the window's own next notch, whose list is
+  unbound; or a click whose 115 was lost, which is then neither acted on nor journaled
   `no-report`. **A gesture made on the phone's or the PC's screen** (the mirror, the preview) enters as the ring's
   but is marked so: it is no stock message, the rules do not read it, it is applied as today, and the slot's answer
   names the row it moved (P3: something else moved the row). The phone never waits for a stock message after a 115.
@@ -1862,7 +1877,7 @@ case-in (the journal; the calendar fallback covers a miss) · COMMIT CRCs equal 
 | telemetry 39 | computed per read | — | — | the settings worker reads the table without the word (a torn read costs one wrong `tapsLive`) | one pass per read | fields 35–38 |
 | mode 28, the scaled DRAW | no state | — | — | worker, under the gate as mode 17 | — | mode 17; DRAW's eased fields; RETARGET's clamps |
 | phone: S_heard, the arming uptime | each session start (P1) | — | session | the transport's reader thread only | once per 115 | C1's 114 sequence |
-| phone: echo owes and u (P5) | click owes: every SETTLE sent; scroll owes: an idle SETTLE, a session start, and — carried past a burst's lone SETTLE — 250 ms each after it, the list leaving the front, BIND read off; u: a session start, S_heard advancing | an owe of either kind may never be paid (stock sends no scroll message for a notch inside its rubber band and no click for a single tap inside it, §6.1) and a paid scroll owe may come a band late; until the next SETTLE an unpaid owe can swallow one later unowed stock message — an unreported scroll message (repaired by the next report's cursor, P3, or the SETTLE) or a click whose 115 was lost (that tap is then neither acted on nor journaled `no-report`) | kind (scroll, click) | reader thread | once per message | P3's bound |
+| phone: echo owes and u (P5) | click owes: every SETTLE sent; scroll owes: an idle SETTLE, a session start, and — carried past a burst's lone SETTLE — 250 ms each after it, the list leaving the front (a withdrawal under the list's own place is no leaving: kept until that place changes or is covered, or the list is bound again, §6.7, D6), BIND read off; u: a session start, S_heard advancing | an owe of either kind may never be paid (stock sends no scroll message for a notch inside its rubber band and no click for a single tap inside it, §6.1) and a paid scroll owe may come a band late; until the next SETTLE an unpaid owe can swallow one later unowed stock message — an unreported scroll message (repaired by the next report's cursor, P3, or the SETTLE), under a withdrawn list's kept owes — those open at the withdrawal and those a later report opens under the kept place (the mirrored order, covered: §6.7, D19) — the window's own next notch on the unbound list, inside the carry, or a click whose 115 was lost (that tap is then neither acted on nor journaled `no-report`) | kind (scroll, click) | reader thread | once per message | P3's bound |
 | phone: the per-slot answer (P3): A, the reports handled since the slot's last answer and whether each was adopted, whether anything else moved its row | A at each answer (the last S it covered), := S_heard at a session start; the rest at each answer | a lost COMMIT or DISCARD: a missing ack or a refusal → a divergence and a keyframe; SETTLE ends what is left | slot; S (signed 16-bit); on a RING list the cursor's distance modulo the count and the prediction at v (field 18, §7.11) | the shell's loop composes it after the frame's drawing subs (and after a LIST of its list); the reader thread hands it the reports in order (P2) | once per slot per batch | P4's and P5's DISCARDs, the tap rule's answer and the unowed click's, now this one message; P10's diff with END applied |
 | phone: the entries and lists it holds, its marks, the staged records' places and the stagings it still holds (P9) | each start; each change of the list in front; a staging it switched away from, at the latest when it writes over that space (P9; DM2: as ruled; the built form may add detail) | a lost SET or CLEAR: P3 or the tap rule judge the report; the table repair re-sends the object its evidence names; a lost or refused LIST heals at the next answer (its LIST rides before it; LIST-RING on a ring list, from the one writer of every LIST, §7.11); a batch dropped whole → its entries' SETs and CLEARs again, never a LIST (C3 X3M0); the refusal record → the whole table again and one keyframe | entry, list, mark | the shell's loop builds them; the transport sends | — | the atlas planner (never overwrites a bound record in place while a burst is open) and the re-staging of a changed row (into fresh space, never under a table that still points at it, P9) |
 | phone: SETTLE's pacing (the last report's time, a burst open) | each report; each SETTLE sent alone | — (pacing: nothing waits on it). a scroll message the band holds back past the lone SETTLE meets a carried owe (P5); Q has no floor for it | — | the shell's loop | — | C1's motion scheduler's nominal-end resume |
@@ -2666,16 +2681,18 @@ pixel of a byte fill or copy, about eight times the measured copy's rate (I); 3 
 **The phone's fit of a fast-path step** (phone code, `ListStaging.fastStepMs`; none of it is firmware, and none of
 its six figures is a rate of this budget — the rates above are upper bounds, not a step's time): for a list's bound
 programs staged with EFFECTS in force, the phone takes a step's drawing time as **0.5 ms + 0.036 µs a pixel of the
-tracks' areas + 0.156 µs a pixel written a pixel at a time + 0.20 µs a byte the step decodes + 65 µs a lit rain cell +
-58 µs a drawn cell** (k + 1 strip rows a
+tracks' areas + 0.156 µs a pixel written a pixel at a time + 0.20 µs a byte the step decodes + 33.1 µs a lit rain cell +
+33.1 µs a drawn cell** (k + 1 strip rows a
 row track, one band form a band track — on a window's list one strip row, its row form, a band track, whose area is
 the band less its two rules; a pixel at a time is a draw whose width scales, Flip's turn — Depth, Slide, Fall, None
 and Crush have none, C3 DM-1; rain cells Matrix's alone, C3 DM-2a; drawn cells Scramble's alone, its cells a step at the
 worst cursor, C3 DM-2b), then the period P = ⌈⌈ms × 1.024⌉ × 1.10⌉ ticks inside 16..128 (the
 phone's rule since the first trial at stage 4: the fitted step plus 10 %, as on C2's path, §6.9) and, for `Scroll
-frames` Auto, ⌊length × 1.024 / P⌋ steps. All six figures are modeled (I: calibrated on the table's one modeled
-figure below, Main's pan at 352 ≈ 8 ms; the third is C2's measured step slope; the last two are the DM-2 spec's, not
-timed on glass). With
+frames` Auto, ⌊length × 1.024 / P⌋ steps. The first two figures are modeled (I: calibrated on the table's one modeled
+figure below, Main's pan at 352 ≈ 8 ms) and the fourth too; the third is C2's measured step slope; the sixth is
+measured on his glasses (stage FIT: the text-rate probe of 2026-11-30, a glyph drawn and its box filled, 33.01 µs a
+cell, rounded up to the tenth), and the fifth is that text cell applied to a rain cell (I: taken equal to it; a rain
+cell's box is wider). With
 them Main's Depth
 comes to 6.9 / 8.8 / 10.8 / 12.7 ms a step at 288 / 352 / 416 / 480, P 16 and 19 steps at a 300-ms length at all four
 (C2's fit: P 39–59, 7–5 steps); Slide and Fall the same, at 480 P 17 and 18 steps. **The glasses correct it:** the
@@ -3399,11 +3416,11 @@ call site, thread, allocation or kept state. Grades as §7: **V-src** read in th
 | BURN | verb 8 | bit 16 (needs 14) | §12.6 |
 | the fall | PIECES model 3 on both layers: cuts, edges, the stagger by band | bit 17 (needs 14) | §12.7 |
 
-| fact | grade | where |
+| fact | grade | where (the lines at `958075f`) |
 |---|---|---|
 | SHRINK writes a width-scaled row a pixel at a time (`damage_put_nibble`), each column tested against two drop marks rebuilt once a present; layer old and SHRINK fill every vacated pixel with `src`'s one level; their paint is called with the live shadow pointer in hand and passes it only to layer new | V-src | `damage_effects.c` 185–240, 242–250, 270–315, 317–335 |
 | §7.2's later-track refusal is decided from the two tracks' boxes over both lenses, with no regard to their steps | V-src | `damage_effects.c` 395–424 (`damage_effects_track_ok`) |
-| The call-scoped scratch (`eng_marks` 320 B, `eng_rowbuf` 320 B, `eng_piece` 384 B) is used under the engine word by one draw at a time and outlives no call | V-src | `cfw_context.h` 495–530 |
+| The call-scoped scratch (`eng_marks` 160 B on a build with §12 — 320 B at `958075f` —, `eng_rowbuf` 320 B, `eng_piece` 384 B) is used under the engine word by one draw at a time and outlives no call | V-src; the 160 B M (the target object, `ANIM-AF1X-built.md` §3) | `cfw_context.h` 495–530 |
 | A transition's tracks start at column 0 and row 0 of the panel | V (Damage's code) | `Shell.kt` 9495 (`CLAIMS.md`, C4) |
 
 ### 12.2 The vacated part: `src` on the in-place verbs and on BURN
@@ -3474,7 +3491,7 @@ table may leave 0..4096, §5.4), so the lines sway both ways. Every rect's left 
 **Read range:** the program, its table and the profile. **Cost (I):** kind 0 one pass over the area (moved pixels through
 G's byte table, vacated ones a fill, a copy or the ramp's table), ≈ 2.0–2.5 ms a step on the copy form and 8.8–11.7 ms on
 the phone's fit form at 352–480 (`ANIM-B1-spec.md` §2.1); kind 4 as PIECES layer new, 1–2 ms. Each line's offsets at b
-and k are computed once a step into the scratch (§12.15).
+and k are computed once a step, as the line is reached, with no scratch (§12.15).
 
 ### 12.5 SHRINK: the carry, the row profile, the quiver; the column-map path
 
@@ -3602,7 +3619,9 @@ track's leading WAITs' steps plus its non-WAIT segment's steps. A waiting track 
 state — at instance steps 1 .. s_e, and from s_e + 1 on as §5.4 says (a meaning C3 gives no accepted program: each such
 program is refused 12 there). Every other track — one that meets no in-place track that moves pixels, or one over a
 still in-place track, long WAITs or not — paints as §5.4 says, as on C3. **For the none-backdrop rule (2) a waiting track
-does not paint its whole area.** The refusal it lifts is decided at the values position (12), where the in-place shape
+does not paint its whole area.** Only track 0 of §7.2's shape makes a later track a waiting one (where that shape is not
+met, no track waits at the none-backdrop rule), and a waiting track is itself subject to that rule only where its own
+backdrop is none. The refusal §12.8 lifts is decided at the values position (12), where the in-place shape
 rules are. **Why it folds:** from s_e on the in-place track is still — its sizes, offsets and level hold, so its moved
 picture copies itself (G the identity, or 0 throughout when its last level is 0), and its vacated part is drawn again
 from the shadow each step at full level (r ≤ n); the quiver is 0 from s_e + 1 (at s_e it may still be dxL, on a vacate
@@ -3674,8 +3693,10 @@ chain rule).
 - **DamageCaps bit 14 (FLOW):** verb 7, the line profile, `src` 0x10 and 0x11 with the ramp on SHRINK, PIECES layer old
   and FLOW, the later track that waits out the move. **Bit 15 (the squeeze):** SHRINK's carry, row profile and quiver.
   **Bit 16 (BURN):** verb 8. **Bit 17 (the fall):** PIECES model 3 on both layers with its cuts, edges and stagger. Bits
-  15–17 each need bit 14 (they read its profile and its vacate) and each can ship without the other two: a piece late
-  for one image goes in the next. A build with all four reports **features `0x3fdff`**. The column-map path has no bit.
+  15–17 each need bit 14 (they read its profile and its vacate): no build reports one of them without it. Each can ship
+  without the other two: a piece late for one image goes in the next. A build with all four reports **features
+  `0x3fdff`**; one with bits 14–16 and decay (bit 20, §14.9) **`0x11fdff`**, and with the fall beside them
+  **`0x13fdff`**. The column-map path has no bit.
 - **No flag bit:** every piece is a version-2 verb gated by EFFECTS (flag bit 6), as C3's are; a disarm closes nothing
   (§7.9). **No telemetry field** (field 34 and the 114's field 9 time the steps), **no reason** (5 and 12 as §12.9), **no
   ladder stage**: the phone offers an effect at stage 5 and above when its bits are reported (§12.11). Flag bits 8–14 and
@@ -3770,8 +3791,9 @@ eye on the clip decides (D35). Step (I): the profiled column map's first step 17
 ### 12.13 Vectors: the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
 Every v7 vector carries the feature sets of the builds it can run on: `0x3fdff`, and the sets the fork's builds report
-as its stages land — `0xfdff` (bits 14 and 15), `0x1fdff` (with bit 16). `make_vectors.py` adds those sets to every
-v3–v6 vector, whose expectations come back byte-identical (nothing of §12 is reachable without its bits, and the column
+as its stages land — `0xfdff` (bits 14 and 15), `0x1fdff` (with bit 16), `0x11fdff` (with bit 16 and decay, bit 20,
+§14.9). `make_vectors.py` adds those sets to every v3–v6 vector (`0x11fdff` once, as the set an image reports, not build
+by build), whose expectations come back byte-identical (nothing of §12 is reachable without its bits, and the column
 map draws §7.5's pixels) — **except `v5-pieces-old` and `v5-shrink`**: each sends `src` 16 as a refused value, and bit 14
 gives that value a meaning (§12.2), so those two keep the sets of the builds without bit 14, and a v7 input carries the
 same refusal with a `src` no bit defines (`0x12`). Each vector below is played at
@@ -3786,11 +3808,11 @@ every step and, where it is in place, as a `"pair"` (two wake schedules, the sam
 | `v7-after` | §12.8 over FLOW old, SHRINK and PIECES old: a later track waiting exactly s_e (taken; nothing painted at 1 .. s_e) and s_e − 1 (12); s_e reached by substituted steps (pref 13); a fold across s_e; the same program on a build without bit 14 (12) |
 | `v7-shrink-path` | the column map against the pixel-at-a-time writer (the host door): every `v5-shrink` input and Warp's out half at 288, 352, 416 and 480; odd l, odd Wa, every anchor, W = 1 and Wa − 1, G dimming |
 | `v7-shrink-profile` | a bell and a ramp profile; the clamp at Wa; W → 0; the carry in a PLAY-AFTER continuing an out half; 0x11 at anchors left and right with the bowing edge, and on the height axis; the quiver at flat runs of 1, 2 and 3 steps, two runs in one table, dxL 0, outside the segment's steps; folds across the hold; refusals: a profile with the height scaled or the width unscaled, dxL 64, dxL without 0x11, dxR on a per-lens track (12), opt bits 2–7, aux0 without opt bit 1 (5) |
-| `v7-burn` | the five bands at every step; embers at density 0 and 255; fl 1 and 2 across a φ boundary; Tmax 0; S 0; kw 1 and past NL; a ragged edge; the carry in a PLAY-AFTER; the below source 0x10 with its ramp; per lens; odd Wa (the last line a nibble); y = dy = 32,767 with R 4,095 (h saturated, §12.15); the none-backdrop exception taken and two BURN segments in a track (2); refusals: kind 1, BURN without OWN and in a SET, a falling ease, w1 bits 12–15, an opt bit other than 7 (5), 0x11, a level with a ramp byte, fl 0, kw 0 with Tmax ≥ 1, an odd left edge, y or dy < 0 (12) |
+| `v7-burn` | the five bands at every step; embers at density 0 and 255; fl 1 and 2 across a φ boundary; Tmax 0; S 0; kw 1 and past NL; a ragged edge; the carry in a PLAY-AFTER; the below source 0x10 with its ramp; per lens; odd Wa (the last line a nibble); y = dy = 32,767 with R 4,095 (h 69,629, held in 32 bits, §12.15); the none-backdrop exception taken and two BURN segments in a track (2); refusals: kind 1, BURN without OWN and in a SET, a falling ease, w1 bits 12–15, an opt bit other than 7 (5), 0x11, a level with a ramp byte, fl 0, kw 0 with Tmax ≥ 1, an odd left edge, y or dy < 0 (12) |
 | `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16, saturated, §12.15); refusals: model 3 without bit 17, aux1 bits 2–6 without bit 7, h1 on model 2 (5); f0 ≠ 0, dxL 4,097, dxL < 0, dy < 0, x outside the area, y 256, dxR on a per-lens track, stagger ≥ steps (12) |
 | `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dx and Dy saturated, §12.15); `src` not 0 (12) |
 | `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
-| `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); per-lens rects of different sizes judged by the larger |
+| `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (two sizes are refused 2, §5.5, before the budget is judged) |
 | `v7-acts` | §12.12's five effects, both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
 
 The host differential compares the column map with the pixel-at-a-time writer on §7.5's inputs (§12.5); the differential fuzz
@@ -3814,16 +3836,16 @@ tracks, generated to keep the fold condition (§7.2) — the fold invariant (§7
 
 | piece | code (I) | context a lens | cache (an act's slot) | paint frame |
 |---|---|---|---|---|
-| the vacate, the ramp, §12.8's rule | 0.8–1.3 KB | — | — | inside each verb's paint |
-| the line profile | 0.3–0.5 KB | the scratch | 2 + 2n ≤ 258 B a profile | — |
-| FLOW | 3–5 KB | the scratch: kind 0 each line's offsets at b and k (2 × 320 × 2 B), kind 4 at k (≤ 480 × 2 B) | — | a `noinline` sibling of `damage_pieces_old` under `damage_effects_paint`, its frame no larger than the deepest sibling's |
+| the vacate, the ramp, §12.8's rule | 0.8–1.3 KB | the scratch: PIECES layer old's ramp table | — | inside each verb's paint |
+| the line profile | 0.3–0.5 KB | — | 2 + 2n ≤ 258 B a profile | — |
+| FLOW | 3–5 KB | — (each line's offsets worked out as the line is reached) | — | a `noinline` sibling of `damage_pieces_old` under `damage_effects_paint`, its frame no larger than the deepest sibling's |
 | SHRINK's carry, profile, quiver; the column map | 1.5–2.5 KB | the scratch: the drop positions (640 × 2 B) | — | as above (`damage_shrink`'s own) |
-| BURN | 3–4 KB | the scratch: each line's h and T (320 × 3 B) | — | as above |
+| BURN | 3–4 KB | — (each line's h and T worked out as the line is reached, h in 32 bits) | — | as above |
 | PIECES model 3 | 2–3.5 KB | `eng_piece` (C3's) for a band's cuts a row | — | as above (`damage_pieces_old`'s own) |
-| **§12** | **≈ 11–17 KB** of the 236,972 B headroom (C4 F2, `C4-F2-built.md` §6) | **+1,280 B** (one scratch, 14,756 → 16,036 B) | an act's programs, tables and profiles ≈ 0.4–1.0 KB inside its 2 KiB slot | the display task's worst stays the stock copy's 1,916 of 2,048 B (`tools/verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) |
+| **§12** | **≈ 11–17 KB** of the 236,972 B headroom (C4 F2, `C4-F2-built.md` §6) | **+1,120 B** (one scratch of 1,280 B, less 160 B of `eng_marks`: 14,756 → 15,876 B, M in the target object, `ANIM-AF1X-built.md` §3) | an act's programs, tables and profiles ≈ 0.4–1.0 KB inside its 2 KiB slot | the display task's worst stays the stock copy's 1,916 of 2,048 B (`tools/verify.py` step 7 pins it; telemetry 41 ≥ 132 on glass) |
 
-An offset or height kept in a 2-byte entry is saturated (O, Dx and Dy to s16, h to 65,535): a saturated value lies past
-the area as the exact one does, so it draws the same pixels.
+An offset kept in a 2-byte entry is saturated (O, Dx and Dy to s16): a saturated value lies past the area as the exact
+one does, so it draws the same pixels. BURN's h is held in 32 bits (at most 69,629) and is not saturated.
 
 All inside `ANIM-B1-spec.md` §1's ceiling (code ≤ 24 KB, context ≤ +1.5 KB a lens, the paint path ≤ 1,100 B, every
 designed program ≥ 20 % under the cap, an act inside its slot). The heap's fields 8 and 28 are read before the sitting
@@ -4289,7 +4311,7 @@ is reachable without its bits). Each is played at every step and, where it is in
 | `v7-lines-bolt` | d 1 and 5, br 0 and 3, fl 1 and 2 across a phase, the leader at 0, mid-segment and 4096, hl 0 and 15, bd per lens, vertical and horizontal channels; each record field (5); progress 4,097 (12); a cache write over the record closing the instance |
 | `v7-lines-bound` | Arc over a bound pan — the band's track, backdrop none, inside the band — fired across a notch and both RING wraps, a COMMIT and a DISCARD, END (nothing at T), a fold; LINES with a level backdrop; LINES in a played program without OWN; a RETARGET (12) |
 | `v7-tl-order` | one refusal per reason in §13.9's order; verbs 9 and 10 on builds without their bits (5); TILES at a SET, a fire, a COMMIT and without OWN (5); a later track over TILES and one waiting out its steps (12); a LINES track over a still in-place track and one waiting out a moving one (12); each unused field (5) |
-| `v7-tl-budget` | for each term — the dot, the streak, the fragment, GLOW, the overlay's MESH and BOLT, the bolt column, LINES' MESH and BOLT — a sum of exactly 8,000,000 taken and one unit over refused (12); per-lens rects of different sizes judged by the larger |
+| `v7-tl-budget` | for each term — the dot, the streak, the fragment, GLOW, the overlay's MESH and BOLT, the bolt column, LINES' MESH and BOLT — a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (as `v7-budget`) |
 | `v7-tl-acts` | §13.12's six transitions, both halves at 352 and 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late, every step, LAND; Arc on Main's pan |
 
 The differential fuzz (`firmware/fuzz_vectors.py --c3`) gains TILES (with its halves' equal parameters) and LINES
@@ -4417,7 +4439,9 @@ with the same v, for some level x (a level-0 fill is D(0) = 0), so the two diffe
 - **a phone message's present that lost the claim** (§5.6): it draws no step, but its copy has put the shadow in the
   area, and the next refresh decays that picture (under a PLAY, END);
 - **the first drawn step:** a fire's, on the engine's refresh, decays the panel as the fire found it; a PLAY's step 1,
-  drawn by its own present after the copy, has no trail; **a RETARGET's** step 1, drawn by its own present, has no trail
+  drawn by its own present after the copy, has no trail — a PLAY whose own display job does not queue has its first step
+  drawn by the next refresh, which decays the panel as it found it (M on the host, `ANIM-AF2bR2.md`: 378 of the area's
+  828 pixels; inside the bound, gone by step T); **a RETARGET's** step 1, drawn by its own present, has no trail
   (its DRAW restarts from what it last drew, §7.2).
 - **Step T does not differ:** the backdrop is a level-0 fill, and every other pixel is §7.2's absolute picture — on every
   history, on both lenses, in END, in HOLD's redraw and for the truth oracle. **Nothing remains once the list has
@@ -4464,7 +4488,7 @@ old glyph alone flips through its half of the noise and its last bottom half at 
 **At rest:** a place's steps before s and after s + N are drawn as without `flap` (with this s); **step n is ROWS' step
 n without `flap`** (role 2's new codes whole, role 1 nothing, no tile), so a bound list's step T is its rest picture.
 **The paint:** the half draws are `damage_glyph_draw` with a narrower row clip (its 56-B frame); the tiles and the hinge
-a leaf beside `damage_rows_box` (40 B); the flip decision beside `damage_rows_phase` (20 B) — inside §14.13's frame rule.
+a leaf beside `damage_rows_box` (40 B); the flip decision beside `damage_rows_phase` (24 B) — inside §14.13's frame rule.
 
 ### 14.5 Shimmer: sparkle noise (ROWS opt bit 4)
 
@@ -4601,7 +4625,8 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
 - **DamageCaps bit 20 (decay):** backdrop 0x22 and its byte. **Bit 21 (`flap`)**, **bit 22 (sparkle)**, **bit 23
   (sparks)**, **bit 24 (drum, with its record):** ROWS opt bits 2, 4, 5 and 6 with their fields, terms and rules. Each can
   ship without the others and without §12's and §13's bits; bits 21–24 sit on ROWS (bit 12), bit 20 on EFFECTS alone. A
-  build with every bit of §12, §13 and §14 reports **features `0x1fffdff`**. **No flag bit** (every piece is a version-2
+  build with every bit of §12, §13 and §14 reports **features `0x1fffdff`**; one with bits 14–16 and 20 **`0x11fdff`**, and
+  with Shatter's fall (bit 17) beside them **`0x13fdff`**. **No flag bit** (every piece is a version-2
   piece gated by EFFECTS, flag bit 6; a disarm closes nothing, §7.9), **no telemetry field** (field 34 and the 114's
   field 9 time the steps), **no reason** (5 and 12 as §14.8), **no ladder stage**. **Without its bit** the image refuses
   the piece as C4 does (a backdrop, a reserved byte or an opt bit: 5) and the phone never sends it.
@@ -4650,14 +4675,14 @@ role 1). Each vector below is played at every step; the decay's as a `"pair"` to
 
 | vector | what it exercises |
 |---|---|
-| `v7-decay` | a ROWS pan and a DRAW strip pan (opt bit 4) with 0x22 at every step on the engine's refresh: each step's unpainted pixels D(the last step's); (f, s) = (10, 1), (15, 0), (1, 15); odd area edges; a per-lens track; step T and END equal to the same program with a level-0 backdrop (the runner compares the CRCs); a played program (its END a level-0 fill) and a bound fire with its COMMIT and a DISCARD; a none-backdrop track inside it; an instance of a lower slot drawn in the area at the same present, and one done before it |
+| `v7-decay` | a ROWS pan and a DRAW strip pan (opt bit 4) with 0x22 at every step on the engine's refresh: each step's unpainted pixels D(the last step's); (f, s) = (10, 1), (15, 0), (1, 15); odd area edges; a per-lens track; step T and END equal to the same program with a level-0 backdrop (the runner compares the CRCs); a played program (its END a level-0 fill) and a bound fire with its COMMIT and a DISCARD; a none-backdrop track inside it; a done instance's last pose under the area, closed by the PLAY or the fire |
 | `v7-decay-fold` | the same program on two wake schedules, every step and with steps folded (each schedule's pixels pinned); a phone frame mid-notch (its step a level-0 fill, the next refresh's trail from it); a step drawn again on the direct path; a phone message's present that lost the claim, where the host can make one fail (the next refresh decays the shadow's picture); a RETARGET of a DRAW-only program mid-motion; equal at T on every schedule |
 | `v7-rows-flap` | role 1 over role 2 at one area with `flap`, N 0, 1, an even and an odd N ≥ 3, every step 0..n, with and without `box`, Lt 0 and 9; pens equal and different; a kerned pair and adv ≤ 0 (no tile); code 32 in a row and a noise code 32 (the tile by phase); a glyph with no partner each way; band heights odd and even (the hinge row); a row partly outside the area; lvl eased; step n equal to the pair without `flap`; n − N = 2 taken, 1 refused (12) |
 | `v7-rows-sparkle` | k 1 and 8, z 1 and 4, ℓ0 0 and 15; dots at the box's edges clipped; over a lit glyph (max); with `box`; adv ≤ 0 (no dots); a code 32 in a row, and a place whose other row has code 32 (no dots from the row with the space); N 0; the alphabet's off4 0xFFFF and outside the cache (taken); step n equal to the pair without sparkle |
 | `v7-rows-sparks` | ρ 0, 128 and 255; life 1 and n − 1; dx and dy at −128, 0 and 127; z 1 and 4; a spark across the area's edge; a row culled only when its grown band misses the area, and one kept by it; RING and plain tables; opt bit 7 with a tag; no spark at step n; n − life = 0 (12) |
 | `v7-rows-drum` | SQ 0, 128 and 255 (H' = hb, about half, 1); sh 0 and 7; δ before the first entry, past the last, on one and between; A at its points and between, an overshoot ease (e clamped); DM 0 and 255; a FILL and a PIECE in a drummed row; one yc on the three tracks of a pan (three area tops, one centre); rows culled by the drawn band; steps 0 and n equal to the plain pan; per lens |
 | `v7-rows-order` | one refusal per check in §14.8's order, each on a build with and without its bit: 0x22 in a version-1 record, in an OWN program, with f 0, the reserved byte with another backdrop; each opt bit without its bit and on kinds 0 and 1; two of bits 2, 4, 5, 6; each bit with the wrong role; each field's reserved bits; k 0 and 9; life 0; the drum record's every malformation and past the cache; a cache write over the drum record closing the instance |
-| `v7-rows-budget` | each new term (0x22, `flap`, sparkle, sparks, drum) with a sum of exactly 8,000,000 taken and one unit over refused (12); per-lens rects of different sizes judged by the larger |
+| `v7-rows-budget` | each new term (0x22, `flap`, sparkle, sparks, drum) with a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (as `v7-budget`) |
 | `v7-rows-acts` | §14.10's five on Main's bound pan at 352 and 480, fired across a notch and both RING wraps, COMMIT and DISCARD; each Scroll effect with trails; the rest picture at T equal to the plain pan's |
 
 The differential fuzz (`firmware/fuzz_vectors.py`) gains 0x22 (on fixed tick lists, both sides deterministic), the four
@@ -4683,7 +4708,7 @@ with its reason.
 | piece | code (I) | context a lens | cache | paint frame |
 |---|---|---|---|---|
 | decay | 0.3–0.6 KB | 0 (`eng_bytetab`, call-scoped) | 0 | a `noinline` leaf of `damage_motion_paint` beside the level fill, no deeper than the path through `damage_effects_paint` it sits beside |
-| `flap` | 1–1.5 KB | 0 | 0 | the half draws in `damage_glyph_draw` (56 B), the tiles beside `damage_rows_box` (40 B), the decision beside `damage_rows_phase` (20 B) |
+| `flap` | 1–1.5 KB | 0 | 0 | the half draws in `damage_glyph_draw` (56 B), the tiles beside `damage_rows_box` (40 B), the decision beside `damage_rows_phase` (24 B, M: `-fstack-usage`, `ANIM-AFXR.md`) |
 | sparkle | 0.4–0.8 KB | 0 | 0 | a leaf ≤ 40 B |
 | sparks | 0.5–1 KB | 0 | 0 | a leaf ≤ 40 B |
 | drum | 1.5–2 KB | 0 | the drum record, 40 + 4n ≤ 172 B, with a list's resident records | the row-mapped writer ≤ 56 B, the entry's leaf ≤ 24 B |
