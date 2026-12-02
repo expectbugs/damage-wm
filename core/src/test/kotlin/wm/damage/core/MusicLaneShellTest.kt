@@ -553,6 +553,10 @@ class MusicLaneShellTest {
     /** Stage SF2 (the review's "observed, not chased"): the rig's second track's own made-up envelope (15 s, no silence), so
      *  a picture of the strip shows which track it came from. */
     private val SCOPE_DATA_2 = wm.damage.core.windows.music.ScopeRehearsal.envelope(IntArray(750) { i -> 1 + (i * 11 + i / 7) % 15 })
+    /** Stage L2X: Bars' data — 24 bands at 20 frames a second whose levels differ from frame to frame, so each of the
+     *  visualizer's frames paints its strip differently (as [MusicModeTest]'s, with varied nibbles). */
+    private val BARS_DATA = wm.damage.core.windows.music.VizData(20, 24, 2_000, ByteArray(24_000) { i -> (i * 37 + i / 12).toByte() },
+        0, ByteArray(0), intArrayOf())
     /** Synced lyrics whose line changes every 400 ms, each line digits (so [DigitText] draws it differently). */
     private val LYRICS = wm.damage.core.windows.music.Lyrics("test", (0 until 100).joinToString("\n") { i ->
         "[%02d:%02d.%02d]%s".format(i * 400 / 60_000, i * 400 / 1000 % 60, i * 400 % 1000 / 10, "$i".repeat(4)) })
@@ -687,18 +691,15 @@ class MusicLaneShellTest {
             r.until("the data arrived: Scope's chain") { r.laneTagIn(Arm.RIGHT) != null && r.held()?.second?.h == 64 }
             fun endedOpen(before: Set<Int>) = listOfNotNull(r.laneTagIn(Arm.RIGHT), r.laneTagIn(Arm.LEFT)).filter { it in before }
             // stage L2F (`MUS-L2-V1-b.md` 1): and the rects held — with Scope the card's bar is the set's second lane only
-            // while the card is on (the strip, the first, is the same either way). The card on AGAIN is not read here: set
-            // while Music Mode is up, the card is not painted again and its bar does not rejoin the set (measured: the strip
-            // alone 5 s on; the card's key is kept from before it went off and the row's repaint is a delta) — a defect older
-            // than L2, in `MUS-L2F-built.md` for the lead
-            for ((t, n) in listOf<Pair<Triple<String, String, Int>, Int?>>(Triple("Visualizer", "Bars", 6) to 1, Triple("Visualizer", "Scope", 64) to 2,
-                    Triple("Music Mode · card", "off", 64) to 1, Triple("Music Mode · card", "on", 64) to null)) {
+            // while the card is on (the strip, the first, is the same either way)
+            for ((t, n) in listOf(Triple("Visualizer", "Bars", 6) to 1, Triple("Visualizer", "Scope", 64) to 2, Triple("Music Mode · card", "off", 64) to 1,
+                    Triple("Music Mode · card", "on", 64) to 2)) {
                 val (row, v, h) = t
                 val tags = setOfNotNull(r.laneTagIn(Arm.RIGHT), r.laneTagIn(Arm.LEFT))
                 val starts = r.starts()
                 r.setRow(row, v)
-                r.until("$row $v: a chain on the ${if (h == 6) "bar" else "strip"}${n?.let { ", $it rect(s) held" } ?: ""}", maxMs = 5_000) {
-                    r.shell.isQuiescent() && r.held()?.second?.h == h && (n == null || r.holds() == n) && r.laneTagIn(Arm.RIGHT) != null }
+                r.until("$row $v: a chain on the ${if (h == 6) "bar" else "strip"}, $n rect(s) held", maxMs = 5_000) {
+                    r.shell.isQuiescent() && r.held()?.second?.h == h && r.holds() == n && r.laneTagIn(Arm.RIGHT) != null }
                 if (r.starts() > starts) assertEquals(emptyList(), endedOpen(tags), "$row $v: the ended chain's instances are closed")
                 delay(600)
                 assertTrue(r.laneTagIn(Arm.RIGHT) != null, "$row $v: running")
@@ -712,12 +713,71 @@ class MusicLaneShellTest {
             r.until("card off: a new chain after the seek", maxMs = 1_500) { r.starts() > seekStarts && r.laneTagIn(Arm.RIGHT) != null }
             assertTrue(r.notes("lane").drop(seekNotes).any { "its key changed" in it }, "card off: the seek changed the key: ${r.notes("lane").drop(seekNotes)}")
             r.setRow("Music Mode · card", "on")
-            r.until("card on again", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.laneTagIn(Arm.RIGHT) != null }
+            r.until("card on again: the strip and the bar", maxMs = 5_000) { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.holds() == 2 && r.laneTagIn(Arm.RIGHT) != null }
             val tags = setOfNotNull(r.laneTagIn(Arm.RIGHT), r.laneTagIn(Arm.LEFT))
             r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
             r.until("Now Playing") { !r.shell.exclusiveMode && r.shell.isQuiescent() }
             r.until("Now Playing's bar chain") { r.held()?.second?.h == 10 && r.laneTagIn(Arm.RIGHT) != null }
             assertEquals(emptyList(), endedOpen(tags), "Scope's chain is closed on both lenses")
+        } finally { r.stop() }
+    }
+
+    /** Stage L2X: a part of Music Mode's picture set while the mode is up (from another surface: the latest real input
+     *  wins) — the card off and on again, Music's own Size, the visualizer's choice — is painted again, read on RIGHT's
+     *  shadow. Before the cure each part's paint was keyed on its content alone, not on the layout it sits in: the card set
+     *  off stayed on the lens, set on again it was not painted (its time line stood, its bar was no lane); the Size waited
+     *  for the mode's end (the exclusive repaint did not re-lay the shell); a visualizer chosen while the mode was up had
+     *  no frame loop. Every observation is taken, and the list of what was wrong asserted at the end. */
+    @Test
+    fun aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { BARS_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Off", "Music Mode · visualizer" to "on", "Music Mode · card" to "on"))
+                r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("Music Mode: the card's bar is the lane") { r.shell.exclusiveMode && r.shell.isQuiescent() && r.held()?.second?.h == 6 && r.laneTagIn(Arm.RIGHT) != null }
+            val bar = r.held()!!.second
+            fun shadow(box: Rect) = cut(r.sim.right.shadow.copyOf(), box)
+            fun level7(box: Rect) = shadow(box).sumOf { b -> (if ((b.toInt() shr 4) and 0xF == 7) 1 else 0) + (if ((b.toInt() and 0xF) == 7) 1 else 0) }
+            suspend fun within(ms: Long, cond: () -> Boolean): Boolean {
+                val end = System.currentTimeMillis() + ms
+                while (true) { if (cond()) return true; if (System.currentTimeMillis() > end) return false; delay(5) }
+            }
+            suspend fun shadowChanges(box: Rect, ms: Long): Int {
+                var last = shadow(box); var n = 0
+                val end = System.currentTimeMillis() + ms
+                while (System.currentTimeMillis() < end) { delay(10); val c = shadow(box); if (!c.contentEquals(last)) { n++; last = c } }
+                return n
+            }
+            // the card at 480 (`paintMmCard`): its art (the rig's, level 7 throughout) 152 px left of the bar, 120 px square,
+            // ending 26 px below the bar's top; its time line 12 px right of the bar, on the bar's row
+            val art = Rect(bar.x - 144, bar.y - 80, 104, 96)
+            val times = Rect(bar.right + 12, bar.y - 4, 96, 12)
+            val art0 = level7(art)
+            assertTrue(art0 >= 9_000, "the card's art on RIGHT's shadow: $art0 px of level 7 in $art")
+            val wrong = ArrayList<String>()
+            r.setRow("Music Mode · card", "off")
+            r.until("card off: settled, no chain") { r.shell.isQuiescent() && r.laneTagIn(Arm.RIGHT) == null }
+            delay(400)
+            level7(art).let { if (it > art0 / 2) wrong += "card off: the card's art stays on RIGHT's shadow ($it of $art0 px)" }
+            r.setRow("Music Mode · card", "on")
+            if (!within(5_000) { r.shell.isQuiescent() && r.held()?.second == bar && r.holds() == 1 && r.laneTagIn(Arm.RIGHT) != null })
+                wrong += "card on again: no chain on the card's bar (held ${r.held()}, ${r.holds()} rect(s), RIGHT's tag ${r.laneTagIn(Arm.RIGHT)})"
+            delay(300)
+            level7(art).let { if (it < art0 * 95 / 100) wrong += "card on again: the card's art is not on RIGHT's shadow ($it of $art0 px)" }
+            shadowChanges(times, 2_500).let { if (it < 1) wrong += "card on again: its time line stood on RIGHT's shadow for 2.5 s" }
+            r.setRow("Size", "352")
+            if (!within(3_000) { r.onLoop { r.shell.layout.safe.h } == 352 && r.shell.isQuiescent() })
+                wrong += "Size 352 while the mode is up: the shell is at ${r.onLoop { r.shell.layout.safe.h }}"
+            r.setRow("Visualizer", "Bars")
+            val safe = r.onLoop { r.shell.layout.safe }
+            val strip = Rect(0, safe.bottom - 60, Geometry.PANEL_W, 52)
+            delay(500)
+            shadowChanges(strip, 1_500).let { if (it < 4) wrong += "Visualizer Bars while the mode is up: its strip changed $it time(s) in 1.5 s on RIGHT's shadow" }
+            assertTrue(r.shell.exclusiveMode, "Music Mode is up throughout")
+            assertEquals(emptyList(), wrong, "a part of Music Mode set while the mode is up")
         } finally { r.stop() }
     }
 
