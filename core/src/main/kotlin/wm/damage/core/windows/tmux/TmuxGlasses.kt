@@ -118,8 +118,21 @@ class TmuxGlasses(
 
     // ---- history (frozen at entry; rendered through the LIVE fit — same
     // face, size and width as the pane, an offset back from the live edge) ----
-    private var histRaw: List<String>? = null
-    private var histLoading = false
+    /** SCR S1a: what HISTORY shows, ONE object per entry and null outside it (shell loop only). The PC's answer and a
+     *  wrap on their way name the object they were started for, so once he has left — or is in another session's
+     *  history — there is nothing for them to land in. */
+    private class Hist {
+        /** The PC's answer, until its lines are laid out. */
+        var answer: List<String>? = null
+        /** The frozen logical lines, the same laid out at [width], and whether a font change left that stale. */
+        var raw: List<String>? = null
+        var lines: List<FlowRender.DLine>? = null
+        var width = 0
+        var stale = false
+        /** The newest wrap asked ([layHistory]): an older one's result is dropped. */
+        var ask = 0
+    }
+    private var hist: Hist? = null
     private var histOffset = 0
     private var histMax = 0
 
@@ -348,8 +361,7 @@ class TmuxGlasses(
         val t = target
         target = null
         frame = null
-        histRaw = null
-        histLoading = false
+        hist = null
         histOffset = 0
         typed = null
         renameArmed = false
@@ -369,12 +381,22 @@ class TmuxGlasses(
     override fun onLayoutChanged() {
         renderer.invalidate()
         flow.invalidate()
+        hist?.let { if (it.width != wrapWidth()) layHistoryAgain(it) }
     }
 
     override fun onFontScaleChanged(scale: Double) {
         renderer.invalidate()
         flow.invalidate()
+        hist?.let { layHistoryAgain(it) }
     }
+
+    private fun layHistoryAgain(h: Hist) {
+        h.stale = true
+        layHistory(h)
+    }
+
+    /** [FlowRender.wrapWidth] of the content area. */
+    private fun wrapWidth(): Int = services?.docContentWidth() ?: 564
 
     private fun resubscribe() {
         provider.subscribe(listener, target)
@@ -482,6 +504,7 @@ class TmuxGlasses(
     private fun open(t: TmuxTarget) {
         target = t
         frame = null
+        hist = null
         level = Level_.LIVE
         renameArmed = false
         resubscribe()
@@ -533,61 +556,90 @@ class TmuxGlasses(
     // ------------------------------------------------------------------ history
     private fun enterHistory() {
         val t = target ?: return
-        if (histLoading) return
-        histLoading = true
+        val h = Hist()
+        hist = h
         histOffset = HIST_STEP           // one notch into the past
         level = Level_.HISTORY
-        services?.requestRender(this)
-        busy("capturing scrollback") {
+        bg.launch {
             try {
                 val raw = provider.history(t, HISTORY_LINES)
-                onShell {
-                    histLoading = false
-                    if (level != Level_.HISTORY) return@onShell   // left while capturing: stay left
-                    histRaw = raw
-                    services?.requestRender(this)
-                }
+                onShell { if (hist === h) { h.answer = raw; layHistory(h) } }      // left while capturing: stay left
             } catch (e: Exception) {
-                // a failed capture must NOT strand histLoading=true — that froze
-                // the whole window (every scroll early-returns on the flag) until
-                // a restart, exactly what Adam hit after a connectivity blip
-                // (2026-08-31). Fall back to LIVE; busy() shows the notice.
-                onShell {
-                    histLoading = false
-                    if (level == Level_.HISTORY) level = Level_.LIVE
-                }
-                throw e
+                historyFailed(h, "capturing scrollback", e)
             }
         }
+    }
+
+    /** SCR S1a W: lay [h]'s lines out OFF the loop (1,000 lines parsed, sanitized and measured — WINDOWS.md §6.5), in a
+     *  renderer of its own. Asked on the loop with the width and the style of now; a later ask (a font, a width, the
+     *  answer) supersedes it, so lines of two widths never meet and an old wrap never lands. Until it lands the lines on
+     *  screen stay, or — after a font change, which they no longer fit — a line says what is happening. */
+    private fun layHistory(h: Hist) {
+        val raw = h.answer ?: h.raw ?: return
+        val ask = ++h.ask
+        val width = wrapWidth()
+        bg.launch {
+            try {
+                val t0 = System.nanoTime()
+                val lines = FlowRender(tx).wrap(raw, width)
+                Log.i("tmux", "scrollback: ${raw.size} lines laid out as ${lines.size} in ${(System.nanoTime() - t0) / 1_000_000} ms")
+                onShell {
+                    if (hist !== h || h.ask != ask) return@onShell
+                    h.raw = raw
+                    h.lines = lines
+                    h.width = width
+                    h.answer = null
+                    h.stale = false
+                    services?.requestRender(this@TmuxGlasses)
+                }
+            } catch (e: Exception) {
+                historyFailed(h, "laying the scrollback out", e)
+            }
+        }
+    }
+
+    /** A capture or a wrap that failed must not strand HISTORY (2026-08-31: a flag left set froze the window until a
+     *  restart): back to LIVE, with the notice. Any thread. */
+    private fun historyFailed(h: Hist, what: String, e: Exception) {
+        Log.e("tmux", "$what failed: ${e.message}")
+        onShell {
+            if (hist !== h) return@onShell            // he left it: the log has it
+            leaveHistory()
+            notice = "$what failed: ${e.message?.take(90)}"
+            services?.requestRender(this)
+        }
+    }
+
+    private fun leaveHistory() {
+        hist = null
+        histOffset = 0
+        level = Level_.LIVE
     }
 
     /** Scroll IS time both ways: up goes older, down toward now — and the
      *  notch that reaches the live edge RETURNS TO LIVE (the terminal's own
      *  wheel grammar; the whole reason history is a canvas, not a doc). */
     private fun histScroll(d: Int) {
-        if (histLoading) return
         if (d < 0) {
             histOffset = (histOffset + HIST_STEP).coerceAtMost(maxOf(histMax, HIST_STEP))
         } else {
             histOffset -= HIST_STEP
-            if (histOffset <= 0) {
-                histRaw = null
-                histOffset = 0
-                level = Level_.LIVE
-            }
+            if (histOffset <= 0) leaveHistory()
         }
     }
 
     private fun paintHistory(g: Gray8, rect: Rect) {
-        val raw = histRaw
+        val h = hist
+        val lines = h?.lines
         g.fillRect(rect, Level.BG)
-        if (histLoading || raw == null) {
-            drawFit(g, rect.x + 16, rect.y + 12, "capturing scrollback…", Level.DIM, fRow, rect.w - 32)
+        if (lines == null || h.stale) {
+            drawFit(g, rect.x + 16, rect.y + 12, if (lines == null) "capturing scrollback…" else "laying the scrollback out…",
+                Level.DIM, fRow, rect.w - 32)
             return
         }
         // history IS the flow (scrollback is normal-screen text even when the
         // live pane runs a TUI): same face, size and wrap as the live view
-        val hv = flow.renderHistory(g, rect, raw, histOffset)
+        val hv = flow.renderHistory(g, rect, lines, histOffset)
         histOffset = hv.offset
         histMax = hv.maxOffset
     }
@@ -893,7 +945,7 @@ class TmuxGlasses(
             level = Level_.SESSIONS
             true
         }
-        Level_.HISTORY -> { histRaw = null; histLoading = false; histOffset = 0; level = Level_.LIVE; true }
+        Level_.HISTORY -> { leaveHistory(); true }
         Level_.KEYS -> { level = Level_.LIVE; true }
         Level_.SNIPPETS, Level_.WINDOWS -> { level = Level_.KEYS; true }
         Level_.SESSION_ACTIONS -> { renameArmed = false; level = Level_.KEYS; true }
@@ -947,6 +999,7 @@ class TmuxGlasses(
                 session,
                 (state["window"] as? JsonPrimitive)?.content?.toIntOrNull() ?: -1,
             )
+            hist = null
             level = Level_.LIVE   // deeper levels restore to the live grid; history re-captures
             renameArmed = false   // a record swap must not leave the NEXT typed line staging a rename (R7 residue)
         } else if (target != null) {
@@ -959,6 +1012,7 @@ class TmuxGlasses(
             // And UNSUBSCRIBE like back() does (R5#2).
             target = null
             frame = null
+            hist = null
             level = Level_.SESSIONS
             renameArmed = false
             provider.subscribe(listener, null)

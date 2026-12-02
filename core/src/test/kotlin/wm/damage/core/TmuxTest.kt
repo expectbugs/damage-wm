@@ -263,7 +263,7 @@ class FlowRenderTest {
         val fr = FlowRender(rec)
         val g = Gray8(640, 480)
         val lines = List(120) { "history $it" }
-        val hv = fr.renderHistory(g, Rect(16, 34, 608, 416), lines, offset = 10_000)
+        val hv = fr.renderHistory(g, Rect(16, 34, 608, 416), fr.wrap(lines, FlowRender.wrapWidth(608)), offset = 10_000)
         assertTrue(hv.offset == hv.maxOffset && hv.maxOffset > 0, "offset clamps to the oldest view")
         assertTrue(rec.drawn.any { it.first.startsWith("history 0") }, "the oldest lines show at max offset")
         var rail = 0

@@ -1,8 +1,10 @@
 package wm.damage.core
 
 import java.nio.file.Files
+import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -16,8 +18,12 @@ import kotlinx.coroutines.runBlocking
 import wm.damage.core.comp.CachedText
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.shell.ActivationSource
+import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
+import wm.damage.core.shell.ShellServices
+import wm.damage.core.shell.WindowView
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontMetrics
@@ -238,4 +244,113 @@ class TmuxScrollTest {
             }
         }
     }
+
+    // ================================================================ W — the scrollback's wrap is off the loop
+    /** A session's loop as one thread, so a call's thread says where it ran. */
+    private class LoopServices : ShellServices {
+        val loop = Executors.newSingleThreadExecutor { Thread(it, LOOP).also { t -> t.isDaemon = true } }
+        override fun requestRender(window: DamageWindow) {}
+        override fun setOperation(op: String) {}
+        override fun notifyInternal(source: String, body: String, urgent: Boolean, appId: String?, thread: String, target: String?, answer: Boolean) {}
+        override fun openWindow(id: String, target: String?): Boolean = false
+        override fun runOnShell(action: () -> Unit) { loop.execute(action) }
+        override fun docContentWidth(): Int = 564
+        override fun docContentHeight(): Int = 256
+        fun <T> on(f: () -> T): T = loop.submit(Callable { f() }).get(20, TimeUnit.SECONDS)
+    }
+
+    /** Measures and draws a mono face; says on which thread the scrollback's OLDEST line was measured (a line no view at
+     *  the live edge shows, so a paint never measures it: a wrap did), and holds a wrap at that line while [hold] is set. */
+    private class WrapSpy : TextRasterizer {
+        val wrappedOn = CopyOnWriteArrayList<String>()
+        val drawn = CopyOnWriteArrayList<String>()
+        @Volatile var hold: CountDownLatch? = null
+        override fun measure(text: String, font: FontSpec): Int {
+            if (text.startsWith("out 1 ")) {
+                val t = Thread.currentThread().name
+                wrappedOn.add(t)
+                if (t != LOOP) hold?.await(20, TimeUnit.SECONDS)
+            }
+            return text.length * maxOf(4, font.sizePx * 6 / 10)
+        }
+        override fun metrics(font: FontSpec) = FontMetrics(font.sizePx, 4, font.sizePx + 4)
+        override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) { drawn.add(text) }
+        override fun covers(text: String, font: FontSpec) = true
+    }
+
+    private fun withWindow(text: TextRasterizer, body: (TmuxWindow, ScrollTmux, LoopServices) -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val p = ScrollTmux()
+        val svc = LoopServices()
+        try {
+            val w = TmuxWindow(text, p, scope)
+            svc.on { w.onRegistered(svc); w.onActivate(svc, ActivationSource.SWITCHER) }
+            p.status()
+            svc.on { (w.view() as WindowView.ListView).onCommit(0) }
+            body(w, p, svc)
+        } finally { scope.cancel(); svc.loop.shutdownNow() }
+    }
+
+    private fun up(w: TmuxWindow, svc: LoopServices) = svc.on { (w.view() as WindowView.CanvasView).onScroll!!(-1) }
+
+    /** The strings the window's content draws now. */
+    private fun content(w: TmuxWindow, svc: LoopServices, spy: WrapSpy): List<String> = svc.on {
+        spy.drawn.clear()
+        val g = Gray8(640, 480)
+        when (val v = w.view()) {
+            is WindowView.CanvasView -> v.paint(g, Rect(16, 34, 608, 288))
+            is WindowView.DocView -> for (i in v.model.topLine until minOf(v.lineCount(), v.model.topLine + 256 / v.lineHeight)) v.paintLine(g, i, Rect(16, 50, 596, v.lineHeight))
+            else -> {}
+        }
+        spy.drawn.toList()
+    }
+
+    private fun wait(what: String, cond: () -> Boolean) = runBlocking { waitUntil(20_000, 5, { what }) { cond() } }
+
+    @Test
+    fun theScrollbackIsWrappedOffTheLoop() {
+        val spy = WrapSpy()
+        withWindow(spy) { w, p, svc ->
+            p.answer = (1..1000).map { ScrollTmux.line(it) }
+            p.frame(ScrollTmux.pane(1000, context = 0))
+            up(w, svc)
+            wait("the scrollback is on screen: ${w.title()}") { content(w, svc, spy).any { it.startsWith("out 98") || it.startsWith("out 99") } }
+            assertTrue(spy.wrappedOn.isNotEmpty(), "the oldest line was laid out")
+            assertEquals(emptyList(), spy.wrappedOn.filter { it == LOOP }, "no wrap of the scrollback on the loop")
+        }
+    }
+
+    /** A font change while the wrap runs: the old wrap never lands, the lines on screen are the new one's. */
+    @Test
+    fun aFontChangeDuringTheWrapEndsInTheNewWrap() {
+        val spy = WrapSpy()
+        withWindow(spy) { w, p, svc ->
+            val raw = (1..400).map { ScrollTmux.line(it) + " and a tail that makes the line longer than the width of it at the larger size" }
+            p.answer = raw
+            p.frame(ScrollTmux.pane(400, context = 0))
+            val first = CountDownLatch(1)
+            spy.hold = first
+            up(w, svc)
+            wait("the wrap has started") { spy.wrappedOn.isNotEmpty() }
+            svc.on {
+                w.styleTransform = { StyleTransform(scale = 1.3).apply(it) }
+                w.onFontScaleChanged(1.3)
+                w.onLayoutChanged()
+            }
+            spy.hold = null
+            first.countDown()
+            fun pieces(scale: Double) = FlowRender(StyledText(WrapSpy()) { StyleTransform(scale = scale).apply(it) }).wrap(raw, 564)
+                .filterIsInstance<FlowRender.DLine.Text>().flatMap { l -> l.runs.map { it.text } }.filter { it.isNotBlank() }.toSet()
+            val new = pieces(1.3)
+            val old = pieces(1.0)
+            wait("the scrollback at the new size") { content(w, svc, spy).let { c -> c.size >= 8 && c.all { it in new } } }
+            repeat(20) {           // a late hand-over of the old wrap would replace it
+                Thread.sleep(10)
+                val c = content(w, svc, spy)
+                assertTrue(c.all { it in new } && c.any { it !in old }, "lines of the new wrap only: $c")
+            }
+        }
+    }
+
+    private companion object { const val LOOP = "test-loop" }
 }

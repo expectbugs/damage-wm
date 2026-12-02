@@ -1,5 +1,6 @@
 package wm.damage.core.windows.tmux
 
+import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Level
@@ -46,17 +47,14 @@ class FlowRender(private val text: TextRasterizer) {
     private var epoch = 0
     private var lineHCache = -1
 
-    /** Wrapped layouts, keyed by (source list identity, width, epoch) — one
-     *  slot for the live tail, one for history. */
+    /** The last wrapped layout, keyed by (source list identity, width, epoch). */
     private class Slot(val key: Triple<List<String>, Int, Int>, val lines: List<DLine>)
     private var live: Slot? = null
-    private var hist: Slot? = null
 
     fun invalidate() {
         epoch++
         lineHCache = -1
         live = null
-        hist = null
         lineMemo.clear()
     }
 
@@ -97,9 +95,11 @@ class FlowRender(private val text: TextRasterizer) {
     }
 
     // ------------------------------------------------------------------ layout
-    private fun layout(lines: List<String>, widthPx: Int, slot: Slot?, keep: (Slot) -> Unit): List<DLine> {
+    /** [lines] wrapped at [widthPx]: the live pane's own (a repaint of one frame meets its slot), and the scrollback's —
+     *  that one in a renderer of its own off the shell's loop (SCR S1a W: these maps are not for two threads). */
+    fun wrap(lines: List<String>, widthPx: Int): List<DLine> {
+        live?.let { if (it.key.first === lines && it.key.second == widthPx && it.key.third == epoch) return it.lines }
         val key = Triple(lines, widthPx, epoch)
-        slot?.let { if (it.key.first === lines && it.key.second == widthPx && it.key.third == epoch) return it.lines }
         if (memoWidth != widthPx || memoEpoch != epoch) { lineMemo.clear(); memoWidth = widthPx; memoEpoch = epoch }
         if (lineMemo.size > MEMO_MAX) lineMemo.clear()
         val out = ArrayList<DLine>(lines.size + 8)
@@ -125,7 +125,7 @@ class FlowRender(private val text: TextRasterizer) {
             lineMemo[line] = wrapped
             out.addAll(wrapped)
         }
-        keep(Slot(key, out))
+        live = Slot(key, out)
         return out
     }
 
@@ -229,8 +229,8 @@ class FlowRender(private val text: TextRasterizer) {
      *  with the newest line at the bottom). A small underscore marker stands
      *  in for the cursor at the end of the tail. */
     fun renderTail(g: Gray8, rect: Rect, frame: PaneFrame) {
-        val widthPx = rect.w - 2 * PAD_X
-        val all = layout(frame.lines, widthPx, live) { live = it }
+        val widthPx = wrapWidth(rect.w)
+        val all = wrap(frame.lines, widthPx)
         val lh = lineH()
         // the -2 keeps `fit` in agreement with the bleed guard below: without
         // it an exact-fit view would count one more line than draws — and the
@@ -252,11 +252,11 @@ class FlowRender(private val text: TextRasterizer) {
         }
     }
 
-    /** Frozen scrollback through the SAME flow: [offset] display lines back
-     *  from the live edge, a slim position rail at the right edge. */
-    fun renderHistory(g: Gray8, rect: Rect, lines: List<String>, offset: Int): HistView {
-        val widthPx = rect.w - 2 * PAD_X
-        val all = layout(lines, widthPx, hist) { hist = it }
+    /** Frozen scrollback through the SAME flow: [all], wrapped at [wrapWidth],
+     *  [offset] display lines back from the live edge, a slim position rail at
+     *  the right edge. */
+    fun renderHistory(g: Gray8, rect: Rect, all: List<DLine>, offset: Int): HistView {
+        val widthPx = wrapWidth(rect.w)
         val lh = lineH()
         val fit = maxOf(1, (rect.h - PAD_TOP - 2) / lh)   // agrees with the bleed guard
         val maxOffset = maxOf(0, all.size - fit)
@@ -318,6 +318,12 @@ class FlowRender(private val text: TextRasterizer) {
         const val BASE_SIZE = 16
 
         const val PAD_X = 16
+
+        /** SCR S1a (D114 C 4): the ONE wrap width of the live pane and its scrollback, in a content area [contentW] wide —
+         *  the document's (`docContentWidth`: the content less the kit's rail and both pads), so a line breaks at the
+         *  same place on both. The live pane gives up the rail's 12 px, about one column. */
+        fun wrapWidth(contentW: Int) = contentW - Layout.RAIL_W - 2 * PAD_X
+
         const val PAD_TOP = 6
         /** Distinct line texts the wrap memo holds before it clears. */
         const val MEMO_MAX = 4_096
