@@ -690,7 +690,9 @@ class MusicWindowTest {
         override fun catalog() = cat
         override fun refreshCatalog() { ops.add("refresh") }
         override fun search(q: String) = tracks.filter { it.title.contains(q, true) }.map { it.ref() }
-        override fun ask(request: String) = if (request.contains("metal").also { ops.add("ask:$request") }) wm.damage.core.windows.music.ResolvedQueue(listOf(tracks[2].ref(), tracks[3].ref()), "vocab", "metal", "lane vocab [metal]: 2 matched → 2 queued")
+        /** P4aF: while set, an act of the library's fails with these words. */
+        @Volatile var refuse: String? = null
+        override fun ask(request: String) = if (refuse?.let { throw IllegalStateException(it) } ?: request.contains("metal").also { ops.add("ask:$request") }) wm.damage.core.windows.music.ResolvedQueue(listOf(tracks[2].ref(), tracks[3].ref()), "vocab", "metal", "lane vocab [metal]: 2 matched → 2 queued")
             else wm.damage.core.windows.music.ResolvedQueue(emptyList(), "empty", request, "no library match for \"$request\" (all lanes)")
         override fun similar(trackIds: List<Int>, exclude: List<Int>, n: Int) = tracks.map { it.ref() }.filter { it.id !in exclude }.take(n)
         override fun randomLibrary(n: Int, exclude: List<Int>) = tracks.map { it.ref() }.filter { it.id !in exclude }.take(n)
@@ -698,7 +700,7 @@ class MusicWindowTest {
         override fun playlistTracks(id: Int) = when (id) { 7 -> listOf(tracks[2].ref(), tracks[3].ref()); 8 -> listOf(tracks[0].ref()); else -> throw IllegalStateException("no playlist $id") }
         override fun savePlaylist(name: String, trackIds: List<Int>, overwrite: Boolean): wm.damage.core.windows.music.Playlist { ops.add("save:$name:$trackIds:$overwrite"); return wm.damage.core.windows.music.Playlist(9, name, count = trackIds.size) }
         override fun renamePlaylist(id: Int, name: String) { ops.add("rename:$id:$name") }
-        override fun deletePlaylist(id: Int) { ops.add("delete:$id") }
+        override fun deletePlaylist(id: Int) { refuse?.let { throw IllegalStateException(it) }; ops.add("delete:$id") }
         override fun setPlaylistTracks(id: Int, trackIds: List<Int>) { if (id == 8) throw IllegalStateException("adaptive playlist"); ops.add("set:$id:$trackIds") }
         override fun lyrics(trackId: Int) = if (trackId == 1) wm.damage.core.windows.music.Lyrics("lrclib", "[00:01.00] one\n[00:05.00] two\n[00:09.00] three") else null
         override fun searchLyrics(trackId: Int, query: String) = listOf(wm.damage.core.windows.music.Lyrics("netease", "[00:01.00] x", null, "found · netease"))
@@ -824,8 +826,11 @@ class MusicWindowTest {
     /**
      * POP P4s (D96): Music's confirms are the one confirm. Each rests on Cancel, where a tap calls nothing; a name is whole in
      * its case; the act is the call it always was, on what the box named. Deleting a playlist and replacing one ask
-     * twice, and a close between the steps forgets the first. What goes from under a box is said in words. The test
-     * library and the model player; no audio.
+     * twice, and a close between the steps forgets the first. The test library and the model player; no audio. Seen
+     * red on `fe166830` by the boxes' shape only (names in their titles, a third row at the second step); with the shape
+     * checks printed there it is green: the rest, the two steps, the forgotten first and the calls stood. What it
+     * proves of them is its rows': the delete and the save-over asked once, the save's rows read at the act, and the clear,
+     * the replace and the grab unasked (`P4s-music-…`, `P4aF-music-…`).
      */
     @Test
     fun musicConfirmsRestOnCancelAndActOnWhatTheyNamed_P4s(): Unit = runBlocking {
@@ -834,10 +839,6 @@ class MusicWindowTest {
         val long = "Hard Stuff Of The Long Name " + "Case Kept ".repeat(6) + "x".repeat(50)
         val base = lib.cat
         lib.cat = base.copy(playlists = base.playlists.map { if (it.id == 7) it.copy(name = long) else it })
-        fun playlists(v: Long, l: List<wm.damage.core.windows.music.Playlist>) {
-            lib.cat = lib.cat.copy(version = "c$v", playlists = l)
-            for (x in lib.listeners) x.catalogChanged(lib.cat)
-        }
         val r = Rig(tmp, 480, lib)
         val h = ConfirmHands(r.shell)
         val player = r.player as SimMusicPlayer
@@ -870,14 +871,6 @@ class MusicWindowTest {
             val c = h.asked("the clear"); h.rest("the clear")
             assertEquals(listOf(1, 2), queue(), "a tap at rest clears nothing")
             h.one(c, "Clear the queue?", "Clear", false, "2 tracks")
-            // another surface plays something else under the box: that queue is not the one the box asked about
-            r.menuPick("Clear queue"); h.asked("the clear over another queue")
-            player.playQueue(listOf(t(3)), 0, Mode.QUEUE, "Q Two")
-            awaitTrue("another queue") { queue() == listOf(3) }
-            h.settle("another queue")
-            h.act()
-            h.said("Nothing done", "queue")
-            assertEquals(listOf(3), queue(), "the other queue stands")
             r.menuPick("Clear queue"); h.asked("the clear"); h.act()
             awaitTrue("cleared") { queue().isEmpty() }
 
@@ -910,15 +903,7 @@ class MusicWindowTest {
             h.act()
             awaitTrue("saved over") { acts().isNotEmpty() }
             assertEquals(listOf("save:$long:$want:true"), acts(), "what the box was asked about, once")
-            // renamed on another surface under the box: an overwrite by name would make a new playlist
             lib.ops.clear()
-            playlist("Save queue over this"); h.asked("over a rename"); h.act(); h.again("over a rename", acts)
-            val was = lib.cat.playlists
-            playlists(2, was.map { if (it.id == 7) it.copy(name = "Renamed") else it })
-            h.settle("renamed"); h.act()
-            h.said("Nothing done", long)
-            assertEquals(emptyList(), acts(), "nothing saved")
-            playlists(3, was)
 
             // delete the playlist: twice
             playlist("Delete")
@@ -929,13 +914,7 @@ class MusicWindowTest {
             h.back()
             playlist("Delete")
             assertEquals(false, h.asked("anew").confirm?.second, "the close forgot the first step")
-            h.act(); h.again("the delete anew", acts)
-            playlists(4, was.filter { it.id != 7 })                // deleted on the page meanwhile
-            h.settle("gone"); h.act()
-            h.said("Nothing done", "is not in the library any more")
-            assertEquals(emptyList(), acts(), "nothing sent for a playlist that is gone")
-            playlists(5, was)
-            playlist("Delete"); h.asked("the delete"); h.act(); h.again("the delete", acts); h.act()
+            h.act(); h.again("the delete anew", acts); h.act()
             awaitTrue("deleted") { acts() == listOf("delete:7") }
 
             // a grab from YouTube: outbound, once
@@ -951,6 +930,37 @@ class MusicWindowTest {
             h.one(g, "Grab from YouTube?", "Grab and add", false, "Dragula Live video", "chan")
             h.tap(); h.asked("the grab"); h.act()
             awaitTrue("grabbed") { acts() == listOf("grab:v1") }
+            r.stop()
+        } catch (e: Throwable) {
+            r.stop(); throw e
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /**
+     * P4aF (D110 item 3): an act that failed is an answer notice with the library's own words, as Files' and Torrents' are: a
+     * playlist's delete, a grab, an ask. Red on `9fba16df`: no notice, only the title line for its seconds.
+     */
+    @Test
+    fun aFailedMusicActIsSaidAsAnAnswer_P4aF(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-music-failed")
+        val lib = TestLib()
+        val r = Rig(tmp, 480, lib)
+        val h = ConfirmHands(r.shell)
+        try {
+            r.start()
+            awaitTrue("music opens") { r.win.title() == "music" && r.shell.isQuiescent() }
+            lib.refuse = "no such playlist: 7"
+            r.shell.services.runOnShell { r.win.open("pl:7") }
+            awaitTrue("the playlist and its rows") {
+                r.win.title().startsWith("Hard") && r.shell.onLoop { (r.win.view() as? WindowView.ListView)?.rowCount?.invoke() ?: 0 } >= 4 && r.shell.isQuiescent()
+            }
+            h.up(1); h.tap(); h.pick("Delete"); h.asked("the delete"); h.act(); h.asked("the delete, again"); h.act()
+            h.said("deleting failed", "no such playlist: 7")
+            lib.refuse = "the PC has no answer"
+            r.transport.injectText("Some metal please"); h.asked("the typed ask"); h.act()
+            h.said("asking failed", "the PC has no answer")
             r.stop()
         } catch (e: Throwable) {
             r.stop(); throw e

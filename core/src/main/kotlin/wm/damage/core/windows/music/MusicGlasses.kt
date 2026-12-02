@@ -1060,8 +1060,8 @@ class MusicGlasses(
     }
 
     /** POP P4s: this window's confirms (D96; Music's core has no action list: whether each asks, and whether twice, is here). */
-    private fun ask(c: Confirm, gone: () -> String? = { null }, act: () -> Unit) {
-        if (!services.ask(this, c, gone, act)) setNotice("the confirm did not open")
+    private fun ask(c: Confirm, act: () -> Unit) {
+        if (!services.ask(this, c, act)) setNotice("the confirm did not open")
     }
 
     private fun item(label: String, detail: String = "", enabled: Boolean = true, act: () -> Unit) = MenuSurface.Item(label, detail, enabled) to act
@@ -1181,10 +1181,9 @@ class MusicGlasses(
         menu("music", rows)
     }
 
-    private fun confirmClear() {
-        val was = st.queue.map { it.qid }.toSet()                  // another surface may start another queue under the box
-        ask(Confirm("Clear the queue?", "${was.size} tracks leave the queue, and what plays stops.", "Clear"),
-            { if (st.queue.none { it.qid in was }) "the queue it asked about is gone" else null }) { player.clear(); setNotice("queue cleared") }
+    private fun confirmClear() = ask(Confirm("Clear the queue?", "${st.queue.size} tracks leave the queue, and what plays stops.", "Clear")) {
+        player.clear()
+        setNotice("queue cleared")
     }
 
     private fun openOutputMenu() {
@@ -1253,8 +1252,7 @@ class MusicGlasses(
     }
 
     private fun confirmDeletePlaylist(p: Playlist) = ask(Confirm("Delete the playlist?",
-        "'${p.name}' and its ${p.count} rows go. The tracks stay in the library.", "Delete", double = true),
-        { if (cat.playlists.none { it.id == p.id }) "'${p.name}' is not in the library any more" else null }) {
+        "'${p.name}' and its ${p.count} rows go. The tracks stay in the library.", "Delete", double = true)) {
         runOp("deleting", then = {
             if (top.kind == Kind.PLAYLIST && top.key == "${p.id}") back()     // on the loop, never from the IO thread
         }) { library.deletePlaylist(p.id); "deleted ${p.name}" }
@@ -1289,11 +1287,9 @@ class MusicGlasses(
         return "saved $name"
     }
 
-    /** [set] over [p]'s rows; [name] is the line that named it. The library overwrites by NAME: one gone or renamed under the box
-     *  would be made anew instead, so it is asked about here. */
+    /** [set] over [p]'s rows; [name] is the line that named it: the library overwrites by NAME, and one gone by then is made anew. */
     private fun confirmSaveOver(p: Playlist, name: String, set: List<TrackRef>) = ask(Confirm("Replace the playlist?",
-        "'${p.name}' exists: its ${p.count} rows go, and ${set.size} tracks take their place.", "Replace", double = true),
-        { if (cat.playlists.none { it.id == p.id && it.name == p.name }) "'${p.name}' is not in the library any more" else null }) {
+        "'${p.name}' exists: its ${p.count} rows go, and ${set.size} tracks take their place.", "Replace", double = true)) {
         runOp("saving") { library.savePlaylist(name, set.map { it.id }, true); savedNotice(name) }
     }
 
@@ -1322,7 +1318,7 @@ class MusicGlasses(
                         player.playQueue(rq.tracks, 0, if (rq.lane == "album" || rq.lane == "playlist") Mode.QUEUE else defaultMode, rq.label)
                         Log.i("music", "ask \"$q\": ${rq.detail}")
                     }
-                }.onFailure { e -> setNotice(dn(e.message ?: "ask failed", fSmall)) }
+                }.onFailure { e -> failed("asking", e) }
                 render()
             }
         }
@@ -1367,12 +1363,20 @@ class MusicGlasses(
                 r.onSuccess { msg ->
                     if (msg != null) setNotice(dn(msg, fSmall))
                     invalidateRows()
-                    try { then?.invoke() } catch (e: Exception) { Log.e("music", "$verb completion failed", e); setNotice(dn(e.message ?: "$verb failed", fSmall)) }
+                    try { then?.invoke() } catch (e: Exception) { Log.e("music", "$verb completion failed", e); failed(verb, e) }
                     if (top.kind == Kind.PLAYLIST && top.tracks == null) load(top)
-                }.onFailure { e -> setNotice(dn(e.message ?: "$verb failed", fSmall)) }
+                }.onFailure { e -> failed(verb, e) }
                 render()
             }
         }
+    }
+
+    /** P4aF (D110 item 3): a failed act is said in the title line and in an answer notice, which is seen under a later box and
+     *  whatever the settings say (as Files' and Torrents' `runOp`). */
+    private fun failed(verb: String, e: Throwable) {
+        val why = dn(e.message ?: "$verb failed", fSmall)
+        setNotice(why)
+        services?.notifyInternal("music", "$verb failed: $why", answer = true)
     }
 
     // ================================================================ lyrics (§3.7 — the scheduler runs from the player's real position)

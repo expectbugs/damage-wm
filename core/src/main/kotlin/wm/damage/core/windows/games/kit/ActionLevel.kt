@@ -62,13 +62,13 @@ object ActionLevel {
     /** The confirm row's own wording — the exact amount belongs HERE, which is
      *  why the confirm sits after sizing rather than before it (§10.4). */
     fun confirmLabel(a: Action): String = when (a.kind) {
-        Kind.CHECK -> "Confirm · Check"
-        Kind.FOLD -> "Confirm · Fold"
-        Kind.CALL -> "Confirm · Call ${Money.fmt(a.amount)}"
-        Kind.BET -> "Confirm · Bet ${Money.fmt(a.amount)}"
-        Kind.RAISE -> "Confirm · Raise to ${Money.fmt(a.amount)}"
-        Kind.ALL_IN -> "Confirm · All-in ${Money.fmt(a.amount)}"
-        Kind.NAV -> "Confirm · ${a.label}"
+        Kind.CHECK -> "Check"
+        Kind.FOLD -> "Fold"
+        Kind.CALL -> "Call ${Money.fmt(a.amount)}"
+        Kind.BET -> "Bet ${Money.fmt(a.amount)}"
+        Kind.RAISE -> "Raise to ${Money.fmt(a.amount)}"
+        Kind.ALL_IN -> "All-in ${Money.fmt(a.amount)}"
+        Kind.NAV -> a.label
     }
 
     /**

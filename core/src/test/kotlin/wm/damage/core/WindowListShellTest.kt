@@ -1063,7 +1063,8 @@ class WindowListShellTest {
     /** P2F (the first review of P2, finding 1): a menu opened by a tap over the bound window list at stage 5, then
      *  cancelled, keeps the list's staging and its mark — the rows dimmed under the menu are no reading of the list.
      *  Watched: the compare run on the dimmed rows (the unfixed tree: every visible row "draws otherwise", and the poll
-     *  dropped the staging for a new one). */
+     *  dropped the staging for a new one). P4aF (b 6): so does a confirm that asks twice — open, its second step, the act —
+     *  green on `9fba16df` (no pin of the stage had a list bound under its box). */
     @Test
     fun aMenuOverTheBoundWindowListKeepsItsStaging_P2F(): Unit = runBlocking {
         val win = Win("lw", "Listy", n = 12, list = true)
@@ -1085,6 +1086,23 @@ class WindowListShellTest {
             r.until("the menu cancelled") { r.onLoop { !r.shell.menuIsOpen } }
             r.done("the menu cancelled")
             r.windowBound("after the menu")
+            var acts = 0
+            win.onTap = { r.shell.services.openConfirm(wm.damage.core.app.Confirm("Delete it?", "It goes, and what is in it", "Delete", double = true), win) { acts++ } }
+            for (last in listOf(EvenHubMsg.EV_DOUBLE_CLICK to 0, EvenHubMsg.EV_CLICK to 1)) {
+                r.fire(CfwModes.EV_TAP)
+                r.until("the confirm up") { r.onLoop { r.shell.menuConfirm != null } }
+                r.done("the confirm")
+                r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.done("onto the act")
+                r.shell.postGesture(EvenHubMsg.EV_CLICK)
+                r.until("the second step") { r.onLoop { r.shell.menuConfirm?.second == true && r.shell.menuCursor == 0 } }
+                r.done("the second step")
+                r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.done("onto the act, again")
+                r.shell.postGesture(last.first)
+                r.until("the confirm closed") { r.onLoop { !r.shell.menuIsOpen } }
+                r.done("the confirm closed")
+                assertEquals(last.second, r.onLoop { acts }, "closed, then the second act: ${last.first}")
+                r.windowBound("after the confirm")
+            }
             assertTrue(r.notes("liststage").none { it.startsWith("dropped") }, "no drop: ${r.notes("liststage")}")
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms && r.list().mark == mark, "the same staging and mark: ${r.notes("liststage")}")
             assertEquals(n0, r.onLoop { r.shell.windowListBinding.stagings }, "no staging: ${r.notes("liststage")}")

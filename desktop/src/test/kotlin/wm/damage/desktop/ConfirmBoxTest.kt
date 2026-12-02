@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import wm.damage.core.app.Confirm
 import wm.damage.core.content.LocalContent
 import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
@@ -35,6 +36,7 @@ import wm.damage.core.windows.files.FilesProvider
 import wm.damage.core.windows.files.FilesWindow
 import wm.damage.core.windows.files.LocalFilesProvider
 import wm.damage.core.windows.games.GamesWindow
+import wm.damage.core.windows.games.kit.ActionLevel
 import wm.damage.core.windows.music.Mode
 import wm.damage.core.windows.music.MusicWindow
 import wm.damage.core.windows.music.SimMusicPlayer
@@ -188,6 +190,11 @@ class ConfirmBoxTest {
             on { w.back() }; wait("the root") { if (w.levelDepth() > 1) w.back(); w.levelDepth() == 1 }
             on { w.bankroll.cash = 123_400 }
             row(2); tap(); pick("Refill"); out += asked()
+            // P4aF (b 7): the refill offered when broke (the tournament's end is a long drive: the call it makes), and the widest
+            // rows of a sized action — at the largest amount an Int holds, over any stake the game can deal (modeled)
+            on { w.bankroll.cash = 0; w.javaClass.getDeclaredMethod("offerRefillIfBroke").also { it.isAccessible = true }.invoke(w) }; out += asked()
+            for (k in listOf(ActionLevel.Kind.CALL, ActionLevel.Kind.BET, ActionLevel.Kind.RAISE, ActionLevel.Kind.ALL_IN))
+                out += ConfirmSpec(Confirm("3/4 pot?", out.first { it.title == "Cash out?" }.body!!, ActionLevel.confirmLabel(ActionLevel.Action(k, "", amount = Int.MAX_VALUE))), again = {}) {}
         }
         // Reader: a temp shelf
         val shelf = Files.createDirectories(tmp.resolve("shelf"))
@@ -213,7 +220,7 @@ class ConfirmBoxTest {
                 "Delete it and its files?", "Delete it and its files?", "Add the torrent?", "Add it stopped?", "Ask for music?", "Clear the queue?",
                 "Replace the queue?", "Replace the playlist?", "Replace the playlist?", "Delete the playlist?", "Delete the playlist?",
                 "Grab from YouTube?", "Mark all read?", "Sit down?"), specs.map { it.title }.take(20))
-            assertTrue(listOf("Cash out?", "Refill?", "Reset progress?").all { t -> specs.any { it.title == t } } && specs.size >= 24, "${specs.map { it.title }}")
+            assertTrue(listOf("Cash out?", "Refill?", "Broke: refill?", "3/4 pot?", "Reset progress?").all { t -> specs.any { it.title == t } } && specs.size >= 29, "${specs.map { it.title }}")
             for (face in Faces.LABELS) for (scale in ShellSettings.SCALES) for (style in ShellSettings.STYLES) {
                 val store = Persistence(tmp.resolve("$face-$scale-$style.json"))
                 store.put("shell.settings", ShellSettings(fontFace = face, fontScale = scale, fontStyle = style).toJson())
@@ -267,7 +274,7 @@ class ConfirmBoxTest {
                         }
                         m.scroll(-1, l)
                         stops++
-                    } while (m.selected() == BodyText.ON_BODY)
+                    } while (m.selected() == BodyText.ON_BODY && stops <= b.hidden + 2)          // one over: the count below is wrong, and says so
                     if (stops != (if (b.hidden > 0) b.hidden + 2 else 1)) bad += "$at: $stops stops for ${b.hidden} hidden lines"
                     val missing = b.lines.filter { it.isNotEmpty() && it !in tape.drawn }
                     if (missing.isNotEmpty()) bad += "$at: lines never drawn whole: $missing"

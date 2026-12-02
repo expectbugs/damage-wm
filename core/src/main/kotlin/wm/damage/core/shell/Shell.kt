@@ -360,7 +360,7 @@ class Shell(
         data class SilentTick(val gen: Int) : Msg()
         data class SaveTick(val gen: Int) : Msg()
         data class Notice(val n: Notifications.Notice) : Msg()
-        data class Invalidate(val windowId: String?) : Msg()
+        data class Invalidate(val windowId: String) : Msg()
         /** [dropped] runs INSTEAD of [action] when the message reaches a
          *  stopped loop: a caller awaiting an answer must get one either way,
          *  or it waits for ever (review §30 — `sampleIdle`'s own hazard). */
@@ -1532,7 +1532,7 @@ class Shell(
                     is Msg.Notice -> handleNotice(m.n)
                     // P6 item 2 (LC-1): a parked window's request composes nothing; its divider tick rides the chrome
                     is Msg.Invalidate -> if (!showsRequestOf(m.windowId)) chromeDirty = true
-                        else if (m.windowId != null && menuConfirm != null) heldRender = m.windowId
+                        else if (menuConfirm != null) heldRender = m.windowId
                         else if (mode == Mode.EXCLUSIVE) paintExclusiveDelta()
                         else if (mode != Mode.SILENT) { syncLayout(); composeContent() }
                     is Msg.Run -> m.action()
@@ -2327,7 +2327,7 @@ class Shell(
         }
         if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
         composeContent()
-        askHeldRender()
+        heldRender = null                 // composed just now: nothing is asked again
         // P3a (D67): the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this
         // flush, focus at its end. A confirm the handler opened keeps it beneath; the keyboard it opened, or the whole-panel
         // mode it entered, sent it back to the queue
@@ -6035,6 +6035,7 @@ class Shell(
             return
         }
         sleep = reason
+        if (menu.open) cancelMenu("the glasses sleep")              // D110 item 2: no box takes a tap on a dark panel; no frame goes out
         transitionEnd("the shell went to sleep ($why)")             // build C3 (DP2): the session's end or the wake re-grounds
         if (was == SleepReason.REST) {
             restWakeWanted = false

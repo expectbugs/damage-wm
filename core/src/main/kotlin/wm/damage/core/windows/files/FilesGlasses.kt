@@ -993,7 +993,7 @@ class FilesGlasses(
     /** POP P4s: this window's confirms (D96). What each acts on is captured here; the provider reads the source itself at the act
      *  and refuses in words ([runOp]) where it is gone. */
     private fun ask(c: Confirm?, act: () -> Unit) {
-        if (services.ask(this, c, act = act)) return
+        if (services.ask(this, c, act)) return
         setNotice("the confirm did not open")
         services?.requestRender(this)
     }
@@ -1004,9 +1004,11 @@ class FilesGlasses(
     }
 
     /** The one unrecoverable act: asked twice, as the core's list says. */
-    private fun confirmPurge(e: FTrashEntry) = ask(FilesCore.confirmOf(FilesCore.PURGE, "Delete forever?",
-        if (e.missing) "'${e.name}' is not in the PC's trash any more: only its row goes."
-        else "'${e.name}' (${fmtBytes(e.size)}) is removed from the PC's trash and its disk.", "Delete forever")) {
+    private fun confirmPurge(e: FTrashEntry) = ask(FilesCore.confirmOf(FilesCore.PURGE, "Delete forever?", when {
+        e.missing -> "'${e.name}' is not in the PC's trash any more: only its row goes."
+        e.dir -> "The folder '${e.name}', with everything in it, is removed from the PC's trash and its disk."   // a row has no folder's size
+        else -> "'${e.name}' (${fmtBytes(e.size)}) is removed from the PC's trash and its disk."
+    }, "Delete forever")) {
         runOp("deleting forever") { provider.purge(e.id); "gone" }
     }
 
@@ -1699,6 +1701,9 @@ class FilesGlasses(
         pendingOpenView = null
         pendingBrowseCursor = null        // a record's listing must not apply a stale ascend's steer (R4-K2)
         pendingSelectName = null
+        // P4aF (D110 item 7): an op's answer that a session's end dropped leaves the window busy no longer than this
+        if (opBusy) services?.setOperation("idle")
+        opBusy = false
         locModel.cursor = state["locCursor"]?.jsonPrimitive?.intOrNull ?: 0
         browseModel.cursor = state["browseCursor"]?.jsonPrimitive?.intOrNull ?: 0
         trashModel.cursor = state["trashCursor"]?.jsonPrimitive?.intOrNull ?: 0

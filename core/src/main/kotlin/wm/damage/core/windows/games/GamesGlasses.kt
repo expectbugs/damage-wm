@@ -764,17 +764,17 @@ class GamesGlasses(
             setNotice("${Money.fmt(entry + fee)} is more than you have")
             return
         }
-        askAt(table, Confirm("Sit down?", "${spec.label}: ${Money.fmt(entry)} and a fee of ${Money.fmt(fee)}. No rebuys; last one standing.",
+        ask(Confirm("Sit down?", "${spec.label}: ${Money.fmt(entry)} and a fee of ${Money.fmt(fee)}. No rebuys; last one standing.",
             "Sit down")) { startTournament(spec, entry) }
     }
 
     /** POP P4s: this window's confirms (D96; Games' core has no action list: whether each asks is here). */
-    private fun ask(c: Confirm, gone: () -> String? = { null }, act: () -> Unit): Boolean =
-        services.ask(this, c, gone, act).also { if (!it) setNotice("could not open the confirm") }
+    private fun ask(c: Confirm, act: () -> Unit): Boolean =
+        services.ask(this, c, act).also { if (!it) setNotice("could not open the confirm") }
 
-    /** An act at the table [t] the box was opened over (none: a buy-in): a record change puts another object in its place. */
-    private fun askAt(t: HoldemTable?, c: Confirm, act: () -> Unit) =
-        ask(c, { if (table !== t) "another surface changed the table" else null }, act)
+    /** The table an act goes to, read AT the act: a record change puts another object in [table]'s place, [persist] writes that
+     *  one, and an act on the one it replaced would be lost. */
+    private fun tableNow(): HoldemTable? = table.also { if (it == null) setNotice("no table is open") }
 
     // ================================================================ the tournament
     private fun startTournament(spec: HoldemRules.Table, entry: Int) {
@@ -1408,12 +1408,13 @@ class GamesGlasses(
      * after sizing rather than before it.
      */
     private fun stage(a: ActionLevel.Action) {
-        val t = table ?: run { setNotice("no table is open"); return }
-        if (!ActionLevel.needsConfirm(confirmPolicy, a)) { commitAction(t, a); return }
-        askAt(t, Confirm("${a.label}?", spotLine(t.view()), ActionLevel.confirmLabel(a))) { commitAction(t, a) }
+        val t = tableNow() ?: return
+        if (!ActionLevel.needsConfirm(confirmPolicy, a)) { commitAction(a); return }
+        ask(Confirm("${a.label}?", spotLine(t.view()), ActionLevel.confirmLabel(a))) { commitAction(a) }
     }
 
-    private fun commitAction(t: HoldemTable, a: ActionLevel.Action) {
+    private fun commitAction(a: ActionLevel.Action) {
+        val t = tableNow() ?: return
         try {
             when (a.kind) {
                 ActionLevel.Kind.BET, ActionLevel.Kind.RAISE, ActionLevel.Kind.ALL_IN ->
@@ -1446,19 +1447,20 @@ class GamesGlasses(
      * 11's "you can leave early and cash out" unreachable in practice.
      */
     private fun confirmCashOut() {
-        val t = table ?: return
+        val t = tableNow() ?: return
         val v = t.view()
         // "live" is exactly the case that has to be folded first — which is
         // any hand that is not settled and that you have not already folded
         val live = v.result == null && !v.seats[mySeat].folded
         val chips = t.stackOf(mySeat)
-        askAt(t, Confirm("Cash out?",
+        ask(Confirm("Cash out?",
             if (live) "Your hand is folded, and ${Money.fmt(chips)} comes home when it ends. No re-entry; the table plays on."
             else "${Money.fmt(chips)} comes home. No re-entry; the table plays on.",
-            if (live) "Fold and leave" else "Cash out")) { requestCashOut(t) }
+            if (live) "Fold and leave" else "Cash out")) { requestCashOut() }
     }
 
-    private fun requestCashOut(t: HoldemTable) {
+    private fun requestCashOut() {
+        val t = tableNow() ?: return
         val v = t.view()
         // a SETTLED hand: the chips are already yours, take them now
         if (v.result != null) { doCashOut(t); return }
@@ -1669,7 +1671,6 @@ class GamesGlasses(
 
     private fun confirmRefill() { askRefill("Refill?") }
 
-    /** The refill's question, and the cash it names: one that changed on another surface meanwhile is not set back unasked. */
     private fun askRefill(title: String, cancel: String = "Cancel"): Boolean {
         // 🔴 a refill SETS the cash to the base, so above it the money goes
         // DOWN. "Refill to $1,000?" over $3,400 reads like a top-up and is
@@ -1677,8 +1678,7 @@ class GamesGlasses(
         val cash = bankroll.cash
         val over = cash - Bankroll.BASE
         return ask(Confirm(title, "Your cash goes from ${Money.fmt(cash)} to ${Money.fmt(Bankroll.BASE)}" +
-            (if (over > 0) ": you LOSE ${Money.fmt(over)}" else "") + ". Loser Count +1.", "Refill", cancel),
-            { if (bankroll.cash != cash) "your cash is ${Money.fmt(bankroll.cash)} now" else null }) { doRefill() }
+            (if (over > 0) ": you LOSE ${Money.fmt(over)}" else "") + ". Loser Count +1.", "Refill", cancel)) { doRefill() }
     }
 
     private fun doRefill() {

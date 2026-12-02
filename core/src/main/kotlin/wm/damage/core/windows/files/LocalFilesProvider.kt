@@ -358,9 +358,15 @@ class LocalFilesProvider(
     }
 
     // ------------------------------------------------------------------ ops
+    /** P4aF (D110 item 3): a place that has gone is refused in words, as [trash] does: the JDK's own message is the bare path. */
+    private fun requireThere(vararg places: String) {
+        for (p in places) require(Files.exists(Path.of(p), LinkOption.NOFOLLOW_LINKS)) { "$p does not exist" }
+    }
+
     override fun rename(path: String, newName: String): String {
         require(newName.isNotBlank() && !newName.contains('/')) { "'$newName' is not a valid name" }
         refuseTrashStore(path, "a rename")
+        requireThere(path)
         val p = Path.of(path)
         val dest = p.resolveSibling(newName)
         require(Files.notExists(dest, LinkOption.NOFOLLOW_LINKS)) { "$newName already exists here" }
@@ -371,6 +377,7 @@ class LocalFilesProvider(
     override fun mkdir(dir: String, name: String): String {
         require(name.isNotBlank() && !name.contains('/')) { "'$name' is not a valid name" }
         refuseTrashStore(dir, "a new folder")
+        requireThere(dir)
         val dest = Path.of(dir).resolve(name)
         require(Files.notExists(dest, LinkOption.NOFOLLOW_LINKS)) { "$name already exists here" }
         Files.createDirectory(dest)
@@ -383,6 +390,7 @@ class LocalFilesProvider(
      *  added as it lands ("copying"; a file is copied whole as before, so one large file shows its bytes at its end). */
     override fun copy(src: String, destDir: String, progress: FilesProgress): String {
         refuseTrashStore(destDir, "a copy")
+        requireThere(src, destDir)
         val s = Path.of(src)
         val dest = Path.of(destDir).resolve(s.fileName.toString())
         require(Files.notExists(dest, LinkOption.NOFOLLOW_LINKS)) { "${s.fileName} already exists there" }
@@ -414,6 +422,7 @@ class LocalFilesProvider(
     override fun move(src: String, destDir: String, progress: FilesProgress): String {
         refuseTrashStore(src, "a move")
         refuseTrashStore(destDir, "a move")
+        requireThere(src, destDir)
         progress.at(0, null, "moving")
         val s = Path.of(src)
         val dest = Path.of(destDir).resolve(s.fileName.toString())

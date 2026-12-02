@@ -27,6 +27,7 @@ import wm.damage.core.shell.KeyboardSurface
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -748,30 +749,13 @@ class TmuxGlasses(
         }
     }
 
-    // ------------------------------------------------------------------ the confirms (POP P4a; D96)
-    /**
-     * Ask [c] and run [act] on [t] as it was at this call — the view may move under the box; null asks nothing. A session
-     * that has gone from under the box is said in words and nothing is sent: the view let go of it or is on another one, or
-     * the PC listed it at the open and does not at the act. False: the box did not open.
-     */
-    private fun ask(t: TmuxTarget, c: Confirm?, act: () -> Unit): Boolean {
-        if (c == null) { act(); return true }
-        fun listed() = sessions.any { it.host == t.host && it.name == t.session }
-        val was = listed()
-        return services?.openConfirm(c, owner = this) {
-            val gone = when {
-                target?.let { mutedKey(it) } != mutedKey(t) -> "is not the session in view any more"
-                was && !listed() -> "is not on the PC's list any more"
-                else -> null
-            }
-            if (gone == null) { notice = null; act() }
-            else services?.notifyInternal("tmux", "Nothing sent — '${t.session}' $gone", answer = true)
-        } == true
-    }
-
+    // ------------------------------------------------------------------ the confirms (POP P4a; D96, D110)
+    // each acts on the target as it was when its box opened, named exactly (`=session:window`): tmux refuses a session that has
+    // gone, in words in the title ([busy])
     private fun killAsk(t: TmuxTarget) {
-        val opened = ask(t, TmuxCore.confirmOf(TmuxCore.END, "Kill session?",
+        val opened = services.ask(this, TmuxCore.confirmOf(TmuxCore.END, "Kill session?",
             "'${t.session}'${hostSuffix(t.host)} ends, with every program running in it.", "Kill")) {
+            notice = null
             level = Level_.SESSIONS
             target = null
             provider.subscribe(listener, null)
@@ -786,7 +770,8 @@ class TmuxGlasses(
         val t = target ?: return false
         if (level == Level_.SESSIONS) return false
         if (renameArmed) return renameAsk(t, line).also { if (it) renameArmed = false }
-        return ask(t, TmuxCore.confirmOf(TmuxCore.LINE, "Run this line?", "in ${t.label}${hostSuffix(t.host)}:\n$line", "Run it (sends + Enter)")) {
+        return services.ask(this, TmuxCore.confirmOf(TmuxCore.LINE, "Run this line?", "in ${t.label}${hostSuffix(t.host)}:\n$line", "Run it (sends + Enter)")) {
+            notice = null
             level = Level_.LIVE
             busy("typing into ${t.label}") {
                 provider.sendLiteral(t, line)
@@ -797,7 +782,8 @@ class TmuxGlasses(
 
     /** The new name is a typed line, and a typed line always asks (verdict 1) — the core's rename by itself does not. */
     private fun renameAsk(t: TmuxTarget, line: String): Boolean =
-        ask(t, Confirm("Rename the session?", "'${t.session}'${hostSuffix(t.host)} becomes:\n$line", "Rename")) {
+        services.ask(this, Confirm("Rename the session?", "'${t.session}'${hostSuffix(t.host)} becomes:\n$line", "Rename")) {
+            notice = null
             level = Level_.SESSION_ACTIONS
             busy("renaming") {
                 provider.renameSession(t, line)

@@ -831,18 +831,16 @@ class TorrentsGlasses(
     }
 
     /** POP P4s: this window's confirms (D96), whether each asks and whether twice read from the core's list. */
-    private fun ask(c: Confirm?, gone: () -> String? = { null }, act: () -> Unit) {
-        if (!services.ask(this, c, gone, act)) setNotice("the confirm did not open")
+    private fun ask(c: Confirm?, act: () -> Unit) {
+        if (!services.ask(this, c, act)) setNotice("the confirm did not open")
     }
 
     private fun confirmDelete(t: Transfer, withFiles: Boolean) {
-        // qBittorrent answers a delete of a hash it does not hold with success, so a torrent that has gone is asked about here
-        val gone = { if (snap?.transfers?.none { it.hash == t.hash } == true) "'${t.name}' is not on qBittorrent's list any more" else null }
         if (withFiles) ask(TorrentsCore.confirmOf(TorrentsCore.DELETE_FILES, "Delete it and its files?",
-            "'${t.name}' leaves qBittorrent's list, and its files (${Fmt.bytes(t.size)}) leave the PC's disk.", "Delete with files"), gone) {
+            "'${t.name}' leaves qBittorrent's list, and its files (${Fmt.bytes(t.size)}) leave the PC's disk.", "Delete with files")) {
             runOp("deleting with files") { provider.delete(listOf(t.hash), true); "deleted with files" }
         } else ask(TorrentsCore.confirmOf(TorrentsCore.DELETE, "Delete the torrent?",
-            "'${t.name}' leaves qBittorrent's list. Its files stay on the PC.", "Delete"), gone) {
+            "'${t.name}' leaves qBittorrent's list. Its files stay on the PC.", "Delete")) {
             runOp("deleting") { provider.delete(listOf(t.hash), false); "deleted" }
         }
     }
@@ -1591,8 +1589,9 @@ class TorrentsGlasses(
             // "newest" browse — fine, it reloads
         }
         // a load in flight is orphaned by the sequence bumps below: its op word
-        // ends here, not with an answer nobody will act on (R3-P3)
-        if (detailState == "loading" || listingLoading || tlDetailState == "loading") services?.setOperation("idle")
+        // ends here, not with an answer nobody will act on (R3-P3); P4aF (D110 item 7): so does a busy window's
+        if (opBusy || detailState == "loading" || listingLoading || tlDetailState == "loading") services?.setOperation("idle")
+        opBusy = false
         listing.clear()
         listingTotal = -1
         listingPage = 0

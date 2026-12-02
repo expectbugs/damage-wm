@@ -92,7 +92,8 @@ class FeedWindowTest {
 
     /**
      * POP P4s (D96): Mark all read is the one confirm. At rest on Cancel, where a tap marks nothing; the act marks the items
-     * the box counted — one that arrives under it stays unread — and a source gone from the list meanwhile is said in words.
+     * the box counted — one that arrives under it stays unread. Red on `fe166830`: it marked what the list held at the
+     * act, the new item with it.
      */
     @Test
     fun markAllReadMarksWhatTheBoxCounted_P4s(): Unit = runBlocking {
@@ -121,21 +122,6 @@ class FeedWindowTest {
             awaitTrue("marked") { readOf(r, "popular").isNotEmpty() }
             assertFalse(fresh in readOf(r, "popular"), "an item that arrived under the box stays unread")
             assertTrue(readOf(r, "popular").all { it in before })
-
-            // a browsed source, forgotten elsewhere under the box
-            r.feed.browse(SourceKind.REDDIT, "rust")
-            h.back(); awaitTrue("the sources") { r.win.title() == "feed" && r.shell.isQuiescent() }
-            h.back(); awaitTrue("main") { r.shell.currentWindowId() == null && r.shell.isQuiescent() }
-            h.tap(); awaitTrue("the browsed source listed") { r.win.title() == "feed" && r.feed.ops.any { it.startsWith("items:r:rust:") } && r.shell.isQuiescent() }
-            r.shell.services.runOnShell { r.win.open("src:r:rust") }
-            awaitTrue("r/rust opens") { r.win.title() == "r/rust" && r.shell.isQuiescent() }
-            ask()
-            val line = r.shell.onLoop { r.win.summary().line }
-            r.feed.forget("r:rust"); r.feed.fireNew("popular")     // the list is read again without it, and the count with it
-            awaitTrue("the list without it") { r.shell.onLoop { r.win.summary().line } != line && r.shell.isQuiescent() }
-            h.act()
-            h.said("Nothing done", "r/rust")
-            assertTrue(readOf(r, "r:rust").isEmpty(), "nothing marked")
         } finally { r.stop(); tmp.toFile().deleteRecursively() }
     }
 

@@ -300,8 +300,8 @@ interface ShellServices {
     /**
      * CONFIRM (`POPOVER.md` §4.3; D96): ask [c] in the one confirm — its body whole, Cancel at rest, the act under it; asked
      * twice where [Confirm.double] says so ([ConfirmSpec]). [onAct] runs on the loop, once, after the box closed;
-     * it acts on what it CAPTURED at this call and re-reads no target; a source that has gone meanwhile is its caller's to
-     * say in words. Any other end of the box runs nothing (the journal says which). [openMenu]'s refusals, and its answer:
+     * it acts on what it CAPTURED at this call and re-reads no target; what has gone by then is refused by the act's own
+     * door, in words. Any other end of the box runs nothing (the journal says which). [openMenu]'s refusals, and its answer:
      * false where the box did not open — say it another way. A title or a label wider than the widest box raises.
      */
     fun openConfirm(c: Confirm, owner: DamageWindow? = null, onAct: () -> Unit): Boolean = openMenu(
@@ -385,17 +385,14 @@ interface ShellServices {
 }
 
 /**
- * POP P4s (D96): how a window of the glasses asks before an act, [w] in front: [c] (the core's `confirmOf` where there is one;
- * null asks nothing and acts at once) in the one confirm. [act] holds what it acts on from THIS call. At the tap [gone] says why
- * what it was about is not there any more (null: it is): then those words are shown, whatever the settings say, and nothing is done.
- * False where the box did not open: the caller says so.
+ * POP P4s (D96; P4aF, D110): how a window of the glasses asks before an act, [w] in front (null: Settings is, over one of its
+ * rows): [c] (the core's `confirmOf` where there is one; null asks nothing and acts at once) in the one confirm. [act] holds
+ * what it acts on from THIS call, so it means what the box said; nothing is asked again at the tap — what has gone by then the
+ * provider refuses in its own words. False where the box did not open: the caller says so.
  */
-fun ShellServices?.ask(w: DamageWindow, c: Confirm?, gone: () -> String? = { null }, act: () -> Unit): Boolean {
+fun ShellServices?.ask(w: DamageWindow?, c: Confirm?, act: () -> Unit): Boolean {
     if (c == null) { act(); return true }
-    return this?.openConfirm(c, owner = w) {
-        val why = gone()
-        if (why == null) act() else notifyInternal(w.id, "Nothing done — $why", answer = true)
-    } == true
+    return this?.openConfirm(c, owner = w, onAct = act) == true
 }
 
 /**

@@ -229,11 +229,13 @@ class OverlayCachedPaintTest {
         var services: ShellServices? = null
             private set
         var onTap: (ShellServices) -> Unit = {}
+        /** What each wide row says (a pin's knob: the content changed under a box). */
+        var words = "To open the door, use the key"
         override fun onRegistered(ctx: ShellServices) { services = ctx }
         override fun view(): WindowView = WindowView.ListView(model, { 30 },
             paintRow = { g, i, r, _ ->
                 if (tag != null) tx.draw(g, r.x + 4, r.y + 5, "$tag$i", f, Level.BODY)
-                if (wide) tx.draw(g, r.x + 40, r.y + 5, "Row $i: To open the door, use the key", f, Level.BODY)
+                if (wide) tx.draw(g, r.x + 40, r.y + 5, "Row $i: $words", f, Level.BODY)
                 else if (tag == null) tx.draw(g, r.x + 4, r.y + 5, "R$i", f, Level.BODY)
             },
             paintLens = { g, r, i ->
@@ -1599,7 +1601,10 @@ class OverlayCachedPaintTest {
     /**
      * P4a (the envelope's row "a close from outside"): every other end of a confirm runs nothing, hands the spec its close,
      * and the journal says which end it was — the cancel, the wheel, another menu, an emergency alert, another window, a
-     * whole-panel mode, a new height, a new session. The second step ends the same way, and forgets the first.
+     * whole-panel mode, a new height, the glasses' sleep, a new session. The second step ends the same way, and forgets the
+     * first (P4aF, b 5: walked at each). The window changed under the box and asked for its render there: at every end the
+     * content is up as it is now — a repaint asked for after it sends nothing. Red on `9fba16df` at the
+     * sleep alone (the box stayed up).
      */
     @Test
     fun everyOtherEndOfAConfirmRunsNothingAndTheJournalSaysWhich_P4a(): Unit = runBlocking {
@@ -1607,40 +1612,74 @@ class OverlayCachedPaintTest {
         try {
             var acts = 0
             val stage = Stage(r.text)
-            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openConfirm(confirm(double = true), w) { acts++ } } }
+            val rows = Rows(r.text, wide = true)
             r.shell.register(rows); r.shell.register(stage)
             r.up()
-            val back: suspend () -> Unit = { r.shell.services.runOnShell { r.shell.services.openWindow("rows", null) }; r.calm("rows") }
+            suspend fun open(id: String) { r.shell.services.runOnShell { r.shell.services.openWindow(id, null) }; r.calm(id) }
             val ends = listOf<Pair<String, suspend () -> Unit>>(
                 "his cancel" to { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel") },
                 "the wheel" to { r.shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the wheel"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") },
                 "another menu opened" to { r.shell.services.runOnShell { r.shell.services.openMenu(menuSpec("actions"), rows) }; r.calm("a menu"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") },
                 "an emergency alert" to { r.shell.postNotice(Notifications.Notice("ALERT · TEST", "e1", "the emergency", "12:00", emergency = true)); r.calm("the emergency") },
-                "a window opened" to { r.shell.services.runOnShell { r.shell.services.openWindow("stage", null) }; r.calm("the stage"); back() },
-                "a new height" to { r.shell.updateSettings { it.copy(heightMode = 352) }; r.calm("352") },
-                "a whole-panel mode" to { r.shell.services.runOnShell { r.shell.services.openWindow("stage", null); r.shell.services.openConfirm(confirm(double = true), stage) { acts++ }; r.shell.services.enterExclusive(stage) }; r.calm("the stage") },
-                "a new session" to { r.shell.services.runOnShell { r.shell.services.openWindow("rows", null); r.shell.services.openConfirm(confirm(double = true), rows) { acts++ } }; r.calm("a confirm"); r.shell.stop(); r.shell.start(); r.calm("again") },
+                "a window opened" to { open("stage"); open("rows") },
+                "a new height" to { r.shell.updateSettings { it.copy(heightMode = if (it.heightMode == 352) 416 else 352) }; r.calm("a height") },
+                "a whole-panel mode" to { r.shell.services.runOnShell { r.shell.services.enterExclusive(stage) }; r.calm("the stage") },
+                "the glasses sleep" to { r.sim.setSilent(true); waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }; r.settle("asleep") },
+                "a new session" to { r.shell.stop(); r.shell.start(); r.calm("again") },
             )
-            for ((why, end) in ends) for (second in if (why == "his cancel" || why == "the wheel") listOf(false, true) else listOf(false)) {
+            for ((why, end) in ends) for (second in listOf(false, true)) {
+                val w = if (why == "a whole-panel mode") stage else rows
+                open(w.id)
+                r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(double = true), w) { acts++ } }; r.calm("$why: ask")
+                if (second) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act"); r.gesture(EvenHubMsg.EV_CLICK, "asked again") }
+                assertEquals(true to second, r.sample("up") { (r.shell.menuConfirm != null) to (r.shell.menuConfirm?.second == true) }, "$why: the confirm is up")
                 val n = confirmLines(r).size
-                val own = why == "a whole-panel mode" || why == "a new session"                 // these two open theirs
-                if (!own) {
-                    r.gesture(EvenHubMsg.EV_CLICK, "ask")
-                    if (second) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act"); r.gesture(EvenHubMsg.EV_CLICK, "asked again") }
-                    assertEquals(true to second, r.sample("up") { (r.shell.menuConfirm != null) to (r.shell.menuConfirm?.second == true) }, "$why: the confirm is up")
-                }
+                r.shell.services.runOnShell { rows.words = "$why${if (second) ", the second" else ""}"; r.shell.services.requestRender(w) }
+                r.calm("$why: a render asked for under the box")
                 end()
                 assertEquals(false, r.shell.menuIsOpen, "$why: the box is gone")
-                val said = confirmLines(r).drop(n)
-                assertEquals((if (second) listOf("'Delete it?': the act tapped — asked again") else emptyList()) +
-                    "'Delete it?'${if (second) ", second step" else ""}: closed — $why: nothing done", said, "$why: the journal's own line")
+                assertEquals(listOf("'Delete it?'${if (second) ", second step" else ""}: closed — $why: nothing done"), confirmLines(r).drop(n), "$why: the journal's own line")
                 if (why == "an emergency alert") {
                     waitUntil(10_000, 5, { "the alert takes focus" }) { r.shell.notifications.focused }
                     r.gesture(EvenHubMsg.EV_CLICK, "dismissed"); r.calm("gone")
                 }
+                if (why == "the glasses sleep") { r.sim.setSilent(false, push = false); r.shell.stop(); r.shell.start(); r.calm("awake, a new session") }
+                if (w === rows) {
+                    assertEquals("rows", r.shell.currentWindowId(), "$why: the window is in front")
+                    val again = r.step("$why: the same content again") { r.shell.requestRepaint() }
+                    assertEquals(0, again.flushes.sumOf { it.ops.size }, "$why, second step $second: the content is up as it is now: ${again.shapes()}")
+                }
             }
             assertEquals(0, acts, "nothing ran")
             r.assertGlassMatchesBelief("after every end")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4aF (D110 item 2): the glasses' sleep closes a confirm: a tap on the dark panel runs nothing, the journal says why, and
+     * no frame goes out for the close. Red on `9fba16df`: the tap ran the act.
+     */
+    @Test
+    fun theGlassesSleepClosesAConfirm_P4aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var acts = 0; var taps = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { taps++ } }
+            r.shell.register(rows)
+            r.up()
+            r.shell.silentPacingMs = 600_000                        // no check of the sleep in this test's time
+            r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(), rows) { acts++ } }; r.calm("the confirm")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act")
+            assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, r.sample("the act") { r.shell.menuCursor })
+            val n = r.all().size
+            r.sim.setSilent(true)
+            waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }
+            r.settle("asleep")
+            assertEquals(listOf<FlushRequest>(), r.all().drop(n), "no frame for the close")
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); r.settle("a tap on the dark panel")
+            assertEquals(0, acts, "the act did not run")
+            assertEquals(false, r.shell.menuIsOpen)
+            assertEquals(listOf("'Delete it?': closed — the glasses sleep: nothing done"), confirmLines(r))
         } finally { r.close() }
     }
 
@@ -1686,7 +1725,9 @@ class OverlayCachedPaintTest {
         override fun history(target: wm.damage.core.windows.tmux.TmuxTarget, lines: Int): List<String> = emptyList()
         override fun windows(target: wm.damage.core.windows.tmux.TmuxTarget): List<wm.damage.core.windows.tmux.TmuxWinInfo> = emptyList()
         override fun newSession(host: String): String = fail("no session is made in this rig")
-        override fun killSession(target: wm.damage.core.windows.tmux.TmuxTarget) { sent.add("kill:${target.label}") }
+        /** P4aF: while set, tmux refuses with these words (a session that has gone). */
+        @Volatile var refuse: String? = null
+        override fun killSession(target: wm.damage.core.windows.tmux.TmuxTarget) { sent.add("kill:${target.label}"); refuse?.let { throw IllegalStateException(it) } }
         override fun renameSession(target: wm.damage.core.windows.tmux.TmuxTarget, newName: String) { sent.add("ren:${target.label}:$newName") }
         override fun selectWindow(target: wm.damage.core.windows.tmux.TmuxTarget, idx: Int) {}
         override fun resizeWindow(target: wm.damage.core.windows.tmux.TmuxTarget, cols: Int, rows: Int) {}
@@ -1784,18 +1825,15 @@ class OverlayCachedPaintTest {
         put("level", kotlinx.serialization.json.JsonPrimitive("live")); put("host", kotlinx.serialization.json.JsonPrimitive("local"))
         put("session", kotlinx.serialization.json.JsonPrimitive(session)); put("window", kotlinx.serialization.json.JsonPrimitive(window)) }
     private suspend fun swap(r: Rig, w: DamageWindow, to: JsonObject) { r.shell.services.runOnShell { w.restoreState(to) }; r.calm("the state under the box changed") }
-    private suspend fun awaitNothingSent(r: Rig, what: String) = waitUntil(10_000, 5, { "$what: words (${r.shell.noticesNow()})" }) {
-        r.shell.noticesNow().any { it.body.startsWith("Nothing sent") && it.answer } }
 
     /**
-     * P4a (the envelope's captured act): what the box confirms is captured at its open. The view moves to another window of
-     * the session under the box: the line goes to the window the box named. It moves to another session, or the peer's
-     * state says the session was left: words, and nothing is sent — not to the session named, and not to the one now in
-     * view. Watched on the list level (`typeCommit` read the target at the commit: the line went to the other session, and
-     * with none in view the tap did nothing without a word).
+     * P4a (the envelope's captured act; P4aF, D110 item 4): what the box confirms is captured at its open. Another window of the
+     * session is in view at the act, or another session: the line goes to the one the box named. Watched on the list level
+     * (`typeCommit` read the target at the commit: the line went to the other session) and on `9fba16df` (another session in
+     * view: "Nothing sent").
      */
     @Test
-    fun aTypedLineGoesWhereTheBoxSaysOrNowhere_P4a(): Unit = runBlocking {
+    fun aTypedLineGoesWhereTheBoxSays_P4a(): Unit = runBlocking {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
@@ -1806,31 +1844,27 @@ class OverlayCachedPaintTest {
                 assertTrue(r.shell.menuIsOpen, "the box is still up")
                 r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
             }
-            stageAndMove(liveOn("claude", -1))
-            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
-            assertEquals(listOf("lit:claude:1:make", "keys:claude:1:Enter"), p.sent.toList(), "the window the box named, not the one now in view")
-            for ((what, to) in listOf("another session" to liveOn("spare"), "left" to buildJsonObject {})) {
-                swap(r, w, liveOn("claude"))
+            for ((what, to) in listOf("another window" to liveOn("claude", -1), "another session" to liveOn("spare"))) {
+                swap(r, w, liveOn("claude", 1))
                 p.sent.clear()
                 stageAndMove(to)
-                awaitNothingSent(r, what)
-                delay(100)
-                assertEquals(emptyList(), p.sent.toList(), "$what: nothing is sent anywhere")
-                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the words"); r.calm("$what: dismissed")
+                waitUntil(10_000, 5, { "$what: the line run (${p.sent})" }) { p.sent.size == 2 }
+                assertEquals(listOf("lit:claude:1:make", "keys:claude:1:Enter"), p.sent.toList(), "$what is in view: the line goes to the one the box named")
+                r.calm("$what: run")
             }
         } finally { r.close() }
     }
 
-    /** P4a: the same for ending a session — and one the PC's list held at the open and does not at the act is gone: words, no
-     *  kill. Watched on the list level (the session now in view was ended). */
+    /** P4a: the same for ending a session — the one the box named, whichever is in view; one that has gone by then is tmux's own
+     *  refusal, in words (P4aF, D110 item 4). Watched on the list level (the session in view was ended) and on `9fba16df`. */
     @Test
-    fun endingASessionThatIsGoneSaysSoAndSendsNothing_P4a(): Unit = runBlocking {
+    fun endingASessionEndsTheOneTheBoxNamed_P4a(): Unit = runBlocking {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
             for ((what, move) in listOf<Pair<String, suspend () -> Unit>>(
-                "another session" to { swap(r, w, liveOn("spare")) },
-                "ended on the PC" to { p.push("spare"); r.calm("the list") })) {
+                "another session in view" to { swap(r, w, liveOn("spare")) },
+                "ended on the PC" to { p.push("spare"); r.calm("the list"); p.refuse = "can't find session: claude" })) {
                 swap(r, w, liveOn("claude")); p.push("claude", "spare"); r.calm("$what: the pane")
                 p.sent.clear()
                 toKillRow(r, w)
@@ -1838,11 +1872,11 @@ class OverlayCachedPaintTest {
                 r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the first act")
                 move()
                 r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the second act")
-                awaitNothingSent(r, what)
-                delay(100)
-                assertEquals(emptyList(), p.sent.toList(), "$what: nothing is sent")
-                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the words"); r.calm("$what: dismissed")
+                waitUntil(10_000, 5, { "$what: the kill (${p.sent})" }) { p.sent.isNotEmpty() }
+                r.calm("$what: killed")
+                assertEquals(listOf("kill:claude"), p.sent.toList(), "$what: the one the box named, once")
             }
+            assertTrue("can't find session: claude" in r.sample("the words") { w.title() }, "tmux's own words: ${w.title()}")
         } finally { r.close() }
     }
 

@@ -39,6 +39,7 @@ import wm.damage.core.shell.HostSetting
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -174,13 +175,9 @@ class ReaderGlasses(
             ?: run { Log.w("reader", "reset progress: no tracked book called '$title'"); return }
         val c = ReaderCore.confirmOf(ReaderCore.RESET, "Reset progress?",
             "'$title' forgets its place. Its next open is a first one.", "Reset")
-        if (c == null) { resetProgress(id, title); return }
-        // no owner: Settings is the window in front, so [ShellServices.ask] does not fit here
-        val opened = services?.openConfirm(c) {
-            if (id in offsets) resetProgress(id, title)
-            else services?.notifyInternal(this.id, "Nothing done — '$title' has no place any more", answer = true)
-        } == true
-        if (!opened) services?.notifyInternal(this.id, "Nothing done — the confirm for '$title' did not open", answer = true)
+        // no window of its own: Settings is the one in front
+        if (!services.ask(null, c) { resetProgress(id, title) })
+            services?.notifyInternal(this.id, "Nothing done — the confirm for '$title' did not open", answer = true)
     }
 
     private fun resetProgress(id: String, title: String) {

@@ -478,6 +478,8 @@ SHA256: abc</pre>
         override fun snapshot() = snap()
         override fun addListener(l: TorrentsProvider.Listener) { if (listeners.addIfAbsent(l)) { l.snapshot(snap()); l.state("") } }
         @Volatile var failBrowseOnce = false
+        /** P4aF: while set, a delete is in flight: recorded, nothing gone yet. */
+        @Volatile var hold: java.util.concurrent.CountDownLatch? = null
         override fun removeListener(l: TorrentsProvider.Listener) { listeners.remove(l) }
         override fun setFocused(focused: Boolean, paceMs: Long) { ops.add("focus:$focused:$paceMs") }
         override fun refresh() { ops.add("refresh") }
@@ -499,6 +501,7 @@ SHA256: abc</pre>
         override fun recheck(hashes: List<String>) { ops.add("recheck:${hashes.joinToString("|")}") }
         override fun delete(hashes: List<String>, withFiles: Boolean) {
             ops.add("delete:${hashes.joinToString("|")}:$withFiles")
+            hold?.let { check(it.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the held call was never let go" } }
             transfers = transfers.filter { it.hash !in hashes }; version++
             for (l in listeners) l.snapshot(snap())
         }
@@ -610,8 +613,9 @@ SHA256: abc</pre>
     /**
      * POP P4s (D96): Torrents' confirms are the one confirm. Deleting with the files asks twice because `TorrentsCore` says
      * so, its act under Cancel with no row between; a close between the steps forgets the first; the act goes to the
-     * hash the box was opened on, whatever the list does under it; and a torrent gone from qBittorrent meanwhile is said
-     * in words and nothing is sent (qBittorrent answers a delete of a hash it does not hold with success). A scripted provider.
+     * hash the box was opened on, whatever the list does under it. A scripted provider. Seen red on `fe166830` by the box's
+     * shape only (a list of "Continue", then "Really delete the files?" with a third row); with the shape checks printed
+     * there it is green: the two steps, the forgotten first and the captured hash stood. What it proves of them is its rows'.
      */
     @Test
     fun deletingATorrentRestsOnCancelAndWithItsFilesAsksTwice_P4s(): Unit = runBlocking {
@@ -653,27 +657,46 @@ SHA256: abc</pre>
             h.rest("the files stay")
             assertEquals(1, deletes().size, "a tap at rest sends nothing")
             h.one(keep, "Delete the torrent?", "Delete", false, "Old.Seed")
-
-            // it goes from qBittorrent's list under the box (deleted on the page): words, nothing sent
-            h.tap(); h.pick("Delete"); h.asked("the files stay")
-            fake.push(fake.transfers.filter { it.hash != "dd04" })
-            h.settle("gone under the box")
-            h.act()
-            h.said("Nothing done", "Old.Seed", "qBittorrent's list")
-            assertEquals(1, deletes().size, "nothing sent for a torrent that is gone")
-
-            // and one that is there goes, its files kept
-            fake.push(fake.transfers + fake.transfers[0].copy(hash = "ff06", name = "Another"))
-            r.shell.services.runOnShell { r.win.open("t:ff06") }
-            h.settle("the details of another")
-            h.tap(); h.pick("Delete"); h.asked("another"); h.act()
-            awaitTrue("deleted, its files kept") { deletes().last() == "delete:ff06:false" }
+            h.tap(); h.pick("Delete"); h.asked("the files stay"); h.act()
+            awaitTrue("deleted, its files kept") { deletes().last() == "delete:dd04:false" }
             assertEquals(2, deletes().size, "asked once")
             r.stop()
         } finally { r.scope.cancel(); tmp.toFile().deleteRecursively() }
     }
 
-    /** POP P4s (D96): Add and Add stopped are outbound, so each asks once in the one confirm; a tap at rest adds nothing. */
+    /** P4aF (D110 item 7): as Files' — an op whose answer the session's end dropped leaves Torrents busy no longer than that.
+     *  Red on `9fba16df`: "busy — one operation at a time". */
+    @Test
+    fun aSessionsEndUnderAnActLeavesTorrentsUsable_P4aF(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-torrents-dropped")
+        val r = Rig(tmp)
+        val h = ConfirmHands(r.shell)
+        val deletes = { r.fake.ops.filter { it.startsWith("delete:") } }
+        suspend fun delete(hash: String) {
+            r.shell.services.runOnShell { r.shell.services.openWindow("torrents", "t:$hash") }
+            awaitTrue("details") { r.win.title() == "details" && r.shell.isQuiescent() }
+            h.tap(); h.pick("Delete"); h.asked("the delete"); h.act()
+        }
+        val held = java.util.concurrent.CountDownLatch(1).also { r.fake.hold = it }
+        try {
+            r.start()
+            awaitTrue("transfers open") { r.win.title() == "transfers" && r.shell.isQuiescent() }
+            delete("dd04")
+            awaitTrue("the call in flight") { deletes().size == 1 }
+            h.stopBeforeTheAnswer {
+                r.fake.hold = null; held.countDown()
+                awaitTrue("it ended") { r.fake.transfers.none { it.hash == "dd04" } }
+            }
+            r.shell.start(); h.settle("the next session")
+            delete("cc03")
+            awaitTrue("the next act goes (${r.win.title()})") { deletes().toList() == listOf("delete:dd04:false", "delete:cc03:false") }
+            r.stop()
+        } finally { held.countDown(); r.scope.cancel(); tmp.toFile().deleteRecursively() }
+    }
+
+    /** POP P4s (D96): Add and Add stopped are outbound, so each asks once in the one confirm; a tap at rest adds nothing.
+     *  This holds a behaviour that stood (both asked, at rest on Cancel, before the stage):red on
+     *  `fe166830` only by the box's shape, its rows `P4s-torrents-add-unasked` and `P4s-torrents-stopped-starts`. */
     @Test
     fun addingFromTheTrackerRestsOnCancel_P4s(): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-torrents-add")

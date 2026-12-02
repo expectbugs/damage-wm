@@ -251,8 +251,9 @@ class ReaderCoreTest {
 
     /**
      * POP P4s (D96 item 9): the row picks the book and the one confirm asks, at rest on Cancel: a tap there resets nothing;
-     * the act resets the book the box named, by its id; a place gone from under it is said in words. A real shell
-     * over Settings, a temp shelf.
+     * the act resets the book the box named, by its id, whatever the list of tracked books does under it. A real shell
+     * over Settings, a temp shelf. Red on `fe166830`: the row's tap reset
+     * with no confirm. The captured id stood on `9fba16df`: the row `P4aF-reader-resets-the-first`.
      */
     @Test
     fun resetProgressAsksInTheOneConfirm_P4s(): Unit = runBlocking {
@@ -294,14 +295,16 @@ class ReaderCoreTest {
             waitUntil(20_000, 10, { "not reset: ${live()}" }) { live().size == 1 }
             val left = live().single()
             assertEquals(ids[1], left, "the book the box named, not the other")
-            // the other book's place is reset on a page under the box
-            row(); hands.down(); hands.tap(); hands.asked("the other book")
-            h.act(Op("page", OpId.Queued("s", 9), ReaderCore.WINDOW, ReaderCore.RESET, listOf(ReaderCore.placeItem(left)), JsonNull, at = rig.now.get())) {}
-            h.executor.call {}
-            waitUntil(20_000, 10, { "the place is still here" }) { options().size == 1 }
-            hands.settle("reset elsewhere")
+            // a place comes in for the first book again under the other's box, and that book lists first: the box's is the one reset
+            row(); hands.down(); hands.tap()
+            val other = hands.asked("the other book")
+            assertTrue("alpha" !in other.confirm!!.confirm.body, other.confirm.confirm.body)
+            rig.otherDevicePlace(h, "page", "s", 9, ids[0], 900)
+            waitUntil(20_000, 10, { "the place never came: ${options()}" }) { options().size == 3 && "alpha" in options()[1] }
+            hands.settle("a place under the box")
             hands.act()
-            hands.said("Nothing done", "no place")
+            waitUntil(20_000, 10, { "not reset: ${live()}" }) { live().size == 1 }
+            assertEquals(ids[0], live().single(), "the book the box named, not the first of the list as it is now")
         } finally { shell.stop(); tmp.toFile().deleteRecursively() }
     }
 

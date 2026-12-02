@@ -1049,8 +1049,7 @@ class FeedGlasses(
     /** POP P4s (D96): the one confirm, over the items it counts: one that arrives while the box is up stays unread. */
     private fun confirmMarkAllRead(src: SourceStatus) {
         val ids = items.map { it.id }
-        val ok = services.ask(this, Confirm("Mark all read?", "The ${ids.size} items of ${src.name} loaded here.", "Mark read"),
-            { if (sourceOf(src.id) == null) "${src.name} is not in the list any more" else null }) {
+        val ok = services.ask(this, Confirm("Mark all read?", "The ${ids.size} items of ${src.name} loaded here.", "Mark read")) {
             val r = reading(src.id)
             r.read.addAll(ids)
             while (r.read.size > READ_CAP) r.read.remove(r.read.first())

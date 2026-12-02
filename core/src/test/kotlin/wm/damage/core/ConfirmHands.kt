@@ -3,7 +3,12 @@ package wm.damage.core
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import wm.damage.core.shell.ConfirmSpec
+import wm.damage.core.shell.Notifications
 import wm.damage.core.shell.Shell
 import wm.damage.core.wire.EvenHubMsg
 
@@ -20,6 +25,9 @@ internal class BoxNow(val title: String?, val rows: List<String>, val cursor: In
 internal fun Shell.boxNow(): BoxNow? = onLoop { if (menuIsOpen) BoxNow(menuTitle, menuLabels, menuCursor, menuConfirm) else null }
 
 internal class ConfirmHands(private val shell: Shell) {
+    /** P4aF: a notice's grace is stepped by [said], never waited for (2 s each in real time). */
+    init { shell.graceByHand = true }
+
     suspend fun settle(what: String = "") = waitUntil(20_000, 10, { "the shell did not settle: $what — ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
     suspend fun tap() { shell.postGesture(EvenHubMsg.EV_CLICK); settle("a tap") }
     suspend fun back() { shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle("a double-tap") }
@@ -71,6 +79,23 @@ internal class ConfirmHands(private val shell: Shell) {
         assertEquals(true, b.confirm?.second, "$what: '${b.title}' ${b.rows} is not the second step")
     }
 
+    /**
+     * P4aF (D110 item 7): the session's end with an act's answer queued behind it, which the loop's drain drops: the loop is held,
+     * the stop asked for, [answer] lets the act end, and the loop goes on.
+     */
+    suspend fun stopBeforeTheAnswer(answer: suspend () -> Unit) = coroutineScope {
+        val turn = java.util.concurrent.CountDownLatch(1)
+        shell.services.runOnShell { check(turn.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the held turn was never let go" } }
+        try {
+            val stop = launch(Dispatchers.Default) { shell.stop() }
+            delay(200)                                              // the Shutdown is behind the held turn
+            answer()
+            delay(200)                                              // and the answer behind the Shutdown
+            turn.countDown()
+            stop.join()
+        } finally { turn.countDown() }
+    }
+
     /** An answer notice that holds every one of [words] was raised (whatever the settings say); it is then dismissed, so the next
      *  gesture is the window's again. */
     suspend fun said(vararg words: String) {
@@ -80,7 +105,10 @@ internal class ConfirmHands(private val shell: Shell) {
         var n = 0
         while (shell.noticesNow().isNotEmpty() && n++ < 10) {
             // in its grace a box passes every gesture to the window
-            waitUntil(20_000, 10, { "the notice never took the gesture focus" }) { shell.onLoop { shell.notifications.focused } && shell.isQuiescent() }
+            settle("the notice up")
+            var k = 0
+            while (!shell.onLoop { shell.notifications.focused } && k++ < 2 * Notifications.GRACE_STEPS) { shell.graceStepByHand(); settle("a step of its grace") }
+            assertTrue(shell.onLoop { shell.notifications.focused }, "the notice never took the gesture focus")
             back()
         }
         assertEquals("[]", shell.noticesNow().map { it.body }.toString(), "the notices are dismissed")
