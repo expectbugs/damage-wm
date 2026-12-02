@@ -120,6 +120,40 @@ class NoticeEngineTest {
         } finally { r.close() }
     }
 
+    /**
+     * P3bF (D80 item 3): a one-line body with its two rows is a box of three lines — a program is laid out for it, and its
+     * timer runs on the glasses as today; a three-line body's grows past them, and its timer is the phone's steps (the path
+     * a large face already takes), which still end in focus. Watched on `eb7c477b`: the three-line body's box was three
+     * lines too (one of the body's in sight) and ran the glasses' timer.
+     */
+    @Test
+    fun aBoxWithRowsKeepsTheGlassesTimerForOneLineOfBody_P3bF(): Unit = runBlocking {
+        val r = Rig()
+        try {
+            r.up()
+            val act = listOf(Notifications.HostAction("ack", "Acknowledge", "grey_full/3"))
+            r.shell.postNotice(Notifications.Notice("DAMAGE · bastion", "t1", "one line of body", "12:00", gatedBy = "Bastion", actions = act))
+            r.settle("one line")
+            val one = r.snap("one line")
+            assertTrue(one.engine, "one line of body and two rows: the glasses' timer")
+            assertNotNull(one.open, "its PLAY is drawing")
+            r.assertShadowIsBelief("one line")
+            r.shell.graceStepByHand(); r.settle("focus")
+            assertTrue(r.snap("focus").focused, "focus at the timer's end")
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); r.settle("gone")
+            r.until("the box gone") { !r.shell.notifications.active }
+            r.shell.postNotice(Notifications.Notice("DAMAGE · bastion", "t2", "first line\nsecond line\nthird line", "12:00", gatedBy = "Bastion", actions = act))
+            r.settle("three lines")
+            val three = r.snap("three lines")
+            assertFalse(three.engine, "three lines of body and two rows: no program for five, the phone's steps")
+            assertNull(three.open, "no PLAY")
+            repeat(Notifications.GRACE_STEPS) { r.shell.graceStepByHand(); r.settle("a step") }
+            assertTrue(r.snap("three lines, focus").focused, "and focus at their end")
+            r.assertShadowIsBelief("three lines")
+            r.assertPanelIsBelief("three lines")
+        } finally { r.close() }
+    }
+
     /** Below stage 4 (no BIND: no notice region in the cache) the timer is the phone's steps, as in build NT. */
     @Test
     fun withoutTheRegionTheTimerIsThePhonesSteps(): Unit = runBlocking {

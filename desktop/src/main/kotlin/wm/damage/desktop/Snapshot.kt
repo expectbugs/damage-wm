@@ -836,6 +836,20 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // dismiss + read
         settle(shell)
 
+        // P3bF: a bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two
+        // rows, focused, the cursor at rest on the first. No door in this arrangement, and no row is tapped
+        val alert = wm.damage.core.bastion.AlertRecord("grey_full", 3, wm.damage.core.bastion.Severity.NORMAL, 0L,
+            wm.damage.core.bastion.AlertState.RAISED, 0L, "Grey tank nearly full, empty it at the next dump station", "88", 0, false)
+        shell.postNotice(wm.damage.core.shell.Notifications.Notice("DAMAGE · ${wm.damage.core.bastion.AlertDelivery.SOURCE}", alert.id,
+            "${alert.text} · ${alert.value} · 14:32", "14:32", gatedBy = wm.damage.core.bastion.AlertDelivery.CATEGORY,
+            actions = listOf(wm.damage.core.bastion.AlertDelivery.ackAction(alert))))
+        settle(shell)
+        waitFor("the alert's box focused") { shell.notifications.focused && shell.isQuiescent() }
+        settle(shell)
+        save(sim, out, "08b-notification-rows")
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // dismiss + read
+        settle(shell)
+
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // book -> library (maybe inside a folder)
         settle(shell)
         // Ascend to the library ROOT deterministically (§3a: double-tap

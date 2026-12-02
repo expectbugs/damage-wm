@@ -86,9 +86,12 @@ internal class BastionHost(dir: Path, val store: AlertStore, port: Int = ServerS
     @Volatile var dropPushSeq = -1L
     /** A push sent twice (the test's duplicate: the second copy is at the client's seq). */
     @Volatile var dupPushSeq = -1L
+    /** P3bF: an `ack` is taken and never answered until the test ends (a link gone half-open after the PC took it). */
+    @Volatile var ackNever: java.util.concurrent.CountDownLatch? = null
     private val counting = object : WinService {
         override fun request(op: String, args: JsonObject): WinService.Answer {
             ops.computeIfAbsent(op) { AtomicInteger() }.incrementAndGet()
+            if (op == "ack") ackNever?.let { it.await(); throw IllegalStateException("the test is over") }
             return service.request(op, args)
         }
         override fun attached(push: WinService.Push) = service.attached(object : WinService.Push {
@@ -119,9 +122,9 @@ internal class BastionHost(dir: Path, val store: AlertStore, port: Int = ServerS
 
 /** A phone-side client against [port], with a short ping and a short reconnect pacing. */
 internal fun remote(port: Int, scope: CoroutineScope, cacheDir: Path?, d: AlertDelivery, pingMs: Long = 100,
-                    reaskPacingMs: Long = RemoteBastion.REASK_MS) =
+                    reaskPacingMs: Long = RemoteBastion.REASK_MS, stuckMs: Long = wm.damage.core.net.RemoteWin.STUCK_MS) =
     RemoteBastion("127.0.0.1", port, "tok", scope, cacheDir, d, pingMs = pingMs, retryPacingMs = 50,
-        reaskPacingMs = reaskPacingMs)
+        reaskPacingMs = reaskPacingMs, stuckMs = stuckMs)
 
 /** A real shell on the simulator (instant link), its store in a temp directory; [urgent] counts the host's urgent
  *  hook, which nothing of the bus watcher may call. */

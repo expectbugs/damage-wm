@@ -212,7 +212,7 @@ class RemoteBastion(
 
     // ---- the API ------------------------------------------------------------------------------------------------
 
-    /** The alerts RAISED now, as this copy knows them, oldest raise first (the Acknowledge row's supplier). */
+    /** The alerts RAISED now, as this copy knows them, oldest raise first (`Phone · alerts` reads it when it is turned on). */
     fun raised(): List<AlertRecord> = raisedView
 
     /** When the PC last sent any frame on this channel (0 until one): the "home unreachable" judge's input. */
@@ -231,10 +231,12 @@ class RemoteBastion(
      * The channel's `ack {id, episode}` (dec. B.3: acknowledge is an action on the alert). BLOCKING — call it off the
      * shell's loop. Throws when the channel is down or ends before the answer: nothing is queued and nothing is
      * retried (the caller says "not acknowledged — home not answering"). The PC's `acked` event then updates the
-     * shade through the push.
+     * shade through the push. A quick request (D80 item 2, X3): the PC answers it at once, so with no answer for a minute
+     * the link has gone half-open and its connection is ended — otherwise the ack, the channel's oldest request, held
+     * every later ping's own minute back until TCP gave up.
      */
     fun ack(id: String, episode: Long): AckResult {
-        val a = ch.request(BastionService.OP_ACK, buildJsonObject { put("id", id); put("episode", episode) })
+        val a = ch.request(BastionService.OP_ACK, buildJsonObject { put("id", id); put("episode", episode) }, quick = true)
         return AckResult.fromJson(a.data)
     }
 

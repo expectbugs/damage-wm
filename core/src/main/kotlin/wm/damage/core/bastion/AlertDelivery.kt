@@ -89,7 +89,7 @@ class AlertDelivery(
 
     /** A raise, a repeat, or the release of a held raise at the end of quiet hours. [offered] = the PC answers on the
      *  channel now: the glasses' notice of a RAISED alert carries its Acknowledge (POP P3b; `CONTRACT.md` §7.4). */
-    fun alert(rec: AlertRecord, kind: Kind, offered: Boolean = false): Outcome {
+    fun alert(rec: AlertRecord, kind: Kind, offered: Boolean): Outcome {
         require(kind == Kind.RAISED || kind == Kind.REPEAT || kind == Kind.RELEASE) { "alert(): $kind" }
         val v = decide(kind, rec.severity, rows(), quietNow())
         if (v.hold) return Outcome.HELD
@@ -220,11 +220,11 @@ class AlertDelivery(
          *  can take it. */
         const val HOME_THREAD = AlertRule.BUILT_IN_PREFIX + "home"
         /** POP P3b: the glasses box's Acknowledge — its action id, and the words its row shows after an answer (each fits
-         *  a row of the box at every height: `NoticeActionsTest`). */
+         *  a row of the box in every face, size and style Global offers: `NoticeActionsTest`, desktop). */
         const val ACK = "ack"
         const val ACKED_WORDS = "Acknowledged"
-        const val ENDED_WORDS = "Not acknowledged: ended"
-        const val HOME_DOWN_WORDS = "Home not answering"
+        const val ENDED_WORDS = "Already ended"
+        const val HOME_DOWN_WORDS = "Home: no answer"
 
         /** The Acknowledge a RAISED alert's notice carries: [ACK] with `"<id>/<episode>"`. */
         fun ackAction(rec: AlertRecord) = Notifications.HostAction(ACK, "Acknowledge", "${rec.id}/${rec.episode}")

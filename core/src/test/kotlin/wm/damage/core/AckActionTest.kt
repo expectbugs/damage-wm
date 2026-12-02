@@ -26,7 +26,7 @@ import wm.damage.core.shell.ShellSettings
  * Build W, package C (the spec's new T23; the lead's decision B.3: acknowledge is an action on the alert), as POP P3b
  * left it: the Bastion category has no `Acknowledge` row any more — the alert's box on the glasses carries it — and the
  * box's door ([AlertAckDoor] over `RemoteBastion.ack`) and a direct `RemoteBastion.ack` reach the same host op; a stale
- * episode is answered and changes nothing; with the channel down the door answers "Home not answering", and nothing is
+ * episode is answered and changes nothing; with the channel down the door answers "Home: no answer", and nothing is
  * queued or retried when home comes back. A real shell (for the category's rows), the PC's side on loopback in the test.
  */
 class AckActionTest {
@@ -61,6 +61,9 @@ class AckActionTest {
                     store.raise("fresh_full", Severity.NORMAL, "Fresh tank nearly full", "91")
                     store.raise("grey_full", Severity.NORMAL, "Grey tank nearly full", "88")
                     synced(rb, store)
+                    // P3bF (finding b 3): what the real path offers — the channel up, so each raise's notice carries its own
+                    for (id in listOf("fresh_full", "grey_full")) assertEquals(
+                        listOf(Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "$id/1")), d.said(id).single().actions, "$id, said while the PC answers")
                     assertEquals(true to AlertDelivery.ACKED_WORDS, answerOf(door, "fresh_full", 1))
                     assertEquals(true to AlertDelivery.ACKED_WORDS, answerOf(door, "grey_full", 1))
                     assertEquals(2, h.op("ack"), "one host op per alert")
@@ -84,6 +87,41 @@ class AckActionTest {
                 } finally { rb.close(); cs.cancel() }
             }
             r.shell.stop()
+        }
+    }
+
+    /**
+     * P3bF (D80 item 2; finding a 2): an ack the PC took and never answered (a link gone half-open). The ack is a quick
+     * request, so the channel's own supervisor ends the connection once its bound (a minute; 1 s here) has passed: the door
+     * says no answer, the channel connects again and the table is asked again — no ping is held behind the ack. Watched on
+     * `eb7c477b`: the door never answers and no later ask is served.
+     */
+    @Test
+    fun anAckTheLinkNeverAnswersEndsItsConnection_P3bF(): Unit = runBlocking {
+        val store = AlertStore(dir.resolve("alerts.json"), clock::get)
+        val never = java.util.concurrent.CountDownLatch(1)
+        BastionHost(dir, store).use { h ->
+            h.ackNever = never
+            val cs = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val rb = remote(h.port, cs, dir.resolve("cache"), DeliveryRig().delivery, pingMs = 20, stuckMs = 1_000)
+            try {
+                synced(rb, store)
+                store.raise("fresh_full", Severity.NORMAL, "Fresh tank nearly full", "91")
+                synced(rb, store)
+                val got = java.util.concurrent.CompletableFuture<Pair<Boolean, String>>()
+                AlertAckDoor(rb::ack, cs).start(Notifications.Notice("DAMAGE · bastion", "fresh_full", "", "12:00"),
+                    Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "fresh_full/1")) { done, words -> got.complete(done to words) }
+                waitUntil(10_000, 5, { "the ack reached the PC (${h.op("ack")})" }) { h.op("ack") == 1 }
+                waitUntil(10_000, 5, { "the door never answered: the ack holds its row and the channel" }) { got.isDone }
+                assertEquals(false to AlertDelivery.HOME_DOWN_WORDS, got.get(), "no answer, said")
+                val asked = h.op("table")
+                waitUntil(10_000, 5, { "the table is asked again after it (${h.op("table")} after $asked)" }) { h.op("table") >= asked + 2 }
+                assertEquals(1, h.op("ack"), "and the ack is not sent again by itself")
+            } finally {
+                rb.close()
+                cs.cancel()
+                never.countDown()
+            }
         }
     }
 

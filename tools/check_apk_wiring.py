@@ -670,7 +670,7 @@ def check(root=ROOT, say=print):
     # POP P3b: the glasses box's Acknowledge runs through the same channel's ack (one door), set on the stack's shell
     line('sh.noticeActions = AlertAckDoor(rb::ack' in stack,
          'ShellService.startStack gives the shell the bus alert box\'s door (Acknowledge through the channel\'s ack)',
-         'no sh.noticeActions = AlertAckDoor(rb::ack … in startStack (the box\'s Acknowledge row would say "Not available here")')
+         'no sh.noticeActions = AlertAckDoor(rb::ack … in startStack (the box\'s Acknowledge row would say "Not available")')
     ungated = ['%s (%s)' % (f, c) for f, c, args in listener_constructions(root)
                if (f, c) not in DEFAULT_GATE_OK and (args is None or not re.search(r'\breach\b', args))]
     line(not ungated, 'every listener built in main code passes a reach gate', 'built with no gate: ' + ', '.join(ungated))

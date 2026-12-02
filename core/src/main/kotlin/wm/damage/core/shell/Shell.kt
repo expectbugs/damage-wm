@@ -1861,10 +1861,10 @@ class Shell(
 
     private fun handleNotificationGesture(type: Int) {
         // POP P3b (D54 item 9; `POPOVER.md` §3.5): a box with rows takes the row cursor — scroll walks the body's hidden
-        // lines and the rows, a tap on an action row starts it. Open, and a tap on the body, are today's tap (below). A box
-        // without rows keeps today's grammar exactly
+        // lines and the rows, a tap on an action row starts it. The first row, and a tap on the body, are today's tap (below). A
+        // box without rows keeps today's grammar exactly, and one folding away has no rows any more (D80 item 4)
         val shown = notifications.current
-        if (shown != null && notifications.rowsOf(shown) > 0) {
+        if (shown != null && notifications.rowsOf(shown) > 0 && !notifications.furlingOut) {
             when (type) {
                 EvenHubMsg.EV_SCROLL_TOP -> { notifications.moveCursor(-1, layout); paintNotification(); return }
                 EvenHubMsg.EV_SCROLL_BOTTOM -> { notifications.moveCursor(1, layout); paintNotification(); return }
@@ -1919,6 +1919,7 @@ class Shell(
             return
         }
         notifications.rowInert += a.id
+        notifications.rowWords -= a.id                    // in flight: the last failure's words are not this tap's
         paintNotification()
         try {
             door.start(n, a) { done, words -> post(Msg.Run { noticeActionAnswered(n, a, done, words) }) }
@@ -1929,11 +1930,12 @@ class Shell(
     }
 
     /** POP P3b: the answer of [a], started on [n]'s box — on its row while that box (its thread, coalesced or shown again,
-     *  with the same action) is up; otherwise not done is said as an answer notice, and done is in the log. */
+     *  with the same action) is up and draws its rows (a quiet form does not); otherwise not done is said as an answer notice,
+     *  and done is in the log. */
     private fun noticeActionAnswered(n: Notifications.Notice, a: Notifications.HostAction, done: Boolean, words: String) {
         Log.i("shell", "notice action '${a.id}' (${n.thread}): ${if (done) "done" else "not done"} — $words")
         val cur = notifications.current
-        if (cur != null && cur.source == n.source && cur.thread == n.thread && a in cur.actions && !notifications.furlingOut) {
+        if (cur != null && cur.source == n.source && cur.thread == n.thread && a in cur.actions && !notifications.furlingOut && !quiet) {
             notifications.rowWords[a.id] = words
             if (done) notifications.rowInert += a.id else notifications.rowInert -= a.id
             paintNotification()

@@ -883,6 +883,22 @@ object SelfCheck {
                     settle(shell, "alegreya130-288-$id-cancel")
                 }
             }
+            // P3bF: a notice with an action here, the tallest face over the smallest height — its box is the largest there is:
+            // at rest, the cursor on the action, the tap (no door on the PC: said on the row); the oracle judges each settle
+            shell.postNotice(wm.damage.core.shell.Notifications.Notice("DAMAGE · bastion", "rows", "Grey tank nearly full, empty it at the next dump station", "14:32",
+                gatedBy = "Bastion", actions = listOf(wm.damage.core.shell.Notifications.HostAction("ack", "Acknowledge", "grey_full/3"))))
+            settle(shell, "alegreya130-288-rows")
+            awaitTrue("the box with rows took focus") { shell.notifications.focused }
+            settle(shell, "alegreya130-288-rows-focused")
+            shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+            settle(shell, "alegreya130-288-rows-cursor")
+            shell.postGesture(EvenHubMsg.EV_CLICK)
+            settle(shell, "alegreya130-288-rows-tap")
+            check("a notice's action with no door on this device says so on its row", shell.sampleIdle { shell.notifications.rowWords["ack"] ?: "" } ==
+                wm.damage.core.shell.Notifications.NOT_HERE)
+            shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            settle(shell, "alegreya130-288-rows-dismissed")
+            awaitTrue("the box with rows dismissed") { !shell.notifications.active }
             check("back to the full height for the face walk", setSettings(settingsRecord,
                 wm.damage.core.shell.ShellSettings(fontScale = 1.3, fontFace = "Alegreya")))
             awaitTrue("480 restored") { shell.layout.safe.h == 480 }
