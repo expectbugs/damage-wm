@@ -1769,6 +1769,7 @@ V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5]   # §12.13: the sets every 
 FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the fork's build that
                                            # reports it answers every v7 input as 0x1fdff does (the fill, its filter off)
 V7_INPUT_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # the v7 inputs' own lists (v3–v6 keep V7_SETS)
+V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # AK1b-1: a v7 input that holds BURN — the builds with bit 16 (§12.6)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
@@ -2585,6 +2586,12 @@ def fl2(n, kind, prof4, f=(0, 4096), axis=0, vacate=0, lvl=(15, 15), **kw):
     """FLOW (§12.4): kind 0 old (in place, axis V) or 4 new; h1 the profile, w0 w1 f0 f1 (s16, in 1/4096), aux0 the axis,
     src the vacate (kind 0; 0 on kind 4)."""
     return seg2(FLOW, n, kind=kind, src=vacate, lvl0=lvl[0], lvl1=lvl[1], h1=prof4, w0=f[0], w1=f[1], aux0=axis, **kw)
+BURN = 8                                           # §12.6 (DamageCaps bit 16): verb 8
+def bn(n, edge4, y=0, dy=0, tmax=0, kw=1, s=0, fl=1, hot=15, tip=5, scorch=3, ember=11, dens=0, char=1, below=0, seed=0, w1=0, **kws):
+    """BURN (§12.6): y H0, dy D, h1 the ragged edge (a line profile), w0 hot | tip << 4 | scorch << 8 | ember << 12, w1 the
+    ember density | char << 8 (`w1` adds its reserved bits), aux0 Tmax | kw << 8, aux1 S | fl << 8, h0 the seed, src the below."""
+    return seg2(BURN, n, src=below, y=y, dy=dy, h0=seed, h1=edge4, w0=hot | tip << 4 | scorch << 8 | ember << 12, w1=dens | char << 8 | w1,
+                aux0=tmax | kw << 8, aux1=s | fl << 8, **kws)
 def glyph(w, h, levels): return bytes([w, h]) + rle(levels)           # a v1 glyph record (§4)
 def pad4(b): return b + bytes(-len(b) % 4)
 def font224(entries): return b"".join(u16(o) for o in entries)         # §7.6, §4: 224 × off4, code c → entry c − 32
@@ -2795,6 +2802,10 @@ def cost(buf, off4, P=(), count32=False, memo=None):
             elif vb == PIECES: t = 3 * A
             elif vb == SHRINK: t = (13 * A if wide else 3 * A) + (64 * Ha if s["opt"] & SH_PROFILE else 0)   # §12.9: 64·Ha with a profile
             elif vb == FLOW: t = 3 * A + 64 * (Ha if s["aux0"] & AXIS_H else (Wa + 1) >> 1)             # §12.9: 3·A + 64·NL
+            elif vb == BURN:                                       # §12.9: 3·A + 10·Wa·min(S + Tmax, Ha) + 64·(NL + ⌈NL / kw⌉ + 1)
+                tm, nl = s["aux0"] & 0xFF, (Wa + 1) >> 1
+                k_ = s["aux0"] >> 8 if tm else 1                    # "kw read as 1 when Tmax is 0"
+                t = 3 * A + 10 * Wa * min((s["aux1"] & 0xFF) + tm, Ha) + 64 * (nl + (nl + k_ - 1) // k_ + 1)
             elif vb == GLYPHS and k == CELLS: t = cells_term(buf, s, Wa, Ha, memo)
             elif vb == GLYPHS and k == RAIN: t = rain_term(buf, s, A, count32, memo)
             elif vb == GLYPHS and k == ROWS: t = rows_term(buf, s, Wa, Ha, memo)
@@ -5048,8 +5059,10 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
             if rec in WELL_FORMED:
                 assert walk_prog(cache, off) == len(rec); n_progs += 1
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
-        if c5:                                          # §12.13: the v7 sets, or a `-c4` vector's builds without bit 14
-            assert vec["features"] in (V7_INPUT_SETS, [FEATURES_C3, FEATURES_C4]) and vec["panel"] is True, f"{vec['name']}: features or panel"
+        if c5:                                          # §12.13: the v7 sets — those with bit 16 where the vector holds BURN
+            want = ([FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
+                    else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget")) else V7_INPUT_SETS)
+            assert vec["features"] == want and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
             assert vec["features"] == [FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
             for i, j in vec.get("same", []):            # §8.10 v6-rows-pic: two steps of this vector whose answers are equal
@@ -5732,9 +5745,11 @@ def warp_out(c, H):
 def vectors_v7(kf, v5):
     """Build C5 stage AK1a (`FIRMWARE.md` §12.13): the v7 inputs of bits 14 and 15 — the vacate and its ramp (§12.2), the
     line profile (§12.3), FLOW (§12.4), the waiting track (§12.8), SHRINK's carry, row profile, 0x11 and quiver (§12.5),
-    and the bit-14/15 cases of `v7-order` and `v7-budget` (§12.9; BURN's are AK1b's, model 3's AK2's). Every vector carries
-    "panel" and the features [0xfdff, 0x1fdff, 0x11fdff, 0x3fdff] (a `-c4` vector: [0xdff, 0x3dff], the builds without bit
-    14); every input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
+    and the bit-14/15 cases of `v7-order` and `v7-budget` (§12.9; model 3's are AK2's). Every vector carries "panel" and the
+    features [0xfdff, 0x1fdff, 0x11fdff, 0x3fdff] (a `-c4` vector: [0xdff, 0x3dff], the builds without bit 14). AK1b-1 adds
+    BURN (§12.6): `v7-burn`, its fold pair and its cases of `v7-order` and `v7-budget` — the three list the builds with bit 16
+    alone ([0x1fdff, 0x11fdff, 0x3fdff]: verb 8 is 5 without it) — and `v7-order-c5a`, verb 8 on the builds without bit 16
+    ([0xdff, 0x3dff, 0xfdff]). Every input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
     every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
     AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
     the code it is meant to get ("code": 0 taken, else the refusal's reason) and, for a taken PLAY or PLAY-AFTER, the
@@ -5799,12 +5814,12 @@ def vectors_v7(kf, v5):
         st += [step(tk(t + k0 * P - 10), em(play_after(3, P, inn, tag + 1, 2), 0, 11))]
         st += [step(tk(t + k * P), wake()) for k in range(k0, k0 + 10)]
         return st, t + (k0 + 10) * P + 100
-    def pair(name, build, T, wakes_b, Pv=()):
+    def pair(name, build, T, wakes_b, Pv=(), feats=None):
         """§7.13: the same messages, "-a" waking at every step and "-b" at a few; both end at step T (the "pair" key)."""
         for sfx, wk in (("a", range(1, T)), ("b", wakes_b)):
             c, p_ = build()
             st = [arm(c), step(tk(2000), em(play(0, P, p_, 0x7F01, P=Pv), 0, 1 + len(wk)))] + [step(tk(2000 + k * P), wake()) for k in wk]
-            vec(f"{name}-{sfx}", st, pair=name)
+            vec(f"{name}-{sfx}", st, feats, pair=name)
     OA, OA_R = rect(100, 60, 300, 200), rect(116, 60, 300, 200)      # even left edges (§12.4)
     DRIP = [0, 4095, 1000, 3000, 500]
     def okp(c): return c.add(prog2(track(rect(0, 400, 300, 40), 2, f2(2, 9), f2(2, 12))))   # T 4: step 1 differs from its end
@@ -6032,10 +6047,69 @@ def vectors_v7(kf, v5):
     pair("v7-shrink-profile-fold", b_quiver, 10, (2, 4, 6, 9))
 
     # ---------------------------------------------------------------------------------------------------------------
-    # v7-order (bits 14 and 15; AK1b appends BURN's, AK2 model 3's) — §12.9 "each new check at its place": the walk (5)
+    # v7-burn — §12.6 the five bands ("below when d < h_λ − S ... scorch ... flame ... char ... above: not painted — the panel
+    # keeps what the instance found there"); "T_κ = H3(σ, κ, φ) mod (Tmax + 1)", φ = ⌊j / fl⌋; the embers' density; the carry
+    # (y = the out half's y + dy); the below source; §7.2's exception with one BURN, 2 with two; §12.15 h saturated; §12.9's
+    # refusals.
+    c = Cache2(); ok = okp(c); sd = seedp(c)
+    rag, one_, full = c.add(profile([0, 16, 5, 12, 2, 9])), c.add(profile([7])), c.add(profile([4095]))
+    rise = c.add(easing([300, 1200, 1200, 2600, 3000, 3900, 4000, 4096]))
+    fall = c.add(easing([1500, 1200, 3000, 4096]))
+    sat = c.add(easing([0, 500, 3591, 4096]))     # y = dy = 32,767, R 4,095: h 36,862, 40,862, 65,589, 69,629 — kept in 16 bits unsaturated 53 at step 3, 4,093 at step 4
+    own = lambda *tr, fl=OWN: c.add(prog2(*tr, fl=fl))
+    one = lambda *segs, area=OA, bd=BD_NONE, fl=OWN: own(track(area, bd, *segs), fl=fl)
+    fire = dict(tmax=40, kw=8, s=8, fl=2, dens=24)                                    # Fire's own values (MOTION.md, the pack)
+    good = [(one(bn(8, rag, dy=200, **fire)), 8),                                     # the five bands over the panel, to a burnt area
+            (one(bn(8, rag, dy=100, seed=0x1234, opt=0x80, **fire)), 8),              # the seed mixed with the tag
+            (one(bn(8, rag, dy=100, tmax=30, kw=8, s=30, fl=1, dens=0)), 8),          # density 0: no ember; a new flame a step
+            (one(bn(8, rag, dy=100, tmax=30, kw=8, s=30, fl=1, dens=255)), 8),        # density 255: an ember but where the hash's byte is 255
+            (one(bn(8, rag, dy=100, tmax=30, kw=8, s=8, fl=3, dens=128)), 8),         # φ 0, 0, 1, 1, 1, 2, 2, 2: two boundaries
+            (one(bn(8, rag, dy=100, tmax=0, kw=0, s=8, dens=24)), 8),                 # Tmax 0: no flame, no char (kw 0 is taken)
+            (one(bn(8, rag, dy=100, tmax=40, kw=8, s=0, fl=2, dens=255)), 8),         # S 0: no scorch
+            (one(bn(8, one_, dy=100, tmax=40, kw=1, s=8, fl=2, dens=24)), 8),         # a knot every pair; an edge of one entry
+            (one(bn(8, rag, dy=100, tmax=255, kw=200, s=255, fl=2, dens=24)), 8),     # kw past NL (150): one ramp from knot 0 to knot 1; S past h
+            (one(bn(8, rag, dy=100, below=VAC_NEW | 4 << 8, **fire)), 8),             # the below 0x10 with a ramp of 4
+            (one(bn(8, rag, y=20, dy=100, ease=TABLE, table=rise, below=9, **fire)), 8),   # y 20, a level, a table with a flat step
+            (own(track((OA, OA_R), BD_NONE, bn(8, rag, dy=100, below=VAC_NEW, **fire))), 8),   # per lens, both edges even
+            (one(bn(8, rag, dy=100, hot=14, tip=2, scorch=4, ember=12, char=3, **fire), area=rect(100, 60, 301, 200)), 8),   # odd Wa: the last line a nibble
+            (one(bn(4, full, y=32767, dy=32767, ease=TABLE, table=sat, below=6, **fire)), 4),   # the largest h: all below at every step
+            (one(w2(2), bn(6, rag, y=30, dy=60, **fire)), 8),                         # WAITs first: the state at j = 0 (φ 0, h = y + R)
+            (one(bn(4, rag, dy=60, **fire), bn(4, rag, y=60, dy=60, **fire), bd=4), 8),   # two BURNs over a level backdrop
+            (own(track(OA, BD_NONE, bn(8, rag, dy=100, **fire)), track(rect(120, 80, 60, 160), 5, f2(8, 12))), 8),   # a later track over it (§7.2's: taken)
+            (own(track(OA, BD_NONE, sh(4, w=(300, 0), vacate=2)), track(OA, BD_NONE, w2(4), bn(4, rag, dy=100, **fire))), 8)]   # BURN in a waiting track (§12.8)
+    st, t = plays(good, seed=sd)
+    under = one(bn(8, rag, y=60, dy=100, below=VAC_NEW | 2 << 8, **fire))             # a phone frame under the fire shows below it
+    st += [step(tk(t), em(play(0, P, under, 0x7490), 0, 8)), step(tk(t + P), wake()),
+           step(tk(t + P + 5), msg(delta(300, 200, 80, 40, 1, pattern(80, 40, 72))))]
+    st += [step(tk(t + k * P), wake()) for k in range(2, 8)]; t += 8 * P + 100
+    out = one(bn(6, rag, dy=90, below=2, **fire))
+    inn = one(bn(6, rag, y=90, dy=150, below=VAC_NEW | 2 << 8, **fire))
+    s_, t = after(out, inn, t, False, 0x74A0); st += s_
+    s_, t = after(out, inn, t, True, 0x74A2); st += s_
+    b1 = lambda **kw: one(bn(8, rag, **{**dict(dy=100, **fire), **kw}))
+    bad = [(b1(kind=1), 5), (one(bn(8, rag, dy=100, **fire), bd=3, fl=0), 5),                                   # kind 1, without OWN
+           (one(bn(4, rag, dy=100, ease=TABLE, table=fall, **fire)), 5), (one(bn(4, rag, dy=100, ease=TABLE, table=fall, **fire), bd=3), 5),   # a falling table, over the panel and over a level
+           (b1(w1=0x1000), 5), (b1(w1=0x8000), 5), (b1(opt=1), 5), (b1(opt=0x40), 5),                           # w1 bits 12 and 15, opt bits 0 and 6
+           (b1(below=VAC_ATT), 12), (b1(below=5 | 1 << 8), 12), (b1(below=VAC_NEW | 9 << 8), 12),                # 0x11, a level with a ramp byte, r past n
+           (b1(fl=0), 12), (b1(tmax=1, kw=0), 12), (b1(y=-1), 12), (b1(dy=-1), 12),                             # fl 0, kw 0 with a tongue, y and dy below 0
+           (one(bn(8, rag, dy=100, **fire), area=rect(101, 60, 300, 200)), 12),                                  # an odd left edge
+           (own(track((OA, rect(117, 60, 300, 200)), BD_NONE, bn(8, rag, dy=100, **fire))), 12),                 # on RIGHT alone
+           (one(bn(4, rag, dy=60, **fire), bn(4, rag, y=60, dy=60, **fire)), 2),                                 # two BURNs over the panel
+           (one(bn(4, rag, dy=60, **fire), r2(4, 0, K_LEVEL, 100, 60, src=5, w=300, h=200)), 2)]                 # a BURN and a REVEAL
+    ms = [play(0, P, b, 0x74C0 + i) for i, (b, _) in enumerate(bad)] + [bind_set(0, RING, TAP, 0, 0, 0, P, good[0][0])]   # in a SET (5)
+    s2, t = refused(ok, ms, t, codes=[k for _, k in bad] + [5])
+    vec("v7-burn", [arm(c)] + st + s2, feats=V7_BURN_SETS)
+    def b_burn():
+        c = Cache2(); r_ = c.add(profile([0, 16, 5, 12, 2, 9]))
+        return c, c.add(prog2(track(OA, BD_NONE, bn(8, r_, y=10, dy=150, ease=EASE_OUT, below=VAC_NEW | 4 << 8, seed=7, opt=0x80, **fire)), fl=OWN))
+    pair("v7-burn-fold", b_burn, 8, (2, 5, 7), feats=V7_BURN_SETS)
+
+    # ---------------------------------------------------------------------------------------------------------------
+    # v7-order (bits 14 and 15, and AK1b-1's BURN; AK2 appends model 3's) — §12.9 "each new check at its place": the walk (5)
     # before areas (2) before the none-backdrop rule (2) before the values (12); every unused field of FLOW (5; xR and dxR
     # on a per-lens track, where a rule reads them). `v7-order-c4`: verb 7, SHRINK's bit-15 fields and 0x10 on the builds
-    # without bit 14 (5, 5, 12) and the waiting track (12).
+    # without bit 14 (5, 5, 12) and the waiting track (12). BURN: the edge's record (5), the context (5), kind and the ease (5)
+    # and w1's reserved bits (5) each before a later group's fault; `v7-order-c5a`: verb 8 without bit 16 (5).
     c = Cache2(); ok = okp(c); drip = c.add(profile(DRIP)); zero = c.add(profile([], n=0))
     nw = lambda s, area=OA, bd=3, fl=OWN: c.add(prog2(track(area, bd, s), fl=fl))
     off = rect(600, 60, 100, 200)                                                    # past the panel's right edge (2)
@@ -6047,8 +6121,21 @@ def vectors_v7(kf, v5):
     ms += [nw(fl2(8, K_NEW, drip, **{k: 2})) for k in ("xL", "y", "dxL", "dy", "h0", "aux1", "opt")]   # unused fields (5)
     ms += [c.add(prog2(track((OA, OA_R), 3, fl2(8, K_NEW, drip, **{k: 2})), fl=OWN)) for k in ("xR", "dxR")]
     ms += [nw(fl2(8, K_NEW, drip, axis=0x8000))]                                      # aux0 bit 15 (5)
-    s2, t = refused(ok, [play(0, P, m_, 0x7790 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 2, 2, 5, 5] + [5] * 10)
-    vec("v7-order", [arm(c)] + s2)
+    codes = [5, 2, 2, 5, 5] + [5] * 10
+    fall = c.add(easing([1500, 1200, 3000, 4096]))
+    fire = dict(dy=100, tmax=40, kw=8, s=8, fl=2)
+    ms += [nw(bn(8, zero, **fire), area=off),                                         # the edge (5) before areas (2)
+           nw(bn(4, drip, ease=TABLE, table=fall, **fire), area=off),                 # the ease (5) before areas (2)
+           nw(bn(8, drip, **{**fire, "fl": 0}), area=off),                            # areas (2) before values (12)
+           c.add(prog2(track(OA, BD_NONE, bn(4, drip, **{**fire, "fl": 0}), bn(4, drip, **fire)), fl=OWN)),   # the none rule (2) before values (12)
+           nw(bn(8, drip, **{**fire, "y": -1}), fl=0),                                # the context (5) before values (12)
+           nw(bn(8, drip, kind=1, **{**fire, "y": -1})),                              # kind 1 (5) before values (12)
+           nw(bn(8, drip, w1=0x1000, **{**fire, "y": -1}))]                           # w1 bit 12 (5) before values (12)
+    ms += [nw(bn(8, drip, **fire, **{k: 2})) for k in ("xL", "dxL", "lvl0", "lvl1", "anchor", "opt")]   # BURN's unused fields (5)
+    ms += [c.add(prog2(track((OA, OA_R), 3, bn(8, drip, **fire, **{k: 2})), fl=OWN)) for k in ("xR", "dxR")]
+    codes += [5, 5, 2, 2, 5, 5, 5] + [5] * 8
+    s2, t = refused(ok, [play(0, P, m_, 0x7790 + i) for i, m_ in enumerate(ms)], 2000, codes=codes)
+    vec("v7-order", [arm(c)] + s2, feats=V7_BURN_SETS)
     c = Cache2(); ok = okp(c); drip = c.add(profile(DRIP))
     ms = [nw(fl2(8, K_NEW, drip)), nw(sh(8, w=(300, 0), opt=SH_CARRY), bd=BD_NONE),   # verb 7, opt bit 0 (5)
           nw(sh(8, w=(300, 0), opt=SH_PROFILE, aux0=drip), bd=BD_NONE),               # opt bit 1, aux0 (5)
@@ -6057,10 +6144,15 @@ def vectors_v7(kf, v5):
           c.add(prog2(track(OA, BD_NONE, sh(8, w=(300, 0))), track(OA, 5, w2(8), f2(2, 12)), fl=OWN))]   # a waiting track (12)
     s2, t = refused(ok, [play(0, P, m_, 0x77A0 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 5, 5, 5, 12, 12])
     vec("v7-order-c4", [arm(c)] + s2, feats=[FEATURES_C3, FEATURES_C4])
+    c = Cache2(); ok = okp(c); drip = c.add(profile(DRIP))                             # verb 8 without bit 16 (5), over the panel and over a level
+    ms = [nw(bn(8, drip, dy=100, tmax=40, kw=8, s=8, fl=2), bd=bd) for bd in (BD_NONE, 3)]
+    s2, t = refused(ok, [play(0, P, m_, 0x77B0 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 5])
+    vec("v7-order-c5a", [arm(c)] + s2, feats=[FEATURES_C3, FEATURES_C4, FEATURES_C5A])
 
     # ---------------------------------------------------------------------------------------------------------------
-    # v7-budget (bits 14 and 15; AK1b appends BURN's, AK2 model 3's) — §12.9 "FLOW (either kind): 3·A + 64·NL; SHRINK ...
-    # 64·Ha more with a profile"; "A, Wa and Ha the larger lens's": each term in a program of exactly 8,000,000 (taken)
+    # v7-budget (bits 14 and 15, and AK1b-1's BURN; AK2 appends model 3's) — §12.9 "FLOW (either kind): 3·A + 64·NL; SHRINK ...
+    # 64·Ha more with a profile"; BURN "3·A + 10·Wa·min(S + Tmax, Ha) + 64·(NL + ⌈NL / kw⌉ + 1) (kw read as 1 when Tmax is
+    # 0)"; "A, Wa and Ha the larger lens's": each term in a program of exactly 8,000,000 (taken)
     # and 8,000,001 (12), the in-place tracks over the top 120 rows and the fillers below them (v5-budget's construction).
     from itertools import combinations_with_replacement
     c = Cache2(); M = {}
@@ -6092,14 +6184,17 @@ def vectors_v7(kf, v5):
     cases = [[track(TOP, BD_NONE, fl2(4, K_OLD, prof))],                                    # FLOW old: 3·A + 64·(Wa + 1 >> 1)
              [track(TOP, 2, fl2(4, K_NEW, prof, axis=AXIS_H))],                             # FLOW new, axis H: 3·A + 64·Ha
              [track((rect(0, 0, 600, 120), rect(40, 0, 600, 120)), 2, fl2(4, K_NEW, prof))], # per lens, one size (§7.2; READING)
-             [track(TOP, BD_NONE, sh(4, w=(640, 100), opt=SH_PROFILE, aux0=prof))]]        # SHRINK, a profile: 13·A + 64·Ha
+             [track(TOP, BD_NONE, sh(4, w=(640, 100), opt=SH_PROFILE, aux0=prof))],        # SHRINK, a profile: 13·A + 64·Ha
+             [track(TOP, BD_NONE, bn(4, prof, dy=60, tmax=40, kw=7, s=8))],                  # BURN: S + Tmax 48 of 120 rows, ⌈320 / 7⌉ 46
+             [track(TOP, BD_NONE, bn(4, prof, dy=60, tmax=100, kw=255, s=100))],             # S + Tmax 200, held to Ha
+             [track(rect(0, 0, 639, 120), BD_NONE, bn(4, prof, dy=60, tmax=0, kw=9, s=8))]]  # an odd Wa (NL 320); Tmax 0: kw read as 1
     items = [o for cs in cases for o in exact(cs)]
     sd = seedp(c)
     st = []; t = 2000
     for i in range(0, len(items), 2):                                # (CAP taken, CAP + 1 refused 12) a case
         s_, t = plays([(items[i], 4)], t, 0x7800 + i, seed=sd); st += s_
         s_, t = plays([(items[i + 1], 4)], t, 0x7801 + i, code=12); st += s_
-    vec("v7-budget", [arm(c)] + st)
+    vec("v7-budget", [arm(c)] + st, feats=V7_BURN_SETS)
     return v
 
 def check_pairs(vecs):

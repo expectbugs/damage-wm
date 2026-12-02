@@ -104,9 +104,15 @@ class ConformanceVectorTest {
         // DM-2b's for its two new files, `v5-dm-cells-fire` and Main's Scramble ship act (ended with DM-2bL's comparison),
         // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), and C3 stage LO-1F's for
         // the twelve ship acts LO-1 moved (ended with LO-1L's comparison) — are gone: every unfilled file in the repo
-        // fails like any other.
-        for (n in out.notFilled)
-            out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
+        // fails like any other, except
+        // stage AK1b-1's six (BURN, §12.6: [AK1B_UNFILLED]), committed as inputs until the fork's runner has filled them —
+        // named here, said below, and the exception itself is a problem once one of them is filled (`work-AK1b1/postfill.sh`)
+        val unfilled = out.notFilled.associateBy { it.substringBefore(" (") }
+        for ((name, n) in unfilled)
+            if (name in AK1B_UNFILLED) println("ConformanceVectorTest: $n not filled — BURN's input (stage AK1b-1), waiting for the fork's runner")
+            else out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
+        for (name in AK1B_UNFILLED) if (name !in unfilled && Files.exists(dir.resolve("$name.json")))
+            out.problems += "$name: filled — stage AK1b-1's exception is stale, remove it"
     }
 
     private fun vectorFiles(dir: Path): List<Path> =
@@ -848,13 +854,16 @@ class ConformanceVectorTest {
             // begins like it, fail like any other
             for (n in listOf("v5-txb-bench", "v5-txb-bench2"))
                 Files.writeString(dir.resolve("$n.json"), JsonObject(unfilled + ("name" to JsonPrimitive(n))).toString())
+            // stage AK1b-1's exception holds its six names only: a name that only begins like one fails like any other
+            for (n in listOf("v7-burn", "v7-burn2"))
+                Files.writeString(dir.resolve("$n.json"), JsonObject(unfilled + ("name" to JsonPrimitive(n))).toString())
             // the only problems are the rule's own lines: the filled steps agree
             val asRepo = normalPath(dir, dir)
-            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2").map { "$it (steps $last..$last of ${steps.size}): not filled — a step in " +
+            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2", "v7-burn2").map { "$it (steps $last..$last of ${steps.size}): not filled — a step in " +
                 "firmware/vectors/ with no expectation fails the test (ruling R1.21)" }, asRepo.problems, "the repo's own set: each unfilled step fails, by name")
             val asOther = normalPath(dir, other)
             assertEquals(emptyList(), asOther.problems, "another set (DAMAGE_VECTOR_DIR): reported, not failed")
-            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2").map { "$it (steps $last..$last of ${steps.size})" }, asOther.notFilled)
+            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2", "v7-burn", "v7-burn2").map { "$it (steps $last..$last of ${steps.size})" }, asOther.notFilled)
         } finally {
             Files.list(dir).use { s -> s.forEach { Files.delete(it) } }
             Files.delete(dir); Files.delete(other)
@@ -969,10 +978,13 @@ class ConformanceVectorTest {
             val v7 = name.startsWith("v7-")
             if (same == null && !name.startsWith("v6-") && !v7) continue
             if (name.startsWith("v6-") && featureSets(vec)?.contains(C4_FEATURES) != true) problems += "$name: its features ${vec["features"]} do not list 0x3dff (§8.10)"
-            // AK1aF (the lead, D60 (3)): every §12 build's set the inputs answer alike on — 0x11fdff with the three
-            if (v7 && featureSets(vec)?.let { fs -> fs.containsAll(V7_INPUT_SETS) || fs.none { it and (1 shl 14) != 0 } } != true)
-                problems += "$name: its features ${vec["features"]} list neither every §12 build's set ${V7_INPUT_SETS.map { "0x" + it.toString(16) }} " +
-                    "nor only builds without bit 14 (§12.13)"
+            // AK1aF (the lead, D60 (3)): every §12 build's set the inputs answer alike on — 0x11fdff with the three; AK1b-1: a
+            // vector that holds BURN every set with bit 16 (verb 8 is 5 without it), `-c4` and `-c5a` only builds without bit 14, 16
+            val wantSets = if (name.startsWith("v7-burn") || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
+            val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else 0
+            if (v7 && featureSets(vec)?.let { fs -> if (without != 0) fs.none { it and without != 0 } else fs.containsAll(wantSets) } != true)
+                problems += "$name: its features ${vec["features"]} list neither every set ${wantSets.map { "0x" + it.toString(16) }} " +
+                    "nor (-c4, -c5a) only builds without bit 14 or 16 (§12.13)"
             val steps = vec["steps"]!!.jsonArray
             val contract = vec["contract"]?.jsonPrimitive?.int ?: 1
             val bySet = HashMap<Arm, MutableList<Pair<Int?, List<Any>>>>()
@@ -1174,6 +1186,11 @@ class ConformanceVectorTest {
         /** §12.13 (AK1aF; the lead, D60 (3)): the sets every v7 input lists — bits 14 and 15, with 16, with 16 and 20 (decay),
          *  all four §12 bits. */
         val V7_INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, C5_FEATURES)
+        /** Stage AK1b-1: the sets a v7 input that holds BURN lists — the builds with bit 16. */
+        val V7_BURN_SETS = listOf(0x1FDFF, 0x11FDFF, C5_FEATURES)
+        /** Stage AK1b-1 (`private/build087/ANIM-AK1b1-built.md`): BURN's inputs — new, or extended with its cases — committed before
+         *  the fork's runner filled them; `postfill.sh` takes this exception out with the filled files. */
+        val AK1B_UNFILLED = setOf("v7-budget", "v7-burn", "v7-burn-fold-a", "v7-burn-fold-b", "v7-order", "v7-order-c5a")
         /** The capability token Warp's out half is built with (TransitionsTest's). */
         val WARP_FX = wm.damage.core.motion.Motion.effects(wm.damage.core.wire.DamageMsg.Caps(2, 0xdff),
             wm.damage.core.wire.DamageMsg.FLAG_DRAW2 or wm.damage.core.wire.DamageMsg.FLAG_ENGINE or wm.damage.core.wire.DamageMsg.FLAG_EFFECTS)

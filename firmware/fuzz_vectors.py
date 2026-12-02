@@ -74,9 +74,10 @@ a cell index set by a parameter (also as list programs a SET's kind 2 or 3 drive
 `--c5a` (with `--c3`; stage AK1a, `FIRMWARE.md` §12.13) adds §12's bits 14 and 15 — FLOW of both kinds over line
 profiles, the vacate 0x10 and 0x11 with its ramp, SHRINK's carry, row profile, 0x11 and quiver, PIECES layer old's 0x10,
 and §12.8's waiting tracks — generated to keep the fold condition (§7.2): a later track lies apart from a moving in-place
-track, or waits it out (its leading WAITs ≥ s_e) and then paints its whole area (a level backdrop). Every draw is behind
-the switch, after `--c3`'s, so `--c3` seeds write the vectors they wrote before; "features": [0xfdff, 0x1fdff, 0x3fdff].
-Its sets are written under the stage's scratch; the fork's runner fills them (`build087/decisions.md` D50 item 4).
+track, or waits it out (its leading WAITs ≥ s_e) and then paints its whole area (a level backdrop). Stage AK1b-1 adds
+bit 16's BURN (§12.6) in three files of four: over the panel (backdrop none, one BURN) or a level (one or two), in a waiting
+track, under a later track, its carry, its values at their edges. Every draw is behind the switch, after `--c3`'s, so `--c3`
+seeds write the vectors they wrote before; "features": the v7 inputs' sets, those with bit 16 where the file holds BURN. Its sets are written under the stage's scratch; the fork's runner fills them (`build087/decisions.md` D50 item 4).
 
 `--dw` (with `--c3`; stage DW-3h, `C3-decisions.md` EB) adds the app switcher's shapes `--c3` never made, every draw
 behind the switch so that `--c3` seeds write the vectors they wrote before: version-2 records bound on a list (§7.2: a
@@ -108,7 +109,7 @@ from make_vectors import (  # noqa: E402
     UNIFORM, RADIAL, RANDOM, F_AUX0, TOP, BOTTOM, LEFT, RIGHT, SLIDE, K_LEVEL,
     TABLE, F_W0, F_W1, F_AUX1, pcost, CAP,
     WHEEL_GEO, wheel_prog, wheel_tables, wheel_cell, K_ITEM, ANY, RING, TAP, UP, DOWN,
-    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_INPUT_SETS,
+    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_INPUT_SETS, bn, V7_BURN_SETS,
 )
 
 DRAW2, PROBE = 0x0004, 0x8000
@@ -703,7 +704,7 @@ def rnd_ring(r, cc):
     return bind_set(r.randrange(8), 0xFF, ev, lst, 1 if ev == 4 else -1, r.choice([0, 0, 1, 2, 3]), 34,
                     r.choice(cc["lprogs"]), [(K_CUR, r.choice([0, 0, 1, -1, 32767, -32768]))] + [(2, 0)] * r.randrange(0, 3))
 
-# ---- --c5a (with --c3; stage AK1a, `FIRMWARE.md` §12.13): bits 14 and 15's forms. Only gen_c1's c3 path with C5A reaches it.
+# ---- --c5a (with --c3; stages AK1a and AK1b-1, `FIRMWARE.md` §12.13): bits 14 to 16's forms. Only gen_c1's c3 path with C5A reaches it.
 def build_c5a(r, c, cc):
     """Line profiles (n 1..8, one flat at 4095), a table with flat runs (the quiver) and a signed one (FLOW new), and 3–6
     OWN programs of §12's pieces (`rnd_prog_c5a`), kept apart in cc["v2c5"] and also among cc["v2"]. Both tables hold 6
@@ -716,6 +717,12 @@ def build_c5a(r, c, cc):
     for _ in range(r.randrange(3, 7)):
         rec = rnd_prog_c5a(r, profs, flat, osc)
         cc["v2c5"].append((c.add(rec), rec))
+    if r.random() < 0.75:                             # AK1b-1: 2–4 programs with BURN (§12.6), its edges low (R 0..40) or any profile
+        cc["burn"] = True
+        edges = [c.add(profile([r.randrange(41) for _ in range(r.randrange(1, 12))])) for _ in range(2)] + profs
+        for _ in range(r.randrange(2, 5)):
+            rec = rnd_prog_burn(r, edges, flat)
+            cc["v2c5"].append((c.add(rec), rec))
     cc["v2"] += cc["v2c5"]
     cc["rec_bytes"] = {o4: d for o4, d in c.entries}
 
@@ -787,6 +794,41 @@ def rnd_prog_c5a(r, profs, flat, osc):
         seg0 = 8 + 4 + (16 if rec[10] else 8)
         off = seg0 + r.choice([3, 4, 5, 20, 26, 27, 36, 37])
         if off < len(rec): rec[off] = r.randrange(256)
+    return bytes(rec)
+
+def rnd_prog_burn(r, edges, flat):
+    """An OWN program with BURN (§12.6; a third with LAND). Its track keeps the fold condition whatever lies over it: h never
+    falls, so each step paints every place an earlier one painted. Four shapes: over the panel (backdrop none, WAITs and one
+    BURN), over a level (one or two BURNs, the second from the first's height), in a waiting track (§12.8) over a SHRINK or
+    FLOW layer old, under a later FILL track that lies inside it. One in five has one byte of a BURN segment perturbed."""
+    l, t, w, h = rnd_area2(r)
+    A = (l & ~1, t, w, h)
+    def burn(n, y):
+        tmax = r.choice([0, r.randrange(1, 60), r.randrange(1, 60), 255])
+        ez = dict(ease=TABLE, table=flat) if n == 6 and r.random() < 0.6 else dict(ease=r.choice([0, 1]))
+        dy = r.choice([0, r.randrange(1, 2 * h + 2), r.randrange(1, 2 * h + 2), 32767])
+        sg = bn(n, r.choice(edges), y=y, dy=dy, tmax=tmax, kw=r.choice([1, r.randrange(1, 30), r.randrange(1, 30), 255]) if tmax else r.choice([0, 8]),
+                s=r.choice([0, r.randrange(1, 30), r.randrange(1, 30), 255]), fl=r.choice([1, 2, 3, 255]), dens=r.choice([0, 24, 128, 255]),
+                hot=r.randrange(16), tip=r.randrange(16), scorch=r.randrange(16), ember=r.randrange(16), char=r.randrange(16),
+                below=r.choice([r.randrange(16), VAC_NEW | r.randrange(0, n + 1) << 8]), seed=r.randrange(0x10000), opt=r.choice([0, 0x80]), **ez)
+        return sg, min(y + dy, 32767)
+    n = r.choice([r.randrange(1, 9), 6])
+    y0 = r.choice([0, 0, r.randrange(0, h + 1), 32767])
+    sg, y1 = burn(n, y0)
+    k = r.randrange(4)
+    lead = [w2(r.randrange(1, 3))] if r.random() < 0.3 else []
+    if k == 0: tracks = [track(rect(*A), 0xFF, *lead, sg)]
+    elif k == 1: tracks = [track(rect(*A), r.randrange(16), *lead, sg, *([burn(r.randrange(1, 9), y1)[0]] if r.random() < 0.5 else []))]
+    elif k == 2:
+        m = r.randrange(1, 5)
+        ip = sh(m, w=(w, r.randrange(w)), vacate=r.randrange(16)) if r.random() < 0.5 else fl2(m, K_OLD, r.choice(edges), f=(0, 4096), vacate=r.randrange(16))
+        tracks = [track(rect(*A), 0xFF, ip), track(rect(*A), r.choice([0xFF, r.randrange(16)]), w2(m), sg)]
+    else:
+        iw, ih = r.randrange(1, w + 1), r.randrange(1, h + 1)
+        tracks = [track(rect(*A), 0xFF, *lead, sg), track(rect(A[0] + r.randrange(w - iw + 1), t + r.randrange(h - ih + 1), iw, ih), r.randrange(16), f2(r.randrange(1, 9), r.randrange(16)))]
+    rec = bytearray(prog2(*tracks, fl=OWN | (LAND if r.random() < 0.3 else 0), reg=False))
+    at = bytes(rec).find(sg)
+    if r.random() < 0.2: rec[at + r.choice([3, 4, 5, 6, 11, 17, 18, 20, 26, 27, 28, 33, 35, 35, 36, 37, 39])] = r.randrange(256)
     return bytes(rec)
 
 # ---- --c3x (stage X2D, `C3-decisions.md` Y, C-2): what `--c3` never made. Only gen_c1's c3 path with C3X reaches it.
@@ -1047,7 +1089,7 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
             ops += extra
         steps.append(step(*ops))
     return {"name": f"fuzz{'dw' if c3 and DW else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
-            "panel": True, "features": list(V7_INPUT_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
+            "panel": True, "features": list(V7_BURN_SETS if cc.get("burn") else V7_INPUT_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
             "steps": steps}
 
 def main():
@@ -1070,7 +1112,8 @@ def main():
                     "version-2 programs bound as entries 6 and 7 on list 2 as a ring, the report-only tap held by two "
                     "lists in turn, the item table rewritten in place (stage DW-3h)")
     ap.add_argument("--c5a", action="store_true", help="with --c3: §12's bits 14 and 15 — FLOW over line profiles, the "
-                    "vacate 0x10/0x11 and its ramp, SHRINK's carry, row profile and quiver, waiting tracks (stage AK1a)")
+                    "vacate 0x10/0x11 and its ramp, SHRINK's carry, row profile and quiver, waiting tracks (stage AK1a) — and bit 16's "
+                    "BURN (stage AK1b-1)")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C5A = a.c5a
