@@ -404,7 +404,7 @@ selection read as competing for attention. Adam: the bars belong **"as far back 
 | **−1** (far) | **chrome** — both bars and their dividers, always the Global row | D |
 
 🆕 **Popovers (2026-09-12, §4.11):** the FOCUSED popover owns plane 0; one beneath it in the stack
-recedes by the Global `Popover step` (default one notch) via a per-lens mode-9 copy; content stays at
+recedes by the Global `Popover step` (default one notch; its price: §4.11); content stays at
 −1. At most two visible.
 
 **Depth is a z-order *signal*, not decoration** — the eye reads the layering pre-attentively.
@@ -1688,11 +1688,13 @@ the second flash (`REPLAN.md` §4 K). The design, in the shell's terms:
 - **Width is the app's call** (verdict 5): a per-app default, a per-app `Popover width` Settings row,
   and a value at spawn. Global `Popover width` is the default cap (480), `Popover step` the stack step.
 - **Depth and stacking** (§3.1): the focused popover owns plane 0 (cached text is flat there); the one
-  beneath recedes by the step with a per-lens copy (+4 B/rect); at most two visible, the rest queue
+  beneath recedes by the step (+155 B in a menu's open at a box of 104 rows and a menu of 78, measured on
+  the simulator; the compositor prices a copy pair at 35 B, modeled); at most two visible, the rest queue
   behind `+N`. Global `Depth` moves everything.
 - **Focus:** the top has focus; the ring grammar is unchanged (tap acts on the row, double-tap
   dismisses, scroll moves). An arrival never steals focus from an interactive popover — it shows
-  DIM above and takes focus when the top is dismissed; the §4.5 grace applies over a window; an
+  DIM above and takes focus only after the top has closed; the §4.5 grace applies over a window, and a
+  box beneath a menu gets it from the menu's close (a cancel and a committed row alike), focus at its end; an
   emergency cancels MENU/CONFIRM/PEEK and takes focus over DECK/ASK. The window's paint stays
   suspended beneath.
 - **Content:** markdown subset, kv rows, tables that reflow to cards, drawn charts, images as strips
@@ -1701,7 +1703,7 @@ the second flash (`REPLAN.md` §4 K). The design, in the shell's terms:
 - **The Claude path:** a `deck.v1` JSON pushed by `damage-show` to the service, taught to every
   session by a user-level skill; history in `~/.damage/decks/` as a Files location. `POPOVER.md` §5.
 
-Costs (modeled, `POPOVER.md` §2.3): open ≤ 1 KB, dismiss 1–3 KB, a plane step +4 B/rect.
+Costs (modeled, `POPOVER.md` §2.3): open ≤ 1 KB, dismiss 1–3 KB; a plane step +155 B (measured, as above).
 
 ## 5. Compositor engine
 
