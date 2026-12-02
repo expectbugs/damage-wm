@@ -761,7 +761,10 @@ class MusicLaneShellTest {
             r.setRow("Music Mode · card", "off")
             r.until("card off: settled, no chain") { r.shell.isQuiescent() && r.laneTagIn(Arm.RIGHT) == null }
             delay(400)
-            level7(art).let { if (it > art0 / 2) wrong += "card off: the card's art stays on RIGHT's shadow ($it of $art0 px)" }
+            // stage L2Z (MUS-L2-V2 finding 1): read as gone (5 %) — without the safe rect's clear the lyrics' paint from y 72 down
+            // leaves the art's top rows, 44 % of it (the reader's arithmetic), which a 50 % threshold let through
+            level7(art).let { println("card off: $it of $art0 px of the art's level 7 left on RIGHT's shadow")
+                if (it > art0 / 20) wrong += "card off: the card's art stays on RIGHT's shadow ($it of $art0 px)" }
             r.setRow("Music Mode · card", "on")
             if (!within(5_000) { r.shell.isQuiescent() && r.held()?.second == bar && r.holds() == 1 && r.laneTagIn(Arm.RIGHT) != null })
                 wrong += "card on again: no chain on the card's bar (held ${r.held()}, ${r.holds()} rect(s), RIGHT's tag ${r.laneTagIn(Arm.RIGHT)})"
