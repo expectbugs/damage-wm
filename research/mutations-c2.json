@@ -6148,17 +6148,17 @@
   "file": "transport/Transport.kt",
   "edits": [
    [
-    "        (if (effects) wm.damage.core.wire.CfwModes.TRANSITION_REGION else 0) else",
-    "        0 else"
+    "        (if (effects) wm.damage.core.wire.CfwModes.TRANSITION_REGION + wm.damage.core.wire.CfwModes.EMBLEM_BLOCK else 0)\n        else",
+    "        0\n        else"
    ]
   ],
   "tests": [
-   "*TransitionShellTest*"
+   "*TransitionShellTest.aSelectAtStage5IsAHeldTransition_DP2"
   ],
   "expect": [
    "aSelectAtStage5IsAHeldTransition_DP2"
   ],
-  "note": "C3-DP2: DP2: the atlas's layout not shortened by the region (it would overlap Main's region) (lane row `atlas-room`)",
+  "note": "C3-DP2: DP2: the atlas's layout not shortened by the region (it would overlap Main's region) (lane row `atlas-room`) [re-pointed at A1: the layout is shortened by the emblem block too; the run narrowed to the pin]",
   "from": "C3-DP2"
  },
  {
@@ -6602,18 +6602,17 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "        Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE)",
-    "        Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.EXPLODE)"
+    "        Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE,",
+    "        Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.EXPLODE,"
    ]
   ],
   "tests": [
-   "wm.damage.core.TransitionShellTest",
-   "wm.damage.core.TransitionsTest"
+   "*TransitionsTest.theTierRowsShowOnlyAtStage5WithTheRuledDefaults_DP2"
   ],
   "expect": [
    "theTierRowsShowOnlyAtStage5WithTheRuledDefaults_DP2"
   ],
-  "note": "C3-DM-T (round 2): Encode and Matrix not offered by Select and Back: their rows are not shown (the shell plays a stored id either way) (lane row `effects-listed`)",
+  "note": "C3-DM-T (round 2): Encode and Matrix not offered by Select and Back: their rows are not shown (the shell plays a stored id either way) (lane row `effects-listed`) [re-pointed at A1: the list gained The Batman and CRT on a second line; the run narrowed to the pin]",
   "from": "C3-DM-T (round 2)"
  },
  {
@@ -6821,8 +6820,8 @@
   "file": "shell/SettingsWindow.kt",
   "edits": [
    [
-    "                \"$l ms\" + (wm.damage.core.motion.Transitions.clampedPlayMs(l, get().framesOf(t))?.let { \" (plays $it ms)\" } ?: \"\") +",
-    "                \"$l ms\" +"
+    "(if (f == 0) \"auto\" else \"$f\") + \" (${tm.steps} × ${\"%.0f\".format(tm.period * 1000.0 / 1024)} ms a half)\" +",
+    "(if (f == 0) \"auto\" else \"$f\") +"
    ]
   ],
   "tests": [
@@ -6831,7 +6830,7 @@
   "expect": [
    "theTierRowsShowOnlyAtStage5WithTheRuledDefaults_DP2"
   ],
-  "note": "C3-X2T: item 7: the Length row does not say what a clamped period plays (lane row `x2t-rows-plays`)",
+  "note": "C3-X2T: item 7: the Length row does not say what a clamped period plays (lane row `x2t-rows-plays`) [re-pointed at A1Y: the length always plays now (the frames give), so the Length row says the length alone; the Frames row says what plays, T steps × P a half — the same intent]",
   "from": "C3-X2T"
  },
  {
@@ -9745,7 +9744,7 @@
   "file": "motion/Transitions.kt",
   "edits": [
    [
-    "        if (fit <= base.period) return base\n",
+    "        if (!auto && fit <= base.period) return base\n",
     ""
    ],
    [
@@ -9759,7 +9758,7 @@
   "expect": [
    "warpAndFlipFitTheirMeasuredStep_X1MX2"
   ],
-  "note": "C3 X1MX2 item 3's class (re-pointed by C3 X2MX2 item 4, decisions CJ (5): the form the fix replaced, the period the larger of the setting's and the fit and the frames from it): the frames give at the setting's own period — whole-tick rounding (2 × 58 = 116 ticks against 115.2) drops a step (Warp at 288, 225 ms / 4 frames plays one step a half)",
+  "note": "C3 X1MX2 item 3's class (re-pointed by C3 X2MX2 item 4, decisions CJ (5): the form the fix replaced, the period the larger of the setting's and the fit and the frames from it): the frames give at the setting's own period — whole-tick rounding (2 × 58 = 116 ticks against 115.2) drops a step (Warp at 288, 225 ms / 4 frames plays one step a half) [re-pointed at A1: the early return is skipped under Auto for The Batman and CRT]",
   "from": "C3-X1MX2, re-pointed C3-X2MX2"
  },
  {
@@ -10465,8 +10464,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "!pumpStagePiece(st) && !mainList.pumpLane(st) &&\n                !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)",
-    "!pumpStagePiece(st) && !pumpWheel(st) && !mainList.pumpLane(st) &&\n                !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWindowList(st)) pumpStage(st)"
+    "!pumpStagePiece(st) && !mainList.pumpLane(st) &&\n                !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)",
+    "!pumpStagePiece(st) && !pumpWheel(st) && !mainList.pumpLane(st) &&\n                !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWindowList(st)) pumpStage(st)"
    ]
   ],
   "tests": [
@@ -10475,7 +10474,7 @@
   "expect": [
    "theBlockIsStagedAheadAfterMainsStagingAndCountedWithTheWheelNeverOpened_DW1a"
   ],
-  "note": "C3 DW-1a (CK A3): the wheel's lane ahead of Main's in the idle chain — the block goes before Main's staging at a start in Main [re-pointed at C3 TXB: the idle chain gained pumpTxbStage]",
+  "note": "C3 DW-1a (CK A3): the wheel's lane ahead of Main's in the idle chain — the block goes before Main's staging at a start in Main [re-pointed at C3 TXB: the idle chain gained pumpTxbStage] [re-pointed at A1: the idle chain gained pumpEmblemStage] [re-pointed at A1Y: the emblem lane now goes ahead of the notice lane (D74 item 4); the edit as before]",
   "from": "DW-1a"
  },
  {
@@ -16278,5 +16277,302 @@
   ],
   "note": "MUS-L2-V2 finding 1 (stage L2Z): an Invalidate in Exclusive mode paints a delta without re-laying the shell (L2X's line before) — Music's own Size set while the mode is up waits for the mode's end (the shadow pin: the shell is at 480)",
   "from": "MUS-L2Z"
+ },
+ {
+  "id": "A1-emblem-source-ungated",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (rec == null || rec.off != block.first || state != StagedRecord.State.PROVEN)",
+    "if (false)"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "expect": [
+   "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "note": "A1 (ANIM-A spec §3): a Batman act draws only from an emblem block counted this session; ungated, the first Select (its write held back) plays the Batman from a block that is not on the glasses",
+  "from": "A1"
+ },
+ {
+  "id": "A1-emblem-kept-across-session-start",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "emblemReset()                         // stage A1: and the emblem block",
+    "// A1 mutant: the emblem block's record kept across a session start"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "expect": [
+   "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "note": "A1 (ANIM-A spec §3): a session start (a fresh acquire frees the cache, as the wake from the firmware's Silent Mode does; here the transport's restart) clears the block's record, so the block is written and counted again before a Batman act draws from it",
+  "from": "A1"
+ },
+ {
+  "id": "A1-emblem-lane-below-stage5",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "val block = st.emblemBlock ?: return false",
+    "val block = st.emblemBlock ?: (0 until wm.damage.core.wire.CfwModes.EMBLEM_BLOCK)"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.belowStage5NoBlockIsWrittenAndTheScreenLandsAtOnce_A1"
+  ],
+  "expect": [
+   "belowStage5NoBlockIsWrittenAndTheScreenLandsAtOnce_A1"
+  ],
+  "note": "A1 (ANIM-A spec §3): below ladder stage 5 there is no emblem block and its lane writes nothing (the bytes it would write lie in the atlas's layout)",
+  "from": "A1"
+ },
+ {
+  "id": "A1-batman-not-left-out-of-the-pick",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if ((effect.glyphs || effect.resident) && pool.remove(effect))",
+    "if (effect.glyphs && pool.remove(effect))"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "expect": [
+   "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "note": "A1 (ANIM-A spec §3): a Batman whose block is not counted leaves the act's pick with the reason and the tier's default plays; without the branch the act is refused and the screen lands at once",
+  "from": "A1"
+ },
+ {
+  "id": "A1-emblem-lane-ignores-glyph-hold",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false",
+    "if (emblemRefused != null || !emblemWanted()) return false"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.theBlocksWriteWaitsForAGlyphRunsEnd_A1Y"
+  ],
+  "expect": [
+   "theBlocksWriteWaitsForAGlyphRunsEnd_A1Y"
+  ],
+  "note": "A1: the emblem lane holds while a glyph run holds the cache writes (C3 DM-T, D6) [A1Y: pinned by a Matrix Select held in its frame phase, the Batman checked in another tier]",
+  "from": "A1"
+ },
+ {
+  "id": "A1Y-length-floor",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "val steps = stepsOf(lengthMs, frames).coerceAtMost(most).coerceAtLeast(fewest)",
+    "val steps = stepsOf(lengthMs, frames).coerceAtLeast(fewest)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theLengthHoldsAtEveryFrameCountTheRowsReach_A1Y"
+  ],
+  "expect": [
+   "theLengthHoldsAtEveryFrameCountTheRowsReach_A1Y"
+  ],
+  "note": "A1Y item 1 (D74 item 1; MOTION.md §7, the length holds, frames give): at the period's floor the frames give; without it 20/24/28 frames at 225 and 300 ms (16 at 225) play 250-438 ms",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-length-ceiling",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "val steps = stepsOf(lengthMs, frames).coerceAtMost(most).coerceAtLeast(fewest)",
+    "val steps = stepsOf(lengthMs, frames).coerceAtMost(most)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theLengthHoldsAtEveryFrameCountTheRowsReach_A1Y"
+  ],
+  "expect": [
+   "theLengthHoldsAtEveryFrameCountTheRowsReach_A1Y"
+  ],
+  "note": "A1Y item 1: at the period's ceiling the frames give too; without it 600 ms at 4 frames and 800 at 4 and 6 play 500, 500 and 750 ms",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-emblem-cause-unsaid",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (rec == null && !ledgerReadable(st))\n            throw wm.damage.core.geom.LintError(\"The Batman: the emblem block's write cannot be counted on the glasses (Cached text off, or no count on this build)\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.withCachedTextOffTheBatmanLeavesThePickSayingWhy_A1Y"
+  ],
+  "expect": [
+   "withCachedTextOffTheBatmanLeavesThePickSayingWhy_A1Y"
+  ],
+  "note": "A1Y item 3 (D74 item 3): with Cached text off each act's journal names the cause, not 'not made yet'",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-emblem-lane-after-notices",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "!pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st)",
+    "!pumpNoticeStage(st) && !pumpEmblemStage(st) && !pumpLaneStage(st)"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.theBlockGoesAheadOfTheNoticesProgramsAtHisSession_A1Y"
+  ],
+  "expect": [
+   "theBlockGoesAheadOfTheNoticesProgramsAtHisSession_A1Y"
+  ],
+  "note": "A1Y item 4 (D74 item 4, replacing D66 item 11): the block's lane ahead of the notice's, so after a start at 256 KiB with BIND the block waits for one count, not for the notice's three to nine",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-emblem-proven-clause-narrowed",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (rec == null || rec.off != block.first || state != StagedRecord.State.PROVEN)",
+    "if (rec == null || rec.off != block.first)"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.theBatmanDrawsOnlyFromABlockCountedThisSession_A1",
+   "*EmblemBlockTest.anActWhileTheBlocksWriteIsAckedAndNotCountedLeavesTheBatmanOut_A1Y"
+  ],
+  "expect": [
+   "anActWhileTheBlocksWriteIsAckedAndNotCountedLeavesTheBatmanOut_A1Y"
+  ],
+  "note": "A1Y (reader b, finding 1): an act draws from the block only once its write is counted (PROVEN), not when it is merely acked; narrowed, an act inside the count's lag plays the Batman from a block no reading has vouched for",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-emblem-lane-ledger-term",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false\n        if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld || !ledgerReadable(st)) return false",
+    "if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false\n        if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld) return false"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.withCachedTextOffTheBatmanLeavesThePickSayingWhy_A1Y"
+  ],
+  "expect": [
+   "withCachedTextOffTheBatmanLeavesThePickSayingWhy_A1Y"
+  ],
+  "note": "A1Y item 8 (reader a): the block's lane writes only where its write can be counted (ledgerReadable); without it, with Cached text off, a record is written that nothing counts",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-emblem-sent-not-rearmed",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (rec.state == StagedRecord.State.SENT && stageInFlightRec !== rec) rec.state = StagedRecord.State.WANTED\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.aRefusedWriteOfTheBlockGoesAgain_A1Y"
+  ],
+  "expect": [
+   "aRefusedWriteOfTheBlockGoesAgain_A1Y"
+  ],
+  "note": "A1Y item 8 (reader a): a refused write of the block leaves its record SENT and not in flight; the lane marks it wanted again, else the block is never counted this session and the Batman never plays",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-emblem-kept-after-foreign-writer",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "emblemReset()                         // stage A1: so is the emblem block",
+    "// A1Y mutant: the emblem block's record kept after another writer"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.anotherWriterInTheCacheDropsTheBlocksRecord_A1Y"
+  ],
+  "expect": [
+   "anotherWriterInTheCacheDropsTheBlocksRecord_A1Y"
+  ],
+  "note": "A1Y item 8 (reader a): another writer's bytes in the live cache drop the block's record with the atlas; kept, an act could draw from a block another writer may have overwritten",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-tier-frames-normalized",
+  "file": "shell/ShellSettings.kt",
+  "edits": [
+   [
+    "selectFrames = if (selectFrames in TIER_FRAME_COUNTS) selectFrames else 10",
+    "selectFrames = if (selectFrames in FRAME_COUNTS) selectFrames else 10"
+   ],
+   [
+    "backFrames = if (backFrames in TIER_FRAME_COUNTS) backFrames else 10",
+    "backFrames = if (backFrames in FRAME_COUNTS) backFrames else 10"
+   ],
+   [
+    "lockFrames = if (lockFrames in TIER_FRAME_COUNTS) lockFrames else 10",
+    "lockFrames = if (lockFrames in FRAME_COUNTS) lockFrames else 10"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.aTiersStoredFramesLoadAsStored_A1Y"
+  ],
+  "expect": [
+   "aTiersStoredFramesLoadAsStored_A1Y"
+  ],
+  "note": "A1Y item 8 (reader a): a tier's stored 20, 24 or 28 frames load as stored; normalized by the Scroll rows' list they load as 10",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-emblem-wanted-always",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "private fun emblemWanted(): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { wm.damage.core.motion.Transitions.Effect.BATMAN.id in settings.effectsOf(it) }",
+    "private fun emblemWanted(): Boolean = true"
+   ]
+  ],
+  "tests": [
+   "*EmblemBlockTest.theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "expect": [
+   "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
+  ],
+  "note": "A1Y item 8 (reader a: a pin, no row): the block is written only while a tier checks the Batman (D66 item 12)",
+  "from": "A1Y"
+ },
+ {
+  "id": "A1Y-auto-own-fit-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "val auto = frames <= 0 && (effect == Effect.BATMAN || effect == Effect.CRT)",
+    "val auto = false"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theBatmanAndCrtPlayTheirOwnFitUnderAuto_A1"
+  ],
+  "expect": [
+   "theBatmanAndCrtPlayTheirOwnFitUnderAuto_A1"
+  ],
+  "note": "A1Y item 8 (reader a: a pin, no row): under Auto the Batman and CRT play their own fit (28 frames at 450 ms), not Auto's 16-frame cap (D27 (1), (2))",
+  "from": "A1Y"
  }
 ]
