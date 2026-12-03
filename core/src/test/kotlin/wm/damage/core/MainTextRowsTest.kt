@@ -405,6 +405,11 @@ class MainTextRowsTest {
                 assertEquals(CfwModes.KIND_CURSOR to pan.step, pan.rules[3].let { it.kind to it.arg }, "$what: P3 the cursor before the move and the step")
                 assertEquals(CfwModes.KIND_ARG to 0, pan.rules[1].let { it.kind to it.arg }, "$what: P1 free")
             }
+            // the fit counts the rain's cells (FitRatesTest: 33.1 µs each): with 400 glyphs a step, past the shortest period, P is longer by them
+            val area = ScrollEffects.areaPx(ScrollEffect.MATRIX, ms.layout, ms.listD, ms.bandD)
+            val (with, without) = ScrollEffects.rowsTiming(ms.plays, ms.layout, ms.listD, ms.bandD, motion(ScrollEffect.MATRIX), 400).first to
+                ListStaging.timingOf(ListStaging.fastStepMs(area, 0, glyphs = 400), motion(ScrollEffect.MATRIX)).first
+            assertTrue(with - without >= ScrollEffects.rainCells(ScrollEffect.MATRIX, ms.layout) * ListStaging.FAST_US_PER_RAIN_CELL / 1000 - 1, "h$h: the rain is in the fit: P $with with it, $without without")
             val cap = notches(ms).maxOf { it.pan.program.cost(it.p) } * 1000 / Motion.BUDGET_CAP
             val capD = notches(depth).maxOf { it.pan.program.cost(it.p) } * 1000 / Motion.BUDGET_CAP
             val owed = assertNotNull(depth.remake(motion(ScrollEffect.MATRIX), MainLocalCheck.effectsAt(true)) as? ListStaging.Remake.Owed, "h$h: a change to Matrix re-makes the pans alone")
