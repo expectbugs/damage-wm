@@ -87,7 +87,7 @@ class TermRender(private val text: TextRasterizer) {
     /**
      * Paint the LIVE pane [frame] into [rect] (cleared to BG — Canvas owns its
      * area). [wantContext] is the Settings row; the frame's own contextRows
-     * bound it (an alternate-screen pane simply has none — TmuxModel).
+     * bound it (an alternate-screen pane's are its scrollback's, 12 at most).
      */
     fun render(g: Gray8, rect: Rect, frame: PaneFrame, wantContext: Boolean): FitSpec {
         g.fillRect(rect, Level.BG)

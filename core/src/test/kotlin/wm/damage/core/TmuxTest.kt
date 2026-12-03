@@ -374,6 +374,9 @@ class TmuxProviderTest {
             assertEquals(2, f.cursorX)
             assertTrue(f.cursorVisible)
             assertEquals(listOf("hello world", "line two"), f.lines)
+            // SCR S1F: 100 context lines for a normal pane (the first notches are local), 12 for a full-screen program
+            val asked = exec.scripts.first { "alternate_on" in it }
+            assertEquals(listOf("-S -12", "-J -S -100"), Regex("(-J )?-S -\\d+").findAll(asked).map { it.value }.toList(), asked)
             delay(150)
             assertEquals(1, frames.size, "an unchanged pane pushes nothing")
             exec.capture = "80\t22\t2\t1\t1\t0\nhello world\nline THREE"

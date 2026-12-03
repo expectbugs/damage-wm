@@ -59,12 +59,13 @@ internal class ScrollTmux : TmuxProvider {
     /** While set, `history` waits for it (30 s at most: a test that ended early leaves no thread behind). */
     @Volatile var gate: CountDownLatch? = null
     @Volatile var fails = false
+    @Volatile var sendFails = false
     val asks = AtomicInteger(0)
     override fun addListener(l: TmuxProvider.Listener) { listeners.add(l) }
     override fun removeListener(l: TmuxProvider.Listener) { listeners.remove(l) }
     override fun subscribe(l: TmuxProvider.Listener, target: TmuxTarget?) {}
     override fun sendKeys(target: TmuxTarget, keys: List<String>) {}
-    override fun sendLiteral(target: TmuxTarget, text: String) {}
+    override fun sendLiteral(target: TmuxTarget, text: String) { if (sendFails) throw IllegalStateException("PC out of reach") }
     override fun history(target: TmuxTarget, lines: Int): List<String> {
         asks.incrementAndGet()
         val a = answer
@@ -439,6 +440,26 @@ class TmuxScrollTest {
         }
     }
 
+    /** SCR S1F: a line typed and run while he is in the scrollback leaves it, with what it had to say. Unfixed: LIVE's title
+     *  kept saying it, and it hid every later notice. */
+    @Test
+    fun aLineRunFromTheScrollbackLeavesItWithItsWords() {
+        val spy = WrapSpy()
+        withWindow(spy) { w, p, svc ->
+            fun run(line: String) = svc.on { assertTrue(w.onTypedText(line)); (w.view() as WindowView.ListView).onCommit(0) }
+            p.answer = (1..300).map { "another text $it" }
+            p.frame(ScrollTmux.pane(500, context = 100))
+            content(w, svc, spy)
+            up(w, svc)
+            wait("the title says it: ${w.title()}") { "older lines not joined" in svc.on { w.title() } }
+            run("make")
+            assertEquals("claude", svc.on { w.title() }, "the live pane, nothing of the scrollback's")
+            p.sendFails = true
+            run("make again")
+            wait("a later notice shows: ${w.title()}") { "PC out of reach" in svc.on { w.title() } }
+        }
+    }
+
     /** Unfixed: a failed capture took him back to LIVE out of whatever he was reading. */
     @Test
     fun aFailedCaptureLeavesHimInTheLocalLinesAndSaysSo() {
@@ -492,6 +513,13 @@ class TmuxScrollTest {
         assertEquals(null, joinOlder(t(81..120), 20, t(1..90) + listOf("x") + t(91..130)), "one line that differs above the screen: no match")
         assertEquals(null, joinOlder(t(81..120), 1, t(1..86)), "a handful of lines is not a match")
         assertEquals(null, joinOlder(t(81..120), 20, emptyList()), "an empty answer: no match")
+        // SCR S1F: `capture-pane -e` writes a colour code where the colour changes from the last cell WRITTEN, so after coloured
+        // text the first line that has text differs from the local one; the blank lines before it say nothing
+        val esc = "\u001b[39mplain 2"
+        assertEquals(listOf("g", "", esc) + t(3..60), joinOlder(listOf("", "plain 2") + t(3..60), 20, listOf("g", "", esc) + t(3..70)),
+            "a blank first line, and the colour before it ended: the capture's own lines take the place of both")
+        assertEquals(null, joinOlder(listOf("", "", "x"), 1, listOf("a", "", "", "x")), "nothing after the first line with text: no match")
+        assertEquals(t(1..5) + List(30) { "" }, joinOlder(List(30) { "" }, 10, t(1..5) + List(30) { "" }), "blank lines only: as they match")
         val rep = List(60) { "again" }
         assertEquals(List(100) { "again" } , joinOlder(rep, 20, List(100) { "again" })!!.takeLast(100), "output that repeats reads as one text")
     }

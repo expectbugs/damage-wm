@@ -317,18 +317,20 @@ private const val JOIN_MIN = 8
 /**
  * SCR S1a L: [capture]'s older lines above the frozen [local] ones (a live capture's, [context] of them at least above
  * its screen — those no longer change), by an EXACT match of the local top lines; null without one. The newer lines of
- * [capture] are not taken: the scrollback is frozen. The first local line is not part of the match and [capture]'s takes
- * its place: a capture begins at a ROW, which can lie inside a wrapped logical line, and its colour codes begin from
- * nothing. Where the lines match in more than one place (output that repeats itself) the longest match wins, then the
- * newest.
+ * [capture] are not taken: the scrollback is frozen. The local lines through the first one that has TEXT are not part of
+ * the match and [capture]'s take their place: a capture begins at a ROW, which can lie inside a wrapped logical line, and
+ * its colour codes begin from nothing — tmux writes one on a change from the last cell written, carried over blank lines
+ * (SCR S1F: so a blank first line is not enough to skip). A match holds one line at least. Where the lines match in more
+ * than one place (output that repeats itself) the longest match wins, then the newest.
  */
 internal fun joinOlder(local: List<String>, context: Int, capture: List<String>): List<String>? {
-    var most = maxOf(context - 1, minOf(JOIN_MIN, local.size - 1)) - 1
+    val s = local.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0) + 1
+    var most = maxOf(context - s, minOf(JOIN_MIN, local.size - s), 1) - 1
     var at = -1
     for (i in capture.indices.reversed()) {
         var n = 0
-        while (1 + n < local.size && i + 1 + n < capture.size && local[1 + n] == capture[i + 1 + n]) n++
+        while (s + n < local.size && i + s + n < capture.size && local[s + n] == capture[i + s + n]) n++
         if (n > most) { most = n; at = i }
     }
-    return if (at < 0) null else capture.subList(0, at + 1) + local.subList(1, local.size)
+    return if (at < 0) null else capture.subList(0, at + s) + local.subList(s, local.size)
 }

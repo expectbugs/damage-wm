@@ -899,7 +899,7 @@ class TmuxGlasses(
                 }
             }
         } else {
-            level = Level_.LIVE
+            leaveHistory()          // SCR S1F: he may have typed it there; what that history had to say goes with it
             busy("typing into ${t.label}") {
                 provider.sendLiteral(t, line)
                 provider.sendKeys(t, listOf("Enter"))   // always-run on confirm (G2CC, Adam 2026-06-18)
