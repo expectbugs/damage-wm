@@ -285,6 +285,8 @@ object Snapshot {
         save(sim, out, "35-music-youtube")
         repeat(2) { shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }    // → queue
         settle(shell)
+        iconsSettled()
+        save(sim, out, "35q-music-queue")                  // the queue card's three lines (C4 K4d)
         // the card at 288: the window's Size row, applied on the next focus
         shell.services.runOnShell { m.win.appSettings().first { it.name == "Size" }.apply("288") }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → Main

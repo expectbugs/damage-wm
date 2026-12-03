@@ -692,7 +692,7 @@ class GamesGlasses(
         Draw.fit(g, tx, r.x + 8, r.y + l2, line1, Level.BODY, fLensBody, r.w - 16)
         val ladder = "up every ${HoldemRules.HANDS_PER_LEVEL} hands: ${spec.ladder()}"
         if (lensThirdFits(r)) {
-            Draw.fit(g, tx, r.x + 8, r.y + lens3(l2), ladder, Level.DIM, fLensTail, r.w - 16)
+            Draw.fit(g, tx, r.x + 8, Draw.insideBand(tx, fLensTail, r.y + lens3(l2), r.bottom), ladder, Level.DIM, fLensTail, r.w - 16)
         }
     }
 
@@ -1548,7 +1548,7 @@ class GamesGlasses(
         val l2 = lens2()
         Draw.fit(g, tx, r.x + 8, r.y + l2, bits.joinToString(" · "), Level.BODY, fLensBody, r.w - 16)
         if (lensThirdFits(r)) {
-            Draw.fit(g, tx, r.x + 8, r.y + lens3(l2), if (c.id == ME) "that's you" else h2h,
+            Draw.fit(g, tx, r.x + 8, Draw.insideBand(tx, fLensTail, r.y + lens3(l2), r.bottom), if (c.id == ME) "that's you" else h2h,
                 Level.DIM, fLensTail, r.w - 16)
         }
     }
@@ -1809,8 +1809,9 @@ class GamesGlasses(
         /** The three-line lens ladder, in pixels from the lens top — the
          *  DESIGN at 100 %, and the floors of `lens2()` / `lens3()` (review
          *  §29). Measured: 17 bold inks 25 px, 13 inks 20 and 11 inks 17, so
-         *  2 / 28 / 48 sets every ascent inside the 64 px box and only empty
-         *  descent tails cross the bottom rule. */
+         *  2 / 28 / 48 sets every ascent inside the 64 px box; the third line
+         *  is drawn at 46 (`Draw.insideBand`), so that its whole glyph box is
+         *  inside too and it is text on text rows (C4 K4d). */
         const val LENS_1 = 2
         const val LENS_2 = 28
         const val LENS_3 = 48

@@ -957,14 +957,15 @@ class MusicGlasses(
         Draw.fit(g, tx, x0, y2, dn(Fmt.artistAlbum(t).ifEmpty { "—" }, fBody), Level.BODY, fBody, r.w - 68 - 8 - bw2)
         if (boostBadge.isNotEmpty()) Draw.right(g, tx, r.right - 8, y2 + 2, boostBadge, Level.MID, fSmall)
         val y3 = minOf(maxOf(r.y + 48, y2 + tx.metrics(fBody).ascent + 4), r.bottom - tx.metrics(fSmall).ascent)
+        val y3t = Draw.insideBand(tx, fSmall, y3 - 2, r.bottom)      // the words' own place: their whole glyph box inside the band (C4 K4d)
         if (idx == st.index) {
             stateGlyph(g, x0, y3, Level.MID)
             val dur = st.durMs.takeIf { it > 0 } ?: t.durMs.toLong()
             val pos = player.positionMs().coerceIn(0, maxOf(0, dur))
             Icons.blocks(g, x0 + 16, y3 + 2, 144, 6, if (dur > 0) pos.toDouble() / dur else 0.0, n = 12, level = Level.of(6))
-            Draw.fit(g, tx, x0 + 172, y3 - 2, "${Fmt.mmss(pos)} / ${Fmt.mmss(dur)}", Level.DIM, fSmall, r.w - 68 - 172 - 8)
+            Draw.fit(g, tx, x0 + 172, y3t, "${Fmt.mmss(pos)} / ${Fmt.mmss(dur)}", Level.DIM, fSmall, r.w - 68 - 172 - 8)
         } else {
-            Draw.fit(g, tx, x0, y3 - 2, "${idx + 1}/${st.queue.size} · ${st.mode.label}${if (idx > st.index) " · up next" else ""}", Level.DIM, fSmall, r.w - 76)
+            Draw.fit(g, tx, x0, y3t, "${idx + 1}/${st.queue.size} · ${st.mode.label}${if (idx > st.index) " · up next" else ""}", Level.DIM, fSmall, r.w - 76)
         }
     }
 

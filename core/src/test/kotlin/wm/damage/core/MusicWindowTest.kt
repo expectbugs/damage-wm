@@ -672,7 +672,7 @@ class MusicWindowTest {
     }
 
     /** A small catalog-backed library for the window (the desktop's ScriptedMusic shape, in core). */
-    private class TestLib : wm.damage.core.windows.music.MusicLibrary {
+    internal class TestLib : wm.damage.core.windows.music.MusicLibrary {
         val ops = ArrayList<String>()
         val tracks = listOf(
             wm.damage.core.windows.music.TrackMeta(1, "Time", "Pink Floyd", "Dark Side", 413_000, 4, 1, 1973, listOf("rock"), listOf("reflective"), hasLyrics = true, folder = "Library/PF"),

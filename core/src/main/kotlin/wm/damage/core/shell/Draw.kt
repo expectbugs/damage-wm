@@ -35,6 +35,14 @@ object Draw {
         maxOf(designY, line1Y + ink(tx, f1) - 2)
 
     /**
+     * Where a lens band's last line goes (C4 K4d, D134 item 9): at [y], or two rows higher where that puts its whole glyph box
+     * ([ink]: the atlas's line height) above the band's end [bottom] — on text rows a line whose box the band's edge cuts stays
+     * a picture. Two rows are the descender overlap [lineBelow] allows; a line that needs more stays where it was.
+     */
+    fun insideBand(tx: TextRasterizer, f: FontSpec, y: Int, bottom: Int): Int =
+        if (y + ink(tx, f) > bottom && y - 2 + ink(tx, f) <= bottom) y - 2 else y
+
+    /**
      * Draw [str] at ([x],[y]) in [f]/[lv], fitted to [maxW]. A string that
      * does not fit is cut to fit AND gets the drawn continuation mark at the
      * right edge of the box ([x]+[maxW]). Returns true when it was cut.
