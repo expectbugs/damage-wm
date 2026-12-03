@@ -504,7 +504,9 @@ object MotionCheck {
      * at 8 steps a half ([STRIPS]).
      */
     /** One strip: its base name, the play, the area's height and the timing. */
-    private class Strip(val name: String, val tier: Transitions.Tier, val e: Transitions.Effect, val rev: Boolean, val h: Int, val timing: Transitions.Timing)
+    private class Strip(val name: String, val tier: Transitions.Tier, val e: Transitions.Effect, val rev: Boolean, val h: Int, val timing: Transitions.Timing,
+                        /** Stage A1: the Batman's emblem width when not the committed 160 px (the clip tries 200). */
+                        val emblemW: Int = 0)
 
     /** Every play at 352 and 450 ms / 10 frames (5 steps a half) under today's names; C3 MX2: and Matrix's plays at 352 and
      *  480 at both of his step counts (5 and 8 a half, P 46), named `…-matrix[-reversed]-h<H>-s<steps>` (352 at 5 steps is
@@ -517,7 +519,17 @@ object MotionCheck {
                 Strip("${base(t, e, rev)}-h$h-s${tm.steps}", t, e, rev, h, tm)
             }
         }
-        return plain + matrix
+        // stage A1 (`ANIM-A-spec.md` §2.1–§2.2, the brief's item 5): the Batman and CRT at 352 and 480, Select and Back, at
+        // 450 ms under Auto (their own fit: `Transitions.timingFor`), named `…-<id>[-reversed]-h<H>-<frames>f`; the Batman
+        // also with a 200-px emblem (`-e200`)
+        val a1 = PLAYS.filter { (t, e, _) -> t != Transitions.Tier.LOCK && (e == Transitions.Effect.BATMAN || e == Transitions.Effect.CRT) }.flatMap { (t, e, rev) ->
+            listOf(352, 480).flatMap { h ->
+                val tm = Transitions.timingFor(e, 450, 0, Rect(0, 0, Geometry.PANEL_W, h))
+                val n = "${base(t, e, rev)}-h$h-${2 * tm.steps}f"
+                listOf(Strip(n, t, e, rev, h, tm)) + if (e == Transitions.Effect.BATMAN) listOf(Strip("$n-e200", t, e, rev, h, tm, emblemW = 200)) else emptyList()
+            }
+        }
+        return plain + matrix + a1
     }
 
     /** The strips' base names, in [STRIPS]' order. */
@@ -536,7 +548,9 @@ object MotionCheck {
         }
         for (s in STRIPS) {
             val name = s.name; val tier = s.tier; val e = s.e; val rev = s.rev
-            val r = TransitionRehearsal.play(TransitionRehearsal.Plan(e, rev, s.h, s.timing, batches = 2), old, new)
+            val emblem = if (s.emblemW == 0) null else try { EmblemGen.record(EmblemGen.readLogo(EmblemGen.logoPath()), s.emblemW) }
+                catch (x: IllegalStateException) { failures += "$name: ${x.message}"; out.println("  FAILED: $name (${x.message})"); continue }
+            val r = TransitionRehearsal.play(TransitionRehearsal.Plan(e, rev, s.h, s.timing, batches = 2, emblem = emblem), old, new)
             failures += r.failures.map { "$name: $it" }
             val crop = Rect(0, 0, Geometry.PANEL_W, s.h)
             strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, crop)

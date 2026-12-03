@@ -263,13 +263,13 @@ data class ShellSettings(
         popupFrames = if (popupFrames in FRAME_COUNTS) popupFrames else 0,
         switcher = if (switcher in SWITCHERS) switcher else "drum",
         selectLength = SCROLL_LENGTHS.minByOrNull { kotlin.math.abs(it - selectLength) } ?: 450,
-        selectFrames = if (selectFrames in FRAME_COUNTS) selectFrames else 10,
+        selectFrames = if (selectFrames in TIER_FRAME_COUNTS) selectFrames else 10,
         selectEffects = storedEffects(wm.damage.core.motion.Transitions.Tier.SELECT, selectEffects),
         backLength = SCROLL_LENGTHS.minByOrNull { kotlin.math.abs(it - backLength) } ?: 450,
-        backFrames = if (backFrames in FRAME_COUNTS) backFrames else 10,
+        backFrames = if (backFrames in TIER_FRAME_COUNTS) backFrames else 10,
         backEffects = storedEffects(wm.damage.core.motion.Transitions.Tier.BACK, backEffects),
         lockLength = SCROLL_LENGTHS.minByOrNull { kotlin.math.abs(it - lockLength) } ?: 450,
-        lockFrames = if (lockFrames in FRAME_COUNTS) lockFrames else 10,
+        lockFrames = if (lockFrames in TIER_FRAME_COUNTS) lockFrames else 10,
         lockEffects = storedEffects(wm.damage.core.motion.Transitions.Tier.LOCK, lockEffects),
         slideFill = if (slideFill in SLIDE_FILLS) slideFill else "auto",
         cachedText = if (cachedText in CACHED_TEXT) cachedText else "off",
@@ -309,6 +309,9 @@ data class ShellSettings(
         /** Build ANIM (AV): the `Scroll length` ladder (ms) and the `Frames` choices (0 = Auto). */
         val SCROLL_LENGTHS = listOf(225, 300, 450, 600, 800)
         val FRAME_COUNTS = listOf(0, 4, 6, 8, 10, 12, 16)
+        /** Stage A1 (decisions D27 (1)): the transition tiers' `Frames` choices — [FRAME_COUNTS] and 20, 24, 28 (CRT's own fit
+         *  at 450 ms is 28; Scroll's and Popups' rows keep theirs). */
+        val TIER_FRAME_COUNTS = FRAME_COUNTS + listOf(20, 24, 28)
         /** C3 DW-1b-2: the `Switcher` row's values, in its order (the stored ids). */
         val SWITCHERS = listOf("drum", "none")
         /** The `Switcher` row's word for a stored id ("Drum", "None"). */

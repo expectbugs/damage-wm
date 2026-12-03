@@ -32,8 +32,19 @@ class TransitionsTest {
     private val plays: List<Triple<Transitions.Tier, Transitions.Effect, Boolean>> =
         Transitions.effectsOf(Transitions.Tier.SELECT).flatMap { listOf(Triple(Transitions.Tier.SELECT, it, false), Triple(Transitions.Tier.BACK, it, true)) } +
             Transitions.effectsOf(Transitions.Tier.LOCK).flatMap { listOf(Triple(Transitions.Tier.LOCK, it, false), Triple(Transitions.Tier.LOCK, it, true)) }
-    /** The plays whose programs are paths (C3 DM-T: Encode and Matrix draw from the atlas and have rows of their own below). */
+    /** The plays whose programs are paths (C3 DM-T: Encode and Matrix draw from the atlas and have rows of their own below).
+     *  Stage A1: the Batman and CRT with them (their builders are their own; the Batman's emblem at [EMBLEM_AT4]). */
     private val pathPlays = plays.filter { !it.second.glyphs }
+
+    /** Stage A1: where these tests' model holds the Batman's emblem (the shell's block is below its slots; any free place
+     *  serves the model) — written by [program] beside every program's records. */
+    private val EMBLEM_AT4 = 0xC000
+    private val emblem = Motion.Source.record(EMBLEM_AT4, wm.damage.core.motion.Emblem.record)
+
+    /** [Transitions.build] with the emblem at [EMBLEM_AT4] (only the Batman reads it). */
+    private fun buildT(e: Transitions.Effect, rev: Boolean, area: Rect, timing: Transitions.Timing, at4: Int, room: Int, depth: Int = 8,
+                       seed: Int = 0x5EED, glyphs: Transitions.Glyphs? = null, plane: Int = depth, start: Transitions.RainStart = Transitions.RAIN_START) =
+        Transitions.build(fx, e, rev, area, timing, at4, room, depth, seed, glyphs, plane, start, emblem = emblem)
 
     /** A leaving screen: bars like a list's rows, a band, a rail — every level somewhere. */
     private fun oldScreen(): Gray8 = Gray8(Geometry.PANEL_W, Geometry.PANEL_H).also { g ->
@@ -75,9 +86,11 @@ class TransitionsTest {
     }
 
     // ------------------------------------------------------------------------------------- the model's paint
-    private fun program(p: MotionProgram): Pair<MotionSim, MotionSim.Instance> {
+    private fun program(p: MotionProgram, slot: Transitions.Built? = null): Pair<MotionSim, MotionSim.Instance> {
         val cache = ByteArray(256 * 1024)
+        slot?.let { it.blob.copyInto(cache, it.at4 * 4) }          // stage A1: the slot's own records beside the programs (CRT's dot)
         TransitionRehearsal.fontBytes.copyInto(cache, 0)          // C3 DM-T: what Encode's and Matrix's glyphs are drawn from
+        wm.damage.core.motion.Emblem.record.copyInto(cache, EMBLEM_AT4 * 4)   // stage A1: what the Batman draws
         for ((o4, b) in p.records) b.copyInto(cache, o4 * 4)
         val m = MotionSim(scaled = { true }, effects = { true })
         val prog = m.validate(cache, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true) as? MotionSim.Prog
@@ -87,8 +100,8 @@ class TransitionsTest {
 
     /** Step [k] of [p] on one lens: an out program painted in place over [base] from base step [b]; an in program over
      *  anything (it paints its whole area) with [shadow] as `new`. */
-    private fun step(p: MotionProgram, k: Int, base: ByteArray, shadow: ByteArray, left: Boolean, b: Int = 0): ByteArray {
-        val (m, o) = program(p)
+    private fun step(p: MotionProgram, k: Int, base: ByteArray, shadow: ByteArray, left: Boolean, b: Int = 0, slot: Transitions.Built? = null): ByteArray {
+        val (m, o) = program(p, slot)
         val buf = base.copyOf()
         m.paint(o, k, buf, stride, left, shadow, b)
         return buf
@@ -127,11 +140,12 @@ class TransitionsTest {
         val black = ByteArray(pic.size)
         val pairs = (Transitions.effectsOf(Transitions.Tier.SELECT).map { Transitions.Tier.SELECT to it } + Transitions.effectsOf(Transitions.Tier.LOCK).map { Transitions.Tier.LOCK to it })
             .filter { !it.second.glyphs }                 // C3 DM-T: Encode's and Matrix's reversal has its own row
+            .filter { it.second != Transitions.Effect.CRT }   // stage A1: CRT plays its own pair both ways (the dot is not a reversal)
         val failures = ArrayList<String>()
         for ((tier, e) in pairs) {
-            val fwd = Transitions.build(fx, e, false, area, timing, 1024, 2048)
-            val rev = Transitions.build(fx, e, true, area, timing, 1024, 2048)
-            val tol = when (e) { Transitions.Effect.WARP, Transitions.Effect.FLIP -> 2; else -> 1 }
+            val fwd = buildT(e, false, area, timing, 1024, 2048)
+            val rev = buildT(e, true, area, timing, 1024, 2048)
+            val tol = when (e) { Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.BATMAN -> 2; else -> 1 }
             val js = if (e == Transitions.Effect.BUILD) listOf(0, n) else (0..n).toList()
             for (left in listOf(true, false)) for (j in js) {
                 // Back's out half at n − j against Select's in half at j (both over the lit picture)
@@ -172,7 +186,7 @@ class TransitionsTest {
         val area = Rect(0, 0, Geometry.PANEL_W, 416)
         val pic = Pack.rect(oldScreen(), Rect(0, 0, Geometry.PANEL_W, Geometry.PANEL_H))
         // C3 DM-T: Encode's and Matrix's out halves too, over the rehearsal's font (the model draws their glyphs from it)
-        val outs = pathPlays.map { (t, e, rev) -> "${t.word} ${e.label}${if (rev) " reversed" else ""}" to Transitions.build(fx, e, rev, area, timing, 1024, 2048).out } +
+        val outs = pathPlays.map { (t, e, rev) -> "${t.word} ${e.label}${if (rev) " reversed" else ""}" to buildT(e, rev, area, timing, 1024, 2048).out } +
             plays.filter { it.second.glyphs }.map { (t, e, rev) -> "${t.word} ${e.label}${if (rev) " reversed" else ""}" to glyphBuilt(e, rev, area.h, timing).out }
         for ((name, p) in outs) for (left in listOf(true, false)) {
             val t = p.T
@@ -196,7 +210,7 @@ class TransitionsTest {
                 assertTrue(once.contentEquals(every[t]!!), "$name (${if (left) "L" else "R"}): step T drawn at once differs from every step drawn")
             }
         }
-        assertEquals(n, Transitions.build(fx, Transitions.Effect.FALL, false, area, timing, 1024, 2048).out.T)
+        assertEquals(n, buildT(Transitions.Effect.FALL, false, area, timing, 1024, 2048).out.T)
     }
 
     /**
@@ -211,7 +225,7 @@ class TransitionsTest {
         for ((tier, e, rev) in pathPlays) {
             var worst = 0L
             val cells = listOf(288, 352, 416, 480).map { h ->
-                val b = Transitions.build(fx, e, rev, Rect(0, 0, Geometry.PANEL_W, h), timing, 1024, 2048)
+                val b = buildT(e, rev, Rect(0, 0, Geometry.PANEL_W, h), timing, 1024, 2048)
                 val chain = Motion.stepSum(listOf(Motion.Drawing(b.outCost), Motion.Drawing(b.inCost, waitsOn = 0)))
                 assertEquals(maxOf(b.outCost, b.inCost), chain, "the in half waits on the out half: the larger")
                 worst = maxOf(worst, chain)
@@ -231,7 +245,7 @@ class TransitionsTest {
         assertEquals(Transitions.Timing(5, 46), Transitions.timing(450, 10))
         assertEquals(5, Transitions.timing(450, 0).steps, "Auto at 450 ms: 10 frames")
         for (f in listOf(0, 4, 6, 8, 10, 12, 16)) for (len in listOf(225, 300, 450, 600, 800)) for ((_, e, rev) in pathPlays) for (h in listOf(288, 480)) {
-            val b = Transitions.build(fx, e, rev, Rect(0, 0, Geometry.PANEL_W, h), Transitions.timing(len, f), 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
+            val b = buildT(e, rev, Rect(0, 0, Geometry.PANEL_W, h), Transitions.timing(len, f), 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
             assertTrue(b.blob.size <= wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
         }
     }
@@ -242,20 +256,20 @@ class TransitionsTest {
      * (the content's Depth 0..8 and 12..16), every play's two programs are taken offline exactly as the shell asks for
      * them: built into one record slot, the out half's PLAY and the in half's PLAY-AFTER judged by the step budget with
      * the out half still drawing. So no setting leaves an in half without its out half. Printed for the lead (item 7):
-     * what each length and frame count really plays at — the period is clamped to 16..128 ticks, so a long length with
-     * few frames plays shorter than set.
+     * what each length and frame count really plays at — since stage A1Y the frames give where the setting's would need
+     * a period outside 16..128 ticks, so each plays its length within a tick a step.
      */
     @Test
     fun everyPlaysTwoHalvesAreTakenAtEveryHeightLengthAndFrameCount_X2P2() {
         val refused = ArrayList<String>()
         var checked = 0
-        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) {
+        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
             for ((tier, e, rev) in pathPlays) for (h in listOf(288, 352, 416, 480)) for (depth in listOf(0, 16)) {
                 // C3 X1MX2 item 3: the timing the shell asks for (Warp's and Flip's fitted to their measured step)
                 val timing = Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h))
                 val what = "${tier.word} ${e.label}${if (rev) " reversed" else ""} at $h, $len ms, ${if (f == 0) "Auto" else "$f"} frames, depth $depth"
                 try {
-                    val b = Transitions.build(fx, e, rev, Rect(0, 0, Geometry.PANEL_W, h), timing, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, depth, seed = len * 31 + f)
+                    val b = buildT(e, rev, Rect(0, 0, Geometry.PANEL_W, h), timing, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, depth, seed = len * 31 + f)
                     Motion.play(b.out, 2, timing.period, 0xC000, 0, IntArray(4))
                     Motion.playAfter(b.inn, 3, timing.period, 0xD000, 2, IntArray(4), listOf(Motion.Drawing(b.out.cost())), 0)
                     checked++
@@ -263,17 +277,17 @@ class TransitionsTest {
             }
         }
         assertTrue(refused.isEmpty(), "${refused.size} refused:\n" + refused.take(20).joinToString("\n"))
-        assertEquals(5 * 7 * pathPlays.size * 4 * 2, checked)
-        val table = StringBuilder("length \\ frames | " + wm.damage.core.shell.ShellSettings.FRAME_COUNTS.joinToString(" | ") { if (it == 0) "Auto" else "$it" } +
+        assertEquals(5 * 10 * pathPlays.size * 4 * 2, checked)
+        val table = StringBuilder("length \\ frames | " + wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.joinToString(" | ") { if (it == 0) "Auto" else "$it" } +
             "   (each cell: what a transition plays, 2 × T × P, in ms — T steps a half at P ticks)\n")
         for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
             table.append("$len ms | ")
-            table.append(wm.damage.core.shell.ShellSettings.FRAME_COUNTS.joinToString(" | ") { f ->
+            table.append(wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.joinToString(" | ") { f ->
                 val t = Transitions.timing(len, f); "${2 * t.halfMs} (${t.steps} × ${t.period})" })
             table.append("\n")
         }
         println("X2P2 item 7, what each length and frame count plays (the same at every height):\n$table")
-        assertEquals(500L, 2 * Transitions.timing(800, 4).halfMs, "the review's example: 800 ms at 4 frames plays 500 ms")
+        assertEquals(796L, 2 * Transitions.timing(800, 4).halfMs, "the review's example: 800 ms at 4 frames plays 796 ms since A1Y (4 × 102 a half: the frames gave), 500 before")
     }
 
     /**
@@ -320,7 +334,7 @@ class TransitionsTest {
         val table = StringBuilder()
         for ((e, ms) in listOf(Transitions.Effect.WARP to Transitions.WARP_STEP_MS_352, Transitions.Effect.FLIP to Transitions.FLIP_STEP_MS_352)) {
             table.append("${e.label} (measured ${ms} ms a step at 352): length / frames | ${heights.joinToString(" | ")}   (T steps a half × P ticks: the setting's → the effect's = both halves in ms)\n")
-            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) {
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
                 val base = Transitions.timing(len, f)
                 val cells = heights.map { h ->
                     // the step fit's own period at this height (the fit's form: 0.5 ms + the measured rate per pixel)
@@ -332,7 +346,7 @@ class TransitionsTest {
             }
         }
         // the lead's extension: Matrix at every setting, Encode at pages of typical to very dense cell counts
-        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) for (h in heights) {
+        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) for (h in heights) {
             val px = Geometry.PANEL_W.toDouble() * h
             rule(Transitions.Effect.MATRIX, len, f, h, 0, periodOf(0.5 + 0.036e-3 * px + 0.065 * Transitions.rainCols(Rect(0, 0, Geometry.PANEL_W, h)) * Transitions.RAIN_TRAIL))
             for (cells in listOf(200, 600, 810, 1200, 1500, 1600)) rule(Transitions.Effect.ENCODE, len, f, h, cells, periodOf(0.5 + 0.036e-3 * px + 0.058 * cells))
@@ -344,8 +358,9 @@ class TransitionsTest {
         // 1,600 cells (fit 118) at 225 ms: one step a half already past the 115 ticks it holds — the period stays the fit's
         assertEquals(Transitions.Timing(3, 128), Transitions.timingFor(Transitions.Effect.ENCODE, 800, 8, Rect(0, 0, Geometry.PANEL_W, 480), 1500))
         assertEquals(Transitions.Timing(1, 118), Transitions.timingFor(Transitions.Effect.ENCODE, 225, 0, Rect(0, 0, Geometry.PANEL_W, 480), 1600))
-        for ((_, e, _) in pathPlays.filter { it.second != Transitions.Effect.WARP && it.second != Transitions.Effect.FLIP }.distinctBy { it.second })
-            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.FRAME_COUNTS) for (h in heights)
+        // (stage A1: the Batman and CRT under Auto have their own row, `theBatmanAndCrtPlayTheirOwnFitUnderAuto_A1`)
+        for ((_, e, _) in pathPlays.filter { it.second !in setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.BATMAN, Transitions.Effect.CRT) }.distinctBy { it.second })
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) for (h in heights)
                 assertEquals(Transitions.timing(len, f), Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h)), "${e.label} keeps its timing")
         println("X1MX2 item 3 and X2MX2 item 1, Warp's and Flip's timings (352 measured, the other heights modeled):\n$table")
     }
@@ -374,10 +389,14 @@ class TransitionsTest {
         val names = tiers().map { it.first }
         // C3 DM-T: Encode and Matrix in `MOTION.md` §7's order (Select: … Glitch, Encode, Matrix, Explode; Lock: Fade,
         // Build, Matrix, Encode, Glitch, Explode)
-        // C3 X2T item 7: the tiers as his plan names them — "Close / Back", "Lock Screen"
+        // C3 X2T item 7: the tiers as his plan names them — "Close / Back", "Lock Screen". Stage A1: The Batman and CRT
+        // at the end of each tier's list
         assertEquals(listOf("Select length", "Select frames", "Select · Depth", "Select · Warp", "Select · Flip", "Select · Fall", "Select · Glitch", "Select · Encode", "Select · Matrix", "Select · Explode",
+            "Select · The Batman", "Select · CRT",
             "Close / Back length", "Close / Back frames", "Close / Back · Depth", "Close / Back · Warp", "Close / Back · Flip", "Close / Back · Fall", "Close / Back · Glitch", "Close / Back · Encode", "Close / Back · Matrix", "Close / Back · Explode",
-            "Lock Screen length", "Lock Screen frames", "Lock Screen · Fade", "Lock Screen · Build", "Lock Screen · Matrix", "Lock Screen · Encode", "Lock Screen · Glitch", "Lock Screen · Explode"), names)
+            "Close / Back · The Batman", "Close / Back · CRT",
+            "Lock Screen length", "Lock Screen frames", "Lock Screen · Fade", "Lock Screen · Build", "Lock Screen · Matrix", "Lock Screen · Encode", "Lock Screen · Glitch", "Lock Screen · Explode",
+            "Lock Screen · The Batman", "Lock Screen · CRT"), names)
         val v = rows.toMap()
         // every tier row says "(default)" at its default, as Scroll's rows do (X2T item 7), the scroll rows included
         assertEquals("450 ms (default)", v["Select length"]); assertEquals("10 (5 × 45 ms a half) (default)", v["Select frames"])
@@ -390,14 +409,18 @@ class TransitionsTest {
         assertEquals("on (default)", tiers().toMap()["Select · Depth"])
         st = st.withTier(Transitions.Tier.SELECT, effects = listOf("warp"))
         assertEquals("off", tiers().toMap()["Select · Depth"])
-        // the Length row says what really plays when the period's clamp changes it (decisions AG (4); C3-X2P2-built.md item 7's
-        // table): 600 ms at 4 frames plays 500, 800 at 6 plays 750, 225 at 16 plays 250; 450 at 10 is only rounded (448)
-        for ((lf, want) in listOf((600 to 4) to "600 ms (plays 500 ms)", (800 to 6) to "800 ms (plays 750 ms)", (225 to 16) to "225 ms (plays 250 ms)",
-                (450 to 10) to "450 ms (default)", (600 to 10) to "600 ms", (800 to 0) to "800 ms")) {
-            st = st.withTier(Transitions.Tier.BACK, length = lf.first, frames = lf.second)
-            assertEquals(want, tiers().toMap()["Close / Back length"], "length ${lf.first} at ${lf.second} frames")
+        // stage A1Y (decisions D74 item 1): the length always plays — the frames give where the setting's would need a period
+        // outside 16..128 ticks — so the Length row says the length alone at every frame count (decisions AG (4)'s "plays N
+        // ms" can no longer show), and the Frames row what plays: 600 ms at 4 frames is 3 steps a half, 225 at 16 is 7
+        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
+            st = st.withTier(Transitions.Tier.BACK, length = len, frames = f)
+            assertEquals("$len ms" + if (len == 450) " (default)" else "", tiers().toMap()["Close / Back length"], "length $len at $f frames")
         }
-        assertEquals(500L, Transitions.clampedPlayMs(600, 4)); assertEquals(null, Transitions.clampedPlayMs(450, 10)); assertEquals(250L, Transitions.clampedPlayMs(225, 16))
+        for ((lf, want) in listOf((600 to 4) to "4 (3 × 100 ms a half)", (800 to 6) to "6 (4 × 100 ms a half)", (225 to 16) to "16 (7 × 16 ms a half)",
+                (300 to 28) to "28 (9 × 17 ms a half)", (450 to 10) to "10 (5 × 45 ms a half) (default)")) {
+            st = st.withTier(Transitions.Tier.BACK, length = lf.first, frames = lf.second)
+            assertEquals(want, tiers().toMap()["Close / Back frames"], "frames ${lf.second} at ${lf.first} ms")
+        }
         st = st.withTier(Transitions.Tier.BACK, length = 450, frames = 10)
         fun stored(vararg ids: String) = wm.damage.core.shell.ShellSettings.fromJson(kotlinx.serialization.json.buildJsonObject {
             put("lockEffects", kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) })) })
@@ -413,7 +436,7 @@ class TransitionsTest {
     /** Encode or Matrix over the rehearsal's font and lines of text, the records from off4 4096 (above the font). */
     private fun glyphBuilt(e: Transitions.Effect, rev: Boolean, h: Int, timing: Transitions.Timing): Transitions.Built {
         val (g, _, _) = TransitionRehearsal.glyphInputs(h, oldScreen(), newScreen())
-        return Transitions.build(fx, e, rev, Rect(0, 0, Geometry.PANEL_W, h), timing, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = g)
+        return buildT(e, rev, Rect(0, 0, Geometry.PANEL_W, h), timing, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = g)
     }
 
     /**
@@ -472,7 +495,7 @@ class TransitionsTest {
                 val screen = wm.damage.core.motion.CellLists.screen(runs, { entry }, { { _, _ -> 0 } }, { 0 }, area)
                 val g = Transitions.Glyphs(face, screen, screen, (256 * 1024 - 32 * 1024) / 4, 32 * 1024)
                 val t = Transitions.timingFor(Transitions.Effect.ENCODE, 450, 10, area, g.cells)
-                val b = Transitions.build(fx, Transitions.Effect.ENCODE, false, area, t, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = g)
+                val b = buildT(Transitions.Effect.ENCODE, false, area, t, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = g)
                 assertTrue(b.withinShare, "Encode $name at $h: ${b.outCost} / ${b.inCost} u within 80 %")
                 assertTrue(maxOf(b.out.walkBytes(), b.inn.walkBytes()) <= Motion.WALK_BYTES_MAX)
                 val lists = (screen as wm.damage.core.motion.CellLists.Screen.Cells).lists.size
@@ -483,7 +506,7 @@ class TransitionsTest {
             }
             val mg = Transitions.Glyphs(rain = face)
             val mt = Transitions.timingFor(Transitions.Effect.MATRIX, 450, 10, area)
-            val m = Transitions.build(fx, Transitions.Effect.MATRIX, false, area, mt, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = mg)
+            val m = buildT(Transitions.Effect.MATRIX, false, area, mt, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = mg)
             assertTrue(m.withinShare, "Matrix at $h: ${m.outCost} / ${m.inCost} u within 80 %")
             // C3 MX2: the rain's own grid (the face's cells) under the fit's count
             val grid = Transitions.rainGrid(area, face, 8)
@@ -544,7 +567,7 @@ class TransitionsTest {
         val (g, o, nw) = TransitionRehearsal.glyphInputs(h, oldScreen(), newScreen())
         val full = Rect(0, 0, Geometry.PANEL_W, Geometry.PANEL_H)
         val old = Pack.rect(o, full); val new = Pack.rect(nw, full)
-        val b = Transitions.build(fx, Transitions.Effect.MATRIX, false, area, timing, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, depth,
+        val b = buildT(Transitions.Effect.MATRIX, false, area, timing, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, depth,
             seed = seed, glyphs = g)
         val at = "$h/${timing.steps}/d$depth ${if (left) "L" else "R"}" + if (seed != 0x5EED) " seed $seed" else ""
         val of = ArrayList<String>(); val inf = ArrayList<String>(); val sf = ArrayList<String>()
@@ -753,7 +776,7 @@ class TransitionsTest {
     fun matrixsRainSitsAtTheContentPlane_MX2() {
         for (d in listOf(0, 4, 8, 12, 16)) for (h in listOf(288, 480)) {
             val (g, _, _) = TransitionRehearsal.glyphInputs(h, oldScreen(), newScreen())
-            val b = Transitions.build(fx, Transitions.Effect.MATRIX, false, Rect(0, 0, Geometry.PANEL_W, h), Transitions.timing(450, 10), 4096,
+            val b = buildT(Transitions.Effect.MATRIX, false, Rect(0, 0, Geometry.PANEL_W, h), Transitions.timing(450, 10), 4096,
                 wm.damage.core.wire.CfwModes.TRANSITION_SLOT, d, glyphs = g)
             for ((half, p) in listOf("in" to b.inn, "out" to b.out)) {
                 val track = p.tracks.single { t -> t.segments.any { it.verb == Motion.GLYPHS } }; val seg = track.segments.single()
@@ -777,7 +800,7 @@ class TransitionsTest {
         val face = testFace(12, 20)
         val narrow = Rect(0, 0, 12, 160)
         val x = kotlin.test.assertFailsWith<wm.damage.core.geom.LintError>("an area narrower than a column: refused") {
-            Transitions.build(fx, Transitions.Effect.MATRIX, false, narrow, Transitions.Timing(8, 51), 4096,
+            buildT(Transitions.Effect.MATRIX, false, narrow, Transitions.Timing(8, 51), 4096,
                 wm.damage.core.wire.CfwModes.TRANSITION_SLOT, 0, glyphs = Transitions.Glyphs(rain = face))
         }
         assertTrue(x.message!!.startsWith("Matrix: none of 16 rain seeds from ") && "7 drawn steps a picture of its own" in x.message!!, "the reason said: ${x.message}")
@@ -800,7 +823,7 @@ class TransitionsTest {
         val rows = StringBuilder("face | H | depth | steps | cells cw×ch | cols × trail | C out / in (M u, % of cap)\n")
         for ((name, face) in faces) for (h in listOf(288, 352, 416, 480)) for (d in listOf(0, 4, 8, 12, 16)) for (t in mx2Timings) {
             val area = Rect(0, 0, Geometry.PANEL_W, h)
-            val b = Transitions.build(fx, Transitions.Effect.MATRIX, false, area, t, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, d,
+            val b = buildT(Transitions.Effect.MATRIX, false, area, t, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, d,
                 glyphs = Transitions.Glyphs(rain = face))
             assertTrue(b.withinShare, "$name at $h, depth $d, ${t.steps} steps: ${b.outCost} / ${b.inCost} u past 80 %")
             Motion.playAfter(b.inn, 3, t.period, 0xD001, 2, IntArray(4), listOf(Motion.Drawing(b.outCost)))
@@ -823,6 +846,157 @@ class TransitionsTest {
         val entry = wm.damage.core.comp.GlyphAtlas.Entry(font, Array(224) { glyphs[(32 + it).toChar()] ?: tofu }, h, glyphs, tofu,
             builder.content().size, BooleanArray(224) { (32 + it).toChar() in glyphs }, builder.content().size)
         return wm.damage.core.motion.CellLists.face(wm.damage.core.text.FontSpec(wm.damage.core.text.Face.READER, h), entry)!!
+    }
+
+    // ------------------------------------------------------------------------------- stage A1: the Batman and CRT
+    /** Every step count a half the tier rows reach for the Batman: each explicit `Frames` and `Auto` at each length. */
+    private fun batmanSteps(h: Int): List<Int> = (wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.filter { it > 0 }.map { it / 2 } +
+        wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS.map { Transitions.timingFor(Transitions.Effect.BATMAN, it, 0, Rect(0, 0, Geometry.PANEL_W, h)).steps }).distinct().sorted()
+
+    /**
+     * Stage A1 (`ANIM-A-spec.md` §2.1, the fold safety; §7.11's later track over a still in-place track): the emblem over
+     * the Batman's still dim covers, at every step, every pixel it drew at the step before — checked as the fold itself on
+     * the model: at every step count the tier rows reach, at 352 and 480, on both lenses, the out half drawn every second
+     * step (each from the step it drew before) equals it drawn at every step, and step T drawn at once equals it too.
+     */
+    @Test
+    fun theBatmansEmblemFoldsAtEveryStepCountTheRowsReach_A1() {
+        val pic = Pack.rect(oldScreen(), Rect(0, 0, Geometry.PANEL_W, Geometry.PANEL_H))
+        val failures = ArrayList<String>()
+        for (h in listOf(352, 480)) for (n in batmanSteps(h)) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            val p = buildT(Transitions.Effect.BATMAN, false, area, Transitions.Timing(n, 16), 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT).out
+            for (left in listOf(true, false)) {
+                val every = HashMap<Int, ByteArray>()
+                var buf = pic.copyOf()
+                for (k in 1..n) { buf = step(p, k, buf, pic, left, b = k - 1); every[k] = buf }
+                var b2 = pic.copyOf(); var last = 0
+                for (k in (1..n).filter { it % 2 == 0 || it == n }) {
+                    b2 = step(p, k, b2, pic, left, b = last); last = k
+                    if (!b2.contentEquals(every[k]!!)) failures += "$h, $n steps (${if (left) "L" else "R"}): step $k folded differs from every step drawn"
+                }
+                if (!step(p, n, pic, pic, left, b = 0).contentEquals(every[n]!!)) failures += "$h, $n steps (${if (left) "L" else "R"}): step T at once differs"
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+        println("A1: the Batman's out half folds at ${batmanSteps(352)} steps a half (352) and ${batmanSteps(480)} (480)")
+    }
+
+    /** Stage A1 (decisions D27 (1), (2)): under `Auto` the Batman and CRT play as many steps a half as the length holds at
+     *  16 ticks (CRT's fit by the phone's form is under 16 at every height) — 28 frames at 450 ms, 18 at 300, not clamped
+     *  at 16; an explicit `Frames` is the setting's timing; the period fills the half to within a tick a step. */
+    @Test
+    fun theBatmanAndCrtPlayTheirOwnFitUnderAuto_A1() {
+        for (e in listOf(Transitions.Effect.BATMAN, Transitions.Effect.CRT)) for (h in listOf(288, 352, 416, 480)) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            assertEquals(Transitions.Timing(14, 16), Transitions.timingFor(e, 450, 0, area), "${e.label} at $h, 450 ms under Auto")
+            assertEquals(Transitions.Timing(9, 17), Transitions.timingFor(e, 300, 0, area), "${e.label} at $h, 300 ms under Auto")
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
+                for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.filter { it > 0 })
+                    assertEquals(Transitions.timing(len, f), Transitions.timingFor(e, len, f, area), "${e.label} at $h, $len ms, $f frames: the setting's")
+                val t = Transitions.timingFor(e, len, 0, area)
+                assertTrue(t.period >= 16 && 2L * t.steps * t.period <= len * 1.024 + 1e-9 && len * 1.024 < 2.0 * t.steps * (t.period + 1),
+                    "${e.label} at $h, $len ms under Auto: $t fills the length")
+            }
+        }
+        assertEquals(Transitions.Timing(14, 16), Transitions.timing(450, 28), "the new row's 28 frames at 450 ms")
+    }
+
+    /**
+     * Stage A1Y item 1 (decisions D74 item 1; reader a's note 1; `MOTION.md` §7: "a transition always plays in full at the
+     * tier's length — the length holds, frames give"): at every length the tier rows offer and every frame count, every
+     * effect with no step fit above the floor (all but Warp, Flip, Encode and Matrix, whose rule is
+     * `warpAndFlipFitTheirMeasuredStep_X1MX2`'s) plays both halves within a tick a step of the length, at the four heights
+     * — at the period's floor (20, 24, 28 frames at 225 and 300 ms; 16 at 225) the frames give, as `Auto` does, and at its
+     * ceiling (600 ms at 4 frames, 800 at 4 and 6) too. Item 2: CRT's timing is the Batman's at every setting and height.
+     */
+    @Test
+    fun theLengthHoldsAtEveryFrameCountTheRowsReach_A1Y() {
+        val fitted = setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.ENCODE, Transitions.Effect.MATRIX)
+        val off = ArrayList<String>()
+        for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
+            val half = len * 1.024 / 2
+            fun check(what: String, t: Transitions.Timing) {
+                if (t.period !in wm.damage.core.wire.CfwModes.MOTION_PERIODS || Math.abs(t.steps.toDouble() * t.period - half) > t.steps)
+                    off += "$what, $len ms / ${if (f == 0) "Auto" else "$f"}: ${t.steps} × ${t.period} plays ${2 * t.halfMs} ms"
+            }
+            check("the setting's timing", Transitions.timing(len, f))
+            for (e in Transitions.Effect.entries.filter { it !in fitted }) for (h in listOf(288, 352, 416, 480))
+                check("${e.label} at $h", Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h)))
+            for (h in listOf(288, 352, 416, 480)) {
+                val area = Rect(0, 0, Geometry.PANEL_W, h)
+                assertEquals(Transitions.timingFor(Transitions.Effect.BATMAN, len, f, area), Transitions.timingFor(Transitions.Effect.CRT, len, f, area),
+                    "CRT plays as the Batman at $h, $len ms / $f")
+            }
+        }
+        assertTrue(off.isEmpty(), "${off.size} play off their length by more than a tick a step:\n" + off.distinctBy { it.substringAfter(", ") }.take(30).joinToString("\n"))
+        // the frames that give, for the record
+        assertEquals(Transitions.Timing(7, 16), Transitions.timing(225, 28)); assertEquals(Transitions.Timing(9, 17), Transitions.timing(300, 20))
+        assertEquals(Transitions.Timing(3, 102), Transitions.timing(600, 4)); assertEquals(Transitions.Timing(4, 102), Transitions.timing(800, 6))
+    }
+
+    /** Stage A1Y item 8 (reader a: the `Frames` normalization had neither pin nor row): a tier's stored 20, 24 or 28 loads
+     *  as stored — the normalization reads the tiers' own list, [wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS] — and
+     *  a count no row offers loads as the default, 10. */
+    @Test
+    fun aTiersStoredFramesLoadAsStored_A1Y() {
+        fun stored(select: Int, back: Int, lock: Int) = wm.damage.core.shell.ShellSettings.fromJson(kotlinx.serialization.json.buildJsonObject {
+            put("selectFrames", kotlinx.serialization.json.JsonPrimitive(select)); put("backFrames", kotlinx.serialization.json.JsonPrimitive(back))
+            put("lockFrames", kotlinx.serialization.json.JsonPrimitive(lock)) })
+        val s = stored(28, 24, 20)
+        assertEquals(Triple(28, 24, 20), Triple(s.selectFrames, s.backFrames, s.lockFrames), "the new rows' counts load as stored")
+        val odd = stored(14, 30, 2)
+        assertEquals(Triple(10, 10, 10), Triple(odd.selectFrames, odd.backFrames, odd.lockFrames), "a count no row offers loads as the default")
+    }
+
+    /**
+     * Stage A1 (`ANIM-A-spec.md` §2.2): CRT on the model at 352, 14 steps a half. The out half ends as the old screen
+     * squashed into the 2 rows at the area's centre (nothing lit elsewhere); the in half's first phase shows only the bright
+     * line in those rows, shrinking to a 2-px dot at step k1, a line again at k1 + k2, gone the step after while the new
+     * screen comes up from black; at T the new screen whole. Both lenses.
+     */
+    @Test
+    fun crtSquashesToALineAndADotAndPowersOn_A1() {
+        val h = 352
+        val area = Rect(0, 0, Geometry.PANEL_W, h)
+        val n = 14
+        val (k1, k2) = Transitions.crtPhases(n)
+        assertEquals(4 to 3, k1 to k2)
+        val b = buildT(Transitions.Effect.CRT, false, area, Transitions.Timing(n, 16), 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
+        val lit = Gray8(Geometry.PANEL_W, Geometry.PANEL_H).also { it.fillRect(area, 15 * 17) }
+        val pic = Pack.rect(lit, Rect(0, 0, Geometry.PANEL_W, Geometry.PANEL_H))
+        val black = ByteArray(pic.size)
+        val a = (h - 2) / 2
+        for (left in listOf(true, false)) {
+            val lens = if (left) "L" else "R"
+            assertEquals(Pose(Rect(0, a, Geometry.PANEL_W, 2), 15), pose(step(b.out, n, pic, black, left), area), "$lens: the out half's last step, a line")
+            val line1 = pose(step(b.inn, 1, black, pic, left, slot = b), area)
+            assertTrue(line1.top == 15 && line1.box != null && line1.box.y == a && line1.box.h == 2 && line1.box.w > 300, "$lens: in step 1, a wide line: $line1")
+            val dot = pose(step(b.inn, k1, black, pic, left, slot = b), area)
+            assertTrue(dot.box != null && dot.box.y == a && dot.box.h == 2 && dot.box.w == 2, "$lens: in step k1, the dot: $dot")
+            val wide = pose(step(b.inn, k1 + k2, black, pic, left, slot = b), area)
+            assertTrue(wide.box != null && wide.box.h == 2 && wide.box.w >= Geometry.PANEL_W - 16, "$lens: in step k1 + k2, the line again: $wide")
+            val on = step(b.inn, k1 + k2 + 1, black, pic, left, slot = b)
+            assertTrue((0 until h).none { y -> y !in a - 2..a + 3 && (0 until Geometry.PANEL_W).any { x -> lvl(on, x, y) != 0 } } || pose(on, area).top < 15,
+                "$lens: the step after, the new screen starts from black (no line at full level outside the centre)")
+            assertTrue(step(b.inn, n, black, pic, left, slot = b).contentEquals(pic), "$lens: in step T, the new screen whole")
+        }
+    }
+
+    /** Stage A1 (`ANIM-A-spec.md` §2.1): the committed emblem — the generator's at 160 px (`EmblemTest` regenerates it) —
+     *  is a whole version-2 record that fits its block, see-through outside the burst, with the outline and the logo at 15
+     *  and the near-black inside at 1. */
+    @Test
+    fun theEmblemIsAWholeRecordThatFitsItsBlock_A1() {
+        val rec = wm.damage.core.motion.Emblem.record
+        val src = Motion.Source.record(0, rec)
+        assertEquals(wm.damage.core.motion.Emblem.W, src.w)
+        assertTrue(rec.size <= wm.damage.core.wire.CfwModes.EMBLEM_BLOCK, "${rec.size} B in a ${wm.damage.core.wire.CfwModes.EMBLEM_BLOCK} B block")
+        val lv = wm.damage.core.gfx.Rle.decodeLevels(rec.copyOfRange(4, rec.size), src.w * src.h)
+        assertEquals(0, lv[0].toInt()); assertEquals(0, lv[src.w - 1].toInt()); assertEquals(0, lv[(src.h - 1) * src.w].toInt())
+        val centreRow = (0 until src.w).map { lv[(src.h / 2) * src.w + it].toInt() }
+        assertTrue(15 in centreRow && 1 in centreRow, "the centre row holds the logo (15) and the inside (1): $centreRow")
+        println("A1: the emblem ${src.w}x${src.h}, ${rec.size} B (levels used ${lv.map { it.toInt() }.toSortedSet()})")
     }
 
     private companion object {
