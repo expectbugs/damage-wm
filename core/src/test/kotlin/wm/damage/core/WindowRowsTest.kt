@@ -18,6 +18,7 @@ import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.motion.ScrollEffects
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ListStaging
+import wm.damage.core.shell.RowWindow
 import wm.damage.core.shell.MainLocalCheck
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowListCheck
@@ -44,35 +45,37 @@ class WindowRowsTest {
      *  row face, a detail at its right in the small one with digits, a polygon mark (Torrents' arrow, Feed's flag), a copied
      *  picture (Music's art), an icon's blit (Files' thumbnail), and in the band a title, a line whose glyph box passes the
      *  band's bottom (Games' second line) and the same marks. */
-    class Rows(val n: Int, private val tx: TextRasterizer) {
+    class Rows(val n: Int, private val tx: TextRasterizer, /** K4c: one face and no marks — a small staging, so that several lists are resident. */ thin: Boolean = false) {
         val titles = Array(n) { i -> listOf("The Long Way Home", "Night Drive", "debian-13.iso", "Zebra and Fox", "q")[i % 5] + " $i" }
         val details = Array(n) { i -> "${i * 7 % 100}% ${i + 1}.2 MB/s" }
         /** A line the band form alone draws ("": none). */
         val lens = Array(n) { "" }
         /** The band form's last line, its glyph boxes cut by the band's bottom. */
-        val cuts = Array(n) { "row $it of $n, its line past the band" }
+        val cuts = Array(n) { if (thin) "" else "row $it of $n, its line past the band" }
         /** The marks drawn in each row: bit 0 a polygon, 1 a copied picture, 2 an icon. */
-        val marks = IntArray(n) { it % 8 }
+        val marks = IntArray(n) { if (thin) 0 else it % 8 }
         private val row = FontSpec(Face.SYSTEM, 18)
-        private val small = FontSpec(Face.SYSTEM, 14)
-        private val head = FontSpec(Face.SYSTEM, 22, bold = true)
+        private val small = if (thin) row else FontSpec(Face.SYSTEM, 14)
+        private val head = if (thin) row else FontSpec(Face.SYSTEM, 22, bold = true)
         private fun art(w: Int, h: Int) = Gray8(w, h).also { for (y in 0 until h) for (x in 0 until w) it[x, y] = ((x * 5 + y * 3) % 15 + 1) * 17 }
         private fun mark(g: Gray8, i: Int, r: Rect) {
             if (marks[i] and 1 != 0) g.fillPolygon(intArrayOf(r.right - 20, r.right - 8, r.right - 14), intArrayOf(r.y + 8, r.y + 8, r.y + 16), Level.BODY)
             if (marks[i] and 2 != 0) g.blit(art(16, 16), Rect(0, 0, 16, 16), r.x + 2, r.y + 4)
             if (marks[i] and 4 != 0) IconPaint.blit(g, art(12, 14), r.right - 50, r.y + 5, Level.HEAD)
         }
-        val view = WindowView.ListView(ListModel(), { n },
+        /** The rows it shows now (the same view, another count). */
+        @Volatile var shown = n
+        val view = WindowView.ListView(ListModel(), { shown },
             { g, i, r, dim ->
                 tx.draw(g, r.x + 24, r.y + 2, titles[i], row, if (dim) Level.REST else Level.BODY)
-                tx.draw(g, r.right - 60 - tx.measure(details[i], small), r.y + 8, details[i], small, Level.DIM)
+                tx.draw(g, r.right - 60 - tx.measure(details[i], small), r.y + (if (small == row) 2 else 8), details[i], small, Level.DIM)
                 mark(g, i, r)
             },
             { g, r, i ->
                 tx.draw(g, r.x + 24, r.y + 4, titles[i], head, Level.HEAD)
                 tx.draw(g, r.right - 60 - tx.measure(details[i], small), r.y + 6, details[i], small, Level.DIM)
                 if (lens[i].isNotEmpty()) tx.draw(g, r.x + 300, r.y + 6, lens[i], small, Level.DIM)
-                tx.draw(g, r.x + 24, r.bottom - tx.metrics(small).let { it.ascent + it.descent } + 1, cuts[i], small, Level.BODY)
+                if (cuts[i].isNotEmpty()) tx.draw(g, r.x + 24, r.bottom - tx.metrics(small).let { it.ascent + it.descent } + 1, cuts[i], small, Level.BODY)
                 mark(g, i, r)
             }, {})
     }
@@ -85,7 +88,13 @@ class WindowRowsTest {
         val fails = ArrayList<String>()
         private val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0x1dff; it.clockIsOsTick = true }
         private val lens = MainLocalCheck.Lens(sim, ms.cacheSize)
-        private val list = ms.boundList(1, list = WindowListCheck.LIST, entryIds = WindowListCheck.ENTRIES)
+        private var list = ms.boundList(1, list = WindowListCheck.LIST, entryIds = WindowListCheck.ENTRIES)
+        private fun at(c: Int) = ms.window?.rowAt(c) ?: c
+        /** The LIST of a window moved by a rebase: the same entries and programs, another mark. */
+        fun listed(mark: Int, cursor: Int) {
+            list = ms.boundList(mark, list = WindowListCheck.LIST, entryIds = WindowListCheck.ENTRIES)
+            lens.send("the LIST again", list.listMessage(cursor), fails)
+        }
         init {
             for (arm in Arm.entries) {
                 sim.conformanceLease(arm, true, lens.now)
@@ -101,11 +110,12 @@ class WindowRowsTest {
          *  areas (the band with its rules), and so does belief's END. Returns the notches. */
         fun notches(what: String): Int {
             var n = 0
-            for (c in 0 until ms.rows) for (id in listOf(CfwModes.EV_UPROLL, CfwModes.EV_DOWNROLL)) {
+            for (c in 0 until ms.count) for (id in listOf(CfwModes.EV_UPROLL, CfwModes.EV_DOWNROLL)) {
                 val e = list.entryFor(id)!!
                 val f = list.predict(c, e) as? BoundList.Fire.Drew ?: continue
                 lens.now += 1_000
-                lens.keyframe(rig.truth(c, true), rig.truth(c, false))
+                for (arm in Arm.entries) sim.conformanceLease(arm, true, lens.now)          // renewed: a long list's notches outlast it
+                lens.keyframe(rig.truth(at(c), true), rig.truth(at(c), false))
                 lens.send("DISCARD to cursor $c", CfwModes.motionDiscard(ListStaging.SLOT, 1, WindowListCheck.LIST, c), fails)
                 val a = lens.fire(CfwModes.DEV_RING, e.eventId)
                 assertTrue(a != null && a.outcome == DamageMsg.APPLIED_DREW && a.cursor == f.cursor && a.params.contentEquals(f.p!!), "$what: the notch $c→${f.cursor}: ${a?.describe()}")
@@ -114,8 +124,8 @@ class WindowRowsTest {
                 val pan = ms.pan(ListStaging.WHOLE, e.step)
                 for (arm in Arm.entries) {
                     val left = arm == Arm.LEFT
-                    assertEquals(0, MainLocalCheck.differ(lens.panel(arm), rig.truth(f.cursor, left), pan.areas(left)), "$what $c→${f.cursor}: px where $arm's last step is not the window's own paint")
-                    val belief = rig.truth(c, left).copy().also { ms.paintEnd(pan, f.p!!, left, it) }
+                    assertEquals(0, MainLocalCheck.differ(lens.panel(arm), rig.truth(at(f.cursor), left), pan.areas(left)), "$what $c→${f.cursor}: px where $arm's last step is not the window's own paint")
+                    val belief = rig.truth(at(c), left).copy().also { ms.paintEnd(pan, f.p!!, left, it) }
                     assertEquals(0, MainLocalCheck.differ(lens.panel(arm), belief, null), "$what $c→${f.cursor}: px where belief's END is not what $arm holds")
                 }
                 n++
@@ -125,8 +135,55 @@ class WindowRowsTest {
         }
     }
 
-    private fun ownRig(text: TextRasterizer, h: Int, n: Int, keep: (Rows) -> Unit = {}): WindowListCheck.WindowRig =
-        WindowListCheck.WindowRig(text, h, WindowListCheck.Sample.APP3, cached = true, own = { tx -> Rows(n, tx).also(keep).view })
+    /** A long list's gained rows painted and made into the writes of its move to [to]. */
+    private fun moved(rig: WindowListCheck.WindowRig, ms: ListStaging, to: RowWindow): ListStaging.Restage {
+        val slots = ms.window!!.gained(to)
+        val p = ListStaging.Paint(rig.layout, to.view(rig.view, slots), rig.kit, bands = true, runs = rig.cachedText, rowsPaint = true)
+        while (!p.done) p.step { _, b -> b() }
+        return ms.rebase(to, slots, p, rig.cachedText)
+    }
+
+    /** K4c item 5 (§8.9 "A long list"): a list of 150 rows as a window of 64 — END is the window's own paint at every bound cursor,
+     *  both ways, both lenses, as staged (its rows running over the list's end) and after each of three rebases in place, with
+     *  the OLD programs; a gained row past its room, or of a face the block lacks, outgrows the staging and changes nothing. */
+    @Test
+    fun aLongListsWindowEndsInItsOwnPaintAcrossItsRebases_K4c() {
+        var n = 0
+        val table = ArrayList<String>()
+        for (h in ShellSettings.HEIGHTS) for (e in if (h == 352) ScrollEffects.ROWS_EFFECTS else listOf(ScrollEffect.DEPTH, ScrollEffect.SCRAMBLE)) {
+            val what = "h$h ${e.word}"
+            lateinit var rows: Rows
+            val rig = ownRig(ClearSansText, h, 150, thin = true) { rows = it }
+            val w = RowWindow.of(150, rig.layout, 3)
+            val ms = rig.rowsStaging(e, region.first, top, window = w)
+            val tr = assertNotNull(ms.textRows, "$what: ${ms.rowsRefused}")
+            assertTrue(ms.rows == 64 && ms.count == w.count && ms.total == 150 && !ms.ring && !tr.rows.ring, "$what: a plain table of 64")
+            table += "$what: ${ms.bytes} B, the face block ${tr.faces!!.bytes.size} B, ${w.count} rows bound"
+            val glass = Glass(rig, ms)
+            n += glass.notches("$what, as staged at row 3")
+            var cursor = 3
+            for ((i, far) in listOf(w.count / 2 - 2, w.count / 2 - 2, -120).withIndex()) {      // near its end, again, and one that shares no row
+                cursor = Math.floorMod(cursor + far, 150)
+                val to = assertNotNull(w.due(cursor), "$what: due at $cursor")
+                val r = moved(rig, ms, to)
+                assertTrue(r is ListStaging.Restage.Changed && r.window === to, "$what: the move to row $cursor: $r")
+                assertTrue(i == 2 || w.gained(to).size < 64, "$what: only the rows gained")
+                glass.write(r); ms.apply(r); glass.listed(i + 2, w.cursorOf(cursor)!!)
+                assertEquals(w.count / 2, w.cursorOf(cursor), "$what: in the middle")
+                n += glass.notches("$what, after the move to row $cursor")
+                table += "$what: the move to row $cursor: ${r.rowForms.size / 2} rows, ${r.bytes} B"
+            }
+            val back = assertNotNull(w.due(Math.floorMod(cursor + w.count / 2, 150)))
+            rows.titles[back.rowOf(w.gained(back).last())] = "Группа крови на рукаве — Кино"
+            val before = tr.rows.bytes.toList() to w.first
+            assertTrue(moved(rig, ms, back) is ListStaging.Restage.Outgrown, "$what: a row past its room")
+            assertEquals(before, tr.rows.bytes.toList() to w.first, "$what: nothing moved")
+        }
+        println("K4c long list ($n notches on the model)\n" + table.joinToString("\n"))
+    }
+
+    private fun ownRig(text: TextRasterizer, h: Int, n: Int, thin: Boolean = false, keep: (Rows) -> Unit = {}): WindowListCheck.WindowRig =
+        WindowListCheck.WindowRig(text, h, WindowListCheck.Sample.APP3, cached = true, own = { tx -> Rows(n, tx, thin).also(keep).view })
 
     /** K4b item 2 (the pack's §13): END = the window's own paint at every cursor, both ways, both lenses, at the four heights, for
      *  every effect that plays on rows — Settings' lists and the windows' kinds of ink, in Main's real face (Global's preview

@@ -181,9 +181,10 @@ object WindowListCheck {
         }
 
         /** C4 K4b: the list staged for [effect] on text rows at stage 6 (the strip form where they are refused). */
-        fun rowsStaging(effect: ScrollEffect, floor: Int, top: Int, motion: ListStaging.ScrollMotion = ListStaging.ScrollMotion.DEFAULT.copy(effect = effect)): ListStaging =
-            ListStaging.buildWindow(layout, view, kit, listD, bandD, CfwModes.CACHE2_MAX_RIDERS, motion, MainLocalCheck.effectsAt(true), floor, top,
-                rows = MainLocalCheck.rowsAt(), runs = cachedText, text = raw)
+        fun rowsStaging(effect: ScrollEffect, floor: Int, top: Int, motion: ListStaging.ScrollMotion = ListStaging.ScrollMotion.DEFAULT.copy(effect = effect),
+                         /** C4 K4c: a long list's window. */ window: RowWindow? = null): ListStaging =
+            ListStaging.buildWindow(layout, window?.view(view) ?: view, kit, listD, bandD, CfwModes.CACHE2_MAX_RIDERS, motion, MainLocalCheck.effectsAt(true), floor, top,
+                rows = MainLocalCheck.rowsAt(), runs = cachedText, text = raw, window = window)
 
         /** The window form staged for [effect] at stage 5 on 256 KiB in `[floor, top)`. */
         fun staging(effect: ScrollEffect, floor: Int, top: Int): ListStaging =

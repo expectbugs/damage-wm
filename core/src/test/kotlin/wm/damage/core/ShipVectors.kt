@@ -650,8 +650,12 @@ internal object ShipVectors {
      *    in the session (the rig's text drawn as noise, Main's rows made heavy one at a time, each staged whole by a Depth
      *    change — `WindowListShellTest`'s pin 5), list 1 dropped (Main wins), then Main one row lighter again; the act:
      *    Settings again, staged from Main's end, and a notch.
+     *  - RETURN (stage 6, K4c): the categories and Global both resident; the Back to the categories binds them with no cache write,
+     *    the tap into Global again too; a notch on each.
+     *  - MOVE (stage 6, K4c): a list of 150 rows at its window's bound rows' edge: the notch that asks for the move, the CLEARs,
+     *    the gained rows' records with both tables, the LIST of another mark; a notch on the window moved.
      */
-    enum class ListForm { NOTCHES, ADJUST, KEPT, SELECT_LEVEL, COUNT, APP_EFFECT, MAIN_OVER }
+    enum class ListForm { NOTCHES, ADJUST, KEPT, SELECT_LEVEL, COUNT, APP_EFFECT, MAIN_OVER, RETURN, MOVE }
 
     data class ListSpec(override val name: String, val effect: ScrollEffect, val height: Int, val form: ListForm,
                         /** C4 K4b: 6 — ladder stage 6 on a bit-12 build: the window's list on text rows, drawn in [CodeFace] ([rowsListActs]). */
@@ -679,6 +683,12 @@ internal object ShipVectors {
         ListSpec("${PREFIX6}list1-rows-depth-352", ScrollEffect.DEPTH, 352, ListForm.NOTCHES, stage = 6),
         ListSpec("${PREFIX6}list1-rows-scramble-352", ScrollEffect.SCRAMBLE, 352, ListForm.NOTCHES, stage = 6),
         ListSpec("${PREFIX6}list1-rows-changed-352", ScrollEffect.DEPTH, 352, ListForm.ADJUST, stage = 6))
+
+    /** C4 K4c (§8.9 "Resident lists", "A long list"): the two sequences this part first sends — a return to a resident list, bound with
+     *  no write; a long list's window moved by LIST. INPUTS ONLY, as [rowsListActs]. */
+    fun residentActs(): List<ListSpec> = listOf(
+        ListSpec("${PREFIX6}list1-rows-return-352", ScrollEffect.DEPTH, 352, ListForm.RETURN, stage = 6),
+        ListSpec("${PREFIX6}list1-rows-move-352", ScrollEffect.DEPTH, 352, ListForm.MOVE, stage = 6))
 
     /**
      * C3 DW-3 (decisions DQ (1)–(3); the acts as listed before the capture: `private/c3-design/C3-DW3-built.md` §2): the
@@ -1460,6 +1470,14 @@ internal object ShipVectors {
         override fun restoreState(state: JsonObject) {}
     }
 
+    /** C4 K4c: a window of 150 rows of text. */
+    private class LongWin(val rows: WindowRowsTest.Rows) : wm.damage.core.shell.DamageWindow("long", "Long", wm.damage.core.gfx.IconKind.FILES) {
+        override fun view(): wm.damage.core.shell.WindowView = rows.view
+        override fun summary() = Summary("150 rows", detail = "detail")
+        override fun saveState(): JsonObject = JsonObject(emptyMap())
+        override fun restoreState(state: JsonObject) {}
+    }
+
     private fun isSetOf(s: ByteArray, list: Int) = isSub(s, 27, CfwModes.BIND_SET) && s.size > 5 && s[5].toInt() == list
     private fun isClearOf(s: ByteArray, entry: Int) = isSub(s, 27, CfwModes.BIND_CLEAR) && s.size > 2 && (s[2].toInt() and 0xFF) == entry
     private fun isListOf(s: ByteArray, list: Int) = (isSub(s, 27, CfwModes.BIND_LIST) || isSub(s, 27, CfwModes.BIND_LIST_RING)) && s.size >= 12 && s[2].toInt() == list
@@ -1479,6 +1497,7 @@ internal object ShipVectors {
             text = if (spec.stage == 6) CodeFace() else if (over) NoisyText() else FakeText(), startOn = if (over) "settings" else null, startSettings = base(wm.damage.core.shell.ShellSettings()))
         try {
             if (lw != null) r.shell.register(lw)
+            val long = if (spec.form == ListForm.MOVE) LongWin(WindowRowsTest.Rows(150, r.ct, thin = true)).also { r.shell.register(it) } else null
             val withRun = spec.form == ListForm.KEPT || spec.form == ListForm.SELECT_LEVEL
             // the slots whose instances place the act's events: the lists' pans (0, 1); with a transition, its halves too
             val slots = if (withRun) listOf(0, 1, 2, 3) else listOf(0, 1)
@@ -1542,7 +1561,16 @@ internal object ShipVectors {
             var oldMark = -1
             var mainEnd = 0
             when (spec.form) {
-                ListForm.NOTCHES -> { open("settings"); windowBound("Settings"); intoGlobal() }
+                ListForm.NOTCHES, ListForm.RETURN -> { open("settings"); windowBound("Settings"); intoGlobal() }
+                ListForm.MOVE -> {
+                    open(long!!.id); windowBound("the long list")
+                    val w = r.onLoop { r.shell.windowListBinding.staging?.window } ?: error("${spec.name}: no window of rows: ${r.notes("liststage").takeLast(2)}")
+                    val c = w.count - w.margin - 1     // the last row that asks for no move
+                    r.onLoop { long.rows.view.model.cursor = w.rowAt(c); r.shell.services.requestRender(long) }
+                    r.until("${spec.name}: the cursor near the window's end") { wrow() == c }
+                    windowBound("near the window's end")
+                    row0 = c; count = w.count
+                }
                 ListForm.ADJUST -> {
                     // (the walk to `Presence` is the act's: a session's inputs are laid at one tick in step 0)
                     open("settings"); windowBound("Settings"); intoGlobal()
@@ -1653,6 +1681,37 @@ internal object ShipVectors {
                     words += "re-staged: ${r.notes("liststage").filter { it.startsWith("withdrawn") || "re-staged" in it }.takeLast(2)}"
                     notch(CfwModes.EV_UPROLL, 4, "a notch down after the adjust")
                 }
+                ListForm.RETURN -> {
+                    val staged0 = staged()
+                    val writes0 = r.notes("stage").size
+                    val global = r.onLoop { r.shell.windowListBinding.staging }
+                    rec.act.set(true)
+                    r.doubleTap()                                           // the Back (tier None): a double tap reaches only the phone
+                    r.until("${spec.name}: the categories bound") { r.onLoop { r.shell.slot0ForTest() == "window" && r.shell.windowListBinding.staging.let { it != null && it !== global } } }
+                    windowBound("the categories again")
+                    notch(CfwModes.EV_UPROLL, 1, "a notch on the categories")
+                    notch(CfwModes.EV_DOWNROLL, 0, "and back to Global's row")
+                    idle(r, spec.name)
+                    rec.fire(CfwModes.EV_TAP)
+                    r.until("${spec.name}: Global bound again") { r.onLoop { r.shell.slot0ForTest() == "window" && r.shell.windowListBinding.staging === global } }
+                    windowBound("Global again")
+                    notch(CfwModes.EV_UPROLL, 1, "a notch on Global")
+                    check(staged() == staged0 && r.notes("stage").drop(writes0).none { "the window list's" in it }) {
+                        "${spec.name}: something of a list written: ${r.notes("liststage").takeLast(3)} ${r.notes("stage").drop(writes0)}" }
+                }
+                ListForm.MOVE -> {
+                    oldMark = wireMark1()
+                    val ms1 = r.onLoop { r.shell.windowListBinding.staging }
+                    rec.act.set(true)
+                    val from = rec.events.size
+                    rec.fire(CfwModes.EV_UPROLL)
+                    r.until("${spec.name}: the window moved", 60_000) { r.onLoop { r.shell.windowListBinding.rebases } == 1 }
+                    ended(from, count / 2, "the notch that asks for the move")
+                    windowBound("the window moved")
+                    check(r.onLoop { r.shell.windowListBinding.staging } === ms1) { "${spec.name}: staged whole: ${r.notes("liststage").takeLast(3)}" }
+                    words += r.notes("liststage").filter { "window moved" in it }
+                    notch(CfwModes.EV_UPROLL, count / 2 + 1, "a notch on the window moved")
+                }
                 ListForm.KEPT -> {
                     val ms1 = r.onLoop { r.shell.windowListBinding.staging }
                     oldMark = wireMark1()
@@ -1762,6 +1821,9 @@ internal object ShipVectors {
                         "${spec.name}: no LIST of list 1 with a new mark (old $oldMark): ${lists1.map { hex(it) }}" }
                 }
                 ListForm.APP_EFFECT -> {}
+                ListForm.RETURN -> check(lists1.map { it[11].toInt() and 0xFF }.distinct().size >= 2) { "${spec.name}: not the LISTs of two marks: ${lists1.map { hex(it) }}" }
+                ListForm.MOVE -> check(act.any { cleared35(it) } && lists1.any { (it[11].toInt() and 0xFF) != oldMark && u16(it, 5) == count }) {
+                    "${spec.name}: no CLEARs of entries 3–5, or no LIST of a new mark (old $oldMark): ${lists1.map { hex(it) }}" }
             }
             val st = r.t.state.value
             check(st.flagsInForce == 0x7c) { "${spec.name}: flags in force 0x${st.flagsInForce.toString(16)}, not stage 5's 0x7c" }
@@ -1791,6 +1853,8 @@ internal object ShipVectors {
             when (spec.form) {
                 ListForm.NOTCHES -> drew(listOf(1, 0, count - 1, 0), listOf(null, null, 1L, 1L))
                 ListForm.APP_EFFECT -> drew(listOf(1, 0))
+                ListForm.RETURN -> drew(listOf(1, 0, 1))
+                ListForm.MOVE -> drew(listOf(row0 + 1, count / 2 + 1))
                 ListForm.ADJUST -> drew(listOf(1, 2, 3, 4))
                 ListForm.SELECT_LEVEL -> drew(listOf(row0 + 2))
                 ListForm.COUNT, ListForm.MAIN_OVER -> drew(listOf(1))

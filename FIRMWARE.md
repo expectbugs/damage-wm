@@ -3357,10 +3357,10 @@ walk).
   Main's staging and the wheel's block, the most recently used first, each from its window's view as it then is; one
   whose window shows another list by then is left out, and is staged when it is opened.
 - **A long list** (more than 64 rows): its staging holds a window of 64 consecutive rows, counted round the list's end
-  (a list this long wraps in its paint). The tables are plain, not RING, and LIST's count is the window's inner rows: the
+  (a list this long wraps in its paint) — of 48, then of 32, where the larger ones do not fit the area, said. The tables are plain, not RING, and LIST's count is the window's inner rows: the
   rows the paint shows above and below the cursor stay inside the table at every cursor the list can hold, each kind-3
   argument moved by the rows above. A notch past an inner end is the staged edge (§6.4) and the phone's. *The rebase:* when
-  the cursor stands within 12 rows of an inner end with no burst open, the window moves so that the cursor stands in
+  the cursor stands within 12 rows of an inner end (a quarter of the inner rows in a window of fewer) with no burst open, the window moves so that the cursor stands in
   its middle. The rows it gains are painted one a loop turn; then the list is withdrawn (its entries CLEARed), and in
   one re-stage the records of the rows it loses are written over by those of the rows it gains, and the two tables are
   written in place in the new order; the face block and the pans stay. The pans are checked at every cursor of the new

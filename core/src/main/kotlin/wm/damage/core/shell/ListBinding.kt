@@ -38,7 +38,25 @@ import wm.damage.core.local.BoundList
 internal class ListBinding(
     /** K1-2 stage 0: the list's number on the glasses and its entries' numbers (down, up, tap) — values its holder gives
      *  (Main: [ListStaging.LIST], [ListStaging.ENTRIES]; decisions BD). */
-    private val listNo: Int = ListStaging.LIST, private val entryIds: IntArray = ListStaging.ENTRIES) {
+    private val listNo: Int = ListStaging.LIST, private val entryIds: IntArray = ListStaging.ENTRIES, private val books: Books = Books()) {
+    /** C4 K4c: what the stagings of one glasses list share — every resident window list's, beside each its own rows: the
+     *  phone marks from one counter, one in use skipped (a LIST is sent where the mark differs), P9's pace (one row per 5 s in
+     *  all) and the process's counts. Main's are its own. */
+    class Books {
+        private var markNext = 1
+        private val marks = HashSet<Int>()
+        internal fun mark(): Int {
+            while (markNext in marks) markNext = (markNext % 0xFF) + 1
+            return markNext.also { marks += it; markNext = (markNext % 0xFF) + 1 }       // a u8, never 0 twice in a row
+        }
+        internal fun gone(mark: Int) { marks -= mark }
+        internal var lastAnyWriteMs = Long.MIN_VALUE / 2
+        internal var stagedBytes = 0L; internal var stagings = 0
+        internal var restagedBytes = 0L; internal var restageCount = 0
+        internal var reprogramBytes = 0L; internal var reprogramCount = 0
+        internal var composeMarks = 0
+        internal var rebases = 0
+    }
     var staging: ListStaging? = null
         private set
     /** The base records (the registry's own objects), in [ListStaging.blobs]' order. */
@@ -47,7 +65,6 @@ internal class ListBinding(
     /** The list the staging makes, offered by `MainSurface` once every base record is counted. */
     var list: BoundList? = null
         private set
-    private var markNext = 1
     private var mark = 0
 
     /** The row whose strip segments wait for their write with the list withdrawn, and the pump that withdrew it. */
@@ -84,11 +101,11 @@ internal class ListBinding(
     var reprogram: Reprogram? = null
         private set
     /** Bytes of the pans' re-makes this session and how many (the trial reads them beside [restagedBytes]). */
-    var reprogramBytes = 0L; private set
-    var reprogramCount = 0; private set
+    val reprogramBytes: Long get() = books.reprogramBytes
+    val reprogramCount: Int get() = books.reprogramCount
 
     /** The re-make's record was submitted. */
-    fun reprogramBegun(r: Reprogram) { reprogram = r; reprogramBytes += r.record.encoded.size; reprogramCount++ }
+    fun reprogramBegun(r: Reprogram) { reprogram = r; books.reprogramBytes += r.record.encoded.size; books.reprogramCount++ }
 
     /** The re-make's record left the registry before its switch (a failed write, a short count): it is owed again. */
     fun reprogramLost() { if (reprogram?.switched == false) reprogram = null }
@@ -125,17 +142,17 @@ internal class ListBinding(
     /** When each row's re-stage became owed (its staleness, decisions AF.8: the stalest goes first). */
     private var owedSinceMs = LongArray(0)
     /** The last re-stage written, any row: ONE row per [RESTAGE_PACE_MS] in all (AF.8, the contract's wording). */
-    private var lastAnyWriteMs = Long.MIN_VALUE / 2
+    private val lastAnyWriteMs: Long get() = books.lastAnyWriteMs
     private var verifyNext = 0
     private var verifyAtMs = 0L
     /** Paints of the full staging that met characters the atlas did not hold yet (the atlas goes first), this attempt. */
     var paints = 0
 
     /** Bytes of the full stagings this session and of the row re-stages, and how many of each (the trial reads them). */
-    var stagedBytes = 0L; private set
-    var stagings = 0; private set
-    var restagedBytes = 0L; private set
-    var restageCount = 0; private set
+    val stagedBytes: Long get() = books.stagedBytes
+    val stagings: Int get() = books.stagings
+    val restagedBytes: Long get() = books.restagedBytes
+    val restageCount: Int get() = books.restageCount
 
     /** B082 (row slack): the segment room each row's window has earned by changing — the largest picture it drew in the
      *  last staging and a margin ([ListStaging.roomFor]) — carried into the next staging by window. B083 (the focused read
@@ -172,9 +189,9 @@ internal class ListBinding(
         ids = idsNow
         staging = ms
         records = recs
-        mark = markNext
+        books.gone(mark)
+        mark = books.mark()
         list = ms.boundList(mark, list = listNo, entryIds = entryIds)
-        markNext = (markNext % 0xFF) + 1                 // a u8, never 0 twice in a row
         withdrawnFor = null
         patches.clear()
         reprogram = null
@@ -184,8 +201,8 @@ internal class ListBinding(
         verifyNext = 0
         verifyAtMs = nowMs + VERIFY_PACE_MS
         paints = 0
-        stagedBytes += ms.bytes
-        stagings++
+        books.stagedBytes += ms.bytes
+        books.stagings++
     }
 
     /** The staging goes (its records are the caller's to take out of the registry): [records] and [patches] as they
@@ -193,6 +210,7 @@ internal class ListBinding(
     fun drop(): List<StagedRecord> {
         harvestRoom()
         val out = records + patches.map { it.record } + listOfNotNull(reprogram?.record)
+        books.gone(mark)
         staging = null; records = emptyList(); list = null; patches.clear(); withdrawnFor = null; reprogram = null
         keys = emptyArray()
         dirty = BooleanArray(0); owed = BooleanArray(0); owedSinceMs = LongArray(0)
@@ -228,10 +246,10 @@ internal class ListBinding(
     /** K1-2 stage 3b (the K1-2 spec's O5): a compose found row [row] drawing otherwise than its staged copy — painted again
      *  in idle and compared there, as a key change marks it; a row whose re-stage is owed already is not (its write paints
      *  it as it is then). */
-    fun differs(row: Int) { if (row in dirty.indices && !owed[row] && !dirty[row]) { dirty[row] = true; composeMarks++ } }
+    fun differs(row: Int) { if (row in dirty.indices && !owed[row] && !dirty[row]) { dirty[row] = true; books.composeMarks++ } }
     /** Rows [differs] marked this process (tests read it: a compose of rows unchanged marks none — a row's paint in idle
      *  costs the phone's CPU). */
-    var composeMarks = 0; private set
+    val composeMarks: Int get() = books.composeMarks
 
     fun nextDirty(): Int? = dirty.indices.firstOrNull { dirty[it] }
 
@@ -271,9 +289,9 @@ internal class ListBinding(
         if (withdrawnFor == r.row) withdrawnFor = null
         patches += Patch(r.row, rec, r)
         owed[r.row] = false; dirty[r.row] = false
-        lastAnyWriteMs = nowMs
-        restagedBytes += r.bytes
-        restageCount++
+        books.lastAnyWriteMs = nowMs
+        books.restagedBytes += r.bytes
+        books.restageCount++
     }
 
     /** Decisions AF.4: a band switch's old version (the retired slot) is released only when no report can still name it —
@@ -307,8 +325,29 @@ internal class ListBinding(
         if (p.restage.band != null) list?.previous = null
     }
 
-    /** A re-stage's record was counted: it leaves the books (its bytes are the staging's now). */
-    fun patchCounted(p: Patch) { patches.remove(p) }
+    /** A re-stage's record was counted: it leaves the books (its bytes are the staging's now). C4 K4c: a rebase's — the moved
+     *  window is offered from here, under a new mark (the rules send its LIST). */
+    fun patchCounted(p: Patch) {
+        patches.remove(p)
+        val ms = staging ?: return
+        if (p.restage.window == null) return
+        books.gone(mark)
+        mark = books.mark()
+        list = ms.boundList(mark, list = listNo, entryIds = entryIds)
+        withdrawnFor = null
+    }
+
+    /** C4 K4c: a rebase's writes were booked: the staging holds the moved window, and the list stays withdrawn until they are
+     *  counted ([patchCounted]). */
+    fun rebased(r: ListStaging.Restage.Changed, rec: StagedRecord, nowMs: Long) {
+        staging!!.apply(r)
+        patches += Patch(REBASE, rec, r)
+        for ((k, _) in r.rowRecs) if (k < owed.size) same(k)
+        books.lastAnyWriteMs = nowMs
+        books.restagedBytes += r.bytes
+        books.rebases++
+    }
+    val rebases: Int get() = books.rebases
 
     /** A row's re-stage was not written ([withdrawnFor] cleared: the row stays owed). */
     fun notWritten(row: Int) { if (withdrawnFor == row) withdrawnFor = null }
@@ -327,6 +366,9 @@ internal class ListBinding(
         const val PAINTS_MAX = 3
         /** A re-stage's record's key index starts here (the base records take 0..n). */
         const val PATCH_KEY = 1_000
+        /** C4 K4c: withdrawn for a long list's rebase (no row), and its record's key index. */
+        const val REBASE = -2
+        const val REBASE_KEY = 100_000
         /** K1-1: a re-make's record's key index, plus its slot (below [PATCH_KEY]: no row re-stage's rules apply to it). */
         const val PROGS_KEY = 900
     }

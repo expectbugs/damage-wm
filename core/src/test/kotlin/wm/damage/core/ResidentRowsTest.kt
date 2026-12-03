@@ -10,6 +10,7 @@ import wm.damage.core.geom.LintError
 import wm.damage.core.motion.Motion
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.ResidentRows
+import wm.damage.core.shell.RowWindow
 import wm.damage.core.transport.LinkState
 import wm.damage.core.transport.rows
 import wm.damage.core.wire.DamageMsg
@@ -43,6 +44,71 @@ class ResidentRowsTest {
         assertFailsWith<LintError>("no bit 12") { Motion.rows(DamageMsg.Caps(2, 0xdff), 0x7c, rowsStage = true) }
         assertFailsWith<LintError>("stage 5 armed") { Motion.rows(DamageMsg.Caps(2, 0x1dff), 0x7c, rowsStage = false) }
         assertFailsWith<LintError>("EFFECTS clear") { Motion.rows(DamageMsg.Caps(2, 0x1dff), 0x3c, rowsStage = true) }
+    }
+
+    /** K4c items 2, 4 and 6 (§8.9 "Resident lists"): the highest gap; the least recently used leave, as many as it takes, never the one in
+     *  front and never one whose motion may draw; what can never fit evicts nothing; a holder is any key. */
+    @Test
+    fun theMapPlacesAndEvictsTheLeastRecentlyUsed_K4c() {
+        val area = 1_000..9_999
+        val m = ResidentRows()
+        fun at(need: Int, front: Any? = null) = m.place(need, area, front)?.let { p -> p.end to p.evicted.map { it.key } }
+        assertEquals(10_000 to emptyList<Any>(), at(4_000), "an empty map: from the top")
+        m.hold("a", 6_000..9_999) {}; m.hold(listOf("a document"), 3_000..5_999) {}
+        assertEquals(3_000 to emptyList<Any>(), at(1_998), "below them: ends at a word")
+        m.use("a")
+        assertEquals(6_000 to listOf<Any>(listOf("a document")), at(4_500), "the least recently used leaves, its gap is enough")
+        assertEquals(10_000 to listOf<Any>("a"), m.place(3_500, area, m.holders[1].key)?.let { p -> p.end to p.evicted.map { it.key } }, "never the one in front")
+        assertEquals(10_000 to listOf<Any>(listOf("a document"), "a"), at(9_000), "as many as it takes")
+        assertNull(at(9_000, "a"), "never at the front's cost"); assertNull(at(9_004), "larger than the area")
+        m.fired(7, ResidentRows.Sent(3_000..5_999, 12, 1))
+        assertEquals(10_000 to listOf<Any>("a"), at(3_500), "never one whose motion may draw, whatever its age")
+        assertNull(at(4_500)); assertTrue(m.waits(4_500, area), "it is a wait")
+        m.body(7, 11); assertNull(at(4_500), "one step is still to be drawn")
+        m.body(7, 12); assertEquals(6_000 to listOf<Any>(listOf("a document")), at(4_500), "ended")
+        m.left("a"); assertEquals(10_000 to emptyList<Any>(), at(4_000), "a holder that left"); assertEquals(2, m.holders.size + 1)
+    }
+
+    /** K4c item 3 (§8.9 "When a write waits"): released by the motion's end as RIGHT says it, by a closed burst's ack and by the next
+     *  one where that one is lost; a fire of another staging ends the slot's earlier one; a range that does not meet goes. */
+    @Test
+    fun theHoldIsReleasedByTheEndOrALaterAck_K4c() {
+        val m = ResidentRows(); val here = listOf(500..600); val s = ResidentRows.Sent(400..599, 8, 1)
+        m.fired(3, s); assertEquals(3 to 400..599, m.holds(here)); assertNull(m.holds(listOf(600..700, 0..399)))
+        m.submitted(20); m.flushed(19, true); assertNotNull(m.holds(here), "another flush's ack says nothing")
+        m.flushed(20, false); assertNotNull(m.holds(here), "a lost one neither")
+        m.submitted(21); m.flushed(21, true); assertNull(m.holds(here), "the next one's does")
+        m.fired(4, s); m.body(3, null); assertNotNull(m.holds(here), "an earlier fire's end"); m.body(4, null); assertNull(m.holds(here))
+        m.fired(5, s); m.fired(6, null); assertNull(m.holds(here), "the slot's next fire closed it")
+        assertTrue(m.firedFrom(5) === s && m.firedFrom(6) == null)
+        m.fired(8, s); m.motionsForgotten(); assertNull(m.holds(here), "a session start")
+    }
+
+    /** K4c item 5: the window's arithmetic, by a walk of notches and jumps over lists of every length — each table entry names the slot
+     *  that holds its row, a gained row's slot alone is written, the cursor stands in the middle of the bound rows after a move. */
+    @Test
+    fun aLongListsWindowNamesItsRowsAcrossEveryMove_K4c() {
+        val rnd = java.util.Random(4)
+        assertEquals(listOf(48, 32, null), listOf(64, 48, 32).map { RowWindow.smaller(it) })
+        for ((total, size) in listOf(65, 66, 70, 90, 127, 128, 129, 500).map { it to 64 } + listOf(65 to 48, 300 to 48, 65 to 32, 300 to 32)) {
+            val w = RowWindow.of(total, wm.damage.core.geom.Layout(), 0, size)
+            val held = IntArray(size) { w.rowOf(it) }
+            var row = 0; var moves = 0
+            repeat(3_000) {
+                row = Math.floorMod(row + when (rnd.nextInt(40)) { 0 -> rnd.nextInt(total); in 1..24 -> 1; else -> -1 }, total)
+                w.due(row)?.let { to ->
+                    for (s in w.gained(to)) held[s] = to.rowOf(s)
+                    w.first = to.first; moves++
+                    assertEquals(w.count / 2, w.cursorOf(row), "$total: the cursor in the middle")
+                }
+                val c = assertNotNull(w.cursorOf(row))
+                assertEquals(row, w.rowAt(c))
+                for (i in listOf(c, c + w.lo, c + w.lo + w.hi)) assertEquals(Math.floorMod(w.first + i, total), held[w.slotAt(i)], "$total: entry $i")
+                for (d in -w.lo..w.hi) assertEquals(Math.floorMod(row + d, total), held[w.slotAt(c + w.lo + d)], "$total: row $row${"%+d".format(d)} drawn")
+            }
+            assertTrue(moves > 20, "$total: $moves moves")
+        }
+        assertFailsWith<LintError>("a list the tables hold whole") { RowWindow(64, 0, 0, 3, 3) }
     }
 
     /** D46 item 4: the fit's ROWS term is M0's measured 27.19 µs a glyph; a row's glyphs are its RUNs' codes but 0 and 32. */

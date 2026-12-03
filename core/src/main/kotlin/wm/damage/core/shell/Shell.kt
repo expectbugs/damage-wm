@@ -3096,7 +3096,7 @@ class Shell(
     }
 
     /** What the probe's room is made of, by identity: Main's staging and a kept window list's. */
-    private fun txbFingerprint(): List<Any?> = listOf(mainList.listBind.staging, windowList.listBind.staging)
+    private fun txbFingerprint(): List<Any?> = listOf(mainList.listBind.staging) + windowList.stagings()
 
     /** The probe's room (C3 TXBF, GI 1): from the end of Main's staging in its own region to the lowest of the cache's top
      *  64 KiB, a kept window list's START (a window's list is laid from the wheel's base down, so one is kept behind Main
@@ -3109,9 +3109,9 @@ class Shell(
         val ms = mainList.listBind.staging?.takeIf { it.regionStart == own.first } ?: return null to "Main's list is not staged in its region"
         val floor = (ms.end + 3) and 3.inv()
         val cap = st.cacheSize - CfwModes.STAGE_RESERVE
-        val ws = windowList.listBind.staging
+        val ws = windowList.stagings().minByOrNull { it.start }      // C4 K4c: the lowest of the lists resident
         val (top, by) = when {
-            ws != null && ws.start < cap -> ws.start to "the kept list of ${windowList.stagedFor?.takeIf { it.first === ws }?.second?.words() ?: "a window"} at ${ws.start}..${ws.end}"
+            ws != null && ws.start < cap -> ws.start to "the kept list of ${windowList.stagedWords(ws)} at ${ws.start}..${ws.end}"
             ws == null && wheelBase(st) < cap -> wheelBase(st) to "the wheel's base at ${wheelBase(st)}"
             else -> cap to "the cache's top 64 KiB at $cap"
         }
@@ -3352,6 +3352,9 @@ class Shell(
     private val reportListByTag = object : LinkedHashMap<Int, Int>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Int>?): Boolean = size > REPORT_TAGS_KEPT
     }
+    /** C4 K4c (§8.9 "Resident lists", "When a write waits"): what is staged beside Main at ladder stage 6, and which motion may
+     *  still draw from it. */
+    private val residents = ResidentRows()
     /** Tail-only flushes (an answer, the lone SETTLE, a re-send with nothing to draw): a failed one keyframes (§6.11). */
     private val localOnlyFlushes = HashSet<Long>()
     /** Every flush that carried the rules' messages, until its completion: a refused one sends the table again. */
@@ -3427,9 +3430,13 @@ class Shell(
         val kept = b == null && (localFrontNow != null || localKept) && localPlace().let { it != null && it == localPlaceNow }
         if (b === localFrontNow && kept == localKept) return
         val was = localFrontNow
+        // C4 K4c: one resident list straight to another (both glasses list 1) is a leaving and an arriving, as Main's list to a
+        // window's is: the rules are told both, so the owes of the list left end and the answer names the new row (a re-bind)
+        val moved = b != null && (localKept || was?.list == b.list) && localPlace() != localPlaceNow
         localFrontNow = b; localKept = kept
         if (b != null) localPlaceNow = localPlace()
-        local.front(b, f?.first?.row() ?: -1, if (b != null && was != null && was.list == b.list) f.first.shift(was, b) else 0, kept)
+        if (moved) local.front(null, -1)
+        local.front(b, f?.first?.row() ?: -1, if (b != null && was != null && was.list == b.list && !moved) f.first.shift(was, b) else 0, kept)
     }
 
     /** What the shell does with one report or stock message (P3, P5, the tap rule). */
@@ -3488,6 +3495,7 @@ class Shell(
         glyphHoldPumpOwed = false
         for (h in lists) { h.stepWindow.clear(); h.periodSamplesSinceChange = 0 }          // decisions BF: the measured window is the session's
         reportListByTag.clear()
+        residents.motionsForgotten()
         localNoteSaid = null
         localSettleAt = Long.MAX_VALUE
         for (h in lists) {
@@ -3529,13 +3537,27 @@ class Shell(
             val id = transport.submit(FlushRequest(emptyList(), comp.epoch, label, tail = tail))
             localOnlyFlushes += id
             localTailFlushes += id
-            for (h in lists) h.listBind.tailSent(id, h.listBindEntriesSent())
+            tailSubmitted(id)
             id
         } catch (e: Exception) {
             // the link ended between the pump's gate and the submit: the next session's start sends the whole table
             journal.note("local", "a flush of local-input messages was not submitted: ${e.message ?: e::class.simpleName}")
             null
         }
+    }
+
+    /** A flush [id] went with the rules' messages: K1-1's re-made pans wait for their SETs in it; C4 K4c: the wire mark of the
+     *  list they now hold in front names its staging's bytes. */
+    private fun tailSubmitted(id: Long) {
+        for (h in lists) {
+            h.listBind.tailSent(id, h.listBindEntriesSent())
+            val ms = h.listBind.staging?.takeIf { it.textRows != null } ?: continue
+            val l = h.surface.offered ?: continue
+            if (local.front === l && l.entries.all { e -> e.isTap || local.heldFor(l.list, e.eventId)?.prog4 == e.prog4 })
+                residents.listed(l.list, local.markOf(l.list), ResidentRows.Sent(ms.start until ms.end, ms.t, l.mark))
+        }
+        for (p in windowList.parked) p.bind.tailSent(id, false)
+        if (!local.burstOpen) residents.submitted(id)
     }
 
     /** The lone SETTLE's moment (P7): one pump posted for it, on the loop's clock. */
@@ -3600,11 +3622,14 @@ class Shell(
                 // K1-2 stage 3 (the spec §6's BF row): the list each fire's instance (tag S, `FIRMWARE.md` §6.4) belongs to, by
                 // its report's field 7 — its 114 bodies are that list's period samples ([localBodyRead])
                 ev.report.s?.let { s -> ev.report.list?.let { reportListByTag[s] = it } }
+                residentFired(ev.report)
                 // decisions DE (the second review of K1-2, finding 1): a report handled between a change of the list in front
                 // and the pump that tells the rules ([syncLocalFront], past the room check) is judged against the list the
                 // rules hold — so it is handed no row (`focus`, applied as today to the screen in front), never adopted onto
                 // the other list's row: Main and a window list, and since DW-1b-1 the wheel and either
-                localVerdict(local.report(ev.report, if (localFrontNow != null && slot0List() != localFrontNow?.list) -1 else localRow(), ev.atMs), ev.report.eventId)
+                // C4 K4c: and between two resident lists, both glasses list 1 (the place tells them apart)
+                val told = localFrontNow == null || slot0List() == localFrontNow?.list && (slot0() == null || localPlace() == localPlaceNow)
+                localVerdict(local.report(ev.report, if (told) localRow() else -1, ev.atMs), ev.report.eventId)
             }
             is TransportEvent.LocalRead -> {
                 ev.flagsInForce?.let { local.bindInForce(it and wm.damage.core.wire.DamageMsg.FLAG_BIND != 0) }
@@ -3621,6 +3646,10 @@ class Shell(
                 // rests on a list fire's tag S starting from 0 at a fresh acquire and never reaching 0xA000 in one lease
                 val lane = ev.tag and 0xF000 == WindowLanes.TAG
                 if (!lane) local.body114(ev.slot, ev.tag, ev.outcome, ev.reason)
+                if (!lane && ev.slot == ListStaging.SLOT) when (ev.outcome) {
+                    wm.damage.core.wire.DamageMsg.OUTCOME_DREW, wm.damage.core.wire.DamageMsg.OUTCOME_CLOSED -> residents.body(ev.tag, null)
+                    wm.damage.core.wire.DamageMsg.OUTCOME_COMMITTED -> residents.body(ev.tag, (ev.drawn ?: 0L) + (ev.folded ?: 0L))
+                }
                 transitionBody(ev)
                 if (!lane) localBodyRead(ev)
             }
@@ -3742,6 +3771,8 @@ class Shell(
             post(Msg.Pump)
         }
         for (h in lists) h.listBind.tailDone(ev.id, ev.ok)      // K1-1: a programs switch's SETs landed on both lenses (or go again)
+        for (p in windowList.parked) p.bind.tailDone(ev.id, ev.ok)
+        residents.flushed(ev.id, ev.ok)
         // a refused flush that carried the rules' messages: the whole table again (`LocalRules.tableAgain`, marked)
         if (localTailFlushes.remove(ev.id) && !ev.ok && ev.error?.contains("ImgResCmd") == true && !glassesSilent) {
             local.tableAgain("a flush carrying local-input messages was refused (${ev.error})")
@@ -4614,6 +4645,7 @@ class Shell(
             // that differs is re-staged, by the paced re-stage path
             stagePagesClear("the live font set changed")
             for (h in lists) h.listBind.recheckAll()
+            for (p in windowList.parked) p.bind.recheckAll()
             wheel.liveChanged()             // V1-DW1a F2: its cells are painted again, and only a part that differs is written
         }
         ct.live = specs
@@ -4808,6 +4840,8 @@ class Shell(
         var lastAckedAt = -1L
         /** [onBooked] has run (at the naming piece's submission, else at the last piece's ack). */
         var booked = false
+        /** C4 K4c: [stageHeld]'s wait was said. */
+        var heldSaid = false
     }
     private var stageCursor: StageCursor? = null
     private var stageFailed = false
@@ -5125,8 +5159,25 @@ class Shell(
                                     onBooked: (() -> Unit)? = null) {
         val c = StageCursor(rec, stagePieces(parts, namesLast, st.cacheSize, chunk), mayGo, onBooked)
         stageCursor = c
+        if (stageHeld(c)) return                 // its first piece goes from [pumpStagePiece], after the motion's end
         stageSendPiece(st)
     }
+
+    /**
+     * C4 K4c (§8.9 "When a write waits"): the cursor's next piece meets the bytes of a list whose motion may still draw from
+     * them — it stays with the phone until RIGHT's 114 says the motion's end, the next fire of its slot or the ack of a flush
+     * sent with no burst open ([ResidentRows]); nothing on the phone's clock. Said once a record. Its record stays WANTED
+     * while its first piece waits, the cursor standing: whoever asks "was it submitted" asks [stageTaken].
+     */
+    private fun stageHeld(c: StageCursor): Boolean {
+        val (tag, at) = residents.holds(c.pieces[c.next].ranges) ?: return false
+        if (!c.heldSaid) {
+            c.heldSaid = true
+            journal.note("stage", "${c.rec.key} waits at piece ${c.next + 1} of ${c.pieces.size}: the motion of S $tag may still draw from ${at.first}..${at.last + 1} (§8.9)")
+        }
+        return true
+    }
+    private fun stageTaken(rec: StagedRecord): Boolean = rec.state == StagedRecord.State.SENT || stageCursor?.rec === rec
 
     /** [parts] as pieces of one mode-19 message each: consecutive data parts packed at their own offsets, split so a
      *  message carries at most [chunk] bytes of data (its entries' 4-byte headers beside them; parts are 4-byte
@@ -5201,7 +5252,7 @@ class Shell(
         if (atlasInFlight != null || atlasCheckInFlight || stageInFlight != null || ledgerReadInFlight) return false
         if (st.inFlight != 0 || comp.hasPending || comp.needsKeyframe) return false
         if (ledgerBaseOwed(st)) return tryLedgerRead(st)
-        if (atlasResendMissing > 0L || !c.mayGo()) return false
+        if (atlasResendMissing > 0L || !c.mayGo() || stageHeld(c)) return false
         stageSendPiece(st)
         return true
     }
@@ -5223,9 +5274,10 @@ class Shell(
     private fun listRestageEndedUnbooked(c: StageCursor?, why: String) {
         val k = c?.rec?.key as? ListStageKey ?: return
         // K1-2 stage 3: the holder whose staging the key names (Main's or the window list's)
-        val b = lists.firstOrNull { it.listBind.staging === k.content }
-        if (c.booked || k.firstLine < ListBinding.PATCH_KEY || b == null) return
-        b.listBindDrop("row ${k.firstLine - ListBinding.PATCH_KEY}'s re-stage $why before it was booked (its record may hold bytes the phone's copy does not)")
+        if (c.booked || k.firstLine < ListBinding.PATCH_KEY) return
+        val said = "${if (k.firstLine == ListBinding.REBASE_KEY) "the window's move" else "row ${k.firstLine - ListBinding.PATCH_KEY}'s re-stage"} $why before it was booked (its record may hold bytes the phone's copy does not)"
+        windowList.parked.firstOrNull { it.bind.staging === k.content }?.let { windowList.parkedDrop(it, said) }      // C4 K4c
+        lists.firstOrNull { it.listBind.staging === k.content }?.listBindDrop(said)
     }
 
     /** The stage lane's record [r] is still owned: Page staging's or Main's (the registry), or one of the notice's programs
@@ -5874,6 +5926,7 @@ class Shell(
             return
         }
         sleep = reason
+        residents.motionsForgotten()                                // C4 K4c: no motion outlives the lease
         transitionEnd("the shell went to sleep ($why)")             // build C3 (DP2): the session's end or the wake re-grounds
         if (was == SleepReason.REST) {
             restWakeWanted = false
@@ -6201,6 +6254,8 @@ class Shell(
         val ms = b.listBind.staging ?: return
         val list = b.listBind.list ?: return
         if (ev.slot != list.slot && ev.slot != ListStaging.WRAP_SLOT) return
+        // C4 K4c: of the list whose LIST the report named — a late body of one resident never moves another's period
+        if (residents.firedFrom(ev.tag)?.let { it.phoneMark != list.mark } == true) return
         val steps = (ev.drawn ?: 0L) + (ev.folded ?: 0L)
         // G4 item 2: a local instance's own body (no END written) closed by RIGHT — counted, never a keyframe. Every step
         // drawn: at END. Short of them, the partial step on the panel goes at the next present, which the close makes
@@ -6321,7 +6376,8 @@ class Shell(
      * the planes, the rows or the region changed, a row outgrew its slot) withdraws the list the same way. The envelope
      * is [ListBinding]'s.
      */
-    private val mainList: ListBind = object : ListBind(main, ListStaging.LIST, ListStaging.ENTRIES) {
+    private val mainList: ListBind = object : ListBind(main, ListStaging.LIST) {
+        override val listBind = ListBinding(listNo, ListStaging.ENTRIES)
         override val stageTag = "mainstage"
         override val who = "Main"
         override val listName = "Main's list"
@@ -6384,8 +6440,9 @@ class Shell(
      * item table, the press, the stage-4 wrap record), the wrap's PLAY and the probe stay outside. Nothing here is new
      * state: the six questions are [ListBinding]'s, the measured period's are BF's ([stepWindow]). Loop-confined.
      */
-    private abstract inner class ListBind(val surface: ListSurface, val listNo: Int, entries: IntArray) {
-        val listBind = ListBinding(listNo, entries)
+    private abstract inner class ListBind(val surface: ListSurface, val listNo: Int) {
+        /** Main's one, or C4 K4c the window list's it speaks for now ([WindowListBind.cur]). */
+        abstract val listBind: ListBinding
         /** K1-2 stage 3: its journal notes' kind (`mainstage`, `liststage`), what they call it ("Main", "the window list")
          *  and its list ("Main's list", "the window list"). */
         abstract val stageTag: String
@@ -6405,6 +6462,11 @@ class Shell(
         open fun effectFrom(): String? = null
         /** A staging [ms] was laid out and begun. */
         open fun began(ms: ListStaging) {}
+        /** C4 K4c: staging [ms]'s records left the registry (a session start, a lapse, a clear), or its bytes went with it. */
+        open fun lost(ms: ListStaging) {}
+        open fun went() {}
+        /** C4 K4c: where a staging of so many bytes ends (a window's list at stage 6: the map's word); null: its region's end. */
+        open fun placing(region: IntRange): ((Int) -> Int)? = null
         /** A staging was refused ([listBindRefused]); [pt] its paint where every row was painted, else null. */
         open fun refused(pt: ListStaging.Paint?) {}
         /** C4 K4b: row [row]'s record passes its room ([why]) — true where the staging stands all the same (a window's list
@@ -6439,6 +6501,9 @@ class Shell(
         var listBindPaint: ListStaging.Paint? = null
         var listBindPaintFor: String? = null
         var listBindPaintVersions: Pair<Any?, Any?>? = null
+        /** C4 K4c: the long list whose window of 64 did not fit, and the size tried next. */
+        var longFor: String? = null
+        var longSize = RowWindow.SIZE
         /** The last reason it was not staged that the journal was told (AF.9), cleared at a session start. */
         var listBindBlockedSaid: String? = null
         /** The last "cannot be staged" note (AF.6), said once per change of its reason; cleared at a session start and when
@@ -6499,7 +6564,11 @@ class Shell(
 
     private fun windowFrontNow(): WindowFront? {
         if (mode != Mode.WINDOW) return null
-        val w = current ?: return null
+        return current?.let { frontOf(it) }
+    }
+
+    /** [w]'s list as it would stand in front, whatever is in front now. */
+    private fun frontOf(w: DamageWindow): WindowFront? {
         val v = w.view() as? WindowView.ListView ?: return null
         if (v.rowCount() < 2) return null
         return WindowFront(w, v, WindowListView(w.id, if (w === settingsWindow) settingsWindow.listLevel() else w.levelDepth(), v.model).also { it.title = w.title() })
@@ -6515,7 +6584,8 @@ class Shell(
     private fun windowListMatches(): Boolean {
         val ms = windowList.listBind.staging ?: return false
         val f = windowList.stagedFront() ?: return false
-        return f.v.rowCount() == ms.rows && layout == ms.layout && windowPlanes(f.w) == (ms.listD to ms.bandD)
+        return f.v.rowCount() == ms.total && layout == ms.layout && windowPlanes(f.w) == (ms.listD to ms.bandD) &&
+            ms.window.let { w -> w == null || w.cursorOf(f.v.model.cursor) != null }       // C4 K4c: the cursor among the bound rows
     }
 
     /**
@@ -6531,33 +6601,230 @@ class Shell(
      * (an effect outside [wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS] plays its fallback, decisions CV); an effect change re-makes its pans alone, as Main's. Its rows' keys are null: a changed row
      * is found by the compose compare ([composeCompare], stage 3b) and the round-robin. Notes under `liststage`.
      */
-    private inner class WindowListBind : ListBind(WindowListSurface({ windowList.viewNow()?.v }, { windowListMatches() }), WindowListCheck.LIST, WindowListCheck.ENTRIES) {
+    private inner class WindowListBind : ListBind(WindowListSurface({ windowList.viewNow()?.v }, { windowListMatches() }, { windowList.listBind.staging?.window }), WindowListCheck.LIST) {
+        // ---- C4 K4c (§8.9 "Resident lists"; the envelope: `C4-K4c-built.md` 1, 2 and 6)
+        private val books = ListBinding.Books()
+        /** One window's list on the glasses at ladder stage 6: its binding and what is kept for it alone. */
+        inner class Resident {
+            val bind = ListBinding(WindowListCheck.LIST, WindowListCheck.ENTRIES, books)
+            /** The staging and the view it was made for (set when it is staged; the pair holds only while that staging stands). */
+            var stagedFor: Pair<ListStaging, WindowListView>? = null
+            fun view(): WindowListView? = stagedFor?.takeIf { it.first === bind.staging }?.second
+            var wholeFor: WindowListView? = null
+            val outgrownSaid = HashSet<Int>()
+            var allChangedFor: WindowListView? = null
+            /** A long list's rebase in hand ([rebaseStep]). */
+            var rebase: Rebase? = null
+        }
+
+        /** C4 K4c (§8.9 "A long list", *the rebase*; envelope 8): the window the cursor asks for, the slots of the rows it gains
+         *  and their paint, one a loop turn; [sent]: their write was submitted. */
+        inner class Rebase(val to: RowWindow, val slots: List<Int>, val paint: ListStaging.Paint, val atlas: Pair<Any?, Any?>, val paints: Int) { var sent = false }
+
+        /** One idle step of a rebase of the staging in front, or null where none is due: painted, withdrawn, written; offered again
+         *  by the poll once the write is counted ([ListBinding.patchCounted]). */
+        suspend fun rebaseStep(st: LinkState, ms: ListStaging): Boolean? {
+            val w = ms.window ?: return null
+            val b = listBind
+            val v = viewNow()?.v ?: return null
+            val ct = cachedText ?: return null
+            val quiet = !listBindBurstOpen() && !listMotionMayDraw()
+            val out = b.withdrawnFor == ListBinding.REBASE
+            var rb = cur.rebase
+            if (rb?.sent == true) return false                                  // its write is on its way, or waits for the count
+            if (rb != null && rb.to.cursorOf(v.model.cursor) == null) { rb = null; cur.rebase = null }       // the cursor went past it: another
+            if (rb == null) {
+                if (!out && (!quiet || b.withdrawnFor != null || b.patches.isNotEmpty() || b.reprogram != null)) return null
+                val to = w.due(v.model.cursor) ?: if (out) RowWindow(w.total, w.base, w.first, w.lo, w.hi, w.size) else return null
+                rb = rebaseOf(w, to, v, ct, 0)
+            }
+            if (!rb.paint.done) {
+                try { rb.paint.step(listBindRelay()) } catch (e: wm.damage.core.geom.LintError) {
+                    listBindDrop("row ${rb.to.rowOf(rb.slots[rb.paint.next])} cannot be painted for the window's move: ${e.message}")
+                    return true
+                }
+                post(Msg.Pump)
+                return true
+            }
+            if (rb.atlas != ct.wantVersion to ct.seenVersion && rb.paints < ListBinding.PAINTS_MAX) {
+                rebaseOf(w, rb.to, v, ct, rb.paints + 1)                        // §73: the atlas first, then its rows again
+                post(Msg.Pump)
+                return true
+            }
+            if (!quiet) return false
+            if (!out) {
+                b.withdraw(ListBinding.REBASE, listBindPumps)
+                surface.offered = null
+                note("withdrawn — the cursor at row ${v.model.cursor} of ${w.total} nears the end of the window's rows: ${rb.slots.size} row(s) go once the entries are cleared; a notch until it is offered again is the phone's")
+                post(Msg.Pump)
+                return true
+            }
+            if (listBindPumps <= b.withdrawnAtPump) return false
+            val t0 = System.nanoTime()
+            val r = when (val x = ms.rebase(rb.to, rb.slots, rb.paint, ct)) {
+                is ListStaging.Restage.Changed -> x
+                is ListStaging.Restage.Outgrown -> { listBindDrop("a full staging is owed, round the cursor: ${x.why}"); return true }
+                ListStaging.Restage.Same -> return null
+            }
+            val rec = StagedRecord(ListStageKey(ms, ListBinding.REBASE_KEY, "the window's move", "$who's"),
+                Gray8(1, 1), ByteArray(r.bytes).also { o -> var at = 0; for (x in r.writes) { x.bytes.copyInto(o, at); at += x.bytes.size } }).also { it.off = r.writes.first().off }
+            stage.records[rec.key] = rec
+            rb.sent = true
+            val mine = cur
+            stageSubmit(rec, st, r.writes.map { it.off to it.bytes }, mayGo = { !listBindBurstOpen() && !listMotionMayDraw() }) {
+                if (b.staging !== ms) return@stageSubmit
+                b.rebased(r, rec, System.currentTimeMillis())
+                mine.rebase = null
+                stageRecount()
+                note("window moved — ${rb.slots.size} row(s) written, ${r.bytes} B with the two tables: rows ${w.rowOf(w.slotAt(0))}.. of ${w.total}, the cursor's in the middle; " +
+                    "offered under a new mark once counted; ${b.rebases} move(s); made in ${"%.0f".format((System.nanoTime() - t0) / 1e6)} ms to the booking")
+                post(Msg.Pump)
+            }
+            return true
+        }
+
+        private fun rebaseOf(w: RowWindow, to: RowWindow, v: WindowView.ListView, ct: wm.damage.core.comp.CachedText, paints: Int): Rebase {
+            val slots = w.gained(to)
+            return Rebase(to, slots, ListStaging.Paint(layout, to.view(v, slots), kit, bands = true, runs = ct, rowsPaint = true), ct.wantVersion to ct.seenVersion, paints).also { cur.rebase = it }
+        }
+        /** The list this holder speaks for — its binding is [listBind] — and the others staged beside it (none below stage 6). */
+        var cur = Resident()
+            private set
+        val parked = ArrayList<Resident>()
+        override val listBind: ListBinding get() = cur.bind
+        fun stagings(): List<ListStaging> = (parked + cur).mapNotNull { it.bind.staging }
+        fun stagedWords(ms: ListStaging): String = (parked + cur).firstOrNull { it.bind.staging === ms }?.view()?.words() ?: "a window"
+
+        private fun park() {
+            parked += cur
+            cur.wholeFor = null; cur.outgrownSaid.clear()
+            if (cur.rebase?.sent != true) cur.rebase = null
+            surface.offered = null
+            cur = Resident()
+        }
+
+        /** The list in front is the one spoken for: at a compose of a window and at each poll. One resident comes back with no
+         *  write — offered at once where its records are counted (its SETs ride the act's frame, as a list kept across Main's
+         *  do), its rows painted again in idle — and the list that was in front stays beside it. */
+        fun toFront() {
+            if (!windowRowsInForce()) return
+            val id = windowFront()?.id ?: return
+            val mine = cur.view()
+            if (mine == id) return
+            val back = parked.firstOrNull { it.view() == id }
+            if (mine == null && back == null) return                        // nothing staged here: the next staging is this list's
+            if (mine != null) park()
+            if (back == null) return
+            parked -= back
+            cur = back
+            residents.use(back); residents.returns++
+            stepWindow.clear(); periodSamplesSinceChange = 0                // decisions BF: the measured steps are the list's own
+            back.bind.recheckAll()
+            surface.offered = back.bind.list?.takeIf { transport.state.value.bind && back.bind.counted && back.bind.withdrawnFor == null }
+            note("back — ${id.words()}: ${back.bind.staging?.bytes} B resident at ${back.bind.staging?.start}..${back.bind.staging?.end}, nothing written; ${parked.size} list(s) beside it")
+        }
+
+        /** Each poll: the lists beside the one spoken for, against the registry, the session, Main's staging and the rules. */
+        fun parkedPoll(st: LinkState) {
+            for (p in parked.sortedByDescending { residents.usedAt(it) }) {
+                val ms = p.bind.staging
+                val gone = (p.bind.records + p.bind.patches.map { it.record }).firstOrNull { stage.records[it.key] !== it }
+                val why = when {
+                    ms == null -> "nothing staged"
+                    gone != null -> "$gone left the stage registry (the stage notes say why)".also { lostOne(p) }
+                    !windowRowsInForce() -> "text rows are no longer in force"
+                    else -> elsewhere(st, ms)
+                } ?: continue
+                parkedDrop(p, why)
+            }
+        }
+
+        fun parkedDrop(p: Resident, why: String) {
+            val words = p.view()?.words()
+            parked -= p
+            bindingGoes(p.bind)
+            residents.left(p)
+            note("left the cache — $words: $why")
+        }
+        override fun went() = residents.left(cur)
+
+        /** The views whose records left the registry, staged again while Main is in front (§8.9 "After a session's start"), the
+         *  most recently used first ([again]). */
+        private val lostViews = ArrayList<Pair<Long, WindowListView>>()
+        private fun lostOne(p: Resident) {
+            val id = p.view() ?: return
+            if (p.bind.staging?.textRows == null) return
+            lostViews.removeAll { it.second == id }
+            lostViews += (residents.usedAt(p) ?: 0L) to id
+            lostViews.sortByDescending { it.first }
+        }
+        override fun lost(ms: ListStaging) = lostOne(cur)
+
+        /** The view being staged again behind Main: this holder's front for the length of one idle step ([stageAgain]). */
+        private var behind: WindowFront? = null
+
+        /** One idle step for [lostViews], after everything of Main's, the wheel's and a window's in front: Main in front with
+         *  nothing over it and its own staging counted or refused. A view its window no longer shows is left out; any gesture
+         *  goes first, as before every step of the idle pump. */
+        suspend fun stageAgain(st: LinkState): Boolean {
+            val id = lostViews.firstOrNull()?.second ?: return false
+            if (mode != Mode.MAIN || listCovered() || transition != null || !windowRowsInForce()) return false
+            if (!mainList.listBind.counted && mainList.listBindRefusedFor == null) return false
+            val f = windows.firstOrNull { it.id == id.window }?.let { frontOf(it) }?.takeIf { it.id == id && !(it.w === settingsWindow && settingsWindow.isAdjusting) }
+            if (f == null || parked.any { it.view() == id } || cur.view() == id && cur.bind.counted) {
+                lostViews.removeAt(0)
+                post(Msg.Pump)
+                return true
+            }
+            if (cur.view().let { it != null && it != id }) park()
+            behind = f
+            return try { pumpListBind(st) } finally { behind = null }
+        }
+        internal fun lostForTest(): List<String> = lostViews.map { it.second.window }
+
+        /** At stage 6 the map's word: where a staging of so many bytes ends, the lists to leave for it noted ([placed], carried
+         *  out once the staging is made); a [ListWaits] where only a motion that may draw keeps the room from it. */
+        private var placed: ResidentRows.Place? = null
+        override fun placing(region: IntRange): ((Int) -> Int)? = if (!windowRowsInForce() || region.isEmpty()) null else { need ->
+            placed = residents.place(need, region, cur)
+            placed?.end ?: if (residents.waits(need, region)) throw ListWaits() else region.last + 1
+        }
+        /** A staging of this holder's that waits for a motion's end, by its paint's key: said once. */
+        var waitsFor: String? = null
+
+        private fun frontNow(): WindowFront? = behind ?: windowFront()
+
         override val stageTag = "liststage"
         override val who = "the window list"
         override val listName = "the window list"
         override val form = wm.damage.core.motion.ListForm.STRIP_WINDOWS
-        /** The staging and the view it was made for (set when it is staged; the pair holds only while that staging stands). */
-        var stagedFor: Pair<ListStaging, WindowListView>? = null
+        val stagedFor: Pair<ListStaging, WindowListView>? get() = cur.stagedFor
 
-        override fun stagingOf(): Any? = windowFront()?.id
+        override fun stagingOf(): Any? = frontNow()?.id
         override fun began(ms: ListStaging) {
-            stagedFor = windowFront()?.let { ms to it.id }; refusedRows = null
-            if (stagedFor?.second != allChangedFor) allChangedFor = null
-            if (stagedFor?.second != wholeFor) wholeFor = null
-            outgrownSaid.clear()
+            val r = cur
+            r.stagedFor = frontNow()?.let { ms to it.id }; refusedRows = null
+            if (stagedFor?.second != r.allChangedFor) r.allChangedFor = null
+            if (stagedFor?.second != r.wholeFor) r.wholeFor = null
+            r.outgrownSaid.clear()
+            r.rebase = null
+            waitsFor = null
+            if (behind == null) lostViews.removeAll { it.second == stagedFor?.second }        // behind Main the view stays until it is counted ([stageAgain])
+            if (!windowRowsInForce()) return
+            placed?.evicted?.forEach { h -> residents.evictions++; h.leave("the least recently used of ${residents.holders.size}, its room is ${stagedFor?.second?.words()}'s") }
+            placed = null
+            residents.hold(r, ms.start until ms.end) { why -> parkedDrop(r, why) }
         }
 
         /** C4 K4b (§8.9 "A window's changed row"): the view staged whole for a record past its room — once while it stays in
          *  front: a list whose rows outgrow their room again and again (a folder of pictures, a thumbnail a row he rests on)
          *  is not staged whole at each. Cleared when another view is staged ([began]). [outgrownSaid]: the rows kept since,
          *  each said once a staging. */
-        private var wholeFor: WindowListView? = null
-        private val outgrownSaid = HashSet<Int>()
         override fun keepsOutgrown(row: Int, why: String): Boolean {
             if (listBind.staging?.textRows == null) return false
             val id = stagedFor?.second ?: return false
-            if (id != wholeFor) { wholeFor = id; return false }
-            if (outgrownSaid.add(row)) note("row $row keeps its staged record, and the phone repaints it after a notch — $why; this list was staged whole for one already")
+            if (id != cur.wholeFor) { cur.wholeFor = id; return false }
+            if (cur.outgrownSaid.add(row)) note("row $row keeps its staged record, and the phone repaints it after a notch — $why; this list was staged whole for one already")
             return true
         }
 
@@ -6567,7 +6834,8 @@ class Shell(
          *  layout, planes, rows, space, motion). Cleared when a staging is begun; replaced at the next refusal. */
         private var refusedRows: Triple<IntArray, WindowListView, Layout>? = null
         override fun refused(pt: ListStaging.Paint?) {
-            refusedRows = pt?.let { p -> windowFront()?.id?.let { id -> Triple(IntArray(p.n) { i -> p.rowForms[i]!!.let { g -> rectHash(g, 0, 0, g.w, g.h) } }, id, p.layout) } }
+            behind?.let { b -> lostViews.removeAll { it.second == b.id } }
+            refusedRows = pt?.let { p -> frontNow()?.id?.let { id -> Triple(IntArray(p.n) { i -> p.rowForms[i]!!.let { g -> rectHash(g, 0, 0, g.w, g.h) } }, id, p.layout) } }
         }
 
         /** K1-2 stage 3b: the band's picture at the last compose compared — what it was compared for (the staging, or the
@@ -6578,8 +6846,8 @@ class Shell(
         private var allChanged: ListStaging? = null
         /** Decisions DF (the focused read of 3b's fixes, finding 1): the view an every-row-changed drop was made for, kept until
          *  another view is staged ([began]) — a second every-row-changed of that same view is a live list (Torrents' speed
-         *  in each downloading row), whose rows go one at a time with the staging and its mark kept. */
-        private var allChangedFor: WindowListView? = null
+         *  in each downloading row), whose rows go one at a time with the staging and its mark kept. C4 K4c: kept with the
+         *  resident list ([Resident.allChangedFor]): a live list that comes back is not staged whole again. */
 
         /**
          * K1-2 stage 3b (the K1-2 spec's O5 and §6's row "the compose compare and the round-robin"; decisions BC O5): at a
@@ -6597,6 +6865,7 @@ class Shell(
          * made, loop-only; the only state is [bandSeen].
          */
         fun composeCompare() {
+            toFront()
             val ms = listBind.staging
             val f = (if (ms != null) stagedFront() else windowFront()) ?: return
             if (contentWindow() !== f.w) return
@@ -6608,7 +6877,9 @@ class Shell(
             var retry = false
             var compared = 0
             var differ = 0
-            kit.visibleRows(l, f.v.rowCount(), c) { row, r ->
+            val win = ms?.window                         // C4 K4c: a long list's rows by their slots
+            kit.visibleRows(l, f.v.rowCount(), c) { listRow, r ->
+                val row = if (win == null) listRow else win.slotOf(listRow) ?: return@visibleRows
                 if (ms != null) {
                     val same = ms.stagedRowIs(row, g, r.x, r.y) ?: return@visibleRows
                     compared++
@@ -6620,10 +6891,11 @@ class Shell(
             // mark ([notKept]), not a re-stage of a row per 5 s
             // decisions DF: once per view — a second time with no other view staged between, it is a live list: its rows,
             // each marked above, go one at a time and the staging and its mark are kept
-            if (ms != null && compared > 0 && differ == compared && allChanged !== ms && f.id != allChangedFor) { allChanged = ms; allChangedFor = f.id; post(Msg.Pump) }
+            if (ms != null && compared > 0 && differ == compared && allChanged !== ms && f.id != cur.allChangedFor) { allChanged = ms; cur.allChangedFor = f.id; post(Msg.Pump) }
             // C4 K4b: on text rows the band itself is staged, so it is compared with its picture, as the rows are
-            val bandIs = ms?.stagedBandIs(c, g, l.lens.x, l.lens.y)
-            if (bandIs != null) { if (!bandIs) listBind.differs(c); bandSeen = null; return }
+            val cs = if (win == null) c else win.slotOf(c) ?: return
+            val bandIs = ms?.stagedBandIs(cs, g, l.lens.x, l.lens.y)
+            if (bandIs != null) { if (!bandIs) listBind.differs(cs); bandSeen = null; return }
             val band = rectHash(g, l.lens.x, l.lens.y, l.lens.w - Layout.RAIL_W, l.lens.h)
             val b = bandSeen
             if (b != null && b.first === ref && b.second == c && b.third != band) { if (ms != null) listBind.differs(c) else retry = true }
@@ -6631,10 +6903,11 @@ class Shell(
             if (retry) { listBindRefusedFor = null; refusedRows = null; bandSeen = null; post(Msg.Pump) }
         }
 
-        /** Decisions CY (the review's finding B): the screen in front is no longer the one its staging was made for —
-         *  another window, another level, or no list of two rows or more; a cover, the adjust level, a withdrawal, a drop of
-         *  the same view or a title change are not. */
-        fun screenLeft(): Boolean = windowFront()?.id.let { it == null || it != stagedFor?.second }
+        /** Decisions CY (the review's finding B): the screen in front is no longer [place], the one the list told in front stood
+         *  in ([localPlaceNow]: C4 K4c, as this holder may speak for another list by now) — another window, another level, or
+         *  no list of two rows or more; a cover, the adjust level, a withdrawal, a drop of the same view or a title change are
+         *  not. */
+        fun screenLeft(place: Any?): Boolean = windowFront()?.id.let { it == null || it != place }
 
         /** The view its staging is of, when that view is in front; null otherwise (another view, none, no staging). */
         fun stagedFront(): WindowFront? {
@@ -6646,14 +6919,14 @@ class Shell(
         /** The view in front for a staging to be made, or the staged view in front — null while the staging stands for
          *  another screen (kept: its own rows, layout and planes are then what it was made for). The surface's view: a
          *  staging is never painted again from a view it is not of. */
-        fun viewNow(): WindowFront? = if (listBind.staging == null) windowFront() else stagedFront()
+        fun viewNow(): WindowFront? = behind?.takeIf { b -> cur.view().let { it == null || it == b.id } } ?: if (listBind.staging == null) windowFront() else stagedFront()
 
-        override fun rows(): Int = viewNow()?.v?.rowCount() ?: listBind.staging?.rows ?: 0
+        override fun rows(): Int = viewNow()?.v?.rowCount() ?: listBind.staging?.total ?: 0
         override fun rowKey(index: Int): Any? = null
         override fun rowIdentity(index: Int): String? = null
-        override fun inFront(): Boolean = windowFront() != null && !(current === settingsWindow && settingsWindow.isAdjusting)
+        override fun inFront(): Boolean = behind != null || windowFront() != null && !(current === settingsWindow && settingsWindow.isAdjusting)
         override fun listBehindClock(): Boolean = false
-        override fun listBindLayout(): Layout = listBind.staging?.takeIf { viewNow() == null }?.layout ?: layout
+        override fun listBindLayout(): Layout = listBind.staging?.takeIf { viewNow() == null }?.layout ?: behind?.let { layoutOf(it.w) } ?: layout
         override fun listBindPlanes(): Pair<Int, Int> = viewNow()?.let { windowPlanes(it.w) } ?: listBind.staging?.let { it.listD to it.bandD } ?: (0 to 0)
         /** K1-2 stage 3c (the K1-2 spec §4; decisions CV): `Animations`' length and frames, and the effect of the app whose
          *  list it is — its own `Scroll effect` row, `Animations`' at "default"; Settings' own lists play `Animations`'. A
@@ -6685,14 +6958,20 @@ class Shell(
         }
 
         override fun notKept(st: LinkState, ms: ListStaging): String? {
+            elsewhere(st, ms)?.let { return it }
+            if (allChanged === ms) return "every row on screen draws otherwise than its staged copy — another list under the same key: a new staging"
+            windowFront()?.let { f -> if (stagedFor?.second != f.id) return "another list is in front (${f.id.words()}): its staging replaces this one" }
+            return null
+        }
+
+        /** Why the bytes of [ms] are no longer its own — the session's cache, Main's region, Main's staging — or null. */
+        private fun elsewhere(st: LinkState, ms: ListStaging): String? {
             if (st.cacheSize != ms.cacheSize) return "the session's cache changed"
             val own = mainList.listBindRegion(st)
             if (own.last + 1 >= st.cacheSize || ms.start < own.first || ms.end > own.last + 1) return "Main's own region no longer holds it"
             mainList.listBind.staging?.takeIf { it.end > ms.start && it.start < ms.end }?.let { m ->
                 return "Main's staging at ${m.start}..${m.end} meets it at ${ms.start}..${ms.end} (Main wins)"
             }
-            if (allChanged === ms) return "every row on screen draws otherwise than its staged copy — another list under the same key: a new staging"
-            windowFront()?.let { f -> if (stagedFor?.second != f.id) return "another list is in front (${f.id.words()}): its staging replaces this one" }
             return null
         }
     }
@@ -6717,7 +6996,18 @@ class Shell(
      *  the count reading an unbound open's bind waits for (P9). */
     private suspend fun pumpWindowList(st: LinkState): Boolean {
         if (!st.effects || switcher.open || st.cacheSize != CfwModes.CACHE2_MAX_RIDERS || mainList.listBindRegion(st).last + 1 >= st.cacheSize) return false
-        return windowList.pumpLane(st)
+        return windowList.pumpLane(st) || windowList.stageAgain(st)
+    }
+
+    /** C4 K4c: a staging's place waits for a motion's end ([ResidentRows.waits]): its paint is kept, and it is laid out then. */
+    private class ListWaits : RuntimeException("the room is a list's whose motion may still draw")
+
+    /** C4 K4c (§8.9 "When a write waits"): a report that its gesture drew — the slot's motion now draws from the staging whose
+     *  LIST the report names. */
+    private fun residentFired(r: wm.damage.core.wire.DamageMsg.Applied) {
+        val s = r.s ?: return
+        if (r.slot != ListStaging.SLOT || r.outcome != wm.damage.core.wire.DamageMsg.APPLIED_DREW || r.isTap && r.params == null) return
+        residents.fired(s, residents.sentFor(r.list, r.mark))
     }
 
     /** The lists' lanes while a transition is in hand (K1-2 stage 4a for the window list, 4i for Main: the K1-2 spec §5.3,
@@ -6770,6 +7060,12 @@ class Shell(
     /** Tests (on the loop): a 114 body read as the transport hands one (the review's finding C pin: a body whose report was
      *  not heard). */
     internal fun localBodyForTest(ev: TransportEvent.LocalBody) = localBodyRead(ev)
+    /** C4 K4c, tests (on the loop): a 115 read as the transport hands one; the windows whose lists are resident, the latest used
+     *  first; those still to be staged again behind Main. */
+    internal fun reportForTest(r: wm.damage.core.wire.DamageMsg.Applied) = handleTransport(TransportEvent.Applied(r, System.currentTimeMillis()))
+    internal fun residentListsForTest(): List<String> = residents.holders.sortedByDescending { it.used }.mapNotNull { h -> (windowList.parked + windowList.cur).firstOrNull { it === h.key }?.view()?.window }
+    internal fun residentCountsForTest(): Pair<Int, Int> = residents.returns to residents.evictions
+    internal fun residentsOwedForTest(): List<String> = windowList.lostForTest()
     /** Tests (on the loop): the cursor of the list view in front (−1: none). */
     internal fun focusedRowForTest(): Int = (focusedView() as? WindowView.ListView)?.model?.cursor ?: -1
     internal fun stepWindowsForTest(): Pair<List<Long>, List<Long>> = mainList.stepWindow.toList() to windowList.stepWindow.toList()
@@ -6917,7 +7213,7 @@ class Shell(
             gone != null -> "$gone left the stage registry (the stage notes say why)"
             ms.layout != listBindLayout() -> "$who's layout changed"
             (ms.listD to ms.bandD) != listBindPlanes() -> "$who's planes changed (${ms.listD}/${ms.bandD} staged, ${listBindPlanes().let { "${it.first}/${it.second}" }} now)"
-            ms.rows != rows() -> "$who's rows changed (${ms.rows} staged, ${rows()} now)"
+            ms.total != rows() -> "$who's rows changed (${ms.total} staged, ${rows()} now)"
             lost != null -> lost
             // build ANIM (AV): the `Animations` rows changed — K1-1: the pans alone are re-made into the spare slot
             // (`listBindReprogram`); a staging with none is made again whole, as before; a change in a burst waits for its SETTLE
@@ -6938,7 +7234,7 @@ class Shell(
                 ms.recordsRule(motionInForce(), effectsToken(st))?.let { "the motion changed (${ms.motion?.words()} → ${motionInForce().words()}) and $it: a full staging is owed" }
             else -> null
         }
-        if (why != null) { listBindDrop(why); return }
+        if (why != null) { if (gone != null) lost(ms); listBindDrop(why); return }
         for (p in b.patches.toList()) {
             val r = stage.records[p.record.key]
             if (r !== p.record) {
@@ -6977,15 +7273,21 @@ class Shell(
 
     /** The staging goes: its records leave the registry and the list is withdrawn. */
     private fun ListBind.listBindDrop(why: String) {
-        val was = listBind.staging
-        for (r in listBind.drop()) if (stage.records[r.key] === r) stage.remove(r)
+        bindingGoes(listBind)
+        went()
+        surface.offered = null
+        note("dropped — $why; $listName is offered again once it is staged and counted")
+        post(Msg.Pump)
+    }
+
+    /** [b]'s staging goes: its records leave the registry. */
+    private fun bindingGoes(b: ListBinding) {
+        val was = b.staging
+        for (r in b.drop()) if (stage.records[r.key] === r) stage.remove(r)
         // build SPLIT: a re-stage still in pieces (not booked) belongs to the staging that goes — K1-2 stage 3: this holder's
         // (its key names the staging), never the other list's
         stageCursor?.rec?.let { r -> if (r.key is ListStageKey && r.key.content === was && stage.records[r.key] === r) stage.remove(r) }
-        surface.offered = null
         stageRecount()
-        note("dropped — $why; $listName is offered again once it is staged and counted")
-        post(Msg.Pump)
     }
 
     /** At a compose of Main: rows whose key changed are marked for their repaint. */
@@ -7025,6 +7327,7 @@ class Shell(
         // decisions BP: behind the clock only the base staging goes — no row painted again or re-staged while the list's
         // window is not in front (P9), and no wake is asked for them: the wake's compose compares the rows' keys
         if (listBehindClock()) return false
+        if (this === windowList) windowList.rebaseStep(st, ms)?.let { return it }
         b.verifyDue(now)
         b.nextDirty()?.let { row -> return listBindRow(st, ms, row, write = false, now) }
         // a withdrawn list's strip write, in a pump after the one that withdrew it (the rules' CLEAR went between)
@@ -7055,7 +7358,7 @@ class Shell(
     private fun ListBind.listBindStage(st: LinkState, now: Long, paintOnly: Boolean = false): Boolean {
         val region = listBindRegion(st)
         val (listD, bandD) = listBindPlanes()
-        val n = rows()
+        val total = rows()
         val lay = listBindLayout()                       // decisions BP: behind the clock, the layout its wake brings
         // decisions AF.6: the rows' content is part of what a refusal is keyed on — a staging that did not fit is tried
         // again when what it was sized for changes (and at every session start)
@@ -7077,14 +7380,21 @@ class Shell(
         var rowsOff: String? = null
         val rowsTok = if (rowsWhy != null) null else try { wm.damage.core.motion.Motion.rows(wm.damage.core.wire.DamageMsg.Caps(st.damageContract, st.damageFeatures), st.flagsInForce, st.rowsStage) }
             catch (e: wm.damage.core.geom.LintError) { rowsOff = "the text-row gate refuses: ${e.message}"; null }
-        val what = "$lay $listD/$bandD $n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
+        // C4 K4c: a long list's window — its 64 rows round the cursor (`FIRMWARE.md` §8.9), each a slot of the staging; fewer
+        // where 64 did not fit ([longSize])
+        val longOf = "$lay $total ${region.first}..${region.last} ${stagingOf()}"
+        val size = if (longFor == longOf) longSize else RowWindow.SIZE
+        val win = if (rowsTok == null || form != wm.damage.core.motion.ListForm.STRIP_WINDOWS || total <= RowWindow.SIZE) null
+            else listBindPaint?.takeIf { it.window?.total == total && it.window?.size == size && it.layout == lay }?.window ?: RowWindow.of(total, lay, surface.view()?.model?.cursor ?: return false, size)
+        val n = win?.size ?: total
+        val what = "$lay $listD/$bandD $total/$n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
             (if (rowsWhy == null) " rows" else "")
         if (listBindRefusedFor == what) return false
         if (this === mainList && wheelBind.offered != null && mainWaitsForWheel == what) return false     // C3 DW-1b-1 (CK A6), below
         // decisions DE (the second review's finding 2): a row count the window form can never take is refused before any row
         // is painted, and keeps no rows — so no change of what they draw tries it again (that retry is for a list refused for
         // its space, which a change of its content can cure); under a transition too (stage 4a's paint)
-        if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS) ListStaging.windowCountRefusal(lay, n)?.let {
+        if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS && rowsTok == null) ListStaging.windowCountRefusal(lay, n)?.let {
             listBindPaint = null
             listBindRefused(what, "$who's rows cannot be staged: $it — the list stays unbound (its scrolls and taps go as today) until $who's layout or row count changes, or the next session")
             return false
@@ -7094,7 +7404,7 @@ class Shell(
         // is painted for this same key — a change of layout, planes, rows or their content starts the paint again
         val pt = listBindPaint?.takeIf { listBindPaintFor == what && it.n == n } ?: run {
             listBindPaintFor = what; listBindPaintVersions = ct?.wantVersion to ct?.seenVersion
-            ListStaging.Paint(lay, surface.view() ?: return false, kit, bands = form == wm.damage.core.motion.ListForm.MAIN_BANDS || rowsTok != null,
+            ListStaging.Paint(lay, surface.view()?.let { v -> win?.view(v) ?: v } ?: return false, kit, window = win, bands = form == wm.damage.core.motion.ListForm.MAIN_BANDS || rowsTok != null,
                 // C3 DM-2b: Scramble's cells are made from the rows' text runs, recorded as they are painted for the staging
                 runs = ct?.takeIf { rowsTok != null || form == wm.damage.core.motion.ListForm.MAIN_BANDS && motionInForce().effect == wm.damage.core.motion.ScrollEffect.SCRAMBLE },
                 // C4 K3c: and on text rows each row's paint as well, which its records are made from (`ListStaging.textRowsOf`)
@@ -7141,12 +7451,23 @@ class Shell(
             // K1-2 stage 3: a window's list in the window form, laid out down from the region's end (the wheel's block's base)
             // and refused below its start (Main's end) — its strip and two pan slots, the spare given up first
             if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS) ListStaging.assembleWindow(pt, listD, bandD, st.cacheSize, motionInForce(), fx,
-                floor = region.first, top = region.last + 1, room = room, rows = rowsTok, rowsOff = rowsOff, text = chromeText) else
+                floor = region.first, top = region.last + 1, room = room, rows = rowsTok, rowsOff = rowsOff, text = chromeText, place = placing(region)) else
             // the bound list's pans only (AF.10); one strip at every cache size (K1-2 stage 1, decisions BC O1: a row form's
             // change withdraws the list, at 256 KiB as at 160)
             ListStaging.assemble(pt, listD, bandD, st.cacheSize, region.first, region.last + 1, listOf(ListStaging.WHOLE), motion = motionInForce(), room = room, stage5 = stage5, fx = fx, bandRoom = bandRoom,
                 text = chromeText, rows = rowsTok, rowsOff = rowsOff)
+        } catch (e: ListWaits) {
+            listBindPaint = pt
+            if (windowList.waitsFor != what) { windowList.waitsFor = what; note("waits — ${e.message}: it is staged after its end") }
+            return false
         } catch (e: wm.damage.core.geom.LintError) {
+            val fewer = win?.let { RowWindow.smaller(it.size) }
+            if (fewer != null) {
+                note("a window of $n of its $total rows cannot be staged: ${e.message} — a window of $fewer is tried")
+                longFor = longOf; longSize = fewer
+                post(Msg.Pump)
+                return true
+            }
             listBindRefused(what, "$who's rows cannot be staged: ${e.message} — the list stays unbound (its scrolls and taps go as today) until $who's layout, planes, rows or their content change, or the next session", pt)
             return false
         }
@@ -7220,7 +7541,7 @@ class Shell(
         val m = mainList.listBind.staging
         val top = region.last + 1
         return "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache: " +
-            "${windowFront()?.id?.words()} — ${ms.rows} rows " + (ms.textRows?.let { tr ->
+            "${windowList.stagedWords(ms)} — ${ms.rows} ${ms.window?.let { w -> "of ${w.total} rows (from row ${w.rowOf(w.slotAt(0))}, ${w.count} bound) " } ?: "rows "}" + (ms.textRows?.let { tr ->
                 "on text rows (§8.9): ${tr.bytes.size} B (two tables, its own face block ${tr.faces?.bytes?.size} B, ${2 * ms.rows} records)" +
                     (if (tr.asPixels.isEmpty()) "" else "; ${tr.asPixels.size} of them as pixels (one PIECE of the picture each): ${tr.asPixels.joinToString("; ")}") + ", "
             } ?: "in the window form, the strip ${ms.blobs[0].bytes.size} B in its slot of ${ms.strip.slot} B, ") +
@@ -7292,7 +7613,7 @@ class Shell(
         note("pans re-made — ${p.why}: ${p.motion.effect.word}, ${p.t} frames × ${"%.0f".format(p.periodInForce * 1000.0 / 1024)} ms, " +
             "${p.bytes.size} B into the free slot at ${p.off}; the entries are SET to them once counted (no strip written); " +
             "${b.reprogramCount} re-make(s), ${b.reprogramBytes} B this process" + (effectFrom()?.let { "; the effect from $it" } ?: ""))
-        if (rec.state != StagedRecord.State.SENT) b.reprogramLost()
+        if (!stageTaken(rec)) b.reprogramLost()
         return true
     }
 
@@ -7369,17 +7690,18 @@ class Shell(
                 // list that names it, the patch — only when nothing unwritten remains: at the item word's submission (it
                 // goes alone, after every other piece was acknowledged), else at the last piece's ack
                 var pieces = 0
+                val b = listBind                                         // C4 K4c: another list may be spoken for at the booking
                 stageSubmit(rec, st, r.writes.map { it.off to it.bytes }, namesLast = r.band != null, mayGo = { !listBindBurstOpen() && !listMotionMayDraw() }) {
-                    if (listBind.staging !== ms) return@stageSubmit       // the staging went meanwhile (its drop said so)
-                    listBind.submitted(r, rec, System.currentTimeMillis())
+                    if (b.staging !== ms) return@stageSubmit              // the staging went meanwhile (its drop said so)
+                    b.submitted(r, rec, System.currentTimeMillis())
                     stageRecount()
                     note("row $row re-staged — ${r.bytes} B in $pieces piece(s) (${r.writes.joinToString { "${it.what} ${it.bytes.size} B" }})" +
                         (r.band?.let { m -> "; its band form moved to off4 ${m.off / 4}, the item table switched by one write after the rest was acknowledged, the old slot free once acknowledged" } ?: "") +
-                        "; mark kept; ${listBind.restageCount} re-stage(s), ${listBind.restagedBytes} B this process")
+                        "; mark kept; ${b.restageCount} re-stage(s), ${b.restagedBytes} B this process")
                     post(Msg.Pump)
                 }
                 pieces = stageCursor?.takeIf { it.rec === rec }?.pieces?.size ?: 0
-                if (rec.state != StagedRecord.State.SENT) { listBind.notWritten(row); return true }   // not submitted: said there, the row stays owed
+                if (!stageTaken(rec)) { listBind.notWritten(row); return true }   // not submitted: said there, the row stays owed
             }
         }
         return true
@@ -7701,10 +8023,10 @@ class Shell(
         // K1-2 stage 3 (decisions BD O5, CV): a window's list staged where the block goes yields — its staging drops (its
         // entries are CLEARed in the flush that follows, before any write of the block's: the idle step never runs in a
         // pump that flushes) and it is staged again below the block; the block is placed in a later pump
-        windowList.listBind.staging?.takeIf { it.end > base && it.start < w.regionEnd }?.let { l ->
-            windowList.listBindDrop("the wheel's block goes at $base..${w.regionEnd}, over its records at ${l.start}..${l.end}: the list yields, and is staged again below the block")
-            return true
-        }
+        fun over(ms: ListStaging?) = ms != null && ms.end > base && ms.start < w.regionEnd
+        fun yields(l: ListStaging) = "the wheel's block goes at $base..${w.regionEnd}, over its records at ${l.start}..${l.end}: the list yields, and is staged again below the block"
+        windowList.parked.filter { over(it.bind.staging) }.forEach { windowList.parkedDrop(it, yields(it.bind.staging!!)) }     // C4 K4c
+        windowList.listBind.staging?.takeIf { over(it) }?.let { l -> windowList.listBindDrop(yields(l)); return true }
         val b = wm.damage.core.motion.Wheel.block(base, w.g, cells, fx, w.motion.scroll, w.motion.none, w.order)
         val parts = b.parts()
         val writes = parts.flatMap { it.writes }
@@ -8283,8 +8605,8 @@ class Shell(
     /** §2 per-app height (archive/REFINEMENT.md, 2026-08-31): the layout the shell
      *  should be in RIGHT NOW — the focused window's preferred height when it
      *  declares one, else the global Size setting. */
-    private fun effectiveLayout(): Layout {
-        val focused = if (mode == Mode.WINDOW || mode == Mode.EXCLUSIVE) current else null
+    private fun effectiveLayout(): Layout = layoutOf(if (mode == Mode.WINDOW || mode == Mode.EXCLUSIVE) current else null)
+    private fun layoutOf(focused: DamageWindow?): Layout {
         val h = focused?.preferredHeight ?: settings.heightMode
         // the list rhythm follows the face ON SCREEN: the focused window's
         // per-app transform, or the chrome transform under Main (review §29)
@@ -9162,7 +9484,9 @@ class Shell(
         for (h in lists) h.listPeriodApply()
         // build C2, stage DM2: what Main offers the rules is decided before anything below asks for it — K1-2 stage 3: and
         // what a window's list offers (after Main's: a Main staging laid over it drops it here, before any write of Main's)
-        for (h in lists) h.listBindPoll(st)
+        mainList.listBindPoll(st)
+        windowList.toFront(); windowList.parkedPoll(st)            // C4 K4c: the lists resident beside Main
+        windowList.listBindPoll(st)
         wheelPoll(st)                                 // C3 DW-1a: the wheel's block against the registry and Main's staging; DW-1b-1: the offer
         // G4 item 1: the wrap's PLAY goes now, alone and small, ahead of this pump's frame (whose assemble behind the held
         // cells took 100–170 ms on his phone) and whatever the window holds — the transport queues it in stream order
@@ -9314,6 +9638,7 @@ class Shell(
         // build C2 (§6.7): the list in front told to the rules in the pump that draws its change; their tail (answers,
         // table messages, the idle SETTLE) rides this flush — only while BIND is in force and the lease held (P9)
         val frontBefore = localFrontNow
+        val placeBefore = localPlaceNow
         syncLocalFront()
         val localOn = local.active && st.bind && st.leaseHeld
         if (local.active && !st.bind) local.bindInForce(false)
@@ -9333,9 +9658,10 @@ class Shell(
         // (decisions CY, the first review of 3a's finding B): a window's list leaves the front under a cover, the adjust level,
         // a withdrawal or a drop of its own view with the window still in front — those cells wait as Main's do (AF.7); only
         // another window or level in front (or none that is a list) cuts its motion
-        if (frontBefore != null && localFrontNow?.list != frontBefore.list &&
+        // C4 K4c: and one resident list straight to another, both glasses list 1
+        if (frontBefore != null && (localFrontNow?.list != frontBefore.list || frontBefore.list == windowList.listNo && localPlaceNow != placeBefore) &&
             (mode == Mode.WINDOW || mode == Mode.EXCLUSIVE || mode == Mode.SILENT || (mode == Mode.MAIN && frontBefore.list != ListStaging.LIST)) &&
-            (mode != Mode.WINDOW || frontBefore.list != windowList.listNo || windowList.screenLeft()) &&
+            (mode != Mode.WINDOW || frontBefore.list != windowList.listNo || windowList.screenLeft(placeBefore)) &&
             transition?.phase != TransitionRun.Phase.OWED && st.bind && st.leaseHeld && comp.deferring && comp.deferUntilMs > localNow) {
             submitLocalOnly(listOf(CfwModes.motionClose(frontBefore.slot)), "CLOSE")
             comp.cutDeferral()
@@ -9425,7 +9751,7 @@ class Shell(
                     transitionSubmitted(id, assembled.keyframe, playAfter != null)
                     if (assembled.keyframe) lanes.keyframed()          // stage L: it closed every instance
                     if (assembled.keyframe) txb.end("a keyframe closed every instance")   // C3 stage TXB
-                    if (localTail.isNotEmpty()) { localTailFlushes += id; for (h in lists) h.listBind.tailSent(id, h.listBindEntriesSent()) }
+                    if (localTail.isNotEmpty()) { localTailFlushes += id; tailSubmitted(id) } else if (!local.burstOpen) residents.submitted(id)
                     inflightFlushes[id] = assembled
                     flushesSubmitted++
                     if (idleChromeSynced) idleChromeFlush = flushesSubmitted   // D15: never for a pump that sent nothing

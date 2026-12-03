@@ -979,7 +979,7 @@ class OracleWalkTest {
     /**
      * C4 K4b (`FIRMWARE.md` §8.9, "A window's list on text rows"): [localEventsOnWindowListsKeepTheOracleAtStage5_K12S4c]'s walk
      * at ladder stage 6 on a bit-12 build — every window list that binds on text rows (Settings' categories and their rows,
-     * Files' locations and folders, the walk's Surfaces), one list at a time, the wheel taking its bytes and giving them
+     * Files' locations and folders, the walk's Surfaces), resident beside each other (K4c: returns and evictions counted), the wheel taking its bytes and giving them
      * back — at the four heights, Depth and Scramble by turns (both at 352). The truth oracle at every settle; no divergence;
      * each walk drew list-1 notches on text rows with the effect asked. The rows written in place are counted and printed (the
      * pace is the clock's, so how many a walk meets is its timing's; `WindowRowsShellTest` proves the path).
@@ -987,7 +987,7 @@ class OracleWalkTest {
     @Test
     fun localEventsOnWindowListsOnTextRowsKeepTheOracleAtStage6_K4b(): Unit = runBlocking {
         val byWindow = java.util.TreeMap<String, Int>()
-        var inPlace = 0
+        var inPlace = 0; var returns = 0; var evictions = 0
         for ((h, effect) in listOf(288 to "scramble", 352 to "depth", 352 to "scramble", 416 to "depth", 480 to "scramble")) {
             val rig = Rig(h, seed = 0x4C_12_5A4CL + h + effect.length, contract = 2, cached = true, stage5 = true, files = true, scrollEffect = effect, stage6 = true)
             val tag = "c4 stage 6 window lists h=$h $effect"
@@ -1005,11 +1005,13 @@ class OracleWalkTest {
                 assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
                 c.l1ByWindow.forEach { (k, v) -> byWindow.merge(k, v, Int::plus) }
                 inPlace += b.restageCount
+                rig.shell.onLoop { rig.shell.residentCountsForTest() }.let { (r, e) -> returns += r; evictions += e; println("$tag: $r return(s) to a resident list, $e eviction(s)") }
             } finally {
                 rig.stop()
             }
         }
-        println("c4 stage 6 window lists: list-1 local events by window $byWindow; $inPlace row(s) written in place")
+        println("c4 stage 6 window lists: list-1 local events by window $byWindow; $inPlace row(s) written in place; $returns return(s), $evictions eviction(s)")
+        assertTrue(returns > 0 && evictions > 0, "K4c: the walks came back to resident lists ($returns) and evicted one ($evictions)")
         assertTrue((byWindow["settings"] ?: 0) > 0 && (byWindow["files"] ?: 0) > 0, "list-1 local events in Settings and in Files: $byWindow")
     }
 

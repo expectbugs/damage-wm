@@ -894,7 +894,9 @@ object ScrollEffects {
                    /** The face block the records name; each record's byte offset and room (rows 0..n − 1, then the bands);
                     *  the records themselves, which [rows] and [bands] view. */
                    internal val faces: RowRecords.FaceBlock? = null, internal val recAt: IntArray = IntArray(0), internal val recRoom: IntArray = IntArray(0),
-                   internal val recs: MutableList<Motion.RowRecord> = ArrayList()) {
+                   internal val recs: MutableList<Motion.RowRecord> = ArrayList(),
+                   /** C4 K4c: a long list's window, whose order [rows] and [bands] name the records in (§8.9 "A long list"). */
+                   internal val window: wm.damage.core.shell.RowWindow? = null) {
         val end: Int get() = at + bytes.size
     }
 
@@ -908,12 +910,12 @@ object ScrollEffects {
      *   P2 c (the leaving band, and the rows below drawn from it), P3 c + step (the entering band).
      * A row drawn outside its track's area is culled or clipped (§8.5), so a track may name one row past what it shows.
      */
-    fun rowsRules(e: ScrollEffect, step: Int, kA: Int): List<ListStaging.Rule> = if (e == ScrollEffect.SCRAMBLE) listOf(
-        ListStaging.Rule(CfwModes.KIND_CURSOR, -kA), ListStaging.Rule(CfwModes.KIND_CURSOR, step - kA),
-        ListStaging.Rule(CfwModes.KIND_CURSOR, 0), ListStaging.Rule(CfwModes.KIND_CURSOR, step))
+    fun rowsRules(e: ScrollEffect, step: Int, kA: Int, /** C4 K4c: a window's rows before its first bound one. */ lo: Int = 0): List<ListStaging.Rule> = if (e == ScrollEffect.SCRAMBLE) listOf(
+        ListStaging.Rule(CfwModes.KIND_CURSOR, lo - kA), ListStaging.Rule(CfwModes.KIND_CURSOR, lo + step - kA),
+        ListStaging.Rule(CfwModes.KIND_CURSOR, lo), ListStaging.Rule(CfwModes.KIND_CURSOR, lo + step))
     else listOf(
-        ListStaging.Rule(CfwModes.KIND_CURSOR, -kA - (if (step < 0) 1 else 0)), ListStaging.Rule(CfwModes.KIND_ARG, 0),
-        ListStaging.Rule(CfwModes.KIND_CURSOR, 0), ListStaging.Rule(CfwModes.KIND_CURSOR, step))
+        ListStaging.Rule(CfwModes.KIND_CURSOR, lo - kA - (if (step < 0) 1 else 0)), ListStaging.Rule(CfwModes.KIND_ARG, 0),
+        ListStaging.Rule(CfwModes.KIND_CURSOR, lo), ListStaging.Rule(CfwModes.KIND_CURSOR, lo + step))
 
     /** C4 K3c: the glyphs a step of [e]'s text-row pan draws at the worst cursor of either direction (modeled, from the
      *  records at rest: [TextRows.rowGlyphs], [TextRows.bandGlyphs]) — the rows each track shows over the move (Scramble:
