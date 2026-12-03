@@ -26,8 +26,8 @@ class ResidentRows {
     var evictions = 0
     val holders: List<Held> get() = held.toList()
 
-    /** [key] holds [at] from now on, the most recently used. */
-    fun hold(key: Any, at: IntRange, leave: (String) -> Unit) { left(key); held += Held(key, at, leave).also { it.used = ++uses } }
+    /** [key] holds [at] from now on, the most recently used — or used last when [used] says (C4 K4d: staged again behind Main). */
+    fun hold(key: Any, at: IntRange, used: Long? = null, leave: (String) -> Unit) { left(key); held += Held(key, at, leave).also { it.used = used ?: ++uses } }
     /** [key] came in front. */
     fun use(key: Any) { held.firstOrNull { it.key === key }?.used = ++uses }
     /** When [key] was last used, as the map counts uses (null: not resident). */

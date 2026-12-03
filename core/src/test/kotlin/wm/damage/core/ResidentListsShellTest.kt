@@ -579,7 +579,9 @@ class ResidentListsShellTest {
         val a = TextWin("ta", 8); val b = TextWin("tb", 8); val c = TextWin("tc", 8)
         val r = rig(a, b, c, plain = true)
         try {
-            r.up(); openBound(r, "ta"); openBound(r, "tb"); openBound(r, "tc"); openBound(r, "tb")
+            // each opened from Main: closed, a window opened from another brings that one in front on its way, which is a use of it
+            r.up(); for (w in listOf("ta", "tb", "tc")) { openBound(r, w); toMain(r) }
+            openBound(r, "tb")
             assertEquals(listOf("tb", "tc", "ta"), residents(r))
             val n0 = r.notes("liststage").size
             fun staged() = r.notes("liststage").drop(n0).filter { it.startsWith("staged") }.map { it.substringAfter("cache: ").substringBefore(" level") }
@@ -591,12 +593,93 @@ class ResidentListsShellTest {
             r.until("both others staged behind Main", 60_000) { staged().size == 3 && r.onLoop { r.shell.residentsOwedForTest().isEmpty() } }
             r.done("behind Main")
             assertEquals(listOf("tb", "tc", "ta"), staged(), "the most recently used first")
+            assertEquals(listOf("tb", "tc", "ta"), residents(r), "staged behind Main, each keeps its place in the order of use")
             val n = r.onLoop { r.shell.windowListBinding.stagings }
             val from = r.notes("stage").size
             openBound(r, "ta")
             assertEquals(emptyList(), listWrites(r, from), "the return writes nothing: ${r.notes("liststage").takeLast(3)}")
             assertEquals(n, r.onLoop { r.shell.windowListBinding.stagings })
+            assertEquals(listOf("ta", "tb", "tc"), residents(r), "opened, the one staged last behind Main is the one used last")
             lists.notch(r, CfwModes.EV_UPROLL, "on ta")
+        } finally { r.close() }
+    }
+
+    /** C4 K4d (K4's second review pass, finding 2): a paint begun for one list is never finished for another under its key — left with rows
+     *  still to paint, its sibling is painted from its own first row. Red on `9b102406`: a's rows were bound as b's. */
+    @Test
+    fun aPaintLeftBegunIsNeverItsSiblings_K4d(): Unit = runBlocking {
+        lateinit var r: WindowListShellTest.Rig
+        val w = WindowRowsTest.SwapWindow("sw", 60, { r.ct })
+        r = bare(listOf(w), plain = true)
+        try {
+            // both lists' and their titles' letters drawn before, so that no paint starts again for characters the atlas lacks
+            w.lists.getValue("up").titles.let { t -> t[0] = "Walnut"; t[1] = "Blackthorn" }
+            w.said = "Folder a b 0123456789/"
+            r.up(); w.at = "up"; openBound(r, "sw")
+            r.onLoop { w.said = null; w.at = "a"; r.shell.services.requestRender(w) }
+            var left = 0
+            val end = System.currentTimeMillis() + 30_000
+            while (left == 0 && System.currentTimeMillis() < end) left = r.onLoop {
+                val p = r.shell.windowListPaintForTest()
+                if (p != null && p.second == 60 && p.first in 1..50) { w.at = "up"; r.shell.services.requestRender(w); p.first } else 0 }
+            assertTrue(left in 1..50, "a was left with rows to paint: $left; ${r.notes("liststage").takeLast(3)}")
+            r.done("up again"); r.windowBound("up again")
+            val from = r.notes("liststage").size
+            r.onLoop { w.at = "b"; r.shell.services.requestRender(w) }
+            r.done("b"); r.windowBound("b")
+            fun words(rec: wm.damage.core.motion.Motion.RowRecord) = rec.items.filterIsInstance<wm.damage.core.motion.Motion.Run>().joinToString("|") { run -> run.glyphs.filter { it.first >= 32 }.joinToString("") { it.first.toChar().toString() } }
+            val recs = staging(r).textRows!!.recs
+            assertEquals(emptyList(), (0 until 60).filter { it != 1 && "Blackthorn" !in words(recs[it]) }.map { "$it ${words(recs[it])}" }, "every row b's own (row 1 is alike; a left at row $left)")
+            assertEquals(emptyList(), r.notes("liststage").drop(from).filter { it.startsWith("dropped") }, "and none staged twice")
+            lists.notch(r, CfwModes.EV_UPROLL, "on b")
+        } finally { r.close() }
+    }
+
+    /** C4 K4d (finding 3): a return under another title with no row to compare — the cursor stands outside the resident's window of a long list —
+     *  is another list until shown otherwise: staged anew. Red on `9b102406`: the window moved with the other list's records in it. */
+    @Test
+    fun aReturnWithNothingToCompareIsStagedAnew_K4d(): Unit = runBlocking {
+        lateinit var r: WindowListShellTest.Rig
+        val w = WindowRowsTest.SwapWindow("sw", 200, { r.ct })
+        r = bare(listOf(w), plain = true)
+        try {
+            r.up()
+            val model = (w.lists.getValue("a").view).model
+            r.onLoop { model.cursor = 60 }
+            val ms = openBound(r, "sw")
+            val win = assertNotNull(ms.window)
+            fun show(at: String) = r.onLoop { w.at = at; r.shell.services.requestRender(w) }
+            show("up"); r.done("up"); r.windowBound("up")
+            val to = (win.first + win.size + ms.layout.rowsAbove + 2).mod(200)          // every row it shows is past the window, half of the moved one is not
+            r.onLoop { model.cursor = to }
+            show("b")
+            r.until("b under its own records") { r.onLoop { r.shell.windowListBinding.let { it.staging != null && it.counted && it.staging?.window?.cursorOf(to) != null } } }
+            r.done("b"); r.windowBound("b")
+            assertTrue(staging(r) !== ms, "staged anew: ${r.notes("liststage").takeLast(5)}")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "on b")
+        } finally { r.close() }
+    }
+
+    /** C4 K4d (note 6): a list refused in front after a wake leaves the views owed, so the others are staged behind Main. Red on `9b102406`:
+     *  it stayed first there, and nothing else was staged until it was opened. */
+    @Test
+    fun aListRefusedInFrontAfterAWakeHoldsNoOtherBack_K4d(): Unit = runBlocking {
+        val heavy = java.util.concurrent.atomic.AtomicBoolean()
+        val a = TextWin("ta", 8)
+        val h = AnyWin("hv") { tx -> WindowRowsTest.Heavy(150, tx) { heavy.get() }.view }        // more rows than the strip takes: refused whole
+        val r = bare(listOf(a, h), plain = true)
+        a.rows = WindowRowsTest.Rows(a.n, r.ct, true, "Oak"); h.with(r.ct)
+        try {
+            r.up(); openBound(r, "ta"); openBound(r, "hv")
+            val clears = r.shell.stageClears
+            r.shell.stop(); heavy.set(true); r.shell.start()
+            r.until("a new session") { r.shell.stageClears > clears && r.t.state.value.effects }
+            r.until("refused") { r.notes("liststage").any { "cannot be staged" in it } }
+            r.done("refused")
+            assertEquals(listOf("ta"), r.onLoop { r.shell.residentsOwedForTest() }, "ta alone is owed")
+            toMain(r)
+            r.until("ta staged behind Main", 30_000) { r.onLoop { r.shell.residentsOwedForTest().isEmpty() } }
+            assertEquals(listOf("ta"), residents(r))
         } finally { r.close() }
     }
 }

@@ -92,7 +92,7 @@ class WindowRowsTest {
      *  opening shows the other of the two (the walk's). */
     internal class SwapWindow(id: String, n: Int, tx: () -> TextRasterizer, private val flips: Boolean = false) : DamageWindow(id, "Swap $id", IconKind.FILES) {
         private val model = ListModel()
-        val lists: Map<String, Rows> by lazy { mapOf("a" to Rows(n, tx(), thin = true, word = "Alder", model = model), "b" to Rows(n, tx(), thin = true, word = "Blackthorn", model = model),
+        val lists: Map<String, Rows> by lazy { mapOf("a" to Rows(n, tx(), thin = true, word = "Walnut", model = model), "b" to Rows(n, tx(), thin = true, word = "Blackthorn", model = model),
             "up" to Rows(n + 3, tx(), thin = true, word = "Up")).also { it.getValue("b").titles[1] = it.getValue("a").titles[1] } }
         @Volatile var at = "a"
         /** Its title where it is not the folder's (a notice of a few seconds, Music's track). */

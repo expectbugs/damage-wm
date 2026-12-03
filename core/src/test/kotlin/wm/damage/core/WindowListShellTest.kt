@@ -233,7 +233,9 @@ class WindowListShellTest {
         fun cacheWrite(img: ByteArray) = (img[0].toInt() and 0x7F) in setOf(12, 19, 25)
         fun since(at: Int): List<List<ByteArray>> = right.drop(at).map { subs(it) }
 
-        /** C4 K4F (b-4): where [s] (an image or a batch's sub-message) draws on a lens: its box or rect, a cached draw's point, null where it draws nothing. */
+        /** C4 K4F (b-4): where [s] (an image or a batch's sub-message) draws on a lens: its box or rect, a cached draw's point, null where it draws nothing.
+         *  The limit (K4d, pass 2's finding 5): a cached draw (13, 14, 17, 18, 28) is its origin alone, so one that starts outside an area and reaches into it is
+         *  not seen; a row's text starts inside its row, which is the case this was made for. */
         fun drawnAt(s: ByteArray, left: Boolean): Rect? {
             fun u8(at: Int) = s[at].toInt() and 0xFF
             fun r16(at: Int) = Rect(u16(s, at), u16(s, at + 2), u16(s, at + 4), u16(s, at + 6))

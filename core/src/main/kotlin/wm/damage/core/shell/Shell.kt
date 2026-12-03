@@ -6705,6 +6705,7 @@ class Shell(
             parked += cur
             cur.wholeFor = null; cur.outgrownSaid.clear()
             cur.allChangedFor = null; cur.other = false                      // C4 K4F: what comes back under the key may be another list
+            listBindPaint = null                                            // C4 K4d: a paint in hand is the list's that leaves (its key holds no title)
             if (cur.rebase?.sent != true) cur.rebase = null
             surface.offered = null
             cur = Resident()
@@ -6719,6 +6720,7 @@ class Shell(
             val mine = cur.view()
             if (mine == id) {
                 if (!cur.other) mine.title = id.title                       // C4 K4F: the title its view has in front, kept to date (not before it was compared)
+                residents.use(cur)                                          // C4 K4d: opened after it was the last one staged behind Main
                 return
             }
             val back = parked.firstOrNull { it.view() == id }
@@ -6727,6 +6729,7 @@ class Shell(
             if (back == null) return
             parked -= back
             cur = back
+            listBindPaint = null                                            // C4 K4d: as in [park]: one begun for a list that was never staged
             back.other = back.view()?.title != id.title
             residents.use(back); residents.returns++
             stepWindow.clear(); periodSamplesSinceChange = 0                // decisions BF: the measured steps are the list's own
@@ -6835,7 +6838,8 @@ class Shell(
             if (!windowRowsInForce()) return
             placed?.evicted?.forEach { h -> residents.evictions++; h.leave("evicted, its room is ${stagedFor?.second?.words()}'s (${residents.holders.size} resident)") }
             placed = null
-            residents.hold(r, ms.start until ms.end) { why -> parkedDrop(r, why) }
+            // C4 K4d (§8.9 "Placing and eviction"): staged again behind Main it keeps its own last use
+            residents.hold(r, ms.start until ms.end, behind?.let { b -> lostViews.firstOrNull { it.second == b.id }?.first }) { why -> parkedDrop(r, why) }
         }
 
         /** C4 K4b (§8.9 "A window's changed row"): the view staged whole for a record past its room — once while it stays in
@@ -6856,7 +6860,7 @@ class Shell(
          *  layout, planes, rows, space, motion). Cleared when a staging is begun; replaced at the next refusal. */
         private var refusedRows: Triple<IntArray, WindowListView, Layout>? = null
         override fun refused(pt: ListStaging.Paint?) {
-            behind?.let { b -> lostViews.removeAll { it.second == b.id } }
+            frontNow()?.let { f -> lostViews.removeAll { it.second == f.id } }              // C4 K4d: in front too: one refused there held the others back
             refusedRows = pt?.let { p -> frontNow()?.id?.let { id -> Triple(IntArray(p.n) { i -> p.rowForms[i]!!.let { g -> rectHash(g, 0, 0, g.w, g.h) } }, id, p.layout) } }
         }
 
@@ -6921,7 +6925,8 @@ class Shell(
             // C4 K4F (§8.9 "A return"): back under another title, one row or the band drawing otherwise is enough
             if (ms != null && cur.other) {
                 cur.other = false
-                if ((differ > 0 || bandIs == false) && allChanged !== ms) {
+                // C4 K4d: nothing compared (the cursor outside a long list's window) says nothing for it
+                if ((compared == 0 || differ > 0 || bandIs == false) && allChanged !== ms) {
                     allChanged = ms; cur.allChangedFor = f.id
                     allChangedWhat = "$differ of $compared row(s)${if (bandIs == false) " and the band" else ""}, back under another title,"
                 }
