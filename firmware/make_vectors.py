@@ -5107,6 +5107,35 @@ def check_found(found):
     missed = (WELL_FORMED | progs_bad) - found
     assert not missed, f"{len(missed)} program(s) built but never found where a PLAY, SET or COMMIT names them"
 
+# ---- C4: the builders of text rows (§8.4) and PULSE (§8.6), used by the v6 inputs below and by `fuzz_vectors.py --c4` ----
+# §8.4's bytes: the row table, a row record, its three items, the segment
+def tab_(recs, pitch=16, alpha=NONE, ring=False, n=None, fl=None, res=0):
+    return pad4(u16(len(recs) if n is None else n) + s16(pitch) + u16(alpha) + bytes([(1 if ring else 0) if fl is None else fl, res])
+                + b"".join(u16(o) for o in recs))
+def rec_(top, h, *items, ln=None, tail=b""):
+    body = b"".join(items) + tail
+    return u16(4 + len(body) if ln is None else ln) + bytes([top & 0xFF, h]) + body
+def run_(font4, x, y, codes, L=15, n=None, res=0):
+    return (bytes([1, L]) + u16(font4) + s16(x) + s16(y) + bytes([len(codes) if n is None else n, res])
+            + b"".join(bytes([cd, a & 0xFF]) for cd, a in codes))
+def piece_(rec4, x, y, L=15): return bytes([2, L]) + u16(rec4) + s16(x) + s16(y)
+def fill_(x, y, w, h, L=15, res=0): return bytes([3, L]) + s16(x) + s16(y) + u16(w) + bytes([h, res])
+def rws(n, tab, m, first=0, role=0, noise=0, x=0, y=0, dx=0, dy=0, xR=None, dxR=None, lvl=(15, 15), seed=0, opt=0, aux1=None, **kw):
+    return seg2(GLYPHS, n, kind=ROWS, src=tab, xL=x, xR=xR or 0, y=y, dxL=dx, dxR=dxR or 0, dy=dy, lvl0=lvl[0], lvl1=lvl[1],
+                opt=opt, h0=seed, h1=noise, aux0=first & 0xFFFF, aux1=(m | role << 8) if aux1 is None else aux1, **kw)
+def fillers(S):
+    """FILL items whose terms (w·h + 64 each) sum to S exactly, the last one row high and under 640 wide."""
+    for k in range(0, 80):
+        w = (S - 64 - 64 * k) % 640
+        H_ = (S - 64 - w - 64 * k) // 640
+        if w == 0 or H_ < 0: continue
+        hs = [255] * (H_ // 255) + ([H_ % 255] if H_ % 255 else [])
+        if len(hs) == k: return [(640, h_) for h_ in hs] + [(w, 1)]
+    raise ValueError(S)
+PF = 0x80                                                               # §8.7 flag bit 7: Pulse
+def pulse(t0, period, count, depth, attack, decay):
+    return bytes([26, 9]) + struct.pack("<iIHbBH", t0, period, count, depth, attack, decay)
+
 def vectors_v6_rows(kf):
     """Build C4 stage K1 (`FIRMWARE.md` §8.10): the `v6-rows-*` inputs — GLYPHS kind 2 ROWS (§8.4 the table, the records
     and their items, the segment; §8.5 the cull, the two-stage LUT, the roles, the read range and the budget term). Every
@@ -5128,21 +5157,6 @@ def vectors_v6_rows(kf):
         return c.add(font224([gs[k % len(gs)] for k in range(224)])), gs, lv
     def adv(ch, kern=1): return 4 if ch == " " else SIZES[(ord(ch) - 32) % 6][0] + kern
     def text(s, kern=1): return [(ord(ch), adv(ch, kern)) for ch in s]
-    # §8.4's bytes: the row table, a row record, its three items, the segment
-    def tab_(recs, pitch=16, alpha=NONE, ring=False, n=None, fl=None, res=0):
-        return pad4(u16(len(recs) if n is None else n) + s16(pitch) + u16(alpha) + bytes([(1 if ring else 0) if fl is None else fl, res])
-                    + b"".join(u16(o) for o in recs))
-    def rec_(top, h, *items, ln=None, tail=b""):
-        body = b"".join(items) + tail
-        return u16(4 + len(body) if ln is None else ln) + bytes([top & 0xFF, h]) + body
-    def run_(font4, x, y, codes, L=15, n=None, res=0):
-        return (bytes([1, L]) + u16(font4) + s16(x) + s16(y) + bytes([len(codes) if n is None else n, res])
-                + b"".join(bytes([cd, a & 0xFF]) for cd, a in codes))
-    def piece_(rec4, x, y, L=15): return bytes([2, L]) + u16(rec4) + s16(x) + s16(y)
-    def fill_(x, y, w, h, L=15, res=0): return bytes([3, L]) + s16(x) + s16(y) + u16(w) + bytes([h, res])
-    def rws(n, tab, m, first=0, role=0, noise=0, x=0, y=0, dx=0, dy=0, xR=None, dxR=None, lvl=(15, 15), seed=0, opt=0, aux1=None, **kw):
-        return seg2(GLYPHS, n, kind=ROWS, src=tab, xL=x, xR=xR or 0, y=y, dxL=dx, dxR=dxR or 0, dy=dy, lvl0=lvl[0], lvl1=lvl[1],
-                    opt=opt, h0=seed, h1=noise, aux0=first & 0xFFFF, aux1=(m | role << 8) if aux1 is None else aux1, **kw)
     def play_to_end(slot, prog4, tag, t, T, rest=True):
         """A PLAY at t, a wake at each step to its last, and (rest) one more after it."""
         return [step(tk(t), msg(play(slot, P, prog4, tag)))] + [step(tk(t + k * P), wake()) for k in range(1, T + (1 if rest else 0))]
@@ -5286,15 +5300,6 @@ def vectors_v6_rows(kf):
     b0 = len(st); st += play_to_end(0, prows, 0x7961, 2500, 6)
     vec("v6-rows-pic", st, same=[[a0 + k, b0 + k] for k in range(7)])
 
-    def fillers(S):
-        """FILL items whose terms (w·h + 64 each) sum to S exactly, the last one row high and under 640 wide."""
-        for k in range(0, 80):
-            w = (S - 64 - 64 * k) % 640
-            H_ = (S - 64 - w - 64 * k) // 640
-            if w == 0 or H_ < 0: continue
-            hs = [255] * (H_ // 255) + ([H_ % 255] if H_ % 255 else [])
-            if len(hs) == k: return [(640, h_) for h_ in hs] + [(w, 1)]
-        raise ValueError(S)
     # -------------------------------------------------------------------------------------------------------------------
     # v6-rows-roles — §8.5 "the k-th glyph place of the band i ... κ = (i << 16) | j ... s = 1 + (H2(seed, κ) mod (n − N)),
     # h = s + ⌈N / 2⌉; out shows its code for t < s, the noise for s ≤ t < h, nothing from h; in shows nothing before h,
@@ -5593,9 +5598,6 @@ def vectors_v6_rows(kf):
     # v6-pulse-* — §8.6 PULSE (mode 26 sub 9, DamageCaps bit 13, flag bit 7): `[26][9] t0 s32 · period u32 · count u16 ·
     # depth s8 · attack u8 · decay u16` (16 B). Each step's `B` is the levels each lens posted; the stock byte is the
     # harness's `brightness` op (50 at reset). Every engine message and wake follows a tick op in its step.
-    PF = 0x80                                                               # §8.7 flag bit 7: Pulse
-    def pulse(t0, period, count, depth, attack, decay):
-        return bytes([26, 9]) + struct.pack("<iIHbBH", t0, period, count, depth, attack, decay)
     def arm_p(t, c=None, acquire=True):
         return step(tk(t), *([{"lease": "acquire"}] if acquire else []), flags(FULL5 | PF), page(True), msg(kf), *(writes(c) if c else []))
     def wakes(*ts): return [step(tk(t_), wake()) for t_ in ts]
