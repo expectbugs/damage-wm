@@ -113,21 +113,28 @@ class MainBindTest {
     /** K1-2 stage 2 (the K1-2 spec §7's stage-2 row): a window's list in the window form through the hook — Settings'
      *  categories, Global and a three-row category at the four heights, every effect of the form at every cursor both
      *  ways, and the report-only tap — all hold; ring exactly where the list's paint wraps (the categories' ten rows at 288,
-     *  352 and 416, Global everywhere), plain elsewhere; the space between Main's end and the wheel's block holds each. */
+     *  352 and 416, Global everywhere), plain elsewhere; the space between Main's end and the wheel's block holds each.
+     *  C4 K4b: the check runs the same lists on text rows at ladder stage 6 beside them (Scramble a fifth effect there), so the
+     *  matrix here holds two parts, each counted by itself. */
     @Test
     fun theWindowListFormHoldsThroughTheHookAtEveryHeight_K12S2() {
         val r = wm.damage.core.shell.WindowListCheck.run(BoxFace, frames = false)
         for (line in r.table) println("K12S2-staging $line")
         assertTrue(r.failures.isEmpty(), "failures:\n" + r.failures.take(40).joinToString("\n"))
-        assertEquals(4 * 3 * (4 * 2 + 1), r.cases.size, "four heights × three lists × (four effects both ways + the tap): ${r.cases.map { it.name }}")
+        val (rows6, strip) = r.cases.partition { "-s6-" in it.name }
+        assertEquals(4 * 3 * (4 * 2 + 1), strip.size, "four heights × three lists × (four effects both ways + the tap): ${strip.map { it.name }}")
+        assertEquals(4 * 3 * (5 * 2 + 1), rows6.size, "stage 6: four heights × three lists × (five effects both ways + the tap): ${rows6.map { it.name }}")
+        assertEquals(listOf(4 * 3 * 4, 4 * 3 * 5), r.table.partition { "on text rows" !in it }.let { (a, b) -> listOf(a.size, b.size) }, "a staging line a list, height and effect, in each form")
         assertTrue(r.cases.filter { !it.name.endsWith("-tap") && !it.name.contains("-app3-") }.all { it.lines.isNotEmpty() }, "every ring and long list drew notches")
         assertEquals(listOf(true, true, true, false), listOf(288, 352, 416, 480).map { h -> r.table.first { it.startsWith("h$h categories") }.contains("ring") },
             "the categories ring at 288, 352 and 416, not at 480")
         assertTrue(r.table.filter { " global " in it }.all { "ring" in it } && r.table.filter { " app3 " in it }.all { "plain" in it }, "Global rings, the three-row category does not")
         // K1-2 stage 4c (decisions DA (c) 2, pin 10's cells): every plain list's two ends, every effect, pixels counted — the
-        // three-row category at the four heights and the categories at 480: five lists × four effects × (down from the last
-        // row, up from the first)
-        assertEquals(5 * 4 * 2, r.cases.sumOf { c -> c.lines.count { "the staged edge" in it } }, "the plain lists' ends: ${r.cases.flatMap { c -> c.lines.filter { "the staged edge" in it }.map { "${c.name}: $it" } }}")
+        // three-row category at the four heights and the categories at 480: five lists × four effects (five on text rows) ×
+        // (down from the last row, up from the first)
+        fun edges(cases: List<MainLocalCheck.Case>) = cases.flatMap { c -> c.lines.filter { "the staged edge" in it }.map { "${c.name}: $it" } }
+        assertEquals(5 * 4 * 2, edges(strip).size, "the plain lists' ends: ${edges(strip)}")
+        assertEquals(5 * 5 * 2, edges(rows6).size, "the plain lists' ends on text rows: ${edges(rows6)}")
     }
 
     /** Decisions AF.4 (review V1Db §4, its probe turned into the pin): a report adopted before a band switch's
