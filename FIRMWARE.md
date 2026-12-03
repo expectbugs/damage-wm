@@ -3328,8 +3328,9 @@ walk).
   the list whole, once while that list stays in front, said; a later one keeps its staged record, and the phone
   repaints that row after a notch.
 - **Where a window's list gives text rows up** — a row or a pan refused from records (the 80 % check at every cursor
-  included), a face its atlas lacks, the space too short — it is staged as at stage 5 (§6.9, the strip), the reason
-  said in the journal, and unbound where that form refuses it too.
+  included), a face its atlas lacks, the space too short for a list of 32 rows or fewer — it is staged as at stage 5
+  (§6.9, the strip), the reason said in the journal, and unbound where that form refuses it too. The space too short for
+  a longer list: a window of its rows (*A long list*, below), and unbound, said, where no window fits.
 - **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush, Flip or Matrix chosen; a
   session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
   short — the reason said in the journal. With Cached text off Main is not staged at any stage.
@@ -3342,10 +3343,15 @@ walk).
   and its last use, and is placed by its need in bytes, so a holder need not be a list. *A return* to a resident list
   writes nothing into the cache: its staging is offered as it stands once every record of it is counted (field 17), LIST
   names it under a new mark, the entries are SET and the cursor is named by the batch's answer; its rows are painted
-  again in idle and one that changed while it was away is written in place (below). *Placing and eviction:* a list goes
-  into the highest gap that holds it; where none does, the least recently used leave the map, one at a time, until one
-  does. Never evicted: the list in front, and a list whose motion may draw; where only those stand in the way the new
-  list waits for the motion's end. A list larger than the whole area evicts nothing and is refused, said.
+  again in idle and one that changed while it was away is written in place (below). A list is found by its window, level
+  and model, and several lists can share one (Settings' categories, Files' folders of one depth): the resident keeps the
+  title its window had while it was in front, and at a return under another title it is offered only after a compose
+  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew.
+  *Placing and eviction:* a list goes into the highest gap that holds it; where none does, the fewest lists whose removal
+  makes one leave the map. The list used last is kept wherever any other choice exists; among choices of equal number
+  that one goes whose most recently used list is the oldest. Never in a choice: a list whose motion may draw; where only
+  that stands in the way the new list waits for the motion's end. A list larger than the whole area evicts nothing and is
+  refused, or staged as a window of its rows (below), said.
 - **When a write waits** (stage 6, the hold). A motion of a list whose report said it drew may draw from its staging's
   bytes until RIGHT's 114 body says its end (outcome 0 or 1, or outcome 3 with every step drawn), until the next fire of
   its slot, or until the ack of a flush submitted with no burst open (the lone SETTLE's, or any later one). Every cache
@@ -3354,10 +3360,13 @@ walk).
   motions with the cache. A list's own rows are written with no entry live besides (P9).
 - **After a session's start or any release point** the cache is empty and the map with it. The list in front is staged
   first. The window lists that were resident are staged again only while Main is in front with nothing over it, after
-  Main's staging and the wheel's block, the most recently used first, each from its window's view as it then is; one
-  whose window shows another list by then is left out, and is staged when it is opened.
-- **A long list** (more than 64 rows): its staging holds a window of 64 consecutive rows, counted round the list's end
-  (a list this long wraps in its paint) — of 48, then of 32, where the larger ones do not fit the area, said. The tables are plain, not RING, and LIST's count is the window's inner rows: the
+  Main's staging and the wheel's block, the most recently used first, each from its window's view as it then is, and a
+  staging behind Main evicts nothing; one whose window shows another list by then, or whose place would need an eviction,
+  is left out, and is staged when it is opened.
+- **A long list** (more than 64 rows, or more than 32 that do not fit the area whole): its staging holds a window of 64
+  consecutive rows, counted round the list's end (a list this long wraps in its paint) — of 48, then of 32, where the
+  larger ones do not fit the area or the list has no more rows than that, said. The space alone makes a window smaller; a
+  row or a pan refused ends the attempt. The tables are plain, not RING, and LIST's count is the window's inner rows: the
   rows the paint shows above and below the cursor stay inside the table at every cursor the list can hold, each kind-3
   argument moved by the rows above. A notch past an inner end is the staged edge (§6.4) and the phone's. *The rebase:* when
   the cursor stands within 12 rows of an inner end (a quarter of the inner rows in a window of fewer) with no burst open, the window moves so that the cursor stands in
