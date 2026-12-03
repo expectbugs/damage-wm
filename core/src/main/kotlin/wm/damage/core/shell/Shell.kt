@@ -198,7 +198,6 @@ class Shell(
     val menuIsOpen: Boolean get() = menu.open
     /** Test: the dim in force behind the menu (`MenuSurface.dim`), null with none. Loop-only. */
     internal fun menuDimForTest(): Rect? = menu.dim
-    internal fun popoverForTest(): PopoverKind? = stack.top()
     /** The status cell's word as last derived (`Status.kt`: "ok", "ERROR …", "DIVERGE …") — tests, status lines and the
      *  health view (any thread). */
     val statusLine: String get() = statusWord
@@ -221,7 +220,7 @@ class Shell(
     val menuDetails: List<String> get() = menu.current()?.items?.map { it.detail } ?: emptyList()
     val menuCursor: Int get() = menu.cursor
     /** P4b: the open deck's blocks as words, a rule's empty; none with no deck open. */
-    val deckWords: List<String> get() = (menu.current() as? DeckSpec)?.blocks?.map { it.words() } ?: emptyList()
+    val deckWords: List<String> get() = (menu.current() as? DeckSpec)?.body?.map { it.words() } ?: emptyList()
     /** P4a: the open confirm — what it asks and which step — null with none, or a menu, open. */
     val menuConfirm: ConfirmSpec? get() = menu.current() as? ConfirmSpec
     val keyboardIsOpen: Boolean get() = keyboard.open
@@ -590,7 +589,7 @@ class Shell(
                 // a menu commit that wants the keyboard runs after the menu
                 // closed; anything else asking under an open menu is an async
                 // completion that must not take the screen
-                Log.w("shell", "openKeyboard refused: a menu is open")
+                Log.w("shell", "openKeyboard refused: ${if (stack.top() == PopoverKind.DECK) "a deck" else "a menu"} is open")
                 return false
             }
             // a spec the surface refuses (too many live keys) is a caller
@@ -1535,7 +1534,7 @@ class Shell(
                     is Msg.Notice -> handleNotice(m.n)
                     // P6 item 2 (LC-1): a parked window's request composes nothing; its divider tick rides the chrome
                     is Msg.Invalidate -> if (!showsRequestOf(m.windowId)) chromeDirty = true
-                        else if (menuConfirm != null) heldRender = m.windowId
+                        else if (menu.current()?.body != null) heldRender = m.windowId     // a confirm, a deck (P4bF)
                         else if (mode == Mode.EXCLUSIVE) paintExclusiveDelta()
                         else if (mode != Mode.SILENT) { syncLayout(); composeContent() }
                     is Msg.Run -> m.action()
@@ -1673,6 +1672,7 @@ class Shell(
                 mode == Mode.EXCLUSIVE -> "${current?.name ?: "a window"} owns the screen (double-tap leaves it)"
                 switcher.open -> "the switcher is open"
                 menuConfirm != null -> "a confirm is open — answer it first"
+                stack.top() == PopoverKind.DECK -> "a deck is open — close it first"
                 menu.open -> "a menu is open — close it first"
                 w == null -> "no window is focused"
                 else -> "${w.name} does not accept typed text"
@@ -2343,8 +2343,8 @@ class Shell(
         scheduleSave()
     }
 
-    /** P4a: the window that asked for a render while a confirm is up, asked again at the box's end. The content behind the box
-     *  is dimmed, so a live pane's repaints go out as pixels and the notch to the act waits behind them. Loop-only. */
+    /** P4a: the window that asked for a render while a confirm or a deck is up, asked again at the box's end. The content behind the
+     *  box is dimmed, so a live pane's repaints go out as pixels and the notch inside the box waits behind them. Loop-only. */
     private var heldRender: String? = null
     private fun askHeldRender() { heldRender?.let { heldRender = null; post(Msg.Invalidate(it)) } }
 

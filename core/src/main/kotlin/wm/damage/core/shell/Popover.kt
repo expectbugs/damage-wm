@@ -233,17 +233,18 @@ class MenuSurface(private val text: TextRasterizer) {
     /** The widest a confirm is at [l] (D96 item 7): [CONFIRM_W] at 100 %, grown with the face as [W] is. */
     private fun confirmMaxW(l: Layout): Int = Geometry.snapX((CONFIRM_W * rowH() / ROW_H).coerceAtMost(l.content.w - 16))
 
-    /** "Nothing is cut": a confirm's title and rows are one line each (the body wraps); one wider than the widest box raises
+    /** "Nothing is cut": a confirm's or a deck's title and rows are one line each (the body wraps); one wider than the widest box raises
      *  — asked by the shell before it touches anything for the box. */
     fun requireFits(s: Spec, l: Layout) {
-        if (s.body == null) return
+        val told = s.body ?: return
+        val box = if (s is DeckSpec) "deck" else "confirm"
         fun fits(what: String, t: String, f: FontSpec, room: Int) {
             val w = text.measure(Draw.dynamic(text, t, f), f)
-            check(w <= room) { "the confirm's $what \"$t\" is $w px wide, its room $room: a confirm is never cut" }
+            check(w <= room) { "the $box's $what \"$t\" is $w px wide, its room $room: a $box is never cut" }
         }
         fits("title", s.title, fTitle, confirmMaxW(l) - 16)
         for (i in s.items) fits("row", i.label, fRow, confirmMaxW(l) - 28)
-        if (s is DeckSpec) for (t in listOf(s.title to fTitle) + s.blocks.filterIsInstance<Block.Kv>().map { it.key to fRow })
+        if (s is DeckSpec) for (t in listOf(s.title to fTitle) + told.filterIsInstance<Block.Kv>().map { it.key to fRow })
             check(text.covers(t.first, t.second)) { "the deck's \"${t.first}\" has a character its face cannot draw" }
     }
 

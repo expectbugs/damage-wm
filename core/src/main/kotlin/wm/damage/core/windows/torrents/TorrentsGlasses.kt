@@ -220,12 +220,8 @@ class TorrentsGlasses(
         services?.runOnShell("torrents.$key", action) ?: action()
     }
 
+    /** A row's string as this window's face draws it; a menu's go raw ([MenuSurface] substitutes against its own face: R2-W6). */
     private fun dn(s: String, f: FontSpec = fRow): String = Draw.dynamic(tx, s, f)
-
-    /** Menu-bound strings go RAW: MenuSurface sanitizes every title, label
-     *  and detail against its own rasterizer and the spec it draws with
-     *  (review 2026-09-01 R2-W6 — this window cannot know the chrome face). */
-    private fun dm(s: String): String = s
 
     // ================================================================ provider glue
     private val listener = object : TorrentsProvider.Listener {
@@ -830,7 +826,7 @@ class TorrentsGlasses(
         }
         add("Delete", "keep files") { confirmDelete(t, withFiles = false) }
         add("Delete + files", "2 confirms") { confirmDelete(t, withFiles = true) }
-        services?.openMenu(MenuSurface.Spec(dm(t.name), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
+        services?.openMenu(MenuSurface.Spec(t.name, items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
     /** POP P4s: this window's confirms (D96), whether each asks and whether twice read from the core's list. */
@@ -857,7 +853,7 @@ class TorrentsGlasses(
         }
         add("Browse TorrentLeech") { openCategories() }
         add("Search TorrentLeech", "keyboard") { openSearch() }
-        for (q in recents.take(5)) add("Search", dm(q)) { listingFromTransfers = true; openListing(null, q) }
+        for (q in recents.take(5)) add("Search", q) { listingFromTransfers = true; openListing(null, q) }
         add("Filter", filter.label) {
             filter = Filter.entries[(filter.ordinal + 1) % Filter.entries.size]
             transModel.cursor = 0
@@ -1412,7 +1408,7 @@ class TorrentsGlasses(
             val url = d?.url ?: "https://www.torrentleech.org/torrent/$fid"
             runOp("opening on PC") { provider.openOnPc(url); "opened on the PC" }
         }
-        services?.openMenu(MenuSurface.Spec(dm(name), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
+        services?.openMenu(MenuSurface.Spec(name, items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
     /** Add is an outbound act: it stages a confirm (§16.11). */

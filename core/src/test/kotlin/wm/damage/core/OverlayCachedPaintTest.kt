@@ -1607,7 +1607,7 @@ class OverlayCachedPaintTest {
      * whole-panel mode, a new height, the glasses' sleep, a new session. The second step ends the same way, and forgets the
      * first (P4aF, b 5: walked at each). The window changed under the box and asked for its render there: at every end the
      * content is up as it is now — a repaint asked for after it sends nothing. Red on `9fba16df` at the
-     * sleep alone (the box stayed up).
+     * sleep alone (the box stayed up). P4bF: and a deck, which says nothing in the journal, ended the same ways and by a tap.
      */
     @Test
     fun everyOtherEndOfAConfirmRunsNothingAndTheJournalSaysWhich_P4a(): Unit = runBlocking {
@@ -1630,18 +1630,24 @@ class OverlayCachedPaintTest {
                 "the glasses sleep" to { r.sim.setSilent(true); waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }; r.settle("asleep") },
                 "a new session" to { r.shell.stop(); r.shell.start(); r.calm("again") },
             )
-            for ((why, end) in ends) for (second in listOf(false, true)) {
+            val tap = "his tap" to suspend { r.gesture(EvenHubMsg.EV_CLICK, "a tap") }
+            for ((form, why, end) in ends.flatMap { (why, end) -> listOf("first", "second", "deck").map { Triple(it, why, end) } } + Triple("deck", tap.first, tap.second)) {
+                val second = form == "second"; val deck = form == "deck"
                 val w = if (why == "a whole-panel mode") stage else rows
                 open(w.id)
-                r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(double = true), w) { acts++ } }; r.calm("$why: ask")
+                r.shell.services.runOnShell {
+                    if (deck) r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", figures(5)), w)
+                    else r.shell.services.openConfirm(confirm(double = true), w) { acts++ }
+                }
+                r.calm("$why: ask")
                 if (second) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act"); r.gesture(EvenHubMsg.EV_CLICK, "asked again") }
-                assertEquals(true to second, r.sample("up") { (r.shell.menuConfirm != null) to (r.shell.menuConfirm?.second == true) }, "$why: the confirm is up")
+                assertEquals(Triple(!deck, second, deck), r.sample("up") { Triple(r.shell.menuConfirm != null, r.shell.menuConfirm?.second == true, r.shell.deckWords.isNotEmpty()) }, "$why: the $form box is up")
                 val n = confirmLines(r).size
-                r.shell.services.runOnShell { rows.words = "$why${if (second) ", the second" else ""}"; r.shell.services.requestRender(w) }
+                r.shell.services.runOnShell { rows.words = "$why, the $form"; r.shell.services.requestRender(w) }
                 r.calm("$why: a render asked for under the box")
                 end()
                 assertEquals(false, r.shell.menuIsOpen, "$why: the box is gone")
-                assertEquals(listOf("'Delete it?'${if (second) ", second step" else ""}: closed — $why: nothing done"), confirmLines(r).drop(n), "$why: the journal's own line")
+                assertEquals(if (deck) listOf() else listOf("'Delete it?'${if (second) ", second step" else ""}: closed — $why: nothing done"), confirmLines(r).drop(n), "$why: the journal's own line")
                 if (why == "an emergency alert") {
                     waitUntil(10_000, 5, { "the alert takes focus" }) { r.shell.notifications.focused }
                     r.gesture(EvenHubMsg.EV_CLICK, "dismissed"); r.calm("gone")
@@ -1650,7 +1656,7 @@ class OverlayCachedPaintTest {
                 if (w === rows) {
                     assertEquals("rows", r.shell.currentWindowId(), "$why: the window is in front")
                     val again = r.step("$why: the same content again") { r.shell.requestRepaint() }
-                    assertEquals(0, again.flushes.sumOf { it.ops.size }, "$why, second step $second: the content is up as it is now: ${again.shapes()}")
+                    assertEquals(0, again.flushes.sumOf { it.ops.size }, "$why, the $form: the content is up as it is now: ${again.shapes()}")
                 }
             }
             assertEquals(0, acts, "nothing ran")
@@ -1935,19 +1941,30 @@ class OverlayCachedPaintTest {
     @Test
     fun thePaneBehindAConfirmComesUpFreshWithNoDim_P4a() = paneBehindAConfirm(1)
 
-    private fun paneBehindAConfirm(contract: Int): Unit = runBlocking {
+    /** P4bF (P4b's review, finding 1): the same with a deck up, closed by a tap. Red on `16f23699`: each frame went out behind it. */
+    @Test
+    fun thePaneBehindADeckHoldsStillAndComesUpFresh_P4bF() = paneBehindAConfirm(2, deck = true)
+
+    @Test
+    fun thePaneBehindADeckComesUpFreshWithNoDim_P4bF() = paneBehindAConfirm(1, deck = true)
+
+    private fun paneBehindAConfirm(contract: Int, deck: Boolean = false): Unit = runBlocking {
+        val box = if (deck) "deck" else "confirm"
         val r = rig(contract)
         try {
-            val (_, p) = tmuxUp(r)
+            val (w, p) = tmuxUp(r)
             val t = wm.damage.core.windows.tmux.TmuxTarget("local", "claude")
             val words = listOf("a build at work", "more of its lines", "the tests run now", "green to the end")
             for (x in words) { p.frame(t, x); r.calm("warm") }
             val bare = r.step("a frame of the live pane") { p.frame(t, words[0]) }
-            r.spy.injectText("make"); r.calm("the confirm")
-            val behind = words.drop(1).map { r.step("a frame behind the confirm") { p.frame(t, it) } }
-            println("OverlayCachedPaintTest: P4a, contract $contract, a frame of the live pane (measured, simulator): ${price(bare)}; behind a typed line's confirm: ${behind.map(::price)}")
+            if (deck) r.shell.services.runOnShell { r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", figures(12)), w) }
+            else r.spy.injectText("make")
+            r.calm("the $box")
+            assertEquals(deck to !deck, r.sample("the $box is up") { r.shell.deckWords.isNotEmpty() to (r.shell.menuConfirm != null) })
+            val behind = words.drop(1).map { r.step("a frame behind the $box") { p.frame(t, it) } }
+            println("OverlayCachedPaintTest: P4a, contract $contract, a frame of the live pane (measured, simulator): ${price(bare)}; behind a ${if (deck) "deck" else "typed line's confirm"}: ${behind.map(::price)}")
             val held = behind.sumOf { it.flushes.size }
-            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            r.gesture(if (deck) EvenHubMsg.EV_CLICK else EvenHubMsg.EV_DOUBLE_CLICK, "away")
             val after = r.step("the same frame again") { r.shell.requestRepaint() }
             assertEquals(0, held, "no flush for the pane while the box is up")
             assertEquals(0, after.flushes.sumOf { it.ops.size }, "the close brought the pane up as it is: ${after.shapes()}")
@@ -2037,11 +2054,14 @@ class OverlayCachedPaintTest {
      *  simulator), over §3.9's 500 B for a notch inside a box. */
     private val FULL_BODY_NOTCH = 700
 
+    /** A deck's blocks: a heading over [n] figures. */
+    private fun figures(n: Int) = listOf(wm.damage.core.shell.Block.Heading("What it is")) + (1..n).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }
+
     /** The Files and Torrents windows over what their own tests script (temp directories, the fake torrent client). */
-    private suspend fun statsWindows(r: Rig): Pair<wm.damage.core.windows.files.FilesGlasses, wm.damage.core.windows.torrents.TorrentsGlasses> {
+    private suspend fun statsWindows(r: Rig, client: TorrentsTest.FakeTorrents = TorrentsTest.FakeTorrents()): Pair<wm.damage.core.windows.files.FilesGlasses, wm.damage.core.windows.torrents.TorrentsGlasses> {
         val h = FilesTest.Harness(r.tmp.resolve("files"), NoPcOpen())
         val f = wm.damage.core.windows.files.FilesWindow(r.text, h.provider, r.scope)
-        val t = wm.damage.core.windows.torrents.TorrentsWindow(r.text, TorrentsTest.FakeTorrents(), r.scope)
+        val t = wm.damage.core.windows.torrents.TorrentsWindow(r.text, client, r.scope)
         r.shell.register(f); r.shell.register(t)
         r.up("files")
         return f to t
@@ -2097,6 +2117,35 @@ class OverlayCachedPaintTest {
     }
 
     /**
+     * P4bF (P4b's review, finding 1): Torrents polls every 2 s while he reads its Stats. Three polls of a running download, first with
+     * nothing over the list, then behind the deck (measured, simulator, contract 2, height 480): nothing goes out there, and the close
+     * brings the list up as the last poll left it. Red on `16f23699`; the figures of both are in the stage's report.
+     */
+    @Test
+    fun torrentsPollsSendNothingBehindItsStats_P4bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val c = TorrentsTest.FakeTorrents()
+            val (_, t) = statsWindows(r, c)
+            r.shell.services.runOnShell { r.shell.services.openWindow("torrents", null) }
+            waitUntil(10_000, 5, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
+            var polls = 0
+            fun poll() { polls++; c.push(c.transfers.map { if (it.hash == "aa01") it.copy(progress = 0.47 + polls * 0.01, downloaded = it.downloaded + 64_000_000, dlSpeed = 1_250_000L + polls * 110_000, eta = 2_700L - polls * 60) else it }) }
+            repeat(6) { poll(); r.calm("warm") }
+            val bare = (1..3).map { r.step("a poll, nothing over the list") { poll() } }
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to the menu row"); r.gesture(EvenHubMsg.EV_CLICK, "the Torrents menu"); toRow(r, "Stats"); r.gesture(EvenHubMsg.EV_CLICK, "Stats")
+            waitUntil(10_000, 5, { "the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }; r.calm("the Stats deck")
+            val behind = (1..3).map { r.step("a poll behind the deck") { poll() } }
+            println("OverlayCachedPaintTest: P4bF, three Torrents polls (measured, simulator): nothing over the list ${bare.map(::price)}; behind its Stats ${behind.map(::price)} — ${behind.map { it.shapes() }}")
+            val sent = behind.sumOf { it.flushes.size }
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap closes it")
+            val after = r.step("the same list again") { r.shell.requestRepaint() }
+            assertEquals(0 to 0, sent to after.flushes.sumOf { it.ops.size }, "nothing behind the deck, and the close brought up the last poll: ${after.shapes()}")
+            r.assertGlassMatchesBelief("the list, the deck gone")
+        } finally { r.close() }
+    }
+
+    /**
      * P4b: a deck is read, not chosen from. No row, its own kind on the stack; a notch moves its body by a line to the last one and
      * stays at either end; a notice that arrives sits beneath it and a typed line is refused in words, as over a menu; a tap closes it.
      */
@@ -2108,12 +2157,11 @@ class OverlayCachedPaintTest {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { taps++ } }
             r.shell.register(rows)
             r.up()
-            val blocks = listOf(wm.damage.core.shell.Block.Heading("What it is")) + (1..30).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }
-            r.shell.services.runOnShell { r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", blocks), rows) }; r.calm("the deck")
+            r.shell.services.runOnShell { r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", figures(30)), rows) }; r.calm("the deck")
             val m = r.shell.menu
             val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
             assertTrue(b.hidden > 0 && b.lines.size == 31, "one line a block, more than the box shows: ${b.lines.size} of ${b.visible}")
-            assertEquals(wm.damage.core.shell.PopoverKind.DECK to listOf<String>(), r.sample("its kind") { r.shell.popoverForTest() to r.shell.menuLabels })
+            assertEquals(31 to listOf<String>(), r.sample("its kind") { r.shell.deckWords.size to r.shell.menuLabels })
             r.gesture(EvenHubMsg.EV_SCROLL_TOP, "up at the top"); assertEquals(0, r.sample("the top") { m.scroll })
             val notch = r.step("a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on") }
             println("OverlayCachedPaintTest: P4b, a notch inside a long deck (measured, simulator): ${price(notch)} — ${notch.shapes()}")
@@ -2121,9 +2169,9 @@ class OverlayCachedPaintTest {
             repeat(b.hidden + 1) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "down the body") }
             assertEquals(b.hidden, r.sample("the last lines") { m.scroll }, "the last line is in sight, and a notch past it stays")
             r.assertGlassMatchesBelief("the deck's end")
-            r.spy.injectText("a line"); waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow().map { it.body }})" }) { r.shell.noticesNow().any { "close it first" in it.body } }
+            r.spy.injectText("a line"); waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow().map { it.body }})" }) { r.shell.noticesNow().any { "a deck is open — close it first" in it.body } }
             r.calm("the refusal, beneath the deck")
-            assertEquals(wm.damage.core.shell.PopoverKind.DECK to true, r.sample("beneath") { r.shell.popoverForTest() to r.shell.notifications.active }, "the notice is shown beneath; the deck keeps the gestures")
+            assertEquals(true to true, r.sample("beneath") { r.shell.deckWords.isNotEmpty() to r.shell.notifications.active }, "the notice is shown beneath; the deck keeps the gestures")
             r.gesture(EvenHubMsg.EV_CLICK, "a tap")
             assertEquals(false to 0, r.shell.menuIsOpen to taps, "a tap closes the deck and is no row's")
             r.assertGlassMatchesBelief("closed")

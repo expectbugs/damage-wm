@@ -178,4 +178,4 @@ class BodyText(private val text: TextRasterizer) {
  * notch moves its body by a line, a tap closes it as a double-tap does. [title] and the keys are our own words: one the face
  * cannot draw refuses the spawn ([MenuSurface.requireFits]); the rest is data, and a character the face lacks shows as `?`.
  */
-class DeckSpec(title: String, val blocks: List<Block>) : MenuSurface.Spec(title, emptyList(), onCommit = {}, body = blocks)
+class DeckSpec(title: String, blocks: List<Block>) : MenuSurface.Spec(title, emptyList(), onCommit = {}, body = blocks)
