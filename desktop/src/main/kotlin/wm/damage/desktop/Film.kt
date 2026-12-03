@@ -110,7 +110,7 @@ internal object Film {
         /** The up and down cues that opened no play on LEFT within [NOTCH_PLAY_MS] ([notchMisses]), once the take ended. */
         var misses: List<FilmSheet.Cue> = emptyList()
         /** The up and down cues on Main whose play stopped short ([cutShort]), once the take ended. */
-        var short: List<Pair<FilmSheet.Cue, Play>> = emptyList()
+        var short: List<Short> = emptyList()
         /** The recorder wrote the whole film. */
         var filmed = false
         var presents = 0
@@ -153,12 +153,20 @@ internal object Film {
     fun notchMisses(fired: List<Pair<FilmSheet.Cue, Long>>, playsAt: List<Long>): List<FilmSheet.Cue> =
         fired.filter { (c, at) -> isNotch(c) && playsAt.none { it in at..at + NOTCH_PLAY_MS } }.map { it.first }
 
+    /** A notch's [play] on Main that stopped short; [by] the sheet's own tap, double or hold inside it, whose answer closes it
+     *  (`open` at its default step under a 19-step effect: the Select comes 250 ms after the last notch). */
+    class Short(val cue: FilmSheet.Cue, val play: Play, val by: FilmSheet.Cue?) {
+        override fun toString() = "${line(cue)} (${play.drawn + play.folded} of ${play.steps} steps" + (by?.let { ", by ${line(it)}" } ?: "") + ")"
+    }
+
     /** D119: the [notches] on Main whose play stopped short — a step neither drawn nor folded when it left its slot — with no
-     *  later notch inside it and not under the film's end [endMs]. */
-    fun cutShort(notches: List<Pair<FilmSheet.Cue, Long>>, plays: List<Play>, endMs: Long): List<Pair<FilmSheet.Cue, Play>> =
+     *  later notch inside it and not under the film's end [endMs]; [fired] is every cue of the take. */
+    fun cutShort(notches: List<Pair<FilmSheet.Cue, Long>>, fired: List<Pair<FilmSheet.Cue, Long>>, plays: List<Play>, endMs: Long): List<Short> =
         notches.mapNotNull { (c, at) ->
             val p = plays.firstOrNull { it.atMs in at..at + NOTCH_PLAY_MS } ?: return@mapNotNull null
-            if (p.drawn + p.folded >= p.steps || p.endMs > endMs || notches.any { it.second > at && it.second <= p.endMs }) null else c to p
+            val inside = fired.filter { it.second > at && it.second <= p.endMs }.map { it.first }
+            if (p.drawn + p.folded >= p.steps || p.endMs > endMs || inside.any { isNotch(it) }) null
+            else Short(c, p, inside.firstOrNull { it.act is FilmSheet.Gesture || it.act is FilmSheet.Open })
         }
 
     fun firstChange(changes: List<Long>, after: Long, until: Long): Long? = changes.firstOrNull { it > after && it <= until }
@@ -192,9 +200,10 @@ internal object Film {
     fun notchFailure(misses: List<FilmSheet.Cue>, notches: Int): String? = if (misses.isEmpty()) null else
         "${misses.size} of $notches up/down cue(s) opened no play on the glasses' model within $NOTCH_PLAY_MS ms: ${lines(misses)}"
 
-    /** D119's part: no play on Main stopped short. */
-    fun shortFailure(short: List<Pair<FilmSheet.Cue, Play>>): String? = if (short.isEmpty()) null else
-        "${short.size} play(s) on Main stopped short: " + short.joinToString(", ") { (c, p) -> "${line(c)} (${p.drawn + p.folded} of ${p.steps} steps)" }
+    /** D119's part: no play on Main stopped short, but by the sheet's own next input ([firstLine] names those). */
+    fun shortFailure(short: List<Short>): String? = short.filter { it.by == null }.let { s ->
+        if (s.isEmpty()) null else "${s.size} play(s) on Main stopped short: ${s.joinToString(", ")}"
+    }
 
     /** The recorded take's whole rule (D24, D29, D42, D119): empty when it holds. */
     fun rule(t: Take): List<String> = listOfNotNull(lateFailure(t.late.flatMap { it }, t.dropped), notchFailure(t.misses, t.notches()), shortFailure(t.short))
@@ -455,7 +464,7 @@ internal object Film {
             world.close()
         }
         t.misses = notchMisses(t.mainNotches, t.plays.map { it.atMs })       // the engine has stopped: its plays are all noted
-        t.short = cutShort(t.mainNotches, t.plays, sheet.endMs)
+        t.short = cutShort(t.mainNotches, t.fired, t.plays, sheet.endMs)
         t
     }
 
@@ -481,10 +490,11 @@ internal object Film {
             }
             Thread.sleep(1)
         }
-        val (id, stock) = FilmSheet.GESTURES.getValue(if (n > 0) "down" else "up")
+        val word = if (n > 0) "down" else "up"
+        val g = FilmSheet.GESTURES.getValue(word).let { (id, stock) -> FilmSheet.Gesture(word, id, stock) }
         for (k in kotlin.math.abs(n) downTo 1) {
             sleepUntil(t0 + o.notchMs[k - 1])
-            fire(cue.copy(atMs = o.notchMs[k - 1], rep = -k, land = false), FilmSheet.Gesture(if (n > 0) "down" else "up", id, stock))
+            fire(cue.copy(atMs = o.notchMs[k - 1], act = g, rep = -k, land = false), g)      // a notch to the rule too ([isNotch])
         }
     }
 
@@ -735,7 +745,7 @@ internal object Film {
             "${"%.2f".format((w.getOrNull(w.size / 2) ?: 0L) / 1000.0)} max ${"%.2f".format((w.lastOrNull() ?: 0L) / 1000.0)} ms; " +
             "${t.plays.size} plays; ${t.notches()} notches on Main, " +
             (if (t.misses.isEmpty()) "each opened a play; " else "${t.misses.size} opened no play within $NOTCH_PLAY_MS ms (${lines(t.misses)}); ") +
-            (if (t.short.isEmpty()) "" else "${t.short.size} stopped short; ") +
+            (if (t.short.isEmpty()) "" else "${t.short.size} stopped short (${t.short.joinToString(", ")}); ") +
             (if (t.otherNotches == 0) "" else "${t.otherNotches} more notches in windows and menus, not judged; ") +
             "${t.presents} presents, queue high-water ${t.highWater}, ${t.frames} frames" + (if (t.failures.isEmpty()) "" else "; ${t.failures.size} failure(s)")
     }
@@ -744,11 +754,13 @@ internal object Film {
      *  figures, and its `@` cues that landed over one frame off. [t] is the last take: a warm-up where the run stopped. */
     fun firstLine(t: Take, failures: List<String>): String {
         val off = offTime(t)
+        val own = t.short.filter { it.by != null }
         return (if (!t.recorded) "the run FAILS, stopped after warm-up take ${t.n}, nothing recorded" else "the recorded take ${if (failures.isEmpty()) "holds" else "FAILS"}") +
             (if (failures.isEmpty()) "" else ": " + failures.joinToString("; ")) +
-            " (measured on this PC; the rule: none dropped, none later than one frame, every notch on Main opens a play that plays to its end): " +
+            " (measured on this PC; the rule: none dropped, none later than one frame, every notch on Main opens a play that plays to its end or to the sheet's next input): " +
             "late steps ${t.lateOver()} later than $LATE_NOTE_MS ms, the worst ${"%.1f".format(t.worst())} ms (one frame ${"%.1f".format(LATE_LIMIT_MS)} ms); " +
-            "${t.dropped} dropped; ${t.notches()} up/down cues on Main, ${t.misses.size} opened no play within $NOTCH_PLAY_MS ms, ${t.short.size} stopped short" +
+            "${t.dropped} dropped; ${t.notches()} up/down cues on Main, ${t.misses.size} opened no play within $NOTCH_PLAY_MS ms, ${t.short.size - own.size} stopped short" +
+            (if (own.isEmpty()) "" else ", ${own.size} cut by the sheet's own next input: ${own.joinToString(", ")}") +
             (if (t.recorded) "; `@` cues landed over one frame off: " + off.joinToString(", ").ifEmpty { "none" } else "")
     }
 

@@ -197,15 +197,18 @@ class FilmSheetTest {
         } finally { dir.toFile().deleteRecursively() }
     }
 
-    /** D119: a play on Main that stopped short fails the take, unless a later notch is inside it or the film ends in it. */
+    /** D119: a play on Main that stopped short fails the take, unless a later notch is inside it or the film ends in it; one
+     *  the sheet's own tap cut is kept apart, and named. */
     @Test
     fun aPlayCutShortOnMainFailsTheTake() {
-        val s = parse("1 down x2 /0.2\n2 down\n3 down\n3.2 end")
+        val s = parse("1 down x2 /0.2\n2 down\n2.5 down\n2.66 tap\n3 down\n3.2 end")
         val fired = s.cues.dropLast(1).map { it to it.atMs }
+        val notches = fired.filter { (it.first.act as FilmSheet.Gesture).word == "down" }
         fun play(at: Long, drawn: Int, folded: Int = 0) = Film.Play(at, 0, 16, 19).also { it.drawn = drawn; it.folded = folded }
-        val short = Film.cutShort(fired, listOf(play(1002, 13), play(1202, 18, 1), play(2003, 6), play(3002, 12)), s.endMs)
-        assertEquals(listOf(2000L), short.map { it.first.atMs }, "the first notch's was the next one's doing, the last is under the end")
-        assertTrue("line 2 (6 of 19 steps)" in Film.shortFailure(short)!!)
+        val short = Film.cutShort(notches, fired, listOf(play(1002, 13), play(1202, 18, 1), play(2003, 6), play(2502, 16), play(3002, 12)), s.endMs)
+        assertEquals(listOf("line 2 (6 of 19 steps)", "line 3 (16 of 19 steps, by line 4)"), short.map { "$it" }, "the first notch's was the next one's doing, the last is under the end")
+        assertTrue(Film.shortFailure(short)!!.endsWith(": line 2 (6 of 19 steps)"))
+        assertNull(Film.shortFailure(short.drop(1)))
         assertNull(Film.shortFailure(emptyList()))
     }
 
