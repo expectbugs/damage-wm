@@ -1693,7 +1693,8 @@ class ListStaging private constructor(
 
         /** [d]'s tables, face block and records laid from byte [at], each record in its room: Main's by what its words can need
          *  ([wordsRoom]); C4 K4b a window's by the longest record of its form in the list, so a short row takes a long one's
-         *  words, and never under [WINDOW_GROWTH] past its own size. */
+         *  words, and never under [WINDOW_GROWTH] past its own size; a line the form's edge cuts is a picture, new at every change
+         *  (Music's clock under the band), and has its bytes once more. */
         private fun layRows(paint: Paint, d: DescribedRows, at: Int, ring: Boolean, form: ListForm): ScrollEffects.TextRows {
             val n = paint.n
             val rows = d.rows; val bands = d.bands
@@ -1707,8 +1708,9 @@ class ListStaging private constructor(
             fun words(r: RowRecords.Row, band: Boolean) = MainSurface.words(rowW, band,
                 r.items.filterIsInstance<RowRecords.Run>().filter { it.face != line }.maxOfOrNull { it.x + it.advs.sum() } ?: 0)
             val largest = if (form != ListForm.STRIP_WINDOWS) emptyList() else listOf(rows, bands).map { rs -> rs.maxOf { RowRecords.record(it, faces, faces.end / 4).bytes.size } }
+            fun cutWords(r: RowRecords.Row) = r.items.sumOf { if (it is RowRecords.Piece && it.words) pad(TextureCache.Image2(it.w, it.h, it.levels).encode()).size else 0 }
             fun roomOf(r: RowRecords.Row, band: Boolean, size: Int) = maxOf(recordRoom(size),
-                if (form == ListForm.STRIP_WINDOWS) maxOf(recordRoom(largest[if (band) 1 else 0]), size + WINDOW_GROWTH) else wordsRoom(r, words(r, band), line, le!!))
+                if (form == ListForm.STRIP_WINDOWS) maxOf(recordRoom(largest[if (band) 1 else 0]), size + WINDOW_GROWTH) + cutWords(r) else wordsRoom(r, words(r, band), line, le!!))
             val out = java.io.ByteArrayOutputStream()
             var here = faces.end
             val recs = ArrayList<Motion.RowRecord>(2 * n)
@@ -1750,7 +1752,7 @@ class ListStaging private constructor(
             when (d) {
                 is wm.damage.core.comp.TextDraw -> wm.damage.core.comp.TextDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.text, d.spec,
                     d.x + dx, d.y + dy, d.level, d.keep, d.keepEnd)
-                is wm.damage.core.comp.IconDraw -> wm.damage.core.comp.IconDraw(d.x + dx, d.y + dy, d.w, d.h, d.levels)
+                is wm.damage.core.comp.IconDraw -> wm.damage.core.comp.IconDraw(d.x + dx, d.y + dy, d.w, d.h, d.levels, d.words)
                 is wm.damage.core.comp.FillDraw -> wm.damage.core.comp.FillDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.v)
             }
         }

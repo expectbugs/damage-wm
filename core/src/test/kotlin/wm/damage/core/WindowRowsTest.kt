@@ -49,6 +49,8 @@ class WindowRowsTest {
         val details = Array(n) { i -> "${i * 7 % 100}% ${i + 1}.2 MB/s" }
         /** A line the band form alone draws ("": none). */
         val lens = Array(n) { "" }
+        /** The band form's last line, its glyph boxes cut by the band's bottom. */
+        val cuts = Array(n) { "row $it of $n, its line past the band" }
         /** The marks drawn in each row: bit 0 a polygon, 1 a copied picture, 2 an icon. */
         val marks = IntArray(n) { it % 8 }
         private val row = FontSpec(Face.SYSTEM, 18)
@@ -70,7 +72,7 @@ class WindowRowsTest {
                 tx.draw(g, r.x + 24, r.y + 4, titles[i], head, Level.HEAD)
                 tx.draw(g, r.right - 60 - tx.measure(details[i], small), r.y + 6, details[i], small, Level.DIM)
                 if (lens[i].isNotEmpty()) tx.draw(g, r.x + 300, r.y + 6, lens[i], small, Level.DIM)
-                tx.draw(g, r.x + 24, r.bottom - tx.metrics(small).let { it.ascent + it.descent } + 1, "row $i of $n, its line past the band", small, Level.BODY)
+                tx.draw(g, r.x + 24, r.bottom - tx.metrics(small).let { it.ascent + it.descent } + 1, cuts[i], small, Level.BODY)
                 mark(g, i, r)
             }, {})
     }
@@ -216,6 +218,7 @@ class WindowRowsTest {
             assertEquals(0, pieces(inPlace("h$h ${e.word} digits", h, e) { it.details[3] = "98% 0.7 kB/s" }), "a count, a share and a rate")
             assertEquals(0, pieces(inPlace("h$h ${e.word} title", h, e) { it.titles[3] = "Jazz & Quiet Wives, XV [K]" }), "an ASCII title with letters no row drew")
             assertTrue(pieces(inPlace("h$h ${e.word} curly", h, e) { it.titles[3] = "Don’t Look Back" }) > 0, "a curly quote is a PIECE")
+            assertEquals(1, pieces(inPlace("h$h ${e.word} clock", h, e) { it.cuts[3] = "4:48 / 52:37, its line past the band"; it.details[3] = "98% 0.7 kB/s" }), "a line the band cuts (Music's clock): its picture once more")
             assertTrue(pieces(inPlace("h$h ${e.word} accent", h, e) { it.titles[3] = "Zebra and Café 3" }) > 0, "an accented letter the block lacks is a PIECE")
         }
     }
@@ -256,7 +259,9 @@ class WindowRowsTest {
         val small = FontSpec(Face.SYSTEM, 14)
         assertTrue(has(small, ListStaging.FORMAT_CHARS.filter { it.code < 127 }) && !has(small, "Q"), "the small face: the formats' characters, and no letter nothing draws")
         for (k in 0..1) { val sizes = (0 until 12).map { tr.recs[k * 12 + it].bytes.size }
-            for (i in 0 until 12) assertEquals(maxOf(ListStaging.recordRoom(sizes.max()), sizes[i] + 160), tr.recRoom[k * 12 + i], "the longest record's room, and 160 B past its own size") }
+            for (i in 0 until 12) { val base = maxOf(ListStaging.recordRoom(sizes.max()), sizes[i] + 160)
+                if (k == 0) assertEquals(base, tr.recRoom[i], "the longest record's room, and 160 B past its own size")
+                else assertTrue(tr.recRoom[12 + i] > base, "a band form's line the band cuts: its picture's bytes past that") } }
         // a face one row names (a font's preview) holds only what it draws
         val global = assertNotNull(WindowListCheck.WindowRig(CodeFace(), 352, WindowListCheck.Sample.GLOBAL, cached = true).rowsStaging(ScrollEffect.DEPTH, region.first, top).textRows)
         val previews = global.faces!!.fonts.filterKeys { it.raw }

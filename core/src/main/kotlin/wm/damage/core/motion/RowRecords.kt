@@ -52,8 +52,8 @@ object RowRecords {
     }
 
     /** A PIECE: a picture of [w]×[h] 4-bit [levels], its corner at ([x], [y]). Its one private record in the face block
-     *  is found by the picture itself (one record a picture, however many rows draw it). */
-    class Piece(val w: Int, val h: Int, val levels: ByteArray, x: Int, y: Int, level: Int) : Item(x, y, level) {
+     *  is found by the picture itself (one record a picture, however many rows draw it). C4 K4b: [words], [IconDraw.words]. */
+    class Piece(val w: Int, val h: Int, val levels: ByteArray, x: Int, y: Int, level: Int, val words: Boolean = false) : Item(x, y, level) {
         init {
             if (w !in 1..CfwModes.MAX_IMAGE2_W || h !in 1..CfwModes.MAX_IMAGE2_H)
                 throw LintError("a PIECE of ${w}x$h is not a v2 image record (§4: 1..${CfwModes.MAX_IMAGE2_W} x 1..${CfwModes.MAX_IMAGE2_H})")
@@ -139,7 +139,7 @@ object RowRecords {
         val w = x1 - x0
         val h = y1 - y0
         val levels = ByteArray(w * h) { q -> d.levels[(y0 - d.y + q / w) * d.w + (x0 - d.x + q % w)] }
-        return if (levels.all { it.toInt() == 0 }) null else Piece(w, h, levels, x0, y0, 15)
+        return if (levels.all { it.toInt() == 0 }) null else Piece(w, h, levels, x0, y0, 15, d.words)
     }
 
     /**

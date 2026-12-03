@@ -710,8 +710,9 @@ class TextDraw(val rect: Rect, val text: String, val spec: FontSpec, val x: Int,
 sealed interface PaintDraw
 
 /** C4 K3a: an icon `IconPaint.blit` drew with its corner at ([x], [y]): the [w]×[h] 4-bit [levels] the blit left on the
- *  surface where its bitmap has ink (0 elsewhere and off the surface). */
-class IconDraw(val x: Int, val y: Int, val w: Int, val h: Int, val levels: ByteArray) : PaintDraw
+ *  surface where its bitmap has ink (0 elsewhere and off the surface). C4 K4b: [words] — a text run's ink, its glyph boxes cut
+ *  by the picture's edge: another picture at every change of the line. */
+class IconDraw(val x: Int, val y: Int, val w: Int, val h: Int, val levels: ByteArray, val words: Boolean = false) : PaintDraw
 
 /** C4 K3a: a `Gray8.fillRect` of [v] (8-bit, as the surface holds it) over [rect], clipped to the surface it was drawn on. */
 class FillDraw(val rect: Rect, val v: Int) : PaintDraw
@@ -1133,7 +1134,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
      *  small picture — the 4-bit levels, cut to their ink — moved by ([dx], [dy]): a character the host draws, and C4 K4b a
      *  polygon, an ellipse, a copied picture ([paintLog]) and a run whose glyph boxes leave the temp ([cachedRun]). A 0
      *  drawn over ink (a picture's 0 is transparent: a glyph's faint edge on the lens band's rule) goes before it as fills. */
-    private fun inked(list: MutableList<PaintDraw>, surface: Gray8, bx: Int, by: Int, bw: Int, bh: Int, dx: Int, dy: Int, draw: () -> Unit) {
+    private fun inked(list: MutableList<PaintDraw>, surface: Gray8, bx: Int, by: Int, bw: Int, bh: Int, dx: Int, dy: Int, words: Boolean = false, draw: () -> Unit) {
         val x0 = maxOf(0, bx); val y0 = maxOf(0, by)
         val w = minOf(surface.w, bx + bw) - x0
         val h = minOf(surface.h, by + bh) - y0
@@ -1153,7 +1154,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         if (ink.isEmpty()) return
         val l = ink.minOf { it % w }; val r = ink.maxOf { it % w } + 1
         val t = ink.first() / w; val b = ink.last() / w + 1
-        list += IconDraw(x0 + l + dx, y0 + t + dy, r - l, b - t, ByteArray((r - l) * (b - t)) { q -> now[(t + q / (r - l)) * w + l + q % (r - l)].toByte() })
+        list += IconDraw(x0 + l + dx, y0 + t + dy, r - l, b - t, ByteArray((r - l) * (b - t)) { q -> now[(t + q / (r - l)) * w + l + q % (r - l)].toByte() }, words)
     }
 
     /** One run of packed codes: blitted from the atlas at [px] and recorded where it lands. */
@@ -1163,7 +1164,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         // C4 K4b: under a paint survey a run whose boxes leave the temp (a lens line whose glyph box passes the band's bottom) is
         // no text draw; what it draws there goes into the paint as a picture, so the row's other runs stay text
         surveyPaint?.takeIf { onRelay && !relayKeep.contains(Rect(px + relayDx + inkL, y + relayDy, inkR - inkL, e.lineH)) }?.let { list ->
-            return inked(list, surface, px + inkL, y, inkR - inkL, e.lineH, relayDx, relayDy) { blit(surface, px, y, run, e, level, kern) }
+            return inked(list, surface, px + inkL, y, inkR - inkL, e.lineH, relayDx, relayDy, words = true) { blit(surface, px, y, run, e, level, kern) }
         }
         blit(surface, px, y, run, e, level, kern)
         if (onTarget) record(px, y, inkL, inkR, e, run, font, level, keep, keepEnd)
@@ -1225,7 +1226,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
      *  ([inked]). */
     private fun paintLog(list: MutableList<PaintDraw>, tmp: Gray8, dx: Int, dy: Int) = object : wm.damage.core.gfx.PaintLog {
         override fun fill(x: Int, y: Int, w: Int, h: Int, v: Int) { list += FillDraw(Rect(x + dx, y + dy, w, h), v and 0xFF) }
-        override fun ink(x: Int, y: Int, w: Int, h: Int, draw: () -> Unit) = inked(list, tmp, x, y, w, h, dx, dy, draw)
+        override fun ink(x: Int, y: Int, w: Int, h: Int, draw: () -> Unit) = inked(list, tmp, x, y, w, h, dx, dy, draw = draw)
         override fun icon(bm: Gray8, x: Int, y: Int) {
             list += IconDraw(x + dx, y + dy, bm.w, bm.h, ByteArray(bm.w * bm.h) { q ->
                 val px = x + q % bm.w
