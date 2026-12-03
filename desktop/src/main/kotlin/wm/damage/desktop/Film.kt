@@ -376,7 +376,8 @@ internal object Film {
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = FEATURES }
         val c1 = dir.resolve("c1-stage")
         Files.writeString(c1, LadderRecord(stage = STAGE, sessionKib = SESSION_KIB).encode())
-        val transport = SimTransport(sim, scope, TIMING, c1StageFile = c1)
+        // the shell believes what the phone's does: a mirror of its own. The picture is [sim]'s, read by the recorder itself
+        val transport = SimTransport(sim, scope, TIMING, c1StageFile = c1, ownMirror = true)
         val opens = CheckOpensNothing()
         val world = SceneWorld(Files.createDirectories(dir.resolve("world")), books.toString(), dir.resolve("journal.jsonl"),
             scope, sim, transport, opens, song)

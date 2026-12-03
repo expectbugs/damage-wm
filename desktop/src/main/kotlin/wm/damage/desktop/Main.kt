@@ -280,8 +280,7 @@ internal val USAGE: String = """
                                    counted): each opens a play, and it plays to its end unless a later
                                    notch is inside it. One cut by the sheet's own tap or double is
                                    named and fails nothing (open at 0.25 s under a 19-step effect).
-                                   One cut by anything else fails the take: the first notch after the
-                                   clock's minute can be, so take it again
+                                   One cut by anything else fails the take
                                  Shoot with the PC quiet: a step over one frame late fails the take
       --host-only                the content host alone, no shell
       --ble-info                 the BlueZ adapter and the devices it knows, no discovery

@@ -22,7 +22,11 @@ class SimTransport(
      *  phone's and the PC's data directory hold it — the film's run starts from a stage-5, 256 KiB record. Null (the
      *  default) keeps the record in memory only, as before. */
     c1StageFile: java.nio.file.Path? = null,
-) : CfwTransportBase(scope, "sim", mirrorSim = sim, c1StageFile = c1StageFile) {
+    /** FILM F2G (`decisions.md` D121): the mirror is the base's own model, fed each packet this transport wrote, as the
+     *  phone's and the PC's radio transports have it: a play the glasses fire themselves ([ringFire]) is never in it, so no
+     *  CLOSE is sent for one (`FIRMWARE.md` §5.6, §6.4). False (the default): the glasses' model is the mirror, as before. */
+    ownMirror: Boolean = false,
+) : CfwTransportBase(scope, "sim", mirrorSim = if (ownMirror) null else sim, c1StageFile = c1StageFile) {
 
     /** [downMs] and [upMs] (FILM F1): a one-way pipe each way — a packet reaches the model [downMs] after its air time
      *  ends, a notify from the model and the ring's stock message reach the transport [upMs] after they are sent, each
