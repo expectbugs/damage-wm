@@ -351,7 +351,7 @@ class OracleWalkTest {
         /** What is on screen right now — the walk's own coverage report. */
         fun surface(): String = buildString {
             append(shell.currentWindowId() ?: "main")
-            if (shell.menuIsOpen) append("+menu")
+            if (shell.menuIsOpen) append(if (shell.deckWords.isEmpty()) "+menu" else "+deck")
             if (shell.switcherIsOpen) append("+wheel")
             if (shell.keyboardIsOpen) append("+kbd")
             if (shell.exclusiveMode) append("+excl")
@@ -532,6 +532,10 @@ class OracleWalkTest {
                 MenuSurface.Item("Close"), MenuSurface.Item("Also close", "detail"),
                 MenuSurface.Item("Third row", "more detail here")), onCommit = { }), owner = this) == true
             "kbd" -> ctx?.openKeyboard(KeyboardSurface.Spec("walk", "abc", onCommit = { }), owner = this) == true
+            // P4bF: every kind of block, and more lines than the tallest box shows
+            "deck" -> ctx?.openMenu(wm.damage.core.shell.DeckSpec("Walk", listOf(wm.damage.core.shell.Block.Heading("What it is"),
+                wm.damage.core.shell.Block.Text("read, not chosen from"), wm.damage.core.shell.Block.Rule) +
+                (1..14).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }), owner = this) == true
             "excl" -> ctx?.enterExclusive(this) == true
             "deep" -> { level = (level + 1) % 3; true }
             else -> false
@@ -695,7 +699,9 @@ class OracleWalkTest {
                 // takes FOCUS after its grace and steps forward to plane 0.
                 // The grace belongs to WINDOW mode (§4.5 rule 4 — the quiet
                 // modes auto-dismiss instead), so land there first, whatever
-                // the walk left on screen.
+                // the walk left on screen. P4bF: out of the whole-panel mode as he leaves it — a window opened from under it does not
+                // start the timer of a notice shown there (`commitWindow`; it stood before: POP-P4bF-built.md, for the lead to rule).
+                if (rig.shell.exclusiveMode) { rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); rig.settle("$tag out of the whole-panel mode") }
                 rig.shell.services.runOnShell { rig.shell.services.openWindow("walkdoc", null) }
                 rig.settle("$tag back to a window")
                 rig.shell.postNotice(Notifications.Notice(
@@ -727,7 +733,7 @@ class OracleWalkTest {
                 println("$tag reached ${seen.size} surfaces: ${seen.sorted()}")
                 // the walk is only worth its runtime if it actually gets
                 // somewhere: every shell surface must have been on screen
-                for (must in listOf("+menu", "+wheel", "+kbd", "+excl", "+notice!")) {
+                for (must in listOf("+menu", "+deck", "+wheel", "+kbd", "+excl", "+notice!")) {
                     assertTrue(seen.any { it.contains(must) },
                         "$tag: the walk never reached '$must' — it proves less than it claims (saw $seen)")
                 }
@@ -1227,7 +1233,7 @@ class OracleWalkTest {
         val HANDOFFS: List<Pair<String, String?>> = listOf(
             "surfaces" to "menu", "walkdoc" to null, "surfaces" to "kbd",
             "games" to null, "surfaces" to "excl", "surfaces" to "deep",
-            "settings" to null, "surfaces" to null,
+            "settings" to null, "surfaces" to null, "surfaces" to "deck",
         )
 
         /** The §1 grammar as the ring delivers it, long-press pair included. */
