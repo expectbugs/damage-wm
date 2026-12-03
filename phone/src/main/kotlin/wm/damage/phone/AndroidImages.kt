@@ -11,6 +11,15 @@ import wm.damage.core.util.Log
  * loud placeholder line.
  */
 class AndroidImages : ImageDecoder {
+    override fun size(bytes: ByteArray): ImageDecoder.Size? = try {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        if (o.outWidth > 0 && o.outHeight > 0) ImageDecoder.Size(o.outWidth, o.outHeight) else null
+    } catch (e: Exception) {
+        Log.w("images", "no size read: ${e.message}")
+        null
+    }
+
     override fun decode(bytes: ByteArray): ImageDecoder.Decoded? = try {
         val bm = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         if (bm == null || bm.width <= 0 || bm.height <= 0) null
