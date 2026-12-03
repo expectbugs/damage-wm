@@ -439,9 +439,10 @@ internal object ShipVectors {
     /**
      * C4 K3c (D46 item 10; `FIRMWARE.md` §8.9, §8.10): stage 6's acts — Main on text rows at ladder stage 6 on a bit-12
      * build, 256 KiB with BIND: a notch down and a notch up for each effect that plays on text rows at 352 (a ring
-     * list: RING tables) and for Depth and Scramble at 480 (a plain list: plain tables). INPUTS ONLY: they are not
-     * among [acts] (X3D compares committed files), are written by `ShipRowsTest` with `DAMAGE_SHIP_DUMP=DIR`, and get
-     * their expectations from the fork's runner — as K1's v6-rows inputs. T and P are the staging's (0 here: as staged).
+     * list: RING tables) and for Depth and Scramble at 480 (a plain list: plain tables). Among [acts] since the fork's
+     * runner filled them (C4 K3F's post-fill step, again at K4's, in [CodeFace]): X3D plays and compares them as every act, on
+     * [rowsForms] — the row tables, the face block and the records are no program the other forms name. T and P are the staging's (0 here: as
+     * staged).
      */
     fun rowsActs(): List<ScrollSpec> =
         wm.damage.core.motion.ScrollEffects.ROWS_EFFECTS.map { e -> ScrollSpec("${PREFIX6}scroll-${e.id}-rows-352", e, 352, 0, 0, stage = 6) } +
@@ -615,8 +616,8 @@ internal object ShipVectors {
      * own cursor — at row 0 and at the last row; a notch each way in the middle and across the ring's wrap, for Depth and for
      * Scramble (the alphabet's table across the wrap), K4d: and for Matrix (the rain over the rows); a changed row's records
      * written in place with the list withdrawn, a notch in between, then notches on the programs staged before it, one to the
-     * changed row itself, whose band record it draws ([RingForm.WITHDRAW]; D109 item 2). INPUTS ONLY: written by
-     * `ShipRowsRingTest` with `DAMAGE_SHIP_DUMP=DIR`, filled by the fork's runner, not among [acts] until then.
+     * changed row itself, whose band record it draws ([RingForm.WITHDRAW]; D109 item 2). Among [acts] since the
+     * fork's runner filled them (K4's post-fill step): X3D plays and compares them as every act, on [rowsForms].
      */
     fun rowsRingActs(): List<RingSpec> = listOf(
         RingSpec("${PREFIX6}rows-press-row0-352", ScrollEffect.DEPTH, 352, RingForm.TAP, Taps.GLASSES, stage = 6),
@@ -678,8 +679,8 @@ internal object ShipVectors {
      * window's list on text rows at stage 6, at 352, in [CodeFace] (which tells the letters apart) — Settings' Global, a ring
      * list 1: a notch down and up and the two wraps on the rows' pans for Depth and for Scramble ([ListForm.NOTCHES]: the
      * program shapes "a window list's pan" and "a notch across a ring list's wrap on list 1"), and a changed row's records
-     * written in place with the list withdrawn, then a notch on the programs staged before it ([ListForm.ADJUST]). INPUTS
-     * ONLY: written by `ShipRowsListTest` with `DAMAGE_SHIP_DUMP=DIR`, filled by the fork's runner, not among [acts] until then.
+     * written in place with the list withdrawn, then a notch on the programs staged before it ([ListForm.ADJUST]). Among
+     * [acts] since the fork's runner filled them (K4's post-fill step): X3D plays and compares them as every act, on [rowsForms].
      */
     fun rowsListActs(): List<ListSpec> = listOf(
         ListSpec("${PREFIX6}list1-rows-depth-352", ScrollEffect.DEPTH, 352, ListForm.NOTCHES, stage = 6),
@@ -687,7 +688,7 @@ internal object ShipVectors {
         ListSpec("${PREFIX6}list1-rows-changed-352", ScrollEffect.DEPTH, 352, ListForm.ADJUST, stage = 6))
 
     /** C4 K4c (§8.9 "Resident lists", "A long list"): the two sequences this part first sends — a return to a resident list, bound with
-     *  no write; a long list's window moved by LIST. INPUTS ONLY, as [rowsListActs]. */
+     *  no write; a long list's window moved by LIST. Among [acts] since the fork's runner filled them (K4's post-fill step), on [rowsForms]. */
     fun residentActs(): List<ListSpec> = listOf(
         ListSpec("${PREFIX6}list1-rows-return-352", ScrollEffect.DEPTH, 352, ListForm.RETURN, stage = 6),
         ListSpec("${PREFIX6}list1-rows-move-352", ScrollEffect.DEPTH, 352, ListForm.MOVE, stage = 6))
@@ -722,7 +723,7 @@ internal object ShipVectors {
 
     /** Every ship act: the transitions ([specs]), then SV-083's scroll and notice acts, then SVR's ring acts, then SV2's,
      *  then X2MX2's, then SV3's, then K1-2 stage 4f's list-1 acts, then DW-3's wheel acts. */
-    fun acts(): List<Act> = specs() + scrollSpecs() + noticeSpecs() + ringSpecs() + sv2Acts() + x2mx2Acts() + sv3Acts() + list1Acts() + wheelActs() + dm2aActs() + dm2bActs()
+    fun acts(): List<Act> = specs() + scrollSpecs() + noticeSpecs() + ringSpecs() + sv2Acts() + x2mx2Acts() + sv3Acts() + list1Acts() + wheelActs() + dm2aActs() + dm2bActs() + rowsActs() + rowsRingActs() + rowsListActs() + residentActs()
 
     /** [act] as the rig plays it, and its vector. */
     suspend fun captureAct(act: Act): Captured = when (act) {
@@ -2225,7 +2226,16 @@ internal object ShipVectors {
      * left it ("CACHE @from..to" and its bytes). An effect's records (Matrix's rain, Scramble's cells and private fonts)
      * are no program the other forms name, so a change of them alone moves this.
      */
-    fun recordsForms(vec: JsonObject): List<String> {
+    fun recordsForms(vec: JsonObject): List<String> = cacheForms(vec, 0)
+
+    /** C4 K4a, K4d: what every stage-6 act is compared on: its ring form and all it writes into the cache from the transitions'
+     *  slots (94,208) on — the row tables, the face block, the records and the programs. Not the glyph atlas below it: its faces
+     *  are packed in order of their usage (`CachedText.usageOf`: the area each has drawn so far), which two faces close together
+     *  exchange with the digits of the status bar's link chip (the rig's rate: `SteadyLink`); a face that tells letters apart shows it, and no ROWS segment
+     *  reads the atlas (a run's glyphs are the face block's). */
+    fun rowsForms(vec: JsonObject): List<String> = cacheForms(vec, CfwModes.mainRegion(CfwModes.CACHE2_MAX_RIDERS, true).first - CfwModes.TRANSITION_REGION)
+
+    private fun cacheForms(vec: JsonObject, from: Int): List<String> {
         val out = LinkedHashSet(ringForms(vec))
         val cache = ByteArray(256 * 1024); val written = BooleanArray(cache.size)
         for (st in vec["steps"]!!.jsonArray) for (o in st.jsonObject["ops"]!!.jsonArray) {
@@ -2233,7 +2243,7 @@ internal object ShipVectors {
             for (s in subs(m)) if ((s[0].toInt() and 0x7F).let { it == 19 || it == 25 })
                 for ((off, d) in cacheWrites(s)) { d.copyInto(cache, off); for (i in off until off + d.size) written[i] = true }
         }
-        var i = 0
+        var i = from
         while (i < cache.size) {
             if (!written[i]) { i++; continue }
             var j = i; while (j < cache.size && written[j]) j++

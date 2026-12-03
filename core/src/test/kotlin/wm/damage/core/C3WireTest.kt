@@ -16,9 +16,9 @@ import wm.damage.core.wire.CfwModes.BindParam
 
 /**
  * Build C3 (spec DP1, `FIRMWARE.md` §7.7–§7.8): the phone's encoders of mode 26 (PLAY, RETARGET, CLOSE, PLAY-AFTER) and
- * mode 27 (SET with kind 3, LIST, LIST-RING) against every such message `make_vectors.py` wrote into the `v5-*` vectors,
- * batches unwrapped: decoded by this file's reader and encoded again, byte for byte. A message the encoder's own lint
- * refuses (a vector's deliberate refusal: a bad slot, period, kind, length) is counted, not compared.
+ * mode 27 (SET with kind 3, LIST, LIST-RING) against every such message of the `v5-*` and `v6-*` vectors (C4 K3H), batches
+ * unwrapped: decoded by this file's reader and encoded again, byte for byte. A message the encoder's own lint refuses (a
+ * vector's deliberate refusal: a bad slot, period, kind, length) is counted, not compared.
  */
 class C3WireTest {
 
@@ -26,7 +26,7 @@ class C3WireTest {
         var d: Path? = Path.of(System.getProperty("user.dir")).toAbsolutePath()
         while (d != null && !Files.isDirectory(d.resolve("firmware/vectors"))) d = d.parent
         val dir = d?.resolve("firmware/vectors") ?: fail("firmware/vectors not found")
-        return Files.list(dir).use { s -> s.filter { it.fileName.toString().let { n -> n.startsWith("v5-") && n.endsWith(".json") } }.sorted().toList() }
+        return Files.list(dir).use { s -> s.filter { it.fileName.toString().let { n -> (n.startsWith("v5-") || n.startsWith("v6-")) && n.endsWith(".json") } }.sorted().toList() }
     }
 
     private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }

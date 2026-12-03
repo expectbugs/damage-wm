@@ -27,7 +27,7 @@ class ShipRowsListTest {
     fun aWindowsListOnTextRowsPlaysOnTheModelAndIsInputsOnly_K4b(): Unit = runBlocking {
         val dump = System.getenv("DAMAGE_SHIP_DUMP")?.let { Path.of(it).toAbsolutePath() }?.also { Files.createDirectories(it) }
         val acts = ShipVectors.rowsListActs()
-        assertTrue(acts.isNotEmpty() && acts.none { it in ShipVectors.acts() }, "stage 6's list-1 acts are inputs, not among X3D's committed acts")
+        assertTrue(acts.isNotEmpty() && acts.all { it in ShipVectors.acts() }, "stage 6's list-1 acts are among X3D's compared acts")
         val lines = ArrayList<String>()
         for (spec in acts) {
             val got = ShipVectors.captureAct(spec)

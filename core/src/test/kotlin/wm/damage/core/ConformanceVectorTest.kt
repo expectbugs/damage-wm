@@ -887,7 +887,11 @@ class ConformanceVectorTest {
      * Main, written again in today's form; filled at DW-3h's comparison. C3 OM-V: every act written again for OM-1's form
      * of its cache writes (mode 19 now mode 25, the same inflated bytes; their programs compare as before); filled at
      * OM-V's comparison. C3 DM-2a: Main's Matrix act ([ShipVectors.dm2aActs]); filled at DM-2aV's comparison. C3 DM-2b:
-     * Main's Scramble act ([ShipVectors.dm2bActs]); filled at DM-2bL's comparison.
+     * Main's Scramble act ([ShipVectors.dm2bActs]); filled at DM-2bL's comparison. C4 K3F: stage 6's acts, Main on text rows
+     * ([ShipVectors.rowsActs]), filled at K3F's post-fill step; C4 K4: those again with letters told apart and Matrix's, the
+     * press, the ring's wraps and a changed row ([ShipVectors.rowsRingActs]), a window's list ([ShipVectors.rowsListActs]), a
+     * return to a resident list and a long list's window moved ([ShipVectors.residentActs]), each compared on
+     * [ShipVectors.rowsForms]; filled at K4's post-fill step.
      * When a shipped program changes and it fails, regenerate that file's inputs (`DAMAGE_SHIP_DUMP`), have the fork's
      * runner fill them, and compare again before committing — never keep the old answers under new inputs, never hand-edit.
      */
@@ -902,7 +906,7 @@ class ConformanceVectorTest {
         val specs = ShipVectors.acts().filter { s -> only == null || only.any { it in s.name } }
         val problems = ArrayList<String>()
         if (dump == null && only == null) {
-            val files = vectorFiles(vectorDir()).map { it.fileName.toString().removeSuffix(".json") }.filter { it.startsWith(ShipVectors.PREFIX) }.toSet()
+            val files = vectorFiles(vectorDir()).map { it.fileName.toString().removeSuffix(".json") }.filter { it.startsWith(ShipVectors.PREFIX) || it.startsWith(ShipVectors.PREFIX6) }.toSet()
             for (n in files - specs.map { it.name }.toSet()) problems += "$n: a ship vector no spec makes"
         }
         // C3 B2X: `DAMAGE_SHIP_REPEAT=n` captures each act n times in this JVM (a rate on one act; every failure is kept)
@@ -917,8 +921,11 @@ class ConformanceVectorTest {
             val project: (JsonObject) -> List<String> = when (spec) {
                 is ShipVectors.Spec -> ShipVectors::programs
                 // C3 DM-2bF (decisions FA 4): a records act's, those and the whole of what it writes into the cache
-                is ShipVectors.RingSpec -> if (wm.damage.core.motion.ScrollEffects.hasRecords(spec.effect)) ShipVectors::recordsForms else ShipVectors::ringForms
-                is ShipVectors.ListSpec -> ShipVectors::ringForms
+                is ShipVectors.RingSpec -> if (spec.stage == 6) ShipVectors::rowsForms else if (wm.damage.core.motion.ScrollEffects.hasRecords(spec.effect)) ShipVectors::recordsForms else ShipVectors::ringForms
+                // C4 K3F: a stage-6 act's (Main on text rows), those and what it writes into the cache from 94,208 on — the row
+                // tables, the face block and the records are named by the ROWS segments alone
+                is ShipVectors.ScrollSpec -> if (spec.stage == 6) ShipVectors::rowsForms else ShipVectors::namedPrograms
+                is ShipVectors.ListSpec -> if (spec.stage == 6) ShipVectors::rowsForms else ShipVectors::ringForms
                 is ShipVectors.WheelSpec -> ShipVectors::wheelForms
                 else -> ShipVectors::namedPrograms
             }
