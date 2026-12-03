@@ -164,10 +164,10 @@ class MainTextRowsTest {
 
     /**
      * D46 item 10: where ROWS is in force for Main and the asked effect plays on text rows (None, Depth, Slide, Fall,
-     * Scramble), the text-row part takes the start of Main's region — the row table, the band table, the face block and
+     * Scramble, Matrix), the text-row part takes the start of Main's region — the row table, the band table, the face block and
      * the records ([tables, faces][rows], §8.9; what follows it: `MainFinalLayoutTest`); one row record and one band record per row,
      * both tables RING exactly where the staging is the ring form; the effect plays itself in version 2, every pan's
-     * segments GLYPHS ROWS (no DRAW of a picture). Printed: the part's size at each height.
+     * segments GLYPHS ROWS (no DRAW of a picture; Matrix's rain, GLYPHS RAIN, beside them). Printed: the part's size at each height.
      */
     @Test
     fun mainIsOnTextRowsFirstInItsRegion_K3c() {
@@ -188,7 +188,7 @@ class MainTextRowsTest {
                 assertEquals(ms.ring, tr.bands.ring, what)
                 assertEquals(ScrollEffects.Plays(e, true), ms.plays, "$what: plays itself on the rows")
                 for (pan in ms.pans) for (t in pan.program.tracks) for (s in t.segments) if (s.verb != Motion.WAIT)
-                    assertTrue(s.verb == Motion.GLYPHS && s.kind == Motion.ROWS, "$what step ${pan.step}: a segment of verb ${s.verb} kind ${s.kind}")
+                    assertTrue(s.verb == Motion.GLYPHS && (s.kind == Motion.ROWS || e == ScrollEffect.MATRIX && s.kind == Motion.RAIN), "$what step ${pan.step}: a segment of verb ${s.verb} kind ${s.kind}")
                 if (e == ScrollEffect.DEPTH) sizes += "h$h: text rows ${tr.bytes.size} B at ${tr.at}..${tr.end}, the staging ${ms.start}..${ms.end} (${ms.end - ms.start} B)"
             }
         }
@@ -262,15 +262,15 @@ class MainTextRowsTest {
 
     /**
      * D46 item 10: a session where ROWS is not in force for Main has stage 5's staging byte for byte — and so does one
-     * where it is but the asked effect does not play on text rows (Crush, Flip, Matrix keep their pictures), and one
+     * where it is but the asked effect does not play on text rows (Crush and Flip keep their pictures), and one
      * whose rows cannot be text rows (here: no paint recorded, cached text off), which keeps the reason.
      */
     @Test
     fun elsewhereTheStagingIsStageFivesByteForByte_K3c() {
         for (h in ShellSettings.HEIGHTS) {
             val rig = rig(h)
-            // §8.9: Crush and Flip stay pictures; Matrix keeps its rain on pictures in this build
-            for (e in listOf(ScrollEffect.CRUSH, ScrollEffect.FLIP, ScrollEffect.MATRIX)) {
+            // §8.9: Crush and Flip stay pictures
+            for (e in listOf(ScrollEffect.CRUSH, ScrollEffect.FLIP)) {
                 val s5 = rig.staging(cache, region, motion(e), stage5 = true)
                 val s6 = rig.staging(cache, region, motion(e), rows = true)
                 assertNull(s6.textRows, "h$h ${e.word}: keeps its pictures")
@@ -342,7 +342,8 @@ class MainTextRowsTest {
         val ms = rig.staging(cache, region, motion(ScrollEffect.DEPTH), rows = true)
         assertNotNull(ms.textRows)
         assertNull(ms.recordsRule(motion(ScrollEffect.SLIDE), fx), "Slide plays on the rows")
-        assertNotNull(ms.recordsRule(motion(ScrollEffect.MATRIX), fx), "Matrix does not")
+        assertNull(ms.recordsRule(motion(ScrollEffect.MATRIX), fx), "Matrix plays on the rows (C4 K4d)")
+        assertNotNull(ms.recordsRule(motion(ScrollEffect.FLIP), fx), "Flip does not")
         assertNotNull(ms.recordsRule(motion(ScrollEffect.CRUSH), fx), "Crush does not")
         val made = ms.remake(motion(ScrollEffect.FALL), fx)
         assertTrue(made is ListStaging.Remake.Owed, "Fall's pans re-made beside the rows: ${(made as? ListStaging.Remake.NoRoom)?.why}")
@@ -353,6 +354,64 @@ class MainTextRowsTest {
         assertNull(crush.textRows)
         assertNotNull(crush.recordsRule(motion(ScrollEffect.DEPTH), fx), "a change to Depth goes on text rows: staged again whole")
         assertTrue(ms.restage(2, rig.view, rig.kit, { _, b -> b() }, runs = rig.cachedText) is ListStaging.Restage.Same, "an unchanged row is the same")
+    }
+
+    /**
+     * C4 K4d (D134 item 1, reading A; §8.9 "Matrix on text rows"): Matrix's pans at the four heights — T0 the list's whole area
+     * at level 0 under a WAIT, Depth's rows tracks, the rain over the whole area with no backdrop, Depth's band track; the rain
+     * seeded h0 ← P3 alone (the cursor before the move and the step, kind 3), no tag, no parameter but Depth's own. The face
+     * block every staging lays holds the rain's table and record, so the records are the same bytes for Matrix and for Depth, and
+     * a change between them is the pans alone. The record is stage 5's, field for field. Printed, in Main's own face: P, T, a step's C, sizes.
+     */
+    @Test
+    fun matrixOnTextRowsIsDepthsMoveUnderTheRain_K4d() {
+        val out = ArrayList<String>()
+        for (h in ShellSettings.HEIGHTS) {
+            val rig = rig(h, face = ClearSansText)
+            val ms = rig.staging(cache, region, motion(ScrollEffect.MATRIX), rows = true)
+            val depth = rig.staging(cache, region, motion(ScrollEffect.DEPTH), rows = true)
+            val tr = assertNotNull(ms.textRows, "h$h: on text rows (${ms.rowsRefused})")
+            val rain = assertNotNull(tr.faces!!.rain, "h$h: the face block's rain")
+            assertEquals(depth.blobs.first().let { it.off to it.bytes.toList() }, ms.blobs.first().let { it.off to it.bytes.toList() }, "h$h: one set of records for both effects")
+            val s5 = ScrollEffects.rainRecords(ms.layout, ClearSansText, region.first).rain!!
+            fun fields(r: Motion.Rain) = listOf(r.cols, r.trail, r.cw, r.ch, r.headLvl, r.tailLvl, r.reveal, r.fillLvl, r.spread, r.flicker)
+            assertEquals(fields(s5), fields(rain), "h$h: stage 5's rain")
+            val img = cacheOf(ms)
+            assertTrue(rain.off4 * 4 >= tr.faces!!.at && rain.off4 * 4 + 16 <= tr.faces!!.end, "h$h: inside the face block")
+            assertEquals(rain.bytes.toList(), img.copyOfRange(rain.off4 * 4, rain.off4 * 4 + 16).toList(), "h$h: the record as staged")
+            val noise = ScrollEffects.noiseRecords(ClearSansText, "this test")
+            for ((i, c) in ScrollEffects.NOISE_CODES.withIndex()) {
+                val at = (rain.font.off4 * 4 + 2 * (c - 32)).let { (img[it].toInt() and 0xFF) or (img[it + 1].toInt() and 0xFF shl 8) } * 4      // the table's entry as staged
+                assertEquals(noise[i].toList(), img.copyOfRange(at, at + noise[i].size).toList(), "h$h code $c: its noise glyph")
+            }
+            for (pan in ms.pans) {
+                val what = "h$h step ${pan.step}"
+                val d = depth.pans.first { it.step == pan.step }
+                val t = pan.program.tracks; val dt = d.program.tracks
+                assertEquals(5 to 3, t.size to dt.size, what)
+                assertEquals(dt.map { it.areaL to it.areaR }, listOf(t[1], t[2], t[4]).map { it.areaL to it.areaR }, "$what: Depth's areas")
+                for ((a, b) in listOf(t[1] to dt[0], t[2] to dt[1], t[4] to dt[2])) assertEquals(
+                    b.segments.map { listOf(it.verb, it.kind, it.src, it.xL, it.xR, it.y, it.dxL, it.dxR, it.dy, it.lvl0, it.lvl1, it.prefs) },
+                    a.segments.map { listOf(it.verb, it.kind, it.src, it.xL, it.xR, it.y, it.dxL, it.dxR, it.dy, it.lvl0, it.lvl1, it.prefs) }, "$what: Depth's rows and band")
+                val whole = Rect(t[1].areaL.x, t[1].areaL.y, t[1].areaL.w, t[2].areaL.bottom - t[1].areaL.y)
+                assertEquals(listOf(whole, whole), listOf(t[0].areaL, t[3].areaL), "$what: T0 and the rain over the list's whole area")
+                assertEquals(listOf(t[1].areaR.x, t[1].areaR.x), listOf(t[0].areaR.x, t[3].areaR.x), "$what: at the list's plane on each lens")
+                assertTrue((t[0].backdrop as? Motion.Backdrop.Level)?.code == 0 && t[0].segments.single().let { it.verb == Motion.WAIT && it.steps == ms.t }, "$what: T0")
+                val s = t[3].segments.single()
+                assertTrue(t[3].backdrop is Motion.Backdrop.None && s.verb == Motion.GLYPHS && s.kind == Motion.RAIN && s.src == rain.off4 && s.steps == ms.t, "$what: the rain")
+                assertEquals(listOf(0, 0, 0, 0), listOf(s.h0, s.opt and 0x80, s.xL, s.xR), "$what: no seed of its own, no tag, at the area's corner")
+                assertEquals(listOf(Motion.Pref(3, Motion.Field.H0)), s.prefs, "$what: h0 from P3")
+                assertEquals(d.rules.map { it.kind to it.arg }, pan.rules.map { it.kind to it.arg }, "$what: Depth's parameters")
+                assertEquals(CfwModes.KIND_CURSOR to pan.step, pan.rules[3].let { it.kind to it.arg }, "$what: P3 the cursor before the move and the step")
+                assertEquals(CfwModes.KIND_ARG to 0, pan.rules[1].let { it.kind to it.arg }, "$what: P1 free")
+            }
+            val cap = notches(ms).maxOf { it.pan.program.cost(it.p) } * 1000 / Motion.BUDGET_CAP
+            val capD = notches(depth).maxOf { it.pan.program.cost(it.p) } * 1000 / Motion.BUDGET_CAP
+            val owed = assertNotNull(depth.remake(motion(ScrollEffect.MATRIX), MainLocalCheck.effectsAt(true)) as? ListStaging.Remake.Owed, "h$h: a change to Matrix re-makes the pans alone")
+            out += "h$h Main: Matrix P ${ms.period} T ${ms.t} (Depth P ${depth.period} T ${depth.t}), a step's C at most ${cap / 10}.${cap % 10} % of the cap (Depth ${capD / 10}.${capD % 10} %), the face block ${tr.faces!!.bytes.size} B, " +
+                "a pan slot ${ms.progSlot} B, the staging ${ms.end - ms.start} B; a change to Matrix ${owed.programs.bytes.size} B in one write"
+        }
+        println("K4d Matrix on text rows (ClearSansText, modeled):\n" + out.joinToString("\n"))
     }
 
     /** Main's rows with [row]'s summary [from] — staged on text rows at [h] for [e] — then each of [to] in turn, each written

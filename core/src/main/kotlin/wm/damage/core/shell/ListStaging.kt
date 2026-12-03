@@ -1766,7 +1766,7 @@ class ListStaging private constructor(
             val tab = (8 + 2 * n + 3) and 3.inv()
             // [tables][faces][rows] (§8.9): the face block, then each record in its room ([recordRoom], [wordsRoom]: a changed
             // row is written in place while it fits) — rows 0..n − 1, then the bands
-            val faces = RowRecords.faceBlock(at + 2 * tab, rows + bands, d.entries, d.noise, d.whole, d.beside)
+            val faces = RowRecords.faceBlock(at + 2 * tab, rows + bands, d.entries, d.noise, d.whole, d.beside, rainAt = paint.layout)
             val line = MainSurface.FACES[1]
             val le = d.entries[line]
             val rowW = paint.layout.content.w - Layout.RAIL_W

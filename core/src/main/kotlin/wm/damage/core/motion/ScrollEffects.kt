@@ -17,7 +17,8 @@ import wm.damage.core.wire.TextureCache
  *  them ([id]) and the `Scroll effect` row shows them ([word]), in the order his plan gives them (None first). C3 DM-1:
  *  Flip and Crush, version-2 programs at stage 5 with their fallbacks below it ([ScrollEffects.plays]). C3 DM-2a: Matrix,
  *  version 2 on Main at stage 5, its records part of the staging ([ScrollEffects.hasRecords]); Depth below it and on a
- *  window's list. C3 DM-2b: Scramble, the same on Main (its cells and private faces the staging's records). The row
+ *  window's list. C3 DM-2b: Scramble, the same on Main (its cells and private faces the staging's records). At stage 6 both
+ *  play on text rows, on every list ([ScrollEffects.ROWS_EFFECTS]). The row
  *  follows this order (no ordinal is stored or sent: the settings keep [id]). Glitch is not built as a scroll effect. */
 enum class ScrollEffect(val id: String, val word: String) {
     NONE("none", "None"), DEPTH("depth", "Depth"), SLIDE("slide", "Slide"), FLIP("flip", "Flip"), FALL("fall", "Fall"), CRUSH("crush", "Crush"),
@@ -161,9 +162,9 @@ object ScrollEffects {
     /** The effects a window list plays itself ([playsFor]): its pan slots are sized by the largest of them. */
     val WINDOW_EFFECTS = listOf(ScrollEffect.NONE, ScrollEffect.DEPTH, ScrollEffect.SLIDE, ScrollEffect.FALL)
 
-    /** C4 K4b (`FIRMWARE.md` §8.9): the effects an app's own `Scroll effect` may name — the window form's and, on text rows,
-     *  Scramble, which every list plays there (below ladder stage 6 it plays Depth, as before). */
-    val APP_EFFECTS = WINDOW_EFFECTS + ScrollEffect.SCRAMBLE
+    /** C4 K4b, K4d (`FIRMWARE.md` §8.9): the effects an app's own `Scroll effect` may name — the window form's and, on text
+     *  rows, Scramble and Matrix, which every list plays there (below ladder stage 6 they play Depth, as before). */
+    val APP_EFFECTS = WINDOW_EFFECTS + ScrollEffect.SCRAMBLE + ScrollEffect.MATRIX
 
     /** The list's pitch for what plays (decisions AD's S6): +rowH for Crush (its kind-2 values are source-window first
      *  rows, `FIRMWARE.md` §7.5), −rowH for every other form (the strips' start y). */
@@ -496,6 +497,8 @@ object ScrollEffects {
         val bL = Rect(cx - listD, l.lens.bottom, rowW, kB * l.rowH); val bR = Rect(cx + listD, l.lens.bottom, rowW, kB * l.rowH)
         val bandW = rowW + kotlin.math.abs(listD - bandD)
         val nL = Rect(cx - maxOf(listD, bandD), l.lens.y, bandW, l.lens.h); val nR = Rect(cx + minOf(listD, bandD), l.lens.y, bandW, l.lens.h)
+        /** Matrix's whole-list area ([rainH] tall: the rows above, the band, the rows below), where its T0 and its rain lie. */
+        val allL = Rect(cx - listD, l.lens.y - kA * l.rowH, rowW, (kA + kB) * l.rowH + l.lens.h); val allR = Rect(cx + listD, allL.y, allL.w, allL.h)
         /** K1-2 stage 2 (O7): a window list's band area — Depth's band rects less the band's two rules. */
         val wL = Rect(nL.x, l.lens.y + ContentKit.LENS_RULE, bandW, l.lens.h - 2 * ContentKit.LENS_RULE)
         val wR = Rect(nR.x, l.lens.y + ContentKit.LENS_RULE, bandW, l.lens.h - 2 * ContentKit.LENS_RULE)
@@ -629,18 +632,28 @@ object ScrollEffects {
      * [at], each 4-byte aligned — the noise set ([noise]); its private 224-entry table (each alphabet code its own glyph,
      * every other entry the first glyph, never read); the alphabet; and the rain record: [rainCols] columns of [RAIN_CW],
      * cells the face's height, reveal 0 (not in place: a bound program may hold it, §7.2), spread R = ⌈[rainH] / ch⌉. An
-     * off4 past the u16 reach: refused ([LintError]; Matrix then plays Depth, said).
+     * off4 past the u16 reach: refused ([LintError]; Matrix then plays Depth, said). C4 K4d: [rainFont] and [rainRecord] are
+     * shared with the text rows' face block (`RowRecords.faceBlock`), whose noise glyphs and alphabet the rain draws too.
      */
     fun rainRecords(l: Layout, text: TextRasterizer, at: Int): EffectRecords {
         if (at % 4 != 0) throw LintError("Matrix's records at $at are not 4-byte aligned")
         val b = Blob4(at)
         val glyphs = noise(text, b, "Matrix")
-        val h = glyphs[0].h
-        val font = Motion.Font(b.here4(), IntArray(224) { i -> glyphs[NOISE_CODES.indexOf(i + 32).coerceAtLeast(0)].off4 }, glyphs).also { b.put(it.bytes) }
+        val font = rainFont(b.here4(), glyphs).also { b.put(it.bytes) }
         val alphabet = Motion.Alphabet(b.here4(), NOISE_CODES).also { b.put(it.bytes) }
-        val rain = Motion.Rain(b.here4(), rainCols(l), RAIN_TRAIL, RAIN_CW, h, font, alphabet, headLvl = 15, tailLvl = RAIN_TAIL_LVL, reveal = 0,
-            fillLvl = 0, spread = (rainH(l) + h - 1) / h, flicker = RAIN_FLICKER).also { b.put(it.bytes) }
+        val rain = rainRecord(l, b.here4(), font, alphabet).also { b.put(it.bytes) }
         return EffectRecords(at, b.out.toByteArray(), rain = rain)
+    }
+
+    /** The rain's private 224-entry table at [at4] over the noise set's [glyphs] (in [NOISE_CODES]' order). */
+    internal fun rainFont(at4: Int, glyphs: List<Motion.Glyph>) =
+        Motion.Font(at4, IntArray(224) { i -> glyphs[NOISE_CODES.indexOf(i + 32).coerceAtLeast(0)].off4 }, glyphs)
+
+    /** Matrix's rain record at [at4] over the rows' whole area at [l] ([rainRecords]), its cells as tall as [font]'s glyphs. */
+    internal fun rainRecord(l: Layout, at4: Int, font: Motion.Font, alphabet: Motion.Alphabet): Motion.Rain {
+        val h = font.glyph(NOISE_CODES[0])!!.h
+        return Motion.Rain(at4, rainCols(l), RAIN_TRAIL, RAIN_CW, h, font, alphabet, headLvl = 15, tailLvl = RAIN_TAIL_LVL, reveal = 0,
+            fillLvl = 0, spread = (rainH(l) + h - 1) / h, flicker = RAIN_FLICKER)
     }
 
     /** C3 DM-2b: Main's text as Scramble's cells take it — each row's packed glyphs in its row form ([rows]) and in its band
@@ -749,8 +762,7 @@ object ScrollEffects {
         val l = s.layout
         val r = Rects(l, kA, kB, s.listD, s.bandD)
         val cx = r.cx; val dL = s.listD; val dB = s.bandD; val shift = dL - dB
-        val wL = Rect(cx - dL, l.lens.y - kA * l.rowH, r.rowW, (kA + kB) * l.rowH + l.lens.h)
-        val wR = Rect(cx + dL, wL.y, wL.w, wL.h)
+        val wL = r.allL; val wR = r.allR
         val ease = Motion.Ease.easeOut
         return Motion.program2(at4, fx, records = s.records) {
             track(wL, wR, Motion.Backdrop.Level(0)) { wait(t) }
@@ -861,10 +873,10 @@ object ScrollEffects {
     // ------------------------------------------------------------------------------- build C4 K3c: Main on text rows
     /** C4 K3c (`FIRMWARE.md` §8.9; decisions D46 items 2 and 10; `TX-spec.md` §2.5): the effects Main plays on text rows
      *  where ROWS is in force — None, Depth, Slide and Fall (ROWS as TX-spec §2.1: the rows tracks and the band, moved as
-     *  their picture pans move) and Scramble (ROWS with a role, §8.5). Crush and Flip stay on pictures (§8.12: scaled rows
-     *  are not built); Matrix keeps its pictures and its rain in this build (`C4-K3c-built.md`, for the lead). An effect
-     *  outside it keeps stage 5's staging byte for byte at a stage-6 session. */
-    val ROWS_EFFECTS: Set<ScrollEffect> = setOf(ScrollEffect.NONE, ScrollEffect.DEPTH, ScrollEffect.SLIDE, ScrollEffect.FALL, ScrollEffect.SCRAMBLE)
+     *  their picture pans move), Scramble (ROWS with a role, §8.5) and (C4 K4d, D134 item 1) Matrix: Depth's tracks under the
+     *  rain, as at stage 5. Crush and Flip stay on pictures (§8.12: scaled rows are not built): they keep stage 5's staging
+     *  byte for byte at a stage-6 session. */
+    val ROWS_EFFECTS: Set<ScrollEffect> = setOf(ScrollEffect.NONE, ScrollEffect.DEPTH, ScrollEffect.SLIDE, ScrollEffect.FALL, ScrollEffect.SCRAMBLE, ScrollEffect.MATRIX)
 
     /** D16 N3 (§8.9): `box` on the leaving rows of every text-row Scramble or of none — one constant, never per list and
      *  never from the fit (where the fit is short, frames give). It starts on, the nearer look to today's Main; he sees
@@ -873,7 +885,7 @@ object ScrollEffects {
 
     /** What plays for [asked] on a text-row staging: itself in version 2 (GLYPHS kind 2 is a version-2 verb, §8.4), or
      *  null where it does not play on text rows ([ROWS_EFFECTS]: a change to it is a full staging in stage 5's form). C4
-     *  K4b: a window's list ([form]) has no picture form to go to, so there Crush plays Slide, Flip and Matrix Depth, said. */
+     *  K4b: a window's list ([form]) has no picture form to go to, so there Crush plays Slide and Flip Depth, said. */
     fun playsOnRows(asked: ScrollEffect, form: ListForm = ListForm.MAIN_BANDS): Plays? = when {
         asked in ROWS_EFFECTS -> Plays(asked, true)
         form == ListForm.STRIP_WINDOWS -> Plays(if (asked == ScrollEffect.CRUSH) ScrollEffect.SLIDE else ScrollEffect.DEPTH, true,
@@ -906,8 +918,8 @@ object ScrollEffects {
      * through pref 16 — SET's kind 3"), each a ROWS segment's first row (aux0):
      * - Scramble: P0 c − kA (the old rows above), P1 c + step − kA (the new ones), P2 c (the old band, and the old rows
      *   below drawn from it), P3 c + step (the new band, the new rows below);
-     * - None, Depth, Slide, Fall: P0 the rows above's first (c − kA, one row more above for a notch up), P1 0 (free),
-     *   P2 c (the leaving band, and the rows below drawn from it), P3 c + step (the entering band).
+     * - None, Depth, Slide, Fall, Matrix: P0 the rows above's first (c − kA, one row more above for a notch up), P1 0 (free),
+     *   P2 c (the leaving band, and the rows below drawn from it), P3 c + step (the entering band; Matrix's rain is seeded with it).
      * A row drawn outside its track's area is culled or clipped (§8.5), so a track may name one row past what it shows.
      */
     fun rowsRules(e: ScrollEffect, step: Int, kA: Int, /** C4 K4c: a window's rows before its first bound one. */ lo: Int = 0): List<ListStaging.Rule> = if (e == ScrollEffect.SCRAMBLE) listOf(
@@ -919,8 +931,8 @@ object ScrollEffects {
 
     /** C4 K3c: the glyphs a step of [e]'s text-row pan draws at the worst cursor of either direction (modeled, from the
      *  records at rest: [TextRows.rowGlyphs], [TextRows.bandGlyphs]) — the rows each track shows over the move (Scramble:
-     *  the old rows and the new ones at every place, an upper bound on what its roles draw) and the band's (Depth and None:
-     *  one band row a step; Slide, Fall and Scramble: both). The fit's ROWS term ([rowsTiming]). */
+     *  the old rows and the new ones at every place, an upper bound on what its roles draw) and the band's (Depth, None and
+     *  Matrix: one band row a step; Slide, Fall and Scramble: both). The fit's ROWS term ([rowsTiming]). */
     fun rowsGlyphsPerStep(e: ScrollEffect, tr: TextRows, kA: Int, kB: Int, ring: Boolean): Int {
         val n = tr.rowGlyphs.size
         fun g(a: IntArray, r: Int) = if (ring) a[r.mod(n)] else a.getOrElse(r) { 0 }
@@ -928,7 +940,7 @@ object ScrollEffects {
             val rows = if (e == ScrollEffect.SCRAMBLE) (1..kA).sumOf { g(tr.rowGlyphs, c - it) + g(tr.rowGlyphs, c + d - it) } +
                     (1..kB).sumOf { g(tr.rowGlyphs, c + it) + g(tr.rowGlyphs, c + d + it) }
                 else (0..kA).sumOf { g(tr.rowGlyphs, c - kA + it - (if (d < 0) 1 else 0)) } + (0..kB).sumOf { g(tr.rowGlyphs, c + it + (if (d > 0) 1 else 0)) }
-            val band = if (e == ScrollEffect.DEPTH || e == ScrollEffect.NONE) maxOf(g(tr.bandGlyphs, c), g(tr.bandGlyphs, c + d))
+            val band = if (e == ScrollEffect.DEPTH || e == ScrollEffect.NONE || e == ScrollEffect.MATRIX) maxOf(g(tr.bandGlyphs, c), g(tr.bandGlyphs, c + d))
                 else g(tr.bandGlyphs, c) + g(tr.bandGlyphs, c + d)
             rows + band } }
     }
@@ -936,11 +948,11 @@ object ScrollEffects {
     /** C4 K3c: what plays' ([p]) period (OS ticks) and steps on a text-row staging — the fast path's rule
      *  ([ListStaging.timingOf] of [ListStaging.fastStepMs]) on every track's area ([areaPx]) and [glyphs] a step at the
      *  measured 27.19 µs ([ListStaging.FAST_US_PER_GLYPH], D46 item 4); no record is decoded a step (no DRAW: no walk
-     *  term), and no term for a band-high `box` until one is measured on glass (D16 N4: frames give). One step for None. */
+     *  term), Matrix's rain by its cells ([rainCells]), and no term for a band-high `box` until one is measured on glass (D16 N4: frames give). One step for None. */
     fun rowsTiming(p: Plays, l: Layout, listD: Int, bandD: Int, motion: ListStaging.ScrollMotion, glyphs: Int): Pair<Int, Int> {
         val e = p.effect
         val m = if (e == ScrollEffect.NONE) motion.copy(frames = 0) else motion
-        val pt = ListStaging.timingOf(ListStaging.fastStepMs(areaPx(e, l, listD, bandD), 0, glyphs = glyphs), m)
+        val pt = ListStaging.timingOf(ListStaging.fastStepMs(areaPx(e, l, listD, bandD), 0, rainCells = rainCells(e, l), glyphs = glyphs), m)
         return if (e == ScrollEffect.NONE) pt.first to 1 else pt
     }
 
@@ -954,12 +966,17 @@ object ScrollEffects {
      *   above (P0) and below (P2, one row from the band's place) one pitch over T on [e]'s ease (one step for None, Fall's
      *   uploaded table), the band as each one's (Depth: the leaving row P2 back and dim, then the entering row P3 forward;
      *   None: P3 at once; Slide and Fall: P2 out and P3 in behind it, the band's height, the second track backdrop none).
+     * - Matrix (C4 K4d, D134 item 1): stage 5's program ([matrix]) with ROWS for its pictures — T0 the list's whole area, level
+     *   0, WAIT T; Depth's rows tracks; the rain over the whole area, backdrop none, from the face block's record
+     *   (`RowRecords.FaceBlock.rain`), linear over T, seeded h0 ← P3, the cursor before the move and the step (kind 3), which
+     *   both lenses compute alike (no tag: a bound fire's is each lens's own, EV 1); Depth's band track over it.
      * - Scramble (D16, §8.9's `box` paragraph): three pairs — the rows above, the rows below, the band — each the arriving
      *   rows (role 2, level-0 backdrop) then the leaving rows over them (role 1, backdrop none, `box` = [ROWS_BOX]), with
      *   equal n = T, N = [scrambleNoise] of T, origin, pitch and no motion, so band i of each pair is one place and runs
      *   one schedule; pair k seeded [SCRAMBLE_SEED] + k, k its place in the program's order (D46 item 5), so no two pairs
      *   share a schedule; no tag (opt bit 7 clear: a bound fire's tag is each lens's own, D26).
-     * END: every leaving glyph is past its noise (s + N ≤ n), so the arriving rows alone show at rest — Main's paint at c'.
+     * END: every leaving glyph is past its noise (s + N ≤ n), and no cell of the rain is lit (every head at R + trail, §7.6),
+     * so the arriving rows alone show at rest — Main's paint at c'.
      */
     internal fun rowsPan(e: ScrollEffect, s: Staged, tr: TextRows, kA: Int, kB: Int, step: Int, t: Int, at4: Int,
                         tables: List<Motion.Ease.Table>, fx: Motion.Effects): MotionProgram {
@@ -992,7 +1009,9 @@ object ScrollEffects {
             ScrollEffect.FALL -> tables.firstOrNull() ?: throw LintError("Fall's pans are drawn on their uploaded table")
             else -> Motion.Ease.easeOut
         }
+        val rain = if (e != ScrollEffect.MATRIX) null else tr.faces?.rain ?: throw LintError("Matrix's rain is a record of the face block, and this staging's holds none")
         return Motion.program2(at4, fx, records = s.records) {
+            if (rain != null) track(r.allL, r.allR, Motion.Backdrop.Level(0)) { wait(t) }
             if (kA > 0) track(r.aL, r.aR, Motion.Backdrop.Level(0)) {
                 rows(tr.rows, kA + 1, n = n, ease = ease, x = cx - dL, xR = cx + dL, y = l.lens.y - (kA + (if (step < 0) 1 else 0)) * l.rowH,
                     dy = -step * l.rowH, prefs = first(0))
@@ -1001,8 +1020,9 @@ object ScrollEffects {
                 rows(tr.rows, kB + 1 + (if (step > 0) 1 else 0), n = n, ease = ease, x = cx - dL, xR = cx + dL, y = l.lens.bottom - l.rowH,
                     dy = -step * l.rowH, prefs = first(2))
             }
+            if (rain != null) track(r.allL, r.allR, Motion.Backdrop.None) { rain(rain, t, x = 0, xR = 0, prefs = listOf(Motion.Pref(3, Motion.Field.H0))) }
             when (e) {
-                ScrollEffect.DEPTH -> track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
+                ScrollEffect.DEPTH, ScrollEffect.MATRIX -> track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
                     val swap = ListStaging.swapOf(t)
                     rows(tr.bands, 1, n = swap, ease = ease, x = cx - dB, xR = cx + dB, y = l.lens.y, dx = -shift, dxR = shift,
                         lvl0 = 15, lvl1 = MainPan.LVL_BACK, prefs = first(2))

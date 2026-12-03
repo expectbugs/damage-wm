@@ -615,16 +615,27 @@ class ScrollEffectsTest {
      * which seeds the rain) draw other rain over the same rows at some step.
      */
     @Test
-    fun matrixsRainIsOnePictureOnBothLensesWhateverTheirS_DM2aF() {
+    fun matrixsRainIsOnePictureOnBothLensesWhateverTheirS_DM2aF() = rainIsOnePicture("DM2aF-lenses", MainLocalCheck.features(true), seedParam = 1) { h, rig ->
+        stage5(h, CfwModes.CACHE2_MAX_RIDERS, ScrollEffect.MATRIX, rig)
+    }
+
+    /** C4 K4d (`FIRMWARE.md` §8.9 "Matrix on text rows"): the same on Main's text rows, the rain seeded by P3 — the row landed on. */
+    @Test
+    fun matrixsRainOnTextRowsIsOnePictureOnBothLensesWhateverTheirS_K4d() = rainIsOnePicture("K4d-lenses", 0x1dff, seedParam = 3, cached = true) { _, rig ->
+        rig.staging(CfwModes.CACHE2_MAX_RIDERS, CfwModes.mainRegion(CfwModes.CACHE2_MAX_RIDERS, true), ListStaging.ScrollMotion.DEFAULT.copy(effect = ScrollEffect.MATRIX), rows = true)
+            .also { assertNotNull(it.textRows, "on text rows (${it.rowsRefused})") }
+    }
+
+    private fun rainIsOnePicture(name: String, features: Int, seedParam: Int, cached: Boolean = false, staged: (Int, MainLocalCheck.MainRig) -> ListStaging) {
         val cache = CfwModes.CACHE2_MAX_RIDERS
         var steps = 0
         val lenses = ArrayList<String>(); val again = ArrayList<String>(); val sameRain = ArrayList<String>()
         for (h in heights) {
-            val rig = MainLocalCheck.MainRig(BoxFace, h, MainLocalCheck.sampleRows())
-            val ms = stage5(h, cache, ScrollEffect.MATRIX, rig)
+            val rig = MainLocalCheck.MainRig(BoxFace, h, MainLocalCheck.sampleRows(), cached = cached)
+            val ms = staged(h, rig)
             assertEquals(ScrollEffects.Plays(ScrollEffect.MATRIX, true), ms.plays, "$h: Matrix plays its own version-2 pans")
             val list = ms.boundList(1)
-            val sim = wm.damage.core.sim.GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = MainLocalCheck.features(true); it.clockIsOsTick = true }
+            val sim = wm.damage.core.sim.GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features; it.clockIsOsTick = true }
             val lens = MainLocalCheck.Lens(sim, cache)
             val fails = ArrayList<String>()
             for (arm in wm.damage.core.transport.Arm.entries) {
@@ -672,22 +683,22 @@ class ScrollEffectsTest {
                 val (pan, got) = notch(e, c) ?: continue
                 for ((k, lr) in got.withIndex()) rowsDiffer(was[k].second, lr.second, pan, lLeft = false).let { d -> if (d > 0) again += "$h step ${e.step} from $c, step ${k + 1}: $d px" }
             }
-            // another row's P1 over the same rows: other rain (the model, one tag for both)
+            // another row's value of the seed's parameter over the same rows: other rain (the model, one tag for both)
             val cacheImg = cacheOf(ms)
             val ns = notches(ms, activeOnly = true)
             for (nt in ns.filter { it.c == ms.rows / 2 }) {
-                val other = ns.first { it.pan === nt.pan && it.p[1] != nt.p[1] }
-                val p2 = nt.p.copyOf().also { it[1] = other.p[1] }
+                val other = ns.first { it.pan === nt.pan && it.p[seedParam] != nt.p[seedParam] }
+                val p2 = nt.p.copyOf().also { it[seedParam] = other.p[seedParam] }
                 val base = panel(rig.truth(nt.c, true))
                 val moved = (1..ms.t).count { k -> rowsDiffer(Motion.stepOnModel(nt.pan.program, nt.p, cacheImg, base, base, true, tag = 7, k = k),
                     Motion.stepOnModel(nt.pan.program, p2, cacheImg, base, base, true, tag = 7, k = k), nt.pan, rLeft = true) > 0 }
-                if (moved == 0) sameRain += "$h step ${nt.pan.step} from ${nt.c}: P1 of row ${other.to} for ${nt.to}"
+                if (moved == 0) sameRain += "$h step ${nt.pan.step} from ${nt.c}: P$seedParam of row ${other.to} for ${nt.to}"
             }
         }
         assertEquals(Triple(emptyList<String>(), emptyList<String>(), emptyList<String>()), Triple(lenses.take(6), again.take(6), sameRain.take(6)),
             "(a) of $steps steps, ${lenses.size} where LEFT's rows (S one ahead) are not RIGHT's; (b) ${again.size} steps where a notch from the same row " +
-            "(S moved on) is not its first time's; (c) ${sameRain.size} notches where another row's P1 draws the same rain at every step")
-        println("DM2aF-lenses: $steps steps with LEFT's S one ahead drew the same rows on both lenses")
+            "(S moved on) is not its first time's; (c) ${sameRain.size} notches where another row's P$seedParam draws the same rain at every step")
+        println("$name: $steps steps with LEFT's S one ahead drew the same rows on both lenses")
     }
 
     /**

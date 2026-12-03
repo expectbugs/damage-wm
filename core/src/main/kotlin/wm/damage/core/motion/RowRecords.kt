@@ -195,9 +195,9 @@ object RowRecords {
     })
 
     /** The face block laid from byte [at]: [fonts] by face (each a 224-entry table whose named codes are private copies),
-     *  the [alphabet] when the lists may scramble, the private PIECE records by picture. */
+     *  the [alphabet] when the lists may scramble, Matrix's [rain] over it, the private PIECE records by picture. */
     class FaceBlock(val at: Int, val bytes: ByteArray, val fonts: Map<FontSpec, Motion.Font>, val alphabet: Motion.Alphabet?,
-                    internal val pieces: Map<Any, Motion.Source.Record>) {
+                    internal val pieces: Map<Any, Motion.Source.Record>, val rain: Motion.Rain? = null) {
         val end: Int get() = at + bytes.size
         /** The private record [p]'s picture is laid as. */
         fun pieceOf(p: Piece): Motion.Source.Record? = pieces[p.key]
@@ -220,10 +220,12 @@ object RowRecords {
      * does not hold, a code the face does not pack.
      * [whole]: a face whose rows' words change in place is laid with every code its entry has a glyph for (33..255), named or not
      * (C4 K3F, decisions D85 1: a new title finds its letters), a face no row names yet included.
+     * [rainAt] (C4 K4d; `FIRMWARE.md` §8.9): with [noise], a list of that layout's rain — its own 224-entry table over the noise
+     * glyphs and the rain record (§7.6), behind the alphabet: 464 B, and Matrix plays beside the other effects on one staging.
      */
     fun faceBlock(at: Int, rows: List<Row>, entries: Map<FontSpec, GlyphAtlas.Entry>, noise: List<ByteArray>?, whole: Set<FontSpec> = emptySet(),
                   /** C4 K4b: codes a face holds beside those its rows name (a window's list: `ListStaging.besideOf`), where it packs them. */
-                  beside: Map<FontSpec, Set<Int>> = emptyMap()): FaceBlock {
+                  beside: Map<FontSpec, Set<Int>> = emptyMap(), rainAt: wm.damage.core.geom.Layout? = null): FaceBlock {
         if (at % 4 != 0) throw LintError("a face block at byte $at is not 4-byte aligned")
         val b = Lay(at)
         val alphaCodes = ScrollEffects.NOISE_CODES
@@ -250,10 +252,14 @@ object RowRecords {
             fonts[face] = Motion.Font(b.here4(), table, own.values + (noiseGlyphs ?: emptyList())).also { b.put(it.bytes) }
         }
         val alphabet = noise?.let { Motion.Alphabet(b.here4(), alphaCodes).also { a -> b.put(a.bytes) } }
+        val rain = if (rainAt == null || alphabet == null) null else {
+            val font = ScrollEffects.rainFont(b.here4(), noiseGlyphs!!).also { b.put(it.bytes) }
+            ScrollEffects.rainRecord(rainAt, b.here4(), font, alphabet).also { b.put(it.bytes) }
+        }
         val pieces = LinkedHashMap<Any, Motion.Source.Record>()
         for (r in rows) for (it in r.items) if (it is Piece && it.key !in pieces)
             pieces[it.key] = TextureCache.Image2(it.w, it.h, it.levels).encode().let { rec -> Motion.Source.record(b.here4(), rec).also { b.put(rec) } }
-        return FaceBlock(at, b.out.toByteArray(), fonts, alphabet, pieces)
+        return FaceBlock(at, b.out.toByteArray(), fonts, alphabet, pieces, rain)
     }
 
     /** A blank RUN's font (§8.4: codes 0 and 32 only — the field is not read); its face may hold no table. */

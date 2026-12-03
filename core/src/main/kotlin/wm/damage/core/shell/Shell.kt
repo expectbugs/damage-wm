@@ -8868,7 +8868,7 @@ class Shell(
                     it.copy(depth = v.toIntOrNull() ?: ShellSettings.GLOBAL_DEPTH) }) }),
             // K1-2 stage 3c (the K1-2 spec §4; decisions BC O8, CV; MOTION.md §7: one Scroll effect per app, in its own
             // category): what this app's list plays on the glasses — "default" is `Animations`' choice, and where that is
-            // Crush, Flip or Matrix the row says what a window's list plays instead, as Main's row says its fallback. Shown only at
+            // Crush or Flip (Scramble and Matrix too below ladder stage 6) the row says what a window's list plays instead, as Main's row says its fallback. Shown only at
             // ladder stage 5 ([settingsApps]): below it no window list is bound, so the row would do nothing
             HostSetting(APP_SCROLL_ROW, { appScrollOptions() },
                 { settings.appStyle(id).scrollEffect.let { v -> if (v == "default") appScrollDefault() else wm.damage.core.motion.ScrollEffect.byId(v)?.word ?: appScrollDefault() } },
@@ -8883,7 +8883,7 @@ class Shell(
      *  ([wm.damage.core.motion.ScrollEffects.playsFor]; decisions CV). */
     private fun appScrollOptions(): List<String> = listOf(appScrollDefault()) +
         (if (windowRowsInForce()) wm.damage.core.motion.ScrollEffects.APP_EFFECTS else wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS).map { it.word }
-    /** C4 K4b: a window's list goes on text rows this session (§8.9): there it plays Scramble too. */
+    /** C4 K4b: a window's list goes on text rows this session (§8.9): there it plays Scramble and Matrix too. */
     private fun windowRowsInForce() = ResidentRows.notInForce(transport.state.value, cachedText != null) == null
     private fun appScrollDefault(): String {
         val g = wm.damage.core.motion.ScrollEffect.byId(settings.scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT

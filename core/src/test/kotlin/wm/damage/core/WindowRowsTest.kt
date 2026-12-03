@@ -15,6 +15,7 @@ import wm.damage.core.gfx.Level
 import wm.damage.core.local.BoundList
 import wm.damage.core.motion.BoxFace
 import wm.damage.core.motion.ListForm
+import wm.damage.core.motion.Motion
 import wm.damage.core.motion.RowRecords
 import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.motion.ScrollEffects
@@ -276,6 +277,11 @@ class WindowRowsTest {
         println("K4c long list ($n notches on the model)\n" + table.joinToString("\n"))
     }
 
+    /** §7.12's C of every notch [ms]'s list fires, both ways. */
+    private fun costs(ms: ListStaging): List<Long> = ms.boundList(1, list = WindowListCheck.LIST, entryIds = WindowListCheck.ENTRIES).let { list ->
+        list.entries.filter { !it.isTap }.flatMap { e -> (0 until ms.rows).mapNotNull { c -> (list.predict(c, e) as? wm.damage.core.local.BoundList.Fire.Drew)?.let { f -> ms.programAt(f.prog4).cost(f.p!!) } } }
+    }
+
     private fun ownRig(text: TextRasterizer, h: Int, n: Int, thin: Boolean = false, keep: (Rows) -> Unit = {}): WindowListCheck.WindowRig =
         WindowListCheck.WindowRig(text, h, WindowListCheck.Sample.APP3, cached = true, own = { tx -> Rows(n, tx, thin).also(keep).view })
 
@@ -304,8 +310,10 @@ class WindowRowsTest {
                 val list = ms.boundList(1, list = WindowListCheck.LIST, entryIds = WindowListCheck.ENTRIES)
                 assertTrue(list.items == null && list.items4 == CfwModes.ITEMS_NONE && list.entryFor(CfwModes.EV_TAP)!!.reportOnly, "$what: no item table, no press")
                 assertTrue(ms.pans.all { p -> p.rules.all { it.kind == CfwModes.KIND_CURSOR || it.kind == CfwModes.KIND_ARG } }, "$what: rows named by the cursor")
-                if (h == 288 || h == 480 || e == ScrollEffect.SCRAMBLE || e == ScrollEffect.DEPTH) n += Glass(rig, ms).notches(what)
-                if (e == ScrollEffect.DEPTH) table += "$what: ${ms.rows} rows, ${ms.bytes} B at ${ms.start}..${ms.end}, the face block ${tr.faces!!.bytes.size} B, P ${ms.period} T ${ms.t}"
+                if (h == 288 || h == 480 || e == ScrollEffect.SCRAMBLE || e == ScrollEffect.DEPTH || e == ScrollEffect.MATRIX) n += Glass(rig, ms).notches(what)
+                val cap = costs(ms).max() * 1000 / Motion.BUDGET_CAP
+                if (e == ScrollEffect.DEPTH || e == ScrollEffect.MATRIX) table += "$what: ${ms.rows} rows, ${ms.bytes} B at ${ms.start}..${ms.end}, the face block ${tr.faces!!.bytes.size} B, a pan slot ${ms.progSlot} B, " +
+                    "P ${ms.period} T ${ms.t}, a step's C at most ${cap / 10}.${cap % 10} % of the cap"
             }
         }
         println("K4b END ($n notches on the model)\n" + table.joinToString("\n"))

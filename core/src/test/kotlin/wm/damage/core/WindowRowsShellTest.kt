@@ -128,8 +128,8 @@ class WindowRowsShellTest {
         } finally { r.close() }
     }
 
-    /** K4b item 2 (D103 item 7): Scramble on a window's list at stage 6, by the app's own row, the pans re-made alone; what
-     *  text rows do not play plays Slide or Depth, said. At stage 5 the row and the strip form are as today. */
+    /** K4b item 2 (D103 item 7), K4d (D134 item 1): Scramble and Matrix on a window's list at stage 6, by the app's own row, the
+     *  pans re-made alone; what text rows do not play plays Slide or Depth, said. At stage 5 the row and the strip form are as today. */
     @Test
     fun anAppsScrollEffectOffersScrambleOnTextRows_K4b(): Unit = runBlocking {
         val win = TextWin(12)
@@ -137,7 +137,7 @@ class WindowRowsShellTest {
         try {
             r.up()
             val row = r.onLoop { r.shell.settingsApps().first { it.first == "Texty" }.second }.first { it.name == Shell.APP_SCROLL_ROW }
-            assertEquals(listOf("default", "None", "Depth", "Slide", "Fall", "Scramble"), r.onLoop { row.options() })
+            assertEquals(listOf("default", "None", "Depth", "Slide", "Fall", "Scramble", "Matrix"), r.onLoop { row.options() })
             r.open("tw"); r.windowBound("Texty")
             val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
             assertNotNull(ms.textRows)
@@ -151,6 +151,13 @@ class WindowRowsShellTest {
             }
             plays(ScrollEffect.SCRAMBLE, ScrollEffect.SCRAMBLE) { row.apply("Scramble") }
             assertEquals("Scramble", r.onLoop { row.current() })
+            val at = r.right.size
+            val b0 = r.onLoop { r.shell.windowListBinding.reprogramBytes }
+            plays(ScrollEffect.MATRIX, ScrollEffect.MATRIX) { row.apply("Matrix") }
+            assertEquals("Matrix", r.onLoop { row.current() })
+            val imgs = r.right.drop(at)
+            println("K4d a change to Matrix by the app's row, and one notch: the pans ${r.onLoop { r.shell.windowListBinding.reprogramBytes } - b0} B; ${imgs.size} image(s) to RIGHT, ${imgs.sumOf { it.size }} B, " +
+                "${imgs.count { r.cacheWrite(it) }} of them cache writes")
             r.shell.updateSettings { it.copy(scrollEffect = "crush") }
             plays(ScrollEffect.CRUSH, ScrollEffect.SLIDE) { row.apply("default") }
             assertEquals("default (plays Slide)", r.onLoop { row.current() })
