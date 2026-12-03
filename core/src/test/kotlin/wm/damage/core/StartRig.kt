@@ -124,3 +124,19 @@ internal open class StartRig(val glass: GlassFirmwareSim, scope: CoroutineScope,
             sid(p) == EvenHubMsg.SID && p[AaFrame.HEADER].toInt() == 0x08 && p[AaFrame.HEADER + 1].toInt() == EvenHubMsg.CMD_IMAGE
     }
 }
+
+/**
+ * C4 K4d (D142): a transport whose link's measured rate and round trip are the two numbers a session starts with. The status
+ * bar's link chip prints them ("30K/s · 4ms", from the rig's own acks in real time), so two recordings of one ship act
+ * differed in the chip's digits, in a small paint of it inside the act, and in the atlas's packing order (by the area each face
+ * has drawn so far). Nothing else of the shell reads the two.
+ */
+@OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
+internal class SteadyLink(private val inner: wm.damage.core.transport.Transport) : wm.damage.core.transport.Transport by inner {
+    private fun steady(s: wm.damage.core.transport.LinkState) = wm.damage.core.transport.LinkState().let { s.copy(ackMsEma = it.ackMsEma, bytesPerSecEma = it.bytesPerSecEma) }
+    override val state = object : kotlinx.coroutines.flow.StateFlow<wm.damage.core.transport.LinkState> {
+        override val value get() = steady(inner.state.value)
+        override val replayCache get() = listOf(value)
+        override suspend fun collect(collector: kotlinx.coroutines.flow.FlowCollector<wm.damage.core.transport.LinkState>): Nothing = inner.state.collect { collector.emit(steady(it)) }
+    }
+}

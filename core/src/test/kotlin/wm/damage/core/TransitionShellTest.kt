@@ -115,7 +115,8 @@ class TransitionShellTest {
      *  model on the instant link; internal since X3D: `ShipVectors` takes the shipped programs from it. */
     internal class Rig(val features: Int = 0xdff, val stage: Int = 4, val taps: Taps = Taps.REPORT, val kib256: Boolean = false, nRows: Int = 5,
                        val paced: Boolean = false, text: wm.damage.core.text.TextRasterizer = FakeText(), startOn: String? = null,
-                       startSettings: wm.damage.core.shell.ShellSettings = wm.damage.core.shell.ShellSettings()) {
+                       startSettings: wm.damage.core.shell.ShellSettings = wm.damage.core.shell.ShellSettings(),
+                       /** C4 K4d: what the shell's transport is seen through ([SteadyLink]). */ through: (wm.damage.core.transport.Transport) -> wm.damage.core.transport.Transport = { it }) {
         // K1-2 stage 4f (`ShipVectors`' list-1 acts): [text] the rig's rasterizer; with [startOn] the session starts on that
         // window, [startSettings] stored as the shell's settings before its start (as `WindowListShellTest`'s rig does)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -139,7 +140,7 @@ class TransitionShellTest {
         private val lateBodies = kotlinx.coroutines.channels.Channel<Triple<Long, Arm, ByteArray>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         val journal = tmp.resolve("journal.jsonl")
         val ct = CachedText(text)
-        val shell = Shell(ct, t, Persistence(tmp.resolve("state.json")).also { p -> if (startOn != null) {
+        val shell = Shell(ct, through(t), Persistence(tmp.resolve("state.json")).also { p -> if (startOn != null) {
             p.put("shell.settings", startSettings.toJson())
             p.put("shell.state", JsonObject(mapOf("mode" to kotlinx.serialization.json.JsonPrimitive("WINDOW"), "current" to kotlinx.serialization.json.JsonPrimitive(startOn))))
         } }, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }

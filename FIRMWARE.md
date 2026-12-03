@@ -3362,8 +3362,8 @@ walk).
 - **After a session's start or any release point** the cache is empty and the map with it. The list in front is staged
   first. The window lists that were resident are staged again only while Main is in front with nothing over it, after
   Main's staging and the wheel's block, the most recently used first, each from its window's view as it then is, and a
-  staging behind Main evicts nothing and keeps its list's own last use; one whose window shows another list by then, or whose place would need an eviction,
-  is left out, and is staged when it is opened.
+  staging behind Main evicts nothing and keeps its list's own last use; one whose window shows another list by then, or
+  whose place would need an eviction, is left out, and is staged when it is opened.
 - **A long list** (more than 64 rows, or more than 32 that do not fit the area whole): its staging holds a window of 64
   consecutive rows, counted round the list's end (a list this long wraps in its paint) — of 48, then of 32, where the
   larger ones do not fit the area or the list has no more rows than that, said. The space alone makes a window smaller; a

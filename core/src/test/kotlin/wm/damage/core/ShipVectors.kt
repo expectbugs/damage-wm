@@ -613,8 +613,9 @@ internal object ShipVectors {
      * 3): what stage 6's seven scroll acts ([rowsActs]) do not hold, at 352 (a ring list) with [CodeFace], which tells the
      * letters apart, so a row one too high is another panel: the press — one ROWS segment of the band's table at the tap's
      * own cursor — at row 0 and at the last row; a notch each way in the middle and across the ring's wrap, for Depth and for
-     * Scramble (the alphabet's table across the wrap); a changed row's records written in place with the list withdrawn, a
-     * notch in between, then notches on the programs staged before it ([RingForm.WITHDRAW]). INPUTS ONLY: written by
+     * Scramble (the alphabet's table across the wrap), K4d: and for Matrix (the rain over the rows); a changed row's records
+     * written in place with the list withdrawn, a notch in between, then notches on the programs staged before it, one to the
+     * changed row itself, whose band record it draws ([RingForm.WITHDRAW]; D109 item 2). INPUTS ONLY: written by
      * `ShipRowsRingTest` with `DAMAGE_SHIP_DUMP=DIR`, filled by the fork's runner, not among [acts] until then.
      */
     fun rowsRingActs(): List<RingSpec> = listOf(
@@ -622,6 +623,7 @@ internal object ShipVectors {
         RingSpec("${PREFIX6}rows-press-last-352", ScrollEffect.DEPTH, 352, RingForm.TAP, Taps.GLASSES, atLast = true, stage = 6),
         RingSpec("${PREFIX6}rows-wrap-depth-352", ScrollEffect.DEPTH, 352, RingForm.NOTCHES, stage = 6),
         RingSpec("${PREFIX6}rows-wrap-scramble-352", ScrollEffect.SCRAMBLE, 352, RingForm.NOTCHES, stage = 6),
+        RingSpec("${PREFIX6}rows-wrap-matrix-352", ScrollEffect.MATRIX, 352, RingForm.NOTCHES, stage = 6),
         RingSpec("${PREFIX6}rows-changed-352", ScrollEffect.DEPTH, 352, RingForm.WITHDRAW, stage = 6))
 
     /** C3 stage X2MX2 (decisions CM (2)): Crush's notch on Main's ring list at 352 answered only after its END ([RingForm.LATE]). */
@@ -805,7 +807,8 @@ internal object ShipVectors {
         .joinToString(", ") { "slot ${it.slot} tag %04x outcome ${it.outcome} drawn ${it.drawn} folded ${it.folded}".format(it.tag ?: 0) }
 
     private suspend fun captureScroll(spec: ScrollSpec): Captured {
-        val r = TransitionShellTest.Rig(features = if (spec.stage >= 6) FEATURES6_RIG else 0xdff, stage = spec.stage, kib256 = true, nRows = MAIN_WINDOWS)
+        val r = TransitionShellTest.Rig(features = if (spec.stage >= 6) FEATURES6_RIG else 0xdff, stage = spec.stage, kib256 = true, nRows = MAIN_WINDOWS,
+            text = if (spec.stage >= 6) CodeFace() else FakeText(), through = { if (spec.stage >= 6) SteadyLink(it) else it })     // C4 K4d: the face that tells letters apart (D109 item 1)
         try {
             val rec = Recorder(r, listOf(0, 1))
             r.upAt(spec.height) { it.copy(scrollEffect = spec.effect.id, scrollLength = spec.lengthMs, frames = spec.frames) }
@@ -988,7 +991,7 @@ internal object ShipVectors {
     private suspend fun captureRing(spec: RingSpec): Captured {
         val rows6 = spec.stage >= 6
         val r = TransitionShellTest.Rig(features = if (rows6) FEATURES6_RIG else 0xdff, stage = spec.stage, kib256 = true, taps = spec.taps, nRows = MAIN_WINDOWS,
-            text = if (rows6) CodeFace() else if (spec.noisy) NoisyText() else FakeText())
+            text = if (rows6) CodeFace() else if (spec.noisy) NoisyText() else FakeText(), through = { if (rows6) SteadyLink(it) else it })
         try {
             // the slots whose instances place the act's events: Main's pans (0, 1); with a transition, its halves (2, 3) too
             val slots = if (spec.form == RingForm.TAP || spec.form == RingForm.UNDER_BACK) listOf(0, 1, 2, 3) else listOf(0, 1)
@@ -1276,6 +1279,7 @@ internal object ShipVectors {
                     words += "withdrawn: RIGHT handed the CLEAR [${shape(imgs[clearAt])}] (image ${clearAt + 1} of the act), the write [${shape(imgs[writeAt])}] (${writeAt + 1}), " +
                         "the bind again [${shape(imgs[setAt])}] (${setAt + 1}); the notch in between (S ${b[1]} kept) and RIGHT's images from it to the bind: ${notchRight.map { "[${shape(it)}]" }}"
                     notch(CfwModes.EV_UPROLL, 2, "a notch down after the bind")
+                    if (rows6) { notch(CfwModes.EV_UPROLL, 3, "a notch onto the changed row: its band record"); notch(CfwModes.EV_DOWNROLL, 2, "and off it") }
                     notch(CfwModes.EV_DOWNROLL, 1, "a notch up")
                     notch(CfwModes.EV_DOWNROLL, 0, "a notch up to row 0")
                     notch(CfwModes.EV_DOWNROLL, count - 1, "a wrap notch up from row 0")
@@ -1343,7 +1347,7 @@ internal object ShipVectors {
                 /** Each pan of [n] notches to its last step: a DREW body at T, or (None, T 1) the COMMIT's body with its one step. */
                 fun pansWhole(n: Int) = pans.filter { it.outcome != DamageMsg.OUTCOME_CLOSED }.groupBy { it.tag }.let { g -> g.size == n && g.values.all { b -> b.maxOf { it.drawn ?: 0L } == t.toLong() } }
                 when (spec.form) {
-                    RingForm.NOTCHES, RingForm.WITHDRAW -> check(pansWhole(4) && pans.none { it.outcome == DamageMsg.OUTCOME_CLOSED }) { "${spec.name}: not four pans whole on RIGHT: ${said(pans, 0..0)}" }
+                    RingForm.NOTCHES, RingForm.WITHDRAW -> check(pansWhole(if (rows6 && spec.form == RingForm.WITHDRAW) 6 else 4) && pans.none { it.outcome == DamageMsg.OUTCOME_CLOSED }) { "${spec.name}: not every pan whole on RIGHT: ${said(pans, 0..0)}" }
                     RingForm.TAP -> check(halves.size == 2 && (spec.taps != Taps.GLASSES || pans.singleOrNull()?.let { it.outcome == DamageMsg.OUTCOME_CLOSED && it.drawn == pressT.toLong() } == true)) {
                         "${spec.name}: not both halves of the Select whole${if (spec.taps == Taps.GLASSES) " and the press closed at its HOLD (drawn $pressT)" else ""} on RIGHT: ${said(bodies, 0..3)}" }
                     RingForm.UNDER_BACK -> check(halves.size == 2 && pansWhole(1)) { "${spec.name}: not both halves of the Back and the wrap's pan whole on RIGHT: ${said(bodies, 0..3)}" }
@@ -1407,9 +1411,10 @@ internal object ShipVectors {
                 }
                 // SV3: the notch while withdrawn matched no entry (no report); the four after the bind drew
                 RingForm.WITHDRAW -> {
-                    if (applied.size != 4 || applied.any { it.isTap || it.outcome != DamageMsg.APPLIED_DREW }) bad("not four scroll fires that drew")
-                    if (applied.map { it.cursor } != listOf(2, 1, 0, count - 1)) bad("the cursors are not 2, 1, 0, ${count - 1}")
-                    if (applied.map { it.field18 } != listOf(null, null, null, 1L)) bad("field 18 is not absent for the three and 1 at the wrap")
+                    val want = (if (rows6) listOf(2, 3) else emptyList()) + listOf(2, 1, 0, count - 1)
+                    if (applied.any { it.isTap || it.outcome != DamageMsg.APPLIED_DREW }) bad("not scroll fires that drew")
+                    if (applied.map { it.cursor } != want) bad("the cursors are not $want")
+                    if (applied.map { it.field18 } != want.dropLast(1).map { null } + 1L) bad("field 18 is not absent in the middle and 1 at the wrap")
                 }
                 RingForm.LATE -> {
                     val a = applied.singleOrNull() ?: bad("not one report")
@@ -1494,7 +1499,8 @@ internal object ShipVectors {
             .withTier(Transitions.Tier.LOCK, effects = emptyList())
             .let { if (spec.form == ListForm.APP_EFFECT) it.withAppStyle("files") { a -> a.copy(scrollEffect = spec.effect.id) } else it }
         val r = TransitionShellTest.Rig(features = if (spec.stage == 6) 0x1dff else 0xdff, stage = spec.stage, kib256 = true, nRows = MAIN_WINDOWS,
-            text = if (spec.stage == 6) CodeFace() else if (over) NoisyText() else FakeText(), startOn = if (over) "settings" else null, startSettings = base(wm.damage.core.shell.ShellSettings()))
+            text = if (spec.stage == 6) CodeFace() else if (over) NoisyText() else FakeText(), startOn = if (over) "settings" else null, startSettings = base(wm.damage.core.shell.ShellSettings()),
+            through = { if (spec.stage == 6) SteadyLink(it) else it })
         try {
             if (lw != null) r.shell.register(lw)
             val long = if (spec.form == ListForm.MOVE) LongWin(WindowRowsTest.Rows(150, r.ct, thin = true)).also { r.shell.register(it) } else null
