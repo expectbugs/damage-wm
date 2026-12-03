@@ -1553,14 +1553,27 @@ class MainLocalShellTest {
         val r = Rig(Taps.REPORT, ownMirror = true)
         try {
             r.up()
-            val steps = r.list().entryFor(CfwModes.EV_UPROLL)!!.program!!.T
-            fun clockRun(b: ByteArray) = (b[0].toInt() and 0x7F) == 18 && r.u16(b, if (b[0] < 0) 7 else 5) == 6
+            val play = r.list().entryFor(CfwModes.EV_UPROLL)!!.program!!
+            val top = play.tracks.minOf { it.areaR.y }
+            /** A cached run above the list at the panel's right end: the clock's. */
+            fun clockRun(b: ByteArray) = (b[0].toInt() and 0x7F) == 18 && r.u16(b, if (b[0] < 0) 7 else 5) < top && r.u16(b, 3) in 480..639
+            // the rig's face draws every digit as the same box: only a time of another length is new ink. The clock's face goes
+            // live once it is drawn, so the time changes on idle ticks until it ships as a cached run
+            val (long, short) = Shell.LocalClock(12, 59, "12:59", "PM") to Shell.LocalClock(13, 0, "1:00", "PM")
+            var k = 0
+            r.until("the clock ships as a cached run") {
+                if (r.shell.isQuiescent() && !r.onLoop { r.shell.cacheWorkInFlight }) {
+                    r.clock = if (k++ % 2 == 0) short else long
+                    r.shell.postIdleTick()
+                }
+                r.right.any { img -> r.subs(img).any(::clockRun) }
+            }
+            r.clock = long; r.shell.postIdleTick(); r.idle("12:59 shown")
             val drawing = java.util.concurrent.CopyOnWriteArrayList<Boolean>()    // slot 0, as each image with the clock's run reaches RIGHT
             r.onImage = { img -> if (r.subs(img).any(::clockRun)) drawing += r.sim.motionForTest(Arm.RIGHT).slots[0]?.drawing == true }
-            r.idle("before the minute")
             val at = r.right.size
             val m0 = r.notes("motion").size
-            r.clock = Shell.LocalClock(12, 1, "12:01", "PM")
+            r.clock = short
             r.shell.postMinuteTick()
             val tag = "slot 0 tag 0x%04x ".format(r.fire(CfwModes.EV_UPROLL))
             fun bodies() = r.notes("motion").drop(m0).filter { tag in it && ("drew its last step" in it || "closed while drawing" in it) }
@@ -1568,10 +1581,10 @@ class MainLocalShellTest {
             r.settle("after the play")
             val imgs = r.right.drop(at)
             assertEquals(listOf(true), drawing.toList(), "the premise: one batch holds the clock's run, and slot 0 draws as it lands — " +
-                "${imgs.flatMap { r.subs(it) }.map { "${it[0].toInt() and 0xFF},${it.getOrNull(1)}" }}")
+                Files.readAllLines(r.journal).filter { "\"ev\":\"submit\"" in it }.takeLast(3).joinToString(" || ") { it.substringAfter("\"label\"") })
             assertTrue(imgs.none { img -> r.subs(img).any { r.isSub(it, 26, 2) } }, "no CLOSE for the glasses' own play: ${r.notes("motion").drop(m0)}")
             val done = assertNotNull(Regex("drew its last step ordinal \\d+ drawn (\\d+) folded (\\d+)").find(bodies().single()), "the play was cut: ${bodies()}")
-            assertEquals(steps, done.groupValues[1].toInt() + done.groupValues[2].toInt(), "every step: ${bodies()}")
+            assertEquals(play.T, done.groupValues[1].toInt() + done.groupValues[2].toInt(), "every step: ${bodies()}")
             r.assertOracle("after the minute and the notch")
         } finally { r.close() }
     }
