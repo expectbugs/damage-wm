@@ -3303,18 +3303,17 @@ walk).
   4-byte aligned). It comes from the layout in force — the rows' words, the atlas, the height — and is no constant of
   the map. The wheel's block is laid down from the end of Main's region (byte 229,376, P9) and has its place
   first; resident lists live between Main's end and the wheel's base; Main wins an overlap with one of them.
-- **A window's list on text rows** — every list other than Main's, where ROWS is staged (the condition above, a
-  256 KiB session with BIND). One such list is staged at a time, the one in front, as glasses list 1, entries 3–5,
-  slot 0, its tap report-only (no press). **What is staged**, in one piece: the row table and the band table (both RING
-  where the list is a ring list, §7.8), **the list's own face block**, the records — every row form's, then every band
-  form's, the band as the window's lens paints it with its rules, each in its room —, two pan slots of one size;
-  nothing else (no strip, no item table). The pans are Main's: the rows above, the rows below and the band, each naming
-  its first row by a kind-3 parameter, at the planes the window is drawn at; a notch's END is the window's own paint at
-  the moved cursor, the band with it. **Which effects play:** None, Depth, Slide, Fall and Scramble on every list as
-  asked (Scramble's alphabet named by the list's own two tables, its roles and `box` as below); Crush plays Slide, Flip
-  and Matrix play Depth, said. **Where it lies:** laid downward so that it ends at the wheel block's base and starts at
-  or after the END of Main's staging. Both bounds are read from the layouts in force and are no constants of the map;
-  the wheel's block has its place first, and Main wins an overlap.
+- **A window's list on text rows** — every list other than Main's, where ROWS is staged (the condition above, a 256 KiB
+  session with BIND). The one in front is bound as glasses list 1, entries 3–5, slot 0, its tap report-only (no press);
+  the others stay staged beside it ("Resident lists", below). **What is staged**, in one piece: the row table and the band
+  table (both RING where the list is a ring list, §7.8), **the list's own face block**, the records — every row form's,
+  then every band form's, the band as the window's lens paints it with its rules, each in its room —, two pan slots of one
+  size; nothing else (no strip, no item table). The pans are Main's: the rows above, the rows below and the band, each
+  naming its first row by a kind-3 parameter, at the planes the window is drawn at; a notch's END is the window's own
+  paint at the moved cursor, the band with it. **Which effects play:** None, Depth, Slide, Fall and Scramble on every list
+  as asked (Scramble's alphabet named by the list's own two tables, its roles and `box` as below); Crush plays Slide, Flip
+  and Matrix play Depth, said. **Where it lies:** between the END of Main's staging and the wheel block's base, in the
+  place the map gives it ("Resident lists"): the first one ends at the wheel block's base.
 - **The face block of a window's list** holds, beside the codes its rows draw: every ASCII character of its **line
   faces** — the face that draws the most characters of its row forms, and the one of its band forms — and, of every
   other face, the digits and the formats' characters (`%.,:;+-/()` and the units' letters of a size, a rate and a time),
@@ -3334,9 +3333,40 @@ walk).
 - **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush, Flip or Matrix chosen; a
   session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
   short — the reason said in the journal. With Cached text off Main is not staged at any stage.
-- **Resident lists** by `TX-spec.md` §0.7 and §2.4: the lists in use stay in Main's region for the session, the least
-  recently used goes first, a long list keeps a window of ≤ 64 rows rebased by LIST, and the rest load at open in one
-  message. Everything is re-staged after a release point (the cache is lease-scoped, §5.6), the list in front first.
+- **Resident lists** (a window's list, at stage 6). *The area* is the bytes of Main's region from the END of Main's staging
+  to the wheel block's base (the region's start while Main has no staging there; the place reserved for the block while
+  it is not placed): both bounds are read from the layouts in force each time, and neither is a constant of the map.
+  The wheel's block has its place first and Main wins an overlap: a list that either one's new layout meets leaves the
+  map and is staged again when it is next in front. *What is resident:* every window's list staged since the session's
+  start that has not left the map, each in one piece with its own face block; a holder in the map is a key, a byte range
+  and its last use, and is placed by its need in bytes, so a holder need not be a list. *A return* to a resident list
+  writes nothing into the cache: its staging is offered as it stands once every record of it is counted (field 17), LIST
+  names it under a new mark, the entries are SET and the cursor is named by the batch's answer; its rows are painted
+  again in idle and one that changed while it was away is written in place (below). *Placing and eviction:* a list goes
+  into the highest gap that holds it; where none does, the least recently used leave the map, one at a time, until one
+  does. Never evicted: the list in front, and a list whose motion may draw; where only those stand in the way the new
+  list waits for the motion's end. A list larger than the whole area evicts nothing and is refused, said.
+- **When a write waits** (stage 6, the hold). A motion of a list whose report said it drew may draw from its staging's
+  bytes until RIGHT's 114 body says its end (outcome 0 or 1, or outcome 3 with every step drawn), until the next fire of
+  its slot, or until the ack of a flush submitted with no burst open (the lone SETTLE's, or any later one). Every cache
+  write of the stage lane that meets those bytes, a record's first piece or a later one, stays with the phone until
+  then; nothing on the phone's clock releases it. A session start, a release point and a sleep empty the books of
+  motions with the cache. A list's own rows are written with no entry live besides (P9).
+- **After a session's start or any release point** the cache is empty and the map with it. The list in front is staged
+  first. The window lists that were resident are staged again only while Main is in front with nothing over it, after
+  Main's staging and the wheel's block, the most recently used first, each from its window's view as it then is; one
+  whose window shows another list by then is left out, and is staged when it is opened.
+- **A long list** (more than 64 rows): its staging holds a window of 64 consecutive rows, counted round the list's end
+  (a list this long wraps in its paint). The tables are plain, not RING, and LIST's count is the window's inner rows: the
+  rows the paint shows above and below the cursor stay inside the table at every cursor the list can hold, each kind-3
+  argument moved by the rows above. A notch past an inner end is the staged edge (§6.4) and the phone's. *The rebase:* when
+  the cursor stands within 12 rows of an inner end with no burst open, the window moves so that the cursor stands in
+  its middle. The rows it gains are painted one a loop turn; then the list is withdrawn (its entries CLEARed), and in
+  one re-stage the records of the rows it loses are written over by those of the rows it gains, and the two tables are
+  written in place in the new order; the face block and the pans stay. The pans are checked at every cursor of the new
+  window (the 80 % of §7.12) before anything is sent. Once the write is counted the list is offered under a new mark:
+  LIST, the SETs, and an answer that names the cursor in the moved window. A notch between the withdrawal and the offer
+  is the phone's, said. A row gained that passes its record's room stages the list whole round the cursor, said.
 - **`box`** (D13, D16): with Scramble on text rows the phone draws the arriving rows' track (role 2) first and the
   leaving rows' track (role 1) after it over the same place, inside the arriving track's level-0 backdrop with backdrop
   none (§7.2's none-backdrop rule). The two segments have equal seeds (h0, opt bit 7 alike), n and N, the same
