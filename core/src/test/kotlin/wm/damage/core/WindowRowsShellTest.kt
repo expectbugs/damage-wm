@@ -37,7 +37,7 @@ class WindowRowsShellTest {
 
     /** K4b item 2: at stage 6 the list in front is staged on text rows, bound as list 1 in slot 0, and a notch down, up and
      *  across the wrap is local, its END the window's own paint (belief equals both lenses with no held band flush); Main's
-     *  staging stands; another list in front replaces it. */
+     *  staging stands; another list in front is staged beside it, and the list that left says nothing (K4c). */
     @Test
     fun aWindowsListIsStagedOnTextRowsAndItsNotchesAreLocal_K4b(): Unit = runBlocking {
         val win = TextWin(12)

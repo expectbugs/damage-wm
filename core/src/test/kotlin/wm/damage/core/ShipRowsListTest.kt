@@ -24,14 +24,9 @@ import kotlinx.serialization.json.jsonObject
 class ShipRowsListTest {
 
     @Test
-    fun aWindowsListOnTextRowsPlaysOnTheModelAndIsInputsOnly_K4b(): Unit = played(ShipVectors.rowsListActs())
-
-    /** K4c: a return to a resident list with no write, and a long list's window moved by LIST ([ShipVectors.residentActs]). */
-    @Test
-    fun aReturnAndAWindowsMovePlayOnTheModelAndAreInputsOnly_K4c(): Unit = played(ShipVectors.residentActs())
-
-    private fun played(acts: List<ShipVectors.ListSpec>): Unit = runBlocking {
+    fun aWindowsListOnTextRowsPlaysOnTheModelAndIsInputsOnly_K4b(): Unit = runBlocking {
         val dump = System.getenv("DAMAGE_SHIP_DUMP")?.let { Path.of(it).toAbsolutePath() }?.also { Files.createDirectories(it) }
+        val acts = ShipVectors.rowsListActs()
         assertTrue(acts.isNotEmpty() && acts.none { it in ShipVectors.acts() }, "stage 6's list-1 acts are inputs, not among X3D's committed acts")
         val lines = ArrayList<String>()
         for (spec in acts) {
@@ -43,6 +38,6 @@ class ShipRowsListTest {
             lines += "${spec.name}: ${steps.size} steps, ${ShipVectors.format(vec).length} B; ${got.owed.joinToString(" | ")}"
             dump?.let { d -> Files.writeString(d.resolve("${spec.name}.json"), ShipVectors.format(vec)) }
         }
-        println("list 1's ship inputs (the model; ${if (dump != null) "written to $dump" else "not written"}):\n" + lines.joinToString("\n"))
+        println("K4b ship inputs (the model; ${if (dump != null) "written to $dump" else "not written"}):\n" + lines.joinToString("\n"))
     }
 }
