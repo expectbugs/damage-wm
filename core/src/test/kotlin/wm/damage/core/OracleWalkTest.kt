@@ -839,7 +839,7 @@ class OracleWalkTest {
 
     /**
      * C4 K3F (reader b's finding 2): the local walk at ladder stage 6 on a bit-12 build (256 KiB, `FIRMWARE.md` §8.9) with
-     * Depth and with Scramble on Main, at the four heights — Main on text rows, one of its rows holding characters the host
+     * Depth and with Scramble on Main, at the four heights, and with Matrix at 352 and 480 (K4d) — Main on text rows, one of its rows holding characters the host
      * draws ("—" and "…": small PIECEs in a text row) and changing its words through the walk, so its records are written
      * in place between the notches. C4 K4a: the Depth walks under `Taps · glasses`, so the taps among the events play the
      * press from the band's records and the act's repaint closes it. The truth oracle at every settle; no divergence; text
@@ -848,7 +848,7 @@ class OracleWalkTest {
     @Test
     fun localEventsOnTextRowsKeepTheOracleAtStage6_K3F(): Unit = runBlocking {
         var restaged = 0; var drawn = 0; var pressed = 0
-        for (h in ShellSettings.HEIGHTS) for (effect in listOf("depth", "scramble")) {
+        for (h in ShellSettings.HEIGHTS) for (effect in if (h == 352 || h == 480) listOf("depth", "scramble", "matrix") else listOf("depth", "scramble")) {
             val taps = if (effect == "depth") wm.damage.core.local.Taps.GLASSES else wm.damage.core.local.Taps.REPORT
             val rig = Rig(h, seed = 0xD4_11CAL + h + effect.length, contract = 2, cached = true, stage5 = true, taps = taps, scrollEffect = effect, stage6 = true)
             val tag = "c4 stage 6 h=$h $effect"
@@ -874,7 +874,7 @@ class OracleWalkTest {
                 rig.stop()
             }
         }
-        assertTrue(restaged >= 4 && drawn >= 40, "the eight walks re-staged $restaged row(s) in place and drew $drawn notches in all — they prove less than they claim")
+        assertTrue(restaged >= 4 && drawn >= 40, "the ten walks re-staged $restaged row(s) in place and drew $drawn notches in all — they prove less than they claim")
         assertTrue(pressed >= 4, "the four Depth walks played $pressed press(es) — they prove less than they claim")
     }
 
@@ -992,7 +992,7 @@ class OracleWalkTest {
      * C4 K4b (`FIRMWARE.md` §8.9, "A window's list on text rows"): [localEventsOnWindowListsKeepTheOracleAtStage5_K12S4c]'s walk
      * at ladder stage 6 on a bit-12 build — every window list that binds on text rows (Settings' categories and their rows,
      * Files' locations and folders, the walk's Surfaces, three long lists — one of them a window of its rows), resident beside each
-     * other (K4c: returns, evictions and the window's moves counted and met), the wheel taking its bytes and giving them back — at the four heights, Depth and Scramble by turns (both at 352). The truth oracle at every settle; no divergence;
+     * other (K4c: returns, evictions and the window's moves counted and met), the wheel taking its bytes and giving them back — at the four heights, Depth and Scramble by turns (both at 352, and K4d Matrix). The truth oracle at every settle; no divergence;
      * each walk drew list-1 notches on text rows with the effect asked. The rows written in place are counted and printed (the
      * pace is the clock's, so how many a walk meets is its timing's; `WindowRowsShellTest` proves the path).
      */
@@ -1000,7 +1000,7 @@ class OracleWalkTest {
     fun localEventsOnWindowListsOnTextRowsKeepTheOracleAtStage6_K4b(): Unit = runBlocking {
         val byWindow = java.util.TreeMap<String, Int>()
         var inPlace = 0; var returns = 0; var evictions = 0; var moves = 0; var swaps = 0
-        for ((h, effect) in listOf(288 to "scramble", 352 to "depth", 352 to "scramble", 416 to "depth", 480 to "scramble")) {
+        for ((h, effect) in listOf(288 to "scramble", 352 to "depth", 352 to "scramble", 352 to "matrix", 416 to "depth", 480 to "scramble")) {
             val rig = Rig(h, seed = 0x4C_12_5A4CL + h + effect.length, contract = 2, cached = true, stage5 = true, files = true, scrollEffect = effect, stage6 = true)
             val tag = "c4 stage 6 window lists h=$h $effect"
             try {
