@@ -2327,7 +2327,7 @@ class Shell(
         }
         if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
         composeContent()
-        heldRender = null                 // composed just now: nothing is asked again
+        askHeldRender()                   // what it asked for may be a new height, which this compose does not lay out (P4a-V2 note 3)
         // P3a (D67): the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this
         // flush, focus at its end. A confirm the handler opened keeps it beneath; the keyboard it opened, or the whole-panel
         // mode it entered, sent it back to the queue

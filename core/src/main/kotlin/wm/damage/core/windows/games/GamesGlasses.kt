@@ -1415,6 +1415,8 @@ class GamesGlasses(
 
     private fun commitAction(a: ActionLevel.Action) {
         val t = tableNow() ?: return
+        // the engine plays an act for the seat to act: on a table written by another surface that can be a bot's (P4a-V2, 1)
+        if (t.view().toAct != mySeat) { setNotice("wait for your turn — nothing was played"); return }
         try {
             when (a.kind) {
                 ActionLevel.Kind.BET, ActionLevel.Kind.RAISE, ActionLevel.Kind.ALL_IN ->

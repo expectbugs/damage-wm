@@ -170,7 +170,9 @@ class GamesWindowTest {
      * tap does nothing. P4aF (D110 item 4): an act goes to the table as it is at the act — another surface may have written it
      * under the box — and the record holds it. The record in memory. Red on `9fba16df`: "Confirm · Fold". On
      * `fe166830`, with the shape checks printed, it is green: the rest, the table read at the act, the cash-out and the
-     * refill stood; the row `P4aF-games-the-table-before` is what it catches of them.
+     * refill stood. P4b (P4a-V2, 1): the table another surface wrote has a bot's seat to act: the act is refused in words and the
+     * record holds no entry by that seat. Red on `e181161c`: his Fold was played for the bot. Its rows:
+     * `P4aF-games-the-table-before`, `P4b-games-plays-a-bots-seat`.
      */
     @Test
     fun gamesConfirmsRestOnCancelAndActOnTheTableThereIs_P4s(): Unit = runBlocking {
@@ -211,12 +213,25 @@ class GamesWindowTest {
             val a = h.asked("the action"); h.rest("the action")
             assertTrue(r.win.isMyTurn && log(r).size == n, "a tap at rest plays nothing")
             h.one(a, "$row?", row, false)
-            // another surface writes the table under the box: the act is played on that one, and the record holds both
+            // another surface writes the table under the box, as it stood at the hand's start: a bot is to act there. The loop is
+            // held while the write and his tap on the act queue up behind it, so the bot's own decision always comes after them
             h.tap(); h.pick(row); h.asked("the action")
             val v = item(r, "table")!!.jsonObject
             val stake = 1 + v["myStake"]!!.jsonPrimitive.int
-            elsewhere(r, "table", JsonObject(v + ("myStake" to JsonPrimitive(stake))))
-            h.act()
+            val turn = java.util.concurrent.CountDownLatch(1); var his = true; var title = ""
+            r.shell.services.runOnShell { check(turn.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the held turn was never let go" } }
+            r.record.executor.call { r.record.submit("games", wm.damage.core.app.Draft(wm.damage.core.windows.games.GamesCore.A_PLAY,
+                listOf("table"), JsonObject(v + ("myStake" to JsonPrimitive(stake))))) }
+            r.shell.services.runOnShell { his = r.win.isMyTurn }
+            r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.shell.postGesture(EvenHubMsg.EV_CLICK)
+            r.shell.services.runOnShell { title = r.win.title() }
+            turn.countDown(); r.settle("the act on the table there is")
+            assertEquals(false to false, his to r.shell.menuIsOpen, "the scene: a bot was to act on the table there is, and the act was tapped")
+            assertEquals("[]" to true, log(r).drop(n).toString() to ("wait for your turn" in title),
+                "no entry in the record is by another seat, and the refusal is said ('$title')")
+            // at his turn the act is played on that table, and the record holds both
+            r.await("your turn again") { r.win.isMyTurn }; r.settle()
+            h.tap(); h.pick(r.shell.boxNow()!!.rows[0]); h.asked("the action"); h.act()
             r.await("played on the table there is: ${log(r)}") { log(r).size > n || r.win.handIsComplete }
             assertEquals(stake, (item(r, "table") as JsonObject)["myStake"]!!.jsonPrimitive.int, "the other surface's table, not the one before it")
 

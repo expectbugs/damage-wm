@@ -231,6 +231,9 @@ class OverlayCachedPaintTest {
         var onTap: (ShellServices) -> Unit = {}
         /** What each wide row says (a pin's knob: the content changed under a box). */
         var words = "To open the door, use the key"
+        /** Its own height row (a pin's knob), null: the Global one. */
+        var height: Int? = null
+        override val preferredHeight: Int? get() = height
         override fun onRegistered(ctx: ShellServices) { services = ctx }
         override fun view(): WindowView = WindowView.ListView(model, { 30 },
             paintRow = { g, i, r, _ ->
@@ -1677,9 +1680,29 @@ class OverlayCachedPaintTest {
             r.settle("asleep")
             assertEquals(listOf<FlushRequest>(), r.all().drop(n), "no frame for the close")
             r.shell.postGesture(EvenHubMsg.EV_CLICK); r.settle("a tap on the dark panel")
-            assertEquals(0, acts, "the act did not run")
+            assertEquals(0 to 1, acts to taps, "the act did not run: the tap is the row's, as any tap with no box up")
             assertEquals(false, r.shell.menuIsOpen)
             assertEquals(listOf("'Delete it?': closed — the glasses sleep: nothing done"), confirmLines(r))
+        } finally { r.close() }
+    }
+
+    /**
+     * P4b (P4a-V2 note 3): the window's own height row, changed elsewhere while a confirm is up, is laid out at the box's
+     * commit — a tap on Cancel asks for nothing else. Red on `e181161c`: the old height stayed until the window's next render.
+     */
+    @Test
+    fun aHeightChangedUnderAConfirmIsLaidOutAtItsCommit_P4b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(), rows) { fail("nothing acts") } }; r.calm("the confirm")
+            r.shell.services.runOnShell { rows.height = 352; r.shell.services.requestRender(rows) }; r.calm("the height changed elsewhere")
+            assertEquals(480 to true, r.sample("held") { r.shell.layout.safe.h to r.shell.menuIsOpen }, "the box holds it")
+            r.gesture(EvenHubMsg.EV_CLICK, "Cancel")
+            assertEquals(352 to false, r.sample("cancelled") { r.shell.layout.safe.h to r.shell.menuIsOpen }, "laid out at the commit")
+            r.assertGlassMatchesBelief("the new height")
         } finally { r.close() }
     }
 

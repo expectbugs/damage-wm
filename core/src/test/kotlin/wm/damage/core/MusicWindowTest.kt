@@ -940,7 +940,7 @@ class MusicWindowTest {
 
     /**
      * P4aF (D110 item 3): an act that failed is an answer notice with the library's own words, as Files' and Torrents' are: a
-     * playlist's delete, a grab, an ask. Red on `9fba16df`: no notice, only the title line for its seconds.
+     * playlist's delete, a typed ask. Red on `9fba16df`: no notice, only the title line for its seconds.
      */
     @Test
     fun aFailedMusicActIsSaidAsAnAnswer_P4aF(): Unit = runBlocking {

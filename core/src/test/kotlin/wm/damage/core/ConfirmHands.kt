@@ -1,11 +1,12 @@
 package wm.damage.core
 
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import wm.damage.core.shell.ConfirmSpec
 import wm.damage.core.shell.Notifications
@@ -81,20 +82,29 @@ internal class ConfirmHands(private val shell: Shell) {
 
     /**
      * P4aF (D110 item 7): the session's end with an act's answer queued behind it, which the loop's drain drops: the loop is held,
-     * the stop asked for, [answer] lets the act end, and the loop goes on.
+     * the stop asked for, [answer] lets the act end, and the loop goes on. P4b (P4a-V2 note 5): the order is read, not waited
+     * for. `stop` runs up to its wait in this call, so its Shutdown is queued when `launch` returns; a mark put behind it runs only
+     * where it is not; and the loop is let go once the answer is in the queue behind both.
      */
     suspend fun stopBeforeTheAnswer(answer: suspend () -> Unit) = coroutineScope {
         val turn = java.util.concurrent.CountDownLatch(1)
         shell.services.runOnShell { check(turn.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the held turn was never let go" } }
         try {
-            val stop = launch(Dispatchers.Default) { shell.stop() }
-            delay(200)                                              // the Shutdown is behind the held turn
+            val stop = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { shell.stop() }
+            var ranBeforeTheStop = false
+            shell.services.runOnShell { ranBeforeTheStop = true }
+            val n = queued()
             answer()
-            delay(200)                                              // and the answer behind the Shutdown
+            waitUntil(20_000, 5, { "the answer never came: ${shell.quiescenceReport()}" }) { queued() > n }
             turn.countDown()
             stop.join()
+            assertFalse(ranBeforeTheStop, "the stop was queued before the answer")
+            assertEquals(0, queued(), "the answer was dropped with the session, not kept for the next: ${shell.quiescenceReport()}")
         } finally { turn.countDown() }
     }
+
+    /** The messages the loop has not taken. */
+    private fun queued(): Int = Regex("queued=(\\d+)").find(shell.quiescenceReport())?.groupValues?.get(1)?.toInt() ?: 0
 
     /** An answer notice that holds every one of [words] was raised (whatever the settings say); it is then dismissed, so the next
      *  gesture is the window's again. */
