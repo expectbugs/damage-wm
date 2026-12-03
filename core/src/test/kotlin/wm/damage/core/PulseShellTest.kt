@@ -402,9 +402,10 @@ class PulseShellTest {
         delay(700)
         assertTrue(r.player.state.play != PlayState.PLAYING, "the rig's player is on no record: a start restores it stopped")
         assertTrue(n == r.got.size && r.asked.none { it == "end" || it == "pulse" }, "nothing into the new session: ${r.asked} ${r.notes("pulse").takeLast(4)}")
-        r.t.late(r.t.swallowed.single())
         r.onLoop { r.player.play() }
-        r.until("it goes on") { r.pulses() > n }
+        r.until("it goes on, though a flush of the old session was never answered") { r.pulses() > n }
+        r.t.late(r.t.swallowed.single())
+        delay(300); r.onLoop {}
         assertEquals(emptyList(), r.notes("pulse").filter { it.startsWith("the PULSE failed") }, "the old session's answer is not judged")
     }
 
