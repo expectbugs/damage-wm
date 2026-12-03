@@ -610,13 +610,14 @@ class ResidentListsShellTest {
     fun aPaintLeftBegunIsNeverItsSiblings_K4d(): Unit = runBlocking {
         lateinit var r: WindowListShellTest.Rig
         val w = WindowRowsTest.SwapWindow("sw", 60, { r.ct })
-        r = bare(listOf(w), plain = true)
+        val before = WindowRowsTest.SwapWindow("s0", 8, { r.ct })
+        r = bare(listOf(w, before), plain = true)
         try {
-            // both lists' and their titles' letters drawn before, so that no paint starts again for characters the atlas lacks
-            w.lists.getValue("up").titles.let { t -> t[0] = "Walnut"; t[1] = "Blackthorn" }
-            w.said = "Folder a b 0123456789/"
-            r.up(); w.at = "up"; openBound(r, "sw")
-            r.onLoop { w.said = null; w.at = "a"; r.shell.services.requestRender(w) }
+            // the same words, titles and icons in front before, in a window of its own: a paint starts again whenever the atlas learns something
+            r.up(); openBound(r, "s0")
+            for (at in listOf("b", "up", "a", "b", "up")) { r.onLoop { before.at = at; r.shell.services.requestRender(before) }; r.done("before $at"); r.windowBound("before $at") }
+            w.at = "up"; openBound(r, "sw")
+            r.onLoop { w.at = "a"; r.shell.services.requestRender(w) }
             var left = 0
             val end = System.currentTimeMillis() + 30_000
             while (left == 0 && System.currentTimeMillis() < end) left = r.onLoop {
