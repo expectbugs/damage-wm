@@ -49,7 +49,7 @@ import wm.damage.core.wire.Pb
  * `-fast45` for Depth and Crush (three notches down 120 or 45 ticks apart: his 100–150 ms gaps and his commonest under
  * 224 ms): one strip row a notch, every step, each with its `.txt` (where each notch was cut and the rows' travel left
  * there); their checks count as the strips' do.
- * C4 K3F: and the same at ladder stage 6 on a bit-12 build, Main on text rows (`scroll-<effect>-h352-s6-…`, the five effects
+ * C4 K3F: and the same at ladder stage 6 on a bit-12 build, Main on text rows (`scroll-<effect>-h352-s6-…`, the six effects
  * that play on them, the fast three for Depth).
  * K1-2 stage 2: and a window's list in the window form ([WindowListCheck.strips]: Settings' Global, a ring list at every
  * height, stage 5, 256 KiB) — `DIR/scroll-list-<none|depth|slide|fall>-h<height>-<down|up>` (the notch from its middle row,

@@ -73,8 +73,6 @@ object Motion {
      *  the measured walk rate of 0.25 µs a byte; the firmware itself bounds no walk, and a cell list naming tens of fonts of
      *  the largest glyphs would walk for seconds). Refused offline, with the bytes counted ([MotionProgram.walkBytes]). */
     const val WALK_BYTES_MAX = 1_000_000L
-    /** §7.5: the two-axis and vertical scale's range. */
-    private val SCALE = 1..2048
 
     /** §5.4: `pref` bits 2–6, the field a parameter replaces; §7.2 adds 14–17 on a version-2 record. */
     enum class Field(val code: Int) {

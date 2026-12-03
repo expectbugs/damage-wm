@@ -23,7 +23,7 @@ import wm.damage.core.shell.WindowListCheck
  * and what failed, plus `DIR/staging.txt` (bytes, slots, P and T per height and cache). Exit 0 only when every case holds.
  * C4 K3G: where the shared reserve cannot hold Main whatever the staging gives up, the shell leaves the list unbound: the
  * check says "NOT STAGED" for that configuration and goes on; at 256 KiB it ends the check.
- * C4 K3F: and at ladder stage 6 on a bit-12 build, 256 KiB — Main on text rows for the five effects that play on them
+ * C4 K3F: and at ladder stage 6 on a bit-12 build, 256 KiB — Main on text rows for the six effects that play on them
  * (`-s6`): the same checks, a changed row's records written in place (`-detail`, `-line`), the wheel's block beside them.
  * K1-2 stage 2: and a window's list in the window form ([WindowListCheck]: Settings' categories, Global and a three-row
  * category at the four heights, stage 5, 256 KiB, every effect of the form at every cursor both ways, the report-only

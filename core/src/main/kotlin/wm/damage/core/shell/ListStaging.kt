@@ -167,7 +167,8 @@ class ListStaging private constructor(
     /** The tap's press — Main's alone (a window list stages none). */
     val press: Press get() = press0 ?: throw LintError("a window list stages no press (K1-2: its tap entry is report-only)")
 
-    /** B082: the rows whose picture changed since this staging's first paint (by what was painted, not by window). */
+    /** B082: the rows whose picture changed since this staging's first paint (by what was painted, not by window); none on a
+     *  text-row staging ([seenMax] is empty there: a picture staging after it starts with the rooms of its own first paint). */
     val changed = BooleanArray(seenMax.size)
 
     /** K1-2 stage 1 (O12): per row, the largest band form (encoded bytes) it has drawn in this staging once its band form
@@ -301,9 +302,6 @@ class ListStaging private constructor(
         return intArrayOf(layout.lens.y - idx * layout.rowH, s16(itemOffs[cPrime.mod(rows)]), s16(itemOffs[c]), layout.lens.bottom - (idx + 1) * layout.rowH)
     }
 
-    /** The press's P0..P3 at the cursor [c] (a tap does not move it), or null outside the rows. */
-    fun pressParams(c: Int): IntArray? = paramsBy(press.rules, c, pitch)
-
     /** [step]: the notch's (+1, −1; 0 for the press, which does not move the cursor) — C3 DM-2b's kind 3 is the cursor
      *  before the move, c' − [step] (`FIRMWARE.md` §7.8). */
     private fun paramsBy(rules: List<Rule>, cPrime: Int, pitch: Int, step: Int = 0): IntArray? {
@@ -328,8 +326,6 @@ class ListStaging private constructor(
 
     /** Every track's state before step 1 (its first segment at j = 0) — what the lens shows if step 1 drew nothing new. */
     fun paintStart(pan: Pan, p: IntArray, left: Boolean, pic: Gray8) = paintState(pan.program, p, left, pic, start = true)
-
-    fun paintStartOf(prog4: Int, p: IntArray, left: Boolean, pic: Gray8) = paintState(programAt(prog4), p, left, pic, start = true)
 
     fun programAt(prog4: Int): MotionProgram = if (press0?.prog4 == prog4) press0.program
         else (pans.firstOrNull { it.prog4 == prog4 } ?: retiredPans.firstOrNull { it.prog4 == prog4 })?.program
@@ -584,12 +580,7 @@ class ListStaging private constructor(
         val forms = listOf(Triple(rowName, row, rowForm)) + (if (!bandToo) emptyList() else
             listOf(Triple(bandName, rows + row, recorded(-layout.lens.x, -layout.lens.y) { via -> paintBandForm(view, kit, layout, row, via) })))
         val owed = forms.filter { (_, k, gp) ->
-            val was = rowPics[k]; val g = gp.first
-            val same = g.pix.contentEquals(was.pix)
-            // the books a later picture staging's rooms come from (B082, O12), as a picture re-stage keeps them
-            if (!same && k < rows) { changed[row] = true; seenMax[row] = maxOf(seenMax[row], levelsOf(g).let { rleSize(it, 0, it.size) }) }
-            if (!same && k >= rows) bandSeen[row] = maxOf(bandSeen[row], TextureCacheImage.encode(was).size, TextureCacheImage.encode(g).size)
-            force || !same }
+            force || !gp.first.pix.contentEquals(rowPics[k].pix) }
         if (owed.isEmpty()) return Restage.Same
         val ws = ArrayList<Write>()
         val recs = inPlace(tr, row, owed, ct, ws)
@@ -1665,9 +1656,8 @@ class ListStaging private constructor(
             val end = slotA + 2 * progSlot
             if (end > regionEnd || slotA / 4 > 0xFFFF) throw DoesNotFit("${rowNames(form).first}'s text rows (${tr.bytes.size} B), its ${if (window) "" else "press and "}two pan slots of $progSlot B end at $end, past its region's end $regionEnd")
             val blobs = listOf(Blob("text rows", tr.at, pad(tr.bytes), null), Blob("programs", pressAt, pad(joined(listOfNotNull(press?.let { pressAt to it.program.bytes }) + laid.parts)), null))
-            val seen = IntArray(n) { levelsOf(paint.rowForms[it]!!).let { lv -> rleSize(lv, 0, lv.size) } }
             return ListStaging(l, listD, bandD, n, cacheSize, laid.period, laid.t, regionStart, regionEnd, null, ArrayList(), CfwModes.ITEMS_NONE, IntArray(0),
-                HashMap(), laid.pans, press, blobs, IntArray(0), motion, seen, null, IntArray(0), staged, intArrayOf(slotA, slotA + progSlot), progSlot,
+                HashMap(), laid.pans, press, blobs, IntArray(0), motion, IntArray(0), null, IntArray(0), staged, intArrayOf(slotA, slotA + progSlot), progSlot,
                 ring, stage5, laid.plays, form, rowsAsked = true, rowPics = (0 until 2 * n).mapTo(ArrayList()) { (if (it < n) paint.rowForms[it] else paint.bandForms[it - n])!! })
         }
 

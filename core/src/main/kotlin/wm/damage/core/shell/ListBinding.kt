@@ -222,7 +222,6 @@ internal class ListBinding(
     val counted: Boolean get() = records.isNotEmpty() && records.all { it.state == StagedRecord.State.PROVEN }
 
     fun stale(row: Int): Boolean = row in dirty.indices && (dirty[row] || owed[row])
-    val staleRows: List<Int> get() = dirty.indices.filter { stale(it) }
 
     /** The list is withdrawn so that row [row]'s strip segments can be written (no table names the strip then). */
     fun withdraw(row: Int, pump: Long) { withdrawnFor = row; withdrawnAtPump = pump }

@@ -91,9 +91,9 @@ class MainFinalLayoutTest {
         println("K4a the press (CodeFace, modeled): the band's record one depth notch forward on the model and in belief at $n taps")
     }
 
-    /** Main's staging with the wheel's block: the rows' own words, Music's title full width, 0 to 8 rows changed in the
-     *  staging before (its books as the shell keeps them), both atlases, the four heights — the wheel's block of nine cells
-     *  (15,668 B) and one at the block's cap (20,480 B) are placed. On `ce4368a3`: not at 352 with eight changed rows. */
+    /** Main's staging with the wheel's block: the rows' own words, Music's title full width, no row and all of them
+     *  changed in the staging before (which keeps no books for a picture staging's rooms: K4d), both atlases, the four
+     *  heights — the wheel's block of nine cells (15,668 B) and one at the block's cap (20,480 B) are placed. On `ce4368a3`: not at 352 with eight changed rows. */
     @Test
     fun theWheelsBlockKeepsItsPlaceWhateverChanged_K4a() {
         val out = ArrayList<String>()
@@ -102,16 +102,16 @@ class MainFinalLayoutTest {
             val m = MainLocalCheck.MainRig(ClearSansText, h, rows, cached = true)
             if (ascii) m.cachedText!!.atlas = wm.damage.core.comp.GlyphAtlas(ClearSansText, v2 = true, capacity = CfwModes.CACHE2_MAX).also { a ->
                 for (f in MainSurface.FACES) assertTrue(a.add(f, wm.damage.core.comp.GlyphAtlas.allCodes(true).also { it.clear(127, 1024) })) }
-            fun staged(room: IntArray?, band: IntArray?): ListStaging {
+            fun staged(): ListStaging {
                 val p = ListStaging.Paint(m.layout, m.view, m.kit, runs = m.cachedText, rowsPaint = true)
                 while (!p.done) p.step(relay)
                 return ListStaging.assemble(p, m.listD, m.bandD, cache, region.first, region.last + 1, listOf(ListStaging.WHOLE),
-                    motion = motion(ScrollEffect.DEPTH), room = room, stage5 = true, fx = MainLocalCheck.effectsAt(true), bandRoom = band, text = ClearSansText, rows = MainLocalCheck.rowsAt())
+                    motion = motion(ScrollEffect.DEPTH), stage5 = true, fx = MainLocalCheck.effectsAt(true), text = ClearSansText, rows = MainLocalCheck.rowsAt())
             }
             val ends = ArrayList<Int>()
-            for (k in 0..rows.size) {
-                // the books of the staging before: its first k rows changed, both forms (each one's words, a block lit)
-                val before = staged(null, null)
+            for (k in listOf(0, rows.size)) {
+                // the staging before: its first k rows changed, both forms (each one's words, a block lit)
+                val before = staged()
                 for (i in 0 until k) {
                     val was = rows[i].s
                     rows[i].s = was.copy(line = was.line + ".", detail = (was.detail ?: "") + ".", progress = if (was.progress == null) null else 0.93)
@@ -124,9 +124,9 @@ class MainFinalLayoutTest {
                 val words = rows[mi].s
                 rows[mi].s = words.copy(line = "playing · $full — Nobody", detail = "$full · q 1/1 · queue")
                 m.repainted()
-                val ms = staged(IntArray(rows.size) { if (before.changed[it]) ListStaging.roomFor(before.seenMax[it]) else 0 }, before.bandSeen.copyOf())
+                val ms = staged()
                 val what = "h$h ${if (ascii) "ASCII" else "Latin-1"} $k changed"
-                assertEquals(k to k, before.changed.count { it } to before.bandSeen.count { it > 0 }, "$what: rows the books hold, for the rooms of a later picture staging (both forms)")
+                assertEquals(0 to 0, before.changed.count { it } to before.bandSeen.count { it > 0 }, "$what: a text-row staging keeps no books for a picture staging's rooms (K4d)")
                 assertNotNull(ms.textRows, "$what: on text rows: ${ms.rowsRefused}")
                 assertNull(WheelResident.refusal(region.last + 1, 15_668, ms.end), "$what: the block of nine cells beside Main's ${ms.end - ms.regionStart} B")
                 assertNull(WheelResident.refusal(region.last + 1, WheelResident.CAP, ms.end), "$what: a block at its cap beside them")
@@ -134,7 +134,7 @@ class MainFinalLayoutTest {
                 rows[mi].s = words
                 m.repainted()
             }
-            out += "h$h ${if (ascii) "ASCII" else "Latin-1"}: Main's ${ends.distinct()} B with 0..${rows.size} rows changed"
+            out += "h$h ${if (ascii) "ASCII" else "Latin-1"}: Main's ${ends.distinct()} B with none and ${rows.size} rows changed"
         }
         println("K4a Main beside the wheel's block (ClearSansText, modeled):\n" + out.joinToString("\n"))
     }

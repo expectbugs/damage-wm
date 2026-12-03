@@ -28,8 +28,6 @@ object CellLists {
     const val MAX_CELLS = 512
     /** A half holds its first track (the dim, or the arriving picture) and at most seven cell tracks (§5.4: 8 tracks). */
     const val MAX_LISTS = 7
-    /** §7.6: an alphabet holds 1..224 codes. */
-    const val MAX_ALPHABET = 224
     /** The DM spec §3: a face with fewer real alphabet codes than this draws no noise. */
     const val NOISE_MIN_CODES = 4
     /** The codes an alphabet may take (the spec: A–Z a–z 0–9). */
