@@ -1363,6 +1363,7 @@ class Shell(
             // earlier: a start that fails before this line keeps them held, bounded by key.
             notePower()                   // 0.64: the session's state as it starts (`lit`, or asleep from its first frame)
             releaseHeldPushes(unanswered)
+            loopAlive = true              // C4 K4bF: from the launch — a read asked before the loop's first turn is the loop's to answer (`readOnLoopForTest`)
             loopJob = scope.launch { loop() }
             loopLaunched = true
             loopStartedThisSession = true
@@ -1458,7 +1459,6 @@ class Shell(
 
     // ------------------------------------------------------------------ loop
     private suspend fun loop() {
-        loopAlive = true
         var leftThroughShutdown = false    // P5 item 1: the drain re-posts what it keeps only then
         try {
         for (m in msgs) {
