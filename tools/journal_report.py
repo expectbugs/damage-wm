@@ -230,34 +230,42 @@ def gesture_bursts(done, done_in, done_inwait, gap=None):
 def compare(film, glass, since_ms=0):
     """FILM F2 (`FILM-spec.md` §1.4, row 3): the film's acts beside a glasses journal's — per label, the medians of each
     gesture's first flush: the shell's own work before it (`handleMs`), submit -> done, and both with the wait for a
-    window slot (`inWaitMs`). Prints in `times.txt`'s words; only gestures (an input's) are compared where the journal
+    window slot (`inWaitMs`). Only gestures (an input's) are compared where the journal
     says which they are."""
+    out = collections.Counter()                      # what is left out, by (journal, kind)
     def load(path, since):
-        sub, rows = {}, []
+        sub, rows, days = {}, [], []
         with open(path) as f:
             for line in f:
+                if not line.strip(): continue
                 try: r = json.loads(line)
-                except Exception: continue
+                except Exception: out[path, 'line'] += 1; continue
                 if not isinstance(r, dict) or r.get('t', 0) < since: continue
+                if r.get('t'): days.append(r['t'])
                 if r.get('ev') == 'submit': sub[r['id']] = r
                 elif r.get('ev') == 'done' and r.get('ok') and 'bytes' in r:
                     s = sub.get(r['id'])
                     if s: rows.append((s, r))
+                    else: out[path, 'done'] += 1
         rows.sort(key=lambda sr: sr[0]['t'])
         flag = lambda s, k: s.get(k) if isinstance(s.get(k), int) and s.get(k) >= 0 else None
         done = [(r['t'], r['bytes'], r['ackMs'], s.get('via', '?'), flag(s, 'handleMs'), s.get('assembleMs'), s.get('label', '?'), s['t']) for s, r in rows]
         b, _ = gesture_bursts(done, [flag(s, 'in') for s, _ in rows], [flag(s, 'inWaitMs') for s, _ in rows], COMPARE_GAP_MS)
-        return {lab: v for lab, v in b.items() if not lab.endswith(')')}        # "(no input)", "(flag not journaled)"
+        out[path, 'input'] = sum(x[3] for lab, v in b.items() if lab.endswith(')') for x in v)      # "(no input)", "(flag not journaled)"
+        span = ' to '.join(f'{datetime.datetime.fromtimestamp(t / 1000):%Y-%m-%d}' for t in (min(days), max(days))) if days else 'no record'
+        return {lab: v for lab, v in b.items() if not lab.endswith(')')}, span
     def figures(v, shell):
         # n; the shell's work (None where a journal does not say it: a flush the glasses play, -1); submit -> done; the act
         work = [x[7] for x in v if x[7] is not None]
         if shell: v = [x for x in v if x[7] is not None]
         return len(v), med(work) if shell else None, med([x[5] for x in v]), med([(x[7] if shell else 0) + (x[6] if x[6] is not None else x[5]) for x in v])
-    a, b = load(film, 0), load(glass, since_ms)
+    (a, _), (b, span) = load(film, 0), load(glass, since_ms)
     print('the acts against his glasses (the film: the shell on this PC measured, its link modeled; the glasses: measured, the')
-    print(f'  journal {os.path.basename(glass)}); medians of each gesture\'s first flush, ms: shell = its work on the loop before the submit,')
+    print(f'  journal {os.path.basename(glass)}, {span}); medians of each gesture\'s first flush, ms: shell = its work on the loop before the submit,')
     print(f'  link = submit -> done, act = both and the wait for a window slot; one frame is {FRAME_MS} ms;')
     print('  shell "-": one of the journals does not say it (a flush whose picture the glasses play), and act is then without it:')
+    print('  left out, film / glasses: ' + ', '.join(f'{out[film, k]} / {out[glass, k]} {what}' for k, what in (('done', 'completions with no submit record (control writes, a cut head)'),
+        ('line', 'unreadable lines'), ('input', 'flushes in runs no input started (or whose journal does not say)'))))
     if not a or not b:
         print(f'  NOTHING COMPARED: the {"film" if not a else "glasses"} journal holds no gesture'); return 1
     print(f'  {"act":28s} {"n film":>6s} {"n glass":>7s}  {"shell":>13s}  {"link":>13s}  {"act":>13s}  {"glass-film":>10s}')
@@ -1349,6 +1357,9 @@ def selftest():
          code == 0 and line(cm, 'TRANSITION+select ').split() == 'TRANSITION+select 2 3 5 / 45 90 / 100 95 / 155 60 the film is faster'.split()
          and line(cm, 'MAIN ').split()[-3:] == ['within', 'a', 'frame'] and line(cm, 'TRANSITION+back ').split()[3:9] == ['-', '/', '-', '70', '/', '74'] and 'by more than one frame: TRANSITION+select by 60 ms (the shell\'s work 40, the link 10)\n' in cm
          and 'only in the film, not compared: MENU\n' in cm and 'only in the glasses journal, not compared: READER\n' in cm and '(no input)' not in cm, cm[:1500])
+    case('F2F: --compare says the glasses journal\'s days and counts what it left out',
+         'journal film-f2-glass.jsonl, 2027-01-15 to 2027-01-15)' in cm and '  left out, film / glasses: 0 / 1 completions with no submit record (control writes, a cut head), 0 / 1 unreadable lines, 1 / 1 flushes in runs' in cm,
+         line(cm, 'left out'))
     case('F2: a journal with no gesture is said, exit 1', empty == 1 and 'NOTHING COMPARED' in cm, cm[-300:])
     missed = 0
     for name, holds, said in results:
@@ -1373,7 +1384,7 @@ Among several PATHs each must be a regular file (a pipe or `<(…)` is read alon
 A journal that spans the upgrade to APK 0.64: pass --since with the time of the upgrade. The `cached
 text:` line's counts changed unit there (a failed proof counts once per box per flush from 0.64 on, and
 a rect already brought to the truth is not counted), so one sum over both builds is two units added.
---compare sets a film's journal (`desktop --film`, OUT/work/take2/journal.jsonl) beside a glasses journal: the medians
+--compare sets a film's journal (`desktop --film`, OUT/work/recorded/journal.jsonl) beside a glasses journal: the medians
 of each gesture's first flush by label, and which acts the film runs faster (--since: of the glasses journal alone).
 --selftest runs the report's own checks over tools/fixtures/journal_report/ (synthetic journals).
 Exit status: 0 a report (an empty one included) or a self-test with every case held, 1 a self-test

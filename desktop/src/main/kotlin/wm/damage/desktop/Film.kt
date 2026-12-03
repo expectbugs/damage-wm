@@ -8,6 +8,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import wm.damage.core.app.StoredRow
 import wm.damage.core.geom.Geometry
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.shell.SettingsCore
@@ -34,19 +36,22 @@ class FilmSong(val track: TrackMeta, val viz: VizData?, val lrc: String?) {
  * lossless), `OUT/final.mp4` (1920×1080, the film at 2× with each label in the band above it, the song — or, without
  * one, a click on each cue), and `OUT/times.txt` (every source of time in the film, measured or modeled). F2: a logo clip
  * ahead of the film (film t = 0 is song time L, its length), clips from outside over it (`cut`), the song as Music's one
- * track with its visualizer data and lyrics ([FilmSong]), and a comparison with a glasses journal. Scratch under
- * `OUT/work/`, where each take's scene gets its own copy of `books=` ([takeBooks]); nothing under `~/.damage` is read, no
- * port is bound, no window opens, nothing is started on the PC.
+ * track with its visualizer data and lyrics ([FilmSong]). Scratch under `OUT/work/`, where each take's scene gets its own
+ * copy of `books=` ([takeBooks]); nothing under `~/.damage` is read, no port is bound, no window opens, nothing is started
+ * on the PC. The recorded take's journal is `OUT/work/recorded/journal.jsonl` (`tools/journal_report.py --compare`).
  *
- * The run: the sheet is read whole first; then a warm-up take and the recorded take, each on a fresh [SceneWorld] (the
+ * The run: the sheet is read whole first; then a warm-up take — two where the sheet has an `@`, whose lags are the
+ * second's: the first act of each kind runs cold in the first — and the recorded take; a warm-up that shows the sheet
+ * cannot hold ([warmFailures]) ends the run there. Each take is on a fresh [SceneWorld] (the
  * snapshot judge's PC arrangement) over a fresh model at stage 5 with a 256 KiB session, from a stored ladder record.
  * A thread of the film's own is the glasses' engine: it polls each lens every millisecond and reads its clock inside
  * the model's lock. Ring cues go through the input hook on both lenses, then the ring's stock message
  * ([SimTransport.ringFire]). Every present on LEFT is copied with its stamp (the clock read inside the lock), and a
  * writer turns the stamps into a constant 60 fps stream: frame k is the last present stamped at or before k/60 s — a
  * writer or an encoder that falls behind changes no frame. A recorded take fails, and the exit says so (1), on a step
- * dropped, one later than one output frame ([LATE_LIMIT_MS]), or an up or down cue that opened no play on LEFT's model
- * within [NOTCH_PLAY_MS] ([rule]); the verdict, the late steps' count and worst and the misses open `times.txt`.
+ * dropped, one later than one output frame ([LATE_LIMIT_MS]), an up or down cue that opened no play on LEFT's model
+ * within [NOTCH_PLAY_MS], or one whose play stopped short ([cutShort]): [rule]. The verdict — on every failure the run
+ * has, the rule's or not — opens `times.txt` ([firstLine]).
  */
 internal object Film {
     const val FPS = 60
@@ -76,19 +81,21 @@ internal object Film {
     private val clock: () -> Long = System::currentTimeMillis
 
     data class Args(val sheet: Path, val out: Path, val song: Path?, val beats: Path?, val books: Path?,
-                    val lyrics: Path? = null, val logo: Path? = null, val cuts: Path? = null, val journal: Path? = null)
-    /** The journal comparison (§1.4 row 3), from the repository the run is started in. */
-    private val JOURNAL_REPORT = Path.of("tools/journal_report.py")
+                    val lyrics: Path? = null, val logo: Path? = null, val cuts: Path? = null)
     /** The logo clip and its length in whole output frames. */
     private class Logo(val file: Path, val frames: Int) { val ms: Long get() = Math.round(frames * 1000.0 / FPS) }
     /** What a take runs on. */
     private class Job(val sheet: FilmSheet.Sheet, val work: Path, val books: Path?, val song: () -> FilmSong?)
 
     /** One play the engine saw open on LEFT (an instance's slot, or a restart of it), with its steps so far. */
-    class Play(val atMs: Long, val slot: Int, val period: Int, val steps: Int) { var drawn = 0; var folded = 0 }
+    class Play(val atMs: Long, val slot: Int, val period: Int, val steps: Int) {
+        var drawn = 0
+        var folded = 0
+        val endMs: Long get() = atMs + Math.round(period * steps / 1.024)
+    }
 
-    /** One take's figures. */
-    class Take(val n: Int) {
+    /** One take's figures; [recorded]: the one that is filmed, not a warm-up. */
+    class Take(val n: Int, val recorded: Boolean = false) {
         val late = Array(2) { ArrayList<Double>() }
         /** Each wake's cost on this PC (µs): the model's step — its draw and present, and the recorder's copy — per lens. */
         val wakeUs = Array(2) { ArrayList<Long>() }
@@ -102,6 +109,10 @@ internal object Film {
         val changes = ArrayList<Long>()
         /** The up and down cues that opened no play on LEFT within [NOTCH_PLAY_MS] ([notchMisses]), once the take ended. */
         var misses: List<FilmSheet.Cue> = emptyList()
+        /** The up and down cues on Main whose play stopped short ([cutShort]), once the take ended. */
+        var short: List<Pair<FilmSheet.Cue, Play>> = emptyList()
+        /** The recorder wrote the whole film. */
+        var filmed = false
         var presents = 0
         var highWater = 0
         var frames = 0
@@ -114,8 +125,15 @@ internal object Film {
         fun lateOver(): Int = late.sumOf { l -> l.count { it > LATE_NOTE_MS } }
         fun worst(): Double = late.maxOf { l -> l.maxOrNull() ?: 0.0 }
         fun notches(): Int = mainNotches.size
-        /** The first panel change after the [i]th fired cue and before the next one fired; null when there is none. */
-        fun landed(i: Int): Long? = firstChange(changes, fired[i].second, fired.getOrNull(i + 1)?.second ?: Long.MAX_VALUE)
+        /** When the [i]th fired cue's picture came, before the next one fired: for an input that is not a notch the first play
+         *  opened after it in a transition's slot (2, 3) — a scroll play or a visualizer still running changes the panel
+         *  ahead of it — else, and for a notch, the first panel change; null when there is none. */
+        fun landed(i: Int): Long? {
+            val (cue, at) = fired[i]
+            val until = fired.getOrNull(i + 1)?.second ?: Long.MAX_VALUE
+            return (if (isNotch(cue)) null else firstChange(plays.filter { it.slot == 2 || it.slot == 3 }.map { it.atMs }, at, until))
+                ?: firstChange(changes, at, until)
+        }
     }
 
     /** The recorded take's rule (D24, D29): no step dropped, and none later than one output frame. */
@@ -135,30 +153,58 @@ internal object Film {
     fun notchMisses(fired: List<Pair<FilmSheet.Cue, Long>>, playsAt: List<Long>): List<FilmSheet.Cue> =
         fired.filter { (c, at) -> isNotch(c) && playsAt.none { it in at..at + NOTCH_PLAY_MS } }.map { it.first }
 
+    /** D119: the [notches] on Main whose play stopped short — a step neither drawn nor folded when it left its slot — with no
+     *  later notch inside it and not under the film's end [endMs]. */
+    fun cutShort(notches: List<Pair<FilmSheet.Cue, Long>>, plays: List<Play>, endMs: Long): List<Pair<FilmSheet.Cue, Play>> =
+        notches.mapNotNull { (c, at) ->
+            val p = plays.firstOrNull { it.atMs in at..at + NOTCH_PLAY_MS } ?: return@mapNotNull null
+            if (p.drawn + p.folded >= p.steps || p.endMs > endMs || notches.any { it.second > at && it.second <= p.endMs }) null else c to p
+        }
+
     fun firstChange(changes: List<Long>, after: Long, until: Long): Long? = changes.firstOrNull { it > after && it <= until }
 
-    /** `@`'s lags: for each cue that has one, from its input to the first panel change in the warm-up take [t] (ms), by
+    /** `@`'s lags: for each cue that has one, from its input to its picture ([Take.landed]) in the warm-up take [t] (ms), by
      *  line and repeat; a cue with no change before the next input is not in it. */
     fun lags(t: Take): Map<Pair<Int, Int>, Long> = t.fired.withIndex().filter { it.value.first.land }
         .mapNotNull { (i, f) -> t.landed(i)?.let { (f.first.line to f.first.rep) to it - f.second } }.toMap()
 
-    /** Cues by sheet line, a repeat's number after it. */
-    fun lines(cues: List<FilmSheet.Cue>): String = cues.joinToString(", ") { "line ${it.line}" + if (it.rep > 1) " #${it.rep}" else if (it.rep < 0) " notch ${it.rep}" else "" }
+    /** A cue by its sheet line, a repeat's number after it. */
+    private fun line(c: FilmSheet.Cue): String = "line ${c.line}" + if (c.rep > 1) " #${c.rep}" else if (c.rep < 0) " notch ${c.rep}" else ""
+    fun lines(cues: List<FilmSheet.Cue>): String = cues.joinToString(", ") { line(it) }
+
+    /** The `@` cues of [t] whose picture came over one output frame off the sheet's time, or not at all: said, no failure
+     *  (D119: the clip is judged by eye). */
+    fun offTime(t: Take): List<String> = t.fired.withIndex().filter { it.value.first.land }.mapNotNull { (i, f) ->
+        val off = t.landed(i)?.let { it - f.first.atMs } ?: return@mapNotNull "${line(f.first)} (no change)"
+        if (kotlin.math.abs(off) > LATE_LIMIT_MS) "${line(f.first)} (%+d ms)".format(off) else null
+    }
+
+    /** What a warm-up take already shows of the recorded one: its own failures (a refused `set`, an `open` that reached
+     *  another window), and an `@` cue with no picture of its own before the next input. */
+    fun warmFailures(t: Take): List<String> {
+        val lags = lags(t)
+        val blind = t.fired.map { it.first }.filter { it.land && (it.line to it.rep) !in lags }
+        return (t.failures + listOfNotNull(if (blind.isEmpty()) null else "`@`: no panel change after ${lines(blind)} before the next input"))
+            .map { "warm-up take ${t.n}: $it" }
+    }
 
     /** D42's part of the rule: every notch opened a play. */
     fun notchFailure(misses: List<FilmSheet.Cue>, notches: Int): String? = if (misses.isEmpty()) null else
         "${misses.size} of $notches up/down cue(s) opened no play on the glasses' model within $NOTCH_PLAY_MS ms: ${lines(misses)}"
 
-    /** The recorded take's whole rule (D24, D29, D42): empty when it holds. */
-    fun rule(t: Take): List<String> = listOfNotNull(lateFailure(t.late.flatMap { it }, t.dropped), notchFailure(t.misses, t.notches()))
+    /** D119's part: no play on Main stopped short. */
+    fun shortFailure(short: List<Pair<FilmSheet.Cue, Play>>): String? = if (short.isEmpty()) null else
+        "${short.size} play(s) on Main stopped short: " + short.joinToString(", ") { (c, p) -> "${line(c)} (${p.drawn + p.folded} of ${p.steps} steps)" }
+
+    /** The recorded take's whole rule (D24, D29, D42, D119): empty when it holds. */
+    fun rule(t: Take): List<String> = listOfNotNull(lateFailure(t.late.flatMap { it }, t.dropped), notchFailure(t.misses, t.notches()), shortFailure(t.short))
 
     fun run(a: Args): Int {
         val beats = try { readBeats(a.beats) } catch (e: Exception) { println("film: the beat list ${a.beats} cannot be read: $e"); return 1 }
         for (tool in listOf("ffmpeg", "ffprobe")) if (exec(listOf(tool, "-hide_banner", "-version"), null) != 0) { println("film: $tool is not runnable — nothing run"); return 1 }
         if (!Files.isRegularFile(Path.of(FONT))) { println("film: the label face $FONT is missing — nothing run"); return 1 }
-        for (f in listOfNotNull(a.song, a.lyrics, a.logo, a.journal)) if (!Files.isRegularFile(f)) { println("film: $f is not a file — nothing run"); return 1 }
+        for (f in listOfNotNull(a.song, a.lyrics, a.logo)) if (!Files.isRegularFile(f)) { println("film: $f is not a file — nothing run"); return 1 }
         if (a.lyrics != null && a.song == null) { println("film: lyrics= needs song= — nothing run"); return 1 }
-        if (a.journal != null && !Files.isRegularFile(JOURNAL_REPORT)) { println("film: journal= needs $JOURNAL_REPORT: run from the repository — nothing run"); return 1 }
         val logo = a.logo?.let { f -> Logo(f, Math.round((clipS(f) ?: run { println("film: the logo $f has no length — nothing run"); return 1 }) * FPS).toInt()) }
         val sheet = try { FilmSheet.parse(Files.readString(a.sheet), beats, logo?.ms ?: 0) } catch (e: FilmSheet.SheetError) {
             println("film: ${a.sheet}: ${e.message} — nothing run"); return 1
@@ -181,37 +227,38 @@ internal object Film {
             }
         }
         Files.createDirectories(work)
-        for (f in listOf("film.mkv", "final.mp4", "times.txt")) Files.deleteIfExists(out.resolve(f))
-        println("film: ${sheet.cues.size} cues, ${FilmSheet.fmt(sheet.endMs / 1000.0)} s from song time ${sheet.songS(0)} s; a warm-up take, then the recorded take")
+        for (f in OUTPUTS) Files.deleteIfExists(out.resolve(f))
+        work.resolve(RECORDED).toFile().deleteRecursively()
+        val warmUps = if (sheet.cues.any { it.land }) 2 else 1
+        println("film: ${sheet.cues.size} cues, ${FilmSheet.fmt(sheet.endMs / 1000.0)} s from song time ${sheet.songS(0)} s; $warmUps warm-up take(s), then the recorded take")
         val job = Job(sheet, work, a.books) { song?.let { FilmSong(it.track, it.viz, it.lrc) } }
-        val warm = take(1, job, null, emptyMap())
-        println("film: warm-up take: ${summary(warm)}")
-        val lags = lags(warm)
-        val rec = take(2, job, out.resolve("film.mkv"), lags)
-        println("film: recorded take: ${summary(rec)}")
-        val failures = ArrayList(rec.failures)
-        val blind = rec.fired.map { it.first }.filter { it.land && (it.line to it.rep) !in lags }
-        if (blind.isNotEmpty()) failures += "`@`: the warm-up take saw no panel change after ${lines(blind)} before the next input: fired at the sheet's time"
-        failures += rule(rec)
-        if (failures.isEmpty() || Files.isRegularFile(out.resolve("film.mkv"))) {
-            val joined = join(sheet, out, work, a.song, logo, clips)
-            if (joined != null) failures += joined
+        val takes = ArrayList<Take>()
+        val failures = ArrayList<String>()
+        while (takes.size < warmUps && failures.isEmpty()) {
+            val warm = take(Take(takes.size + 1), job, null, emptyMap()).also { takes += it }
+            println("film: warm-up take ${warm.n}: ${summary(warm)}")
+            failures += warmFailures(warm)
         }
-        val journal = work.resolve("take2/journal.jsonl")
-        val compared = a.journal?.let { g ->
-            val log = work.resolve("journal-compare.txt")
-            val rc = exec(listOf("python3", "$JOURNAL_REPORT", "--compare", "$journal", "$g"), log)
-            if (rc != 0) failures += "the comparison with $g ended with $rc (its output: $log)"
-            Files.readString(log)
+        val lags = lags(takes.last())
+        if (failures.isEmpty()) {
+            val rec = take(Take(takes.size + 1, recorded = true), job, out.resolve("film.mkv"), lags).also { takes += it }
+            println("film: recorded take: ${summary(rec)}")
+            failures += rec.failures + rule(rec)
+            // a film cut off by its encoder is not joined: with the song to `end` it would look whole
+            if (rec.filmed) join(sheet, out, work, a.song, logo, clips)?.let { failures += it; Files.deleteIfExists(out.resolve("final.mp4")) }
         }
-        writeTimes(out.resolve("times.txt"), a, sheet, warm, rec, lags, journal, compared)
-        println("film: wrote ${out.resolve("film.mkv")}, ${out.resolve("final.mp4")}, ${out.resolve("times.txt")}")
-        if (warm.failures.isNotEmpty()) println("film: the warm-up take said (not counted): ${warm.failures}")
+        writeTimes(out.resolve("times.txt"), a, sheet, takes, lags, failures, work)
+        println("film: wrote " + OUTPUTS.map { out.resolve(it) }.filter { Files.exists(it) }.joinToString(", "))
         if (failures.isEmpty()) { println("film: HOLDS"); return 0 }
-        println("film: ${failures.size} FAILURE(S):")
+        println("film: ${failures.size} FAILURE(S)" + (if (takes.last().recorded) ":" else ", stopped after warm-up take ${takes.size} of $warmUps, nothing recorded:"))
         for (f in failures) println("  - $f")
         return 1
     }
+
+    private val OUTPUTS = listOf("film.mkv", "final.mp4", "times.txt")
+    /** The recorded take's scratch under `OUT/work`; a warm-up's is `take<n>`. */
+    private const val RECORDED = "recorded"
+    private fun dirOf(work: Path, t: Take): Path = work.resolve(if (t.recorded) RECORDED else "take${t.n}")
 
     /** What ffprobe says of [f]: `duration` and the tags `title`, `artist`, `album`, each where the file has it. */
     private fun probe(f: Path): Map<String, String> {
@@ -274,20 +321,34 @@ internal object Film {
 
     /** One `set`: each key of [kv] is one write of its own, and the next waits until the shell and its settings record both
      *  read it back — one change that moves two keys can put one of them back when the record's word of the first arrives
-     *  before the second's (`ANIM-A1X-built.md` §0). Null when every key holds; else the first that does not. The bound is
-     *  the harness's backstop, never a policy. */
-    suspend fun setKeys(shell: wm.damage.core.shell.Shell, kv: List<Pair<String, kotlinx.serialization.json.JsonElement>>): String? {
-        suspend fun held(keys: List<Pair<String, kotlinx.serialization.json.JsonElement>>): String? {
-            val f = kotlinx.coroutines.CompletableDeferred<wm.damage.core.shell.ShellSettings>()
-            shell.services.runOnShell { f.complete(shell.settings) }             // after the write, on the loop
-            return FilmSheet.mismatch(kotlinx.coroutines.withTimeoutOrNull(10_000) { f.await() } ?: return "the shell's loop did not answer", keys)
+     *  before the second's (`ANIM-A1X-built.md` §0). A `music.` key ([FilmSheet.musicRow]) is written through [music]'s own
+     *  Settings row and read back from that row and from Music's record. Null when every key holds; else the first that
+     *  does not. The bound is the harness's backstop, never a policy. */
+    suspend fun setKeys(shell: wm.damage.core.shell.Shell, kv: List<Pair<String, JsonElement>>, music: Snapshot.MusicScene? = null): String? {
+        fun shown(row: StoredRow) = music!!.win.appSettings().first { it.name == row.label }
+        suspend fun held(keys: List<Pair<String, JsonElement>>): String? {
+            val f = kotlinx.coroutines.CompletableDeferred<String?>()
+            shell.services.runOnShell {                                         // after the write, on the loop
+                f.complete(FilmSheet.mismatch(shell.settings, keys.filter { FilmSheet.musicRow(it.first) == null }) ?: keys.firstNotNullOfOrNull { (k, v) ->
+                    FilmSheet.musicRow(k)?.let { r -> shown(r).current().takeIf { it != r.labelOf(v) } }?.let { "$k=$v reads back as $it" }
+                })
+            }
+            kotlinx.coroutines.withTimeoutOrNull(10_000) { f.join(); true } ?: return "the shell's loop did not answer"
+            return f.await()
         }
         for (one in kv) {
-            shell.updateSettings { FilmSheet.apply(it, listOf(one)) }
+            val (key, v) = one
+            val row = FilmSheet.musicRow(key)
+            if (row != null) shell.services.runOnShell { shown(row).apply(row.labelOf(v)) }
+            else shell.updateSettings { FilmSheet.apply(it, listOf(one)) }
             val start = clock()
-            val rec = shell.settingsSource?.takeIf { SettingsCore.known(one.first) }
-            while (rec != null && SettingsCore.valueIn(rec.state(), one.first) != one.second) {
-                if (clock() - start >= 10_000) return "the settings record did not take ${one.first}=${one.second}"
+            val rec = if (row == null) shell.settingsSource?.takeIf { SettingsCore.known(key) } else null
+            fun recorded(): Boolean = when {
+                row != null -> row.valueOf(music!!.record.state().itemNamed(row.id)?.takeIf { !it.gone }?.value) == v
+                else -> rec == null || SettingsCore.valueIn(rec.state(), key) == v
+            }
+            while (!recorded()) {
+                if (clock() - start >= 10_000) return "the settings record did not take $key=$v"
                 delay(1)
             }
             held(listOf(one))?.let { return it }
@@ -295,11 +356,10 @@ internal object Film {
         return held(kv)
     }
 
-    private fun take(n: Int, job: Job, film: Path?, lags: Map<Pair<Int, Int>, Long>): Take = runBlocking {
-        val t = Take(n)
+    private fun take(t: Take, job: Job, film: Path?, lags: Map<Pair<Int, Int>, Long>): Take = runBlocking {
         val (sheet, work, src) = Triple(job.sheet, job.work, job.books)
         val song = job.song()
-        val dir = work.resolve("take$n")
+        val dir = dirOf(work, t)
         dir.toFile().deleteRecursively()
         Files.createDirectories(dir)
         val books = takeBooks(src, dir)
@@ -319,7 +379,7 @@ internal object Film {
             val shell = world.shell
             val setupAt = clock()
             // the song plays from song time L; its place stands until film t = 0 (FilmSong's clock). Scope is Music Mode's
-            // visualizer from the start; another is chosen through Settings' own rows
+            // visualizer from the start; another is the sheet's (`set music.viz=…`) or Settings' own rows
             if (song != null) world.music.player.run {
                 cachedTracks += song.track.id
                 playQueue(listOf(song.track.ref()), 0, wm.damage.core.windows.music.Mode.QUEUE, song.track.title)
@@ -370,7 +430,7 @@ internal object Film {
                 // `@`: early by the warm-up's lag, never before the film nor before the cue written ahead of it
                 val lag = if (cue.land) lags[cue.line to cue.rep] ?: 0 else 0
                 val due = t0 + maxOf(0, cue.atMs - lag)
-                if (act is FilmSheet.Open) notches(cue, act, t0, lag, sim, t, ::fire)
+                if (act is FilmSheet.Open) notches(cue, act, t0, sim, t, ::fire)
                 sleepUntil(due)
                 checkOpened()
                 when (act) {
@@ -378,14 +438,14 @@ internal object Film {
                     is FilmSheet.Open -> { fire(cue, TAP); opened = cue }
                     is FilmSheet.SetKeys -> {
                         t.fired += cue to (clock() - t0)
-                        setKeys(shell, act.kv)?.let { t.failures += "line ${cue.line} ('${cue.source}'): $it" }
+                        setKeys(shell, act.kv, world.music)?.let { t.failures += "line ${cue.line} ('${cue.source}'): $it" }
                     }
                     else -> {}
                 }
             }
             sleepUntil(t0 + sheet.endMs)
             t.dropped = synchronized(sim) { sim.left.motion.foldsSinceBoot - folds0[0] + sim.right.motion.foldsSinceBoot - folds0[1] }
-            recorder()?.let { r -> r.thread.join(); r.finish()?.let { t.failures += it } }
+            recorder()?.let { r -> r.thread.join(); r.finish()?.let { t.failures += it } ?: run { t.filmed = true } }
             watch?.let { sim.detachListener(it) }
             opens.failure()?.let { t.failures += it }
         } finally {
@@ -395,15 +455,16 @@ internal object Film {
             world.close()
         }
         t.misses = notchMisses(t.mainNotches, t.plays.map { it.atMs })       // the engine has stopped: its plays are all noted
+        t.short = cutShort(t.mainNotches, t.plays, sheet.endMs)
         t
     }
 
     private val TAP = FilmSheet.GESTURES.getValue("tap").let { (id, stock) -> FilmSheet.Gesture("tap", id, stock) }
 
     /** `open`'s notches: as many as Main's row lies from the cursor the glasses' list holds (RIGHT's, read until the first
-     *  one is due — a cue before this one may still move it), each at its time less [lag]. A first notch already past its
-     *  time when the cues before it are done is a failure: they do not fit. */
-    private fun notches(cue: FilmSheet.Cue, o: FilmSheet.Open, t0: Long, lag: Long, sim: GlassFirmwareSim, t: Take, fire: (FilmSheet.Cue, FilmSheet.Gesture) -> Unit) {
+     *  one is due — a cue before this one may still move it), each at its own time (`@` is the tap's alone). A first notch
+     *  already past its time when the cues before it are done is a failure: they do not fit. */
+    private fun notches(cue: FilmSheet.Cue, o: FilmSheet.Open, t0: Long, sim: GlassFirmwareSim, t: Take, fire: (FilmSheet.Cue, FilmSheet.Gesture) -> Unit) {
         fun fail(what: String) { t.failures += "line ${cue.line} ('${cue.source}'): $what" }
         var n = 0
         while (true) {
@@ -412,18 +473,18 @@ internal object Film {
             val k = kotlin.math.abs(n)
             val due = if (k == 0) cue.atMs else o.notchMs.getOrNull(k - 1)
             if (count != SceneWorld.MAIN.size) {
-                if (clock() >= t0 + cue.atMs - lag) return fail("the glasses hold no list of Main's rows ($count rows)")
+                if (clock() >= t0 + cue.atMs) return fail("the glasses hold no list of Main's rows ($count rows)")
             } else if (due == null) return fail("its $k notches would begin before the film")
-            else if (clock() >= t0 + due - lag) {
-                if (k > 0 && clock() - (t0 + due - lag) > NOTCH_PLAY_MS) fail("its $k notches do not fit between the cue before it and its tap")
+            else if (clock() >= t0 + due) {
+                if (k > 0 && clock() - (t0 + due) > NOTCH_PLAY_MS) fail("its $k notches do not fit between the cue before it and its tap")
                 break
             }
             Thread.sleep(1)
         }
         val (id, stock) = FilmSheet.GESTURES.getValue(if (n > 0) "down" else "up")
         for (k in kotlin.math.abs(n) downTo 1) {
-            sleepUntil(t0 + o.notchMs[k - 1] - lag)
-            fire(cue.copy(atMs = o.notchMs[k - 1] - lag, rep = -k, land = false), FilmSheet.Gesture(if (n > 0) "down" else "up", id, stock))
+            sleepUntil(t0 + o.notchMs[k - 1])
+            fire(cue.copy(atMs = o.notchMs[k - 1], rep = -k, land = false), FilmSheet.Gesture(if (n > 0) "down" else "up", id, stock))
         }
     }
 
@@ -674,18 +735,30 @@ internal object Film {
             "${"%.2f".format((w.getOrNull(w.size / 2) ?: 0L) / 1000.0)} max ${"%.2f".format((w.lastOrNull() ?: 0L) / 1000.0)} ms; " +
             "${t.plays.size} plays; ${t.notches()} notches on Main, " +
             (if (t.misses.isEmpty()) "each opened a play; " else "${t.misses.size} opened no play within $NOTCH_PLAY_MS ms (${lines(t.misses)}); ") +
+            (if (t.short.isEmpty()) "" else "${t.short.size} stopped short; ") +
             (if (t.otherNotches == 0) "" else "${t.otherNotches} more notches in windows and menus, not judged; ") +
             "${t.presents} presents, queue high-water ${t.highWater}, ${t.frames} frames" + (if (t.failures.isEmpty()) "" else "; ${t.failures.size} failure(s)")
     }
 
-    /** `OUT/times.txt` (§1.4): every source of time in the film, each said measured, modeled or exact. */
-    private fun writeTimes(path: Path, a: Args, sheet: FilmSheet.Sheet, warm: Take, rec: Take, lags: Map<Pair<Int, Int>, Long>, journal: Path, compared: String?) {
+    /** `times.txt`'s first line: the verdict on every failure the run has ([failures]), each of them, the recorded take's
+     *  figures, and its `@` cues that landed over one frame off. [t] is the last take: a warm-up where the run stopped. */
+    fun firstLine(t: Take, failures: List<String>): String {
+        val off = offTime(t)
+        return (if (!t.recorded) "the run FAILS, stopped after warm-up take ${t.n}, nothing recorded" else "the recorded take ${if (failures.isEmpty()) "holds" else "FAILS"}") +
+            (if (failures.isEmpty()) "" else ": " + failures.joinToString("; ")) +
+            " (measured on this PC; the rule: none dropped, none later than one frame, every notch on Main opens a play that plays to its end): " +
+            "late steps ${t.lateOver()} later than $LATE_NOTE_MS ms, the worst ${"%.1f".format(t.worst())} ms (one frame ${"%.1f".format(LATE_LIMIT_MS)} ms); " +
+            "${t.dropped} dropped; ${t.notches()} up/down cues on Main, ${t.misses.size} opened no play within $NOTCH_PLAY_MS ms, ${t.short.size} stopped short" +
+            (if (t.recorded) "; `@` cues landed over one frame off: " + off.joinToString(", ").ifEmpty { "none" } else "")
+    }
+
+    /** `OUT/times.txt` (§1.4): every source of time in the film, each said measured, modeled or exact. The tables are the
+     *  last take's. */
+    fun writeTimes(path: Path, a: Args, sheet: FilmSheet.Sheet, takes: List<Take>, lags: Map<Pair<Int, Int>, Long>, failures: List<String>, work: Path) {
         val o = StringBuilder()
         fun line(s: String = "") { o.append(s).append('\n') }
-        line("the recorded take ${if (rule(rec).isEmpty()) "holds" else "FAILS"} (measured on this PC; the rule: none dropped, none later than one frame, " +
-            "every notch on Main opens a play): late steps ${rec.lateOver()} later than $LATE_NOTE_MS ms, the worst ${"%.1f".format(rec.worst())} ms " +
-            "(one frame ${"%.1f".format(LATE_LIMIT_MS)} ms); ${rec.dropped} dropped; ${rec.notches()} up/down cues on Main, " +
-            (if (rec.misses.isEmpty()) "each opened a play within $NOTCH_PLAY_MS ms" else "${rec.misses.size} opened no play within $NOTCH_PLAY_MS ms: ${lines(rec.misses)}"))
+        val rec = takes.last()
+        line(firstLine(rec, failures))
         line("# FILM F2 — ${a.sheet} — written ${java.time.LocalDateTime.now().withNano(0)}")
         line("# Times are seconds of the song; the film's first frame is at ${sheet.songS(0)} s (L" + (a.logo?.let { ", the length of the logo $it" } ?: ": no logo") +
             "). 'measured' below is this PC's run of the simulator in real time;")
@@ -711,11 +784,13 @@ internal object Film {
         line()
         line("cues (sheet time exact; fired = the hook's time on the run's clock, measured; flushes from that cue to the next, bytes")
         line("  sent, and the first flush's submit-to-ack time on this run's link — modeled; @lag = how early an `@` cue was due, the")
-        line("  time from its input to the first panel change in the warm-up take, measured on this PC; change = the first panel change")
-        line("  after this input and before the next, from the fired time, and landed = the same from the sheet's time: measured on this PC.")
-        line("  Under a visualizer, the clock's second or a play still running, the first change is that picture's next step):")
-        line("  %-9s %-9s %-7s %-34s %5s %9s %9s %8s %8s %10s %12s".format("sheet s", "fired s", "late ms", "cue", "@lag", "change ms", "landed ms", "flushes", "bytes", "1st bytes", "1st ms(mod)"))
-        val flushes = journalFlushes(journal)
+        line("  time from its input to its picture in the last warm-up take, measured on this PC; change = from the fired time to this")
+        line("  input's picture — a transition's first play (slot 2 or 3 below) where the input is no notch and one opens, else the first")
+        line("  panel change — before the next input, and landed = the same from the sheet's time: measured on this PC. A picture read")
+        line("  from a panel change under a visualizer, the clock's second or a play still running is that one's next step):")
+        fun row(vararg c: Any) = line("  %-9s %-9s %-7s %5s %9s %9s %8s %8s %10s %12s  %s".format(*c))
+        row("sheet s", "fired s", "late ms", "@lag", "change ms", "landed ms", "flushes", "bytes", "1st bytes", "1st ms(mod)", "cue")
+        val flushes = journalFlushes(dirOf(work, rec).resolve("journal.jsonl"))
         for ((i, f) in rec.fired.withIndex()) {
             val (cue, firedMs) = f
             val from = firedMs
@@ -725,10 +800,9 @@ internal object Film {
             val first = mine.firstOrNull()
             val lag = if (cue.land) lags[cue.line to cue.rep] else null
             val landed = rec.landed(i)
-            line("  %-9s %-9s %-7s %-34s %5s %9s %9s %8d %8d %10s %12s".format(sheet.songS(cue.atMs), sheet.songS(firedMs),
-                "${firedMs - cue.atMs + (lag ?: 0)}", (source + if (cue.rep > 1) " (#${cue.rep})" else if (cue.rep < 0) " (notch ${cue.rep})" else "").take(34),
-                lag?.toString() ?: "-", landed?.let { "${it - firedMs}" } ?: "-", landed?.let { "${it - cue.atMs}" } ?: "-", mine.size, mine.sumOf { it.bytes },
-                first?.bytes?.toString() ?: "-", first?.ackMs?.toString() ?: "-"))
+            row(sheet.songS(cue.atMs), sheet.songS(firedMs), firedMs - cue.atMs + (lag ?: 0), lag ?: "-", landed?.let { it - firedMs } ?: "-",
+                landed?.let { it - cue.atMs } ?: "-", mine.size, mine.sumOf { it.bytes }, first?.bytes ?: "-", first?.ackMs ?: "-",
+                source + if (cue.rep > 1) " (#${cue.rep})" else if (cue.rep < 0) " (notch ${cue.rep})" else "")
         }
         line()
         line("plays on LEFT (P and T as sent: modeled; drawn/folded as this run's model drew them; 'glass P' is his journal's field 9,")
@@ -737,8 +811,8 @@ internal object Film {
         for (p in rec.plays) line("  %-9s %4d %5d %8.1f %4d %10.1f %6d %6d %8s".format(sheet.songS(p.atMs), p.slot, p.period,
             p.period / 1.024, p.steps, p.period * p.steps / 1.024, p.drawn, p.folded, "____"))
         line()
-        for (t in listOf(warm, rec)) {
-            line("take ${t.n} (${if (t.n == 1) "warm-up, not written" else "recorded"}), measured on this PC: ${summary(t)}")
+        for (t in takes) {
+            line("take ${t.n} (${if (t.recorded) "recorded" else "warm-up, not written"}), measured on this PC: ${summary(t)}")
             for (arm in Arm.entries) {
                 val l = t.late[arm.ordinal].sorted()
                 if (l.isNotEmpty()) line("  $arm: ${l.size} steps, lateness p50 %.1f p99 %.1f max %.1f ms".format(l[l.size / 2], l[minOf(l.size - 1, (l.size * 0.99).toInt())], l.last()))
@@ -746,10 +820,8 @@ internal object Film {
             for (f in t.failures) line("  FAILURE: $f")
         }
         line()
-        compared?.let { for (l in it.trimEnd().lines()) line(l) } ?: line("the shell's own work against his glasses: not compared (no journal=)")
-        line()
-        line("not in the film: the panel's refresh (2.8–4.4 ms, measured on Phase 2) is left out; the shell's own work is the")
-        line("  PC's JVM, not the phone's (the comparison above); a ring's coalescing is not modeled.")
+        line("not in the film: the panel's refresh (2.8–4.4 ms, measured on Phase 2) is left out; the shell's own work is the PC's")
+        line("  JVM, not the phone's (compared by hand: tools/journal_report.py --compare); a ring's coalescing is not modeled.")
         Files.writeString(path, o.toString())
     }
 

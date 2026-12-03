@@ -1,3 +1,4 @@
+{"t": 1800000004000, "ev": "done", "id": 900, "ok": true, "ackMs": 100, "bytes": 400}
 {"t": 1800000005000, "ev": "submit", "id": 1, "epoch": 1, "label": "TRANSITION+select", "via": "ble", "handleMs": 40, "assembleMs": 2, "in": 1, "inWaitMs": 0, "ops": []}
 {"t": 1800000005100, "ev": "done", "id": 1, "ok": true, "ackMs": 100, "bytes": 400}
 {"t": 1800000010000, "ev": "submit", "id": 2, "epoch": 1, "label": "TRANSITION+select", "via": "ble", "handleMs": 45, "assembleMs": 2, "in": 1, "inWaitMs": 10, "ops": []}
@@ -12,3 +13,4 @@
 {"t": 1800000030070, "ev": "done", "id": 6, "ok": true, "ackMs": 70, "bytes": 400}
 {"t": 1800000035000, "ev": "submit", "id": 7, "epoch": 1, "label": "TRANSITION+back", "via": "ble", "handleMs": -1, "assembleMs": 2, "in": 1, "inWaitMs": 0, "ops": []}
 {"t": 1800000035074, "ev": "done", "id": 7, "ok": true, "ackMs": 74, "bytes": 400}
+{"t": 1800000040000, "ev": "sub

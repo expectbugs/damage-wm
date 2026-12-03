@@ -219,9 +219,11 @@ object Snapshot {
         // record as the phone builds them (`ShellService`): the converted path; without it, the factory's own record
         val source = wc?.let { wm.damage.core.app.LocalWindowSource(wm.damage.core.windows.music.MusicCore(), it) }
         val player = wm.damage.core.windows.music.SimMusicPlayer(lib, now = { song?.now() ?: (FEED_T0 + skew.get()) }, source = source)
-        val win: wm.damage.core.windows.music.MusicGlasses = if (source != null)
-            wm.damage.core.windows.music.MusicGlasses(text, lib, player, scope, source.core as wm.damage.core.windows.music.MusicCore, source, clock)
-        else wm.damage.core.windows.music.MusicWindow(text, lib, player, scope, clock = clock)
+        /** The record the presenter is over: [source], or one of its own in memory (as `MusicWindow` builds it; FILM F2F reads
+         *  `set music.…` back from it). */
+        val record = source ?: wm.damage.core.app.LocalWindowSource(wm.damage.core.windows.music.MusicCore(),
+            wm.damage.core.app.MemoryRecord(wm.damage.core.windows.music.MusicCore.ACTIONS))
+        val win = wm.damage.core.windows.music.MusicGlasses(text, lib, player, scope, record.core as wm.damage.core.windows.music.MusicCore, record, clock)
     }
 
     /** Open the Music menu (from the NOW PLAYING root, 2026-09-03) and

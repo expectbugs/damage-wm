@@ -5,7 +5,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import wm.damage.core.app.StoredRow
 import wm.damage.core.shell.ShellSettings
+import wm.damage.core.windows.music.MusicCore
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.EvenHubMsg
 
@@ -14,13 +16,15 @@ import wm.damage.core.wire.EvenHubMsg
  * after a space). A cue is `TIME VERB …`; TIME is seconds from the song's start, or `bN`, the Nth beat of the beat list
  * (1-based; `b9.5` halfway between the 9th and the 10th). The film starts at song time L, the logo clip's length (0
  * without one; [Sheet.startMs]): a TIME under the logo is refused. A leading `@` ("land on it") on an input fires it early
- * by the lag the warm-up take measured from that input to the first panel change. Verbs:
+ * by the lag the warm-up take measured from that input to its picture ([Film.Take.landed]). Verbs:
  *  - a gesture, glassdrive's words (`tap double up down hold release`), optionally `xN /STEP`: N times, STEP apart (STEP
  *    in seconds, or `Kb` in beats — then TIME is a beat);
  *  - `set K=V …`: [ShellSettings] keys by their stored names; V is JSON, or a bare word read as a string; a key the
- *    settings do not have, a value they cannot hold, and a value `clamped()` would change are each refused here;
+ *    settings do not have, a value they cannot hold, and a value `clamped()` would change are each refused here. A K
+ *    `music.ROW` is one of Music's own ([musicRow]), V a word that row shows in Settings (`music.viz=Bars`,
+ *    `music.mm.viz=on`);
  *  - `open NAME [/STEP]`: notches to Main's row NAME (a window's id, [SceneWorld.MAIN]), STEP apart ([OPEN_STEP_S] when
- *    absent), then `tap` at TIME — the number of notches is read from the glasses' list at the run;
+ *    absent), then `tap` at TIME — the number of notches is read from the glasses' list at the run; an `@` is the tap's;
  *  - `cut FILE LEN`: LEN seconds of the clip FILE (a path, from the run's `cuts=` folder) full-frame from TIME; nothing
  *    but a label at TIME may lie under it;
  *  - `label TEXT` · `label -` (no label from there);
@@ -71,6 +75,10 @@ internal object FilmSheet {
         "release" to (0xE to EvenHubMsg.EV_RING_LONG_PRESS_RELEASE),
     )
     val HEIGHTS = listOf(288, 352, 416, 480)
+
+    /** `set music.…`: the keys, Music's stored rows ([MusicCore.ROWS]) by their record item, without its `glasses.`. */
+    private val MUSIC: Map<String, StoredRow> = MusicCore.ROWS.associateBy { "music." + it.id.removePrefix("glasses.") }
+    fun musicRow(key: String): StoredRow? = MUSIC[key]
 
     private val strict = Json { ignoreUnknownKeys = false }
     private val all = Json { encodeDefaults = true }
@@ -152,6 +160,11 @@ internal object FilmSheet {
                         val k = a.substringBefore('=', "")
                         if (k.isEmpty() || '=' !in a) err("'$a' is not K=V")
                         val vText = a.substringAfter('=')
+                        if (k.startsWith("music.")) {
+                            val row = musicRow(k) ?: err("Music has no '$k' (its keys: ${MUSIC.keys.joinToString(" ")})")
+                            return@map k to (row.options.firstOrNull { it.second == vText }?.first
+                                ?: err("'${row.label}' has no '$vText' (${row.options.joinToString(" ") { it.second }})"))
+                        }
                         // JSON where it is JSON (a number, true/false, an array, a quoted string); any other word is a string
                         // (the parser takes a bare word as an unquoted literal, which the settings' decoder then refuses)
                         val parsed = try { Json.parseToJsonElement(vText) } catch (e: Exception) { null }
@@ -160,7 +173,7 @@ internal object FilmSheet {
                         val v: JsonElement = if (parsed == null || bare) JsonPrimitive(vText) else parsed
                         k to v
                     }
-                    check(kv)?.let { err(it) }
+                    check(kv.filter { musicRow(it.first) == null })?.let { err(it) }
                     cues += Cue(n, atMs, SetKeys(kv), line, land = land)
                 }
                 verb == "open" -> {

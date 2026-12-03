@@ -79,6 +79,11 @@ class FilmSheetTest {
         assertTrue("clamped" in refused("0 set scrollEffect=sparkle\n1 end"))
         assertTrue("cannot hold" in refused("0 set heightMode=[1]\n1 end"))
         assertTrue("K=V" in refused("0 set scrollEffect\n1 end"))
+        // Music's own rows (D118): the words Settings shows, as the record stores them
+        assertEquals(listOf("music.viz" to JsonPrimitive("Bars"), "music.mm.viz" to JsonPrimitive(true), "music.vizRate" to JsonPrimitive(12)),
+            (parse("0 set music.viz=Bars music.mm.viz=on music.vizRate=12\n1 end").cues[0].act as FilmSheet.SetKeys).kv)
+        assertTrue("Music has no 'music.volume'" in refused("0 set music.volume=50\n1 end"))
+        assertTrue("'Visualizer' has no 'Sparkle' (Off Bars Scope Pulse Meter)" in refused("0 set music.viz=Sparkle\n1 end"))
     }
 
     @Test
@@ -153,6 +158,55 @@ class FilmSheetTest {
         for (c in s.cues.dropLast(1)) t.fired += c to c.atMs + 1
         t.changes += listOf(400L, 1001, 1091, 1200, 2050, 4033, 4517, 4600)
         assertEquals(mapOf((1 to 1) to 90L, (4 to 1) to 32L, (4 to 2) to 16L), Film.lags(t), "line 3's double changed nothing before line 4's")
+    }
+
+    /** FILM F2F (review V1 3): at `open`'s default step the scroll play's last steps fall between the tap and its answer, so
+     *  a tap's picture is the first play in a transition's slot (2 or 3), not the first panel change; a notch's is still
+     *  the first change. Watched to fail on 7f2a3582 (lag 16 ms for the tap, the scroll play's step). */
+    @Test
+    fun aTapsPictureIsItsTransitionNotTheRunningScrollPlay() {
+        val s = parse("@1 down\n@1.25 tap\n@3 double\n5 end")
+        val t = Film.Take(1)
+        for (c in s.cues.dropLast(1)) t.fired += c to c.atMs
+        t.plays += listOf(Film.Play(1002, 0, 16, 19), Film.Play(1335, 2, 46, 5), Film.Play(1400, 3, 46, 5))
+        t.changes += listOf(1005L, 1021, 1250, 1266, 1281, 1332, 1400, 3090)
+        assertEquals(mapOf((1 to 1) to 5L, (2 to 1) to 85L, (3 to 1) to 90L), Film.lags(t), "line 3's double opened no transition: the first change")
+    }
+
+    /** FILM F2F (review V1 1): `times.txt`'s first line is the verdict on every failure the run has, not the rule's alone — a
+     *  take whose encoder ended, with no step late, read "holds". Watched to fail on 7f2a3582. */
+    @Test
+    fun aFailedTakesFirstLineSaysSo() {
+        val dir = Files.createTempDirectory("damage-film-times")
+        try {
+            val s = parse("@1 tap\n3 end")
+            val t = Film.Take(2, recorded = true)
+            t.fired += s.cues[0] to 920L
+            t.changes += 1000L
+            val a = Film.Args(dir.resolve("sheet.txt"), dir, null, null, null)
+            fun first(failures: List<String>): String {
+                Film.writeTimes(dir.resolve("times.txt"), a, s, listOf(Film.Take(1), t), Film.lags(t), failures, dir)
+                return Files.readAllLines(dir.resolve("times.txt")).first()
+            }
+            assertTrue(first(emptyList()).startsWith("the recorded take holds (") && first(emptyList()).endsWith("over one frame off: none"), first(emptyList()))
+            t.failures += "ffmpeg stopped taking frames at 12"
+            val f = first(t.failures)
+            assertTrue(f.startsWith("the recorded take FAILS: ffmpeg stopped taking frames at 12 ("), f)
+            t.changes[0] = 1017L
+            assertTrue(first(emptyList()).endsWith("over one frame off: line 1 (+17 ms)"), first(emptyList()))
+        } finally { dir.toFile().deleteRecursively() }
+    }
+
+    /** D119: a play on Main that stopped short fails the take, unless a later notch is inside it or the film ends in it. */
+    @Test
+    fun aPlayCutShortOnMainFailsTheTake() {
+        val s = parse("1 down x2 /0.2\n2 down\n3 down\n3.2 end")
+        val fired = s.cues.dropLast(1).map { it to it.atMs }
+        fun play(at: Long, drawn: Int, folded: Int = 0) = Film.Play(at, 0, 16, 19).also { it.drawn = drawn; it.folded = folded }
+        val short = Film.cutShort(fired, listOf(play(1002, 13), play(1202, 18, 1), play(2003, 6), play(3002, 12)), s.endMs)
+        assertEquals(listOf(2000L), short.map { it.first.atMs }, "the first notch's was the next one's doing, the last is under the end")
+        assertTrue("line 2 (6 of 19 steps)" in Film.shortFailure(short)!!)
+        assertNull(Film.shortFailure(emptyList()))
     }
 
     /** D-entry "The settings fault ba1x87 reports": two keys in one `set` both hold — each is one record write, read back
