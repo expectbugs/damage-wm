@@ -21,7 +21,8 @@ formats through that file's builders, never from the firmware C.
     DAMAGE_VECTOR_DIR=OUT_DIR ./gradlew :core:cleanTest :core:test \
         --tests '*ConformanceVectorTest*'                                    # the simulator agrees?
 
-`--corrupt` truncates or flips a byte in one message in eight. **It has one KNOWN false
+`--corrupt` truncates or flips a byte in one message in eight, and writes what it changed to `OUT_DIR.changes.tsv`, beside
+the folder (file, step, the op's index in it, the change). **It has one KNOWN false
 positive**, so read a corrupted-set disagreement before believing it: a mode-3/6 stream whose
 data inflates completely and fails only its trailing adler check makes the C write the whole box
 (zlib hands back the bytes and the error together) where `Zl.inflateRleInto` writes nothing for
@@ -86,21 +87,26 @@ never into the repository.
 
 `--c4` (with `--c3`; stage FZ, `FIRMWARE.md` §8.10) adds build C4's engine pieces, every draw behind the switch and after
 `--c3`'s, so that `--c3` seeds write the vectors they wrote before:
-- ROWS (§8.4, §8.5): row tables plain and RING (1..40 rows) over records of RUNs in two fonts, PIECEs and FILLs; programs
-  with role 0, 1 or 2 alone, the arriving and leaving tracks on one schedule with and without `box`, m 1..32, per-lens
-  tracks, OWN (over `new`, beside a moving in-place track, over a still one) and not, a first row and an m from a
-  parameter; a pair of programs at exactly the cap and one unit past it; list programs (the three-track pan, the body's
-  pan) bound at the start on entries 0 and 1 with a step of ±1, ±3, ±5 or ±7 and kind-3 parameters; and `BAD_ROWS`,
-  one malformed field each, five a file in turn, each played once after the start and again among the messages; one
-  program a file played to its end with a wake a step;
-- PULSE (§8.6): schedules of every depth, t0 and length, count 0, each value at its limit and one past it, a message cut
-  or long, alone, in a batch and in a self-test step; the `brightness` op; wakes aimed at the grid of the running
-  schedule, and while one runs a renewal, a live keyframe, a disarm and every release point, the lapse among them.
+- ROWS (§8.4, §8.5): row tables plain and RING (1..40 rows) over records of RUNs in two fonts, PIECEs and FILLs;
+  programs with role 0, 1 or 2 alone, the arriving and leaving tracks on one schedule with and without `box`, m 1..32,
+  per-lens tracks, OWN (over `new`, beside a moving in-place track, over a still one) and not, a first row and an m from
+  a parameter; a pair of programs at exactly the cap and one unit past it; list programs (the three-track pan, the
+  body's pan) bound at the start on entries 0 and 1 with a step of ±1, ±3, ±5 or ±7 and kind-3 parameters; the phone's
+  own bound form (stage FZ2, `phone_list`): every track per lens, Scramble's three role pairs with N = max(1, n // 3),
+  Depth's two segments in a track with a level fade, an ease from a table; and `BAD_ROWS`, one malformed field each,
+  five a file in turn, each played once after the start and again among the messages; one program a file played to its
+  end with a wake a step, and three row lists fired on entries 0 and 1 the same way, each with its COMMIT;
+- PULSE (§8.6): schedules of every depth, t0 and length, count 0, each value at its limit (with a swell long enough to
+  post) and one past it, a message cut or long, alone, in a batch and in a self-test step; the `brightness` op; wakes
+  aimed at the grid of the running schedule, and while one runs a renewal, a live keyframe, a disarm and every release
+  point, the lapse among them.
 A session that is down (released, lapsed, disarmed) is brought back sooner than under `--c3`, or a long file would play
 little. Every file lists "features" `[0x3dff, 0x11fdff]`, except one in which a message names a program in a form only
 one of those two builds knows (a byte `--c3` or `--corrupt` changed: `one_build`), which lists `0x3dff` alone.
-With `--corrupt` three in ten of its messages of modes 19 and 26 are changed, the others as ever. Its sets are written
-under the stage's scratch, never into the repository.
+With `--corrupt` three in ten of its messages of modes 19 and 26 are changed, the others as ever; and one bit is flipped
+in one to three of the records a ROWS program reads (`changed_rows`: a record, its table, alphabet, font entry, glyph or
+picture), messages name that program while it stands, and the sound bytes come back; three PULSEs a file are changed at
+the start. `--c4` with `--c5a` is an error. Its sets are written under the stage's scratch, never into the repository.
 """
 import argparse, json, pathlib, random, struct, sys, zlib
 from copy import deepcopy                         # `copy` is make_vectors' mode-9 builder
@@ -126,6 +132,7 @@ from make_vectors import (  # noqa: E402
 
 DRAW2, PROBE = 0x0004, 0x8000
 CORRUPT = False
+CHANGED = []                                      # --corrupt: (the op, what was changed), read by main() for the .changes.tsv
 C1 = False
 C2 = False
 C3 = False
@@ -169,11 +176,20 @@ def build_cache(r):
     return c, recs, table_off4
 
 def corrupt(r, b):
-    b = bytearray(b)
+    """The changed message as an op; `CHANGED` says what was changed."""
+    b, n = bytearray(b), len(b)
     k = r.random()
-    if k < 0.4 and len(b) > 1: return bytes(b[:r.randrange(1, len(b))])        # truncate
-    if k < 0.7 and b: b[r.randrange(len(b))] ^= 1 << r.randrange(8); return bytes(b)
-    return bytes(b) + bytes(r.randrange(1, 8))                                  # trailing junk
+    if k < 0.4 and n > 1: b = b[:r.randrange(1, n)]; what = f"cut to {len(b)} of {n} B"
+    elif k < 0.7 and b:
+        i = r.randrange(n); bit = r.randrange(8)
+        b[i] ^= 1 << bit; what = f"bit {bit} of byte {i} flipped"
+    else: b += bytes(r.randrange(1, 8)); what = f"{len(b) - n} B appended"
+    return changed(b, what)
+
+def changed(b, what):
+    op = msg(bytes(b))
+    CHANGED.append((op, what))
+    return op
 
 def gen(seed, nsteps):
     if C1 or C2 or C3: return gen_c1(seed, nsteps, c2=C2 or C3, c3=C3)
@@ -208,8 +224,7 @@ def gen(seed, nsteps):
             m = rnd_msg(r, recs, table_off4, fid)
             if any(x[0] == 3 for x in [m]): pass
             if m[:1] == b"\x03" or m[:1] == b"\x83": fid += 1
-            if CORRUPT and r.random() < 0.12: m = corrupt(r, m)
-            ops.append(msg(m))
+            ops.append(corrupt(r, m) if CORRUPT and r.random() < 0.12 else msg(m))
         steps.append(step(*ops))
     return {"name": f"fuzz-{seed:04d}", "contract": 2, "panel": True, "steps": steps}
 
@@ -882,7 +897,8 @@ def build_c4(r, c, cc, seed):
     for kind in ("one", "one", "mix", "pair", "box", "lens", "par", "own", "own", "own"):
         rec, P = rnd_rprog(r, cc, kind)
         cc["rows"].append((c.add(rec), rec, P))
-    cc["rlist"] = [rnd_rlist(r, c, cc, k) for k in ("pan", "body", "body")]
+    cc["rlist"] = [rnd_rlist(r, c, cc, k) for k in ("pan", "body", "body")] + [
+        phone_list(r, c, cc, f) for f in ("scramble", ("depth", "fall", "depth", "slide", "none")[seed % 5])]
     cc["lprogs"] += [p[0] for p in cc["rlist"]]       # the older draws' SETs and COMMITs name them too, with any parameters
     cc["rbad"] = rows_cap(r, c, cc) if seed % 2 else []
     for i in range(5):
@@ -890,7 +906,7 @@ def build_c4(r, c, cc, seed):
         rec, P, how = (BAD_ROWS[name](r, c, cc) + ((0, 0, 0, 0), "play"))[:3]
         cc["rbad"].append((c.add(rec), P, how, name))
     assert len(c.buf) <= 0x8000                       # below `rnd_c1`'s large mode-25 write
-    cc["rec_bytes"] = {o4: d for o4, d in c.entries}
+    cc["rec_bytes"], cc["buf"] = {o4: d for o4, d in c.entries}, bytes(c.buf)
 
 def rnd_codes(r, n):
     """n codes of a RUN with their advances: mostly letters a little apart, code 32 and 0, kerned, far and s8's ends now and then."""
@@ -990,6 +1006,52 @@ def rnd_rlist(r, c, cc, kind):
                 track(B, 0xFF, rws(n, tab[0], 1, role=1, noise=N, x=24, y=61 + 16 * k, seed=s_, opt=ox, pref0=pref(1, F_AUX0))),
                 track(C, 1, rws(n, tab[0], 4, x=24, y=82 + 16 * k, dy=-16, pref0=pref(3, F_AUX0))), reg=False)
     return c.add(rec), tab[1], tab[2], lambda st: [(K_CUR, -k - 1), (K_CUR, 0), (K_CUR, st), (K_CUR, 1 + st)]
+
+def phone_list(r, c, cc, form):
+    """A bound list in the phone's own form (`ScrollEffects.rowsPan` at ce4368a3, its structure; the numbers are drawn): every
+    track per lens, the rows at one depth and the band at another, first rows from kind-3 parameters, a row table and a band
+    table of one length. `scramble`: up to three pairs (the rows above, the rows below, the band), the arriving rows over
+    level 0 and the leaving ones over none, with or without `box`, N = max(1, n // 3), a seed a pair. The others: the rows
+    above and below moving one pitch, and the band — `depth` two ROWS segments (dx and dxR opposed, a level fade), `fall` and
+    `slide` a leaving and an entering track, `none` one step. Fall's ease is a table, Depth's and Slide's may be one
+    → what `rnd_rlist` gives."""
+    count, ring, pitch = r.choice([8, 12, 40]), r.random() < 0.5, r.choice([14, 16, r.randrange(12, 30)])
+    tabs = [c.add(tab_([r.choice(cc["rrec"][:10]) for _ in range(count)], pitch=pitch, alpha=r.choice(cc["alphas"]), ring=ring)) for _ in range(2)]
+    n = r.choice([r.randrange(2, 9), 9, 10, 11, r.randrange(12, 21)]) if form == "scramble" else 1 if form == "none" else r.randrange(2, 13)
+    kA, kB = r.randrange(0, 6), r.randrange(0, 6)
+    if r.random() < 0.6: kA, kB = max(1, kA), max(1, kB)
+    up, bh, w = r.choice([1, -1]), r.randrange(14, 40), r.randrange(60, 560)
+    dL, dB = r.randrange(-12, 13), r.randrange(-12, 13)
+    cx, y = r.randrange(12, 640 - 24 - w + 1), kA * pitch + r.randrange(0, 480 - (kA + kB) * pitch - bh + 1)
+    two = lambda xL, xR, t, w_, h: (rect(xL, t, w_, h), rect(xR, t, w_, h))
+    above, below = two(cx - dL, cx + dL, y - kA * pitch, w, kA * pitch), two(cx - dL, cx + dL, y + bh, w, kB * pitch)
+    band = two(cx - max(dL, dB), cx + min(dL, dB), y, w + abs(dL - dB), bh)
+    at = lambda d, t, i, **kw: dict(x=cx - d, xR=cx + d, y=t, pref0=pref(i, F_AUX0), **kw)
+    tr = []
+    if form == "scramble":
+        N, tag, ease, seed = max(1, n // 3), r.choice([0, 0, 0x80]), r.choice([0, 0, 1]), r.randrange(0x10000)
+        def pair(a, tab, m, d, t, new, old):
+            kw = dict(noise=N, seed=seed + len(tr) // 2 & 0xFFFF, ease=ease)
+            tr.extend([track(a, 0, rws(n, tab, m, role=2, opt=tag, **at(d, t, new), **kw)),
+                       track(a, 0xFF, rws(n, tab, m, role=1, opt=tag | box, **at(d, t, old), **kw))])
+        box = r.choice([8, 8, 0])
+        if kA: pair(above, tabs[0], kA, dL, y - kA * pitch, 1, 0)
+        if kB: pair(below, tabs[0], kB + 1, dL, y + bh - pitch, 3, 2)
+        pair(band, tabs[1], 1, dB, y, 3, 2)
+        return c.add(prog2(*tr, reg=False)), count, ring, lambda st: [(K_CUR, -kA), (K_CUR, st - kA), (K_CUR, 0), (K_CUR, st)]
+    by_table = form == "fall" or form != "none" and r.random() < 0.5
+    lo, hi = (0, 4097) if form == "depth" else (-600, 5000)                       # a level fade stays inside 0..15
+    def ez(k): return dict(ease=TABLE, table=c.add(easing([r.randrange(lo, hi) for _ in range(k - 1)] + [4096]))) if by_table else dict(ease=0 if form == "none" else 1)
+    e = ez(n)
+    if kA: tr.append(track(above, 0, rws(n, tabs[0], kA + 1, dy=-up * pitch, **at(dL, y - (kA + (up < 0)) * pitch, 0), **e)))
+    if kB: tr.append(track(below, 0, rws(n, tabs[0], kB + 1 + (up > 0), dy=-up * pitch, **at(dL, y + bh - pitch, 2), **e)))
+    if form == "depth":
+        k, far, sh_ = r.randrange(1, n), r.choice([8, r.randrange(16)]), dL - dB
+        tr.append(track(band, 0, rws(k, tabs[1], 1, dx=-sh_, dxR=sh_, lvl=(15, far), **at(dB, y, 2), **ez(k)),
+                        rws(n - k, tabs[1], 1, dx=sh_, dxR=-sh_, lvl=(far, 15), **at(dL, y, 3), **ez(n - k))))
+    elif form == "none": tr.append(track(band, 0, rws(1, tabs[1], 1, **at(dB, y, 3))))
+    else: tr += [track(band, 0, rws(n, tabs[1], 1, dy=-up * bh, **at(dB, y, 2), **e)), track(band, 0xFF, rws(n, tabs[1], 1, dy=-up * bh, **at(dB, y + up * bh, 3), **e))]
+    return c.add(prog2(*tr, reg=False)), count, ring, lambda st: [(K_CUR, -kA - (st < 0)), (0, 0), (K_CUR, 0), (K_CUR, st)]
 
 def rows_cap(r, c, cc):
     """§8.5's term at the cap (§7.12): two programs of m 17 or 32 rows over the panel, the last row's FILLs bringing the
@@ -1100,7 +1162,9 @@ def c4_table(r, cc, table):
 def c4_doors(r, cc, steps, now, seed):
     """Before the first keyframe, in one file of eight, a PULSE (the shadow stands with the lease). After the start, a step each: every program of
     cc["rbad"] named once (a RETARGET after its PLAY); one program with rows, in turn by the file's seed, with a wake a
-    step to its end; two of `PULSE_LIMITS`, in turn; in one file of four a PULSE inside a self-test step (8)."""
+    step to its end; three row lists fired and played through (`c4_fires`); under --corrupt three rounds of changed row
+    records and three changed PULSEs; two of `PULSE_LIMITS`, in turn (`limit_steps`); in one file of four a PULSE inside a
+    self-test step (8)."""
     if seed % 8 == 3: steps.insert(1, step({"tick": 1000}, msg(pulse(*rnd_sched(r)))))
     for b in cc["rbad"]:
         now += r.randrange(1, 60)
@@ -1115,13 +1179,111 @@ def c4_doors(r, cc, steps, now, seed):
     for _ in range(max(sum(s["steps"] for s in ss) for _, _, ss in tracks)):
         now += 34
         steps.append(step({"tick": now}, wake()))
-    for i in (0, 1):
-        now += 20
-        steps.append(step({"tick": now}, msg(pulse(*PULSE_LIMITS[(2 * seed + i) % len(PULSE_LIMITS)])), {"tick": now + 64}, wake()))
-        now += 64
+    todo = [x for rl in (cc["rlist"][3], cc["rlist"][4], cc["rlist"][seed % 3]) for x in c4_fires(r, cc, rl)]
+    if CORRUPT:
+        for how in ("play", "list", "either"): todo += changed_rows(r, cc, how)
+        for k in range(3):
+            m = bytearray(pulse(*rnd_sched(r)))
+            i, b = r.randrange(2, 16), r.randrange(8)
+            if k == 0: o = changed(m[:i], f"PULSE cut to {i} of 16 B")
+            elif k == 1: o = changed(m + bytes([r.randrange(256)]), "PULSE 1 B long")
+            else: m[i] ^= 1 << b; o = changed(m, f"PULSE bit {b} of byte {i} flipped")
+            todo += [(20, [o]), (64, [wake()])]
+    for i in (0, 1): todo += limit_steps(r, cc, PULSE_LIMITS[(2 * seed + i) % len(PULSE_LIMITS)])
+    for d, ops in todo:
+        now += d
+        steps.append(step({"tick": now}, *ops))
+        if any("lease" in o for o in ops): cc["acq"] = now
     if r.random() < 0.25:
         steps.append(step({"tick": now}, msg(bytes([16, 0])), msg(bytes([16, 1]) + pulse(*rnd_sched(r))), msg(bytes([16, 2]))))
     return now
+
+def c4_fires(r, cc, rl, fires=(UP, DOWN), st=None):
+    """A row list bound on entries 0 and 1 with its cursor in the middle, each entry fired and played through (a wake at every
+    step's due tick up to T), then a COMMIT of the last fire — after its end, or with half of its steps due
+    → [(ticks to pass, ops)]."""
+    p4, count, ring, args = rl
+    mid, st = count // 2, st or r.choice([1, -1, 1, 5] if count > 11 else [1, -1, 3, -3])
+    lst, *sets = rbind(r, cc, rl, st)
+    per, T = sets[0][8], max(sum(s["steps"] for s in ss) for _, _, ss in parse_prog(cc["rec_bytes"][p4], 0)[3])
+    out = [(r.randrange(1, 60), [msg(lst), msg(discard(0xFF, cc["seq"] + 1 & 0xFFFF, 0, mid)), *[msg(m) for m in sets]])]
+    for ev in fires:
+        cc["seq"] += 1                                # RIGHT's S, as `gen_c1` counts it
+        out += [(r.randrange(1, 60), [{"input": [RING, ev, r.randrange(200)]}]), (0, [wake()])] + [(per, [wake()])] * (T - 1)
+    before, a = (mid + st * (len(fires) - 1), args(-st if fires[-1] == DOWN else st))
+    if ring: before %= count
+    done = (before + (-st if fires[-1] == DOWN else st)) % count
+    cm = (0, [msg(commit(0, cc["seq"] & 0xFFFF, 0, done, p4, [before + v if k == K_CUR else 0 if k else v for k, v in a]))])
+    out.insert(len(out) if r.random() < 0.5 else len(out) - T // 2, cm)
+    return out + [(per, [wake()])]
+
+def rows_read(buf, size, o4, P):
+    """What the ROWS segments of the program at o4 read under P, from the sound cache `buf` (size: its entries' lengths by
+    off4) → {(what, first byte, end)}: of §8.5's read range, the header, the entries and the records that are followed."""
+    out, rd = set(), lambda p: buf[p] | buf[p + 1] << 8
+    for s in (subst(s, P) for _, _, ss in parse_prog(buf, o4 * 4)[3] for s in ss):
+        if s["verb"] != 6 or s["kind"] != 2: continue
+        t, first = s["src"] * 4, s["aux0"] - 65536 if s["aux0"] > 32767 else s["aux0"]
+        n, al = rd(t), None
+        out.add(("table", t, t + 8))
+        if s["aux1"] >> 8 & 3 and s["h1"] & 255: a = rd(t + 4) * 4; al = buf[a + 1:a + 1 + buf[a]]; out.add(("alphabet", a, a + 1 + buf[a]))
+        for i in range(first, first + (s["aux1"] & 63)):
+            if buf[t + 6] & 1: i %= n
+            elif not 0 <= i < n: continue
+            o = rd(t + 8 + 2 * i) * 4
+            out |= {("table", t + 8 + 2 * i, t + 10 + 2 * i), ("record", o, o + rd(o))}
+            q, e = o + 4, o + rd(o)
+            while q < e:
+                if buf[q] == 1:
+                    codes = {buf[q + 10 + 2 * k] for k in range(buf[q + 8])} - {0, 32}
+                    for p in {rd(q + 2) * 4 + 2 * (k - 32) for k in (codes | set(al or ()) if codes else ()) if k > 32}:
+                        out |= {("font", p, p + 2), ("glyph", rd(p) * 4, rd(p) * 4 + size[rd(p)])}
+                elif buf[q] == 2: g = rd(q + 2); out.add(("picture", g * 4, g * 4 + size[g]))
+                q += {1: 10 + 2 * buf[q + 8], 2: 8, 3: 10}[buf[q]]
+    return out
+
+def changed_rows(r, cc, how):
+    """--corrupt: one bit of one byte flipped in one to three of the records a ROWS program reads, by a mode-19 write the
+    lens takes; then messages that name the program while the changed bytes stand — a PLAY and a PLAY of it again in
+    another slot, or a row list's SETs, a fire and its COMMIT (`c4_fires`) —; then the sound bytes again
+    → [(ticks to pass, ops)]."""
+    play_ = how == "play" or how == "either" and r.random() < 0.5
+    buf, size = cc["buf"], {o4: len(d) for o4, d in cc["rec_bytes"].items()}
+    if play_: p4, _, P = r.choice(cc["rows"]); P = P or (0, 0, 0, 0)
+    else:
+        rl, st = r.choice(cc["rlist"]), r.choice([1, -1]); p4 = rl[0]
+        P = [rl[1] // 2 + a if k == K_CUR else 0 if k else a for k, a in rl[3](st)]
+    whole = sorted(rows_read(buf, size, p4, P))
+    new, flips, words = bytearray(buf), [], set()
+    for _ in range(r.choice([1, 1, 2, 3])):
+        kind = r.choice(sorted({w for w, _, _ in whole}))
+        what, lo, hi = r.choice([w for w in whole if w[0] == kind])
+        i, b = r.randrange(lo, hi), r.randrange(8)
+        if new[i] != buf[i]: continue                 # one flip a byte: two could cancel
+        new[i] ^= 1 << b; words.add(i // 4); flips.append(f"{what}: bit {b} of cache byte {i}")
+    put = lambda src: cache_write2(*[(w, bytes(src[w * 4:w * 4 + 4])) for w in sorted(words)])
+    write = changed(put(new), "a row record flipped (" + "; ".join(flips) + f"), read by the program at off4 {p4}")
+    if play_:
+        per = r.choice([16, 34])
+        out = [(r.randrange(1, 60), [write]), (1, [msg(play(1, per, p4, r.randrange(0x10000), cc["cap"], P))]), (per, [wake()]), (2 * per, [wake()]),
+               (1, [msg(play(2, per, p4, r.randrange(0x10000), cc["cap"], P))]), (per, [wake()])]
+    else: out = [(r.randrange(1, 60), [write])] + c4_fires(r, cc, rl, (UP,), st)
+    return out + [(1, [msg(put(buf))])]
+
+def sched_ok(t0, per, cnt, dep, at, de):
+    """§8.6's values: whether a PULSE of them is taken (count 0: yes, and it is no schedule)."""
+    return cnt == 0 or (cnt <= 256 and abs(t0) <= 65_536 and 87_552 <= per <= 1_048_576 and 1 <= abs(dep) <= 25 and de >= 1
+                        and at + de <= per // 256 and t0 + (cnt - 1) * per // 256 + at + de <= 90_000)
+
+def limit_steps(r, cc, v):
+    """One of `PULSE_LIMITS` with a stock byte at which its levels show, a wake near the top of the first swell that is ahead
+    (T0's where t0 is ahead) and one after it, the lease renewed where the clock went far → [(ticks to pass, ops)]."""
+    t0, per, cnt, dep, at, de = v
+    b = {1: 200, -1: 100, 25: 90}.get(dep) or r.choice([50, 50, 90])
+    out = [(20, [{"brightness": b}, msg(pulse(*v))])]
+    if not cnt or not sched_ok(*v): return out + [(64, [wake()])]
+    s = t0 if t0 >= 0 else t0 + (-t0 * 256 + per - 1) // per * per // 256
+    return out + [(s + 96, [wake()] + ([{"lease": "acquire"}] if s > 9_000 else [])), (at + de - 64, [wake()])] + ([(1, [{"brightness": 50}])] if b > 99 else [])
 
 def rnd_rows(r, cc, slot):
     """A message about rows that is not a good program's PLAY (`rnd_play2` draws those): a malformed program, a row list's
@@ -1146,11 +1308,13 @@ def rnd_sched(r):
     cnt = min(256, (90_000 - t0 - at - de) * 256 // per + 1)          # the end bound's largest count
     return t0, per, min(cnt, r.choice([1, 2, 3, 5, 20, cnt])), r.choice([1, -1]) * r.choice([1, 25, r.randrange(1, 26), r.randrange(10, 26)]), at, de
 
-# each value at its limit (taken) and one past it (12), count 0 with the others out of range (taken): `v6-pulse-fail`'s
-PULSE_LIMITS = ((0, 87_552, 256, 1, 0, 1), (0, 87_552, 257, 1, 0, 1), (65_536, 102_400, 1, 5, 10, 10), (65_537, 102_400, 1, 5, 10, 10),
-                (-65_536, 102_400, 1, 5, 10, 10), (-65_537, 102_400, 1, 5, 10, 10), (0, 87_551, 1, 5, 10, 10), (0, 1_048_576, 1, 5, 10, 10),
-                (0, 1_048_577, 1, 5, 10, 10), (0, 102_400, 1, 25, 10, 10), (0, 102_400, 1, -25, 10, 10), (0, 102_400, 1, 26, 10, 10),
-                (0, 102_400, 1, -26, 10, 10), (0, 102_400, 1, 0, 10, 10), (0, 102_400, 1, 5, 10, 0), (0, 102_400, 1, 5, 200, 200),
+# each value at its limit (taken) and one past it (12), count 0 with the others out of range (taken): `v6-pulse-fail`'s, with
+# an attack and a decay long enough for a grid point inside the swell (t0 -65,536 with the beats that reach now)
+PULSE_LIMITS = ((0, 87_552, 256, 5, 100, 100), (0, 87_552, 257, 5, 100, 100), (65_536, 102_400, 1, 5, 100, 100), (65_537, 102_400, 1, 5, 100, 100),
+                (-65_536, 102_400, 170, 5, 100, 100), (-65_537, 102_400, 170, 5, 100, 100), (0, 87_551, 1, 5, 100, 100), (0, 1_048_576, 1, 5, 100, 100),
+                (0, 1_048_577, 1, 5, 100, 100), (0, 102_400, 1, 25, 100, 100), (0, 102_400, 1, -25, 100, 100), (0, 102_400, 1, 26, 100, 100),
+                (0, 102_400, 1, -26, 100, 100), (0, 102_400, 1, 0, 100, 100), (0, 102_400, 1, 1, 100, 100), (0, 102_400, 1, -1, 96, 100),
+                (0, 102_400, 1, 5, 100, 0), (0, 102_400, 1, 5, 100, 1), (0, 102_400, 1, 5, 200, 200),
                 (0, 102_400, 1, 5, 200, 201), (2_100, 102_400, 220, 5, 100, 200), (2_101, 102_400, 220, 5, 100, 200),
                 (0x7FFFFFFF, 0, 0, 0, 255, 0))
 
@@ -1167,7 +1331,7 @@ class Session4:
     back a session that is down."""
     def __init__(self, r, cc, full, kf, writes, table, armed):
         self.r, self.cc, self.full, self.kf, self.writes, self.table = r, cc, full, kf, writes, table
-        self.acq, self.fl, self.up, self.sw, self.t = 1000, armed, True, None, 1001
+        self.acq, self.fl, self.up, self.sw, self.t = cc.get("acq", 1000), armed, True, None, 1001
     def ran(self, ops, now):
         for o in ops:
             if "tick" in o: self.t = o["tick"]
@@ -1190,7 +1354,7 @@ class Session4:
         d = now + r.choice([1, 8, 32, 60])
         if self.sw:
             T0, per, cnt, dur = self.sw
-            if now < T0: d = T0 + 32 * r.randrange(3) if T0 - now < 2000 else d
+            if now < T0: d = T0 + 32 * r.randrange(4) if T0 - now < 2000 or self.acq is not None and T0 - self.acq < 89_000 and r.random() < 0.2 else d
             else:
                 u = now - T0
                 k = min(cnt - 1, (256 * u + 255) // per)
@@ -1225,7 +1389,7 @@ class Session4:
                           [wake(), {"tick": t + 9}, msg(fill(rnd_rect(r), r.randrange(16)))], [wake(), {"tick": t + 9}, {"lease": "acquire"}],
                           [wake(), {"tick": t + 9}, {"input": [4, 5, 0]}]])
         else: o = {"renewal": [{"lease": "acquire"}], "keyframe": [self.kf], "disarm": [{"flags": self.full & ~PF}], "count 0": [msg(pulse(0, 0, 0, 0, 0, 0))],
-                   "replace": [msg(pulse(r.choice([0, 100]), 128_000, 2, r.choice([-15, 15]), 32, 64))], "brightness": [{"brightness": r.choice([0, 2, 30, 80, 100])}],
+                   "replace": [msg(pulse(r.choice([0, 100]), 128_000, 2, r.choice([-15, 15]), 32, 64))], "brightness": [{"brightness": r.choice([0, 2, 30, 80, 90, 100])}],
                    "release": [{"lease": "release"}], "mode 11": [msg(bytes([11]))]}[act]
         return out + [(t, o)] + [(t + 10 + d, [wake()]) for d in (32, 64, r.choice([96, 400]))]
     def take(self, steps, todo, now):
@@ -1349,6 +1513,9 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
             back = s4.back(now)
             if back is not None: now = s4.take(steps, back, now); continue
             if r.random() < 0.08: now = s4.take(steps, s4.event(now), now); continue
+            if CORRUPT and r.random() < 0.05:         # changed row records among the messages too
+                t = now; todo = [(t := t + d, ops) for d, ops in changed_rows(r, cc, "either")]
+                now = s4.take(steps, todo, now); continue
         ops = []
         for _ in range(r.randrange(1, 4)):
             if c2:
@@ -1390,7 +1557,7 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
                 due = t0 + j * per + (0 if r.random() < 0.6 else r.randrange(1, per))
                 now = max(now, due); ops += [{"tick": now}, wake()]; continue
             if s4 and r.random() < 0.25:              # --c4: a wake on Pulse's grid, or the stock brightness byte
-                if r.random() < 0.12: ops += [{"tick": now}, {"brightness": r.choice([0, 1, 2, 3, 50, 50, 100, 255, r.randrange(256)])}]
+                if r.random() < 0.12: ops += [{"tick": now}, {"brightness": r.choice([0, 1, 2, 3, 50, 50, 90, 100, 255, r.randrange(256)])}]
                 else: now = s4.due(now); ops += [{"tick": now}, wake()]
                 continue
             m = rnd_msg(r, recs, table_off4, fid, cc=cc)
@@ -1399,13 +1566,15 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
                 extra = [{"lease": "acquire"}, {"flags": full}, kf, *writes] + ([{"tick": now}, *table] if c2 else [])
             else:
                 extra = []
-            if CORRUPT and r.random() < (0.3 if s4 and m[0] in (19, 26) else 0.12): m = corrupt(r, m)      # --c4: more of its own messages
+            o = msg(m)
+            if CORRUPT and r.random() < (0.3 if s4 and m[0] in (19, 26) else 0.12):                        # --c4: more of its own messages
+                o = corrupt(r, m); m = bytes.fromhex(o["msg"])
             if is_engine(m) or (c2 and carries(m, 27)):
                 now += r.choice([0, 1, r.randrange(1, 60)])
                 ops.append({"tick": now})
                 if m[0] & 0x7F == 26 and len(m) > 4 and m[1] == 0: last = (now, max(1, m[3]))
                 if c3 and m[0] & 0x7F == 26 and len(m) == 17 and m[1] == 8: last = (now + 4 * max(1, m[3]), max(1, m[3]))
-            ops.append(msg(m))
+            ops.append(o)
             ops += extra
             if s4: s4.sent(m, now)
         steps.append(step(*ops))
@@ -1441,15 +1610,23 @@ def main():
     CORRUPT = a.corrupt
     C4 = a.c4
     if C4 and not a.c3: ap.error("--c4 extends --c3; give both")
+    if C4 and getattr(a, "c5a", False): ap.error("--c4 and --c5a are two sets; give one")      # --c5a comes with the animations' branch
     C1, C2, C3, C3X, DW = a.c1, a.c2, a.c3, a.c3x, a.dw
     if C1 + C2 + C3 > 1: ap.error("--c1, --c2 and --c3 are three sets; give one")
     if C3X and not C3: ap.error("--c3x extends --c3; give both")
     if DW and not C3: ap.error("--dw extends --c3; give both")
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    rows = []
     for i in range(a.count):
+        CHANGED.clear()
         v = gen(a.seed + i, a.steps)
         (out / f"{v['name']}.json").write_text(json.dumps(v, indent=1) + "\n")
+        what = {id(op): w for op, w in CHANGED}
+        rows += [f"{v['name']}\t{si}\t{oi}\t{what[id(op)]}\n" for si, st in enumerate(v["steps"]) for oi, op in enumerate(st["ops"]) if id(op) in what]
+    if CORRUPT:                                       # beside the folder: the fork's runner reads every file in it as a vector
+        out = out.resolve()
+        out.with_name(out.name + ".changes.tsv").write_text("file\tstep\top\tchange\n" + "".join(rows))
     print(f"wrote {a.count} vector(s) of {a.steps} random step(s) to {out}"
           + (" (one message in eight corrupted)" if CORRUPT else ""))
 
