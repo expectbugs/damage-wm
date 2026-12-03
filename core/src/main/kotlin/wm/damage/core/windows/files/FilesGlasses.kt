@@ -303,8 +303,8 @@ class FilesGlasses(
     override fun view(): WindowView = when (level) {
         Level_.LOCATIONS -> WindowView.ListView(locModel, { locations.size.coerceAtLeast(1) },
             ::paintLocRow, ::paintLocLens, ::commitLocation)
-        Level_.BROWSE -> WindowView.ListView(browseModel, { rows().size },
-            ::paintBrowseRow, ::paintBrowseLens, ::commitBrowse)
+        Level_.BROWSE -> { demandThumb(); WindowView.ListView(browseModel, { rows().size },
+            ::paintBrowseRow, ::paintBrowseLens, ::commitBrowse) }
         Level_.TRASH -> WindowView.ListView(trashModel, { trashEntries.size.coerceAtLeast(1) },
             ::paintTrashRow, ::paintTrashLens, ::commitTrash)
         Level_.VIEW -> viewer?.docView() ?: WindowView.ListView(browseModel, { rows().size },
@@ -801,11 +801,17 @@ class FilesGlasses(
     private fun isImageName(n: String) = n.substringAfterLast('.', "").lowercase() in
         setOf("png", "jpg", "jpeg", "gif", "bmp", "webp")
 
-    private fun lensThumb(path: String): Gray8? {
-        thumbs[path]?.let { return it }
-        if (path in thumbs) return null               // known undecodable
+    /** C4 K4c (K4b's report): the thumbnail of the row under the cursor alone is asked for, from [view] — as Music's art
+     *  ([MusicGlasses]); a lens paint asks for none, as a staging paints every row's lens form. */
+    private fun demandThumb() {
+        val e = rows().getOrNull(browseModel.cursor) ?: return
+        if (!e.dir && isImageName(e.name)) loadThumb(pathOf(e))
+    }
+
+    private fun loadThumb(path: String) {
+        if (path in thumbs) return                    // held, or known undecodable
         thumbRetryAt[path]?.let {
-            if (System.currentTimeMillis() < it) return null else thumbRetryAt.remove(path)
+            if (System.currentTimeMillis() < it) return else thumbRetryAt.remove(path)
         }
         if (thumbsInFlight.add(path)) {
             bg.launch(Dispatchers.IO) {
@@ -832,7 +838,6 @@ class FilesGlasses(
                 }
             }
         }
-        return null
     }
 
     private fun paintBrowseLens(g: Gray8, r: Rect, i: Int) {
@@ -850,7 +855,7 @@ class FilesGlasses(
             return
         }
         val path = pathOf(e)
-        val thumb = if (!e.dir && isImageName(e.name)) lensThumb(path) else null
+        val thumb = if (!e.dir && isImageName(e.name)) thumbs[path] else null
         if (thumb != null) IconPaint.blit(g, thumb, r.x + 8, r.y + 4, Level.HEAD)
         else IconPaint.drawFile(g, services?.icons(), e.name, e.dir, r.x + 8, r.y + 4, 56, Level.HEAD)
         Draw.fit(g, tx, r.x + 72, r.y + 6, dn(e.name), Level.HEAD, fB, r.w - 88)

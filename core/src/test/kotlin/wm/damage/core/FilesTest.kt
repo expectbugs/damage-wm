@@ -79,7 +79,11 @@ class FilesTest {
             override fun locations(): List<FLocation> =
                 listOf(FLocation("SC", root.toString(), "mount", 1_000_000, 500_000)) +
                     local.locations().filter { it.kind == "trash" }
+            override fun thumb(path: String, sizePx: Int): wm.damage.core.gfx.Gray8? {
+                thumbsAsked += path.substringAfterLast('/'); return local.thumb(path, sizePx)
+            }
         }
+        val thumbsAsked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
         init {
             Files.createDirectories(root.resolve("sub"))
@@ -177,6 +181,36 @@ class FilesTest {
             // back out to locations, then to Main
             r.back()
             awaitTrue("locations again") { r.win.summary().line.contains("locations") }
+            r.stop()
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /** C4 K4c (K4b's "for the lead" 1): a list's staging paints every row's lens form; the picture under the cursor alone is loaded. */
+    @Test
+    fun onlyThePictureUnderTheCursorIsLoadedWhenEveryRowsLensFormIsPainted(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-files-thumb")
+        val r = Rig(tmp, pc)
+        try {
+            for (i in 1..4) Files.write(r.h.root.resolve("p$i.png"), byteArrayOf(0))
+            r.start()
+            awaitTrue("locations") { r.win.summary().line == "1 locations" }
+            r.tap()
+            awaitTrue("entries") { r.win.summary().detail.contains("5 files") }
+            r.down(); r.down()                          // sub, a.txt, p1.png
+            awaitTrue("the picture under the cursor is asked for") { r.h.thumbsAsked.toList() == listOf("p1.png") }
+            val painted = java.util.concurrent.CompletableFuture<Int>()
+            r.shell.services.runOnShell {
+                val v = r.win.view() as wm.damage.core.shell.WindowView.ListView
+                val g = wm.damage.core.gfx.Gray8(640, 480)
+                for (i in 0 until v.rowCount()) v.paintLens(g, wm.damage.core.geom.Rect(0, 0, 576, 64), i)
+                painted.complete(v.rowCount())
+            }
+            assertEquals(7, painted.get(20, java.util.concurrent.TimeUnit.SECONDS))
+            r.down()
+            awaitTrue("the next one when the cursor comes to it") { "p2.png" in r.h.thumbsAsked }
+            assertEquals(listOf("p1.png", "p2.png"), r.h.thumbsAsked.toList(), "a lens paint asks for no picture")
             r.stop()
         } finally {
             tmp.toFile().deleteRecursively()
