@@ -1219,13 +1219,14 @@ class TorrentsGlasses(
                     (if (it.freeleech) " · FL" else "")
                 // the three-line ladder from MEASURED ink (review §29): 4 /
                 // 28 / 48 at 100 %; the third line yields to the band's
-                // bottom rule rather than crossing it
+                // bottom rule rather than crossing it (at 46 where the PC's
+                // metrics need it: C4 K4dF, `Draw.insideBand`)
                 val l2y = Draw.lineBelow(tx, fHead, r.y + 4, r.y + 28)
                 Draw.fit(g, tx, r.x + 72, l2y, l2, Level.BODY, fBody, r.w - 88)
                 val l3 = (listOf(catNameOf(it.categoryId)) + it.tags).joinToString(" · ")
                 val l3y = Draw.lineBelow(tx, fBody, l2y, r.y + 48)
                 if (l3y + tx.metrics(fSmall).ascent <= r.bottom - 2)
-                    Draw.fit(g, tx, r.x + 72, l3y, dn(l3, fSmall), Level.DIM, fSmall, r.w - 88)
+                    Draw.fit(g, tx, r.x + 72, Draw.insideBand(tx, fSmall, l3y, r.bottom), dn(l3, fSmall), Level.DIM, fSmall, r.w - 88)
             }
             is LRow.Loading -> {
                 val none = listingTotal == 0 && listing.isEmpty()

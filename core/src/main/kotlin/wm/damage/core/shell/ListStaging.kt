@@ -1789,7 +1789,7 @@ class ListStaging private constructor(
             val bytes = rowTable.bytes + bandTable.bytes + faces.bytes + out.toByteArray()
             return ScrollEffects.TextRows(at, bytes, rowTable, bandTable,
                 IntArray(n) { rowGlyphs(recs[it]) }, IntArray(n) { rowGlyphs(recs[n + it]) }, d.asPixels,
-                faces, recAt, recRoom, recs, paint.window)
+                faces, recAt, recRoom, recs, paint.window, (rows + bands).count { r -> r.items.any { it is RowRecords.Piece && it.words } })
         }
 
         /** The letters and digits [e] packs: what the room below measures the line face by. */

@@ -1810,7 +1810,8 @@ class GamesGlasses(
          *  DESIGN at 100 %, and the floors of `lens2()` / `lens3()` (review
          *  §29). Measured: 17 bold inks 25 px, 13 inks 20 and 11 inks 17, so
          *  2 / 28 / 48 sets every ascent inside the 64 px box; the third line
-         *  is drawn at 46 (`Draw.insideBand`), so that its whole glyph box is
+         *  is drawn at 46 where the PC's metrics need it (`Draw.insideBand`;
+         *  the phone's box is whole at 48), so that its whole glyph box is
          *  inside too and it is text on text rows (C4 K4d). */
         const val LENS_1 = 2
         const val LENS_2 = 28

@@ -18,15 +18,21 @@ import wm.damage.core.text.TextRasterizer
  * more ([NoisyText]). Only [Face.SYSTEM] is here: every face of Main's (`MainSurface.FACES`) is it, and the Font size
  * setting does not reach it (`AwtText`, the phone's `AndroidText`). AWT draws into an image only: no window.
  */
-internal object ClearSansText : TextRasterizer {
+internal object ClearSansText : FileFaceText(Face.SYSTEM, "ClearSans", "ttf")
+
+/** C4 K4dF: the dense lists' face (Torrents' own), the same way: as the PC draws it at `Font size` 100 %. */
+internal object FiraSansText : FileFaceText(Face.LIST, "FiraSans", "otf")
+
+/** One face of the APK's own files, drawn as the desktop's `AwtText` draws it ([ClearSansText]). */
+internal open class FileFaceText(private val face: Face, private val stem: String, ext: String) : TextRasterizer {
     private val frc = FontRenderContext(null, true, true)
     private val base = listOf(false to "Regular", true to "Bold").associate { (bold, n) ->
-        bold to Font.createFont(Font.TRUETYPE_FONT, File("../phone/src/main/assets/fonts/ClearSans-$n.ttf")) }
+        bold to Font.createFont(Font.TRUETYPE_FONT, File("../phone/src/main/assets/fonts/$stem-$n.$ext")) }
     private val scale = 0.550 / (base.getValue(false).deriveFont(100f).createGlyphVector(frc, "x").visualBounds.height / 100.0)
     private val fonts = java.util.concurrent.ConcurrentHashMap<FontSpec, Font>()
     private val masks = java.util.concurrent.ConcurrentHashMap<Pair<FontSpec, String>, BufferedImage>()
     private fun font(s: FontSpec): Font = fonts.getOrPut(s) {
-        if (s.face != Face.SYSTEM || s.italic) throw AssertionError("ClearSansText draws Main's own faces only: $s")
+        if (s.face != face || s.italic) throw AssertionError("${stem}Text draws its own face only: $s")
         base.getValue(s.bold).deriveFont(Math.round(s.sizePx * scale).toInt().coerceAtLeast(7).toFloat()) }
 
     override fun measure(text: String, font: FontSpec): Int = if (text.isEmpty()) 0 else Math.ceil(font(font).getStringBounds(text, frc).width).toInt()

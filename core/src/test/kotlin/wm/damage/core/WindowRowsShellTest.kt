@@ -51,6 +51,8 @@ class WindowRowsShellTest {
             val note = r.notes("liststage").last { it.startsWith("staged") }
             assertNotNull(ms.textRows, "on text rows: $note")
             assertTrue("12 rows on text rows" in note && "its own face block" in note && "as pixels" !in note, note)
+            // C4 K4dF: the rig's band form draws one line its bottom cuts, on purpose ([WindowRowsTest.Rows.cuts]), in each of the 12 rows
+            assertTrue(", 24 records, 12 cut line(s))" in note, "the count of cut lines, for his journal: $note")
             assertTrue(ms.ring && ms.start >= main.end, "a ring list, above Main's staging: ${main.end} <= ${ms.start}")
             for (a in Arm.entries) assertEquals(listOf(3, 4, 5), r.entriesOn(a, 1), "$a holds entries 3–5")
             lists.notch(r, CfwModes.EV_UPROLL, "a notch down")

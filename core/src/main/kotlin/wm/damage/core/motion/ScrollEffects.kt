@@ -908,7 +908,9 @@ object ScrollEffects {
                    internal val faces: RowRecords.FaceBlock? = null, internal val recAt: IntArray = IntArray(0), internal val recRoom: IntArray = IntArray(0),
                    internal val recs: MutableList<Motion.RowRecord> = ArrayList(),
                    /** C4 K4c: a long list's window, whose order [rows] and [bands] name the records in (§8.9 "A long list"). */
-                   internal val window: wm.damage.core.shell.RowWindow? = null) {
+                   internal val window: wm.damage.core.shell.RowWindow? = null,
+                   /** C4 K4dF: the row and band forms whose edge cuts a line, which is a picture there ([RowRecords.Piece.words]): the `staged` note's count. */
+                   val cutLines: Int = 0) {
         val end: Int get() = at + bytes.size
     }
 
