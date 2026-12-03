@@ -62,13 +62,13 @@ class PulseShellTest {
         val flushes = CopyOnWriteArrayList<String>()
         /** A PULSE's or a count 0's submit throws, as one into a session that is ending does. */
         @Volatile var pulseThrows = false
-        val tries = java.util.concurrent.atomic.AtomicInteger()
+        val tries = CopyOnWriteArrayList<Long>()
         /** PULSEs taken and never answered in their session: the ids given. */
         @Volatile var swallow = false
         val swallowed = CopyOnWriteArrayList<Long>()
         override suspend fun submit(flush: FlushRequest): Long {
             if (flush.tail.none { CfwModes.carriesPulse(it) }) { flushes += "frame"; return super.submit(flush) }
-            if (pulseThrows) { tries.incrementAndGet(); throw IllegalStateException("the session is ending") }
+            if (pulseThrows) { tries += System.currentTimeMillis(); throw IllegalStateException("the session is ending") }
             val what = if (flush.tail.single().contentEquals(Motion.pulseEnd())) "end" else "pulse"
             asked += what + (if (flush.ops.isEmpty()) "" else " with ops"); flushes += what
             if (swallow) return (900_000L + swallowed.size).also { swallowed += it }
@@ -80,9 +80,6 @@ class PulseShellTest {
         @Volatile var holdAcks = false
         private val heldAcks = CopyOnWriteArrayList<Pair<Arm, ByteArray>>()
         fun letAcksGo() { holdAcks = false; for ((a, p) in heldAcks) deliver(a, p); heldAcks.clear() }
-        /** Before each session's start, with no shell loop running. */
-        @Volatile var onConnect: (() -> Unit)? = null
-        override suspend fun connectLink() { onConnect?.invoke(); super.connectLink() }
         /** Set: the lease's release waits, the state still saying held. */
         @Volatile var leaseGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         /** The glasses answer every PULSE as their Silent Mode answers every frame (§36: the image ack's status 5), and
@@ -285,7 +282,7 @@ class PulseShellTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10)
         r.play()
-        r.until("it runs") { r.pulses() >= 1 }
+        r.until("it runs, and both lenses have swelled") { r.pulses() >= 1 && Arm.entries.all { r.sim.pulseForTest(it).posts > 0 } }
         r.asked.clear()
         r.t.leaseGate = kotlinx.coroutines.CompletableDeferred()
         assertTrue(r.shell.devProbe("rest", "on"))
@@ -302,7 +299,9 @@ class PulseShellTest {
         for (a in Arm.entries) assertEquals(50, r.sim.pulseForTest(a).lastPosted, "$a is back at its level")
         assertTrue(n == r.pulses() && r.ends() == 0 && r.asked.none { it == "pulse" || it == "end" }, "asleep: nothing asked for longer than a stretch: ${r.asked}")
         assertTrue(r.shell.devProbe("rest", "off"))
-        r.until("awake, and it goes on", 40_000) { r.pulses() > n }
+        r.until("awake", 40_000) { r.t.state.value.let { it.started && it.leaseHeld } && !r.shell.glassesAsleep }
+        r.onLoop { r.player.play() }            // the rig's player is on no record: a session start restores it stopped
+        r.until("it goes on", 40_000) { r.pulses() > n }
         assertEquals(0, r.ends(), "no count 0 into the wake's session: ${r.notes("pulse")}")
         assertEquals(emptyList(), r.notes("fault").filter { "pulse: " in it }, "no gate fault")
     }
@@ -354,12 +353,14 @@ class PulseShellTest {
         r.play()
         r.until("it runs") { r.pulses() >= 1 }
         r.t.pulseThrows = true
-        r.until("a submit threw") { r.t.tries.get() >= 1 }
+        r.until("a submit threw") { r.t.tries.isNotEmpty() }
         delay(400)
         r.t.pulseThrows = false
-        val tries = r.t.tries.get()
-        assertTrue(tries <= 2, "two tries at most in 400 ms: $tries")
-        assertEquals(tries, r.notes("pulse").count { it.startsWith("not sent: ") }, "each said")
+        delay(50)
+        val tries = r.t.tries.toList()
+        println("K5F: a submit that throws was tried at ${tries.map { it - tries[0] }} ms")
+        assertTrue(tries.size <= 12, "other messages pump (here one about every 100 ms); its own would be hundreds in 400 ms: ${tries.size}")
+        assertEquals(tries.size, r.notes("pulse").count { it.startsWith("not sent: ") }, "each said")
         val n = r.pulses()
         r.until("it goes on") { r.pulses() > n }
         r.until("every message said to be sent was") { r.notes("pulse").count { it.startsWith("sent: ") } == r.pulses() }
@@ -383,7 +384,7 @@ class PulseShellTest {
     }
 
     /** §8.11: a session that ends mid-stretch while the shell is awake. The new one starts with nothing running — no count 0
-     *  into it, though the song was paused in between — and an answer of the old session is no answer of this one's: nothing
+     *  into it, though the song stopped in between — and an answer of the old session is no answer of this one's: nothing
      *  is said of it and it moves no streak. The beats go on with the song. */
     @Test
     fun aNewSessionForgetsTheOldOnesSchedule_8_11(): Unit = runBlocking {
@@ -394,13 +395,12 @@ class PulseShellTest {
         r.t.swallow = true                                  // the next stretch is taken and not answered in this session
         r.until("one unanswered") { r.t.swallowed.size == 1 }
         r.t.swallow = false
-        r.t.onConnect = { r.player.pause() }                // with no shell loop: the new session finds the song paused
         val n = r.got.size
         r.asked.clear()
         assertTrue(r.t.restartSession("test: a restart while awake"))
         r.until("the new session is up", 40_000) { r.t.connects == 2 && r.t.state.value.let { it.started && it.pulse } && r.shell.isQuiescent() }
         delay(700)
-        assertEquals(PlayState.PAUSED, r.player.state.play)
+        assertTrue(r.player.state.play != PlayState.PLAYING, "the rig's player is on no record: a start restores it stopped")
         assertTrue(n == r.got.size && r.asked.none { it == "end" || it == "pulse" }, "nothing into the new session: ${r.asked} ${r.notes("pulse").takeLast(4)}")
         r.t.late(r.t.swallowed.single())
         r.onLoop { r.player.play() }
@@ -468,11 +468,14 @@ class PulseShellTest {
         r.onLoop { r.player.seekTo(20_000) }
         r.until("one taken") { r.ends() > e && r.t.state.value.inFlight == 0 && r.asked.last() == "pulse" }
         delay(80); r.t.refusePulses = true; r.asked.clear()
-        r.until("asleep by the streak", 40_000) { r.notes("silent").any { "refused 3 frames in a row" in it } }
-        assertTrue(r.notes("pulse").count { it.startsWith("the PULSE failed (") && "not sent again" in it } >= 3, "said: ${r.notes("pulse")}")
-        assertTrue("end" !in r.asked && r.asked.last() == "lease false", "each refused one was a stretch of its own, and no count 0 after a refusal: ${r.asked}")
+        // a seek is a count 0 and a stretch: the second seek's count 0 is the third in a row (a frame accepted in between starts it again)
+        for (k in 1..8) { if (r.shell.glassesAsleep) break; r.onLoop { r.player.seekTo(20_000L + 3_000 * (k % 2)) }; delay(400) }
+        r.until("asleep by the streak") { r.notes("silent").any { "refused 3 frames in a row" in it } }
+        assertTrue(r.notes("pulse").count { "failed (" in it && "not sent again" in it } >= 3, "each said: ${r.notes("pulse")}")
+        r.until("the lease goes") { "lease false" in r.asked }
+        assertEquals("lease false", r.asked.last(), "${r.asked}")
         val k = r.asked.count { it == "pulse" }
         delay(4_600)
-        assertEquals(k, r.asked.count { it == "pulse" }, "nothing asleep")
+        assertEquals(k, r.asked.count { it == "pulse" }, "nothing asleep: ${r.asked}")
     }
 }

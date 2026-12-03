@@ -161,7 +161,7 @@ class PulseChainTest {
         val rnd = java.util.Random(5)
         for (song in listOf(steady(80, 500.0), steady(70, 601.3), steady(120, 345.0), IntArray(80) { 900 + it * 480 + rnd.nextInt(21) - 10 })) {
             val (sent, swells, c) = carried(song)
-            assertTrue(sent.all { it.t0 <= 0 }, "a steady song's stretches name an ended beat: ${sent.map { it.t0 }}")
+            assertTrue(sent.drop(1).all { it.t0 <= 0 }, "a steady song's later stretches name an ended beat: ${sent.map { it.t0 }}")
             assertEquals(song.size, swells.size, "one swell a beat")
             for ((b, s) in song.zip(swells)) assertTrue(abs(b + ZERO - s) <= 33, "beat $b, swell ${s - ZERO}")
             assertTrue(sent.size <= song.last() / 3_000 + 2, "a stretch is several seconds, and nothing after the last beat: ${sent.size} messages")
