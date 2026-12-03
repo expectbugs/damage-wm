@@ -16036,5 +16036,23 @@
   ],
   "note": "D19: the kept place ends with its owes at the expiry a report, a stock message or a SETTLE reads (the code before the cure) — after a withdrawal at rest, a notch drawn on the old entries is applied with its owe, the burst's lone SETTLE drops it, and its late stock message moves the row a second time [RACE-F3: and the fuzz's scripted mirrored order, seeded S39 (decisions D32)]",
   "from": "RACE-F2"
+ },
+ {
+  "id": "FILM2G-own-mirror-ignored",
+  "file": "transport/SimTransport.kt",
+  "edits": [
+   [
+    "mirrorSim = if (ownMirror) null else sim",
+    "mirrorSim = sim"
+   ]
+  ],
+  "tests": [
+   "*MainLocalShellTest.theClocksMinuteInsideAPlayCutsNothingWithAMirrorOfItsOwn_F2G"
+  ],
+  "expect": [
+   "theClocksMinuteInsideAPlayCutsNothingWithAMirrorOfItsOwn_F2G"
+  ],
+  "note": "D121: the parameter ignored — the lens itself is the film's mirror again; the clock's run meets the list's own play in slot 0, a CLOSE leads the batch and the play stops short",
+  "from": "FILM2G"
  }
 ]
