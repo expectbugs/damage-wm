@@ -123,7 +123,7 @@ class WindowRowsShellTest {
             r.until("kept, said", 20_000) { r.notes("liststage").any { it.startsWith("row 11 keeps its staged record") } }
             r.done("after the kept row"); r.windowBound("still bound")
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms2, "the staging stands: ${r.notes("liststage").takeLast(4)}")
-            lists.notch(r, CfwModes.EV_DOWNROLL, "onto the kept row, across the wrap")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "onto the kept row, across the wrap", paints = true)
             assertEquals(1, r.notes("liststage").count { it.startsWith("row 11 keeps its staged record") }, "said once")
         } finally { r.close() }
     }

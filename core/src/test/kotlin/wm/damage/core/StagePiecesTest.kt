@@ -49,11 +49,11 @@ class StagePiecesTest {
     }
 
     /** One flush as the shell submitted it: its id, label and the first cache write's offset (STAGE only, else -1). */
-    private class Sent(val id: Long, val label: String, val off: Int, val bytes: Int)
+    internal class Sent(val id: Long, val label: String, val off: Int, val bytes: Int)
 
     /** The shell's transport, seen: every flush in order; [onStage] before a STAGE flush goes on (its ordinal, 1-based);
      *  [failStage]: STAGE ordinals whose completion the shell sees as not ok. */
-    private class Spy(private val inner: Transport) : Transport by inner {
+    internal class Spy(private val inner: Transport) : Transport by inner {
         val sent = java.util.concurrent.CopyOnWriteArrayList<Sent>()
         @Volatile var onStage: ((Int) -> Unit)? = null
         /** Before the shell sees a STAGE flush's completion (its ordinal, 1-based), on the shell's collector. */

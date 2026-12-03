@@ -25,6 +25,7 @@ import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ListBinding
 import wm.damage.core.shell.ListStaging
+import wm.damage.core.shell.WindowListCheck
 import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.ShellSettings
@@ -91,7 +92,7 @@ class WindowListShellTest {
 
     internal class Rig(val stage: Int = 5, features: Int = 0xdff, nRows: Int = 4, text: wm.damage.core.text.TextRasterizer = FakeText(),
                       startOn: String? = null, val extra: List<DamageWindow> = emptyList(), names: List<String>? = null,
-                      tweak: (ShellSettings) -> ShellSettings = { it }) {
+                      tweak: (ShellSettings) -> ShellSettings = { it }, /** C4 K4F: what the shell's transport is seen through. */ through: (wm.damage.core.transport.Transport) -> wm.damage.core.transport.Transport = { it }) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val tmp = Files.createTempDirectory("damage-windowlist")
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features }
@@ -105,15 +106,17 @@ class WindowListShellTest {
         }
         /** C4 K4b: the cached text the shell draws through, for a window that draws text. */
         val ct = CachedText(text)
-        val shell = Shell(ct, t, persistence, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        val shell = Shell(ct, through(t), persistence, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val rows = names?.mapIndexed { i, n -> Win("w$i", n) } ?: (0 until nRows).map { Win("w$it", "W$it") }
         val right = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
+        /** C4 K4F (b-4): and what LEFT takes. */
+        val left = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
         /** K1-2 stage 3b: called with each image RIGHT takes, before the model applies it (the sim's own thread). */
         @Volatile var onImage: ((ByteArray) -> Unit)? = null
 
         init {
             for (r in rows + extra) shell.register(r)
-            sim.imageObserver = { a, img -> if (a == Arm.RIGHT) { onImage?.invoke(img); right += img } }
+            sim.imageObserver = { a, img -> if (a == Arm.RIGHT) { onImage?.invoke(img); right += img } else left += img }
             scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
@@ -230,17 +233,46 @@ class WindowListShellTest {
         fun cacheWrite(img: ByteArray) = (img[0].toInt() and 0x7F) in setOf(12, 19, 25)
         fun since(at: Int): List<List<ByteArray>> = right.drop(at).map { subs(it) }
 
+        /** C4 K4F (b-4): where [s] (an image or a batch's sub-message) draws on a lens: its box or rect, a cached draw's point, null where it draws nothing. */
+        fun drawnAt(s: ByteArray, left: Boolean): Rect? {
+            fun u8(at: Int) = s[at].toInt() and 0xFF
+            fun r16(at: Int) = Rect(u16(s, at), u16(s, at + 2), u16(s, at + 4), u16(s, at + 6))
+            val pair = s[0].toInt() and 0x80 != 0
+            return when (s[0].toInt() and 0x7F) {
+                3 -> (if (pair && !left) 5 else 1).let { Rect(u8(it) * 4, u8(it + 1) * 2, u8(it + 2) * 4, u8(it + 3) * 2) }
+                6 -> Rect(0, 0, Geometry.PANEL_W, Geometry.PANEL_H)
+                9 -> r16(if (pair && !left) 25 else 9)
+                13, 14 -> Rect(u16(s, 3), u16(s, 5), 1, 1)
+                17, 18, 28 -> if (pair) Rect(u16(s, if (left) 3 else 5).toShort().toInt(), u16(s, 7).toShort().toInt(), 1, 1) else Rect(u16(s, 3).toShort().toInt(), u16(s, 5).toShort().toInt(), 1, 1)
+                21, 22 -> r16(if (pair && !left) 9 else 1)
+                else -> null
+            }
+        }
+        /** C4 K4F (b-4; §8.9 "A window's list on text rows": the band's last step is the window's own paint): from the COMMIT of
+         *  [s] on, no draw of the phone's meets the areas [pan] drew — a mode-3 box's grain beside them aside (4 px at the sides, 2 above and below). */
+        fun nothingDrawnOver(pan: ListStaging.Pan, s: Int, atRight: Int, atLeft: Int, what: String) {
+            for (arm in Arm.entries) {
+                val imgs = if (arm == Arm.LEFT) left.drop(atLeft) else right.drop(atRight)
+                val from = imgs.indexOfFirst { i -> subs(i).any { isCommit(it, s) } }
+                assertTrue(from >= 0, "$what: the COMMIT of S $s on $arm")
+                val areas = pan.areas(arm == Arm.LEFT).map { Rect(it.x + 4, it.y + 2, it.w - 8, it.h - 4) }
+                val over = imgs.drop(from).flatMap { subs(it) }.mapNotNull { x -> drawnAt(x, arm == Arm.LEFT)?.let { r -> if (areas.any { a -> r.x < a.right && a.x < r.right && r.y < a.bottom && a.y < r.bottom }) "mode ${x[0].toInt() and 0x7F} at $r" else null } }
+                assertEquals(emptyList(), over, "$what: $arm — drawn by the phone over what the notch drew, $areas")
+            }
+        }
+
         fun close() { scope.cancel(); tmp.toFile().deleteRecursively() }
     }
 
     /** One notch on the bound window list: adopted and committed (a COMMIT of its S on RIGHT), the row moved by its step
      *  (modulo the count on a ring list), no snap-back, belief equal to both lenses once the motion has ended. */
-    internal suspend fun notch(r: Rig, eventId: Int, what: String) {
+    internal suspend fun notch(r: Rig, eventId: Int, what: String, /** C4 K4F: the phone draws a row after this one (its record was kept). */ paints: Boolean = false) {
         r.settle("$what: before")
         val list = r.list()
         val e = assertNotNull(list.entryFor(eventId))
         val row0 = r.row()
-        val at = r.right.size
+        val at = r.right.size; val atLeft = r.left.size
+        val staged = r.onLoop { r.shell.windowListBinding.staging }
         val snaps = r.notes("snapback").size
         val s = r.fire(eventId)
         for (a in Arm.entries) r.until("$what: $a plays the notch in slot 0") { synchronized(r.sim) { r.sim.motionForTest(a).slots[ListStaging.SLOT] != null } }
@@ -251,6 +283,7 @@ class WindowListShellTest {
         assertTrue(r.since(at).any { ss -> ss.any { r.isCommit(it, s) } }, "$what: a COMMIT of S $s")
         assertEquals(snaps, r.notes("snapback").size, "$what: no snap-back: ${r.notes("snapback").takeLast(2)}")
         r.assertOracle(what)
+        if (!paints && staged?.textRows != null && list.list == WindowListCheck.LIST) r.nothingDrawnOver(staged.pan(ListStaging.WHOLE, e.step), s, at, atLeft, what)
     }
 
     /** Pin 1 and CK A8: Settings' categories, bound as list 1 in slot 0 at stage 5 — Main's entries CLEARed, entries 3–5

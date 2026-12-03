@@ -5,9 +5,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
 import wm.damage.core.geom.LintError
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.gfx.IconKind
 import wm.damage.core.gfx.IconPaint
 import wm.damage.core.gfx.Level
 import wm.damage.core.local.BoundList
@@ -16,10 +18,13 @@ import wm.damage.core.motion.ListForm
 import wm.damage.core.motion.RowRecords
 import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.motion.ScrollEffects
+import wm.damage.core.shell.ActivationSource
+import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.RowWindow
 import wm.damage.core.shell.MainLocalCheck
+import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowListCheck
 import wm.damage.core.shell.WindowView
@@ -45,8 +50,10 @@ class WindowRowsTest {
      *  row face, a detail at its right in the small one with digits, a polygon mark (Torrents' arrow, Feed's flag), a copied
      *  picture (Music's art), an icon's blit (Files' thumbnail), and in the band a title, a line whose glyph box passes the
      *  band's bottom (Games' second line) and the same marks. */
-    class Rows(val n: Int, private val tx: TextRasterizer, /** K4c: one face and no marks — a small staging, so that several lists are resident. */ thin: Boolean = false) {
-        val titles = Array(n) { i -> listOf("The Long Way Home", "Night Drive", "debian-13.iso", "Zebra and Fox", "q")[i % 5] + " $i" }
+    class Rows(val n: Int, private val tx: TextRasterizer, /** K4c: one face and no marks — a small staging, so that several lists are resident. */ thin: Boolean = false,
+               /** C4 K4F (b-3): a word each title begins with ([WORDS]: another of another length for each window of a rig, so that no row of one list draws as a row of another's). */ word: String = "",
+               model: ListModel = ListModel()) {
+        val titles = Array(n) { i -> (if (word.isEmpty()) "" else "$word ") + listOf("The Long Way Home", "Night Drive", "debian-13.iso", "Zebra and Fox", "q")[i % 5] + " $i" }
         val details = Array(n) { i -> "${i * 7 % 100}% ${i + 1}.2 MB/s" }
         /** A line the band form alone draws ("": none). */
         val lens = Array(n) { "" }
@@ -65,7 +72,7 @@ class WindowRowsTest {
         }
         /** The rows it shows now (the same view, another count). */
         @Volatile var shown = n
-        val view = WindowView.ListView(ListModel(), { shown },
+        val view = WindowView.ListView(model, { shown },
             { g, i, r, dim ->
                 tx.draw(g, r.x + 24, r.y + 2, titles[i], row, if (dim) Level.REST else Level.BODY)
                 tx.draw(g, r.right - 60 - tx.measure(details[i], small), r.y + (if (small == row) 2 else 8), details[i], small, Level.DIM)
@@ -80,7 +87,94 @@ class WindowRowsTest {
             }, {})
     }
 
+    /** C4 K4F (a-3): two lists of [n] rows under ONE `ListModel` at one level (Files' sibling folders of one size), row 1 alike,
+     *  each with its title; and a third of another model a level above. [at] says which is shown ("a", "b", "up"); [flips]: each
+     *  opening shows the other of the two (the walk's). */
+    internal class SwapWindow(id: String, n: Int, tx: () -> TextRasterizer, private val flips: Boolean = false) : DamageWindow(id, "Swap $id", IconKind.FILES) {
+        private val model = ListModel()
+        val lists: Map<String, Rows> by lazy { mapOf("a" to Rows(n, tx(), thin = true, word = "Alder", model = model), "b" to Rows(n, tx(), thin = true, word = "Blackthorn", model = model),
+            "up" to Rows(n + 3, tx(), thin = true, word = "Up")).also { it.getValue("b").titles[1] = it.getValue("a").titles[1] } }
+        @Volatile var at = "a"
+        /** Its title where it is not the folder's (a notice of a few seconds, Music's track). */
+        @Volatile var said: String? = null
+        override fun title(): String = said ?: "Folder $at"
+        override fun levelDepth(): Int = if (at == "up" || flips) 1 else 2
+        override fun view(): WindowView = lists.getValue(at).view
+        override fun onActivate(ctx: ShellServices, from: ActivationSource) { if (flips) at = if (at == "a") "b" else "a" }
+        override fun summary() = Summary("swap")
+        override fun saveState(): JsonObject = JsonObject(emptyMap())
+        override fun restoreState(state: JsonObject) {}
+    }
+
+    /** C4 K4F (b-5, a-5): a list whose [heavy] rows each draw one wide picture [TIMES] times — a few bytes a row (the picture lies in
+     *  the block once), and §7.12's C of a pan that shows only such rows is past 80 % of the cap. */
+    internal class Heavy(val n: Int, private val tx: TextRasterizer, private val heavy: (Int) -> Boolean) {
+        private val wide = Gray8(440, 20).also { g -> for (x in intArrayOf(0, 439)) for (y in intArrayOf(0, 19)) g[x, y] = 255 }
+        val view = WindowView.ListView(ListModel(), { n },
+            { g, i, r, _ -> tx.draw(g, r.x + 24, r.y + 2, "row $i", FontSpec(Face.SYSTEM, 18), Level.BODY)
+                repeat(if (heavy(i)) TIMES else 1) { IconPaint.blit(g, wide, r.x + 60, r.y + 2, Level.BODY) } },
+            { g, r, i -> tx.draw(g, r.x + 24, r.y + 4, "row $i", FontSpec(Face.SYSTEM, 18), Level.HEAD)
+                repeat(if (heavy(i)) TIMES else 1) { IconPaint.blit(g, wide, r.x + 60, r.y + 4, Level.BODY) } }, {})
+        companion object { const val TIMES = 14 }
+    }
+
+    /** C4 K4F (D131): a list whose rows each draw a picture of their own (Files' thumbnails): about 1.8 KB a row, so that 60 rows do not fit
+     *  beside Main and 48 do. */
+    internal class Pictured(n: Int, private val tx: TextRasterizer) {
+        private val pics = List(n) { i -> val rnd = java.util.Random(i + 7L); Gray8(64, 20).also { g -> for (y in 0 until 20) for (x in 0 until 64) g[x, y] = (1 + rnd.nextInt(15)) * 17 } }
+        val view = WindowView.ListView(ListModel(), { n },
+            { g, i, r, _ -> tx.draw(g, r.x + 90, r.y + 2, "Picture $i", FontSpec(Face.SYSTEM, 18), Level.BODY); g.blit(pics[i], Rect(0, 0, 64, 20), r.x + 10, r.y + 2) },
+            { g, r, i -> tx.draw(g, r.x + 90, r.y + 4, "Picture $i", FontSpec(Face.SYSTEM, 18), Level.HEAD); g.blit(pics[i], Rect(0, 0, 64, 20), r.x + 10, r.y + 4) }, {})
+    }
+
     private fun motion(e: ScrollEffect) = ListStaging.ScrollMotion.DEFAULT.copy(effect = e)
+
+    /** C4 K4F item 4: a list so large that no offset names its last records is refused for its space, typed — the caller tries a window of fewer rows. */
+    @Test
+    fun aListPastTheCachesLastByteDoesNotFit_K4F() {
+        val rig = ownRig(ClearSansText, 352, 64)
+        val e = kotlin.test.assertFailsWith<ListStaging.DoesNotFit> { rig.rowsStaging(ScrollEffect.DEPTH, region.first, top) }
+        assertTrue("passes the cache's last byte" in e.message!!, "${e.message}")
+    }
+
+    /** C4 K4F item 4 (D131): a window of 48 of a list of 60 rows — END is its own paint at every bound cursor, both ways, both lenses, as
+     *  staged and after each of three moves in place. */
+    @Test
+    fun aWindowOf48Of60RowsEndsInItsOwnPaint_K4F() {
+        lateinit var rows: Rows
+        val rig = ownRig(ClearSansText, 352, 60, thin = true) { rows = it }
+        val w = RowWindow.of(60, rig.layout, 3, 48)
+        val ms = rig.rowsStaging(ScrollEffect.DEPTH, region.first, top, window = w)
+        assertNotNull(ms.textRows, "${ms.rowsRefused}")
+        assertEquals(Triple(48, w.count, 60), Triple(ms.rows, ms.count, ms.total))
+        val glass = Glass(rig, ms)
+        var n = glass.notches("as staged"); var cursor = 3
+        for ((i, far) in listOf(w.count / 2 - 2, w.count / 2 - 2, -30).withIndex()) {
+            cursor = Math.floorMod(cursor + far, 60)
+            val to = assertNotNull(w.due(cursor), "due at $cursor")
+            val r = moved(rig, ms, to)
+            assertTrue(r is ListStaging.Restage.Changed, "the move to row $cursor: $r")
+            glass.write(r); ms.apply(r); glass.listed(i + 2, w.cursorOf(cursor)!!)
+            n += glass.notches("after the move to row $cursor")
+        }
+        println("K4F 48 of 60: $n notches on the model, ${w.count} rows bound, ${ms.bytes} B of ${rows.n} rows")
+    }
+
+    /** C4 K4F (b-5): a move whose rows fit their rooms but whose pans no longer pass §7.12's 80 % at a cursor of the moved window is
+     *  refused whole: no record and no order of the staging changed. Red on the records not put back. */
+    @Test
+    fun aMoveRefusedByTheCheckOfEveryCursorChangesNothing_K4F() {
+        val rig = WindowListCheck.WindowRig(ClearSansText, 352, WindowListCheck.Sample.APP3, cached = true, own = { tx -> Heavy(150, tx) { it == 0 || it in 45..115 }.view })
+        val w = RowWindow.of(150, rig.layout, 3)
+        val ms = rig.rowsStaging(ScrollEffect.DEPTH, region.first, top, window = w)
+        val tr = assertNotNull(ms.textRows, "${ms.rowsRefused}")
+        val before = tr.recs.toList(); val first = w.first
+        val to = assertNotNull(w.due(80))
+        val r = moved(rig, ms, to)
+        assertTrue(r is ListStaging.Restage.Outgrown && "§7.12" in r.why, "refused by the check of every cursor: $r")
+        assertEquals(first, w.first, "the window stands where it was")
+        for (k in before.indices) assertTrue(before[k] === tr.recs[k], "record $k is the staging's own again")
+    }
 
     /** [ms] written to the firmware model and its list SET once as glasses list 1; a re-stage's writes go on top, and nothing
      *  of the staging again: what a notch draws is the old cache, those writes and the OLD programs. */
@@ -376,7 +470,9 @@ class WindowRowsTest {
         assertEquals(DIGESTS, got)
     }
 
-    private companion object {
+    internal companion object {
+        /** C4 K4F (b-3): the words of a rig's windows, each of another length. */
+        val WORDS = listOf("Oak", "Maple", "Juniper", "Cottonwood")
         /** Printed by the test above on `080983e2` (2026-12-02). */
         val DIGESTS: Map<String, Long> = linkedMapOf(
             "h288-categories" to 0x4daca286L, "h288-global" to 0xd46d6aL, "h288-app3" to 0xa8adf4c0L, "h352-categories" to 0xd680d3bcL,

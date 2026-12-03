@@ -120,7 +120,8 @@ class OracleWalkTest {
             shell.register(surfaces)
             shell.register(WalkDocWindow())
             // C4 K4c: three long lists beside the walk's own, one of them a window of its rows: the map evicts, the window moves
-            if (files && stage6) for ((id, n) in LONG_LISTS) shell.register(LongListWindow(id, n, text))
+            // C4 K4F (b-3): each list draws its own words, and one window shows another list under one key at each opening
+            if (files && stage6) { for ((k, l) in LONG_LISTS.withIndex()) shell.register(LongListWindow(l.first, l.second, text, WindowRowsTest.WORDS[k])); shell.register(WindowRowsTest.SwapWindow("swap", 20, { text }, flips = true)) }
             if (files) shell.register(wm.damage.core.windows.files.FilesWindow(FakeText(), walkFiles(tmp, filesIo, filesOpened, filesRefused), scope))
             // the glasses' engine thread: a step due is drawn (the model draws only when woken)
             if (stage4 || stage5) scope.launch {
@@ -449,8 +450,8 @@ class OracleWalkTest {
     private class Pick(val surface: String, val holder: String?, val list: wm.damage.core.local.BoundList?, val row: Int)
 
     /** C4 K4c: a list of [n] rows of text ([WindowRowsTest.Rows], its thin form) that does nothing on a tap. */
-    private class LongListWindow(id: String, n: Int, text: wm.damage.core.text.TextRasterizer) : wm.damage.core.shell.DamageWindow(id, "Long $id", wm.damage.core.gfx.IconKind.FILES) {
-        private val rows = WindowRowsTest.Rows(n, text, thin = true)
+    private class LongListWindow(id: String, n: Int, text: wm.damage.core.text.TextRasterizer, word: String) : wm.damage.core.shell.DamageWindow(id, "Long $id", wm.damage.core.gfx.IconKind.FILES) {
+        private val rows = WindowRowsTest.Rows(n, text, thin = true, word = word)
         override fun view(): wm.damage.core.shell.WindowView = rows.view
         override fun summary() = Summary("long")
         override fun saveState() = kotlinx.serialization.json.JsonObject(emptyMap())
@@ -998,7 +999,7 @@ class OracleWalkTest {
     @Test
     fun localEventsOnWindowListsOnTextRowsKeepTheOracleAtStage6_K4b(): Unit = runBlocking {
         val byWindow = java.util.TreeMap<String, Int>()
-        var inPlace = 0; var returns = 0; var evictions = 0; var moves = 0
+        var inPlace = 0; var returns = 0; var evictions = 0; var moves = 0; var swaps = 0
         for ((h, effect) in listOf(288 to "scramble", 352 to "depth", 352 to "scramble", 416 to "depth", 480 to "scramble")) {
             val rig = Rig(h, seed = 0x4C_12_5A4CL + h + effect.length, contract = 2, cached = true, stage5 = true, files = true, scrollEffect = effect, stage6 = true)
             val tag = "c4 stage 6 window lists h=$h $effect"
@@ -1016,14 +1017,20 @@ class OracleWalkTest {
                 assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
                 c.l1ByWindow.forEach { (k, v) -> byWindow.merge(k, v, Int::plus) }
                 inPlace += b.restageCount
-                rig.shell.onLoop { rig.shell.residentCountsForTest() }.let { (r, e) -> returns += r; evictions += e; println("$tag: $r return(s) to a resident list, $e eviction(s), ${b.rebases} move(s) of a long list's window") }
+                val swapped = rig.journalFile?.let { f -> Files.readAllLines(f).count { "\"kind\":\"liststage\"" in it && "dropped" in it && "back under another title" in it } } ?: 0
+                val (back, gone) = rig.shell.onLoop { rig.shell.residentCountsForTest() }
+                returns += back; evictions += gone; swaps += swapped
+                println("$tag: $back return(s) to a resident list, $gone eviction(s), ${b.rebases} move(s) of a long list's window, $swapped return(s) to another list under one key; ${c.spinFired} of the spins' notches fired on the lens, ${c.spinPhone} the phone's")
+                // C4 K4F (b-7): in EACH walk, the seed being pinned — under half of what each was measured at (2026-12-03: returns 10 to 15, evictions 6 to 13, moves 4)
+                assertTrue(back >= 5 && gone >= 3 && b.rebases >= 2, "$tag: $back return(s), $gone eviction(s), ${b.rebases} move(s)")
+                assertTrue(c.spinFired > 0 && c.spinPhone > 0, "$tag: a spin on the long list draws on the lens (${c.spinFired}) and outruns a move of its window (${c.spinPhone} the phone's)")
                 moves += b.rebases
             } finally {
                 rig.stop()
             }
         }
         println("c4 stage 6 window lists: list-1 local events by window $byWindow; $inPlace row(s) written in place; $returns return(s), $evictions eviction(s), $moves window move(s)")
-        assertTrue(returns > 0 && evictions > 0 && moves > 0, "K4c: the walks came back to resident lists ($returns), evicted one ($evictions) and moved a long list's window ($moves)")
+        assertTrue(swaps > 0, "C4 K4F: a return to another list under one key and its own title was met")
         assertTrue((byWindow["settings"] ?: 0) > 0 && (byWindow["files"] ?: 0) > 0, "list-1 local events in Settings and in Files: $byWindow")
     }
 
@@ -1041,6 +1048,8 @@ class OracleWalkTest {
         val l1ByWindow = java.util.TreeMap<String, Int>()
         /** C4 K4b: the list-1 notches that drew while the list's staging was on text rows, and what it played. */
         var l1Rows = 0
+        /** C4 K4F: the long list's spins on the lens: the notches fired there, and those the cleared entries left to the phone. */
+        var spinFired = 0; var spinPhone = 0
         val l1Effects = java.util.TreeMap<String, Int>()
         val trace = StringBuilder()
     }
@@ -1128,6 +1137,7 @@ class OracleWalkTest {
                     val spun = "$tag step $step ($LONG_SPIN notches on $win)"
                     rig.ready(spun)
                     rig.assertOracle(spun)
+                    spinOnTheLens(rig, c, "$tag step $step")
                 }
                 continue
             }
@@ -1224,6 +1234,31 @@ class OracleWalkTest {
         return c
     }
 
+    /** C4 K4F (b-7): [LONG_SPIN_LOCAL] notches fired on both lenses' bound long list faster than its window moves: some draw
+     *  there, some meet the cleared entries of a move (the phone's). The oracle after them; the row is moved by what both did. */
+    private suspend fun spinOnTheLens(rig: Rig, c: WalkCounts, what: String) {
+        val ev = wm.damage.core.wire.CfwModes.EV_UPROLL
+        val held = rig.pick(what).list
+        assertTrue(held != null && held.list == wm.damage.core.shell.WindowListCheck.LIST, "$what: the long list bound before the spin")
+        val moved = rig.shell.windowListBinding.rebases
+        val row0 = rig.shell.onLoop { rig.shell.focusedRowForTest() }
+        var drew = 0
+        repeat(LONG_SPIN_LOCAL) {
+            val before = rig.sim.bindForTest(Arm.RIGHT).seq
+            val now = System.currentTimeMillis()
+            for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, ev.toLong(), 0, now)
+            if (rig.sim.bindForTest(Arm.RIGHT).seq != before) drew++
+            rig.transport.ringStockForTest(wm.damage.core.local.BoundList.stockEvent(ev)!!)
+            delay(LONG_SPIN_GAP_MS)
+        }
+        delay(rig.shell.onLoop { rig.shell.localQForTest() } + 600)
+        rig.ready("$what ($LONG_SPIN_LOCAL notches on the lens)")
+        rig.assertOracle("$what ($LONG_SPIN_LOCAL notches on the lens)")
+        val row = rig.shell.onLoop { rig.shell.focusedRowForTest() }
+        println("$what: $LONG_SPIN_LOCAL notches on the lens in ${LONG_SPIN_LOCAL * LONG_SPIN_GAP_MS} ms: $drew fired there, row $row0 to $row, ${rig.shell.windowListBinding.rebases - moved} move(s) of the window")
+        c.spinFired += drew; c.spinPhone += LONG_SPIN_LOCAL - drew
+    }
+
     internal companion object {
         const val STEPS = 240
         /** DP2: the stage-5 walk's steps per height. */
@@ -1250,7 +1285,10 @@ class OracleWalkTest {
         /** C4 K4c: the notches a walk spins on the long list at each of its openings. */
         const val LONG_SPIN = 30
         val WINDOW_LIST_HANDOFFS_6: List<Pair<String, String?>> = listOf(
-            "settings" to null, "longa" to null, "longb" to null, "files" to null, "longc" to null, "settings" to "cat:Global", "longb" to null, "surfaces" to null, "longa" to null)
+            "settings" to null, "longa" to null, "swap" to null, "longb" to null, "files" to null, "swap" to null, "longc" to null, "settings" to "cat:Global", "longb" to null, "longa" to null)
+        /** C4 K4F (b-7): the notches fired on the lens at each opening of the long list, and their gap — faster than a move of its window. */
+        const val LONG_SPIN_LOCAL = 40
+        const val LONG_SPIN_GAP_MS = 40L
 
         /** K1-2 stage 4c: the `FilesProvider` calls the walk's Files rig hands to the real provider — each reads or changes
          *  only paths under the rig's directory and starts no process (the K1-2 S4c report lists what each does). */
