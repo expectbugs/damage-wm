@@ -1160,9 +1160,10 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   `MusicLaneFuzzTest`, `ScopeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` strips.
 - **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
   period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
-  next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone after the frame;
-  `pulseStopNow` submits count 0 before Brightness goes to auto and before a sleep; a failed one is said, never sent
-  again · `ShellServices.beatsFrom`: Music offers the beats of what Damage's own player plays, in front or not, and loads
+  next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone, a new stretch only into an
+  idle link (no flush of this session unanswered: `Shell.flushesOut`; a count 0 does not wait); `pulseStopNow` submits
+  count 0 before Brightness goes to auto; none at a sleep (the lease's release clears the schedule); a failed one is said,
+  never sent again · `ShellServices.beatsFrom`: Music offers the beats of what Damage's own player plays, in front or not, and loads
   them only when the shell asks (the row on and able to send) · the transport's `pulseGate`, and `endPulse` before a probe's disarm. The journal's `pulse`
   notes say each one sent, stopped, failed, refused and why none is. `PulseChainTest`, `PulseShellTest`,
   `BindTransportTest`.

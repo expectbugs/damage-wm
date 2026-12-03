@@ -1352,7 +1352,7 @@ class Shell(
             localSessionStart()                   // build C2 (P1): the start's bind batch rides the keyframe's tail
             noticeReset(); noticeStepsSaid.clear()  // build K1-4a: a fresh lease frees the cache — the notice's programs go again
             lanes.reset("session start"); laneSaid.clear()   // stage L: and the held lanes' areas; every instance ended with the lease
-            pulseChain.reset(); pulseLast = null             // C4 K5: nothing is sent until a stretch is due (§8.11)
+            pulseChain.reset(); pulseFlushes.clear(); flushesOut.clear()      // C4 K5: nothing is sent until a stretch is due (§8.11); no answer of the old session counts
             txb.end("a new session started (the lease's fresh acquire frees the cache)")   // C3 stage TXB
             // fix round 2 (R2.4): only an AWAKE start enables the atlas. A start that rests has no flags in force
             // (`draw2` false): it built a v1 atlas and moved the layout metric, every window re-wrapped while asleep,
@@ -3205,7 +3205,7 @@ class Shell(
             val tag = transport.mirror.motionTagIn(Arm.RIGHT, wm.damage.core.motion.TxBench.SLOT)
             if (!TxBenchRun.ownTag(tag) || !linkUpAndSteady(st) || glassesSilent || !st.effects) return
             try {
-                transport.submit(FlushRequest(emptyList(), comp.epoch, "TXB", tail = listOf(CfwModes.motionClose(wm.damage.core.motion.TxBench.SLOT))))
+                submitFlush(FlushRequest(emptyList(), comp.epoch, "TXB", tail = listOf(CfwModes.motionClose(wm.damage.core.motion.TxBench.SLOT))))
                 journal.note("txbench", "slot ${wm.damage.core.motion.TxBench.SLOT} handed back: its last instance (tag 0x%04x) closed".format(tag))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { journal.note("txbench", "slot ${wm.damage.core.motion.TxBench.SLOT}'s CLOSE was not submitted (${e.message}): its last instance stays until a write meets it") }
@@ -3213,7 +3213,7 @@ class Shell(
         }
         val msg = txb.pump(txbBlocked(st), txbFingerprint(), transport.mirror.motionTagIn(Arm.RIGHT, wm.damage.core.motion.TxBench.SLOT)) {
             txbLevelZero(open = false) } ?: return
-        try { txb.sent(transport.submit(FlushRequest(emptyList(), comp.epoch, "TXB", tail = listOf(msg)))) }
+        try { txb.sent(submitFlush(FlushRequest(emptyList(), comp.epoch, "TXB", tail = listOf(msg)))) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { txb.notSent(e.message ?: e::class.simpleName ?: "the submit failed") }
     }
@@ -3288,7 +3288,7 @@ class Shell(
     /** After the frame: the chain's PLAY or PLAY-AFTER alone, and the pump owed when the next stretch is due. */
     private suspend fun lanesAfter() {
         lanes.takeSend()?.let { msg ->
-            try { lanes.sent(transport.submit(FlushRequest(emptyList(), comp.epoch, "LANE", tail = listOf(msg)))) }
+            try { lanes.sent(submitFlush(FlushRequest(emptyList(), comp.epoch, "LANE", tail = listOf(msg)))) }
             catch (e: Exception) { lanes.notSent(e.message ?: e::class.simpleName ?: "the submit failed") }
         }
         val at = lanes.wakeAt
@@ -3299,10 +3299,12 @@ class Shell(
     private val pulseChain = PulseChain { journal.note("pulse", it) }
     /** The window whose player is Damage's own ([ShellServices.beatsFrom]). */
     @Volatile private var beatsOffer: (() -> BeatsNow?)? = null
-    /** The Pulse messages on their way, by flush id, and the last one sent this session (what a refusal RIGHT reports
-     *  without a slot is told by). */
+    /** The Pulse messages of this session on their way, by flush id. */
     private val pulseFlushes = java.util.concurrent.ConcurrentHashMap<Long, String>()
-    private var pulseLast: String? = null
+    /** Every flush of this session not completed yet: the link's own count knows one only once the lane has taken it. */
+    private val flushesOut: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** The one door of the shell's flushes. Throws as [Transport.submit] does. */
+    private suspend fun submitFlush(flush: FlushRequest): Long = transport.submit(flush).also { flushesOut += it }
     private var pulseWakeAt: Long? = null
     private var pulseWhyShown: String? = null
 
@@ -3312,6 +3314,7 @@ class Shell(
             !st.pulse -> PulseChain.NO_STAGE
             s.brightnessAuto -> PulseChain.AUTO
             s.pulse.depth > 0 && s.brightness >= 100 -> PulseChain.FULL
+            s.pulse != PulseLook.OFF && !PulseFit.shows(s.brightness, s.pulse.depth) -> PulseChain.LOW
             !st.leaseHeld -> PulseChain.NO_LEASE
             else -> null
         }
@@ -3325,10 +3328,8 @@ class Shell(
         val held = pulseHeld(st)
         val play = if (s.pulse == PulseLook.OFF || held != null) null else beatsOffer?.invoke()
         // the expected way to the glasses: half the link's floor, the midpoint the lanes read an answer by (D84 item 5)
-        pulseChain.step(now, s.pulse, held, pulseCanSend(st), play, Math.round(st.floorMsEma / 2))?.let {
-            pulseSubmit(it)
-            if (!pulseChain.running) post(Msg.Pump)            // after a count 0 a new play's first stretch may be due at once
-        }
+        pulseChain.step(now, s.pulse, held, pulseCanSend(st), flushesOut.isEmpty() && st.inFlight == 0, play, Math.round(st.floorMsEma / 2))
+            ?.let { pulseSubmit(it) }
         val at = pulseChain.wakeAt
         if (at != null && at != pulseWakeAt) { pulseWakeAt = at; pumpAfter(maxOf(0L, at - now)) }
         if (pulseChain.why != pulseWhyShown) {
@@ -3337,23 +3338,26 @@ class Shell(
         }
     }
 
-    /** A Pulse message may go out: the gate's conditions, the lease, a steady link, a shell that is awake. */
-    private fun pulseCanSend(st: LinkState): Boolean = st.pulse && st.leaseHeld && linkUpAndSteady(st) && !glassesSilent
+    /** A count 0 may go out: the gate's conditions, the lease (a link that ended, or a session to be rebuilt, holds neither),
+     *  a shell that is awake. */
+    private fun pulseCanSend(st: LinkState): Boolean = st.pulse && st.leaseHeld && !glassesSilent
 
     private suspend fun pulseSubmit(msg: ByteArray) {
         val what = if (msg[10].toInt() == 0 && msg[11].toInt() == 0) "the count 0" else "the PULSE"      // the body's count, at +8
         try {
-            pulseFlushes[transport.submit(FlushRequest(emptyList(), comp.epoch, "PULSE", tail = listOf(msg)))] = what
-            pulseLast = what
+            val id = submitFlush(FlushRequest(emptyList(), comp.epoch, "PULSE", tail = listOf(msg)))
+            pulseFlushes[id] = what
+            pulseChain.submitted(id)
         }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { pulseChain.notSent("$what was not submitted (${e.message ?: e::class.simpleName})") }
     }
 
-    /** Count 0 NOW, ahead of what the caller does next (Brightness to `auto`, a sleep): submitted before this returns —
-     *  a submit queues and does not wait. Nothing where no schedule runs; said where none may go out. */
-    private fun pulseStopNow(why: String, mayAsk: Boolean = true) {
-        val msg = pulseChain.stop(why, mayAsk && pulseCanSend(transport.state.value)) ?: return
+    /** Count 0 NOW, ahead of what the caller does next (Brightness to `auto`): submitted before this returns — a submit
+     *  queues and does not wait. Nothing where no schedule runs; said where none may go out. Not at a sleep (decisions
+     *  D122 item 3): the lease's release is a release point on both lenses, and Silent Mode refuses images (§36). */
+    private fun pulseStopNow(why: String) {
+        val msg = pulseChain.stop(why, pulseCanSend(transport.state.value)) ?: return
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pulseSubmit(msg) }
     }
 
@@ -3365,12 +3369,6 @@ class Shell(
         journal.note("pulse", "$what failed (${ev.error}) — not sent again")
         if (glassesSilent || ev.error?.contains("ImgResCmd") != true) return
         if (++refusalStreak >= REFUSALS_TO_SLEEP) enterSleep(SleepReason.SILENT, "the glasses refused $refusalStreak frames in a row")
-    }
-
-    /** RIGHT reported a refused mode-26 message that names no slot (§8.6: a PULSE's refusal has none). */
-    private fun pulseNotify(detail: String) {
-        val what = pulseLast ?: return
-        if ("slot - tag - refused" in detail) journal.note("pulse", "RIGHT refused a mode-26 message without a slot — $what, as far as the phone can tell: $detail")
     }
 
     /** RIGHT's motion body: one of a lane's stretches drew, was closed or refused. */
@@ -3587,7 +3585,7 @@ class Shell(
     /** Build K1-4a: the notice's PLAY alone (an input with nothing else to draw: the restart is its whole flush). */
     private suspend fun submitNoticeOnly(play: ByteArray) {
         try {
-            noticePlayFlush = transport.submit(FlushRequest(emptyList(), comp.epoch, "NOTICE", tail = listOf(play)))
+            noticePlayFlush = submitFlush(FlushRequest(emptyList(), comp.epoch, "NOTICE", tail = listOf(play)))
         } catch (e: Exception) {
             noticeFallback("its PLAY was not submitted (${e.message ?: e::class.simpleName})")
         }
@@ -3604,13 +3602,13 @@ class Shell(
      */
     private suspend fun submitCacheWrite(op: DisplayOp, label: String, atlas: Boolean): Long {
         require(op is DisplayOp.CacheWrite || op is DisplayOp.CacheWrite2) { "not a cache write: $op" }
-        return transport.submit(FlushRequest(listOf(op), comp.epoch, label, writer = atlasTag)).also { cacheLedger.writeSent(it, atlas) }
+        return submitFlush(FlushRequest(listOf(op), comp.epoch, label, writer = atlasTag)).also { cacheLedger.writeSent(it, atlas) }
     }
 
     private suspend fun submitLocalOnly(tail: List<ByteArray>, label: String): Long? {
         if (tail.isEmpty()) return null
         return try {
-            val id = transport.submit(FlushRequest(emptyList(), comp.epoch, label, tail = tail))
+            val id = submitFlush(FlushRequest(emptyList(), comp.epoch, label, tail = tail))
             localOnlyFlushes += id
             localTailFlushes += id
             for (h in lists) h.listBind.tailSent(id, h.listBindEntriesSent())
@@ -3799,7 +3797,6 @@ class Shell(
                 // agreement check finds END on both sides (no divergence, no keyframe)
                 if (ev.kind == "motion") wm.damage.core.motion.TestPrograms.playedName(ev.detail)?.let { testProgramEndIntoBelief(it) }
                 if (ev.kind == "motion") noticeNotify(ev.detail)          // build K1-4a: a refused notice PLAY
-                if (ev.kind == "motion") pulseNotify(ev.detail)           // C4 K5: a refusal without a slot: a PULSE's
                 if (ev.kind == "motion") laneNotify(ev.detail)            // stage L: a held lane's stretch drew, was closed or refused
                 if (ev.kind == "motion" && txb.notify(ev.detail)) post(Msg.Pump)   // C3 stage TXB: RIGHT reported the probe's PLAY
             }
@@ -3810,6 +3807,7 @@ class Shell(
 
     private fun completeFlush(ev: TransportEvent.FlushDone) {
         completionsSeen++                             // P5 item 5: a completion of any kind (content, atlas, stage)
+        flushesOut -= ev.id
         cacheLedger.writeDone(ev.id, ev.ok, System.currentTimeMillis())   // X6T: a booked cache write counted (or lost) here, whoever wrote it
         if (ev.id == atlasInFlight) { atlasDone(ev); return }
         if (ev.id == stageInFlight) { stageDone(ev); return }
@@ -5959,9 +5957,6 @@ class Shell(
             journal.note("rest", "not taken — asleep for the firmware's Silent Mode already ($why)")
             return
         }
-        // C4 K5 (D84 item 12): a running Pulse is ended first, where frames are still accepted (never after a refusal, §36);
-        // the lease's release below ends it on both lenses whatever becomes of the count 0
-        pulseStopNow("the shell goes to sleep ($why)", mayAsk = refusalStreak == 0)
         sleep = reason
         transitionEnd("the shell went to sleep ($why)")             // build C3 (DP2): the session's end or the wake re-grounds
         if (was == SleepReason.REST) {
@@ -9468,7 +9463,7 @@ class Shell(
                     // pending carries the in half's PLAY-AFTER after its drawing subs
                     val tr = transition
                     val playAfter = tr?.takeIf { it.phase == TransitionRun.Phase.FRAME && !transitionHoldInHalfForTest && !assembled.keyframe && !comp.hasPending && !comp.needsKeyframe }?.playAfter
-                    val id = transport.submit(FlushRequest(assembled.ops, assembled.epoch, label,
+                    val id = submitFlush(FlushRequest(assembled.ops, assembled.epoch, label,
                         wide = assembled.wide, tail = localTail + listOfNotNull(noticeTail) + listOfNotNull(playAfter),
                         held = (tr?.held() ?: emptySet()) + lanes.heldSlots))     // stage L: a held lane's owners stay open
                     if (noticeTail != null) noticePlayFlush = id

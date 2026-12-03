@@ -5677,8 +5677,9 @@ def vectors_v6_rows(kf):
     st += [step(tk(3040), flags(FULL5))] + wakes(3064, 3096, 3432, 3800, 4000)                 # disarmed: it plays on
     vec("v6-pulse-fail", st)
 
-    # v6-pulse-ahead (K5; decisions D84 item 1) — the phone's own stretches: attack 32, decay 192 and a period that is no
-    # whole number of ticks (157,627 = 615.73). A first beat named AHEAD of the handling with nothing running (t0 > 0: no
+    # v6-pulse-ahead (K5; decisions D84 item 1) — the phone's own swell (attack 32, decay 192) on a period that is no
+    # whole number of ticks (157,627 = 615.73). Not every step is a stretch the phone sends: one with t0 -1,900 and one
+    # wholly past are legal cases of the contract, for the glasses' side of the comparison. A first beat named AHEAD of the handling with nothing running (t0 > 0: no
     # level before T0); the next stretch naming the beat whose swell has ended (t0 < 0: that swell is not played again);
     # a t0 > 0 that replaces one mid-swell (back to b until its T0, then a dip); a count 0 before a schedule's T0 (nothing
     # ever plays); one that lands after some of its beats, and one whose every swell is past at its handling.

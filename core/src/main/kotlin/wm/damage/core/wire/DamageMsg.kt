@@ -237,9 +237,6 @@ object DamageMsg {
          *  read them (only while EFFECTS is armed; kept at its last value after a disarm or a release, as 34 and 37). A
          *  reading under [STACK_FREE_FINDING] is a finding (§7.9, §7.12). */
         val stackFree get() = fields[41]
-        /** Fields 42 and 43 (build C4, §8.7): the last level the pulse posted on this lens, and its posts since boot. */
-        val pulseLevel get() = fields[42]
-        val pulsePosts get() = fields[43]
 
         /** The journal's one-line form: named, in field order. */
         fun describe(): String = fields.toSortedMap().entries.joinToString(" ") { (k, v) ->

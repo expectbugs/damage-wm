@@ -1,6 +1,7 @@
 package wm.damage.core.shell
 
 import wm.damage.core.motion.Motion
+import wm.damage.core.windows.music.MusicGlasses
 import kotlin.math.abs
 
 /**
@@ -38,6 +39,10 @@ object PulseFit {
     const val MIN_TICKS = 342
     const val MAX_TICKS = 4_096
 
+    /** A beat moves the level by a step at least. §8.6: the peak is ⌊b·|depth| / 100⌋ steps from b, the stock byte — the
+     *  Settings write clamped to 2..100 and rounded down to even (§8.3's row; `0x0046C1C8`, the shifts at `0x0046C1DA`). */
+    fun shows(brightness: Int, depth: Int): Boolean = brightness.coerceIn(2, 100) / 2 * 2 * abs(depth) >= 100
+
     /** 1,024 ticks a second. */
     fun ticks(ms: Long): Long = Math.round(ms * 1.024)
     fun ms(ticks: Long): Long = Math.round(ticks / 1.024)
@@ -64,7 +69,7 @@ object PulseFit {
         val d = ArrayList<Long>()
         d.add(0L)
         var i = from + step
-        while (i < beatsMs.size && d.size < 256) {
+        while (i < beatsMs.size) {                // [STRETCH_MS] ends it: 13 beats at most (a count past 256 the builder refuses)
             val k = d.size
             val at = ticks(beatsMs[i] - first)
             d.add(at)
@@ -75,7 +80,7 @@ object PulseFit {
                 val decay = decay(period)
                 val t0 = ticks(first - place)
                 val end = t0 + k * period / 256 + ATTACK + decay
-                if (ms(end) > STRETCH_MS || t0 < -65_536) break
+                if (ms(end) > STRETCH_MS) break
                 if (end > 0) best = PulseStretch(t0.toInt(), period, k + 1, ATTACK, decay, ms(end))
             } else if (ms(at + ATTACK) > STRETCH_MS + place - first) break
             i += step
@@ -143,6 +148,10 @@ class PulseChain(private val say: (String) -> Unit) {
     private class Wait(val key: Any, val zero: Long, val beats: IntArray, val until: Long)
     private var wait: Wait? = null
     private var said: String? = null
+    /** A stretch is due and the link has not been idle since then (−1: none is). */
+    private var dueSince = -1L
+    /** What the journal says once the message [step] or [stop] gave has been submitted. */
+    private var note: String? = null
 
     /** Why nothing is sent while the row is on, for the row and the journal (null: a schedule runs, or the row is off). */
     var why: String? = null
@@ -154,10 +163,14 @@ class PulseChain(private val say: (String) -> Unit) {
     val running: Boolean get() = run != null
 
     /** One pump. [held]: why nothing may be sent now (null: it may); [canSend]: whether a count 0 may go out — PULSE in
-     *  force, the lease held, the link up, frames accepted; [handlingMs] the expected way to the glasses. At most one
-     *  message: a PULSE or a count 0; null: nothing. */
-    fun step(now: Long, look: PulseLook, held: String?, canSend: Boolean, play: BeatsNow?, handlingMs: Long): ByteArray? {
+     *  force, the lease held, the link up, frames accepted; [idle]: nothing is on its way to the glasses, this pump's own
+     *  flushes included; [handlingMs] the expected way to the glasses. At most one message, answered by [submitted] or
+     *  [notSent]: a PULSE or a count 0; null: nothing. A new stretch goes only into an idle link (decisions D122 item 2:
+     *  behind a flush all of it is late by that flush, and a gesture would meet its slot taken); a count 0 does not wait. */
+    fun step(now: Long, look: PulseLook, held: String?, canSend: Boolean, idle: Boolean, play: BeatsNow?, handlingMs: Long): ByteArray? {
         wakeAt = null
+        val waited = dueSince
+        dueSince = -1L
         val beats = play?.beatsMs
         val no = if (look == PulseLook.OFF) "the row is off" else held ?: when {
             play == null -> NOTHING_PLAYS
@@ -169,7 +182,7 @@ class PulseChain(private val say: (String) -> Unit) {
         run?.let { r ->
             val end = no ?: when {
                 play!!.key != r.key -> "another track"
-                abs(zero - r.zero) > SEEK_SLACK_MS -> "the place moved"
+                abs(zero - r.zero) > MusicGlasses.SEEK_SLACK_MS -> "the place moved"
                 look.depth != r.depth -> "the row changed"
                 else -> null
             }
@@ -178,7 +191,7 @@ class PulseChain(private val say: (String) -> Unit) {
         }
         if (no != null) { wait = null; if (look == PulseLook.OFF) { why = null; said = null } else hold(no); return null }
         wait?.let { w ->
-            if (w.key == play!!.key && w.beats === beats && abs(zero - w.zero) <= SEEK_SLACK_MS && now < w.until) {
+            if (w.key == play!!.key && w.beats === beats && abs(zero - w.zero) <= MusicGlasses.SEEK_SLACK_MS && now < w.until) {
                 wakeAt = w.until.takeIf { it != Long.MAX_VALUE }; return null
             }
         }
@@ -194,11 +207,17 @@ class PulseChain(private val say: (String) -> Unit) {
             return null
         }
         wait = null
+        if (!idle) {                              // the flush's answer pumps: no time to be asked again
+            dueSince = if (waited < 0) now else waited
+            if (now - dueSince >= PulseFit.STRETCH_MS) hold(BUSY)
+            return null
+        }
         val r = Run(play.key, zero, look.depth, now + s.endsMs + PulseFit.ms(PulseFit.LOOK.toLong()))
         run = r; wakeAt = r.nextAt
         why = null; said = null
-        say("sent: ${s.count} beats of ${"%.1f".format(java.util.Locale.ROOT, s.period / 256.0 / 1.024)} ms, t0 ${s.t0} ticks, depth ${look.depth}, " +
-            "attack ${s.attack}, decay ${s.decay}; its last swell ends ${s.endsMs} ms after the handling, expected in $handlingMs ms")
+        note = ("sent: ${s.count} beats of ${"%.1f".format(java.util.Locale.ROOT, s.period / 256.0 / 1.024)} ms, t0 ${s.t0} ticks, depth ${look.depth}, " +
+            "attack ${s.attack}, decay ${s.decay}; its last swell ends ${s.endsMs} ms after the handling, expected in $handlingMs ms" +
+            (if (waited < 0) "" else "; ${now - waited} ms after it was due (the link was busy)"))
         return Motion.pulse(s.t0, s.period, s.count, look.depth, s.attack, s.decay)
     }
 
@@ -207,16 +226,20 @@ class PulseChain(private val say: (String) -> Unit) {
      *  (D84 item 11). */
     fun stop(reason: String, canSend: Boolean): ByteArray? {
         if (run == null) return null
-        run = null; wait = null; wakeAt = null
-        say(if (canSend) "count 0: $reason" else "no count 0 may go out now ($reason): what runs on the glasses ends by its count")
+        run = null; wait = null; wakeAt = null; dueSince = -1L
+        if (canSend) note = "count 0: $reason"
+        else say("no count 0 may go out now ($reason): what runs on the glasses ends by its count, if it did not go with the lease")
         return if (canSend) Motion.pulseEnd() else null
     }
 
     /** A new session: nothing is sent until a stretch is due (§8.11). */
-    fun reset() { run = null; wait = null; wakeAt = null; why = null; said = null }
+    fun reset() { run = null; wait = null; wakeAt = null; why = null; said = null; dueSince = -1L; note = null }
 
-    /** The message did not leave the shell: nothing new runs. */
-    fun notSent(error: String) { run = null; wait = null; wakeAt = null; say("not sent: $error") }
+    /** The message went to the transport as flush [id]: said only now. */
+    fun submitted(id: Long) { note?.let { say("$it (flush $id)") }; note = null }
+
+    /** The message did not leave the shell: nothing new runs. No pump is asked for: the next one tries again. */
+    fun notSent(error: String) { run = null; wait = null; wakeAt = null; note = null; say("not sent: $error") }
 
     /** Said once per change of reason. */
     private fun hold(reason: String) {
@@ -225,17 +248,17 @@ class PulseChain(private val say: (String) -> Unit) {
     }
 
     companion object {
-        /** The lanes' slack (`MusicGlasses.SEEK_SLACK_MS`): a song's zero that moved more is a seek. */
-        const val SEEK_SLACK_MS = 250L
         // the row's words after its value (D84 item 8), each short enough for its line
         const val NO_STAGE = "needs ladder stage 7"
         const val AUTO = "Brightness is auto"
         const val FULL = "Brightness is 100 %"
+        const val LOW = "Brightness is too low"
         const val NO_LEASE = "the display is not held"
         const val NOTHING_PLAYS = "nothing plays on Damage's player"
         const val NO_BEATS_YET = "its beats are not in hand"
         const val NO_BEATS = "this track has no beats"
         const val NO_STEADY_BEAT = "no steady beat here"
-        val WORDS = listOf(NO_STAGE, AUTO, FULL, NO_LEASE, NOTHING_PLAYS, NO_BEATS_YET, NO_BEATS, NO_STEADY_BEAT)
+        const val BUSY = "the link is busy"
+        val WORDS = listOf(NO_STAGE, AUTO, FULL, LOW, NO_LEASE, NOTHING_PLAYS, NO_BEATS_YET, NO_BEATS, NO_STEADY_BEAT, BUSY)
     }
 }
