@@ -21,7 +21,9 @@ import wm.damage.core.gfx.Icons
 import wm.damage.core.gfx.ImageDecoder
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.ActivationSource
+import wm.damage.core.shell.Block
 import wm.damage.core.shell.DamageWindow
+import wm.damage.core.shell.DeckSpec
 import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.Draw
 import wm.damage.core.shell.HostSetting
@@ -31,6 +33,7 @@ import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
 import wm.damage.core.shell.ask
+import wm.damage.core.shell.said
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -1037,15 +1040,16 @@ class FilesGlasses(
         val fromLevel = level
         services?.setOperation("stat")
         bg.launch(Dispatchers.IO) {
-            val lines = try {
+            val blocks = try {
                 val st = provider.stat(path)
                 val size = if (st.dir) provider.du(path) else st.size
                 listOf(
-                    MenuSurface.Item("Size", fmtBytes(size)),
-                    MenuSurface.Item("Modified", fmtMtime(st.mtimeMs)),
-                    MenuSurface.Item("Mode", st.mode.ifEmpty { "-" }),
-                    MenuSurface.Item("Owner", st.owner.ifEmpty { "-" }),
-                    MenuSurface.Item("Kind", if (st.dir) "folder" else "file"),
+                    Block.Heading(e?.name ?: shortPath(path)),
+                    Block.Kv("Size", fmtBytes(size)),
+                    Block.Kv("Modified", fmtMtime(st.mtimeMs)),
+                    Block.Kv("Mode", st.mode.ifEmpty { "-" }),
+                    Block.Kv("Owner", st.owner.ifEmpty { "-" }),
+                    Block.Kv("Kind", if (st.dir) "folder" else "file"),
                 )
             } catch (ex: Exception) {
                 Log.e("files", "stat $path failed", ex)
@@ -1061,20 +1065,14 @@ class FilesGlasses(
                 opBusy = false
                 services?.setOperation("idle")
                 if (seq != statSeq) return@runOnShell
-                // the menu shows only when Files still owns the screen at the
+                // the deck shows only when Files still owns the screen at the
                 // SAME level; every other case — level changed, user on Main
                 // or another window, wheel open — delivers the answer as a
                 // notice instead of losing it (Fi#6 + R2#8: the level check
-                // alone opened the stats menu over other windows, and a
+                // alone opened the stats over other windows, and a
                 // refused openMenu vanished with a log line)
-                val shown = level == fromLevel &&
-                    services?.openMenu(MenuSurface.Spec(
-                        dn(e?.name ?: shortPath(path)), lines, onCommit = { }),
-                        owner = this@FilesGlasses) == true
-                if (!shown) {
-                    services?.notifyInternal("files",
-                        "${e?.name ?: shortPath(path)}: " + lines.joinToString(" · ") { "${it.label} ${it.detail}" }, answer = true)
-                }
+                val shown = level == fromLevel && services?.openMenu(DeckSpec("Stats", blocks), owner = this@FilesGlasses) == true
+                if (!shown) services?.notifyInternal("files", blocks.said(), answer = true)
             }
         }
     }
@@ -1181,11 +1179,12 @@ class FilesGlasses(
         ), onCommit = { idx ->
             when (idx) {
                 0 -> runOp("restoring") { "restored to ${shortPath(provider.restore(e.id))}" }
-                1 -> services?.openMenu(MenuSurface.Spec(dn(e.name), listOf(
-                    MenuSurface.Item("Size", fmtBytes(e.size)),
-                    MenuSurface.Item("Was", dn(e.origPath)),
-                    MenuSurface.Item("Trashed", fmtMtime(e.atMs)),
-                ), onCommit = { }))
+                1 -> services?.openMenu(DeckSpec("Stats", listOf(
+                    Block.Heading(e.name),
+                    Block.Kv("Size", fmtBytes(e.size)),
+                    Block.Kv("Was", e.origPath),
+                    Block.Kv("Trashed", fmtMtime(e.atMs)),
+                )))
                 2 -> confirmPurge(e)
             }
         }))

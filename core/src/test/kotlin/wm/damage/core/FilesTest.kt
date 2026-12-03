@@ -69,7 +69,7 @@ class FilesTest {
     }
 
     /** A deterministic world: one SC root (+ Trash when non-empty). */
-    private class Harness(tmp: Path, pc: NoPcOpen) {
+    internal class Harness(tmp: Path, pc: NoPcOpen) {
         val root: Path = tmp.resolve("sc-root")
         val books: Path = tmp.resolve("books")
         val trash: Path = tmp.resolve("trash")
@@ -427,6 +427,9 @@ class FilesTest {
             suspend fun ask(): BoxNow { h.tap(); h.pick("Delete forever"); return h.asked("the purge") }
             ask(); h.rest("the purge")
             assertEquals("[]", r.h.calls.toString(), "a tap at rest deletes nothing")
+            h.tap(); h.pick("Stats")                                      // P4b: figures to read, no row to choose; a tap closes
+            assertEquals(listOf("a.txt", "Size", "Was", "Trashed") to listOf<String>(), r.shell.deckWords.map { it.substringBefore(' ') } to r.shell.menuLabels)
+            h.tap(); assertEquals(null to "[]", r.shell.boxNow() to r.h.calls.toString())
             val b = ask(); h.act()
             h.again("the purge") { r.h.calls }
             h.one(b, "Delete forever?", "Delete forever", true, "a.txt")

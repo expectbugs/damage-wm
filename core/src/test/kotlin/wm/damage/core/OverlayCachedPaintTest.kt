@@ -2033,6 +2033,103 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
+    /** A notch that moves a FULL body at height 480: every line of it is drawn again (14 lines of two strings: 565 and 631 B measured, the
+     *  simulator), over §3.9's 500 B for a notch inside a box. */
+    private val FULL_BODY_NOTCH = 700
+
+    /** The Files and Torrents windows over what their own tests script (temp directories, the fake torrent client). */
+    private suspend fun statsWindows(r: Rig): Pair<wm.damage.core.windows.files.FilesGlasses, wm.damage.core.windows.torrents.TorrentsGlasses> {
+        val h = FilesTest.Harness(r.tmp.resolve("files"), NoPcOpen())
+        val f = wm.damage.core.windows.files.FilesWindow(r.text, h.provider, r.scope)
+        val t = wm.damage.core.windows.torrents.TorrentsWindow(r.text, TorrentsTest.FakeTorrents(), r.scope)
+        r.shell.register(f); r.shell.register(t)
+        r.up("files")
+        return f to t
+    }
+
+    /** The open menu's row [label]. */
+    private suspend fun toRow(r: Rig, label: String) {
+        val (at, i) = r.sample("the menu") { r.shell.menuCursor to r.shell.menuLabels.indexOfFirst { it.startsWith(label) } }
+        assertTrue(i >= 0, "no row '$label' in ${r.shell.menuLabels}")
+        repeat((i - at).mod(r.shell.menuLabels.size)) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "to $label") }
+    }
+
+    /**
+     * P4b (`POPOVER.md` §3.9): what Files' and Torrents' Stats cost, through the windows' own rows: the open from the menu's row
+     * (the menu's commit keeps the dim; the box lands from the async answer), one notch, the close. Simulator, contract 2.
+     */
+    @Test
+    fun theStatsBoxesPrices_P4b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (f, t) = statsWindows(r)
+            fun bytes(x: Read) = x.flushes.map(::batchBytes)
+            waitUntil(10_000, 5, { "files: ${f.title()}" }) { "1 locations" in f.summary().line }; r.calm("the locations")
+            r.gesture(EvenHubMsg.EV_CLICK, "the folder")
+            waitUntil(10_000, 5, { "the folder: ${f.title()}" }) { "1 files" in f.summary().detail }; r.calm("the folder")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto a.txt")
+            suspend fun walk(what: String, words: List<String>, menu: suspend () -> Unit) {
+                suspend fun stats() {
+                    r.gesture(EvenHubMsg.EV_CLICK, "Stats")
+                    waitUntil(10_000, 5, { "$what: the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }
+                    r.calm("$what: the Stats deck")
+                }
+                repeat(2) { menu(); stats(); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") }
+                menu()
+                val open = r.step("$what: open") { stats() }
+                r.assertGlassMatchesBelief("$what: up")
+                assertEquals(words, r.shell.deckWords.map { it.substringBefore(' ') }, "$what: the deck's blocks: ${r.shell.deckWords}")
+                val notch = r.step("$what: notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch") }
+                val close = r.step("$what: close") { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") }
+                r.assertGlassMatchesBelief("$what: closed")
+                for ((s, x) in listOf("open" to open, "a notch" to notch, "close" to close))
+                    println("OverlayCachedPaintTest: P4b, $what's Stats, $s (measured, simulator): ${price(x)} — ${x.shapes()} misses ${x.misses}")
+                assertTrue(bytes(open).all { it <= 1024 }, "$what: the row's commit and the open, 1 KB each at most: ${bytes(open)}")
+                assertTrue(bytes(notch).sum() <= FULL_BODY_NOTCH, "$what: a notch at most $FULL_BODY_NOTCH B: ${bytes(notch)}")
+                assertTrue(bytes(close).sum() <= 3072, "$what: a dismiss at most 3 KB: ${bytes(close)}")
+            }
+            walk("Files", listOf("a.txt", "Size", "Modified", "Mode", "Owner", "Kind")) { r.gesture(EvenHubMsg.EV_CLICK, "a.txt's menu"); toRow(r, "Stats") }
+            r.shell.services.runOnShell { r.shell.services.openWindow("torrents", null) }
+            waitUntil(10_000, 5, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to the menu row")
+            walk("Torrents", listOf("qBittorrent", "Down", "Up", "Session", "All", "Ratio", "Peers", "Seeding", "Version", "", "TorrentLeech", "Uploaded", "Downloaded", "Ratio", "Points", "Class")) { r.gesture(EvenHubMsg.EV_CLICK, "the Torrents menu"); toRow(r, "Stats") }
+        } finally { r.close() }
+    }
+
+    /**
+     * P4b: a deck is read, not chosen from. No row, its own kind on the stack; a notch moves its body by a line to the last one and
+     * stays at either end; a notice that arrives sits beneath it and a typed line is refused in words, as over a menu; a tap closes it.
+     */
+    @Test
+    fun aDeckIsReadToItsLastLineAndATapClosesIt_P4b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var taps = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { taps++ } }
+            r.shell.register(rows)
+            r.up()
+            val blocks = listOf(wm.damage.core.shell.Block.Heading("What it is")) + (1..30).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }
+            r.shell.services.runOnShell { r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", blocks), rows) }; r.calm("the deck")
+            val m = r.shell.menu
+            val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertTrue(b.hidden > 0 && b.lines.size == 31, "one line a block, more than the box shows: ${b.lines.size} of ${b.visible}")
+            assertEquals(wm.damage.core.shell.PopoverKind.DECK to listOf<String>(), r.sample("its kind") { r.shell.popoverForTest() to r.shell.menuLabels })
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "up at the top"); assertEquals(0, r.sample("the top") { m.scroll })
+            val notch = r.step("a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on") }
+            println("OverlayCachedPaintTest: P4b, a notch inside a long deck (measured, simulator): ${price(notch)} — ${notch.shapes()}")
+            assertTrue(notch.flushes.sumOf(::batchBytes) <= FULL_BODY_NOTCH, "a notch at most $FULL_BODY_NOTCH B: ${price(notch)}")
+            repeat(b.hidden + 1) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "down the body") }
+            assertEquals(b.hidden, r.sample("the last lines") { m.scroll }, "the last line is in sight, and a notch past it stays")
+            r.assertGlassMatchesBelief("the deck's end")
+            r.spy.injectText("a line"); waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow().map { it.body }})" }) { r.shell.noticesNow().any { "close it first" in it.body } }
+            r.calm("the refusal, beneath the deck")
+            assertEquals(wm.damage.core.shell.PopoverKind.DECK to true, r.sample("beneath") { r.shell.popoverForTest() to r.shell.notifications.active }, "the notice is shown beneath; the deck keeps the gestures")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap")
+            assertEquals(false to 0, r.shell.menuIsOpen to taps, "a tap closes the deck and is no row's")
+            r.assertGlassMatchesBelief("closed")
+        } finally { r.close() }
+    }
+
     /** P3bF (D80 item 5): the first row says what its tap does — Dismiss where the notice names no window (a bus alert),
      *  Open where it does. Read on the glass: the rig's face gives every character its own width, so where the row's ink
      *  ends names the word. Watched on `eb7c477b` (Open on both). */

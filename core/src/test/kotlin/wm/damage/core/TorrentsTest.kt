@@ -457,7 +457,7 @@ SHA256: abc</pre>
     }
 
     // =========================================================== a fake provider for the window
-    private class FakeTorrents : TorrentsProvider {
+    internal class FakeTorrents : TorrentsProvider {
         val listeners = CopyOnWriteArrayList<TorrentsProvider.Listener>()
         val ops = CopyOnWriteArrayList<String>()
         val added = CopyOnWriteArrayList<String>()

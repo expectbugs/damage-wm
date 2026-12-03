@@ -979,7 +979,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_CLICK)
         waitFor("notes.txt's menu") { shell.menuIsOpen && shell.menuTitle == "notes.txt" && shell.menuLabels.firstOrNull() == "Open" }
         menuRow(shell, "Stats")
-        waitFor("notes.txt's stats") { shell.menuIsOpen && shell.menuTitle == "notes.txt" && shell.menuLabels.firstOrNull() == "Size" }
+        waitFor("notes.txt's stats") { shell.deckWords.firstOrNull() == "notes.txt" }
         settle(shell, "files-stats")
         save(sim, out, "13d-files-stats")
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // close the stats
@@ -1088,9 +1088,12 @@ object Snapshot {
         settle(shell, "torrents-menu-recent")
         save(sim, out, "23-torrents-menu-recent")
         menuRow(shell, "Stats")
-        waitFor("the Torrents stats") { shell.menuIsOpen && shell.menuTitle == "stats" }
+        waitFor("the Torrents stats") { shell.deckWords.firstOrNull() == "qBittorrent" }
         settle(shell, "torrents-stats")
         save(sim, out, "24-torrents-stats")
+        repeat(8) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }       // the deck's last lines: a notch past its end stays there
+        settle(shell, "torrents-stats-end")
+        save(sim, out, "24b-torrents-stats-end")
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // close the stats
         settle(shell, "torrents-stats-closed")
         scripted.fireDone()                                // the done edge: a notice over the transfers

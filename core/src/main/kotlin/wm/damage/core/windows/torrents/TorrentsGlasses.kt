@@ -24,7 +24,9 @@ import wm.damage.core.gfx.IconPaint
 import wm.damage.core.gfx.Icons
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.ActivationSource
+import wm.damage.core.shell.Block
 import wm.damage.core.shell.DamageWindow
+import wm.damage.core.shell.DeckSpec
 import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.Draw
 import wm.damage.core.shell.HostSetting
@@ -34,6 +36,7 @@ import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
 import wm.damage.core.shell.ask
+import wm.damage.core.shell.said
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -1428,42 +1431,39 @@ class TorrentsGlasses(
         val s = snap                      // captured ON the loop (review W14)
         val st = stateLine
         bg.launch(Dispatchers.IO) {
-            val lines = ArrayList<MenuSurface.Item>()
+            val blocks = ArrayList<Block>()
+            blocks.add(Block.Heading("qBittorrent"))
             if (s != null) {
-                lines.add(MenuSurface.Item("Down", Fmt.speed(s.session.dlSpeed)))
-                lines.add(MenuSurface.Item("Up", Fmt.speed(s.session.upSpeed)))
-                lines.add(MenuSurface.Item("Session", "${Fmt.bytes(s.session.dlSession)} / ${Fmt.bytes(s.session.upSession)}"))
-                lines.add(MenuSurface.Item("All time", "${Fmt.bytes(s.session.allDl)} / ${Fmt.bytes(s.session.allUl)}"))
-                lines.add(MenuSurface.Item("Ratio", s.session.ratio.ifEmpty { "-" }))
-                if (s.session.freeSpace >= 0) lines.add(MenuSurface.Item("Free space", Fmt.bytes(s.session.freeSpace)))
-                lines.add(MenuSurface.Item("Peers", "${s.session.peers} · ${s.session.status}"))
-                lines.add(MenuSurface.Item("Seeding < 1 week", "${s.transfers.count { it.underAWeek }}"))
-                if (s.session.version.isNotEmpty()) lines.add(MenuSurface.Item("qBittorrent", s.session.version))
+                blocks.add(Block.Kv("Down", Fmt.speed(s.session.dlSpeed)))
+                blocks.add(Block.Kv("Up", Fmt.speed(s.session.upSpeed)))
+                blocks.add(Block.Kv("Session", "${Fmt.bytes(s.session.dlSession)} / ${Fmt.bytes(s.session.upSession)}"))
+                blocks.add(Block.Kv("All time", "${Fmt.bytes(s.session.allDl)} / ${Fmt.bytes(s.session.allUl)}"))
+                blocks.add(Block.Kv("Ratio", s.session.ratio.ifEmpty { "-" }))
+                if (s.session.freeSpace >= 0) blocks.add(Block.Kv("Free space", Fmt.bytes(s.session.freeSpace)))
+                blocks.add(Block.Kv("Peers", "${s.session.peers} · ${s.session.status}"))
+                blocks.add(Block.Kv("Seeding < 1 week", "${s.transfers.count { it.underAWeek }}"))
+                if (s.session.version.isNotEmpty()) blocks.add(Block.Kv("Version", s.session.version))
             } else {
-                lines.add(MenuSurface.Item("qBittorrent", st.ifEmpty { "no snapshot yet" }))
+                blocks.add(Block.Text(st.ifEmpty { "no snapshot yet" }))
             }
-            // the tracker's strings join the menu on the loop (MenuSurface sanitizes them)
-            val raw = ArrayList<Pair<String, String>>()
+            blocks.add(Block.Rule)
+            blocks.add(Block.Heading("TorrentLeech"))
             try {
                 val a = provider.tlAccount()
-                raw.add("TL uploaded" to a.uploaded)
-                raw.add("TL downloaded" to a.downloaded)
-                raw.add("TL ratio" to a.ratio)
-                if (a.points.isNotEmpty()) raw.add("TL points" to a.points)
-                if (a.klass.isNotEmpty()) raw.add("TL class" to a.klass)
+                blocks.add(Block.Kv("Uploaded", a.uploaded))
+                blocks.add(Block.Kv("Downloaded", a.downloaded))
+                blocks.add(Block.Kv("Ratio", a.ratio))
+                if (a.points.isNotEmpty()) blocks.add(Block.Kv("Points", a.points))
+                if (a.klass.isNotEmpty()) blocks.add(Block.Kv("Class", a.klass))
             } catch (e: Exception) {
                 Log.w("torrents", "TorrentLeech account: ${e.message}")
-                raw.add("TorrentLeech" to (e.message ?: "account failed"))
+                blocks.add(Block.Text(e.message ?: "account failed"))
             }
             onShell {
-                for ((k, v) in raw) lines.add(MenuSurface.Item(k, dm(v)))
                 opBusy = false
                 services?.setOperation("idle")
-                val shown = level == fromLevel &&
-                    services?.openMenu(MenuSurface.Spec("stats", lines, onCommit = { }), owner = this@TorrentsGlasses) == true
-                if (!shown) {
-                    services?.notifyInternal("torrent", "stats: " + lines.joinToString(" · ") { "${it.label} ${it.detail}" }, answer = true)
-                }
+                val shown = level == fromLevel && services?.openMenu(DeckSpec("Stats", blocks), owner = this@TorrentsGlasses) == true
+                if (!shown) services?.notifyInternal("torrent", "stats: " + blocks.said(), answer = true)
             }
         }
     }
