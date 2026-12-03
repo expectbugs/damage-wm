@@ -8979,6 +8979,7 @@ class Shell(
             layout.content.w - Layout.RAIL_W, lines * v.lineHeight)
         if (slides.size != 1 || slides[0].region != region) {
             slides = listOf(Slide(comp, region, cachedText) { g, y0, h -> paintDocSlice(g, v, y0, h) })
+            slides[0].splitStrip = { y0, h -> pictureEnters(v, y0, h) }
         }
         slides[0].frames = settings.slideFrameCount()
         slides[0].splitFills = splitFills()
@@ -8987,6 +8988,20 @@ class Shell(
         kit.paintRail(comp.composed, layout, v.model.topLine.toDouble() / maxTop,
             (layout.content.h.toLong() * lines / maxOf(1, v.lineCount())).toInt())
             ?.let { comp.damage(it) }
+    }
+
+    /** SCR S1b (D114 C 7): a picture enters with the strip of document rows [y0, y0+h): its pixels are kilobytes whatever
+     *  the text cache does, so the translation goes first ([splitFills] is no for them while the cache serves). A line a
+     *  proven record holds is one draw and no picture here. `Slide fill` = whole keeps every strip whole; and nothing splits
+     *  while a surface floats on the content, as in [paintCanvasOf]. */
+    private fun pictureEnters(v: WindowView.DocView, y0: Int, h: Int): Boolean {
+        if (settings.slideFill == "whole" || surfaceFloats()) return false
+        val key = if (stage.records.isEmpty()) null else v.contentKey()
+        val region = docRegion(v)
+        return (Math.floorDiv(y0, v.lineHeight)..Math.floorDiv(y0 + h - 1, v.lineHeight)).map { v.model.topLine + it }.any {
+            it in 0 until v.lineCount() && v.picture(it) &&
+                stage.recordFor(it, key, v.lineHeight, region.w)?.state != StagedRecord.State.PROVEN
+        }
     }
 
     private fun paintDocSlice(g: Gray8, v: WindowView.DocView, y0: Int, h: Int) {

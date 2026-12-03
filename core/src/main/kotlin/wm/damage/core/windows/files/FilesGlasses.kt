@@ -1302,7 +1302,7 @@ class FilesGlasses(
             "image", "pdfpage" -> WindowView.DocView(docModel,
                 { strips.size + (if (mode == "pdfpage" && pdfNextPage <= pdfPages) 1 else 0) },
                 stripH, { g, i, r -> paintStrip(g, i, r) }, { /* tap: nothing below */ },
-                stepLines = { 5 })
+                stepLines = { 5 }, picture = { it < strips.size })
             else -> WindowView.DocView(docModel,
                 { lines.size + (if (more) 1 else 0) }, lineH,
                 { g, i, r -> paintTextLine(g, i, r) }, { },

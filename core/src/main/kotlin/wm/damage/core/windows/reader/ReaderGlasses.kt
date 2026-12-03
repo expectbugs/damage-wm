@@ -312,7 +312,8 @@ class ReaderGlasses(
                 // §66: a Loaded is one layout — every line's pixels are fixed for its life, and a
                 // relayout (width, scale, line box) or another book is a new object. SCR S1b: none while a
                 // figure in the staged reach has only its frame
-                contentKey = { if (figuresThere(b)) b else null })
+                contentKey = { if (figuresThere(b)) b else null },
+                picture = { i -> b.lines[i].img.let { it >= 0 && b.figs[it].px != null } })     // a frame is no picture
         }
         Level_.ACTIONS -> WindowView.ListView(actModel, { actions().size },
             ::paintActRow, ::paintActLens, ::commitAction)
@@ -1038,6 +1039,9 @@ class ReaderGlasses(
 
     /** Test introspection: the width the open book was laid out for (0 = no book). */
     internal fun laidOutWidth(): Int = book?.width ?: 0
+
+    /** Test introspection: the open book's figures that hold pixels, by their number in reading order. */
+    internal fun figuresHeld(): List<Int> = book?.figs.orEmpty().withIndex().filter { it.value.px != null }.map { it.index }
 
     /** Another device's place for the open book [b], when it is not where the page already is. */
     private fun goThere(b: Loaded): ReaderAnchor? =
