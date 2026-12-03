@@ -218,17 +218,17 @@ class GamesWindowTest {
             h.tap(); h.pick(row); h.asked("the action")
             val v = item(r, "table")!!.jsonObject
             val stake = 1 + v["myStake"]!!.jsonPrimitive.int
-            val turn = java.util.concurrent.CountDownLatch(1); var his = true; var title = ""
+            val turn = java.util.concurrent.CountDownLatch(1); var his = true; var said = ""
             r.shell.services.runOnShell { check(turn.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the held turn was never let go" } }
             r.record.executor.call { r.record.submit("games", wm.damage.core.app.Draft(wm.damage.core.windows.games.GamesCore.A_PLAY,
                 listOf("table"), JsonObject(v + ("myStake" to JsonPrimitive(stake))))) }
             r.shell.services.runOnShell { his = r.win.isMyTurn }
             r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.shell.postGesture(EvenHubMsg.EV_CLICK)
-            r.shell.services.runOnShell { title = r.win.title() }
+            r.shell.services.runOnShell { said = "${r.win.javaClass.getDeclaredField("notice").also { it.isAccessible = true }.get(r.win)}" }   // drawn on the table, not in the title
             turn.countDown(); r.settle("the act on the table there is")
             assertEquals(false to false, his to r.shell.menuIsOpen, "the scene: a bot was to act on the table there is, and the act was tapped")
-            assertEquals("[]" to true, log(r).drop(n).toString() to ("wait for your turn" in title),
-                "no entry in the record is by another seat, and the refusal is said ('$title')")
+            assertEquals("[]" to true, log(r).drop(n).toString() to ("wait for your turn" in said),
+                "no entry in the record is by another seat, and the refusal is said ('$said')")
             // at his turn the act is played on that table, and the record holds both
             r.await("your turn again") { r.win.isMyTurn }; r.settle()
             h.tap(); h.pick(r.shell.boxNow()!!.rows[0]); h.asked("the action"); h.act()
