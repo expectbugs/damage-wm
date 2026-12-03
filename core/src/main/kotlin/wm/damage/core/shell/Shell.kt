@@ -198,6 +198,7 @@ class Shell(
     val menuIsOpen: Boolean get() = menu.open
     /** Test: the dim in force behind the menu (`MenuSurface.dim`), null with none. Loop-only. */
     internal fun menuDimForTest(): Rect? = menu.dim
+    internal fun popoverForTest(): PopoverKind? = stack.top()
     /** The status cell's word as last derived (`Status.kt`: "ok", "ERROR …", "DIVERGE …") — tests, status lines and the
      *  health view (any thread). */
     val statusLine: String get() = statusWord
@@ -219,6 +220,8 @@ class Shell(
      *  than in its label (the Games refill confirm, review pass 3). */
     val menuDetails: List<String> get() = menu.current()?.items?.map { it.detail } ?: emptyList()
     val menuCursor: Int get() = menu.cursor
+    /** P4b: the open deck's blocks as words, a rule's empty; none with no deck open. */
+    val deckWords: List<String> get() = (menu.current() as? DeckSpec)?.blocks?.map { it.words() } ?: emptyList()
     /** P4a: the open confirm — what it asks and which step — null with none, or a menu, open. */
     val menuConfirm: ConfirmSpec? get() = menu.current() as? ConfirmSpec
     val keyboardIsOpen: Boolean get() = keyboard.open
@@ -1657,7 +1660,7 @@ class Shell(
             commitKeyboard(trimmed)
             return
         }
-        val w = if (mode == Mode.WINDOW && stack.top().let { it != PopoverKind.WHEEL && it != PopoverKind.MENU }) current else null
+        val w = if (mode == Mode.WINDOW && !switcher.open && !stack.box) current else null
         val accepted = try {
             w?.onTypedText(trimmed) ?: false
         } catch (e: Exception) {
@@ -1783,7 +1786,7 @@ class Shell(
             when (type) {
                 EvenHubMsg.EV_SCROLL_TOP -> { menu.scroll(-1, layout); paintMenu() }
                 EvenHubMsg.EV_SCROLL_BOTTOM -> { menu.scroll(1, layout); paintMenu() }
-                EvenHubMsg.EV_CLICK -> commitMenu()
+                EvenHubMsg.EV_CLICK -> if (stack.top() == PopoverKind.DECK) cancelMenu("his tap") else commitMenu()
                 EvenHubMsg.EV_DOUBLE_CLICK, EvenHubMsg.EV_RING_LONG_PRESS -> cancelMenu("his cancel")
             }
             return
@@ -2683,7 +2686,7 @@ class Shell(
                 notifications.requeueCurrent()
                 boxLifted = false
             }
-        } else if (transition != null || (stack.open && stack.top() != PopoverKind.MENU)) {
+        } else if (transition != null || (stack.open && !stack.box)) {
             // decision 6: wait behind the wheel, and behind the keyboard (§4.8) — queued unshown until the surface closes;
             // build C3 (DP2, K1 §9): behind a transition until its end
             notifications.post(n, layout, show = false)

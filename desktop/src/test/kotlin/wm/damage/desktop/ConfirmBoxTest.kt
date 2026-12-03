@@ -194,7 +194,7 @@ class ConfirmBoxTest {
             // rows of a sized action — at the largest amount an Int holds, over any stake the game can deal (modeled)
             on { w.bankroll.cash = 0; w.javaClass.getDeclaredMethod("offerRefillIfBroke").also { it.isAccessible = true }.invoke(w) }; out += asked()
             for (k in listOf(ActionLevel.Kind.CALL, ActionLevel.Kind.BET, ActionLevel.Kind.RAISE, ActionLevel.Kind.ALL_IN))
-                out += ConfirmSpec(Confirm("3/4 pot?", out.first { it.title == "Cash out?" }.body!!, ActionLevel.confirmLabel(ActionLevel.Action(k, "", amount = Int.MAX_VALUE))), again = {}) {}
+                out += ConfirmSpec(Confirm("3/4 pot?", (out.first { it.title == "Cash out?" } as ConfirmSpec).confirm.body, ActionLevel.confirmLabel(ActionLevel.Action(k, "", amount = Int.MAX_VALUE))), again = {}) {}
         }
         // Reader: a temp shelf
         val shelf = Files.createDirectories(tmp.resolve("shelf"))
@@ -231,7 +231,7 @@ class ConfirmBoxTest {
                     m.openWith(spec)
                     if (!l.content.contains(m.rect(l)!!)) bad += "$at: the box ${m.rect(l)}, the content ${l.content}"
                     val body = (spec as ConfirmSpec).let { (if (it.second) ConfirmSpec.SECOND else "") + it.confirm.body }
-                    val lines = m.bodyOf(spec, l)!!.lines
+                    val lines = m.bodyOf(spec, l)!!.lines.map { it.text }
                     if (lines.joinToString("").filterNot { it.isWhitespace() } != body.filterNot { it.isWhitespace() }) bad += "$at: the body's words are not the confirm's"
                     m.close()
                 }
@@ -276,10 +276,10 @@ class ConfirmBoxTest {
                         stops++
                     } while (m.selected() == BodyText.ON_BODY && stops <= b.hidden + 2)          // one over: the count below is wrong, and says so
                     if (stops != (if (b.hidden > 0) b.hidden + 2 else 1)) bad += "$at: $stops stops for ${b.hidden} hidden lines"
-                    val missing = b.lines.filter { it.isNotEmpty() && it !in tape.drawn }
+                    val missing = b.lines.map { it.text }.filter { it.isNotEmpty() && it !in tape.drawn }
                     if (missing.isNotEmpty()) bad += "$at: lines never drawn whole: $missing"
                     val body = (spec as ConfirmSpec).let { (if (it.second) ConfirmSpec.SECOND else "") + it.confirm.body }
-                    if (b.lines.joinToString("").filterNot { it.isWhitespace() } != body.filterNot { it.isWhitespace() }) bad += "$at: the body's words are not the confirm's"
+                    if (b.lines.joinToString("") { it.text }.filterNot { it.isWhitespace() } != body.filterNot { it.isWhitespace() }) bad += "$at: the body's words are not the confirm's"
                     for (t in listOf(spec.title) + spec.items.map { it.label }) if (t !in tape.drawn) bad += "$at: \"$t\" is not drawn whole"
                     m.close()
                 }

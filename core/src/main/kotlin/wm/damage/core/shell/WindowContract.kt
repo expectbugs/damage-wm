@@ -404,7 +404,7 @@ fun ShellServices?.ask(w: DamageWindow?, c: Confirm?, act: () -> Unit): Boolean 
 class ConfirmSpec(val confirm: Confirm, val second: Boolean = false, again: (ConfirmSpec) -> Unit, onAct: () -> Unit) : MenuSurface.Spec(
     confirm.title, listOf(MenuSurface.Item(confirm.cancel), MenuSurface.Item(confirm.act)),
     onCommit = { i -> if (i == ACT) { if (confirm.double && !second) again(ConfirmSpec(confirm, true, again, onAct)) else onAct() } },
-    body = if (second) "$SECOND\n${confirm.body}" else confirm.body) {
+    body = listOf(Block.Text(if (second) "$SECOND\n${confirm.body}" else confirm.body))) {
 
     companion object {
         /** D96 item 1: Cancel at rest (row 0), the act under it. */

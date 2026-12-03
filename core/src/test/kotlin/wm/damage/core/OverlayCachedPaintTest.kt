@@ -1576,7 +1576,7 @@ class OverlayCachedPaintTest {
             r.gesture(EvenHubMsg.EV_CLICK, "ask")
             val m = r.shell.menu
             val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
-            assertEquals(longBody, b.lines.joinToString("\n"), "whole, its case kept (no line of it wraps at this width)")
+            assertEquals(longBody, b.lines.joinToString("\n") { it.text }, "whole, its case kept (no line of it wraps at this width)")
             assertTrue(b.hidden > 0, "more lines than the box shows: ${b.lines.size} of ${b.visible}")
             assertEquals(Triple(0, 0, "Cancel"), r.sample("at rest") { Triple(m.cursor, m.scroll, r.shell.menuLabels[m.cursor]) })
             assertEquals(Level.HEAD to Level.DIM, r.sample("the bottom rule") { m.rect(r.shell.layout)!!.let { x -> r.shell.comp.composed[x.x, x.bottom - 1] to r.shell.comp.composed[x.right - 1, x.bottom - 1] } },

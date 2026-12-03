@@ -8,18 +8,18 @@ import wm.damage.core.gfx.Level
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
-import wm.damage.core.text.Wrap
 
 /*
  * The popover family's surface (`POPOVER.md` §3; stage P2, `private/build087/POP-P0-design.md` §1): one modal stack
  * the shell reads once per decision, one under-capture, the dim behind an open popover, MENU — the first type,
  * [MenuSurface] below (its name kept: the presenters build `MenuSurface.Spec`s, D15) — NOTICE (stage P3a,
  * [NoticeSurface]: the box's geometry, paint and capture; `Notifications` keeps the policy) and CONFIRM (stage P4a, D96 item
- * 6: a form of MENU on the stack — a spec with a body, [ConfirmSpec]). ASK joins in P5.
+ * 6: a form of MENU on the stack — a spec with a body, [ConfirmSpec]) and DECK (P4b: a body and no rows, [DeckSpec]). The
+ * bodies' and rows' one paint is `PopoverBlocks.kt`. ASK joins in P5.
  */
 
 /** The stack's entries, top first when read ([PopoverStack.top]). */
-enum class PopoverKind { WHEEL, MENU, KEYBOARD, NOTICE }
+enum class PopoverKind { WHEEL, MENU, DECK, KEYBOARD, NOTICE }
 
 /**
  * The one modal stack (design §1). Its state is the surfaces' own `open` and the notice's `active` — no second copy to
@@ -31,15 +31,17 @@ class PopoverStack(private val menu: MenuSurface, private val keyboard: Keyboard
                    private val wheelOpen: () -> Boolean) {
     fun top(): PopoverKind? = when {
         wheelOpen() -> PopoverKind.WHEEL
-        menu.open -> PopoverKind.MENU
+        menu.open -> if (menu.current() is DeckSpec) PopoverKind.DECK else PopoverKind.MENU
         keyboard.open -> PopoverKind.KEYBOARD
         notice.active -> PopoverKind.NOTICE
         else -> null
     }
     /** Up over the window and over any notice: the wheel, a menu or the keyboard. */
     val open: Boolean get() = top().let { it != null && it != PopoverKind.NOTICE }
-    /** A popover the window owns (MENU or the keyboard), the wheel not counted. */
-    val modal: Boolean get() = top().let { it == PopoverKind.MENU || it == PopoverKind.KEYBOARD }
+    /** A box on the menu's surface is on top: MENU (a confirm too) or DECK. */
+    val box: Boolean get() = top().let { it == PopoverKind.MENU || it == PopoverKind.DECK }
+    /** A popover the window owns (a [box] or the keyboard), the wheel not counted. */
+    val modal: Boolean get() = box || top() == PopoverKind.KEYBOARD
     /** P3a (D54 items 3 and 7): a notice shown beneath an open menu — no focus, its timer waiting, one [STEP] back; it
      *  comes up when the menu closes. A furl never runs beneath (a withdraw there drops the box at once). */
     val noticeBeneath: Boolean get() = menu.open && notice.active && !notice.furlingOut
@@ -48,66 +50,6 @@ class PopoverStack(private val menu: MenuSurface, private val keyboard: Keyboard
         /** `Popover step` (`POPOVER.md` §3.4; D54 item 6): how far behind the top popover's plane 0 the one beneath
          *  sits — one notch, one constant until his look on glass. */
         const val STEP = 4
-    }
-}
-
-/**
- * A popover's body (stage P4a, D96 item 10): plain text wrapped whole, its case kept, one pitch — the paint NOTICE's and
- * CONFIRM's bodies share. Lines past those in sight are reached by the cursor's walk ([walk]), and the box's bottom rule
- * says where in them it is ([scrollRule]).
- */
-class BodyText(private val text: TextRasterizer) {
-    val font = FontSpec(Face.SYSTEM, 17)
-
-    /** MEASURED from the chrome face, even (the box is a damage rect): 24 at 100 %, the ink's own height above it. */
-    fun pitch(): Int = maxOf(24, (text.metrics(font).let { it.ascent + it.descent } / 2) * 2)
-
-    /** [s] as it is drawn: each paragraph substituted (a character the face lacks, a control code, becomes its `?`), '\n' kept. */
-    private fun drawn(s: String): String = s.split('\n').joinToString("\n") { Draw.dynamic(text, it, font) }
-
-    /**
-     * Wrapped on the string [paint] DRAWS (R3, review 2 2A-1), '\n' kept for the wrap. A raw wrap measured a joiner as
-     * 0 px; drawn as an 8 px `?`, a line that filled the width came back wider and `Draw.fit` cut its tail, on no other line.
-     */
-    fun wrap(s: String, w: Int): List<String> = Wrap.wrap(drawn(s), font, text, w)
-
-    /** The widest paragraph of [s], unwrapped. */
-    fun width(s: String): Int = drawn(s).split('\n').maxOf { text.measure(it, font) }
-
-    /** The lines from [scroll] on, [visible] of them, the first's top at [y]; none that passes [bottom] (an unfurl's step).
-     *  FITTED, not drawn raw: the wrap already fits the width, and the fit is what makes a residue impossible rather than a
-     *  matter of the two widths agreeing (review 2026-09-03). Returns how many were drawn. */
-    fun paint(g: Gray8, x: Int, y: Int, w: Int, lines: List<String>, scroll: Int, visible: Int, bottom: Int, lv: Int, mark: Int): Int {
-        val pitch = pitch()
-        var n = 0
-        while (n < visible && scroll + n < lines.size && y + n * pitch + pitch - 4 <= bottom) {
-            Draw.fit(g, text, x, y + n * pitch, Draw.dynamic(text, lines[scroll + n], font), lv, font, w, mark)
-            n++
-        }
-        return n
-    }
-
-    companion object {
-        /** The box's bottom rule carries the scroll position within the message (§4.5): nothing where every line is in sight. */
-        fun scrollRule(g: Gray8, box: Rect, scroll: Int, visible: Int, lines: Int, lv: Int) {
-            if (lines <= visible) return
-            val span = box.w * visible / lines
-            g.fillRect(box.x + ((box.w - span) * (scroll.toDouble() / (lines - visible))).toInt(), box.bottom - 2, span, 2, lv)
-        }
-
-        /** The cursor's row while it walks the body's hidden lines: on the body, no row marked. */
-        const val ON_BODY = -1
-
-        /**
-         * R4 (`POPOVER.md` §3.5: "Scroll moves the row cursor … or scrolls the body"): one walk over the body's [hidden]
-         * lines — each a scroll position, top first — and then the [rows], wrapping at both ends. A body that fits adds no
-         * stop. Takes and returns (row, scroll).
-         */
-        fun walk(row: Int, scroll: Int, delta: Int, hidden: Int, rows: Int): Pair<Int, Int> {
-            val stops = if (hidden > 0) hidden + 1 else 0
-            val next = ((if (row == ON_BODY) scroll else stops + row) + delta).mod(stops + rows)
-            return if (next < stops) ON_BODY to next else (next - stops) to scroll
-        }
     }
 }
 
@@ -190,9 +132,9 @@ class MenuSurface(private val text: TextRasterizer) {
         val onCommit: (Int) -> Unit,
         /** Every close that is not a commit (double-tap, the wheel, silent, another window, a new height, a new session). */
         val onClose: (() -> Unit)? = null,
-        /** P4a: the text a confirm's box draws over its rows ([ConfirmSpec]), null for a menu. A box with one keeps the case of
-         *  its words, cuts none of them, and grows in width with them. */
-        val body: String? = null,
+        /** P4a: what a confirm's box draws over its rows ([ConfirmSpec]), and all a deck's draws ([DeckSpec]); null for a menu. A box
+         *  with one keeps the case of its words, cuts none of them, and grows in width with them. */
+        val body: List<Block>? = null,
     )
 
     var open = false
@@ -209,7 +151,6 @@ class MenuSurface(private val text: TextRasterizer) {
 
     private val fTitle = FontSpec(Face.SYSTEM, 13, bold = true)
     private val fRow = body.font
-    private val fDetail = FontSpec(Face.SYSTEM, 13)
 
     /**
      * The box's vertical rhythm, MEASURED from the chrome face (review §28
@@ -234,7 +175,7 @@ class MenuSurface(private val text: TextRasterizer) {
     private fun evenUp(v: Int): Int = (v + 1) / 2 * 2
 
     fun openWith(s: Spec) {
-        require(s.items.isNotEmpty()) { "a menu needs at least one item" }
+        require(s.items.isNotEmpty() || !s.body.isNullOrEmpty()) { "a menu needs at least one item, a deck at least one block" }
         spec = s
         // the cursor opens on the first row that can DO something (review
         // §30): a menu whose first row is dim opens on a tap that is a no-op,
@@ -242,6 +183,7 @@ class MenuSurface(private val text: TextRasterizer) {
         // whose first row is live — which is all of them but that one — is
         // unchanged, the safety Cancels included.
         cursor = s.items.indexOfFirst { it.enabled }.coerceAtLeast(0)
+        if (s.items.isEmpty()) cursor = BodyText.ON_BODY
         top = 0
         scroll = 0
         open = true
@@ -278,11 +220,11 @@ class MenuSurface(private val text: TextRasterizer) {
     // ------------------------------------------------------------------ the confirm's form (P4a)
     /** A confirm's body at a layout: its wrapped lines, how many of them are in sight, and the height they take with the gap
      *  over the rows. */
-    class Body(val lines: List<String>, val visible: Int, val h: Int) { val hidden: Int get() = lines.size - visible }
+    class Body(val lines: List<BodyLine>, val visible: Int, val h: Int) { val hidden: Int get() = lines.size - visible }
 
     /** Wrapped at each call (a notch, a paint): a font changed under the box never draws an old wrap. */
     fun bodyOf(s: Spec, l: Layout): Body? {
-        val lines = body.wrap(s.body ?: return null, boxW(l, s) - 16)
+        val lines = body.lines(s.body ?: return null, boxW(l, s) - 16)
         val room = (l.content.h - 32 - chromeH() - BODY_GAP - s.items.size * rowH()) / rowH()
         val visible = minOf(lines.size, maxOf(1, room))
         return Body(lines, visible, visible * rowH() + BODY_GAP)
@@ -301,6 +243,8 @@ class MenuSurface(private val text: TextRasterizer) {
         }
         fits("title", s.title, fTitle, confirmMaxW(l) - 16)
         for (i in s.items) fits("row", i.label, fRow, confirmMaxW(l) - 28)
+        if (s is DeckSpec) for (t in listOf(s.title to fTitle) + s.blocks.filterIsInstance<Block.Kv>().map { it.key to fRow })
+            check(text.covers(t.first, t.second)) { "the deck's \"${t.first}\" has a character its face cannot draw" }
     }
 
     // ------------------------------------------------------------------ paint
@@ -318,7 +262,7 @@ class MenuSurface(private val text: TextRasterizer) {
     private fun boxW(l: Layout, s: Spec): Int {
         val least = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, l.content.w - 16))
         val told = s.body ?: return least
-        val rows = s.items.maxOf { text.measure(Draw.dynamic(text, it.label, fRow), fRow) } + 28
+        val rows = (s.items.maxOfOrNull { text.measure(Draw.dynamic(text, it.label, fRow), fRow) } ?: 0) + 28
         val words = maxOf(text.measure(Draw.dynamic(text, s.title, fTitle), fTitle), body.width(told)) + 16
         return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, confirmMaxW(l)))
     }
@@ -364,7 +308,7 @@ class MenuSurface(private val text: TextRasterizer) {
         val told = bodyOf(s, l)
         if (told != null) {
             scroll = minOf(scroll, told.hidden)                 // a font changed under the box can leave fewer hidden lines
-            body.paint(g, box.x + 8, box.y + titleH + 6, box.w - 16, told.lines, scroll, told.visible, box.bottom, Level.BODY, Level.DIM)
+            body.paint(g, box.x + 8, box.y + titleH + 6, box.w - 16, told.lines, scroll, told.visible, box.bottom)
             BodyText.scrollRule(g, box, scroll, told.visible, told.lines.size, Level.HEAD)
         }
         val rowsY = box.y + titleH + 4 + (told?.h ?: 0)
@@ -375,37 +319,7 @@ class MenuSurface(private val text: TextRasterizer) {
         for (i in 0 until rows) {
             val idx = top + i
             val it = s.items.getOrNull(idx) ?: break
-            val y = rowsY + i * rowH
-            val focusedRow = idx == cursor
-            val lv = when {
-                !it.enabled -> Level.REST
-                focusedRow -> Level.HEAD
-                else -> Level.BODY
-            }
-            if (focusedRow) {
-                // focus as brightness plus a small drawn lead mark
-                wm.damage.core.gfx.Icons.tri(g, box.x + 6, y + 6, 11, Level.MID)
-            }
-            // the detail is CAPPED to half the box (review 2026-09-01 F2): an
-            // unbounded right-align walked left past box.x, painting outside
-            // the damage rect and the plane-0 region — undamaged composed ink
-            // the mirror check cannot see, shipped as garbage later
-            val detailMax = (box.w / 2 - 12).coerceAtLeast(0)
-            val detailFull = if (it.detail.isEmpty()) "" else Draw.dynamic(text, it.detail, fDetail)
-            val detailShown = if (detailFull.isEmpty()) "" else fitEnd(detailFull, fDetail, detailMax)
-            // a detail cut at its HEAD gets the drawn continuation mark on
-            // that edge (review §29, the live walk: "nothing queued" read
-            // "othing queued" at 130 % with nothing to say it was cut — the
-            // §2.4 r3 rule, NO TRUNCATION means an advertised cut, applies
-            // to the tail-keeping fit exactly as to the prefix one)
-            val cut = detailShown.length < detailFull.length
-            val detailW = if (detailShown.isEmpty()) 0 else text.measure(detailShown, fDetail) + 8 + (if (cut) 12 else 0)
-            Draw.fit(g, text, box.x + 20, y + 2, Draw.dynamic(text, it.label, fRow), lv, fRow, box.w - 28 - detailW)
-            if (detailShown.isNotEmpty()) {
-                val dlv = if (focusedRow) Level.MID else Level.DIM
-                Draw.right(g, text, box.right - 8, y + 6, detailShown, dlv, fDetail)
-                if (cut) wm.damage.core.gfx.Icons.tri(g, box.right - 8 - text.measure(detailShown, fDetail) - 4, y + 11, 11, dlv, left = true)
-            }
+            body.row(g, box.x, rowsY + i * rowH + 2, box.w, it.label, it.detail, selected = idx == cursor, enabled = it.enabled)
         }
         if (s.items.size > rows) {
             // more rows exist above/below the pan window — advertise, never hide
@@ -413,30 +327,6 @@ class MenuSurface(private val text: TextRasterizer) {
             if (top + rows < s.items.size) g.fillRect(box.x + box.w / 2 - 8, box.bottom - 6, 16, 2, Level.MID)
         }
         return box
-    }
-
-    /** Fit [s] into [maxW] keeping its END (a path/name's tail is the
-     *  distinctive part); the caller's row label carries the mark. Cuts on
-     *  CODE-POINT boundaries — takeLast on a char index split surrogate
-     *  pairs — and binary-searches the fit (log-n measures per paint, was
-     *  n² for a long path detail) (R2#20a). */
-    private fun fitEnd(s: String, f: FontSpec, maxW: Int): String {
-        if (maxW <= 0) return ""
-        if (text.measure(s, f) <= maxW) return s
-        val bounds = ArrayList<Int>(s.length + 1)
-        var i = 0
-        while (i < s.length) { bounds.add(i); i += Character.charCount(s.codePointAt(i)) }
-        bounds.add(s.length)
-        // the tail from bounds[m]: width is monotone in m, so binary-search
-        // the SMALLEST start whose tail fits (empty tail always fits)
-        var best = s.length
-        var a = 0
-        var b = bounds.size - 1
-        while (a <= b) {
-            val m = (a + b) / 2
-            if (text.measure(s.substring(bounds[m]), f) <= maxW) { best = bounds[m]; b = m - 1 } else a = m + 1
-        }
-        return s.substring(best)
     }
 
     companion object {
@@ -578,8 +468,8 @@ class NoticeSurface(private val text: TextRasterizer) {
      *  width ran its body up to 40 px past its own box — cut on the glass with
      *  no mark, and the part outside the damaged rect was ink in `composed`
      *  that nothing would ever send. */
-    fun bodyLines(n: Notifications.Notice, l: Layout, silent: Boolean = false): List<String> =
-        body.wrap(n.body, bodyWidth(l, silent))
+    fun bodyLines(n: Notifications.Notice, l: Layout, silent: Boolean = false): List<BodyLine> =
+        body.lines(listOf(Block.Text(n.body)), bodyWidth(l, silent))
 
     private fun bodyWidth(l: Layout, silent: Boolean): Int =
         (if (silent) SILENT_W else l.notificationMax.w) - 16
@@ -653,7 +543,7 @@ class NoticeSurface(private val text: TextRasterizer) {
         // exist, reserve the continuation mark's own room so it can never
         // land on the tail of the text
         val markRoom = if (silent && lines.size > 1) 16 else 0
-        val drawn = body.paint(g, full.x + 8, full.y + srcH + 8, full.w - 16 - markRoom, lines, scroll, visible, box.bottom, lv(Level.BODY), lv(Level.DIM))
+        val drawn = body.paint(g, full.x + 8, full.y + srcH + 8, full.w - 16 - markRoom, lines, scroll, visible, box.bottom, ::lv)
         // the SILENT form shows one line and has no scroll rule to advertise
         // the rest: mark the cut, never hide it (§2.4 r3 — the box is still in
         // the queue and shows in full on wake)
@@ -669,13 +559,9 @@ class NoticeSurface(private val text: TextRasterizer) {
             for (i in rows.labels.indices) {
                 val y = full.y + srcH + 8 + (first + i) * pitch
                 if (y + pitch - 4 > box.bottom) break
-                val label = Draw.dynamic(text, rows.labels[i], fBody)
                 val w = rowWidth(rows.labels[i])
                 check(w <= room) { "the notice row \"${rows.labels[i]}\" is $w px wide, its room $room: a row is never cut" }
-                val sel = i == rows.selected
-                if (sel) wm.damage.core.gfx.Icons.tri(g, full.x + 6, y + 4, 11, lv(Level.MID))
-                val lvRow = when { rows.inert[i] -> Level.REST; sel -> Level.HEAD; else -> Level.BODY }
-                Draw.fit(g, text, full.x + 20, y, label, lv(lvRow), fBody, room, lv(Level.DIM))
+                body.row(g, full.x, y, full.w, rows.labels[i], "", selected = i == rows.selected, enabled = !rows.inert[i], ink = ::lv)
             }
         }
         // bottom rule carries scroll position within the message (§4.5)
