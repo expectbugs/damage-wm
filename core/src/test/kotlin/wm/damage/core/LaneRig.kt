@@ -35,7 +35,13 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                        /** Stage S: Music Mode with Scope — the lane is Scope's strip ([STRIP], the product's own builder,
                         *  `MusicMotion.scopeLanes`, cached by key as the window caches it: its anchor lives in the spec), and
                         *  [layout] switches the visualizer to Bars and back (Music Mode's bar at this period and T). */
-                       val scope: Boolean = false) {
+                       val scope: Boolean = false,
+                       /** Stage L2: Scope with the card's bar ([MM_BAR], `MusicMotion.scopeLanes`' bar) — two lanes under the
+                        *  pass-through over their box (needs [scope]). */
+                       val joined: Boolean = false,
+                       /** Stage L2's vectors: two bars ([MM_BAR] and [NP_BAR]) as one set under the pass-through over their
+                        *  box — the mechanism alone, in the rig's own program ([passSpec]). */
+                       val pass: Boolean = false) {
     val rnd = java.util.Random(seed)
     val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xDFF; it.clockIsOsTick = true }
     var nowMs = 1_000L
@@ -70,14 +76,41 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         val stalled = still.stalled(nowMs, playing, place())
         if (!playing || boxOver || stalled) return null
         if (bar == STRIP) return scopeSpec?.takeIf { it.first == keyGen }?.second
-            ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz) { heard(it) }.also { scopeSpec = keyGen to it }
+            ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz, if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }
+                .also { scopeSpec = keyGen to it }
+        if (pass) return passSpec()
         val grow = MusicMotion.barGrowth(bar.w, durMs, period, steps)
         val b = bar; val dur = durMs
-        return LaneSpec(listOf(keyGen, b, dur), listOf(b), period, steps, listOf(MusicMotion.barRecord(b.w, b.h, 8))) { at: LaneAt ->
+        return LaneSpec(listOf(keyGen, b, dur), listOf(b), period, steps, MusicMotion.BAR_TRACKS, listOf(MusicMotion.barRecord(b.w, b.h, 8))) { at: LaneAt ->
             LanePlan(MusicMotion.barProgram(at.at4, at.fx, at.statics[0], b, at.d, 1, grow, at.steps),
                 MusicMotion.barParams(b, at.d, heard(at.stepOneMs), dur, grow, at.steps))
         }
     }
+
+    /** Stage L2: [MM_BAR] and [NP_BAR] as one set — the pass-through over their box first, then each bar's track (P0 / P1,
+     *  P2 / P3), grown at this rig's period and steps. */
+    private fun passSpec(): LaneSpec {
+        val dur = durMs
+        val bars = listOf(MM_BAR, NP_BAR)
+        val grow = bars.map { MusicMotion.barGrowth(it.w, dur, period, steps) }
+        return LaneSpec(listOf(keyGen, dur), bars, period, steps, MusicMotion.BAR_TRACKS + MusicMotion.BAR_TRACKS,
+            bars.map { MusicMotion.barRecord(it.w, it.h, 8) }) { at: LaneAt ->
+            val prog = Motion.program2(at.at4, at.fx, own = true, records = at.statics) {
+                WindowLanes.passThrough(this, at.box!!, at.steps)
+                for (i in bars.indices) MusicMotion.barTrack(this, at.statics[i], bars[i], at.d, 1, grow[i], at.steps, 2 * i)
+            }
+            LanePlan(prog, bars.indices.flatMap { i -> MusicMotion.barParams(bars[i], at.d, heard(at.stepOneMs), dur, grow[i], at.steps).take(2) }.toIntArray())
+        }
+    }
+
+    /** Stage L2's vectors: a phone write of [level] over [r] on both lenses now (a mode-3 delta in a mode-8 batch, the next
+     *  fid): inside the set's box and outside its lanes, it reaches the shadow and the pass-through shows it at the next
+     *  step (`FIRMWARE.md` §7.3). */
+    fun phoneWrite(r: Rect, level: Int) {
+        val packed = ByteArray(r.w / 2 * r.h) { ((level shl 4) or level).toByte() }
+        deliver(CfwModes.batch(listOf(CfwModes.delta(r, Zl.encodeCfw(packed), ++fid))))
+    }
+    private var fid = 0
 
     // ---- the event queue
     private class Ev(val t: Long, val seq: Long, val f: () -> Unit)
@@ -408,6 +441,8 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         val STRIP = ScopeRehearsal.strip(480)
         /** Scope's steps a stretch on [STRIP] (T from the room, the product's arithmetic). */
         val SCOPE_T: Int by lazy { MusicMotion.scopeLanes(0, STRIP, ScopeRehearsal.envelope(IntArray(1) { 1 })) { it }.steps }
+        /** Stage L2: Scope's steps with the card's bar in its set (the joined rig's). */
+        val SCOPE_BAR_T: Int by lazy { MusicMotion.scopeLanes(0, STRIP, ScopeRehearsal.envelope(IntArray(1) { 1 }), MusicMotion.BarLane(MM_BAR, 8, 1, 200_000L)) { it }.steps }
         /** The notice's program in the notice region (above the lanes' slice). */
         val NOTICE_AT4 = (CfwModes.noticeRegion(CfwModes.CACHE2_MAX_RIDERS, true)!!.first) / 4
         val KEYFRAME: ByteArray = CfwModes.keyframe(Zl.encodeCfw(ByteArray(320 * 480)))

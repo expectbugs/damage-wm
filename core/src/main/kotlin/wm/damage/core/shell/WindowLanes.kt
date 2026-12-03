@@ -26,6 +26,15 @@ import wm.damage.core.wire.TextureCache
  * the notice's and the transitions' (`CLAUDE.md`'s four slots). Every stretch carries the same track areas, so a
  * PLAY-AFTER always covers the owned rect of the one it follows (§7.11).
  *
+ * **More than one lane** (Music stage L2, `private/build087/MUS-spec.md` §1 point 2): an owner's rect is its tracks'
+ * bounding box (§7.3), and the copy hook keeps the shadow off the panel there, so a set of separated lanes would hold
+ * everything between them still. Its programs play first a PASS-THROUGH track over that box — backdrop `new`, this lens's
+ * area of the live shadow read at every step (§7.3) — so a phone write between the lanes shows at the next step; the
+ * lanes' tracks paint over it. Only the lanes' rects are held; the box is not.
+ *
+ * **The program's room** (MUS-spec §1 point 1): a set declares its own tracks' segments ([LaneSpec.tracks]) and an area
+ * reserves that program's size ([LaneSpec.programBytes]) before its tables, not the largest version-2 program's.
+ *
  * **Held still** (`Compositor.laneHold`): while a chain is open the compositor holds the lanes' cells — never dirty, never
  * sent — so no write meets an owning lane and belief keeps the picture the glasses' shadow holds under it; the flush
  * names the two slots as held, so the transport's CLOSE-before-a-write rule leaves them open for a write that meets
@@ -51,6 +60,9 @@ class LaneSpec(
     /** The chain's period in OS ticks (`CfwModes.MOTION_PERIODS`) and steps a stretch (1..255). */
     val period: Int,
     val steps: Int,
+    /** The segments of each of its programs' own tracks (per-lens), the most its planner gives: the area reserves that
+     *  program's bytes ([programBytes], with the pass-through track a set of more than one rect plays first). */
+    val tracks: List<Int>,
     /** The pictures the programs draw (v2 image records), placed by the shell at the start of each area of the slice. */
     val statics: List<Gray8>,
     /** Stage S (ruling C/5): a font the programs draw glyphs from — code (33..255) → its v1 glyph record — placed in each
@@ -66,14 +78,20 @@ class LaneSpec(
         if (steps !in 1..Motion.MAX_STEPS) throw LintError("a lane's stretch of $steps steps is not 1..${Motion.MAX_STEPS}")
         if (glyphs.keys.any { it !in 33..255 }) throw LintError("a lane font's codes are 33..255 (0 and 32 name no glyph, §7.6): ${glyphs.keys}")
     }
+    /** The lanes' bounding box (nominal): the pass-through track's area where there is more than one, and what a notice
+     *  must not meet (`Shell.laneWanted`: a notice under the owner, or its PLAY's close pass ending the chain). */
+    val box: Rect = rects.reduce { a, b -> a.union(b) }
+    /** The bytes an area reserves for one stretch's program ([WindowLanes.programBytes]). */
+    val programBytes: Int = WindowLanes.programBytes(rects.size, tracks)
 }
 
 /** Where and when one stretch is planned: its program at [at4] (off4), any table it names from [tables4] on (both inside
  *  its area), the statics placed as [statics] and the spec's font as [font] (null: none), the lanes at disparity [d]
  *  (left lens x − d, right x + d), built through [fx]; its step 1 visible at phone time [stepOneMs], each step [stepMs]
- *  after the one before, [steps] steps. */
+ *  after the one before, [steps] steps. [box]: the set's box on the left and the right lens where it has more than one
+ *  rect — the program's first track is then [WindowLanes.passThrough] over it (null: one rect, none). */
 class LaneAt(val at4: Int, val tables4: Int, val statics: List<Motion.Source.Record>, val font: Motion.Font?, val d: Int, val fx: Motion.Effects,
-             val stepOneMs: Long, val stepMs: Double, val steps: Int)
+             val stepOneMs: Long, val stepMs: Double, val steps: Int, val box: Pair<Rect, Rect>? = null)
 
 /** A stretch's program and its parameters P0..P3. */
 class LanePlan(val program: MotionProgram, val p: IntArray)
@@ -360,9 +378,10 @@ class WindowLanes(private val say: (String) -> Unit) {
     companion object {
         /** Where an area's parts go — the one placement [build] and [tableRoom] share: from [base] the statics (v2 image
          *  records), the font's glyph records (v1) and its 448-B table (stage S, ruling C/5), each 4-aligned; the program
-         *  at `at4` after them and its tables from `tables4` ([PROGRAM_MAX] on). A code with no glyph names the first
-         *  record (never read: only codes a cell or an alphabet names are walked, §7.6). */
-        internal fun layout(statics: List<Gray8>, glyphs: Map<Int, TextureCache.Image>, base: Int): Layout {
+         *  at `at4` after them and its tables from `tables4` (its declared bytes on). A code with no glyph names the first
+         *  record (never read: only codes a cell or an alphabet names are walked, §7.6). [programBytes]: the set's
+         *  declared program ([LaneSpec.programBytes]), reserved at `at4` before the tables. */
+        internal fun layout(statics: List<Gray8>, glyphs: Map<Int, TextureCache.Image>, base: Int, programBytes: Int): Layout {
             var off = base
             val parts = ArrayList<Pair<Int, ByteArray>>()
             fun put(b: ByteArray): Int { val at = off; parts += at to b; off += (b.size + 3) / 4 * 4; return at }
@@ -372,16 +391,24 @@ class WindowLanes(private val say: (String) -> Unit) {
                 val first = gl.values.first().off4
                 Motion.Font(off / 4, IntArray(224) { gl[it + 32]?.off4 ?: first }, gl.values.toList()).also { put(it.bytes) }
             }
-            return Layout(parts, recs, font, off / 4, (off + PROGRAM_MAX) / 4)
+            return Layout(parts, recs, font, off / 4, (off + programBytes + 3) / 4)
         }
 
         /** One stretch planned into the area at [base] (`WindowLanes.place`; Music's rehearsal writes one the same way): its
          *  program and parameters, and the area's bytes from [base] to its top record's end (gaps zero). A plan that
-         *  cannot be built, or whose records leave the area, is a [LintError]. */
+         *  cannot be built, whose program passes the bytes its set declares (its tables would lie under it), whose set of
+         *  more than one rect does not play the pass-through over the box first, or whose records leave the area, is a
+         *  [LintError]. */
         fun area(spec: LaneSpec, base: Int, d: Int, fx: Motion.Effects, stepOne: Long, stepMs: Double): Pair<LanePlan, ByteArray> {
-            val l = layout(spec.statics, spec.glyphs, base)
-            val plan = spec.plan(LaneAt(l.at4, l.tables4, l.statics, l.font, d, fx, stepOne, stepMs, spec.steps))
-            val parts = l.parts + plan.program.records.map { (o4, b) -> o4 * 4 to b }
+            val l = layout(spec.statics, spec.glyphs, base, spec.programBytes)
+            val box = if (spec.rects.size > 1) spec.box.translate(-d, 0) to spec.box.translate(d, 0) else null
+            val plan = spec.plan(LaneAt(l.at4, l.tables4, l.statics, l.font, d, fx, stepOne, stepMs, spec.steps, box))
+            val prog = plan.program
+            if (prog.bytes.size > spec.programBytes)
+                throw LintError("its program of ${prog.bytes.size} B passes the ${spec.programBytes} B its set declares (tracks ${spec.tracks})")
+            if (box != null && prog.tracks[0].let { t -> t.backdrop !is Motion.Backdrop.New || t.areaL != box.first || t.areaR != box.second })
+                throw LintError("a set of ${spec.rects.size} rects plays the pass-through over its box ${spec.box} first, not ${prog.tracks[0].areaL} (${prog.tracks[0].backdrop})")
+            val parts = l.parts + prog.records.map { (o4, b) -> o4 * 4 to b }
             val top = parts.maxOf { (o, b) -> o + b.size }
             if (parts.any { (o, _) -> o < base } || top > base + AREA_BYTES)
                 throw LintError("its records do not fit their area of $AREA_BYTES B (${top - base} B)")
@@ -391,8 +418,24 @@ class WindowLanes(private val say: (String) -> Unit) {
         }
 
         /** The bytes an area leaves a program's tables after [statics], the font of [glyphs] and the program's own room
-         *  ([PROGRAM_MAX]): what a planner fits a stretch in (Scope's T, ruling 4). */
-        fun tableRoom(statics: List<Gray8>, glyphs: Map<Int, TextureCache.Image>): Int = AREA_BYTES - layout(statics, glyphs, 0).tables4 * 4
+         *  ([programBytes]: the set's declared [LaneSpec.programBytes]): what a planner fits a stretch in (Scope's T, ruling 4). */
+        fun tableRoom(statics: List<Gray8>, glyphs: Map<Int, TextureCache.Image>, programBytes: Int): Int =
+            AREA_BYTES - layout(statics, glyphs, 0, programBytes).tables4 * 4
+
+        /** A version-2 program's bytes (`FIRMWARE.md` §5.4: the 8-B header; a per-lens track's 4 B, its two rects' 16 and 40
+         *  a segment) whose own tracks hold [tracks] segments each, after the pass-through track ([PASS_BYTES]) that a set of
+         *  [rects] > 1 plays first. */
+        fun programBytes(rects: Int, tracks: List<Int>): Int =
+            Motion.HEADER2_BYTES + (if (rects > 1) PASS_BYTES else 0) + tracks.sumOf { 4 + 16 + it * Motion.SEGMENT2_BYTES }
+        /** The pass-through track's bytes: a per-lens track of one WAIT. */
+        const val PASS_BYTES = 4 + 16 + Motion.SEGMENT2_BYTES
+
+        /** The pass-through track over [box] (the left lens's, the right's: [LaneAt.box]) for [steps] steps: backdrop `new`
+         *  (`FIRMWARE.md` §7.3, build C3; OWN programs only), one WAIT — every step repaints the box from the live shadow, so
+         *  a phone write between the lanes shows at the next step; the lanes' tracks, after it, paint over it. Its cost a
+         *  step is 1,024 + the box's area (§7.12). */
+        fun passThrough(b: Motion.ProgramBuilder, box: Pair<Rect, Rect>, steps: Int) =
+            b.track(box.first, box.second, Motion.Backdrop.New) { wait(steps) }
 
         /** The lanes' tags: one a stretch, cycling through 0x1000 (≥ 36 h of 32-s stretches; 4.5 h of 4-s ones), apart
          *  from the wrap's 0xB000, a transition's 0xC000 / 0xD000 and the notice's 0xE000. */
@@ -404,8 +447,6 @@ class WindowLanes(private val say: (String) -> Unit) {
          *  read range, §7.11), each its statics, its program and its tables. */
         const val AREAS = 3
         const val AREA_BYTES = 5_440
-        /** The largest version-2 program (8 per-lens tracks of 8 segments): where its tables may start. */
-        const val PROGRAM_MAX = Motion.HEADER2_BYTES + Motion.MAX_TRACKS * (4 + 16 + Motion.MAX_SEGMENTS * Motion.SEGMENT2_BYTES)
         /** The first stretch's step 1 is planned this long after its PLAY is decided: the phone path's floor for a message
          *  under 500 B on LE 2M (71 ms median, measured, `REMINDER.md`'s table); it lands within the link's spread of it. */
         const val SEND_MS = 70L

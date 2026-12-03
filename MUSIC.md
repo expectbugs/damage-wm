@@ -582,19 +582,19 @@ stretch of 31.9 s, each stretch after the first a 17-B PLAY-AFTER (modeled). The
 second, asked 70 ms before the song's second so that its flush lands on it (modeled); the 5-s card pace and the
 5 % step are gone there.
 
-**Scope — built** (stage S, the first of C; Music Mode only, with Scope chosen and its data in hand). Today's look —
-4-px columns on an 8-px pitch over the zero line — glides left at 200 px/s, 30 steps a second, drawn by the glasses:
-a stretch of 87 steps (2.89 s at every height, modeled) is one cell list of the track's RMS columns, and each
-stretch's records (the zero line, a 15-glyph font, the program, the cells) go into a ring of three areas in the
-lower 16 KiB of the stage reserve as one deflated message of about 650–700 B (measured on the firmware model). While
-Scope plays, the strip alone is the glasses': one program holding the bar too would own everything between them and
-keep the lyrics and the queue peek off the panel (`FIRMWARE.md` §7.3), so the bar is then the window's own
-continuous bar, repainted with the time line once a second. Bars, Pulse and Meter keep the phone's frames beside
-the bar's lane.
+**Scope — built** (stages S and L2, the first of C; Music Mode only, with Scope chosen and its data in hand). Today's
+look — 4-px columns on an 8-px pitch over the zero line — glides left at 200 px/s, 30 steps a second, drawn by the
+glasses: a stretch of 255 steps (8.47 s at every height, modeled) is one cell list of the track's RMS columns, and
+each stretch's records (the zero line, a 15-glyph font, the program, the cells) go into a ring of three areas in the
+lower 16 KiB of the stage reserve as one deflated message of about 0.5–1 KB (modeled, the firmware model). With the
+card shown, its bar is in the same chain, grown by the glasses at Scope's period: the program's first track passes
+the live picture through over the box that holds the strip and the bar, so the lyrics and the queue peek between
+them reach the panel at the next step while the program owns the box (`FIRMWARE.md` §7.3). With the card off the
+strip plays alone. Bars, Pulse and Meter keep the phone's frames beside the bar's lane.
 
 **What ends them.** A pause, a seek, a track change, an output or layout change, a stream that stalls, Music leaving
-the front, the wheel, an overlay, a transition, a notice box over a lane (Scope's strip, at the safe area's bottom,
-never meets one), Silent Mode, a keyframe or a session start ends the chain; the window's own picture is written
+the front, the wheel, an overlay, a transition, a notice box over a lane (with Scope and the card's bar, over the box
+that holds both), Silent Mode, a keyframe or a session start ends the chain; the window's own picture is written
 there in the next flush, and a new chain starts from the song's place once Music is again alone in front and
 playing. Three refusals in a session turn the lanes off for that session, said once. Reader pays for the slice (his
 answer 6): its staged strips there are dropped while Music's lanes run and staged again at its next front, its

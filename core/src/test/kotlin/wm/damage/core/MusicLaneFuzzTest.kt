@@ -24,8 +24,9 @@ import wm.damage.core.transport.Arm
 class MusicLaneFuzzTest {
 
     /** Stage S adds SCOPE: Music Mode's Scope lane at P 34 and the T its room gives, a new area written at every link
-     *  (the ring of three) — its layout event switches the visualizer to Bars and back. */
-    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T) }
+     *  (the ring of three) — its layout event switches the visualizer to Bars and back. Stage L2 adds SCOPEBAR: Scope with
+     *  the card's bar, two lanes under the pass-through over their box (the notice clear of the lane is clear of the box). */
+    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T) }
 
     private fun lenMs(t: Timing) = t.steps * t.period * 1000L / 1024
 
@@ -267,7 +268,7 @@ class MusicLaneFuzzTest {
                        val strikes: List<String>, val samePump: Int, val nextPump: Int, val splits: Int, val stalls: Int, val writes: List<IntArray>)
 
     private fun walk(seed: Long, t: Timing): Walk {
-        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE)
+        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR)
         val fails = ArrayList<String>()
         val len = lenMs(t)
         var events = 0

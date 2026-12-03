@@ -18,7 +18,13 @@ import kotlinx.serialization.json.jsonObject
  * `v5-mml-bar`, one stretch of the bar drawn to its end, and `v5-mml-chain`, a PLAY and two PLAY-AFTERs. Stage S (ruling
  * 14): Scope's lane in Music Mode — `v5-mml-scope`, one stretch (its area: the zero line, the column font, the program,
  * its cell list) drawn to its end, and `v5-mml-scope-chain`, a PLAY and two PLAY-AFTERs, a new area written at each link.
- * Their expectations are the fork's runner's (the bar's two filled at K1-2 stage 4h's comparison, Scope's two at stage SF's).
+ * Their expectations are the fork's runner's (the bar's two filled at K1-2 stage 4h's comparison, Scope's two at stage SF's,
+ * L2's five at stage L2Z's).
+ * Stage L2 (MUS-spec §4): `v5-mml-pass`, two bars as one set under the pass-through over their box, one stretch with a
+ * phone write between the bars mid-stretch; `v5-mml-pass-chain`, the same over a PLAY and two PLAY-AFTERs with the write
+ * landing after the first stretch's last step, so the PLAY-AFTER's first step shows it; `v5-mml-bar-scope`, Scope's
+ * tracks with the card's bar under the box track, one stretch. L2's reserve moves Scope's tables and T: Scope's two files
+ * are written again.
  *
  * `DAMAGE_MML_DUMP=DIR` writes them; otherwise each committed file's inputs must equal what the builder sends today.
  */
@@ -72,12 +78,76 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-scope-chain")
     }
 
+    /** Inside the two bars' box ([LaneRig.MM_BAR] over [LaneRig.NP_BAR]) and clear of both, on both lenses at disparity 8. */
+    private val write = wm.damage.core.geom.Rect(240, 200, 64, 20)
+    private val stepMs = 34 * 1000L / 1024
+
+    /** The write's level on [arm]'s panel at its centre. */
+    private fun shown(r: LaneRig, arm: wm.damage.core.transport.Arm): Int {
+        val p = r.sim.snapshot(arm); val x = write.x + write.w / 2; val y = write.y + write.h / 2
+        val b = p[y * (wm.damage.core.geom.Geometry.PANEL_W / 2) + x / 2].toInt() and 0xFF
+        return if (x and 1 == 0) b shr 4 else b and 0x0F
+    }
+
+    /** The pass-through's observable on the model: the write shows on both panels while the set's owner holds the box. */
+    private fun showsUnderTheOwner(r: LaneRig, what: String) {
+        assertTrue(r.laneTagsOpen().size >= 2, "$what: the owner is open on both lenses: ${r.laneTagsOpen()} — ${r.notes.takeLast(3)}")
+        for (a in wm.damage.core.transport.Arm.entries) assertEquals(12, shown(r, a), "$what: the write shows on $a's panel at the next step")
+    }
+
+    private fun pass(): JsonObject {
+        val r = LaneRig(15, 34, 30, fixed = true, record = true, pass = true)
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 10 * stepMs)                     // ten steps in
+        assertTrue(r.laneTagsOpen().size >= 2, "the stretch is drawing: ${r.notes.takeLast(3)}")
+        for (a in wm.damage.core.transport.Arm.entries) assertTrue(shown(r, a) != 12, "before the write")
+        r.phoneWrite(write, 12)
+        r.runUntil(r.nowMs + 2 * stepMs)
+        showsUnderTheOwner(r, "mid-stretch")
+        r.runUntil(r.nowMs + 30 * stepMs + 400)
+        return r.vector("v5-mml-pass")
+    }
+
+    private fun passChain(): JsonObject {
+        val r = LaneRig(16, 34, 12, fixed = true, record = true, pass = true)
+        r.pump()
+        val len = 12 * 34 * 1000L / 1024
+        val stop = r.nowMs + 20 * len
+        while (r.sent.size < 2 && r.nowMs < stop) r.runUntil(r.nowMs + 20)
+        // the write lands after the first stretch's last step (RIGHT's body says it drew) and before the PLAY-AFTER's first
+        val first = r.sent[0][0].toInt()
+        while (r.bodies.none { it[1] == first && it[2] == 0 } && r.nowMs < stop) r.runUntil(r.nowMs + 1)
+        assertTrue(r.bodies.any { it[1] == first && it[2] == 0 }, "the first stretch drew its last step: ${r.notes.takeLast(4)}")
+        r.phoneWrite(write, 12)
+        r.runUntil(r.nowMs + 2 * stepMs)
+        showsUnderTheOwner(r, "across the PLAY-AFTER")
+        while (r.sent.size < 3 && r.nowMs < stop) r.runUntil(r.nowMs + 20)
+        assertTrue(r.sent.size >= 3, "three links within twenty stretches: ${r.notes}")
+        r.frozen = true                                       // the third link plays to its end; nothing more goes
+        r.runUntil(r.nowMs + 2 * len + 300)
+        assertEquals(listOf(0L, 1L, 1L), r.sent.take(3).map { it[3] }, "a PLAY, then two PLAY-AFTERs")
+        return r.vector("v5-mml-pass-chain")
+    }
+
+    private fun barScope(): JsonObject {
+        val t = LaneRig.SCOPE_BAR_T
+        val r = LaneRig(17, 34, t, fixed = true, record = true, scope = true, joined = true)
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + t * 34 * 1000L / 1024 + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-bar-scope")
+    }
+
     private fun ops(v: JsonObject): List<String> = v["steps"]!!.jsonArray.map { it.jsonObject["ops"].toString() }
 
     @Test
     fun theLanesShapesAreVectorInputsTheBuilderSendsToday() {
         val dump = System.getenv("DAMAGE_MML_DUMP")?.let { Path.of(it).toAbsolutePath() }
-        val made = listOf(bar(), chain(), scope(), scopeChain())
+        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope())
         for (v in made) assertTrue(v["steps"]!!.jsonArray.size > 10, "${v["name"]}: a vector of its steps")
         if (dump != null) {
             Files.createDirectories(dump)
