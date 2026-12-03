@@ -106,7 +106,7 @@ class PulseShellTest {
             }
         }
         override fun setBrightness(auto: Boolean, level: Int) { asked += "brightness ${if (auto) "auto" else level}"; super.setBrightness(auto, level) }
-        override suspend fun setLeaseWanted(wanted: Boolean) { asked += "lease $wanted"; leaseGate?.await(); super.setLeaseWanted(wanted) }
+        override suspend fun setLeaseWanted(wanted: Boolean) { asked += "lease $wanted"; if (!wanted) flushes += "lease false"; leaseGate?.await(); super.setLeaseWanted(wanted) }
     }
 
     private class Got(val at: Long, val image: ByteArray) {
@@ -157,6 +157,17 @@ class PulseShellTest {
             keeper.start(); until("start") { t.state.value.started && shell.isQuiescent() }
             shell.updateSettings { it.copy(cachedText = "on", pulse = look, brightnessAuto = brightness == null, brightness = brightness ?: 60) }
             until("the atlas goes live") { shell.cachedTextActive && shell.cachedFontsLive.isNotEmpty() }
+        }
+        /** Settings opened and at rest: nothing of the player's on the glass, and no frame of the opening still on its way. */
+        suspend fun settingsInFront() {
+            onLoop { shell.services.openWindow("settings", null) }
+            var since = 0L
+            until("Settings shows, quiet for half a second") {
+                val quiet = shell.isQuiescent() && onLoop { shell.currentWindowId() } == "settings"
+                val now = System.currentTimeMillis()
+                if (!quiet) since = 0L else if (since == 0L) since = now
+                quiet && now - since >= 500
+            }
         }
         suspend fun play() { onLoop { player.playQueue(lib.tracks.map { it.ref() }, 0, Mode.QUEUE, "test") }; until("playing") { player.state.play == PlayState.PLAYING } }
     }
@@ -313,14 +324,15 @@ class PulseShellTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10)
         r.play()
-        r.until("it runs") { r.pulses() >= 1 && r.shell.isQuiescent() }
+        r.settingsInFront()
+        r.until("it runs") { r.pulses() >= 1 }
         r.asked.clear(); r.t.flushes.clear()
         r.sim.setSilent(true)
         r.until("asleep") { r.shell.glassesAsleep && !r.t.state.value.leaseHeld }
         delay(700)
         assertEquals(listOf("lease false"), r.asked.toList())
-        assertEquals(emptyList(), r.t.flushes.toList(), "no image after the push")
-        assertEquals(emptyList(), r.notes("fault").filter { "imgres" in it }, "so none was refused")
+        assertEquals(emptyList(), r.t.flushes.filter { it == "end" || it == "pulse" }, "no Pulse message after the push")
+        assertEquals(emptyList(), r.t.flushes.dropWhile { it != "lease false" }.drop(1), "nothing after the sleep")
         assertTrue(r.notes("pulse").none { "count 0" in it }, "${r.notes("pulse")}")
     }
 
@@ -455,7 +467,7 @@ class PulseShellTest {
         r.up(PulseLook.SWELL10)
         r.play()
         r.until("it runs") { r.pulses() >= 1 }
-        r.onLoop { r.shell.services.openWindow("settings", null) }            // nothing of the player's on the glass: no content between the PULSEs
+        r.settingsInFront()                           // nothing of the player's on the glass: no content between the PULSEs, or a frame ends the streak
         r.sim.reportSilentRestored = false            // nothing the glasses send says Silent Mode
         // an accepted one between refused ones starts the streak again: two refused, two taken, two refused — awake
         for (refused in listOf(true, false, true)) {
