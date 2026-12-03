@@ -101,6 +101,8 @@ class ReaderFiguresTest {
         val renders = AtomicInteger()
         /** A message lost at a session's end (§72). */
         @Volatile var loseMessages = false
+        @Volatile var height = 384
+        override fun docContentHeight(): Int = height
         override fun requestRender(window: DamageWindow) { renders.incrementAndGet() }
         override fun runOnShell(key: String, action: () -> Unit) { if (!loseMessages) runOnShell(action) }
     }
@@ -156,6 +158,29 @@ class ReaderFiguresTest {
         g.goTo(120 + 11 * 32)
         readerAwait("the end's: ${g.held()}") { g.held() == listOf(7, 8, 9, 10, 11) }
         assertEquals(8, pics.decoded.size, "none twice: ${pics.decoded}")
+    }
+
+    /** SCR S1F: at eight lines on screen (his height) and five a notch the asking reaches one notch further than page staging,
+     *  so the notch that brings a picture into the staged reach finds its pixels there and the strip staged for it is used.
+     *  Unfixed: asked within 16 lines where 20 are needed — only one place of the five was in time. */
+    @Test
+    fun theNotchThatBringsAPictureIntoTheStagedReachFindsItsPixels(): Unit = runBlocking {
+        FakePictures.book(books.resolve("p.epub"), List(2, one), before = 60, between = 8)       // at 120 and at 152
+        svc.height = 8 * 18
+        val g = open()
+        val late = ArrayList<Int>()
+        for (below in 23..27) {                 // the second picture's first line, counted from the top line before the notch
+            g.goTo(0)
+            assertEquals(emptyList(), g.held(), "a fresh start")
+            g.goTo(152 - below)
+            readerAwait("the earlier picture, on the screen: ${g.held()}") { 0 in g.held() }
+            assertNotNull(svc.onLoop { g.docView().contentKey() }, "before the notch the second one is outside the reach ($below)")
+            val end = System.currentTimeMillis() + 5_000
+            while (1 !in g.held() && System.currentTimeMillis() < end) delay(10)       // its decode, if this place asks for it
+            if (svc.onLoop { g.doc().topLine += 5; g.docView().contentKey() } == null) late += below
+            readerAwait("it lands there at the latest: ${g.held()}") { 1 in g.held() }          // none in flight into the next round
+        }
+        assertEquals(emptyList(), late, "places whose notch found a picture without pixels")
     }
 
     @Test

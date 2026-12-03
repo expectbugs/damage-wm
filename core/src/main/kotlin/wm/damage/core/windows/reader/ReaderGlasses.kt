@@ -903,7 +903,8 @@ class ReaderGlasses(
     private fun linesAway(b: Loaded, f: Loaded.Figure): Int =
         maxOf(0, docModel.topLine - (f.first + f.rows) + 1, f.first - (docModel.topLine + visibleLines(b)) + 1)
 
-    private fun nearLines(b: Loaded): Int = maxOf(2 * visibleLines(b), 3 * scrollLines)
+    /** One notch further than [figuresThere]'s three: the asking is from the place BEFORE the notch that brings a figure in. */
+    private fun nearLines(b: Loaded): Int = maxOf(2 * visibleLines(b), 4 * scrollLines)
     private fun keptLines(b: Loaded): Int = maxOf(6 * visibleLines(b), nearLines(b))
 
     /** The strips page staging writes reach one notch behind the screen and three ahead (`Shell.stagePlan`). */
