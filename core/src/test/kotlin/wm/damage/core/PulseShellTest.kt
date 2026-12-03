@@ -428,6 +428,7 @@ class PulseShellTest {
         r.up(PulseLook.SWELL10)
         r.play()
         r.until("it runs") { r.pulses() >= 1 }
+        r.player.spotifyFrom = r.clock()                    // its place moves, as the phone's does: a standing one is the stall's
         r.onLoop { r.player.setBackend(wm.damage.core.windows.music.Backend.SPOTIFY); r.player.pretendSpotifySession(true) }
         r.until("Spotify plays and the count 0 went") { r.player.state.let { it.backend == wm.damage.core.windows.music.Backend.SPOTIFY && it.play == PlayState.PLAYING } && r.ends() >= 1 }
         delay(300)
