@@ -263,6 +263,14 @@ test('the pictures at a phone\'s width: logical lines flowed, the cursor a tail 
   for (let i = 2; i <= 6; i++) ws.frame({ t: 'live', src: FRAMES('shell'), frame: { ...f, lines: [[{ t: `picture ${i}` }]], capturedAt: T_NOW } });
   timers.fire(0);
   assert.equal(allClass(p, 'tm-row')[0].textContent.trimEnd(), 'picture 6', 'the newest');
+  // SCR S1a: a capture carries about 100 lines above the screen; the box still follows the newest line
+  const box = byClass(p, 'tm-term');
+  box.scrollHeight = 1900;
+  ws.frame({ t: 'live', src: FRAMES('shell'), frame: { ...f, lines: Array.from({ length: 124 }, (_, i) => [{ t: `line ${i + 1}` }]), capturedAt: T_NOW } });
+  timers.fire(0);
+  assert.equal(allClass(p, 'tm-row').length, 124);
+  assert.equal(allClass(p, 'tm-row').at(-1).textContent.trimEnd(), 'line 124');
+  assert.equal(box.scrollTop, 1900, 'at its foot');
   // a full-screen program: its rows as a grid at its own size
   ws.frame({ t: 'live', src: FRAMES('shell'), frame: editorFrame() });
   timers.fire(0);

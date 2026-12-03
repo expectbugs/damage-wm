@@ -93,6 +93,42 @@ class SlideEquivalenceTest {
         assertContentEquals(direct.pix, actual.pix, "slide end state != direct paint")
     }
 
+    /** SCR S1b G: a strip that splits by itself (a picture enters) — the band is filled a step later, also after a retarget
+     *  in between, and whole at once where an overlay ends the slide on an owed strip. */
+    @Test
+    fun aStripThatSplitsByItselfEndsByteIdenticalToDirectPaint() {
+        val comp = Compositor()
+        val region = Rect(16, 50, 320, 160)
+        var top = 0
+        fun paintSlice(g: Gray8, y0: Int, h: Int) {
+            for (y in 0 until h) for (x in 0 until g.w) g[x, y] = ((top * 32 + y0 + y) * 31 + x * 7 + (x xor (y0 + y + top * 32)) * 13).mod(16) * 17
+        }
+        val g = comp.composed
+        val asked = ArrayList<Pair<Int, Int>>()
+        val slide = Slide(comp, region) { s, y0, h -> paintSlice(s, y0, h) }
+        slide.splitFills = false
+        slide.splitStrip = { y0, h -> asked += y0 to h; true }
+        fun band() = Gray8(region.w, region.h).also { it.blit(g, region, 0, 0) }
+        fun direct() = Gray8(region.w, region.h).also { paintSlice(it, 0, region.h) }
+        g.blit(direct(), Rect(0, 0, region.w, region.h), region.x, region.y)
+
+        top = 3; slide.retarget(96)
+        assertTrue(slide.step(g), "48 rows enter: 15,360 px")
+        assertEquals(listOf(160 - 48 - 48 to 48), asked, "asked of the target's rows the strip shows")
+        assertTrue((112 until 160).all { y -> (0 until 320).all { x -> g[16 + x, 50 + y] == 0 } }, "the strip is blank")
+        assertTrue(slide.active, "and owed")
+        top = 4; slide.retarget(32)
+        while (slide.step(g)) { /* run to settle */ }
+        assertContentEquals(direct().pix, band().pix, "filled and settled")
+
+        top = 1; slide.retarget(-96)
+        slide.step(g)
+        assertTrue(slide.active && (0 until 48).all { y -> g[16, 50 + y] == 0 }, "the strip that enters at the top is owed")
+        slide.snap(g)
+        assertTrue(!slide.active)
+        assertContentEquals(direct().pix, band().pix, "an overlay ended the slide on the owed strip")
+    }
+
     @Test
     fun hugeBacklogJumpCuts() {
         val comp = Compositor()

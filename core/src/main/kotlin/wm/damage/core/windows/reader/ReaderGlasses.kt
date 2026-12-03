@@ -261,17 +261,24 @@ class ReaderGlasses(
          *  strips and the paint all read it from here, so a rescale mid-read
          *  cannot draw a new box over an old layout. */
         val lineH: Int,
-        /** Decoded, scaled, 16-level-quantized ebook images (2026-08-31),
-         *  each padded to whole line boxes so image LINES blit exact strips. */
-        val imgs: List<Gray8> = emptyList(),
+        /** The book's images (2026-08-31), in reading order: sizes from their headers, pixels only near the place. */
+        val figs: List<Figure> = emptyList(),
         /** [ReaderGlasses.layoutEpoch] when the wrap started. */
         val epoch: Int = 0,
     ) {
         data class Line(
             val text: String, val offset: Int, val heading: Boolean,
-            /** ≥0: this line is strip [imgRow] of [Loaded.imgs][img]. */
+            /** ≥0: this line is strip [imgRow] of [Loaded.figs][img]. */
             val img: Int = -1, val imgRow: Int = 0,
         )
+
+        /** SCR S1b (D114 C 6): an image of the book, [w] x [hInk] on the glass over [rows] line boxes from line [first].
+         *  [px]: its pixels, scaled, 16 levels, padded to the line boxes — held near the place only ([tendFigures]);
+         *  [failed]: they could not be made, and are not asked for again in this layout. Both on the shell's loop only. */
+        class Figure(val path: String, val w: Int, val hInk: Int, val rows: Int, val first: Int) {
+            var px: Gray8? = null
+            var failed = false
+        }
 
         val pages: Int get() = maxOf(1, (lines.size + linesPerPage - 1) / linesPerPage)
         fun pageOf(line: Int): Int = line.coerceIn(0, lines.size - 1) / linesPerPage + 1
@@ -297,13 +304,16 @@ class ReaderGlasses(
         }
         Level_.BOOK -> {
             val b = book
+            if (b != null) { landFigure(); tendFigures(b) }
             if (b == null) libView()
             else WindowView.DocView(docModel, { b.lines.size }, b.lineH,
                 { g, i, r -> paintBookLine(g, b, i, r) }, { level = Level_.ACTIONS },
                 { scrollLines }, { scrollAccel },
                 // §66: a Loaded is one layout — every line's pixels are fixed for its life, and a
-                // relayout (width, scale, line box) or another book is a new object
-                contentKey = { b })
+                // relayout (width, scale, line box) or another book is a new object. SCR S1b: none while a
+                // figure in the staged reach has only its frame
+                contentKey = { if (figuresThere(b)) b else null },
+                picture = { i -> b.lines[i].img.let { it >= 0 && b.figs[it].px != null } })     // a frame is no picture
         }
         Level_.ACTIONS -> WindowView.ListView(actModel, { actions().size },
             ::paintActRow, ::paintActLens, ::commitAction)
@@ -810,14 +820,14 @@ class ReaderGlasses(
                     "descenders would be chopped (the box is measured; this is a metrics defect)")
         }
         val lines = ArrayList<Loaded.Line>(b.text.length / 40)
-        val imgs = ArrayList<Gray8>()
+        val figs = ArrayList<Loaded.Figure>()
         var paraStart = 0
         for (para in b.text.split("\n\n")) {
             // an image paragraph (2026-08-31): becomes whole-line strips so
             // scrolling, slides, damage and character offsets all just work
             val imgPath = Epub.imagePath(para)
             if (imgPath != null) {
-                if (!layoutImage(b, imgPath, paraStart, width, lineH, lines, imgs)) {
+                if (!layoutImage(b, imgPath, paraStart, width, lineH, lines, figs)) {
                     lines.add(Loaded.Line("[image: ${imgPath.substringAfterLast('/')}]", paraStart, false))
                 }
                 lines.add(Loaded.Line("", paraStart + para.length, false))
@@ -845,17 +855,16 @@ class ReaderGlasses(
         // page numbers count against the LIVE content height (§2.2b: nothing
         // hardcodes a 480-derived number) — 384 is only the no-services default
         val perPage = maxOf(1, (services?.docContentHeight() ?: 384) / lineH)
-        return Loaded(meta, b, lines, perPage, width, scale, lineH, imgs, epoch)
+        return Loaded(meta, b, lines, perPage, width, scale, lineH, figs, epoch)
     }
 
     private var warnedNoDecoder = false
 
-    /** Decode, grayscale, downscale to the text column, quantize to the 16
-     *  levels (NO dithering — the standing rule) and pad to whole line boxes.
+    /** Size an image to the text column from its header, in whole line boxes; its pixels come later ([tendFigures]).
      *  False = no image (the caller adds a visible placeholder line). */
     private fun layoutImage(
         b: Epub.Book, zipPath: String, offset: Int, width: Int, lineH: Int,
-        lines: MutableList<Loaded.Line>, imgs: MutableList<Gray8>,
+        lines: MutableList<Loaded.Line>, figs: MutableList<Loaded.Figure>,
     ): Boolean {
         val dec = images ?: run {
             if (!warnedNoDecoder) {
@@ -865,8 +874,8 @@ class ReaderGlasses(
             return false
         }
         val bytes = b.images[zipPath] ?: return false      // Epub logged why
-        val d = dec.decode(bytes) ?: run {
-            Log.w("reader", "image '$zipPath' did not decode — placeholder shown")
+        val d = dec.size(bytes) ?: run {
+            Log.w("reader", "image '$zipPath' has no readable size — placeholder shown")
             return false
         }
         if (d.w <= 0 || d.h <= 0) return false
@@ -876,12 +885,75 @@ class ReaderGlasses(
         val w = (((d.w * s).toInt()).coerceAtLeast(4) / 4) * 4
         val hInk = (((d.h * s).toInt()).coerceAtLeast(2) / 2) * 2
         val rows = (hInk + lineH - 1) / lineH
-        val g8 = Gray8(w, rows * lineH)                    // pad rows stay level 0
-        boxSample(d, g8, w, hInk)
-        imgs.add(g8)
-        val idx = imgs.size - 1
+        figs.add(Loaded.Figure(zipPath, w, hInk, rows, lines.size))
+        val idx = figs.size - 1
         for (r in 0 until rows) lines.add(Loaded.Line("", offset, false, img = idx, imgRow = r))
         return true
+    }
+
+    /** The one decode in flight: [out] is written once, by the decoding thread, before its message to the loop. The loop
+     *  takes the result from here and not from the message, so a message lost at a session's end (§72) loses nothing. */
+    private class FigDecode(val b: Loaded, val f: Loaded.Figure) { @Volatile var out: Result<Gray8>? = null }
+    private var figDecode: FigDecode? = null
+
+    /** The lines on screen now — what `ContentKit.visibleLines` counts. */
+    private fun visibleLines(b: Loaded): Int = maxOf(1, (services?.docContentHeight() ?: 384) / b.lineH)
+
+    /** How far [f] is from the screen at the present place, in lines: 0 = some of it is on it, 1 = the next line is its. */
+    private fun linesAway(b: Loaded, f: Loaded.Figure): Int =
+        maxOf(0, docModel.topLine - (f.first + f.rows) + 1, f.first - (docModel.topLine + visibleLines(b)) + 1)
+
+    /** One notch further than [figuresThere]'s three: the asking is from the place BEFORE the notch that brings a figure in. */
+    private fun nearLines(b: Loaded): Int = maxOf(2 * visibleLines(b), 4 * scrollLines)
+    private fun keptLines(b: Loaded): Int = maxOf(6 * visibleLines(b), nearLines(b))
+
+    /** The strips page staging writes reach one notch behind the screen and three ahead (`Shell.stagePlan`). */
+    private fun figuresThere(b: Loaded): Boolean = b.figs.none {
+        it.px == null && !it.failed && it.first + it.rows > docModel.topLine - scrollLines &&
+            it.first < docModel.topLine + visibleLines(b) + 3 * scrollLines
+    }
+
+    /**
+     * SCR S1b (D114 C 6): pixels for the figures within two screens of the place (or within the staged reach, where that is
+     * further), the nearest first, ONE decode at a time and off the loop; dropped beyond six screens. Asked at every look
+     * at the view and every painted line (Feed's and Files' way), so wherever the place moves the next one is asked; it
+     * changes nothing that is on screen.
+     */
+    private fun tendFigures(b: Loaded) {
+        if (b !== book || b.figs.isEmpty()) return
+        val kept = keptLines(b)
+        var f: Loaded.Figure? = null
+        var away = nearLines(b) + 1
+        for (x in b.figs) {
+            val n = linesAway(b, x)
+            if (x.px != null) { if (n > kept) x.px = null } else if (!x.failed && n < away) { f = x; away = n }
+        }
+        if (f == null || figDecode != null) return
+        val dec = images ?: return
+        val d = FigDecode(b, f).also { figDecode = it }
+        bg.launch(Dispatchers.IO) {
+            // a decode can end in an OutOfMemoryError (a 12-megapixel scan): that is this figure's failure, said in its rows
+            d.out = runCatching {
+                val px = dec.decode(b.book.images.getValue(f.path)) ?: throw java.io.IOException("not a picture this device decodes")
+                Gray8(f.w, f.rows * b.lineH).also { boxSample(px, it, f.w, f.hInk) }       // pad rows stay level 0
+            }
+            services?.runOnShell("reader.figure") {
+                landFigure()
+                book?.let { tendFigures(it) }
+            }
+        }
+    }
+
+    /** Take the finished decode: into its layout while that is the open one and the place is still near, else dropped. */
+    private fun landFigure() {
+        val d = figDecode ?: return
+        val out = d.out ?: return
+        figDecode = null
+        if (d.b !== book) return
+        out.onFailure { d.f.failed = true; Log.e("reader", "image '${d.f.path}' could not be decoded — its rows say so", it) }
+        if (out.isSuccess && linesAway(d.b, d.f) > keptLines(d.b)) return
+        d.f.px = out.getOrNull()
+        if (level == Level_.BOOK && linesAway(d.b, d.f) == 0) services?.requestRender(this)
     }
 
     /** Box-average downscale + luminance is already gray at the seam; each
@@ -905,12 +977,26 @@ class ReaderGlasses(
         }
     }
 
+    /** Row [row] of a figure without pixels: the edges of a frame [Loaded.Figure.w] x [Loaded.Figure.hInk], and in the
+     *  first row of one that could not be decoded the words the placeholder line has. */
+    private fun paintFigureFrame(g: Gray8, b: Loaded, f: Loaded.Figure, row: Int, x: Int, r: Rect) {
+        val top = row * b.lineH                                    // the figure's row this line starts at
+        for (e in listOf(Rect(0, 0, f.w, 2), Rect(0, f.hInk - 2, f.w, 2), Rect(0, 0, 2, f.hInk), Rect(f.w - 2, 0, 2, f.hInk)))
+            e.intersect(Rect(0, top, f.w, b.lineH))?.let { g.fillRect(x + it.x, r.y + it.y - top, it.w, it.h, Level.FAINT) }
+        if (!f.failed || row != 0) return
+        val m = tx.metrics(fSmall)
+        drawFit(g, r.x + 16, r.y + ((b.lineH - (m.ascent + m.descent)) / 2).coerceAtLeast(0),
+            "[image: ${f.path.substringAfterLast('/')}] could not be decoded", Level.BODY, fSmall, r.w - 32)
+    }
+
     private fun paintBookLine(g: Gray8, b: Loaded, i: Int, r: Rect) {
         val line = b.lines.getOrNull(i) ?: return
+        tendFigures(b)
         if (line.img >= 0) {
-            val im = b.imgs.getOrNull(line.img) ?: return
-            val x = ((r.x + (r.w - im.w).coerceAtLeast(0) / 2) / 4) * 4
-            g.blit(im, Rect(0, line.imgRow * b.lineH, im.w, b.lineH), x, r.y)
+            val f = b.figs.getOrNull(line.img) ?: return
+            val x = ((r.x + (r.w - f.w).coerceAtLeast(0) / 2) / 4) * 4
+            val px = f.px
+            if (px != null) g.blit(px, Rect(0, line.imgRow * b.lineH, f.w, b.lineH), x, r.y) else paintFigureFrame(g, b, f, line.imgRow, x, r)
             return
         }
         if (line.text.isEmpty()) return
@@ -954,6 +1040,9 @@ class ReaderGlasses(
 
     /** Test introspection: the width the open book was laid out for (0 = no book). */
     internal fun laidOutWidth(): Int = book?.width ?: 0
+
+    /** Test introspection: the open book's figures that hold pixels, by their number in reading order. */
+    internal fun figuresHeld(): List<Int> = book?.figs.orEmpty().withIndex().filter { it.value.px != null }.map { it.index }
 
     /** Another device's place for the open book [b], when it is not where the page already is. */
     private fun goThere(b: Loaded): ReaderAnchor? =

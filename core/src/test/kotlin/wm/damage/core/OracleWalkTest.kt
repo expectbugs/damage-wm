@@ -550,9 +550,14 @@ class OracleWalkTest {
         "walkdoc", "WalkDoc", wm.damage.core.gfx.IconKind.READER,
     ) {
         private val doc = wm.damage.core.shell.DocModel()
+        private fun isPicture(i: Int) = i % 12 in 6..9
         override fun view() = wm.damage.core.shell.WindowView.DocView(doc, { 120 }, 24,
-            { g, i, r -> g.fillRect(r.x + 4, r.y + 4, 40 + (i * 17) % 300, 14, ((i % 10) + 3) * 17) },
+            { g, i, r ->
+                g.fillRect(r.x + 4, r.y + 4, 40 + (i * 17) % 300, 14, ((i % 10) + 3) * 17)
+                if (isPicture(i)) for (y in 0 until r.h) for (x in 0 until 240) g[r.x + 320 + x, r.y + y] = ((x * 31 + (i * 24 + y) * 17) xor (x * y)).mod(16) * 17
+            },
             {}, stepLines = { 3 },
+            picture = ::isPicture,      // SCR S1b G: the walk's notches meet strips that follow their translation
             // §66: one layout for the window's life, so the contract-2 walk stages its strips and
             // notches through them (belief = glass = truth holds through staged draws too)
             contentKey = { this })

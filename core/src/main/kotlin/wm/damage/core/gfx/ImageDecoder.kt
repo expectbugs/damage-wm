@@ -9,6 +9,11 @@ package wm.damage.core.gfx
  */
 interface ImageDecoder {
     class Decoded(val w: Int, val h: Int, val gray: ByteArray)
+    class Size(val w: Int, val h: Int)
+
+    /** The picture's size as its header states it, its pixels not decoded (SCR S1b: Reader lays a book out from the sizes
+     *  alone); null when no header reads. The default, for a decoder without a header reader, decodes. */
+    fun size(bytes: ByteArray): Size? = decode(bytes)?.let { Size(it.w, it.h) }
 
     /** Null when the bytes are not a decodable image — the caller shows a
      *  loud placeholder line, never silence. */

@@ -36,9 +36,15 @@ class LocalTmuxProvider(
      *  it just needs to be current — pushes still happen only on change.
      *  Settings → Tmux → Update adjusts it live via [setCapturePacing]. */
     private val capturePacingMs: Long = 1_000,
-    /** Context rows asked from every capture (`-S -n`); tmux clamps to what
-     *  exists and an alternate-screen pane has none (TmuxModel.PaneFrame). */
-    private val contextRows: Int = 12,
+    /** Context rows asked from a NORMAL pane's capture (`-S -n`); tmux clamps
+     *  to what exists. SCR S1a L: 100 — the first notches into the scrollback
+     *  have their lines on the phone already (about 10 KB of JSON a changed
+     *  second over the home network, nothing on the radio). A full-screen
+     *  program's capture asks [ALT_CONTEXT_ROWS]: tmux gives it the pane's
+     *  scrollback lines too (measured, tmux 3.5a), the first notch takes none
+     *  of them, and the grid draws only what fits its spare height. At most
+     *  255 each: `TermRender.fitFor` keys on it in 8 bits. */
+    private val contextRows: Int = 100,
 ) : TmuxProvider {
 
     /** Build S1-3 B13: one run of a terminal's bytes — [literal] printable text, else control characters (C0 and
@@ -397,7 +403,7 @@ class LocalTmuxProvider(
         "tmux display-message -p -t ${shq(t.t)} " +
             "'#{pane_width}\t#{pane_height}\t#{cursor_x}\t#{cursor_y}\t#{cursor_flag}\t#{alternate_on}' && " +
             "if [ \"\$(tmux display-message -p -t ${shq(t.t)} '#{?alternate_on,1,0}')\" = 1 ]; then " +
-            "tmux capture-pane -p -e -S -$contextRows -t ${shq(t.t)}; else " +
+            "tmux capture-pane -p -e -S -$ALT_CONTEXT_ROWS -t ${shq(t.t)}; else " +
             "tmux capture-pane -p -e -J -S -$contextRows -t ${shq(t.t)}; fi"
 
     private fun parseCapture(out: String): PaneFrame? {
@@ -419,6 +425,9 @@ class LocalTmuxProvider(
 
     companion object {
         const val TAIL_MARK = "@@TAIL@@ "
+
+        /** Context rows of an alternate-screen pane's capture. */
+        const val ALT_CONTEXT_ROWS = 12
 
         /** A capture in flight this long is narrated on the pane each tick
          *  (R2#14) — a liveness DECISION, not a bound: nothing is cancelled. */
