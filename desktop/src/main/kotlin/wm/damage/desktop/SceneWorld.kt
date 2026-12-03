@@ -25,6 +25,8 @@ internal class SceneWorld(
     val sim: GlassFirmwareSim,
     val transport: SimTransport,
     opens: (String) -> Unit,
+    /** FILM F2: the film's song, Music's one track and its player's clock; null: the scripted catalogue, as before. */
+    song: FilmSong? = null,
 ) {
     val text = wm.damage.core.comp.CachedText(AwtText())
     val persistence = Persistence(tmp.resolve("state.json"))
@@ -57,6 +59,9 @@ internal class SceneWorld(
     val feedProvider: SceneFeed
     val feedWin: wm.damage.core.windows.feed.FeedGlasses
 
+    private val rows = ArrayList<String>()
+    private fun register(w: wm.damage.core.shell.DamageWindow) { rows += w.id; shell.register(w) }
+
     init {
         shell.iconSource = icons
         pcRecord = wm.damage.core.app.AppHost.inScratchDir(Files.createDirectories(tmp.resolve("record")))
@@ -64,13 +69,13 @@ internal class SceneWorld(
         reader = wm.damage.core.windows.reader.ReaderGlasses(text, pcCore,
             wm.damage.core.app.LocalWindowSource(pcCore, wm.damage.core.app.HostBackend(pcRecord,
                 wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())), scope, AwtImages())
-        shell.register(reader)
+        register(reader)
         Snapshot.settingsOn(shell, pcRecord)            // build S1-5 S: the shell's settings on the same scratch record
         tmuxScripted = ScriptedTmux()
         // build S1-3 B16: Tmux's presenter over a source on the same scratch record; its alerts raised once into that
         // record by its core (attached below, beside Torrents' notices) and shown from it by this shell's notice mirror
         tmuxWin = Snapshot.tmuxOn(text, tmuxScripted, scope, pcRecord)
-        shell.register(tmuxWin)
+        register(tmuxWin)
         // build S1-2 J0, S1-3 close: Files' pinned world (`SceneFiles`: the locations, a made-up root, folder and trash);
         // the provider under it reads no mount table (`SelfCheck`'s precedent)
         sceneFiles = SceneFiles(wm.damage.core.windows.files.LocalFilesProvider(Path.of(booksDir), tmp.resolve("trash"), opens,
@@ -79,7 +84,7 @@ internal class SceneWorld(
         val filesPc = wm.damage.core.windows.files.FilesPc(pcRecord, sceneFiles, booksDir, null, null)
         filesWin = wm.damage.core.windows.files.FilesGlasses(text, filesPc.core, filesPc.glassesSource(), filesPc.slotted,
             scope, AwtImages(), initialBooksDir = booksDir)
-        shell.register(filesWin)
+        register(filesWin)
         torrentsScripted = ScriptedTorrents()
         // build S1-2 Q4: Torrents' presenter over a source on the same scratch record, its notices raised once into
         // that record by its core and shown from it by this shell's notice mirror (the PC's arrangement, `runShell`'s)
@@ -94,9 +99,9 @@ internal class SceneWorld(
         torrentsWin = wm.damage.core.windows.torrents.TorrentsGlasses(text, torrentsScripted, scope, torrentsCore,
             wm.damage.core.app.LocalWindowSource(torrentsCore, wm.damage.core.app.HostBackend(pcRecord,
                 wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())), recordNotices = { true })
-        shell.register(torrentsWin)
-        music = Snapshot.MusicScene(text, scope)
-        shell.register(music.win)
+        register(torrentsWin)
+        music = Snapshot.MusicScene(text, scope, song = song)
+        register(music.win)
         gamesWin = wm.damage.core.windows.games.GamesWindow(text, scope)
         // A PINNED world (GamesCheck's precedent, `Roster(worldSeed = ...)`).
         // Seeded off the wall clock this harness dealt a different tournament
@@ -106,7 +111,7 @@ internal class SceneWorld(
         // hand, `table` went null, and "the hand finishes" never became true
         // (review 2026-09-05).
         gamesWin.roster.worldSeed = 20260905L
-        shell.register(gamesWin)
+        register(gamesWin)
         feedClock = Snapshot.SceneClock(Snapshot.FEED_T0)
         feedScripted = wm.damage.core.windows.feed.ScriptedFeed(nowMs = Snapshot.FEED_T0)
         feedProvider = SceneFeed(feedScripted)
@@ -117,7 +122,8 @@ internal class SceneWorld(
         feedWin = wm.damage.core.windows.feed.FeedGlasses(text, feedProvider, scope, feedCore,
             wm.damage.core.app.LocalWindowSource(feedCore, wm.damage.core.app.HostBackend(pcRecord,
                 wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())), clock = feedClock::now)
-        shell.register(feedWin)
+        register(feedWin)
+        check(rows + "settings" == MAIN) { "Main's rows are $rows and Settings, not $MAIN" }
     }
 
     /** The shell stopped, every attachment undone, [scope] cancelled and [tmp] removed — in `Snapshot.script`'s order. */
@@ -132,5 +138,10 @@ internal class SceneWorld(
         pcRecord.close()
         scope.cancel()
         tmp.toFile().deleteRecursively()
+    }
+
+    companion object {
+        /** Main's rows in order, by window id — Settings is the shell's own last row (FILM F2: what `open NAME` names). */
+        val MAIN = listOf("reader", "tmux", "files", "torrents", "music", "games", "feed", "settings")
     }
 }
