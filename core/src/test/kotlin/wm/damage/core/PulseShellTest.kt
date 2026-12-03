@@ -60,6 +60,10 @@ class PulseShellTest {
         StartRig(sim, scope, clock = System::currentTimeMillis, instantPacing = !paced, c1StageFile = file) {
         /** Every flush, in order: "pulse", "end", or "frame" for any other. */
         val flushes = CopyOnWriteArrayList<String>()
+        /** Every flush's label, in order ("STAGE": a piece of a staged record; "PULSE"). */
+        val labels = CopyOnWriteArrayList<String>()
+        /** The first flush this accepts holds the acks from its own on ([holdAcks]). */
+        @Volatile var holdFrom: ((FlushRequest) -> Boolean)? = null
         /** A PULSE's or a count 0's submit throws, as one into a session that is ending does. */
         @Volatile var pulseThrows = false
         val tries = CopyOnWriteArrayList<Long>()
@@ -67,6 +71,8 @@ class PulseShellTest {
         @Volatile var swallow = false
         val swallowed = CopyOnWriteArrayList<Long>()
         override suspend fun submit(flush: FlushRequest): Long {
+            labels += flush.label
+            if (holdFrom?.invoke(flush) == true) { holdFrom = null; holdAcks = true }
             if (flush.tail.none { CfwModes.carriesPulse(it) }) { flushes += "frame"; return super.submit(flush) }
             if (pulseThrows) { tries += System.currentTimeMillis(); throw IllegalStateException("the session is ending") }
             val what = if (flush.tail.single().contentEquals(Motion.pulseEnd())) "end" else "pulse"
@@ -80,6 +86,8 @@ class PulseShellTest {
         @Volatile var holdAcks = false
         private val heldAcks = CopyOnWriteArrayList<Pair<Arm, ByteArray>>()
         fun letAcksGo() { holdAcks = false; for ((a, p) in heldAcks) deliver(a, p); heldAcks.clear() }
+        /** The same, each ack a radio's while after the one before. */
+        suspend fun letAcksGoInTurn() { while (heldAcks.size > 1) { heldAcks.removeAt(0).let { (a, p) -> deliver(a, p) }; delay(50) }; letAcksGo() }
         /** Set: the lease's release waits, the state still saying held. */
         @Volatile var leaseGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         /** The glasses answer every PULSE as their Silent Mode answers every frame (§36: the image ack's status 5), and
@@ -352,8 +360,31 @@ class PulseShellTest {
         repeat(5) { delay(60); r.onLoop {} }                // pumps with it in flight
         assertTrue(r.t.flushes.none { it != "frame" }, "the frame alone, and nothing behind it: ${r.t.flushes}")
         r.t.letAcksGo()
-        r.until("the stretch, once the link is idle") { "pulse" in r.t.flushes }
+        r.until("the stretch, by the pump of the answer that left the link idle — the idle tick's 5 s would be late by a stretch", 1_500) { "pulse" in r.t.flushes }
         assertTrue(r.notes("pulse").any { "after it was due (the link was busy)" in it }, "${r.notes("pulse")}")
+    }
+
+    /** K5G (pass 2's finding 1): a staging run — here Main's, in pieces — submits each piece in the pump that finds the link idle.
+     *  A stretch that is due goes out ahead of the next piece, not after the run; the piece follows it. */
+    @Test
+    fun aDueStretchGoesBeforeTheNextPieceOfAStagingRun_D132(): Unit = runBlocking {
+        val r = Rig(7, paced = true)
+        r.up(PulseLook.SWELL10)
+        r.play()
+        r.until("it runs") { r.pulses() >= 1 && r.shell.isQuiescent() }
+        r.shell.updateSettings { it.copy(cachedText = "off") }
+        r.until("pixels, at rest") { !r.shell.cachedTextActive && r.shell.isQuiescent() && r.t.state.value.inFlight == 0 }
+        r.t.holdFrom = { f -> f.label == "STAGE" && f.ops.sumOf { (it as wm.damage.core.transport.DisplayOp.CacheWrite2).payload.size } >= 3_000 }
+        r.shell.updateSettings { it.copy(cachedText = "on") }       // everything staged goes again
+        waitUntil(30_000, 5, { "the run's first piece in flight: ${r.t.labels.takeLast(8)} ${r.notes("stage").takeLast(4)} ${r.notes("mainstage").takeLast(4)}" }) { r.t.holdAcks && r.t.state.value.inFlight >= 1 }
+        delay(4_400)                                        // a stretch is over within 4 s: the next one is due, and waits for the piece
+        assertTrue(r.t.labels.takeLastWhile { it != "STAGE" }.none { it == "PULSE" }, "no stretch behind the piece: ${r.t.labels.takeLast(6)}")
+        val piece = r.notes("stage").last { "submitted as flush" in it }
+        assertTrue(Regex("piece 1 of (\\d+)").find(piece).let { it != null && it.groupValues[1].toInt() > 1 }, "more than one piece: ${r.notes("stage").takeLast(6)}")
+        r.t.labels.clear()
+        r.t.letAcksGoInTurn()                               // the idle tick's chrome may be in flight behind the piece
+        r.until("the next piece and the stretch") { "STAGE" in r.t.labels && "PULSE" in r.t.labels }
+        assertEquals(listOf("PULSE", "STAGE"), r.t.labels.filter { it == "PULSE" || it == "STAGE" }.take(2), "the stretch, then the run's next piece: ${r.t.labels}")
     }
 
     /** A submit that throws (a session ending under the pump) is tried again by the next pump something else causes, never by

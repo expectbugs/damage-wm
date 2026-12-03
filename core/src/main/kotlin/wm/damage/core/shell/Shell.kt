@@ -3328,7 +3328,7 @@ class Shell(
         val held = pulseHeld(st)
         val play = if (s.pulse == PulseLook.OFF || held != null) null else beatsOffer?.invoke()
         // the expected way to the glasses: half the link's floor, the midpoint the lanes read an answer by (D84 item 5)
-        pulseChain.step(now, s.pulse, held, pulseCanSend(st), flushesOut.isEmpty() && st.inFlight == 0, play, Math.round(st.floorMsEma / 2))
+        pulseChain.step(now, s.pulse, held, pulseCanSend(st), flushesOut.isEmpty(), play, Math.round(st.floorMsEma / 2))
             ?.let { pulseSubmit(it) }
         val at = pulseChain.wakeAt
         if (at != null && at != pulseWakeAt) { pulseWakeAt = at; pumpAfter(maxOf(0L, at - now)) }
@@ -9398,6 +9398,7 @@ class Shell(
             deferWakeAt = comp.deferUntilMs; pumpAfter(comp.deferUntilMs - localNow)
         }
         if (localOn) scheduleLocalSettle()
+        var pulseAsked = false
         if (localOn && local.settleDue(localNow) && !local.owed && !comp.hasPending && !comp.needsKeyframe) {
             submitLocalOnly(local.loneSettle(localRow(), localNow), "SETTLE")       // P7: alone, Q after the burst
         } else if (comp.hasPending || comp.needsKeyframe || (localOn && local.owed) || noticeOwed != null) {
@@ -9516,6 +9517,9 @@ class Shell(
             // for whatever flushes next (an idle tick, a push), which no ring event started
             inputAwaitsSlot = false; inputWaitSince = -1L
             transitionAlone()                 // build C3 (DP2): a frame that drew nothing still gets its in half
+            // C4 K5 (K5G): ahead of the pieces below — each is submitted in the pump that finds the link idle, so a due
+            // stretch asked after them would wait for the whole run
+            pulseAfter(st); pulseAsked = true
             // 6. nothing pending: the lowest-priority work — the cache count's reading
             //    (0.64), the atlas's next chunk (§40), then a staged strip (§66), then
             //    the preview settle
@@ -9526,7 +9530,7 @@ class Shell(
         }
         lanesAfter()                          // stage L: the chain's PLAY or PLAY-AFTER alone, after the frame
         txbAfter(st)                          // C3 stage TXB: the probe's next PLAY alone, after the frame
-        pulseAfter(st)                        // C4 K5: Global Pulse's next stretch or its end, alone, after the frame
+        if (!pulseAsked) pulseAfter(st)       // C4 K5: Global Pulse's next stretch or its end, alone, after the frame; once a pump
 
         // animations continue on the next completion or message; make sure one
         // arrives even in instant-transport tests

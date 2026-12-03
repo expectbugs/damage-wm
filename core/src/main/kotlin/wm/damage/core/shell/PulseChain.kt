@@ -1,7 +1,6 @@
 package wm.damage.core.shell
 
 import wm.damage.core.motion.Motion
-import wm.damage.core.windows.music.MusicGlasses
 import kotlin.math.abs
 
 /**
@@ -16,6 +15,11 @@ import kotlin.math.abs
 enum class PulseLook(val word: String, val depth: Int) {
     OFF("Off", 0), SWELL10("Swell 10 %", 10), SWELL20("Swell 20 %", 20), DIP10("Dip 10 %", -10), DIP20("Dip 20 %", -20)
 }
+
+/** A jump of a playing song's place beyond this is a seek (the place's own corrections are a few ms): Pulse's schedule ends,
+ *  Music plans its lanes again; a place standing still this long while the song plays is a stall — no lanes, no beats until
+ *  it moves. */
+const val SEEK_SLACK_MS = 250L
 
 /** What a window offers of the beats it plays now ([ShellServices.beatsFrom]), read once a pump: [key] the play (another
  *  one: another key), [beatsMs] the track's beats in song time, rising (null: not in hand), [heardAt] the song's place as
@@ -182,7 +186,7 @@ class PulseChain(private val say: (String) -> Unit) {
         run?.let { r ->
             val end = no ?: when {
                 play!!.key != r.key -> "another track"
-                abs(zero - r.zero) > MusicGlasses.SEEK_SLACK_MS -> "the place moved"
+                abs(zero - r.zero) > SEEK_SLACK_MS -> "the place moved"
                 look.depth != r.depth -> "the row changed"
                 else -> null
             }
@@ -191,7 +195,7 @@ class PulseChain(private val say: (String) -> Unit) {
         }
         if (no != null) { wait = null; if (look == PulseLook.OFF) { why = null; said = null } else hold(no); return null }
         wait?.let { w ->
-            if (w.key == play!!.key && w.beats === beats && abs(zero - w.zero) <= MusicGlasses.SEEK_SLACK_MS && now < w.until) {
+            if (w.key == play!!.key && w.beats === beats && abs(zero - w.zero) <= SEEK_SLACK_MS && now < w.until) {
                 wakeAt = w.until.takeIf { it != Long.MAX_VALUE }; return null
             }
         }

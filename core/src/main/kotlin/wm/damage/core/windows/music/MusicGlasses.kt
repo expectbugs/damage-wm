@@ -37,6 +37,7 @@ import wm.damage.core.shell.KeyboardSurface
 import wm.damage.core.shell.LaneSpec
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.MenuSurface
+import wm.damage.core.shell.SEEK_SLACK_MS
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowView
@@ -2368,9 +2369,6 @@ class MusicGlasses(
         /** The time text is painted this far ahead of its second (the phone path's floor for a small flush, 71 ms on LE
          *  2M, measured, `REMINDER.md`), so its flush lands as the second turns (modeled). */
         const val TIME_LEAD_MS = 70L
-        /** A jump of the song's place beyond this plans the lanes again (a seek; the place's own corrections are a few ms);
-         *  a place standing still this long while the song plays is a stall — no lanes until it moves. */
-        const val SEEK_SLACK_MS = 250L
         /** The modeled display cost of a lyric repaint (`60 + bytes/50`, a few hundred bytes). */
         const val LYRIC_DISPLAY_MS = 70L
         val BOOSTS = listOf(100, 150, 200, 300, 400)

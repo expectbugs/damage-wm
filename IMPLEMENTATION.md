@@ -1161,11 +1161,13 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
 - **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
   period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
   next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone, a new stretch only into an
-  idle link (no flush of this session unanswered: `Shell.flushesOut`; a count 0 does not wait); `pulseStopNow` submits
+  idle link (no flush of this session unanswered: `Shell.flushesOut`; a count 0 does not wait) and ahead of the next piece
+  of a staging run; `pulseStopNow` submits
   count 0 before Brightness goes to auto; none at a sleep (the lease's release clears the schedule); a failed one is said,
   never sent again · `ShellServices.beatsFrom`: Music offers the beats of what Damage's own player plays, in front or not, and loads
   them only when the shell asks (the row on and able to send) · the transport's `pulseGate`, and `endPulse` before a probe's disarm. The journal's `pulse`
-  notes say each one sent, stopped, failed, refused and why none is. `PulseChainTest`, `PulseShellTest`,
+  notes say each one sent, stopped or failed (a refused image is a "failed") and why none is; RIGHT's refusal of one is a
+  `motion` note. `PulseChainTest`, `PulseShellTest`,
   `BindTransportTest`.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND
   build, one row per tier opening its sub menu (0.84): Scroll (`Scroll effect`, `Scroll length` 300 ms, `Scroll
