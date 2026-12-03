@@ -11959,10 +11959,10 @@
    "*MusicLaneShellTest"
   ],
   "expect": [
-   "aChainRestartInMusicModeWritesTheCurrentPlaceUnderTheLane"
+   "theBarIsAHeldLaneTheGlassesGrowWhileThePhoneWritesNothingIntoIt"
   ],
-  "note": "finding 1's class: the lanes keyed on the player's live zero, not the one the bar was painted at — a seek reaches the player a message before the window hears of it, so a pump between ends the chain and writes its cells from the place before the seek",
-  "from": "MM-LF2, MM-S (re-anchored)"
+  "note": "finding 1's class: the lanes keyed on the player's live zero, not the one the bar was painted at — a seek reaches the player a message before the window hears of it, so a pump between ends the chain and writes its cells from the place before the seek — re-pointed at MUS-L2F (MUS-L2-V1-b 2): in Music Mode SF2's paint at the release (Shell.lanesBefore, Exclusive mode) writes the released cells from the live place whichever zero the lanes key on, so the Music Mode pin cannot see it; the pin is Now Playing's, where no paint at the release hides it: the seek inside a loop message, and RIGHT's SHADOW under the new chain read at the seek's place",
+  "from": "MM-LF2, MM-S (re-anchored), MUS-L2F (re-pointed)"
  },
  {
   "id": "MMLF2-keep-or-none",
@@ -12912,24 +12912,6 @@
   "from": "DW-F"
  },
  {
-  "id": "MMS-strip-alone",
-  "file": "windows/music/MusicMotion.kt",
-  "edits": [
-   [
-    "            track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.None) {",
-    "            track(Rect(a.x, 120, 8, 6).translate(-d, 0), Rect(a.x, 120, 8, 6).translate(d, 0), Motion.Backdrop.Level(0)) { wait(steps) }\n            track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.None) {"
-   ]
-  ],
-  "tests": [
-   "*MusicLaneShellTest"
-  ],
-  "expect": [
-   "scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn"
-  ],
-  "note": "MM-S-built.md §0 (ruling 3 as worded): a program whose tracks span the card's bar row and Scope's strip owns their bounding box (FIRMWARE.md §7.3), so the lyrics between them reach the shadow but never the panel while chains run — the mutant adds a track at the bar's row",
-  "from": "MM-S"
- },
- {
   "id": "MMS-ring-reading",
   "file": "shell/WindowLanes.kt",
   "edits": [
@@ -13010,8 +12992,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        if (l.viz != null && (full || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {",
-    "        if (l.viz != null && (full || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))))) {"
+    "        if (l.viz != null && (whole || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {",
+    "        if (l.viz != null && (whole || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))))) {"
    ]
   ],
   "tests": [
@@ -13021,8 +13003,8 @@
    "aPauseShowsScopesStripAtThePausedPlaceAtEveryHeight",
    "scopesChainEndsAtASeekAPauseAndAStallAndStartsAgain"
   ],
-  "note": "stage SF finding 1: the first paint after Scope's chain ends repaints the strip at the place shown now — the mutant (stage S's line) leaves it its last once-a-second paint at a pause, up to about 190 px back (modeled) (stage SF2: re-pointed — the not-held term is now the lane offered since the last paint with no chain, [stripLaned])",
-  "from": "MM-SF, MM-SF2 (re-pointed)"
+  "note": "stage SF finding 1: the first paint after Scope's chain ends repaints the strip at the place shown now — the mutant (stage S's line) leaves it its last once-a-second paint at a pause, up to about 190 px back (modeled) (stage SF2: re-pointed — the not-held term is now the lane offered since the last paint with no chain, [stripLaned]) (MUS-L2X: re-pointed — the paint's whole term is now `whole`, the shell's full paint or a new layout)",
+  "from": "MM-SF, MM-SF2 (re-pointed), MUS-L2X (re-pointed)"
  },
  {
   "id": "MMS-strip-zero",
@@ -13047,8 +13029,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur)",
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, vizName)"
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar)",
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, vizName)"
    ]
   ],
   "tests": [
@@ -13057,7 +13039,7 @@
   "expect": [
    "scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode"
   ],
-  "note": "stage SF finding 3: the lane's key is its set (bar, lit) — the mutant puts the visualizer back in it, and a change among Bars, Pulse and Meter ends and restarts the bar's chain (a release frame and a PLAY for nothing)",
+  "note": "stage SF finding 3: the lane's key is its set (bar, lit) — the mutant puts the visualizer back in it, and a change among Bars, Pulse and Meter ends and restarts the bar's chain (a release frame and a PLAY for nothing) (re-anchored at MUS-L2: the key holds the card's bar too)",
   "from": "MM-SF"
  },
  {
@@ -16054,5 +16036,247 @@
   ],
   "note": "D121: the parameter ignored — the lens itself is the film's mirror again; the clock's run meets the list's own play in slot 0, a CLOSE leads the batch and the play stops short",
   "from": "FILM2G"
+ },
+ {
+  "id": "L2-reserve-largest",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "            return Layout(parts, recs, font, off / 4, (off + programBytes + 3) / 4)",
+    "            return Layout(parts, recs, font, off / 4, (off + 2_728 + 3) / 4)"
+   ]
+  ],
+  "tests": [
+   "*ScopeLaneTest"
+  ],
+  "expect": [
+   "tIsWhatTheRoomGivesAtEveryHeight",
+   "scopeWithTheCardsBarPlaysThePassThroughOverTheirBoxFirst"
+  ],
+  "note": "MUS-L2 (MUS-spec §1 point 1): the area reserves the largest version-2 program (2,728 B) again, not the set's declared bytes — Scope's T falls back to 87",
+  "from": "MUS-L2"
+ },
+ {
+  "id": "L2-declared-bytes-unchecked",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "            if (prog.bytes.size > spec.programBytes)",
+    "            if (false && prog.bytes.size > spec.programBytes)"
+   ]
+  ],
+  "tests": [
+   "*ScopeLaneTest"
+  ],
+  "expect": [
+   "aProgramPastItsDeclarationOrASetWithoutThePassThroughIsRefused"
+  ],
+  "note": "MUS-L2: a program longer than its set declares is placed, its tables lying under its own end",
+  "from": "MUS-L2"
+ },
+ {
+  "id": "L2-pass-through-unchecked",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "                throw LintError(\"a set of ${spec.rects.size} rects plays the pass-through",
+    "                println(\"a set of ${spec.rects.size} rects plays the pass-through"
+   ]
+  ],
+  "tests": [
+   "*ScopeLaneTest"
+  ],
+  "expect": [
+   "aProgramPastItsDeclarationOrASetWithoutThePassThroughIsRefused"
+  ],
+  "note": "MUS-L2: a set of two rects whose program does not play the pass-through first is placed — it would own the box and hold the picture between its lanes still (the check prints instead of refusing: the first form, `false && box != null`, did not compile — the smart cast on `box` is lost)",
+  "from": "MUS-L2"
+ },
+ {
+  "id": "L2-pass-not-new",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "            b.track(box.first, box.second, Motion.Backdrop.New) { wait(steps) }",
+    "            b.track(box.first, box.second, Motion.Backdrop.Level(0)) { wait(steps) }"
+   ],
+   [
+    "t.backdrop !is Motion.Backdrop.New ||",
+    "t.backdrop !is Motion.Backdrop.Level ||"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest",
+   "*MusicLaneVectorsTest"
+  ],
+  "expect": [
+   "scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn",
+   "theLanesShapesAreVectorInputsTheBuilderSendsToday"
+  ],
+  "note": "MUS-L2 (MUS-spec §1 point 2; replaces MMS-strip-alone): the box track paints a level, not the live shadow — the lyrics between the card's bar and Scope's strip never reach the panel while chains run, and a phone write under the owner does not show",
+  "from": "MUS-L2"
+ },
+ {
+  "id": "L2-notice-tests-lanes",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (spec.box.let { Rect(it.x - 32, it.y, it.w + 64, it.h) }.overlaps(wide)) return null to \"a notice box over a lane\"",
+    "            if (spec.rects.any { Rect(it.x - 32, it.y, it.w + 64, it.h).overlaps(wide) }) return null to \"a notice box over a lane\""
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn"
+  ],
+  "note": "MUS-L2 (MUS-spec §4): the notice gate tests the lanes' rects, not their box — a notice between the card's bar and Scope's strip lies under the owner and the chain runs on",
+  "from": "MUS-L2"
+ },
+ {
+  "id": "L2-bar-not-joined",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        val cardBar = if (scope != null) mmBar else null",
+    "        val cardBar: Rect? = null"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn"
+  ],
+  "note": "MUS-L2: with Scope the card's bar is left out of the set (stage S's strip alone) — the phone repaints it each second instead of the glasses growing it",
+  "from": "MUS-L2"
+ },
+ {
+  "id": "L2-joined-bar-own-period",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "        val grow = bar?.let { barGrowth(it.rect.w, it.durMs, SCOPE_PERIOD, steps) } ?: 0",
+    "        val grow = bar?.let { barGrowth(it.rect.w, it.durMs, barPeriod(it.rect.w, it.durMs), steps) } ?: 0"
+   ]
+  ],
+  "tests": [
+   "*ScopeLaneTest"
+  ],
+  "expect": [
+   "scopeWithTheCardsBarPlaysThePassThroughOverTheirBoxFirst"
+  ],
+  "note": "MUS-L2 (MUS-spec §5 point 5): the bar in Scope's chain grown at its own period, not the chain's P 34 — it runs ahead of the song",
+  "from": "MUS-L2"
+ },
+ {
+  "id": "L2F-card-not-keyed",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar)",
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur)"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode"
+  ],
+  "note": "MUS-L2-V1-b 1: the lane's key holds the card's bar — without it \"Music Mode · card off\" moves nothing in the key (the strip and lit are the card's either way), the window answers its cached JOINED spec and the bar's rect stays held where the card no longer is",
+  "from": "MUS-L2F"
+ },
+ {
+  "id": "L2F-seam-reads-first",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "            val held = landed.filter { s -> env.tagIn(s.slot) == s.tag }",
+    "            val held = landed.take(1).filter { s -> env.tagIn(s.slot) == s.tag }"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "scopesAreaGoesAsOneDeflatedMessageWhileItsChainRuns"
+  ],
+  "note": "MUS-L2-V1-b 3 and 4: a defect at the link — the mirror's check reads only the chain's first landed stretch, so when it closes at the seam the chain ends and a new one starts; the shell pin reads the chain across its first link at T 255 (8.5 s) and the area test reads one chain over its window (each restart writes an area too) (MUS-L2-V2 finding 2, stage L2Z: the shell pin's window ends before the mutant's chain does — the area test alone names it, measured in L2F's runs)",
+  "from": "MUS-L2F"
+ },
+ {
+  "id": "L2X-relayout-whole",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        val whole = full || l !== mmPainted",
+    "        val whole = full"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain",
+   "scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode"
+  ],
+  "note": "MUS-L2X: a part of Music Mode set while the mode is up (the card off and on, the visualizer's choice, the lyrics) moves the layout, and each part's key follows its content, not its rect: without the whole repaint on a new layout the card set off stays on the lens and, set on again, is not painted — its time line stands and its bar is no lane (the shadow pin and the card-on check, two rects held)",
+  "from": "MUS-L2X"
+ },
+ {
+  "id": "L2X-fill-safe",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        if (whole && !full) g.fillRect(safe, Level.BG)",
+    "        if (false && whole && !full) g.fillRect(safe, Level.BG)"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain"
+  ],
+  "expect": [
+   "aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain"
+  ],
+  "note": "MUS-L2-V2 finding 1 (stage L2Z): a new layout of Music Mode is painted whole over a cleared safe rect — without the clear a part gone from the layout stays on the lens (the card set off: its art's top rows, about 44 %, where nothing paints y 8-71); the shadow pin reads the art as gone (5 %)",
+  "from": "MUS-L2Z"
+ },
+ {
+  "id": "L2X-viz-loop-entry",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "            bg.launch {\n                while (exclusive && gen == mmVizGen) {",
+    "            if (vizName != \"Off\" && mmViz) bg.launch {\n                while (exclusive && gen == mmVizGen) {"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain"
+  ],
+  "expect": [
+   "aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain"
+  ],
+  "note": "MUS-L2-V2 finding 1 (stage L2Z): the visualizer's frame loop started at Music Mode's entry only with a visualizer on (L2X's line before) — Bars chosen while the mode is up has no frames (the shadow pin: its strip changed under 4 times in 1.5 s)",
+  "from": "MUS-L2Z"
+ },
+ {
+  "id": "L2X-size-relays",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "                        else if (mode == Mode.EXCLUSIVE) { if (!syncLayout()) paintExclusiveDelta() }",
+    "                        else if (mode == Mode.EXCLUSIVE) paintExclusiveDelta()"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain"
+  ],
+  "expect": [
+   "aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain"
+  ],
+  "note": "MUS-L2-V2 finding 1 (stage L2Z): an Invalidate in Exclusive mode paints a delta without re-laying the shell (L2X's line before) — Music's own Size set while the mode is up waits for the mode's end (the shadow pin: the shell is at 480)",
+  "from": "MUS-L2Z"
  }
 ]
