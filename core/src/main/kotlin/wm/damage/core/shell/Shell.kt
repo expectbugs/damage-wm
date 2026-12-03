@@ -6501,7 +6501,8 @@ class Shell(
         var listBindPaint: ListStaging.Paint? = null
         var listBindPaintFor: String? = null
         var listBindPaintVersions: Pair<Any?, Any?>? = null
-        /** C4 K4c: the long list whose window of 64 did not fit, and the size tried next. */
+        /** C4 K4c: the list that did not fit (a long one's window of 64; C4 K4F: a whole one of 33 to 64 rows), and the window's
+         *  size tried next. */
         var longFor: String? = null
         var longSize = RowWindow.SIZE
         /** The last reason it was not staged that the journal was told (AF.9), cleared at a session start. */
@@ -6584,6 +6585,7 @@ class Shell(
     private fun windowListMatches(): Boolean {
         val ms = windowList.listBind.staging ?: return false
         val f = windowList.stagedFront() ?: return false
+        if (windowList.cur.other) return false                                                 // C4 K4F: back under another title, not yet compared
         return f.v.rowCount() == ms.total && layout == ms.layout && windowPlanes(f.w) == (ms.listD to ms.bandD) &&
             ms.window.let { w -> w == null || w.cursorOf(f.v.model.cursor) != null }       // C4 K4c: the cursor among the bound rows
     }
@@ -6613,6 +6615,10 @@ class Shell(
             var wholeFor: WindowListView? = null
             val outgrownSaid = HashSet<Int>()
             var allChangedFor: WindowListView? = null
+            /** C4 K4F (§8.9 "A return"; envelope 1): back under another title than its view had when it was parked, and not yet
+             *  compared — not offered ([windowListMatches]) until a compose has compared it, and any row or band that draws
+             *  otherwise then is another list under the same key ([composeCompare]). */
+            var other = false
             /** A long list's rebase in hand ([rebaseStep]). */
             var rebase: Rebase? = null
         }
@@ -6698,6 +6704,7 @@ class Shell(
         private fun park() {
             parked += cur
             cur.wholeFor = null; cur.outgrownSaid.clear()
+            cur.allChangedFor = null; cur.other = false                      // C4 K4F: what comes back under the key may be another list
             if (cur.rebase?.sent != true) cur.rebase = null
             surface.offered = null
             cur = Resident()
@@ -6710,18 +6717,24 @@ class Shell(
             if (!windowRowsInForce()) return
             val id = windowFront()?.id ?: return
             val mine = cur.view()
-            if (mine == id) return
+            if (mine == id) {
+                if (!cur.other) mine.title = id.title                       // C4 K4F: the title its view has in front, kept to date (not before it was compared)
+                return
+            }
             val back = parked.firstOrNull { it.view() == id }
             if (mine == null && back == null) return                        // nothing staged here: the next staging is this list's
             if (mine != null) park()
             if (back == null) return
             parked -= back
             cur = back
+            back.other = back.view()?.title != id.title
             residents.use(back); residents.returns++
             stepWindow.clear(); periodSamplesSinceChange = 0                // decisions BF: the measured steps are the list's own
             back.bind.recheckAll()
             surface.offered = back.bind.list?.takeIf { transport.state.value.bind && back.bind.counted && back.bind.withdrawnFor == null }
-            note("back — ${id.words()}: ${back.bind.staging?.bytes} B resident at ${back.bind.staging?.start}..${back.bind.staging?.end}, nothing written; ${parked.size} list(s) beside it")
+            note("back — ${id.words()}: ${back.bind.staging?.bytes} B resident at ${back.bind.staging?.start}..${back.bind.staging?.end}, " +
+                (if (back.bind.counted) "nothing written" else "${back.bind.records.count { it.state == StagedRecord.State.WANTED }} of ${back.bind.records.size} record(s) still to write, the rest to be counted") +
+                (if (back.other) "; under another title: offered once compared" else "") + "; ${parked.size} list(s) beside it")
         }
 
         /** Each poll: the lists beside the one spoken for, against the registry, the session, Main's staging and the rules. */
@@ -6783,11 +6796,20 @@ class Shell(
         internal fun lostForTest(): List<String> = lostViews.map { it.second.window }
 
         /** At stage 6 the map's word: where a staging of so many bytes ends, the lists to leave for it noted ([placed], carried
-         *  out once the staging is made); a [ListWaits] where only a motion that may draw keeps the room from it. */
+         *  out once the staging is made); a [ListWaits] where only a motion that may draw keeps the room from it. C4 K4F (§8.9
+         *  "After a session's start"; envelope 3): a staging behind Main evicts nothing — a place that would is [ListStays]. */
         private var placed: ResidentRows.Place? = null
         override fun placing(region: IntRange): ((Int) -> Int)? = if (!windowRowsInForce() || region.isEmpty()) null else { need ->
-            placed = residents.place(need, region, cur)
-            placed?.end ?: if (residents.waits(need, region)) throw ListWaits() else region.last + 1
+            placed = residents.place(need, region)
+            val waits = placed == null && residents.waits(need, region)
+            if (behind != null && (waits || placed?.evicted?.isNotEmpty() == true)) { placed = null; throw ListStays() }
+            placed?.end ?: if (waits) throw ListWaits() else region.last + 1
+        }
+        /** [ListStays]: the view staged behind Main is left to its opening. Nothing is kept of the refusal: opened, it evicts as any. */
+        fun staysOut() {
+            val id = behind?.id ?: return
+            lostViews.removeAll { it.second == id }
+            note("not staged again behind Main — ${id.words()}: no room without evicting a list; staged when it is opened")
         }
         /** A staging of this holder's that waits for a motion's end, by its paint's key: said once. */
         var waitsFor: String? = null
@@ -6807,11 +6829,11 @@ class Shell(
             if (stagedFor?.second != r.allChangedFor) r.allChangedFor = null
             if (stagedFor?.second != r.wholeFor) r.wholeFor = null
             r.outgrownSaid.clear()
-            r.rebase = null
+            r.rebase = null; r.other = false
             waitsFor = null
             if (behind == null) lostViews.removeAll { it.second == stagedFor?.second }        // behind Main the view stays until it is counted ([stageAgain])
             if (!windowRowsInForce()) return
-            placed?.evicted?.forEach { h -> residents.evictions++; h.leave("the least recently used of ${residents.holders.size}, its room is ${stagedFor?.second?.words()}'s") }
+            placed?.evicted?.forEach { h -> residents.evictions++; h.leave("evicted, its room is ${stagedFor?.second?.words()}'s (${residents.holders.size} resident)") }
             placed = null
             residents.hold(r, ms.start until ms.end) { why -> parkedDrop(r, why) }
         }
@@ -6844,10 +6866,11 @@ class Shell(
         /** Decisions CY: the staging whose every row a compose compared drew otherwise — [notKept] drops it (held by
          *  identity: a new staging is never it). */
         private var allChanged: ListStaging? = null
+        private var allChangedWhat = ""
         /** Decisions DF (the focused read of 3b's fixes, finding 1): the view an every-row-changed drop was made for, kept until
          *  another view is staged ([began]) — a second every-row-changed of that same view is a live list (Torrents' speed
-         *  in each downloading row), whose rows go one at a time with the staging and its mark kept. C4 K4c: kept with the
-         *  resident list ([Resident.allChangedFor]): a live list that comes back is not staged whole again. */
+         *  in each downloading row), whose rows go one at a time with the staging and its mark kept. C4 K4c: the resident
+         *  list's ([Resident.allChangedFor]); C4 K4F: cleared when it is parked — what comes back under its key may be another. */
 
         /**
          * K1-2 stage 3b (the K1-2 spec's O5 and §6's row "the compose compare and the round-robin"; decisions BC O5): at a
@@ -6891,10 +6914,20 @@ class Shell(
             // mark ([notKept]), not a re-stage of a row per 5 s
             // decisions DF: once per view — a second time with no other view staged between, it is a live list: its rows,
             // each marked above, go one at a time and the staging and its mark are kept
-            if (ms != null && compared > 0 && differ == compared && allChanged !== ms && f.id != cur.allChangedFor) { allChanged = ms; cur.allChangedFor = f.id; post(Msg.Pump) }
+            if (ms != null && compared > 0 && differ == compared && allChanged !== ms && f.id != cur.allChangedFor) { allChanged = ms; allChangedWhat = "every row"; cur.allChangedFor = f.id; post(Msg.Pump) }
             // C4 K4b: on text rows the band itself is staged, so it is compared with its picture, as the rows are
-            val cs = if (win == null) c else win.slotOf(c) ?: return
-            val bandIs = ms?.stagedBandIs(cs, g, l.lens.x, l.lens.y)
+            val cs = if (win == null) c else win.slotOf(c)
+            val bandIs = if (cs == null) null else ms?.stagedBandIs(cs, g, l.lens.x, l.lens.y)
+            // C4 K4F (§8.9 "A return"): back under another title, one row or the band drawing otherwise is enough
+            if (ms != null && cur.other) {
+                cur.other = false
+                if ((differ > 0 || bandIs == false) && allChanged !== ms) {
+                    allChanged = ms; cur.allChangedFor = f.id
+                    allChangedWhat = "$differ of $compared row(s)${if (bandIs == false) " and the band" else ""}, back under another title,"
+                }
+                post(Msg.Pump)
+            }
+            if (cs == null) return
             if (bandIs != null) { if (!bandIs) listBind.differs(cs); bandSeen = null; return }
             val band = rectHash(g, l.lens.x, l.lens.y, l.lens.w - Layout.RAIL_W, l.lens.h)
             val b = bandSeen
@@ -6959,7 +6992,7 @@ class Shell(
 
         override fun notKept(st: LinkState, ms: ListStaging): String? {
             elsewhere(st, ms)?.let { return it }
-            if (allChanged === ms) return "every row on screen draws otherwise than its staged copy — another list under the same key: a new staging"
+            if (allChanged === ms) return "$allChangedWhat on screen draws otherwise than its staged copy — another list under the same key: a new staging"
             windowFront()?.let { f -> if (stagedFor?.second != f.id) return "another list is in front (${f.id.words()}): its staging replaces this one" }
             return null
         }
@@ -7001,6 +7034,8 @@ class Shell(
 
     /** C4 K4c: a staging's place waits for a motion's end ([ResidentRows.waits]): its paint is kept, and it is laid out then. */
     private class ListWaits : RuntimeException("the room is a list's whose motion may still draw")
+    /** C4 K4F: a staging behind Main whose place would need an eviction ([WindowListBind.staysOut]). */
+    private class ListStays : RuntimeException("no room behind Main without evicting a list")
 
     /** C4 K4c (§8.9 "When a write waits"): a report that its gesture drew — the slot's motion now draws from the staging whose
      *  LIST the report names. */
@@ -7065,6 +7100,8 @@ class Shell(
     internal fun reportForTest(r: wm.damage.core.wire.DamageMsg.Applied) = handleTransport(TransportEvent.Applied(r, System.currentTimeMillis()))
     internal fun residentListsForTest(): List<String> = residents.holders.sortedByDescending { it.used }.mapNotNull { h -> (windowList.parked + windowList.cur).firstOrNull { it === h.key }?.view()?.window }
     internal fun residentCountsForTest(): Pair<Int, Int> = residents.returns to residents.evictions
+    /** C4 K4F: the S of the motion the map holds writes for (§8.9 "When a write waits"), or null. */
+    internal fun residentMotionForTest(): Int? = residents.holds(listOf(0 until CfwModes.CACHE2_MAX_RIDERS))?.first
     internal fun residentsOwedForTest(): List<String> = windowList.lostForTest()
     /** Tests (on the loop): the cursor of the list view in front (−1: none). */
     internal fun focusedRowForTest(): Int = (focusedView() as? WindowView.ListView)?.model?.cursor ?: -1
@@ -7384,7 +7421,7 @@ class Shell(
         // where 64 did not fit ([longSize])
         val longOf = "$lay $total ${region.first}..${region.last} ${stagingOf()}"
         val size = if (longFor == longOf) longSize else RowWindow.SIZE
-        val win = if (rowsTok == null || form != wm.damage.core.motion.ListForm.STRIP_WINDOWS || total <= RowWindow.SIZE) null
+        val win = if (rowsTok == null || form != wm.damage.core.motion.ListForm.STRIP_WINDOWS || total <= size) null
             else listBindPaint?.takeIf { it.window?.total == total && it.window?.size == size && it.layout == lay }?.window ?: RowWindow.of(total, lay, surface.view()?.model?.cursor ?: return false, size)
         val n = win?.size ?: total
         val what = "$lay $listD/$bandD $total/$n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
@@ -7460,10 +7497,15 @@ class Shell(
             listBindPaint = pt
             if (windowList.waitsFor != what) { windowList.waitsFor = what; note("waits — ${e.message}: it is staged after its end") }
             return false
+        } catch (e: ListStays) {
+            windowList.staysOut()
+            post(Msg.Pump)
+            return true
         } catch (e: wm.damage.core.geom.LintError) {
-            val fewer = win?.let { RowWindow.smaller(it.size) }
+            // C4 K4F (§8.9 "A long list"): the space alone asks for a window of fewer rows, of a list of 33 to 64 rows too; any other refusal ends it
+            val fewer = if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS && e is ListStaging.DoesNotFit) RowWindow.smaller(n) else null
             if (fewer != null) {
-                note("a window of $n of its $total rows cannot be staged: ${e.message} — a window of $fewer is tried")
+                note((if (win == null) "its $total rows do not fit" else "a window of $n of its $total rows does not fit") + ": ${e.message} — a window of $fewer is tried")
                 longFor = longOf; longSize = fewer
                 post(Msg.Pump)
                 return true

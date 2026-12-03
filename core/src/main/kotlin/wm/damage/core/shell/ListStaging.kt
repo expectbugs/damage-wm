@@ -1560,7 +1560,12 @@ class ListStaging private constructor(
             if (rows == null || n < 2) windowCountRefusal(l, n)?.let { throw LintError(it) }
             val rowsWhy = rowsOff ?: if (rows == null) null
                 else try { return assembleRows(paint, listD, bandD, cacheSize, floor, top, motion, true, rows, text, ListForm.STRIP_WINDOWS, place) }
-                catch (e: LintError) { "its rows cannot be text rows: ${e.message}" }
+                catch (e: LintError) {
+                    // C4 K4F (§8.9 "A long list"): the space alone leaves here typed — the caller tries a window of fewer rows, and
+                    // the strip takes only a list that no window is smaller than
+                    if (e is DoesNotFit && (paint.window != null || RowWindow.smaller(n) != null)) throw e
+                    "its rows cannot be text rows: ${e.message}"
+                }
             if (paint.window != null) throw LintError("a list of ${paint.window.total} rows has no other form — $rowsWhy")
             windowCountRefusal(l, n)?.let { throw LintError("$it; $rowsWhy") }
             val mA = l.rowsAbove; val mB = l.rowsBelow
@@ -1776,6 +1781,8 @@ class ListStaging private constructor(
             val recs = ArrayList<Motion.RowRecord>(2 * n)
             val recAt = IntArray(2 * n); val recRoom = IntArray(2 * n)
             for ((k, r) in (rows + bands).withIndex()) {
+                // C4 K4F: a window's list so large that no offset names its last records is a list that does not fit, typed as such
+                if (form == ListForm.STRIP_WINDOWS && here / 4 > 0xFFFF) throw DoesNotFit("a window's list of $n text rows passes the cache's last byte at record ${k + 1} of ${2 * n}, laid from $at")
                 val rec = RowRecords.record(r, faces, here / 4)
                 recAt[k] = here; recRoom[k] = roomOf(r, k >= n, rec.bytes.size)
                 out.write(rec.bytes); repeat(recRoom[k] - rec.bytes.size) { out.write(0) }

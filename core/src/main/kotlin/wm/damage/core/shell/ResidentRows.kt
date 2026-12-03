@@ -39,20 +39,22 @@ class ResidentRows {
     class Place(val end: Int, val evicted: List<Held>)
 
     /**
-     * A place for a holder of [need] bytes in [area]: the highest gap that holds it, after as many of the least recently used
-     * as it takes have left — never [front], never one whose motion may draw ([mayDraw]). Null: none. Nothing is changed here.
-     * [waits] then says whether one that may draw stands in the way (the caller asks again after the motion's end).
+     * A place for a holder of [need] bytes in [area]: the highest gap that holds it, after the fewest others whose removal makes
+     * one have left (C4 K4F, decisions D133 item 1) — the one used last stays wherever any other choice exists; among choices
+     * of equal number that one goes whose most recently used member is the oldest; never one whose motion may draw
+     * ([mayDraw]). What makes a gap lies side by side, so every run of neighbours is a choice. Null: none. Nothing is changed
+     * here. [waits] then says whether one that may draw stands in the way (the caller asks again after the motion's end).
      */
-    fun place(need: Int, area: IntRange, front: Any?): Place? {
+    fun place(need: Int, area: IntRange): Place? {
         val size = (need + 3) and 3.inv()
         if (size > area.last + 1 - area.first) return null
-        val stay = held.toMutableList()
-        val evicted = ArrayList<Held>()
-        while (true) {
-            gap(size, area, stay)?.let { return Place(it, evicted) }
-            val v = stay.filter { it.key !== front && !mayDraw(it.at) }.minByOrNull { it.used } ?: return null
-            stay -= v; evicted += v
-        }
+        gap(size, area, held)?.let { return Place(it, emptyList()) }
+        val here = held.filter { meet(it.at, area) }.sortedBy { it.at.first }
+        val last = held.maxByOrNull { it.used }
+        val go = here.indices.flatMap { a -> (a until here.size).map { b -> here.subList(a, b + 1) } }
+            .filter { run -> run.none { mayDraw(it.at) } && gap(size, area, held - run.toSet()) != null }
+            .minWithOrNull(compareBy({ last in it }, { it.size }, { run -> run.maxOf { it.used } }, { run -> run.sumOf { it.used } })) ?: return null
+        return Place(gap(size, area, held - go.toSet())!!, go.sortedBy { it.used })
     }
 
     /** A holder whose motion may draw keeps bytes of [area]: what [place] refused may go after its end. */
@@ -132,7 +134,8 @@ class ResidentRows {
 }
 
 /**
- * Build C4 K4c (§8.9 "A long list"): which [size] rows of a list of [total] rows its staging holds ([SIZE], or fewer where those do not fit: [smaller]). [first] is the unrolled row
+ * Build C4 K4c (§8.9 "A long list"): which [size] rows of a list of [total] rows its staging holds ([SIZE], or fewer where those do not fit: [smaller]; C4 K4F: of a list of 33
+ * to 64 rows too, where it does not fit whole). [first] is the unrolled row
  * (any integer: row = it mod [total]) of the tables' entry 0; a row's record lies in the SLOT of its unrolled row mod [size]
  * from [base], so a window that moves keeps the records of the rows both hold. The glasses' cursor c stands for the entry
  * c + [lo]: [lo] rows before and [hi] after it stay inside the table at every cursor of 0 until [count].
@@ -183,7 +186,8 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
             val first = cursor - l.rowsAbove - (size - l.rowsAbove - l.rowsBelow) / 2
             return RowWindow(total, first, first, l.rowsAbove, l.rowsBelow, size)
         }
-        /** The next smaller window to try where [size] rows do not fit the space, or null. */
-        fun smaller(size: Int): Int? = (size - 16).takeIf { it >= 32 }
+        /** The window to try where [rows] rows — a window's, or C4 K4F a whole list's of [SIZE] rows or fewer — do not fit the
+         *  space: the largest size below them, or null (32 rows or fewer). */
+        fun smaller(rows: Int): Int? = intArrayOf(48, 32).firstOrNull { it < rows }
     }
 }
