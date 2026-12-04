@@ -48,10 +48,13 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   stands is the next point. One flash sitting at its end, on his in-the-moment go.
 - **Where C4 and the work beside it stand (2026-12-03; no build, nothing new on his devices; `HANDOFF.md` §105).**
   `main` holds, from the landings of 12-01 and 12-03: C4's stages K1 and K2, the race cure, the popover's first
-  stage, the film tool (`desktop --film`, a cue sheet and a verdict on every take), the scrolled bodies' first stage
-  (Tmux's scrollback on the kernel's slide with 100 context lines; Reader laid out from its images' headers), Music
-  L2 (Scope and the card's bar in one chain) and the first animation family (The Batman, CRT off/on, the emblem
-  block). **Built and reviewed on branches, each waiting for a merge stage onto `main`** (all but the lyric wipe
+  stage, the film tool (`desktop --film`, a cue sheet and a verdict on every take) and the scrolled bodies' first stage
+  (Tmux's scrollback on the kernel's slide with 100 context lines; Reader laid out from its images' headers).
+  **Merged on the integration branch, not on `main`:** Music L2 (Scope and the card's bar in one chain) and the
+  first animation family (The Batman, CRT off/on, the emblem block). Their whole gate of 12-03 ended red in three
+  tests of its `shell` and `vec` steps, all three green in the same gate's whole-suite step on the same tree
+  (2,397 / 0); each class is counted alone, twenty times, on that tree and on `main` before anything is diagnosed
+  (`HANDOFF.md` §105.4). **Built and reviewed on branches, each waiting for a merge stage onto `main`** (all but the lyric wipe
   conflict with it): the engine's twin for C4 (K3, `wip/087-k3`); every list on text rows at ladder stage 6, Matrix
   on rows among it (K4, `wip/087-k4df`: its nineteen recorded ship acts are filled by the fork's runner and match on
   both firmware builds); Pulse (K5, `wip/087-k5g`); the differential fuzz (FZ, `wip/087-fz`: 840 files, 1,187,282
@@ -115,7 +118,8 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   data, no check failed; lint 0; no `oom_kill`.
   **The last whole gate** (not the battery; 2026-12-03, at the landing of the film tool and SCR S1, measured on the
   PC): core 2,380 / 0, desktop 95 / 0, the conformance step 284, `--local-check` and `--motion-check` ALL HOLD, lint
-  0; the mutation list is 895 rows after A1's, all applying.
+  0. The whole gate of the same evening over L2 and A1 on the integration branch: red in three tests (above), core
+  2,397 / 0 and desktop 96 / 0 in its whole-suite steps; the mutation list there is 895 rows, all applying.
 
 ## Open from the documents' audit (2026-11-23)
 
@@ -144,7 +148,8 @@ Where the code does not do what a ruled design or the contract says; each docume
 The order is `REPLAN.md` §18 (his ruling of 2026-11-29: the glasses interface to the state of his video, then the
 remaining glasses windows, then the system entire; every run sized first and both meters read, §17.6).
 **From here** (2026-12-03: the week's meter ended that day and the next reset is Mon 2026-12-07 15:00; no lane
-starts before it without his word; `HANDOFF.md` §105.4). (a) K4's last small stage: one more recorded ship act,
+starts before it without his word; `HANDOFF.md` §105.4). First the whole gate over Music L2 and A1:
+its three reds counted, then the landing or a cure. (a) K4's last small stage: one more recorded ship act,
 Matrix on a window's list, filled by the fork's runner, and the read of two report bodies that arrive in the order
 1, 3, 2. (b) One lane reads every mutation row that was not caught (K4, K5, the confirm stage, the lyric wipe, the
 race cure's three, AK1's). (c) The merge stages onto `main`, a builder each and the whole gate by the job: K3 → K5

@@ -9919,7 +9919,8 @@ from the glasses. The lead's dated decisions are `private/build087/decisions.md`
 the popover's first stage, the film tool's first stage, documents) and of 12-03 (the film tool's cue sheet and
 verdicts; SCR S1 — Tmux's scrollback on the kernel's slide with 100 context lines and Reader laid out from its
 images' headers, the first flush of a notch that brings a figure into reach 517–1,043 B → 110–163 B, measured on
-the rig at 352; Music L2; the first animation family A1). On branches, built, reviewed and waiting for a merge
+the rig at 352). Merged on the integration branch and not on `main`: Music L2 and the first animation family A1
+(105.4). On branches, built, reviewed and waiting for a merge
 stage: K3 (`wip/087-k3`), K4 (`wip/087-k4df`), K5 (`wip/087-k5g`), FZ (`wip/087-fz`), the lyric wipe W
 (`wip/087-wf`), the popover line P2–P4b (`wip/087-pop4b`), AK1 (`wip/087-ak1c`). The fork: `c4` (`0bfb369`,
 features `0x3dff`) and `anim1` (`88204a1`, `0x11fdff`, the candidate's source), local and not pushed.
@@ -9964,6 +9965,14 @@ features `0x3dff`) and `anim1` (`88204a1`, `0x11fdff`, the candidate's source), 
   hours, at 96 % on 12-03 10:25 and at 100 % at about 17:00. Each tracked background job that ends wakes the lead
   once: near the end of a week no lane is chained behind a machine job, and machine runs go into few jobs.
 
-**105.4 Open at the stop** (`REMINDER.md`, Next, "From here"): K4's one more recorded act; the mutation rows not
+**105.4 Open at the stop** (`REMINDER.md`, Next, "From here"): the whole gate over Music L2 and A1 on the
+integration branch ended red on 12-03 at 19:15 in three tests —
+`GlyphSubsetShellTest.anAtlasMessageRightNeverTookGoesAgainUnderAKeptAtlas_B1` (the `shell` step),
+`ConformanceVectorTest.theShipVectorsHoldTheProgramsTheShellSends_X3D` and
+`StagingTest.aLostStageWriteIsReBasedBeforeTheNextStrip` (the `vec` step) — all three green in the same gate's
+whole-suite step on the same tree (2,397 / 0); `main` was not moved; each class is counted alone, twenty times, on
+that tree and on `main` before anything is diagnosed, and while the integration branch holds the two merges no
+other landing goes through it (these documents were merged into `main` by hand, on lint). Then: K4's one more
+recorded act; the mutation rows not
 caught, one lane for all; the merge stages K3 → K5 → K4 → FZ → the popover line → AK1; the documents stage; the
 battery, C4's APK and the fork's verification; the flash sitting, which is his.
