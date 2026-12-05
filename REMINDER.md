@@ -51,10 +51,10 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   stage, the film tool (`desktop --film`, a cue sheet and a verdict on every take) and the scrolled bodies' first stage
   (Tmux's scrollback on the kernel's slide with 100 context lines; Reader laid out from its images' headers).
   **Merged on the integration branch, not on `main`:** Music L2 (Scope and the card's bar in one chain) and the
-  first animation family (The Batman, CRT off/on, the emblem block). Their whole gate of 12-03 ended red in three
-  tests of its `shell` and `vec` steps, all three green in the same gate's whole-suite step on the same tree
-  (2,397 / 0); each class is counted alone, twenty times, on that tree and on `main` before anything is diagnosed
-  (`HANDOFF.md` §105.4). **Built and reviewed on branches, each waiting for a merge stage onto `main`** (all but the lyric wipe
+  first animation family (The Batman, CRT off/on, the emblem block). Their whole gate ended red twice (12-03, 12-04). By the
+  counts the first gate's three tests are the rig's or were not red again, and two Music tests are red on the merged
+  tree only (1 red in 40 runs of the class alone there, 0 in 40 on `main`'s code): the two merges are held for a
+  lane that reads the diff (`HANDOFF.md` §105.5). **Built and reviewed on branches, each waiting for a merge stage onto `main`** (all but the lyric wipe
   conflict with it): the engine's twin for C4 (K3, `wip/087-k3`); every list on text rows at ladder stage 6, Matrix
   on rows among it (K4, `wip/087-k4df`: its nineteen recorded ship acts are filled by the fork's runner and match on
   both firmware builds); Pulse (K5, `wip/087-k5g`); the differential fuzz (FZ, `wip/087-fz`: 840 files, 1,187,282
@@ -82,9 +82,10 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   Silent Mode that keeps the links (BW); the test rigs' fixes and the "Open on PC" opener a required argument; a journal
   note where a play's body is counted above its planned steps (`DAILY.md`). Every vector file is filled by the fork's
   runner and the model agrees with it at 0 mismatches.
-- **Owed before more is built on them:** a sweep of the whole mutation
-  list (`research/mutations-c2.json`, the counts below) on the current tree, machine time only (the last whole sweep:
-  0.77's tree, §92.11). The reading of Crush, Flip, Matrix (the transition and the scroll
+- **The whole mutation list was swept on 2026-12-03 → 12-05** (`research/mutations-c2.json` on `main`
+  `82e2748a`, machine time only; `HANDOFF.md` §105.5): 823 of 867 rows caught, 32 declared without a pin, 2 that no
+  longer compile, 10 not caught; of K3's and K4's 164 rows on K4's final tree, 154 caught and 10 not. The rows not
+  caught are one lane's list (Next). The reading of Crush, Flip, Matrix (the transition and the scroll
   effect), Scramble, the wheel and OM is closed (no defect open): only an instrument or the glass reopens it.
 - **Owed on glass from his earlier looks:** his answer to §97.1's question (in very fast scrolling, are the lenses
   a whole row apart, or the same row at different positions); at his next fast-scroll session the phone's `/log`
@@ -148,12 +149,14 @@ Where the code does not do what a ruled design or the contract says; each docume
 The order is `REPLAN.md` §18 (his ruling of 2026-11-29: the glasses interface to the state of his video, then the
 remaining glasses windows, then the system entire; every run sized first and both meters read, §17.6).
 **From here** (2026-12-03: the week's meter ended that day and the next reset is Mon 2026-12-07 15:00; no lane
-starts before it without his word; `HANDOFF.md` §105.4). First the whole gate over Music L2 and A1:
-its three reds counted, then the landing or a cure. (a) K4's last small stage: one more recorded ship act,
+starts before it without his word; `HANDOFF.md` §105.4). First the findings of the
+machine-only days of 12-03 → 12-05 (`HANDOFF.md` §105.5): the seven fuzz files on which the simulator and the
+firmware's C disagree in no known form, read against the contract before anything is flashed, and the Music reds
+of L2 + A1. (a) K4's last small stage: one more recorded ship act,
 Matrix on a window's list, filled by the fork's runner, and the read of two report bodies that arrive in the order
 1, 3, 2. (b) One lane reads every mutation row that was not caught (K4, K5, the confirm stage, the lyric wipe, the
-race cure's three, AK1's). (c) The merge stages onto `main`, a builder each and the whole gate by the job: K3 → K5
-→ K4 → FZ → the popover line → AK1; the lyric wipe lands as it is. (d) The documents stage (the owed sentences of
+race cure's three, AK1's). (c) The merge stages onto `main`, a builder each and the whole gate by the job: K3 and K4 as one (K4's branch holds K3's line; alone, K3 leaves `WindowListShellTest…_K12S3b` red every time) → K5 →
+FZ → the popover line → AK1; the lyric wipe lands behind L2. (d) The documents stage (the owed sentences of
 the contract and the designs; `REPLAN.md` §18 step 4 as his ruling of 12-02 amends it). (e) The full battery on
 `main`, C4's APK (the `release` variant), `tools/verify.py` on the fork's candidate and its tool lane's owed lines.
 (f) The flash sitting: his in-the-moment go, one lens at a time (`FORK.md` §7). **After the flash, by his ruling of

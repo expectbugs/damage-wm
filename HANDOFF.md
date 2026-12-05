@@ -9976,3 +9976,31 @@ other landing goes through it (these documents were merged into `main` by hand, 
 recorded act; the mutation rows not
 caught, one lane for all; the merge stages K3 → K5 → K4 → FZ → the popover line → AK1; the documents stage; the
 battery, C4's APK and the fork's verification; the flash sitting, which is his.
+
+**105.5 The machine-only days, 12-03 night → 12-05** (his word of 12-03, about 23:00: "it would be a good time to
+try and get through as much no-token stuff as we can"; no lane ran; measured on the PC's rigs and on the fork's host
+harness, `oom_kill 0` throughout; the lead's decisions D157–D162).
+- **The whole mutation list** (owed since 0.77's tree): `main`'s 867 rows at `82e2748a` — 823 caught, 32 declared
+  without a pin, 2 that no longer compile (`FR2-F1-no-drop`, `band-in-place`), 10 not caught; K3's and K4's 164
+  rows on K4's final tree `06298f38` — 154 caught, 10 not. About 29 hours, in four streams beside the other runs.
+- **Whole suites on the six branch heads that wait for a merge stage:** K4, the lyric wipe, the popover line and
+  AK1 green; K5 and FZ red in `WindowListShellTest.aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b`. That
+  class alone is red 20 of 20 on K5's, FZ's and K3's heads and 0 of 20 on `main`'s code: K3's line leaves the test
+  red and K4's line carries its cure, so K3 lands with K4. A stage's gate runs the fast set; this test is in the
+  slow set, which only a whole run reads.
+- **L2 + A1.** The first whole gate's three reds: `GlyphSubsetShellTest` alone is red 3 of 80 on the merged tree and
+  4 of 80 on the base (the rig's; the flake list), the other two were not red again in 20. The second whole gate,
+  run with the row streams held, was red in
+  `MusicLaneShellTest.scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn`; that class alone, 40 times: 1
+  red on the merged tree (another of its tests), 0 on the base. Held for a lane.
+- **The differential fuzz, new seeds:** 20 sets, 3,220 files, 5,015,828 lens-steps. The two firmware builds agree
+  on every file. The simulator and the C disagree on 35 (a file counted once a set): 9 agree on the copy with AK1's
+  `MotionSim` lines, 17 are the trailing-check form the tool states as its limit, and 9 — seven distinct files —
+  are of no known form (`fuzzc4-11059`, `-20172` and `-25140` in well-formed sets; `-9602`, `-9920`, `-9941` and
+  `-9970` in corrupted sets): the panel's or the shadow's CRC from one step on, the C's panel being one same
+  value in three of them. Which side departs from `FIRMWARE.md` is not known; a reader judges it from the
+  contract's text before anything is flashed.
+- **Counts closed:** `ChromeFlushTest` and `WindowListShellTest`, 0 red of 20 on `main`'s code.
+- **The web pages:** the page a new browser waits on prints `desktop --approve CODE full`, which is not a command
+  on his PATH; the deployed form is `java -jar ~/.damage/damage.jar --approve CODE LEVEL` (`DAILY.md`). For C4's
+  release.
