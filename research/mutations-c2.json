@@ -11299,8 +11299,8 @@
   "file": "shell/WindowLanes.kt",
   "edits": [
    [
-    "        val sendAt = due - Math.round(ch.lenMs / 2)\n",
-    "        val sendAt = due\n"
+    "else due - Math.round(last.lenMs / 2)\n",
+    "else due\n"
    ]
   ],
   "tests": [
@@ -13028,8 +13028,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar)",
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, vizName)"
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key)",
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key, vizName)"
    ]
   ],
   "tests": [
@@ -16096,8 +16096,8 @@
   "file": "shell/WindowLanes.kt",
   "edits": [
    [
-    "            b.track(box.first, box.second, Motion.Backdrop.New) { wait(steps) }",
-    "            b.track(box.first, box.second, Motion.Backdrop.Level(0)) { wait(steps) }"
+    "            b.track(box.first, box.second, Motion.Backdrop.New, segments)",
+    "            b.track(box.first, box.second, Motion.Backdrop.Level(0), segments)"
    ],
    [
     "t.backdrop !is Motion.Backdrop.New ||",
@@ -16156,8 +16156,8 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "        val grow = bar?.let { barGrowth(it.rect.w, it.durMs, SCOPE_PERIOD, steps) } ?: 0",
-    "        val grow = bar?.let { barGrowth(it.rect.w, it.durMs, barPeriod(it.rect.w, it.durMs), steps) } ?: 0"
+    "        val dx = -Math.round(steps * stepMs / MS_PER_PX).toInt()\n        val grow = bar?.let { barGrowth(it.rect.w, it.durMs, SCOPE_PERIOD, steps) } ?: 0",
+    "        val dx = -Math.round(steps * stepMs / MS_PER_PX).toInt()\n        val grow = bar?.let { barGrowth(it.rect.w, it.durMs, barPeriod(it.rect.w, it.durMs), steps) } ?: 0"
    ]
   ],
   "tests": [
@@ -16174,8 +16174,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar)",
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur)"
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key)",
+    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, line?.key)"
    ]
   ],
   "tests": [
@@ -16574,5 +16574,567 @@
   ],
   "note": "A1Y item 8 (reader a: a pin, no row): under Auto the Batman and CRT play their own fit (28 frames at 450 ms), not Auto's 16-frame cap (D27 (1), (2))",
   "from": "A1Y"
+ },
+ {
+  "id": "MUSW-notbefore",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "        if (env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // stage W: laid for a moment to come",
+    "        if (false && env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // stage W: laid for a moment to come"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "theGlassesShowTheLineHeardAsFarAsItIsSung"
+  ],
+  "note": "MUS-W: a first PLAY goes at once and not at the place its stretch was laid for",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-late-end",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "            if (stepOne > due + LATE_MS) { end(\"its next stretch was not ready ${stepOne - due} ms after it was due\", true); return }",
+    "            if (false && stepOne > due + LATE_MS) { end(\"its next stretch was not ready ${stepOne - due} ms after it was due\", true); return }"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aSlowLinkEndsTheChainAndAnotherStarts"
+  ],
+  "note": "MUS-W: a chain whose next stretch cannot be there in time is kept, a finished line held",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-ahead",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "        val sendAt = if (spec.ahead) start + AHEAD_MS else due - Math.round(last.lenMs / 2)",
+    "        val sendAt = if (false && spec.ahead) start + AHEAD_MS else due - Math.round(last.lenMs / 2)"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aPlayAfterHeldBehindALongStretchIsStillInTime"
+  ],
+  "note": "MUS-W: the next stretch is sent at half the length again, not early",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-own-length",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "        val s = Stretch(++ch.n, slot, tag, area, stepOne, true, cost, plan.program.T * ch.stepMs)",
+    "        val s = Stretch(++ch.n, slot, tag, area, stepOne, true, cost, spec.steps * ch.stepMs)"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "theGlassesShowTheLineHeardAsFarAsItIsSung"
+  ],
+  "note": "MUS-W: a next stretch's length is the set's 255 steps and not its program's T",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-unfit",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "        fun fits(pos: Long, bar: BarLane?): Boolean = needs(pos, bar).let { (_, bytes, room) -> bytes <= room }",
+    "        fun fits(pos: Long, bar: BarLane?): Boolean = needs(pos, bar).let { (_, bytes, room) -> true || bytes <= room }"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "anAreaHoldsWholeLinesWhileTheirRecordsFit"
+  ],
+  "note": "MUS-W: a line whose record fits no area is offered as a lane",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-laid-reuse",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            pieces?.let { if (laidFirst == first && (if (first) h - h0 in -10 * WIPE_LEAD_MS..WIPE_KEEP_MS else kotlin.math.abs(h - h0) <= WIPE_SNAP_MS / 2)) return it }",
+    "            pieces?.let { if (laidFirst == first && (if (first) h - h0 in -10 * WIPE_LEAD_MS..WIPE_KEEP_MS else kotlin.math.abs(h - h0) <= -1)) return it }"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aStretchAskedAgainHasTheSameBytesAndAFirstOneWaitsForItsPlace"
+  ],
+  "note": "MUS-W: a next stretch asked again some ms off is laid again (its area written again)",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-lead-doubles",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            lead = if (first && laidFirst && pieces != null) minOf(2 * lead, 4 * WIPE_LEAD_MS) else WIPE_LEAD_MS",
+    "            lead = if (first && laidFirst && pieces != null) minOf(lead, 4 * WIPE_LEAD_MS) else WIPE_LEAD_MS"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aStretchAskedAgainHasTheSameBytesAndAFirstOneWaitsForItsPlace"
+  ],
+  "note": "MUS-W: a missed first stretch is laid again with the same lead",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-ink",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "                        if (j == p.n - 1) 4096 else (p.from + (4096 - p.from) * (j + 1) / p.n) * line.pic(p.i).ink / 4096 })",
+    "                        if (j == p.n - 1) 4096 else (p.from + (4096 - p.from) * (j + 1) / p.n) * 1 })"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "theGlassesShowTheLineHeardAsFarAsItIsSung"
+  ],
+  "note": "MUS-W: a line is wiped over its row's width and not its ink's",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-cap",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "    const val WIPE_MAX_MS = 8_000L",
+    "    const val WIPE_MAX_MS = 80_000L"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aStretchIsWholeLinesAndTheirChangesFollowTheStamps"
+  ],
+  "note": "MUS-W: no 8-s cap (D11 (6), D54 item 3)",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-tail",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "                val n = if (rest <= left) rest else if (rest - left >= WIPE_MIN_STEPS) left else rest - WIPE_MIN_STEPS",
+    "                val n = if (rest <= left) rest else if (rest - left >= 0) left else rest - WIPE_MIN_STEPS"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aStretchIsWholeLinesAndTheirChangesFollowTheStamps"
+  ],
+  "note": "MUS-W: a line that stands is cut so that a stretch of a few steps is left",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-mid-line",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "                val from = if (place - start > WIPE_SNAP_MS) Math.round(4096 * (place - start) / (sung - start)).toInt().coerceIn(1, 4095) else 0",
+    "                val from = if (false && place - start > WIPE_SNAP_MS) Math.round(4096 * (place - start) / (sung - start)).toInt().coerceIn(1, 4095) else 0"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aStretchFromTheMiddleOfALineStartsItPartSung"
+  ],
+  "note": "MUS-W: a stretch from the middle of a line wipes it from its left edge (D54 item 7)",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-copy-over-lane",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        if (laneHold.isNotEmpty()) copies.removeAll { c ->",
+    "        if (false && laneHold.isNotEmpty()) copies.removeAll { c ->"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest",
+   "*CompositorEndsTest"
+  ],
+  "expect": [
+   "musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames",
+   "whatMovesAboveAndBelowAHeldLaneIsSentBesideIt"
+  ],
+  "note": "MUS-W: a declared copy over a held lane is held whole, the lyric lines round it with it",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-coarsen-sides",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "            cur = cur.groupBy { it.y / band to sides(it) }.values.map { g -> g.reduce(Rect::union) }",
+    "            cur = cur.groupBy { it.y / band to 0 }.values.map { g -> g.reduce(Rect::union) }"
+   ]
+  ],
+  "tests": [
+   "*CompositorEndsTest"
+  ],
+  "expect": [
+   "whatMovesAboveAndBelowAHeldLaneIsSentBesideIt"
+  ],
+  "note": "MUS-W: the pre-merge of many small rects spans a held lane",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-grown-into-lane",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        if (laneNow.any { (hl, hr) -> r.translate(-d, 0).overlaps(hl) || r.translate(d, 0).overlaps(hr) }) return miss(\"lane\")",
+    "        if (false && laneNow.any { (hl, hr) -> r.translate(-d, 0).overlaps(hl) || r.translate(d, 0).overlaps(hr) }) return miss(\"lane\")"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest",
+   "*CompositorEndsTest"
+  ],
+  "expect": [
+   "aCachedStringBesideArtThatGrowsOverAHeldLaneGoesAsPixels"
+  ],
+  "note": "MUS-W: a cached-text box grown into a held lane is held whole, the card's art with it",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-front",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "    private fun lyricsFront(): Boolean = top.kind == Kind.LYRICS || exclusive || (active && top.kind == Kind.NOWPLAYING)",
+    "    private fun lyricsFront(): Boolean = top.kind == Kind.LYRICS || exclusive"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "belowStage5NowPlayingLoadsItsLyricsAndMovesItsLineOn"
+  ],
+  "note": "MUS-W: Now Playing neither asks for its lyrics after a load nor moves its line on",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-zero-card-off",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "                    if (l.card == null) barZero = clock() - player.positionMs()",
+    "                    if (false && l.card == null) barZero = clock() - player.positionMs()"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames"
+  ],
+  "note": "MUS-W: with the card off the line's paint leaves the zero (D54 item 8): a seek inside a line keeps the chain",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSW-seek-before-paint",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            val ps = if (painted()) lay(at.first, h, at.stepMs) else emptyList()",
+    "            val ps = if (painted() || true) lay(at.first, h, at.stepMs) else emptyList()"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "nowPlayingsLyricLineIsWipedByTheGlassesWhileThePhoneWritesNothingIntoIt",
+   "musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames"
+  ],
+  "note": "MUS-W: an area laid from a seek's new place goes before the window's frame",
+  "from": "MUS-W"
+ },
+ {
+  "id": "MUSWF-late-start",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "                if (late > (LATE_MS shl minOf(lateStarts, 10))) {",
+    "                if (false && late > (LATE_MS shl minOf(lateStarts, 10))) {"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aFirstPlayThatLandsLateEndsTheChainAndTheNextShowsTheWordsInTheirPlace"
+  ],
+  "note": "MUS-WF: a first PLAY that lands late is judged by nothing",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-late-doubles",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "{ lateStarts++; end(\"its PLAY landed",
+    "{ end(\"its PLAY landed"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "onALinkSlowForMinutesAFewFirstStretchesReachAStart"
+  ],
+  "note": "MUS-WF: a link slow for minutes never reaches a start",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-late-back",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "                else { if (late <= LATE_MS) lateStarts = 0; say(",
+    "                else { say("
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "onALinkSlowForMinutesAFewFirstStretchesReachAStart"
+  ],
+  "note": "MUS-WF: the measure a slow link reached stays for the session",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-keep",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "    const val WIPE_KEEP_MS = WindowLanes.LATE_MS / 2",
+    "    const val WIPE_KEEP_MS = 250L"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "anAreaProvenPastItsPlaceIsLaidAgainAndNotSentLate"
+  ],
+  "note": "MUS-WF: a first PLAY is sent so late that its landing ends it",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-early-area",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "{ wakeAt = sendAt; if (!spec.ahead || ch.readyAfter == ch.n) return }",
+    "{ wakeAt = sendAt; return }"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "theNextAreaIsWrittenBeforeItsMessageMayGo"
+  ],
+  "note": "MUS-WF: the next area is written only when its message may go",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-replanned",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "if (!spec.ahead || ch.readyAfter == ch.n) return }",
+    "if (!spec.ahead) return }"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "whileTheNextStretchsMessageMayNotGoYetItIsNotPlannedAgain"
+  ],
+  "note": "MUS-WF: three stretches are built at every pump while nothing can be sent",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-short-first",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            if (first && ps.sumOf { it.n } < WIPE_MIN_STEPS)",
+    "            if (false && first && ps.sumOf { it.n } < WIPE_MIN_STEPS)"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "aFirstStretchTooShortToFollowStartsAtTheNextLine"
+  ],
+  "note": "MUS-WF: a chain starts with a stretch too short for the next to follow",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-dim",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "    const val WIPE_DIM = 8",
+    "    const val WIPE_DIM = 0"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest"
+  ],
+  "expect": [
+   "theGlassesShowTheLineHeardAsFarAsItIsSung"
+  ],
+  "note": "MUS-WF: the part not sung yet is not shown at all",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-lens",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        val lanes = laneNow.map { if (left) it.first else it.second }",
+    "        val lanes = laneNow.map { if (left) it.second else it.first }"
+   ]
+  ],
+  "tests": [
+   "*CompositorEndsTest"
+  ],
+  "expect": [
+   "whatMovesAboveAndBelowAHeldLaneIsSentBesideIt"
+  ],
+  "note": "MUS-WF: the pre-merge reads the other lens's lane",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-regrounds",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        laneNow = if (needsKeyframe || needsReseed) emptyList() else laneHold",
+    "        laneNow = laneHold"
+   ]
+  ],
+  "tests": [
+   "*CompositorEndsTest"
+  ],
+  "expect": [
+   "aFrameThatRegroundsTheLensesKeepsTheCachedStringsOverAHeldLane"
+  ],
+  "note": "MUS-WF: a keyframe or a reseed sends the cached strings over a lane as pixels",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-rearm",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "scheduleLyricFlush(painted = true)",
+    "scheduleLyricFlush()"
+   ]
+  ],
+  "tests": [
+   "*MusicWindowTest"
+  ],
+  "expect": [
+   "aLineChangeIsRenderedOnceWhateverItsLead"
+  ],
+  "note": "MUS-WF: a line's repaint is armed at 0 ms again through its whole lead",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-unfit-said",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "            services?.laneSay(\"lyric line",
+    "            if (false) services?.laneSay(\"lyric line"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "aLineThatFitsNoAreaIsNamedOnceInTheJournal"
+  ],
+  "note": "MUS-WF: a line that fits no area is named nowhere",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-fixed-row",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "                for (i in if (fixed) cur - before until cur - before + l.lyricLines else",
+    "                for (i in if (fixed) maxOf(0, cur - before) until maxOf(0, cur - before) + l.lyricLines else"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames"
+  ],
+  "note": "MUS-WF: Music Mode's fixed row has no blank rows over the song's first lines",
+  "from": "MUS-WF"
+ },
+ {
+  "id": "MUSWF-no-lyrics-part",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        if (l.lyrics == null) mmLine = null",
+    "        if (false && l.lyrics == null) mmLine = null"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest"
+  ],
+  "expect": [
+   "musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames"
+  ],
+  "note": "MUS-WF: with Music Mode's lyrics off their line stays held",
+  "from": "MUS-WF"
  }
 ]
