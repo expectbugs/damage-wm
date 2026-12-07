@@ -25,8 +25,10 @@ class MusicLaneFuzzTest {
 
     /** Stage S adds SCOPE: Music Mode's Scope lane at P 34 and the T its room gives, a new area written at every link
      *  (the ring of three) — its layout event switches the visualizer to Bars and back. Stage L2 adds SCOPEBAR: Scope with
-     *  the card's bar, two lanes under the pass-through over their box (the notice clear of the lane is clear of the box). */
-    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T) }
+     *  the card's bar, two lanes under the pass-through over their box (the notice clear of the lane is clear of the box).
+     *  Stage W adds WIPE and WIPEBAR: the lyric line alone and under the card's bar, each stretch as long as its lines (T 120
+     *  here paces the events). */
+    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T), WIPE(34, 120), WIPEBAR(34, 120) }
 
     private fun lenMs(t: Timing) = t.steps * t.period * 1000L / 1024
 
@@ -243,7 +245,7 @@ class MusicLaneFuzzTest {
         for (t in Timing.entries) {
             var stretches = 0; var seams = 0; var restarts = 0; var strikesOff = 0; var events = 0
             var samePump = 0; var nextPumpSeqs = 0; var nextPump = 0; var splits = 0; var leftOpen = 0; var stallSeqs = 0; var stalls = 0
-            var writes = 0; var raw = 0L; var zw = 0L
+            var writes = 0; var raw = 0L; var zw = 0L; var looked = 0
             val why = HashMap<String, Int>()
             for (seed in 1..n.toLong()) {
                 val f = walk(seed * 7919 + t.ordinal, t)
@@ -251,6 +253,7 @@ class MusicLaneFuzzTest {
                 stretches += f.stretches; seams += f.seams; restarts += f.restarts; strikesOff += f.off; events += f.events
                 samePump += f.samePump; nextPump += f.nextPump; if (f.nextPump > 0) nextPumpSeqs++; splits += f.splits
                 stalls += f.stalls; if (f.stalls > 0) stallSeqs++
+                looked += f.looked
                 writes += f.writes.size; raw += f.writes.sumOf { it[0].toLong() }; zw += f.writes.sumOf { it[1].toLong() }
                 leftOpen += f.fails.count { "are open on a lens" in it }
                 for (w in f.strikes) why.merge(if ("reason" in w) w else w.replace(Regex("[0-9]+"), "N"), 1, Int::plus)
@@ -258,23 +261,33 @@ class MusicLaneFuzzTest {
             figures.append("${t.name} (P ${t.period}, T ${t.steps}): $n sequences, $events events, $stretches stretches drawn, $seams seams checked whole, " +
                 "$restarts chain ends, $strikesOff sequences off for strikes; a chain started in the pump that ended one: $samePump; " +
                 "started at the next pump with no area written ($nextPump, in $nextPumpSeqs sequences); releases a later frame wrote: $splits; an ended chain's instance found open: $leftOpen; " +
-                "stalls of 1-6 s: $stalls in $stallSeqs sequences; area writes $writes (mean ${if (writes > 0) raw / writes else 0} B, ${if (writes > 0) zw / writes else 0} B deflated)\n" + why.entries.sortedByDescending { it.value }.joinToString("") { "    strike ×${it.value}: ${it.key}\n" })
+                "stalls of 1-6 s: $stalls in $stallSeqs sequences; area writes $writes (mean ${if (writes > 0) raw / writes else 0} B, ${if (writes > 0) zw / writes else 0} B deflated)" +
+                (if (t == Timing.WIPE || t == Timing.WIPEBAR) "; the Wipe's picture compared $looked times" else "") + "\n" + why.entries.sortedByDescending { it.value }.joinToString("") { "    strike ×${it.value}: ${it.key}\n" })
         }
         println("MusicLaneFuzzTest (modeled, the firmware model on a virtual clock):\n$figures")
+        assertEquals(emptyList(), figures.lines().filter { "picture compared" in it && it.substringAfter("picture compared ").substringBefore(" ").toInt() < 25 * n }, "the Wipe's picture is compared in the walks")
         if (fails.isNotEmpty()) fail(fails.take(30).joinToString("\n") + "\n(${fails.size} in all)")
     }
 
     private class Walk(val fails: List<String>, val stretches: Int, val seams: Int, val restarts: Int, val off: Int, val events: Int,
-                       val strikes: List<String>, val samePump: Int, val nextPump: Int, val splits: Int, val stalls: Int, val writes: List<IntArray>)
+                       val strikes: List<String>, val samePump: Int, val nextPump: Int, val splits: Int, val stalls: Int, val writes: List<IntArray>, val looked: Int)
 
     private fun walk(seed: Long, t: Timing): Walk {
-        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR)
+        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR,
+            wipe = t == Timing.WIPE || t == Timing.WIPEBAR)
         val fails = ArrayList<String>()
         val len = lenMs(t)
         var events = 0
         var stalls = 0
+        var looked = 0
+        // stage WF (review b 3): while the Wipe shows, both lenses' row is the line heard then, as far as it is sung — within what a
+        // first PLAY may land late, a line's start may be off, and two steps
+        fun run(until: Long) {
+            while (r.wipe && r.nowMs < until) { r.runUntil(minOf(until, r.nowMs + 50)); if (r.wipeShown()) { looked++; r.wipeMiss(WIPE_TOL)?.let { fails += "[${r.nowMs}] $it — ${r.notes.takeLast(3)}" } } }
+            r.runUntil(until)
+        }
         r.pump()
-        r.runUntil(r.nowMs + minOf(len, 2_000))
+        run(r.nowMs + minOf(len, 2_000))
         repeat(12) {
             events++
             when (r.rnd.nextInt(11)) {
@@ -316,19 +329,30 @@ class MusicLaneFuzzTest {
             val ended = r.endedTagsNow()
             val left = r.laneTagsOpen().filter { it in ended }
             if (left.isNotEmpty()) fails += "[${r.nowMs}] an ended chain's tags ${left.map { "0x%04x".format(it) }} are open on a lens — ${r.notes.takeLast(4)}; delivered ${r.log.toList().takeLast(10)}"
-            r.runUntil(r.nowMs + r.rnd.nextInt(maxOf(200, minOf(len.toInt() * 3, 6_000))))
+            run(r.nowMs + r.rnd.nextInt(maxOf(200, minOf(len.toInt() * 3, 6_000))))
         }
         // nothing in the way: once a held message (up to 1.5 stretches) and a stretch have passed, the chain runs again
         // (unless off for strikes)
-        r.runUntil(r.nowMs + 3 * len + 1_000)
+        run(r.nowMs + 3 * len + 1_000)
+        // stage W: a chain that ended at a short line starts again within the first stretch's lead, its line and the links
+        val until = r.nowMs + 20_000
+        while (r.wipe && r.lanes.off == null && !(r.lanes.open && r.laneTagsOpen().isNotEmpty()) && r.nowMs < until) r.runUntil(r.nowMs + 50)
         if (r.lanes.off == null && !(r.lanes.open && r.laneTagsOpen().isNotEmpty())) fails += "the chain did not run again: ${r.notes.takeLast(4)}"
         val drew = r.bodies.filter { it[1] and 0xF000 == WindowLanes.TAG && it[2] == 0 }
-        for (b in drew) if (b[3] + b[4] != t.steps) fails += "tag 0x%04x drew %d + folded %d, not T %d".format(b[1], b[3], b[4], t.steps)
+        for (b in drew) { val n = r.tagT[b[1]]?.takeIf { it > 0 } ?: t.steps             // stage W: a stretch of its own length
+            if (b[3] + b[4] != n) fails += "tag 0x%04x drew %d + folded %d, not T %d".format(b[1], b[3], b[4], n) }
         fails += r.noticeClosedByLane
         if (r.startsInTheEndingPump > 0) fails += "${r.startsInTheEndingPump} chain(s) started in the pump that ended one (its frame held the slots)"
         fails += r.ringMeets                                     // stage S: no area written under an open stretch reading it
         val strikes = r.notes.filter { "a strike" in it }.map { it.substringAfter("this session): ").take(90) }
+        // no walk of these gives a strike (a held link's late PLAY-AFTER is an end): three of them would also stop the checks above
+        if (strikes.isNotEmpty()) fails += "strikes: $strikes"
         return Walk(fails, r.notes.count { "drew its last step" in it }, drew.size, r.notes.count { "the chain ends" in it }, if (r.lanes.off != null) 1 else 0, events, strikes,
-            r.startsInTheEndingPump, r.startsAtTheNextPump, r.splits, stalls, r.writeBytes)
+            r.startsInTheEndingPump, r.startsAtTheNextPump, r.splits, stalls, r.writeBytes, looked)
+    }
+
+    private companion object {
+        /** [WindowLanes.LATE_MS], `MusicMotion.WIPE_SNAP_MS` and two steps. */
+        const val WIPE_TOL = 270L
     }
 }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import wm.damage.core.comp.CachedText
 import wm.damage.core.geom.Geometry
@@ -64,9 +65,15 @@ class StagePiecesTest {
         private val failIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
         private val ordinalOf = java.util.concurrent.ConcurrentHashMap<Long, Int>()
         private var stageN = 0
+        /** FLK (2026-12-07; `StagingTest`'s hooks, the same race): a STAGE flush's ordinal and failure are registered under
+         *  the lock its completion is read under — on the instant link the completion can come back before `inner.submit`
+         *  has returned, and read without the lock it was judged as an ok ack (or passed [onStageDone] by). */
+        private val idLock = kotlinx.coroutines.sync.Mutex()
         override val events: kotlinx.coroutines.flow.Flow<TransportEvent> = inner.events.map { ev ->
-            if (ev is TransportEvent.FlushDone) ordinalOf[ev.id]?.let { n -> onStageDone?.invoke(n) }
-            if (ev is TransportEvent.FlushDone && ev.id in failIds) ev.copy(ok = false, error = "test: the piece's ack never came") else ev
+            if (ev !is TransportEvent.FlushDone) return@map ev
+            val (n, fail) = idLock.withLock { ordinalOf[ev.id] to (ev.id in failIds) }
+            n?.let { onStageDone?.invoke(it) }
+            if (fail) ev.copy(ok = false, error = "test: the piece's ack never came") else ev
         }
         /** B083 (S4): every reading the shell asks, in the same order as [sent] (label "READ <its label>"). */
         override suspend fun telemetry(label: String): wm.damage.core.wire.DamageMsg.Telemetry? {
@@ -76,12 +83,15 @@ class StagePiecesTest {
         override suspend fun submit(flush: FlushRequest): Long {
             val n = if (flush.label == "STAGE") synchronized(this) { ++stageN } else 0
             if (n > 0) onStage?.invoke(n)
-            val id = inner.submit(flush)
-            if (n > 0) ordinalOf[id] = n
-            if (n in failStage) failIds += id
             val w = flush.ops.firstOrNull() as? DisplayOp.CacheWrite2
             val off = if (w == null) -1 else ((w.payload[1].toInt() and 0xFF) or ((w.payload[2].toInt() and 0xFF) shl 8)) * 4
-            if (n > 0 && failNextAtOrPast >= 0 && off >= failNextAtOrPast) { failIds += id; failNextAtOrPast = -1 }
+            val id = idLock.withLock {
+                inner.submit(flush).also { id ->
+                    if (n > 0) ordinalOf[id] = n
+                    if (n in failStage) failIds += id
+                    if (n > 0 && failNextAtOrPast >= 0 && off >= failNextAtOrPast) { failIds += id; failNextAtOrPast = -1 }
+                }
+            }
             sent += Sent(id, flush.label, off, if (w == null) 0 else w.payload.size)
             return id
         }

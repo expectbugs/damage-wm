@@ -389,7 +389,7 @@ Notify · track change (on) · queue end (on) · route loss (on) · PC unreachab
 (on) · Output (supplier: Auto + devices) · Quality (High/Standard/Saver/Lossless) · Channels (mono
 default/stereo) · Normalization (on) · Default mode (Shuffle) · Prefetch (1/2/3/5/10) · Lyrics
 offset (−500…+500 by 50, per output device) · Lyrics sources (LRCLIB+local / +NetEase /
-+Musixmatch) · Visualizer (Off/Bars/Scope/Pulse/Meter) · Visualizer rate (4/8/12) · Music Mode:
++Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Scope/Pulse/Meter) · Visualizer rate (4/8/12) · Music Mode:
 Card/Lyrics/Visualizer/Queue peek/Clock/PC link (on/off each) · Spotify fallback (auto/never) ·
 Sleep (off/after track/15/30/60/90) · Pre-transcode library (action) · Rescan library (action) ·
 Size · Font/Font size/Font style/Depth (automatic). Global gains **Phone notifications** (off).
@@ -546,7 +546,7 @@ The milestones and their commits: `HANDOFF.md` §24; the later rounds §24.2–�
 
 Spent (§11). What remains: the on-phone checks (`DAILY.md` → Music) and §12's measured items.
 
-## 14. The motion update (asked by Adam, 2026-11-22; the bar, the timer and Scope built)
+## 14. The motion update (asked by Adam, 2026-11-22; the bar, the timer, Scope and the Wipe built)
 
 His ask: the progress bar with its timer, and the visualizer, are the two rough parts of Music ("super jank"). Now
 that the glasses play motion programs themselves, both become smooth and locked to the music: visualizers that use
@@ -554,7 +554,7 @@ the track's known data "to correctly predict and sync them … perhaps even pre-
 slightly", more of them ("nice ones that people really like, and maybe a couple custom ones"), a beat pulse that
 can run globally outside Music, and animated lyrics (a ball that jumps from word to word, a move on each word as
 it is sung, "both plus more options"). The design below is the lead's, agreed in conversation the same day, with his
-answers of 2026-11-24 to the seven questions put to him ("Your recommendations are good"). A and Scope are built
+answers of 2026-11-24 to the seven questions put to him ("Your recommendations are good"). A, Scope and B are built
 (§14.2); every other piece gets its design pass before its build.
 
 ### 14.1 The principle: choreography sent ahead, played on the glasses' clock
@@ -602,10 +602,19 @@ first notches then going as pixels for about 1–2 s (modeled). Below stage 5, a
 runs; on Spotify at stage 5 the bar is continuous and the phone repaints it with the time text each second, with no
 lane.
 
-**B. Lyrics with line timing** (stage W; no firmware change; works with every source of §9.4). `Wipe`: the current
-line brightens left to right across the time it is sung, on Now Playing's lyric line and Music Mode's current line,
-the line changing on the glasses' clock. Music Mode's context lines stay the phone's frames (their pan is left out:
-a strip of the band does not fit the slice beside a visualizer).
+**B. Lyrics with line timing — built** (stage W; no firmware change; works with every source of §9.4). `Wipe`: the
+current line stands dim and brightens left to right over its ink while it is sung — to the next line's stamp, 8 s at
+most, the last line too — on Now Playing's lyric line and Music Mode's current line, the line changing on the glasses'
+clock. The line and the bar are one set (Music Mode with the card off: the line alone; with Scope chosen the set is
+Scope's). A stretch is made of whole lines: as many as its area's 5,440 B hold records for, at most five segments and
+255 steps of 33.2 ms, so each stretch has its own length, its area is written as soon as the last message landed, and
+its PLAY-AFTER goes 150 ms after the stretch before it began. A chain that starts in mid-line shows the sung part bright
+at once and wipes the rest in the time left: its first stretch is laid 600 ms ahead and its PLAY waits for that moment.
+A line whose record fits no area stays the phone's frames, the bar alone held. While the Wipe is on, Music Mode's current
+line keeps its row (the lines run past it, blank rows before the first and after the last); the other lines stay the
+phone's frames, led by the link's own estimate of their flush (their pan is left out: a strip of the band does not fit the
+slice beside a visualizer). Now Playing asks for its lyrics itself and moves its line on at its stamp at every ladder
+stage. Below stage 5, with `Lyrics effect` None and on Spotify the line is the phone's frame, whole at once.
 
 **C. Visualizers as programs** (no firmware change; Scope built, then Bars, Mirror bars and Meter, then Pulse and
 ours). The engine moves, scales, fades, reveals and tiles records (`FIRMWARE.md` §5.4, §6.6, §7.4–§7.6); it draws no
@@ -647,9 +656,9 @@ needs no firmware: the phone repaints its digits once a second (A).
   glasses.
 - A source the PC cannot decode (Spotify, §3.10) gets the continuous bar and the timer from the phone's repaint
   each second; no visualizer program, no word effects.
-- Settings → Music: no row has changed yet. `Visualizer` gains each new entry as it is built (Off stays);
+- Settings → Music: `Lyrics effect` is there (B), None (the phone's frame) · Wipe, Wipe as built. `Visualizer` gains each new entry as it is built (Off stays);
   `Visualizer rate` goes with Bars, Mirror bars and Meter (until then it drives the phone's frames, Scope's
-  included where its lane does not run); W adds `Lyrics effect`, one chosen effect (his answer 4): None (today's) ·
+  included where its lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
   Wipe, then Bounce · Pop · Forward · Ball with D. Global gains `Pulse` with E.
 
 ### 14.4 Still open (reads and measurements; none needs a flash)
@@ -662,7 +671,7 @@ needs no firmware: the phone repaints its digits once a second (A).
    writes to storage on each change (if it does, another path).
 4. Word alignment's quality on his own tracks (D's trial).
 5. Each later visualizer's link cost a second, each tuned from strips at 1× before it reaches the glasses, as
-   Scope's were (`--motion-check`'s `music-scope-*`).
+   Scope's and the Wipe's were (`--motion-check`'s `music-scope-*`, `music-wipe-*`).
 
 ### 14.5 Its place in the order (`REPLAN.md` §17.3 item 9, §18.3)
 

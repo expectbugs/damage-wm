@@ -354,14 +354,14 @@ object Snapshot {
 
     /**
      * Build S1-4 J: Settings → Music's lower rows, from 37-music-settings (the cursor on its first row): twelve notches
-     * down (Volume … Lyrics sources: the Output row, the shared rows S1-4 moves onto the record), then twelve more
-     * (the glasses rows down to Size). Every row at its default.
+     * down (Volume … Lyrics sources: the Output row, the shared rows S1-4 moves onto the record), then thirteen more
+     * (the glasses rows, stage W's Lyrics effect first, down to Size). Every row at its default.
      */
     private suspend fun musicSettingsLower(shell: Shell, sim: GlassFirmwareSim, out: Path) {
         repeat(12) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
         settle(shell, "music-settings-lower")
         save(sim, out, "37h-music-settings-lower")
-        repeat(12) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+        repeat(13) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
         settle(shell, "music-settings-end")
         save(sim, out, "37i-music-settings-end")
     }

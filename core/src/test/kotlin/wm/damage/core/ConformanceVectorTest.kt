@@ -103,8 +103,9 @@ class ConformanceVectorTest {
         // two new files, `v5-dm-rain-fire` and Main's Matrix ship act (ended with DM-2aV's comparison), and C3 stage
         // DM-2b's for its two new files, `v5-dm-cells-fire` and Main's Scramble ship act (ended with DM-2bL's comparison),
         // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), C3 stage LO-1F's for
-        // the twelve ship acts LO-1 moved (ended with LO-1L's comparison) and Music stage L2's for its five lane files
-        // (ended with the fork's fill, stage L2Z) — are gone: every unfilled file in the repo fails like any other.
+        // the twelve ship acts LO-1 moved (ended with LO-1L's comparison), Music stage L2's for its five lane files (ended
+        // with the fork's fill, stage L2Z) and Music stage W's for its two (the same, at WF) — are gone: every unfilled file
+        // in the repo fails like any other.
         for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }

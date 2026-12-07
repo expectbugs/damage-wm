@@ -116,7 +116,7 @@ class ScopeLaneTest {
             }
         WindowLanes.area(spec(listOf(a, c), listOf(1, 1), true), region.first, 8, fx, 0, stepMs)        // as declared: built
         val long = kotlin.test.assertFailsWith<wm.damage.core.geom.LintError> { WindowLanes.area(spec(listOf(a), listOf(1), false).let { s ->
-            wm.damage.core.shell.LaneSpec(0, s.rects, 34, 30, listOf(1), s.statics) { at -> s.plan(at).let { p ->
+            wm.damage.core.shell.LaneSpec(0, s.rects, 34, 30, listOf(1), s.statics) { at -> s.plan(at)!!.let { p ->
                 wm.damage.core.shell.LanePlan(Motion.program2(at.at4, at.fx, own = true, records = at.statics) {
                     MusicMotion.barTrack(this, at.statics[0], a, at.d, 1, 4, at.steps, 0)
                     MusicMotion.barTrack(this, at.statics[0], a, at.d, 1, 4, at.steps, 2)

@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import wm.damage.core.geom.Rect
 
 /**
  * Music's motion update, stage L: the held lanes' program shapes as conformance vector INPUTS (`CLAUDE.md`: a new program
@@ -25,6 +26,10 @@ import kotlinx.serialization.json.jsonObject
  * landing after the first stretch's last step, so the PLAY-AFTER's first step shows it; `v5-mml-bar-scope`, Scope's
  * tracks with the card's bar under the box track, one stretch. L2's reserve moves Scope's tables and T: Scope's two files
  * are written again.
+ * Stage W (MUS-spec §4 item 3; written again at WF, review b 2): `v5-mml-wipe`, one stretch of the lyric Wipe with the card's bar —
+ * the box track's dim DRAWs of three lines' records, the first from its middle, each record's REVEAL from the left by an easing
+ * table, the bar — with a phone write between the bar and the line while it wipes, drawn to its end; `v5-mml-wipe-chain`, the line alone (its dim line a track of its own), a PLAY from the middle of a line and two
+ * PLAY-AFTERs, the second over an empty line. Their expectations are the fork's runner's.
  *
  * `DAMAGE_MML_DUMP=DIR` writes them; otherwise each committed file's inputs must equal what the builder sends today.
  */
@@ -142,12 +147,41 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-bar-scope")
     }
 
+    private fun wipe(): JsonObject {
+        val r = LaneRig(18, 34, 60, fixed = true, record = true, wipe = true, joined = true, song = listOf(0L to 2, 2_700L to 1, 4_200L to 3, 5_400L to 1, 14_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        val t = r.tagT.getValue(r.sent[0][0].toInt())
+        assertEquals(3, r.tagPics[r.sent[0][0].toInt()], "the program names three lines' records: ${r.notes}")
+        r.runUntil(r.nowMs + 10 * stepMs)
+        assertTrue(r.wipeShown(), "the first line, from its middle, is wiping")
+        r.phoneWrite(Rect(240, 150, 64, 20), 9)                // a phone write between the bar and the line while it wipes: the pass-through shows it
+        r.runUntil(r.nowMs + 3 * stepMs)
+        assertEquals(null, r.wipeMiss(), "the line heard, as far as it is sung — ${r.notes}")
+        r.runUntil(r.nowMs + t * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-wipe")
+    }
+
+    private fun wipeChain(): JsonObject {
+        val r = LaneRig(19, 34, 60, fixed = true, record = true, wipe = true, song = listOf(0L to 1, 3_200L to 2, 5_000L to 0, 12_900L to 3, 14_500L to 1, 60_000L to 1))
+        r.pump()
+        val stop = r.nowMs + 40_000
+        while (r.sent.size < 3 && r.nowMs < stop) r.runUntil(r.nowMs + 20)
+        assertTrue(r.sent.size >= 3, "three links: ${r.notes}")
+        r.frozen = true                                       // the third link plays to its end; nothing more goes
+        r.runUntil(r.nowMs + 2 * 255 * stepMs + 300)
+        assertEquals(listOf(0L, 1L, 1L), r.sent.take(3).map { it[3] }, "a PLAY, then two PLAY-AFTERs")
+        return r.vector("v5-mml-wipe-chain")
+    }
+
     private fun ops(v: JsonObject): List<String> = v["steps"]!!.jsonArray.map { it.jsonObject["ops"].toString() }
 
     @Test
     fun theLanesShapesAreVectorInputsTheBuilderSendsToday() {
         val dump = System.getenv("DAMAGE_MML_DUMP")?.let { Path.of(it).toAbsolutePath() }
-        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope())
+        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain())
         for (v in made) assertTrue(v["steps"]!!.jsonArray.size > 10, "${v["name"]}: a vector of its steps")
         if (dump != null) {
             Files.createDirectories(dump)
