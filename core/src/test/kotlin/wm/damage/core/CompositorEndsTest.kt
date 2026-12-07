@@ -3,10 +3,15 @@ package wm.damage.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import wm.damage.core.comp.CachedText
 import wm.damage.core.comp.Compositor
+import wm.damage.core.comp.GlyphAtlas
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.gfx.Level
+import wm.damage.core.text.Face
+import wm.damage.core.text.FontSpec
 import wm.damage.core.transport.DisplayOp
 
 /**
@@ -245,5 +250,102 @@ class CompositorEndsTest {
         }
         c.laneRelease(c.laneHold); c.laneHold = emptyList()
         assertTrue(c.heldRects(true).isEmpty() && c.heldRects(false).isEmpty(), "the release clears them")
+    }
+
+    /** Music stage W: the lyric line the glasses wipe is a held lane with lines the phone goes on painting above and below it —
+     *  many small pieces each side (more than the pre-merge keeps apart), and the whole band declared as a copy when the lines
+     *  move up. None of it is held with the lane: what changed beside it goes, and only the lane waits. */
+    @Test
+    fun whatMovesAboveAndBelowAHeldLaneIsSentBesideIt() {
+        // stage WF: also with the lane in a plane at disparity 8, as Now Playing's is — each lens has its own rect then — and at -8:
+        // the left lens's rects are sent first, for both lenses, so the other lens's lane read there is seen at one sign only
+        for (d in listOf(0, 8, -8)) for (copied in listOf(false, true)) {
+            val c = fresh()
+            val all = Rect(band.x - 32, band.y - 40, 560, 96)
+            if (d != 0) {
+                c.planes = listOf(Compositor.PlaneRegion(Rect(16, 34, 608, 416), d)); c.damageAll()
+                var n = 0
+                while ((c.hasPending || c.needsKeyframe) && n++ < 40) c.assembleFlush(Geometry.rectBudget(1))
+            }
+            c.laneHold = listOf(band.translate(-d, 0) to band.translate(d, 0)); c.keepOut = c.laneHold
+            for (y in all.y until all.bottom step 4) for (x in all.x until all.right step 16)
+                if (!Rect(x, y, 8, 2).overlaps(band)) c.composed.fillRect(Rect(x, y, 8, 2), 12 * 17)
+            if (copied) c.declareShift(Rect(all.x, all.y + 8, all.w, all.h - 8), Rect(all.x, all.y, all.w, all.h - 8))
+            c.damage(all)
+            repeat(12) { c.assembleFlush(Geometry.rectBudget(1)) }
+            for (left in listOf(true, false)) {
+                val lens = "disparity $d, copied $copied, the ${if (left) "left" else "right"} lens"
+                assertEquals(emptyList(), c.heldRects(left), "$lens: nothing is held with the lane")
+                val s = c.shadowForTest(left); val dx = if (left) -d else d
+                val off = (all.y until all.bottom).sumOf { y -> (all.x until all.right).count { x -> !band.contains(Rect(x, y, 1, 1)) && s[x + dx, y] != c.composed[x, y] } }
+                assertEquals(0, off, "$lens: $off px beside the lane not sent")
+            }
+        }
+    }
+
+    /** A contract-2 compositor whose strings go as cached draws: [f] packed and live, [CachedText] recording what is drawn into it. */
+    private class Cached {
+        val f = FontSpec(Face.SYSTEM, 18)
+        val c = Compositor().also { it.v2 = true }
+        val ct = CachedText(NoisyText()).also { t ->
+            val atlas = GlyphAtlas(NoisyText(), v2 = true, capacity = 160 * 1024)
+            assertTrue(atlas.add(f, GlyphAtlas.allCodes(true)), "the face packs")
+            t.atlas = atlas; t.live = setOf(f); t.target = c.composed
+        }
+        init {
+            c.planes = listOf(Compositor.PlaneRegion(Rect(16, 34, 608, 416), 8))   // a keyframe seeds a depth plane black: its text follows as draws
+            c.cachedText = ct
+            c.requestKeyframe("test")
+            assertTrue(c.assembleFlush(Geometry.rectBudget(3)) != null, "the keyframe")
+        }
+        fun draw(x: Int, y: Int, s: String): Rect { ct.draw(c.composed, x, y, s, f, Level.BODY); return Rect(x, y, ct.measure(s, f), 24) }
+    }
+
+    private fun draws(a: Compositor.Assembled?): Int = (a?.ops ?: emptyList()).count { it is DisplayOp.DrawText2 }
+    private fun pixelBytes(a: Compositor.Assembled?): Int = (a?.ops ?: emptyList()).sumOf { if (it is DisplayOp.Delta) it.payload.size else 0 }
+
+    /** Stage WF (review b 7): a cached string beside art, a held lane under the string. The art and the string's first character
+     *  (the rest stands on the glass already) are brought into one planned rect by the flush's rect budget, spots far off being
+     *  dearer to unite, and the string's draw makes it grow over the lane: as a cached draw it would be held whole with the lane,
+     *  the art unsent until the chain ends. It goes as pixels, refused by name. */
+    @Test
+    fun aCachedStringBesideArtThatGrowsOverAHeldLaneGoesAsPixels() {
+        val k = Cached(); val c = k.c
+        c.damage(k.draw(136, 44, "A title beside the picture"))
+        repeat(4) { c.assembleFlush(Geometry.rectBudget(3)) }
+        val lane = Rect(176, 118, 200, 6)
+        c.laneHold = listOf(lane.translate(-8, 0) to lane.translate(8, 0)); c.keepOut = c.laneHold
+        val art = Rect(32, 40, 96, 96)
+        c.composed.fillRect(art, Level.of(7)); c.damage(art)
+        c.composed.fillRect(Rect(136, 40, 400, 32), 0)
+        c.damage(k.draw(136, 44, "C title beside the picture"))
+        for (x in listOf(40, 300, 560)) for (y in listOf(220, 440)) Rect(x, y, 8, 8).let { c.composed.fillRect(it, Level.of(9)); c.damage(it) }
+        val misses = ArrayList<String>()
+        repeat(6) { if (c.assembleFlush(Geometry.rectBudget(3)) != null) misses += c.cacheMissSummary() }
+        for (left in listOf(true, false)) {
+            assertEquals(emptyList(), c.heldRects(left), "nothing is held with the lane (left $left)")
+            val s = c.shadowForTest(left); val dx = if (left) -8 else 8
+            assertEquals(0, (art.y until art.bottom).sumOf { y -> (art.x until art.right).count { x -> s[x + dx, y] shr 4 != c.composed[x, y] shr 4 } }, "the art is sent (left $left)")
+        }
+        assertTrue(misses.any { "lane=" in it }, "the refusal was reached (each flush's misses: $misses)")
+    }
+
+    /** Stage WF (review a F5): a keyframe or a reseed holds nothing, so a cached string over a held lane goes as a cached draw in it
+     *  as with no lane — the same ops, the same bytes. Any other frame holds the lane. */
+    @Test
+    fun aFrameThatRegroundsTheLensesKeepsTheCachedStringsOverAHeldLane() {
+        for (how in listOf("keyframe", "reseed")) {
+            val got = listOf(false, true).map { held ->
+                val k = Cached(); val c = k.c
+                val row = k.draw(32, 200, "the line the glasses wipe stands here as the window painted it").alignOut()
+                c.damage(row)
+                if (held) { c.laneHold = listOf(row.translate(-8, 0) to row.translate(8, 0)); c.keepOut = c.laneHold }
+                if (how == "keyframe") c.requestKeyframe("test") else c.requestReseed("test")
+                val a = c.assembleFlush(Geometry.rectBudget(1))
+                Triple(draws(a), pixelBytes(a), c.cacheMissSummary())
+            }
+            assertTrue(got[0].first > 0, "$how: cached draws with no lane (else this proves nothing): ${got[0]}")
+            assertEquals(got[0], got[1], "$how: (cached draws, pixel bytes, misses) with a lane held against none")
+        }
     }
 }

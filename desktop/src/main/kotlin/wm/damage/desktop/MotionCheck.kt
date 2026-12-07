@@ -99,6 +99,7 @@ object MotionCheck {
             failures += try { popup(style, outDir, features, out) } catch (e: Exception) { listOf("popup-${style.name.lowercase()}: ${e.javaClass.simpleName}: ${e.message}") }
         }
         failures += try { transitions(outDir, out) } catch (e: Exception) { listOf("transitions: ${e.javaClass.simpleName}: ${e.message}") }
+        failures += try { musicWipe(outDir, out) } catch (e: Exception) { listOf("music-wipe: ${e.javaClass.simpleName}: ${e.message}") }
         failures += try { musicScope(outDir, out) } catch (e: Exception) { listOf("music-scope: ${e.javaClass.simpleName}: ${e.message}") }
         if (scroll) failures += scrollEffects(outDir, out)
         if (scroll) failures += wheel(outDir, out)
@@ -128,6 +129,30 @@ object MotionCheck {
                 appendLine("strip: ${r.frames.size} frames (stretch/step: every third step and each stretch's last), $COLS per row; in each frame the left lens above the right; the strip at 1x")
                 for ((i, f) in r.frames.withIndex()) appendLine("  frame $i (${f.label}) at tick ${f.tick}: L %08x R %08x".format(crc(f.l), crc(f.r)))
                 if (r.failures.isEmpty()) appendLine("checks: all hold — ${r.checked} steps each today's Scope on both lenses within 2 px of the song's place; every stretch drew all its steps")
+                else for (f in r.failures) appendLine("FAILED: $f")
+            })
+            out.println("motion-check: $name — ${r.checked} steps checked, ${r.failures.size} failure(s)")
+        }
+        return failures
+    }
+
+    /** Music's stage W: the lyric Wipe at 1x with the PC's face ([wm.damage.core.windows.music.WipeRehearsal]: the product's own
+     *  planner and area layout), one strip per made-up scene — `DIR/music-wipe-SCENE.png`, every fifteenth step and each
+     *  stretch's last, the left lens above the right — and its `.txt` (the areas' bytes and the checks). */
+    private fun musicWipe(outDir: Path, out: java.io.PrintStream): List<String> {
+        val failures = ArrayList<String>()
+        for (sc in wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText())) {
+            val name = "music-wipe-${sc.name}"
+            val r = wm.damage.core.windows.music.WipeRehearsal.play(sc)
+            failures += r.failures.map { "$name: $it" }
+            strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, r.crop)
+            Files.writeString(outDir.resolve("$name.txt"), buildString {
+                appendLine("$name: the lyric Wipe, the line's row ${sc.line.rect}, ${sc.bar?.let { "the bar ${it.rect}" } ?: "no bar"}, the song from ${sc.fromMs} ms, disparity ${wm.damage.core.windows.music.ScopeRehearsal.D}")
+                for (n in r.notes) appendLine(n)
+                appendLine("line records (v2 image, B): ${sc.line.lines.indices.joinToString { "${sc.line.pic(it).record.size}" }}")
+                appendLine("strip: ${r.frames.size} frames (stretch/step: every fifteenth step and each stretch's last), $COLS per row; in each frame the left lens above the right; at 1x")
+                for ((i, f) in r.frames.withIndex()) appendLine("  frame $i (${f.label}) at tick ${f.tick}: L %08x R %08x".format(crc(f.l), crc(f.r)))
+                if (r.failures.isEmpty()) appendLine("checks: all hold — ${r.checked} steps each the line heard, bright as far as it is sung, on both lenses; every stretch drew all its steps")
                 else for (f in r.failures) appendLine("FAILED: $f")
             })
             out.println("motion-check: $name — ${r.checked} steps checked, ${r.failures.size} failure(s)")
