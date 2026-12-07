@@ -689,8 +689,8 @@ internal object ShipVectors {
 
     /** C4 K4dG (D148): the list and the script of `list1-rows-depth-352` — Settings' Global, a ring list 1 of 20 rows: a notch
      *  down and up and the two wraps ([ListForm.NOTCHES]) — under Matrix: the rain over a window's rows, whose tables name more
-     *  fonts than Main's. INPUTS ONLY: written by `ShipRowsListTest` with `DAMAGE_SHIP_DUMP=DIR`, filled by the fork's runner,
-     *  not among [acts] until then. */
+     *  fonts than Main's. Among [acts] since the fork's runner filled it (K4dG's post-fill step): X3D plays and compares it as
+     *  every act, on [rowsForms]. */
     fun rowsListMatrixActs(): List<ListSpec> = listOf(
         ListSpec("${PREFIX6}list1-rows-matrix-352", ScrollEffect.MATRIX, 352, ListForm.NOTCHES, stage = 6))
 
@@ -730,7 +730,7 @@ internal object ShipVectors {
 
     /** Every ship act: the transitions ([specs]), then SV-083's scroll and notice acts, then SVR's ring acts, then SV2's,
      *  then X2MX2's, then SV3's, then K1-2 stage 4f's list-1 acts, then DW-3's wheel acts. */
-    fun acts(): List<Act> = specs() + scrollSpecs() + noticeSpecs() + ringSpecs() + sv2Acts() + x2mx2Acts() + sv3Acts() + list1Acts() + wheelActs() + dm2aActs() + dm2bActs() + rowsActs() + rowsRingActs() + rowsListActs() + residentActs()
+    fun acts(): List<Act> = specs() + scrollSpecs() + noticeSpecs() + ringSpecs() + sv2Acts() + x2mx2Acts() + sv3Acts() + list1Acts() + wheelActs() + dm2aActs() + dm2bActs() + rowsActs() + rowsRingActs() + rowsListActs() + residentActs() + rowsListMatrixActs()
 
     /** [act] as the rig plays it, and its vector. */
     suspend fun captureAct(act: Act): Captured = when (act) {

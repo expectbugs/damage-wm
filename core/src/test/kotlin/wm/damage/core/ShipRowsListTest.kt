@@ -30,12 +30,12 @@ class ShipRowsListTest {
         record(acts, "K4b")
     }
 
-    /** C4 K4dG (D148): the same list and script under Matrix ([ShipVectors.rowsListMatrixActs]), inputs only until the fork's
-     *  runner has filled it. */
+    /** C4 K4dG (D148): the same list and script under Matrix ([ShipVectors.rowsListMatrixActs]), among X3D's compared acts
+     *  since the fork's runner filled it. */
     @Test
     fun aWindowsListUnderMatrixPlaysOnTheModelAndIsInputsOnly_K4dG(): Unit = runBlocking {
         val acts = ShipVectors.rowsListMatrixActs()
-        assertTrue(acts.isNotEmpty() && acts.none { it in ShipVectors.acts() }, "the list's Matrix act is an input, not among X3D's compared acts")
+        assertTrue(acts.isNotEmpty() && acts.all { it in ShipVectors.acts() }, "the list's Matrix act is among X3D's compared acts")
         record(acts, "K4dG")
     }
 

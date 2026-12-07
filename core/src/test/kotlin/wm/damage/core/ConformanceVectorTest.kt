@@ -891,7 +891,8 @@ class ConformanceVectorTest {
      * ([ShipVectors.rowsActs]), filled at K3F's post-fill step; C4 K4: those again with letters told apart and Matrix's, the
      * press, the ring's wraps and a changed row ([ShipVectors.rowsRingActs]), a window's list ([ShipVectors.rowsListActs]), a
      * return to a resident list and a long list's window moved ([ShipVectors.residentActs]), each compared on
-     * [ShipVectors.rowsForms]; filled at K4's post-fill step.
+     * [ShipVectors.rowsForms]; filled at K4's post-fill step; C4 K4dG: a window's list under Matrix
+     * ([ShipVectors.rowsListMatrixActs]), filled at K4dG's post-fill step.
      * When a shipped program changes and it fails, regenerate that file's inputs (`DAMAGE_SHIP_DUMP`), have the fork's
      * runner fill them, and compare again before committing — never keep the old answers under new inputs, never hand-edit.
      */
