@@ -1047,14 +1047,15 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
-  · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c). Set only by `c1=N`, armed at the next session start, never above the build's top
+  · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c) · 6 and the phone's
+  text rows (C4; stage 5's flags) · 7 and PULSE (C4; 0xfc). Set only by `c1=N`, armed at the next session start, never above the build's top
   stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops stages 1–3 one stage
-  and arms a stored 4 or 5 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
+  and arms a stored 4..7 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
   arming, the case-in, the hold-back and the session's cache size in the phone's files, so an install keeps them.
   `MotionTransportTest` (each stage adds only its own change; stage 0 writes the awake start byte for byte),
   `BindTransportTest`, `LocalStartTest`.
-- **`tools/ladder.py state|4|5`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
-  0x7c stage 5) and sends nothing; `4` or `5` sends `c1=N`, `rest=on`, `rest=off` over the phone's replica WebSocket,
+- **`tools/ladder.py state|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
+  0x7c stage 5 or 6, 0xfc stage 7) and sends nothing; a stage sends `c1=N`, `rest=on`, `rest=off` over the phone's replica WebSocket,
   so a session start arms it. Reads `token`, `phoneHost`, `replicaPort` from the config; the system Python's
   `websockets`; no self-test. Stage 4 is the way back from 5 without a Claude session.
 - **The motion DSL and its encoders** (`motion/Motion.kt`, from §5's and §7's text, never the fork's C):
@@ -1157,6 +1158,17 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
   `MusicLaneFuzzTest`, `ScopeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` strips.
+- **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
+  period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
+  next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone, a new stretch only into an
+  idle link (no flush of this session unanswered: `Shell.flushesOut`; a count 0 does not wait) and ahead of the next piece
+  of a staging run; `pulseStopNow` submits
+  count 0 before Brightness goes to auto; none at a sleep (the lease's release clears the schedule); a failed one is said,
+  never sent again · `ShellServices.beatsFrom`: Music offers the beats of what Damage's own player plays, in front or not, and loads
+  them only when the shell asks (the row on and able to send) · the transport's `pulseGate`, and `endPulse` before a probe's disarm. The journal's `pulse`
+  notes say each one sent, stopped or failed (a refused image is a "failed") and why none is; RIGHT's refusal of one is a
+  `motion` note. `PulseChainTest`, `PulseShellTest`,
+  `BindTransportTest`.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND
   build, one row per tier opening its sub menu (0.84): Scroll (`Scroll effect`, `Scroll length` 300 ms, `Scroll
   frames` Auto); at stage 5 Select, Close / Back, Lock Screen (450 ms, 10 frames, a checkbox per effect; Depth, Depth,

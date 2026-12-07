@@ -47,6 +47,7 @@ import wm.damage.core.transport.LadderRecord
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
 import wm.damage.core.transport.bind
+import wm.damage.core.transport.pulse
 import wm.damage.core.transport.rows
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.CfwModes.BindParam
@@ -1407,9 +1408,9 @@ class BindTransportTest {
         val (_, t) = armedSession()
         val sets = java.util.concurrent.CopyOnWriteArrayList<Int>()
         t.onWrite = { a, p -> if (a == Arm.RIGHT && StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET) sets += controlArg(p); p }
-        // build C3 (§7.9) defines bit 6 (EFFECTS): the undefined bit of this example moves to bit 7, as the fork's own did
-        t.devProbe("flags", "0xac")                         // 0x2c and bit 7, a typing error
-        saw("probe", "flags=0xac not sent: bit(s) 0x80 are not flags")
+        // build C3 (§7.9) defines bit 6 (EFFECTS), build C4 (§8.7) bit 7 (PULSE): the undefined bit of this example is bit 8
+        t.devProbe("flags", "0x12c")                        // 0x2c and bit 8, a typing error
+        saw("probe", "flags=0x12c not sent: bit(s) 0x100 are not flags")
         delay(300)
         assertEquals(emptyList(), sets.toList(), "nothing on the wire")
         assertEquals(0x3c, t.state.value.flagsInForce, "the state as it was")
@@ -1438,5 +1439,174 @@ class BindTransportTest {
         saw("keeper", "local input: the stored record's line(s) 'bogus=1' could not be used")
         assertTrue(!has("keeper", "local input: the stored record's line(s) 'sessionKib"), said())
         t2.stop()
+    }
+
+    // ========================================================================================== build C4 K5: stage 7 (§8.7, §8.9)
+
+    private fun c4() = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = 0x3dff }
+    private fun pulse() = Motion.pulse(0, 130_000L, 4, 10, 32, 192)
+
+    /** §8.7: stage 7 on a bit-13 build writes stage 5's start plus its PULSE rung — one FLAGS_SET 0xfc to each arm after
+     *  the 0x7c — and records stage 7 as armed; a build without bit 13 arms a stored 7 as 6, one without bit 12 either as 5
+     *  (the same bytes, stage 5's), each recording what it armed; held back, a stored 7 arms stage 3 and writes exactly
+     *  stage 3's file. A stored 6 on the bit-13 build sends no 0xfc. */
+    @Test
+    fun stage7AppendsThePulseRungAndArms6Or5Elsewhere_8_7(): Unit = runBlocking {
+        fun armed(pulse: Boolean, rows: Boolean, stage: Int, what: String): (StartRig) -> Unit = { t ->
+            assertEquals(pulse, t.state.value.let { st -> st.pulse }, "$what: Pulse in force")
+            assertEquals(rows, t.state.value.let { st -> st.rows }, "$what: text rows in force")
+            assertEquals(stage, t.ladder.armed, "$what: the stage the arming recorded")
+        }
+        assertWire("awake-start-c4-stage7.txt", startWire(0x3dff, 7, check = armed(true, true, 7, "0x3dff stage 7")), "0x3dff stage 7")
+        val s5 = file("awake-start-c3-stage5.txt")!!
+        val s7 = file("awake-start-c4-stage7.txt")!!
+        assertEquals(s5.size + 2, s7.size, "stage 7 is stage 5 and one FLAGS_SET to each arm")
+        val rung = s7.withIndex().filter { (_, l) -> hex(l.substring(2)).let { StartRig.damageOp(it) == DamageMsg.OP_FLAGS_SET && controlArg(it) == 0xfc } }
+        assertEquals(listOf("L", "R"), rung.map { it.value.take(1) }, "0xfc once on each arm")
+        val before = hex(s7[rung[0].index - 1].substring(2))
+        assertEquals(0x7c, controlArg(before), "directly after the 0x7c")
+        assertWire("awake-start-c3-stage5.txt", startWire(0x3dff, 6, check = armed(false, true, 6, "0x3dff stage 6")), "0x3dff stage 6")
+        assertWire("awake-start-c3-stage5.txt", startWire(0x1dff, 7, check = armed(false, true, 6, "0x1dff stage 7")), "0x1dff stage 7: this build can arm 6")
+        assertWire("awake-start-c3-stage5.txt", startWire(0xdff, 7, check = armed(false, false, 5, "0xdff stage 7")), "0xdff stage 7: this build can arm 5")
+        assertWire("awake-start-c1-stage3.txt", startWire(0x3dff, 7, holdBack = true, check = armed(false, false, 3, "0x3dff stage 7 held back")),
+            "0x3dff stage 7 held back: stage 3")
+    }
+
+    /** §8.7, the hold-back's rule as stages 4 to 6 have it: a reset an hour after a stage-7 arming lands the next start at
+     *  stage 3 (0x2c) with the stored stage still 7, and the row's words name Pulse; `c1=7` lifts it. And where an earlier
+     *  hand wish carried bit 7, the reset's start leaves it out as well. */
+    @Test
+    fun aResetAfterStage7LandsAtStage3AndKeepsTheStoredStage_8_7(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        saw("keeper", "C1 ladder: stage 0 → 7 (ZWRITE, the 256 KiB cache, ENGINE, BIND, EFFECTS, text rows and PULSE)")
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7 armed: ${said()}")
+        t.devProbe("flags", "0xfc")                       // a hand wish carrying bit 7, within the stage
+        delay(300)
+        clock += 10_000L; sim.uptimeOffsetMs = clock; clock += 20_000L
+        assertTrue(t.restartSession("test: a reset 10 s after the arming"))
+        t.start(full)
+        assertEquals(0x2c, t.state.value.flagsInForce, "stage 3 armed: ${said()}")
+        assertEquals(7, stored().stage, "the stored stage stays 7: ${said()}")
+        assertTrue(!t.state.value.pulse, "no Pulse this session")
+        assertTrue("stage 3 armed, Pulse, text rows, effects and local input held" in t.state.value.localInput, t.state.value.localInput)
+        t.devProbe("c1", "7")
+        assertTrue(t.restartSession("test: lifted by hand")); clock += 130_000L
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "lifted: stage 7 again: ${said()}")
+        t.stop()
+    }
+
+    /** §8.7, §8.9: a hand `flags=` cannot arm bit 7 below stage 7 (taken out and said), and the flags a hand wish asks for
+     *  are armed in the ladder's order: BIND, EFFECTS, PULSE last (D84 item 14). */
+    @Test
+    fun aHandFlagsCannotArmPulseBelowStage7AndTheOrderIsTheLadders_8_7(): Unit = runBlocking {
+        assertEquals(listOf(4, 6, 7), CfwTransportBase.ARM_ORDER.takeLast(3), "armed last, in the ladder's order")
+        assertEquals((0 until 16).toList(), CfwTransportBase.ARM_ORDER.sorted(), "every bit once")
+        val t = rig(c4()) { day0 }
+        t.devProbe("c1", "6")
+        val sets = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        t.onWrite = { a, p -> if (a == Arm.RIGHT && StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET) sets += controlArg(p); p }
+        t.start(full)
+        assertEquals(0x7c, t.state.value.flagsInForce, "stage 6's flags: ${said()}")
+        t.devProbe("flags", "0xfc")
+        saw("probe", "flags=0xfc: flag bit(s) 0x80 are the C1 ladder's (stage 6)")
+        delay(300)
+        assertTrue(sets.none { it and DamageMsg.FLAG_PULSE != 0 }, "no FLAGS_SET with bit 7: ${sets.map { it.toString(16) }}")
+        t.stop()
+    }
+
+    /** §8.9's gate: no PULSE leaves the phone unless bit 13 is reported and PULSE is in force — a build without bit 13 at a
+     *  stored 7, the bit-13 build at stage 6: top level, in a batch and in a self-test step each raise a `pulse` fault and
+     *  nothing reaches the glasses. At stage 7 the PULSE arrives and both lenses play it (the gate is not a wall). */
+    @Test
+    fun noPulseReachesTheWireBelowStage7_8_9(): Unit = runBlocking {
+        val offers = listOf("live:" + pulse().hex(), "live:" + Motion.pulseEnd().hex(), "step:" + pulse().hex())
+        for ((features, stage) in listOf(0x1dff to 7, 0x3dff to 6, 0x3dff to 7)) {
+            notes.clear()
+            val sim = GlassFirmwareSim().apply { damageContract = 2; damageFeatures = features }
+            val got = java.util.concurrent.CopyOnWriteArrayList<String>()
+            sim.imageObserver = { arm, img -> if (arm == Arm.LEFT && CfwModes.carriesPulse(img)) got += img.hex() }
+            val t = rig(sim) { day0 }
+            t.devProbe("c1", "$stage")
+            t.start(full)
+            for (o in offers) { t.devProbe("selftest", o); delay(100) }
+            val what = "0x${features.toString(16)} stage $stage"
+            if (features == 0x3dff && stage == 7) {
+                waitUntil(10_000, message = { "$what: the offers arrive: $got ${said("fault")}" }) { got.size == offers.size }
+                assertEquals(0, count("fault", "pulse: "), "$what: none refused")
+            } else {
+                waitUntil(10_000, message = { "$what: each is refused: $got ${said("fault")}" }) { count("fault", "pulse: ") == offers.size }
+                assertEquals(emptyList(), got.toList(), "$what: no PULSE on the wire")
+            }
+            t.stop()
+        }
+        assertTrue(CfwModes.carriesPulse(CfwModes.batch(listOf(CfwModes.fill(Rect(0, 0, 8, 8), 3), pulse()), engine = true)), "in a batch")
+        assertTrue(!CfwModes.carriesPulse(CfwModes.motionClose(0xFF)), "a CLOSE is none")
+    }
+
+    /** §8.9: a hand disarm that clears PULSE sends count 0 and waits for its ack first; where the count 0 is not acked (the
+     *  session ended under it) the FLAGS_SET is not sent, and said. A set that keeps bit 7 sends no count 0. */
+    @Test
+    fun aProbeThatClearsPulseSendsCount0First_8_9(): Unit = runBlocking {
+        val sim = c4()
+        val t = rig(sim) { day0 }
+        t.devProbe("c1", "7")
+        val order = java.util.concurrent.CopyOnWriteArrayList<String>()
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7: ${said()}")
+        sim.imageObserver = { arm, img -> if (arm == Arm.LEFT && CfwModes.carriesPulse(img)) order += img.hex() }
+        t.onWrite = { a, p -> if (a == Arm.RIGHT && StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET) order += "set %02x".format(controlArg(p)); p }
+        t.devProbe("flags", "0xfc"); delay(300)
+        assertEquals(listOf("set fc"), order.toList(), "a set that keeps bit 7: no count 0")
+        order.clear()
+        t.devProbe("flags", "0x7c")
+        waitUntil(10_000, message = { "the disarm goes: $order ${said("pulse")}" }) { "set 7c" in order }
+        assertEquals(listOf(Motion.pulseEnd().hex(), "set 7c"), order.toList(), "count 0 before the FLAGS_SET that clears bit 7")
+        saw("pulse", "count 0 acked before the probe's flags clear PULSE")
+        t.stop()
+        // the count 0 never acked: the write to LEFT fails, the FLAGS_SET is not sent
+        val sim2 = c4()
+        val t2 = rig(sim2) { day0 }
+        t2.devProbe("c1", "7")
+        t2.start(full)
+        assertEquals(0xfc, t2.state.value.flagsInForce, "stage 7: ${said()}")
+        val sets = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val gate = java.util.concurrent.atomic.AtomicBoolean()
+        t2.onWrite = { a, p ->
+            if (StartRig.damageOp(p) == DamageMsg.OP_FLAGS_SET) sets += controlArg(p)
+            if (gate.get() && a == Arm.LEFT && StartRig.damageOp(p) < 0) null else p
+        }
+        gate.set(true)
+        t2.devProbe("flags", "0x7c"); delay(300)
+        assertTrue(t2.restartSession("test: the session ends under the count 0"))
+        saw("pulse", "the disarm is not sent")
+        assertEquals(emptyList(), sets.toList(), "no FLAGS_SET without the count 0's ack")
+        t2.stop()
+    }
+
+    /** §8.9 (D84 item 10): a PULSE goes alone, as a tail; where PULSE leaves the state while it waits for the lane it is
+     *  dropped with a `local` note naming PULSE, no fault, and its flush is answered. */
+    @Test
+    fun aPulseWhoseFlagLeftWhileItWaitedIsDroppedWithANote_8_9(): Unit = runBlocking {
+        val sim = c4()
+        val t = rig(sim) { day0 }
+        t.devProbe("c1", "7")
+        t.start(full)
+        t.devProbe("flags", "0x7c")
+        waitUntil(10_000, message = { "the disarm: ${said("pulse")}" }) { t.state.value.flagsInForce == 0x7c }
+        val got = java.util.concurrent.CopyOnWriteArrayList<String>()
+        delay(200)
+        sim.imageObserver = { arm, img -> if (arm == Arm.LEFT) got += img.hex() }
+        notes.clear(); events.clear()
+        val id = t.submit(wm.damage.core.transport.FlushRequest(emptyList(), 0, "PULSE", tail = listOf(pulse())))
+        waitUntil(10_000, message = { "the flush is answered: $events" }) { events.any { it is TransportEvent.FlushDone && it.id == id } }
+        saw("local", "a flush's 1 local-input message(s) not sent: PULSE is no longer in force")
+        assertEquals(emptyList(), got.toList(), "nothing sent")
+        assertTrue(!has("fault", "pulse: "), "no gate fault: ${said("fault")}")
+        t.stop()
     }
 }

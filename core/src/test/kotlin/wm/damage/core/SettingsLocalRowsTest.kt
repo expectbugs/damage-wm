@@ -180,4 +180,34 @@ class SettingsLocalRowsTest {
             wm.damage.core.shell.ListStaging.ScrollMotion(ShellSettings().scrollLength, ShellSettings().frames))
         assertEquals(46 to 6, ms.period to ms.t, "the default at 352")
     }
+
+    /** C4 K5 (`FIRMWARE.md` §8.9; decisions D84 item 8): the Global row `Pulse`, shown only on a build that reports DamageCaps
+     *  bit 13 — Off by default, then each sign at its two depths, one notch each, stopping at the ends; whenever it is on
+     *  and nothing is sent its line says why, and each reason fits the selected row in the shell's own face. */
+    @Test
+    fun thePulseRowShowsOnABit13BuildAndSaysWhy_D84_8() {
+        var st = ShellSettings()
+        var why = ""
+        fun w(bit13: Boolean) = SettingsWindow(FakeText(), { st }, { st = it }, bindBuild = { true }, pulseBuild = { bit13 }, pulseWhy = { why })
+        assertTrue("Pulse" !in w(false).globalRowNamesForTest(), "no bit 13: no row")
+        val win = w(true)
+        fun row() = win.rowsForTest("Global").first { it.first == "Pulse" }.second
+        assertEquals(wm.damage.core.shell.PulseLook.OFF, st.pulse, "off by default")
+        assertEquals("Off (default)", row())
+        val seen = wm.damage.core.shell.PulseLook.entries.map { st = st.copy(pulse = it); row() }
+        assertEquals(listOf("Off (default)", "Swell 10 %", "Swell 20 %", "Dip 10 %", "Dip 20 %"), seen)
+        assertEquals(listOf(0, 10, 20, -10, -20), wm.damage.core.shell.PulseLook.entries.map { it.depth })
+        val face = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
+        // the selected row's own arithmetic (`SettingsWindow.paintLens`) on the 576-px content
+        val room = 576 - 16 - (44 + ClearSansText.measure("Pulse", face.copy(bold = true)) + 16)
+        for (reason in wm.damage.core.shell.PulseChain.WORDS) for (look in wm.damage.core.shell.PulseLook.entries.drop(1)) {
+            st = st.copy(pulse = look); why = reason
+            assertEquals("${look.word} · $reason", row())
+            assertTrue(ClearSansText.measure(row(), face) <= room, "'${row()}' is ${ClearSansText.measure(row(), face)} px of $room")
+        }
+        // an older record reads Off; a newer one's value comes back
+        assertEquals(wm.damage.core.shell.PulseLook.OFF, ShellSettings.fromJson(null).pulse)
+        st = st.copy(pulse = wm.damage.core.shell.PulseLook.DIP20)
+        assertEquals(st.pulse, ShellSettings.fromJson(st.toJson()).pulse)
+    }
 }

@@ -814,18 +814,14 @@ object CfwModes {
     fun bindListRing(list: Int, items4: Int, count: Int, shift: Int, pitch: Int, mark: Int, ring: Boolean): ByteArray =
         bindList(list, items4, count, shift, pitch, mark).also { it[1] = BIND_LIST_RING.toByte() } + byteArrayOf(if (ring) 1 else 0)
 
-    /** Build C3 (§7.9's gate): whether [image] carries a C3 form — mode 26 sub 8, mode 27 sub 4, or a SET with a kind-3
-     *  parameter — top level, in a batch or in a self-test step. A version-2 program record rides a cache write and is
-     *  the builder's to keep below stage 5 (the encoder cannot tell a record from an image there). */
-    fun carriesEffects(image: ByteArray): Boolean {
+    /** Whether [image] is a message [test] answers (its bytes, mode, sub, start and end), or carries one — in a batch or in
+     *  a self-test step. */
+    private fun carries(image: ByteArray, test: (ByteArray, Int, Int, Int, Int) -> Boolean): Boolean {
         fun one(m: ByteArray, from: Int, to: Int): Boolean {
             if (to - from < 2) return false
             val mode = m[from].toInt() and 0x7F
             val sub = m[from + 1].toInt() and 0xFF
             return when {
-                mode == MOTION_MODE -> sub == MOTION_PLAY_AFTER
-                mode == BIND_MODE && sub == BIND_LIST_RING -> true
-                mode == BIND_MODE && sub == BIND_SET -> to - from >= 23 && (0 until 4).any { (m[from + 11 + 3 * it].toInt() and 0xFF) == KIND_CURSOR }
                 mode == 8 -> {
                     var i = from + 2
                     var k = 0
@@ -838,11 +834,26 @@ object CfwModes {
                     false
                 }
                 mode == SELF_TEST_MODE && to - from >= 3 && sub == 1 -> one(m, from + 2, to)
-                else -> false
+                else -> test(m, mode, sub, from, to)
             }
         }
         return one(image, 0, image.size)
     }
+
+    /** Build C3 (§7.9's gate): whether [image] carries a C3 form — mode 26 sub 8, mode 27 sub 4, or a SET with a kind-3
+     *  parameter — top level, in a batch or in a self-test step. A version-2 program record rides a cache write and is
+     *  the builder's to keep below stage 5 (the encoder cannot tell a record from an image there). */
+    fun carriesEffects(image: ByteArray): Boolean = carries(image) { m, mode, sub, from, to ->
+            when {
+                mode == MOTION_MODE -> sub == MOTION_PLAY_AFTER
+                mode == BIND_MODE && sub == BIND_LIST_RING -> true
+                mode == BIND_MODE && sub == BIND_SET -> to - from >= 23 && (0 until 4).any { (m[from + 11 + 3 * it].toInt() and 0xFF) == KIND_CURSOR }
+                else -> false
+            }
+    }
+
+    /** Build C4 (§8.9's gate): whether [image] carries a PULSE (mode 26 sub 9), as [carriesEffects] looks. */
+    fun carriesPulse(image: ByteArray): Boolean = carries(image) { _, mode, sub, _, _ -> mode == MOTION_MODE && sub == MOTION_PULSE }
 
     /** Mode 26 sub 3 COMMIT (§6.5): `slot u8 · S u16 · list u8 · cursor u16 · prog u16 · P0..P3 s16` — 18 B with the
      *  header. The phone agrees with the report S: END(prog, P) into both shadows. */

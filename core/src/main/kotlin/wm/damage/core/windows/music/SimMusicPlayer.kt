@@ -97,6 +97,10 @@ class SimMusicPlayer(
     /** The phone's buttons / the OS moved the stream (the hold-volume rule). */
     fun observeVolume(pct: Int, cause: String = "unknown") = onVolumeObserved(pct, cause)
 
+    /** Harness: when Spotify's session began (the clock), so that its place moves as the phone's does; null: it stands at 0. */
+    @Volatile var spotifyFrom: Long? = null
+    override fun spotifyPos(): Long = spotifyFrom?.let { now() - it } ?: 0L
+
     override fun spotifyStart(): String? {
         if (spotify == null) return PlayerCore.SPOTIFY_NOT_STARTED
         spotifyNow = SpotifyNow(spotify, "Spotify", "", 200_000)

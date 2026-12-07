@@ -5,19 +5,21 @@
     python3 tools/ladder.py 4         # store stage 4 and start a session so it arms (the display blanks ~2 s)
     python3 tools/ladder.py 5         # store stage 5 (the transitions and effects) and arm it
     python3 tools/ladder.py 6         # store stage 6 (stage 5's flags; the phone may stage lists as text rows, C4)
+    python3 tools/ladder.py 7         # store stage 7 (Global Pulse may be sent; the Global row `Pulse` is off by default)
 
 Context: Damage is Adam's own window manager for his own glasses, phone and PC on his own network (display and
 interface work on a personal device). The phone keeps the ladder's stage (`DAILY.md`, "The firmware ladder") and
 arms it at each session start; until 2026-11-21 the only way to change it was a probe typed into a Claude
 session. This is the same three messages over the phone's replica WebSocket — `c1=N`, `rest=on`, `rest=off` —
-for a day when no session is at hand: stage 4 is the way back if stage 5 misbehaves, 5 if stage 6 does.
+for a day when no session is at hand: stage 4 is the way back if stage 5 misbehaves, 5 if stage 6 does, 6 if stage 7 does.
 
 It reads `token`, `phoneHost` and `replicaPort` from ~/.damage/config.json and never prints the token. Needs the
 system Python's `websockets`. No flag here writes anything but those probes; `state` sends none.
 """
 import asyncio, json, os, re, sys, time, urllib.request
 
-FLAGS = {0x3c: 'stage 4 (local input, no effects)', 0x7c: 'stage 5 or 6 (effects armed; 6 adds only the phone\'s text rows)'}
+FLAGS = {0x3c: 'stage 4 (local input, no effects)', 0x7c: 'stage 5 or 6 (effects armed; 6 adds only the phone\'s text rows)',
+         0xfc: 'stage 7 (Global Pulse armed)'}
 
 
 def config():
@@ -63,7 +65,7 @@ async def arm(host, port, token, stage):
 
 
 def main(argv):
-    if len(argv) != 1 or argv[0] not in ('state', '4', '5', '6'):
+    if len(argv) != 1 or argv[0] not in ('state', '4', '5', '6', '7'):
         print(__doc__)
         return 64
     host, port, token = config()
