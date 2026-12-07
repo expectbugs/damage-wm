@@ -102,9 +102,10 @@ class ConformanceVectorTest {
         // OM-V's for every ship act written again after OM-1 (ended with OM-V's comparison), C3 stage DM-2a's for its
         // two new files, `v5-dm-rain-fire` and Main's Matrix ship act (ended with DM-2aV's comparison), and C3 stage
         // DM-2b's for its two new files, `v5-dm-cells-fire` and Main's Scramble ship act (ended with DM-2bL's comparison),
-        // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), and C3 stage LO-1F's for
-        // the twelve ship acts LO-1 moved (ended with LO-1L's comparison) — are gone: every unfilled file in the repo
-        // fails like any other.
+        // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), C3 stage LO-1F's for
+        // the twelve ship acts LO-1 moved (ended with LO-1L's comparison), Music stage L2's for its five lane files (ended
+        // with the fork's fill, stage L2Z) and Music stage W's for its two (the same, at WF) — are gone: every unfilled file
+        // in the repo fails like any other.
         for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
@@ -951,8 +952,9 @@ class ConformanceVectorTest {
             if (want.isEmpty()) problems += "${spec.name}: the file holds no program"
             // (C3 FF's exception for the act the fast-path fit moved went with C3 SVR's merge, C3 MX2's for the acts Matrix
             // and X1MX2 moved with C3 SV2, K1-2 stage 1's for the acts that stage Main with C3 SV3, and K1-2 stage 3a's for
-            // the acts whose tap opens Settings with K1-2 stage 4f, and stage FIT's for Main's Matrix and Scramble at 352 with
-            // FIT-L: their inputs are written again, so they are compared as every act is)
+            // the acts whose tap opens Settings with K1-2 stage 4f, stage FIT's for Main's Matrix and Scramble at 352 with
+            // FIT-L, and stage A1F's for the act A1's new tier rows moved with stage A2's fill: their inputs are written
+            // again, so they are compared as every act is)
             if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
                 "(${now.size} against ${want.size}; first difference at ${now.indices.firstOrNull { it >= want.size || now[it] != want[it] } ?: want.size}) — regenerate it"
         }

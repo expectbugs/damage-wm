@@ -94,8 +94,11 @@ class ScriptedTmux : TmuxProvider {
         sent.add("lit:${target.label}:$text")
     }
 
+    /** Older lines and then the pane's own, as a real capture answers (SCR S1a L joins the two by the pane's top lines);
+     *  under a full-screen program the older lines alone. */
     override fun history(target: TmuxTarget, lines: Int): List<String> =
-        (1..120).map { "history $it · long content stays long, it wraps and never disappears" }
+        (1..120).map { "history $it · long content stays long, it wraps and never disappears" } +
+            (if (alternate) emptyList() else frame().lines)
 
     override fun windows(target: TmuxTarget): List<TmuxWinInfo> =
         listOf(TmuxWinInfo(0, "zsh", true, false), TmuxWinInfo(1, "claude", false, false))

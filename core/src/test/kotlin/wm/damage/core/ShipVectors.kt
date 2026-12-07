@@ -114,7 +114,8 @@ internal object ShipVectors {
      *  ([GLYPHS_OFF4]), Encode at 480 into and out of a page dense enough for two cell lists, and one Encode act with a
      *  write under its in half; then C3 X4T's: one Encode Select into a page too dense for one compressed message (the in
      *  lists apart, under the out half), and one Encode and one Matrix Select cut by a second Select inside their in half
-     *  (as `cut-select-warp-352`). */
+     *  (as `cut-select-warp-352`). Stage A1: The Batman's and CRT's acts join as every effect
+     *  does, filled at stage A2's comparison. */
     fun specs(): List<Spec> {
         val out = ArrayList<Spec>()
         fun n(tier: String, e: Transitions.Effect, rev: Boolean, h: Int, extra: String = "") =
@@ -300,6 +301,7 @@ internal object ShipVectors {
                 spec.tier == Transitions.Tier.LOCK && spec.reversed -> {
                     doubleTap("onto the silent clock", toMain = false); r.settle("on the silent clock")
                     effects(Transitions.Tier.LOCK, true); r.settle("the Lock tier's effect checked")
+                    r.untilEmblem()                        // stage A1: the Batman draws only from a counted emblem block
                 }
             }
             val transitionsBefore = r.notes("transition").count { it.startsWith("owed: ") }

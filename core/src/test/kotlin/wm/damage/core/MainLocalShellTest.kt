@@ -75,11 +75,12 @@ class MainLocalShellTest {
 
     /** [kib256]: the transport made over a stored ladder record that holds stage 4 and a 256 KiB last session (decisions
      *  AD.1, `LadderRecord.sessionKib`), so its first start asks 256 KiB and Main stages into its own region; the start
-     *  rig's mirror is its own model of the phone's bytes, as on glass (not the lens, as `SimTransport`'s is). */
+     *  rig's mirror is its own model of the phone's bytes, as on glass (not the lens, as `SimTransport`'s is).
+     *  [ownMirror] (FILM F2G): `SimTransport` with a mirror of its own, as the film makes it. */
     private class Rig(val taps: Taps, val stage: Int = 4, nRows: Int = 7, val kib256: Boolean = false, val link: Pair<Long, Long>? = null,
                       val linkLatency: Long = 0, /** C3 DM-0: 0xdff for a bit-11 build (stage 5 arms EFFECTS). */ features: Int = 0x5ff,
                       /** C3 DM-2aF: the rig's face ([FakeText] unless a pin needs one that lacks a glyph). */
-                      text: wm.damage.core.text.TextRasterizer = FakeText()) {
+                      text: wm.damage.core.text.TextRasterizer = FakeText(), ownMirror: Boolean = false) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val tmp = Files.createTempDirectory("damage-mainlocal")
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features }
@@ -87,12 +88,14 @@ class MainLocalShellTest {
             Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) }
         val t: wm.damage.core.transport.CfwTransportBase = when {
             link != null -> LinkRig(sim, scope, c1(), link.first, link.second, linkLatency)
-            !kib256 -> SimTransport(sim, scope, SimTransport.Timing(instant = true))
+            !kib256 -> SimTransport(sim, scope, SimTransport.Timing(instant = true), ownMirror = ownMirror)
             else -> StartRig(sim, scope, c1StageFile = c1())
         }
         val journal = tmp.resolve("journal.jsonl")
         val persistence = Persistence(tmp.resolve("state.json"))
-        val shell = Shell(CachedText(text), t, persistence, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        /** The shell's wall clock: a test moves it. */
+        @Volatile var clock = Shell.LocalClock(12, 0, "12:00", "PM")
+        val shell = Shell(CachedText(text), t, persistence, journal, scope) { clock }
         val rows = (0 until nRows).map { Row("w$it", "Win $it", DamageWindow.Summary("summary $it", detail = "detail of $it", progress = if (it == 3) 0.25 else null)) }
         /** RIGHT's top-level images, in order. */
         val right = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
@@ -124,6 +127,21 @@ class MainLocalShellTest {
             waitUntil(maxMs, 5, { "$what — mainstage ${notes("mainstage").takeLast(4)}; local ${notes("local").takeLast(4)}; ${shell.quiescenceReport()}" }, cond)
 
         suspend fun settle(what: String) = until("$what: settled") { shell.isQuiescent() }
+
+        /** Settled, and no cache work on its way — a stage piece, a reading, an atlas chunk — decided on ONE sample on the
+         *  loop ([Shell.sampleIdle]). FLK (2026-12-07): cache work is no part of quiescence (`Shell.cacheWorkInFlight`), so
+         *  [settle] alone passed with a re-stage's last piece submitted and not yet handed to the lens (its note is written
+         *  at the item word's submission): `right` was read one piece short (the SPLIT pin, 1 red in 10 whole suites). */
+        suspend fun settleWithCache(what: String) {
+            val t0 = System.currentTimeMillis()
+            while (true) {
+                settle(what)
+                if (shell.sampleIdle { !shell.cacheWorkInFlight } == true) return
+                if (System.currentTimeMillis() - t0 > 30_000)
+                    throw AssertionError("$what: cache work never ended — ${shell.quiescenceReport()}; mainstage ${notes("mainstage").takeLast(4)}")
+                delay(5)
+            }
+        }
 
         fun <T> onLoop(block: () -> T): T {
             val out = java.util.concurrent.CompletableFuture<T>()
@@ -1541,6 +1559,51 @@ class MainLocalShellTest {
         } finally { r.close() }
     }
 
+    /** FILM F2G (D121): the clock's minute rides the flush that answers a notch as a cached run, whose bound (from its origin
+     *  to the panel's edges, §5.6) meets the list's tracks while the glasses' own play draws. That play is in no mirror fed by
+     *  the phone's bytes, so no CLOSE leads the batch and the play draws to its end — on [SimTransport] too with a mirror of
+     *  its own, as the film makes it. Without one the lens is the mirror: the CLOSE goes and the play stops short. */
+    @Test
+    fun theClocksMinuteInsideAPlayCutsNothingWithAMirrorOfItsOwn_F2G(): Unit = runBlocking {
+        val r = Rig(Taps.REPORT, ownMirror = true)
+        try {
+            r.up()
+            val play = r.list().entryFor(CfwModes.EV_UPROLL)!!.program!!
+            val top = play.tracks.minOf { it.areaR.y }
+            /** A cached run above the list at the panel's right end: the clock's. */
+            fun clockRun(b: ByteArray) = (b[0].toInt() and 0x7F) == 18 && r.u16(b, if (b[0] < 0) 7 else 5) < top && r.u16(b, 3) in 480..639
+            // the rig's face draws every digit as the same box: only a time of another length is new ink. The clock's face goes
+            // live once it is drawn, so the time changes on idle ticks until it ships as a cached run
+            val (long, short) = Shell.LocalClock(12, 59, "12:59", "PM") to Shell.LocalClock(13, 0, "1:00", "PM")
+            var k = 0
+            r.until("the clock ships as a cached run") {
+                if (r.shell.isQuiescent() && !r.onLoop { r.shell.cacheWorkInFlight }) {
+                    r.clock = if (k++ % 2 == 0) short else long
+                    r.shell.postIdleTick()
+                }
+                r.right.any { img -> r.subs(img).any(::clockRun) }
+            }
+            r.clock = long; r.shell.postIdleTick(); r.idle("12:59 shown")
+            val drawing = java.util.concurrent.CopyOnWriteArrayList<Boolean>()    // slot 0, as each image with the clock's run reaches RIGHT
+            r.onImage = { img -> if (r.subs(img).any(::clockRun)) drawing += r.sim.motionForTest(Arm.RIGHT).slots[0]?.drawing == true }
+            val at = r.right.size
+            val m0 = r.notes("motion").size
+            r.clock = short
+            r.shell.postMinuteTick()
+            val tag = "slot 0 tag 0x%04x ".format(r.fire(CfwModes.EV_UPROLL))
+            fun bodies() = r.notes("motion").drop(m0).filter { tag in it && ("drew its last step" in it || "closed while drawing" in it) }
+            r.until("RIGHT's body for the play") { bodies().isNotEmpty() }
+            r.settle("after the play")
+            val imgs = r.right.drop(at)
+            assertEquals(listOf(true), drawing.toList(), "the premise: one batch holds the clock's run, and slot 0 draws as it lands — " +
+                Files.readAllLines(r.journal).filter { "\"ev\":\"submit\"" in it }.takeLast(3).joinToString(" || ") { it.substringAfter("\"label\"") })
+            assertTrue(imgs.none { img -> r.subs(img).any { r.isSub(it, 26, 2) } }, "no CLOSE for the glasses' own play: ${r.notes("motion").drop(m0)}")
+            val done = assertNotNull(Regex("drew its last step ordinal \\d+ drawn (\\d+) folded (\\d+)").find(bodies().single()), "the play was cut: ${bodies()}")
+            assertEquals(play.T, done.groupValues[1].toInt() + done.groupValues[2].toInt(), "every step: ${bodies()}")
+            r.assertOracle("after the minute and the notch")
+        } finally { r.close() }
+    }
+
     /** Decisions AL.5: a ring Input the rules read is no gesture of its own pump (its echo consumed marks nothing; a verdict
      *  that applies or acts on it marks its own); one they do not read (the temples, a typed line) is. */
     @Test
@@ -2494,7 +2557,7 @@ class MainLocalShellTest {
             r.until("a notch fired as the re-stage's first piece went out", 15_000) { fired != null }
             r.onAnyImage = null
             r.until("the re-stage booked", 15_000) { r.notes("mainstage").any { it.startsWith("row 3 re-staged") } }
-            r.settle("the re-stage written")
+            r.settleWithCache("the re-stage written")
             val imgs = r.right.drop(at)
             val writes = imgs.withIndex().filter { (_, img) -> r.cacheWrite(img) && firstOff(img) >= regionStart }.map { it.index }
             assertTrue(writes.size >= 2, "the re-stage went in pieces: ${writes.size}")

@@ -231,7 +231,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             for (t in Transitions.Tier.entries) {
                 val w = t.name.lowercase()
                 out += Row("${w}Length", "${t.title} length", anim(t.title), "glasses", ShellSettings.SCROLL_LENGTHS.map { p(it) to "$it ms" })
-                out += Row("${w}Frames", "${t.title} frames", anim(t.title), "glasses", frameWords())
+                out += Row("${w}Frames", "${t.title} frames", anim(t.title), "glasses", frameWords(ShellSettings.TIER_FRAME_COUNTS))
                 out += Row("${w}Effects", t.title, anim(t.title), "glasses", Transitions.effectsOf(t).map { p(it.id) to it.label }, set = true)
             }
             out += Row("popupLength", "Popup length", anim("Popups"), "glasses", ShellSettings.SCROLL_LENGTHS.map { p(it) to "$it ms" })
@@ -247,7 +247,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             out
         }
 
-        private fun frameWords() = ShellSettings.FRAME_COUNTS.map { p(it) to if (it == 0) "auto" else "$it" }
+        private fun frameWords(counts: List<Int> = ShellSettings.FRAME_COUNTS) = counts.map { p(it) to if (it == 0) "auto" else "$it" }
 
         /** App [id]'s style rows (`Shell.styleRowsFor`), in its own category [name]: the glasses show `Scroll effect` at
          *  ladder stage 5 only; the description carries it whatever the stage. */

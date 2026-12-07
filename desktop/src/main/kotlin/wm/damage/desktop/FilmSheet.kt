@@ -5,23 +5,33 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import wm.damage.core.app.StoredRow
 import wm.damage.core.shell.ShellSettings
+import wm.damage.core.windows.music.MusicCore
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.EvenHubMsg
 
 /**
- * FILM F1: the cue sheet (`FILM-spec.md` §1.5) — plain text, one cue a line, `#` comments (at a line's start or after a
- * space). A cue is `TIME VERB …`; TIME is seconds from the song's start, or `bN`, the Nth beat of the beat list (1-based;
- * `b9.5` halfway between the 9th and the 10th). Film time is song time (F1 joins no logo). Verbs:
+ * FILM F1, F2: the cue sheet (`FILM-spec.md` §1.5) — plain text, one cue a line, `#` comments (at a line's start or
+ * after a space). A cue is `TIME VERB …`; TIME is seconds from the song's start, or `bN`, the Nth beat of the beat list
+ * (1-based; `b9.5` halfway between the 9th and the 10th). The film starts at song time L, the logo clip's length (0
+ * without one; [Sheet.startMs]): a TIME under the logo is refused. A leading `@` ("land on it") on an input fires it early
+ * by the lag the warm-up take measured from that input to its picture ([Film.Take.landed]). Verbs:
  *  - a gesture, glassdrive's words (`tap double up down hold release`), optionally `xN /STEP`: N times, STEP apart (STEP
  *    in seconds, or `Kb` in beats — then TIME is a beat);
  *  - `set K=V …`: [ShellSettings] keys by their stored names; V is JSON, or a bare word read as a string; a key the
- *    settings do not have, a value they cannot hold, and a value `clamped()` would change are each refused here;
+ *    settings do not have, a value they cannot hold, and a value `clamped()` would change are each refused here. A K
+ *    `music.ROW` is one of Music's own ([musicRow]), V a word that row shows in Settings (`music.viz=Bars`,
+ *    `music.mm.viz=on`);
+ *  - `open NAME [/STEP]`: notches to Main's row NAME (a window's id, [SceneWorld.MAIN]), STEP apart ([OPEN_STEP_S] when
+ *    absent), then `tap` at TIME — the number of notches is read from the glasses' list at the run; an `@` is the tap's;
+ *  - `cut FILE LEN`: LEN seconds of the clip FILE (a path, from the run's `cuts=` folder) full-frame from TIME; nothing
+ *    but a label at TIME may lie under it;
  *  - `label TEXT` · `label -` (no label from there);
  *  - `end`: the film's last instant; nothing may follow it.
  * The header line `height N` (no TIME) sets the shell's height (288/352/416/480) before the takes. An unknown verb, a
- * time going backwards, a beat past the list, F2's `@`, `open` and `cut` are each a [SheetError] naming the line: the
- * run stops before it starts.
+ * time going backwards, a beat past the list, a NAME Main does not show, a cue under a cut are each a [SheetError] naming
+ * the line: the run stops before it starts.
  */
 internal object FilmSheet {
     class SheetError(message: String) : Exception(message)
@@ -30,15 +40,26 @@ internal object FilmSheet {
     /** One ring gesture: the input hook's record id ([eventId]) and the ring's stock message ([stock]). */
     data class Gesture(val word: String, val eventId: Int, val stock: Int) : Act
     data class SetKeys(val kv: List<Pair<String, JsonElement>>) : Act
+    /** The taps and notches of `open`: Main's row [row] ([name]); the kth notch before the tap is due at [notchMs]`[k-1]`
+     *  (film ms; no entry where it would lie before the film or the first beat). */
+    data class Open(val name: String, val row: Int, val notchMs: List<Long>) : Act
+    /** [lenMs] of the clip [file], full-frame. */
+    data class Cut(val file: String, val lenMs: Long) : Act
     /** [text] null: `label -`. */
     data class Label(val text: String?) : Act
     data object End : Act
 
     /** One cue at [atMs] (film ms), from sheet line [line] ([source] its text without the comment); [rep] 1..N of a
-     *  repeated gesture. */
-    data class Cue(val line: Int, val atMs: Long, val act: Act, val source: String, val rep: Int = 1)
+     *  repeated gesture; [land]: its TIME carries `@`. */
+    data class Cue(val line: Int, val atMs: Long, val act: Act, val source: String, val rep: Int = 1, val land: Boolean = false)
 
-    data class Sheet(val height: Int?, val cues: List<Cue>, val endMs: Long, val beatsUsed: List<Pair<String, Double>>)
+    /** [startMs]: the song time of film t = 0 (L, the logo's length). */
+    data class Sheet(val height: Int?, val cues: List<Cue>, val endMs: Long, val beatsUsed: List<Pair<String, Double>>, val startMs: Long = 0) {
+        /** A film time as the sheet writes it: seconds of the song. */
+        fun songS(filmMs: Long): String = "%.3f".format(java.util.Locale.ROOT, (filmMs + startMs) / 1000.0)
+    }
+    /** `open`'s step without a /STEP: the spec's own example. */
+    const val OPEN_STEP_S = 0.25
 
     /** The gestures: glassdrive's words (`tools/glassdrive.py` GESTURES) → the hook's record id and the stock message.
      *  Ids: `CfwModes` for the three the binding table holds (§6.1: a tap 0, the notches 4 and 5 — the stock pairing is
@@ -54,6 +75,10 @@ internal object FilmSheet {
         "release" to (0xE to EvenHubMsg.EV_RING_LONG_PRESS_RELEASE),
     )
     val HEIGHTS = listOf(288, 352, 416, 480)
+
+    /** `set music.…`: the keys, Music's stored rows ([MusicCore.ROWS]) by their record item, without its `glasses.`. */
+    private val MUSIC: Map<String, StoredRow> = MusicCore.ROWS.associateBy { "music." + it.id.removePrefix("glasses.") }
+    fun musicRow(key: String): StoredRow? = MUSIC[key]
 
     private val strict = Json { ignoreUnknownKeys = false }
     private val all = Json { encodeDefaults = true }
@@ -71,7 +96,7 @@ internal object FilmSheet {
         return kv.firstOrNull { (k, v) -> back[k] != v }?.let { (k, v) -> "$k=$v reads back as ${back[k]}" }
     }
 
-    fun parse(text: String, beatsS: List<Double>): Sheet {
+    fun parse(text: String, beatsS: List<Double>, startMs: Long = 0): Sheet {
         var height: Int? = null
         val cues = ArrayList<Cue>()
         val beatsUsed = LinkedHashMap<String, Double>()
@@ -90,23 +115,22 @@ internal object FilmSheet {
                 height = h
                 continue
             }
-            if (toks[0].startsWith("@")) err("`@` (land on the cue) is F2's, not built in F1")
             if (endMs != null) err("a cue after `end`")
             fun beatAt(pos: Double, tok: String): Double {
                 if (pos < 1.0 || pos > beatsS.size) err("$tok is past the beat list (${beatsS.size} beats)")
-                val k = kotlin.math.floor(pos).toInt()
-                val t = if (k >= beatsS.size) beatsS[k - 1] else beatsS[k - 1] + (pos - k) * (beatsS[k] - beatsS[k - 1])
-                beatsUsed["b${fmt(pos)}"] = t
-                return t
+                return beatS(beatsS, pos).also { beatsUsed["b${fmt(pos)}"] = it }
             }
-            val timeTok = toks[0]
+            val land = toks[0].startsWith("@")
+            val timeTok = toks[0].removePrefix("@")
             val beatPos: Double? = if (timeTok.startsWith("b")) (timeTok.drop(1).toDoubleOrNull() ?: err("TIME '$timeTok' is not bN")) else null
             val atS = beatPos?.let { beatAt(it, timeTok) } ?: (timeTok.toDoubleOrNull()?.takeIf { it >= 0.0 } ?: err("TIME '$timeTok' is neither seconds nor bN"))
-            val atMs = Math.round(atS * 1000)
-            if (atMs < lastLineMs) err("the time goes backwards (${fmt(atS)} s after ${fmt(lastLineMs / 1000.0)} s)")
+            val atMs = Math.round(atS * 1000) - startMs
+            if (atMs < 0) err("${fmt(atS)} s lies under the logo, which ends at ${fmt(startMs / 1000.0)} s")
+            if (atMs < lastLineMs) err("the time goes backwards (${fmt(atS)} s after ${fmt((lastLineMs + startMs) / 1000.0)} s)")
             lastLineMs = atMs
             val verb = toks.getOrNull(1) ?: err("a TIME with no verb")
             val args = toks.drop(2)
+            if (land && verb !in GESTURES && verb != "open" && verb != "set") err("`@` is for an input (a gesture, `open`, `set`)")
             when {
                 verb in GESTURES -> {
                     val (eventId, stock) = GESTURES.getValue(verb)
@@ -124,10 +148,10 @@ internal object FilmSheet {
                     for (k in 0 until times) {
                         val tMs = when {
                             k == 0 -> atMs
-                            stepB != null -> Math.round(beatAt(beatPos!! + k * stepB!!, "$timeTok + ${k}×${fmt(stepB!!)}b") * 1000)
-                            else -> Math.round((atS + k * stepS!!) * 1000)
+                            stepB != null -> Math.round(beatAt(beatPos!! + k * stepB!!, "$timeTok + ${k}×${fmt(stepB!!)}b") * 1000) - startMs
+                            else -> Math.round((atS + k * stepS!!) * 1000) - startMs
                         }
-                        cues += Cue(n, tMs, Gesture(verb, eventId, stock), line, k + 1)
+                        cues += Cue(n, tMs, Gesture(verb, eventId, stock), line, k + 1, land)
                     }
                 }
                 verb == "set" -> {
@@ -136,6 +160,11 @@ internal object FilmSheet {
                         val k = a.substringBefore('=', "")
                         if (k.isEmpty() || '=' !in a) err("'$a' is not K=V")
                         val vText = a.substringAfter('=')
+                        if (k.startsWith("music.")) {
+                            val row = musicRow(k) ?: err("Music has no '$k' (its keys: ${MUSIC.keys.joinToString(" ")})")
+                            return@map k to (row.options.firstOrNull { it.second == vText }?.first
+                                ?: err("'${row.label}' has no '$vText' (${row.options.joinToString(" ") { it.second }})"))
+                        }
                         // JSON where it is JSON (a number, true/false, an array, a quoted string); any other word is a string
                         // (the parser takes a bare word as an unquoted literal, which the settings' decoder then refuses)
                         val parsed = try { Json.parseToJsonElement(vText) } catch (e: Exception) { null }
@@ -144,8 +173,28 @@ internal object FilmSheet {
                         val v: JsonElement = if (parsed == null || bare) JsonPrimitive(vText) else parsed
                         k to v
                     }
-                    check(kv)?.let { err(it) }
-                    cues += Cue(n, atMs, SetKeys(kv), line)
+                    check(kv.filter { musicRow(it.first) == null })?.let { err(it) }
+                    cues += Cue(n, atMs, SetKeys(kv), line, land = land)
+                }
+                verb == "open" -> {
+                    val name = args.firstOrNull() ?: err("`open NAME [/STEP]` needs a NAME")
+                    val row = SceneWorld.MAIN.indexOf(name)
+                    if (row < 0) err("Main shows no '$name' (its rows: ${SceneWorld.MAIN.joinToString(" ")})")
+                    val step = args.getOrNull(1)
+                    if (args.size > 2 || step?.startsWith("/") == false) err("`open NAME [/STEP]` takes no more")
+                    val inBeats = step?.endsWith("b") == true
+                    if (inBeats && beatPos == null) err("a step in beats needs a beat TIME (bN)")
+                    val by = if (step == null) OPEN_STEP_S else step.drop(1).removeSuffix("b").toDoubleOrNull()?.takeIf { it > 0 } ?: err("'$step' is not /SECONDS or /Kb")
+                    val notches = (1 until SceneWorld.MAIN.size).mapNotNull { k ->
+                        val s = if (!inBeats) atS - k * by else if (beatPos!! - k * by < 1.0) null else beatS(beatsS, beatPos - k * by)
+                        s?.let { Math.round(it * 1000) - startMs }?.takeIf { it >= 0 }
+                    }
+                    cues += Cue(n, atMs, Open(name, row, notches), line, land = land)
+                }
+                verb == "cut" -> {
+                    if (args.size < 2) err("`cut FILE LEN` needs both")
+                    val len = args.last().toDoubleOrNull()?.takeIf { it > 0 } ?: err("'${args.last()}' is not a LEN in seconds")
+                    cues += Cue(n, atMs, Cut(line.substringAfter(verb).trim().removeSuffix(args.last()).trim(), Math.round(len * 1000)), line)
                 }
                 verb == "label" -> {
                     val t = line.substringAfter(verb).trim()
@@ -157,14 +206,19 @@ internal object FilmSheet {
                     endMs = atMs
                     cues += Cue(n, atMs, End, line)
                 }
-                verb == "open" || verb == "cut" -> err("`$verb` is F2's, not built in F1")
                 else -> err("unknown verb '$verb'")
             }
         }
         val end = endMs ?: throw SheetError("the sheet has no `end`")
         val sorted = cues.sortedBy { it.atMs }     // stable: a repeat lands among the later lines in time order
-        sorted.firstOrNull { it.atMs > end }?.let { throw SheetError("line ${it.line} ('${it.source}'): its repeat ${it.rep} at ${fmt(it.atMs / 1000.0)} s is after `end`") }
-        return Sheet(height, sorted, end, beatsUsed.toList())
+        sorted.firstOrNull { it.atMs > end }?.let { throw SheetError("line ${it.line} ('${it.source}'): its repeat ${it.rep} at ${fmt((it.atMs + startMs) / 1000.0)} s is after `end`") }
+        for (cut in sorted) {
+            val len = (cut.act as? Cut)?.lenMs ?: continue
+            sorted.firstOrNull { it !== cut && it.atMs in cut.atMs until cut.atMs + len && !(it.act is Label && it.atMs == cut.atMs) }?.let {
+                throw SheetError("line ${cut.line} ('${cut.source}'): it would cover line ${it.line} ('${it.source}') at ${fmt((it.atMs + startMs) / 1000.0)} s")
+            }
+        }
+        return Sheet(height, sorted, end, beatsUsed.toList(), startMs)
     }
 
     /** Null when every key of [kv] is a stored setting that holds its value unclamped; else why not. */
@@ -174,6 +228,12 @@ internal object FilmSheet {
         kv.firstOrNull { it.first !in names }?.let { return "'${it.first}' is not a setting" }
         val s = try { apply(ShellSettings(), kv) } catch (e: Exception) { return "a value the settings cannot hold (${e.message?.lineSequence()?.firstOrNull()})" }
         return mismatch(s, kv)?.let { "refused: $it (clamped)" }
+    }
+
+    /** The time of beat [pos] (1-based, a fraction between its neighbours) in [beats]. */
+    private fun beatS(beats: List<Double>, pos: Double): Double {
+        val k = kotlin.math.floor(pos).toInt()
+        return if (k >= beats.size) beats[k - 1] else beats[k - 1] + (pos - k) * (beats[k] - beats[k - 1])
     }
 
     fun fmt(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else "%.3f".format(java.util.Locale.ROOT, v).trimEnd('0')

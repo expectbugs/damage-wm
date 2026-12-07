@@ -216,6 +216,14 @@ class TransitionShellTest {
             // C3 DW-1a: the wheel's lane too (its block at stage 5 on 256 KiB, staged after Main's and the notice's)
             until("the idle lanes at rest") { onLoop { shell.noticeLaneDoneForTest() && shell.wheelLaneDoneForTest() && !shell.cacheWorkInFlight } }
             settle("up, the idle lanes at rest")
+            untilEmblem()
+        }
+
+        /** Stage A1: the emblem block's lane at rest — no tier checks the Batman, or its block is counted — and no cache
+         *  work on its way (one evaluation on the loop deciding). */
+        suspend fun untilEmblem() {
+            until("the emblem block at rest") { onLoop { shell.emblemLaneDoneForTest() && !shell.cacheWorkInFlight } }
+            settle("the emblem block at rest")
         }
 
         /** A ring gesture: the hook on both lenses, then its stock message through the transport — as the ring's own (the

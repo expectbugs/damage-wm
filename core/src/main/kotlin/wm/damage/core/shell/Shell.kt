@@ -51,6 +51,7 @@ import wm.damage.core.transport.bind
 import wm.damage.core.transport.effects
 import wm.damage.core.transport.pulse
 import wm.damage.core.transport.transitionRegion
+import wm.damage.core.transport.emblemBlock
 import wm.damage.core.transport.TransportEvent
 import wm.damage.core.util.Log
 import wm.damage.core.wire.EvenHubMsg
@@ -472,6 +473,8 @@ class Shell(
         /** Stage L: read at a paint, on the loop (the transport's state one read). */
         override fun lanesInForce(): Boolean = lanesInForce(transport.state.value)
         override fun lanesHeld(): Boolean = lanes.open
+        override fun laneSay(why: String) = this@Shell.laneSay(why)
+        override fun flushMs(bytes: Int): Long = transport.state.value.let { Math.round(it.floorMsEma + it.transferMsPerKbEma * bytes / 1024) }
 
         override fun noticeFormatter(app: String, format: ((wm.damage.core.app.NoticeRecord) -> String)?) {
             if (format == null) noticeFormatters.remove(app) else noticeFormatters[app] = format
@@ -1351,6 +1354,7 @@ class Shell(
             comp.requestKeyframe("session start")
             localSessionStart()                   // build C2 (P1): the start's bind batch rides the keyframe's tail
             noticeReset(); noticeStepsSaid.clear()  // build K1-4a: a fresh lease frees the cache — the notice's programs go again
+            emblemReset()                         // stage A1: and the emblem block
             lanes.reset("session start"); laneSaid.clear()   // stage L: and the held lanes' areas; every instance ended with the lease
             pulseChain.reset(); pulseFlushes.clear(); flushesOut.clear()      // C4 K5: nothing is sent until a stretch is due (§8.11); no answer of the old session counts
             txb.end("a new session started (the lease's fresh acquire frees the cache)")   // C3 stage TXB
@@ -1509,7 +1513,9 @@ class Shell(
                     is Msg.Notice -> handleNotice(m.n)
                     // P6 item 2 (LC-1): a parked window's request composes nothing; its divider tick rides the chrome
                     is Msg.Invalidate -> if (!showsRequestOf(m.windowId)) chromeDirty = true
-                        else if (mode == Mode.EXCLUSIVE) paintExclusiveDelta()
+                        // Music stage L2X: the window's own height (a Size set while its whole-panel mode is up) re-lays the
+                        // shell here as in the window mode — the swap repaints the panel whole
+                        else if (mode == Mode.EXCLUSIVE) { if (!syncLayout()) paintExclusiveDelta() }
                         else if (mode != Mode.SILENT) { syncLayout(); composeContent() }
                     is Msg.Run -> m.action()
                     is Msg.Shutdown -> try {
@@ -1898,6 +1904,7 @@ class Shell(
                 val old = v.model.topLine
                 val step = v.stepLines().coerceAtLeast(1) * docAccelFactor(v, delta)
                 val top = (old + delta * step).coerceIn(0, maxTop)
+                if (delta > 0 && top == maxTop && v.onPastEnd != null) { liftNotificationBox(); v.onPastEnd.invoke(); composeContent(); scheduleSave(); return }
                 if (top == old) return
                 v.model.topLine = top
                 liftNotificationBox()
@@ -2945,7 +2952,7 @@ class Shell(
     }
 
     /**
-     * The notice's programs (idle lane, after the atlas and before Page staging): laid out again when the box's
+     * The notice's programs (idle lane, after the atlas and the emblem block's lane, before Page staging): laid out again when the box's
      * geometry, the depth, the cache or the arrival rows change, and each written into its slot of the notice region by
      * the stage lane and counted by the ledger as a staged strip is. A record a cleared lane left SENT goes again.
      */
@@ -3055,6 +3062,69 @@ class Shell(
         noticeOwed = null; noticePlayFlush = null; noticeEngineOff = null
     }
 
+    // ------------------------------------------------------------------ stage A1: the emblem block
+    /**
+     * Stage A1 (`private/build087/ANIM-A-spec.md` §2.1, §3; decisions D27): the Batman's emblem record resident in the
+     * emblem block below the transition slots (`LinkState.emblemBlock`) — one record of the stage lane's own books
+     * ([ownRecs]), so the ledger counts its write as it counts a notice program's: PROVEN at the field-17 count, WANTED again
+     * at a shortfall or a lost base (both act only on an ACKED record, so a counted block is never written again within its
+     * session, and no Batman run can be drawing from a block being written). Written once a session while ladder stage 5
+     * is in force and a tier checks the Batman; null until then and after [emblemReset] (every session start: a fresh lease
+     * frees the cache; another writer in the cache). An act draws from it only once it is PROVEN ([emblemSource]).
+     */
+    private var emblemRec: StagedRecord? = null
+    /** The record could not be read this session (said once; the Batman then leaves every act's pick with the reason). */
+    private var emblemRefused: String? = null
+    private class EmblemStageKey : StageKey(EmblemStageKey::class, 0, 1, 0, 0) { override fun toString() = "the emblem block" }
+
+    private fun emblemReset() { emblemRec = null; emblemRefused = null }
+
+    /** Some tier checks the Batman (else the block is not written: nothing would draw from it). */
+    private fun emblemWanted(): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { wm.damage.core.motion.Transitions.Effect.BATMAN.id in settings.effectsOf(it) }
+
+    /** The block's lane (idle, after the atlas, Main's staging pieces and the list lane, ahead of the notice's programs —
+     *  stage A1Y, decisions D74 item 4: after a wake the block waits for one count of its own, not for the notice's three to
+     *  nine): its one record at the block's first byte, written through the stage lane's own door ([stageOwnRecord]) and
+     *  counted by the ledger. Not while a glyph run holds the cache writes:
+     *  the block lies between the atlas's fonts and the slots, inside an Encode or Matrix run's read range (§7.11, Pacing). */
+    private suspend fun pumpEmblemStage(st: LinkState): Boolean {
+        val block = st.emblemBlock ?: return false
+        if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false
+        if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld || !ledgerReadable(st)) return false
+        val rec = emblemRec ?: try {
+            val b = wm.damage.core.motion.Emblem.record
+            StagedRecord(EmblemStageKey(), Gray8(1, 1), b.copyOf((b.size + 3) / 4 * 4)).also { it.off = block.first; emblemRec = it }
+        } catch (e: wm.damage.core.geom.LintError) {
+            emblemRefused = e.message ?: "unreadable"
+            journal.note("transition", "the emblem block is not written: ${e.message} — the Batman leaves every act's pick this session")
+            return false
+        }
+        if (rec.state == StagedRecord.State.SENT && stageInFlightRec !== rec) rec.state = StagedRecord.State.WANTED
+        if (rec.state != StagedRecord.State.WANTED) return false
+        return stageOwnRecord(rec, st)
+    }
+
+    /** Stage A1: the emblem as a Batman act draws it — refused ([wm.damage.core.geom.LintError], so the Batman leaves the
+     *  act's pick with the reason) until the block's write is counted this session. ONE read of the record's state. */
+    private fun emblemSource(st: LinkState): wm.damage.core.motion.Motion.Source.Record {
+        val block = st.emblemBlock ?: throw wm.damage.core.geom.LintError("The Batman: no emblem block below stage 5")
+        emblemRefused?.let { throw wm.damage.core.geom.LintError("The Batman: the emblem's record is not readable ($it)") }
+        val rec = emblemRec
+        // stage A1Y (decisions D74 item 3): the cause where the lane cannot write — the notice's sibling's words
+        if (rec == null && !ledgerReadable(st))
+            throw wm.damage.core.geom.LintError("The Batman: the emblem block's write cannot be counted on the glasses (Cached text off, or no count on this build)")
+        val state = rec?.state
+        if (rec == null || rec.off != block.first || state != StagedRecord.State.PROVEN)
+            throw wm.damage.core.geom.LintError("The Batman: the emblem block's write is " + (if (rec == null) "not made yet" else "not counted yet (${state?.name?.lowercase()})"))
+        return wm.damage.core.motion.Motion.Source.record(block.first / 4, wm.damage.core.motion.Emblem.record)
+    }
+
+    /** Tests (on the loop): the block's lane has nothing left to do — no tier checks the Batman, no block this session,
+     *  or its record is counted. */
+    internal fun emblemRecordForTest(): StagedRecord? = emblemRec
+    internal fun emblemLaneDoneForTest(): Boolean = transport.state.value.emblemBlock == null || !emblemWanted() ||
+        emblemRefused != null || emblemRec?.state == StagedRecord.State.PROVEN
+
     /** The arrival a box about to show takes ([Notifications.arrivalFor]): a random pick among the `Popup ·` rows that are
      *  on (none on: at once); the engine's styles only where their program is counted, else today's unfurl. */
     private fun noticeArrival(n: Notifications.Notice): Notifications.Arrival {
@@ -3080,7 +3150,8 @@ class Shell(
     private var laneInForceWas = false
 
     /** The stage lane's own books beside the registry — the notice's programs and the lanes' areas — for the ledger. */
-    private fun ownRecs(): List<StagedRecord> = noticeProgs.map { it.rec } + lanes.records + txb.records   // C3 stage TXB: the probe's
+    private fun ownRecs(): List<StagedRecord> = noticeProgs.map { it.rec } + lanes.records + txb.records +   // C3 stage TXB: the probe's
+        listOfNotNull(emblemRec)                                                                              // stage A1: the emblem block
 
     // ------------------------------------------------------------------ C3 stage TXB: the probe `txbench`
     /** The probe's run (`TxBenchRun`; `private/c3-design/TX-spec.md` §1.2): only `probe txbench=<list>` starts one. */
@@ -3250,13 +3321,15 @@ class Shell(
                 return null to "a lane off the grid"
             }
         }
-        // a notice box over a lane: its paint goes there, and its PLAY's close pass would end its own timer (spec §4.1) —
-        // the box at its nearer depth and the lanes at theirs, each widened by the largest shift (32 px) either way
+        // a notice box over the lanes' box: its paint goes there, and its PLAY's close pass would end its own timer (spec
+        // §4.1) — the notice at its nearer depth and the lanes at theirs, each widened by the largest shift (32 px) either
+        // way. The lanes' BOX (Music stage L2, MUS-spec §4): with more than one lane the chain owns their bounding box, and
+        // a notice between them would lie under the owner
         val n = notifications.current
         if (notifications.active && n != null) {
             val box = notifications.fullRect(n, layout, false)
             val wide = Rect(box.x - 32, box.y, box.w + 64, box.h)
-            if (spec.rects.any { Rect(it.x - 32, it.y, it.w + 64, it.h).overlaps(wide) }) return null to "a notice box over a lane"
+            if (spec.box.let { Rect(it.x - 32, it.y, it.w + 64, it.h) }.overlaps(wide)) return null to "a notice box over a lane"
         }
         return spec to null
     }
@@ -9496,6 +9569,7 @@ class Shell(
             layout.content.w - Layout.RAIL_W, lines * v.lineHeight)
         if (slides.size != 1 || slides[0].region != region) {
             slides = listOf(Slide(comp, region, cachedText) { g, y0, h -> paintDocSlice(g, v, y0, h) })
+            slides[0].splitStrip = { y0, h -> pictureEnters(v, y0, h) }
         }
         slides[0].frames = settings.slideFrameCount()
         slides[0].splitFills = splitFills()
@@ -9504,6 +9578,20 @@ class Shell(
         kit.paintRail(comp.composed, layout, v.model.topLine.toDouble() / maxTop,
             (layout.content.h.toLong() * lines / maxOf(1, v.lineCount())).toInt())
             ?.let { comp.damage(it) }
+    }
+
+    /** SCR S1b (D114 C 7): a picture enters with the strip of document rows [y0, y0+h): its pixels are kilobytes whatever
+     *  the text cache does, so the translation goes first ([splitFills] is no for them while the cache serves). A line a
+     *  proven record holds is one draw and no picture here. `Slide fill` = whole keeps every strip whole; and nothing splits
+     *  while a surface floats on the content, as in [paintCanvasOf]. */
+    private fun pictureEnters(v: WindowView.DocView, y0: Int, h: Int): Boolean {
+        if (settings.slideFill == "whole" || surfaceFloats()) return false
+        val key = if (stage.records.isEmpty()) null else v.contentKey()
+        val region = docRegion(v)
+        return (Math.floorDiv(y0, v.lineHeight)..Math.floorDiv(y0 + h - 1, v.lineHeight)).map { v.model.topLine + it }.any {
+            it in 0 until v.lineCount() && v.picture(it) &&
+                stage.recordFor(it, key, v.lineHeight, region.w)?.state != StagedRecord.State.PROVEN
+        }
     }
 
     private fun paintDocSlice(g: Gray8, v: WindowView.DocView, y0: Int, h: Int) {
@@ -9607,6 +9695,7 @@ class Shell(
         if (atlas != null && st.cacheWriter.isNotEmpty() && st.cacheWriter != atlasTag && st.cacheWriter != atlasForeignWriter) {
             atlasForeignWriter = st.cacheWriter
             noticeReset()                         // build K1-4a: the notice's programs are cache bytes another writer may have
+            emblemReset()                         // stage A1: so is the emblem block
             lanes.reset("another writer touched the cache")   // stage L: so are the lanes' areas
             txb.end("another writer touched the cache")        // C3 stage TXB: and the probe's records
             journal.note("atlas", "the texture cache was written by '${st.cacheWriter}' mid-session — the atlas is dropped, cached text is pixels until the next session or a Cached text toggle")
@@ -9939,7 +10028,7 @@ class Shell(
             // the wheel's preview over Main before Main's staging step (decisions AL.1): a staging's paint turns are not
             // what the preview waits for
             if (!animated && !pumpLedger(st) && !pumpAtlas(st) && !settlePreview() && !pumpStagePiece(st) && !mainList.pumpLane(st) &&
-                !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)
+                !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)
         }
         lanesAfter()                          // stage L: the chain's PLAY or PLAY-AFTER alone, after the frame
         txbAfter(st)                          // C3 stage TXB: the probe's next PLAY alone, after the frame
@@ -10088,7 +10177,8 @@ class Shell(
             try {
                 run = transitionRunOf(st, tier, effect, reversed, area, at4, k, tagOut, tagIn, before, plane)
             } catch (e: wm.damage.core.geom.LintError) {
-                if (effect.glyphs && pool.remove(effect)) { leftOut += "${effect.label} (${e.message})"; continue }
+                // stage A1: and the Batman, whose emblem block is not counted yet
+                if ((effect.glyphs || effect.resident) && pool.remove(effect)) { leftOut += "${effect.label} (${e.message})"; continue }
                 if (leftOut.isNotEmpty()) journal.note("transition", "left out of this act's pick: ${leftOut.joinToString("; ")}")
                 journal.note("transition", "$what is refused offline (${e.message}) — the screen lands at once, as without stage 5")
                 return
@@ -10158,8 +10248,9 @@ class Shell(
             }
         }
         val timing = wm.damage.core.motion.Transitions.timingFor(effect, settings.lengthOf(tier), settings.framesOf(tier), area, glyphs?.cells ?: 0)
+        val emblem = if (effect.resident) emblemSource(st) else null           // stage A1: counted this session, or left out
         val b = wm.damage.core.motion.Transitions.build(fx, effect, reversed, area, timing, at4, CfwModes.TRANSITION_SLOT,
-            settings.depth, seed = k and 0xFFFF, glyphs = glyphs, plane = plane)
+            settings.depth, seed = k and 0xFFFF, glyphs = glyphs, plane = plane, emblem = emblem)
         if (effect.glyphs && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))
             throw wm.damage.core.geom.LintError("a half costs ${maxOf(b.outCost, b.inCost)} u, past " +
                 "${minOf(wm.damage.core.motion.Transitions.SHARE_MAX_PERCENT, transitionShareForTest)} % of the step budget's cap")

@@ -108,6 +108,7 @@ class MusicGlasses(
         val sourcesMoved = sources != lyricsSources
         lyricsSources = sources
         if (sourcesMoved && registered) pushLyricsSources()
+        lyricsEffect = MusicCore.lyricsEffect(r)
         vizName = MusicCore.viz(r).takeIf { it in VIZ_NAMES } ?: "Off"
         vizRate = MusicCore.vizRate(r)
         mmCard = MusicCore.mm(r, "card"); mmLyrics = MusicCore.mm(r, "lyrics"); mmViz = MusicCore.mm(r, "viz")
@@ -212,6 +213,8 @@ class MusicGlasses(
     /** S1-4: the lyric offsets the presenter set and the record has not yet shown (the first flush). */
     private val offsetsAsked = HashMap<String, Int>()
     private var lyricsSources = "lrclib+local"
+    /** Stage W: `Lyrics effect`, None or Wipe ([wipeLook]). */
+    private var lyricsEffect = "Wipe"
     private var vizName = "Off"
     private var vizRate = 8
     private var mmCard = true
@@ -300,7 +303,7 @@ class MusicGlasses(
             // no queue level open: only the Now Playing surface cares, and it
             // has no cursor — repaint and be done
             invalidateRows()
-            if (before.entry?.qid != s.entry?.qid) { lyricsGen++; if (top.kind == Kind.LYRICS || exclusive) loadLyrics() }
+            if (before.entry?.qid != s.entry?.qid) { lyricsGen++; if (lyricsFront()) loadLyrics() }
             if (s.problem.isNotEmpty() && s.problem != before.problem) setNotice(s.problem)
             if (active || exclusive) render()
             if (before.play != s.play) scheduleTimeTick()       // stage L: the time text's second follows the play state
@@ -324,7 +327,7 @@ class MusicGlasses(
             else -> r.model.cursor.coerceIn(0, maxOf(0, after.size - 1))
         }
         if (userMoved && !(trackChanged && !userMoved)) r.model.cursor = rest else setQueueCursor(rest)
-        if (trackChanged) { lyricsGen++; if (top.kind == Kind.LYRICS || exclusive) loadLyrics() }
+        if (trackChanged) { lyricsGen++; if (lyricsFront()) loadLyrics() }
         if (s.problem.isNotEmpty() && s.problem != before.problem) setNotice(s.problem)
         if (active || exclusive) render()
         if (before.play != s.play) scheduleTimeTick()           // stage L
@@ -350,7 +353,7 @@ class MusicGlasses(
         if ((top.kind == Kind.QUEUE || top.kind == Kind.NOWPLAYING) && active && now - lastCardRepaint >= CARD_PACE_MS &&
             !(held && top.kind == Kind.NOWPLAYING)) { lastCardRepaint = now; render() }
         if (top.kind == Kind.SEEK && active) render()
-        if (top.kind == Kind.LYRICS) scheduleLyricFlush()
+        if (lyricsFront()) scheduleLyricFlush()
         if (exclusive && !held) exclusiveTick(posMs)              // stage L: the 5 % bucket goes where the glasses grow the bar
     }
 
@@ -525,7 +528,7 @@ class MusicGlasses(
             // ring's two continuous gestures do the two continuous things —
             // scroll is the volume (the 8 % session's lesson: the level must
             // be both visible AND reachable without a menu), tap is the menu
-            Kind.NOWPLAYING -> { demandArt(); WindowView.CanvasView(::paintNowPlaying,
+            Kind.NOWPLAYING -> { demandArt(); demandLyrics(); WindowView.CanvasView(::paintNowPlaying,
                 onScroll = { d -> player.setVolume(st.volume + d * 5, "ring"); render() },
                 onTap = { openMenu() }) }
             else -> {
@@ -1376,6 +1379,10 @@ class MusicGlasses(
     }
 
     // ================================================================ lyrics (§3.7 — the scheduler runs from the player's real position)
+    /** A synced line is shown now: the Lyrics level, Music Mode and (stage W, MUS-spec §1 point 8) Now Playing — each loads the
+     *  track's lyrics, and each has its line moved on at its stamp, a pause's end included. */
+    private fun lyricsFront(): Boolean = top.kind == Kind.LYRICS || exclusive || (active && top.kind == Kind.NOWPLAYING)
+
     private fun demandLyrics() {
         if (!active && !exclusive) return
         val tid = st.track?.id ?: return
@@ -1404,26 +1411,30 @@ class MusicGlasses(
                         else -> { lyricsPlain = (ly.plain ?: "").split('\n'); lyricsState = "plain" }
                     }
                 }.onFailure { e -> lyricsState = "failed: ${e.message}" }
-                if (top.kind == Kind.LYRICS) { render(); scheduleLyricFlush() }
-                if (exclusive) render()
+                if (lyricsFront()) { render(); scheduleLyricFlush() }
             }
         }
     }
 
-    /** Arm the next line's repaint AHEAD of its stamp (the display latency
-     *  is modeled at the measured `60 + bytes/50` — a lyric repaint is a
-     *  few hundred bytes); generation-stamped, one arm at a time. */
-    private fun scheduleLyricFlush() {
+    /** How far ahead of its stamp a line's repaint goes: the link's own estimate for the bytes it sends (stage W, D11 (7);
+     *  an estimate that moves between the arm and the paint arms the rest of the way again). */
+    private fun lyricLeadMs(): Long { val b = if (exclusive) MM_LYRIC_BYTES else LYRIC_BYTES; return services?.flushMs(b) ?: LYRIC_DISPLAY_MS }
+
+    /** Arm the next line's repaint AHEAD of its stamp ([lyricLeadMs]);
+     *  generation-stamped, one arm at a time. [painted] (stage WF): from a flush's own callback, whose paint already shows the line
+     *  heard a lead from now — the next is asked from that place, or it would be armed at 0 ms again through the whole lead. */
+    private fun scheduleLyricFlush(painted: Boolean = false) {
         val p = lyricsParsed ?: return
         if (st.play != PlayState.PLAYING) return
         val gen = ++lyricsGen
-        val delay = LyricsSync.nextFlushDelay(p.lines, player.positionMs(), lyricsOffset().toLong(), LYRIC_DISPLAY_MS) ?: return
+        val lead = lyricLeadMs(); val off = lyricsOffset().toLong()
+        val delay = (if (painted) LyricsSync.nextFlushDelay(p.lines, player.positionMs() + lead, off, 0) else LyricsSync.nextFlushDelay(p.lines, player.positionMs(), off, lead)) ?: return
         bg.launch {
             delay(delay)
             onShell {
                 if (gen != lyricsGen) return@onShell
-                if (top.kind == Kind.LYRICS || exclusive) render()
-                if (st.play == PlayState.PLAYING) scheduleLyricFlush()
+                if (lyricsFront()) render()
+                if (st.play == PlayState.PLAYING) scheduleLyricFlush(painted = true)
             }
         }
     }
@@ -1434,7 +1445,7 @@ class MusicGlasses(
      *  2026-09-02: the early render used to spin until the stamp passed). */
     private fun currentLyricLine(): Int {
         val p = lyricsParsed ?: return -1
-        return LyricsSync.lineAt(p.lines, LyricsSync.heardPos(player.positionMs() + LYRIC_DISPLAY_MS, lyricsOffset().toLong()))
+        return LyricsSync.lineAt(p.lines, LyricsSync.heardPos(player.positionMs() + lyricLeadMs(), lyricsOffset().toLong()))
     }
 
     private fun paintLyrics(g: Gray8, r: Rect) {
@@ -1575,6 +1586,7 @@ class MusicGlasses(
     private fun paintNowPlaying(g: Gray8, r: Rect) {
         g.fillRect(r, Level.BG)
         npBar = null                                          // stage L: set again where the bar is painted as a lane
+        npLine = null                                         // stage W: and the lyric line
         val e = st.entry
         if (e == null) {
             // `entry` is queue[index], so this is reached ONLY with an empty
@@ -1671,8 +1683,9 @@ class MusicGlasses(
 
         // ---- the current lyric line, when there is one and it fits
         if (y + lineH(fLyric) <= r.bottom - 8) {
-            val line = nowPlayingLyric()
-            if (line.isNotEmpty()) Draw.fit(g, tx, x, y, dn(line, fLyric), Level.MID, fLyric, r.w - 32)
+            paintNpLine(g, x, y, nowPlayingLine(), r.w - 32)
+            if (wipeLook() && lyricsParsed != null && lyricsFor == t.id)
+                npLine = Rect(x, y, Geometry.snapX(r.w - 32 + Geometry.X_STEP - 1), lineH(fLyric)) to r.w - 32
         }
     }
 
@@ -1685,13 +1698,15 @@ class MusicGlasses(
     private var npArtPx = 160
     private fun nowPlayingArtPx(): Int = npArtPx
 
-    /** The synced lyric line for the position — only from lyrics ALREADY
-     *  loaded for this track (a paint never fetches: the L1 class), and only
-     *  when the Lyrics level or Music Mode put them there. */
-    private fun nowPlayingLyric(): String {
-        if (lyricsFor != (st.track?.id ?: -1)) return ""
-        val p = lyricsParsed ?: return ""
-        return p.lines.getOrNull(currentLyricLine())?.text ?: ""
+    /** The synced lyric line for the position (−1: none) — only from lyrics
+     *  ALREADY loaded for this track (a paint never fetches: the L1 class;
+     *  [view] asks for them). */
+    private fun nowPlayingLine(): Int = if (lyricsFor != (st.track?.id ?: -1)) -1 else currentLyricLine()
+
+    /** Now Playing's lyric line [i] at (x, y), [w] wide: its words, nothing where it has none. */
+    private fun paintNpLine(g: Gray8, x: Int, y: Int, i: Int, w: Int) {
+        val line = lyricsParsed?.lines?.getOrNull(i)?.text ?: ""
+        if (line.isNotEmpty()) Draw.fit(g, tx, x, y, dn(line, fLyric), Level.MID, fLyric, w)
     }
 
     private fun paintVolume(g: Gray8, r: Rect) {
@@ -1725,6 +1740,8 @@ class MusicGlasses(
      *  ON, and a stale layout then paints lyric lines past the rect it
      *  reports as damaged (review 2026-09-02). */
     private var mmLayoutKey: Any? = null
+    /** Stage L2X: the layout the last exclusive paint drew; a new one is painted whole ([paintExclusive]). */
+    private var mmPainted: MmLayout? = null
     private var mmCardKey: Any? = null
     private var mmLyricsKey: Any? = null
     private var mmClockKey: Any? = null
@@ -1836,10 +1853,13 @@ class MusicGlasses(
             scheduleLyricFlush()
             // the visualizer's frame ticks — a paced loop with a generation
             // stamp, running only while the mode is on and a track plays
-            if (vizName != "Off" && mmViz) bg.launch {
+            // stage L2X: started whatever the visualizer's choice — one set while the mode is up (from another surface) has its
+            // frames; a tick while it is off posts nothing
+            bg.launch {
                 while (exclusive && gen == mmVizGen) {
                     delay((1000L / vizRate.coerceIn(1, 30)))
                     if (gen != mmVizGen) break
+                    if (vizName == "Off" || !mmViz) continue
                     // KEYED (P7 item 3, OS-4; §72's rule, as the 1 Hz tick): a stop leaves `exclusive` and the
                     // generation as they were, and an unkeyed post queued 8 messages a second while the shell was down
                     // stage S: not while Scope's chain is open — the glasses draw the strip; it repaints once a second (ruling 8)
@@ -1874,6 +1894,11 @@ class MusicGlasses(
     private var npBar: Rect? = null
     private var mmBar: Rect? = null
     private var mmTimes: Rect? = null
+    /** Stage W: the current lyric line's row as the last paint drew it with the Wipe on (on the grid), and the width its words
+     *  had (Now Playing's is the row's less the grid's step). Null: no synced line there. */
+    private var npLine: Pair<Rect, Int>? = null
+    private var mmLine: Pair<Rect, Int>? = null
+    private var lineLane: MusicMotion.LineLane? = null
     private class MmTimes(val x: Int, val rowTop: Int, val w: Int, val big: Boolean)
     private var mmTimesGeo: MmTimes? = null
     private var mmTimeKey: Any? = null
@@ -1905,6 +1930,23 @@ class MusicGlasses(
      *  each second. Otherwise everything as below stage 5. */
     private fun lanesOn(): Boolean = services?.lanesInForce() == true
 
+    /** Stage W: the glasses wipe the current lyric line (`Lyrics effect`), where Scope is not the set. */
+    private fun wipeLook(): Boolean = lanesOn() && lyricsEffect == "Wipe" && !scopeTruth()
+
+    /** The current line as the Wipe's lane — where the window painted it, its pictures the window's own paint — kept, with the
+     *  records made so far, until something they follow moves (the lyrics, the row, the faces). */
+    private fun lineLane(): MusicMotion.LineLane? {
+        val (row, w) = (if (exclusive) mmLine else npLine) ?: return null
+        val p = lyricsParsed ?: return null
+        if (!wipeLook() || lyricsFor != st.track?.id) return null
+        val mm = exclusive
+        val key = listOf(lyricsFor, lyricsSeq, mm, row, w, styleTransform(fLyric), styleTransform(fLyricDim))
+        lineLane?.takeIf { it.key == key }?.let { return it }
+        return MusicMotion.LineLane(key, row, p.lines) { i ->
+            Gray8(row.w, row.h).also { if (mm) paintMmLine(it, 0, 0, p.lines, i, true, Level.HEAD, w) else paintNpLine(it, 0, 0, i, w) }
+        }.also { lineLane = it }
+    }
+
     /** The place the time text and the window's own bar show: the song as heard when this paint's flush lands
      *  ([MusicMotion.heardAt], the one equation, [TIME_LEAD_MS] ahead — the phone path's floor). */
     private fun shownPos(): Long {
@@ -1933,15 +1975,15 @@ class MusicGlasses(
         val t = st.track ?: return null
         val dur = st.durMs.takeIf { it > 0 } ?: t.durMs.toLong()
         if (dur <= 0) return null
-        // stage S: Scope is Music Mode's lane once its data is in hand — the strip ALONE: one program holding the bar and the
-        // strip would own the box between them (`FIRMWARE.md` §7.3: an owner's rect is its tracks' bounding box), and the
-        // lyrics and the peek there would reach the shadow but not the panel while chains run (`MM-S-built.md` §0). The bar
-        // is then the window's own, painted each second with the time line
+        // stage S: Scope is Music Mode's lane once its data is in hand. Stage L2 (MUS-spec §1 point 2): with the card shown its
+        // bar is the set's second lane, in the same programs — they own the two lanes' bounding box (`FIRMWARE.md` §7.3) and
+        // play first a pass-through track over it, so the lyrics, the peek and the time line between reach the panel at the
+        // next step (`WindowLanes`). With the card off the strip is alone
         val strip = mmLayoutCache?.viz
         val scope = if (exclusive && strip != null && scopeTruth()) scopeData() else null
         val (bar, lit) = when {
             scope != null -> strip!! to 0
-            exclusive -> (mmBar ?: return null) to MM_BAR_LIT
+            exclusive -> mmBar to MM_BAR_LIT                   // null: the card is off (stage W: the lyric line may be the set alone)
             active && top.kind == Kind.NOWPLAYING && stack.size == 1 -> (npBar ?: return null) to NP_BAR_LIT
             else -> return null
         }
@@ -1951,7 +1993,16 @@ class MusicGlasses(
         val off = lyricsOffset().toLong()
         // the set is `bar` and `lit`: Scope's strip or the card's bar, so the visualizer, Music Mode's switch for it and
         // Scope's data move the key only where they change the set (`MM-decisions.md`, stage S review pass 1, item 3)
-        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur)
+        // stage L2: with Scope, the card's bar too (null: the card is off)
+        val cardBar = if (scope != null) mmBar else null
+        // stage W: the current lyric line beside the bar, or alone with the card off (with Scope the set is L2's) — while the line
+        // heard now fits a stretch's area; one that does not is the phone's frames, and the bar goes on alone (D54 item 1)
+        fun barLane() = bar?.let { MusicMotion.BarLane(it, lit, BAR_UNLIT, dur) }
+        val at = MusicMotion.heardAt(now, now, player.positionMs(), true, off)
+        val line = lineLane()?.takeIf { l -> l.fits(at, barLane()) || l.needs(at, barLane()).let { (i, bytes, room) ->
+            services?.laneSay("lyric line ${i + 1} fits no area: $bytes B of its record and its table, $room B of room — the phone's frames show it"); false } }
+        if (bar == null && line == null) return null
+        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key)
         // finding 1's class: the key moves with the zero the bar's truth was PAINTED at, so a chain that ends on it is written
         // from a truth that shows the new place — a seek reaches the player a message before the window hears of it, and a
         // pump can come between. Until the paint that move brings, an open chain goes on and none starts
@@ -1964,7 +2015,9 @@ class MusicGlasses(
         // asked at every pump: made again only when its key moved (the bar's record is a picture of its width)
         laneSpec?.takeIf { it.first == key }?.let { return it.second }
         val heard = { t1: Long -> MusicMotion.heardAt(t1, clock(), player.positionMs(), true, off) }
-        return (if (scope != null) MusicMotion.scopeLanes(key, bar, scope, heard) else MusicMotion.barLanes(key, bar, lit, BAR_UNLIT, dur, heard))
+        return (if (scope != null) MusicMotion.scopeLanes(key, bar!!, scope, cardBar?.let { MusicMotion.BarLane(it, MM_BAR_LIT, BAR_UNLIT, dur) }, heard)
+            else if (line != null) MusicMotion.wipeLanes(key, line, barLane(), { !behind(barZero) }, heard)
+            else MusicMotion.barLanes(key, bar!!, lit, BAR_UNLIT, dur, heard))
             .also { laneSpec = key to it }
     }
     private var laneSpec: Pair<List<Any?>, LaneSpec>? = null
@@ -2019,13 +2072,20 @@ class MusicGlasses(
 
     override fun paintExclusive(g: Gray8, safe: Rect, full: Boolean): List<Rect> {
         val l = mmLayout(safe)
+        // stage L2X: a part set while the mode is up (the card, the visualizer's choice, the lyrics, the peek, the clock, the
+        // link: from another surface, the latest real input wins) moves the layout, and each part's key below follows its
+        // content, not its rect — so on a new layout the picture is painted whole: no part left where it no longer is, every
+        // part where it now is (the card's bar back in the lanes' set)
+        val whole = full || l !== mmPainted
+        mmPainted = l
+        if (whole && !full) g.fillRect(safe, Level.BG)
         val out = ArrayList<Rect>()
         demandArtPx(l.artPx)
         if (l.viz != null) demandViz()
         if (l.lyrics != null) demandLyrics()
         // card
         val cardKey = mmCardKeyNow()
-        val cardPainted = l.card != null && (full || cardKey != mmCardKey)
+        val cardPainted = l.card != null && (whole || cardKey != mmCardKey)
         if (cardPainted) { mmCardKey = cardKey; paintMmCard(g, l); out.add(l.card!!) }
         // stage L: with held lanes the elapsed time repaints alone, in its own rect sized from the face's measured ink, once a
         // second (the glasses grow the bar); below stage 5 it rides the card's 5 % bucket as before. The bar's truth repaints
@@ -2043,25 +2103,28 @@ class MusicGlasses(
         // the clock + link ride INSIDE the card's band: a card repaint fills
         // their pixels, so they repaint with it; alone, on their own keys
         val clockKey = mmClockText()
-        if (l.clock != null && (full || clockKey != mmClockKey || (cardPainted && l.card!!.overlaps(l.clock)))) {
+        if (l.clock != null && (whole || clockKey != mmClockKey || (cardPainted && l.card!!.overlaps(l.clock)))) {
             mmClockKey = clockKey
             g.fillRect(l.clock, Level.BG)
             Icons.sevenSegClockMedium(g, l.clock.x + 4, l.clock.y + 2, clockKey.first, clockKey.second)
             if (out.none { it.contains(l.clock) }) out.add(l.clock)
         }
         val linkKey = linkBadge()
-        if (l.link != null && (full || linkKey != mmLinkKey || (cardPainted && l.card!!.overlaps(l.link)))) {
+        if (l.link != null && (whole || linkKey != mmLinkKey || (cardPainted && l.card!!.overlaps(l.link)))) {
             mmLinkKey = linkKey
             g.fillRect(l.link, Level.BG)
             Draw.right(g, tx, l.link.right - 4, l.link.y + 2, dn(linkKey, fSmall), if (st.pcLink.up && stateLine.isEmpty()) Level.DIM else Level.MID, fSmall)
             if (out.none { it.contains(l.link) }) out.add(l.link)
         }
         // lyrics: the current line index + the load state
-        val lyricsKey = listOf(lyricsFor, lyricsState, if (lyricsState == "synced") currentLyricLine() else lyricsPlainPage, st.track?.id)
-        if (l.lyrics != null && (full || lyricsKey != mmLyricsKey)) { mmLyricsKey = lyricsKey; paintMmLyrics(g, l); out.add(l.lyrics) }
+        // stage W: whether the Wipe is on (the current line's row stands still then); with the card off the line's own paint
+        // carries the song's zero (D54 item 8), so a seek inside a line paints it again
+        val lyricsKey = listOf(lyricsFor, lyricsState, if (lyricsState == "synced") currentLyricLine() else lyricsPlainPage, st.track?.id, wipeLook())
+        if (l.lyrics == null) mmLine = null
+        if (l.lyrics != null && (whole || lyricsKey != mmLyricsKey || (mmLine != null && l.card == null && barBehind()))) { mmLyricsKey = lyricsKey; paintMmLyrics(g, l); out.add(l.lyrics) }
         // queue peek
         val peekKey = st.queue.drop(st.index + 1).take(2).map { it.qid }
-        if (l.peek != null && (full || peekKey != mmPeekKey)) { mmPeekKey = peekKey; paintMmPeek(g, l); out.add(l.peek) }
+        if (l.peek != null && (whole || peekKey != mmPeekKey)) { mmPeekKey = peekKey; paintMmPeek(g, l); out.add(l.peek) }
         // the visualizer: one rect per frame, on its own pacing. Stage S: Scope's strip is its lane's truth — at the place
         // the time line shows, its zero kept — and while its chain is open on the glasses it repaints once a second and as
         // soon as the song's zero moves past it (ruling 8; the compositor holds the cells, so no byte goes). The first paint
@@ -2070,7 +2133,7 @@ class MusicGlasses(
         // there would stay the last paint a chain held — a once-a-second paint, or a seek's release paint
         val held = scopeHeld()
         val second = if (held) Math.floorDiv(shownPos(), 1000L) else null
-        if (l.viz != null && (full || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {
+        if (l.viz != null && (whole || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {
             mmVizDue = false; mmVizSecond = second
             if (!held) stripLaned = false
             val r = Viz.byName(vizName)
@@ -2083,7 +2146,7 @@ class MusicGlasses(
                 out.add(painted)
             }
         }
-        return if (full) listOf(safe) else out
+        return if (whole) listOf(safe) else out
     }
 
     private fun demandArtPx(px: Int) { st.track?.id?.let { demandArtPx(it, px) } }
@@ -2175,6 +2238,7 @@ class MusicGlasses(
     private fun paintMmLyrics(g: Gray8, l: MmLayout) {
         val r = l.lyrics ?: return
         g.fillRect(r, Level.BG)
+        mmLine = null
         val lh = lineH(fLyric)
         val x = r.x
         val w = r.w
@@ -2195,19 +2259,30 @@ class MusicGlasses(
                 val p = lyricsParsed ?: return
                 val cur = currentLyricLine()
                 val before = if (l.lyricLines >= 5) 2 else if (l.lyricLines >= 3) 1 else 0
-                for (i in LyricsSync.window(p.lines, maxOf(0, cur), before, l.lyricLines)) {
-                    val isCur = i == cur
-                    // the current line in the large face — unless it would not fit on the
-                    // one row Music Mode gives it, when the smaller face at HEAD level shows
-                    // the WHOLE line (never cut; the window's view wraps instead; review 2026-09-02)
-                    val f = if (isCur && tx.measure(dn(p.lines[i].text, fLyric), fLyric) <= w) fLyric else fLyricDim
-                    val lv = when { isCur -> Level.HEAD; i < cur -> Level.DIM; else -> Level.BODY }
-                    val m = tx.metrics(f)
-                    Draw.fit(g, tx, x, y + (lh - (m.ascent + m.descent)) / 2, dn(p.lines[i].text.ifEmpty { "-" }, f), lv, f, w)
+                // stage W: while the glasses wipe the current line its row stands still and the lines run past it (blank rows before
+                // the first and after the last), so the lane is one rect for the whole song
+                val fixed = wipeLook()
+                if (fixed) {
+                    mmLine = Rect(x, y + before * lh, w, lh) to w
+                    if (l.card == null) barZero = clock() - player.positionMs()
+                }
+                for (i in if (fixed) cur - before until cur - before + l.lyricLines else LyricsSync.window(p.lines, maxOf(0, cur), before, l.lyricLines)) {
+                    paintMmLine(g, x, y, p.lines, i, i == cur, when { i == cur -> Level.HEAD; i < cur -> Level.DIM; else -> Level.BODY }, w)
                     y += lh
                 }
             }
         }
+    }
+
+    /** Music Mode's lyric line [i] of [lines] in its row at (x, y), [w] wide (none: nothing). */
+    private fun paintMmLine(g: Gray8, x: Int, y: Int, lines: List<LyricsSync.Line>, i: Int, isCur: Boolean, lv: Int, w: Int) {
+        val text = lines.getOrNull(i)?.text ?: return
+        // the current line in the large face — unless it would not fit on the
+        // one row Music Mode gives it, when the smaller face at HEAD level shows
+        // the WHOLE line (never cut; the window's view wraps instead; review 2026-09-02)
+        val f = if (isCur && tx.measure(dn(text, fLyric), fLyric) <= w) fLyric else fLyricDim
+        val m = tx.metrics(f)
+        Draw.fit(g, tx, x, y + (lineH(fLyric) - (m.ascent + m.descent)) / 2, dn(text.ifEmpty { "-" }, f), lv, f, w)
     }
 
     private fun paintMmPeek(g: Gray8, l: MmLayout) {
@@ -2248,6 +2323,7 @@ class MusicGlasses(
             HostSetting("Lyrics offset", (-500..500 step 50).map { "${if (it > 0) "+" else ""}$it ms" }, { val o = ((lyricsOffset() + 25).floorDiv(50) * 50).coerceIn(-500, 500); "${if (o > 0) "+" else ""}$o ms" },
                 { v -> setOffset(outputKey(), v.removeSuffix(" ms").replace("+", "").toIntOrNull() ?: 0) }),
             HostSetting("Lyrics sources", LYRICS_SOURCES, { lyricsSources }, { v -> lyricsSources = v; pushLyricsSources(); setRow(MusicCore.LYRIC_SOURCES, JsonPrimitive(v)) }),
+            HostSetting("Lyrics effect", MusicCore.LYRICS_EFFECTS, { lyricsEffect }, { v -> lyricsEffect = v; setRow(MusicCore.LYRICS_EFFECT, JsonPrimitive(v)) }),
             HostSetting("Visualizer", VIZ_NAMES, { vizName }, { vizName = it; setRow(MusicCore.VIZ, JsonPrimitive(it)) }),
             HostSetting("Visualizer rate", listOf("4", "8", "12"), { "$vizRate" }, { vizRate = it.toIntOrNull() ?: 8; setRow(MusicCore.VIZ_RATE, JsonPrimitive(vizRate)) }),
             HostSetting("Music Mode · card", listOf("on", "off"), { onOff(mmCard) }, { mmCard = it == "on"; setRow(MusicCore.MM + "card", JsonPrimitive(mmCard)) }),
@@ -2370,8 +2446,11 @@ class MusicGlasses(
         /** The time text is painted this far ahead of its second (the phone path's floor for a small flush, 71 ms on LE
          *  2M, measured, `REMINDER.md`), so its flush lands as the second turns (modeled). */
         const val TIME_LEAD_MS = 70L
-        /** The modeled display cost of a lyric repaint (`60 + bytes/50`, a few hundred bytes). */
+        /** A lyric repaint's lead where no link's estimate is at hand (the phone path's floor). */
         const val LYRIC_DISPLAY_MS = 70L
+        /** What a line's change sends (modeled, 1x renders of the lyric rows): Music Mode's rows, one line elsewhere. */
+        const val MM_LYRIC_BYTES = 1_024
+        const val LYRIC_BYTES = 512
         val BOOSTS = listOf(100, 150, 200, 300, 400)
         val PREFETCHES = listOf(1, 2, 3, 5, 10)
         val LYRICS_SOURCES = MusicCore.LYRICS_SOURCES

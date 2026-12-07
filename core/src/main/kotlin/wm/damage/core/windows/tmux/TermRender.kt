@@ -19,7 +19,7 @@ import wm.damage.core.text.TextRasterizer
  * against its neighbour, which mono at these sizes absorbs.
  *
  * HISTORY IS NOT DRAWN HERE. Scrollback is normal-screen text even when the
- * live pane runs a TUI, so it renders through [FlowRender.renderHistory] —
+ * live pane runs a TUI, so it renders through [FlowRender.paintLine] —
  * the §18 grid retirement (2026-08-31) left this class with the ONE job of
  * an alternate-screen pane. A grid history path lived here until 2026-09-02
  * and was removed once a review found nothing could reach it.
@@ -87,7 +87,7 @@ class TermRender(private val text: TextRasterizer) {
     /**
      * Paint the LIVE pane [frame] into [rect] (cleared to BG — Canvas owns its
      * area). [wantContext] is the Settings row; the frame's own contextRows
-     * bound it (an alternate-screen pane simply has none — TmuxModel).
+     * bound it (an alternate-screen pane's are its scrollback's, 12 at most).
      */
     fun render(g: Gray8, rect: Rect, frame: PaneFrame, wantContext: Boolean): FitSpec {
         g.fillRect(rect, Level.BG)

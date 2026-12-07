@@ -53,6 +53,10 @@ class Slide(
      *  `auto` splits only while the texture cache is off. */
     var splitFills = true
 
+    /** SCR S1b (D114 C 7): a strip of region rows [y0, y0+h) of the target (the rows [paintTargetSlice] is given) that splits
+     *  although [splitFills] says no — a document's, when a picture enters. Null: a list. */
+    var splitStrip: ((y0: Int, h: Int) -> Boolean)? = null
+
     /** A strip the last frame left BLANK (§40: copy first, fill second): its
      *  bytes go out one flush after the translation that exposed it, so the
      *  band moves on the glass ~70 ms after the notch instead of after the
@@ -149,7 +153,7 @@ class Slide(
         // incoming edge shows target rows at (stripY - o).
         val stripY: Int = if (down) region.h - s else 0
         val r = Rect(region.x, region.y + stripY, region.w, s)
-        if (splitFills && r.w * r.h >= SPLIT_FILL_PX) {
+        if (r.w * r.h >= SPLIT_FILL_PX && (splitFills || splitStrip?.invoke(stripY - offsetPx, s) == true)) {
             // §40: the strip is worth a flush of its own — blank it now (a
             // uniform run, a few bytes) so this flush is the translation, and
             // fill it on the next pump. Active until that lands.

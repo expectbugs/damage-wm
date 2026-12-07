@@ -234,6 +234,14 @@ sealed interface WindowView {
          *  next and previous notch's lines as cached images and turns a notch into one draw; null
          *  (the default) stages nothing. */
         val contentKey: () -> Any? = { null },
+        /** SCR S1a (D114 C 4): the notch toward the end that reaches it, or would pass it, calls this instead of moving — a
+         *  document that ends in another view (Tmux's scrollback ends in the live pane). It changes the window's state;
+         *  the shell composes after it. Null (the default): the document stops at its end. */
+        val onPastEnd: (() -> Unit)? = null,
+        /** SCR S1b (D114 C 7): [paintLine] paints this line as a picture — pixels no text or icon draw carries, so a strip of
+         *  them is kilobytes. With `Slide fill` auto such a strip follows the translation that exposed it instead of riding in
+         *  its flush, and the page moves at once. */
+        val picture: (line: Int) -> Boolean = { false },
     ) : WindowView
 
     /** The window owns everything, including damage (Tmux's live grid is the
@@ -266,6 +274,11 @@ interface ShellServices {
     fun lanesInForce(): Boolean = false
     /** Stage S: the window in front's lanes are open on the glasses now (their cells held): read at a paint, on the loop. */
     fun lanesHeld(): Boolean = false
+    /** Stage W (D54 item 6): how long a frame of [bytes] takes to show, by the transport's own running estimate (its floor and
+     *  its time a KB) — what a repaint meant to land on a moment is sent ahead by. */
+    fun flushMs(bytes: Int): Long = 70L
+    /** Stage WF: a line of the journal about the window's lanes, said once a session. */
+    fun laneSay(why: String) {}
 
     /** Raise an internal notification (§4.5). The §16.5 signature (2026-09-01):
      *  [thread] is the coalescing key (same source+thread replaces/merges),

@@ -43,11 +43,15 @@ object TransitionRehearsal {
     data class Plan(val effect: Transitions.Effect, val reversed: Boolean, val height: Int, val timing: Transitions.Timing,
                     val batches: Int = 2, val lateBy: Int = -1, val depth: Int = 8,
                     /** C3 X1MX2 item 1: Matrix's out-half travel (the lead's comparison of the candidates). */
-                    val start: Transitions.RainStart = Transitions.RAIN_START)
+                    val start: Transitions.RainStart = Transitions.RAIN_START,
+                    /** Stage A1: the Batman's emblem record (null: the committed one, [Emblem.record]; the clip tries 200 px). */
+                    val emblem: ByteArray? = null)
 
     const val OUT_SLOT = 2
     const val IN_SLOT = 3
     private const val AT4 = 1024
+    /** Stage A1: the emblem block, directly below the records' slot as on the glasses (`LinkState.emblemBlock`). */
+    private const val EMBLEM_AT4 = AT4 - CfwModes.EMBLEM_BLOCK / 4
     /** Encode and Matrix: the records above the rehearsal's font; Encode's lists in the stage reserve of a 256 KiB session
      *  with BIND (`CfwModes.stageReserve`). */
     private const val GLYPH_AT4 = 4096
@@ -149,8 +153,13 @@ object TransitionRehearsal {
         val area = Rect(0, 0, Geometry.PANEL_W, plan.height)
         if (glyphs != null) send("the rehearsal's font", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(0, face.second)), CACHE_KIB * 1024))
         val at4 = if (glyphs != null) GLYPH_AT4 else AT4
+        // stage A1: the Batman's emblem block, written before the act as the shell's lane writes it at the session's start
+        val emblem = if (!plan.effect.resident) null else Emblem.check(plan.emblem ?: Emblem.record, CfwModes.EMBLEM_BLOCK).let { rec ->
+            send("the emblem block", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(EMBLEM_AT4, rec)), CACHE_KIB * 1024))
+            Motion.Source.record(EMBLEM_AT4, rec)
+        }
         val b = Transitions.build(effects, plan.effect, plan.reversed, area, plan.timing, at4, CfwModes.TRANSITION_SLOT, plan.depth, glyphs = glyphs,
-            start = plan.start)
+            start = plan.start, emblem = emblem)
         // the records' write: the slot's records and, for Encode, the out half's lists, in one message (the shell's form)
         send("the records", CfwModes.cacheUpdate2(listOfNotNull(CfwModes.CacheWrite2(at4, b.blob), b.outLists?.let { CfwModes.CacheWrite2(it.at4, it.bytes) }), CACHE_KIB * 1024))
         val frames = ArrayList<Frame>()

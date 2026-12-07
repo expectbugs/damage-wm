@@ -1,5 +1,6 @@
 package wm.damage.core.windows.tmux
 
+import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Level
@@ -28,7 +29,8 @@ import wm.damage.core.text.TextRasterizer
  * single glyph wider than the wrap width ships whole, the Wrap.kt rule).
  *
  * The §17.2 divider-bleed guard applies here as everywhere: a line whose box
- * (+2 px of AA slack) would cross rect.bottom is not drawn.
+ * (+2 px of slack: the box holds all of the line's ink) would cross rect.bottom
+ * is not drawn.
  */
 class FlowRender(private val text: TextRasterizer) {
 
@@ -38,24 +40,19 @@ class FlowRender(private val text: TextRasterizer) {
         object Rule : DLine()
     }
 
-    data class HistView(val offset: Int, val maxOffset: Int)
-
     /** Bumped by [invalidate]; keys every cache so a style/layout change can
      *  never serve a stale wrap (the TermRender lesson, twice over). */
     private var epoch = 0
     private var lineHCache = -1
 
-    /** Wrapped layouts, keyed by (source list identity, width, epoch) — one
-     *  slot for the live tail, one for history. */
+    /** The last wrapped layout, keyed by (source list identity, width, epoch). */
     private class Slot(val key: Triple<List<String>, Int, Int>, val lines: List<DLine>)
     private var live: Slot? = null
-    private var hist: Slot? = null
 
     fun invalidate() {
         epoch++
         lineHCache = -1
         live = null
-        hist = null
         lineMemo.clear()
     }
 
@@ -96,9 +93,11 @@ class FlowRender(private val text: TextRasterizer) {
     }
 
     // ------------------------------------------------------------------ layout
-    private fun layout(lines: List<String>, widthPx: Int, slot: Slot?, keep: (Slot) -> Unit): List<DLine> {
+    /** [lines] wrapped at [widthPx]: the live pane's own (a repaint of one frame meets its slot), and the scrollback's —
+     *  that one in a renderer of its own off the shell's loop (SCR S1a W: these maps are not for two threads). */
+    fun wrap(lines: List<String>, widthPx: Int): List<DLine> {
+        live?.let { if (it.key.first === lines && it.key.second == widthPx && it.key.third == epoch) return it.lines }
         val key = Triple(lines, widthPx, epoch)
-        slot?.let { if (it.key.first === lines && it.key.second == widthPx && it.key.third == epoch) return it.lines }
         if (memoWidth != widthPx || memoEpoch != epoch) { lineMemo.clear(); memoWidth = widthPx; memoEpoch = epoch }
         if (lineMemo.size > MEMO_MAX) lineMemo.clear()
         val out = ArrayList<DLine>(lines.size + 8)
@@ -124,7 +123,7 @@ class FlowRender(private val text: TextRasterizer) {
             lineMemo[line] = wrapped
             out.addAll(wrapped)
         }
-        keep(Slot(key, out))
+        live = Slot(key, out)
         return out
     }
 
@@ -228,8 +227,8 @@ class FlowRender(private val text: TextRasterizer) {
      *  with the newest line at the bottom). A small underscore marker stands
      *  in for the cursor at the end of the tail. */
     fun renderTail(g: Gray8, rect: Rect, frame: PaneFrame) {
-        val widthPx = rect.w - 2 * PAD_X
-        val all = layout(frame.lines, widthPx, live) { live = it }
+        val widthPx = wrapWidth(rect.w)
+        val all = wrap(frame.lines, widthPx)
         val lh = lineH()
         // the -2 keeps `fit` in agreement with the bleed guard below: without
         // it an exact-fit view would count one more line than draws — and the
@@ -251,32 +250,8 @@ class FlowRender(private val text: TextRasterizer) {
         }
     }
 
-    /** Frozen scrollback through the SAME flow: [offset] display lines back
-     *  from the live edge, a slim position rail at the right edge. */
-    fun renderHistory(g: Gray8, rect: Rect, lines: List<String>, offset: Int): HistView {
-        val widthPx = rect.w - 2 * PAD_X
-        val all = layout(lines, widthPx, hist) { hist = it }
-        val lh = lineH()
-        val fit = maxOf(1, (rect.h - PAD_TOP - 2) / lh)   // agrees with the bleed guard
-        val maxOffset = maxOf(0, all.size - fit)
-        val at = offset.coerceIn(0, maxOffset)
-        val end = all.size - at
-        val start = maxOf(0, end - fit)
-        var y = rect.y + PAD_TOP
-        for (i in start until end) {
-            if (y + lh + 2 > rect.bottom) break
-            draw(g, all[i], rect.x + PAD_X, y, widthPx)
-            y += lh
-        }
-        if (maxOffset > 0) {
-            val track = rect.h - 8
-            val span = maxOf(16, track * fit / all.size)
-            val ty = rect.y + 4 + ((track - span) * (maxOffset - at).toDouble() / maxOffset).toInt()
-            g.fillRect(rect.right - 6, rect.y + 4, 3, track, Level.FAINT)
-            g.fillRect(rect.right - 6, ty, 3, span, Level.DIM)
-        }
-        return HistView(at, maxOffset)
-    }
+    /** One line of the scrollback's document (SCR S1a H) in the kit's line rect: the SAME flow as the live tail. */
+    fun paintLine(g: Gray8, dl: DLine, rect: Rect) = draw(g, dl, rect.x + PAD_X, rect.y, rect.w - 2 * PAD_X)
 
     private fun draw(g: Gray8, dl: DLine, x0: Int, y: Int, widthPx: Int) {
         val lh = lineH()
@@ -301,7 +276,10 @@ class FlowRender(private val text: TextRasterizer) {
             var fg = if (r.flags and Sgr.REVERSE != 0) r.bg else r.fg
             if (r.flags and Sgr.BOLD != 0) fg = minOf(15, fg + 2)
             if (r.flags and Sgr.DIM != 0) fg = maxOf(1, fg - 3)
-            if (r.text.isNotBlank()) text.draw(g, x, y + 1, r.text, f, Level.of(fg))
+            // SCR S1a F1: at the line's top, never a row below it. The box [lineH] gives is the ink's height rounded up to
+            // even, so one row down a face with an EVEN ink reached one row into the next line: the recorded draws
+            // overlapped line after line and a scroll's strip went as pixels (`growing`) instead of text draws
+            if (r.text.isNotBlank()) text.draw(g, x, y, r.text, f, Level.of(fg))
             if (r.flags and Sgr.UNDERLINE != 0) g.fillRect(x, y + lh - 2, w, 1, Level.of(fg))
             x += w
         }
@@ -314,6 +292,12 @@ class FlowRender(private val text: TextRasterizer) {
         const val BASE_SIZE = 16
 
         const val PAD_X = 16
+
+        /** SCR S1a (D114 C 4): the ONE wrap width of the live pane and its scrollback, in a content area [contentW] wide —
+         *  the document's (`docContentWidth`: the content less the kit's rail and both pads), so a line breaks at the
+         *  same place on both. The live pane gives up the rail's 12 px, about one column. */
+        fun wrapWidth(contentW: Int) = contentW - Layout.RAIL_W - 2 * PAD_X
+
         const val PAD_TOP = 6
         /** Distinct line texts the wrap memo holds before it clears. */
         const val MEMO_MAX = 4_096
@@ -325,4 +309,28 @@ class FlowRender(private val text: TextRasterizer) {
         // lint:allow-symbols
         private const val RULE_CHARS = "─━═╌╍┄┅┈┉—-=_"
     }
+}
+
+/** The fewest lines [joinOlder] takes for a match where the pane's own count of lines above its screen says less. */
+private const val JOIN_MIN = 8
+
+/**
+ * SCR S1a L: [capture]'s older lines above the frozen [local] ones (a live capture's, [context] of them at least above
+ * its screen — those no longer change), by an EXACT match of the local top lines; null without one. The newer lines of
+ * [capture] are not taken: the scrollback is frozen. The local lines through the first one that has TEXT are not part of
+ * the match and [capture]'s take their place: a capture begins at a ROW, which can lie inside a wrapped logical line, and
+ * its colour codes begin from nothing — tmux writes one on a change from the last cell written, carried over blank lines
+ * (SCR S1F: so a blank first line is not enough to skip). A match holds one line at least. Where the lines match in more
+ * than one place (output that repeats itself) the longest match wins, then the newest.
+ */
+internal fun joinOlder(local: List<String>, context: Int, capture: List<String>): List<String>? {
+    val s = local.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0) + 1
+    var most = maxOf(context - s, minOf(JOIN_MIN, local.size - s), 1) - 1
+    var at = -1
+    for (i in capture.indices.reversed()) {
+        var n = 0
+        while (s + n < local.size && i + s + n < capture.size && local[s + n] == capture[i + s + n]) n++
+        if (n > most) { most = n; at = i }
+    }
+    return if (at < 0) null else capture.subList(0, at + s) + local.subList(s, local.size)
 }

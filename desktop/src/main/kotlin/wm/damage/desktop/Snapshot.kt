@@ -64,11 +64,17 @@ object Snapshot {
         kotlin.system.exitProcess(0)
     }
 
+    /** A copy of the config's books folder in this run's scratch [tmp] ([Film.takeBooks]); an absent one is an empty one. */
+    private fun sceneBooks(cfg: Config, tmp: Path): String =
+        Film.takeBooks(Path.of(cfg.booksDir).takeIf { Files.isDirectory(it) }, tmp).toString()
+
     private suspend fun script(cfg: Config, out: Path) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sim = GlassFirmwareSim()
         // FILM F1: the PC arrangement is [SceneWorld]'s (the film runs in the same one)
-        val w = SceneWorld(Files.createTempDirectory("damage-snap"), cfg.booksDir, out.resolve(JOURNAL), scope, sim,
+        // D48 (FILM F2): the scenes get a copy of the books folder, so no scene can move or delete in the real one
+        val tmp = Files.createTempDirectory("damage-snap")
+        val w = SceneWorld(tmp, sceneBooks(cfg, tmp), out.resolve(JOURNAL), scope, sim,
             SimTransport(sim, scope, SimTransport.Timing(instant = true)), opens)
         val shell = w.shell
         snapShell = shell
@@ -205,17 +211,19 @@ object Snapshot {
      * for its card pace and notices.
      */
     internal class MusicScene(text: wm.damage.core.text.TextRasterizer, scope: CoroutineScope,
-                             wc: wm.damage.core.app.RecordBackend? = null) {
-        val lib = ScriptedMusic()
+                             wc: wm.damage.core.app.RecordBackend? = null, song: FilmSong? = null) {
+        val lib = ScriptedMusic(song)
         val skew = java.util.concurrent.atomic.AtomicLong(0)
         private val clock: () -> Long = { System.currentTimeMillis() + skew.get() }
         // build S1-4 K: over [wc] (the phone's working copy) the presenter and the stand-in player read and write Music's
         // record as the phone builds them (`ShellService`): the converted path; without it, the factory's own record
         val source = wc?.let { wm.damage.core.app.LocalWindowSource(wm.damage.core.windows.music.MusicCore(), it) }
-        val player = wm.damage.core.windows.music.SimMusicPlayer(lib, now = { FEED_T0 + skew.get() }, source = source)
-        val win: wm.damage.core.windows.music.MusicGlasses = if (source != null)
-            wm.damage.core.windows.music.MusicGlasses(text, lib, player, scope, source.core as wm.damage.core.windows.music.MusicCore, source, clock)
-        else wm.damage.core.windows.music.MusicWindow(text, lib, player, scope, clock = clock)
+        val player = wm.damage.core.windows.music.SimMusicPlayer(lib, now = { song?.now() ?: (FEED_T0 + skew.get()) }, source = source)
+        /** The record the presenter is over: [source], or one of its own in memory (as `MusicWindow` builds it; FILM F2F reads
+         *  `set music.…` back from it). */
+        val record = source ?: wm.damage.core.app.LocalWindowSource(wm.damage.core.windows.music.MusicCore(),
+            wm.damage.core.app.MemoryRecord(wm.damage.core.windows.music.MusicCore.ACTIONS))
+        val win = wm.damage.core.windows.music.MusicGlasses(text, lib, player, scope, record.core as wm.damage.core.windows.music.MusicCore, record, clock)
     }
 
     /** Open the Music menu (from the NOW PLAYING root, 2026-09-03) and
@@ -353,14 +361,14 @@ object Snapshot {
 
     /**
      * Build S1-4 J: Settings → Music's lower rows, from 37-music-settings (the cursor on its first row): twelve notches
-     * down (Volume … Lyrics sources: the Output row, the shared rows S1-4 moves onto the record), then twelve more
-     * (the glasses rows down to Size). Every row at its default.
+     * down (Volume … Lyrics sources: the Output row, the shared rows S1-4 moves onto the record), then thirteen more
+     * (the glasses rows, stage W's Lyrics effect first, down to Size). Every row at its default.
      */
     private suspend fun musicSettingsLower(shell: Shell, sim: GlassFirmwareSim, out: Path) {
         repeat(12) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
         settle(shell, "music-settings-lower")
         save(sim, out, "37h-music-settings-lower")
-        repeat(12) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+        repeat(13) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
         settle(shell, "music-settings-end")
         save(sim, out, "37i-music-settings-end")
     }
@@ -530,7 +538,8 @@ object Snapshot {
     private suspend fun phoneArrangement(cfg: Config, outRoot: Path) {
         val out = Files.createDirectories(outRoot.resolve("phone"))
         val tmp = Files.createTempDirectory("damage-snap-phone")
-        val books = Path.of(cfg.booksDir)
+        val booksDir = sceneBooks(cfg, tmp)                        // D48 (FILM F2): a copy here too
+        val books = Path.of(booksDir)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val token = "snapshot-" + java.util.UUID.randomUUID()
         // the PC: a scratch record and its app lane, on loopback port 0
@@ -547,8 +556,8 @@ object Snapshot {
         // S1-2 Q5: Files on the scratch PC record behind its job slot, over the first arrangement's pinned world
         // (`SceneFiles`), served to the phone through the window channel
         val phoneFiles = SceneFiles(wm.damage.core.windows.files.LocalFilesProvider(books, tmp.resolve("trash"), opens,
-            AwtImages(), mountsFile = tmp.resolve("no-mounts")), cfg.booksDir)
-        val phoneFilesPc = wm.damage.core.windows.files.FilesPc(pcRecord, phoneFiles, cfg.booksDir, null, null)
+            AwtImages(), mountsFile = tmp.resolve("no-mounts")), booksDir)
+        val phoneFilesPc = wm.damage.core.windows.files.FilesPc(pcRecord, phoneFiles, booksDir, null, null)
         // bound to loopback, and gated like every listener (build W): the strict gate answers loopback only here
         val host = wm.damage.core.content.ContentHostServer(LocalContent(books), 0, token, app = net,
             // the merge of Q4 and Q5: both windows on the one window channel
@@ -604,7 +613,7 @@ object Snapshot {
         val filesRemote = wm.damage.core.windows.files.RemoteFilesProvider("127.0.0.1", host.boundPort, token, scope,
             onState = { s -> if (s.isEmpty()) filesOnChannel?.channelUp() }, cacheDir = tmp.resolve("wincache").resolve("files"))
         val filesWin = wm.damage.core.windows.files.FilesGlasses(text, filesCore, filesSource, filesRemote, scope, AwtImages(),
-            initialBooksDir = cfg.booksDir, device = wc.device)
+            initialBooksDir = booksDir, device = wc.device)
         filesOnChannel = filesWin
         shell.register(filesWin)
         // build S1-2 Q4: the phone's Torrents over the window channel to the PC's provider, at today's paces; its core

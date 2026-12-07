@@ -23,12 +23,15 @@ import wm.damage.core.windows.music.YtResult
  * data, canned YouTube results and a grab whose job progresses when the
  * harness says so. No Postgres, no network. Pairs with `SimMusicPlayer`.
  */
-class ScriptedMusic : MusicLibrary {
+class ScriptedMusic(
+    /** FILM F2: the film's song is the whole catalogue (its visualizer data and its lyrics with it); null: as scripted. */
+    private val song: FilmSong? = null,
+) : MusicLibrary {
     private val listeners = CopyOnWriteArrayList<MusicLibrary.Listener>()
     val ops = CopyOnWriteArrayList<String>()
     var version = "s1"
 
-    private val tracks = ArrayList<TrackMeta>().apply {
+    private val tracks = if (song != null) arrayListOf(song.track) else ArrayList<TrackMeta>().apply {
         var id = 1
         fun add(title: String, artist: String, album: String, dur: Int, genres: List<String>, moods: List<String>, no: Int, folder: String, lyrics: Boolean = false, year: Int = 2001) {
             add(TrackMeta(id++, title, artist, album, dur, no, 1, year, genres, moods, emptyList(), 6, "male", lyrics, false, 0, folder, 1_700_000_000L + id * 3600L, "flac"))
@@ -47,7 +50,7 @@ class ScriptedMusic : MusicLibrary {
         add("Ambient Rain", "", "", 600_000, listOf("ambient"), listOf("calm"), 0, "Unsorted")
     }
 
-    private var playlists = mutableMapOf(
+    private var playlists = if (song != null) mutableMapOf() else mutableMapOf(
         1 to (Playlist(1, "Hard Stuff", "manual", false, 3, 1_700_000_000L) to listOf(7, 8, 9)),
         2 to (Playlist(2, "Game Music", "rule", true, 2, 1_700_000_100L) to listOf(10, 11)),
     )
@@ -66,7 +69,7 @@ class ScriptedMusic : MusicLibrary {
         for ((kind, pick) in listOf("genre" to { t: TrackMeta -> t.genres }, "mood" to { t: TrackMeta -> t.moods })) {
             tracks.flatMap(pick).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.forEach { vocab.add(VocabTerm(it.key, kind, it.value)) }
         }
-        return Catalog(version, 1L, tracks, artists, albums, playlists.values.map { it.first }, vocab, listOf(7, 1, 5))
+        return Catalog(version, 1L, tracks, artists, albums, playlists.values.map { it.first }, vocab, if (song != null) listOf(song.track.id) else listOf(7, 1, 5))
     }
 
     @Volatile private var cat = buildCatalog()
@@ -115,7 +118,7 @@ class ScriptedMusic : MusicLibrary {
         playlists[id] = p.first.copy(count = trackIds.size) to trackIds
         bump()
     }
-    override fun lyrics(trackId: Int): Lyrics? = lyricsSet[trackId] ?: if (trackId == 1) Lyrics("lrclib", LRC) else null
+    override fun lyrics(trackId: Int): Lyrics? = lyricsSet[trackId] ?: if (song != null) song.lrc?.let { Lyrics("file", it) } else if (trackId == 1) Lyrics("lrclib", LRC) else null
     override fun searchLyrics(trackId: Int, query: String): List<Lyrics> = listOf(Lyrics("netease", LRC, null, "Pink Floyd — Time · 6:53 · netease"))
     override fun setLyrics(trackId: Int, choice: Lyrics) { ops.add("lyrics.set:$trackId"); lyricsSet[trackId] = choice }
     /** Drawn art: a diagonal gradient with a bright disc — packed 4-bit. */
@@ -130,6 +133,7 @@ class ScriptedMusic : MusicLibrary {
         return wm.damage.core.windows.music.Art.pack(g, px * px)
     }
     override fun viz(trackId: Int): VizData? {
+        if (song != null) return song.viz
         val bands = 24; val fps = 20; val frames = 20 * 420          // seven minutes: longer than any scripted track
         val packed = ByteArray((frames * bands + 1) / 2)
         for (i in 0 until frames * bands) {

@@ -281,7 +281,7 @@ class CliTest {
             "--motion-check" in args -> Cli.MotionCheck(after("--motion-check") ?: "(none)")
             "--local-check" in args -> Cli.LocalCheck(after("--local-check") ?: "(none)")
             "--wheel-icons" in args -> Cli.WheelIcons(after("--wheel-icons") ?: "(none)")
-            "--film" in args -> args.indexOf("--film").let { Cli.Film(args[it + 1], args[it + 2], null, null, null) }
+            "--film" in args -> args.indexOf("--film").let { Cli.Film(args[it + 1], args[it + 2]) }
             "--ble-info" in args -> Cli.BleInfo(headless)
             "--host-only" in args -> Cli.HostOnly(headless)
             else -> {

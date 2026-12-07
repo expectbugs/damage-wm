@@ -538,7 +538,8 @@ class FeedGlasses(
         }
         Level_.ARTICLE -> {
             ensureDocLines()
-            WindowView.DocView(docModel, { docLines.size }, docLineH, ::paintDocLine, { openActions() }, stepLines = { 5 })
+            WindowView.DocView(docModel, { docLines.size }, docLineH, ::paintDocLine, { openActions() }, stepLines = { 5 },
+                picture = { i -> docLines.getOrNull(i)?.strip != null })
         }
         Level_.COMIC -> {
             ensureDocLines()
@@ -551,7 +552,8 @@ class FeedGlasses(
         }
         Level_.BINGE -> {
             demandBingeIfNear()
-            WindowView.DocView(bingeModel, { bingeLineCount() }, STRIP_H, ::paintBingeLine, { level = Level_.BINGE_ACTIONS; bingeActModel.cursor = 0 }, stepLines = { 5 })
+            WindowView.DocView(bingeModel, { bingeLineCount() }, STRIP_H, ::paintBingeLine, { level = Level_.BINGE_ACTIONS; bingeActModel.cursor = 0 }, stepLines = { 5 },
+                picture = { i -> bingeLineMap.getOrNull(i)?.let { (e, row) -> row in 1..(loaded.getOrNull(e)?.strips?.size ?: 0) } == true })
         }
         Level_.BINGE_ACTIONS -> WindowView.ListView(bingeActModel, { bingeActions().size }, ::paintBingeActRow, ::paintBingeActLens, ::commitBingeAction)
         Level_.FLAGGED -> WindowView.ListView(flagModel, { flagRows().size }, ::paintFlagRow, ::paintFlagLens, ::commitFlag)

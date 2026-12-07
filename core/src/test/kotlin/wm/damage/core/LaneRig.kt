@@ -35,7 +35,18 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                        /** Stage S: Music Mode with Scope — the lane is Scope's strip ([STRIP], the product's own builder,
                         *  `MusicMotion.scopeLanes`, cached by key as the window caches it: its anchor lives in the spec), and
                         *  [layout] switches the visualizer to Bars and back (Music Mode's bar at this period and T). */
-                       val scope: Boolean = false) {
+                       val scope: Boolean = false,
+                       /** Stage L2: Scope with the card's bar ([MM_BAR], `MusicMotion.scopeLanes`' bar) — two lanes under the
+                        *  pass-through over their box (needs [scope]). */
+                       val joined: Boolean = false,
+                       /** Stage L2's vectors: two bars ([MM_BAR] and [NP_BAR]) as one set under the pass-through over their
+                        *  box — the mechanism alone, in the rig's own program ([passSpec]). */
+                       val pass: Boolean = false,
+                       /** Stage W: the lyric Wipe ([LINE], `MusicMotion.wipeLanes` over the seed's made-up lines, cached by key as the
+                        *  window caches it) — with [joined] the card's bar beside it, and then some lines that fit no area (the bar
+                        *  goes on alone, as in the window); [layout] switches it to Music Mode's bar and back. [song]: the lines, and
+                        *  their pictures' weight (px of noise a row: a record's bytes), in the seed's place. */
+                       val wipe: Boolean = false, song: List<Pair<Long, Int>>? = null) {
     val rnd = java.util.Random(seed)
     val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xDFF; it.clockIsOsTick = true }
     var nowMs = 1_000L
@@ -46,7 +57,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xDFF), FLAGS)
 
     // ---- the window: a bar playing a song
-    var bar = if (scope) STRIP else NP_BAR
+    var bar = if (scope) STRIP else if (wipe) LINE else NP_BAR
     var d = 8
     var songZero = 0L
     var durMs = 200_000L
@@ -66,18 +77,87 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         IntArray(30_000) { i -> if (i % 400 == 0) lv = g.nextInt(16); if ((i / 400) % 5 == 4) 0 else (lv + g.nextInt(5) - 2).coerceIn(1, 15) } })
     private var scopeSpec: Pair<Int, LaneSpec>? = null
 
-    fun spec(): LaneSpec? {
+    /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */
+    private val words: List<Pair<Long, Int>> = song ?: java.util.Random(seed xor 0x57).let { g -> var t = 500L
+        generateSequence { (t to if (g.nextInt(8) == 0) 0 else if (joined && g.nextInt(10) == 0) 99 else 1 + g.nextInt(6)).also { t += if (g.nextInt(5) == 0) 300L + g.nextInt(900) else 1_200L + g.nextInt(7_800) } }
+            .takeWhile { it.first < 600_000 }.toList() }
+    val line = MusicMotion.LineLane("line", LINE, words.map { wm.damage.core.windows.music.LyricsSync.Line(it.first, "") }) { i ->
+        wm.damage.core.gfx.Gray8(LINE.w, LINE.h).also { g -> val n = words.getOrNull(i)?.second ?: 0; val rr = java.util.Random(i * 31L + 7)
+            val ink = if (n == 0) 0 else 120 + (i * 97) % (LINE.w - 120)
+            // word-like blocks with a full-height first and last column, and [n] bytes of noise a row in all
+            for (x in 0 until ink) if (x % 24 < 18 || x == ink - 1) for (y in 2 until LINE.h - 2) g.pix[y * g.w + x] = wm.damage.core.gfx.Level.of(12).toByte()
+            for (y in 2 until LINE.h - 2) repeat(minOf(n, 99) * 2) { val x = rr.nextInt(maxOf(1, ink)); g.pix[y * g.w + x] = wm.damage.core.gfx.Level.of(4 + rr.nextInt(9)).toByte() } }
+    }
+    private var wipeSpec: Pair<List<Any>, LaneSpec>? = null
+    /** Each stretch's T, by its program's place (a Wipe's stretches have their own lengths), and by its tag once sent. */
+    private val planT = HashMap<Int, Int>()
+    val tagT = HashMap<Int, Int>()
+    /** Stage WF: how many stretches the planner was asked for, and the pictures of its own each sent one draws, by its tag. */
+    var plans = 0
+        private set
+    private val planPics = HashMap<Int, Int>()
+    val tagPics = HashMap<Int, Int>()
+
+    /** What both lenses show in the line's row now against the song's place (`WipeRehearsal.miss`; null: right). */
+    fun wipeMiss(tolMs: Long = wm.damage.core.windows.music.WipeRehearsal.TOL_MS): String? =
+        wm.damage.core.windows.music.WipeRehearsal.miss(line, heard(nowMs), Arm.entries.map { sim.snapshot(it) }, d, tolMs)
+    /** Stage WF: the glasses are showing the Wipe of the line heard now — the window wants it, its chain is open and drawing on
+     *  both lenses, every message of the chain's landed and answered. */
+    fun wipeShown(): Boolean = wipe && bar == LINE && playing && !boxOver && stallPlace == null && lanes.open && answered < nowMs &&
+        line.fits(heard(nowMs), if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) &&
+        lanes.openTags.map { it.second }.let { open -> Arm.entries.all { a -> (0..1).any { s -> sim.motionTagIn(a, s)?.let { it in open && (tagPics[it] ?: 0) > 0 } == true } } }
+
+    /** The window's answer; a Wipe rig's keeps each program's T by its place ([planT]). */
+    fun spec(): LaneSpec? = windowSpec()?.let { s -> if (!wipe) s else
+        LaneSpec(s.key, s.rects, s.period, s.steps, s.tracks, s.statics, s.glyphs, s.passSegs, s.ahead) { at -> plans++; s.plan(at)?.also { planT[at.at4] = it.program.T; planPics[at.at4] = it.pictures.size } } }
+
+    private fun windowSpec(): LaneSpec? {
         val stalled = still.stalled(nowMs, playing, place())
         if (!playing || boxOver || stalled) return null
         if (bar == STRIP) return scopeSpec?.takeIf { it.first == keyGen }?.second
-            ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz) { heard(it) }.also { scopeSpec = keyGen to it }
+            ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz, if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }
+                .also { scopeSpec = keyGen to it }
+        if (pass) return passSpec()
+        if (bar == LINE) {
+            val card = if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null
+            val fits = line.fits(heard(nowMs), card)
+            if (!fits && card == null) return null
+            val key = listOf(keyGen, fits)
+            return (wipeSpec?.takeIf { it.first == key } ?: (key to (if (!fits) MusicMotion.barLanes(key, MM_BAR, 8, 1, durMs) { heard(it) }
+                else MusicMotion.wipeLanes(key, line, card) { heard(it) })).also { wipeSpec = it }).second
+        }
         val grow = MusicMotion.barGrowth(bar.w, durMs, period, steps)
         val b = bar; val dur = durMs
-        return LaneSpec(listOf(keyGen, b, dur), listOf(b), period, steps, listOf(MusicMotion.barRecord(b.w, b.h, 8))) { at: LaneAt ->
+        return LaneSpec(listOf(keyGen, b, dur), listOf(b), period, steps, MusicMotion.BAR_TRACKS, listOf(MusicMotion.barRecord(b.w, b.h, 8))) { at: LaneAt ->
             LanePlan(MusicMotion.barProgram(at.at4, at.fx, at.statics[0], b, at.d, 1, grow, at.steps),
                 MusicMotion.barParams(b, at.d, heard(at.stepOneMs), dur, grow, at.steps))
         }
     }
+
+    /** Stage L2: [MM_BAR] and [NP_BAR] as one set — the pass-through over their box first, then each bar's track (P0 / P1,
+     *  P2 / P3), grown at this rig's period and steps. */
+    private fun passSpec(): LaneSpec {
+        val dur = durMs
+        val bars = listOf(MM_BAR, NP_BAR)
+        val grow = bars.map { MusicMotion.barGrowth(it.w, dur, period, steps) }
+        return LaneSpec(listOf(keyGen, dur), bars, period, steps, MusicMotion.BAR_TRACKS + MusicMotion.BAR_TRACKS,
+            bars.map { MusicMotion.barRecord(it.w, it.h, 8) }) { at: LaneAt ->
+            val prog = Motion.program2(at.at4, at.fx, own = true, records = at.statics) {
+                WindowLanes.passThrough(this, at.box!!, at.steps)
+                for (i in bars.indices) MusicMotion.barTrack(this, at.statics[i], bars[i], at.d, 1, grow[i], at.steps, 2 * i)
+            }
+            LanePlan(prog, bars.indices.flatMap { i -> MusicMotion.barParams(bars[i], at.d, heard(at.stepOneMs), dur, grow[i], at.steps).take(2) }.toIntArray())
+        }
+    }
+
+    /** Stage L2's vectors: a phone write of [level] over [r] on both lenses now (a mode-3 delta in a mode-8 batch, the next
+     *  fid): inside the set's box and outside its lanes, it reaches the shadow and the pass-through shows it at the next
+     *  step (`FIRMWARE.md` §7.3). */
+    fun phoneWrite(r: Rect, level: Int) {
+        val packed = ByteArray(r.w / 2 * r.h) { ((level shl 4) or level).toByte() }
+        deliver(CfwModes.batch(listOf(CfwModes.delta(r, Zl.encodeCfw(packed), ++fid))))
+    }
+    private var fid = 0
 
     // ---- the event queue
     private class Ev(val t: Long, val seq: Long, val f: () -> Unit)
@@ -96,6 +176,37 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     val noticeClosedByLane = ArrayList<String>()
     private var noticeMayClose = false
     var upExtraNext = 0L
+    /** Stage WF: every lane message takes this much longer (a link slow for minutes). */
+    var laneExtra = 0L
+
+    /** Stage WF: a timed link in the fixed latencies' place, modeled (reader a's F2, `private/build087/work-rmwa87/linkmodel.py`):
+     *  one serial image link with three flushes in flight; a frame is answered [frameMs] after it begins (a lane's message
+     *  [smallMs]) and the link is free again for the next 45 % of that before; an area's write ([areaMs]) and its count's read
+     *  ([readMs]) begin only while nothing is in flight (`Shell.stageOwnRecord`). Medians, each with a lognormal spread of
+     *  [sigma]; LE 2M's are `REMINDER.md`'s table (measured on glass). */
+    class Link(val frameMs: Double, val smallMs: Double, val areaMs: Double, val readMs: Double, val sigma: Double = 0.35) {
+        fun slower(by: Double) = Link(frameMs * by, smallMs * by, areaMs * by, readMs * by, sigma)
+        companion object { val LE2M = Link(98.0, 71.0, 193.0, 85.0) }
+    }
+    var link: Link? = null
+    private var linkFree = 0L
+    private val unanswered = ArrayList<Long>()
+    private fun inFlight(): Int { unanswered.removeAll { it <= nowMs }; return unanswered.size }
+    private fun spread(ms: Double): Long = maxOf(10L, Math.round(ms * Math.exp(rnd.nextGaussian() * link!!.sigma)))
+    /** When the last lane message's answer is (or was) in hand; far ahead while it is on its way. */
+    private var answered = 0L
+    /** The last flush's write end and its answer ([link]). */
+    private var wroteAt = 0L
+    private var answerAt = 0L
+    private var reading = false
+    /** Frames the visualizer beside the lanes has sent ([visualizer]). */
+    var vizFrames = 0
+        private set
+    /** Stage WF: Music Mode's visualizer beside the lanes: a write of its strip [rate] times a second, each once [link] has room. */
+    fun visualizer(rate: Int) {
+        if (inFlight() < 3) { vizFrames++; up { phoneWrite(Rect(STRIP.x, STRIP.y, 64, STRIP.h), 1 + vizFrames % 14) }; at(nowMs + 1000 / rate + 2) { visualizer(rate) } }
+        else at(nowMs + 1) { visualizer(rate) }
+    }
     /** RIGHT's motion bodies are lost on the way (a dropped notification): only the mirror can tell an instance ended. */
     var dropBodies = false
 
@@ -110,8 +221,17 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         private set
     /** A session start drops what the old session still had on its way (a new link, a new lease). */
     private var linkGen = 0
-    private fun up(extra: Long = 0, f: () -> Unit): Long {
-        val t = maxOf(lastUp + 1, nowMs + upLat() + extra); lastUp = t
+    private fun up(extra: Long = 0, ms: Double? = null, f: () -> Unit): Long {
+        val ln = link
+        val t = if (ln == null) maxOf(lastUp + 1, nowMs + upLat() + extra) else {
+            val med = ms ?: ln.frameMs
+            val from = maxOf(nowMs, linkFree)
+            answerAt = from + spread(med) + extra
+            linkFree = maxOf(from, answerAt - Math.round(0.45 * med)); wroteAt = linkFree
+            unanswered += answerAt; at(answerAt) { pump() }
+            maxOf(lastUp + 1, (wroteAt + answerAt) / 2)
+        }
+        lastUp = t
         val g = linkGen
         at(t) { if (g == linkGen) f() }
         return t
@@ -190,6 +310,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
      *  step is taken), an area's write, a message, the next wake. [paint]: the time text repaints in this pump. */
     fun pump(paint: Boolean = false) {
         if (frozen) return
+        if (link != null && inFlight() >= 3) return              // no room: an answer pumps again
         pumps++
         val residualNow = residual.toList()
         lanes.pump(WindowLanes.Env(nowMs, spec(), if (boxOver) "a notice box over a lane" else if (!playing) "paused" else null, d, region, fx,
@@ -207,12 +328,17 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         }
         if (paint) writes += digits()
         frame(writes, held, repump = ended != null || residualNow.isNotEmpty())
-        lanes.wanted()?.let { r ->
+        if (link != null && !reading && inFlight() == 0) lanes.records.firstOrNull { it.state == StagedRecord.State.ACKED }?.let { r ->
+            reading = true
+            at(nowMs + spread(link!!.readMs)) { reading = false; if (r.state == StagedRecord.State.ACKED) r.state = StagedRecord.State.PROVEN; pump() }
+        }
+        (if (link == null || inFlight() == 0) lanes.wanted() else null)?.let { r ->
             r.state = StagedRecord.State.SENT
             val w = CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(r.off / 4, r.encoded)), CfwModes.CACHE2_MAX_RIDERS)
             writeBytes += intArrayOf(w.size, CfwModes.zwrite(w).size)
-            val landed = up { ring(r.off); deliver(w) }
-            at(landed + downLat() + 40 + proofExtra) { if (r.state == StagedRecord.State.SENT) { r.state = StagedRecord.State.PROVEN; pump() } }
+            val landed = up(ms = link?.areaMs) { ring(r.off); deliver(w) }
+            if (link != null) { val b = answerAt; at(b) { if (r.state == StagedRecord.State.SENT) r.state = StagedRecord.State.ACKED; pump() } }
+            else at(landed + downLat() + 40 + proofExtra) { if (r.state == StagedRecord.State.SENT) { r.state = StagedRecord.State.PROVEN; pump() } }
         }
         lanes.takeSend()?.let { m ->
             val id = ++flushes
@@ -222,17 +348,24 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
             if (!after && ended == null && endedAtPump >= 0 && pumps - endedAtPump <= 3 && areaWrites() == writesAtEnd) startsAtTheNextPump++
             if (!after) endedAtPump = -1
             sent += longArrayOf(tag, m[2].toLong(), nowMs, if (after) 1 else 0)
+            tagT[tag.toInt()] = planT[(m[4].toInt() and 0xFF) or ((m[5].toInt() and 0xFF) shl 8)] ?: 0
+            tagPics[tag.toInt()] = planPics[(m[4].toInt() and 0xFF) or ((m[5].toInt() and 0xFF) shl 8)] ?: 0
             tagArea[tag.toInt()] = (((m[4].toInt() and 0xFF) or ((m[5].toInt() and 0xFF) shl 8)) * 4 - region.first) / WindowLanes.AREA_BYTES
             lanes.sent(id)
-            val extra = upExtraNext
+            val extra = upExtraNext + laneExtra
             upExtraNext = 0
-            up(extra) {
+            val g0 = linkGen
+            answered = Long.MAX_VALUE
+            up(extra, link?.smallMs) {
                 deliver(m)
+                if (link != null) return@up
                 val back = nowMs + downLat()
                 val w = nowMs
                 val g = linkGen
+                answered = back
                 at(back) { if (g == linkGen) { lanes.flushDone(id, true, nowMs, w, back); pump() } }
             }
+            if (link != null) { val w = wroteAt; val b = answerAt; answered = b; at(b) { if (g0 == linkGen) { lanes.flushDone(id, true, nowMs, w, b); pump() } } }
         }
         lanes.wakeAt?.let { w -> at(w) { pump() } }
     }
@@ -291,7 +424,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
 
     /** Now Playing ↔ Music Mode: the bar moves to the other layout's rect (a new key; the chain ends). Stage S (a Scope
      *  rig): Scope ↔ Bars in Music Mode — the lane moves between the strip and the card's bar. */
-    fun layout() { bar = if (scope) (if (bar == STRIP) MM_BAR else STRIP) else if (bar == NP_BAR) MM_BAR else NP_BAR; keyGen++; pump() }
+    fun layout() { bar = if (wipe) (if (bar == LINE) MM_BAR else LINE) else if (scope) (if (bar == STRIP) MM_BAR else STRIP) else if (bar == NP_BAR) MM_BAR else NP_BAR; keyGen++; pump() }
 
     /** Runs every event due up to [until]; the lenses wake each 8 ticks while an instance is due. */
     fun runUntil(until: Long) {
@@ -335,6 +468,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     /** A session start after a release point: the lease again frees the cache and ends every instance. */
     fun session() {
         linkGen++
+        answered = 0
         noticeMayClose = true
         for (a in Arm.entries) {
             sim.conformanceLease(a, false, tick()); sim.conformanceLease(a, true, tick())
@@ -406,8 +540,12 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         val MM_BAR = Rect(220, 120, 200, 6)
         /** Stage S: Music Mode's Scope strip at 480 (`ScopeRehearsal.strip`), apart from both bars. */
         val STRIP = ScopeRehearsal.strip(480)
+        /** Stage W: Music Mode's current line, under the card's bar. */
+        val LINE = Rect(40, 200, 560, 24)
         /** Scope's steps a stretch on [STRIP] (T from the room, the product's arithmetic). */
         val SCOPE_T: Int by lazy { MusicMotion.scopeLanes(0, STRIP, ScopeRehearsal.envelope(IntArray(1) { 1 })) { it }.steps }
+        /** Stage L2: Scope's steps with the card's bar in its set (the joined rig's). */
+        val SCOPE_BAR_T: Int by lazy { MusicMotion.scopeLanes(0, STRIP, ScopeRehearsal.envelope(IntArray(1) { 1 }), MusicMotion.BarLane(MM_BAR, 8, 1, 200_000L)) { it }.steps }
         /** The notice's program in the notice region (above the lanes' slice). */
         val NOTICE_AT4 = (CfwModes.noticeRegion(CfwModes.CACHE2_MAX_RIDERS, true)!!.first) / 4
         val KEYFRAME: ByteArray = CfwModes.keyframe(Zl.encodeCfw(ByteArray(320 * 480)))

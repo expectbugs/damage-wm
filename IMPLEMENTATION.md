@@ -1143,7 +1143,7 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   written into the top 16 KiB of the stage reserve (`CfwModes.NOTICE_REGION`, `Shell.pumpNoticeStage`) and counted by
   the ledger; tags `0xE000 + n` (0.83). Elsewhere the timer is the phone's own steps; Unfurl is always the phone's.
   `NoticeEngineTest`, `NoticeTimerTest`, `NoticeTimerRenderTest` (desktop).
-- **Held lanes** (Music's motion update, stages L and S; `shell/WindowLanes.kt`, `windows/music/MusicMotion.kt`; at
+- **Held lanes** (Music's motion update, stages L, S and W; `shell/WindowLanes.kt`, `windows/music/MusicMotion.kt`; at
   stage 5 on a 256 KiB session with BIND, `ShellServices.lanesInForce`): a window in front declares rects the glasses
   animate while it keeps painting (`DamageWindow.lanes` → `LaneSpec`: rects, a key whose change plans again, period
   and steps, the records and font its programs read, a planner). The shell plays one version-2 OWN program a stretch:
@@ -1154,10 +1154,15 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   every end releases them (`laneRelease`), so the next frame writes the lane from the truth and the transport CLOSEs
   what the mirror holds; no chain starts in the pump that ended one. The lens's clock is the PLAY's landing
   (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain; three refusals in a session
-  turn the lanes off. Music: the bar (`MusicMotion.barLanes`), Scope's strip alone in Music Mode (`scopeLanes`), the
+  turn the lanes off. Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), the
+  lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
+  one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
+  seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
+  damage, the pre-merge keeps to a side of it, a cached string's box grown into it goes as pixels), the
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
-  `MusicLaneFuzzTest`, `ScopeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` strips.
+  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` and
+  `music-wipe-*` strips.
 - **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
   period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
   next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone, a new stretch only into an

@@ -101,6 +101,7 @@ object MotionCheck {
             failures += try { popup(style, outDir, features, out) } catch (e: Exception) { listOf("popup-${style.name.lowercase()}: ${e.javaClass.simpleName}: ${e.message}") }
         }
         failures += try { transitions(outDir, out) } catch (e: Exception) { listOf("transitions: ${e.javaClass.simpleName}: ${e.message}") }
+        failures += try { musicWipe(outDir, out) } catch (e: Exception) { listOf("music-wipe: ${e.javaClass.simpleName}: ${e.message}") }
         failures += try { musicScope(outDir, out) } catch (e: Exception) { listOf("music-scope: ${e.javaClass.simpleName}: ${e.message}") }
         if (scroll) failures += scrollEffects(outDir, out)
         if (scroll) failures += wheel(outDir, out)
@@ -130,6 +131,30 @@ object MotionCheck {
                 appendLine("strip: ${r.frames.size} frames (stretch/step: every third step and each stretch's last), $COLS per row; in each frame the left lens above the right; the strip at 1x")
                 for ((i, f) in r.frames.withIndex()) appendLine("  frame $i (${f.label}) at tick ${f.tick}: L %08x R %08x".format(crc(f.l), crc(f.r)))
                 if (r.failures.isEmpty()) appendLine("checks: all hold — ${r.checked} steps each today's Scope on both lenses within 2 px of the song's place; every stretch drew all its steps")
+                else for (f in r.failures) appendLine("FAILED: $f")
+            })
+            out.println("motion-check: $name — ${r.checked} steps checked, ${r.failures.size} failure(s)")
+        }
+        return failures
+    }
+
+    /** Music's stage W: the lyric Wipe at 1x with the PC's face ([wm.damage.core.windows.music.WipeRehearsal]: the product's own
+     *  planner and area layout), one strip per made-up scene — `DIR/music-wipe-SCENE.png`, every fifteenth step and each
+     *  stretch's last, the left lens above the right — and its `.txt` (the areas' bytes and the checks). */
+    private fun musicWipe(outDir: Path, out: java.io.PrintStream): List<String> {
+        val failures = ArrayList<String>()
+        for (sc in wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText())) {
+            val name = "music-wipe-${sc.name}"
+            val r = wm.damage.core.windows.music.WipeRehearsal.play(sc)
+            failures += r.failures.map { "$name: $it" }
+            strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, r.crop)
+            Files.writeString(outDir.resolve("$name.txt"), buildString {
+                appendLine("$name: the lyric Wipe, the line's row ${sc.line.rect}, ${sc.bar?.let { "the bar ${it.rect}" } ?: "no bar"}, the song from ${sc.fromMs} ms, disparity ${wm.damage.core.windows.music.ScopeRehearsal.D}")
+                for (n in r.notes) appendLine(n)
+                appendLine("line records (v2 image, B): ${sc.line.lines.indices.joinToString { "${sc.line.pic(it).record.size}" }}")
+                appendLine("strip: ${r.frames.size} frames (stretch/step: every fifteenth step and each stretch's last), $COLS per row; in each frame the left lens above the right; at 1x")
+                for ((i, f) in r.frames.withIndex()) appendLine("  frame $i (${f.label}) at tick ${f.tick}: L %08x R %08x".format(crc(f.l), crc(f.r)))
+                if (r.failures.isEmpty()) appendLine("checks: all hold — ${r.checked} steps each the line heard, bright as far as it is sung, on both lenses; every stretch drew all its steps")
                 else for (f in r.failures) appendLine("FAILED: $f")
             })
             out.println("motion-check: $name — ${r.checked} steps checked, ${r.failures.size} failure(s)")
@@ -509,7 +534,9 @@ object MotionCheck {
      * at 8 steps a half ([STRIPS]).
      */
     /** One strip: its base name, the play, the area's height and the timing. */
-    private class Strip(val name: String, val tier: Transitions.Tier, val e: Transitions.Effect, val rev: Boolean, val h: Int, val timing: Transitions.Timing)
+    private class Strip(val name: String, val tier: Transitions.Tier, val e: Transitions.Effect, val rev: Boolean, val h: Int, val timing: Transitions.Timing,
+                        /** Stage A1: the Batman's emblem width when not the committed 160 px (the clip tries 200). */
+                        val emblemW: Int = 0)
 
     /** Every play at 352 and 450 ms / 10 frames (5 steps a half) under today's names; C3 MX2: and Matrix's plays at 352 and
      *  480 at both of his step counts (5 and 8 a half, P 46), named `…-matrix[-reversed]-h<H>-s<steps>` (352 at 5 steps is
@@ -522,7 +549,17 @@ object MotionCheck {
                 Strip("${base(t, e, rev)}-h$h-s${tm.steps}", t, e, rev, h, tm)
             }
         }
-        return plain + matrix
+        // stage A1 (`ANIM-A-spec.md` §2.1–§2.2, the brief's item 5): the Batman and CRT at 352 and 480, Select and Back, at
+        // 450 ms under Auto (their own fit: `Transitions.timingFor`), named `…-<id>[-reversed]-h<H>-<frames>f`; the Batman
+        // also with a 200-px emblem (`-e200`)
+        val a1 = PLAYS.filter { (t, e, _) -> t != Transitions.Tier.LOCK && (e == Transitions.Effect.BATMAN || e == Transitions.Effect.CRT) }.flatMap { (t, e, rev) ->
+            listOf(352, 480).flatMap { h ->
+                val tm = Transitions.timingFor(e, 450, 0, Rect(0, 0, Geometry.PANEL_W, h))
+                val n = "${base(t, e, rev)}-h$h-${2 * tm.steps}f"
+                listOf(Strip(n, t, e, rev, h, tm)) + if (e == Transitions.Effect.BATMAN) listOf(Strip("$n-e200", t, e, rev, h, tm, emblemW = 200)) else emptyList()
+            }
+        }
+        return plain + matrix + a1
     }
 
     /** The strips' base names, in [STRIPS]' order. */
@@ -541,7 +578,9 @@ object MotionCheck {
         }
         for (s in STRIPS) {
             val name = s.name; val tier = s.tier; val e = s.e; val rev = s.rev
-            val r = TransitionRehearsal.play(TransitionRehearsal.Plan(e, rev, s.h, s.timing, batches = 2), old, new)
+            val emblem = if (s.emblemW == 0) null else try { EmblemGen.record(EmblemGen.readLogo(EmblemGen.logoPath()), s.emblemW) }
+                catch (x: IllegalStateException) { failures += "$name: ${x.message}"; out.println("  FAILED: $name (${x.message})"); continue }
+            val r = TransitionRehearsal.play(TransitionRehearsal.Plan(e, rev, s.h, s.timing, batches = 2, emblem = emblem), old, new)
             failures += r.failures.map { "$name: $it" }
             val crop = Rect(0, 0, Geometry.PANEL_W, s.h)
             strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, crop)
