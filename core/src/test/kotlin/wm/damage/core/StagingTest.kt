@@ -14,6 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import wm.damage.core.comp.CachedText
@@ -97,12 +98,17 @@ class StagingTest {
         /** P5 item 5: called with each STAGE flush before it reaches the transport (its writes not yet out). */
         @Volatile var onStageSubmit: ((FlushRequest) -> Unit)? = null
         private val failIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+        /** FLK (2026-12-07): a STAGE flush's id is registered under the lock its completion is read under. On the
+         *  instant link the completion can come back before `inner.submit` has returned; read without the lock it was
+         *  judged before the id was in [failIds] — an ok ack, the strip proven, and the S4 pin red ("the first strip's
+         *  write was lost": 1 in a gate's `vec` step). */
+        private val idLock = kotlinx.coroutines.sync.Mutex()
         private var stageN = 0
         /** "count" when a reading is answered, "stage" when a STAGE flush is submitted — in order. */
         private val traceLog = java.util.concurrent.CopyOnWriteArrayList<String>()
         fun trace(): List<String> = traceLog.toList()
         override val events: kotlinx.coroutines.flow.Flow<wm.damage.core.transport.TransportEvent> = inner.events.map { ev ->
-            if (ev is wm.damage.core.transport.TransportEvent.FlushDone && ev.id in failIds) ev.copy(ok = false, error = "test: the ack never came") else ev
+            if (ev is wm.damage.core.transport.TransportEvent.FlushDone && idLock.withLock { ev.id in failIds }) ev.copy(ok = false, error = "test: the ack never came") else ev
         }
         override suspend fun telemetry(label: String): wm.damage.core.wire.DamageMsg.Telemetry? {
             if (label == "stage check") { stageChecksAsked.incrementAndGet(); holdStageChecks?.await(); if (stageCheckDelayMs > 0) delay(stageCheckDelayMs) }
@@ -141,9 +147,7 @@ class StagingTest {
             onStageSubmit?.invoke(f)
             traceLog += "stage"
             val fail = synchronized(this) { ++stageN in failStageDone }
-            val id = inner.submit(f)
-            if (fail) failIds.add(id)
-            return id
+            return idLock.withLock { inner.submit(f).also { id -> if (fail) failIds.add(id) } }
         }
         fun all() = synchronized(flushes) { flushes.toList() }
     }
