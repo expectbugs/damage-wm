@@ -21,7 +21,10 @@ import wm.damage.core.wire.SettingsMsg
  * 2, outcome 3). Here the shell is handed that order: Main on text rows at stage 6 under Depth, each COMMIT's body held at
  * the radio until its instance's END body has passed and given right after it. (Under None the rig's COMMIT lands after the
  * one step has been drawn — 8 notches of 8 on the PC — and the firmware then sends no END body at all, so None cannot give
- * the order here; under Depth both bodies always come, and the lone SETTLE waits past the END: `LocalRules.qFor`.) On every
+ * the order here; under Depth both bodies always come, and the lone SETTLE waits past the END: `LocalRules.qFor`.) A
+ * telemetry answer that comes while a body is held is held too and given after the two, as on the glasses, where the two
+ * bodies go out in one message's handling: one answered between them would have field 31 above the held sequence, and the
+ * gap rule (`CfwTransportBase.noteMotionGaps`) would journal it "not received" a moment before it comes. On every
  * notch the motion is closed once, nothing is counted lost (no `commitUnconfirmed`, no snap-back, no
  * gap at the telemetry read that follows) and the journal says nothing the body readers say only on a fault (a divergence, a
  * snap-back, a gap, a body not compared, a short or long count). Context for the reader: Adam's own glasses on his own firmware
@@ -46,19 +49,22 @@ class ReportOrderShellTest {
             val held = ConcurrentHashMap<Int, Pair<Arm, ByteArray>>()       // a COMMIT's body, by its tag (S), until its END body passes
             val given = ConcurrentHashMap.newKeySet<Int>()                     // the tags handed END first, then the COMMIT's
             val telemetry = AtomicInteger()
+            val reads = java.util.concurrent.ConcurrentLinkedQueue<Pair<Arm, ByteArray>>()   // telemetry answers that came while a body was held
             rig.onNotify = { a, p ->
                 val b = if (StartRig.sid(p) == SettingsMsg.SID && p.size >= AaFrame.HEADER + AaFrame.CRC) StartRig.body(p) else null
-                if (b != null && DamageMsg.parseTelemetry(b)?.motionSeq != null) telemetry.incrementAndGet()
+                val read = b != null && DamageMsg.parseTelemetry(b) != null
+                if (read && DamageMsg.parseTelemetry(b!!)?.motionSeq != null) telemetry.incrementAndGet()
                 val m = b?.let { DamageMsg.parseMotion(it) }
                 val tag = m?.tag
                 when {
+                    read && held.isNotEmpty() -> { reads += a to p; null }
                     !holding.get() || m == null || m.slot != 0 || tag == null -> p
                     m.outcome == DamageMsg.OUTCOME_COMMITTED && (m.drawn ?: 0L) + (m.folded ?: 0L) < t -> { held[tag] = a to p; null }
                     m.outcome == DamageMsg.OUTCOME_DREW || m.outcome == DamageMsg.OUTCOME_CLOSED -> {
                         val h = held.remove(tag)
                         if (h == null) p else {
                             if (m.outcome == DamageMsg.OUTCOME_DREW) given += tag
-                            r.scope.launch { rig.deliver(a, p); rig.deliver(h.first, h.second) }
+                            r.scope.launch { rig.deliver(a, p); rig.deliver(h.first, h.second); while (true) { val q = reads.poll() ?: break; rig.deliver(q.first, q.second) } }
                             null
                         }
                     }
@@ -75,7 +81,7 @@ class ReportOrderShellTest {
                 val to = if (k % 2 == 0) row + 1 else row - 1
                 r.fire(if (k % 2 == 0) CfwModes.EV_UPROLL else CfwModes.EV_DOWNROLL)
                 r.until("notch $k: the burst closed, the engine idle, row $to, no body held") {
-                    !r.onLoop { r.shell.localBurstOpenForTest() } && held.isEmpty() && r.row() == to &&
+                    !r.onLoop { r.shell.localBurstOpenForTest() } && held.isEmpty() && reads.isEmpty() && r.row() == to &&
                         synchronized(r.sim) { Arm.entries.none { a -> r.sim.motionForTest(a).slots[0]?.drawing == true } } && r.shell.isQuiescent() }
                 r.settle("notch $k")
                 row = to
