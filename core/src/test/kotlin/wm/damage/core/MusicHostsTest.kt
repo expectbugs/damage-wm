@@ -524,10 +524,23 @@ class MusicHostsTest {
         await("the queue in the record") { lines().any { action(it) == MusicCore.A_QUEUE } }
         val base = lines().size
         fun since() = lines().drop(base)
-        for (i in 1..20) { t += 1_000; phone.next(); await("now $i") { since().count { action(it) == MusicCore.A_NOW } == i } }
+        // FLK (2026-12-07): the wait for the i-th `now` line says the count it gave up on — one red in ten whole suites on
+        // K4's head gave up at "now 12" without saying whether the 12th line never landed or a 13th came with it
+        fun nows() = since().count { action(it) == MusicCore.A_NOW }
+        fun awaitNow(i: Int) {
+            val end = System.currentTimeMillis() + 10_000
+            var n = nows()
+            while (n != i) {
+                if (System.currentTimeMillis() > end) throw AssertionError("never became true: now $i — the op log holds $n `now` line(s) " +
+                    "since the queue, ${lines().size} line(s) in all, the last ${lines().lastOrNull()?.let { action(it) }}; the phone heard ${heard.toList()}")
+                Thread.sleep(5)
+                n = nows()
+            }
+        }
+        for (i in 1..20) { t += 1_000; phone.next(); awaitNow(i) }
         assertEquals(0, since().count { action(it) == MusicCore.A_QUEUE }, "twenty track changes rewrite no queue")
         assertEquals(20, since().count { action(it) == MusicCore.A_NOW })
-        for (i in 21..49) { t += 1_000; phone.next(); await("now $i") { since().count { action(it) == MusicCore.A_NOW } == i } }
+        for (i in 21..49) { t += 1_000; phone.next(); awaitNow(i) }
         assertEquals(0, since().count { action(it) == MusicCore.A_QUEUE }, "49 past the hundred: still no queue")
         t += 1_000; phone.next()                                     // 50 past the hundred: one trim
         await("the trim's one queue") { since().count { action(it) == MusicCore.A_QUEUE } == 1 }

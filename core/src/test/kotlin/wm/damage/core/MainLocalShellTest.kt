@@ -128,6 +128,21 @@ class MainLocalShellTest {
 
         suspend fun settle(what: String) = until("$what: settled") { shell.isQuiescent() }
 
+        /** Settled, and no cache work on its way — a stage piece, a reading, an atlas chunk — decided on ONE sample on the
+         *  loop ([Shell.sampleIdle]). FLK (2026-12-07): cache work is no part of quiescence (`Shell.cacheWorkInFlight`), so
+         *  [settle] alone passed with a re-stage's last piece submitted and not yet handed to the lens (its note is written
+         *  at the item word's submission): `right` was read one piece short (the SPLIT pin, 1 red in 10 whole suites). */
+        suspend fun settleWithCache(what: String) {
+            val t0 = System.currentTimeMillis()
+            while (true) {
+                settle(what)
+                if (shell.sampleIdle { !shell.cacheWorkInFlight } == true) return
+                if (System.currentTimeMillis() - t0 > 30_000)
+                    throw AssertionError("$what: cache work never ended — ${shell.quiescenceReport()}; mainstage ${notes("mainstage").takeLast(4)}")
+                delay(5)
+            }
+        }
+
         fun <T> onLoop(block: () -> T): T {
             val out = java.util.concurrent.CompletableFuture<T>()
             shell.services.runOnShell { out.complete(block()) }
@@ -2542,7 +2557,7 @@ class MainLocalShellTest {
             r.until("a notch fired as the re-stage's first piece went out", 15_000) { fired != null }
             r.onAnyImage = null
             r.until("the re-stage booked", 15_000) { r.notes("mainstage").any { it.startsWith("row 3 re-staged") } }
-            r.settle("the re-stage written")
+            r.settleWithCache("the re-stage written")
             val imgs = r.right.drop(at)
             val writes = imgs.withIndex().filter { (_, img) -> r.cacheWrite(img) && firstOff(img) >= regionStart }.map { it.index }
             assertTrue(writes.size >= 2, "the re-stage went in pieces: ${writes.size}")

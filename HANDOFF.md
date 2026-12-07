@@ -9884,3 +9884,123 @@ The glasses, the PC and the phone are as §103 left them.
    pause. The controlled clock for the test rig is conditional on a sizing read. The whole mutation sweep was not
    ruled and stays the owed item it was. The tooling still to build: `REMINDER.md`, Next, item 0.
 
+
+## 105. 2026-11-30 → 12-03, no build: C4's phone side built on branches, two landings, how the work was run, and the week's meter ending on 12-03
+
+Nothing in this section reached his devices: no APK was staged, no jar deployed, nothing flashed. Figures are
+measured on the simulator, the PC's rigs or the PC's host harness for the fork's C, or modeled where said; none is
+from the glasses. The lead's dated decisions are `private/build087/decisions.md` (D1–D155).
+
+**105.1 His rulings.**
+- **2026-11-30.** C4 has his go: text rows on every window (ROWS, ladder stage 6), Scramble's roles, the tighter
+  glyph walk, Pulse (stage 7); no firmware clock. No release for a small change: it rides with C4's APK, the
+  `release` variant. Nineteen animations are ruled — thirteen transitions (The Batman, Melt, Fire, Squeeze-pop,
+  Swarm, Vector 3D, Hyperspace, Lightning, CRT off/on, Dust, Shatter, Hologram, Wobble) and six scroll effects
+  (Phosphor trails, Split-flap, Shimmer, Arc, Dust, Drum) — with no option menus per effect; each family ends in a
+  simulator clip he sees before its engine code is frozen; one flash with what is built, reviewed and seen by then.
+- **2026-12-01, on usage** (the rules are in `CLAUDE.md`, "Running builds"): lanes batch their calls, no model
+  waits in the build queue, the readers' count; refused, anything that takes context from a lane ("context
+  matters"). Long machine runs are run by the job and read by a fresh lane. On the first five clips: "it all looks
+  great!!" — the look of The Batman and CRT off/on is ruled.
+- **2026-12-02.** The film tool "will do the job"; the video's choreography is his own. "The reader and tmux
+  scrolling upgrades come before the video" (they "are essential, they must be smooth and responsive", the large
+  images in his books included). The order: C4 and the flash → the remaining animation families, Music's
+  visualizers, Pulse → the scrolled bodies (`private/build087/SCR-size.md`, S1–S5) → the consistency pass → his
+  video → the lyrics upgrade and the remaining windows. A question about his settings is answered from his
+  journals first (his height is 352 in every window, measured). A fourth build slot, and more "as reasonable …
+  without freezing my computer". **16 GiB is a soft cap** ("allowed to finish but nothing new takes even more
+  memory until back under the soft cap"); the kernel's ceiling for the group is 20 GiB (the lead's number). Every
+  agent and job stays tracked with a ceiling.
+- **2026-12-03, about 17:00, the meter at 100 %.** A small credit "not so that you can continue working, but so
+  that you have more turns so you can wind down cleanly and still do whatever doesn't use tokens"; reading the
+  result files and bringing the documents to date are part of winding down.
+
+**105.2 What was built and where it is.** On `main`: the landings of 12-01 (C4's stages K1 and K2, the race cure,
+the popover's first stage, the film tool's first stage, documents) and of 12-03 (the film tool's cue sheet and
+verdicts; SCR S1 — Tmux's scrollback on the kernel's slide with 100 context lines and Reader laid out from its
+images' headers, the first flush of a notch that brings a figure into reach 517–1,043 B → 110–163 B, measured on
+the rig at 352). Merged on the integration branch and not on `main`: Music L2 and the first animation family A1
+(105.4). On branches, built, reviewed and waiting for a merge
+stage: K3 (`wip/087-k3`), K4 (`wip/087-k4df`), K5 (`wip/087-k5g`), FZ (`wip/087-fz`), the lyric wipe W
+(`wip/087-wf`), the popover line P2–P4b (`wip/087-pop4b`), AK1 (`wip/087-ak1c`). The fork: `c4` (`0bfb369`,
+features `0x3dff`) and `anim1` (`88204a1`, `0x11fdff`, the candidate's source), local and not pushed.
+- **K4** (every list on text rows behind stage 6): a window's list resident beside Main's; a list of 33–64 rows
+  that does not fit as a window of 48 or 32; Matrix on text rows by his words in `MOTION.md` (the rows move one
+  place under the rain); a cut third line placed once at every stage. Its nineteen recorded ship acts were filled
+  by the fork's host runner: 19 of 19 on both firmware builds, no refusal, no step passed over; Matrix draws 10
+  steps a notch at 28.1 % of the engine's budget at most. Matrix's frames at 352 are 9 steps (modeled) against his
+  bar of 19: the fit prices a step at about 28 ms where stage 5 measured about 10 ms on his glasses, so it is
+  fitted again from RIGHT's step times after the flash and the rain is not thinned.
+- **FZ** (the differential fuzz for ROWS, the roles, `box` and PULSE): 840 files, 1,187,282 lens-steps, no process
+  ended early and no mismatch between the two firmware builds; a second set of 260 files had 5 disagreements, all
+  of the trailing-check form the model states as its limit. The host harness has no bounds instrument (owed to
+  the fork's next tool lane).
+- **The film tool:** its simulated transport needed a mirror of its own, as the phone's has; without it a batch
+  written while a slot draws closed a play.
+
+**105.3 How the work was run: what was learned.**
+- **The count before the diagnosis works, and has two traps** (the lead's own, 12-03): a count folder's
+  `compile.rc` is not a run (a partial count was reported as 6 red of 7; it was 6 of 6); and two counts, or a
+  count beside any other gradle run, never share a tree (each run clears the tree's result files: 13 runs were
+  lost). Rows and counts run in clones.
+- **The build lock is taken per run, in three classes** (a lane's run or a gate step, then a count, then a
+  mutation row), with four slots. Measured 12-02 20:23–23:22: load median 11.8 and p90 20.7 of 24 threads, the
+  group at 12.5 GiB at most, no `oom_kill`: the count stays at four. A whole gate beside rows and counts takes
+  about three hours.
+- **Every job gates a lane start on fewer than six running lanes, and a lane's name is used once** (a name used
+  twice collided).
+- **A signal goes only to a process the sender started** (a stray one ended another job's run; the role files
+  carry the rule).
+- **A removal written with a variable is refused by the harness and is never worked around:** a job starts only
+  where its folders do not exist.
+- **A stage's `runs.sh` is read before it is trusted:** one had its clone command behind a `#` on the same line,
+  and its snapshot pair did not run until the lead ran the steps as a job of their own.
+- **A branch with several row files gets them all spliced before the list is checked** (a landing stopped at 882
+  of 884 rows applying).
+- **One post-fill for K4:** K4 was built on K3's line ahead of the popover's landing; K3's seven ship vectors are
+  replaced by K4's nineteen in K4's one post-fill commit.
+- **Reviews corrected the lead twice on Matrix:** his own words decide the look (the rows move under the rain),
+  and of the 1,572 notches checked, Matrix's are 350.
+- **Usage:** about $20 of Opus lane work is 1 % of his week (measured 12-01); the week stood at 26 % after twelve
+  hours, at 96 % on 12-03 10:25 and at 100 % at about 17:00. Each tracked background job that ends wakes the lead
+  once: near the end of a week no lane is chained behind a machine job, and machine runs go into few jobs.
+
+**105.4 Open at the stop** (`REMINDER.md`, Next, "From here"): the whole gate over Music L2 and A1 on the
+integration branch ended red on 12-03 at 19:15 in three tests —
+`GlyphSubsetShellTest.anAtlasMessageRightNeverTookGoesAgainUnderAKeptAtlas_B1` (the `shell` step),
+`ConformanceVectorTest.theShipVectorsHoldTheProgramsTheShellSends_X3D` and
+`StagingTest.aLostStageWriteIsReBasedBeforeTheNextStrip` (the `vec` step) — all three green in the same gate's
+whole-suite step on the same tree (2,397 / 0); `main` was not moved; each class is counted alone, twenty times, on
+that tree and on `main` before anything is diagnosed, and while the integration branch holds the two merges no
+other landing goes through it (these documents were merged into `main` by hand, on lint). Then: K4's one more
+recorded act; the mutation rows not
+caught, one lane for all; the merge stages K3 → K5 → K4 → FZ → the popover line → AK1; the documents stage; the
+battery, C4's APK and the fork's verification; the flash sitting, which is his.
+
+**105.5 The machine-only days, 12-03 night → 12-05** (his word of 12-03, about 23:00: "it would be a good time to
+try and get through as much no-token stuff as we can"; no lane ran; measured on the PC's rigs and on the fork's host
+harness, `oom_kill 0` throughout; the lead's decisions D157–D162).
+- **The whole mutation list** (owed since 0.77's tree): `main`'s 867 rows at `82e2748a` — 823 caught, 32 declared
+  without a pin, 2 that no longer compile (`FR2-F1-no-drop`, `band-in-place`), 10 not caught; K3's and K4's 164
+  rows on K4's final tree `06298f38` — 154 caught, 10 not. About 29 hours, in four streams beside the other runs.
+- **Whole suites on the six branch heads that wait for a merge stage:** K4, the lyric wipe, the popover line and
+  AK1 green; K5 and FZ red in `WindowListShellTest.aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b`. That
+  class alone is red 20 of 20 on K5's, FZ's and K3's heads and 0 of 20 on `main`'s code: K3's line leaves the test
+  red and K4's line carries its cure, so K3 lands with K4. A stage's gate runs the fast set; this test is in the
+  slow set, which only a whole run reads.
+- **L2 + A1.** The first whole gate's three reds: `GlyphSubsetShellTest` alone is red 3 of 80 on the merged tree and
+  4 of 80 on the base (the rig's; the flake list), the other two were not red again in 20. The second whole gate,
+  run with the row streams held, was red in
+  `MusicLaneShellTest.scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn`; that class alone, 40 times: 1
+  red on the merged tree (another of its tests), 0 on the base. Held for a lane.
+- **The differential fuzz, new seeds:** 20 sets, 3,220 files, 5,015,828 lens-steps. The two firmware builds agree
+  on every file. The simulator and the C disagree on 35 (a file counted once a set): 9 agree on the copy with AK1's
+  `MotionSim` lines, 17 are the trailing-check form the tool states as its limit, and 9 — seven distinct files —
+  are of no known form (`fuzzc4-11059`, `-20172` and `-25140` in well-formed sets; `-9602`, `-9920`, `-9941` and
+  `-9970` in corrupted sets): the panel's or the shadow's CRC from one step on, the C's panel being one same
+  value in three of them. Which side departs from `FIRMWARE.md` is not known; a reader judges it from the
+  contract's text before anything is flashed.
+- **Counts closed:** `ChromeFlushTest` and `WindowListShellTest`, 0 red of 20 on `main`'s code.
+- **The web pages:** the page a new browser waits on prints `desktop --approve CODE full`, which is not a command
+  on his PATH; the deployed form is `java -jar ~/.damage/damage.jar --approve CODE LEVEL` (`DAILY.md`). For C4's
+  release.
