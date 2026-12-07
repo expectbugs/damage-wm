@@ -25,9 +25,22 @@ class ShipRowsListTest {
 
     @Test
     fun aWindowsListOnTextRowsPlaysOnTheModelAndIsInputsOnly_K4b(): Unit = runBlocking {
-        val dump = System.getenv("DAMAGE_SHIP_DUMP")?.let { Path.of(it).toAbsolutePath() }?.also { Files.createDirectories(it) }
         val acts = ShipVectors.rowsListActs()
         assertTrue(acts.isNotEmpty() && acts.all { it in ShipVectors.acts() }, "stage 6's list-1 acts are among X3D's compared acts")
+        record(acts, "K4b")
+    }
+
+    /** C4 K4dG (D148): the same list and script under Matrix ([ShipVectors.rowsListMatrixActs]), inputs only until the fork's
+     *  runner has filled it. */
+    @Test
+    fun aWindowsListUnderMatrixPlaysOnTheModelAndIsInputsOnly_K4dG(): Unit = runBlocking {
+        val acts = ShipVectors.rowsListMatrixActs()
+        assertTrue(acts.isNotEmpty() && acts.none { it in ShipVectors.acts() }, "the list's Matrix act is an input, not among X3D's compared acts")
+        record(acts, "K4dG")
+    }
+
+    private suspend fun record(acts: List<ShipVectors.ListSpec>, part: String) {
+        val dump = System.getenv("DAMAGE_SHIP_DUMP")?.let { Path.of(it).toAbsolutePath() }?.also { Files.createDirectories(it) }
         val lines = ArrayList<String>()
         for (spec in acts) {
             val got = ShipVectors.captureAct(spec)
@@ -38,6 +51,6 @@ class ShipRowsListTest {
             lines += "${spec.name}: ${steps.size} steps, ${ShipVectors.format(vec).length} B; ${got.owed.joinToString(" | ")}"
             dump?.let { d -> Files.writeString(d.resolve("${spec.name}.json"), ShipVectors.format(vec)) }
         }
-        println("K4b ship inputs (the model; ${if (dump != null) "written to $dump" else "not written"}):\n" + lines.joinToString("\n"))
+        println("$part ship inputs (the model; ${if (dump != null) "written to $dump" else "not written"}):\n" + lines.joinToString("\n"))
     }
 }

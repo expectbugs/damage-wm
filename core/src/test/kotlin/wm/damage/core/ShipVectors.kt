@@ -687,6 +687,13 @@ internal object ShipVectors {
         ListSpec("${PREFIX6}list1-rows-scramble-352", ScrollEffect.SCRAMBLE, 352, ListForm.NOTCHES, stage = 6),
         ListSpec("${PREFIX6}list1-rows-changed-352", ScrollEffect.DEPTH, 352, ListForm.ADJUST, stage = 6))
 
+    /** C4 K4dG (D148): the list and the script of `list1-rows-depth-352` — Settings' Global, a ring list 1 of 20 rows: a notch
+     *  down and up and the two wraps ([ListForm.NOTCHES]) — under Matrix: the rain over a window's rows, whose tables name more
+     *  fonts than Main's. INPUTS ONLY: written by `ShipRowsListTest` with `DAMAGE_SHIP_DUMP=DIR`, filled by the fork's runner,
+     *  not among [acts] until then. */
+    fun rowsListMatrixActs(): List<ListSpec> = listOf(
+        ListSpec("${PREFIX6}list1-rows-matrix-352", ScrollEffect.MATRIX, 352, ListForm.NOTCHES, stage = 6))
+
     /** C4 K4c (§8.9 "Resident lists", "A long list"): the two sequences this part first sends — a return to a resident list, bound with
      *  no write; a long list's window moved by LIST. Among [acts] since the fork's runner filled them (K4's post-fill step), on [rowsForms]. */
     fun residentActs(): List<ListSpec> = listOf(
