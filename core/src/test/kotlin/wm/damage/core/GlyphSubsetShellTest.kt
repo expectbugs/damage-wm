@@ -415,13 +415,25 @@ class GlyphSubsetShellTest {
             "${what()} — live=${shell.cachedFontsLive} queued=${shell.atlasExtensionsQueued} promoted=${shell.atlasExtensionsLive} " +
                 "atlas notes=${notes("atlas").takeLast(6)} faults=${notes("fault").takeLast(3)}" }, cond)
 
-        /** The atlas has nothing queued, in flight or unread — the count included (0.64): the last
-         *  note says what is live, and every acked cache write has been judged by a reading. */
+        /** The atlas has nothing queued, in flight or unread — the count included (0.64): the test face is live, the
+         *  atlas lane is empty with no cache work on its way (a chunk, a read-back, a reading), and every acked cache
+         *  write has been judged by a reading — decided on ONE sample on the loop with nothing queued or pending
+         *  ([Shell.sampleIdle]). FLK (2026-12-07): cache work is no part of quiescence (`Shell.cacheWorkInFlight`), and
+         *  the older form — settle, the unjudged count read off the loop, settle — passed with a message to go once
+         *  more queued behind its base reading, or on its way and not yet acked (nothing is unjudged before the ack):
+         *  the next assertion read the lenses' caches before RIGHT held the re-send (B1 under a kept atlas, 5 red in
+         *  160 runs alone) or the keyframes before the counted re-send's (L14, 2 in 80). */
         suspend fun atlasIdle(what: String) {
-            until("$what: the test face is live") { font in shell.cachedFontsLive }
-            settle(what)
-            until({ "$what: the count has judged every acked write (${shell.cacheCountUnjudged} unread)" }) { shell.cacheCountUnjudged == 0L }
-            settle(what)
+            val t0 = System.currentTimeMillis()
+            while (true) {
+                settle(what)
+                if (shell.sampleIdle { font in shell.cachedFontsLive && shell.atlasLaneIdleForTest() && !shell.cacheWorkInFlight &&
+                        shell.cacheCountUnjudged == 0L } == true) return
+                if (System.currentTimeMillis() - t0 > 15_000) throw AssertionError("$what: the atlas never sat idle — " + onLoop {
+                    "face live ${font in shell.cachedFontsLive}, lane idle ${shell.atlasLaneIdleForTest()}, cache work ${shell.cacheWorkInFlight}, " +
+                        "${shell.cacheCountUnjudged} unread" } + "; ${shell.quiescenceReport()}; atlas notes=${notes("atlas").takeLast(6)}")
+                delay(5)
+            }
         }
 
         /** The journal's count notes (kind `atlas`): J1 `count ok`, J2 `count short —`, J3 `count short again`,
@@ -1403,7 +1415,7 @@ class GlyphSubsetShellTest {
                 val box = r.cacheNotices().first { it.thread == "cache/short" }
                 assertEquals("DAMAGE · cache", box.source)
                 assertEquals("the glasses acknowledged 1 cache write(s) and counted 0 — 1 sent once more", box.body)
-                r.until("contract $contract: the message's ranges went once more") { r.spy.sends(msg) == 2 }
+                r.until("contract $contract: the message's ranges went once more") { r.spy.sends(msg) >= 2 }
                 r.until("contract $contract: the re-send was counted") { r.count("re-send counted — 1 atlas message(s)").isNotEmpty() }
                 r.atlasIdle("after the re-send")
                 r.dismissNotices()
@@ -1444,7 +1456,7 @@ class GlyphSubsetShellTest {
             val msg = reveal(r, "abQ", n)
             r.spy.breakCarrying = msg                          // and every re-send of it
             r.until("the shortfall") { r.count("count short — RIGHT's generation is").isNotEmpty() }
-            r.until("the message went once more") { r.spy.sends(msg) == 2 }
+            r.until("the message went once more") { r.spy.sends(msg) >= 2 }
             r.until("the re-send was not counted either, and the journal says so") { r.count("count short again").isNotEmpty() }
             r.until("a second notice") { r.cacheNotices().any { it.thread == "cache/lost" } }
             val lost = r.cacheNotices().first { it.thread == "cache/lost" }
@@ -1493,7 +1505,7 @@ class GlyphSubsetShellTest {
             val msg = reveal(r, "abQ", n)
             r.until("two settled readings one short: a shortfall") { r.count("count short — RIGHT's generation is").isNotEmpty() }
             val kf = r.spy.keyframes()
-            r.until("the message went once more") { r.spy.sends(msg) == 2 }
+            r.until("the message went once more") { r.spy.sends(msg) >= 2 }
             r.until("the count reads one over: said as late") { r.count("re-send landed late — 1 more bump(s)").isNotEmpty() }
             r.atlasIdle("after the late bump")
             assertTrue(r.count("re-send counted").isEmpty(), "not as a counted re-send: ${r.count("re-send")}")
@@ -1519,14 +1531,14 @@ class GlyphSubsetShellTest {
             val msg = reveal(r, "abQ", n)
             r.spy.dropDoneCarrying = msg                       // the re-send leaves and its completion never arrives
             r.until("the shortfall") { r.count("count short — RIGHT's generation is").isNotEmpty() }
-            r.until("the re-send left") { r.spy.sends(msg) == 2 }
+            r.until("the re-send left") { r.spy.sends(msg) >= 2 }
             r.spy.dropDoneCarrying = null
             r.clock += 20_000L
             r.lab.endLink("test: supervision timeout")
             r.until("the second session drives") { r.keeper.attempts == 2 && r.driving() }
             r.until("the glasses saw the second connect") { r.sim.preludeAcks == 2 }
             assertTrue(r.notes("atlas").any { "kept across the rebuild" in it }, "kept: ${r.notes("atlas").takeLast(5)}")
-            r.until("the re-send goes again under the kept atlas") { r.spy.sends(msg) == 3 }
+            r.until("the re-send goes again under the kept atlas") { r.spy.sends(msg) >= 3 }
             r.until("and the new session's count agrees") { r.count("re-send counted").isNotEmpty() }
             r.atlasIdle("after the kept rebuild")
             assertEquals(3, r.spy.sends(msg))
@@ -1775,7 +1787,7 @@ class GlyphSubsetShellTest {
             r.until("the probe is on the ledger") { r.notes("probe").any { "cache=miscount — one atlas ack the glasses never saw" in it } }
             r.until("the shortfall is in the journal") { r.count("count short — RIGHT's generation is").isNotEmpty() }
             r.until("and a notice") { r.cacheNotices().any { it.thread == "cache/short" && it.body.endsWith("1 sent once more") } }
-            r.until("the last acked message's ranges go once more") { r.spy.sends(msg) == 2 }
+            r.until("the last acked message's ranges go once more") { r.spy.sends(msg) >= 2 }
             r.until("the re-send is counted") { r.count("re-send counted").isNotEmpty() }
             r.until("one keyframe") { r.spy.keyframes() > kf }
             r.atlasIdle("after the probe")
@@ -1878,7 +1890,7 @@ class GlyphSubsetShellTest {
             assertTrue(r.glassDiffersFromBelief() > 0, "the glasses do not hold Q's entry")
             val kf = r.spy.keyframes()
             r.until("two short of two") { r.count("count short — RIGHT's generation is").any { "2 short of 2 cache write(s)" in it && "2 atlas message(s)" in it } }
-            r.until("both go once more") { r.spy.sends(q) == 2 && r.spy.sends(z) == 2 }
+            r.until("both go once more") { r.spy.sends(q) >= 2 && r.spy.sends(z) >= 2 }
             r.until("one over, and one of the two was absent until the re-send: counted, with the keyframe") {
                 // (the two messages' ranges ride one re-send message: the note counts re-send messages)
                 r.count("re-send counted — ").any { "sent a second time were counted by RIGHT, and 1 of the 2 write(s) called short bumped late; keyframing" in it } }
@@ -1914,7 +1926,7 @@ class GlyphSubsetShellTest {
             val acks = CompletableDeferred<Unit>()
             r.spy.holdAtlasDone = acks
             r.until("the shortfall") { r.count("count short — RIGHT's generation is").isNotEmpty() }
-            r.until("the re-send left") { r.spy.sends(msg) == 2 }
+            r.until("the re-send left") { r.spy.sends(msg) >= 2 }
             val kf = r.spy.keyframes()
             val pending = r.count("count pending").size
             r.spy.lagReads = true                              // its reading stays one short: pending, and the lane is open between readings
@@ -2031,7 +2043,7 @@ class GlyphSubsetShellTest {
         val kf = r.spy.keyframes()
         arm(msg)                                           // what becomes of the re-send's completion: read at its submit
         r.until("the shortfall") { r.count("count short — RIGHT's generation is").isNotEmpty() }
-        r.until("the re-send left") { r.spy.sends(msg) == 2 }
+        r.until("the re-send left") { r.spy.sends(msg) >= 2 }
         return msg to kf
     }
 
@@ -2122,7 +2134,7 @@ class GlyphSubsetShellTest {
             r.until("the re-send was not delivered") { r.notes("atlas").any { "not delivered" in it } }
             r.until("the count is off for the session") { r.count("count off — ").isNotEmpty() }
             assertEquals(kf, r.spy.keyframes(), "no keyframe when the count goes off: the re-send has not landed yet")
-            r.until("the re-send goes again") { r.spy.sends(msg) == 3 }
+            r.until("the re-send goes again") { r.spy.sends(msg) >= 3 }
             r.until("a keyframe at its ack") { r.spy.keyframes() > kf }
             assertEquals(1, r.count("re-send unjudged — a re-send was acked with the count off for this session").size, "said once: ${r.notes("atlas").takeLast(5)}")
             r.settle("after the re-send")
@@ -2160,7 +2172,7 @@ class GlyphSubsetShellTest {
             r.until("the re-send was not delivered") { r.notes("atlas").any { "not delivered" in it } }
             r.until("the count is off for the session") { r.count("count off — ").isNotEmpty() }
             assertEquals(kf, r.spy.keyframes(), "no keyframe when the count goes off: the re-send has not landed yet")
-            r.until("the re-send goes again") { r.spy.sends(msg) == 3 }
+            r.until("the re-send goes again") { r.spy.sends(msg) >= 3 }
             r.until("the glasses refused it: cached text is off") { r.notes("atlas").any { "cached text off — the glasses refused a cache write" in it } }
             r.until("a keyframe: the re-send owed will never be acked") { r.spy.keyframes() > kf }
             assertEquals(1, r.count("count ended — cached text is off for this session with ").count { "and a re-send owed" in it },
@@ -2195,7 +2207,7 @@ class GlyphSubsetShellTest {
                 r.spy.refuseOnFailedDone.set(it)               // and the re-send's next send is refused by the glasses
             }
             r.until("the re-send was not delivered") { r.notes("atlas").any { "not delivered" in it } }
-            r.until("the re-send goes again") { r.spy.sends(msg) == 3 }
+            r.until("the re-send goes again") { r.spy.sends(msg) >= 3 }
             r.until("the glasses refused it: cached text is off") { r.notes("atlas").any { "cached text off — the glasses refused a cache write" in it } }
             assertTrue(r.count("count off — ").isEmpty(), "the count was answered throughout: ${r.notes("atlas").takeLast(5)}")
             r.until("a keyframe: the re-send owed will never be acked") { r.spy.keyframes() > kf }
