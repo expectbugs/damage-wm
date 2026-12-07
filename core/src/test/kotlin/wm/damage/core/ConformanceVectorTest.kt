@@ -602,6 +602,7 @@ class ConformanceVectorTest {
                         a["W$lens"] = sim.conformancePlan(arm, now)
                         a["G$lens"] = sim.conformanceGen(arm)
                         a["K$lens"] = sim.conformanceStockCalls(arm)
+                        a["B$lens"] = sim.conformancePosts(arm)
                         val sent = sim.conformanceSent(arm)
                         if (arm == Arm.RIGHT) a["N"] = sent.map { (f, b) -> maskedHex(f, b) }
                         else if (sent.isNotEmpty()) problems += "$name step $i: LEFT sent a notify"
@@ -714,7 +715,8 @@ class ConformanceVectorTest {
         }
     }
 
-    /** The model's answers in the vectors' own shape (`L`, `R`, `rc`, `ref`, `P`, `N`, `W`, `G`; `K` [withK]). */
+    /** The model's answers in the vectors' own shape (`L`, `R`, `rc`, `ref`, `P`, `N`, `W`, `G`; `K` [withK]; `B` where a lens
+     *  posted: the runner reads a missing `B` as none). */
     private fun simAnswers(vec: JsonObject, answers: Array<HashMap<String, Any>>, withK: Boolean = false): JsonObject {
         fun lr(k: String, a: HashMap<String, Any>, conv: (Any) -> kotlinx.serialization.json.JsonElement) =
             JsonObject(mapOf("L" to conv(a["${k}L"]!!), "R" to conv(a["${k}R"]!!)))
@@ -725,7 +727,8 @@ class ConformanceVectorTest {
                 "rc" to lr("rc", a, ::ints), "ref" to lr("ref", a, ::ints), "P" to lr("P", a) { JsonPrimitive(it as String) },
                 "W" to lr("W", a) { JsonPrimitive(it as Long) }, "G" to lr("G", a) { JsonPrimitive(it as Long) },
                 "N" to JsonArray((a["N"] as List<*>).map { JsonPrimitive(it as String) })) +
-                (if (withK) mapOf("K" to lr("K", a) { JsonPrimitive(it as Int) }) else emptyMap())
+                (if (withK) mapOf("K" to lr("K", a) { JsonPrimitive(it as Int) }) else emptyMap()) +
+                (if ((a["BL"] as List<*>).isNotEmpty() || (a["BR"] as List<*>).isNotEmpty()) mapOf("B" to lr("B", a, ::ints)) else emptyMap())
             JsonObject(s.jsonObject + ("expect" to JsonObject(e)))
         }
         return JsonObject(vec + ("steps" to JsonArray(steps)))
