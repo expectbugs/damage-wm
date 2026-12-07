@@ -261,6 +261,21 @@ class MusicLaneShellTest {
         /** How many rects the held set has now (stage L2F: Scope's strip, and the card's bar while the card is on). */
         fun holds(): Int = onLoop { shell.comp.laneHold.size }
 
+        /** Stage L2A1Z: [cond] in ONE evaluation ON the loop while the shell is idle apart from that sample
+         *  (`Shell.sampleIdle`), within [maxMs] — [cond] runs on the loop, so it reads the shell directly (never [onLoop]).
+         *  The form it replaces, `onLoop { … } == x && shell.isQuiescent()`, read quiescence while the loop still handled the
+         *  read's own message (`queued` 1, `in=Run`: the pump after it runs before the count drops), so it held only where
+         *  the loop won that race — measured 2026-12-07, one poll in 3 to 281 after a Size step, and a 3-s wait that saw
+         *  none (`aPartOfMusicMode…`, 1 of 40 runs of the class). */
+        suspend fun settledWithin(maxMs: Long, cond: () -> Boolean): Boolean {
+            val end = System.currentTimeMillis() + maxMs
+            while (true) {
+                if (shell.sampleIdle { cond() } == true) return true
+                if (System.currentTimeMillis() > end) return false
+                delay(5)
+            }
+        }
+
         /** How many times RIGHT's panel inside [box] changed in [ms]. */
         suspend fun changes(box: Rect, ms: Long): Int {
             var last = cut(sim.right.panel.copyOf(), box); var n = 0
@@ -591,8 +606,15 @@ class MusicLaneShellTest {
             assertContentEquals(shadow0, cut(r.sim.right.shadow.copyOf(), strip), "no write into the strip while it is held")
             assertTrue(panned >= 20, "the glasses moved the strip: RIGHT's panel there changed $panned times in 2 s")
             val lyrics = Rect(strip.x, 160, strip.w, strip.y - 160 - 16)
+            // stage L2A1Z: what this reads is the pass-through — a phone write between the lanes reaches RIGHT's panel while the
+            // chain runs — not the lyric line's cadence. On this tree the lines (0.4 s apart) reach the shadow once a second,
+            // with the time line's repaint (measured 2026-12-07: changes 0.99–1.04 s apart; the line's own repaint is not
+            // armed after a load inside Music Mode, decisions D119 item 7), so three in 2.5 s held only by the phase of the
+            // window against the song's second (the third change landed 4.41–4.49 s after the chain opened, the window ended
+            // at 4.5). The window opens at its worst phase, just past a second's repaint, and asks for two
+            r.until("the window just past the song's second", 3_000) { r.onLoop { r.player.positionMs() } % 1000 in 200..300 }
             val moved = r.changes(lyrics, 2_500)
-            assertTrue(moved >= 3, "the lyrics between the card and the strip changed $moved time(s) on RIGHT's panel in 2.5 s while Scope's chain ran " +
+            assertTrue(moved >= 2, "the lyrics between the card and the strip changed $moved time(s) on RIGHT's panel in 2.5 s while Scope's chain ran " +
                 "(held ${r.held()}; lane ${r.notes("lane").takeLast(4)})")
             // stage L2F (`MUS-L2-V1-b.md` 3): at T 255 a stretch is ≈ 8.5 s — the chain is seen across its first link: the
             // first stretch drew its last step and RIGHT holds the second's tag, half a second on
@@ -772,8 +794,8 @@ class MusicLaneShellTest {
             level7(art).let { if (it < art0 * 95 / 100) wrong += "card on again: the card's art is not on RIGHT's shadow ($it of $art0 px)" }
             shadowChanges(times, 2_500).let { if (it < 1) wrong += "card on again: its time line stood on RIGHT's shadow for 2.5 s" }
             r.setRow("Size", "352")
-            if (!within(3_000) { r.onLoop { r.shell.layout.safe.h } == 352 && r.shell.isQuiescent() })
-                wrong += "Size 352 while the mode is up: the shell is at ${r.onLoop { r.shell.layout.safe.h }}"
+            if (!r.settledWithin(3_000) { r.shell.layout.safe.h == 352 })
+                wrong += "Size 352 while the mode is up: the shell is at ${r.onLoop { r.shell.layout.safe.h }} (${r.shell.quiescenceReport()})"
             r.setRow("Visualizer", "Bars")
             val safe = r.onLoop { r.shell.layout.safe }
             val strip = Rect(0, safe.bottom - 60, Geometry.PANEL_W, 52)
@@ -796,7 +818,7 @@ class MusicLaneShellTest {
             for (h in listOf(480, 416, 352, 288)) {
                 // Music's own Size, set at Now Playing (exclusive mode's repaint does not re-lay the shell), then Music Mode
                 r.setRow("Size", "$h")
-                r.until("at $h: Now Playing laid out at $h") { r.onLoop { r.shell.layout.safe.h } == h && r.shell.isQuiescent() }
+                assertTrue(r.settledWithin(30_000) { r.shell.layout.safe.h == h }, "at $h: Now Playing laid out at $h — ${r.shell.quiescenceReport()}")
                 r.scopeMode()
                 val want = wm.damage.core.windows.music.ScopeRehearsal.strip(h)
                 r.until("at $h: Scope's chain on the rehearsal's strip $want (held ${r.held()})", maxMs = 8_000) { r.shell.isQuiescent() && r.held()?.second == want && r.laneTagIn(Arm.RIGHT) != null }
