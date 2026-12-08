@@ -1551,8 +1551,11 @@ class LocalHarness(val seed: Long, taps0: Taps = Taps.REPORT, val n0: Int = 8, v
     /** B083-real: added to every phone message's way down (both lenses, in order) — his 0.81 journal puts the wrap's start
      *  a median 332 ms after the edge report (`C2-decisions.md` BI, measured), where the harness's link takes 25 ms. */
     var downExtraMs = 0L
+    /** Each image sent down, in order, where a test asks for it (null: none kept). */
+    var sentLog: MutableList<ByteArray>? = null
     private fun sendDown(image: ByteArray, perArm: Map<Arm, ByteArray?> = emptyMap(), inducedOn: Arm? = null, taggedOn: Set<Arm> = emptySet()) {
         engine.wrote(image)                             // decisions BS.3: the transport's one write path (`writeImage`)
+        sentLog?.add(image)
         val arrive = maxOf(lastDown + 1, now + downLat() + downExtraMs)
         lastDown = arrive
         sent++

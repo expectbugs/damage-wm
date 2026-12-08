@@ -1294,6 +1294,30 @@ class BindTransportTest {
         t.stop()
     }
 
+    /** §8.7 (the row `K5-held-back-keeps-pulse`): AM.1's form at stage 7 — the hold-back decided INSIDE the arming (a reset
+     *  first seen by a reply after the start's own decision) leaves out PULSE with BIND and EFFECTS, a hand-wished `0xfc`
+     *  included: this session arms stage 3 (0x2c), as a reset at the start's own decision does. */
+    @Test
+    fun aStage7HoldBackInsideTheArmingArmsStage3_8_7(): Unit = runBlocking {
+        var clock = day0
+        val sim = c4()
+        val t = rig(sim) { clock }
+        t.devProbe("c1", "7")
+        t.start(full)
+        assertEquals(0xfc, t.state.value.flagsInForce, "stage 7: ${said()}")
+        clock += 5_000L
+        t.devProbe("flags", "0xfc")                         // a hand wish within the stage, bit 7 in it
+        clock += 5_000L
+        assertTrue(t.restartSession("test: the session ends"))
+        clock += 5_000L
+        t.onWrite = { _, p -> if (StartRig.damageOp(p) == DamageMsg.OP_CACHE_SIZE) sim.uptimeOffsetMs = clock; p }
+        t.start(full)
+        saw("keeper", "after stage 7 was armed — this session arms stage 3 (flags 0x2c)")
+        delay(300)
+        assertEquals(0x2c, t.state.value.flagsInForce, "the session the note calls stage 3 arms neither BIND, EFFECTS nor PULSE: ${said()}")
+        t.stop()
+    }
+
     /** AM.2 (the reader's V2Da test, turned round): a flush built while BIND was in force — its tail a SETTLE — that
      *  reaches the lane after BIND left the state, (a) at the sleep's release, (b) after a hand disarm: no `bind` fault,
      *  the drawing goes without its tail (it reaches the model), one `local` note says so. A tail-only flush in that state

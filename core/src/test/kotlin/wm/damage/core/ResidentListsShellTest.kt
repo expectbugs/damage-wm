@@ -243,6 +243,12 @@ class ResidentListsShellTest {
             assertTrue(!r.notes("liststage").last { it.startsWith("back —") }.contains("another title"), "${r.notes("liststage").takeLast(3)}")
             assertTrue(staging(r) === msB, "b's own staging still")
             lists.notch(r, CfwModes.EV_UPROLL, "on b at last")
+            // (the row `K4F-a-title-as-staged`): a title that changes while the list is in front, and stands, is its title at the
+            // next return — no other title, offered with no compare (not the title its view had when it was staged)
+            r.onLoop { w.said = "Folder b · 1 new"; r.shell.services.requestRender(w) }; r.done("a notice while b is in front")
+            show("up", "up, the notice standing"); show("b", "b under the title it left with")
+            assertTrue(!r.notes("liststage").last { it.startsWith("back —") }.contains("another title"), "${r.notes("liststage").takeLast(3)}")
+            assertTrue(staging(r) === msB, "b's own staging, under the title it left with")
         } finally { r.close() }
     }
 

@@ -169,6 +169,19 @@ class PulseChainTest {
         }
     }
 
+    /** K5 (the row `K5-past-stretch-sent`; found by the chain's test at a song's end: a message a millisecond): a stretch
+     *  wholly over at its handling is never named. At every handling place from a song's second-last beat to 2 s past its
+     *  last, the stretch named, if any, has a swell still to end — the places a look past the last swell's end are where
+     *  the fit's own end and the wait's (`ended`, one look more) part. */
+    @Test
+    fun noPlaceAtASongsEndNamesAStretchThatIsOver_8_9() {
+        val rnd = java.util.Random(5)
+        for (song in listOf(steady(80, 500.0), steady(70, 601.3), steady(120, 345.0), IntArray(80) { 900 + it * 480 + rnd.nextInt(21) - 10 })) {
+            val over = (song[song.size - 2].toLong()..song.last() + 2_000L).mapNotNull { p -> fitAt(song, p)?.takeIf { it.endsMs <= 0 }?.let { "at $p: ${it.endsMs} ms" } }
+            assertEquals(emptyList(), over.take(5), "${over.size} handling places name a stretch whose last swell is over")
+        }
+    }
+
     /** K5F, b-9: beats as the analyser writes them — on its frames of 512 samples at 22,050 Hz (23.2 ms), each ±1 frame off
      *  the song's 120 a minute. The stretches are shorter than an exact grid's: the figures printed are the modeled cost. */
     @Test

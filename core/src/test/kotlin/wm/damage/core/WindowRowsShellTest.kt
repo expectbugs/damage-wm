@@ -127,6 +127,12 @@ class WindowRowsShellTest {
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms2, "the staging stands: ${r.notes("liststage").takeLast(4)}")
             lists.notch(r, CfwModes.EV_DOWNROLL, "onto the kept row, across the wrap", paints = true)
             assertEquals(1, r.notes("liststage").count { it.startsWith("row 11 keeps its staged record") }, "said once")
+            // (the row `K4b-a-kept-row-owed`): the kept row's round ends — a later row's change is written in place, never held
+            // behind the kept row painted again at every pump
+            val n0 = r.onLoop { r.shell.windowListBinding.restageCount }
+            r.onLoop { win.rows.details[3] = "98% 0.7 MB/s"; r.shell.services.requestRender(win) }
+            r.until("row 3 re-staged after the kept row", 20_000) { r.onLoop { r.shell.windowListBinding.restageCount } == n0 + 1 }
+            r.windowBound("offered again after row 3")
         } finally { r.close() }
     }
 

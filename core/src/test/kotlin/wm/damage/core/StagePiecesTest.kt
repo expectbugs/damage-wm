@@ -209,6 +209,33 @@ class StagePiecesTest {
         } finally { r.close() }
     }
 
+    /** B083 (S4; the row `B083-S4-read-between-pieces`): a re-stage after the list is bound is read by the count at its end
+     *  too. LO-1's hold (a list's staging between two of its base records) covers the base staging alone, so a Main row's
+     *  re-stage in pieces is this rule's: no reading between its first and last piece, one after its last. */
+    @Test
+    fun aRestagesPiecesAreReadAtItsEnd_S4(): Unit = runBlocking {
+        val r = Rig()
+        try {
+            r.start()
+            r.bound("staged and bound")
+            val from = r.spy.sent.size
+            r.rows[2].s = r.rows[2].s.copy(line = "summary 2 changed")
+            r.shell.services.requestRender(r.rows[2])
+            r.until("the re-stage went", 20_000) { r.spy.sent.drop(from).any { it.label == "STAGE" } }
+            r.until("offered again", 30_000) { r.onLoop { r.shell.mainBoundForTest().first } != null }
+            r.settle("after the re-stage")
+            val log = r.spy.sent.toList().drop(from)
+            val pieces = log.filter { it.label == "STAGE" }
+            assertTrue(pieces.size >= 2, "the re-stage went in pieces: ${log.map { "${it.label} ${it.bytes}" }}")
+            fun counting(s: Sent) = s.label == "READ stage check" || s.label == "READ cache count"
+            val i0 = log.indexOf(pieces.first()); val i1 = log.indexOf(pieces.last())
+            val between = log.subList(i0, i1).filter { counting(it) }
+            assertTrue(between.isEmpty(), "${between.size} reading(s) between the re-stage's ${pieces.size} pieces: ${log.subList(i0, i1 + 1).map { it.label }}")
+            assertTrue(log.drop(i1 + 1).any { counting(it) }, "a reading after its last piece: ${log.drop(i1 + 1).map { it.label }}")
+            r.assertOracle("after the re-stage")
+        } finally { r.close() }
+    }
+
     /** OM-1 (spec §5 pin 4): every piece of a record goes deflated (ZWRITE is in force at stage 4) — each STAGE flush's
      *  bytes on the wire (the journal's `done`) below its list's bytes (`submit`), Main's strip in two pieces or more; a
      *  list of 64 B or less may not shrink (the stream's own bytes) and goes plain under any rule. Until OM-1 only a run's
