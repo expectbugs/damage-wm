@@ -1063,14 +1063,14 @@ class GlassFirmwareSim() : LensPanels {
             }
             // `FIRMWARE.md` §0: mode 16 is a Damage build's, 17–24 contract 2's; on any other build they
             // are modes with no handler (recorded 8, then the stock BMP loader refuses them)
-            16 -> if (damageContract != null) selfTest(arm, c, src, now) else noHandler(arm, c, src)
-            in 17..24 -> if ((damageContract ?: 0) >= 2) dispatchV2(arm, c, src, now, present, batch) else noHandler(arm, c, src)
+            16 -> if (damageContract != null) selfTest(arm, c, src, now) else noHandler(arm, c, src, present)
+            in 17..24 -> if ((damageContract ?: 0) >= 2) dispatchV2(arm, c, src, now, present, batch) else noHandler(arm, c, src, present)
             // `FIRMWARE.md` §5.9 / §5.5: modes 25 and 26 have handlers only on a build that reports bits 8 / 7
-            25 -> if (ridersBuild()) zwrite(arm, c, src, now, batch) else noHandler(arm, c, src)
-            26 -> if (engineBuild()) motionMessage(arm, c, src, now, present, batch) else noHandler(arm, c, src)
+            25 -> if (ridersBuild()) zwrite(arm, c, src, now, batch) else noHandler(arm, c, src, present)
+            26 -> if (engineBuild()) motionMessage(arm, c, src, now, present, batch) else noHandler(arm, c, src, present)
             // `FIRMWARE.md` §6.3 / §6.6: modes 27 and 28 have handlers only on a build that reports bit 10
-            27 -> if (bindBuild()) bindMessage(arm, c, src, now) else noHandler(arm, c, src)
-            28 -> if (bindBuild()) scaledDraw(arm, c, src, now, present, batch) else noHandler(arm, c, src)
+            27 -> if (bindBuild()) bindMessage(arm, c, src, now) else noHandler(arm, c, src, present)
+            28 -> if (bindBuild()) scaledDraw(arm, c, src, now, present, batch) else noHandler(arm, c, src, present)
             13, 14 -> {
                 // the C's order: the message's length, then the lease, then the records
                 val m = modeByte and 0x7F
@@ -1125,13 +1125,16 @@ class GlassFirmwareSim() : LensPanels {
                     ". Damage does not emit mode 15 by design.")
                 false
             }
-            else -> noHandler(arm, c, src)
+            else -> noHandler(arm, c, src, present)
         }
     }
 
-    private fun noHandler(arm: Arm, c: LensCtx, src: ByteArray): Boolean {
+    private fun noHandler(arm: Arm, c: LensCtx, src: ByteArray, top: Boolean): Boolean {
         val mode = src[0].toInt() and 0x7F
         diag.event("decode", "$arm unmodeled mode $mode — BMP fallback would run")
+        // §4 (stage FZS, measured on the host build of the fork's C): after such a message at the top level the direct-frame
+        // mark is clear, so the next refresh takes the stock path; a `B`, a sub-message and a self-test step's are not read
+        if (top && mode != 0x42 && !c.stActive) c.directActive = false
         // a BMP ('B') records nothing; any other mode is recorded as unknown, then the
         // stock loader refuses it as the firmware does
         return if (mode != 0x42) refuse(c, src, REF_MODE) else false
@@ -1444,14 +1447,15 @@ class GlassFirmwareSim() : LensPanels {
         // takes the stock path: no step, every drawing instance done, no notify (§5.3)
         // §7.3 (C3): `present_shadow` claims the engine word, records the owned rect of every slot that owns and lets the
         // word down; the direct path copies the shadow except inside those rects (read once). A claim that fails records
-        // none (the copy is whole) and is counted in field 33; the stock path's copy is whole
+        // none (the copy is whole) and is counted in field 33. The held copy does not read the lease (§7.3, stage FZS, the
+        // text's own reading measured on the host build of the fork's C): with it lapsed only the instances take the stock path
         val left = fwSide(arm) == 2
         // (as ruled, H) the marks are read first without the word: with no owner nothing is claimed and the copy is C2's;
         // only a claim made while a slot owns can fail and be counted
         val owned = if (!c.motion.anyOwns) emptyList()
                     else if (c.motion.wordHeld) { c.motion.foldsSinceBoot++; emptyList() }
                     else c.motion.jobRects(left)
-        if (!live || owned.isEmpty()) c.shadow.copyInto(c.fb) else copyOutside(c.shadow, c.fb, c.stride, owned)
+        if (owned.isEmpty()) c.shadow.copyInto(c.fb) else copyOutside(c.shadow, c.fb, c.stride, owned)
         c.directActive = true
         val hook = c.motion.hookPresent(c.fb, c.stride, left, osTick(now), live, uptimeTicks(now), shadow = c.shadow)
         // `FIRMWARE.md` §5.3: a present that draws a step goes whole (the hint is ignored for it); §7.3 (C3): one on the

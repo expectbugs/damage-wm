@@ -818,6 +818,31 @@ class EffectsSimTest {
         assertEquals(0, r.motion().field40(), "the stock path ends the done owner's mark")
     }
 
+    /** §7.3 "The held present", the text's own reading (FZS; measured on the host build of the fork's C in the differential
+     *  fuzz's files 11059, 20172 and 25140: the panel is the new shadow outside the owned rect and the old picture inside):
+     *  the held copy does not read the lease. A done owner without LAND (T 1), the lease lapsed and no message has noticed
+     *  it; a top-level mode 3 (a v1 frame reads no lease) over the owned rect and around it: the copy leaves the rect out,
+     *  the hook's stock path ends the done owner, so the next frame's copy is whole. */
+    @Test
+    fun theHeldCopyDoesNotReadTheLease_7_3() {
+        val r = Rig()
+        r.write(64, prog2(OWN, track(rect(100, 100, 40, 20), 5, seg2(WAIT, 1))))
+        assertTrue(r.msg(play(0, 20, 64, 1)))
+        assertEquals(1, r.motion().field40(), "done and owning")
+        val held = r.panel(110, 105)
+        assertTrue(held != 12, "the owner's pose is not the frame's level ($held)")
+        r.now += 90_001L                                                     // the lease's 90,000 ticks, unnoticed
+        fun frame(box: Rect, fid: Int) =
+            assertTrue(r.msg(CfwModes.delta(box, Zl.encodeCfw(ByteArray(box.w / 2 * box.h) { 0xCC.toByte() }), fid)), "mode 3 at $box")
+        frame(Rect(80, 96, 80, 32), 1)                                       // level 12 over the owned rect and around it
+        assertEquals(12, r.shadow(110, 105), "the shadow takes the frame")
+        assertEquals(listOf(12, held), listOf(r.panel(84, 98), r.panel(110, 105)),
+            "the new shadow outside the owned rect, the old picture inside: the held copy does not read the lease")
+        assertEquals(0, r.motion().field40(), "the hook's stock path ends the done owner")
+        frame(Rect(0, 0, 8, 2), 2)
+        assertEquals(12, r.panel(110, 105), "no owner: the next copy is whole")
+    }
+
     // ----------------------------------------------------------------------------- §7.8 the ring list, kind 3
     @Test
     fun theRingWrapsBothWaysAndKind3ReadsTheCursorBeforeTheMove_7_8() {

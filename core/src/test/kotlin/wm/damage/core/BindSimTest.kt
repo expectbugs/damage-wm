@@ -122,6 +122,25 @@ class BindSimTest {
         assertEquals(4L, r.read()[35], "telemetry 35: every S taken")
     }
 
+    // ------------------------------------------------------------------------------- §4 a mode with no handler
+    /** §4 (FZS; the text was open, measured on the host build of the fork's C in the differential fuzz's files 9602, 9920
+     *  and 9941): a top-level message whose mode has no handler records 8, and the stock BMP path it runs clears the
+     *  direct-frame mark, so the next refresh takes the stock path — §9's stock pattern, every byte 0x5A, CRC `cb00284c` —
+     *  though the lease is live: at a wake with a local instance due, and at a stock repaint. */
+    @Test
+    fun aTopLevelMessageWithNoHandlerClearsTheDirectFrameMark_4() {
+        for (refresh in listOf("a wake with a local instance due", "a stock repaint")) {
+            val r = Rig()
+            r.bound()
+            r.input(UPROLL)                                                  // a local instance in slot 0, step 1 drawn
+            assertNotNull(r.motion().slots[0], "$refresh: the local instance")
+            assertFalse(r.msg(byteArrayOf(0x53)), "mode 83 has no handler")
+            assertEquals(listOf(0x53, 8), r.sim.refusalRecord(Arm.RIGHT).take(2), "$refresh: recorded 8")
+            if (refresh.startsWith("a wake")) r.wake(r.now + 200) else r.sim.stockRepaint(Arm.RIGHT, r.now)
+            assertEquals("cb00284c", "%08x".format(r.sim.panelCrc32(Arm.RIGHT)), "$refresh: §9's stock pattern")
+        }
+    }
+
     // ------------------------------------------------------------------------------- §6.3 the empty table
     /** "`bind_live` … is 0 when the context is made and after every release point … The first mode 27 accepted while
      *  `bind_live` is 0 first empties every entry and every list (count 0, cursor 0, mark 0, no newest S), then applies,

@@ -267,7 +267,11 @@ then an argument other than 0 (stop) or 1 (start) (12). Mode 8's own checks each
 past the message (the sub-messages before it have already applied); bytes after the last counted sub-message are not
 read, and a batch counting 0 sub-messages is accepted and presents. A batch is not all-or-nothing: it records its own structural
 refusals (1/8), a refused sub-message ends it and leaves that sub-message's record standing, the sub-messages before
-it have already changed the shadow, and nothing presents until the next present; a mode this build has no handler for records 8, then the stock BMP path runs as before. A duplicate
+it have already changed the shadow, and nothing presents until the next present; a mode this build has no handler for records 8, then the stock BMP path runs as before; after such a message at the top
+level the direct-frame mark (`direct_active`) is clear, so the next refresh takes the stock path though the lease is live —
+measured on the host build of the fork's C (the panel after the next refresh is §9's stock pattern, CRC `cb00284c`, in the
+differential fuzz's files 9602, 9920 and 9941); what the glasses' own stock path does to the mark, a `B` message and such a
+sub-message inside a batch are not read, and the shell sends none of them. A duplicate
 fid stays a silent skip (v1). Field **26** is the last Damage transfer's path (0 full, 1 rows). The ack still precedes
 the decode, so the shell reads them at its next telemetry read and journals a `glass` refusal note. The DWT µs figures
 are calibrated against one OS tick and read ~2.4 % low (§3's tick note).
@@ -2099,6 +2103,10 @@ walk (5) and values (12) positions, the step budget after their values.
   ui_task's claim does not fail). **The copy hook's direct path copies the shadow into the framebuffer except inside
   the job's rects**, read once. So a phone frame that lands while an instance owns is written into the shadow and shown
   everywhere but its owned rect. Nothing new is sent for it.
+  **The held copy does not read the lease:** with the lease lapsed and no message yet noticing it (a v1 frame reads no
+  lease), the copy still leaves the rects out, and only the instances take the stock path (§5.3) — the text's own reading,
+  measured on the host build of the fork's C (the differential fuzz's files 11059, 20172 and 25140; the vector
+  `v5-fzs-held-lapse`, filled by the fork's runner).
 - **Steps.** An owning instance draws a step only when k > d, on every path (its owned rect still holds step d). A
   present on the direct path that draws no step may carry its mode-24 hint as §4 allows (the owned rect's rows show what
   the panel already shows). **As built** (the second review pass, 2026-11-20): a present whose copy left an owned rect

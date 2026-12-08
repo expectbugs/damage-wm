@@ -4374,6 +4374,33 @@ def vectors_v5_x3(kf):
         vec_["features"] = [FEATURES_C3, FEATURES_C4]                  # §8.10: a C4 build answers as C3
     return v
 
+def vectors_v5_fzs(kf):
+    """Stage FZS's hand-made C3 input (decisions D168 A; the reader's `C4-FZR.md` A): one NEW file, `v5-fzs-held-lapse` —
+    every earlier file stays byte-identical. §7.3 "The held present": "the copy hook's direct path copies the shadow into
+    the framebuffer except inside the job's rects", and the held copy does not read the lease. The differential fuzz's
+    files 11059, 20172 and 25140 reduced: a version-2 OWN program done without LAND, the lease's 90,000 ticks passed with
+    no message noticing it, then a top-level mode 3 (a v1 frame reads no lease) over the owned rect and around it: the
+    panel is the new shadow outside the rect and the old picture inside; the hook's stock path (§5.3, R1.20) ends the done
+    owner, so the next frame's copy is whole. The forms are `vectors_v5_x3`'s."""
+    v = []
+    P = 34                                                        # §5.3's starting period
+    c = Cache2()
+    hold = c.add(prog2(track(rect(360, 80, 160, 100), 5, w2(3)), fl=OWN))   # T 3, no LAND: done and owning, level 5 held in rows 80–179
+    st = [step(tk(1000), {"lease": "acquire"}, flags(FULL5), page(True), msg(kf), *[msg(m) for m in c.messages()])]
+    t, lapsed = 2000, 1000 + 90000                                # the lease acquired at 1000 lapses at 91,000
+    st += [step(tk(t), msg(play(0, P, hold, 0x7401))),                     # 1  owns its rect; this present draws step 1
+           step(tk(t + P), wake()),                                         # 2  step 2
+           step(tk(t + 2 * P), wake()),                                     # 3  step 3 = T: done and owning (no LAND)
+           step(tk(lapsed + 100), msg(delta(340, 60, 200, 140, 1, pattern(200, 140, 741)))),   # 4  lapsed, nothing noticed it: the new shadow outside the owned rect, the old picture inside; the stock path ends the owner
+           step(tk(lapsed + 200), msg(delta(0, 0, 8, 2, 2, pattern(8, 2, 742))))]              # 5  no owner: the copy is whole
+    v.append({"name": "v5-fzs-held-lapse", "steps": st})
+    for vec_ in v:
+        vec_["contract"] = 2
+        vec_["start"] = "zero"
+        vec_["panel"] = True
+        vec_["features"] = [FEATURES_C3, FEATURES_C4]                  # §8.10: a C4 build answers as C3
+    return v
+
 # ---- C3 DW-3: the wheel (the app switcher bound on the glasses as list 2; the DW spec §2.1–§2.5, §7.2) ----------------
 WHEEL_GEO = {"panel": [200, 154, 240, 176], "d": 8, "bandTop": 198, "bandBot": 286, "hN": 20, "yA": 158, "yB": 306}
 """The wheel at rest at layout height 480, Depth 8 — read off the shell's own down program in the committed
@@ -5749,6 +5776,7 @@ def main():
     v5x += vectors_v5_dm(kf)                         # C3 stage DM-2a: one new file (`v5-dm-rain-fire`); `v5-ship-ring-matrix-352` is ShipVectors'
     v5x += vectors_v5_dm2b(kf)                       # C3 stage DM-2b: one new file (`v5-dm-cells-fire`); `v5-ship-ring-scramble-352` is ShipVectors'
     v5x += vectors_v5_txb(kf)                        # C3 stage TXB: one new file (`v5-txb-bench`), the probe's six programs
+    v5x += vectors_v5_fzs(kf)                        # C4 stage FZS: one new file (`v5-fzs-held-lapse`), the held copy with the lease lapsed
     v6 = vectors_v6_rows(kf)                         # C4 stage K1: the `v6-rows-*` inputs (§8.10)
     n_msgs, n_progs, found3, _ = check_v3(v3)
     m4, p4, found4, _ = check_v3(v4, c2=True)
@@ -5758,7 +5786,7 @@ def main():
     check_found(found3 | found4 | found5 | found6)
     n_neutral = check_neutral(v12 + v3)
     n_neutral3 = check_neutral_c3(v12 + v3 + v4)
-    for build, got in ((vectors_v3, v3), (vectors_v4, v4), (vectors_v5, v5), (lambda k: vectors_v5_x2(k) + vectors_v5_x3(k) + vectors_v5_dw(k) + vectors_v5_dm(k) + vectors_v5_dm2b(k) + vectors_v5_txb(k), v5x), (vectors_v6_rows, v6)):
+    for build, got in ((vectors_v3, v3), (vectors_v4, v4), (vectors_v5, v5), (lambda k: vectors_v5_x2(k) + vectors_v5_x3(k) + vectors_v5_dw(k) + vectors_v5_dm(k) + vectors_v5_dm2b(k) + vectors_v5_txb(k) + vectors_v5_fzs(k), v5x), (vectors_v6_rows, v6)):
         assert json.dumps(build(kf)) == json.dumps(got), f"{build.__name__} is not deterministic"
     print(f"self-check: {len(v3)} C1 vectors, {n_msgs} mode-25/26 messages decoded, {n_progs} named programs walked; "
           f"{len(v4)} C2 vectors, {m4} mode-26/27/28 messages and inputs decoded, {p4} named programs walked; "
