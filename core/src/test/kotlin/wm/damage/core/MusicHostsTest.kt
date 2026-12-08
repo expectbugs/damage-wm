@@ -287,7 +287,9 @@ class MusicHostsTest {
         val q = MusicCore.queueJson(tracks().mapIndexed { i, tr -> wm.damage.core.windows.music.QueueEntry(100L + i, tr) }, Mode.QUEUE, "L")
         pcSrc.act(wm.damage.core.app.Draft(MusicCore.A_QUEUE, listOf(MusicCore.Q), q))
         pcSrc.act(wm.damage.core.app.Draft(MusicCore.A_NOW, listOf(MusicCore.NOW), MusicCore.Now(100L, 60_000, t, MusicCore.PAUSED, 50).json()))
-        await("the phone follows the PC") { h.phone.state.output == Output.PC && h.phone.state.queue.size == 4 }
+        // FLK2B: and the phone's place. The queue op reaches the phone one op before `now`; a wait on the queue alone let
+        // play() open at 0 (FLK2: red run 24, "1@0").
+        await("the phone follows the PC, at 1:00") { h.phone.state.output == Output.PC && h.phone.state.queue.size == 4 && h.phone.state.posMs == 60_000L }
         h.phone.next()
         await("said, with the age") { h.events.any { it is PlayerEvent.Error && it.detail.startsWith("PC not answering since") } }
         h.phone.play()
