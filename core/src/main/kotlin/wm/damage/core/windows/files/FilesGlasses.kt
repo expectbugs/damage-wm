@@ -10,6 +10,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import wm.damage.core.app.Confirm
 import wm.damage.core.content.LocalContent
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
@@ -20,7 +21,9 @@ import wm.damage.core.gfx.Icons
 import wm.damage.core.gfx.ImageDecoder
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.ActivationSource
+import wm.damage.core.shell.Block
 import wm.damage.core.shell.DamageWindow
+import wm.damage.core.shell.DeckSpec
 import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.Draw
 import wm.damage.core.shell.HostSetting
@@ -29,6 +32,8 @@ import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
+import wm.damage.core.shell.said
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -501,18 +506,13 @@ class FilesGlasses(
             return true
         }
         val (what, target) = armed
-        // every user-content string in a menu goes through dn() (R2#18):
-        // MenuSurface draws raw, and non-Latin names were silent tofu
-        val verb = if (what == NameFor.RENAME) "Rename '${dn(target.substringAfterLast('/'))}' to" else "New folder"
-        services?.openMenu(MenuSurface.Spec("$verb '${dn(name)}'?",
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Apply", detail = dn(name))),
-            onCommit = { idx ->
-                if (idx == 1) runOp(if (what == NameFor.RENAME) "renaming" else "creating folder") {
-                    if (what == NameFor.RENAME) provider.rename(target, name)
-                    else provider.mkdir(target, name)
-                    null
-                }
-            }))
+        // a typed name always asks, the keyboard's own Enter included; the core's list marks neither action, so the words and
+        // the question are both here (D96 items 3 and 8). The provider refuses a name that is taken or a path that is gone
+        if (what == NameFor.RENAME) ask(Confirm("Rename?", "'${target.substringAfterLast('/')}' becomes:\n$name", "Rename")) {
+            runOp("renaming") { provider.rename(target, name); null }
+        } else ask(Confirm("New folder?", "in ${shortPath(target)}:\n$name", "Create")) {
+            runOp("creating folder") { provider.mkdir(target, name); null }
+        }
         return true
     }
 
@@ -998,10 +998,26 @@ class FilesGlasses(
         return LocalContent.idForPathString(path)
     }
 
-    private fun confirmTrash(path: String, name: String) {
-        services?.openMenu(MenuSurface.Spec("Delete '${dn(name)}'?",
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Move to Trash", detail = "restorable")),
-            onCommit = { idx -> if (idx == 1) runOp("trashing") { provider.trash(path); "moved to trash" } }))
+    /** POP P4s: this window's confirms (D96). What each acts on is captured here; the provider reads the source itself at the act
+     *  and refuses in words ([runOp]) where it is gone. */
+    private fun ask(c: Confirm?, act: () -> Unit) {
+        if (services.ask(this, c, act)) return
+        setNotice("the confirm did not open")
+        services?.requestRender(this)
+    }
+
+    private fun confirmTrash(path: String, name: String) = ask(FilesCore.confirmOf(FilesCore.TRASH, "Move to Trash?",
+        "'$name' goes to the PC's trash. Restore brings it back.", "Move to Trash")) {
+        runOp("trashing") { provider.trash(path); "moved to trash" }
+    }
+
+    /** The one unrecoverable act: asked twice, as the core's list says. */
+    private fun confirmPurge(e: FTrashEntry) = ask(FilesCore.confirmOf(FilesCore.PURGE, "Delete forever?", when {
+        e.missing -> "'${e.name}' is not in the PC's trash any more: only its row goes."
+        e.dir -> "The folder '${e.name}', with everything in it, is removed from the PC's trash and its disk."   // a row has no folder's size
+        else -> "'${e.name}' (${fmtBytes(e.size)}) is removed from the PC's trash and its disk."
+    }, "Delete forever")) {
+        runOp("deleting forever") { provider.purge(e.id); "gone" }
     }
 
     private fun paste(destDir: String) {
@@ -1029,15 +1045,16 @@ class FilesGlasses(
         val fromLevel = level
         services?.setOperation("stat")
         bg.launch(Dispatchers.IO) {
-            val lines = try {
+            val blocks = try {
                 val st = provider.stat(path)
                 val size = if (st.dir) provider.du(path) else st.size
                 listOf(
-                    MenuSurface.Item("Size", fmtBytes(size)),
-                    MenuSurface.Item("Modified", fmtMtime(st.mtimeMs)),
-                    MenuSurface.Item("Mode", st.mode.ifEmpty { "-" }),
-                    MenuSurface.Item("Owner", st.owner.ifEmpty { "-" }),
-                    MenuSurface.Item("Kind", if (st.dir) "folder" else "file"),
+                    Block.Heading(e?.name ?: shortPath(path)),
+                    Block.Kv("Size", fmtBytes(size)),
+                    Block.Kv("Modified", fmtMtime(st.mtimeMs)),
+                    Block.Kv("Mode", st.mode.ifEmpty { "-" }),
+                    Block.Kv("Owner", st.owner.ifEmpty { "-" }),
+                    Block.Kv("Kind", if (st.dir) "folder" else "file"),
                 )
             } catch (ex: Exception) {
                 Log.e("files", "stat $path failed", ex)
@@ -1053,20 +1070,14 @@ class FilesGlasses(
                 opBusy = false
                 services?.setOperation("idle")
                 if (seq != statSeq) return@runOnShell
-                // the menu shows only when Files still owns the screen at the
+                // the deck shows only when Files still owns the screen at the
                 // SAME level; every other case — level changed, user on Main
                 // or another window, wheel open — delivers the answer as a
                 // notice instead of losing it (Fi#6 + R2#8: the level check
-                // alone opened the stats menu over other windows, and a
+                // alone opened the stats over other windows, and a
                 // refused openMenu vanished with a log line)
-                val shown = level == fromLevel &&
-                    services?.openMenu(MenuSurface.Spec(
-                        dn(e?.name ?: shortPath(path)), lines, onCommit = { }),
-                        owner = this@FilesGlasses) == true
-                if (!shown) {
-                    services?.notifyInternal("files",
-                        "${e?.name ?: shortPath(path)}: " + lines.joinToString(" · ") { "${it.label} ${it.detail}" }, answer = true)
-                }
+                val shown = level == fromLevel && services?.openMenu(DeckSpec("Stats", blocks), owner = this@FilesGlasses) == true
+                if (!shown) services?.notifyInternal("files", blocks.said(), answer = true)
             }
         }
     }
@@ -1173,18 +1184,13 @@ class FilesGlasses(
         ), onCommit = { idx ->
             when (idx) {
                 0 -> runOp("restoring") { "restored to ${shortPath(provider.restore(e.id))}" }
-                1 -> services?.openMenu(MenuSurface.Spec(dn(e.name), listOf(
-                    MenuSurface.Item("Size", fmtBytes(e.size)),
-                    MenuSurface.Item("Was", dn(e.origPath)),
-                    MenuSurface.Item("Trashed", fmtMtime(e.atMs)),
-                ), onCommit = { }))
-                2 -> services?.openMenu(MenuSurface.Spec("Delete '${dn(e.name)}' FOREVER?", listOf(
-                    // the one unrecoverable op: Cancel at rest, an info spacer,
-                    // the act at index 2 (§1.7's never-0/1, kept even here)
-                    MenuSurface.Item("Cancel"),
-                    MenuSurface.Item("This cannot be undone", enabled = false),
-                    MenuSurface.Item("Delete forever"),
-                ), onCommit = { j -> if (j == 2) runOp("deleting forever") { provider.purge(e.id); "gone" } }))
+                1 -> services?.openMenu(DeckSpec("Stats", listOf(
+                    Block.Heading(e.name),
+                    Block.Kv("Size", fmtBytes(e.size)),
+                    Block.Kv("Was", e.origPath),
+                    Block.Kv("Trashed", fmtMtime(e.atMs)),
+                )))
+                2 -> confirmPurge(e)
             }
         }))
     }
@@ -1699,6 +1705,9 @@ class FilesGlasses(
         pendingOpenView = null
         pendingBrowseCursor = null        // a record's listing must not apply a stale ascend's steer (R4-K2)
         pendingSelectName = null
+        // P4aF (D110 item 7): an op's answer that a session's end dropped leaves the window busy no longer than this
+        if (opBusy) services?.setOperation("idle")
+        opBusy = false
         locModel.cursor = state["locCursor"]?.jsonPrimitive?.intOrNull ?: 0
         browseModel.cursor = state["browseCursor"]?.jsonPrimitive?.intOrNull ?: 0
         trashModel.cursor = state["trashCursor"]?.jsonPrimitive?.intOrNull ?: 0

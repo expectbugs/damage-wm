@@ -34,7 +34,7 @@ object PopupPrograms {
     /** The timer's levels: 5 of 15 at step 1, 14 at step 16 (his "from like 30% to 90%"), 15 at END. */
     const val LVL_START = 5
     const val LVL_LAST = 14
-    /** The bar's lit level (`Notifications.BAR_LIT`'s, the body's reading level) and its unlit rule. */
+    /** The bar's lit level (`wm.damage.core.shell.NoticeSurface.BAR_LIT`'s, the body's reading level) and its unlit rule. */
     const val BAR_LEVEL = 8
     const val RULE_LEVEL = 1
     /** The largest program here, in bytes (three per-lens tracks of three segments): a program slot's size. */

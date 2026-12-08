@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import wm.damage.core.app.Confirm
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
@@ -41,6 +42,7 @@ import wm.damage.core.shell.SEEK_SLACK_MS
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -607,8 +609,7 @@ class MusicGlasses(
     override fun onTypedText(line: String): Boolean {
         val q = line.trim()
         if (q.isEmpty()) return false
-        val shown = services?.openMenu(MenuSurface.Spec("ask: $q", listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Ask", "plays the answer")),
-            onCommit = { i -> if (i == 1) runAsk(q) }), owner = this) == true
+        val shown = services.ask(this, Confirm("Ask for music?", "'$q' goes to the library, and what answers it plays.", "Ask")) { runAsk(q) }
         if (!shown) setNotice("typed line not delivered — open Music first")
         return shown
     }
@@ -1066,6 +1067,11 @@ class MusicGlasses(
         if (!shown) setNotice("menu not available here")
     }
 
+    /** POP P4s: this window's confirms (D96; Music's core has no action list: whether each asks, and whether twice, is here). */
+    private fun ask(c: Confirm, act: () -> Unit) {
+        if (!services.ask(this, c, act)) setNotice("the confirm did not open")
+    }
+
     private fun item(label: String, detail: String = "", enabled: Boolean = true, act: () -> Unit) = MenuSurface.Item(label, detail, enabled) to act
 
     /** Tap on a queue row (§8.1): Play from here · Play next · Remove (never
@@ -1132,10 +1138,10 @@ class MusicGlasses(
     /** Replace-queue-while-playing confirms (§8.1). */
     private fun confirmReplace(set: List<TrackRef>, label: String, mode: Mode = defaultMode) {
         if (st.play != PlayState.PLAYING || st.queue.isEmpty()) { player.playQueue(set, 0, mode, label); return }
-        menu("replace the queue?", listOf(
-            item("Cancel") {},
-            item("Replace", "${st.queue.size} queued now → ${set.size}") { player.playQueue(set, 0, mode, label); setNotice("playing ${set.size} · ${dn(label, fSmall)}") },
-        ))
+        ask(Confirm("Replace the queue?", "The ${st.queue.size} queued now go, and the ${set.size} of '$label' play.", "Replace")) {
+            player.playQueue(set, 0, mode, label)
+            setNotice("playing ${set.size} · ${dn(label, fSmall)}")
+        }
     }
 
     /** The Music MENU (§8.2, the wrap-end row): the cursor-rest order. */
@@ -1183,8 +1189,9 @@ class MusicGlasses(
         menu("music", rows)
     }
 
-    private fun confirmClear() {
-        menu("clear the queue?", listOf(item("Cancel") {}, item("Clear", "${st.queue.size} tracks") { player.clear(); setNotice("queue cleared") }))
+    private fun confirmClear() = ask(Confirm("Clear the queue?", "${st.queue.size} tracks leave the queue, and what plays stops.", "Clear")) {
+        player.clear()
+        setNotice("queue cleared")
     }
 
     private fun openOutputMenu() {
@@ -1219,7 +1226,7 @@ class MusicGlasses(
         })
         rows.add(item("Rename", "keyboard", enabled = !p.adaptive) { openRename(p) })
         rows.add(item(if (f.edit) "Done editing" else "Edit", if (p.adaptive) "adaptive: its rule manages the rows" else "reorder · remove", enabled = !p.adaptive) { f.edit = !f.edit; f.rowsCache = null; render() })
-        rows.add(item("Save queue over this", "asks twice", enabled = !p.adaptive && st.queue.isNotEmpty()) { confirmSaveOver(p.name) })
+        rows.add(item("Save queue over this", "asks twice", enabled = !p.adaptive && st.queue.isNotEmpty()) { confirmSaveOver(p, p.name, st.queue.map { it.track }) })
         rows.add(item("Delete", "2 confirms", enabled = !p.adaptive) { confirmDeletePlaylist(p) })
         if (p.adaptive) rows.add(item("adaptive playlist", "edits refused — its rule manages the rows", enabled = false) {})
         menu(p.name, rows)
@@ -1252,14 +1259,11 @@ class MusicGlasses(
         menu("add to playlist", rows)
     }
 
-    private fun confirmDeletePlaylist(p: Playlist) {
-        menu("delete '${p.name}'?", listOf(item("Cancel") {}, item("Continue", "asks once more") {
-            services?.openMenu(MenuSurface.Spec("really delete '${p.name}'?", listOf(MenuSurface.Item("Cancel"),
-                MenuSurface.Item("this cannot be undone", enabled = false), MenuSurface.Item("Delete", detail = "${p.count} rows")),
-                onCommit = { j -> if (j == 2) runOp("deleting", then = {
-                    if (top.kind == Kind.PLAYLIST && top.key == "${p.id}") back()     // on the loop, never from the IO thread
-                }) { library.deletePlaylist(p.id); "deleted ${p.name}" } }))
-        }))
+    private fun confirmDeletePlaylist(p: Playlist) = ask(Confirm("Delete the playlist?",
+        "'${p.name}' and its ${p.count} rows go. The tracks stay in the library.", "Delete", double = true)) {
+        runOp("deleting", then = {
+            if (top.kind == Kind.PLAYLIST && top.key == "${p.id}") back()     // on the loop, never from the IO thread
+        }) { library.deletePlaylist(p.id); "deleted ${p.name}" }
     }
 
     private fun openRename(p: Playlist) {
@@ -1281,7 +1285,7 @@ class MusicGlasses(
                 val existing = cat.playlists.firstOrNull { it.name.equals(name, true) }
                 if (existing == null) runOp("saving") { library.savePlaylist(name, set.map { it.id }, false); savedNotice(name) }
                 else if (existing.adaptive) setNotice("'$name' is adaptive — pick another name")
-                else confirmSaveOver(name, set)
+                else confirmSaveOver(existing, name, set)
             }, onCancel = { d -> nameDraft = d }), owner = this) == true
         if (!opened) setNotice("the keyboard is not available here")
     }
@@ -1291,12 +1295,10 @@ class MusicGlasses(
         return "saved $name"
     }
 
-    private fun confirmSaveOver(name: String, set: List<TrackRef> = st.queue.map { it.track }) {
-        menu("'$name' exists — save over it?", listOf(item("Cancel") {}, item("Continue", "asks once more") {
-            services?.openMenu(MenuSurface.Spec("really replace '$name'?", listOf(MenuSurface.Item("Cancel"),
-                MenuSurface.Item("its rows are replaced", enabled = false), MenuSurface.Item("Replace", detail = "${set.size} tracks")),
-                onCommit = { j -> if (j == 2) runOp("saving") { library.savePlaylist(name, set.map { it.id }, true); savedNotice(name) } }))
-        }))
+    /** [set] over [p]'s rows; [name] is the line that named it: the library overwrites by NAME, and one gone by then is made anew. */
+    private fun confirmSaveOver(p: Playlist, name: String, set: List<TrackRef>) = ask(Confirm("Replace the playlist?",
+        "'${p.name}' exists: its ${p.count} rows go, and ${set.size} tracks take their place.", "Replace", double = true)) {
+        runOp("saving") { library.savePlaylist(name, set.map { it.id }, true); savedNotice(name) }
     }
 
     // ---------------------------------------------------------------- ask / search / youtube (the keyboard)
@@ -1324,7 +1326,7 @@ class MusicGlasses(
                         player.playQueue(rq.tracks, 0, if (rq.lane == "album" || rq.lane == "playlist") Mode.QUEUE else defaultMode, rq.label)
                         Log.i("music", "ask \"$q\": ${rq.detail}")
                     }
-                }.onFailure { e -> setNotice(dn(e.message ?: "ask failed", fSmall)) }
+                }.onFailure { e -> failed("asking", e) }
                 render()
             }
         }
@@ -1345,14 +1347,13 @@ class MusicGlasses(
     }
 
     /** A grab is an outbound act: it stages a confirm (never the first hit unasked — verdict 7). */
-    private fun confirmGrab(r: YtResult) {
-        menu("grab '${r.title}'?", listOf(item("Cancel") {}, item("Grab and add", "${r.channel} · ${Fmt.mmss(r.durS * 1000L)}") {
-            val job = java.util.concurrent.atomic.AtomicReference("")
-            runOp("grabbing", then = {
-                val j = job.get()
-                if (j.isNotEmpty() && !ytJobs.containsKey(j)) ytJobs[j] = YtJob(j, r.title, "queued")   // the loop owns the map
-            }) { job.set(library.ytGrab(r.id)); "grab started · ${r.title}" }
-        }))
+    private fun confirmGrab(r: YtResult) = ask(Confirm("Grab from YouTube?",
+        "'${r.title}'\n${r.channel} · ${Fmt.mmss(r.durS * 1000L)}\nThe PC downloads it into the library.", "Grab and add")) {
+        val job = java.util.concurrent.atomic.AtomicReference("")
+        runOp("grabbing", then = {
+            val j = job.get()
+            if (j.isNotEmpty() && !ytJobs.containsKey(j)) ytJobs[j] = YtJob(j, r.title, "queued")   // the loop owns the map
+        }) { job.set(library.ytGrab(r.id)); "grab started · ${r.title}" }
     }
 
     // ---------------------------------------------------------------- one op at a time
@@ -1370,12 +1371,20 @@ class MusicGlasses(
                 r.onSuccess { msg ->
                     if (msg != null) setNotice(dn(msg, fSmall))
                     invalidateRows()
-                    try { then?.invoke() } catch (e: Exception) { Log.e("music", "$verb completion failed", e); setNotice(dn(e.message ?: "$verb failed", fSmall)) }
+                    try { then?.invoke() } catch (e: Exception) { Log.e("music", "$verb completion failed", e); failed(verb, e) }
                     if (top.kind == Kind.PLAYLIST && top.tracks == null) load(top)
-                }.onFailure { e -> setNotice(dn(e.message ?: "$verb failed", fSmall)) }
+                }.onFailure { e -> failed(verb, e) }
                 render()
             }
         }
+    }
+
+    /** P4aF (D110 item 3): a failed act is said in the title line and in an answer notice, which is seen under a later box and
+     *  whatever the settings say (as Files' and Torrents' `runOp`). */
+    private fun failed(verb: String, e: Throwable) {
+        val why = dn(e.message ?: "$verb failed", fSmall)
+        setNotice(why)
+        services?.notifyInternal("music", "$verb failed: $why", answer = true)
     }
 
     // ================================================================ lyrics (§3.7 — the scheduler runs from the player's real position)

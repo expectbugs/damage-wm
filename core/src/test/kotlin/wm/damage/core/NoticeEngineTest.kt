@@ -120,6 +120,42 @@ class NoticeEngineTest {
         } finally { r.close() }
     }
 
+    /**
+     * P3bF (D80 item 3): a one-line body with its two rows is a box of three lines — a program is laid out for it, and its
+     * timer runs on the glasses as today; a three-line body's grows past them, and its timer is the phone's steps (the path
+     * a large face already takes), which still end in focus. Watched on `eb7c477b`: the three-line body's box was three
+     * lines too (one of the body's in sight) and ran the glasses' timer.
+     */
+    @Test
+    fun aBoxWithRowsKeepsTheGlassesTimerForOneLineOfBody_P3bF(): Unit = runBlocking {
+        val r = Rig()
+        try {
+            r.up()
+            val act = listOf(Notifications.HostAction("ack", "Acknowledge", "grey_full/3"))
+            r.shell.postNotice(Notifications.Notice("DAMAGE · bastion", "t1", "one line of body", "12:00", gatedBy = "Bastion", actions = act))
+            r.settle("one line")
+            val one = r.snap("one line")
+            assertTrue(one.engine, "one line of body and two rows: the glasses' timer")
+            assertNotNull(one.open, "its PLAY is drawing")
+            r.assertShadowIsBelief("one line")
+            r.shell.graceStepByHand(); r.settle("focus")
+            assertTrue(r.snap("focus").focused, "focus at the timer's end")
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); r.settle("gone")
+            r.until("the box gone") { !r.shell.notifications.active }
+            r.shell.postNotice(Notifications.Notice("DAMAGE · bastion", "t2", "first line\nsecond line\nthird line", "12:00", gatedBy = "Bastion", actions = act))
+            r.settle("three lines")
+            val three = r.snap("three lines")
+            assertFalse(three.engine, "three lines of body and two rows: no program for five, the phone's steps")
+            assertNull(three.open, "no PLAY")
+            // P4a (P3b-V2 finding 4): the journal says why — watched on `d796330a` ("not counted on the glasses yet")
+            assertTrue(r.journalNotes("notice").any { "no program is laid out for a box of 5 lines" in it }, "the journal's reason: ${r.journalNotes("notice")}")
+            repeat(Notifications.GRACE_STEPS) { r.shell.graceStepByHand(); r.settle("a step") }
+            assertTrue(r.snap("three lines, focus").focused, "and focus at their end")
+            r.assertShadowIsBelief("three lines")
+            r.assertPanelIsBelief("three lines")
+        } finally { r.close() }
+    }
+
     /** Below stage 4 (no BIND: no notice region in the cache) the timer is the phone's steps, as in build NT. */
     @Test
     fun withoutTheRegionTheTimerIsThePhonesSteps(): Unit = runBlocking {
@@ -402,6 +438,41 @@ class NoticeEngineTest {
     private val BODY_FACE = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 17)
 
     /** A list window; [tx] the rasterizer it draws with (a real window draws with the host's, the shell's cached text). */
+    /**
+     * P3a (D54 items 3 and 4): a menu opened over a box whose timer runs on the glasses — the timer in slot 2 is closed
+     * by the menu's write over its box (the transport's rule), no PLAY goes and no step is owed while the box is beneath
+     * (the engine's flag down), and the glasses' shadow is the shell's belief; at the menu's close the timer's PLAY goes
+     * again (the box's grace from the close, D67) and the shadow is still the belief. Watched on the unfixed tree: the box
+     * lifted back to the queue; the engine's own checks by the row `P3a-beneath-engine-kept`.
+     */
+    @Test
+    fun aMenuOverABoxWithItsTimerOnTheGlassesClosesItAndTheCloseStartsItAgain_P3a(): Unit = runBlocking {
+        val r = Rig()
+        try {
+            r.shell.register(Rows("list"))
+            r.up()
+            r.shell.services.runOnShell { r.shell.services.openWindow("list", null) }; r.settle("the window"); r.calmCache("the window")
+            r.shell.postNotice(Notifications.Notice("SMS · TEST", "t1", "one line of body", "12:00"))
+            r.settle("the box"); r.calmCache("the box")
+            assertTrue(r.snap("the box").engine, "the box's timer runs on the glasses")
+            val menu = wm.damage.core.shell.MenuSurface.Spec("", listOf(wm.damage.core.shell.MenuSurface.Item("Keep"),
+                wm.damage.core.shell.MenuSurface.Item("Dismiss")), onCommit = {})
+            r.shell.services.runOnShell { r.shell.services.openMenu(menu, null) }; r.settle("the menu"); r.calmCache("the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            val s = r.snap("beneath")
+            assertTrue(r.sample("kept") { r.shell.notifications.active } && !s.focused, "the box stays beneath the menu, without focus")
+            assertTrue(!s.engine && s.open == null, "beneath: the engine's flag down and nothing open in slot 2 (engine ${s.engine}, open ${s.open})")
+            assertTrue(!r.sample("owed") { r.shell.graceState().second }, "no step owed beneath")
+            r.assertShadowIsBelief("the menu over the box")
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); r.settle("the close"); r.calmCache("the close")
+            assertTrue(!r.shell.menuIsOpen, "the menu closed")
+            val u = r.snap("up")
+            assertTrue(u.engine && u.open != null && !u.focused, "the close: the timer's PLAY again (engine ${u.engine}, open ${u.open})")
+            r.assertTimerAlive("after the menu's close")
+            r.assertShadowIsBelief("the box after the menu's close")
+        } finally { r.close() }
+    }
+
     private class Rows(id: String, private val height: Int? = null, private val tx: wm.damage.core.text.TextRasterizer = FakeText()) :
         wm.damage.core.shell.DamageWindow(id, id.replaceFirstChar { it.uppercase() }, wm.damage.core.gfx.IconKind.FILES) {
         private val model = wm.damage.core.shell.ListModel()

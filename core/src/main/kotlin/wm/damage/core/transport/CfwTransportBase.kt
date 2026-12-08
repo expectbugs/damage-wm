@@ -4847,6 +4847,7 @@ abstract class CfwTransportBase(
                     is DisplayOp.Copy -> if (op.disparity == 0) op.dst to op.dst else op.dst.translate(-op.disparity, 0) to op.dst.translate(op.disparity, 0)
                     is DisplayOp.CopyPair -> op.dstL to op.dstR
                     is DisplayOp.Fill -> op.left to op.right
+                    is DisplayOp.Lut -> op.left to op.right
                     is DisplayOp.DrawImage2 -> wm.damage.core.geom.Rect(op.xL, op.y, op.w, op.h) to wm.damage.core.geom.Rect(op.xR, op.y, op.w, op.h)
                     is DisplayOp.DrawText2 -> toEdge(op.xL, op.y) to toEdge(op.xR, op.y)
                     is DisplayOp.DrawText -> toEdge(op.x, op.y).let { it to it }

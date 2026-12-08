@@ -12,6 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import wm.damage.core.app.Confirm
 import wm.damage.core.app.Draft
 import wm.damage.core.app.LocalWindowSource
 import wm.damage.core.app.MemoryRecord
@@ -36,6 +37,7 @@ import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -762,13 +764,17 @@ class GamesGlasses(
             setNotice("${Money.fmt(entry + fee)} is more than you have")
             return
         }
-        val ok = services?.openMenu(MenuSurface.Spec(
-            "${spec.label} · ${Money.fmt(entry)} + ${Money.fmt(fee)}",
-            listOf(MenuSurface.Item("Cancel"),
-                MenuSurface.Item("Sit down", "no rebuys · last one standing")),
-            onCommit = { i -> if (i == 1) startTournament(spec, entry) }), owner = this) == true
-        if (!ok) setNotice("could not open the confirm")
+        ask(Confirm("Sit down?", "${spec.label}: ${Money.fmt(entry)} and a fee of ${Money.fmt(fee)}. No rebuys; last one standing.",
+            "Sit down")) { startTournament(spec, entry) }
     }
+
+    /** POP P4s: this window's confirms (D96; Games' core has no action list: whether each asks is here). */
+    private fun ask(c: Confirm, act: () -> Unit): Boolean =
+        services.ask(this, c, act).also { if (!it) setNotice("could not open the confirm") }
+
+    /** The table an act goes to, read AT the act: a record change puts another object in [table]'s place, [persist] writes that
+     *  one, and an act on the one it replaced would be lost. */
+    private fun tableNow(): HoldemTable? = table.also { if (it == null) setNotice("no table is open") }
 
     // ================================================================ the tournament
     private fun startTournament(spec: HoldemRules.Table, entry: Int) {
@@ -1402,16 +1408,15 @@ class GamesGlasses(
      * after sizing rather than before it.
      */
     private fun stage(a: ActionLevel.Action) {
+        val t = tableNow() ?: return
         if (!ActionLevel.needsConfirm(confirmPolicy, a)) { commitAction(a); return }
-        val ok = services?.openMenu(MenuSurface.Spec(
-            table?.let { "${a.label} · ${spotLine(it.view())}" } ?: a.label,
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item(ActionLevel.confirmLabel(a))),
-            onCommit = { i -> if (i == 1) commitAction(a) }), owner = this) == true
-        if (!ok) setNotice("could not open the confirm")
+        ask(Confirm("${a.label}?", spotLine(t.view()), ActionLevel.confirmLabel(a))) { commitAction(a) }
     }
 
     private fun commitAction(a: ActionLevel.Action) {
-        val t = table ?: return
+        val t = tableNow() ?: return
+        // the engine plays an act for the seat to act: on a table written by another surface that can be a bot's (P4a-V2, 1)
+        if (t.view().toAct != mySeat) { setNotice("wait for your turn — nothing was played"); return }
         try {
             when (a.kind) {
                 ActionLevel.Kind.BET, ActionLevel.Kind.RAISE, ActionLevel.Kind.ALL_IN ->
@@ -1444,23 +1449,20 @@ class GamesGlasses(
      * 11's "you can leave early and cash out" unreachable in practice.
      */
     private fun confirmCashOut() {
-        val t = table ?: return
+        val t = tableNow() ?: return
         val v = t.view()
         // "live" is exactly the case that has to be folded first — which is
         // any hand that is not settled and that you have not already folded
         val live = v.result == null && !v.seats[mySeat].folded
         val chips = t.stackOf(mySeat)
-        val ok = services?.openMenu(MenuSurface.Spec(
-            if (live) "Fold and cash out ${Money.fmt(chips)}?" else "Cash out ${Money.fmt(chips)}?",
-            listOf(MenuSurface.Item("Cancel"),
-                MenuSurface.Item(if (live) "Fold and leave" else "Cash out",
-                    if (live) "after this hand" else "no re-entry · the table plays on")),
-            onCommit = { i -> if (i == 1) requestCashOut() }), owner = this) == true
-        if (!ok) setNotice("could not open the confirm")
+        ask(Confirm("Cash out?",
+            if (live) "Your hand is folded, and ${Money.fmt(chips)} comes home when it ends. No re-entry; the table plays on."
+            else "${Money.fmt(chips)} comes home. No re-entry; the table plays on.",
+            if (live) "Fold and leave" else "Cash out")) { requestCashOut() }
     }
 
     private fun requestCashOut() {
-        val t = table ?: return
+        val t = tableNow() ?: return
         val v = t.view()
         // a SETTLED hand: the chips are already yours, take them now
         if (v.result != null) { doCashOut(t); return }
@@ -1669,19 +1671,16 @@ class GamesGlasses(
         }
     }
 
-    private fun confirmRefill() {
+    private fun confirmRefill() { askRefill("Refill?") }
+
+    private fun askRefill(title: String, cancel: String = "Cancel"): Boolean {
         // 🔴 a refill SETS the cash to the base, so above it the money goes
         // DOWN. "Refill to $1,000?" over $3,400 reads like a top-up and is
         // not one (review pass 3, 2026-09-04) — the confirm says which way.
-        val over = bankroll.cash - Bankroll.BASE
-        val title = if (over > 0) "Set ${Money.fmt(bankroll.cash)} back to ${Money.fmt(Bankroll.BASE)}?"
-        else "Refill to ${Money.fmt(Bankroll.BASE)}?"
-        val detail = if (over > 0) "you LOSE ${Money.fmt(over)} · Loser Count +1"
-        else "Loser Count +1"
-        val ok = services?.openMenu(MenuSurface.Spec(title,
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Refill", detail)),
-            onCommit = { i -> if (i == 1) doRefill() }), owner = this) == true
-        if (!ok) setNotice("could not open the confirm")
+        val cash = bankroll.cash
+        val over = cash - Bankroll.BASE
+        return ask(Confirm(title, "Your cash goes from ${Money.fmt(cash)} to ${Money.fmt(Bankroll.BASE)}" +
+            (if (over > 0) ": you LOSE ${Money.fmt(over)}" else "") + ". Loser Count +1.", "Refill", cancel)) { doRefill() }
     }
 
     private fun doRefill() {
@@ -1700,12 +1699,7 @@ class GamesGlasses(
         if (!bankroll.broke(HoldemRules.cheapestSeat())) return
         onShell {
             if (!active) return@onShell
-            val ok = services?.openMenu(MenuSurface.Spec(
-                "broke · ${Money.fmt(bankroll.cash)}",
-                listOf(MenuSurface.Item("Not yet"),
-                    MenuSurface.Item("Refill to ${Money.fmt(Bankroll.BASE)}", "Loser Count +1")),
-                onCommit = { i -> if (i == 1) doRefill() }), owner = this) == true
-            if (!ok) setNotice("broke — refill from the Bankroll level")
+            if (!askRefill("Broke: refill?", "Not yet")) setNotice("broke — refill from the Bankroll level")
         }
     }
 

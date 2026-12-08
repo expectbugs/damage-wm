@@ -452,9 +452,9 @@ object MotionCheck {
         n.engine = true
         val stage = wm.damage.core.gfx.Gray8(Geometry.PANEL_W, Geometry.PANEL_H)
         for (row in 0 until 8) text.draw(stage, 40, 120 + row * 32, "Row $row of the window under the box", wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18), 8 * 17)
-        n.captureUnder(stage, n.fullRect(notice, l, false))
+        n.surface.captureUnder(stage, n.surface.fullRect(notice, l, false))
         n.paint(stage, l, silent = false)
-        val geo = wm.damage.core.motion.PopupPrograms.Geo(n.fullRect(notice, l, false), n.ruleOffset(), wm.damage.core.shell.Notifications.BAR_INSET, 0)
+        val geo = wm.damage.core.motion.PopupPrograms.Geo(n.surface.fullRect(notice, l, false), n.surface.ruleOffset(), wm.damage.core.shell.NoticeSurface.BAR_INSET, 0)
         val region = CfwModes.noticeRegion(cacheSize, true)!!
         val at = region.first / 4
         val (pa, fa) = wm.damage.core.shell.ListStaging.timing(geo.areaPx, wm.damage.core.shell.ListStaging.ScrollMotion(300, 0))

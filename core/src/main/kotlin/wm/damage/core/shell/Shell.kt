@@ -186,9 +186,11 @@ class Shell(
     fun journalNote(kind: String, detail: String) = journal.note(kind, detail)
     val notifications = Notifications(chromeText).also { n -> n.arrivalFor = { noticeArrival(it) } }
     private val switcher = Switcher(chromeText, { iconSource })
-    private val menu = MenuSurface(chromeText)
+    val menu = MenuSurface(chromeText)         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
     /** §4.8 the keyboard (2026-09-01) — routed like the menu while open. */
     private val keyboard = KeyboardSurface(chromeText)
+    /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
+    private val stack = PopoverStack(menu, keyboard, notifications) { switcher.open }
 
     /** The host's theme-icon source (2026-09-01) — set before start; every
      *  icon call site falls back to the drawn set when null or on a miss. */
@@ -196,6 +198,8 @@ class Shell(
 
     /** Test/introspection: is the floating context menu open, and whose? */
     val menuIsOpen: Boolean get() = menu.open
+    /** Test: the dim in force behind the menu (`MenuSurface.dim`), null with none. Loop-only. */
+    internal fun menuDimForTest(): Rect? = menu.dim
     /** The status cell's word as last derived (`Status.kt`: "ok", "ERROR …", "DIVERGE …") — tests, status lines and the
      *  health view (any thread). */
     val statusLine: String get() = statusWord
@@ -217,6 +221,10 @@ class Shell(
      *  than in its label (the Games refill confirm, review pass 3). */
     val menuDetails: List<String> get() = menu.current()?.items?.map { it.detail } ?: emptyList()
     val menuCursor: Int get() = menu.cursor
+    /** P4b: the open deck's blocks as words, a rule's empty; none with no deck open. */
+    val deckWords: List<String> get() = (menu.current() as? DeckSpec)?.body?.map { it.words() } ?: emptyList()
+    /** P4a: the open confirm — what it asks and which step — null with none, or a menu, open. */
+    val menuConfirm: ConfirmSpec? get() = menu.current() as? ConfirmSpec
     val keyboardIsOpen: Boolean get() = keyboard.open
     val keyboardTitle: String? get() = keyboard.current()?.title
     fun keyboardDraft(): String = keyboard.draft
@@ -356,7 +364,7 @@ class Shell(
         data class SilentTick(val gen: Int) : Msg()
         data class SaveTick(val gen: Int) : Msg()
         data class Notice(val n: Notifications.Notice) : Msg()
-        data class Invalidate(val windowId: String?) : Msg()
+        data class Invalidate(val windowId: String) : Msg()
         /** [dropped] runs INSTEAD of [action] when the message reaches a
          *  stopped loop: a caller awaiting an answer must get one either way,
          *  or it waits for ever (review §30 — `sampleIdle`'s own hazard). */
@@ -375,10 +383,26 @@ class Shell(
      * any thread (posted to the loop). A `Shell` member, not a [ShellServices] one, so the windows' contract and
      * its test fakes keep their shape.
      */
-    fun notifyFromHost(source: String, body: String, thread: String, gatedBy: String) {
+    fun notifyFromHost(source: String, body: String, thread: String, gatedBy: String,
+                       actions: List<Notifications.HostAction> = emptyList()) {
         val c = wallClock()
         post(Msg.Notice(Notifications.Notice("DAMAGE · $source", thread.ifEmpty { source }, body, c.hhmm,
-            emergency = false, gatedBy = gatedBy)))
+            emergency = false, gatedBy = gatedBy, actions = actions)))
+    }
+
+    /**
+     * POP P3b (D54 item 2): the host's ONE door for its notices' actions ([Notifications.HostAction]) — on the phone
+     * `bastion/AlertAckDoor`, the alerts' Acknowledge through `RemoteBastion.ack`, the same `ack {id, episode}` the
+     * phone's notification button sends. Set by the host builder before the first start; null (a tool, a test, the PC's
+     * shell) leaves a tap on an action row saying so on the row, nothing sent.
+     */
+    @Volatile var noticeActions: NoticeActionDoor? = null
+
+    /** POP P3b: the door of [noticeActions]. */
+    fun interface NoticeActionDoor {
+        /** Start [a] of [n]. Called on the loop and never blocks it: the act runs elsewhere and calls [answer] once, from
+         *  any thread, with whether it was done and the few words its row shows in place of its label. */
+        fun start(n: Notifications.Notice, a: Notifications.HostAction, answer: (done: Boolean, words: String) -> Unit)
     }
 
     /**
@@ -451,12 +475,14 @@ class Shell(
     fun withdrawNotice(ref: wm.damage.core.app.NoticeRef, queuedOnly: Boolean) = services.runOnShell("notice:${ref.id}") {
         val shown = notifications.current?.record == ref && !notifications.furlingOut
         if (shown && !queuedOnly && !quiet) settleSlidesForOverlay()     // the furl restores from a settled base
-        when (notifications.withdraw(ref, queuedOnly, silent = quiet)) {
+        // P3a: a box beneath a menu is dropped at once (a furl would draw over the menu); the next one shows beneath it
+        val beneath = stack.noticeBeneath
+        when (notifications.withdraw(ref, queuedOnly, silent = quiet || beneath)) {
             Notifications.Withdrawn.NOTHING -> return@runOnShell
             Notifications.Withdrawn.QUEUED -> if (notifications.active && !notifications.furlingOut) paintNotification()  // its +N
             Notifications.Withdrawn.KEPT -> {}                                     // its timer runs on
             Notifications.Withdrawn.FOLDING -> stopGrace()   // the furl runs via the pump; a box folding away owes no step
-            Notifications.Withdrawn.DROPPED -> repaintAfterSilentDrop()
+            Notifications.Withdrawn.DROPPED -> if (quiet) repaintAfterSilentDrop() else { notifications.beneath(); composeContent() }
         }
         scheduleSave()
     }
@@ -525,22 +551,32 @@ class Shell(
                 Log.w("shell", "openMenu refused: the keyboard is open")
                 return false
             }
-            if (menu.open) cancelMenu()
+            menu.requireFits(spec, layout)     // P4a: a confirm that cannot be drawn whole raises here, nothing touched yet
+            if (menu.open) cancelMenu("another menu opened", keepDim = true)   // P2F: the new box opens over the same dim — one table, no repaint
             settleSlidesForOverlay()
-            // decision-6 semantics: the menu owns the screen like the wheel —
-            // a box on screen goes back to the queue unread and returns after
+            // P3a (D54 item 3): a box on screen stays in the stack beneath the menu — dim, one step back, no focus, its
+            // timer waiting — and comes up when the menu closes ([closeMenuSurface], [commitMenu]). A furl finishes at once
+            // (it would draw over the menu); an emergency band goes back to the queue's head and returns first at the
+            // close, as before (it is never beneath: one arriving cancels the menu)
             if (notifications.active) {
                 if (notifications.furlingOut) {
-                    notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                    notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                     notifications.abandonFurl()
-                } else {
+                } else if (notifications.current?.emergency == true) {
                     liftNotificationBox()
                     notifications.requeueCurrent()
+                } else {
+                    stopGrace()
+                    notifications.beneath()
+                    // its ink without focus, before the dim maps it with the content; over a dim kept for this box (a
+                    // commit's confirm, a cancel-first) it is the dimmed box already
+                    if (menu.dim == null) paintNotification()
                 }
                 boxLifted = false
             }
             menu.openWith(spec)
             updatePlanes()
+            dimUnderMenu()                 // A1 site (a): the dim's table op — removing the dim deletes this line and site (b)
             paintMenu()
             return true
         }
@@ -559,7 +595,7 @@ class Shell(
                 // a menu commit that wants the keyboard runs after the menu
                 // closed; anything else asking under an open menu is an async
                 // completion that must not take the screen
-                Log.w("shell", "openKeyboard refused: a menu is open")
+                Log.w("shell", "openKeyboard refused: ${if (stack.top() == PopoverKind.DECK) "a deck" else "a menu"} is open")
                 return false
             }
             // a spec the surface refuses (too many live keys) is a caller
@@ -572,7 +608,7 @@ class Shell(
             settleSlidesForOverlay()
             if (notifications.active) {
                 if (notifications.furlingOut) {
-                    notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                    notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                     notifications.abandonFurl()
                 } else {
                     liftNotificationBox()
@@ -1105,12 +1141,7 @@ class Shell(
         // stale under-capture forward — content can change across the gap
         // (a record's change), and the close-restore would blit old pixels
         // (review 2026-09-01 R2#19). Drop it; reopening costs one tap.
-        if (menu.open) {
-            val leftover = closeMenuSurface(restore = false)
-            try { leftover?.onClose?.invoke() } catch (e: Exception) {
-                Log.e("shell", "menu close handler at session start failed", e)
-            }
-        }
+        if (menu.open) menuDropped(closeMenuSurface(restore = false), "a new session")
         dropKeyboard()                    // the same rule for the keyboard (§4.8), draft handed back
         // reported sub-keys are per SESSION (review 2026-09-01 R2#5): a key
         // restored in session N whose restore THROWS in session N+1 must not
@@ -1513,6 +1544,7 @@ class Shell(
                     is Msg.Notice -> handleNotice(m.n)
                     // P6 item 2 (LC-1): a parked window's request composes nothing; its divider tick rides the chrome
                     is Msg.Invalidate -> if (!showsRequestOf(m.windowId)) chromeDirty = true
+                        else if (menu.current()?.body != null) heldRender = m.windowId     // a confirm, a deck (P4bF)
                         // Music stage L2X: the window's own height (a Size set while its whole-panel mode is up) re-lays the
                         // shell here as in the window mode — the swap repaints the panel whole
                         else if (mode == Mode.EXCLUSIVE) { if (!syncLayout()) paintExclusiveDelta() }
@@ -1639,7 +1671,7 @@ class Shell(
             commitKeyboard(trimmed)
             return
         }
-        val w = if (mode == Mode.WINDOW && !switcher.open && !menu.open) current else null
+        val w = if (mode == Mode.WINDOW && !switcher.open && !stack.box) current else null
         val accepted = try {
             w?.onTypedText(trimmed) ?: false
         } catch (e: Exception) {
@@ -1651,6 +1683,8 @@ class Shell(
                 mode == Mode.SILENT -> "the shell is in silent mode"
                 mode == Mode.EXCLUSIVE -> "${current?.name ?: "a window"} owns the screen (double-tap leaves it)"
                 switcher.open -> "the switcher is open"
+                menuConfirm != null -> "a confirm is open — answer it first"
+                stack.top() == PopoverKind.DECK -> "a deck is open — close it first"
                 menu.open -> "a menu is open — close it first"
                 w == null -> "no window is focused"
                 else -> "${w.name} does not accept typed text"
@@ -1762,10 +1796,10 @@ class Shell(
         // cancels) and a bare long-press stays a no-op
         if (menu.open) {
             when (type) {
-                EvenHubMsg.EV_SCROLL_TOP -> { menu.scroll(-1); paintMenu() }
-                EvenHubMsg.EV_SCROLL_BOTTOM -> { menu.scroll(1); paintMenu() }
-                EvenHubMsg.EV_CLICK -> commitMenu()
-                EvenHubMsg.EV_DOUBLE_CLICK, EvenHubMsg.EV_RING_LONG_PRESS -> cancelMenu()
+                EvenHubMsg.EV_SCROLL_TOP -> { menu.scroll(-1, layout); paintMenu() }
+                EvenHubMsg.EV_SCROLL_BOTTOM -> { menu.scroll(1, layout); paintMenu() }
+                EvenHubMsg.EV_CLICK -> if (stack.top() == PopoverKind.DECK) cancelMenu("his tap") else commitMenu()
+                EvenHubMsg.EV_DOUBLE_CLICK, EvenHubMsg.EV_RING_LONG_PRESS -> cancelMenu("his cancel")
             }
             return
         }
@@ -1841,6 +1875,17 @@ class Shell(
     }
 
     private fun handleNotificationGesture(type: Int) {
+        // POP P3b (D54 item 9; `POPOVER.md` §3.5): a box with rows takes the row cursor — scroll walks the body's hidden
+        // lines and the rows, a tap on an action row starts it. The first row, and a tap on the body, are today's tap (below). A
+        // box without rows keeps today's grammar exactly, and one folding away has no rows any more (D80 item 4)
+        val shown = notifications.current
+        if (shown != null && notifications.rowsOf(shown) > 0 && !notifications.furlingOut) {
+            when (type) {
+                EvenHubMsg.EV_SCROLL_TOP -> { notifications.moveCursor(-1, layout); paintNotification(); return }
+                EvenHubMsg.EV_SCROLL_BOTTOM -> { notifications.moveCursor(1, layout); paintNotification(); return }
+                EvenHubMsg.EV_CLICK -> if (notifications.row > 0) { actOnRow(shown, shown.actions[notifications.row - 1]); return }
+            }
+        }
         when (type) {
             EvenHubMsg.EV_CLICK -> {
                 val n = notifications.current
@@ -1875,6 +1920,44 @@ class Shell(
             EvenHubMsg.EV_SCROLL_TOP -> { notifications.scrollBody(-1, layout); paintNotification() }
             EvenHubMsg.EV_SCROLL_BOTTOM -> { notifications.scrollBody(1, layout); paintNotification() }
         }
+    }
+
+    /** POP P3b: a tap on an action row of the focused box — one start through the host's door; the row is dim and does not
+     *  act until the answer ([noticeActionAnswered]). Nothing waits here and nothing is retried. */
+    private fun actOnRow(n: Notifications.Notice, a: Notifications.HostAction) {
+        if (a.id in notifications.rowInert) return        // in flight, or done: the dim row is a visible no-op
+        val door = noticeActions
+        if (door == null) {
+            Log.w("shell", "notice action '${a.id}' (${n.thread}): no door on this device — nothing sent")
+            notifications.rowWords[a.id] = Notifications.NOT_HERE
+            paintNotification()
+            return
+        }
+        notifications.rowInert += a.id
+        notifications.rowWords -= a.id                    // in flight: the last failure's words are not this tap's
+        paintNotification()
+        try {
+            door.start(n, a) { done, words -> post(Msg.Run { noticeActionAnswered(n, a, done, words) }) }
+        } catch (e: Exception) {
+            Log.e("shell", "notice action '${a.id}' (${n.thread}) did not start", e)
+            noticeActionAnswered(n, a, false, Notifications.NOT_SENT)
+        }
+    }
+
+    /** POP P3b: the answer of [a], started on [n]'s box — on its row while that box (its thread, coalesced or shown again,
+     *  with the same action) is up and draws its rows (a quiet form does not); otherwise not done is said as an answer notice,
+     *  and done is in the log. */
+    private fun noticeActionAnswered(n: Notifications.Notice, a: Notifications.HostAction, done: Boolean, words: String) {
+        Log.i("shell", "notice action '${a.id}' (${n.thread}): ${if (done) "done" else "not done"} — $words")
+        val cur = notifications.current
+        if (cur != null && cur.source == n.source && cur.thread == n.thread && a in cur.actions && !notifications.furlingOut && !quiet) {
+            notifications.rowWords[a.id] = words
+            if (done) notifications.rowInert += a.id else notifications.rowInert -= a.id
+            paintNotification()
+            return
+        }
+        // the words first: a quiet form shows one line, and the row's label alone took it (P3b-V2 finding 1)
+        if (!done) services.notifyInternal(n.source.substringAfter('·').trim(), "$words · ${a.label}", answer = true)
     }
 
     private fun scrollFocused(delta: Int) {
@@ -1956,7 +2039,7 @@ class Shell(
         // an UNFURLING box is lifted like a shown one (round 3 S1) — only a
         // furl owns its snapshot strip by strip and must not be disturbed
         if (!notifications.active || notifications.furlingOut) return
-        val lifted = notifications.restoreUnderFinished(comp.composed) ?: return
+        val lifted = notifications.surface.restoreUnderFinished(comp.composed) ?: return
         // the box's strings of this frame go with its pixels: a lift is followed by a slide that
         // moves the records under it, or by a requeue that never paints this rect again
         retire(lifted)
@@ -2078,7 +2161,7 @@ class Shell(
         }
         comp.planes = emptyList()
         comp.damageAll()
-        if (notifications.active) { notifications.invalidateUnder(); paintNotification() }
+        if (notifications.active) { notifications.surface.invalidateUnder(); paintNotification() }
     }
 
     /** Only the surfaces that moved — one rect each (the fid budget). */
@@ -2130,11 +2213,7 @@ class Shell(
             return false
         }
         dropKeyboard()
-        if (menu.open) {
-            val s = menu.close()
-            menu.invalidateUnder()
-            try { s?.onClose?.invoke() } catch (e: Exception) { Log.e("shell", "menu close on exclusive", e) }
-        }
+        dropMenu("a whole-panel mode")
         settleSlidesForOverlay()
         slides = emptyList()
         notifications.requeueCurrent()   // the small form shows it again, auto-dismissing (§1.5)
@@ -2181,18 +2260,52 @@ class Shell(
      */
     private fun retire(r: Rect?) { if (r != null) cachedText?.dropRecords(r) }
 
+    /**
+     * Stage P2, A1 site (a): the content behind the menu dims in the open's own flush (`POPOVER.md` §1 verdict 3 as
+     * replaced; D15: ONE content rect, before the box is drawn, the bars not dimmed). The truth is mapped through
+     * [PopoverDim.TABLE] and the compositor told ([Compositor.declareLut]): one mode-22 op on a contract-2 session, the
+     * shadows replayed, so the diff after it sends the box alone. The text records under the rect are retired — their
+     * pixels no longer match. `menu.dim` records the rect for site (b) and for a compose under the open box (which maps
+     * the fresh content again, with no second op: the shadow already holds the first). With this call gone it stays null
+     * and both of those do nothing. P2F: a dim already in force (a box replacing a box over it: a commit's confirm, an
+     * async menu over an open one) is not declared again — a second table over the dimmed shadow halved it twice, and the
+     * diff sent the whole content as pixels.
+     */
+    private fun dimUnderMenu() {
+        // no mode 22 below contract 2 (or without DRAW2): the dim would be the whole content's repaint, twice — the
+        // 0.5 s his verdict removed ("less latency, not more") — so there is none
+        if (menu.dim != null || !comp.v2) return
+        val r = layout.content
+        retire(r)
+        PopoverDim.apply(comp.composed, r)
+        comp.declareLut(r, PopoverDim.TABLE)
+        menu.dim = r
+    }
+
     private fun paintMenu() {
         retire(menu.rect(layout))          // the rows under the box, and the menu's own earlier paint of this frame
         menu.paint(comp.composed, layout)?.let { comp.damage(it) }
         chromeDirty = true
     }
 
-    /** Close + restore what the menu covered; a box that waited behind it
-     *  shows with its grace (the decision-6 shape, shared with the wheel). */
-    private fun closeMenuSurface(restore: Boolean): MenuSurface.Spec? {
+    /** Close + restore what the menu covered; the box beneath it comes up, or a box that waited in the queue shows, with
+     *  its grace (P3a). [keepDim] (P2F): the dim stays in force for the
+     *  box that follows over it — the box's own capture, the content as dimmed, is put back, and the caller composes. */
+    private fun closeMenuSurface(restore: Boolean, keepDim: Boolean = false): MenuSurface.Spec? {
         if (!menu.open) return null
-        val s = menu.close()
-        if (restore) {
+        // P3a (D67, grace rule 1 whole): every close brings the box beneath up with its grace from this flush — at the
+        // content's plane, focus at the grace's end — as any box that appears over a window. A close that keeps the dim
+        // for a box over it (a commit's, a cancel-first) leaves it beneath: [commitMenu] arms the grace after the handler
+        val beneath = stack.noticeBeneath && !keepDim
+        val dimmed = menu.dim?.takeIf { !keepDim }
+        val s = menu.close(keepDim)
+        if (restore && dimmed != null) {
+            // A1 site (b): the dismiss's repaint — a dim table merges levels, so it cannot be undone on the glasses; the
+            // content is composed again and the diff sends what differs from the dimmed shadow (P8/K4 may swap this one
+            // call for a draw by the glasses: `POP-P0-design.md` §4). Removing the dim deletes this branch.
+            menu.invalidateUnder()
+            composeContent()
+        } else if (restore) {
             val r = menu.restoreUnderFinished(comp.composed)
             // the content's pixels are back; the menu's strings of this frame are not on them
             if (r != null) { retire(r); comp.damage(r) } else composeContent()
@@ -2200,7 +2313,7 @@ class Shell(
             menu.invalidateUnder()
         }
         updatePlanes()
-        if (notifications.showNextIfIdle()) {
+        if (beneath || notifications.showNextIfIdle()) {
             updatePlanes()
             paintNotification()
             if (!quiet) scheduleGrace()
@@ -2213,26 +2326,64 @@ class Shell(
         val s = menu.current() ?: return
         val idx = menu.selected()
         if (s.items.getOrNull(idx)?.enabled != true) return   // a dim row is a visible no-op
-        closeMenuSurface(restore = true)
+        val beneath = stack.noticeBeneath
+        // P2F (the first review of P2, finding 2): the dim stays over the handler's run — a confirm it opens (Files' trash,
+        // Torrents' delete chain, Feed's "Mark all read") goes over the same table, its open the box alone
+        closeMenuSurface(restore = true, keepDim = true)
+        if (s is ConfirmSpec) confirmNote(s, when {
+            idx != ConfirmSpec.ACT -> "cancelled — nothing done"
+            s.confirm.double && !s.second -> "the act tapped — asked again"
+            else -> "the act tapped"
+        })
         try {
             s.onCommit(idx)
         } catch (e: Exception) {
             Log.e("shell", "menu commit failed", e)
             raiseFault("menu", "action failed: ${e.message}")      // P7 item 2: a failure, shown whatever the row says
         }
+        if (!menu.open) menu.dim = null   // no box follows: this compose is the dismiss's repaint (site (b)), undimmed
         composeContent()
+        askHeldRender()                   // what it asked for may be a new height, which this compose does not lay out (P4a-V2 note 3)
+        // P3a (D67): the box that sat beneath, with no menu after the handler, is up in this compose — its grace from this
+        // flush, focus at its end. A confirm the handler opened keeps it beneath; the keyboard it opened, or the whole-panel
+        // mode it entered, sent it back to the queue
+        if (beneath) scheduleGrace()     // [graceRuns] holds the rest: up, unfurled, no focus, not furling, not quiet, not beneath
         scheduleSave()
     }
 
-    private fun cancelMenu() {
-        val s = closeMenuSurface(restore = true) ?: return
+    private fun cancelMenu(why: String, keepDim: Boolean = false) {
+        menuDropped(closeMenuSurface(restore = true, keepDim = keepDim) ?: return, why)
+        scheduleSave()
+    }
+
+    /** P4a: the window that asked for a render while a confirm or a deck is up, asked again at the box's end. The content behind the
+     *  box is dimmed, so a live pane's repaints go out as pixels and the notch inside the box waits behind them. Loop-only. */
+    private var heldRender: String? = null
+    private fun askHeldRender() { heldRender?.let { heldRender = null; post(Msg.Invalidate(it)) } }
+
+    /** The box's end where the caller repaints the panel itself. */
+    private fun dropMenu(why: String) {
+        if (!menu.open) return
+        val s = menu.close()
+        menu.invalidateUnder()
+        menuDropped(s, why)
+    }
+
+    /** After every close that is not a commit ([why]): a confirm's end is said in the journal, then the spec's own handler. */
+    private fun menuDropped(s: MenuSurface.Spec?, why: String) {
+        if (s == null) return
+        askHeldRender()
+        if (s is ConfirmSpec) confirmNote(s, "closed — $why: nothing done")
         try {
             s.onClose?.invoke()
         } catch (e: Exception) {
-            Log.e("shell", "menu close handler failed", e)
+            Log.e("shell", "menu close handler failed ($why)", e)
         }
-        scheduleSave()
     }
+
+    /** P4a: a confirm's line in the journal — its title and its end, never its body (a typed line can be in it). */
+    private fun confirmNote(s: ConfirmSpec, what: String) =
+        journal.note("confirm", "'${s.title}'${if (s.second) ", second step" else ""}: $what")
 
     // ------------------------------------------------------------------ keyboard (§4.8)
     private fun paintKeyboard() {
@@ -2351,10 +2502,8 @@ class Shell(
             switcher.close()
             previewPainted = null
         }
-        if (menu.open) {
-            // a window change repaints the whole content — no under-restore
-            closeMenuSurface(restore = false)
-        }
+        // a window change repaints the whole content — no under-restore
+        if (menu.open) menuDropped(closeMenuSurface(restore = false), "a window opened")
         dropKeyboard()                    // never carried into another window (§4.8)
         if (w === current && mode == Mode.WINDOW) {
             // already focused: no re-activation (§4.3) — but Main still MEANS
@@ -2381,11 +2530,7 @@ class Shell(
     private fun enterSilent() {
         mode = Mode.SILENT
         dropKeyboard()                    // silent repaints everything itself (§4.8)
-        if (menu.open) {
-            val s = menu.close()          // silent repaints everything itself
-            menu.invalidateUnder()
-            try { s?.onClose?.invoke() } catch (e: Exception) { Log.e("shell", "menu close on silent", e) }
-        }
+        dropMenu("silent mode")           // silent repaints everything itself
         settleSlidesForOverlay()
         slides = emptyList()
         // an on-screen box goes back to the queue UNREAD; silent shows its own
@@ -2414,7 +2559,7 @@ class Shell(
 
     // ------------------------------------------------------------------ switcher
     private fun openSwitcher() {
-        if (menu.open) cancelMenu()       // the wheel displaces the menu (§16.11)
+        if (menu.open) cancelMenu("the wheel")   // the wheel displaces the menu (§16.11)
         if (keyboard.open) cancelKeyboard()   // … and the keyboard (§4.8, draft kept)
         settleSlidesForOverlay()
         // decision 6 (HANDOFF.md §8.1): the wheel owns the screen. A box on
@@ -2422,7 +2567,7 @@ class Shell(
         // a box mid-furl finishes at once and stays dismissed.
         if (notifications.active) {
             if (notifications.furlingOut) {
-                notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                 notifications.abandonFurl()
             } else {
                 liftNotificationBox()
@@ -2504,7 +2649,7 @@ class Shell(
         val key = sel.window?.id ?: "@main"
         if (previewPainted == key) return false
         previewPainted = key
-        notifications.invalidateUnder()     // preview repaints beneath the box
+        notifications.surface.invalidateUnder()     // preview repaints beneath the box
         paintContentOf(sel.window)          // no lifecycle hooks — render only
         paintSwitcherFrame()
         // the box (grace holds while the wheel is open) goes back on top with
@@ -2537,14 +2682,14 @@ class Shell(
             }
             return
         }
-        if ((menu.open || switcher.open || keyboard.open) && n.emergency) {
+        if (stack.open && n.emergency) {
             // §4.5: "an emergency alert cancels any pending confirm rather
             // than stacking on it" — a menu can sit open indefinitely, so an
             // emergency must not wait behind it (review 2026-09-01 F8); the
             // WHEEL has no auto-close either, so the same rationale covers it
             // (R3s#3). Losing a surface is safe, a missed alert is not.
             if (switcher.open) cancelSwitcher()
-            if (menu.open) cancelMenu()
+            if (menu.open) cancelMenu("an emergency alert")
             if (keyboard.open) cancelKeyboard()   // losing a draft's surface is safe; it comes back pre-filled
             // and the close must not seat a QUEUED ordinary box ahead of the
             // alert — park it back unread; post() seats emergencies at the
@@ -2554,10 +2699,18 @@ class Shell(
                 notifications.requeueCurrent()
                 boxLifted = false
             }
-        } else if (switcher.open || menu.open || keyboard.open || transition != null) {
-            // decision 6: wait behind the wheel — and behind the context menu
-            // (§16.11) — queued unshown until the surface closes; build C3 (DP2, K1 §9): behind a transition until its end
+        } else if (transition != null || (stack.open && !stack.box)) {
+            // decision 6: wait behind the wheel, and behind the keyboard (§4.8) — queued unshown until the surface closes;
+            // build C3 (DP2, K1 §9): behind a transition until its end
             notifications.post(n, layout, show = false)
+            return
+        } else if (stack.open) {
+            // P3a (D54 items 3 and 7): over an open menu a notice shows beneath it — whole at once (no unfurl, no arrival
+            // of the glasses'), no focus, its timer waiting, one step back and dimmed with the content — and comes up
+            // when the menu closes. Taps and scrolls stay with the menu
+            notifications.post(n, layout)
+            notifications.beneath()      // a new box, or the one already beneath (the same state again)
+            paintNotification()          // the content composed again: the box under the menu (a new box, its `+N`, a new body)
             return
         }
         val shownBefore = notifications.current
@@ -2628,15 +2781,25 @@ class Shell(
     }
 
     /** Paint the current box; captures the under-content first so the furl can
-     *  restore it strip by strip (§4.5 "furl in reverse ... then restore"). */
+     *  restore it strip by strip (§4.5 "furl in reverse ... then restore"). P3a: beneath an open menu the content is
+     *  composed again instead — the box, then the menu over it ([composeContent]). */
     private fun paintNotification() {
+        if (stack.noticeBeneath) { composeContent(); return }
+        paintNoticeBox()
+    }
+
+    /** The box into the frame over whatever is there, its capture taken first. Beneath a menu (P3a) the dim in force maps
+     *  it as it mapped the content around it (its strings' records go with its pixels) and the menu is painted after it
+     *  ([composeContent]). */
+    private fun paintNoticeBox() {
         val n = notifications.current ?: return
         val silent = quiet
-        val full = notifications.fullRect(n, layout, silent)
-        notifications.captureUnder(comp.composed, full)
+        val full = notifications.surface.fullRect(n, layout, silent)
+        notifications.surface.captureUnder(comp.composed, full)
         retire(notifications.boxRect(layout, silent))      // the box at its current unfurl step: what `paint` fills
-        val box = notifications.paint(comp.composed, layout, silent)
-        if (box != null) comp.damage(box)
+        val box = notifications.paint(comp.composed, layout, silent) ?: return
+        if (stack.noticeBeneath && menu.dim != null) { retire(box); PopoverDim.apply(comp.composed, box) }
+        comp.damage(box)
     }
 
     /**
@@ -2667,8 +2830,10 @@ class Shell(
         }
     }
 
-    /** A box the timer runs for: up, fully unfurled, without focus, not folding away, in the window form. */
-    private fun graceRuns(): Boolean = notifications.active && !notifications.focused && !notifications.animating && !quiet
+    /** A box the timer runs for: up, fully unfurled, without focus, not folding away, in the window form, and not beneath
+     *  a menu (P3a: its timer waits there; the menu's close starts it). */
+    private fun graceRuns(): Boolean = notifications.active && !notifications.focused && !notifications.animating && !quiet &&
+        !stack.noticeBeneath
 
     private fun handleSilentTick(gen: Int) {
         if (gen != silentDismissGen || !quiet || !notifications.active) return
@@ -2831,7 +2996,7 @@ class Shell(
     private fun noticeLayoutKey(st: LinkState): List<Any>? {
         if (st.flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE == 0) return null
         val region = CfwModes.noticeRegion(st.cacheSize, st.bind) ?: return null
-        return listOf(region.first, layout.notificationMax, layout.content, notifications.ruleOffset(), notifications.maxLines(layout),
+        return listOf(region.first, layout.notificationMax, layout.content, notifications.surface.ruleOffset(), notifications.surface.maxLines(layout),
             settings.depth, settings.popupFade, settings.popupSlide, settings.popupLength, settings.popupFrames)
     }
 
@@ -2844,17 +3009,17 @@ class Shell(
             CfwModes.noticeRegion(st.cacheSize, st.bind) == null -> "no notice region in a ${st.cacheSize / 1024} KiB cache without BIND"
             // the coordinator's ruling (a): a notice costs Reader nothing — the slice is Page staging's while it pages
             pagingInFront() -> "page staging in front"
-            noticeCover(n) > Notifications.BAR_INSET -> "a nearer plane covers ${noticeCover(n)} of the box's edge columns (the bar's run starts ${Notifications.BAR_INSET} in)"
+            noticeCover(n) > NoticeSurface.BAR_INSET -> "a nearer plane covers ${noticeCover(n)} of the box's edge columns (the bar's run starts ${NoticeSurface.BAR_INSET} in)"
             sliceHeld(CfwModes.noticeRegion(st.cacheSize, st.bind)!!) -> "page staging's strips hold the slice"
             !st.draw2 || !st.leaseHeld || glassesSilent || sleep != null -> return null
             !ledgerReadable(st) -> "its programs cannot be counted on the glasses (Cached text off, or no count on this build)"
             noticeProgsFor != noticeLayoutKey(st) -> "its programs are not laid out for this layout yet"
             else -> null
         }
-        val lines = notifications.linesFor(n, layout)
+        val lines = notifications.surface.linesFor(n, layout)
         val p = if (why == null) noticeProgs.firstOrNull { it.style == style && it.lines == lines } else null
         if (p != null && p.rec.state == StagedRecord.State.PROVEN) return p
-        if (style == PopupPrograms.Style.TIMER) noticeStepsSay(why ?: "its program is not counted on the glasses yet")
+        if (style == PopupPrograms.Style.TIMER) noticeStepsSay(why ?: if (p == null) "no program is laid out for a box of $lines lines" else "its program is not counted on the glasses yet")
         return null
     }
 
@@ -2989,8 +3154,8 @@ class Shell(
     private fun noticeLayout(st: LinkState, key: List<Any>) {
         val region = CfwModes.noticeRegion(st.cacheSize, st.bind) ?: return
         val out = ArrayList<NoticeProg>()
-        for (lines in 1..notifications.maxLines(layout)) {
-            val geo = PopupPrograms.Geo(notifications.windowBox(lines, layout), notifications.ruleOffset(), Notifications.BAR_INSET, settings.depth)
+        for (lines in 1..notifications.surface.maxLines(layout)) {
+            val geo = PopupPrograms.Geo(notifications.surface.windowBox(lines, layout), notifications.surface.ruleOffset(), NoticeSurface.BAR_INSET, settings.depth)
             val (pa, fa) = ListStaging.timing(geo.areaPx, ListStaging.ScrollMotion(settings.popupLength, settings.popupFrames))
             val hold = (wm.damage.core.motion.Motion.MAX_STEPS - fa - 1).coerceAtLeast(1)
             for (style in PopupPrograms.Style.entries) {
@@ -3028,7 +3193,7 @@ class Shell(
     private fun noticeCover(n: Notifications.Notice): Int {
         val d = settings.depth
         if (d <= 0) return 0
-        val box = notifications.fullRect(n, layout, false)
+        val box = notifications.surface.fullRect(n, layout, false)
         var near = d
         // the box's neighbourhood on each side, as far as its shift reaches: every REGION there (fix C-1: the remainder,
         // plane 0 with no region, is the base the compositor copies first and paints every region over — it never
@@ -3166,7 +3331,7 @@ class Shell(
         !st.draw2 || !st.leaseHeld -> "DRAW2 or the lease is not in force"
         stageFailed || !ledgerReadable(st) -> "the stage lane or the cache count is not available this session"
         mode != Mode.MAIN -> "Main is not in front"
-        switcher.open || menu.open || keyboard.open -> "an overlay is open"
+        stack.open -> "an overlay is open"
         transition != null -> "a transition is in hand (slot 2 is its out half's)"
         notifications.active -> "a notice is up (slot 2 is its)"
         else -> null
@@ -3303,7 +3468,7 @@ class Shell(
             glassesSilent || sleep != null -> "Silent Mode"
             mode != Mode.WINDOW && mode != Mode.EXCLUSIVE -> "the window is not in front"
             switcher.open -> "the wheel is open"
-            menu.open || keyboard.open -> "an overlay is open"
+            stack.modal -> "an overlay is open"
             transition != null -> "a transition is in hand"
             local.front != null -> "a list is bound in front"
             pagingInFront() -> "page staging in front"
@@ -3327,7 +3492,7 @@ class Shell(
         // a notice between them would lie under the owner
         val n = notifications.current
         if (notifications.active && n != null) {
-            val box = notifications.fullRect(n, layout, false)
+            val box = notifications.surface.fullRect(n, layout, false)
             val wide = Rect(box.x - 32, box.y, box.w + 64, box.h)
             if (spec.box.let { Rect(it.x - 32, it.y, it.w + 64, it.h) }.overlaps(wide)) return null to "a notice box over a lane"
         }
@@ -3541,7 +3706,7 @@ class Shell(
 
     /** A cover over any list but the wheel (decisions AF.1): a menu, the keyboard, a notice up at all — focused, floating,
      *  unfurling or furling (its box lies over the list's rows). [slot0] and [localPlace] read it. */
-    private fun listCovered(): Boolean = menu.open || keyboard.open || notifications.active || notifications.animating
+    private fun listCovered(): Boolean = stack.modal || notifications.active || notifications.animating
 
     /** The glasses list [slot0]'s surface binds — by identity with the three holders' surfaces — or −1 (none in front). */
     private fun slot0List(): Int = when (slot0()) { mainList.surface -> mainList.listNo; windowList.surface -> windowList.listNo; wheelBind -> WHEEL_LIST; else -> -1 }
@@ -6084,6 +6249,7 @@ class Shell(
         }
         sleep = reason
         residents.motionsForgotten()                                // C4 K4c: no motion outlives the lease
+        if (menu.open) cancelMenu("the glasses sleep")              // D110 item 2: no box takes a tap on a dark panel; no frame goes out
         transitionEnd("the shell went to sleep ($why)")             // build C3 (DP2): the session's end or the wake re-grounds
         if (was == SleepReason.REST) {
             restWakeWanted = false
@@ -8855,14 +9021,12 @@ class Shell(
         kit.resetRail()
         slides = emptyList()
         dropKeyboard()                    // the geometry under it changed (§4.8)
-        if (menu.open) {
-            val s = menu.close()          // the geometry under it changed
-            menu.invalidateUnder()
-            try { s?.onClose?.invoke() } catch (e: Exception) { Log.e("shell", "menu close on relayout", e) }
-        }
+        val wasBeneath = stack.noticeBeneath
+        dropMenu("a new height")          // the geometry under it changed
         for (w in windows) w.onLayoutChanged()
         comp.composed.clear(0)
         composeFullSurface()
+        if (wasBeneath) scheduleGrace()     // P3a: the box beneath the closed menu comes up with its grace ([graceRuns]: not quiet)
         comp.requestReseed("the height changed")     // a height change re-lays out the whole shell (§4.2); v2: a fill + draws
         return true
     }
@@ -9176,7 +9340,7 @@ class Shell(
             // up to its 5 s early (a silent-clock size from the record, a restyle or the Cached text row
             // landing inside them). As every sibling of this arm does after its clear
             // ([enterSilent], [handleSilentTick], the quiet furl's end, [paintExclusiveFull]).
-            if (notifications.active) { notifications.invalidateUnder(); paintNotification() }
+            if (notifications.active) { notifications.surface.invalidateUnder(); paintNotification() }
             return
         }
         retire(Rect(0, 0, comp.width, comp.height))      // the bars' cells and the content: all of it is painted again
@@ -9192,15 +9356,21 @@ class Shell(
         if (mode == Mode.SILENT) return
         contentComposes++
         slides = emptyList()
-        notifications.invalidateUnder()   // the content beneath is repainting
+        notifications.surface.invalidateUnder()   // the content beneath is repainting
         // while the wheel is open the backdrop belongs to the PREVIEWED entry
         // (§4.3) — an async repaint (an icon resolve, an invalidate) must not
         // swap it back to the current window under a settled preview
         // (review 2026-09-01 F7). Render-only, never an activation.
         paintContentOf(contentWindow())
-        if (mode == Mode.MAIN) mainList.mainBindKeys()             // build C2, stage DM2: a row whose key changed is re-staged
-        else if (mode == Mode.WINDOW) windowList.composeCompare()  // K1-2 stage 3b: a window list's row drawing otherwise, likewise
+        // P2F (the first review of P2, finding 1): no reader of the rows while the dim is in force — a dimmed row never
+        // matches its staged copy, so every first menu over a bound list dropped its staging; the dismiss's compose reads
+        // them undimmed, so a row changed under the menu is still found
+        if (menu.dim == null) {
+            if (mode == Mode.MAIN) mainList.mainBindKeys()             // build C2, stage DM2: a row whose key changed is re-staged
+            else if (mode == Mode.WINDOW) windowList.composeCompare()  // K1-2 stage 3b: a window list's row drawing otherwise, likewise
+        }
         if (switcher.open) paintSwitcherFrame()
+        if (stack.noticeBeneath) paintNoticeBox()     // P3a: beneath the menu, painted (and dimmed) before it
         if (menu.open) {
             menu.invalidateUnder()        // recapture over the fresh content
             paintMenu()
@@ -9210,7 +9380,7 @@ class Shell(
             paintKeyboard()
         }
         updatePlanes()
-        if (notifications.active) paintNotification()
+        if (notifications.active && !stack.noticeBeneath) paintNoticeBox()
         chromeDirty = true
     }
 
@@ -9258,8 +9428,19 @@ class Shell(
         } else when (val v = w.view()) {
             is WindowView.ListView -> kit.paintList(comp.composed, layout, v)
             is WindowView.DocView -> kit.paintDoc(comp.composed, layout, v)
-            is WindowView.CanvasView -> paintCanvasOf(v)
+            is WindowView.CanvasView -> { paintCanvasOf(v); return }   // a canvas maps itself before its move is read
         }
+        dimAgain()
+    }
+
+    /** Stage P2: content painted again under an open menu (a compose, an invalidate, a canvas that moves by itself) is
+     *  mapped through the dim's table at once, so the picture under the box stays dimmed and a canvas's move is read
+     *  dimmed against dimmed; its strings' records are retired (their pixels changed). Nothing with no dim in force
+     *  (every close drops the record, but a commit's for the box that follows it: `MenuSurface.dim`). */
+    private fun dimAgain() {
+        val r = menu.dim ?: return
+        retire(r)
+        PopoverDim.apply(comp.composed, r)
     }
 
     /** The previous canvas frame, for [paintCanvasOf]'s shift detection — one
@@ -9298,6 +9479,7 @@ class Shell(
         prev.blit(comp.composed, r, 0, 0)
         retire(r)              // `applyCanvasFill` above may have painted this canvas a moment ago
         v.paint(comp.composed, r)
+        dimAgain()
         comp.damage(r)
         // the floor is a block worth one copy op; below it the diff is cheaper
         // than the copy plus the repairs behind it
@@ -9342,7 +9524,7 @@ class Shell(
      *  nothing would paint again: a menu, the keyboard, the wheel, or a notice mid-furl (a shown or
      *  unfurling notice is lifted and repainted by the pump; a furl owns its snapshot strip by
      *  strip). Read on the loop, once per decision. */
-    private fun surfaceFloats(): Boolean = menu.open || keyboard.open || switcher.open || notifications.furlingOut
+    private fun surfaceFloats(): Boolean = stack.open || notifications.furlingOut
 
     /** A canvas strip sent blank by [paintCanvasOf] whose content is still
      *  owed (§40). */
@@ -9424,13 +9606,13 @@ class Shell(
             // through the wheel's rows, which dragged the whole width forward,
             // background included (Adam's report).
             val lensD = maxOf(0, contentD - 4)
-            if (lensD != contentD && !switcher.open && !menu.open && !keyboard.open && focusedView() is WindowView.ListView) {
+            if (lensD != contentD && !stack.open && focusedView() is WindowView.ListView) {
                 planes.add(Compositor.PlaneRegion(layout.lens, lensD))      // the selection, one notch nearer
             }
             // a window's own depth regions (HOLDEM.md §9.2: the hole cards
             // come forward). Validated here, not trusted: an unaligned or
             // escaping box is rejected by the firmware in SILENCE
-            if (mode == Mode.WINDOW && !switcher.open && !menu.open && !keyboard.open) {
+            if (mode == Mode.WINDOW && !stack.open) {
                 current?.let { w ->
                     val want = w.contentPlanes(layout.content)
                     if (want.size > MAX_WINDOW_PLANES && badPlaneSaid.add("${w.id}#${want.size}")) {
@@ -9453,6 +9635,12 @@ class Shell(
                     }
                 }
             }
+            val n = notifications.current
+            val beneath = stack.noticeBeneath
+            // P3a (D54 items 3 and 6, `POPOVER.md` §3.4): a box beneath the menu recedes one step behind the menu's plane 0
+            // — never behind the content — and its region goes first: the menu's, after it, wins where the two overlap
+            if (n != null && beneath) planes.add(Compositor.PlaneRegion(notifications.surface.fullRect(n, layout, silent = false),
+                minOf(PopoverStack.STEP, contentD)).also { noticePlane = it })
             if (menu.open) {
                 // the menu owns the depth story while open (the §4.3 wheel
                 // lesson applied): its box is the only plane-0 region
@@ -9465,9 +9653,8 @@ class Shell(
             // the panel with the neighbours at content depth, the centre band forward (C3 DW-0: at stage 5 the panel's
             // margins and the band as painted, `Switcher.planes`)
             if (switcher.open) planes.addAll(switcher.planes(layout, d, switcherMargin()))
-            val n = notifications.current
-            if (n != null) {
-                val box = notifications.fullRect(n, layout, silent = false)
+            if (n != null && !beneath) {
+                val box = notifications.surface.fullRect(n, layout, silent = false)
                 val plane = when {
                     n.emergency && notifications.focused -> -4               // crossed: plane +1
                     notifications.focused -> 0
@@ -9516,7 +9703,7 @@ class Shell(
     /** The lens band for the focused row of the focused list, plus the rail
      *  (§5.11: the model already moved). */
     private fun paintOptimisticLens() {
-        if (menu.open || keyboard.open || switcher.open) return   // an overlay took the surface; it painted itself
+        if (stack.open) return   // an overlay took the surface; it painted itself
         liftNotificationBox()
         val v = focusedView()
         if (v is WindowView.ListView) {
@@ -9761,12 +9948,12 @@ class Shell(
             val silent = quiet
             val n0 = notifications.current
             if (n0 != null) {
-                val full = notifications.fullRect(n0, layout, silent)
-                notifications.captureUnder(comp.composed, full)
+                val full = notifications.surface.fullRect(n0, layout, silent)
+                notifications.surface.captureUnder(comp.composed, full)
             }
             val more = notifications.stepUnfurl(layout, silent)
             notifications.lastVacated?.let { strip ->
-                if (!notifications.restoreUnder(comp.composed, strip)) {
+                if (!notifications.surface.restoreUnder(comp.composed, strip)) {
                     // snapshot invalidated (content repainted beneath): repaint
                     // the whole surface under it once, loudly correct
                     composeContent()
@@ -9778,7 +9965,7 @@ class Shell(
                 // box paints (queue-advance included); the plane-map diff in
                 // updatePlanes re-renders its region and cleans its old seams
                 if (quiet) {
-                    notifications.invalidateUnder()
+                    notifications.surface.invalidateUnder()
                     if (mode == Mode.EXCLUSIVE) paintExclusiveFull()
                     else {
                         val c = wallClock()
@@ -9787,7 +9974,7 @@ class Shell(
                         comp.damageAll()
                     }
                 } else {
-                    val restored = notifications.restoreUnderFinished(comp.composed)
+                    val restored = notifications.surface.restoreUnderFinished(comp.composed)
                     if (restored != null) { retire(restored); comp.damage(restored) } else composeContent()
                 }
                 updatePlanes()
@@ -10092,7 +10279,7 @@ class Shell(
                 val why = encodeUnplayable(st)
                 if (why != null) { pool.remove(e); k.leftOut += e to why; continue }
                 // the box's own rect, not its plane: with Global and the window's Depth both 0 there is no plane map
-                val box = notifications.current?.let { notifications.fullRect(it, layout, silent = mode == Mode.SILENT) }
+                val box = notifications.current?.let { notifications.surface.fullRect(it, layout, silent = mode == Mode.SILENT) }
                 if (record) k.cells = screenCells(screenRuns().filter { box == null || !it.rect.overlaps(box) }, Rect(0, 0, comp.width, layout.safe.bottom))
             }
             k.pick = e
@@ -10202,7 +10389,7 @@ class Shell(
         // K1 §9: a box on screen goes back to the queue unread, and returns after the transition
         if (notifications.active) {
             if (notifications.furlingOut) {
-                notifications.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
+                notifications.surface.restoreUnderFinished(comp.composed)?.let { retire(it); comp.damage(it) }
                 notifications.abandonFurl()
             } else {
                 liftNotificationBox()
@@ -10508,7 +10695,7 @@ class Shell(
         }
         transitionCloses = transitionCloses + closes
         // the notices that waited behind it (not behind the wheel, a menu or the keyboard, which keep them)
-        if (!switcher.open && !menu.open && !keyboard.open && notifications.showNextIfIdle()) {
+        if (!stack.open && notifications.showNextIfIdle()) {
             updatePlanes(); paintNotification()
             if (quiet) scheduleSilentDismiss() else scheduleGrace()
         }
@@ -10626,7 +10813,7 @@ class Shell(
             dirtyAt = rows.mapIndexedNotNull { i, w -> if (w.dirty) i else null }.toSet(),
             stackDepth = when (mode) {
                 Mode.MAIN -> 1
-                Mode.WINDOW -> 1 + (current?.levelDepth() ?: 1) + (if (menu.open || keyboard.open) 1 else 0)
+                Mode.WINDOW -> 1 + (current?.levelDepth() ?: 1) + (if (stack.modal) 1 else 0)
                 Mode.SILENT, Mode.EXCLUSIVE -> 1
             },
             op = opText,
@@ -10833,6 +11020,9 @@ class Shell(
             put("gatedBy", n.gatedBy ?: "")
             put("read", n.read)
             n.record?.let { put("recordId", it.id); put("recordOcc", it.occ) }     // S1-2 Q3
+            if (n.actions.isNotEmpty()) put("actions", buildJsonArray {               // POP P3b
+                for (a in n.actions) add(buildJsonObject { put("id", a.id); put("label", a.label); put("arg", a.arg) })
+            })
         })
     }
 
@@ -10854,6 +11044,9 @@ class Shell(
                     target = o["target"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
                     gatedBy = o["gatedBy"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
                     record = if (recordId != null && recordOcc != null) wm.damage.core.app.NoticeRef(recordId, recordOcc) else null,
+                    actions = (o["actions"] as? JsonArray)?.map { a -> a.jsonObject.let { Notifications.HostAction(
+                        it["id"]!!.jsonPrimitive.content, it["label"]!!.jsonPrimitive.content, it["arg"]!!.jsonPrimitive.content) } }
+                        ?: emptyList(),
                 ))
             } catch (ex: Exception) {
                 Log.w("shell", "unreadable persisted notice skipped: ${ex.message}")

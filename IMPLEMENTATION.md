@@ -716,7 +716,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   below `PlayerCore.QUIET_PCT` = 10 %; **scroll = volume, tap = the Music menu**) → QUEUE (follows `qid`) · TRACK
   INFO · BROWSE · LYRICS (scroll = ±50 ms per output) · SEEK · VOLUME · MUSIC MODE (the shell's EXCLUSIVE mode:
   `enterExclusive`/`exitExclusive`, `paintExclusive(g, safe, full)` returning one rect per surface). Delete
-  playlist is Cancel-first with the unrecoverable row at index 2; Save over is asked twice. Global holds
+  playlist and Save over are asked twice in the one confirm. Global holds
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
@@ -771,7 +771,7 @@ deviations). To work on it:
   sequence within an epoch) and `RemoteTorrentsProvider` (phone: 2 s focused / 15 s idle, event replay).
 - **`TorrentsGlasses`** over `TorrentsCore` (`TorrentsWindow(…)` the factory; "The shared window core" above) —
   TRANSFERS (six filters incl. **seeding < 1 week**; the cursor follows row identity) →
-  the transfer MENU (… Delete + files behind a double confirm, the unrecoverable row at index 2) → DETAILS · the
+  the transfer MENU (… Delete + files asked twice in the one confirm) → DETAILS · the
   wrap-end MENU (Browse · Search via the keyboard · …) → CATEGORIES → LISTING → TORRENT → the add MENU.
   Notifications `torrent · done/error`, raised on the PC, deep-link to `t:<hash>`, gated by Settings → Torrents;
   `open("t:<hash>")` / `open("tl:<fid>")`. Face Fira Sans; icon theme `qbittorrent`.
@@ -804,8 +804,9 @@ exact targeting, no `-C` attach); the desk's terminal attaches one `tmux -C` cli
   notice record (`TmuxCore`, above). Config (quick keys/snippets/patterns) is
   served WITH the session list — `~/.damage/config.json` on the PC is the one tuning point.
 - **`TmuxGlasses`** over `TmuxCore` (`TmuxWindow(…)` the factory) — SESSIONS → LIVE (canvas; **scroll-up IS scrollback**) → HISTORY → KEYS → SNIPPETS / WINDOWS
-  (targets `=s:idx`, never `select-window`) / SESSION_ACTIONS (mute · Fit pane 64×22 · select · rename · the
-  `kill-session` confirm). **Typed text always stages a TYPE_CONFIRM**; a quiet host says so on every level and
+  (targets `=s:idx`, never `select-window`) / SESSION_ACTIONS (mute · Fit pane 64×22 · select · rename · kill).
+  **Typed text always asks in the shell's one confirm** (`ShellServices.openConfirm`, Cancel at rest), and a kill asks
+  twice there; a quiet host says so on every level and
   in Main's row (§30); the alert's tap opens the session (§29). Settings → Tmux: Context rows · Alerts · Update
   · Size (default 480).
 - **Shell additions**: `CanvasView.onScroll/onTap`, `DamageWindow.onTypedText` + LOUD refusal when nothing

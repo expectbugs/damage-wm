@@ -156,6 +156,7 @@ class CachedTextTest {
             is DisplayOp.DrawText2 -> 11 + it.text.size
             is DisplayOp.DrawImage2 -> 10
             is DisplayOp.Fill -> 18
+            is DisplayOp.Lut -> 25
             is DisplayOp.Clip -> 17
             is DisplayOp.PresentHint -> 5
             is DisplayOp.CacheWrite2 -> it.payload.size

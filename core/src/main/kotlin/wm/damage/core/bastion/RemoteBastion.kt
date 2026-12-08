@@ -212,7 +212,7 @@ class RemoteBastion(
 
     // ---- the API ------------------------------------------------------------------------------------------------
 
-    /** The alerts RAISED now, as this copy knows them, oldest raise first (the Acknowledge row's supplier). */
+    /** The alerts RAISED now, as this copy knows them, oldest raise first (`Phone · alerts` reads it when it is turned on). */
     fun raised(): List<AlertRecord> = raisedView
 
     /** When the PC last sent any frame on this channel (0 until one): the "home unreachable" judge's input. */
@@ -231,10 +231,12 @@ class RemoteBastion(
      * The channel's `ack {id, episode}` (dec. B.3: acknowledge is an action on the alert). BLOCKING — call it off the
      * shell's loop. Throws when the channel is down or ends before the answer: nothing is queued and nothing is
      * retried (the caller says "not acknowledged — home not answering"). The PC's `acked` event then updates the
-     * shade through the push.
+     * shade through the push. A quick request (D80 item 2, X3): the PC answers it at once, so with no answer for a minute
+     * the link has gone half-open and its connection is ended — otherwise the ack, the channel's oldest request, held
+     * every later ping's own minute back until TCP gave up.
      */
     fun ack(id: String, episode: Long): AckResult {
-        val a = ch.request(BastionService.OP_ACK, buildJsonObject { put("id", id); put("episode", episode) })
+        val a = ch.request(BastionService.OP_ACK, buildJsonObject { put("id", id); put("episode", episode) }, quick = true)
         return AckResult.fromJson(a.data)
     }
 
@@ -523,7 +525,7 @@ class RemoteBastion(
 
     /** Deliver a raise or a repeat, or hold it: the said mark is checked by the caller and set here, in one step. */
     private fun say(id: String, s: Seen, kind: AlertDelivery.Kind) {
-        when (delivery.alert(s.record(id), kind)) {
+        when (delivery.alert(s.record(id), kind, offered = chanUp)) {      // POP P3b: the phone alone offers no action (§7.4)
             AlertDelivery.Outcome.HELD -> if (s.heldSince == null) s.heldSince = s.raisedAt
             AlertDelivery.Outcome.DELIVERED -> { s.saidEpisode = s.episode; s.saidRepeat = s.repeatNo; s.heldSince = null }
         }
@@ -538,7 +540,7 @@ class RemoteBastion(
         for ((id, s) in alerts) {
             if (s.heldSince == null) continue
             if (s.state == AlertState.RAISED) {
-                delivery.alert(s.record(id), AlertDelivery.Kind.RELEASE)
+                delivery.alert(s.record(id), AlertDelivery.Kind.RELEASE, offered = chanUp)
                 s.saidEpisode = s.episode
                 s.saidRepeat = s.repeatNo
                 Log.i(TAG, "quiet hours over: $id (raised ${delivery.hhmm(s.raisedAt)}) delivered once")

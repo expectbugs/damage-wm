@@ -39,6 +39,7 @@ import wm.damage.core.shell.HostSetting
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -153,24 +154,33 @@ class ReaderGlasses(
                 { heightPref?.toString() ?: "global" },
                 { heightPref = it.toIntOrNull() }),   // "global" parses to null
             // Reset progress (2026-08-31): scroll through the books that hold
-            // a saved position, tap to clear that one — the standard adjust
-            // grammar (double-tap cancels). Options are computed at adjust
-            // time, which is what the supplier form of HostSetting exists for.
-            HostSetting("Reset progress", { listOf("cancel") + trackedTitles() },
-                { "${offsets.size} book${if (offsets.size == 1) "" else "s"} tracked" },
-                { choice -> if (choice != "cancel") resetProgress(choice) }),
+            // a saved position, tap to pick one — the standard adjust grammar
+            // (double-tap cancels). Options are computed at adjust time, which
+            // is what the supplier form of HostSetting exists for. D96 item 9:
+            // the pick then ASKS ([askReset]); the resting value picks nothing.
+            HostSetting("Reset progress", { listOf(trackedLine()) + tracked().map { it.second } }, ::trackedLine, ::askReset),
         )
     }
 
-    /** Titles of books with a saved reading position (id shown when a tracked
-     *  book has left the library — resettable either way). */
-    private fun trackedTitles(): List<String> =
-        offsets.keys.map { id -> library.firstOrNull { it.id == id }?.title ?: id }.sorted()
+    private fun trackedLine() = "${offsets.size} book${if (offsets.size == 1) "" else "s"} tracked"
 
-    private fun resetProgress(title: String) {
-        val id = library.firstOrNull { it.title == title }?.id
-            ?: offsets.keys.firstOrNull { it == title }   // the id-shown fallback row
+    /** Books with a saved reading position, id to title, in title order (the id shown when a tracked
+     *  book has left the library — resettable either way). */
+    private fun tracked(): List<Pair<String, String>> =
+        offsets.keys.map { id -> id to (library.firstOrNull { it.id == id }?.title ?: id) }.sortedBy { it.second }
+
+    /** POP P4s (D96 item 9): the one confirm over the Settings row's pick, one step; the book's ID is what it acts on. */
+    private fun askReset(title: String) {
+        val id = tracked().firstOrNull { it.second == title }?.first
             ?: run { Log.w("reader", "reset progress: no tracked book called '$title'"); return }
+        val c = ReaderCore.confirmOf(ReaderCore.RESET, "Reset progress?",
+            "'$title' forgets its place. Its next open is a first one.", "Reset")
+        // no window of its own: Settings is the one in front
+        if (!services.ask(null, c) { resetProgress(id, title) })
+            services?.notifyInternal(this.id, "Nothing done — the confirm for '$title' did not open", answer = true)
+    }
+
+    private fun resetProgress(id: String, title: String) {
         offsets.remove(id)
         // S1-1 P4: the record's place goes too; one the record does not hold (a place only in the local copy) has
         // nothing to remove there

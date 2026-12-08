@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import wm.damage.core.app.Confirm
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.IconKind
@@ -23,7 +24,9 @@ import wm.damage.core.gfx.IconPaint
 import wm.damage.core.gfx.Icons
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.ActivationSource
+import wm.damage.core.shell.Block
 import wm.damage.core.shell.DamageWindow
+import wm.damage.core.shell.DeckSpec
 import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.Draw
 import wm.damage.core.shell.HostSetting
@@ -32,6 +35,8 @@ import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.ask
+import wm.damage.core.shell.said
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
@@ -215,12 +220,8 @@ class TorrentsGlasses(
         services?.runOnShell("torrents.$key", action) ?: action()
     }
 
+    /** A row's string as this window's face draws it; a menu's go raw ([MenuSurface] substitutes against its own face: R2-W6). */
     private fun dn(s: String, f: FontSpec = fRow): String = Draw.dynamic(tx, s, f)
-
-    /** Menu-bound strings go RAW: MenuSurface sanitizes every title, label
-     *  and detail against its own rasterizer and the spec it draws with
-     *  (review 2026-09-01 R2-W6 — this window cannot know the chrome face). */
-    private fun dm(s: String): String = s
 
     // ================================================================ provider glue
     private val listener = object : TorrentsProvider.Listener {
@@ -825,27 +826,22 @@ class TorrentsGlasses(
         }
         add("Delete", "keep files") { confirmDelete(t, withFiles = false) }
         add("Delete + files", "2 confirms") { confirmDelete(t, withFiles = true) }
-        services?.openMenu(MenuSurface.Spec(dm(t.name), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
+        services?.openMenu(MenuSurface.Spec(t.name, items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
+    }
+
+    /** POP P4s: this window's confirms (D96), whether each asks and whether twice read from the core's list. */
+    private fun ask(c: Confirm?, act: () -> Unit) {
+        if (!services.ask(this, c, act)) setNotice("the confirm did not open")
     }
 
     private fun confirmDelete(t: Transfer, withFiles: Boolean) {
-        val name = dm(t.name)
-        if (!withFiles) {
-            services?.openMenu(MenuSurface.Spec("Delete '$name'?",
-                listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Delete", detail = "files stay")),
-                onCommit = { idx -> if (idx == 1) runOp("deleting") { provider.delete(listOf(t.hash), false); "deleted" } }))
-            return
+        if (withFiles) ask(TorrentsCore.confirmOf(TorrentsCore.DELETE_FILES, "Delete it and its files?",
+            "'${t.name}' leaves qBittorrent's list, and its files (${Fmt.bytes(t.size)}) leave the PC's disk.", "Delete with files")) {
+            runOp("deleting with files") { provider.delete(listOf(t.hash), true); "deleted with files" }
+        } else ask(TorrentsCore.confirmOf(TorrentsCore.DELETE, "Delete the torrent?",
+            "'${t.name}' leaves qBittorrent's list. Its files stay on the PC.", "Delete")) {
+            runOp("deleting") { provider.delete(listOf(t.hash), false); "deleted" }
         }
-        services?.openMenu(MenuSurface.Spec("Delete '$name' AND its files?",
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Continue", detail = "asks once more")),
-            onCommit = { idx ->
-                // the unrecoverable act sits at index 2 behind a disabled
-                // spacer — never index 0/1 (WINDOWS.md §1; the Files purge shape)
-                if (idx == 1) services?.openMenu(MenuSurface.Spec("Really delete the files?",
-                    listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("this cannot be undone", enabled = false),
-                        MenuSurface.Item("Delete files", detail = "unrecoverable")),
-                    onCommit = { j -> if (j == 2) runOp("deleting with files") { provider.delete(listOf(t.hash), true); "deleted with files" } }))
-            }))
     }
 
     private fun openTorrentsMenu() {
@@ -857,7 +853,7 @@ class TorrentsGlasses(
         }
         add("Browse TorrentLeech") { openCategories() }
         add("Search TorrentLeech", "keyboard") { openSearch() }
-        for (q in recents.take(5)) add("Search", dm(q)) { listingFromTransfers = true; openListing(null, q) }
+        for (q in recents.take(5)) add("Search", q) { listingFromTransfers = true; openListing(null, q) }
         add("Filter", filter.label) {
             filter = Filter.entries[(filter.ordinal + 1) % Filter.entries.size]
             transModel.cursor = 0
@@ -1400,7 +1396,7 @@ class TorrentsGlasses(
     private fun openAddMenu() {
         val fid = openFid ?: return
         val d = tlDetail
-        val name = dm(d?.name ?: listing.firstOrNull { it.fid == fid }?.name ?: fid)
+        val name = d?.name ?: listing.firstOrNull { it.fid == fid }?.name ?: fid
         val items = ArrayList<MenuSurface.Item>()
         val acts = ArrayList<() -> Unit>()
         fun add(label: String, detail: String = "", act: () -> Unit) {
@@ -1417,12 +1413,10 @@ class TorrentsGlasses(
     }
 
     /** Add is an outbound act: it stages a confirm (§16.11). */
-    private fun confirmAdd(fid: String, name: String, stopped: Boolean) {
-        services?.openMenu(MenuSurface.Spec("Add '$name'?",
-            listOf(MenuSurface.Item("Cancel"), MenuSurface.Item(if (stopped) "Add stopped" else "Add", detail = "to ~/Downloads")),
-            onCommit = { idx ->
-                if (idx == 1) runOp("adding") { "added · " + provider.tlAdd(fid, stopped) }   // runOp sanitizes the notice on the loop
-            }))
+    private fun confirmAdd(fid: String, name: String, stopped: Boolean) = ask(
+        if (stopped) TorrentsCore.confirmOf(TorrentsCore.ADD_STOPPED, "Add it stopped?", "'$name' goes to qBittorrent, not started, into ~/Downloads.", "Add stopped")
+        else TorrentsCore.confirmOf(TorrentsCore.ADD, "Add the torrent?", "'$name' goes to qBittorrent and starts now, into ~/Downloads.", "Add")) {
+        runOp("adding") { "added · " + provider.tlAdd(fid, stopped) }   // runOp sanitizes the notice on the loop
     }
 
     // ================================================================ stats
@@ -1434,42 +1428,39 @@ class TorrentsGlasses(
         val s = snap                      // captured ON the loop (review W14)
         val st = stateLine
         bg.launch(Dispatchers.IO) {
-            val lines = ArrayList<MenuSurface.Item>()
+            val blocks = ArrayList<Block>()
+            blocks.add(Block.Heading("qBittorrent"))
             if (s != null) {
-                lines.add(MenuSurface.Item("Down", Fmt.speed(s.session.dlSpeed)))
-                lines.add(MenuSurface.Item("Up", Fmt.speed(s.session.upSpeed)))
-                lines.add(MenuSurface.Item("Session", "${Fmt.bytes(s.session.dlSession)} / ${Fmt.bytes(s.session.upSession)}"))
-                lines.add(MenuSurface.Item("All time", "${Fmt.bytes(s.session.allDl)} / ${Fmt.bytes(s.session.allUl)}"))
-                lines.add(MenuSurface.Item("Ratio", s.session.ratio.ifEmpty { "-" }))
-                if (s.session.freeSpace >= 0) lines.add(MenuSurface.Item("Free space", Fmt.bytes(s.session.freeSpace)))
-                lines.add(MenuSurface.Item("Peers", "${s.session.peers} · ${s.session.status}"))
-                lines.add(MenuSurface.Item("Seeding < 1 week", "${s.transfers.count { it.underAWeek }}"))
-                if (s.session.version.isNotEmpty()) lines.add(MenuSurface.Item("qBittorrent", s.session.version))
+                blocks.add(Block.Kv("Down", Fmt.speed(s.session.dlSpeed)))
+                blocks.add(Block.Kv("Up", Fmt.speed(s.session.upSpeed)))
+                blocks.add(Block.Kv("Session", "${Fmt.bytes(s.session.dlSession)} / ${Fmt.bytes(s.session.upSession)}"))
+                blocks.add(Block.Kv("All time", "${Fmt.bytes(s.session.allDl)} / ${Fmt.bytes(s.session.allUl)}"))
+                blocks.add(Block.Kv("Ratio", s.session.ratio.ifEmpty { "-" }))
+                if (s.session.freeSpace >= 0) blocks.add(Block.Kv("Free space", Fmt.bytes(s.session.freeSpace)))
+                blocks.add(Block.Kv("Peers", "${s.session.peers} · ${s.session.status}"))
+                blocks.add(Block.Kv("Seeding < 1 week", "${s.transfers.count { it.underAWeek }}"))
+                if (s.session.version.isNotEmpty()) blocks.add(Block.Kv("Version", s.session.version))
             } else {
-                lines.add(MenuSurface.Item("qBittorrent", st.ifEmpty { "no snapshot yet" }))
+                blocks.add(Block.Text(st.ifEmpty { "no snapshot yet" }))
             }
-            // the tracker's strings join the menu on the loop (MenuSurface sanitizes them)
-            val raw = ArrayList<Pair<String, String>>()
+            blocks.add(Block.Rule)
+            blocks.add(Block.Heading("TorrentLeech"))
             try {
                 val a = provider.tlAccount()
-                raw.add("TL uploaded" to a.uploaded)
-                raw.add("TL downloaded" to a.downloaded)
-                raw.add("TL ratio" to a.ratio)
-                if (a.points.isNotEmpty()) raw.add("TL points" to a.points)
-                if (a.klass.isNotEmpty()) raw.add("TL class" to a.klass)
+                blocks.add(Block.Kv("Uploaded", a.uploaded))
+                blocks.add(Block.Kv("Downloaded", a.downloaded))
+                blocks.add(Block.Kv("Ratio", a.ratio))
+                if (a.points.isNotEmpty()) blocks.add(Block.Kv("Points", a.points))
+                if (a.klass.isNotEmpty()) blocks.add(Block.Kv("Class", a.klass))
             } catch (e: Exception) {
                 Log.w("torrents", "TorrentLeech account: ${e.message}")
-                raw.add("TorrentLeech" to (e.message ?: "account failed"))
+                blocks.add(Block.Text(e.message ?: "account failed"))
             }
             onShell {
-                for ((k, v) in raw) lines.add(MenuSurface.Item(k, dm(v)))
                 opBusy = false
                 services?.setOperation("idle")
-                val shown = level == fromLevel &&
-                    services?.openMenu(MenuSurface.Spec("stats", lines, onCommit = { }), owner = this@TorrentsGlasses) == true
-                if (!shown) {
-                    services?.notifyInternal("torrent", "stats: " + lines.joinToString(" · ") { "${it.label} ${it.detail}" }, answer = true)
-                }
+                val shown = level == fromLevel && services?.openMenu(DeckSpec("Stats", blocks), owner = this@TorrentsGlasses) == true
+                if (!shown) services?.notifyInternal("torrent", "stats: " + blocks.said(), answer = true)
             }
         }
     }
@@ -1595,8 +1586,9 @@ class TorrentsGlasses(
             // "newest" browse — fine, it reloads
         }
         // a load in flight is orphaned by the sequence bumps below: its op word
-        // ends here, not with an answer nobody will act on (R3-P3)
-        if (detailState == "loading" || listingLoading || tlDetailState == "loading") services?.setOperation("idle")
+        // ends here, not with an answer nobody will act on (R3-P3); P4aF (D110 item 7): so does a busy window's
+        if (opBusy || detailState == "loading" || listingLoading || tlDetailState == "loading") services?.setOperation("idle")
+        opBusy = false
         listing.clear()
         listingTotal = -1
         listingPage = 0

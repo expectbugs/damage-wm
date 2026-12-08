@@ -75,6 +75,8 @@ class WindowListShellTest {
         @Volatile var order: IntArray? = null
         /** Decisions CY: its title (a window's 4-second notice is its title). */
         @Volatile var notice = ""
+        /** P2F: what a tap on a row does (a menu, as Files, Torrents, Feed and Music open theirs). */
+        @Volatile var onTap: (() -> Unit)? = null
         override fun title(): String = notice
         override fun view(): WindowView = WindowView.ListView(model, { n },
             { g, i, r, _ ->
@@ -84,7 +86,7 @@ class WindowListShellTest {
                 else if (i in ink1) for (y in 0 until r.h) for (x in 0 until r.w)
                     g[r.x + x, r.y + y] = ((((k0 * 73856093) xor (x * 19349663) xor (y * 83492791)) ushr 5 and 7) * 2 + ((x + y) and 1)) * 17
                 else for (k in 0..(k0 % 5)) g.fillRect(r.x + 12 + k * 22 + (k0 * 7) % 40, r.y + 6, 14, 12, 120 + 20 * (k % 4)) },
-            { g, r, i -> g.fillRect(r.x + 4, r.y + 4, 8 + (i * 13) % 200, r.h - 8, 255) }, {})
+            { g, r, i -> g.fillRect(r.x + 4, r.y + 4, 8 + (i * 13) % 200, r.h - 8, 255) }, { onTap?.invoke() })
         override fun summary() = if (heavy) Summary("M@W#".repeat(24), detail = "detail of $name", more = true) else Summary("summary of $name", detail = "detail")
         override fun saveState(): JsonObject = JsonObject(emptyMap())
         override fun restoreState(state: JsonObject) {}
@@ -1092,6 +1094,55 @@ class WindowListShellTest {
             assertEquals(n0, r.onLoop { r.shell.windowListBinding.stagings }, "no staging")
             assertTrue(r.notes("liststage").none { it.startsWith("dropped") }, "${r.notes("liststage")}")
             notch(r, CfwModes.EV_UPROLL, "a notch after the notice")
+        } finally { r.close() }
+    }
+
+    /** P2F (the first review of P2, finding 1): a menu opened by a tap over the bound window list at stage 5, then
+     *  cancelled, keeps the list's staging and its mark — the rows dimmed under the menu are no reading of the list.
+     *  Watched: the compare run on the dimmed rows (the unfixed tree: every visible row "draws otherwise", and the poll
+     *  dropped the staging for a new one). P4aF (b 6): so does a confirm that asks twice — open, its second step, the act —
+     *  green on `9fba16df` (no pin of the stage had a list bound under its box). */
+    @Test
+    fun aMenuOverTheBoundWindowListKeepsItsStaging_P2F(): Unit = runBlocking {
+        val win = Win("lw", "Listy", n = 12, list = true)
+        val r = Rig(extra = listOf(win))
+        try {
+            r.up()
+            r.open("lw")
+            r.windowBound("Listy")
+            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            val mark = r.list().mark
+            val n0 = r.onLoop { r.shell.windowListBinding.stagings }
+            win.onTap = { r.shell.services.openMenu(wm.damage.core.shell.MenuSurface.Spec("actions",
+                listOf(wm.damage.core.shell.MenuSurface.Item("Open"), wm.damage.core.shell.MenuSurface.Item("Delete")), onCommit = {}), win) }
+            r.fire(CfwModes.EV_TAP)
+            r.until("the menu up") { r.onLoop { r.shell.menuIsOpen } }
+            r.done("the menu")
+            assertTrue(r.onLoop { r.shell.menuDimForTest() != null }, "the dim is up behind the menu")
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            r.until("the menu cancelled") { r.onLoop { !r.shell.menuIsOpen } }
+            r.done("the menu cancelled")
+            r.windowBound("after the menu")
+            var acts = 0
+            win.onTap = { r.shell.services.openConfirm(wm.damage.core.app.Confirm("Delete it?", "It goes, and what is in it", "Delete", double = true), win) { acts++ } }
+            for (last in listOf(EvenHubMsg.EV_DOUBLE_CLICK to 0, EvenHubMsg.EV_CLICK to 1)) {
+                r.fire(CfwModes.EV_TAP)
+                r.until("the confirm up") { r.onLoop { r.shell.menuConfirm != null } }
+                r.done("the confirm")
+                r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.done("onto the act")
+                r.shell.postGesture(EvenHubMsg.EV_CLICK)
+                r.until("the second step") { r.onLoop { r.shell.menuConfirm?.second == true && r.shell.menuCursor == 0 } }
+                r.done("the second step")
+                r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.done("onto the act, again")
+                r.shell.postGesture(last.first)
+                r.until("the confirm closed") { r.onLoop { !r.shell.menuIsOpen } }
+                r.done("the confirm closed")
+                assertEquals(last.second, r.onLoop { acts }, "closed, then the second act: ${last.first}")
+                r.windowBound("after the confirm")
+            }
+            assertTrue(r.notes("liststage").none { it.startsWith("dropped") }, "no drop: ${r.notes("liststage")}")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms && r.list().mark == mark, "the same staging and mark: ${r.notes("liststage")}")
+            assertEquals(n0, r.onLoop { r.shell.windowListBinding.stagings }, "no staging: ${r.notes("liststage")}")
         } finally { r.close() }
     }
 

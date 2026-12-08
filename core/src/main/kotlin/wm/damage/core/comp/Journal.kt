@@ -95,6 +95,7 @@ class Journal(private val path: Path?) : AutoCloseable {
                 is DisplayOp.DrawImage -> """{"op":"drawimage","x":${op.x},"y":${op.y}}"""
                 is DisplayOp.DrawText2 -> """{"op":"drawtext2","xl":${op.xL},"xr":${op.xR},"y":${op.y},"chars":${op.text.size}}"""
                 is DisplayOp.DrawImage2 -> """{"op":"drawimage2","xl":${op.xL},"xr":${op.xR},"y":${op.y},"w":${op.w},"h":${op.h}}"""
+                is DisplayOp.Lut -> """{"op":"lut","l":"${op.left}","r":"${op.right}"}"""
                 is DisplayOp.Fill -> """{"op":"fill","l":"${op.left}","r":"${op.right}","level":${op.level}}"""
                 is DisplayOp.Clip -> """{"op":"clip","l":"${op.left}","r":"${op.right}"}"""
                 is DisplayOp.PresentHint -> """{"op":"hint","y0":${op.y0},"y1":${op.y1}}"""

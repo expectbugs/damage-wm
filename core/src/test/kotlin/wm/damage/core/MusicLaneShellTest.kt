@@ -19,6 +19,7 @@ import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Pack
 import wm.damage.core.shell.Persistence
+import wm.damage.core.shell.PopoverDim
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.WindowLanes
 import wm.damage.core.sim.GlassFirmwareSim
@@ -474,8 +475,11 @@ class MusicLaneShellTest {
             val took = System.currentTimeMillis() - t0
             assertTrue(took < 900, "the menu settled ${took} ms after the tap — past the next time-text repaint, the check cannot tell")
             assertEquals(null, tag, "nothing of the chain open on RIGHT as the menu settles")
-            val lit = litRun(panel, bar.x, bar.w, y, 8)
-            assertTrue(lit >= lit0 + 15, "the bar beside the menu is the window's own: $lit px lit on RIGHT's panel, $lit0 at the chain's start")
+            // the content behind the menu is dimmed (stage P2, contract 2): the bar's lit level 8 reads TABLE[8] on the glass
+            // (its unlit level 1 reads 0, so the run still ends where the window's bar does)
+            assertTrue(r.onLoop { r.shell.comp.v2 }, "stage 5 is contract 2: the dim is in force")
+            val lit = litRun(panel, bar.x, bar.w, y, PopoverDim.TABLE[8])
+            assertTrue(lit >= lit0 + 15, "the bar beside the menu is the window's own, dimmed: $lit px at level ${PopoverDim.TABLE[8]} on RIGHT's panel, $lit0 lit at the chain's start")
         } finally { r.stop() }
     }
 

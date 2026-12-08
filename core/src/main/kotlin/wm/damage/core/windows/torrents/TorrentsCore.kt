@@ -12,6 +12,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import wm.damage.core.app.ActionSpec
 import wm.damage.core.app.ActionTable
+import wm.damage.core.app.Confirm
 import wm.damage.core.app.Draft
 import wm.damage.core.app.Item
 import wm.damage.core.app.Kind
@@ -180,28 +181,31 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
         }
 
         /** One action as the description lists it (C§4.1): kind r · i · o · v · register, `into`, `targets` one or
-         *  many, `confirm` present when the page asks first (its words are the page's, the spec's table). */
+         *  many; [confirm]: the act asks first (the words are the page's and the glasses', the spec's table); [double] (D96
+         *  item 3): twice, because it cannot be undone. */
         data class ActionDesc(val id: String, val label: String, val kind: String, val into: String?, val targets: String,
-                              val confirm: JsonObject? = null) {
+                              val confirm: Boolean = false, val double: Boolean = false) {
             val level: String get() = levelOf(id) ?: Levels.FULL
         }
-
-        private val ASK = JsonObject(emptyMap())
-        private val ASK_TWICE = buildJsonObject { put("double", true) }
 
         val ACTION_LIST: List<ActionDesc> = listOf(
             ActionDesc(START, "Start", "r", "program", "many"),
             ActionDesc(STOP, "Stop", "r", "program", "many"),
             ActionDesc(RECHECK, "Recheck", "r", "program", "many"),
-            ActionDesc(DELETE, "Delete", "i", "program", "many", ASK),
-            ActionDesc(DELETE_FILES, "Delete with files", "i", "program", "many", ASK_TWICE),
-            ActionDesc(ADD, "Add", "o", "program", "one", ASK),
-            ActionDesc(ADD_STOPPED, "Add stopped", "o", "program", "one", ASK),
+            ActionDesc(DELETE, "Delete", "i", "program", "many", confirm = true),
+            ActionDesc(DELETE_FILES, "Delete with files", "i", "program", "many", confirm = true, double = true),
+            ActionDesc(ADD, "Add", "o", "program", "one", confirm = true),
+            ActionDesc(ADD_STOPPED, "Add stopped", "o", "program", "one", confirm = true),
             ActionDesc(OPEN_ON_PC, "Open on the PC", "r", "program", "one"),
             ActionDesc(OPEN_IN_FILES, "Open in Files", "v", null, "one"),
             ActionDesc(RECENT, "Keep the search", "register", "record", "one"),
             ActionDesc(SET, "Set a row", "register", "record", "one"),
         )
+
+        /** The one source of whether an action asks, and whether twice (D96 item 8): null where it does not. The words are
+         *  the presenter's. */
+        fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
+            ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act, double = it.double) else null }
 
         /** The rows' values when the record holds none (Notify on, Size global). */
         val DEFAULTS: Map<String, JsonElement> = mapOf(
@@ -385,7 +389,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
                     put("id", a.id); put("label", a.label); put("kind", a.kind); put("level", a.level)
                     if (a.into == null) put("into", JsonNull) else put("into", a.into)
                     put("targets", a.targets)
-                    a.confirm?.let { put("confirm", it) }
+                    if (a.confirm) put("confirm", buildJsonObject { if (a.double) put("double", true) })
                 })
             })
             put("settings", settings(state))

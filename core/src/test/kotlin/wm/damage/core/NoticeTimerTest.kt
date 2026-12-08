@@ -21,7 +21,8 @@ import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.Notifications
 import wm.damage.core.shell.Notifications.Companion.GRACE_STEPS
-import wm.damage.core.shell.Notifications.Companion.graceInk
+import wm.damage.core.shell.NoticeSurface
+import wm.damage.core.shell.NoticeSurface.Companion.graceInk
 import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.sim.GlassFirmwareSim
@@ -36,7 +37,7 @@ import wm.damage.core.wire.EvenHubMsg
  * on inputs … The pop-up can also increase in brightness from like 30% to 90% gradually as the timer goes".
  *
  * The box's top rule is the bar (lit at the rule's level to the timer's share, level 1 beyond), its ink rises with the
- * steps ([Notifications.graceInk]), an input sets both back at once, and the box takes focus on the step that makes the
+ * steps ([NoticeSurface.graceInk]), an input sets both back at once, and the box takes focus on the step that makes the
  * bar whole. The shell's steps run on the harness's clock ([Shell.graceByHand]) so each one is read alone, and the
  * truth oracle (belief = glass = truth, both lenses) is taken at every step; one test keeps the real clock.
  */
@@ -65,7 +66,7 @@ class NoticeTimerTest {
             assertTrue(kotlin.math.abs(steps.last() - lvl * 0.90) <= 0.5, "about 90 % at the last step: $lvl → ${steps.last()}")
         }
         assertEquals(0, graceInk(0, 3), "no ink stays no ink")
-        assertEquals(Level.BODY, Notifications.BAR_LIT, "the bar's lit part is the body's reading level, level 8 (2026-11-19)")
+        assertEquals(Level.BODY, NoticeSurface.BAR_LIT, "the bar's lit part is the body's reading level, level 8 (2026-11-19)")
     }
 
     /** Each step: the rule lit from the left edge to an eighth more of the box, the rest level 1; the source, the time,
@@ -82,11 +83,11 @@ class NoticeTimerTest {
             if (s == GRACE_STEPS) n.takeFocus() else if (s > 0) assertFalse(n.advanceGrace(), "step $s is not the last")
             val g = Gray8(Geometry.PANEL_W, Geometry.PANEL_H)
             val box = n.paint(g, l, silent = false)!!
-            val full = n.fullRect(n.current!!, l, silent = false)
+            val full = n.surface.fullRect(n.current!!, l, silent = false)
             assertEquals(full, box)
             val m = measure(g, full)
             val focus = s == GRACE_STEPS
-            val want = if (focus) full.w else (full.w - 2 * Notifications.BAR_INSET) * s / GRACE_STEPS / 4 * 4
+            val want = if (focus) full.w else (full.w - 2 * NoticeSurface.BAR_INSET) * s / GRACE_STEPS / 4 * 4
             assertEquals(want, m.lit, "step $s: the bar's lit width")
             assertTrue(m.lit > lastLit, "step $s: the bar grew (from $lastLit to ${m.lit})")
             lastLit = m.lit
@@ -110,7 +111,7 @@ class NoticeTimerTest {
         val g5 = Gray8(Geometry.PANEL_W, Geometry.PANEL_H)
         n.paint(g5, l, silent = true)
         assertTrue(g0.pix.contentEquals(g5.pix), "the silent box drew the same at step 0 and step 5")
-        val full = n.fullRect(n.current!!, l, silent = true)
+        val full = n.surface.fullRect(n.current!!, l, silent = true)
         val rule = (full.y until full.bottom).first { y -> (full.x until full.right).all { g0[it, y] != 0 } }
         assertEquals(setOf((Level.DIM * 0.6).toInt()), (full.x until full.right).map { g0[it, rule] }.toSet(),
             "the silent box's top rule is whole at the one dim level it always had")
@@ -126,8 +127,8 @@ class NoticeTimerTest {
         repeat(3) { n.advanceGrace() }
         val g = Gray8(Geometry.PANEL_W, Geometry.PANEL_H)
         n.paint(g, l, silent = false)
-        val full = n.fullRect(n.current!!, l, silent = false)
-        val inset = Notifications.BAND_INSET
+        val full = n.surface.fullRect(n.current!!, l, silent = false)
+        val inset = NoticeSurface.BAND_INSET
         val share = (full.w - 2 * inset) * 3 / GRACE_STEPS / 4 * 4
         assertEquals(setOf(Level.MID), (full.x until full.x + inset).map { g[it, full.y] }.toSet(), "dim before the text column")
         assertEquals(setOf(Level.HOT), (full.x + inset until full.x + inset + share).map { g[it, full.y] }.toSet(), "lit to the timer's share")
@@ -359,19 +360,19 @@ class NoticeTimerTest {
     private companion object {
         /** FakeText's band: the source line's 16 px, then the 2 px rule. */
         fun ruleRow(g: Gray8, full: Rect): Int =
-            (full.y until full.bottom).first { y -> (full.x until full.right).all { g[it, y] == Level.DIM || g[it, y] == Level.FAINT || g[it, y] == Notifications.BAR_LIT } }
+            (full.y until full.bottom).first { y -> (full.x until full.right).all { g[it, y] == Level.DIM || g[it, y] == Level.FAINT || g[it, y] == NoticeSurface.BAR_LIT } }
 
         /** The rule's lit width: the whole rule when every pixel is at the rule's level 3 (focus); else a run of
-         *  [Notifications.BAR_LIT] that starts [Notifications.BAR_INSET] in, level 1 on both sides of it. */
+         *  [NoticeSurface.BAR_LIT] that starts [NoticeSurface.BAR_INSET] in, level 1 on both sides of it. */
         fun measure(g: Gray8, full: Rect): Measure {
             val y = ruleRow(g, full)
             var lit = -1
             for (yy in y until y + 2) {
                 val row = (full.x until full.right).map { g[it, yy] }
                 val l = if (row.all { it == Level.DIM }) row.size else {
-                    val inset = Notifications.BAR_INSET
+                    val inset = NoticeSurface.BAR_INSET
                     assertTrue(row.take(inset).all { it == Level.FAINT }, "the rule before the text column is level 1: $row")
-                    val run = row.drop(inset).takeWhile { it == Notifications.BAR_LIT }.size
+                    val run = row.drop(inset).takeWhile { it == NoticeSurface.BAR_LIT }.size
                     assertTrue(row.drop(inset + run).all { it == Level.FAINT }, "the rule beyond the lit part is level 1: $row")
                     run
                 }
@@ -449,7 +450,7 @@ class NoticeTimerTest {
             assertFalse(b.focused, "$what: not focused")
             assertEquals(8, b.plane, "$what: the box sits at the content plane until focus")
             val m = measure(b.g, b.full)
-            assertEquals((b.full.w - 2 * Notifications.BAR_INSET) * k / GRACE_STEPS / 4 * 4, m.lit, "$what: the bar's lit width")
+            assertEquals((b.full.w - 2 * NoticeSurface.BAR_INSET) * k / GRACE_STEPS / 4 * 4, m.lit, "$what: the bar's lit width")
             assertEquals(graceInk(Level.HEAD, k), m.source, "$what: the source line's level")
             assertEquals(graceInk(Level.BODY, k), m.body, "$what: the body's level")
         }

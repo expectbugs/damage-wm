@@ -12,6 +12,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
@@ -126,7 +134,7 @@ class GamesWindowTest {
             r.await("the bankroll menu") { r.shell.menuIsOpen }
             r.menuPick("Refill")
             r.await("the refill confirm") { r.shell.menuIsOpen }
-            val said = r.shell.menuLabels + r.shell.menuDetails + listOfNotNull(r.shell.menuTitle)
+            val said = listOf(r.shell.boxNow()!!.confirm!!.confirm.body)
             assertTrue(said.any { it.contains("LOSE") } &&
                 said.any { it.contains("$3,400") },
                 "the confirm must say the money goes down, and from what: $said")
@@ -138,7 +146,7 @@ class GamesWindowTest {
             r.await("the bankroll menu again") { r.shell.menuIsOpen }
             r.menuPick("Refill")
             r.await("the refill confirm again") { r.shell.menuIsOpen }
-            val said2 = r.shell.menuLabels + r.shell.menuDetails + listOfNotNull(r.shell.menuTitle)
+            val said2 = listOf(r.shell.boxNow()!!.confirm!!.confirm.body)
             assertTrue(said2.none { it.contains("LOSE") },
                 "a real refill must not warn about losing anything: $said2")
         } finally {
@@ -146,6 +154,127 @@ class GamesWindowTest {
         }
     }
 
+
+    /** The record's item [name] now, and a write of it by another surface. */
+    private fun item(r: Rig, name: String): JsonElement? =
+        r.record.executor.call { r.record.stateOf("games").itemNamed(name)?.takeIf { !it.gone }?.value }
+    private suspend fun elsewhere(r: Rig, name: String, v: JsonElement) {
+        r.record.executor.call { r.record.submit("games", wm.damage.core.app.Draft(wm.damage.core.windows.games.GamesCore.A_PLAY, listOf(name), v)) }
+        r.shell.onLoop { }                                      // the record told its watchers in that call; what they posted has run
+        r.settle("$name written by another surface")
+    }
+    private fun log(r: Rig) = (item(r, "table") as JsonObject)["table"]!!.jsonObject["log"]!!.jsonArray
+
+    /**
+     * POP P4s (D96): Games' confirms are the one confirm: a buy-in, an action, a cash-out and a refill rest on Cancel, where a
+     * tap does nothing. P4aF (D110 item 4): an act goes to the table as it is at the act — another surface may have written it
+     * under the box — and the record holds it. The record in memory. Red on `9fba16df`: "Confirm · Fold". On
+     * `fe166830`, with the shape checks printed, it is green: the rest, the table read at the act, the cash-out and the
+     * refill stood. P4b (P4a-V2, 1): the table another surface wrote has a bot's seat to act: the act is refused in words and the
+     * record holds no entry by that seat. Red on `e181161c`: his Fold was played for the bot. Its rows:
+     * `P4aF-games-the-table-before`, `P4b-games-plays-a-bots-seat`.
+     */
+    @Test
+    fun gamesConfirmsRestOnCancelAndActOnTheTableThereIs_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-games-confirms")
+        val r = Rig(tmp)
+        val h = ConfirmHands(r.shell)
+        try {
+            r.start()
+            r.await("the games root") { r.win.title() == "games" }
+            // the refill: the cash it names
+            h.down(2)
+            h.tap(); r.await("the bankroll level") { r.win.levelName == "BANKROLL" }; r.settle()
+            elsewhere(r, "bankroll", wm.damage.core.windows.games.kit.Bankroll(cash = 3_400).toJson())
+            h.tap(); h.pick("Refill")
+            val f = h.asked("the refill"); h.rest("the refill")
+            assertEquals(3_400 to 0, r.win.bankroll.cash to r.win.bankroll.loserCount, "a tap at rest refills nothing")
+            h.one(f, "Refill?", "Refill", false, "$3,400", "LOSE")
+            h.tap(); h.pick("Refill"); h.asked("the refill"); h.act()
+            r.await("refilled") { r.win.bankroll.cash == 1_000 && r.win.bankroll.loserCount == 1 }
+            h.back(); r.await("the games root again") { r.win.title() == "games" }; r.settle(); h.up(2)
+
+            h.tap(); r.await("the table list") { r.win.title() == "hold'em" }
+            h.down(HoldemRules.Table.REGULAR.ordinal)
+            val cash = r.win.bankroll.cash
+            h.tap()
+            val b = h.asked("the buy-in"); h.rest("the buy-in")
+            assertEquals(cash, r.win.bankroll.cash, "a tap at rest buys nothing"); assertFalse(r.win.tableRunning)
+            h.one(b, "Sit down?", "Sit down", false, HoldemRules.Table.REGULAR.label)
+            h.tap(); h.asked("the buy-in"); h.act()
+            r.await("the table") { r.win.levelDepth() == 2 && r.win.title().startsWith("hold'em ·") }
+            r.await("your turn") { r.win.isMyTurn }; r.settle()
+
+            // an action: the give-up row
+            val n = log(r).size
+            h.tap()
+            val row = r.shell.boxNow()!!.rows[0]
+            h.pick(row)
+            val a = h.asked("the action"); h.rest("the action")
+            assertTrue(r.win.isMyTurn && log(r).size == n, "a tap at rest plays nothing")
+            h.one(a, "$row?", row, false)
+            // another surface writes the table under the box, as it stood at the hand's start: a bot is to act there. The loop is
+            // held while the write and his tap on the act queue up behind it, so the bot's own decision always comes after them
+            h.tap(); h.pick(row); h.asked("the action")
+            val v = item(r, "table")!!.jsonObject
+            val stake = 1 + v["myStake"]!!.jsonPrimitive.int
+            val turn = java.util.concurrent.CountDownLatch(1); var his = true; var said = ""
+            r.shell.services.runOnShell { check(turn.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the held turn was never let go" } }
+            r.record.executor.call { r.record.submit("games", wm.damage.core.app.Draft(wm.damage.core.windows.games.GamesCore.A_PLAY,
+                listOf("table"), JsonObject(v + ("myStake" to JsonPrimitive(stake))))) }
+            r.shell.services.runOnShell { his = r.win.isMyTurn }
+            r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM); r.shell.postGesture(EvenHubMsg.EV_CLICK)
+            r.shell.services.runOnShell { said = "${r.win.javaClass.getDeclaredField("notice").also { it.isAccessible = true }.get(r.win)}" }   // drawn on the table, not in the title
+            turn.countDown(); r.settle("the act on the table there is")
+            assertEquals(false to false, his to r.shell.menuIsOpen, "the scene: a bot was to act on the table there is, and the act was tapped")
+            assertEquals("[]" to true, log(r).drop(n).toString() to ("wait for your turn" in said),
+                "no entry in the record is by another seat, and the refusal is said ('$said')")
+            // at his turn the act is played on that table, and the record holds both
+            r.await("your turn again") { r.win.isMyTurn }; r.settle()
+            h.tap(); h.pick(r.shell.boxNow()!!.rows[0]); h.asked("the action"); h.act()
+            r.await("played on the table there is: ${log(r)}") { log(r).size > n || r.win.handIsComplete }
+            assertEquals(stake, (item(r, "table") as JsonObject)["myStake"]!!.jsonPrimitive.int, "the other surface's table, not the one before it")
+
+            // cash out, at the next turn: rests, then folds and leaves when the hand ends
+            for (i in 0 until 12) {
+                r.await("a turn, or the hand's end") { r.win.isMyTurn || r.win.handIsComplete }; r.settle()
+                if (r.win.isMyTurn) break
+                h.tap()                                             // deals the next hand
+            }
+            val m = log(r).size
+            h.tap(); h.pick("Cash out")
+            val o = h.asked("the cash-out"); h.rest("the cash-out")
+            assertTrue(r.win.isMyTurn && log(r).size == m, "a tap at rest leaves nothing")
+            h.one(o, "Cash out?", "Fold and leave", false, "fold")
+            h.tap(); h.pick("Cash out"); h.asked("the cash-out"); h.act()
+            r.await("folded, and the leaving waits for the hand's end (${r.win.title()})") { !r.win.isMyTurn && (log(r).size > m || r.win.handIsComplete) }
+        } finally {
+            r.stop()
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /** P4aF (D110 item 4): a table that has gone under an action's box is said, and nothing is played.
+     *  Red on `9fba16df` (a notice "Nothing done — another surface changed the table") and on `fe166830` (not a word). */
+    @Test
+    fun aTableGoneUnderAnActionsBoxIsSaid_P4aF(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-games-gone")
+        val r = Rig(tmp)
+        val h = ConfirmHands(r.shell)
+        try {
+            r.start(); r.sitDown()
+            r.await("your turn") { r.win.isMyTurn }; r.settle()
+            h.tap(); h.pick(r.shell.boxNow()!!.rows[0]); h.asked("the action")
+            r.record.executor.call { r.record.submit("games", wm.damage.core.app.Draft(wm.damage.core.windows.games.GamesCore.A_DROP, listOf("table"), JsonNull)) }
+            r.shell.onLoop { }; r.settle("the table closed by another surface")
+            h.act()
+            assertTrue("no table is open" in r.shell.onLoop { r.win.title() }, r.win.title())
+            assertEquals(null, item(r, "table"), "and none is written back")
+        } finally {
+            r.stop()
+            tmp.toFile().deleteRecursively()
+        }
+    }
 
     /**
      * 🔴 The CASH OUT row is walked to a real completion, from the spot the
@@ -178,7 +307,7 @@ class GamesWindowTest {
                 // row 0 is the contextual give-up row: Check when checking is
                 // free, Fold when facing a bet (verdict 33) — take whichever
                 r.menuPick(if (r.shell.menuLabels.firstOrNull() == "Check") "Check" else "Fold")
-                if (shellMenu(r)) r.menuPick("Confirm")
+                if (shellMenu(r)) r.menuPick(r.shell.menuLabels.last())
                 r.await("the hand moves on") { !shellMenu(r) }
             }
             assertTrue(found, "no hand in twelve put you first to act out of the blinds")
@@ -315,8 +444,7 @@ class GamesWindowTest {
             await(r, "the confirm") { r.shell.menuIsOpen }
             assertEquals("Cancel", r.shell.menuLabels[0], "the cursor must rest on Cancel")
             assertEquals(0, r.shell.menuCursor)
-            assertTrue(r.shell.menuLabels[1].startsWith("Confirm · "),
-                "the confirm names the exact action: ${r.shell.menuLabels}")
+            assertEquals(rows[0], r.shell.menuLabels[1], "the confirm's row is the action, its amount with it, and no more (P4aF, D110 item 5)")
             // cancelling does nothing at all
             val handBefore = r.win.summary().detail
             r.back()

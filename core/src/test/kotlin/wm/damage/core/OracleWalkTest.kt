@@ -358,7 +358,7 @@ class OracleWalkTest {
         /** What is on screen right now — the walk's own coverage report. */
         fun surface(): String = buildString {
             append(shell.currentWindowId() ?: "main")
-            if (shell.menuIsOpen) append("+menu")
+            if (shell.menuIsOpen) append(if (shell.deckWords.isEmpty()) "+menu" else "+deck")
             if (shell.switcherIsOpen) append("+wheel")
             if (shell.keyboardIsOpen) append("+kbd")
             if (shell.exclusiveMode) append("+excl")
@@ -548,6 +548,10 @@ class OracleWalkTest {
                 MenuSurface.Item("Close"), MenuSurface.Item("Also close", "detail"),
                 MenuSurface.Item("Third row", "more detail here")), onCommit = { }), owner = this) == true
             "kbd" -> ctx?.openKeyboard(KeyboardSurface.Spec("walk", "abc", onCommit = { }), owner = this) == true
+            // P4bF: every kind of block, and more lines than the tallest box shows
+            "deck" -> ctx?.openMenu(wm.damage.core.shell.DeckSpec("Walk", listOf(wm.damage.core.shell.Block.Heading("What it is"),
+                wm.damage.core.shell.Block.Text("read, not chosen from"), wm.damage.core.shell.Block.Rule) +
+                (1..14).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }), owner = this) == true
             "excl" -> ctx?.enterExclusive(this) == true
             "deep" -> { level = (level + 1) % 3; true }
             else -> false
@@ -670,7 +674,12 @@ class OracleWalkTest {
     @Test
     fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = runBlocking { walk(2, true) }
 
+    /** P3bF (finding b 6): every second notice of the walk carries one action, so its box has two rows. By the step, not a
+     *  draw of the pinned seed: the walk's picks stay the ones they were. */
+    private fun walkActions(step: Int) = if (step % 2 == 0) listOf(Notifications.HostAction("walk", "Act on it", "$step")) else emptyList()
+
     private suspend fun walk(contract: Int, cached: Boolean) {
+        val reached = LinkedHashSet<String>()     // every height's surfaces, for the musts one height may miss
         for (h in ShellSettings.HEIGHTS) {
             val rig = Rig(h, seed = 0xDA_4A_6EL + h + contract, contract = contract, cached = cached)
             val seen = LinkedHashSet<String>()
@@ -701,7 +710,7 @@ class OracleWalkTest {
                     if (rig.rnd.nextInt(19) == 0) {
                         rig.shell.postNotice(Notifications.Notice(
                             "SMS · WALK", "t$step", "step $step of the walk", "12:00",
-                            emergency = rig.rnd.nextInt(9) == 0))
+                            emergency = rig.rnd.nextInt(9) == 0, actions = walkActions(step)))
                     }
                     val where = "$tag step $step (${EvenHubMsg.eventName(g)})"
                     rig.settle(where)
@@ -713,20 +722,41 @@ class OracleWalkTest {
                 // takes FOCUS after its grace and steps forward to plane 0.
                 // The grace belongs to WINDOW mode (§4.5 rule 4 — the quiet
                 // modes auto-dismiss instead), so land there first, whatever
-                // the walk left on screen.
+                // the walk left on screen. P4bF: out of the whole-panel mode as he leaves it — a window opened from under it does not
+                // start the timer of a notice shown there (`commitWindow`; it stood before: POP-P4bF-built.md, for the lead to rule).
+                if (rig.shell.exclusiveMode) { rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); rig.settle("$tag out of the whole-panel mode") }
                 rig.shell.services.runOnShell { rig.shell.services.openWindow("walkdoc", null) }
                 rig.settle("$tag back to a window")
                 rig.shell.postNotice(Notifications.Notice(
-                    "SMS · WALK", "focus", "the box takes focus and steps forward", "12:00"))
+                    "SMS · WALK", "focus", "the box takes focus and steps forward, three lines of body over its two rows", "12:00",
+                    actions = walkActions(0)))
                 rig.settle("$tag notice shown")
                 waitUntil(8_000, 20, { "$tag: the box never took focus" }) { rig.shell.notifications.focused }
                 rig.settle("$tag notice focused")
                 rig.assertOracle("$tag notice focused")
                 seen.add(rig.surface())
+                // P3bF (finding b 6): the rows under a three-line body, at this height — at rest, the cursor on the action,
+                // and its tap, which this rig (no door) answers on the row — each one against the truth
+                // (the boxes the walk left in front of it are dismissed first; none left and no focus raises)
+                while (rig.shell.onLoop { rig.shell.notifications.current?.thread } != "focus") {
+                    rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+                    rig.settle("$tag a box in front dismissed")
+                    waitUntil(8_000, 20, { "$tag: the next box never took focus" }) { rig.shell.notifications.focused }
+                    rig.settle("$tag the next box focused")
+                }
+                val (lines, rows) = rig.shell.onLoop { rig.shell.notifications.let { n -> n.surface.bodyLines(n.current!!, rig.shell.layout).size to n.rowsOf(n.current!!) } }
+                assertEquals(3 to 2, lines to rows, "$tag: the shape guard: three lines of body and two rows")
+                rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+                rig.settle("$tag notice, the cursor on the action")
+                rig.assertOracle("$tag notice, the cursor on the action")
+                rig.shell.postGesture(EvenHubMsg.EV_CLICK)
+                rig.settle("$tag notice, the action tapped")
+                rig.assertOracle("$tag notice, the action tapped")
+                assertEquals(Notifications.NOT_HERE, rig.shell.onLoop { rig.shell.notifications.rowWords["walk"] }, "$tag: no door on this device, said on the row")
                 println("$tag reached ${seen.size} surfaces: ${seen.sorted()}")
                 // the walk is only worth its runtime if it actually gets
                 // somewhere: every shell surface must have been on screen
-                for (must in listOf("+menu", "+wheel", "+kbd", "+excl", "+notice!")) {
+                for (must in listOf("+menu", "+deck", "+wheel", "+kbd", "+excl", "+notice!")) {
                     assertTrue(seen.any { it.contains(must) },
                         "$tag: the walk never reached '$must' — it proves less than it claims (saw $seen)")
                 }
@@ -737,10 +767,15 @@ class OracleWalkTest {
                 // only mode 24 produces.
                 if (contract >= 2) assertTrue(rig.hintedTransfers > 0,
                     "$tag: no flush took the partial path — the walk never exercised the v2 ops")
+                reached.addAll(seen)
             } finally {
                 rig.stop()
             }
         }
+        // P3a (reader b, finding 6): a notice beneath an open menu. Over the four heights, not at each: the seeded walk at
+        // contract 1, h=352 does not reach it (measured, `p3a-g1`: 7 of the 8 walks did)
+        for (must in listOf("+menu+notice")) assertTrue(reached.any { it.endsWith(must) },
+            "contract $contract: no walk reached '$must' at any height — it proves less than it claims (saw $reached)")
     }
 
     /**
@@ -912,7 +947,7 @@ class OracleWalkTest {
                     val g = if (rig.rnd.nextInt(3) == 0) EvenHubMsg.EV_DOUBLE_CLICK else GESTURES[rig.rnd.nextInt(GESTURES.size)]
                     rig.mark("step $step (${EvenHubMsg.eventName(g)})")
                     postDrawn(rig, g)
-                    if (rig.rnd.nextInt(13) == 0) { rig.mark("step $step notice"); rig.shell.postNotice(Notifications.Notice("SMS · WALK", "t$step", "step $step", "12:00")) }
+                    if (rig.rnd.nextInt(13) == 0) { rig.mark("step $step notice"); rig.shell.postNotice(Notifications.Notice("SMS · WALK", "t$step", "step $step", "12:00", actions = walkActions(step))) }
                     val where = "$tag step $step (${EvenHubMsg.eventName(g)})"
                     rig.settle(where)
                     rig.assertOracle(where)
@@ -1362,7 +1397,7 @@ class OracleWalkTest {
         val HANDOFFS: List<Pair<String, String?>> = listOf(
             "surfaces" to "menu", "walkdoc" to null, "surfaces" to "kbd",
             "games" to null, "surfaces" to "excl", "surfaces" to "deep",
-            "settings" to null, "surfaces" to null,
+            "settings" to null, "surfaces" to null, "surfaces" to "deck",
         )
 
         /** The §1 grammar as the ring delivers it, long-press pair included. */

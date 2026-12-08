@@ -73,6 +73,7 @@ class FirstFlushTest {
             is DisplayOp.DrawText2 -> 11 + it.text.size
             is DisplayOp.DrawImage2 -> 10
             is DisplayOp.Fill -> 18
+            is DisplayOp.Lut -> 25
             is DisplayOp.Clip -> 17
             is DisplayOp.PresentHint -> 5
             is DisplayOp.CacheWrite2 -> it.payload.size
@@ -92,6 +93,7 @@ class FirstFlushTest {
             is DisplayOp.DrawText2 -> "T2(${it.xL}/${it.xR},${it.y})"
             is DisplayOp.DrawImage2 -> "I2(${it.xL}/${it.xR},${it.y})"
             is DisplayOp.Fill -> "F${it.left}/${it.right}=${it.level}"
+            is DisplayOp.Lut -> "L${it.left}/${it.right}"
             is DisplayOp.Clip -> "CL${it.left}"
             is DisplayOp.PresentHint -> "H${it.y0}-${it.y1}"
             is DisplayOp.CacheWrite2 -> "CW2(${it.payload.size}B)"
