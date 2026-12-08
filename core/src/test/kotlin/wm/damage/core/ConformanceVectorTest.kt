@@ -916,6 +916,7 @@ class ConformanceVectorTest {
         }
         // C3 B2X: `DAMAGE_SHIP_REPEAT=n` captures each act n times in this JVM (a rate on one act; every failure is kept)
         val repeat = System.getenv("DAMAGE_SHIP_REPEAT")?.toInt() ?: 1
+        val mkMoved = ArrayList<String>()
         for (spec in specs.flatMap { s -> List(repeat) { s } }) {
             // a capture that fails its own checks is a problem of its act; the rest are still played (SV-083)
             val got = try { ShipVectors.captureAct(spec) } catch (e: IllegalStateException) { problems += "${spec.name}: the capture failed — ${e.message}"; continue }
@@ -955,9 +956,26 @@ class ConformanceVectorTest {
             // the acts whose tap opens Settings with K1-2 stage 4f, stage FIT's for Main's Matrix and Scramble at 352 with
             // FIT-L, and stage A1F's for the act A1's new tier rows moved with stage A2's fill: their inputs are written
             // again, so they are compared as every act is)
+            // Stage MK (`private/build087/C4-MK-built.md`): the K line's stage-6 acts that draw Settings' root, whose `Animations`
+            // row counts its settings — 37 on the K line, 43 with A1's The Batman and CRT in three tiers, so a text row's two
+            // characters "37" are "43" in the row tables the act writes (two places, four bytes) — are not compared until the
+            // fork's runner has filled their inputs again (MK's post-fill step): named here, said below, and only while the
+            // act's cache ranges alone differ, each in at most four bytes (every record, table, SET, LIST and COMMIT as the file's)
+            if (spec.name in MK_MOVED) {
+                val off = now.indices.filter { it >= want.size || now[it] != want[it] }
+                fun apart(a: String, b: String): Int = if (a.length != b.length) Int.MAX_VALUE else (0 until a.length / 2).count { a.substring(2 * it, 2 * it + 2) != b.substring(2 * it, 2 * it + 2) }
+                if (want == now) problems += "${spec.name}: equal to its file — the MK exception is stale, remove it"
+                else if (want.size != now.size || off.any { !now[it].startsWith("CACHE @") || now[it].substringBeforeLast(' ') != want[it].substringBeforeLast(' ') ||
+                        apart(now[it].substringAfterLast(' '), want[it].substringAfterLast(' ')) > 4 })
+                    problems += "${spec.name}: more moved than A1's count in its row tables (entries ${off.joinToString()}; ${now.size} against ${want.size})"
+                else mkMoved += spec.name
+                continue
+            }
             if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
                 "(${now.size} against ${want.size}; first difference at ${now.indices.firstOrNull { it >= want.size || now[it] != want[it] } ?: want.size}) — regenerate it"
         }
+        if (mkMoved.isNotEmpty()) println("ConformanceVectorTest: ${mkMoved.size} shipped act(s) moved by stage A1's rows (the Settings root's " +
+            "Animations count in their text rows), NOT compared until the fork fills their inputs again (MK's post-fill step): ${mkMoved.joinToString()}")
         println("ConformanceVectorTest: ${specs.size} shipped acts played again${if (repeat > 1) " $repeat times each (${problems.size} problem(s))" else ""}${dump?.let { ", written to $it" } ?: ", their programs compared with the files"}")
         assertEquals(emptyList(), problems, "the ship vectors:\n" + problems.joinToString("\n"))
     }
@@ -1008,6 +1026,11 @@ class ConformanceVectorTest {
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
 
     private companion object {
+        /** Stage MK (`private/build087/C4-MK-built.md`): the K line's stage-6 acts A1's new tier rows moved (their row tables
+         *  hold the Settings root's `Animations` count, 43 settings now) — compared again once the fork's runner has filled the
+         *  inputs MK recorded (`work-MK/v-ship/`). */
+        val MK_MOVED = setOf("v6-ship-rows-press-last-352", "v6-ship-list1-rows-depth-352", "v6-ship-list1-rows-scramble-352",
+            "v6-ship-list1-rows-changed-352", "v6-ship-list1-rows-return-352", "v6-ship-list1-rows-matrix-352")
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
         /** §6.8: C2 adds bit 10 (bit 9, the link item, still out). */
