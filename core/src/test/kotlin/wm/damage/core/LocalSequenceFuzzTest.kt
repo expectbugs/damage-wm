@@ -897,8 +897,17 @@ class LocalSequenceFuzzTest {
         // on RIGHT, whose refusal nobody hears (the image lane's ack is LEFT's, and a DISCARD's refusal body names no tag):
         // on LEFT the refused flush's ack rolls the frame back and paints it again, which hides the order
         h.refuseTailOn = Arm.RIGHT
+        val log = ArrayList<ByteArray>(); h.sentLog = log
         notch(h)
         h.rest()
+        // (the row `S2-discard-before-frame`) the rig hides the order — RIGHT's refusal record is repaired with a keyframe
+        // (BS.3), LEFT's refused flush rolls back — so it is read on the wire: the DISCARD's batch carries the frame's
+        // drawing, and every drawing sub goes before the first mode-26 sub 3..5 or mode 27 (§6.5's batch order)
+        fun tail(b: ByteArray) = (b[0].toInt() == 26 && b[1].toInt() in 3..5) || b[0].toInt() == 27
+        val withDiscard = log.map { h.subsOf(it) }.filter { ss -> ss.any { it[0].toInt() == 26 && it[1].toInt() == 4 } }
+        assertTrue(withDiscard.any { ss -> ss.any { !tail(it) } }, "a DISCARD rode with the frame's drawing: ${withDiscard.map { ss -> ss.map { it[0].toInt() } }}")
+        for (ss in withDiscard) assertTrue(ss.drop(ss.indexOfFirst { tail(it) }).none { !tail(it) },
+            "a drawing sub after the batch's first mode-26 sub 3..5 or mode 27 (a refusal there loses the frame): modes ${ss.map { "${it[0].toInt()}/${it[1].toInt()}" }}")
     })
 
     /** S3 — 1(b) 1: a fire crossing the burst's end. A notch fired just before the lone end-of-burst message lands: SETTLE
@@ -1842,6 +1851,19 @@ class LocalSequenceFuzzTest {
             h.uncover()
             h.rest()
         }, extra = { seen })
+    }
+
+    /** C3 DW-2a (decisions DP 5; the row `DW2a-supersede-any-list`): a CLEAR owed for an entry number the arriving list also
+     *  uses is superseded only when that list holds the entry — the close onto Main still clears the wheel's report-only
+     *  tap entry 0 (Main's entry 0). Named reach seed 424200653 closes the wheel onto Main: no report after it comes from an
+     *  entry the record holds for another list. (Since DW-2c such a report is repaired from itself, so the invariants
+     *  alone no longer see the entry left on the lenses.) */
+    @Test fun seededDW2a_aCloseOntoMainLeavesNoEntryOfTheWheel() {
+        val v = randomSequence(424200653L)
+        assertTrue(v.failed.isEmpty(), v.failed.joinToString("\n"))
+        assertTrue("$W2 a close onto main" in v.counted, "the seed closes the wheel onto Main: ${v.counted.keys.filter { it.startsWith(W2) }}")
+        val other = v.counted.keys.filter { it.startsWith("$W2 a report from an entry the record holds for another list") }
+        assertTrue(other.isEmpty(), "reports from an entry held for another list: $other")
     }
 
     /** Seeds 1 and 1001 (spec §5): `LOCAL_FUZZ_N=1000` per seed base for the instrument's run (2,000 sequences); 60 in the

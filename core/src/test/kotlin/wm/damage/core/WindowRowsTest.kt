@@ -427,6 +427,24 @@ class WindowRowsTest {
         assertTrue(previews.isNotEmpty() && previews.values.all { f -> f.entries['9'.code - 32] == 0 || f.entries['Q'.code - 32] == 0 }, "Global's previews: ${previews.keys}")
     }
 
+    /** D103 item 8 (the row `K4b-a-preview-face-whole`): a face one row alone names — a font's preview — holds only the codes
+     *  it draws (and the noise set's, [ScrollEffects.NOISE_CODES], as every face), none of the formats' characters. Global's three preview rows at their defaults name one face (two rows or
+     *  more: it holds them by the rule), so here row 3 of the tests' own list draws its own face, row and band form alike. */
+    @Test
+    fun aFaceOneRowAloneNamesHoldsOnlyItsOwnCodes_K4b() {
+        val own = FontSpec(Face.SYSTEM, 18, raw = true)
+        val rig = WindowListCheck.WindowRig(ClearSansText, 352, WindowListCheck.Sample.APP3, cached = true, own = { tx ->
+            val v = Rows(12, tx).view
+            WindowView.ListView(v.model, v.rowCount, { g, i, r, dim -> v.paintRow(g, i, r, dim); if (i == 3) tx.draw(g, r.x + 300, r.y + 2, "Aa", own, Level.BODY) },
+                { g, r, i -> v.paintLens(g, r, i); if (i == 3) tx.draw(g, r.x + 300, r.y + 4, "Aa", own, Level.BODY) }, {})
+        })
+        val tr = assertNotNull(rig.rowsStaging(ScrollEffect.DEPTH, region.first, top).textRows)
+        val f = assertNotNull(tr.faces!!.fonts[own], "the face row 3 alone draws: ${tr.faces!!.fonts.keys}")
+        val held = (33..126).filter { f.entries[it - 32] != 0 }.map { it.toChar() }.joinToString("")
+        val want = ("Aa".toSet() + ScrollEffects.NOISE_CODES.map { it.toChar() }).sorted().joinToString("")
+        assertEquals(want, held, "a face one row alone names holds only what it draws and the noise set every face holds — none of the formats' characters")
+    }
+
     /** K4b item 5: a polygon, an ellipse and a copied picture are in a row's paint as pictures of their ink, and a paint that is
      *  not recorded draws as before. */
     @Test

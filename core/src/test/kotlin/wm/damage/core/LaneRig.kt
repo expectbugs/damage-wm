@@ -428,10 +428,20 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
 
     /** Runs every event due up to [until]; the lenses wake each 8 ticks while an instance is due. */
     fun runUntil(until: Long) {
+        var at = nowMs
+        var same = 0
         while (true) {
             val e = q.peek()
             val next = nextWake()
-            if (e != null && e.t <= until && (next == null || e.t <= next)) { q.poll(); nowMs = maxOf(nowMs, e.t); e.f(); continue }
+            if (e != null && e.t <= until && (next == null || e.t <= next)) {
+                q.poll(); nowMs = maxOf(nowMs, e.t)
+                // the row `MUSW-late-end`: a lane that asks to be looked at again at an instant already past is pumped again at
+                // once, and the clock never moves — past [SAME_INSTANT_MAX] events at one instant the run fails, said, instead
+                // of repeating without bound
+                if (nowMs != at) { at = nowMs; same = 0 } else if (++same > SAME_INSTANT_MAX)
+                    throw AssertionError("$same events at $nowMs ms without the clock moving: an unbounded loop of pumps; the last notes ${notes.takeLast(3)}")
+                e.f(); continue
+            }
             if (next == null || next > until) { nowMs = until; return }
             nowMs = next
             for (a in Arm.entries) sim.conformanceWake(a, tick())
@@ -532,6 +542,8 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     }
 
     companion object {
+        /** Events at one instant past which [runUntil] says an unbounded loop (the most a passing run makes is far below it). */
+        const val SAME_INSTANT_MAX = 20_000
         /** Ladder stage 5's flags (`FIRMWARE.md` §7.9): DRAW2, ENGINE, BIND, ZWRITE, EFFECTS. */
         const val FLAGS = 0x7C
         const val NOTICE_TAG = 0xE000
