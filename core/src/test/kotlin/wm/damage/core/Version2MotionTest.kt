@@ -469,6 +469,32 @@ class Version2MotionTest {
         }
     }
 
+    /**
+     * C4 FZS (decisions D168 A): the hand-made `v5-fzs-held-lapse`'s one program, written by `make_vectors.py`'s
+     * `vectors_v5_fzs` with `vectors_v5_x3`'s builders as `prog2(track(rect(360, 80, 160, 100), 5, w2(3)), fl=OWN)` (one
+     * track over the owned rect, level 5, a WAIT of 3; OWN, no LAND), is byte for byte what the Motion DSL builds for that
+     * program at the off4 the file's one PLAY names, read against the cache its mode-19 writes leave. A difference is a
+     * finding, never an edit of either side.
+     */
+    @Test
+    fun theHeldLapseProgramInVFzsHeldLapseIsTheDslsBytes_FZS() {
+        val vec = Json.parseToJsonElement(Files.readString(vectorDir().resolve("v5-fzs-held-lapse.json"))).jsonObject
+        val cache = ByteArray(256 * 1024)
+        val plays = ArrayList<Int>()
+        for (st in vec["steps"]!!.jsonArray) for (op in st.jsonObject["ops"]!!.jsonArray) {
+            val h = op.jsonObject["msg"]?.jsonPrimitive?.content ?: continue
+            for (m in subs(hex(h))) when {
+                u8(m, 0) == 19 || u8(m, 0) == 25 -> for ((o, d) in ShipVectors.cacheWrites(m)) d.copyInto(cache, o)
+                u8(m, 0) == 26 && u8(m, 1) == 0 && m.size == 18 -> plays += u16(m, 4)
+            }
+        }
+        val prog4 = plays.single()
+        val built = Motion.program2(prog4, fx, own = true) { track(Rect(360, 80, 160, 100), Backdrop.Level(5)) { wait(3) } }
+        val at = prog4 * 4
+        assertEquals(built.bytes.size, u16(cache, at + 2), "the program's length field")
+        assertContentEquals(built.bytes, cache.copyOfRange(at, at + built.bytes.size), "v5-fzs-held-lapse's program is the DSL's")
+    }
+
     /** Every program record and table the `v5-*` and `v6-*` vectors name — by a PLAY, a PLAY-AFTER, a COMMIT or a SET, batches
      *  unwrapped, against the cache their mode-19 writes have left at that message — rebuilt through the DSL: equal byte
      *  for byte, or listed (a record the DSL cannot say, or one it refuses, with the walk's answer beside it). And at
@@ -507,11 +533,12 @@ class Version2MotionTest {
         // C3 DM-2b: Main's Scramble act (in `acts()`) and the hand-made v5-dm-cells-fire (its programs pinned by [mainsScramblePansInVDmCellsFireAreTheProductsBytes_DM2b])
         val dm2b = ShipVectors.dm2bActs().size
         // C3 TXB: the hand-made v5-txb-bench (its records pinned by TxBenchTest.vTxbBenchHoldsTheProductsBytes_TXB)
+        // C4 FZS: the hand-made v5-fzs-held-lapse (its program pinned by [theHeldLapseProgramInVFzsHeldLapseIsTheDslsBytes_FZS])
         // C4 K3F: stage 6's acts (Main on text rows; `v6-ship-*`, in `acts()`): the count follows that list. The hand-made v6 files
         // (`v6-rows-*`, `v6-pulse-*`) are read when they join firmware/vectors/ and are not counted here
         val rows6 = ShipVectors.acts().map { it.name }.filter { it.startsWith(ShipVectors.PREFIX6) }
-        assertEquals(28 + ShipVectors.acts().size + 1 + mml + 1 + 1 + 1 + 1, files.count { f -> f.fileName.toString().let { it.startsWith("v5-") || it.startsWith(ShipVectors.PREFIX6) } },
-            "the 20 v5 vectors, X2D's 8, X3D's ${ShipVectors.specs().size - x3t} ship vectors and v5-x3-hint, X3T's $x3t ship vectors, SV-083's $sv, SVR's $svr, SV2's $sv2, X2MX2's $x2mx2, SV3's $sv3, K1-2 stage 4f's $k12, stage L's, S's and L2's $mml, DW-3's $dw and v5-dw-fire, DM-2a's $dm2a and v5-dm-rain-fire, DM-2b's $dm2b and v5-dm-cells-fire, TXB's v5-txb-bench, the ${rows6.size} v6 ship vectors")
+        assertEquals(28 + ShipVectors.acts().size + 1 + mml + 1 + 1 + 1 + 1 + 1, files.count { f -> f.fileName.toString().let { it.startsWith("v5-") || it.startsWith(ShipVectors.PREFIX6) } },
+            "the 20 v5 vectors, X2D's 8, X3D's ${ShipVectors.specs().size - x3t} ship vectors and v5-x3-hint, X3T's $x3t ship vectors, SV-083's $sv, SVR's $svr, SV2's $sv2, X2MX2's $x2mx2, SV3's $sv3, K1-2 stage 4f's $k12, stage L's, S's and L2's $mml, DW-3's $dw and v5-dw-fire, DM-2a's $dm2a and v5-dm-rain-fire, DM-2b's $dm2b and v5-dm-cells-fire, TXB's v5-txb-bench, FZS's v5-fzs-held-lapse, the ${rows6.size} v6 ship vectors")
         val comparedProg = HashMap<String, Int>(); val comparedTab = HashMap<String, Int>()
         val seenProg = HashSet<String>(); val seenTab = HashSet<String>()
         val inexpressible = LinkedHashMap<String, String>(); val refusedByDsl = LinkedHashMap<String, String>()
