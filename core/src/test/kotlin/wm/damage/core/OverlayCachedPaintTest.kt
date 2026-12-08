@@ -175,6 +175,7 @@ class OverlayCachedPaintTest {
      * that stopped with damage pending, nothing in flight and no pump coming ("did not settle —
      * pending"), which a count left too high explains.
      */
+    @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
     private class Spy(private val inner: Transport, scope: CoroutineScope) : Transport by inner {
         private val flushes = ArrayList<FlushRequest>()
         private val pending = AtomicInteger(0)
@@ -182,7 +183,14 @@ class OverlayCachedPaintTest {
         private val showing = Any()
         private fun refresh() = synchronized(showing) { shown.value = inner.state.value.copy(inFlight = pending.get()) }
         init { scope.launch { inner.state.collect { refresh() } } }
-        override val state: StateFlow<LinkState> get() = shown
+        /** FLK2B: `.value` reads through: the transport's state and this spy's count at the moment of the read, as
+         *  `StartRig.SteadyLink` does; [shown], which [refresh] writes, serves collectors only (FLK2: the same copy put a glyph
+         *  rig's shell to sleep at its read after `start()`). */
+        override val state: StateFlow<LinkState> = object : StateFlow<LinkState> {
+            override val value get() = inner.state.value.copy(inFlight = pending.get())
+            override val replayCache get() = listOf(value)
+            override suspend fun collect(collector: kotlinx.coroutines.flow.FlowCollector<LinkState>): Nothing = shown.collect(collector)
+        }
         override val events: Flow<TransportEvent> = inner.events.onEach { ev ->
             if (ev is TransportEvent.FlushDone) { pending.decrementAndGet(); refresh() }
         }

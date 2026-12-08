@@ -77,12 +77,20 @@ class Review47Test {
 
     /** The sim's transport with the connection parameters a test dictates
      *  laid over its state — the platform's callback, on the model. */
+    @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
     private class ParamTransport(private val inner: Transport, scope: CoroutineScope) : Transport by inner {
         @Volatile private var intervalMs = 0.0
         @Volatile private var latency = 0
         @Volatile private var params = ""
         private val mine = MutableStateFlow(overlay(inner.state.value))
-        override val state = mine
+        /** FLK2B: `.value` reads through to the transport's state at the moment of the read, as `StartRig.SteadyLink` does;
+         *  [mine], which the collector below updates, serves collectors only (FLK2: the same copy put a glyph rig's shell
+         *  to sleep at its read after `start()`). */
+        override val state: kotlinx.coroutines.flow.StateFlow<LinkState> = object : kotlinx.coroutines.flow.StateFlow<LinkState> {
+            override val value get() = overlay(inner.state.value)
+            override val replayCache get() = listOf(value)
+            override suspend fun collect(collector: kotlinx.coroutines.flow.FlowCollector<LinkState>): Nothing = mine.collect(collector)
+        }
         val priorities = ArrayList<String>()
 
         init { scope.launch { inner.state.collect { mine.value = overlay(it) } } }

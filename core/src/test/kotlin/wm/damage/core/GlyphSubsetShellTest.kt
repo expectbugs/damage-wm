@@ -124,6 +124,7 @@ class GlyphSubsetShellTest {
 
     /** Sees every flush; can turn the completion of chosen ATLAS flushes into "not delivered", drop
      *  them, or hold every ATLAS completion until released; counts read-backs and can hold them. */
+    @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
     private class Hooks(private val inner: Transport, scope: CoroutineScope) : Transport by inner {
         private val flushes = ArrayList<FlushRequest>()
         /** The transport's word for a lapse, held until the test gives the lease back: the state
@@ -137,7 +138,14 @@ class GlyphSubsetShellTest {
         private fun present(s: wm.damage.core.transport.LinkState) = link(if (lapse) s.copy(leaseHeld = false) else s)
         fun showLink(f: (wm.damage.core.transport.LinkState) -> wm.damage.core.transport.LinkState) { link = f; shown.value = present(inner.state.value) }
         init { scope.launch { inner.state.collect { s -> shown.value = present(s) } } }
-        override val state: kotlinx.coroutines.flow.StateFlow<wm.damage.core.transport.LinkState> get() = shown
+        /** FLK2B: a read of `.value` goes through to the transport's state at that moment, as `StartRig.SteadyLink` does;
+         *  [shown] serves collectors only. A copy the collector had last set between the start's first write (carrier down)
+         *  and the CREATE's ack put the shell to sleep at its one read after `start()` (FLK2: red run 44). */
+        override val state: kotlinx.coroutines.flow.StateFlow<wm.damage.core.transport.LinkState> = object : kotlinx.coroutines.flow.StateFlow<wm.damage.core.transport.LinkState> {
+            override val value get() = present(inner.state.value)
+            override val replayCache get() = listOf(value)
+            override suspend fun collect(collector: kotlinx.coroutines.flow.FlowCollector<wm.damage.core.transport.LinkState>): Nothing = shown.collect(collector)
+        }
         fun loseLease() {
             lapse = true
             shown.value = present(inner.state.value)
