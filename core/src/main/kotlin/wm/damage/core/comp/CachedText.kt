@@ -343,6 +343,15 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
             BooleanArray(n) { i -> (i + TextureCache.FIRST_CHAR).toChar() in glyphs }, builder.used)
     }
 
+    /** C4 K3F (decisions D85 1 (b)): resident [spec]'s entry as it would stand with every ASCII character beside what it
+     *  packs — what a private face block is laid from, so a letter the atlas only gains later is in the block. Nothing is
+     *  packed or uploaded and the entry the recorder reads does not change. Null for a face not here. */
+    fun withAscii(spec: FontSpec): Entry? = entries[spec]?.let { cur ->
+        val ascii = java.util.BitSet().also { it.set(TextureCache.FIRST_CHAR, LAST_GLYPH + 1) }
+        val f = render(spec, ascii)
+        entryOf(cur.font, f, cur.glyphs + glyphsFor(f, ascii), cur.bytes)
+    }
+
     /** The bytes [spec] would take in the cache as it stands, packed with [codes] (table
      *  included, records already present counted once) — what an eviction must free. */
     fun price(spec: FontSpec, codes: java.util.BitSet): Int =
@@ -694,7 +703,19 @@ class ImageDraw(val rect: Rect, val key: Any, val x: Int, val y: Int, val level:
  *  columns 0.63 already left to the base, which is how the price guard tells a rect that shipped
  *  as draws on 0.63 from one that proves only since 0.64 (`Compositor.oldBox`, `dearer`). */
 class TextDraw(val rect: Rect, val text: String, val spec: FontSpec, val x: Int, val y: Int, val level: Int,
-    val keep: Int = 0, val keepEnd: Int = 0)
+    val keep: Int = 0, val keepEnd: Int = 0) : PaintDraw
+
+/** C4 K3a: one thing a row's paint drew, in paint order (`CachedText.survey`'s paint list) — what `RowRecords.describe`
+ *  makes a ROWS record's items of: a text run the atlas holds ([TextDraw]), an icon ([IconDraw]), a fill ([FillDraw]). */
+sealed interface PaintDraw
+
+/** C4 K3a: an icon `IconPaint.blit` drew with its corner at ([x], [y]): the [w]×[h] 4-bit [levels] the blit left on the
+ *  surface where its bitmap has ink (0 elsewhere and off the surface). C4 K4b: [words] — a text run's ink, its glyph boxes cut
+ *  by the picture's edge: another picture at every change of the line. */
+class IconDraw(val x: Int, val y: Int, val w: Int, val h: Int, val levels: ByteArray, val words: Boolean = false) : PaintDraw
+
+/** C4 K3a: a `Gray8.fillRect` of [v] (8-bit, as the surface holds it) over [rect], clipped to the surface it was drawn on. */
+class FillDraw(val rect: Rect, val v: Int) : PaintDraw
 
 /**
  * The recording rasterizer (see the file comment). Hosts wrap their
@@ -1024,6 +1045,12 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     override fun kern(a: Char, b: Char, font: FontSpec): Int = base.kern(a, b, font)
 
     override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) {
+        val log = surface.paintLog ?: return drawText(surface, x, y, text, font, level)
+        surface.paintLog = null          // C4 K3a: what the host draws here is text, never one of the row's fills
+        try { drawText(surface, x, y, text, font, level) } finally { surface.paintLog = log }
+    }
+
+    private fun drawText(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) {
         val onTarget = surface === target
         val rel = relay
         val onRelay = !onTarget && rel != null && surface === rel
@@ -1077,7 +1104,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
                         if (afterHost) HOST_OVERHANG_PX else 0, HOST_OVERHANG_PX)
                     runStart = -1
                 }
-                if (end - s > 1 || text[s] != ' ') base.draw(surface, x + ux, y, text.substring(s, end), font, level)
+                if (end - s > 1 || text[s] != ' ') hostUnit(surface, x + ux, y, text.substring(s, end), font, level, onRelay)
                 afterHost = true
                 // counted where the character goes out as PIXELS: the target, or a slide's strip on its
                 // way there — not a strip rendered for staging (the relay that keeps nothing,
@@ -1090,11 +1117,56 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         if (unpacked > 0) unpackedDrawn += unpacked     // loop-only writer (target and relay draws are the loop's)
     }
 
+    /** One unit the host draws (a character [GlyphAtlas.Entry] does not pack: a dash, an ellipsis). Under a paint survey
+     *  ([surveyPaint]) it is also recorded as a small picture — the 4-bit levels the draw changed, cut to their ink — so a
+     *  row that holds one stays text (C4 K3F, decisions D85 1: `RowRecords.describe` makes it a PIECE). Ink outside the box
+     *  read here is in no record; the description's pixel check then refuses the row, as before. */
+    private fun hostUnit(surface: Gray8, x: Int, y: Int, unit: String, font: FontSpec, level: Int, onRelay: Boolean) {
+        val list = surveyPaint.takeIf { onRelay } ?: return base.draw(surface, x, y, unit, font, level)
+        val x0 = maxOf(0, x - HOST_OVERHANG_PX)
+        val y0 = maxOf(0, y)
+        val w = x + base.measure(unit, font) + HOST_OVERHANG_PX - x0
+        val h = y + base.metrics(font).let { it.ascent + it.descent } - y0
+        inked(list, surface, x0, y0, w, h, relayDx, relayDy) { base.draw(surface, x, y, unit, font, level) }
+    }
+
+    /** What [draw] changes of [surface] inside [bw]×[bh] from ([bx], [by]) (clipped), recorded in a survey's paint [list] as a
+     *  small picture — the 4-bit levels, cut to their ink — moved by ([dx], [dy]): a character the host draws, and C4 K4b a
+     *  polygon, an ellipse, a copied picture ([paintLog]) and a run whose glyph boxes leave the temp ([cachedRun]). A 0
+     *  drawn over ink (a picture's 0 is transparent: a glyph's faint edge on the lens band's rule) goes before it as fills. */
+    private fun inked(list: MutableList<PaintDraw>, surface: Gray8, bx: Int, by: Int, bw: Int, bh: Int, dx: Int, dy: Int, words: Boolean = false, draw: () -> Unit) {
+        val x0 = maxOf(0, bx); val y0 = maxOf(0, by)
+        val w = minOf(surface.w, bx + bw) - x0
+        val h = minOf(surface.h, by + bh) - y0
+        if (w <= 0 || h <= 0) return draw()
+        fun lv(q: Int) = Pack.level(surface[x0 + q % w, y0 + q / w])
+        val was = IntArray(w * h) { lv(it) }
+        draw()
+        val now = IntArray(w * h) { q -> lv(q).let { if (it == was[q]) 0 else it } }
+        var q = 0
+        while (q < w * h) {
+            var e = q
+            while (e < w * h && e / w == q / w && was[e] != 0 && lv(e) == 0) e++
+            if (e > q) list += FillDraw(Rect(x0 + q % w + dx, y0 + q / w + dy, e - q, 1), 0)
+            q = maxOf(e, q + 1)
+        }
+        val ink = now.indices.filter { now[it] != 0 }
+        if (ink.isEmpty()) return
+        val l = ink.minOf { it % w }; val r = ink.maxOf { it % w } + 1
+        val t = ink.first() / w; val b = ink.last() / w + 1
+        list += IconDraw(x0 + l + dx, y0 + t + dy, r - l, b - t, ByteArray((r - l) * (b - t)) { q -> now[(t + q / (r - l)) * w + l + q % (r - l)].toByte() }, words)
+    }
+
     /** One run of packed codes: blitted from the atlas at [px] and recorded where it lands. */
     private fun cachedRun(surface: Gray8, px: Int, y: Int, run: String, e: GlyphAtlas.Entry, font: FontSpec, level: Int,
         kern: (Char, Char) -> Int, onTarget: Boolean, onRelay: Boolean, keep: Int, keepEnd: Int) {
-        blit(surface, px, y, run, e, level, kern)
         val (inkL, inkR) = inkSpan(run, e, kern)      // the rect is the INK's, not the pen's
+        // C4 K4b: under a paint survey a run whose boxes leave the temp (a lens line whose glyph box passes the band's bottom) is
+        // no text draw; what it draws there goes into the paint as a picture, so the row's other runs stay text
+        surveyPaint?.takeIf { onRelay && !relayKeep.contains(Rect(px + relayDx + inkL, y + relayDy, inkR - inkL, e.lineH)) }?.let { list ->
+            return inked(list, surface, px + inkL, y, inkR - inkL, e.lineH, relayDx, relayDy, words = true) { blit(surface, px, y, run, e, level, kern) }
+        }
+        blit(surface, px, y, run, e, level, kern)
         if (onTarget) record(px, y, inkL, inkR, e, run, font, level, keep, keepEnd)
         else if (onRelay) {
             // the draw lands on the target translated. A box the strip
@@ -1114,7 +1186,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     private fun record(x: Int, y: Int, inkL: Int, inkR: Int, e: GlyphAtlas.Entry, text: String, font: FontSpec, level: Int,
         keep: Int = 0, keepEnd: Int = 0, into: ArrayList<TextDraw>? = null) {
         val d = TextDraw(Rect(x + inkL, y, inkR - inkL, e.lineH), text, font, x, y, level, keep, keepEnd)
-        into?.let { it.add(d); return }                         // [survey]: its own list, never the frame's
+        into?.let { it.add(d); surveyPaint?.add(d); return }    // [survey]: its own list, never the frame's
         synchronized(draws) {
             if (draws.size >= MAX_DRAWS) draws.removeAt(0)
             draws.add(d)
@@ -1129,6 +1201,9 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     /** C3 TXBF: set while a [survey] that asks for them runs — each draw on the relay of a face with no live atlas entry
      *  (drawn as pixels, so no run is recorded for it), as its face and text: what the probe `txbench` says it skipped. */
     private var surveyMissed: MutableList<Pair<FontSpec, String>>? = null
+    /** C4 K3a: set while a [survey] that asks for it runs — the paint in order: its text runs, and the icons and fills
+     *  its relay temps report ([via] sets their [Gray8.paintLog]). */
+    private var surveyPaint: MutableList<PaintDraw>? = null
     private var relayDx = 0
     private var relayDy = 0
     private var relayKeep = Rect(0, 0, 0, 0)
@@ -1141,7 +1216,24 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     fun <T> via(tmp: Gray8, dx: Int, dy: Int, keep: Rect, block: () -> T): T {
         val prev = relay; val pdx = relayDx; val pdy = relayDy; val pk = relayKeep
         relay = tmp; relayDx = dx; relayDy = dy; relayKeep = keep
-        try { return block() } finally { relay = prev; relayDx = pdx; relayDy = pdy; relayKeep = pk }
+        val log = tmp.paintLog
+        surveyPaint?.let { tmp.paintLog = paintLog(it, tmp, dx, dy) }
+        try { return block() } finally { relay = prev; relayDx = pdx; relayDy = pdy; relayKeep = pk; tmp.paintLog = log }
+    }
+
+    /** C4 K3a: [tmp]'s fills and icons into a survey's paint [list], moved by ([dx], [dy]) as its text runs are; an icon
+     *  as the levels its blit left where its bitmap has ink. C4 K4b: a polygon, an ellipse and a copied picture as their ink
+     *  ([inked]). */
+    private fun paintLog(list: MutableList<PaintDraw>, tmp: Gray8, dx: Int, dy: Int) = object : wm.damage.core.gfx.PaintLog {
+        override fun fill(x: Int, y: Int, w: Int, h: Int, v: Int) { list += FillDraw(Rect(x + dx, y + dy, w, h), v and 0xFF) }
+        override fun ink(x: Int, y: Int, w: Int, h: Int, draw: () -> Unit) = inked(list, tmp, x, y, w, h, dx, dy, draw = draw)
+        override fun icon(bm: Gray8, x: Int, y: Int) {
+            list += IconDraw(x + dx, y + dy, bm.w, bm.h, ByteArray(bm.w * bm.h) { q ->
+                val px = x + q % bm.w
+                val py = y + q / bm.w
+                (if (bm.pix[q].toInt() == 0 || px !in 0 until tmp.w || py !in 0 until tmp.h) 0 else Pack.level(tmp[px, py])).toByte()
+            })
+        }
     }
 
     /**
@@ -1156,11 +1248,15 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     /** C3 DM-2b: [survey] — [counted]: and the draws counted as the staging's relay (`Shell.NO_RECORDS`) counts them (a
      *  face seen, its characters noted, an icon's use counted, so the atlas learns what Main's rows draw; no unpacked
      *  count, no record in the frame's lists) — what Scramble's cells are made from while Main's rows are painted for a staging. */
-    fun survey(tmp: Gray8, counted: Boolean, block: () -> Unit, missed: MutableList<Pair<FontSpec, String>>? = null): List<TextDraw> {
+    fun survey(tmp: Gray8, counted: Boolean, block: () -> Unit, missed: MutableList<Pair<FontSpec, String>>? = null,
+               /** C4 K3a: and the whole paint in order (its text runs, `IconPaint.blit`, `Gray8.fillRect`) appended here. */
+               paint: MutableList<PaintDraw>? = null): List<TextDraw> {
         val prev = surveyed; val pc = surveyCounted; val pm = surveyMissed
+        val pp = surveyPaint
         val out = ArrayList<TextDraw>()
         surveyed = out; surveyCounted = counted; surveyMissed = missed
-        try { via(tmp, 0, 0, Rect(0, 0, tmp.w, tmp.h), block) } finally { surveyed = prev; surveyCounted = pc; surveyMissed = pm }
+        surveyPaint = paint
+        try { via(tmp, 0, 0, Rect(0, 0, tmp.w, tmp.h), block) } finally { surveyed = prev; surveyCounted = pc; surveyMissed = pm; surveyPaint = pp }
         return out
     }
 

@@ -105,7 +105,7 @@ class ConformanceVectorTest {
         // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), C3 stage LO-1F's for
         // the twelve ship acts LO-1 moved (ended with LO-1L's comparison), Music stage L2's for its five lane files (ended
         // with the fork's fill, stage L2Z) and Music stage W's for its two (the same, at WF) — are gone: every unfilled file
-        // in the repo fails like any other.
+        // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
         for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
@@ -603,6 +603,7 @@ class ConformanceVectorTest {
                         a["W$lens"] = sim.conformancePlan(arm, now)
                         a["G$lens"] = sim.conformanceGen(arm)
                         a["K$lens"] = sim.conformanceStockCalls(arm)
+                        a["B$lens"] = sim.conformancePosts(arm)
                         val sent = sim.conformanceSent(arm)
                         if (arm == Arm.RIGHT) a["N"] = sent.map { (f, b) -> maskedHex(f, b) }
                         else if (sent.isNotEmpty()) problems += "$name step $i: LEFT sent a notify"
@@ -715,7 +716,8 @@ class ConformanceVectorTest {
         }
     }
 
-    /** The model's answers in the vectors' own shape (`L`, `R`, `rc`, `ref`, `P`, `N`, `W`, `G`; `K` [withK]). */
+    /** The model's answers in the vectors' own shape (`L`, `R`, `rc`, `ref`, `P`, `N`, `W`, `G`; `K` [withK]; `B` where a lens
+     *  posted: the runner reads a missing `B` as none). */
     private fun simAnswers(vec: JsonObject, answers: Array<HashMap<String, Any>>, withK: Boolean = false): JsonObject {
         fun lr(k: String, a: HashMap<String, Any>, conv: (Any) -> kotlinx.serialization.json.JsonElement) =
             JsonObject(mapOf("L" to conv(a["${k}L"]!!), "R" to conv(a["${k}R"]!!)))
@@ -726,7 +728,8 @@ class ConformanceVectorTest {
                 "rc" to lr("rc", a, ::ints), "ref" to lr("ref", a, ::ints), "P" to lr("P", a) { JsonPrimitive(it as String) },
                 "W" to lr("W", a) { JsonPrimitive(it as Long) }, "G" to lr("G", a) { JsonPrimitive(it as Long) },
                 "N" to JsonArray((a["N"] as List<*>).map { JsonPrimitive(it as String) })) +
-                (if (withK) mapOf("K" to lr("K", a) { JsonPrimitive(it as Int) }) else emptyMap())
+                (if (withK) mapOf("K" to lr("K", a) { JsonPrimitive(it as Int) }) else emptyMap()) +
+                (if ((a["BL"] as List<*>).isNotEmpty() || (a["BR"] as List<*>).isNotEmpty()) mapOf("B" to lr("B", a, ::ints)) else emptyMap())
             JsonObject(s.jsonObject + ("expect" to JsonObject(e)))
         }
         return JsonObject(vec + ("steps" to JsonArray(steps)))
@@ -849,13 +852,16 @@ class ConformanceVectorTest {
             // begins like it, fail like any other
             for (n in listOf("v5-txb-bench", "v5-txb-bench2"))
                 Files.writeString(dir.resolve("$n.json"), JsonObject(unfilled + ("name" to JsonPrimitive(n))).toString())
+            // stage AK1b-1's exception ended with its fill: its names fail like any other
+            for (n in listOf("v7-burn", "v7-burn2"))
+                Files.writeString(dir.resolve("$n.json"), JsonObject(unfilled + ("name" to JsonPrimitive(n))).toString())
             // the only problems are the rule's own lines: the filled steps agree
             val asRepo = normalPath(dir, dir)
-            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2").map { "$it (steps $last..$last of ${steps.size}): not filled — a step in " +
+            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2", "v7-burn", "v7-burn2").map { "$it (steps $last..$last of ${steps.size}): not filled — a step in " +
                 "firmware/vectors/ with no expectation fails the test (ruling R1.21)" }, asRepo.problems, "the repo's own set: each unfilled step fails, by name")
             val asOther = normalPath(dir, other)
             assertEquals(emptyList(), asOther.problems, "another set (DAMAGE_VECTOR_DIR): reported, not failed")
-            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2").map { "$it (steps $last..$last of ${steps.size})" }, asOther.notFilled)
+            assertEquals(listOf("a-one-unfilled", "v5-dm-rain-fire", "v5-dm-rain-fire2", "v5-one-unfilled", "v5-ship-list1-adjust-none-288", "v5-ship-list1-adjust-none-2882", "v5-ship-list1-app-slide-352", "v5-ship-list1-app-slide-3522", "v5-ship-list1-count-fall-288", "v5-ship-list1-count-fall-2882", "v5-ship-list1-kept-fall-352", "v5-ship-list1-kept-fall-3522", "v5-ship-list1-notches-depth-352", "v5-ship-list1-notches-depth-3522", "v5-ship-list1-select-level-depth-480", "v5-ship-list1-select-level-depth-4802", "v5-ship-one-unfilled", sv2, "${sv2}2", "v5-ship-ring-crush-one-unfilled", svr, "${svr}2", "v5-ship-ring-matrix-352", "v5-ship-ring-matrix-3522", "v5-ship-ring-one-unfilled", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-glasses-last-2882", "v5-ship-ring-tap-glasses-last-352", "v5-ship-ring-tap-glasses-last-3522", "v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-report-last-2882", "v5-ship-ring-tap-report-last-352", "v5-ship-ring-tap-report-last-3522", x3t, "${x3t}2", sv2w, x2, "${x2}2", "v5-ship-wheel-commit-window-480", "v5-ship-wheel-commit-window-4802", "v5-ship-wheel-yield-480", "v5-ship-wheel-yield-4802", "v5-txb-bench", "v5-txb-bench2", X3_HINT, "${X3_HINT}2", "v7-burn", "v7-burn2").map { "$it (steps $last..$last of ${steps.size})" }, asOther.notFilled)
         } finally {
             Files.list(dir).use { s -> s.forEach { Files.delete(it) } }
             Files.delete(dir); Files.delete(other)
@@ -888,7 +894,13 @@ class ConformanceVectorTest {
      * Main, written again in today's form; filled at DW-3h's comparison. C3 OM-V: every act written again for OM-1's form
      * of its cache writes (mode 19 now mode 25, the same inflated bytes; their programs compare as before); filled at
      * OM-V's comparison. C3 DM-2a: Main's Matrix act ([ShipVectors.dm2aActs]); filled at DM-2aV's comparison. C3 DM-2b:
-     * Main's Scramble act ([ShipVectors.dm2bActs]); filled at DM-2bL's comparison.
+     * Main's Scramble act ([ShipVectors.dm2bActs]); filled at DM-2bL's comparison. C4 K3F: stage 6's acts, Main on text rows
+     * ([ShipVectors.rowsActs]), filled at K3F's post-fill step; C4 K4: those again with letters told apart and Matrix's, the
+     * press, the ring's wraps and a changed row ([ShipVectors.rowsRingActs]), a window's list ([ShipVectors.rowsListActs]), a
+     * return to a resident list and a long list's window moved ([ShipVectors.residentActs]), each compared on
+     * [ShipVectors.rowsForms]; filled at K4's post-fill step; C4 K4dG: a window's list under Matrix
+     * ([ShipVectors.rowsListMatrixActs]), filled at K4dG's post-fill step; C4 MK: six of those stage-6 acts written again for
+     * A1's count in Settings' root, filled at MK's post-fill step.
      * When a shipped program changes and it fails, regenerate that file's inputs (`DAMAGE_SHIP_DUMP`), have the fork's
      * runner fill them, and compare again before committing — never keep the old answers under new inputs, never hand-edit.
      */
@@ -903,7 +915,7 @@ class ConformanceVectorTest {
         val specs = ShipVectors.acts().filter { s -> only == null || only.any { it in s.name } }
         val problems = ArrayList<String>()
         if (dump == null && only == null) {
-            val files = vectorFiles(vectorDir()).map { it.fileName.toString().removeSuffix(".json") }.filter { it.startsWith(ShipVectors.PREFIX) }.toSet()
+            val files = vectorFiles(vectorDir()).map { it.fileName.toString().removeSuffix(".json") }.filter { it.startsWith(ShipVectors.PREFIX) || it.startsWith(ShipVectors.PREFIX6) }.toSet()
             for (n in files - specs.map { it.name }.toSet()) problems += "$n: a ship vector no spec makes"
         }
         // C3 B2X: `DAMAGE_SHIP_REPEAT=n` captures each act n times in this JVM (a rate on one act; every failure is kept)
@@ -918,8 +930,11 @@ class ConformanceVectorTest {
             val project: (JsonObject) -> List<String> = when (spec) {
                 is ShipVectors.Spec -> ShipVectors::programs
                 // C3 DM-2bF (decisions FA 4): a records act's, those and the whole of what it writes into the cache
-                is ShipVectors.RingSpec -> if (wm.damage.core.motion.ScrollEffects.hasRecords(spec.effect)) ShipVectors::recordsForms else ShipVectors::ringForms
-                is ShipVectors.ListSpec -> ShipVectors::ringForms
+                is ShipVectors.RingSpec -> if (spec.stage == 6) ShipVectors::rowsForms else if (wm.damage.core.motion.ScrollEffects.hasRecords(spec.effect)) ShipVectors::recordsForms else ShipVectors::ringForms
+                // C4 K3F: a stage-6 act's (Main on text rows), those and what it writes into the cache from 94,208 on — the row
+                // tables, the face block and the records are named by the ROWS segments alone
+                is ShipVectors.ScrollSpec -> if (spec.stage == 6) ShipVectors::rowsForms else ShipVectors::namedPrograms
+                is ShipVectors.ListSpec -> if (spec.stage == 6) ShipVectors::rowsForms else ShipVectors::ringForms
                 is ShipVectors.WheelSpec -> ShipVectors::wheelForms
                 else -> ShipVectors::namedPrograms
             }
@@ -942,8 +957,9 @@ class ConformanceVectorTest {
             // (C3 FF's exception for the act the fast-path fit moved went with C3 SVR's merge, C3 MX2's for the acts Matrix
             // and X1MX2 moved with C3 SV2, K1-2 stage 1's for the acts that stage Main with C3 SV3, and K1-2 stage 3a's for
             // the acts whose tap opens Settings with K1-2 stage 4f, stage FIT's for Main's Matrix and Scramble at 352 with
-            // FIT-L, and stage A1F's for the act A1's new tier rows moved with stage A2's fill: their inputs are written
-            // again, so they are compared as every act is)
+            // FIT-L, stage A1F's for the act A1's new tier rows moved with stage A2's fill, and stage MK's for the K line's
+            // stage-6 acts A1's count moved with MK's post-fill step: their inputs are written again, so they are compared
+            // as every act is)
             if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
                 "(${now.size} against ${want.size}; first difference at ${now.indices.firstOrNull { it >= want.size || now[it] != want[it] } ?: want.size}) — regenerate it"
         }
@@ -961,14 +977,26 @@ class ConformanceVectorTest {
     fun theSameKeysStepsAnswerAlike_8_10() {
         val problems = ArrayList<String>()
         var pairs = 0
+        // §12.13 (AK1a): a v7 input's sets answer alike at every step (shadow, panel, the refusal record, the codes), and
+        // a "pair" key's two vectors (two wake schedules) end alike — the model's half of what the fork's runner fills
+        val finals = HashMap<String, MutableList<Pair<String, Any>>>()
         for (f in vectorFiles(vectorDir())) {
             val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
             val name = vec["name"]!!.jsonPrimitive.content
             val same = vec["same"]?.jsonArray?.map { p -> p.jsonArray.map { it.jsonPrimitive.int } }
-            if (same == null && !name.startsWith("v6-")) continue
+            val v7 = name.startsWith("v7-")
+            if (same == null && !name.startsWith("v6-") && !v7) continue
             if (name.startsWith("v6-") && featureSets(vec)?.contains(C4_FEATURES) != true) problems += "$name: its features ${vec["features"]} do not list 0x3dff (§8.10)"
+            // AK1aF (the lead, D60 (3)): every §12 build's set the inputs answer alike on — 0x11fdff with the three; AK1b-1: a
+            // vector that holds BURN every set with bit 16 (verb 8 is 5 without it), `-c4` and `-c5a` only builds without bit 14, 16
+            val wantSets = if (name.startsWith("v7-burn") || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
+            val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else 0
+            if (v7 && featureSets(vec)?.let { fs -> if (without != 0) fs.none { it and without != 0 } else fs.containsAll(wantSets) } != true)
+                problems += "$name: its features ${vec["features"]} list neither every set ${wantSets.map { "0x" + it.toString(16) }} " +
+                    "nor (-c4, -c5a) only builds without bit 14 or 16 (§12.13)"
             val steps = vec["steps"]!!.jsonArray
             val contract = vec["contract"]?.jsonPrimitive?.int ?: 1
+            val bySet = HashMap<Arm, MutableList<Pair<Int?, List<Any>>>>()
             for (features in featureSets(vec) ?: listOf(null)) for (arm in Arm.entries) {
                 val sim = newSim(contract, features)
                 var now = 0L
@@ -981,7 +1009,15 @@ class ConformanceVectorTest {
                     val posts = sim.conformancePosts(arm)
                     if (features == featureSets(vec)?.first() && (arm == Arm.RIGHT || posts.isNotEmpty()))
                         println("v6 model: $name step $i lens $arm rc $rcs ref ${sim.refusalRecord(arm)} sent ${sent.size} B $posts W ${sim.conformancePlan(arm, now)}")
-                    sim.shadowCrc32(arm) to sim.panelCrc32(arm)
+                    if (v7) listOf(sim.shadowCrc32(arm), sim.panelCrc32(arm), sim.refusalRecord(arm).toList(), rcs.toList())
+                    else sim.shadowCrc32(arm) to sim.panelCrc32(arm)
+                }
+                if (v7) {
+                    bySet.getOrPut(arm) { ArrayList() } += features to answers
+                    vec["pair"]?.jsonPrimitive?.content?.let { p -> finals.getOrPut("$p@$features $arm") { ArrayList() } += name to answers.last() }
+                    // a fold pair plays programs that are taken: a refused one ends both alike by drawing nothing
+                    if (vec["pair"] != null && answers.any { a -> (a as List<*>)[3].let { rc -> (rc as List<*>).any { (it as Int) < 0 } } })
+                        problems += "$name@${features?.let { "0x" + it.toString(16) }} lens $arm: a fold pair has a refused message"
                 }
                 for ((a, b) in same ?: emptyList()) {
                     pairs++
@@ -989,9 +1025,164 @@ class ConformanceVectorTest {
                         "${answers[a]} and ${answers[b]} (shadow, panel); its \"same\" key says they are equal"
                 }
             }
+            for ((arm, runs) in bySet) for ((fs, ans) in runs.drop(1)) {
+                val i = ans.indices.firstOrNull { ans[it] != runs[0].second[it] } ?: continue
+                problems += "$name lens $arm step $i: 0x${fs?.toString(16)} answers ${ans[i]}, 0x${runs[0].first?.toString(16)} ${runs[0].second[i]} (§12.13: the sets answer alike)"
+            }
         }
-        println("ConformanceVectorTest: $pairs \"same\" step pair(s) compared on the model")
+        for ((key, ends) in finals) if (ends.size != 2 || ends[0].second != ends[1].second)
+            problems += "pair $key: ${ends.map { it.first }} end ${ends.map { it.second }} (§7.13: two wake schedules, the same P)"
+        println("ConformanceVectorTest: $pairs \"same\" step pair(s) compared on the model; ${finals.size} v7 pair end(s)")
         assertEquals(emptyList(), problems, problems.joinToString("\n"))
+    }
+
+    /** AK1aF (review AK1a-V1 b, gap 5; the fill's twelve cases that changed no pixel): every v7 input says what each
+     *  engine message is for, and the model and the filled answer are held to it (`intentProblems`); `v7-shrink-path`'s
+     *  Warp cases are `Transitions`' Warp (`warpProblems`, review AK1a-V1 a, finding 2). */
+    @Test
+    fun theV7InputsSayWhatEachMessageIsFor_AK1aF() {
+        val problems = ArrayList<String>()
+        var n = 0
+        for (f in vectorFiles(vectorDir())) {
+            val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
+            val name = vec["name"]!!.jsonPrimitive.content
+            if (!name.startsWith("v7-")) continue
+            n++
+            problems += intentProblems(vec)
+            if (name == "v7-shrink-path" && vec["warp"] == null) problems += "$name: no \"warp\" key (Warp's out half: review AK1a-V1 a, finding 2)"
+            if (vec["warp"] != null) problems += warpProblems(vec)
+        }
+        println("ConformanceVectorTest: $n v7 vector(s) held to their intent")
+        assertEquals(emptyList(), problems, problems.joinToString("\n"))
+    }
+
+    /** The intent check itself, on vectors built here: a taken case as meant (no problem); the same message meant to be
+     *  refused, a message with no intent, a taken case that changes no pixel (a problem each; none when it says why it
+     *  draws nothing), and a filled answer that differs from the intent. */
+    @Test
+    fun aV7IntentIsHeldToTheModelAndTheFilledAnswer_AK1aF() {
+        fun h(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+        fun u16(v: Int) = byteArrayOf((v and 0xFF).toByte(), ((v shr 8) and 0xFF).toByte())
+        // §7.2: version 2, OWN; one track (200, 100) 120 × 60, backdrop none; SHRINK 5 steps, w 120 → w1, h 60 → h1, centre
+        fun shrink(w1: Int, h1: Int, lvl1: Int): ByteArray {
+            val seg = byteArrayOf(5, 5, 0, 0) + u16(1) + ByteArray(12) + byteArrayOf(15, lvl1.toByte(), 0, 0) + u16(0) + u16(60) + u16(h1) +
+                byteArrayOf(5, 0, 0, 0) + u16(120) + u16(w1) + u16(0) + u16(0)
+            val track = byteArrayOf(1, 0xFF.toByte(), 0, 0) + u16(200) + u16(100) + u16(120) + u16(60) + seg
+            return byteArrayOf(2, 1) + u16(8 + track.size) + byteArrayOf(1, 0, 0, 0) + track
+        }
+        fun op(k: String, v: Any) = JsonObject(mapOf(k to when (v) { is String -> JsonPrimitive(v); is Boolean -> JsonPrimitive(v); else -> JsonPrimitive(v as Number) }))
+        fun step(vararg ops: JsonObject, expect: JsonObject = JsonObject(emptyMap())) = JsonObject(mapOf("ops" to JsonArray(ops.toList()), "expect" to expect))
+        fun e(step: Int, op: Int, code: Int, to: Int? = null, still: String? = null) = JsonObject(listOfNotNull("step" to JsonPrimitive(step),
+            "op" to JsonPrimitive(op), "code" to JsonPrimitive(code), to?.let { "to" to JsonPrimitive(it) }, still?.let { "still" to JsonPrimitive(it) }).toMap())
+        val picture = ByteArray(320 * 480) { (it * 37 + it / 320 * 11).toByte() }
+        fun vec(name: String, prog: ByteArray, intent: List<JsonObject>, playExpect: JsonObject = JsonObject(emptyMap())) = JsonObject(mapOf(
+            "name" to JsonPrimitive(name), "contract" to JsonPrimitive(2), "panel" to JsonPrimitive(true),
+            "features" to JsonArray(listOf(JsonPrimitive(0xFDFF))), "intent" to JsonArray(intent),
+            "steps" to JsonArray(listOf(step(op("tick", 1000), op("lease", "acquire"), op("flags", 0x7C),
+                op("msg", h(wm.damage.core.wire.CfwModes.keyframe(wm.damage.core.gfx.Zl.encodeCfw(picture)))),
+                op("msg", h(byteArrayOf(19) + u16(64) + u16(prog.size) + prog))),
+                step(op("tick", 5000), op("msg", h(byteArrayOf(26, 0, 0, 20) + u16(64) + u16(1) + u16(0) + ByteArray(8))), expect = playExpect)) +
+                listOf(5020L, 5040L, 5060L, 5080L).map { step(op("tick", it), op("wake", true)) })))
+        val moves = shrink(30, 15, 9); val still = shrink(120, 60, 15)
+        assertEquals(emptyList(), intentProblems(vec("v7-a", moves, listOf(e(1, 1, 0, 5)))), "a taken case as meant")
+        assertTrue(intentProblems(vec("v7-b", moves, listOf(e(1, 1, 12)))).any { "the model answers 0, the input means 12" in it })
+        assertTrue(intentProblems(vec("v7-c", moves, emptyList())).any { "an engine message with no intent" in it })
+        assertTrue(intentProblems(vec("v7-d", still, listOf(e(1, 1, 0, 5)))).any { "changes no pixel" in it }, "a still case")
+        assertEquals(emptyList(), intentProblems(vec("v7-e", still, listOf(e(1, 1, 0, 5, "meant to draw nothing")))), "a still case that says why")
+        val c12 = Json.parseToJsonElement("""{"rc": {"L": [-1], "R": [-1]}, "ref": {"L": [26, 12, 1, 0], "R": [26, 12, 1, 0]}}""").jsonObject
+        assertTrue(intentProblems(vec("v7-f", moves, listOf(e(1, 1, 0, 5)), c12)).any { "the C answers 12, the input means 0" in it }, "a filled answer")
+        assertTrue(intentProblems(JsonObject(mapOf("name" to JsonPrimitive("v7-g"), "steps" to JsonArray(emptyList())))).any { "no \"intent\" key" in it })
+    }
+
+    /** [vec]'s "intent" (written by `make_vectors.py`): each entry names a message by step and op, the code it is meant to
+     *  get (0 taken, else the refusal's reason) and, for a taken case, its last step ("to"). The model is run at the
+     *  vector's first set on both lenses: each message's code must be the entry's, and where the step is filled the C's
+     *  (its "rc", and its "ref" for the step's last refused message) too; a taken case must change a pixel of the picture
+     *  (the filled "P" where the step is filled, else the model's) at one of its steps, unless the entry says why it draws
+     *  nothing ("still"); every engine message (modes 26, 27) has an entry and every other message is taken. */
+    private fun intentProblems(vec: JsonObject): List<String> {
+        val out = ArrayList<String>()
+        val name = vec["name"]!!.jsonPrimitive.content
+        val steps = vec["steps"]!!.jsonArray
+        val intent = vec["intent"]?.jsonArray ?: return listOf("$name: no \"intent\" key — every v7 message says what it is for (AK1aF)")
+        val named = intent.associate { el -> el.jsonObject.let { (it["step"]!!.jsonPrimitive.int to it["op"]!!.jsonPrimitive.int) to it } }
+        if (named.size != intent.size) out += "$name: two \"intent\" entries name one message"
+        for (arm in Arm.entries) {
+            val lens = if (arm == Arm.LEFT) "L" else "R"
+            val sim = newSim(vec["contract"]?.jsonPrimitive?.int ?: 1, featureSets(vec)?.first())
+            var now = 0L
+            val codes = HashMap<Pair<Int, Int>, Int>()
+            fun filled(i: Int) = (steps[i].jsonObject["expect"] as? JsonObject)?.takeIf { it.isNotEmpty() }
+            val panels = steps.mapIndexed { i, stepEl ->
+                val rcs = ArrayList<Int>()
+                stepEl.jsonObject["ops"]!!.jsonArray.forEachIndexed { j, opEl ->
+                    val before = rcs.size
+                    now = runOp(sim, arm, opEl.jsonObject, now, rcs) ?: run { out += "$name step $i: unknown op $opEl"; now }
+                    if (rcs.size > before) codes[i to j] = if (rcs.last() == 0) 0 else sim.refusalRecord(arm)[1]
+                }
+                filled(i)?.get("P")?.jsonObject?.get(lens)?.jsonPrimitive?.content ?: "%08x".format(sim.panelCrc32(arm))
+            }
+            steps.forEachIndexed { i, stepEl ->
+                val rcC = filled(i)?.get("rc")?.jsonObject?.get(lens)?.jsonArray?.map { it.jsonPrimitive.int }
+                val refC = filled(i)?.get("ref")?.jsonObject?.get(lens)?.jsonArray?.getOrNull(1)?.jsonPrimitive?.int
+                var k = 0
+                stepEl.jsonObject["ops"]!!.jsonArray.forEachIndexed { j, opEl ->
+                    val m = opEl.jsonObject["msg"]?.jsonPrimitive?.content ?: return@forEachIndexed
+                    val mi = k++
+                    val en = named[i to j]
+                    val got = codes[i to j]
+                    if (en == null) {
+                        if (m.startsWith("1a") || m.startsWith("1b")) out += "$name step $i op $j: an engine message with no intent"
+                        else if (got != 0) out += "$name step $i op $j lens $lens: message 0x${m.take(2)} is refused ($got) and names no intent"
+                        return@forEachIndexed
+                    }
+                    val want = en["code"]!!.jsonPrimitive.int
+                    if (got != want) out += "$name step $i op $j lens $lens: the model answers $got, the input means $want"
+                    if (rcC != null) {
+                        val rc = rcC.getOrNull(mi)
+                        // the step's refusal record is its last refusal's: a reason is read for that message only (−1: refused)
+                        val c = when { rc == null -> null; rc == 0 -> 0; rcC.indexOfLast { it != 0 } == mi -> refC; else -> -1 }
+                        if (c == null || (c != want && !(c == -1 && want != 0))) out += "$name step $i op $j lens $lens: the C answers ${c ?: "nothing"}, the input means $want"
+                    }
+                    val to = en["to"]?.jsonPrimitive?.int
+                    if (want == 0 && to != null && en["still"] == null && i > 0 && (i..minOf(to, steps.size - 1)).all { panels[it] == panels[i - 1] })
+                        out += "$name step $i lens $lens: a taken case (steps $i..$to) changes no pixel of the picture"
+                }
+            }
+        }
+        return out
+    }
+
+    /** Review AK1a-V1 a, finding 2: each "warp" entry [H, the table's off4, the program's off4] of a v7 input is Warp's out
+     *  half as the phone builds it — `Transitions.build` at the Select tier's defaults (`ShellSettings`) over the panel's
+     *  width at height H, laid out from that off4 — byte for byte in the cache the vector's mode-19 writes leave, and a
+     *  PLAY names the program. */
+    private fun warpProblems(vec: JsonObject): List<String> {
+        val out = ArrayList<String>()
+        val name = vec["name"]!!.jsonPrimitive.content
+        val cache = ByteArray(256 * 1024)
+        val played = HashSet<Int>()
+        fun u16(b: ByteArray, p: Int) = (b[p].toInt() and 0xFF) or ((b[p + 1].toInt() and 0xFF) shl 8)
+        for (st in vec["steps"]!!.jsonArray) for (op in st.jsonObject["ops"]!!.jsonArray) {
+            val b = op.jsonObject["msg"]?.jsonPrimitive?.content?.let { hex(it) } ?: continue
+            when (b[0].toInt() and 0xFF) {
+                19 -> { var p = 1; while (p + 4 <= b.size) { val o4 = u16(b, p); val n = u16(b, p + 2); b.copyInto(cache, o4 * 4, p + 4, p + 4 + n); p += 4 + n } }
+                26 -> if (b[1].toInt() == 0) played += u16(b, 4)
+            }
+        }
+        val s = wm.damage.core.shell.ShellSettings()
+        for (w in vec["warp"]!!.jsonArray) {
+            val (h, at4, p4) = w.jsonArray.map { it.jsonPrimitive.int }
+            val area = wm.damage.core.geom.Rect(0, 0, wm.damage.core.geom.Geometry.PANEL_W, h)
+            val warp = wm.damage.core.motion.Transitions.Effect.WARP
+            val b = wm.damage.core.motion.Transitions.build(WARP_FX, warp, false, area, wm.damage.core.motion.Transitions.timingFor(warp,
+                s.lengthOf(wm.damage.core.motion.Transitions.Tier.SELECT), s.framesOf(wm.damage.core.motion.Transitions.Tier.SELECT), area), at4, 64 * 1024)
+            if (b.out.at != p4) out += "$name: Warp at height $h — Transitions lays its out half at off4 ${b.out.at}, the vector names $p4"
+            for ((o4, rec) in b.out.records) if (!cache.copyOfRange(o4 * 4, o4 * 4 + rec.size).contentEquals(rec))
+                out += "$name: Warp at height $h — the ${rec.size} B at off4 $o4 are not Transitions' out half"
+            if (p4 !in played) out += "$name: Warp at height $h — no PLAY names off4 $p4"
+        }
+        return out
     }
 
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
@@ -999,6 +1190,16 @@ class ConformanceVectorTest {
     private companion object {
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
+        /** `FIRMWARE.md` §12.10: a build with the four §12 bits (14–17). */
+        const val C5_FEATURES = 0x3FDFF
+        /** §12.13 (AK1aF; the lead, D60 (3)): the sets every v7 input lists — bits 14 and 15, with 16, with 16 and 20 (decay),
+         *  all four §12 bits. */
+        val V7_INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, C5_FEATURES)
+        /** Stage AK1b-1: the sets a v7 input that holds BURN lists — the builds with bit 16. */
+        val V7_BURN_SETS = listOf(0x1FDFF, 0x11FDFF, C5_FEATURES)
+        /** The capability token Warp's out half is built with (TransitionsTest's). */
+        val WARP_FX = wm.damage.core.motion.Motion.effects(wm.damage.core.wire.DamageMsg.Caps(2, 0xdff),
+            wm.damage.core.wire.DamageMsg.FLAG_DRAW2 or wm.damage.core.wire.DamageMsg.FLAG_ENGINE or wm.damage.core.wire.DamageMsg.FLAG_EFFECTS)
         /** §6.8: C2 adds bit 10 (bit 9, the link item, still out). */
         const val BIND_FEATURE = 1 shl 10
         const val C2_FEATURES = 0x5FF

@@ -94,6 +94,9 @@ class FilesCoreTest {
         val ids = (d["actions"] as JsonArray).map { it.jsonObject["id"]!!.jsonPrimitive.content }
         assertEquals(listOf("open", "openInReader", "download", "openOnPc", "copy", "cut", "sort", "hidden", "paste", "rename",
             "mkdir", "upload", "trash", "restore", "purge", "stats"), ids, "the page's action ids (Q5w's shape 4)")
+        // POP P4s: what a page reads of a confirm is as it was
+        assertEquals(mapOf("trash" to "{\"double\":false}", "purge" to "{\"double\":true}"), (d["actions"] as JsonArray).map { it.jsonObject }
+            .filter { "confirm" in it }.associate { it["id"]!!.jsonPrimitive.content to it["confirm"].toString() })
         assertTrue((d["actions"] as JsonArray).all { it.jsonObject["level"]!!.jsonPrimitive.content == "full" })
         val size = (d["settings"] as JsonArray).single().jsonObject
         assertEquals("glasses.size", size["id"]!!.jsonPrimitive.content)

@@ -72,8 +72,16 @@ object DamageMsg {
      *  phone sends none of it below ladder stage 5. */
     const val FEATURE_EFFECTS = 1 shl 11
     /** Bit 12 (build C4, `FIRMWARE.md` §8.7): ROWS — GLYPHS kind 2, the text rows of §8.4 (kind 2 is refused 5 without
-     *  it). Read only by the probe `txbench` (B5) in C4's first stage; the ladder's stage 6 is not built. */
+     *  it). The phone stages lists as text rows from ladder stage 6 on (§8.9). */
     const val FEATURE_ROWS = 1 shl 12
+    /** Bit 13 (build C4, `FIRMWARE.md` §8.6, §8.7): PULSE — mode 26 sub 9, flag bit 7, telemetry 42 and 43. The phone
+     *  sends none of it below ladder stage 7. */
+    const val FEATURE_PULSE = 1 shl 13
+    /** `FIRMWARE.md` §12.10: bit 14 FLOW (verb 7, the line profile, the vacate 0x10/0x11, the waiting track); bit 15 the
+     *  squeeze (SHRINK's carry, row profile and quiver; needs 14); bit 16 BURN (verb 8; needs 14). The phone offers an effect only with its bits (§12.11). */
+    const val FEATURE_FLOW = 1 shl 14
+    const val FEATURE_SQUEEZE = 1 shl 15
+    const val FEATURE_BURN = 1 shl 16
     const val PHASE1_FEATURES = FEATURE_TELEMETRY or FEATURE_FLAGS or FEATURE_PRESENTED or FEATURE_CACHE_KEEP or FEATURE_SELF_TEST
     const val PHASE2_FEATURES = PHASE1_FEATURES or FEATURE_DRAW2 or FEATURE_LINK
 
@@ -114,12 +122,15 @@ object DamageMsg {
     /** Bit 6 (build C3, §7.9): EFFECTS — version-2 programs, PLAY-AFTER, LIST-RING and kind 3 answer; read once per
      *  message or fire; cleared at every release point; refused without the lease; a disarm closes nothing. */
     const val FLAG_EFFECTS = 1 shl 6
+    /** Bit 7 (build C4, §8.6, §8.7): PULSE — mode 26 sub 9 answers; cleared at every release point, refused without the
+     *  lease; a disarm ends nothing (the phone sends count 0 first). */
+    const val FLAG_PULSE = 1 shl 7
     /** Bit 15: no behaviour — it proves arming, the echo and the clear-on-lapse. */
     const val FLAG_PROBE = 1 shl 15
     /** Build C2-FD (decisions AM.3): every flag bit `FIRMWARE.md` defines (§3 bits 0, 1, 15; §4 bit 2; §5.8–§5.9 bits 3,
-     *  5; §6.8 bit 4) — a hand `flags=` probe naming any other is refused at the phone. */
+     *  5; §6.8 bit 4; §7.9 bit 6; §8.7 bit 7) — a hand `flags=` probe naming any other is refused at the phone. */
     const val FLAGS_DEFINED = FLAG_PRESENTED or FLAG_CACHE_KEEP or FLAG_DRAW2 or FLAG_ENGINE or FLAG_BIND or FLAG_ZWRITE or
-        FLAG_EFFECTS or FLAG_PROBE
+        FLAG_EFFECTS or FLAG_PULSE or FLAG_PROBE
     /** What the Phase 1 build implements; any other bit is refused with status 2. */
     const val FLAGS_IMPLEMENTED_V1 = FLAG_PRESENTED or FLAG_CACHE_KEEP or FLAG_PROBE
     /** What the Phase 2 build implements. */
@@ -257,7 +268,9 @@ object DamageMsg {
         // build C2 (§6.8): matched events, the last S, the last drawing fire's µs, failed report sends, the bound ids
         35 to "matched", 36 to "lastS", 37 to "fireUs", 38 to "reportFails", 39 to "boundIds", 40 to "effectSlots",
         // build C3 (§7.9): the display task's never-written stack bytes
-        41 to "stackFree")
+        41 to "stackFree",
+        // build C4 (§8.7): the pulse's last posted level and its posts since boot
+        42 to "pulseLevel", 43 to "pulsePosts")
 
     /** §7.9 (build C3): telemetry 41 under this many bytes is a finding — the display task's worst path on the final
      *  candidate is 1,916 of its 2,048 B (`tools/verify.py` step 7, the path through the copy hook's in-frame stock copy,

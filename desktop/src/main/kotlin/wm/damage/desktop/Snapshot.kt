@@ -291,7 +291,14 @@ object Snapshot {
         waitFor("yt results") { m.win.title() == "youtube" && shell.isQuiescent() }
         iconsSettled()
         save(sim, out, "35-music-youtube")
-        repeat(2) { shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }    // → queue
+        repeat(2) { shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }    // → Now Playing
+        waitFor("now playing again") { m.win.title() == "now playing" }
+        musicMenu(shell, "Queue")
+        waitFor("the queue") { m.win.title().startsWith("queue") }
+        iconsSettled()
+        save(sim, out, "35q-music-queue")                  // the queue card's three lines (C4 K4d)
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → Now Playing
+        waitFor("the queue left") { m.win.title() == "now playing" }
         settle(shell)
         // the card at 288: the window's Size row, applied on the next focus
         shell.services.runOnShell { m.win.appSettings().first { it.name == "Size" }.apply("288") }
@@ -845,6 +852,20 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // dismiss + read
         settle(shell)
 
+        // P3bF: a bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two
+        // rows, focused, the cursor at rest on the first. No door in this arrangement, and no row is tapped
+        val alert = wm.damage.core.bastion.AlertRecord("grey_full", 3, wm.damage.core.bastion.Severity.NORMAL, 0L,
+            wm.damage.core.bastion.AlertState.RAISED, 0L, "Grey tank nearly full, empty it at the next dump station", "88", 0, false)
+        shell.postNotice(wm.damage.core.shell.Notifications.Notice("DAMAGE · ${wm.damage.core.bastion.AlertDelivery.SOURCE}", alert.id,
+            "${alert.text} · ${alert.value} · 14:32", "14:32", gatedBy = wm.damage.core.bastion.AlertDelivery.CATEGORY,
+            actions = listOf(wm.damage.core.bastion.AlertDelivery.ackAction(alert))))
+        settle(shell)
+        waitFor("the alert's box focused") { shell.notifications.focused && shell.isQuiescent() }
+        settle(shell)
+        save(sim, out, "08b-notification-rows")
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // dismiss + read
+        settle(shell)
+
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // book -> library (maybe inside a folder)
         settle(shell)
         // Ascend to the library ROOT deterministically (§3a: double-tap
@@ -974,7 +995,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_CLICK)
         waitFor("notes.txt's menu") { shell.menuIsOpen && shell.menuTitle == "notes.txt" && shell.menuLabels.firstOrNull() == "Open" }
         menuRow(shell, "Stats")
-        waitFor("notes.txt's stats") { shell.menuIsOpen && shell.menuTitle == "notes.txt" && shell.menuLabels.firstOrNull() == "Size" }
+        waitFor("notes.txt's stats") { shell.deckWords.firstOrNull() == "notes.txt" }
         settle(shell, "files-stats")
         save(sim, out, "13d-files-stats")
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // close the stats
@@ -1083,9 +1104,12 @@ object Snapshot {
         settle(shell, "torrents-menu-recent")
         save(sim, out, "23-torrents-menu-recent")
         menuRow(shell, "Stats")
-        waitFor("the Torrents stats") { shell.menuIsOpen && shell.menuTitle == "stats" }
+        waitFor("the Torrents stats") { shell.deckWords.firstOrNull() == "qBittorrent" }
         settle(shell, "torrents-stats")
         save(sim, out, "24-torrents-stats")
+        repeat(8) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }       // the deck's last lines: a notch past its end stays there
+        settle(shell, "torrents-stats-end")
+        save(sim, out, "24b-torrents-stats-end")
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // close the stats
         settle(shell, "torrents-stats-closed")
         scripted.fireDone()                                // the done edge: a notice over the transfers
@@ -1241,8 +1265,10 @@ object Snapshot {
      * a waiting session's alert box over Main (09f), the sessions list with the waiting session in the lens (09g) and
      * with its waiting mark on a row (09h), the session's Alerts row muted (09i), Main with the muted session still
      * waiting and its next edge raising nothing (09j), a full-screen program's grid with its context rows (09k) and
-     * with the Context rows row off (09l), the live pane at the 288 size (09m). Starts and ends on Main; the Context
-     * rows and Size rows are put back, claude stays muted.
+     * with the Context rows row off (09l), the live pane at the 288 size (09m). POP P4a: the confirm of a typed line (09n),
+     * of ending a session (09o) and its second step (09p), and one at 288 whose line is longer than the box, its last lines in
+     * sight (09q) — each cancelled, nothing sent. Starts and ends on Main; the Context rows and Size rows are put back, claude
+     * stays muted.
      */
     private suspend fun tmuxMoreScenes(shell: Shell, sim: GlassFirmwareSim, out: Path,
         tmuxWin: wm.damage.core.windows.tmux.TmuxWindow, scripted: ScriptedTmux, toWindow: suspend (String) -> Unit,
@@ -1292,6 +1318,29 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_CLICK)             // row 0, "Alerts: on — tap to mute"
         settle(shell, "tmux-muted")
         save(sim, out, "09i-tmux-muted")
+        suspend fun cancelConfirm() {
+            shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            waitFor("the confirm closed") { !shell.menuIsOpen }
+            settle(shell, "tmux-confirm-closed")
+            if (scripted.sent.any { it.startsWith("kill:") || "make" in it }) failures.add("a cancelled Tmux confirm sent something")
+        }
+        shell.services.runOnShell { tmuxWin.onTypedText("git status --short && make -j12 check") }
+        waitFor("the typed line's confirm") { shell.menuConfirm != null }
+        settle(shell, "tmux-confirm-line")
+        save(sim, out, "09n-tmux-confirm-line")
+        cancelConfirm()
+        repeat(3) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }      // → Kill session…
+        settle(shell, "tmux-kill-row")
+        shell.postGesture(EvenHubMsg.EV_CLICK)
+        waitFor("the kill's confirm") { shell.menuConfirm?.confirm?.double == true }
+        settle(shell, "tmux-kill-confirm")
+        save(sim, out, "09o-tmux-kill-confirm")
+        shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)     // → the act
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // asked again
+        waitFor("the second step") { shell.menuConfirm?.second == true }
+        settle(shell, "tmux-kill-second")
+        save(sim, out, "09p-tmux-kill-second")
+        cancelConfirm()
         toMain("tmux-muted-main")
         // build S1-3 B16: the PC's core reads the mute from the PC record (on the phone it arrives through the working copy)
         waitFor("claude's mute in the PC record") {
@@ -1338,6 +1387,13 @@ object Snapshot {
         waitFor("claude at 288") { tmuxWin.title() == "claude" && scripted.sent.count { it == "sub:claude" } > subs288 }
         settle(shell, "tmux-288-live")
         save(sim, out, "09m-tmux-live-288")
+        shell.services.runOnShell { tmuxWin.onTypedText("make " + (1..24).joinToString(" ") { "target-$it" }) }
+        waitFor("the long line's confirm") { shell.menuConfirm != null }
+        settle(shell, "tmux-confirm-long")
+        shell.postGesture(EvenHubMsg.EV_SCROLL_TOP)        // up from Cancel: the body's last lines
+        settle(shell, "tmux-confirm-long-body")
+        save(sim, out, "09q-tmux-confirm-long-288")
+        cancelConfirm()
         shell.services.runOnShell { tmuxWin.appSettings().first { it.name == "Size" }.apply("480") }   // its default
         toMain("tmux-more-done")
     }
@@ -1435,7 +1491,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_CLICK)             // the menu again (the cursor is still on its row)
         waitFor("r/linux's menu again") { shell.menuIsOpen && shell.menuTitle == "r/linux" }
         menuRow(shell, "Mark all read")
-        waitFor("the mark-all-read confirm") { shell.menuIsOpen && shell.menuTitle == "Mark all of r/linux read?" }
+        waitFor("the mark-all-read confirm") { shell.menuIsOpen && shell.menuTitle == "Mark all read?" }
         menuRow(shell, "Mark read")
         noticed("all read")
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)     // the menu row → the first item

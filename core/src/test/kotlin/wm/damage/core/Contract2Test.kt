@@ -174,6 +174,7 @@ class Contract2Test {
             is DisplayOp.DrawText2 -> "T2(${it.xL}/${it.xR},${it.y})"
             is DisplayOp.DrawImage2 -> "I2(${it.xL}/${it.xR},${it.y})"
             is DisplayOp.Fill -> "F${it.left}=${it.level}"
+            is DisplayOp.Lut -> "L${it.left}"
             is DisplayOp.Clip -> "CL"
             is DisplayOp.PresentHint -> "H${it.y0}-${it.y1}"
             is DisplayOp.CacheWrite2 -> "CW2"

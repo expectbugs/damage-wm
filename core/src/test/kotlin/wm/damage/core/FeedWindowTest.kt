@@ -90,6 +90,41 @@ class FeedWindowTest {
     private fun readOf(r: Rig, src: String) = FeedCore.readOf(r.win.source.state(), src)
     private fun rec(r: Rig, name: String) = r.win.source.state().itemNamed(name)?.takeIf { !it.gone }?.value
 
+    /**
+     * POP P4s (D96): Mark all read is the one confirm. At rest on Cancel, where a tap marks nothing; the act marks the items
+     * the box counted — one that arrives under it stays unread. Red on `fe166830`: it marked what the list held at the
+     * act, the new item with it.
+     */
+    @Test
+    fun markAllReadMarksWhatTheBoxCounted_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-feed-confirm")
+        val r = Rig(tmp)
+        val h = ConfirmHands(r.shell)
+        dump = { "title='${r.win.title()}' menu=${r.shell.menuIsOpen}/${r.shell.menuLabels} read=${readOf(r, "popular").size}" }
+        suspend fun ask(): BoxNow { h.up(); h.tap(); h.pick("Mark all read"); return h.asked("mark all read") }
+        try {
+            r.start()
+            awaitTrue("the source list") { r.win.summary().line.contains("new") && r.shell.isQuiescent() }
+            h.tap()
+            awaitTrue("popular opens") { r.win.title() == "popular" && s(r, "itemCursorId") != null && r.shell.isQuiescent() }
+            val b = ask()
+            h.rest("mark all read")
+            assertTrue(readOf(r, "popular").isEmpty(), "a tap at rest marks nothing")
+            h.one(b, "Mark all read?", "Mark read", false, "popular")
+            h.down()                                          // off the menu row, so `ask` walks to it again
+            val before = r.feed.items("popular", 0, 100).items.map { it.id }.toSet()
+            fun rows() = r.shell.onLoop { (r.win.view() as wm.damage.core.shell.WindowView.ListView).rowCount() }
+            ask()
+            val had = rows()
+            val fresh = r.feed.fireNew("popular").id
+            awaitTrue("the list holds the new item") { rows() == had + 1 && r.shell.isQuiescent() }
+            h.act()
+            awaitTrue("marked") { readOf(r, "popular").isNotEmpty() }
+            assertFalse(fresh in readOf(r, "popular"), "an item that arrived under the box stays unread")
+            assertTrue(readOf(r, "popular").all { it in before })
+        } finally { r.stop(); tmp.toFile().deleteRecursively() }
+    }
+
     @Test
     fun sourcesItemsArticleActionsCommentsAndFlag(): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-feed-win")

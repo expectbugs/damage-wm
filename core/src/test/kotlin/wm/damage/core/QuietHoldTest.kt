@@ -11,9 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import wm.damage.core.bastion.AlertDelivery
 import wm.damage.core.bastion.AlertStore
 import wm.damage.core.bastion.RemoteBastion
 import wm.damage.core.bastion.Severity
+import wm.damage.core.shell.Notifications
 import wm.damage.core.shell.ShellSettings
 
 /**
@@ -67,11 +69,36 @@ class QuietHoldTest {
                 ticks(rb, 6)
                 assertEquals(listOf("Fresh tank nearly full · 91 · since 23:00"), d.said("fresh_full").map { it.body },
                     "delivered ONCE, saying since when")
+                assertEquals(listOf(Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "fresh_full/1")), d.said("fresh_full").single().actions,
+                    "released while the PC answers: its Acknowledge is on it (P3bF)")
                 assertEquals(1, d.phone.loud("fresh_full").size)
                 assertEquals(emptySet(), rb.held())
                 assertEquals(2, d.said("pump_fault").size, "the urgent one is not said again")
             }
         }
+    }
+
+    /** P3bF (finding b 3; `CONTRACT.md` §7.4): an alert released from the copy while the channel to the PC is down is said,
+     *  and carries no action. */
+    @Test
+    fun aReleaseWithTheChannelDownOffersNoAction_P3bF() {
+        val store = AlertStore(dir.resolve("alerts.json"), pcClock::get)
+        val d = rig()
+        val h = BastionHost(dir, store)
+        try {
+            client(h.port, d) { rb ->
+                synced(rb, store)
+                store.raise("fresh_full", Severity.NORMAL, "Fresh tank nearly full", "91")
+                synced(rb, store)
+                assertEquals(setOf("fresh_full"), rb.held(), "held")
+                h.close()                                                    // home stops answering inside the window
+                waitUntil(10_000, 10, { "the channel is down (${rb.watcherLine()})" }) {
+                    rb.watcherLine().startsWith("${RemoteBastion.HOME_DOWN} · PC unreachable ") }
+                d.clock.set(morning)
+                waitUntil(10_000, 5, { "released (${d.glasses})" }) { d.said("fresh_full").isNotEmpty() }
+                assertEquals(emptyList(), d.said("fresh_full").single().actions, "the phone alone offers no action")
+            }
+        } finally { h.close() }
     }
 
     @Test

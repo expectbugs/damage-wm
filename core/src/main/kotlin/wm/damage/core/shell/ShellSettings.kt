@@ -112,6 +112,10 @@ data class ShellSettings(
      *  effect only on a bit-10 build at stage 4. Additive: an old record reads `report`. */
     val taps: wm.damage.core.local.Taps = wm.damage.core.local.Taps.REPORT,
 
+    /** Build C4 K5 (`FIRMWARE.md` §8.9; decisions D84 item 8): Global `Pulse` — what a beat of the music playing on Damage's
+     *  own player does to the display's level. Off by default; it has effect only at ladder stage 7. Additive, as `taps`. */
+    val pulse: PulseLook = PulseLook.OFF,
+
     /** Build ANIM (decisions AV, AW): the `Animations` category — how long one notch's motion on a bound list takes
      *  (`Scroll length`, ms) and its steps (`Frames`, 0 = Auto: as many as fit at the fitted period). On the PC record with
      *  the phone's working copy, as `taps`; additive: an older record reads the defaults, an older reader ignores them. */
@@ -319,8 +323,9 @@ data class ShellSettings(
         /** K1-1: the `Scroll effect` row's order (the stored ids). */
         val SCROLL_EFFECTS: List<String> = wm.damage.core.motion.ScrollEffect.entries.map { it.id }
         /** K1-2 stage 3c (decisions CV): an app's `Scroll effect` as stored — "default", then what a window's list plays
-         *  itself (None, Depth, Slide, Fall); Crush, Flip and Matrix on the window form are a later stage. */
-        val APP_SCROLL_EFFECTS: List<String> = listOf("default") + wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS.map { it.id }
+         *  itself (None, Depth, Slide, Fall; C4 K4b, K4d: Scramble and Matrix too, on text rows — below ladder stage 6 they play Depth);
+         *  Crush and Flip on the window form are a later stage. */
+        val APP_SCROLL_EFFECTS: List<String> = listOf("default") + wm.damage.core.motion.ScrollEffects.APP_EFFECTS.map { it.id }
         /** Build C3 (DP2): a tier's checked effects as stored — the ids that tier offers, once each, in its rows' order. */
         fun tierEffects(t: wm.damage.core.motion.Transitions.Tier, ids: List<String>): List<String> =
             wm.damage.core.motion.Transitions.effectsOf(t).map { it.id }.filter { it in ids }

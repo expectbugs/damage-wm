@@ -179,12 +179,14 @@ object IconPaint {
      *  proportionally, matching how the drawn set behaves. Level 0 pixels stay
      *  unlit (the additive panel's transparency). */
     fun blit(g: Gray8, bm: Gray8, x: Int, y: Int, lv: Int) {
-        if (recorder?.drawIcon(g, bm, bm, x, y, lv) == true) return   // §41: from the cache, recorded
-        val f = lv.coerceIn(0, 255)
-        for (yy in 0 until bm.h) for (xx in 0 until bm.w) {
-            val v = bm[xx, yy] * f / 255
-            if (v > 0) g[x + xx, y + yy] = v
+        if (recorder?.drawIcon(g, bm, bm, x, y, lv) != true) {   // §41: from the cache, recorded; or painted here
+            val f = lv.coerceIn(0, 255)
+            for (yy in 0 until bm.h) for (xx in 0 until bm.w) {
+                val v = bm[xx, yy] * f / 255
+                if (v > 0) g[x + xx, y + yy] = v
+            }
         }
+        g.paintLog?.icon(bm, x, y)          // C4 K3a: a row's PIECE, read from what this blit left
     }
 }
 

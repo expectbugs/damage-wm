@@ -2,6 +2,17 @@ package wm.damage.core.gfx
 
 import wm.damage.core.geom.Rect
 
+/** C4 K3a: a surface's paint, item by item — what a row's ROWS record is made of (`RowRecords.describe`). */
+interface PaintLog {
+    /** [Gray8.fillRect] wrote [v] over [w]×[h] from ([x], [y]), clipped to the surface (never empty). */
+    fun fill(x: Int, y: Int, w: Int, h: Int, v: Int)
+    /** `IconPaint.blit` drew [bm] with its corner at ([x], [y]); told after the blit, so the surface holds what it left. */
+    fun icon(bm: Gray8, x: Int, y: Int)
+    /** C4 K4b: a polygon, an ellipse or a [Gray8.blit] writes inside [w]×[h] from ([x], [y]) — [draw] draws it (called once,
+     *  the surface's own log off), so the box can be read before and after. */
+    fun ink(x: Int, y: Int, w: Int, h: Int, draw: () -> Unit)
+}
+
 /**
  * The composition surface: one byte per pixel, 0..255, quantized to the panel's
  * 16 levels only at pack time. Drawing primitives are pure Kotlin so they render
@@ -13,6 +24,18 @@ import wm.damage.core.geom.Rect
  */
 class Gray8(val w: Int, val h: Int) {
     val pix = ByteArray(w * h)
+
+    /** C4 K3a: told of every [fillRect] and every `IconPaint.blit` on this surface while a survey keeps a row's paint
+     *  (`CachedText.survey`'s paint list, set by `CachedText.via` on its relay temp); null otherwise. Loop only. C4 K4b: and
+     *  of [fillPolygon], [fillEllipse], [outlineEllipse] and [blit] ([PaintLog.ink]) — a bare [set] and [blend] stay past
+     *  it: a call a pixel. */
+    @JvmField var paintLog: PaintLog? = null
+
+    /** C4 K4b: [draw] — told to [log] as one drawing inside the box. */
+    private inline fun inked(log: PaintLog, x: Int, y: Int, rw: Int, rh: Int, crossinline draw: () -> Unit) {
+        paintLog = null
+        try { log.ink(x, y, rw, rh) { draw() } } finally { paintLog = log }
+    }
 
     fun clear(v: Int = 0) = pix.fill(v.toByte())
 
@@ -33,6 +56,7 @@ class Gray8(val w: Int, val h: Int) {
         // content half-drawn with no damage hint (the L1 class), where a
         // no-op is what the clipping contract already promises everywhere else
         if (x1 <= x0 || y1 <= y0) return
+        paintLog?.fill(x0, y0, x1 - x0, y1 - y0, v)
         val b = v.toByte()
         for (yy in y0 until y1) pix.fill(b, yy * w + x0, yy * w + x1)
     }
@@ -47,6 +71,7 @@ class Gray8(val w: Int, val h: Int) {
     /** Solid ellipse inside the box (x,y,rw,rh). */
     fun fillEllipse(x: Int, y: Int, rw: Int, rh: Int, v: Int) {
         if (rw <= 0 || rh <= 0) return
+        paintLog?.let { log -> return inked(log, x, y, rw, rh) { fillEllipse(x, y, rw, rh, v) } }
         val cx = x + rw / 2.0; val cy = y + rh / 2.0
         val ax = rw / 2.0; val ay = rh / 2.0
         for (yy in y until y + rh) {
@@ -62,6 +87,7 @@ class Gray8(val w: Int, val h: Int) {
 
     /** Ellipse outline of the given stroke width (drawn as outer minus inner). */
     fun outlineEllipse(x: Int, y: Int, rw: Int, rh: Int, v: Int, width: Int) {
+        paintLog?.let { log -> return inked(log, x, y, rw, rh) { outlineEllipse(x, y, rw, rh, v, width) } }
         val tmp = Gray8(rw + 2, rh + 2)
         tmp.fillEllipse(1, 1, rw, rh, 1)
         if (rw > 2 * width && rh > 2 * width)
@@ -89,6 +115,7 @@ class Gray8(val w: Int, val h: Int) {
     /** Scanline-filled polygon. */
     fun fillPolygon(xs: IntArray, ys: IntArray, v: Int) {
         if (xs.size < 3) return
+        paintLog?.let { log -> return inked(log, xs.min(), ys.min(), xs.max() - xs.min() + 1, ys.max() - ys.min() + 1) { fillPolygon(xs, ys, v) } }
         val minY = ys.min().coerceAtLeast(0)
         val maxY = ys.max().coerceAtMost(h - 1)
         val n = xs.size
@@ -115,6 +142,7 @@ class Gray8(val w: Int, val h: Int) {
 
     /** Copy a rect from another surface (same-size rows, clipped). */
     fun blit(src: Gray8, srcRect: Rect, dx: Int, dy: Int) {
+        paintLog?.let { log -> return inked(log, dx, dy, srcRect.w, srcRect.h) { blit(src, srcRect, dx, dy) } }
         // Whole rows that need no clipping copy as rows. Identical result to
         // the per-pixel path below — which still runs for anything that hangs
         // off an edge — and this is the shell's hottest copy: the slides, the

@@ -99,7 +99,7 @@ private data class Ctl(
 
 @Serializable
 private data class WireOp(
-    val k: String,                       // "kf" | "d" | "c" | "cp" | "sp" | "cw" | "dt" | "di" | "dt2" | "di2" | "fl" | "cl" | "ph" | "cw2"
+    val k: String,                       // "kf" | "d" | "c" | "cp" | "sp" | "cw" | "dt" | "di" | "dt2" | "di2" | "fl" | "lu" | "cl" | "ph" | "cw2"
     /** §40: a cache offset (the font table for "dt", the image for "di"). */
     val off: Int = 0,
     val box: List<Int> = emptyList(),
@@ -141,6 +141,8 @@ data class WireState(
     // build C2 (stage DP1): the `Local input` row's words and S_heard at the start, so a shell across the seam reads the
     // far end's local input; an older peer reads the defaults ("", 0). (`Taps` is a Settings row since DP2.)
     val localInput: String = "", val bindSHeard0: Int = 0, val bindArmUptime: Long = 0,
+    // build C4 (§8.7): stage 6 in force on the far end; an older peer reads false (pictures)
+    val rowsStage: Boolean = false,
 )
 
 // named on both sides: the two classes order their fields differently, and a
@@ -155,7 +157,7 @@ private fun LinkState.toWire() = WireState(connected = connected, started = star
     floorSamples = floorSamples, transferSamples = transferSamples,
     worn = worn, wearSwitch = wearSwitch,
     linkIntervalMs = linkIntervalMs, linkLatency = linkLatency, carrierUp = carrierUp,
-    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime)
+    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime, rowsStage = rowsStage)
 
 private fun WireState.toState() = LinkState(connected = connected, started = started, leaseHeld = leaseHeld,
     inFlight = inFlight, window = window, ackMsEma = ackMsEma, bytesPerSecEma = bytesPerSecEma,
@@ -166,7 +168,7 @@ private fun WireState.toState() = LinkState(connected = connected, started = sta
     worn = worn, wearSwitch = wearSwitch,
     floorSamples = floorSamples, transferSamples = transferSamples,
     linkIntervalMs = linkIntervalMs, linkLatency = linkLatency, carrierUp = carrierUp,
-    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime,
+    localInput = localInput, bindSHeard0 = bindSHeard0, bindArmUptime = bindArmUptime, rowsStage = rowsStage,
     capability = capability, rssiDbm = rssiDbm, transportName = "remote:$transportName", detail = detail)
 
 private fun DataOutputStream.send(c: Ctl, blob: ByteArray? = null) {
@@ -608,6 +610,9 @@ class RemoteTransportClient(
             }
             is DisplayOp.DrawImage2 -> ops.add(WireOp("di2", box = listOf(op.xL, op.xR, op.y, 0), src = listOf(op.w, op.h, 0, 0), disp = op.options, off = op.off4))
             is DisplayOp.Fill -> ops.add(WireOp("fl", src = op.left.wire(), dst = op.right.wire(), disp = op.level))
+            // stage P2: the table's sixteen nibbles as four 16-bit groups, entry 4i + j in group i's nibble j (high first)
+            is DisplayOp.Lut -> ops.add(WireOp("lu", src = op.left.wire(), dst = op.right.wire(),
+                box = List(4) { i -> (0 until 4).fold(0) { a, j -> (a shl 4) or op.table[4 * i + j] } }))
             is DisplayOp.Clip -> ops.add(WireOp("cl", src = op.left.wire(), dst = op.right.wire()))
             is DisplayOp.PresentHint -> ops.add(WireOp("ph", box = listOf(op.y0, op.y1, 0, 0)))
             is DisplayOp.CacheWrite2 -> { ops.add(WireOp("cw2", len = op.payload.size)); blobLen += op.payload.size }
@@ -1008,6 +1013,7 @@ class RemoteTransportServer(
                                 }
                                 "di2" -> ops.add(DisplayOp.DrawImage2(w.off, w.box[0], w.box[1], w.box[2], w.disp, w.src[0], w.src[1]))
                                 "fl" -> ops.add(DisplayOp.Fill(w.src.rect(), w.dst.rect(), w.disp))
+                                "lu" -> ops.add(DisplayOp.Lut(w.src.rect(), w.dst.rect(), IntArray(16) { e -> (w.box[e / 4] shr (4 * (3 - e % 4))) and 0xF }))
                                 "cl" -> ops.add(DisplayOp.Clip(w.src.rect(), w.dst.rect()))
                                 "ph" -> ops.add(DisplayOp.PresentHint(w.box[0], w.box[1]))
                                 "cw2" -> {

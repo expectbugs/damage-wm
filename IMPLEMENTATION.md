@@ -716,7 +716,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   below `PlayerCore.QUIET_PCT` = 10 %; **scroll = volume, tap = the Music menu**) → QUEUE (follows `qid`) · TRACK
   INFO · BROWSE · LYRICS (scroll = ±50 ms per output) · SEEK · VOLUME · MUSIC MODE (the shell's EXCLUSIVE mode:
   `enterExclusive`/`exitExclusive`, `paintExclusive(g, safe, full)` returning one rect per surface). Delete
-  playlist is Cancel-first with the unrecoverable row at index 2; Save over is asked twice. Global holds
+  playlist and Save over are asked twice in the one confirm. Global holds
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
@@ -771,7 +771,7 @@ deviations). To work on it:
   sequence within an epoch) and `RemoteTorrentsProvider` (phone: 2 s focused / 15 s idle, event replay).
 - **`TorrentsGlasses`** over `TorrentsCore` (`TorrentsWindow(…)` the factory; "The shared window core" above) —
   TRANSFERS (six filters incl. **seeding < 1 week**; the cursor follows row identity) →
-  the transfer MENU (… Delete + files behind a double confirm, the unrecoverable row at index 2) → DETAILS · the
+  the transfer MENU (… Delete + files asked twice in the one confirm) → DETAILS · the
   wrap-end MENU (Browse · Search via the keyboard · …) → CATEGORIES → LISTING → TORRENT → the add MENU.
   Notifications `torrent · done/error`, raised on the PC, deep-link to `t:<hash>`, gated by Settings → Torrents;
   `open("t:<hash>")` / `open("tl:<fid>")`. Face Fira Sans; icon theme `qbittorrent`.
@@ -804,8 +804,9 @@ exact targeting, no `-C` attach); the desk's terminal attaches one `tmux -C` cli
   notice record (`TmuxCore`, above). Config (quick keys/snippets/patterns) is
   served WITH the session list — `~/.damage/config.json` on the PC is the one tuning point.
 - **`TmuxGlasses`** over `TmuxCore` (`TmuxWindow(…)` the factory) — SESSIONS → LIVE (canvas; **scroll-up IS scrollback**) → HISTORY → KEYS → SNIPPETS / WINDOWS
-  (targets `=s:idx`, never `select-window`) / SESSION_ACTIONS (mute · Fit pane 64×22 · select · rename · the
-  `kill-session` confirm). **Typed text always stages a TYPE_CONFIRM**; a quiet host says so on every level and
+  (targets `=s:idx`, never `select-window`) / SESSION_ACTIONS (mute · Fit pane 64×22 · select · rename · kill).
+  **Typed text always asks in the shell's one confirm** (`ShellServices.openConfirm`, Cancel at rest), and a kill asks
+  twice there; a quiet host says so on every level and
   in Main's row (§30); the alert's tap opens the session (§29). Settings → Tmux: Context rows · Alerts · Update
   · Size (default 480).
 - **Shell additions**: `CanvasView.onScroll/onTap`, `DamageWindow.onTypedText` + LOUD refusal when nothing
@@ -1047,14 +1048,15 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
-  · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c). Set only by `c1=N`, armed at the next session start, never above the build's top
+  · 2 and the 256 KiB cache · 3 and ENGINE · 4 and BIND (C2) · 5 and EFFECTS (C3; RIGHT's flags 0x7c) · 6 and the phone's
+  text rows (C4; stage 5's flags) · 7 and PULSE (C4; 0xfc). Set only by `c1=N`, armed at the next session start, never above the build's top
   stage; a reset within `HOLD_BACK_MS` of an arming (RIGHT's uptime, or LEFT's link ending) drops stages 1–3 one stage
-  and arms a stored 4 or 5 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
+  and arms a stored 4..7 as 3 without lowering it. `transport/LadderRecord.kt` keeps the stage, the last stage-4
   arming, the case-in, the hold-back and the session's cache size in the phone's files, so an install keeps them.
   `MotionTransportTest` (each stage adds only its own change; stage 0 writes the awake start byte for byte),
   `BindTransportTest`, `LocalStartTest`.
-- **`tools/ladder.py state|4|5`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
-  0x7c stage 5) and sends nothing; `4` or `5` sends `c1=N`, `rest=on`, `rest=off` over the phone's replica WebSocket,
+- **`tools/ladder.py state|4|5|6|7`** (0.84): `state` reads RIGHT's newest flags from the phone's `/log` (0x3c stage 4,
+  0x7c stage 5 or 6, 0xfc stage 7) and sends nothing; a stage sends `c1=N`, `rest=on`, `rest=off` over the phone's replica WebSocket,
   so a session start arms it. Reads `token`, `phoneHost`, `replicaPort` from the config; the system Python's
   `websockets`; no self-test. Stage 4 is the way back from 5 without a Claude session.
 - **The motion DSL and its encoders** (`motion/Motion.kt`, from §5's and §7's text, never the fork's C):
@@ -1162,6 +1164,17 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
   `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` and
   `music-wipe-*` strips.
+- **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
+  period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
+  next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone, a new stretch only into an
+  idle link (no flush of this session unanswered: `Shell.flushesOut`; a count 0 does not wait) and ahead of the next piece
+  of a staging run; `pulseStopNow` submits
+  count 0 before Brightness goes to auto; none at a sleep (the lease's release clears the schedule); a failed one is said,
+  never sent again · `ShellServices.beatsFrom`: Music offers the beats of what Damage's own player plays, in front or not, and loads
+  them only when the shell asks (the row on and able to send) · the transport's `pulseGate`, and `endPulse` before a probe's disarm. The journal's `pulse`
+  notes say each one sent, stopped or failed (a refused image is a "failed") and why none is; RIGHT's refusal of one is a
+  `motion` note. `PulseChainTest`, `PulseShellTest`,
+  `BindTransportTest`.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND
   build, one row per tier opening its sub menu (0.84): Scroll (`Scroll effect`, `Scroll length` 300 ms, `Scroll
   frames` Auto); at stage 5 Select, Close / Back, Lock Screen (450 ms, 10 frames, a checkbox per effect; Depth, Depth,

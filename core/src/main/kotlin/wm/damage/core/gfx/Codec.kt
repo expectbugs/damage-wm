@@ -168,6 +168,16 @@ object Pack {
     /** 0..255 gray -> 0..15 level, same rounding as render_shots.py quantize(). */
     fun level(v: Int): Int = minOf(15, (v + 8) / 17)
 
+    /** Stage P2, mode 22's pixel rule (`FIRMWARE.md` §4: every pixel p becomes lut[p]) on a gray buffer: each pixel's
+     *  level (as [level] rounds it) through [table], written back as that level's gray. The shell's truth and the
+     *  compositor's shadows both go through this one function, so the two cannot model the op differently. */
+    fun applyLut(g: Gray8, r: Rect, table: IntArray) {
+        for (y in maxOf(0, r.y) until minOf(g.h, r.bottom)) for (x in maxOf(0, r.x) until minOf(g.w, r.right)) {
+            val i = y * g.w + x
+            g.pix[i] = (table[level(g.pix[i].toInt() and 0xFF)].coerceIn(0, 15) * 17).toByte()
+        }
+    }
+
     /** Pack a Gray8 rect into tight 4bpp rows, high nibble = left pixel, with a
      *  zero pad nibble ending an odd-width row (zlib_glue.c wire order). */
     fun rect(src: Gray8, r: Rect): ByteArray {

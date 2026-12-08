@@ -275,6 +275,31 @@ class EffectsSimTest {
     }
 
     // ------------------------------------------------------- §7.3 the owning instance, the held present, LAND
+    /** §7.4: a stagger of 0 is no stagger, so a PIECES' table is compared with its steps (5), 0 of them too; with a stagger the n
+     *  is steps − stagger, and only from stagger ≥ steps on is that comparison skipped: the table is walked (5) and the values
+     *  answer 12. The steps here are a parameter's. */
+    @Test
+    fun aPiecesTableAgainstItsStepsAndStagger_7_4() {
+        fun why(stagger: Int, p0: Int, table: ByteArray = byteArrayOf(4, 0) + u16(1000) + u16(2000) + u16(3000) + u16(4096), kind: Int = 4, ease: Int = 2): Int {
+            val r = Rig()
+            r.write(400, table)
+            val s = seg2(PIECES, 6, ease, kind = kind, src = if (kind == 4) 0 else 1, dxL = 8, lvl0 = 15, lvl1 = 15, table = 400, w1 = 4096, aux0 = 0x0101, aux1 = stagger shl 8)
+            s[30] = (0x80 or (13 shl 2)).toByte()                       // pref0: P0 into the steps
+            r.write(64, prog2(OWN, track(rect(100, 100, 40, 20), if (kind == 4) 0 else NONE, s)))
+            return if (r.msg(play(0, 20, 64, 1, p = intArrayOf(p0)))) 0 else r.reason()
+        }
+        for (kind in intArrayOf(4, 0)) {
+            assertEquals(0, why(0, 4, kind = kind), "kind $kind, stagger 0, the table's own n"); assertEquals(5, why(0, 6, kind = kind), "kind $kind, stagger 0, another n")
+            assertEquals(5, why(0, 0, kind = kind), "kind $kind, stagger 0, 0 steps"); assertEquals(12, why(0, 0, kind = kind, ease = 0), "kind $kind, 0 steps without a table")
+        }
+        assertEquals(0, why(2, 6), "stagger 2 of 6: n' = 4"); assertEquals(5, why(2, 4), "stagger 2 of 4: n' = 2")
+        val bad = byteArrayOf(4, 0) + u16(1000) + u16(2000) + u16(3000) + u16(4000)
+        for (p0 in intArrayOf(0, 1, 2)) {
+            assertEquals(12, why(2, p0), "stagger 2 of $p0: the comparison is skipped, the values refuse")
+            assertEquals(5, why(2, p0, table = bad), "stagger 2 of $p0: the table is still walked (E[n] = 4000)")
+        }
+    }
+
     /** A uniform layer-old PIECES moves the area right by D = ((8·f + 2048) >> 12): 2, 4, 6, 8 at f = 1024 … 4096 (linear,
      *  4 steps), from the panel's own picture, the vacate (1) behind it. A phone frame while it owns lands in the shadow
      *  and shows outside the owned rect only; the done owner holds step T until a CLOSE, whose present copies the shadow. */
@@ -816,6 +841,31 @@ class EffectsSimTest {
         assertEquals(1, r.motion().field40(), "nothing ended without the claim")
         r.sim.stockRepaint(r.arm, r.now)
         assertEquals(0, r.motion().field40(), "the stock path ends the done owner's mark")
+    }
+
+    /** §7.3 "The held present", the text's own reading (FZS; measured on the host build of the fork's C in the differential
+     *  fuzz's files 11059, 20172 and 25140: the panel is the new shadow outside the owned rect and the old picture inside):
+     *  the held copy does not read the lease. A done owner without LAND (T 1), the lease lapsed and no message has noticed
+     *  it; a top-level mode 3 (a v1 frame reads no lease) over the owned rect and around it: the copy leaves the rect out,
+     *  the hook's stock path ends the done owner, so the next frame's copy is whole. */
+    @Test
+    fun theHeldCopyDoesNotReadTheLease_7_3() {
+        val r = Rig()
+        r.write(64, prog2(OWN, track(rect(100, 100, 40, 20), 5, seg2(WAIT, 1))))
+        assertTrue(r.msg(play(0, 20, 64, 1)))
+        assertEquals(1, r.motion().field40(), "done and owning")
+        val held = r.panel(110, 105)
+        assertTrue(held != 12, "the owner's pose is not the frame's level ($held)")
+        r.now += 90_001L                                                     // the lease's 90,000 ticks, unnoticed
+        fun frame(box: Rect, fid: Int) =
+            assertTrue(r.msg(CfwModes.delta(box, Zl.encodeCfw(ByteArray(box.w / 2 * box.h) { 0xCC.toByte() }), fid)), "mode 3 at $box")
+        frame(Rect(80, 96, 80, 32), 1)                                       // level 12 over the owned rect and around it
+        assertEquals(12, r.shadow(110, 105), "the shadow takes the frame")
+        assertEquals(listOf(12, held), listOf(r.panel(84, 98), r.panel(110, 105)),
+            "the new shadow outside the owned rect, the old picture inside: the held copy does not read the lease")
+        assertEquals(0, r.motion().field40(), "the hook's stock path ends the done owner")
+        frame(Rect(0, 0, 8, 2), 2)
+        assertEquals(12, r.panel(110, 105), "no owner: the next copy is whole")
     }
 
     // ----------------------------------------------------------------------------- §7.8 the ring list, kind 3

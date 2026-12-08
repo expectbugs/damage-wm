@@ -28,11 +28,11 @@ class AlertDeliveryTest {
     @Test
     fun eachRowGatesOnlyItsOwnPath() {
         val r = DeliveryRig()
-        r.delivery.alert(rec(), Kind.RAISED)
+        r.delivery.alert(rec(), Kind.RAISED, offered = false)
         assertEquals(1, r.glasses.size); assertEquals(1, r.phone.loud().size)
 
         r.settings = ShellSettings(notifyAlerts = false)
-        r.delivery.alert(rec(), Kind.REPEAT)
+        r.delivery.alert(rec(), Kind.REPEAT, offered = false)
         assertEquals(1, r.glasses.size, "Notify · alerts off: no glasses notice")
         assertEquals(2, r.phone.loud().size, "…and the shade still gets it")
         r.delivery.cleared(rec(), NOON, raiseSaid = true)
@@ -42,17 +42,38 @@ class AlertDeliveryTest {
         r.settings = ShellSettings(notifyCleared = false)
         r.delivery.cleared(rec(), NOON, raiseSaid = true)
         assertEquals(2, r.glasses.size, "Notify · cleared off: no clear notice")
-        r.delivery.alert(rec(), Kind.RAISED)
+        r.delivery.alert(rec(), Kind.RAISED, offered = false)
         assertEquals(3, r.glasses.size, "Notify · cleared does not gate a raise")
 
         r.settings = ShellSettings()
         r.phoneOn = false
-        r.delivery.alert(rec(), Kind.RAISED)
+        r.delivery.alert(rec(), Kind.RAISED, offered = false)
         assertEquals(4, r.glasses.size, "Phone · alerts off leaves the glasses alone")
         assertEquals(3, r.phone.loud().size, "…and the shade gets nothing")
         r.delivery.cleared(rec(), NOON, raiseSaid = true)
         assertTrue(r.phone.cancels.isNotEmpty(), "a clear always withdraws the shade's notification")
         assertTrue(r.glasses.all { it.gatedBy == "Bastion" && it.source == "bastion" })
+    }
+
+    /** POP P3b (D54 item 2; `CONTRACT.md` §7.4: "the phone alone … offers no action"): the glasses' notice of a RAISED
+     *  alert carries its Acknowledge — `ack` with "<id>/<episode>" — only when said while the PC answers; said from the
+     *  copy alone, an acknowledged alert, a clear and "home unreachable" carry none. */
+    @Test
+    fun aRaisedAlertSaidWhileThePcAnswersCarriesItsAcknowledge_P3b() {
+        val r = DeliveryRig()
+        val ack = wm.damage.core.shell.Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "fresh_full/3")
+        r.delivery.alert(rec(), Kind.RAISED, offered = true)
+        assertEquals(listOf(ack), r.glasses.last().actions, "raised, the PC answering: Acknowledge on the box")
+        r.delivery.alert(rec(), Kind.REPEAT, offered = true)
+        assertEquals(listOf(ack), r.glasses.last().actions, "a repeat too")
+        r.delivery.alert(rec(), Kind.RAISED, offered = false)
+        assertEquals(emptyList(), r.glasses.last().actions, "said from the copy alone: none")
+        r.delivery.alert(rec(state = AlertState.ACKED), Kind.REPEAT, offered = true)
+        assertEquals(emptyList(), r.glasses.last().actions, "acknowledged already: none")
+        r.delivery.cleared(rec(), NOON, raiseSaid = true)
+        assertEquals(emptyList(), r.glasses.last().actions, "a clear: none")
+        r.delivery.homeRaise("home unreachable", release = false)
+        assertEquals(emptyList(), r.glasses.last().actions, "home unreachable: none")
     }
 
     /** Fix round 1 (review 1, note 8): turning `Phone · alerts` off withdraws the bus notifications from the shade at
@@ -61,8 +82,8 @@ class AlertDeliveryTest {
     @Test
     fun thePhoneRowReconcilesTheShadeAtOnce() {
         val r = DeliveryRig()
-        r.delivery.alert(rec("fresh_full"), Kind.RAISED)
-        r.delivery.alert(rec("pump_fault", Severity.URGENT), Kind.RAISED)
+        r.delivery.alert(rec("fresh_full"), Kind.RAISED, offered = false)
+        r.delivery.alert(rec("pump_fault", Severity.URGENT), Kind.RAISED, offered = false)
         assertEquals(setOf("fresh_full", "pump_fault"), r.phone.shown.toSet())
         val glasses = r.glasses.size
         val loud = r.phone.loud().size
@@ -83,8 +104,8 @@ class AlertDeliveryTest {
     fun phoneNotificationsGatesNothingHere() {
         for (pn in listOf(false, true)) {
             val r = DeliveryRig(ShellSettings(phoneNotifications = pn))
-            r.delivery.alert(rec(), Kind.RAISED)
-            r.delivery.alert(rec(sev = Severity.URGENT), Kind.RAISED)
+            r.delivery.alert(rec(), Kind.RAISED, offered = false)
+            r.delivery.alert(rec(sev = Severity.URGENT), Kind.RAISED, offered = false)
             r.delivery.acked(rec(state = AlertState.ACKED))
             assertEquals(2, r.phone.loud().size, "Phone notifications=$pn: the shade gets both raises")
             assertEquals(1, r.phone.posts.count { it.silent && it.acked }, "and the acknowledgement")
@@ -97,7 +118,7 @@ class AlertDeliveryTest {
             r.shell.start(); r.settle("start")
             val phone = FakePhone()
             val d = AlertDelivery(r.shell, phone) { true }
-            d.alert(rec(sev = Severity.URGENT, id = "pump_fault", text = "Water pump fault", value = "on"), Kind.RAISED)
+            d.alert(rec(sev = Severity.URGENT, id = "pump_fault", text = "Water pump fault", value = "on"), Kind.RAISED, offered = false)
             waitUntil(10_000, 10, { "the notice is up (${r.posted()})" }) { r.posted().any { it.thread == "pump_fault" } }
             val n = r.posted().single { it.thread == "pump_fault" }
             assertTrue(n.body.startsWith("urgent · Water pump fault · on · "), n.body)
@@ -112,12 +133,12 @@ class AlertDeliveryTest {
     fun theBodyIsWholeAndInTheDevicesZone() {
         val r = DeliveryRig()
         val long = "Grey tank above the line it should never reach, check the valve under the sink before anything else"
-        r.delivery.alert(rec(text = long), Kind.RAISED)
+        r.delivery.alert(rec(text = long), Kind.RAISED, offered = false)
         assertEquals("$long · 91 · 11:00", r.glasses.single().body, "never cut")
-        r.delivery.alert(rec(sev = Severity.URGENT, value = ""), Kind.RELEASE)
+        r.delivery.alert(rec(sev = Severity.URGENT, value = ""), Kind.RELEASE, offered = false)
         assertEquals("urgent · Fresh tank nearly full · since 11:00", r.glasses.last().body, "no empty value segment")
         r.zone = java.time.ZoneId.of("America/Chicago")
-        r.delivery.alert(rec(), Kind.RAISED)
+        r.delivery.alert(rec(), Kind.RAISED, offered = false)
         assertEquals("Fresh tank nearly full · 91 · 05:00", r.glasses.last().body, "HH:MM in the device's zone")
         r.delivery.acked(rec(state = AlertState.ACKED))
         assertEquals("acknowledged · Fresh tank nearly full · 91 · 05:00", r.phone.posts.last().body)

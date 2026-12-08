@@ -299,7 +299,10 @@ abstract class CfwTransportBase(
                 // build C3 (§7.11, §5.8's rule with EFFECTS added): a disarm of EFFECTS also waits for a CLOSE-all on both
                 // lenses — mid-transition it would refuse the in half and leave the out half owning
                 val clearsEffects = clears(DamageMsg.FLAG_EFFECTS)
-                if (clearsBind || clearsEngine || clearsEffects) scope.launch {
+                // build C4 (§8.9): and one that clears PULSE only after a count 0 has — a disarm ends no schedule
+                val clearsPulse = clears(DamageMsg.FLAG_PULSE)
+                if (clearsBind || clearsEngine || clearsEffects || clearsPulse) scope.launch {
+                    if (clearsPulse && !endPulse(epoch, "the probe's flags clear PULSE")) return@launch
                     if (clearsBind && !discardAllLocal(epoch, "the probe's flags clear BIND")) return@launch
                     if ((clearsEngine || clearsEffects) && !closeAllMotion(epoch, "the probe's flags clear ${if (clearsEngine) "ENGINE" else "EFFECTS"}")) return@launch
                     send()
@@ -307,7 +310,7 @@ abstract class CfwTransportBase(
                 else send()
             }
             // build C1 (C1-decisions A.17, spec §6.1): the arming ladder's stage, set only here, by hand — 0 nothing, 1
-            // ZWRITE, 2 and the 256 KiB cache, 3 and ENGINE. It takes effect at the next session start; never advanced
+            // ZWRITE, 2 and the 256 KiB cache, 3 and ENGINE (and 4 BIND, 5 EFFECTS, 6 text rows, 7 PULSE). It takes effect at the next session start; never advanced
             // by the transport (a hold-back only lowers it).
             "c1" -> {
                 val n = value.toIntOrNull()
@@ -324,7 +327,9 @@ abstract class CfwTransportBase(
                 emitNote("keeper", "C1 ladder: stage ${was.stage} → $n (${ladderSays(n)}) — the next session start arms it" +
                     (caps?.let { if (!isC1(it)) "; this build reports no C1 bit, so it arms nothing"
                         else if (n >= BIND_STAGE && !hasBind(it)) "; this build reports no local input (bit 10), so it arms stage 3"
-                        else if (n == LADDER_TOP_STAGE && !hasEffects(it)) "; this build can arm 4 (no effects, bit 11)" else "" } ?: "") +
+                        else if (n >= EFFECTS_STAGE && !hasEffects(it)) "; this build can arm 4 (no effects, bit 11)"
+                        else if (n >= ROWS_STAGE && !hasRows(it)) "; this build can arm 5 (no text rows, bit 12)"
+                        else if (n >= PULSE_STAGE && !hasPulse(it)) "; this build can arm 6 (no Pulse, bit 13)" else "" } ?: "") +
                     (if (n >= BIND_STAGE && was.holdBackAt != null) "; local input's hold-back (${was.holdBackWhy}) is lifted" else ""))
                 refreshLocalState()
             }
@@ -840,7 +845,8 @@ abstract class CfwTransportBase(
             // as the read came in): BIND is left out and the rest is armed — one stage, never more
             // build C3 (§7.9 as ruled, decisions W, D-1): after an arming of stage 5 the same rule leaves out BIND and
             // EFFECTS both — a held-back stage 4 or 5 arms stage 3
-            val topBits = DamageMsg.FLAG_BIND or DamageMsg.FLAG_EFFECTS
+            // build C4 (§8.7): and PULSE — a reset after 6 or 7 lands at 3 as well
+            val topBits = DamageMsg.FLAG_BIND or DamageMsg.FLAG_EFFECTS or DamageMsg.FLAG_PULSE
             if (ladderArmedStage >= BIND_STAGE && extraLeft and topBits != 0) {
                 heldBackForResetAt = resetAt
                 extraLeft = extraLeft and topBits.inv()
@@ -1159,7 +1165,11 @@ abstract class CfwTransportBase(
      *  a rung counts only when its own change goes out): ENGINE is stage 3's, the 256 KiB size stage 2's, ZWRITE
      *  stage 1's. A build without the engine (0x17f) at stage 3 thus records 2, and its hold-back drops the size. */
     private fun ladderStageOf(set: Int): Int = when {
-        set and DamageMsg.FLAG_EFFECTS != 0 && hasEffects(damageCaps) -> LADDER_TOP_STAGE   // build C3: EFFECTS is stage 5's
+        // build C4 (§8.7): PULSE is stage 7's, on a session whose start armed stage 6's text rows
+        set and DamageMsg.FLAG_PULSE != 0 && hasPulse(damageCaps) && _state.value.rowsStage -> PULSE_STAGE
+        // build C4 (§8.7): stage 6 arms stage 5's flags (0x7c) and adds only the phone's text rows — it is 6 when this
+        // session's start armed it ([LinkState.rowsStage]: the stored stage 6 on a bit-12 build), else 5
+        set and DamageMsg.FLAG_EFFECTS != 0 && hasEffects(damageCaps) -> if (_state.value.rowsStage) ROWS_STAGE else EFFECTS_STAGE   // build C3: EFFECTS is stage 5's
         set and DamageMsg.FLAG_BIND != 0 && hasBind(damageCaps) -> BIND_STAGE      // build C2: BIND is stage 4's
         set and DamageMsg.FLAG_ENGINE != 0 -> C1_TOP_STAGE
         ladderSizeInForce -> LADDER_SIZE_STAGE
@@ -1180,19 +1190,32 @@ abstract class CfwTransportBase(
             (if (stage >= 3 && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_ENGINE else 0) or
             (if (stage >= BIND_STAGE && hasBind(caps) && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_BIND else 0) or
             // build C3 (§7.9): stage 5 is EFFECTS with stage 4's flags (0x7c), on a bit-11 build only
-            (if (stage >= LADDER_TOP_STAGE && hasEffects(caps) && hasBind(caps) && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_EFFECTS else 0)
+            // build C4 (§8.7): stage 6 adds no flag (ROWS is gated by EFFECTS on the glasses)
+            (if (stage >= EFFECTS_STAGE && hasEffects(caps) && hasBind(caps) && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_EFFECTS else 0) or
+            // build C4 (§8.7): stage 7 is PULSE with stage 5's flags (0xfc), on a build that arms stage 6 and reports bit 13
+            (if (stage >= PULSE_STAGE && buildTop(caps) >= PULSE_STAGE && caps!!.has(DamageMsg.FEATURE_ENGINE)) DamageMsg.FLAG_PULSE else 0)
     }
 
     /** The flag bits the ladder owns on a build with [caps]: ZWRITE and ENGINE on a C1 build, and BIND on a bit-10 build.
      *  A hand-set wish never carries them past the stage (the probe's rule, §6.8). */
     private fun ladderBits(caps: DamageMsg.Caps?): Int = if (!isC1(caps)) 0 else C1_FLAGS or (if (hasBind(caps)) DamageMsg.FLAG_BIND else 0) or
-        (if (hasEffects(caps)) DamageMsg.FLAG_EFFECTS else 0)
+        (if (hasEffects(caps)) DamageMsg.FLAG_EFFECTS else 0) or (if (hasPulse(caps)) DamageMsg.FLAG_PULSE else 0)
 
     /** Build C3: a build that reports effects (`FIRMWARE.md` §7.9: features bit 11, contract 2). */
     private fun hasEffects(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_EFFECTS)
 
-    /** Build C3: the highest stage this build arms — 5 with bit 11, 4 with bit 10, else 3 (§6.8, §7.9). */
-    private fun buildTop(caps: DamageMsg.Caps?): Int = if (hasEffects(caps) && hasBind(caps)) LADDER_TOP_STAGE else if (hasBind(caps)) BIND_STAGE else C1_TOP_STAGE
+    /** Build C4: a build that reports text rows (`FIRMWARE.md` §8.7: features bit 12, contract 2). */
+    private fun hasRows(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_ROWS)
+
+    /** Build C4: a build that reports Global Pulse (`FIRMWARE.md` §8.7: features bit 13, contract 2). */
+    private fun hasPulse(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_PULSE)
+
+    /** Build C3: the highest stage this build arms — 5 with bit 11, 4 with bit 10, else 3 (§6.8, §7.9); build C4 (§8.7): 6
+     *  with bit 12 as well (a stored 6 on a build without it arms 5), 7 with bit 13 as well (a stored 7 without it: 6,
+     *  without bit 12 either: 5). */
+    private fun buildTop(caps: DamageMsg.Caps?): Int = if (hasEffects(caps) && hasBind(caps))
+            (if (!hasRows(caps)) EFFECTS_STAGE else if (hasPulse(caps)) PULSE_STAGE else ROWS_STAGE)
+        else if (hasBind(caps)) BIND_STAGE else C1_TOP_STAGE
 
     /** Build C2: a build that reports local input (`FIRMWARE.md` §6.8: features bit 10, contract 2). */
     private fun hasBind(caps: DamageMsg.Caps?): Boolean = caps != null && caps.contract >= DamageMsg.CONTRACT && caps.has(DamageMsg.FEATURE_BIND)
@@ -1202,9 +1225,15 @@ abstract class CfwTransportBase(
     private fun effectiveStage(): Int = record.let { r -> if (r.stage >= BIND_STAGE && r.holdBackAt != null) C1_TOP_STAGE else r.stage }
 
     /** What a hold-back of the stored stage [stage] keeps off on a build with [caps], in words (§7.9: the row and the
-     *  keeper's note say it): local input at stage 4, effects and local input where the build arms 5. */
-    private fun heldBackWhat(stage: Int, caps: DamageMsg.Caps?): String =
-        if (minOf(stage, buildTop(caps)) >= LADDER_TOP_STAGE) "effects and local input" else "local input"
+     *  keeper's note say it): local input at stage 4, effects and local input where the build arms 5, and text rows too
+     *  where it arms 6, and Pulse where it arms 7 (§8.7: a reset after stage 6 or 7 lands at stage 3, as stages 4 and 5
+     *  do). */
+    private fun heldBackWhat(stage: Int, caps: DamageMsg.Caps?): String = when {
+        minOf(stage, buildTop(caps)) >= PULSE_STAGE -> "Pulse, text rows, effects and local input"
+        minOf(stage, buildTop(caps)) >= ROWS_STAGE -> "text rows, effects and local input"
+        minOf(stage, buildTop(caps)) >= EFFECTS_STAGE -> "effects and local input"
+        else -> "local input"
+    }
 
     /** The cache size a start asks for at [stage]: 256 KiB from stage 2 on a bit-8 build, else §4's 160. */
     private fun ladderKib(stage: Int, caps: DamageMsg.Caps?): Int =
@@ -1218,13 +1247,19 @@ abstract class CfwTransportBase(
             2 -> "ZWRITE and the 256 KiB cache"
             3 -> "ZWRITE, the 256 KiB cache and ENGINE"
             4 -> "ZWRITE, the 256 KiB cache, ENGINE and BIND"
-            else -> "ZWRITE, the 256 KiB cache, ENGINE, BIND and EFFECTS"
+            5 -> "ZWRITE, the 256 KiB cache, ENGINE, BIND and EFFECTS"
+            6 -> "ZWRITE, the 256 KiB cache, ENGINE, BIND, EFFECTS and text rows"
+            else -> "ZWRITE, the 256 KiB cache, ENGINE, BIND, EFFECTS, text rows and PULSE"
         }
         return when {
             caps == null || stage == 0 -> words
             !isC1(caps) -> "$words — this build reports no C1 bit, so it arms nothing"
             stage >= BIND_STAGE && !hasBind(caps) -> "${ladderSays(C1_TOP_STAGE)}: stage 3, as this build reports no local input (bit 10)"
-            stage >= LADDER_TOP_STAGE && !hasEffects(caps) -> "${ladderSays(BIND_STAGE)}: this build can arm 4 (no effects, bit 11)"
+            stage >= EFFECTS_STAGE && !hasEffects(caps) -> "${ladderSays(BIND_STAGE)}: this build can arm 4 (no effects, bit 11)"
+            // build C4 (§8.7): a stored 6 on a build without bit 12 arms 5
+            stage >= ROWS_STAGE && !hasRows(caps) -> "${ladderSays(EFFECTS_STAGE)}: this build can arm 5 (no text rows, bit 12)"
+            // and a stored 7 on a build without bit 13 arms 6
+            stage >= PULSE_STAGE && !hasPulse(caps) -> "${ladderSays(ROWS_STAGE)}: this build can arm 6 (no Pulse, bit 13)"
             else -> words
         }
     }
@@ -1518,6 +1553,19 @@ abstract class CfwTransportBase(
         throw LintError(why)
     }
 
+    /** Build C4 (`FIRMWARE.md` §8.9): no PULSE ([CfwModes.carriesPulse]) leaves the phone unless DamageCaps bit 13 is
+     *  reported and PULSE is in force (the ladder's stage 7, armed this session). Beside [bindGate] and [effectsGate]. */
+    private fun pulseGate(image: ByteArray) {
+        if (!CfwModes.carriesPulse(image)) return
+        val st = _state.value
+        if (hasPulse(damageCaps) && st.flagsInForce and DamageMsg.FLAG_PULSE != 0) return
+        val why = "a ${image.size} B image carrying a PULSE (mode ${image[0].toInt() and 0xFF}) is not sent: " +
+            (if (!hasPulse(damageCaps)) "this build reports no Pulse (DamageCaps bit 13)" else
+                "PULSE is not in force (flags 0x${st.flagsInForce.toString(16)}, stage ${record.stage})")
+        emitFault("pulse", why)
+        throw LintError(why)
+    }
+
     /** Build C2-FD (decisions AM.2): whether a flush's local-input [tail] may still go — BIND in force as [bindGate] reads
      *  it. The rules build a tail only while BIND is in force; a hand disarm (AG.2) or the sleep's release
      *  ([setLease]) can take BIND out of the state while the flush waits for the lane, and the tail then means nothing
@@ -1525,13 +1573,15 @@ abstract class CfwTransportBase(
      *  and the drawing goes on its own ([alone]: the flush held nothing else and completes with nothing sent). The gate
      *  stays the guard for every other image. Build C3 (decisions W, D-6): a tail that carries a C3 form (a LIST-RING, a
      *  kind-3 SET: [CfwModes.carriesEffects]) also needs EFFECTS as [effectsGate] reads it — a lease end, the sleep's
-     *  release or a hand disarm of EFFECTS drops that tail the same way, so the drawing in the flush still goes. */
+     *  release or a hand disarm of EFFECTS drops that tail the same way, so the drawing in the flush still goes. Build C4
+     *  (§8.9): and a PULSE, which goes alone, needs PULSE as [pulseGate] reads it. */
     private fun tailStillBound(tail: List<ByteArray>, alone: Boolean): Boolean {
         val flags = _state.value.flagsInForce
         val bound = hasBind(damageCaps) && flags and DamageMsg.FLAG_BIND != 0
         val effects = tail.none { CfwModes.carriesEffects(it) } || (hasEffects(damageCaps) && flags and DamageMsg.FLAG_EFFECTS != 0)
-        if (bound && effects) return true
-        emitNote("local", "a flush's ${tail.size} local-input message(s) not sent: ${if (!bound) "BIND" else "EFFECTS"} is no longer in force " +
+        val pulse = tail.none { CfwModes.carriesPulse(it) } || (hasPulse(damageCaps) && flags and DamageMsg.FLAG_PULSE != 0)
+        if (bound && effects && pulse) return true
+        emitNote("local", "a flush's ${tail.size} local-input message(s) not sent: ${if (!bound) "BIND" else if (!effects) "EFFECTS" else "PULSE"} is no longer in force " +
             "(flags 0x${flags.toString(16)}) — " + if (alone) "nothing else was in the flush" else "its drawing goes without them")
         return false
     }
@@ -1701,6 +1751,26 @@ abstract class CfwTransportBase(
             throw e
         } catch (e: Exception) {
             emitNote("motion", "CLOSE of every instance not acked ($why): ${e.message} — nothing that depends on it is sent")
+            false
+        }
+    }
+    /** Build C4 (`FIRMWARE.md` §8.9): a PULSE with count 0 on the image lane, waited to its ack in [closeAllMotion]'s shape —
+     *  before a mid-session PULSE disarm (the probe path only), as a disarm ends no schedule. False, with a note, when it
+     *  was not queued or not acked: then the disarm is not sent. */
+    private suspend fun endPulse(epoch: Long, why: String): Boolean {
+        val done = CompletableDeferred<Unit>()
+        if (!imageQueue.trySend(ImgWork.Raw(epoch, wm.damage.core.motion.Motion.pulseEnd(), done)).isSuccess) {
+            emitNote("pulse", "count 0 not queued ($why) — the disarm is not sent")
+            return false
+        }
+        return try {
+            done.await()
+            emitNote("pulse", "count 0 acked before $why")
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emitNote("pulse", "count 0 not acked ($why): ${e.message} — the disarm is not sent")
             false
         }
     }
@@ -3136,7 +3206,7 @@ abstract class CfwTransportBase(
                 _events.emit(TransportEvent.Fault("capability", msg))
                 throw CapabilityRefused(msg)
             }
-            updateState { it.copy(capability = cap, damageContract = damageCaps?.contract ?: 0, damageFeatures = damageCaps?.features ?: 0, flagsInForce = 0) }
+            updateState { it.copy(capability = cap, damageContract = damageCaps?.contract ?: 0, damageFeatures = damageCaps?.features ?: 0, flagsInForce = 0, rowsStage = false) }
             // build C1-P's restore note, once, now that the build is known (build C2-FA, decisions AG.4: what it arms here)
             c1StageRestored?.let { n ->
                 c1StageRestored = null
@@ -3289,6 +3359,10 @@ abstract class CfwTransportBase(
                 // build C1 (spec §6.1): the ladder's stage, read ONCE, after its own hold-back (decided here, before the
                 // size, since stage 2 is a size); stage 0 — the default, and every build without a C1 bit — adds nothing
                 val stage = ladderAtStart(caps2)
+                // build C4 (§8.7, §8.9): stage 6 is in force for this session when the stage this start arms is 6 on a
+                // bit-12 build — its flags are stage 5's, so only this says it ([LinkState.rows] reads it with EFFECTS);
+                // written before the arming, so the rung's record ([ladderStageOf]) is stage 6's
+                updateState { it.copy(rowsStage = minOf(stage, buildTop(caps2)) >= ROWS_STAGE) }
                 // a session that will not arm DRAW2 draws with v1 shapes over the first 64 KiB, so
                 // asking for 160 would spend 96 KiB of arena 13 against §4's budget for nothing
                 val want = if (heldBack) DamageMsg.CACHE_MIN_KIB else ladderKib(stage, caps2)
@@ -4402,6 +4476,7 @@ abstract class CfwTransportBase(
         require(image.isNotEmpty()) { "empty image buffer" }
         bindGate(image)                    // build C2: no mode 27, 28 or 26 sub 3..5 without bit 10 and BIND in force
         effectsGate(image)                 // build C3: no 26/8, 27/4 or kind 3 without bit 11 and EFFECTS in force
+        pulseGate(image)                   // build C4: no 26/9 without bit 13 and PULSE in force
         engineRefusals.wrote(image)        // decisions BS.3: a mode 26 with more of its batch behind it, for the next reads
         lastImageAtMs = nowMs()
         if (sessionPenalty) {
@@ -4772,6 +4847,7 @@ abstract class CfwTransportBase(
                     is DisplayOp.Copy -> if (op.disparity == 0) op.dst to op.dst else op.dst.translate(-op.disparity, 0) to op.dst.translate(op.disparity, 0)
                     is DisplayOp.CopyPair -> op.dstL to op.dstR
                     is DisplayOp.Fill -> op.left to op.right
+                    is DisplayOp.Lut -> op.left to op.right
                     is DisplayOp.DrawImage2 -> wm.damage.core.geom.Rect(op.xL, op.y, op.w, op.h) to wm.damage.core.geom.Rect(op.xR, op.y, op.w, op.h)
                     is DisplayOp.DrawText2 -> toEdge(op.xL, op.y) to toEdge(op.xR, op.y)
                     is DisplayOp.DrawText -> toEdge(op.x, op.y).let { it to it }
@@ -4828,16 +4904,23 @@ abstract class CfwTransportBase(
         private const val REASON_BUSY = 14
         /** Build C1: the ladder's top stage (spec §6.1) and the two flag bits it owns. */
         const val C1_TOP_STAGE = 3
-        /** Build C2 (`FIRMWARE.md` §6.8): the ladder's stage 4, BIND. */
-        /** Build C3 (§7.9): the ladder's top, stage 5 = EFFECTS with stage 4's flags. */
-        const val LADDER_TOP_STAGE = 5
-        /** Build C2 (§6.8): stage 4 = BIND; its hold-back rule is also stage 5's. */
+        /** Build C4 (`FIRMWARE.md` §8.7): the ladder's top, stage 7 — what the stored stage and `probe c1=N` take (0..7). */
+        const val LADDER_TOP_STAGE = 7
+        /** Build C3 (§7.9): stage 5 = EFFECTS with stage 4's flags (0x7c). */
+        const val EFFECTS_STAGE = 5
+        /** Build C4 (§8.7): stage 6 = ROWS — stage 5's flags; what it adds is the phone's: it stages lists as text rows
+         *  (§8.9). On a build without DamageCaps bit 12 a stored 6 arms 5. */
+        const val ROWS_STAGE = 6
+        /** Build C4 (§8.7): stage 7 = PULSE with stage 5's flags (0xfc). On a build without DamageCaps bit 13 a stored 7 arms
+         *  6 (without bit 12 either: 5). */
+        const val PULSE_STAGE = 7
+        /** Build C2 (§6.8): stage 4 = BIND; its hold-back rule is also stage 5's, 6's and 7's. */
         const val BIND_STAGE = 4
         /** §6.8: "the first start on a later calendar day (04:00 local)". */
         const val DAY_STARTS_AT_HOUR = 4
-        /** The order [armFeatures] arms the wanted bits in: lowest first, BIND (bit 4) last (spec §6.2: stage 4's start is
-         *  stage 3's plus its rung). */
-        val ARM_ORDER: List<Int> = (0 until 16).filter { it != 4 && it != 6 } + 4 + 6
+        /** The order [armFeatures] arms the wanted bits in: lowest first, then BIND (bit 4), EFFECTS (6) and PULSE (7) last in
+         *  the ladder's order (spec §6.2: stage 4's start is stage 3's plus its rung; §7.9 and §8.7: so are 5's and 7's). */
+        val ARM_ORDER: List<Int> = (0 until 16).filter { it != 4 && it != 6 && it != 7 } + 4 + 6 + 7
         /** Build C1-P: the stage's file in the app's data directory (one line, the stage's digit). */
         const val C1_STAGE_FILE = "c1-stage"
         /** The ladder's stage whose own change is the 256 KiB cache (spec §6.1). */

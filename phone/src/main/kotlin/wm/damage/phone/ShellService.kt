@@ -27,6 +27,7 @@ import wm.damage.core.app.AppHost
 import wm.damage.core.app.CoreExecutor
 import wm.damage.core.app.PhoneHealth
 import wm.damage.core.app.WorkingCopy
+import wm.damage.core.bastion.AlertAckDoor
 import wm.damage.core.bastion.AlertDelivery
 import wm.damage.core.bastion.AlertRecord
 import wm.damage.core.bastion.AlertState
@@ -606,6 +607,9 @@ class ShellService : Service() {
         val rb = RemoteBastion(prefs.host, prefs.contentPort, prefs.token, scope, dataDir.resolve("wincache/bastion"), delivery,
             place = place)
         remoteBastion = rb
+        // POP P3b (D54 item 2): a bus alert's box on the glasses carries Acknowledge; its tap goes through the same
+        // `ack {id, episode}` as the notification's button (one door: RemoteBastion.ack), off the loop on this scope
+        sh.noticeActions = AlertAckDoor(rb::ack, scope)
         val net = NetState(this)
         netState = net
         homeWatchJob = HomeWatch({ rb.lastHeardMs() }, net, { prefs.homeUnreachableMin }, delivery).start(scope)
@@ -634,7 +638,8 @@ class ShellService : Service() {
         )
         // Build W (the spec's §2(d), the lead's decision B.3): the Settings category "Bastion", built ONCE per stack —
         // Settings matches a staged row by identity. `Phone · alerts` and `Home unreachable` are the phone's own rows,
-        // kept in [Prefs] only (never in ShellSettings); the shared rows and Acknowledge are BastionRows'.
+        // kept in [Prefs] only (never in ShellSettings); the shared rows are BastionRows'. Acknowledge is on the alert's
+        // box (POP P3b) and on its notification, not a row.
         sh.hostCategories = listOf(BastionRows.category(sh, listOf(
             HostSetting("Phone · alerts", listOf("on", "off"),
                 current = { if (prefs.phoneAlerts) "on" else "off" },
@@ -652,7 +657,7 @@ class ShellService : Service() {
                 current = { if (prefs.presenceLocation) "on" else "off" },
                 // the change takes effect at once, off the loop (the tick may start or stop the platform's updates)
                 apply = { v -> prefs.setPresenceLocation(v == "on"); scope.launch(Dispatchers.IO) { place.tick() } }),
-        ), rb, scope))
+        ), rb))
 
         val name = target.name.lowercase()
         val k = ShellKeeper(sh, t, scope,

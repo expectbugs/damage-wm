@@ -85,6 +85,8 @@ and field 38 of RIGHT's telemetry (reports the glasses could not send) counted f
 import bisect, collections, datetime, json, os, re, statistics, sys
 
 BANDS = [(0, 500), (500, 1500), (1500, 3000), (3000, 6000), (6000, 10**9)]
+# C4 K5 (`PulseChain.submitted`): what the journal says once a PULSE or a count 0 is submitted, with its flush's id
+PULSE_NOTE = re.compile(r'(sent|count 0): .*\(flush (\d+)\)$', re.S)
 # §42: flushes further apart than this belong to different gestures
 BURST_GAP_MS = 1200
 # `HANDOFF.md` §57, re-measured for THIS column (2026-09-15, the second review): the first flush
@@ -292,6 +294,7 @@ def main(paths, since_ms=0, glasslog=False):
     done_in = []                             # the submit's `in` flag for each `done` row, kept beside it
     done_inwait = []                         # package G (E3): the submit's `inWaitMs`, beside it (None before 0.66)
     failed = []          # completed flushes that did NOT succeed — refusals, link-loss completions
+    pulse_ids, pulse_acks, pulse_sent = set(), [], []     # C4 K5: a PULSE's flush id (its `pulse` note), its acks, the stretches' times
     lines_read = 0
     joined = []                              # the submit record each completed flush was joined to
     early_params = []     # link-parameter notes before --since still set the column
@@ -329,6 +332,11 @@ def main(paths, since_ms=0, glasslog=False):
         if isinstance(r.get('t'), (int, float)): times.append(r['t'])
         ev = r.get('ev')
         if ev == 'submit': sub[r['id']] = r
+        elif ev == 'done' and r.get('id') in pulse_ids:
+            # a message of 16 B with no `submit` line: not in the size bins a gesture is priced by (decisions D122 item 7)
+            pulse_ids.discard(r['id'])
+            if r.get('ok'): pulse_acks.append(r['ackMs'])
+            else: failed.append(r)
         elif ev == 'done' and not r.get('ok'):
             # §36/§42 work is priced on these; dropping them without a word made a day of
             # refusals read as a quiet day (2026-09-16 review)
@@ -340,7 +348,13 @@ def main(paths, since_ms=0, glasslog=False):
             done_in.append(s.get('in') if isinstance(s.get('in'), int) and s.get('in') >= 0 else None)
             done_inwait.append(s.get('inWaitMs') if isinstance(s.get('inWaitMs'), int) and s.get('inWaitMs') >= 0 else None)
             done.append((r['t'], r['bytes'], r['ackMs'], s.get('via', '?'), s.get('handleMs'), s.get('assembleMs'), s.get('label', '?'), s.get('t')))
-        elif ev == 'note': notes.append(r)
+        elif ev == 'note':
+            notes.append(r)
+            m = PULSE_NOTE.match(r.get('detail', '')) if r.get('kind') == 'pulse' else None
+            if m:
+                pulse_ids.add(int(m.group(2)))
+                if m.group(1) == 'sent': pulse_sent.append(r['t'])
+            elif r.get('kind') == 'build': pulse_ids.clear()       # a session start: the ids of a process before may come again
         elif ev == 'present': presents.append(r)
     if len(paths) > 1:
         def when(t): return f'{datetime.datetime.fromtimestamp(t/1000):%Y-%m-%d %H:%M:%S}' if t is not None else 'no readable record'
@@ -365,6 +379,11 @@ def main(paths, since_ms=0, glasslog=False):
         print(f'\n{len(failed)} flush(es) completed NOT ok (refusals, link-loss completions) — the first few:')
         for r in failed[:5]:
             print(f'  {datetime.datetime.fromtimestamp(r["t"]/1000):%m-%d %H:%M:%S} id {r.get("id")}: {str(r.get("error"))[:100]}')
+    if pulse_sent or pulse_acks:
+        gaps = [b - a for a, b in zip(pulse_sent, pulse_sent[1:]) if b - a <= 10_000]       # a pause, a track without beats: not a gap
+        print(f'\nPULSEs (not in the flushes below): {len(pulse_sent)} stretch(es)' +
+              (f', one every {med(gaps) / 1000:.1f} s at the median' if gaps else '') +
+              (f'; {len(pulse_acks)} message(s) acked, count 0 included, median {med(pulse_acks)} ms' if pulse_acks else ''))
     # the file is in ACK-COMPLETION order and three flushes run in flight, so a later, bigger
     # flush can be acked first: sort by the moment each was SUBMITTED, which is what a burst's
     # "first flush" means (2026-09-15, the third review — the report took whichever acked first
@@ -1346,6 +1365,13 @@ def selftest():
     case("LO-1: glyph runs apart; a stale act (Back, then another window's list), an offer with no act and a re-offer with no staging not counted",
          "glyph runs: 1 open(s) — act → offered median 1,500 ms (min 1,500, max 1,500); the run's end → offered median 600 ms (min 600, max 600); "
          "no pending reading; no in-half step folded" in lo and lo.count('the window list after a transition') == 2, lo[-700:])
+    # C4 K5F (decisions D122 item 7): a PULSE has a `pulse` note and a `done`, no `submit` line. Synthetic lines in the
+    # shell's own strings, values made up by hand: one display flush, three stretches, one count 0, one refused
+    pu = run(['pulse-k5f.jsonl'])[1]
+    case('K5F: PULSEs are on a line of their own and in no size bin; a refused one is among the failures',
+         'PULSEs (not in the flushes below): 3 stretch(es), one every 3.9 s at the median; 3 message(s) acked, count 0 included, median 70 ms' in pu
+         and '1 acked flushes' in pu and 'no submit record' not in pu and '1 flush(es) completed NOT ok' in pu,
+         line(pu, 'PULSEs') or pu[:300])
     # FILM F2: the film's journal beside a glasses journal, both written by hand: one label the film runs faster (the shell's
     # work), one within a frame, an idle tick and a label of one journal alone left out of the rows
     buf = io.StringIO()

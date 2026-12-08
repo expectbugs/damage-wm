@@ -209,6 +209,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             out += Row("longPress", "Long-press", GLOBAL, "glasses",
                 listOf(p(ShellSettings.LongPress.OFF.name) to "off", p(ShellSettings.LongPress.SWITCHER.name) to "switcher"))
             out += Row("taps", "Taps", GLOBAL, "glasses", wm.damage.core.local.Taps.entries.map { p(it.name) to it.word })
+            out += Row("pulse", "Pulse", GLOBAL, "glasses", PulseLook.entries.map { p(it.name) to it.word })
             out += Row("notifyDamage", "Notify · Damage", GLOBAL, "shared", ON_OFF)
             out += Row("quietHours", "Quiet hours", GLOBAL, "shared", ShellSettings.QUIET_HOURS.map { p(it) to QuietHours.label(it) })
             out += Row("phoneNotifications", "Phone notifications", GLOBAL, "phone", ON_OFF)
@@ -261,7 +262,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
                 Row("$item.depth", "Depth", name, "glasses",
                     listOf(p(ShellSettings.GLOBAL_DEPTH) to "global") + ShellSettings.DEPTHS.map { p(it) to "$it" }, item = item, field = "depth"),
                 Row("$item.scrollEffect", "Scroll effect", name, "glasses",
-                    listOf(p("default") to "default") + ScrollEffects.WINDOW_EFFECTS.map { p(it.id) to it.word }, item = item, field = "scrollEffect"),
+                    listOf(p("default") to "default") + ScrollEffects.APP_EFFECTS.map { p(it.id) to it.word }, item = item, field = "scrollEffect"),
             )
         }
 

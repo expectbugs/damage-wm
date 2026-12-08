@@ -2,11 +2,13 @@ package wm.damage.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import wm.damage.core.gfx.Rle
 import wm.damage.core.motion.BoxFace
+import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListBinding
 import wm.damage.core.shell.MainLocalCheck
@@ -58,33 +60,81 @@ class MainBindTest {
         // C3 DW-1a: and the wheel's block beside Main's staging at stage 5 on 256 KiB, one case a height
         // C3 DM-2a: seven effects (Matrix: Depth's staging at stage 4, its rain records and version-2 pans at stage 5).
         // C3 DM-2b: eight (Scramble as Matrix, on Main drawn through its atlas)
-        assertEquals(2 * (4 * 2 * (7 + 7 * 2 + 1)) + 2 * 2 * 2 * 8 + 2 * 2 * 2 * 8 + 4 * 2 + 4, r.cases.size, "every height and cache ran its cases at stage 4 and 5, and the wrapping heights their wraps per effect")
-        assertEquals(4, r.cases.count { it.name.startsWith("wheel-block-h") && it.failures.isEmpty() }, "the wheel's block placed at every height")
-        assertEquals(64, r.cases.count { it.name.contains("-wrap-") && !it.name.contains("-s5-") }, "the stage-4 wrap cases: ${r.cases.filter { it.name.contains("-wrap-") }.map { it.name }}")
+        // C4 K3F: and at stage 6 on 256 KiB, Main on text rows: the six effects that play on them (Matrix: K4d; Depth with the press, the
+        // taps, two changed rows in place and a stale one), the re-make, the ring wraps, the wheel's block beside it
+        assertEquals(2 * (4 * 2 * (7 + 7 * 2 + 1)) + 2 * 2 * 2 * 8 + 2 * 2 * 2 * 8 + 4 * 2 + 4 + 4 * (7 + 5 * 2 + 1) + 2 * 6 * 2 + 4, r.cases.size, "every height and cache ran its cases at stage 4 and 5, the heights theirs at stage 6, and the wrapping heights their wraps per effect")
+        assertEquals(8, r.cases.count { it.name.startsWith("wheel-block-h") && it.failures.isEmpty() }, "the wheel's block placed at every height, at stage 5 and beside the text rows")
+        assertEquals(8, r.cases.count { "-s6-" in it.name && (it.name.endsWith("-detail") || it.name.endsWith("-line")) && it.lines.isNotEmpty() }, "a row changed in place at every height on text rows")
+        assertEquals(24, r.cases.count { "-s6-" in it.name && "-ring-wrap-" in it.name }, "the ring wraps on text rows")
+        assertEquals(64, r.cases.count { it.name.contains("-wrap-") && !it.name.contains("-s5-") && !it.name.contains("-s6-") }, "the stage-4 wrap cases: ${r.cases.filter { it.name.contains("-wrap-") }.map { it.name }}")
         assertEquals(64, r.cases.count { it.name.contains("-s5-") && it.name.contains("-ring-wrap-") }, "the ring wraps, both ways, every effect, at 288 and 352 on both caches")
         assertEquals(8, r.cases.count { it.name.endsWith("-pitchswitch") && it.lines.size == 2 }, "the pitch switch both ways at every height and cache at stage 5")
         assertEquals(0, r.cases.count { it.name.contains("-s5-") && it.name.contains("-wrap-") && !it.name.contains("-ring-") }, "no phone-played wrap case on a ring staging")
-        assertEquals(16, r.cases.count { it.name.endsWith("-reprogram") && it.lines.isNotEmpty() && it.lines.none { l -> l.startsWith("no spare") } }, "the re-make ran at every height and cache, at both stages")
+        assertEquals(20, r.cases.count { it.name.endsWith("-reprogram") && it.lines.isNotEmpty() && it.lines.none { l -> l.startsWith("no spare") } }, "the re-make ran at every height and cache, at the three stages")
+    }
+
+    /** C4 K3G: the check's own condition, in the face Main is drawn in ([ClearSansText]: the box face's rows weigh less, and the
+     *  fast set was green where the desktop's check stopped) — every staging the check makes fits its region at 256 KiB, his
+     *  session's size, on text rows at stage 6; at 160 KiB the one the shared reserve cannot hold, whatever is given up, is the
+     *  ring form at 352 (stage 5; the windows' real words). A staging that grows past a region anywhere else is seen here. */
+    @Test
+    fun mainsStagingFitsItsRegionWhereverTheCheckStagesIt_K3G() {
+        val unfit = ArrayList<String>()
+        var free256 = Int.MAX_VALUE
+        for (a in MainLocalCheck.walk()) try {
+            val ms = a.staging(a.rig(ClearSansText))
+            if (a.kib == 256) free256 = minOf(free256, ms.freeSpan)
+            if (a.stage == 6) assertNotNull(ms.textRows, "${a.tag}: on text rows (${ms.rowsRefused})")
+        } catch (e: ListStaging.DoesNotFit) { unfit += a.tag; println("K3G ${a.tag}: ${e.message}") }
+        println("K3G: ${MainLocalCheck.walk().size} stagings; at 256 KiB the least free span is $free256 B")
+        assertEquals(MainLocalCheck.walk(listOf(352), listOf(160)).filter { it.stage == 5 }.map { it.tag }, unfit, "the stagings that do not fit")
+    }
+
+    /** C4 K3G: where the shared reserve cannot hold Main the check says so, as the shell does, and goes on (K3F's gate: it
+     *  ended at its first such configuration and said nothing of the others) — each staging of 352 at 160 KiB has its line,
+     *  stage 4's notches ran. At 256 KiB the refusal still ends the check: a face whose every row is past the region. */
+    @Test
+    fun theCheckSaysWhatTheShellLeavesUnboundAndGoesOn_K3G() {
+        val r = MainLocalCheck.run(ClearSansText, heights = listOf(352), cachesKib = listOf(160), frames = false, effects = listOf(ScrollEffect.DEPTH))
+        assertTrue(r.failures.isEmpty(), "failures:\n" + r.failures.take(20).joinToString("\n"))
+        assertEquals(1, r.table.count { it.startsWith("h352-160k-s5: ") && "NOT STAGED" in it && "past its region's end 163840" in it }, "said in the table: ${r.table}")
+        assertEquals(listOf("h352-160k-s5-unstaged", "h352-160k-s5-reprogram", "h352-160k-s5-pitchswitch"),
+            r.cases.filter { c -> c.lines.any { "NOT STAGED" in it } }.map { it.name }, "each of its cases says so")
+        assertTrue(r.cases.any { it.name == "h352-160k-down" && it.lines.isNotEmpty() }, "stage 4's notches ran: ${r.cases.map { it.name }}")
+        val solid = object : wm.damage.core.text.TextRasterizer by BoxFace {
+            override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: wm.damage.core.text.FontSpec, level: Int) {
+                for (yy in 0 until metrics(font).ascent) for (xx in 0 until measure(text, font) step 2) surface[x + xx, y + yy] = level
+            }
+        }
+        // (`effectStrips`, `--motion-check`'s: 256 KiB alone, the same staging and answer without the wheel's and the worst case's)
+        assertFailsWith<ListStaging.DoesNotFit>("at 256 KiB a staging that does not fit ends the check") { MainLocalCheck.effectStrips(solid, heights = listOf(352)) }
     }
 
     /** K1-2 stage 2 (the K1-2 spec §7's stage-2 row): a window's list in the window form through the hook — Settings'
      *  categories, Global and a three-row category at the four heights, every effect of the form at every cursor both
      *  ways, and the report-only tap — all hold; ring exactly where the list's paint wraps (the categories' ten rows at 288,
-     *  352 and 416, Global everywhere), plain elsewhere; the space between Main's end and the wheel's block holds each. */
+     *  352 and 416, Global everywhere), plain elsewhere; the space between Main's end and the wheel's block holds each.
+     *  C4 K4b: the check runs the same lists on text rows at ladder stage 6 beside them (Scramble a fifth effect there), so the
+     *  matrix here holds two parts, each counted by itself. */
     @Test
     fun theWindowListFormHoldsThroughTheHookAtEveryHeight_K12S2() {
         val r = wm.damage.core.shell.WindowListCheck.run(BoxFace, frames = false)
         for (line in r.table) println("K12S2-staging $line")
         assertTrue(r.failures.isEmpty(), "failures:\n" + r.failures.take(40).joinToString("\n"))
-        assertEquals(4 * 3 * (4 * 2 + 1), r.cases.size, "four heights × three lists × (four effects both ways + the tap): ${r.cases.map { it.name }}")
+        val (rows6, strip) = r.cases.partition { "-s6-" in it.name }
+        assertEquals(4 * 3 * (4 * 2 + 1), strip.size, "four heights × three lists × (four effects both ways + the tap): ${strip.map { it.name }}")
+        assertEquals(4 * 3 * (6 * 2 + 1), rows6.size, "stage 6: four heights × three lists × (six effects both ways + the tap): ${rows6.map { it.name }}")
+        assertEquals(listOf(4 * 3 * 4, 4 * 3 * 6), r.table.partition { "on text rows" !in it }.let { (a, b) -> listOf(a.size, b.size) }, "a staging line a list, height and effect, in each form")
         assertTrue(r.cases.filter { !it.name.endsWith("-tap") && !it.name.contains("-app3-") }.all { it.lines.isNotEmpty() }, "every ring and long list drew notches")
         assertEquals(listOf(true, true, true, false), listOf(288, 352, 416, 480).map { h -> r.table.first { it.startsWith("h$h categories") }.contains("ring") },
             "the categories ring at 288, 352 and 416, not at 480")
         assertTrue(r.table.filter { " global " in it }.all { "ring" in it } && r.table.filter { " app3 " in it }.all { "plain" in it }, "Global rings, the three-row category does not")
         // K1-2 stage 4c (decisions DA (c) 2, pin 10's cells): every plain list's two ends, every effect, pixels counted — the
-        // three-row category at the four heights and the categories at 480: five lists × four effects × (down from the last
-        // row, up from the first)
-        assertEquals(5 * 4 * 2, r.cases.sumOf { c -> c.lines.count { "the staged edge" in it } }, "the plain lists' ends: ${r.cases.flatMap { c -> c.lines.filter { "the staged edge" in it }.map { "${c.name}: $it" } }}")
+        // three-row category at the four heights and the categories at 480: five lists × four effects (six on text rows) ×
+        // (down from the last row, up from the first)
+        fun edges(cases: List<MainLocalCheck.Case>) = cases.flatMap { c -> c.lines.filter { "the staged edge" in it }.map { "${c.name}: $it" } }
+        assertEquals(5 * 4 * 2, edges(strip).size, "the plain lists' ends: ${edges(strip)}")
+        assertEquals(5 * 6 * 2, edges(rows6).size, "the plain lists' ends on text rows: ${edges(rows6)}")
     }
 
     /** Decisions AF.4 (review V1Db §4, its probe turned into the pin): a report adopted before a band switch's
@@ -346,7 +396,8 @@ class MainBindTest {
         val ids = rows.map { it.id }
         val music = rows.indexOfFirst { it.id == "music" }
         val row = rows[music] as MainLocalCheck.SampleRow
-        val plain = row.s
+        val plain = DamageWindow.Summary("Night Drive - Low Tide", detail = "2:31 / 4:05", more = true, progress = 0.62)
+        row.s = plain
         fun staged(change: String?): ListStaging {
             val ms = rig.staging(CfwModes.CACHE2_MAX, region)
             b.begin(ms, emptyList(), List(ms.rows) { null }, 0L, ids)
@@ -475,7 +526,7 @@ class MainBindTest {
         val tor = rows.indexOfFirst { it.id == "torrents" }
         rows[tor].s = rows[tor].s.copy(detail = "iso 9%")
         b.keysChanged(keys())
-        assertTrue(b.stale(tor) && b.staleRows == listOf(tor))
+        assertEquals(listOf(tor), rows.indices.filter { b.stale(it) })
         val r = ms.restage(tor, rig.view, rig.kit, { _, f -> f() }) as ListStaging.Restage.Changed
         val mv = r.band!!
         assertTrue(r.strip.isEmpty(), "the detail is the band form's alone")

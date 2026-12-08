@@ -97,6 +97,8 @@ object Emit {
                 is DisplayOp.DrawImage2 -> subs += if (op.xL == op.xR) CfwModes.drawImage2(op.off4, op.xL, op.y, op.options, op.w, op.h)
                     else CfwModes.drawImage2Pair(op.off4, op.xL, op.xR, op.y, op.options, op.w, op.h)
                 is DisplayOp.Fill -> subs += if (op.left == op.right) CfwModes.fill(op.left, op.level) else CfwModes.fillPair(op.left, op.right, op.level)
+                // stage P2: mode 22, wire/CfwModes.kt :: lut / lutPair (`FIRMWARE.md` §4's table)
+                is DisplayOp.Lut -> subs += if (op.left == op.right) CfwModes.lut(op.left, op.table) else CfwModes.lutPair(op.left, op.right, op.table)
                 is DisplayOp.Clip -> subs += if (op.left == op.right) CfwModes.clip(op.left) else CfwModes.clipPair(op.left, op.right)
                 is DisplayOp.PresentHint -> subs += CfwModes.presentHint(op.y0, op.y1)
                 is DisplayOp.CacheWrite2 -> throw LintError(

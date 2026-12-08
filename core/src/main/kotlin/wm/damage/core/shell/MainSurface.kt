@@ -39,6 +39,15 @@ class MainSurface(
     companion object {
         /** Main's three faces: a row's name (small bold), its summary and detail (the row face), the band's name (bold). */
         val FACES = listOf(FontSpec(Face.SYSTEM, 13, bold = true), FontSpec(Face.SYSTEM, 18), FontSpec(Face.SYSTEM, 18, bold = true))
+        /** C4 K3F (decisions D85 1 (d)): how far a row's words may reach — the widths (px) of the lines of text a form draws
+         *  in the line face ([FACES]`[1]`) and the rects its blocks (8) and a cut line's mark (11: [Icons.tri]) fill. */
+        class Words(val widths: List<Int>, val fills: Int)
+
+        /** [paintRow]'s words in a row [w] px wide ([band] false), [paintLens]' in the band ([band], the name ending at
+         *  [nameEnd]), each without and with the progress blocks: what a text-row record's room is sized for. */
+        fun words(w: Int, band: Boolean, nameEnd: Int): List<Words> =
+            if (!band) listOf(Words(listOf(w - 24 - 160), 11), Words(listOf(w - 24 - 160 - 152), 8 + 11))
+            else listOf(Words(listOf(w - 16 - (nameEnd + 16), w - 20 - 72), 2 * 11), Words(listOf(w - 16 - (nameEnd + 16), w - 212 - 20 - 72), 8 + 2 * 11))
     }
 
     override fun view(): WindowView.ListView = WindowView.ListView(

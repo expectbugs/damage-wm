@@ -13,6 +13,7 @@ import wm.damage.core.gfx.Zl
 import wm.damage.core.local.BoundList
 import wm.damage.core.motion.Motion
 import wm.damage.core.motion.ScrollEffect
+import wm.damage.core.motion.ScrollEffects
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.Arm
@@ -54,16 +55,18 @@ object MainLocalCheck {
         override fun restoreState(state: JsonObject) {}
     }
 
-    /** Main's eight rows in the shell's order (Settings last), with summaries of the length his own carry. */
+    /** Main's eight rows in the shell's order (Settings last), with summaries of the length his own carry. C4 K3F: Music's
+     *  and Settings' lines in the form their windows give (`MusicGlasses.summary`, `SettingsWindow.summary`): "—" and "…"
+     *  are characters the atlas does not pack. */
     fun sampleRows(): List<SampleRow> = listOf(
         SampleRow("reader", "Reader", IconKind.READER, DamageWindow.Summary("The Long Way Home", detail = "chapter 12 of 31", progress = 0.41)),
         SampleRow("tmux", "Tmux", IconKind.TERMINAL, DamageWindow.Summary("3 sessions", detail = "build: idle 4 min")),
         SampleRow("files", "Files", IconKind.FILES, DamageWindow.Summary("Documents", detail = "24 items", more = true)),
         SampleRow("torrents", "Torrents", IconKind.TORRENTS, DamageWindow.Summary("2 active, 3.1 MB/s", detail = "debian-13.iso 64%", progress = 0.64)),
-        SampleRow("music", "Music", IconKind.MUSIC, DamageWindow.Summary("Night Drive - Low Tide", detail = "2:31 / 4:05", more = true, progress = 0.62)),
+        SampleRow("music", "Music", IconKind.MUSIC, DamageWindow.Summary("playing · Night Drive — Low Tide", detail = "Harbour Lights · q 3/12 · shuffle", more = true, progress = 0.62)),
         SampleRow("games", "Games", IconKind.GAMES, DamageWindow.Summary("Hold'em, 6 left", detail = "stack 1,840")),
         SampleRow("feed", "Feed", IconKind.FEED, DamageWindow.Summary("12 new", detail = "4 sources", more = true)),
-        SampleRow("settings", "Settings", IconKind.SETTINGS, DamageWindow.Summary("Global and 8 apps")),
+        SampleRow("settings", "Settings", IconKind.SETTINGS, DamageWindow.Summary("global · reader · …")),
     )
 
     /** What a lens showed at one moment (the 4-bit panel, `GlassFirmwareSim.snapshot`). */
@@ -130,32 +133,58 @@ object MainLocalCheck {
 
         /** The staging as the shell builds it for the bound list: the whole list's pans only (AF.10), one strip at every
          *  cache size (K1-2 stage 1, decisions BC O1). */
-        fun staging(cacheSize: Int, region: IntRange, motion: ListStaging.ScrollMotion? = ListStaging.ScrollMotion.DEFAULT, stage5: Boolean = false): ListStaging =
+        fun staging(cacheSize: Int, region: IntRange, motion: ListStaging.ScrollMotion? = ListStaging.ScrollMotion.DEFAULT, stage5: Boolean = false,
+                    /** C4 K3c: at ladder stage 6 on a bit-12 build (ROWS in force: Main on text rows; needs [cached]). */
+                    rows: Boolean = false): ListStaging =
             ListStaging.build(layout, view, kit, listD, bandD, cacheSize, region.first, region.last + 1,
-                widths = listOf(ListStaging.WHOLE), motion = motion, stage5 = stage5, fx = effectsAt(stage5), text = text, runs = cachedText)
+                widths = listOf(ListStaging.WHOLE), motion = motion, stage5 = stage5 || rows, fx = effectsAt(stage5 || rows), text = text, runs = cachedText,
+                rows = if (rows) rowsAt() else null)
     }
+
+    /** C4 K3G: one staging the check makes, as the shell asks for it at ladder [stage] 4, 5 or 6 in a [kib] KiB session. */
+    class At(val height: Int, val kib: Int, val stage: Int, val effect: ScrollEffect) {
+        val tag = "h$height-${kib}k" + (if (effect == ScrollEffect.DEPTH) "" else "-${effect.id}") + if (stage > 4) "-s$stage" else ""
+        fun rig(text: TextRasterizer, rows: List<DamageWindow> = sampleRows(), depth: Int = 8) =
+            MainRig(text, height, rows, depth, cached = effect == ScrollEffect.SCRAMBLE || stage == 6)
+        /** Main staged there, or the refusal the shell would meet ([ListStaging.DoesNotFit]). */
+        fun staging(m: MainRig): ListStaging = m.staging(kib * 1024, CfwModes.mainRegion(kib * 1024, bind = true),
+            ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5 = stage >= 5, rows = stage == 6)
+    }
+
+    /** C4 K3G: every staging [run] makes, in its order — one place, so a test that asks whether each fits its region follows
+     *  the check. C3 DM-0: each effect at stage 4 and at stage 5 on a bit-11 build (the ring form where Main wraps, 288 and
+     *  352; today's elsewhere). C4 K3F: and at stage 6 on a bit-12 build, 256 KiB (`ResidentRows.notInForce`) — Main on text
+     *  rows, for the effects that play on them. The re-make and the pitch switch stage Depth's again. */
+    fun walk(heights: List<Int> = ShellSettings.HEIGHTS, cachesKib: List<Int> = listOf(160, 256), effects: List<ScrollEffect> = ScrollEffect.entries): List<At> =
+        heights.flatMap { h -> cachesKib.flatMap { kib -> (if (kib == 256) listOf(4, 5, 6) else listOf(4, 5)).flatMap { stage ->
+            (listOf(ScrollEffect.DEPTH) + (if (stage == 6) ScrollEffects.ROWS_EFFECTS.filter { it in effects } else effects).filter { it != ScrollEffect.DEPTH })
+                .map { At(h, kib, stage, it) } } } }
+
+    /** C4 K3G: what the check says where Main's staging does not fit the shared reserve of a 160 KiB session whatever it gave
+     *  up — the shell's own rule (`Shell.listBindStage`: said once, the list stays unbound, its notches and taps go as today
+     *  until what it was sized for changes). At 256 KiB, his session's size, the refusal ends the check. */
+    private fun unstaged(name: String, about: String, kib: Int, e: ListStaging.DoesNotFit): Case {
+        if (kib == 256) throw e
+        return Case(name, about, Rect(0, 0, 1, 1), emptyList(), listOf("$NOT_STAGED: ${e.message}"), emptyList())
+    }
+    const val NOT_STAGED = "NOT STAGED, as in the shell (it says so and leaves the list unbound: the phone draws its notches)"
 
     /** Runs every case at [heights] × [cachesKib] for [effects]; [frames] keeps the strips' frames (the desktop writes them). */
     fun run(text: TextRasterizer, heights: List<Int> = ShellSettings.HEIGHTS, cachesKib: List<Int> = listOf(160, 256),
             depth: Int = 8, frames: Boolean = true, effects: List<ScrollEffect> = ScrollEffect.entries): Result {
         val cases = ArrayList<Case>()
         val table = ArrayList<String>()
-        for (h in heights) for (kib in cachesKib) {
-            // C3 DM-0: and each at stage 5 on a bit-11 build — the ring form where Main wraps (288, 352), today's elsewhere
-            for (stage5 in listOf(false, true)) {
-                for (e in listOf(ScrollEffect.DEPTH) + effects.filter { it != ScrollEffect.DEPTH }) {
-                    val r = runOne(text, h, kib, depth, frames, e, stage5 = stage5)
-                    cases += r.first
-                    table += r.second
-                }
-                cases += reprogramCase(text, h, kib, depth, stage5)
-                // C3 DM-1 (S6): the switch between the two pitch forms, at stage 5
-                if (stage5) cases += pitchSwitchCase(text, h, kib, depth)
-            }
+        for ((where, asked) in walk(heights, cachesKib, effects).groupBy { Triple(it.height, it.kib, it.stage) }) {
+            val (h, kib, stage) = where
+            for (a in asked) runOne(text, a, depth, frames).let { cases += it.first; table += it.second }
+            cases += reprogramCase(text, h, kib, depth, asked5 = stage == 5, rows = stage == 6)
+            // C3 DM-1 (S6): the switch between the two pitch forms, at stage 5
+            if (stage == 5) cases += pitchSwitchCase(text, h, kib, depth)
         }
         for (h in heights) table += worstCase(text, h, depth)
         // C3 DW-1a: the wheel's block beside Main's staging at stage 5 on 256 KiB, where it is resident
-        if (256 in cachesKib) for (h in heights) wheelBlock(text, h, depth).let { (c, l) -> cases += c; table += l }
+        // C4 K3F: and beside it on text rows at stage 6
+        if (256 in cachesKib) for (rows in listOf(false, true)) for (h in heights) wheelBlock(text, h, depth, rows).let { (c, l) -> cases += c; table += l }
         return Result(cases, table)
     }
 
@@ -166,18 +195,19 @@ object MainLocalCheck {
      * (`WheelResident`: the first tenant from the region's end, inside the cap, not met by Main's staging). The line is the
      * region's split; the case fails where the block would not be placed.
      */
-    fun wheelBlock(text: TextRasterizer, height: Int, depth: Int = 8): Pair<Case, String> {
+    fun wheelBlock(text: TextRasterizer, height: Int, depth: Int = 8, rows: Boolean = false): Pair<Case, String> {
         val cache = CfwModes.CACHE2_MAX_RIDERS
         val region = CfwModes.mainRegion(cache, bind = true)
-        val ms = MainRig(text, height, sampleRows(), depth).staging(cache, region, ListStaging.ScrollMotion.DEFAULT, stage5 = true)
+        val ms = MainRig(text, height, sampleRows(), depth, cached = rows).staging(cache, region, ListStaging.ScrollMotion.DEFAULT, stage5 = true, rows = rows)
+        val s6 = if (rows) "-s6" else ""
         val block = wm.damage.core.motion.WheelCheck.Rig(text, height, 9, depth).block()
         val end = region.last + 1
         val why = WheelResident.refusal(end, block.size, ms.end)
-        val line = "the wheel's block h$height-256k-s5 (Depth $depth, nine cells): Main's staging ${ms.start}..${ms.end} (${ms.end - ms.start} B), " +
+        val line = "the wheel's block h$height-256k${if (rows) "-s6" else "-s5"} (Depth $depth, nine cells): Main's staging ${ms.start}..${ms.end} (${ms.end - ms.start} B), " +
             "${block.base - ms.end} B free, the block ${block.size} B at ${block.base}..${block.end} of the region's end $end (the cap ${WheelResident.CAP} B): " +
             (why?.let { "NOT PLACED — $it" } ?: "placed")
-        return Case("wheel-block-h$height", "the wheel's block resident beside Main's staging at $height, stage 5, 256 KiB", Rect(0, 0, 1, 1), emptyList(),
-            listOf(line, block.describe()), listOfNotNull(why?.let { "the wheel's block is not placed: $it" })) to line
+        return Case("wheel-block-h$height$s6", "the wheel's block resident beside Main's staging at $height, ${if (rows) "on text rows at stage 6" else "stage 5"}, 256 KiB", Rect(0, 0, 1, 1), emptyList(),
+            listOf(line, block.describe()), listOfNotNull(why?.let { "the wheel's block is not placed: $it" }, if (rows && ms.textRows == null) "not on text rows: ${ms.rowsRefused}" else null)) to line
     }
 
     /** K1-1: each effect's notches as strips (the middle row both ways, and the wrap where Main wraps) at [heights] on
@@ -191,7 +221,7 @@ object MainLocalCheck {
         val cases = ArrayList<Case>()
         val table = ArrayList<String>()
         for (stage5 in listOf(false, true)) for (h in heights) for (e in ScrollEffect.entries) {
-            val r = runOne(text, h, 256, depth, true, e, pansOnly = true, stage5 = stage5)
+            val r = runOne(text, At(h, 256, if (stage5) 5 else 4, e), depth, true, pansOnly = true)
             val s5 = if (stage5) "-s5" else ""
             val tag = "h$h-256k" + (if (e == ScrollEffect.DEPTH) "" else "-${e.id}") + s5
             for (c0 in r.first) {
@@ -240,6 +270,12 @@ object MainLocalCheck {
                          ScrollEffect.SCRAMBLE, ScrollEffect.MATRIX),
                      fast: List<ScrollEffect> = listOf(ScrollEffect.DEPTH, ScrollEffect.CRUSH),
                      /** Each burst handed over as it is made (the desktop writes its strip); the list then keeps it without frames. */
+                     /** C4 K3c: at ladder stage 6 on a bit-12 build — Main on text rows where its effect plays on them
+                      *  (`scroll-<effect>-h<H>-s6-<kind>`); false: stage 5's, as before. */
+                     rows: Boolean = false,
+                     /** C4 K3c: the bytes each staging record is written with (the strips' look at a variant: K3c's
+                      *  `box` off for his eye); the record's own by default. */
+                     bytesOf: (ListStaging.Blob) -> ByteArray = { it.bytes },
                      onBurst: ((Burst) -> Unit)? = null): List<Burst> {
         val out = ArrayList<Burst>()
         fun keep(b: Burst) { if (onBurst == null) out += b else { onBurst(b); out += Burst(b.name, b.about, b.crop, emptyList(), b.lines, b.failures) } }
@@ -247,12 +283,12 @@ object MainLocalCheck {
         val three = List(3) { 1 to FAST_GAP_TICKS }
         val three45 = List(3) { 1 to FAST45_GAP_TICKS }
         for (e in effects) {
-            keep(sequence(text, height, depth, e, "burst", 1, burst,
+            keep(sequence(text, height, depth, e, "burst", 1, burst, rows, bytesOf,
                 "six notches down $BURST_GAP_TICKS ticks apart (224 ms: the floor of the stock scroll messages that reach the phone, " +
                     "not his fastest fires, which come 13-150 ms apart for one gap in six in his fast session), a pause of $BURST_PAUSE_TICKS ticks, six up"))
             if (e in fast) {
-                keep(sequence(text, height, depth, e, "fast", 2, three, "three notches down $FAST_GAP_TICKS ticks apart (his 100-150 ms gaps), then rest"))
-                keep(sequence(text, height, depth, e, "fast45", 2, three45, "three notches down $FAST45_GAP_TICKS ticks apart (his commonest gap under 224 ms, 30-60 ms), then rest"))
+                keep(sequence(text, height, depth, e, "fast", 2, three, rows, bytesOf, "three notches down $FAST_GAP_TICKS ticks apart (his 100-150 ms gaps), then rest"))
+                keep(sequence(text, height, depth, e, "fast45", 2, three45, rows, bytesOf, "three notches down $FAST45_GAP_TICKS ticks apart (his commonest gap under 224 ms, 30-60 ms), then rest"))
             }
         }
         return out
@@ -261,14 +297,14 @@ object MainLocalCheck {
     /** [effectBursts]' one sequence: [notches] (+1 down or −1 up, and the ticks after the notch before: the first's is not
      *  read) fired from row [c0]. */
     private fun sequence(text: TextRasterizer, height: Int, depth: Int, effect: ScrollEffect, kind: String, c0: Int,
-                         notches: List<Pair<Int, Long>>, about: String): Burst {
+                         notches: List<Pair<Int, Long>>, rows: Boolean, bytesOf: (ListStaging.Blob) -> ByteArray, about: String): Burst {
         val kib = 256
-        val m = MainRig(text, height, sampleRows(), depth, cached = effect == ScrollEffect.SCRAMBLE)
+        val m = MainRig(text, height, sampleRows(), depth, cached = effect == ScrollEffect.SCRAMBLE || rows)
         val cacheSize = kib * 1024
-        val ms = m.staging(cacheSize, CfwModes.mainRegion(cacheSize, bind = true), ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5 = true)
+        val ms = m.staging(cacheSize, CfwModes.mainRegion(cacheSize, bind = true), ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5 = true, rows = rows)
         val list = ms.boundList(1)
-        val name = "scroll-${effect.id}-h$height-s5-$kind"
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(true); it.clockIsOsTick = true }
+        val name = "scroll-${effect.id}-h$height-s${if (rows) 6 else 5}-$kind"
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(true) or (if (rows) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
         val lens = Lens(sim, cacheSize)
         val fails = ArrayList<String>(); val lines = ArrayList<String>()
         for (arm in Arm.entries) {
@@ -276,12 +312,12 @@ object MainLocalCheck {
             sim.conformanceControl(arm, DamageMsg.OP_CACHE_SIZE, kib, lens.now)
             sim.conformanceControl(arm, DamageMsg.OP_FLAGS_SET, flags(true), lens.now)
         }
-        for (b in ms.blobs) lens.write(b.off, b.bytes, b.name, fails)
+        for (b in ms.blobs) lens.write(b.off, bytesOf(b), b.name, fails)
         for (s in list.sets()) lens.send("a SET", s, fails)
         lens.send("the LIST", list.listMessage(0), fails)
         val pans = listOf(1, -1).associateWith { ms.pan(ListStaging.WHOLE, it) }
         val crop = union(pans.values.flatMap { it.areasL + it.areasR })
-        lines += "${effect.word} at stage 5 (plays ${ms.plays.effect.word}${if (ms.plays.v2) " in version 2" else ""}), P ${ms.period} T ${ms.t}, " +
+        lines += "${effect.word} at stage ${if (rows) "6${if (ms.textRows != null) " on text rows" else " (on pictures: ${ms.rowsRefused ?: "its effect does not play on text rows"})"}" else "5"} (plays ${ms.plays.effect.word}${if (ms.plays.v2) " in version 2" else ""}), P ${ms.period} T ${ms.t}, " +
             "${if (ms.ring) "a ring list" else "a plain list"} of ${ms.rows} rows, 256 KiB; $about"
         if (fails.isNotEmpty()) return Burst(name, about, crop, emptyList(), lines, fails)
         val rows = ArrayList<List<Frame>>()
@@ -387,6 +423,8 @@ object MainLocalCheck {
     internal fun flags(stage5: Boolean) = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_BIND or (if (stage5) DamageMsg.FLAG_EFFECTS else 0)
     /** C3 DM-1: the gate's token as the model's link state gives it — a bit-11 build with EFFECTS armed at stage 5; none below. */
     fun effectsAt(stage5: Boolean): Motion.Effects? = if (stage5) Motion.effects(DamageMsg.Caps(2, FEATURES_C3), flags(true)) else null
+    /** C4 K3c: the text-row gate's token as a stage-6 session on a bit-12 build gives it. */
+    fun rowsAt(): Motion.Rows = Motion.rows(DamageMsg.Caps(2, FEATURES_C3 or DamageMsg.FEATURE_ROWS), flags(true), rowsStage = true)
 
     internal class Lens(val sim: GlassFirmwareSim, val cacheSize: Int) {
         var now = 1_000L
@@ -435,16 +473,19 @@ object MainLocalCheck {
         return n
     }
 
-    private fun runOne(text: TextRasterizer, height: Int, kib: Int, depth: Int, keepFrames: Boolean,
-                       effect: ScrollEffect = ScrollEffect.DEPTH, pansOnly: Boolean = false, stage5: Boolean = false): Pair<List<Case>, String> {
+    private fun runOne(text: TextRasterizer, a: At, depth: Int, keepFrames: Boolean, pansOnly: Boolean = false): Pair<List<Case>, String> {
+        val height = a.height; val kib = a.kib; val effect = a.effect; val tag = a.tag
+        /** C4 K3F: at ladder stage 6 on a bit-12 build: Main on text rows. */
+        val rows6 = a.stage == 6
+        val stage5 = a.stage >= 5
         val rows = sampleRows()
-        val m = MainRig(text, height, rows, depth, cached = effect == ScrollEffect.SCRAMBLE)
+        val m = a.rig(text, rows, depth)
         val cacheSize = kib * 1024
         val region = CfwModes.mainRegion(cacheSize, bind = true)
-        val ms = m.staging(cacheSize, region, ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5)
+        val ms = try { a.staging(m) } catch (e: ListStaging.DoesNotFit) {
+            return listOf(unstaged("$tag-unstaged", "Main's staging against its region", kib, e)) to "$tag: ${effect.word}, $NOT_STAGED: ${e.message}" }
         val list = ms.boundList(1)
-        val tag = "h$height-${kib}k" + (if (effect == ScrollEffect.DEPTH) "" else "-${effect.id}") + if (stage5) "-s5" else ""
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(stage5); it.clockIsOsTick = true }
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(stage5) or (if (rows6) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
         val lens = Lens(sim, cacheSize)
         val setup = ArrayList<String>()
         for (arm in Arm.entries) {
@@ -464,15 +505,18 @@ object MainLocalCheck {
         if (!inside) setup += "the staging ${ms.start}..${ms.end} leaves its region ${region.first}..${region.last + 1}"
         // C3 DM-2bF (decisions FA 4): his session's size holds a records effect's records at every height — a growth that
         // gives them up there fails here, not only says "does not fit → Depth"
-        if (stage5 && kib == 256 && wm.damage.core.motion.ScrollEffects.hasRecords(effect) && ms.recordEffect == null)
+        if (rows6 && (ms.textRows == null || ms.textRows!!.asPixels.isNotEmpty())) setup += "not on text rows, every row text: ${ms.rowsRefused ?: ms.textRows?.asPixels}"
+        if (stage5 && !rows6 && kib == 256 && wm.damage.core.motion.ScrollEffects.hasRecords(effect) && ms.recordEffect == null)
             setup += "${effect.word}'s records are given up at 256 KiB, stage 5: ${ms.plays.why}"
         val tableLine = "$tag: ${effect.word}, ${ms.bytes} B at ${ms.start}..${ms.end} (${if (region.last + 1 == cacheSize) "shared reserve" else "Main's region"}), " +
-            "strip ${ms.blobs[0].bytes.size} B in a ${ms.strip.slot} B slot, band forms ${ms.blobs.drop(1).take(ms.rows).sumOf { it.bytes.size }} B in ${ms.bands.sumOf { it.slot }} B of slots, " +
-            "${ms.wrap?.let { "wrap record ${it.encoded.size} B in a ${it.slot} B slot, " } ?: ""}programs ${ms.blobs.first { it.name == "programs" }.bytes.size} B${ms.progSlots?.let { " (pan slots of ${ms.progSlot} B at ${it[0]} and ${it[1]})" } ?: " (no spare pan slot)"}; " +
+            // C4 K4a (§8.9): a text-row staging is its records and programs alone
+            (if (rows6) "text rows ${ms.textRows?.bytes?.size} B first, " else
+            "strip ${ms.blobs[0].bytes.size} B in a ${ms.strip.slot} B slot, band forms ${ms.blobs.drop(1).take(ms.rows).sumOf { it.bytes.size }} B in ${ms.bands.sumOf { it.slot }} B of slots, ") +
+            "${ms.wrap?.let { "wrap record ${it.encoded.size} B in a ${it.slot} B slot, " } ?: if (!rows6 && !ms.ring && ListStaging.ringFits(ms.layout, ms.rows)) "no wrap record (given up), " else ""}programs ${ms.blobs.first { it.name == "programs" }.bytes.size} B${ms.progSlots?.let { " (pan slots of ${ms.progSlot} B at ${it[0]} and ${it[1]})" } ?: " (no spare pan slot)"}; " +
             "whole list ${whole.kA}+${whole.kB} rows, ${whole.program.tracks.size} tracks, ${whole.areaPx} px a step, P ${ms.period} T ${ms.t}, press ${ms.bandD}→${ms.press.pressD}; " +
             "the region's free span ${ms.freeSpan} B" +
             // C3 DM-2a: an effect with records says where they lie, or that it plays its fallback and why ("does not fit → Depth")
-            (if (!wm.damage.core.motion.ScrollEffects.hasRecords(effect)) "" else if (ms.recordEffect != null) "; ${effect.word}'s records ${ms.blobs.last().bytes.size} B last, at ${ms.blobs.last().off}"
+            (if (rows6 || !wm.damage.core.motion.ScrollEffects.hasRecords(effect)) "" else if (ms.recordEffect != null) "; ${effect.word}'s records ${ms.blobs.last().bytes.size} B last, at ${ms.blobs.last().off}"
                 else if (ms.plays.why?.startsWith("does not fit") == true) "; does not fit → ${ms.plays.effect.word} (${ms.plays.why})" else "; plays ${ms.plays.effect.word} (${ms.plays.why})")
         val cases = ArrayList<Case>()
         if (setup.isNotEmpty()) { cases += Case("$tag-setup", "the staging written and the list SET", Rect(0, 0, 1, 1), emptyList(), emptyList(), setup); return cases to tableLine }
@@ -679,9 +723,45 @@ object MainLocalCheck {
         }
         fun named(l: BoundList, a: DamageMsg.Applied?, e: BoundList.Entry) = a != null && l.names(a.cursor ?: -1, e, a.prog, a.params, a.wrapped)
 
+        // C4 K3F (a, b at stage 6): a changed row of a text-row staging — its detail alone, then its line with a title's new
+        // letters — is written in place with the list's entries cleared: the old cache, these writes and the OLD programs draw
+        // Main's new paint (the last step, and END in the shadow)
+        if (rows6) for ((name, change) in listOf<Pair<String, (DamageWindow.Summary) -> DamageWindow.Summary>>(
+            "detail" to { it.copy(detail = "Low Tide · q 6/12 · shuffle", progress = 0.70) }, "line" to { it.copy(line = "playing · Jazz & Quiet Waves — Velvet Fox") })) {
+            val fails = ArrayList<String>(); val lines = ArrayList<String>()
+            (rows[music] as SampleRow).s = change(rows[music].summary())
+            m.repainted()
+            val r = ms.restage(music, m.view, m.kit, relay0, runs = m.cachedText)
+            if (r !is ListStaging.Restage.Changed || r.rowWrites.isEmpty()) fails += "a change of Music's $name: ${(r as? ListStaging.Restage.Outgrown)?.why ?: r}, not its records in place"
+            else {
+                if (r.writes != r.rowWrites) fails += "a change of Music's $name sent more than its records: ${r.writes.map { it.what }}"
+                for (e in cur.entries) lens.send("CLEAR ${e.entry}", CfwModes.bindClear(e.entry), fails)
+                if (fireHeld(down, c0, fails) != null) fails += "a notch while the entries are cleared still matched an entry"
+                for (w in r.writes) lens.write(w.off, w.bytes, w.what, fails)
+                ms.apply(r)
+                val nl = ms.boundList(cur.mark)
+                for (b in nl.sets()) lens.send("a SET again", b, fails)
+                for ((e, from) in listOf(down to c0, up to music + 1)) {
+                    val a = fireHeld(e, from, fails)
+                    if (!named(nl, a, e)) fails += "the notch from $from after the records' write is not named: ${a?.describe()}"
+                    for (arm in Arm.entries) differ(lens.panel(arm), m.truth(music, arm == Arm.LEFT), ms.pan(ListStaging.WHOLE, e.step).areas(arm == Arm.LEFT))
+                        .let { if (it > 0) fails += "after the records' write, from $from $arm: $it px at HOLD where the lens is not Main's new paint" }
+                    if (a != null) {
+                        commitReport(a, from, fails, "the notch from $from after the records' write")
+                        for (arm in Arm.entries) differ(lens.shadow(arm), m.truth(music, arm == Arm.LEFT), ms.pan(ListStaging.WHOLE, e.step).areas(arm == Arm.LEFT))
+                            .let { if (it > 0) fails += "after the records' write, from $from $arm: $it px of END not Main's new paint" }
+                    }
+                }
+                cur = nl
+                lines += "Music's $name changed with the entries cleared: ${r.bytes} B written (${r.writes.joinToString { "${it.what} ${it.bytes.size} B" }}), then ${nl.entries.size} SETs"
+            }
+            cases += Case("$tag-$name", "a changed row's text-row records written in place with the list withdrawn: no notch matches meanwhile; after the SETs the old programs draw Main's new paint",
+                Rect(0, 0, 1, 1), emptyList(), lines, fails)
+        }
+
         // (a) a band form re-staged into a free slot: a notch before the switch draws the old slot and is named and
         //     committed after the switch has landed; a notch after it draws the new slot
-        run {
+        if (!rows6) run {
             val fails = ArrayList<String>(); val lines = ArrayList<String>()
             (rows[music] as SampleRow).s = rows[music].summary().copy(detail = "Low Tide · q 6/12 · shuffle")     // the band form shows the detail; the row form does not
             m.repainted()
@@ -722,7 +802,7 @@ object MainLocalCheck {
         }
 
         // (b) a row form re-staged: its strip segment written with the list's entries cleared, SET again after
-        run {
+        if (!rows6) run {
             val fails = ArrayList<String>(); val lines = ArrayList<String>()
             (rows[music] as SampleRow).s = rows[music].summary().copy(line = "Night Drive - Low Tides")
             m.repainted()
@@ -787,16 +867,19 @@ object MainLocalCheck {
      * the old program; the SETs go; a notch after them draws the new pan, named and committed, its END Main's paint. The
      * old pans released, Depth re-made back into the first slot gives that slot's bytes as staged, byte for byte.
      */
-    fun reprogramCase(text: TextRasterizer, height: Int, kib: Int, depth: Int = 8, stage5: Boolean = false): Case {
-        val m = MainRig(text, height, sampleRows(), depth)
+    fun reprogramCase(text: TextRasterizer, height: Int, kib: Int, depth: Int = 8, asked5: Boolean = false,
+                      /** C4 K3F: at ladder stage 6 on a bit-12 build: Main on text rows, Slide's pans on them too. */
+                      rows: Boolean = false): Case {
+        val stage5 = asked5 || rows
+        val m = MainRig(text, height, sampleRows(), depth, cached = rows)
         val cacheSize = kib * 1024
         val region = CfwModes.mainRegion(cacheSize, bind = true)
-        val ms = m.staging(cacheSize, region, stage5 = stage5)
-        val tag = "h$height-${kib}k${if (stage5) "-s5" else ""}-reprogram"
+        val tag = "h$height-${kib}k${if (rows) "-s6" else if (stage5) "-s5" else ""}-reprogram"
+        val ms = try { m.staging(cacheSize, region, stage5 = stage5, rows = rows) } catch (e: ListStaging.DoesNotFit) { return unstaged(tag, "the pans re-made alone", kib, e) }
         val fails = ArrayList<String>(); val lines = ArrayList<String>()
         val slots = ms.progSlots ?: return Case(tag, "the pans re-made alone", Rect(0, 0, 1, 1), emptyList(),
             listOf("no spare pan slot in this region: a change of the scroll rows is a full staging (${ms.bytes} B)"), emptyList())
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(stage5); it.clockIsOsTick = true }
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(stage5) or (if (rows) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
         val lens = Lens(sim, cacheSize)
         for (arm in Arm.entries) {
             sim.conformanceLease(arm, true, lens.now)
@@ -836,7 +919,7 @@ object MainLocalCheck {
         }
         /** The re-make for [want] into the free slot, checked against every record's range, and written. */
         fun remade(want: ListStaging.ScrollMotion): ListStaging.Programs? {
-            val p = (ms.remake(want) as? ListStaging.Remake.Owed)?.programs ?: run { fails += "no re-make for ${want.words()}: ${ms.remake(want)}"; return null }
+            val p = (ms.remake(want, if (rows) effectsAt(true) else null) as? ListStaging.Remake.Owed)?.programs ?: run { fails += "no re-make for ${want.words()}: ${ms.remake(want)}"; return null }
             if (p.off != slots[p.slot] || p.bytes.size > ms.progSlot) fails += "${want.words()}: ${p.bytes.size} B at ${p.off}, not inside slot ${p.slot} (${slots[p.slot]}, ${ms.progSlot} B)"
             val press = ms.press.prog4 * 4
             for (b in ms.blobs) {
@@ -900,8 +983,8 @@ object MainLocalCheck {
         val cacheSize = kib * 1024
         val region = CfwModes.mainRegion(cacheSize, bind = true)
         val fx = effectsAt(true)
-        val ms = m.staging(cacheSize, region, stage5 = true)
         val tag = "h$height-${kib}k-s5-pitchswitch"
+        val ms = try { m.staging(cacheSize, region, stage5 = true) } catch (e: ListStaging.DoesNotFit) { return unstaged(tag, "the switch between the pitch forms", kib, e) }
         val fails = ArrayList<String>(); val lines = ArrayList<String>()
         val slots = ms.progSlots ?: return Case(tag, "the switch between the pitch forms", Rect(0, 0, 1, 1), emptyList(),
             listOf("no spare pan slot in this region: a change of the scroll rows is a full staging (${ms.bytes} B)"), emptyList())

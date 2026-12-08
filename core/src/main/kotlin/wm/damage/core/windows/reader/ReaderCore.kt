@@ -17,6 +17,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import wm.damage.core.app.ActionSpec
 import wm.damage.core.app.ActionTable
+import wm.damage.core.app.Confirm
 import wm.damage.core.app.Draft
 import wm.damage.core.app.Item
 import wm.damage.core.app.Kind
@@ -138,7 +139,7 @@ class ReaderCore(
         put("actions", buildJsonArray {
             for (a in ACTION_LIST) add(buildJsonObject {
                 put("id", a.id); put("kind", a.kind); put("level", a.level); put("label", a.label)
-                a.confirm?.let { put("confirm", it) }
+                if (a.confirm) put("confirm", "cancel first")
             })
         })
         put("settings", settings(state))
@@ -206,8 +207,8 @@ class ReaderCore(
         bookmarkOf(state, b.id)?.let { put("bookmark", it.format()) }
     }
 
-    /** One action as the description lists it (C§4.1, C§12; the levels as the spec's §6 rules them). */
-    data class ActionDesc(val id: String, val kind: String, val level: String, val label: String, val confirm: String? = null)
+    /** One action as the description lists it (C§4.1, C§12; the levels as the spec's §6 rules them). [confirm]: it asks first. */
+    data class ActionDesc(val id: String, val kind: String, val level: String, val label: String, val confirm: Boolean = false)
 
     companion object {
         const val WINDOW = "reader"
@@ -261,8 +262,12 @@ class ReaderCore(
             ActionDesc(BOOKMARK, "r", "control", "Bookmark here"),
             ActionDesc("jump", "v", "view", "Jump"),
             ActionDesc("rescan", "r", "view", "Rescan"),
-            ActionDesc(RESET, "i", "control", "Reset progress", confirm = "cancel first"),
+            ActionDesc(RESET, "i", "control", "Reset progress", confirm = true),
         )
+
+        /** The one source of whether an action asks (D96 item 8): null where it does not. The words are the presenter's. */
+        fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
+            ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act) else null }
 
         private fun live(state: WindowState, name: String): Item? = state.itemNamed(name)?.takeIf { !it.gone }
 

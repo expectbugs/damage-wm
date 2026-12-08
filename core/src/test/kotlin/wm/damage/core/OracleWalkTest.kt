@@ -27,6 +27,7 @@ import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.transport.Arm
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
+import wm.damage.core.transport.rows
 import wm.damage.core.transport.bind
 import wm.damage.core.transport.effects
 import wm.damage.core.wire.EvenHubMsg
@@ -70,17 +71,19 @@ class OracleWalkTest {
                       scrollEffect: String = ShellSettings().scrollEffect,
                       /** K1-2 stage 4c: Files registered over a disposable world in [tmp] ([walkFiles]), its provider's calls
                        *  counted in [filesIo]. */
-                      files: Boolean = false) {
+                      files: Boolean = false,
+                      /** C4 K3F (with [stage5]): a bit-12 build (0x1dff) at the ladder's stage 6 — ROWS armed, Main on text rows. */
+                      stage6: Boolean = false) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val tmp: java.nio.file.Path = Files.createTempDirectory("damage-walk")
         val store = Persistence(tmp.resolve("state.json"))
         // build C2, stage DM2: a bit-10 build (DamageCaps 0x5ff) at the ladder's stage 4, so BIND is in force and the
         // shell stages Main's list
-        val sim = GlassFirmwareSim().also { if (contract > 1) it.damageContract = contract; if (stage4) it.damageFeatures = 0x5ff; if (stage5) it.damageFeatures = 0xdff }
+        val sim = GlassFirmwareSim().also { if (contract > 1) it.damageContract = contract; if (stage4) it.damageFeatures = 0x5ff; if (stage5) it.damageFeatures = if (stage6) 0x1dff else 0xdff }
         // C3 DM-T: the stage-5 walk on a 256 KiB session (a stored ladder record's last size, `MainLocalShellTest`'s form),
         // as stage 5 runs on his glasses — Encode plays only there
         val transport: wm.damage.core.transport.CfwTransportBase = if (stage5) StartRig(sim, scope, c1StageFile = java.nio.file.Files.createTempFile("damage-walk", ".c1").also { f ->
-                java.nio.file.Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = 5, sessionKib = 256).encode()); f.toFile().deleteOnExit() })
+                java.nio.file.Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = if (stage6) 6 else 5, sessionKib = 256).encode()); f.toFile().deleteOnExit() })
             else SimTransport(sim, scope, SimTransport.Timing(instant = true)).also { if (stage4) it.devProbe("c1", "4") }
         val clock = Shell.LocalClock(12, 0, "12:00", "PM")
         val text = if (cached) wm.damage.core.comp.CachedText(FakeText()) else FakeText()
@@ -105,6 +108,7 @@ class OracleWalkTest {
         /** K1-2 stage 4c: Files' "Open on PC" taken (counted, never run), and the provider calls the rig refused ([walkFiles]). */
         val filesOpened = java.util.concurrent.atomic.AtomicInteger()
         val filesRefused = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val surfaces = SurfaceWindow()
 
         init {
             // DP2: every tier's every effect checked, at the shortest length, so the walk meets them all quickly
@@ -113,8 +117,11 @@ class OracleWalkTest {
                     a.withTier(t, length = 225, frames = 6, effects = wm.damage.core.motion.Transitions.effectsOf(t).map { it.id }) } }.toJson())
             // Games is the one real window core can build with no host at all
             shell.register(GamesWindow(FakeText(), scope) { 1_757_000_000_000L })
-            shell.register(SurfaceWindow())
+            shell.register(surfaces)
             shell.register(WalkDocWindow())
+            // C4 K4c: three long lists beside the walk's own, one of them a window of its rows: the map evicts, the window moves
+            // C4 K4F (b-3): each list draws its own words, and one window shows another list under one key at each opening
+            if (files && stage6) { for ((k, l) in LONG_LISTS.withIndex()) shell.register(LongListWindow(l.first, l.second, text, WindowRowsTest.WORDS[k])); shell.register(WindowRowsTest.SwapWindow("swap", 20, { text }, flips = true)) }
             if (files) shell.register(wm.damage.core.windows.files.FilesWindow(FakeText(), walkFiles(tmp, filesIo, filesOpened, filesRefused), scope))
             // the glasses' engine thread: a step due is drawn (the model draws only when woken)
             if (stage4 || stage5) scope.launch {
@@ -351,7 +358,7 @@ class OracleWalkTest {
         /** What is on screen right now — the walk's own coverage report. */
         fun surface(): String = buildString {
             append(shell.currentWindowId() ?: "main")
-            if (shell.menuIsOpen) append("+menu")
+            if (shell.menuIsOpen) append(if (shell.deckWords.isEmpty()) "+menu" else "+deck")
             if (shell.switcherIsOpen) append("+wheel")
             if (shell.keyboardIsOpen) append("+kbd")
             if (shell.exclusiveMode) append("+excl")
@@ -441,6 +448,15 @@ class OracleWalkTest {
      */
     /** K1-2 stage 4c: [Rig.pick]'s reading — the surface on screen, slot 0's holder, its list when held on RIGHT, its row. */
     private class Pick(val surface: String, val holder: String?, val list: wm.damage.core.local.BoundList?, val row: Int)
+
+    /** C4 K4c: a list of [n] rows of text ([WindowRowsTest.Rows], its thin form) that does nothing on a tap. */
+    private class LongListWindow(id: String, n: Int, text: wm.damage.core.text.TextRasterizer, word: String) : wm.damage.core.shell.DamageWindow(id, "Long $id", wm.damage.core.gfx.IconKind.FILES) {
+        private val rows = WindowRowsTest.Rows(n, text, thin = true, word = word)
+        override fun view(): wm.damage.core.shell.WindowView = rows.view
+        override fun summary() = Summary("long")
+        override fun saveState() = kotlinx.serialization.json.JsonObject(emptyMap())
+        override fun restoreState(state: kotlinx.serialization.json.JsonObject) {}
+    }
 
     private class SurfaceWindow : wm.damage.core.shell.DamageWindow(
         "surfaces", "Surfaces", wm.damage.core.gfx.IconKind.FILES,
@@ -532,12 +548,18 @@ class OracleWalkTest {
                 MenuSurface.Item("Close"), MenuSurface.Item("Also close", "detail"),
                 MenuSurface.Item("Third row", "more detail here")), onCommit = { }), owner = this) == true
             "kbd" -> ctx?.openKeyboard(KeyboardSurface.Spec("walk", "abc", onCommit = { }), owner = this) == true
+            // P4bF: every kind of block, and more lines than the tallest box shows
+            "deck" -> ctx?.openMenu(wm.damage.core.shell.DeckSpec("Walk", listOf(wm.damage.core.shell.Block.Heading("What it is"),
+                wm.damage.core.shell.Block.Text("read, not chosen from"), wm.damage.core.shell.Block.Rule) +
+                (1..14).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }), owner = this) == true
             "excl" -> ctx?.enterExclusive(this) == true
             "deep" -> { level = (level + 1) % 3; true }
             else -> false
         }
 
-        override fun summary() = Summary("surfaces")
+        /** C4 K3F: the walk's to change (a row of Main's re-staged under the oracle). */
+        @Volatile var line = "surfaces"
+        override fun summary() = Summary(line)
         override fun levelDepth() = 1 + level
         override fun back(): Boolean = if (level > 0) { level--; true } else false
         override fun saveState() = kotlinx.serialization.json.buildJsonObject { }
@@ -652,7 +674,12 @@ class OracleWalkTest {
     @Test
     fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = runBlocking { walk(2, true) }
 
+    /** P3bF (finding b 6): every second notice of the walk carries one action, so its box has two rows. By the step, not a
+     *  draw of the pinned seed: the walk's picks stay the ones they were. */
+    private fun walkActions(step: Int) = if (step % 2 == 0) listOf(Notifications.HostAction("walk", "Act on it", "$step")) else emptyList()
+
     private suspend fun walk(contract: Int, cached: Boolean) {
+        val reached = LinkedHashSet<String>()     // every height's surfaces, for the musts one height may miss
         for (h in ShellSettings.HEIGHTS) {
             val rig = Rig(h, seed = 0xDA_4A_6EL + h + contract, contract = contract, cached = cached)
             val seen = LinkedHashSet<String>()
@@ -683,7 +710,7 @@ class OracleWalkTest {
                     if (rig.rnd.nextInt(19) == 0) {
                         rig.shell.postNotice(Notifications.Notice(
                             "SMS · WALK", "t$step", "step $step of the walk", "12:00",
-                            emergency = rig.rnd.nextInt(9) == 0))
+                            emergency = rig.rnd.nextInt(9) == 0, actions = walkActions(step)))
                     }
                     val where = "$tag step $step (${EvenHubMsg.eventName(g)})"
                     rig.settle(where)
@@ -695,20 +722,41 @@ class OracleWalkTest {
                 // takes FOCUS after its grace and steps forward to plane 0.
                 // The grace belongs to WINDOW mode (§4.5 rule 4 — the quiet
                 // modes auto-dismiss instead), so land there first, whatever
-                // the walk left on screen.
+                // the walk left on screen. P4bF: out of the whole-panel mode as he leaves it — a window opened from under it does not
+                // start the timer of a notice shown there (`commitWindow`; it stood before: POP-P4bF-built.md, for the lead to rule).
+                if (rig.shell.exclusiveMode) { rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); rig.settle("$tag out of the whole-panel mode") }
                 rig.shell.services.runOnShell { rig.shell.services.openWindow("walkdoc", null) }
                 rig.settle("$tag back to a window")
                 rig.shell.postNotice(Notifications.Notice(
-                    "SMS · WALK", "focus", "the box takes focus and steps forward", "12:00"))
+                    "SMS · WALK", "focus", "the box takes focus and steps forward, three lines of body over its two rows", "12:00",
+                    actions = walkActions(0)))
                 rig.settle("$tag notice shown")
                 waitUntil(8_000, 20, { "$tag: the box never took focus" }) { rig.shell.notifications.focused }
                 rig.settle("$tag notice focused")
                 rig.assertOracle("$tag notice focused")
                 seen.add(rig.surface())
+                // P3bF (finding b 6): the rows under a three-line body, at this height — at rest, the cursor on the action,
+                // and its tap, which this rig (no door) answers on the row — each one against the truth
+                // (the boxes the walk left in front of it are dismissed first; none left and no focus raises)
+                while (rig.shell.onLoop { rig.shell.notifications.current?.thread } != "focus") {
+                    rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+                    rig.settle("$tag a box in front dismissed")
+                    waitUntil(8_000, 20, { "$tag: the next box never took focus" }) { rig.shell.notifications.focused }
+                    rig.settle("$tag the next box focused")
+                }
+                val (lines, rows) = rig.shell.onLoop { rig.shell.notifications.let { n -> n.surface.bodyLines(n.current!!, rig.shell.layout).size to n.rowsOf(n.current!!) } }
+                assertEquals(3 to 2, lines to rows, "$tag: the shape guard: three lines of body and two rows")
+                rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+                rig.settle("$tag notice, the cursor on the action")
+                rig.assertOracle("$tag notice, the cursor on the action")
+                rig.shell.postGesture(EvenHubMsg.EV_CLICK)
+                rig.settle("$tag notice, the action tapped")
+                rig.assertOracle("$tag notice, the action tapped")
+                assertEquals(Notifications.NOT_HERE, rig.shell.onLoop { rig.shell.notifications.rowWords["walk"] }, "$tag: no door on this device, said on the row")
                 println("$tag reached ${seen.size} surfaces: ${seen.sorted()}")
                 // the walk is only worth its runtime if it actually gets
                 // somewhere: every shell surface must have been on screen
-                for (must in listOf("+menu", "+wheel", "+kbd", "+excl", "+notice!")) {
+                for (must in listOf("+menu", "+deck", "+wheel", "+kbd", "+excl", "+notice!")) {
                     assertTrue(seen.any { it.contains(must) },
                         "$tag: the walk never reached '$must' — it proves less than it claims (saw $seen)")
                 }
@@ -719,10 +767,15 @@ class OracleWalkTest {
                 // only mode 24 produces.
                 if (contract >= 2) assertTrue(rig.hintedTransfers > 0,
                     "$tag: no flush took the partial path — the walk never exercised the v2 ops")
+                reached.addAll(seen)
             } finally {
                 rig.stop()
             }
         }
+        // P3a (reader b, finding 6): a notice beneath an open menu. Over the four heights, not at each: the seeded walk at
+        // contract 1, h=352 does not reach it (measured, `p3a-g1`: 7 of the 8 walks did)
+        for (must in listOf("+menu+notice")) assertTrue(reached.any { it.endsWith(must) },
+            "contract $contract: no walk reached '$must' at any height — it proves less than it claims (saw $reached)")
     }
 
     /**
@@ -755,12 +808,13 @@ class OracleWalkTest {
 
     /** One local walk of [LOCAL_STEPS] (stage DI's body, shared by the stage-4 and the C3 DM-1 stage-5 walks): (local events,
      *  notches that drew, presses, taps that fired the entry). */
-    private suspend fun localWalk(rig: Rig, tag: String, taps: wm.damage.core.local.Taps): List<Int> {
+    private suspend fun localWalk(rig: Rig, tag: String, taps: wm.damage.core.local.Taps, each: (Int) -> Unit = {}): List<Int> {
         var local = 0; var drew = 0; var presses = 0; var acted = 0
         rig.shell.start()
         rig.settle("$tag boot")
         rig.assertOracle("$tag boot")
         for (step in 1..LOCAL_STEPS) {
+            each(step)
             rig.settle("$tag before step $step")
             val offer = if (rig.surface() == "main") rig.shell.sampleIdle { rig.shell.mainBoundForTest() } else null
             val list = offer?.first
@@ -824,6 +878,47 @@ class OracleWalkTest {
     }
 
     /**
+     * C4 K3F (reader b's finding 2): the local walk at ladder stage 6 on a bit-12 build (256 KiB, `FIRMWARE.md` §8.9) with
+     * Depth and with Scramble on Main, at the four heights, and with Matrix at 352 and 480 (K4d) — Main on text rows, one of its rows holding characters the host
+     * draws ("—" and "…": small PIECEs in a text row) and changing its words through the walk, so its records are written
+     * in place between the notches. C4 K4a: the Depth walks under `Taps · glasses`, so the taps among the events play the
+     * press from the band's records and the act's repaint closes it. The truth oracle at every settle; no divergence; text
+     * rows in force at the end.
+     */
+    @Test
+    fun localEventsOnTextRowsKeepTheOracleAtStage6_K3F(): Unit = runBlocking {
+        var restaged = 0; var drawn = 0; var pressed = 0
+        for (h in ShellSettings.HEIGHTS) for (effect in if (h == 352 || h == 480) listOf("depth", "scramble", "matrix") else listOf("depth", "scramble")) {
+            val taps = if (effect == "depth") wm.damage.core.local.Taps.GLASSES else wm.damage.core.local.Taps.REPORT
+            val rig = Rig(h, seed = 0xD4_11CAL + h + effect.length, contract = 2, cached = true, stage5 = true, taps = taps, scrollEffect = effect, stage6 = true)
+            val tag = "c4 stage 6 h=$h $effect"
+            rig.surfaces.line = WALK_LINES[0]
+            try {
+                val (local, drew, presses, _) = localWalk(rig, tag, taps) { step ->
+                    if (step % 12 == 0) { rig.surfaces.line = WALK_LINES[step / 12 % WALK_LINES.size]; rig.shell.services.requestRender(rig.surfaces) }
+                }
+                val b = rig.shell.mainBinding
+                val ms = b.staging
+                val tr = ms?.textRows
+                println("$tag: $local local event(s), $drew notch(es) drew, $presses press(es); plays ${ms?.plays}; ${b.restageCount} row(s) re-staged, ${b.stagings} staging(s); " +
+                    "${rig.shell.divergencesReported} divergence(s) reported")
+                assertTrue(rig.transport.state.value.rows, "$tag: ROWS in force")
+                assertTrue(tr != null && tr.asPixels.isEmpty(), "$tag: Main on text rows, every row text: ${ms?.rowsRefused ?: tr?.asPixels}")
+                assertTrue(tr!!.rows.rows.any { row -> row.items.count { it is wm.damage.core.motion.Motion.Piece } >= 2 && row.items.any { it is wm.damage.core.motion.Motion.Run } },
+                    "$tag: a text row that holds a character's PIECE beside its icon's")
+                assertEquals(wm.damage.core.motion.ScrollEffect.byId(effect), ms.plays.effect, "$tag: Main's staging plays $effect")
+                assertTrue(drew >= 2, "$tag: the walk fired $local local event(s), $drew notches that drew — it proves less than it claims")
+                assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
+                restaged += b.restageCount; drawn += drew; pressed += presses
+            } finally {
+                rig.stop()
+            }
+        }
+        assertTrue(restaged >= 4 && drawn >= 40, "the ten walks re-staged $restaged row(s) in place and drew $drawn notches in all — they prove less than they claim")
+        assertTrue(pressed >= 4, "the four Depth walks played $pressed press(es) — they prove less than they claim")
+    }
+
+    /**
      * Build C3, stage DP2: the contract-2 walk on a bit-11 build at stage 5, every transition tier's every effect checked
      * (225 ms, 6 frames: a random pick at each act) — Selects into windows and levels, Backs, the silent clock both ways,
      * notices arriving, the wheel, menus, a document — with the truth oracle at every settle (a settle waits for a
@@ -852,7 +947,7 @@ class OracleWalkTest {
                     val g = if (rig.rnd.nextInt(3) == 0) EvenHubMsg.EV_DOUBLE_CLICK else GESTURES[rig.rnd.nextInt(GESTURES.size)]
                     rig.mark("step $step (${EvenHubMsg.eventName(g)})")
                     postDrawn(rig, g)
-                    if (rig.rnd.nextInt(13) == 0) { rig.mark("step $step notice"); rig.shell.postNotice(Notifications.Notice("SMS · WALK", "t$step", "step $step", "12:00")) }
+                    if (rig.rnd.nextInt(13) == 0) { rig.mark("step $step notice"); rig.shell.postNotice(Notifications.Notice("SMS · WALK", "t$step", "step $step", "12:00", actions = walkActions(step))) }
                     val where = "$tag step $step (${EvenHubMsg.eventName(g)})"
                     rig.settle(where)
                     rig.assertOracle(where)
@@ -933,6 +1028,52 @@ class OracleWalkTest {
         assertTrue(wheelCancels > 0, "the wheel cancelled at least once over the four heights")
     }
 
+    /**
+     * C4 K4b (`FIRMWARE.md` §8.9, "A window's list on text rows"): [localEventsOnWindowListsKeepTheOracleAtStage5_K12S4c]'s walk
+     * at ladder stage 6 on a bit-12 build — every window list that binds on text rows (Settings' categories and their rows,
+     * Files' locations and folders, the walk's Surfaces, three long lists — one of them a window of its rows), resident beside each
+     * other (K4c: returns, evictions and the window's moves counted and met), the wheel taking its bytes and giving them back — at the four heights, Depth and Scramble by turns (both at 352, and K4d Matrix). The truth oracle at every settle; no divergence;
+     * each walk drew list-1 notches on text rows with the effect asked. The rows written in place are counted and printed (the
+     * pace is the clock's, so how many a walk meets is its timing's; `WindowRowsShellTest` proves the path).
+     */
+    @Test
+    fun localEventsOnWindowListsOnTextRowsKeepTheOracleAtStage6_K4b(): Unit = runBlocking {
+        val byWindow = java.util.TreeMap<String, Int>()
+        var inPlace = 0; var returns = 0; var evictions = 0; var moves = 0; var swaps = 0
+        for ((h, effect) in listOf(288 to "scramble", 352 to "depth", 352 to "scramble", 352 to "matrix", 416 to "depth", 480 to "scramble")) {
+            val rig = Rig(h, seed = 0x4C_12_5A4CL + h + effect.length, contract = 2, cached = true, stage5 = true, files = true, scrollEffect = effect, stage6 = true)
+            val tag = "c4 stage 6 window lists h=$h $effect"
+            try {
+                val c = windowListWalk(rig, tag, long = true)
+                val b = rig.shell.windowListBinding
+                println("$tag: ${c.l1Local} local event(s) on list 1, ${c.l1Drew} notch(es) drew (${c.l1Rows} on text rows, ${c.l1Effects}), by window ${c.l1ByWindow}; " +
+                    "${c.mainDrew} on Main's drew; ${b.stagings} staging(s), ${b.restageCount} row(s) written in place; ${c.chords} chord(s), ${c.l2Drew} notch(es) on list 2; " +
+                    "${rig.shell.divergencesReported} divergence(s); steps digest %08x".format(c.trace.toString().hashCode()))
+                assertTrue(rig.filesRefused.isEmpty(), "$tag: the walk's Files rig was asked for what it does not run: ${rig.filesRefused}")
+                assertTrue(rig.transport.state.value.rows, "$tag: ROWS in force")
+                assertTrue(c.l1Drew > 0, "$tag: no local notch on list 1 drew (${c.l1Local} fired)")
+                assertEquals(c.l1Drew, c.l1Rows, "$tag: every list-1 notch that drew, drew from text rows")
+                assertEquals(setOf(effect), c.l1Effects.keys.toSet(), "$tag: the effect the window lists played")
+                assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
+                c.l1ByWindow.forEach { (k, v) -> byWindow.merge(k, v, Int::plus) }
+                inPlace += b.restageCount
+                val swapped = rig.journalFile?.let { f -> Files.readAllLines(f).count { "\"kind\":\"liststage\"" in it && "dropped" in it && "back under another title" in it } } ?: 0
+                val (back, gone) = rig.shell.onLoop { rig.shell.residentCountsForTest() }
+                returns += back; evictions += gone; swaps += swapped
+                println("$tag: $back return(s) to a resident list, $gone eviction(s), ${b.rebases} move(s) of a long list's window, $swapped return(s) to another list under one key; ${c.spinFired} of the spins' notches fired on the lens, ${c.spinPhone} the phone's")
+                // C4 K4F (b-7): in EACH walk, the seed being pinned — under half of what each was measured at (2026-12-03: returns 10 to 15, evictions 6 to 13, moves 4)
+                assertTrue(back >= 5 && gone >= 3 && b.rebases >= 2, "$tag: $back return(s), $gone eviction(s), ${b.rebases} move(s)")
+                assertTrue(c.spinFired > 0 && c.spinPhone > 0, "$tag: a spin on the long list draws on the lens (${c.spinFired}) and outruns a move of its window (${c.spinPhone} the phone's)")
+                moves += b.rebases
+            } finally {
+                rig.stop()
+            }
+        }
+        println("c4 stage 6 window lists: list-1 local events by window $byWindow; $inPlace row(s) written in place; $returns return(s), $evictions eviction(s), $moves window move(s)")
+        assertTrue(swaps > 0, "C4 K4F: a return to another list under one key and its own title was met")
+        assertTrue((byWindow["settings"] ?: 0) > 0 && (byWindow["files"] ?: 0) > 0, "list-1 local events in Settings and in Files: $byWindow")
+    }
+
     /** What [windowListWalk] counted, and its steps as one line (two runs of a pinned seed compare it). */
     private class WalkCounts {
         var l1Local = 0; var l1Drew = 0; var l1Taps = 0; var l1Edges = 0; var mainLocal = 0; var mainDrew = 0
@@ -945,6 +1086,11 @@ class OracleWalkTest {
         var startTries = 0
         var boundAtOpen = 0; var boundMidOpen = 0; var neverBound = 0; var firstMidOpen = false
         val l1ByWindow = java.util.TreeMap<String, Int>()
+        /** C4 K4b: the list-1 notches that drew while the list's staging was on text rows, and what it played. */
+        var l1Rows = 0
+        /** C4 K4F: the long list's spins on the lens: the notches fired there, and those the cleared entries left to the phone. */
+        var spinFired = 0; var spinPhone = 0
+        val l1Effects = java.util.TreeMap<String, Int>()
         val trace = StringBuilder()
     }
 
@@ -969,7 +1115,7 @@ class OracleWalkTest {
      *  over Settings: unbound, the block not counted yet; a phone notch, then the bind mid-open), a chord every
      *  [WHEEL_EVERY] steps, notches and taps on list 2 when it holds slot 0,
      *  the phone's gestures (a click commits, a double tap or a long press cancels). */
-    private suspend fun windowListWalk(rig: Rig, tag: String): WalkCounts {
+    private suspend fun windowListWalk(rig: Rig, tag: String, /** C4 K4c: the long lists opened too. */ long: Boolean = false): WalkCounts {
         val c = WalkCounts()
         rig.shell.start()
         rig.ready("$tag boot")
@@ -1019,12 +1165,20 @@ class OracleWalkTest {
             // the same four draws at every step whatever it decides: the seed's stream never forks on a reading
             val dLocal = rig.rnd.nextInt(4); val dEntry = rig.rnd.nextInt(1 shl 16); val dBack = rig.rnd.nextInt(3); val dGesture = rig.rnd.nextInt(GESTURES.size)
             if (step % WINDOW_LIST_HANDOFF_EVERY == 0) {
-                val (win, target) = WINDOW_LIST_HANDOFFS[(step / WINDOW_LIST_HANDOFF_EVERY - 1) % WINDOW_LIST_HANDOFFS.size]
+                val opens = if (long) WINDOW_LIST_HANDOFFS_6 else WINDOW_LIST_HANDOFFS
+                val (win, target) = opens[(step / WINDOW_LIST_HANDOFF_EVERY - 1) % opens.size]
                 rig.shell.services.runOnShell { rig.shell.services.openWindow(win, target) }
                 val where = "$tag step $step (open $win${target?.let { ":$it" } ?: ""})"
                 rig.ready(where)
                 rig.assertOracle(where)
                 c.trace.append(" $step:open:$win")
+                if (win == LONG_LISTS[1].first) {                             // C4 K4c: a spin on the phone, past the window's margin: it moves by LIST
+                    repeat(LONG_SPIN) { rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+                    val spun = "$tag step $step ($LONG_SPIN notches on $win)"
+                    rig.ready(spun)
+                    rig.assertOracle(spun)
+                    spinOnTheLens(rig, c, "$tag step $step")
+                }
                 continue
             }
             val p = rig.pick("$tag step $step")
@@ -1061,6 +1215,7 @@ class OracleWalkTest {
                 }
                 val e = list.entries[k]
                 val before = rig.sim.bindForTest(Arm.RIGHT).seq
+                val staged = rig.shell.onLoop { rig.shell.windowListBinding.staging }   // C4 K4b
                 val now = System.currentTimeMillis()
                 for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, e.eventId.toLong(), 0, now)
                 val fired = rig.sim.bindForTest(Arm.RIGHT).seq != before
@@ -1089,7 +1244,9 @@ class OracleWalkTest {
                     if (fired && !e.isTap && f is wm.damage.core.local.BoundList.Fire.Edge) c.l1Edges++
                     if (fired && !e.isTap && f is wm.damage.core.local.BoundList.Fire.Drew) {
                         c.l1Drew++
-                        assertEquals(f.cursor, rowAfter, "$where: the window's row after a notch that drew on the lens (the report adopted)")
+                        if (staged?.textRows != null) c.l1Rows++
+                        staged?.plays?.effect?.let { c.l1Effects.merge(it.id, 1, Int::plus) }
+                        assertEquals(staged?.window?.rowAt(f.cursor) ?: f.cursor, rowAfter, "$where: the window's row after a notch that drew on the lens (the report adopted)")
                     }
                 } else {
                     c.mainLocal++
@@ -1117,12 +1274,39 @@ class OracleWalkTest {
         return c
     }
 
+    /** C4 K4F (b-7): [LONG_SPIN_LOCAL] notches fired on both lenses' bound long list faster than its window moves: some draw
+     *  there, some meet the cleared entries of a move (the phone's). The oracle after them; the row is moved by what both did. */
+    private suspend fun spinOnTheLens(rig: Rig, c: WalkCounts, what: String) {
+        val ev = wm.damage.core.wire.CfwModes.EV_UPROLL
+        val held = rig.pick(what).list
+        assertTrue(held != null && held.list == wm.damage.core.shell.WindowListCheck.LIST, "$what: the long list bound before the spin")
+        val moved = rig.shell.windowListBinding.rebases
+        val row0 = rig.shell.onLoop { rig.shell.focusedRowForTest() }
+        var drew = 0
+        repeat(LONG_SPIN_LOCAL) {
+            val before = rig.sim.bindForTest(Arm.RIGHT).seq
+            val now = System.currentTimeMillis()
+            for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, ev.toLong(), 0, now)
+            if (rig.sim.bindForTest(Arm.RIGHT).seq != before) drew++
+            rig.transport.ringStockForTest(wm.damage.core.local.BoundList.stockEvent(ev)!!)
+            delay(LONG_SPIN_GAP_MS)
+        }
+        delay(rig.shell.onLoop { rig.shell.localQForTest() } + 600)
+        rig.ready("$what ($LONG_SPIN_LOCAL notches on the lens)")
+        rig.assertOracle("$what ($LONG_SPIN_LOCAL notches on the lens)")
+        val row = rig.shell.onLoop { rig.shell.focusedRowForTest() }
+        println("$what: $LONG_SPIN_LOCAL notches on the lens in ${LONG_SPIN_LOCAL * LONG_SPIN_GAP_MS} ms: $drew fired there, row $row0 to $row, ${rig.shell.windowListBinding.rebases - moved} move(s) of the window")
+        c.spinFired += drew; c.spinPhone += LONG_SPIN_LOCAL - drew
+    }
+
     internal companion object {
         const val STEPS = 240
         /** DP2: the stage-5 walk's steps per height. */
         const val TRANSITION_STEPS = 90
         /** The local walk's steps per height (each local event waits for its picture to be held). */
         const val LOCAL_STEPS = 120
+        /** C4 K3F: the line of the stage-6 walk's changing row (Music's form: "—" and "…" drawn by the host). */
+        val WALK_LINES = listOf("playing · Night Drive — Low Tide", "paused · Night Drive — Low Tide", "playing · Velvet Fox — Jazz & Quiet Waves", "global · reader · …")
         const val HANDOFF_EVERY = 17
         /** K1-2 stage 4c: the window-list walk's steps per height, and how often it opens a window whose list binds. */
         const val WINDOW_LIST_STEPS = 120
@@ -1135,6 +1319,16 @@ class OracleWalkTest {
         val WINDOW_LIST_HANDOFFS: List<Pair<String, String?>> = listOf(
             "settings" to null, "files" to null, "settings" to "cat:Global", "surfaces" to null, "files" to null, "settings" to "cat:Files",
         )
+
+        /** C4 K4c: the long lists of the stage-6 walk (the second past [wm.damage.core.shell.ResidentRows.WINDOW_MAX]), and its rotation. */
+        val LONG_LISTS = listOf("longa" to 46, "longb" to 150, "longc" to 49)
+        /** C4 K4c: the notches a walk spins on the long list at each of its openings. */
+        const val LONG_SPIN = 30
+        val WINDOW_LIST_HANDOFFS_6: List<Pair<String, String?>> = listOf(
+            "settings" to null, "longa" to null, "swap" to null, "longb" to null, "files" to null, "swap" to null, "longc" to null, "settings" to "cat:Global", "longb" to null, "longa" to null)
+        /** C4 K4F (b-7): the notches fired on the lens at each opening of the long list, and their gap — faster than a move of its window. */
+        const val LONG_SPIN_LOCAL = 40
+        const val LONG_SPIN_GAP_MS = 40L
 
         /** K1-2 stage 4c: the `FilesProvider` calls the walk's Files rig hands to the real provider — each reads or changes
          *  only paths under the rig's directory and starts no process (the K1-2 S4c report lists what each does). */
@@ -1203,7 +1397,7 @@ class OracleWalkTest {
         val HANDOFFS: List<Pair<String, String?>> = listOf(
             "surfaces" to "menu", "walkdoc" to null, "surfaces" to "kbd",
             "games" to null, "surfaces" to "excl", "surfaces" to "deep",
-            "settings" to null, "surfaces" to null,
+            "settings" to null, "surfaces" to null, "surfaces" to "deck",
         )
 
         /** The §1 grammar as the ring delivers it, long-press pair included. */

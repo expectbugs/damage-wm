@@ -20,6 +20,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import wm.damage.core.bastion.AckResult
+import wm.damage.core.bastion.AlertAckDoor
+import wm.damage.core.bastion.AlertDelivery
+import wm.damage.core.bastion.AlertRecord
+import wm.damage.core.bastion.AlertState
+import wm.damage.core.bastion.Severity
 import wm.damage.core.comp.CachedText
 import wm.damage.core.comp.CanvasShift
 import wm.damage.core.geom.Layout
@@ -223,11 +229,16 @@ class OverlayCachedPaintTest {
         var services: ShellServices? = null
             private set
         var onTap: (ShellServices) -> Unit = {}
+        /** What each wide row says (a pin's knob: the content changed under a box). */
+        var words = "To open the door, use the key"
+        /** Its own height row (a pin's knob), null: the Global one. */
+        var height: Int? = null
+        override val preferredHeight: Int? get() = height
         override fun onRegistered(ctx: ShellServices) { services = ctx }
         override fun view(): WindowView = WindowView.ListView(model, { 30 },
             paintRow = { g, i, r, _ ->
                 if (tag != null) tx.draw(g, r.x + 4, r.y + 5, "$tag$i", f, Level.BODY)
-                if (wide) tx.draw(g, r.x + 40, r.y + 5, "Row $i: To open the door, use the key", f, Level.BODY)
+                if (wide) tx.draw(g, r.x + 40, r.y + 5, "Row $i: $words", f, Level.BODY)
                 else if (tag == null) tx.draw(g, r.x + 4, r.y + 5, "R$i", f, Level.BODY)
             },
             paintLens = { g, r, i ->
@@ -615,6 +626,234 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
+    // ------------------------------------------------------------------ stage P2: the dim behind the menu
+
+    /** The brightest level of [g] inside [content] and outside [box] (content under the dim reads at most the table's top). */
+    private fun brightestOutside(g: Gray8, content: Rect, box: Rect): Int {
+        var m = 0
+        for (y in content.y until content.bottom) for (x in content.x until content.right)
+            if (!box.contains(Rect(x, y, 1, 1))) m = maxOf(m, wm.damage.core.gfx.Pack.level(g[x, y]))
+        return m
+    }
+
+    /** P2F (the first review's gap 3): no content pixel outside [box] above `PopoverDim.TABLE.max()` on either lens. */
+    private suspend fun assertDimmedOnTheGlass(r: Rig, content: Rect, box: Rect, what: String) {
+        val top = wm.damage.core.shell.PopoverDim.TABLE.max()
+        val (l, rr) = r.sample(what) { r.lens(true) to r.lens(false) }
+        for ((i, g) in listOf(l, rr).withIndex()) {
+            val m = brightestOutside(g, content, box)
+            assertTrue(m <= top, "$what: ${if (i == 0) "L" else "R"}: the content around the box is dimmed on the glass — level $m, the table's top $top")
+        }
+    }
+
+    /** [before] and [after] equal inside [content] on both lenses: every formerly dimmed pixel back. */
+    private fun assertContentBack(before: Pair<Gray8, Gray8>, after: Pair<Gray8, Gray8>, content: Rect, what: String) {
+        for ((i, pair) in listOf(before.first to after.first, before.second to after.second).withIndex()) {
+            var diffs = 0; var first: String? = null
+            for (y in content.y until content.bottom) for (x in content.x until content.right) if (pair.first[x, y] != pair.second[x, y]) { diffs++; if (first == null) first = "($x,$y) ${pair.first[x, y]} -> ${pair.second[x, y]}" }
+            assertEquals(0, diffs, "$what: ${if (i == 0) "L" else "R"}: every formerly dimmed pixel back ($diffs px, first $first)")
+        }
+    }
+
+    /** P2F (the first review of P2, finding 2): [step] put [box2] where [box1] was, over the dim already in force — no
+     *  second table, nothing of the content outside the two boxes sent, at most 1 KB, the glass equal to belief and still
+     *  dimmed around the new box. */
+    private suspend fun assertOverTheSameDim(r: Rig, step: Read, box1: Rect, box2: Rect, what: String) {
+        val content = r.sample("layout") { r.shell.layout.content }
+        val ops = step.flushes.flatMap { it.ops }
+        assertEquals(0, ops.count { it is DisplayOp.Lut }, "$what: the dim in force is not declared again (a second table halves the dimmed shadow once more and the content goes as pixels): ${step.shapes()}")
+        val x0 = minOf(box1.x, box2.x); val y0 = minOf(box1.y, box2.y)
+        val both = Rect(x0, y0, maxOf(box1.right, box2.right) - x0, maxOf(box1.bottom, box2.bottom) - y0)
+        // the old box's area comes back as the content behind it: deltas at the content's disparity, each its own width wider
+        val outside = ops.filter { it is DisplayOp.Delta && it.box.overlaps(content) &&
+            !Rect(both.x - it.disparity, both.y, both.w + 2 * it.disparity, both.h).contains(it.box) }
+        assertTrue(outside.isEmpty(), "$what: nothing of the content outside the boxes ($both, each delta's disparity beside them) is sent: ${step.shapes()}")
+        val bytes = step.flushes.sumOf(::batchBytes)
+        println("OverlayCachedPaintTest: P2F, $what: $bytes B")
+        assertTrue(bytes <= 1024, "$what: the open over the dim at most 1 KB: $bytes B, ${step.shapes()}")
+        r.assertGlassMatchesBelief(what)
+        assertDimmedOnTheGlass(r, content, box2, what)
+    }
+
+    /**
+     * P2F (finding 2): a menu row whose handler opens a confirm (Files' trash, Torrents' delete chain, Feed's "Mark all
+     * read") — the confirm opens over the dim the menu laid, as the box alone; its commit, with no box after it, brings
+     * the content back. Watched: the commit's close repainting the content undimmed and the confirm declaring a second
+     * table (the unfixed tree: a second LUT in the confirm's first flush and the content as pixels); the dim's record kept
+     * past a commit no box follows (the after-picture).
+     */
+    @Test
+    fun aConfirmOpenedFromAMenuRowOpensOverTheSameDim(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            val confirm = MenuSurface.Spec("Delete?", listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Delete")), onCommit = {})
+            rows.onTap = { s -> s.openMenu(MenuSurface.Spec("actions", listOf(MenuSurface.Item("Delete"), MenuSurface.Item("Open"),
+                MenuSurface.Item("Rename"), MenuSurface.Item("Move"), MenuSurface.Item("Copy")), onCommit = { s.openMenu(confirm, rows) }), rows) }
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            // one pass first, so the faces hold every glyph the two boxes draw: the read is of the second
+            r.gesture(EvenHubMsg.EV_CLICK, "warm: the menu"); r.gesture(EvenHubMsg.EV_CLICK, "warm: the confirm"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "warm: cancel")
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            val box1 = r.overlayBox("the menu")
+            val step = r.step("the commit that opens the confirm") { r.gesture(EvenHubMsg.EV_CLICK, "commit: the confirm") }
+            assertTrue(r.shell.menuIsOpen, "the confirm is up")
+            step.say("P2F, a confirm opened from a menu row")
+            assertOverTheSameDim(r, step, box1, r.overlayBox("the confirm"), "the confirm opened from a menu row")
+            r.gesture(EvenHubMsg.EV_CLICK, "commit the confirm")
+            assertTrue(!r.shell.menuIsOpen, "the confirm closed")
+            r.assertGlassMatchesBelief("the confirm committed")
+            val content = r.sample("layout") { r.shell.layout.content }
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the confirm committed")
+        } finally { r.close() }
+    }
+
+    /**
+     * P2F (finding 2's other door, `openMenu`'s cancel-first path): an async menu landing over an open one (Torrents'
+     * Stats over its entry menu) opens over the same dim; its cancel brings the content back. Watched: the cancel-first
+     * close repainting the content undimmed (the unfixed tree: a second LUT and the content as pixels).
+     */
+    @Test
+    fun aMenuThatLandsOverAnOpenMenuOpensOverTheSameDim(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            val stats = MenuSurface.Spec("Stats", listOf(MenuSurface.Item("Ratio 1.2"), MenuSurface.Item("Seeds 14")), onCommit = {})
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            val land: suspend () -> Unit = { r.shell.services.runOnShell { r.shell.services.openMenu(stats, rows) }; r.calm("the Stats menu") }
+            r.gesture(EvenHubMsg.EV_CLICK, "warm: the menu"); land(); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "warm: cancel")
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            val box1 = r.overlayBox("the menu")
+            val step = r.step("an async menu over the open one") { land() }
+            step.say("P2F, an async menu over an open one")
+            assertOverTheSameDim(r, step, box1, r.overlayBox("the Stats menu"), "an async menu over an open one")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            r.assertGlassMatchesBelief("the Stats menu cancelled")
+            val content = r.sample("layout") { r.shell.layout.content }
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the Stats menu cancelled")
+        } finally { r.close() }
+    }
+
+    /**
+     * P2F (the first review's note 4 and gap 1): a close that is not the menu's own (the whole-panel mode entered while
+     * the menu is up; a height change and Silent Mode close the same way) drops the dim's record, and the content comes
+     * back undimmed when the mode is left. Watched: the record kept by `MenuSurface.close` (the unfixed tree kept it
+     * there, and only `dimAgain`'s `menu.open` read kept the picture undimmed).
+     */
+    @Test
+    fun aMenuClosedByTheWholePanelModeLeavesNoDimBehind(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val stage = Stage(r.text)
+            r.shell.register(stage)
+            r.up("stage")
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            assertTrue(r.sample("the dim") { r.shell.menuDimForTest() != null }, "the dim is in force under the menu")
+            r.shell.services.runOnShell { r.shell.services.enterExclusive(stage) }; r.calm("the whole-panel mode")
+            assertTrue(r.shell.exclusiveMode && !r.shell.menuIsOpen, "the mode is on and the menu closed")
+            assertTrue(r.sample("the record") { r.shell.menuDimForTest() == null }, "the mode's close dropped the dim's record")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "leave the mode")
+            assertTrue(!r.shell.exclusiveMode, "the mode is off")
+            r.assertGlassMatchesBelief("the mode left")
+            val content = r.sample("layout") { r.shell.layout.content }
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the mode left")
+        } finally { r.close() }
+    }
+
+    /** The bytes a flush's ops take in a batch (as `CfwModes` builds each, with its 2 B length). */
+    private fun batchBytes(f: FlushRequest): Int = f.ops.sumOf { op -> 2 + when (op) {
+        is DisplayOp.Delta -> (if (op.disparity == 0) 7 else 11) + op.payload.size
+        is DisplayOp.StereoPair -> 11 + op.payload.size
+        is DisplayOp.DrawText -> 9 + op.text.size
+        is DisplayOp.DrawText2 -> (if (op.xL == op.xR) 9 else 11) + op.text.size
+        is DisplayOp.DrawImage -> 8
+        is DisplayOp.DrawImage2 -> if (op.xL == op.xR) 8 else 10
+        is DisplayOp.Lut -> if (op.left == op.right) 17 else 25
+        is DisplayOp.Fill -> if (op.left == op.right) 10 else 18
+        is DisplayOp.Copy, is DisplayOp.CopyPair -> 33
+        is DisplayOp.Clip -> 17
+        is DisplayOp.PresentHint -> 5
+        is DisplayOp.Keyframe -> op.payload.size
+        is DisplayOp.CacheWrite -> op.payload.size
+        is DisplayOp.CacheWrite2 -> op.payload.size
+    } }
+
+    /**
+     * Stage P2, A1's two sites (pack pins 1, 3 and the LUT-before-the-box order): a menu opened by a tap dims the
+     * content in its own flush — ONE mode-22 op the size of the content rect, before the box's base, the open's flushes
+     * at most 1 KB — the glass agrees with the shell's belief while it is up, no content pixel outside the box on either
+     * lens is above the table's top level, and a cancel brings every formerly dimmed pixel back. Watched: the LUT left
+     * out of the batch (the count), site (b) removed (only the box comes back: the after-picture), a list composed again
+     * under the dim not mapped (the level bound: P2F), the LUT after the box in the batch (the order: P2F). The shadows
+     * not replaying the table is `PopoverDimTest`'s: on this rig's rows the diff repairs the dimmed content under 1 KB.
+     */
+    @Test
+    fun aMenuDimsTheContentInItsOwnFlushAndTheDismissBringsItBack(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            val open = r.read("the tap that opens the menu", close = { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel") }) { r.gesture(EvenHubMsg.EV_CLICK, "tap") }
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            open.say("stage P2, the menu with its dim")
+            val content = r.sample("layout") { r.shell.layout.content }
+            val luts = open.flushes.flatMap { it.ops }.filterIsInstance<DisplayOp.Lut>()
+            assertEquals(1, luts.size, "one mode-22 op in the open: ${open.shapes()}")
+            assertEquals(content.w to content.h, luts[0].left.w to luts[0].left.h, "the content rect, dimmed")
+            val box = r.overlayBox("the menu")
+            val f = open.flushes.first { fl -> fl.ops.any { it is DisplayOp.Lut } }
+            val iLut = f.ops.indexOfFirst { it is DisplayOp.Lut }
+            val iBox = f.ops.indexOfFirst { it is DisplayOp.Delta && it.box == box }
+            assertTrue(iBox > iLut, "the LUT before the box's base, in one batch: ${shape(f)}")
+            r.assertGlassMatchesBelief("the menu open, dimmed")
+            // before the byte bound (P2F, the first review's gap 3): a dim missing is named as such, whatever the content's bytes
+            assertDimmedOnTheGlass(r, content, box, "the menu open")
+            val bytes = open.flushes.sumOf(::batchBytes)
+            println("OverlayCachedPaintTest: stage P2, the open's flushes $bytes B")
+            assertTrue(bytes <= 1024, "the open with its dim at most 1 KB: $bytes B, ${open.shapes()}")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            r.assertGlassMatchesBelief("the menu closed")
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "after the dismiss")
+        } finally { r.close() }
+    }
+
+    /**
+     * Stage P2 (pack pin 5; design §1, the session start): a menu up when the session ends closes with no restore, and the
+     * next session's picture is the content undimmed. Watched: the dim's record kept across the close and applied by the
+     * start's compose (the R2#19 class: a leftover crossing the gap).
+     */
+    @Test
+    fun aSessionStartUnderAnOpenMenuComesBackUndimmed(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            r.shell.register(rows)
+            r.up()
+            val before = r.sample("before") { r.lens(true) }
+            r.gesture(EvenHubMsg.EV_CLICK, "tap")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            r.shell.stop()
+            r.shell.start()
+            r.calm("the next session")
+            assertTrue(!r.shell.menuIsOpen, "the leftover menu closed at the start")
+            r.assertGlassMatchesBelief("the next session")
+            val after = r.sample("after") { r.lens(true) }
+            val content = r.sample("layout") { r.shell.layout.content }
+            var diffs = 0; var first: String? = null
+            for (y in content.y until content.bottom) for (x in content.x until content.right) if (before[x, y] != after[x, y]) { diffs++; if (first == null) first = "($x,$y) ${before[x, y]} -> ${after[x, y]}" }
+            assertEquals(0, diffs, "the content undimmed after the start (first $first)")
+        } finally { r.close() }
+    }
+
     /** The title's rule alone (part a's rule, read at the shell): a menu opened off a gesture —
      *  one paint, no content repaint — whose title sits on its rule. 0.63: 301 B, `proof=1`. */
     @Test
@@ -779,11 +1018,11 @@ class OverlayCachedPaintTest {
     }
 
     /**
-     * A notice painted and then displaced in one frame (`liftNotificationBox`'s retire): the box
-     * is repainted for a new message of its thread, and a menu opening in the same frame lifts it
-     * off the surface and sends it back to the queue — nothing paints that rect again, and the
-     * menu's own box is smaller. Without the drop at the lift the box's source line stays
-     * recorded over the content the lift put back.
+     * A notice painted and then covered in one frame: the box is repainted for a new message of
+     * its thread, and a menu opening in the same frame puts it beneath (P3a, D54 item 3: repainted
+     * without focus, dimmed with the content, the menu over it). Before P3a the menu lifted it off
+     * the surface and sent it back to the queue; without the drop at that lift the box's source
+     * line stayed recorded over the content the lift put back.
      */
     @Test
     fun aNoticeRepaintedAndDisplacedByAMenuInOneFrameLeavesNoFailedProof(): Unit = runBlocking {
@@ -806,11 +1045,1667 @@ class OverlayCachedPaintTest {
             val frame = r.inOneFrame("a replaced notice, then a menu", inFlight = 3,
                 { repeat(3) { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) } },     // three notches of the box: the three slots
                 { r.shell.postNotice(notice()) },                                       // the box, painted again for its thread
-                { r.shell.services.openMenu(one, null) })                               // lifts it and sends it back to the queue
-            assertTrue(r.shell.menuIsOpen && !r.shell.notifications.active, "the menu is up and the box is back in the queue")
+                { r.shell.services.openMenu(one, null) })                               // puts it beneath the menu
+            assertTrue(r.shell.menuIsOpen && r.shell.notifications.active && !r.shell.notifications.focused, "the menu is up and the box beneath it, without focus")
             assertTrue(frame.flushes.isNotEmpty(), "the frame shipped")
             assertTrue(frame.noFailedProof(), "nothing where the box stood is tried against the box's own strings: ${frame.misses} ${frame.shapes()}")
             r.assertGlassMatchesBelief("a notice displaced by a menu in the frame that painted it")
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ stage P3a: the notice in the popover family
+
+    /** Two rows: a menu short enough that a three-line box beneath it shows above and below it. */
+    // ------------------------------------------------------------------ POP P3b: the actions on the box
+
+    /** A bus alert as the PC raised it: the id and episode its Acknowledge must carry. */
+    private fun greyAlert(episode: Long = 3, text: String = "Grey tank nearly full, empty it at the next dump station", id: String = "grey_full") =
+        AlertRecord(id, episode, Severity.NORMAL, 0L, AlertState.RAISED, 0L, text, "88", 0, false)
+
+    /** An alert whose body passes the box's three lines: the walk has body stops. */
+    private fun longAlert() = greyAlert(text = "Grey tank nearly full, empty it at the next dump station before anyone takes a shower or runs the washer again this evening")
+
+    /**
+     * The rig's ack: it records each `ack(id, episode)` the real [AlertAckDoor] sends and answers [answers] in turn (a
+     * throw is the PC out of reach; none left: acknowledged). With [hold] each ack waits for one [release] first, so its
+     * time in flight can be looked at and no later paint rescues it. No test reaches the hub, the PC's service, a phone or a device.
+     */
+    private class AckStub(private val hold: Boolean = false, vararg answers: () -> AckResult) {
+        val calls = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Long>>()
+        private val next = java.util.concurrent.ConcurrentLinkedQueue(answers.toList())
+        private val gate = java.util.concurrent.Semaphore(0)
+        fun release() = gate.release()
+        fun ack(id: String, episode: Long): AckResult {
+            calls += id to episode
+            if (hold) gate.acquire()
+            return (next.poll() ?: { AckResult(true, AlertState.ACKED, null) })()
+        }
+    }
+
+    private suspend fun rowOf(r: Rig) = r.sample("the row") { r.shell.notifications.row }
+    private suspend fun wordsOf(r: Rig) = r.sample("the row's words") { r.shell.notifications.rowWords[AlertDelivery.ACK] ?: "" }
+    /** The row's words as they come, each read one turn of the loop (`OnLoop.kt`). */
+    private suspend fun awaitWords(r: Rig, what: String, words: String) =
+        waitUntil(10_000, 5, { what }) { r.shell.onLoop { r.shell.notifications.rowWords[AlertDelivery.ACK] == words } }
+    private fun textsOf(x: Read) = x.groups.flatMap { it.texts }
+    private suspend fun rowsUp(r: Rig) = r.sample("the rows") { r.shell.notifications.current?.let(r.shell.notifications::rowsOf) ?: -1 }
+
+    /** A bus alert's box up with Dismiss and Acknowledge (said while the PC answers), through the real delivery. */
+    private suspend fun alertBox(r: Rig, rec: AlertRecord = greyAlert()) {
+        AlertDelivery(r.shell, null) { false }.alert(rec, AlertDelivery.Kind.RAISED, offered = true)
+        r.calm("the alert's box")
+        assertEquals(2, rowsUp(r), "the alert's box shows Dismiss and Acknowledge")
+    }
+
+    /**
+     * POP P3b (the pack's §7 pin; D54 item 2: one door): a bus alert said while the PC answers shows Dismiss and Acknowledge;
+     * said from the copy alone it shows none (`CONTRACT.md` §7.4). At focus the cursor rests on Dismiss; one notch puts it on
+     * Acknowledge and a tap sends exactly ONE `ack {id, episode}` through the door — the row dim, a second tap sending
+     * nothing while it is in flight — then "Acknowledged", and a tap after that sends nothing either. Watched to fail with
+     * the row unwired (a tap on an action row falls to today's tap). P3bF: the notch, the tap (the answer held back, so no
+     * later paint rescues it) and the answer each change the content's pixels, and the answer's draws hold its word. Prints
+     * the first flushes the report quotes: a notch, the tap, the answer.
+     */
+    @Test
+    fun anAcknowledgeOnTheBoxSendsOneAckForItsAlert_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub(hold = true)
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            val delivery = AlertDelivery(r.shell, null) { false }
+            r.step("the alert's box, said from the copy alone") { delivery.alert(longAlert(), AlertDelivery.Kind.RAISED, offered = false) }
+            assertEquals(0, rowsUp(r), "said from the copy alone: no action on the box (CONTRACT.md §7.4)")
+            graceToFocus(r, "the box without rows"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss it")
+            r.step("the alert's box, said while the PC answers") { delivery.alert(longAlert(), AlertDelivery.Kind.RAISED, offered = true) }
+            assertEquals(2, rowsUp(r), "Dismiss and Acknowledge on the box")
+            graceToFocus(r, "the alert's box")
+            assertEquals(0, rowOf(r), "at rest on Dismiss")
+            // the walk (R4): up from Dismiss goes onto the body's hidden lines, its last first; down again, back on Dismiss
+            val hidden = r.sample("hidden") { r.shell.notifications.current!!.let { n -> r.shell.notifications.surface.bodyLines(n, r.shell.layout).size -
+                r.shell.notifications.surface.maxLinesFor(n, r.shell.layout) } }
+            assertTrue(hidden > 0, "the alert's body has lines out of sight ($hidden): the walk has body stops")
+            val up = r.step("a notch up") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }
+            assertEquals(wm.damage.core.shell.BodyText.ON_BODY to hidden, r.sample("on the body") { r.shell.notifications.row to r.shell.notifications.scroll },
+                "up from Dismiss: the cursor on the body, its last lines in sight")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch down, back")
+            assertEquals(0, rowOf(r), "down from the body's end: Dismiss again")
+            val atRest = contentCrc(r, "at rest")
+            val notch = r.step("a notch") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            assertEquals(1, rowOf(r), "the notch puts the cursor on Acknowledge")
+            r.assertGlassMatchesBelief("the cursor on Acknowledge")
+            val onAck = contentCrc(r, "on Acknowledge")
+            assertTrue(onAck != atRest, "the notch is seen: the cursor's mark moved on the glass")
+            val tap = r.step("the tap") { r.shell.postGesture(EvenHubMsg.EV_CLICK) }
+            waitUntil(10_000, 5, { "the ack sent (${stub.calls})" }) { stub.calls.size == 1 }
+            assertTrue(r.sample("in flight") { AlertDelivery.ACK in r.shell.notifications.rowInert }, "the row is dim while its ack is in flight")
+            val inFlight = contentCrc(r, "in flight")
+            assertTrue(inFlight != onAck, "the tap is seen while its answer is held back: the row's level changed on the glass")
+            r.gesture(EvenHubMsg.EV_CLICK, "a second tap while in flight")
+            assertEquals(1, stub.calls.size, "a tap while the ack is in flight sends nothing")
+            val answer = r.step("the answer") { stub.release(); awaitWords(r, "the answer on the row", AlertDelivery.ACKED_WORDS) }
+            assertTrue(contentCrc(r, "answered") != inFlight, "the answer is seen: the row's words changed on the glass")
+            assertTrue(textsOf(answer).any { AlertDelivery.ACKED_WORDS in it }, "the answer's draws hold its word: ${answer.shapes()}")
+            println("OverlayCachedPaintTest: P3b, a notch up onto the body ${up.flushes.map(::batchBytes)} B, a notch Dismiss → Acknowledge ${notch.flushes.map(::batchBytes)} B, the tap ${tap.flushes.map(::batchBytes)} B, the answer ${answer.flushes.map(::batchBytes)} B: ${answer.shapes()}")
+            assertEquals(AlertDelivery.ACKED_WORDS, wordsOf(r))
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap after the answer")
+            r.calm("after")
+            assertEquals(listOf("grey_full" to 3L), stub.calls.toList(), "exactly one ack {id, episode} for the alert")
+            assertTrue(r.sample("up") { r.shell.notifications.active }, "the box stays until he dismisses it")
+            r.assertGlassMatchesBelief("the box acknowledged")
+        } finally { r.close() }
+    }
+
+    /** POP P3b (D54 item 2: "the cursor rests on Open (today's tap)"; its word is Dismiss where the notice names no window,
+     *  D80 item 5 — [theFirstRowSaysWhatItDoes_P3bF]): at focus a tap without a notch is today's tap — the
+     *  bus alert names no window, so it dismisses the box, read — and sends nothing. Watched to fail with the cursor
+     *  resting on Acknowledge. */
+    @Test
+    fun aBoxWithActionsRestsOnOpenAndItsTapIsTodaysTap_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub()
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            graceToFocus(r, "the alert's box")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap at rest")
+            r.calm("after the tap")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the tap at rest dismissed the box, as a tap does today")
+            assertEquals(0, stub.calls.size, "and sent nothing")
+            r.assertGlassMatchesBelief("the box dismissed")
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P3b (the brief; D67: focus only when the grace ends): no input acts on a row during the grace or while the box is
+     * beneath a menu. A notch and a tap in the grace go to the window (its row; a menu opens over the box), a notch and a
+     * tap beneath the menu go to the menu, a notch and a tap in the grace after its close go to the window again — the door
+     * hears nothing until the box holds focus, and then one notch and a tap send the one ack. Watched to fail with a box
+     * that has rows taking gestures before its focus.
+     */
+    @Test
+    fun aTapInTheGraceOrBeneathAMenuActsOnNoRow_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub()
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            var taps = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { s -> if (taps++ == 0) s.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            alertBox(r)
+            assertTrue(!r.sample("focus") { r.shell.notifications.focused }, "the box is in its grace")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch in the grace")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap in the grace")
+            assertEquals(1, taps, "the tap in the grace went to the window's row")
+            assertTrue(r.shell.menuIsOpen, "the window's tap opened its menu over the box")
+            assertTrue(r.sample("beneath") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box beneath the menu")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch beneath the menu")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap beneath the menu")
+            assertTrue(!r.shell.menuIsOpen, "the tap committed the menu's row")
+            assertTrue(r.sample("grace") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is up in its grace again")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch in the grace after the close")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap in the grace after the close")
+            assertEquals(2, taps, "that tap went to the window too")
+            r.calm("before focus")
+            assertEquals(0, stub.calls.size, "no input acted on a row before the box held focus")
+            graceToFocus(r, "the alert's box")
+            assertEquals(0, rowOf(r), "focus finds the cursor at rest on Dismiss")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch at focus")
+            r.gesture(EvenHubMsg.EV_CLICK, "the tap at focus")
+            waitUntil(10_000, 5, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
+            r.calm("answered")
+            assertEquals(listOf("grey_full" to 3L), stub.calls.toList())
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P3b (the brief: "an ack that does not go through is shown"): a refused ack (the PC's "that episode has ended")
+     * and one that does not reach the PC each say so on the row in plain words, the alert stays unacknowledged, and the
+     * row acts again — one ack per tap, nothing retried by itself. Watched to fail with the answer not put on the row. P3bF:
+     * each answer is held back until the picture in flight is read, so the refusal and "no answer" are each seen on the
+     * glass; and the second tap shows the first one's picture in flight, not the last failure's words (D80 item 4).
+     */
+    @Test
+    fun aRefusedOrUnreachedAckIsShownOnItsRow_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub(true, { AckResult(false, AlertState.CLEAR, "that episode has ended") }, { throw java.io.IOException("the channel is down") })
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            graceToFocus(r, "the alert's box")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge")
+            r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge")
+            val inFlight = contentCrc(r, "the first ack in flight")
+            stub.release()
+            awaitWords(r, "the refusal on the row", AlertDelivery.ENDED_WORDS)
+            r.calm("refused")
+            val refused = contentCrc(r, "refused")
+            assertTrue(refused != inFlight, "the refusal is seen on the glass")
+            assertTrue(!r.sample("acts") { AlertDelivery.ACK in r.shell.notifications.rowInert }, "after a refusal the row acts again")
+            r.assertGlassMatchesBelief("the refusal on the row")
+            r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge again")
+            assertEquals("", wordsOf(r), "a second tap's row in flight does not keep the last failure's words")
+            assertEquals(inFlight, contentCrc(r, "the second ack in flight"), "the second tap shows the same picture in flight as the first")
+            stub.release()
+            awaitWords(r, "out of reach on the row", AlertDelivery.HOME_DOWN_WORDS)
+            r.calm("out of reach")
+            val noAnswer = contentCrc(r, "no answer")
+            assertTrue(noAnswer != inFlight && noAnswer != refused, "\"no answer\" is seen on the glass")
+            assertEquals(2, stub.calls.size, "one ack per tap, nothing retried by itself")
+            assertTrue(r.sample("up") { r.shell.notifications.active }, "the box stays")
+            r.assertGlassMatchesBelief("out of reach on the row")
+        } finally { r.close() }
+    }
+
+    /** POP P3b (R1): the box's actions are data, saved and restored with it — a session start (a wake from Silent Mode, a
+     *  link's return) brings the alert's box back with Dismiss and Acknowledge, at rest. Watched to fail with the actions
+     *  left out of the restore. */
+    @Test
+    fun aSessionStartBringsTheBoxBackWithItsActions_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            r.shell.stop()
+            r.shell.start()
+            r.calm("the next session")
+            assertEquals(2, rowsUp(r), "the box is back with Dismiss and Acknowledge")
+            assertEquals(Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "grey_full/3"),
+                r.sample("the action") { r.shell.notifications.current!!.actions.single() })
+            assertEquals(0, rowOf(r), "at rest on Dismiss")
+            r.assertGlassMatchesBelief("the next session")
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ POP P3bF: the fix stage's pins
+
+    /**
+     * P3bF (D80 item 3; the first review's finding a 3): the body keeps its room and the rows go under it. A one-line body's
+     * box with its two rows is today's three-line box (its glasses' timer: `NoticeEngineTest.…_P3bF`); a three-line body's
+     * shows all three and grows by the rows, inside the content, and a tap at rest still ends it. Watched on `eb7c477b`
+     * (the rows took the body's lines: one line in sight). Prints each fresh arrival's bytes, the faces warm.
+     */
+    @Test
+    fun theBodyKeepsItsRoomAndTheRowsGoUnderIt_P3bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.noticeActions = Shell.NoticeActionDoor { _, _, _ -> fail("no row acts in this pin") }
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            val delivery = AlertDelivery(r.shell, null) { false }
+            for ((want, text) in listOf(1 to "Grey tank full", 3 to "Grey tank nearly full, empty it at the next dump station")) {
+                val rec = greyAlert(text = text)
+                for (offered in listOf(false, true)) {
+                    var arrival: Read? = null
+                    repeat(2) { pass ->                                  // the first pass draws every glyph once; the second is the read
+                        arrival = r.step("$want lines, offered $offered, pass $pass") { delivery.alert(rec, AlertDelivery.Kind.RAISED, offered = offered) }
+                        if (pass == 1) {
+                            val (lines, seen, box) = r.sample("the box") {
+                                val n = r.shell.notifications.current!!; val s = r.shell.notifications.surface; val l = r.shell.layout
+                                Triple(s.bodyLines(n, l).size, s.maxLinesFor(n, l), s.fullRect(n, l, false)) }
+                            assertEquals(want, lines, "the body's lines")
+                            assertTrue(seen >= want, "every line of the body in sight, rows or none ($seen of $want)")
+                            val rows = if (offered) 2 else 0
+                            assertEquals(r.sample("the rule") { r.shell.notifications.surface.windowBox(want + rows, r.shell.layout) }, box, "the box: the body's $want lines and $rows rows")
+                            assertTrue(r.sample("content") { r.shell.layout.content }.contains(box), "the box $box inside the content")
+                            r.assertGlassMatchesBelief("$want lines, offered $offered")
+                        }
+                        graceToFocus(r, "$want lines, offered $offered")
+                        r.gesture(EvenHubMsg.EV_CLICK, "the tap at rest")
+                        r.calm("gone")
+                        assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the tap at rest ended the box")
+                    }
+                    // the link's readout in the status bar rides some of these flushes (the wall clock moves it): its bytes apart
+                    val c = r.sample("content") { r.shell.layout.content }
+                    fun bar(f: FlushRequest) = batchBytes(f) - batchBytes(f.copy(ops = f.ops.filterNot { op ->
+                        (op is DisplayOp.Delta && op.box.y >= c.bottom) || (op is DisplayOp.DrawText2 && op.y >= c.bottom) }))
+                    val fs = arrival!!.flushes
+                    println("OverlayCachedPaintTest: P3bF, a fresh arrival, $want line(s) of body, ${if (offered) "two rows" else "no rows"}: first flush " +
+                        "${fs.firstOrNull()?.let(::batchBytes)} B, in all ${fs.sumOf(::batchBytes)} B in ${fs.size} (of them the status bar's readout ${fs.firstOrNull()?.let(::bar)} and ${fs.sumOf(::bar)} B): ${arrival!!.shapes()}")
+                }
+            }
+        } finally { r.close() }
+    }
+
+    /**
+     * P3bF (finding a 4): the cursor on Acknowledge, a double-tap to dismiss, one more tap while the box folds away — no row
+     * acts. The door answers on the loop, so what it heard is decided there. Watched on `eb7c477b` (the tap sent an ack).
+     */
+    @Test
+    fun noRowActsWhileTheBoxFurls_P3bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val started = java.util.concurrent.CopyOnWriteArrayList<String>()
+            r.shell.noticeActions = Shell.NoticeActionDoor { _, a, _ -> started += a.arg }
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            graceToFocus(r, "the alert's box")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge")
+            assertEquals(1, rowOf(r))
+            val furling = java.util.concurrent.atomic.AtomicReference<Pair<Boolean, Int>>()
+            r.shell.services.runOnShell {                              // three messages one behind the other on the loop
+                r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+                r.shell.services.runOnShell { furling.set(r.shell.notifications.furlingOut to r.shell.notifications.row) }
+                r.shell.postGesture(EvenHubMsg.EV_CLICK)
+            }
+            r.calm("the box gone")
+            assertEquals(true to 1, furling.get(), "the tap met the box folding away with the cursor on Acknowledge")
+            assertEquals(emptyList(), started.toList(), "no row acted in the furl")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box is gone")
+            r.assertGlassMatchesBelief("the box gone")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3bF (finding a 5): a new episode of the alert coalescing into the box that holds focus finds the cursor at rest on the
+     * first row — the tap meant for episode 3 acknowledges nothing. The same episode said again (a repeat) leaves the
+     * cursor where his finger is. Watched on `eb7c477b` (the cursor stayed on Acknowledge and the tap sent episode 4).
+     */
+    @Test
+    fun aNewEpisodePutsTheCursorBack_P3bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val started = java.util.concurrent.CopyOnWriteArrayList<String>()
+            r.shell.noticeActions = Shell.NoticeActionDoor { _, a, _ -> started += a.arg }
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            graceToFocus(r, "episode 3")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge")
+            alertBox(r)                                                // said again: the same episode, the same action
+            assertEquals(1, rowOf(r), "a repeat of the same episode leaves the cursor on Acknowledge")
+            alertBox(r, greyAlert(episode = 4))
+            assertEquals(0, rowOf(r), "a new episode: the cursor at rest on the first row")
+            r.assertGlassMatchesBelief("episode 4 over episode 3")
+            r.gesture(EvenHubMsg.EV_CLICK, "the tap meant for episode 3")
+            r.calm("after the tap")
+            assertEquals(emptyList(), started.toList(), "it acknowledged nothing")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3bF (finding b 4): nothing of one box reaches the next. Two alerts up, the first acknowledged and dismissed: the
+     * second's row says Acknowledge and acts, with its own id and episode. Then a new episode coalesces over that
+     * acknowledged box: its row says Acknowledge again and acts. Each alert's action id is the same `ack`, so only the
+     * resets at a show and at a coalesce hold this (a row each).
+     */
+    @Test
+    fun nothingOfOneBoxReachesTheNext_P3bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub()
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            AlertDelivery(r.shell, null) { false }.alert(greyAlert(7, "Fresh tank nearly full", "fresh_full"), AlertDelivery.Kind.RAISED, offered = true)
+            graceToFocus(r, "the first alert")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge the first")
+            awaitWords(r, "the first acknowledged", AlertDelivery.ACKED_WORDS); r.calm("acknowledged")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss it"); r.calm("the second up")
+            assertEquals("fresh_full", r.sample("the second") { r.shell.notifications.current?.thread ?: "" })
+            if (!r.sample("focus") { r.shell.notifications.focused }) graceToFocus(r, "the second alert")
+            assertEquals(Triple(0, "", false), r.sample("its rows") { r.shell.notifications.let { n -> Triple(n.row, n.rowWords[AlertDelivery.ACK] ?: "", AlertDelivery.ACK in n.rowInert) } },
+                "the second box: at rest, its row unanswered and able to act")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge the second")
+            waitUntil(10_000, 5, { "the second ack (${stub.calls})" }) { stub.calls.size == 2 }
+            awaitWords(r, "the second acknowledged", AlertDelivery.ACKED_WORDS); r.calm("acknowledged")
+            assertEquals(listOf("grey_full" to 3L, "fresh_full" to 7L), stub.calls.toList(), "each alert's own id and episode")
+            alertBox(r, greyAlert(8, "Fresh tank nearly full", "fresh_full"))
+            assertEquals("" to false, r.sample("episode 8") { r.shell.notifications.let { n -> (n.rowWords[AlertDelivery.ACK] ?: "") to (AlertDelivery.ACK in n.rowInert) } },
+                "a new episode over an acknowledged box: unanswered, able to act")
+            if (rowOf(r) == 0) r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge")
+            r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge episode 8")
+            waitUntil(10_000, 5, { "episode 8's ack (${stub.calls})" }) { stub.calls.size == 3 }
+            r.calm("answered")
+            assertEquals("fresh_full" to 8L, stub.calls.last())
+            r.assertGlassMatchesBelief("episode 8 acknowledged")
+        } finally { r.close() }
+    }
+
+    /** P3bF (finding b 5): the box dismissed while its ack is in flight, then refused: said as an answer notice, not lost. */
+    @Test
+    fun anAnswerForABoxNoLongerUpIsSaid_P3bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub(true, { AckResult(false, AlertState.CLEAR, "that episode has ended") })
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r)
+            graceToFocus(r, "the alert's box")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge")
+            waitUntil(10_000, 5, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismissed while in flight"); r.calm("gone")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box is gone")
+            stub.release()
+            waitUntil(10_000, 5, { "the refusal as a notice of its own (${r.shell.noticesNow()})" }) {
+                r.shell.noticesNow().any { it.body == "${AlertDelivery.ENDED_WORDS} · Acknowledge" && it.answer } }
+            r.calm("said")
+            r.assertGlassMatchesBelief("the answer notice")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3bF (finding a 6): an ack that fails while the whole-panel mode (or Silent Mode: one `quiet`) shows the box's small
+     * form, which draws no row, becomes the answer notice, as for a box no longer up. Watched on `eb7c477b` (the words went
+     * to a row nobody draws).
+     */
+    @Test
+    fun aFailedAckInTheQuietFormIsSaid_P3bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val stub = AckStub(true, { throw java.io.IOException("the channel is down") })
+            r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
+            val stage = Stage(r.text)
+            r.shell.register(stage)
+            r.up("stage")
+            alertBox(r)
+            graceToFocus(r, "the alert's box")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge")
+            waitUntil(10_000, 5, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
+            // entered and answered in one turn of the test: the small form is up for 5 s
+            val small = java.util.concurrent.atomic.AtomicReference<Pair<Boolean, String>>()
+            r.shell.services.runOnShell {
+                r.shell.services.enterExclusive(stage)
+                small.set(r.shell.exclusiveMode to (r.shell.notifications.current?.thread ?: ""))
+                stub.release()
+            }
+            waitUntil(4_000, 5, { "the failure as a notice of its own (${small.get()}, ${r.shell.noticesNow()})" }) {
+                r.shell.noticesNow().any { it.body == "${AlertDelivery.HOME_DOWN_WORDS} · Acknowledge" && it.answer } }
+            assertEquals(true to "grey_full", small.get(), "the alert's small form was up in the whole-panel mode")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (P3b-V2 finding 2): the same episode said again with a shorter body while the cursor walks the body — the body
+     * has no stop any more, so the cursor is on the first row, at rest. Watched on `d796330a` (ON_BODY with nothing
+     * marked: the next notch skipped Dismiss).
+     */
+    @Test
+    fun aShorterRepeatPutsTheCursorOnTheFirstRow_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.noticeActions = Shell.NoticeActionDoor { _, _, _ -> fail("no row acts in this pin") }
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            alertBox(r, longAlert())
+            graceToFocus(r, "the long body")
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "onto the body")
+            assertEquals(wm.damage.core.shell.BodyText.ON_BODY, rowOf(r), "the cursor walks the body's hidden lines")
+            alertBox(r, greyAlert(text = "Grey tank nearly full"))
+            assertEquals(0 to 0, r.sample("the repeat") { r.shell.notifications.row to r.shell.notifications.scroll },
+                "the same episode, a body that fits: the cursor at rest on the first row")
+            r.assertGlassMatchesBelief("the shorter repeat")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (D95 item 2): the focus timer of a five-line box (three lines of body, two rows) is the phone's eight steps of
+     * 250 ms. Prints each step's bytes, the faces warm (the second box is the read), and holds each under `POPOVER.md`
+     * §3.9's 500 B for a step inside a popover.
+     */
+    @Test
+    fun theEightStepsOfAFiveLineBoxStayUnderANotchsLimit_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.noticeActions = Shell.NoticeActionDoor { _, _, _ -> fail("no row acts in this pin") }
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            val rec = greyAlert(text = "Grey tank nearly full, empty it at the next dump station")
+            repeat(2) { pass ->
+                alertBox(r, rec)
+                assertEquals(5, r.sample("the box") { r.shell.notifications.current!!.let { n -> r.shell.notifications.surface.linesFor(n, r.shell.layout) } }, "a five-line box")
+                val c = r.sample("content") { r.shell.layout.content }
+                val steps = (1..Notifications.GRACE_STEPS).map { k -> r.step("pass $pass, step $k") { r.shell.graceStepByHand() } }
+                assertTrue(r.sample("focus") { r.shell.notifications.focused }, "focus at the eighth step")
+                if (pass == 1) {
+                    // the status bar's readout rides some of these flushes (the wall clock moves it): left out, as P3bF's figures
+                    val bytes = steps.map { s -> s.flushes.sumOf { f -> batchBytes(f.copy(ops = f.ops.filterNot { op ->
+                        (op is DisplayOp.Delta && op.box.y >= c.bottom) || (op is DisplayOp.DrawText2 && op.y >= c.bottom) })) } }
+                    println("OverlayCachedPaintTest: P4a, the eight steps of a five-line box (measured, simulator): $bytes B, ${bytes.sum()} B in all; the eighth is the focus: ${steps.last().shapes()}")
+                    assertTrue(steps.all { it.flushes.isNotEmpty() } && bytes.dropLast(1).all { it <= 500 }, "each step of the timer at most 500 B: $bytes")
+                }
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss"); r.calm("gone")
+            }
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ POP P4a: CONFIRM
+
+    private val longBody = "Delete \"The Long Name\"?\n" + (1..20).joinToString("\n") { "Line ${"%02d".format(it)} of what it does" }
+    private fun confirm(body: String = "It goes to the trash", double: Boolean = false) =
+        wm.damage.core.app.Confirm("Delete it?", body, "Delete", double = double)
+    private fun confirmLines(r: Rig): List<String> = if (!Files.exists(r.journalPath)) emptyList() else
+        Files.readAllLines(r.journalPath).filter { "\"kind\":\"confirm\"" in it }.map { Regex("\"detail\":\"([^\"]*)\"").find(it)!!.groupValues[1] }
+
+    /**
+     * P4a (D96 items 1 and 10): a long body is drawn over the two rows with its case kept, and one walk reaches every line of
+     * it — up from Cancel through the hidden lines, then the rows again. A tap on the body does nothing at all; Cancel is at
+     * rest, the act one notch away.
+     */
+    @Test
+    fun aConfirmsLongBodyIsReachedLineByLineAndATapOnItDoesNothing_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var acts = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openConfirm(confirm(longBody), w) { acts++ } } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "ask")
+            val m = r.shell.menu
+            val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertEquals(longBody, b.lines.joinToString("\n") { it.text }, "whole, its case kept (no line of it wraps at this width)")
+            assertTrue(b.hidden > 0, "more lines than the box shows: ${b.lines.size} of ${b.visible}")
+            assertEquals(Triple(0, 0, "Cancel"), r.sample("at rest") { Triple(m.cursor, m.scroll, r.shell.menuLabels[m.cursor]) })
+            assertEquals(Level.HEAD to Level.DIM, r.sample("the bottom rule") { m.rect(r.shell.layout)!!.let { x -> r.shell.comp.composed[x.x, x.bottom - 1] to r.shell.comp.composed[x.right - 1, x.bottom - 1] } },
+                "its bottom rule says there are more lines: lit from the left end, the rest of it at its own level")
+            val seen = LinkedHashSet<Int>()
+            repeat(b.hidden + 1) {
+                r.gesture(EvenHubMsg.EV_SCROLL_TOP, "up the body")
+                val (row, at) = r.sample("on the body") { m.cursor to m.scroll }
+                assertEquals(wm.damage.core.shell.BodyText.ON_BODY, row, "notch $it up from Cancel is on the body")
+                seen += at
+            }
+            assertEquals((b.hidden downTo 0).toList(), seen.toList(), "every position of the body, the last lines first")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap on the body")
+            assertEquals(true to 0, r.shell.menuIsOpen to acts, "a tap on the body: nothing")
+            r.assertGlassMatchesBelief("the body's top, the box still up")
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap onto the act")
+            assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, r.sample("the act") { m.cursor })
+            r.gesture(EvenHubMsg.EV_CLICK, "the act")
+            assertEquals(false to 1, r.shell.menuIsOpen to acts, "the act, once")
+            r.assertGlassMatchesBelief("after the act")
+            assertEquals(listOf("'Delete it?': the act tapped"), confirmLines(r))
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (the envelope's row "a close from outside"): every other end of a confirm runs nothing, hands the spec its close,
+     * and the journal says which end it was — the cancel, the wheel, another menu, an emergency alert, another window, a
+     * whole-panel mode, a new height, the glasses' sleep, a new session. The second step ends the same way, and forgets the
+     * first (P4aF, b 5: walked at each). The window changed under the box and asked for its render there: at every end the
+     * content is up as it is now — a repaint asked for after it sends nothing. Red on `9fba16df` at the
+     * sleep alone (the box stayed up). P4bF: and a deck, which says nothing in the journal, ended the same ways and by a tap.
+     */
+    @Test
+    fun everyOtherEndOfAConfirmRunsNothingAndTheJournalSaysWhich_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var acts = 0
+            val stage = Stage(r.text)
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows); r.shell.register(stage)
+            r.up()
+            suspend fun open(id: String) { r.shell.services.runOnShell { r.shell.services.openWindow(id, null) }; r.calm(id) }
+            val ends = listOf<Pair<String, suspend () -> Unit>>(
+                "his cancel" to { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel") },
+                "the wheel" to { r.shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the wheel"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") },
+                "another menu opened" to { r.shell.services.runOnShell { r.shell.services.openMenu(menuSpec("actions"), rows) }; r.calm("a menu"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") },
+                "an emergency alert" to { r.shell.postNotice(Notifications.Notice("ALERT · TEST", "e1", "the emergency", "12:00", emergency = true)); r.calm("the emergency") },
+                "a window opened" to { open("stage"); open("rows") },
+                "a new height" to { r.shell.updateSettings { it.copy(heightMode = if (it.heightMode == 352) 416 else 352) }; r.calm("a height") },
+                "a whole-panel mode" to { r.shell.services.runOnShell { r.shell.services.enterExclusive(stage) }; r.calm("the stage") },
+                "the glasses sleep" to { r.sim.setSilent(true); waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }; r.settle("asleep") },
+                "a new session" to { r.shell.stop(); r.shell.start(); r.calm("again") },
+            )
+            val tap = "his tap" to suspend { r.gesture(EvenHubMsg.EV_CLICK, "a tap") }
+            for ((form, why, end) in ends.flatMap { (why, end) -> listOf("first", "second", "deck").map { Triple(it, why, end) } } + Triple("deck", tap.first, tap.second)) {
+                val second = form == "second"; val deck = form == "deck"
+                val w = if (why == "a whole-panel mode") stage else rows
+                open(w.id)
+                r.shell.services.runOnShell {
+                    if (deck) r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", figures(5)), w)
+                    else r.shell.services.openConfirm(confirm(double = true), w) { acts++ }
+                }
+                r.calm("$why: ask")
+                if (second) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act"); r.gesture(EvenHubMsg.EV_CLICK, "asked again") }
+                assertEquals(Triple(!deck, second, deck), r.sample("up") { Triple(r.shell.menuConfirm != null, r.shell.menuConfirm?.second == true, r.shell.deckWords.isNotEmpty()) }, "$why: the $form box is up")
+                val n = confirmLines(r).size
+                r.shell.services.runOnShell { rows.words = "$why, the $form"; r.shell.services.requestRender(w) }
+                r.calm("$why: a render asked for under the box")
+                end()
+                assertEquals(false, r.shell.menuIsOpen, "$why: the box is gone")
+                assertEquals(if (deck) listOf() else listOf("'Delete it?'${if (second) ", second step" else ""}: closed — $why: nothing done"), confirmLines(r).drop(n), "$why: the journal's own line")
+                if (why == "an emergency alert") {
+                    waitUntil(10_000, 5, { "the alert takes focus" }) { r.shell.notifications.focused }
+                    r.gesture(EvenHubMsg.EV_CLICK, "dismissed"); r.calm("gone")
+                }
+                if (why == "the glasses sleep") { r.sim.setSilent(false, push = false); r.shell.stop(); r.shell.start(); r.calm("awake, a new session") }
+                if (w === rows) {
+                    assertEquals("rows", r.shell.currentWindowId(), "$why: the window is in front")
+                    val again = r.step("$why: the same content again") { r.shell.requestRepaint() }
+                    assertEquals(0, again.flushes.sumOf { it.ops.size }, "$why, the $form: the content is up as it is now: ${again.shapes()}")
+                }
+            }
+            assertEquals(0, acts, "nothing ran")
+            r.assertGlassMatchesBelief("after every end")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4aF (D110 item 2): the glasses' sleep closes a confirm: a tap on the dark panel runs nothing, the journal says why, and
+     * no frame goes out for the close. Red on `9fba16df`: the tap ran the act.
+     */
+    @Test
+    fun theGlassesSleepClosesAConfirm_P4aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var acts = 0; var taps = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { taps++ } }
+            r.shell.register(rows)
+            r.up()
+            r.shell.silentPacingMs = 600_000                        // no check of the sleep in this test's time
+            r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(), rows) { acts++ } }; r.calm("the confirm")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act")
+            assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, r.sample("the act") { r.shell.menuCursor })
+            val n = r.all().size
+            r.sim.setSilent(true)
+            waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }
+            r.settle("asleep")
+            assertEquals(listOf<FlushRequest>(), r.all().drop(n), "no frame for the close")
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); r.settle("a tap on the dark panel")
+            assertEquals(0 to 1, acts to taps, "the act did not run: the tap is the row's, as any tap with no box up")
+            assertEquals(false, r.shell.menuIsOpen)
+            assertEquals(listOf("'Delete it?': closed — the glasses sleep: nothing done"), confirmLines(r))
+        } finally { r.close() }
+    }
+
+    /**
+     * P4b (P4a-V2 note 3): the window's own height row, changed elsewhere while a confirm is up, is laid out at the box's
+     * commit — a tap on Cancel asks for nothing else. Red on `e181161c`: the old height stayed until the window's next render.
+     */
+    @Test
+    fun aHeightChangedUnderAConfirmIsLaidOutAtItsCommit_P4b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(), rows) { fail("nothing acts") } }; r.calm("the confirm")
+            r.shell.services.runOnShell { rows.height = 352; r.shell.services.requestRender(rows) }; r.calm("the height changed elsewhere")
+            assertEquals(480 to true, r.sample("held") { r.shell.layout.safe.h to r.shell.menuIsOpen }, "the box holds it")
+            r.gesture(EvenHubMsg.EV_CLICK, "Cancel")
+            assertEquals(352 to false, r.sample("cancelled") { r.shell.layout.safe.h to r.shell.menuIsOpen }, "laid out at the commit")
+            r.assertGlassMatchesBelief("the new height")
+        } finally { r.close() }
+    }
+
+    /** P4a ("nothing is cut", and no work before the refusal): a title or an act wider than the widest box raises at the call,
+     *  and the box that was up is still up. One that fits only past the least width gets the wider box. */
+    @Test
+    fun aConfirmThatCannotBeDrawnWholeRaisesBeforeAnythingIsTouched_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "a menu")
+            val wide = "W".repeat(60)
+            for (c in listOf(confirm().copy(title = wide), confirm().copy(act = wide), confirm().copy(cancel = wide))) {
+                val said = CompletableDeferred<String>()
+                r.shell.services.runOnShell { said.complete(try { r.shell.services.openConfirm(c, rows) { fail("nothing acts") }; "opened" } catch (e: IllegalStateException) { e.message ?: "" }) }
+                assertTrue("a confirm is never cut" in said.await(), "raised: ${said.await()}")
+                r.calm("after the refusal")
+                assertEquals("actions", r.shell.menuTitle, "the menu that was up is still up")
+            }
+            r.assertGlassMatchesBelief("untouched")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away")
+            suspend fun width(body: String): Int {
+                r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(body), rows) {} }; r.calm("a confirm")
+                return r.sample("its box") { r.shell.menu.rect(r.shell.layout)!!.w }.also { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") }
+            }
+            assertEquals(listOf(MenuSurface.W, MenuSurface.CONFIRM_W), listOf(width("short"), width("a line of words that is wider than any confirm gets to be on the glasses, wrapped")))
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ POP P4a: Tmux's confirms
+
+    /** Tmux's provider in the rig: every call recorded, nothing run — no tmux, no socket, no process. */
+    private class TapedTmux : wm.damage.core.windows.tmux.TmuxProvider {
+        val listeners = java.util.concurrent.CopyOnWriteArrayList<wm.damage.core.windows.tmux.TmuxProvider.Listener>()
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        override fun addListener(l: wm.damage.core.windows.tmux.TmuxProvider.Listener) { listeners.add(l) }
+        override fun removeListener(l: wm.damage.core.windows.tmux.TmuxProvider.Listener) { listeners.remove(l) }
+        override fun subscribe(l: wm.damage.core.windows.tmux.TmuxProvider.Listener, target: wm.damage.core.windows.tmux.TmuxTarget?) {}
+        override fun sendKeys(target: wm.damage.core.windows.tmux.TmuxTarget, keys: List<String>) { sent.add("keys:${target.label}:${keys.joinToString("+")}") }
+        override fun sendLiteral(target: wm.damage.core.windows.tmux.TmuxTarget, text: String) { sent.add("lit:${target.label}:$text") }
+        override fun history(target: wm.damage.core.windows.tmux.TmuxTarget, lines: Int): List<String> = emptyList()
+        override fun windows(target: wm.damage.core.windows.tmux.TmuxTarget): List<wm.damage.core.windows.tmux.TmuxWinInfo> = emptyList()
+        override fun newSession(host: String): String = fail("no session is made in this rig")
+        /** P4aF: while set, tmux refuses with these words (a session that has gone). */
+        @Volatile var refuse: String? = null
+        override fun killSession(target: wm.damage.core.windows.tmux.TmuxTarget) { sent.add("kill:${target.label}"); refuse?.let { throw IllegalStateException(it) } }
+        override fun renameSession(target: wm.damage.core.windows.tmux.TmuxTarget, newName: String) { sent.add("ren:${target.label}:$newName") }
+        override fun selectWindow(target: wm.damage.core.windows.tmux.TmuxTarget, idx: Int) {}
+        override fun resizeWindow(target: wm.damage.core.windows.tmux.TmuxTarget, cols: Int, rows: Int) {}
+        override fun close() {}
+        fun push(vararg names: String) = listeners.forEach { l -> l.status(names.map {
+            wm.damage.core.windows.tmux.TmuxSessionInfo("local", it, 1, attached = false, activity = 1, waiting = false, lastLine = "tail of $it") }, wm.damage.core.windows.tmux.TmuxConfig()) }
+        fun frame(t: wm.damage.core.windows.tmux.TmuxTarget, words: String = "words on it") = listeners.forEach { it.frame(t, wm.damage.core.windows.tmux.PaneFrame(List(22) { i -> "row $i of the pane, $words" }, 80, 22, 0, 0, true, false, 0)) }
+    }
+
+    /** Tmux in front, the session `claude` open with its pane drawn. */
+    private suspend fun tmuxUp(r: Rig, vararg names: String = arrayOf("claude", "spare")): Pair<wm.damage.core.windows.tmux.TmuxGlasses, TapedTmux> {
+        val p = TapedTmux()
+        val w = wm.damage.core.windows.tmux.TmuxWindow(r.text, p, r.scope)
+        r.shell.register(w)
+        r.up("tmux")
+        p.push(*names); r.calm("the sessions")
+        r.gesture(EvenHubMsg.EV_CLICK, "open claude")
+        p.frame(wm.damage.core.windows.tmux.TmuxTarget("local", "claude")); r.calm("the pane")
+        return w to p
+    }
+
+    /** From the live pane to Session…, its cursor on "Kill session…" (Alerts, Fit, Rename, Kill, back). */
+    private suspend fun toKillRow(r: Rig, w: wm.damage.core.windows.tmux.TmuxGlasses) {
+        r.gesture(EvenHubMsg.EV_CLICK, "the keys"); r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to Session…"); r.gesture(EvenHubMsg.EV_CLICK, "Session…")
+        assertTrue(w.title().endsWith("· session"), w.title())
+        repeat(3) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "to Kill session…") }
+    }
+
+    private fun price(x: Read) = "${x.flushes.map(::batchBytes)} B"
+
+    /**
+     * P4a (D96 item 4; `POPOVER.md` §4.3): a typed line is staged in the one confirm, Cancel at rest — a tap at rest runs
+     * nothing and drops the line; the act is one notch away and runs the line whole, then Enter. Watched on the list level
+     * (the cursor rested on Run: the tap ran it).
+     */
+    @Test
+    fun aTypedLineRestsOnCancelAndATapAtRestRunsNothing_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            r.spy.injectText("Git status --short"); r.calm("the confirm")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap at rest")
+            delay(100)
+            assertEquals(emptyList(), p.sent.toList(), "a tap at rest sends nothing")
+            assertTrue(!r.shell.menuIsOpen, "and closes the confirm")
+            r.spy.injectText("Git status --short"); r.calm("the confirm again")
+            assertEquals("Cancel" to 0, r.sample("at rest") { (r.shell.menuLabels.firstOrNull() ?: "") to r.shell.menuCursor })
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
+            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
+            assertEquals(listOf("lit:claude:Git status --short", "keys:claude:Enter"), p.sent.toList(), "the line whole, then Enter")
+            assertEquals("claude", w.title(), "watching it run")
+            r.assertGlassMatchesBelief("the line run")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a (D96 item 3): ending a session asks twice — the first act opens the second step and sends nothing; a close between
+     * the two forgets the first; the second step's act ends the session the box named, once. Watched on the list level (the
+     * first act ended it).
+     */
+    @Test
+    fun endingASessionAsksTwiceAndACloseForgetsTheFirst_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            toKillRow(r, w)
+            suspend fun firstAct() {
+                r.gesture(EvenHubMsg.EV_CLICK, "Kill session…")
+                assertEquals(0, r.sample("at rest") { r.shell.menuCursor }, "the box rests on Cancel")
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the first act")
+                delay(100)
+                assertEquals(emptyList(), p.sent.toList(), "the first act sends nothing")
+                assertTrue(r.shell.menuIsOpen, "and the box asks again")
+                assertEquals(0, r.sample("at rest") { r.shell.menuCursor }, "the second step rests on Cancel")
+            }
+            firstAct()
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "closed between the steps")
+            assertTrue(!r.shell.menuIsOpen, "closed")
+            firstAct()                                                   // the first is not remembered: it asks from step one
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap at the second step's rest")
+            delay(100)
+            assertEquals(emptyList(), p.sent.toList(), "Cancel at the second step sends nothing")
+            assertTrue(!r.shell.menuIsOpen && w.title().endsWith("· session"), "back in Session… (${w.title()})")
+            firstAct()
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the second act")
+            waitUntil(10_000, 5, { "the session ended (${p.sent})" }) { p.sent.isNotEmpty() }
+            r.calm("after the act")
+            assertEquals(listOf("kill:claude"), p.sent.toList(), "the session the box named, once")
+            assertEquals("sessions", w.title())
+            r.assertGlassMatchesBelief("the session ended")
+        } finally { r.close() }
+    }
+
+    private fun liveOn(session: String, window: Int = -1) = buildJsonObject {
+        put("level", kotlinx.serialization.json.JsonPrimitive("live")); put("host", kotlinx.serialization.json.JsonPrimitive("local"))
+        put("session", kotlinx.serialization.json.JsonPrimitive(session)); put("window", kotlinx.serialization.json.JsonPrimitive(window)) }
+    private suspend fun swap(r: Rig, w: DamageWindow, to: JsonObject) { r.shell.services.runOnShell { w.restoreState(to) }; r.calm("the state under the box changed") }
+
+    /**
+     * P4a (the envelope's captured act; P4aF, D110 item 4): what the box confirms is captured at its open. Another window of the
+     * session is in view at the act, or another session: the line goes to the one the box named. Watched on the list level
+     * (`typeCommit` read the target at the commit: the line went to the other session) and on `9fba16df` (another session in
+     * view: "Nothing sent").
+     */
+    @Test
+    fun aTypedLineGoesWhereTheBoxSays_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            swap(r, w, liveOn("claude", 1))
+            suspend fun stageAndMove(to: JsonObject) {
+                r.spy.injectText("make"); r.calm("the confirm")
+                swap(r, w, to)
+                assertTrue(r.shell.menuIsOpen, "the box is still up")
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
+            }
+            for ((what, to) in listOf("another window" to liveOn("claude", -1), "another session" to liveOn("spare"))) {
+                swap(r, w, liveOn("claude", 1))
+                p.sent.clear()
+                stageAndMove(to)
+                waitUntil(10_000, 5, { "$what: the line run (${p.sent})" }) { p.sent.size == 2 }
+                assertEquals(listOf("lit:claude:1:make", "keys:claude:1:Enter"), p.sent.toList(), "$what is in view: the line goes to the one the box named")
+                r.calm("$what: run")
+            }
+        } finally { r.close() }
+    }
+
+    /** P4a: the same for ending a session — the one the box named, whichever is in view; one that has gone by then is tmux's own
+     *  refusal, in words (P4aF, D110 item 4). Watched on the list level (the session in view was ended) and on `9fba16df`. */
+    @Test
+    fun endingASessionEndsTheOneTheBoxNamed_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            for ((what, move) in listOf<Pair<String, suspend () -> Unit>>(
+                "another session in view" to { swap(r, w, liveOn("spare")) },
+                "ended on the PC" to { p.push("spare"); r.calm("the list"); p.refuse = "can't find session: claude" })) {
+                swap(r, w, liveOn("claude")); p.push("claude", "spare"); r.calm("$what: the pane")
+                p.sent.clear()
+                toKillRow(r, w)
+                r.gesture(EvenHubMsg.EV_CLICK, "Kill session…")
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the first act")
+                move()
+                r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the second act")
+                waitUntil(10_000, 5, { "$what: the kill (${p.sent})" }) { p.sent.isNotEmpty() }
+                r.calm("$what: killed")
+                assertEquals(listOf("kill:claude"), p.sent.toList(), "$what: the one the box named, once")
+            }
+            assertTrue("can't find session: claude" in r.sample("the words") { w.title() }, "tmux's own words: ${w.title()}")
+        } finally { r.close() }
+    }
+
+    /** P4a (what K4 waits for): no Tmux confirm is a list — the level under the box stays Session…'s, and the box covers
+     *  whatever list is in front, so slot 0 is nobody's. Watched on the list levels (a two-row list at depth 5). */
+    @Test
+    fun noTmuxConfirmIsAList_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, _) = tmuxUp(r)
+            toKillRow(r, w)
+            val rows = (w.view() as WindowView.ListView).rowCount()
+            suspend fun check(what: String) {
+                assertEquals(Triple(4, rows, true), r.sample(what) { Triple(w.levelDepth(), (w.view() as? WindowView.ListView)?.rowCount() ?: -1, r.shell.menuIsOpen) },
+                    "$what: a box over Session…, the window's own list untouched")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            }
+            r.gesture(EvenHubMsg.EV_CLICK, "Kill session…"); check("kill")
+            r.spy.injectText("make"); r.calm("the confirm"); check("a typed line")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a: a pane that keeps writing behind a typed line's confirm (a Claude session at work: the line he types goes into one).
+     * The content behind the box is dimmed, so each of the pane's repaints went out as pixels and the notch to the act waited
+     * behind them; the level the confirm was before did not draw the pane. The content behind a confirm holds still, and the
+     * box's end shows the pane as it then is — with no dim too (contract 1: the close puts back what the box covered, not a
+     * new compose). Watched on the confirm without the hold.
+     */
+    @Test
+    fun thePaneBehindAConfirmHoldsStillAndComesUpFresh_P4a() = paneBehindAConfirm(2)
+
+    @Test
+    fun thePaneBehindAConfirmComesUpFreshWithNoDim_P4a() = paneBehindAConfirm(1)
+
+    /** P4bF (P4b's review, finding 1): the same with a deck up, closed by a tap. Red on `16f23699`: each frame went out behind it. */
+    @Test
+    fun thePaneBehindADeckHoldsStillAndComesUpFresh_P4bF() = paneBehindAConfirm(2, deck = true)
+
+    @Test
+    fun thePaneBehindADeckComesUpFreshWithNoDim_P4bF() = paneBehindAConfirm(1, deck = true)
+
+    private fun paneBehindAConfirm(contract: Int, deck: Boolean = false): Unit = runBlocking {
+        val box = if (deck) "deck" else "confirm"
+        val r = rig(contract)
+        try {
+            val (w, p) = tmuxUp(r)
+            val t = wm.damage.core.windows.tmux.TmuxTarget("local", "claude")
+            val words = listOf("a build at work", "more of its lines", "the tests run now", "green to the end")
+            for (x in words) { p.frame(t, x); r.calm("warm") }
+            val bare = r.step("a frame of the live pane") { p.frame(t, words[0]) }
+            if (deck) r.shell.services.runOnShell { r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", figures(12)), w) }
+            else r.spy.injectText("make")
+            r.calm("the $box")
+            assertEquals(deck to !deck, r.sample("the $box is up") { r.shell.deckWords.isNotEmpty() to (r.shell.menuConfirm != null) })
+            val behind = words.drop(1).map { r.step("a frame behind the $box") { p.frame(t, it) } }
+            println("OverlayCachedPaintTest: P4a, contract $contract, a frame of the live pane (measured, simulator): ${price(bare)}; behind a ${if (deck) "deck" else "typed line's confirm"}: ${behind.map(::price)}")
+            val held = behind.sumOf { it.flushes.size }
+            r.gesture(if (deck) EvenHubMsg.EV_CLICK else EvenHubMsg.EV_DOUBLE_CLICK, "away")
+            val after = r.step("the same frame again") { r.shell.requestRepaint() }
+            assertEquals(0, held, "no flush for the pane while the box is up")
+            assertEquals(0, after.flushes.sumOf { it.ops.size }, "the close brought the pane up as it is: ${after.shapes()}")
+            r.assertGlassMatchesBelief("the pane's last frame, the box gone")
+        } finally { r.close() }
+    }
+
+    /** P4a (D96 item 4): one typed line at a time — a second while the confirm is up is refused in words, the first kept. */
+    @Test
+    fun aSecondTypedLineWhileTheFirstIsAskedIsRefusedInWords_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (_, p) = tmuxUp(r)
+            r.spy.injectText("first"); r.calm("the confirm")
+            r.spy.injectText("second")
+            waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow()})" }) { r.shell.noticesNow().any { "a confirm is open — answer it first" in it.body } }
+            r.calm("refused")
+            assertEquals("in claude:\nfirst", r.sample("the box") { r.shell.menuConfirm!!.confirm.body }, "the first line is the one asked")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
+            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
+            assertEquals(listOf("lit:claude:first", "keys:claude:Enter"), p.sent.toList())
+        } finally { r.close() }
+    }
+
+    /** P4a (D96 item 4, a rename): the new name is a typed line, asked the same way; the arming is spent by the line. */
+    @Test
+    fun aRenameIsAskedInTheSameConfirm_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            toKillRow(r, w)
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "to Rename"); r.gesture(EvenHubMsg.EV_CLICK, "arm it")
+            r.spy.injectText("build two"); r.calm("the confirm")
+            assertEquals(listOf("Rename the session?", "'claude' becomes:\nbuild two", "Rename", "false"),
+                r.sample("the box") { r.shell.menuConfirm!!.confirm.let { listOf(it.title, it.body, it.act, "${it.double}") } })
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "rename")
+            waitUntil(10_000, 5, { "the rename (${p.sent})" }) { p.sent.isNotEmpty() }
+            assertEquals(listOf("ren:claude:build two"), p.sent.toList())
+            r.spy.injectText("ls"); r.calm("the next line")
+            assertEquals("Run this line?", r.sample("the next box") { r.shell.menuTitle!! }, "the arming was for one line")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4a: what a Tmux confirm costs as the family's box (measured, simulator; the faces warm), against `POPOVER.md` §3.9 —
+     * open ≤ 1 KB, a notch inside ≤ 500 B, a dismiss ≤ 3 KB. As list levels (the same rig, `f75fd70c`): kill open 261 B, a
+     * notch [110, 316, 166, 75] B, cancel 440 B, the act 312 B; a typed line open 247 B, run 1,235 B.
+     */
+    @Test
+    fun aTmuxConfirmsPricesAsAPopover_P4a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (w, p) = tmuxUp(r)
+            toKillRow(r, w)
+            fun bytes(x: Read) = x.flushes.map(::batchBytes)
+            val say = { what: String, x: Read -> println("OverlayCachedPaintTest: P4a, $what (measured, simulator): ${price(x)} — ${x.shapes()} misses ${x.misses}") }
+            val cancel: suspend () -> Unit = { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel") }
+            // warm: both steps and a cancel of each, once
+            val toSecond: suspend () -> Unit = { r.gesture(EvenHubMsg.EV_CLICK, "ask"); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act"); r.gesture(EvenHubMsg.EV_CLICK, "asked again") }
+            repeat(2) { toSecond(); cancel() }
+            val open = r.read("kill: open", close = cancel) { r.gesture(EvenHubMsg.EV_CLICK, "ask") }
+            val notch = r.step("kill: notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act") }
+            val again = r.step("kill: asked again") { r.gesture(EvenHubMsg.EV_CLICK, "the first act") }
+            val close = r.step("kill: cancel") { cancel() }
+            toSecond(); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "not yet")
+            say("a Tmux kill, the open", open); say("the notch to the act", notch); say("the first act, asked again", again); say("cancelled", close)
+            val typed = r.read("typed: open", close = cancel) { r.spy.injectText("git status --short && make -j12 check") }
+            val typedNotch = r.step("typed: notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act") }
+            say("a typed line, the open", typed); say("its notch", typedNotch)
+            val run = r.step("typed: run") { r.gesture(EvenHubMsg.EV_CLICK, "run it") }
+            say("the line run, to the live pane", run)
+            p.sent.clear()
+            toKillRow(r, w)
+            toSecond(); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "the act")
+            val act = r.step("kill: the act") { r.gesture(EvenHubMsg.EV_CLICK, "the second act") }
+            say("the kill's act, to the session list", act)
+            assertEquals(listOf("kill:claude"), p.sent.toList())
+            assertTrue("'Kill session?'" in "${open.shapes()}", "the title is drawn as it is worded, its case kept: ${open.shapes()}")
+            for ((what, x) in listOf("kill" to open, "typed" to typed)) assertTrue(bytes(x).sum() <= 1024, "$what: an open at most 1 KB: ${bytes(x)}")
+            for ((what, x) in listOf("kill" to notch, "typed" to typedNotch)) assertTrue(bytes(x).sum() <= 500, "$what: a notch at most 500 B: ${bytes(x)}")
+            for ((what, x) in listOf("cancel" to close, "act" to act, "run" to run)) assertTrue(bytes(x).sum() <= 3072, "$what: a dismiss at most 3 KB: ${bytes(x)}")
+        } finally { r.close() }
+    }
+
+    /** A notch that moves a FULL body at height 480: every line of it is drawn again (14 lines of two strings: 565 and 631 B measured, the
+     *  simulator), over §3.9's 500 B for a notch inside a box. */
+    private val FULL_BODY_NOTCH = 700
+
+    /** A deck's blocks: a heading over [n] figures. */
+    private fun figures(n: Int) = listOf(wm.damage.core.shell.Block.Heading("What it is")) + (1..n).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }
+
+    /** The Files and Torrents windows over what their own tests script (temp directories, the fake torrent client). */
+    private suspend fun statsWindows(r: Rig, client: TorrentsTest.FakeTorrents = TorrentsTest.FakeTorrents()): Pair<wm.damage.core.windows.files.FilesGlasses, wm.damage.core.windows.torrents.TorrentsGlasses> {
+        val h = FilesTest.Harness(r.tmp.resolve("files"), NoPcOpen())
+        val f = wm.damage.core.windows.files.FilesWindow(r.text, h.provider, r.scope)
+        val t = wm.damage.core.windows.torrents.TorrentsWindow(r.text, client, r.scope)
+        r.shell.register(f); r.shell.register(t)
+        r.up("files")
+        return f to t
+    }
+
+    /** The open menu's row [label]. */
+    private suspend fun toRow(r: Rig, label: String) {
+        val (at, i) = r.sample("the menu") { r.shell.menuCursor to r.shell.menuLabels.indexOfFirst { it.startsWith(label) } }
+        assertTrue(i >= 0, "no row '$label' in ${r.shell.menuLabels}")
+        repeat((i - at).mod(r.shell.menuLabels.size)) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "to $label") }
+    }
+
+    /**
+     * P4b (`POPOVER.md` §3.9): what Files' and Torrents' Stats cost, through the windows' own rows: the open from the menu's row
+     * (the menu's commit keeps the dim; the box lands from the async answer), one notch, the close. Simulator, contract 2.
+     */
+    @Test
+    fun theStatsBoxesPrices_P4b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val (f, t) = statsWindows(r)
+            fun bytes(x: Read) = x.flushes.map(::batchBytes)
+            waitUntil(10_000, 5, { "files: ${f.title()}" }) { "1 locations" in f.summary().line }; r.calm("the locations")
+            r.gesture(EvenHubMsg.EV_CLICK, "the folder")
+            waitUntil(10_000, 5, { "the folder: ${f.title()}" }) { "1 files" in f.summary().detail }; r.calm("the folder")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto a.txt")
+            suspend fun walk(what: String, words: List<String>, menu: suspend () -> Unit) {
+                suspend fun stats() {
+                    r.gesture(EvenHubMsg.EV_CLICK, "Stats")
+                    waitUntil(10_000, 5, { "$what: the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }
+                    r.calm("$what: the Stats deck")
+                }
+                repeat(2) { menu(); stats(); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") }
+                menu()
+                val open = r.step("$what: open") { stats() }
+                r.assertGlassMatchesBelief("$what: up")
+                assertEquals(words, r.shell.deckWords.map { it.substringBefore(' ') }, "$what: the deck's blocks: ${r.shell.deckWords}")
+                val notch = r.step("$what: notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch") }
+                val close = r.step("$what: close") { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") }
+                r.assertGlassMatchesBelief("$what: closed")
+                for ((s, x) in listOf("open" to open, "a notch" to notch, "close" to close))
+                    println("OverlayCachedPaintTest: P4b, $what's Stats, $s (measured, simulator): ${price(x)} — ${x.shapes()} misses ${x.misses}")
+                assertTrue(bytes(open).all { it <= 1024 }, "$what: the row's commit and the open, 1 KB each at most: ${bytes(open)}")
+                assertTrue(bytes(notch).sum() <= FULL_BODY_NOTCH, "$what: a notch at most $FULL_BODY_NOTCH B: ${bytes(notch)}")
+                assertTrue(bytes(close).sum() <= 3072, "$what: a dismiss at most 3 KB: ${bytes(close)}")
+            }
+            walk("Files", listOf("a.txt", "Size", "Modified", "Mode", "Owner", "Kind")) { r.gesture(EvenHubMsg.EV_CLICK, "a.txt's menu"); toRow(r, "Stats") }
+            r.shell.services.runOnShell { r.shell.services.openWindow("torrents", null) }
+            waitUntil(10_000, 5, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to the menu row")
+            walk("Torrents", listOf("qBittorrent", "Down", "Up", "Session", "All", "Ratio", "Peers", "Seeding", "Version", "", "TorrentLeech", "Uploaded", "Downloaded", "Ratio", "Points", "Class")) { r.gesture(EvenHubMsg.EV_CLICK, "the Torrents menu"); toRow(r, "Stats") }
+        } finally { r.close() }
+    }
+
+    /**
+     * P4bF (P4b's review, finding 1): Torrents polls every 2 s while he reads its Stats. Three polls of a running download, first with
+     * nothing over the list, then behind the deck (measured, simulator, contract 2, height 480): nothing goes out there, and the close
+     * brings the list up as the last poll left it. Red on `16f23699`; the figures of both are in the stage's report.
+     */
+    @Test
+    fun torrentsPollsSendNothingBehindItsStats_P4bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val c = TorrentsTest.FakeTorrents()
+            val (_, t) = statsWindows(r, c)
+            r.shell.services.runOnShell { r.shell.services.openWindow("torrents", null) }
+            waitUntil(10_000, 5, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
+            var polls = 0
+            fun poll() { polls++; c.push(c.transfers.map { if (it.hash == "aa01") it.copy(progress = 0.47 + polls * 0.01, downloaded = it.downloaded + 64_000_000, dlSpeed = 1_250_000L + polls * 110_000, eta = 2_700L - polls * 60) else it }) }
+            repeat(6) { poll(); r.calm("warm") }
+            val bare = (1..3).map { r.step("a poll, nothing over the list") { poll() } }
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to the menu row"); r.gesture(EvenHubMsg.EV_CLICK, "the Torrents menu"); toRow(r, "Stats"); r.gesture(EvenHubMsg.EV_CLICK, "Stats")
+            waitUntil(10_000, 5, { "the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }; r.calm("the Stats deck")
+            val behind = (1..3).map { r.step("a poll behind the deck") { poll() } }
+            println("OverlayCachedPaintTest: P4bF, three Torrents polls (measured, simulator): nothing over the list ${bare.map(::price)}; behind its Stats ${behind.map(::price)} — ${behind.map { it.shapes() }}")
+            val sent = behind.sumOf { it.flushes.size }
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap closes it")
+            val after = r.step("the same list again") { r.shell.requestRepaint() }
+            assertEquals(0 to 0, sent to after.flushes.sumOf { it.ops.size }, "nothing behind the deck, and the close brought up the last poll: ${after.shapes()}")
+            r.assertGlassMatchesBelief("the list, the deck gone")
+        } finally { r.close() }
+    }
+
+    /**
+     * P4b: a deck is read, not chosen from. No row, its own kind on the stack; a notch moves its body by a line to the last one and
+     * stays at either end; a notice that arrives sits beneath it and a typed line is refused in words, as over a menu; a tap closes it.
+     */
+    @Test
+    fun aDeckIsReadToItsLastLineAndATapClosesIt_P4b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            var taps = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { taps++ } }
+            r.shell.register(rows)
+            r.up()
+            r.shell.services.runOnShell { r.shell.services.openMenu(wm.damage.core.shell.DeckSpec("Stats", figures(30)), rows) }; r.calm("the deck")
+            val m = r.shell.menu
+            val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertTrue(b.hidden > 0 && b.lines.size == 31, "one line a block, more than the box shows: ${b.lines.size} of ${b.visible}")
+            assertEquals(31 to listOf<String>(), r.sample("its kind") { r.shell.deckWords.size to r.shell.menuLabels })
+            r.gesture(EvenHubMsg.EV_SCROLL_TOP, "up at the top"); assertEquals(0, r.sample("the top") { m.scroll })
+            val notch = r.step("a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on") }
+            println("OverlayCachedPaintTest: P4b, a notch inside a long deck (measured, simulator): ${price(notch)} — ${notch.shapes()}")
+            assertTrue(notch.flushes.sumOf(::batchBytes) <= FULL_BODY_NOTCH, "a notch at most $FULL_BODY_NOTCH B: ${price(notch)}")
+            repeat(b.hidden + 1) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "down the body") }
+            assertEquals(b.hidden, r.sample("the last lines") { m.scroll }, "the last line is in sight, and a notch past it stays")
+            r.assertGlassMatchesBelief("the deck's end")
+            r.spy.injectText("a line"); waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow().map { it.body }})" }) { r.shell.noticesNow().any { "a deck is open — close it first" in it.body } }
+            r.calm("the refusal, beneath the deck")
+            assertEquals(true to true, r.sample("beneath") { r.shell.deckWords.isNotEmpty() to r.shell.notifications.active }, "the notice is shown beneath; the deck keeps the gestures")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap")
+            assertEquals(false to 0, r.shell.menuIsOpen to taps, "a tap closes the deck and is no row's")
+            r.assertGlassMatchesBelief("closed")
+        } finally { r.close() }
+    }
+
+    /** P3bF (D80 item 5): the first row says what its tap does — Dismiss where the notice names no window (a bus alert),
+     *  Open where it does. Read on the glass: the rig's face gives every character its own width, so where the row's ink
+     *  ends names the word. Watched on `eb7c477b` (Open on both). */
+    @Test
+    fun theFirstRowSaysWhatItDoes_P3bF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            for ((app, want) in listOf(null to "Dismiss", "rows" to "Open")) {
+                r.shell.postNotice(Notifications.Notice("DAMAGE · bastion", "t-$want", "Grey tank full", "12:00", appId = app, gatedBy = "Bastion",
+                    actions = listOf(Notifications.HostAction(AlertDelivery.ACK, "Acknowledge", "grey_full/3"))))
+                r.calm("the box, app $app")
+                graceToFocus(r, "the box, app $app")                  // at focus the box is on the screen plane: no shift
+                val box = boxRectOf(r, "the box")
+                val g = r.sample("the glass") { r.lens(true) }
+                val top = box.y + 24 + 24                             // the source band and its rule, then the body's one line
+                val end = (box.x + 20 until box.right).last { x -> (top until top + 16).any { y -> g[x, y] != 0 } }
+                val ends = listOf("Dismiss", "Open").associateWith { box.x + 20 + r.text.measure(it, FontSpec(Face.SYSTEM, 17)) - 3 }
+                assertEquals(want, ends.entries.firstOrNull { it.value == end }?.key, "app $app: the first row's ink ends at $end ($ends)")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss"); r.calm("gone")
+            }
+        } finally { r.close() }
+    }
+
+    // ------------------------------------------------------------------ POP P3b: a notice without actions, as it was
+
+    /** POP P3b: the content's pixels on both lenses (CRC-32 of the panel's content rows; the chrome bars carry the link's
+     *  readouts, which the wall clock moves), or [box]'s alone. */
+    private suspend fun contentCrc(r: Rig, what: String, box: Rect? = null): String {
+        val c = box ?: r.sample("$what: layout") { r.shell.layout.content }
+        val (l, rr) = r.sample(what) { r.lens(true) to r.lens(false) }
+        fun crc(g: Gray8): String { val k = java.util.zip.CRC32(); for (y in c.y until c.bottom) k.update(g.pix, y * g.w + c.x, c.w); return k.value.toString(16) }
+        return "${crc(l)}/${crc(rr)}"
+    }
+
+    /**
+     * POP P3b (the brief: "a notice with NO action keeps today's grammar exactly … its pictures and its flushes do not
+     * change, and a pin says so"): a nine-part notice without actions — shown, focused, scrolled down twice and up once —
+     * draws its box on both lenses exactly as the tree before P3b drew it, and a tap ends it. The box's rect alone is read
+     * (P3bF: the list beside it is not the box's look), 8 px in at each side: the box's farthest shift is the content
+     * plane's 8, so every pixel read is the box's own. The CRCs were read on `eb7c477b`, whose whole content was equal to
+     * `68308e41`'s (the merge P3b starts from) at every step. Each step's first flush is printed beside the pin's line for the
+     * report (bytes, not pinned: the chrome's readouts ride some flushes). Watched to fail with rows drawn on every box.
+     */
+    @Test
+    fun aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            val out = ArrayList<String>()
+            val bytes = ArrayList<String>()
+            val m = r.sample("the box") { r.shell.layout.notificationMax }
+            val inner = Rect(m.x + 8, m.y, m.w - 16, m.h)
+            suspend fun mark(what: String, act: () -> Unit) {
+                val s = r.step(what) { act() }
+                bytes += "$what ${s.flushes.firstOrNull()?.let(::batchBytes) ?: 0} B"
+                if (r.sample("$what: the box") { r.shell.notifications.boxRect(r.shell.layout, false) ?: Rect(0, 0, 0, 0) } == m) out += "$what ${contentCrc(r, what, inner)}"
+            }
+            mark("show") { r.shell.postNotice(longNotice()) }
+            graceToFocus(r, "today's box")
+            mark("focused") { }
+            mark("down") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            mark("down again") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            mark("up") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }
+            mark("tap") { r.shell.postGesture(EvenHubMsg.EV_CLICK) }
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "a tap on a box with no app dismisses it, as today")
+            r.assertGlassMatchesBelief("today's box gone")
+            val trace = out.joinToString(" | ")
+            println("OverlayCachedPaintTest: P3B-TODAY $trace")
+            println("OverlayCachedPaintTest: P3b, a notice without actions, each step's first flush: $bytes")
+            assertEquals(TODAYS_BOX, trace, "a notice without actions: the box's pixels as before P3b, step by step")
+        } finally { r.close() }
+    }
+
+    /** The box's CRCs [aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b] reads, step by step, as `68308e41` drew them. */
+    private val TODAYS_BOX = "show adb76b88/970ec696 | focused e3a0d0c4/e3a0d0c4 | down 2f9bd70a/2f9bd70a | down again f86f19ae/f86f19ae | up 2f9bd70a/2f9bd70a"
+
+    private fun shortMenu() = MenuSurface.Spec("", listOf(MenuSurface.Item("Keep"), MenuSurface.Item("Dismiss")), onCommit = {})
+
+    /** Nine parts of a body: three lines in sight, the box at its full height. */
+    private fun longNotice(thread: String = "t1") =
+        Notifications.Notice("SMS · TEST", thread, (1..9).joinToString(" ") { "part $it of a long message body" }, "12:00")
+
+    private suspend fun boxRectOf(r: Rig, what: String): Rect =
+        r.sample(what) { r.shell.notifications.boxRect(r.shell.layout, false) ?: Rect(0, 0, 0, 0) }
+
+    /** The box's plane region as the compositor holds it (-99: none), and whether it lies BEFORE the plane-0 region of the
+     *  menu (a pixel belongs to the last region holding it: the menu wins where the two overlap). */
+    private suspend fun boxPlane(r: Rig, box: Rect, what: String): Pair<Int, Boolean> = r.sample(what) {
+        val ps = r.shell.comp.planes
+        val i = ps.indexOfFirst { it.rect == box }
+        val m = ps.indexOfLast { it.disparity == 0 && it.rect != box }
+        (if (i >= 0) ps[i].disparity else -99) to (i in 0 until m)
+    }
+
+    /** The ink the box beneath a dimmed menu shows (its source line without focus at grace step 0, through the dim): the
+     *  brightest level of its own ink, which the menu's rows do not cover. */
+    private val BENEATH_INK = wm.damage.core.shell.PopoverDim.TABLE[
+        wm.damage.core.gfx.Pack.level(wm.damage.core.shell.NoticeSurface.graceInk(Level.HEAD, 0))]
+
+    /** The brightest level on the left lens of [box]'s rows above [over], inside its hole (its own ink, no rule). */
+    private suspend fun inkAbove(r: Rig, box: Rect, over: Rect, what: String): Int {
+        val (l, _) = r.sample(what) { r.lens(true) to r.lens(false) }
+        var ink = 0
+        for (y in box.y until over.y) for (x in box.x + 8 until box.right - 8) ink = maxOf(ink, wm.damage.core.gfx.Pack.level(l[x, y]))
+        return ink
+    }
+
+    /** The box beneath the overlay [over]: shown, without focus, no timer, one step back, its ink dimmed on the glass. */
+    private suspend fun assertBeneath(r: Rig, over: Rect, what: String, plane: Int = 4) {
+        assertTrue(r.shell.menuIsOpen && r.sample(what) { r.shell.notifications.active && !r.shell.notifications.focused },
+            "$what: the box is beneath the menu, without focus")
+        assertTrue(!r.sample("$what: timer") { r.shell.graceState().second }, "$what: no timer runs for the box beneath")
+        val box = boxRectOf(r, what)
+        assertTrue(box.h > over.h, "$what: the box ($box) is taller than the menu ($over): it shows above and below it")
+        val (p, first) = boxPlane(r, box, what)
+        assertEquals(plane, p, "$what: the box beneath sits at plane $plane")
+        assertTrue(first, "$what: the box's region comes before the menu's")
+        r.assertGlassMatchesBelief(what)
+        assertEquals(BENEATH_INK, inkAbove(r, box, over, what), "$what: the box's ink above the menu, dimmed with the content")
+    }
+
+    /** At a menu's close: the box beneath is up with its grace (no focus, its timer running), the glass its belief. */
+    private suspend fun assertUpWithItsGrace(r: Rig, what: String) {
+        assertTrue(!r.shell.menuIsOpen, "$what: the menu closed")
+        assertTrue(r.sample(what) { r.shell.notifications.active && !r.shell.notifications.focused },
+            "$what: the box is up without focus — its grace, not focus in the closing flush")
+        assertTrue(r.sample("$what: timer") { r.shell.graceState().second }, "$what: the box's grace runs from the close")
+        r.assertGlassMatchesBelief(what)
+    }
+
+    /** The grace's steps by hand until the box takes focus (each step one run of the loop). */
+    private suspend fun graceToFocus(r: Rig, what: String) {
+        repeat(Notifications.GRACE_STEPS) { r.shell.graceStepByHand(); r.settle("$what: a step") }
+        r.calm(what)
+        assertTrue(r.sample(what) { r.shell.notifications.focused }, "$what: the box took focus at the grace's end")
+    }
+
+    /**
+     * P3a (D54 items 3, 4 and 7): a notice arriving over an open menu shows beneath it — no focus, no timer, one step back,
+     * dimmed with the content — and gestures stay with the menu; at the menu's close it comes up with its grace (rule 1:
+     * from the close) and takes focus at the grace's end; dismissed, the content is back as it was before the menu (its
+     * capture, retaken by the close's compose, holds neither the menu nor the dim). Watched on the unfixed tree: the box
+     * queued unshown behind the menu (`handleNotice`'s `show = false`). Prints the first flushes the report quotes.
+     */
+    @Test
+    fun aNoticeArrivingOverAMenuShowsBeneathItAndComesUpAtItsClose_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            val content = r.sample("layout") { r.shell.layout.content }
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            // a notice over the window, for the record: its first flush, then away again
+            val plain = r.read("a notice over the window", close = {
+                graceToFocus(r, "warm"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss") }) { r.shell.postNotice(longNotice()); r.calm("shown") }
+            println("OverlayCachedPaintTest: P3a, a notice over the window, first flush ${plain.flushes.firstOrNull()?.let(::batchBytes)} B of ${plain.flushes.sumOf(::batchBytes)} B: ${plain.shapes()}")
+            graceToFocus(r, "the plain box"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the plain box")
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            val menuBox = r.overlayBox("the menu")
+            assertTrue(r.sample("the dim") { r.shell.menuDimForTest() != null }, "the dim is in force under the menu")
+            val arrive = r.step("a notice over the menu") { r.shell.postNotice(longNotice("t2")) }
+            println("OverlayCachedPaintTest: P3a, a notice arriving beneath the menu, first flush ${arrive.flushes.firstOrNull()?.let(::batchBytes)} B: ${arrive.shapes()}")
+            assertTrue(r.sample("shown") { r.shell.notifications.active }, "the notice is shown, not queued unshown behind the menu")
+            assertTrue(r.shell.menuIsOpen && !r.sample("focus") { r.shell.notifications.focused }, "the menu keeps focus; the box has none")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no timer runs for a box beneath a menu")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch of the menu")
+            assertTrue(r.shell.menuIsOpen && !r.sample("focus") { r.shell.notifications.focused }, "the notch went to the menu")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "an input to the menu arms no timer for the box beneath")
+            val box = boxRectOf(r, "the box")
+            assertTrue(box.h > menuBox.h, "the box ($box) is taller than the menu ($menuBox): it shows above and below it")
+            val (plane, first) = boxPlane(r, box, "beneath")
+            assertEquals(4, plane, "the box beneath is one step back from the menu's plane 0 (the content at 8)")
+            assertTrue(first, "the box's region comes before the menu's: the menu wins where they overlap")
+            r.assertGlassMatchesBelief("the box beneath the menu")
+            // the part of the box above the menu, inside its hole (its own ink only): on the glass, and dimmed
+            val (l, _) = r.sample("the glass") { r.lens(true) to r.lens(false) }
+            var ink = 0
+            for (y in box.y until menuBox.y) for (x in box.x + 8 until box.right - 8) ink = maxOf(ink, wm.damage.core.gfx.Pack.level(l[x, y]))
+            assertEquals(BENEATH_INK, ink, "the box's ink above the menu is on the glass, dimmed with the content: level $ink")
+            val close = r.step("cancel the menu") { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }
+            println("OverlayCachedPaintTest: P3aF, the grace at a dimmed menu's cancel: ${close.flushes.map(::batchBytes)} B: ${close.shapes()}")
+            assertUpWithItsGrace(r, "the box after the menu's cancel")
+            assertEquals(8, boxPlane(r, box, "up").first, "the box in its grace sits with the content")
+            graceToFocus(r, "the box after the menu")
+            assertEquals(0, boxPlane(r, box, "focused").first, "focused, the box steps forward to plane 0")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss the box")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box is gone")
+            r.assertGlassMatchesBelief("the box dismissed")
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the box dismissed after the menu's close")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3a (D54 item 3, D67): a menu opened over a shown, focused box keeps it in the stack beneath — dim (its ink without
+     * focus, through the dim), one step back, no focus, no timer — the step back riding the open's own flush (`POPOVER.md`
+     * §3.9); at the menu's close the box comes up with its grace from that flush and takes focus at its end. Watched on
+     * the unfixed tree: the box lifted and queued ("decision-6"). Prints the open's and the close's flushes.
+     */
+    @Test
+    fun aMenuOpenedOverAShownNoticeKeepsItBeneathOneStepBack_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            r.shell.register(Rows(r.text, wide = true))
+            r.up()
+            repeat(2) {                                               // the menu's face has drawn its labels
+                r.shell.services.runOnShell { r.shell.services.openMenu(shortMenu(), null) }; r.calm("the menu, warm")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel")
+            }
+            r.shell.postNotice(longNotice()); r.calm("the box")
+            graceToFocus(r, "the box")
+            val box = boxRectOf(r, "the box")
+            assertEquals(0, boxPlane(r, box, "focused").first, "the focused box at plane 0")
+            val open = r.step("the menu over the box") { r.shell.services.runOnShell { r.shell.services.openMenu(shortMenu(), null) } }
+            println("OverlayCachedPaintTest: P3a, a menu opened over a focused box: ${open.flushes.map(::batchBytes)} B: ${open.shapes()}")
+            assertTrue(r.shell.menuIsOpen, "the menu is up")
+            assertTrue(r.sample("kept") { r.shell.notifications.active && !r.shell.notifications.focused },
+                "the box stays beneath the menu without focus (not lifted back to the queue)")
+            assertTrue(!r.sample("timer") { r.shell.graceState().second }, "no timer runs beneath")
+            val (plane, first) = boxPlane(r, box, "beneath")
+            assertEquals(4, plane, "one step back")
+            assertTrue(first, "beneath the menu's region")
+            val withLut = open.flushes.filter { f -> f.ops.any { it is DisplayOp.Lut } }
+            assertEquals(1, withLut.size, "one flush opens the menu with its dim: ${open.shapes()}")
+            assertTrue(withLut.single().ops.any { it is DisplayOp.CopyPair || (it is DisplayOp.Delta && it.disparity == 4) },
+                "the box's step back rides the open's own flush: ${open.shapes()}")
+            r.assertGlassMatchesBelief("the menu over the box")
+            assertEquals(BENEATH_INK, inkAbove(r, box, r.overlayBox("the menu"), "the box beneath"),
+                "the focused box beneath the menu: its ink without focus, dimmed with the content (not its focused ink dimmed)")
+            val close = r.step("the menu's close") { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }
+            println("OverlayCachedPaintTest: P3aF, the grace at the menu's close: ${close.flushes.map(::batchBytes)} B: ${close.shapes()}")
+            assertUpWithItsGrace(r, "the box after the menu's close")
+            graceToFocus(r, "the box after the menu")
+            assertEquals(0, boxPlane(r, box, "focused again").first, "plane 0 at focus")
+            r.assertGlassMatchesBelief("the box focused again")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3aF (D67; reader a, finding 1): a menu row whose handler changes the window (Files' "Open in Reader", Feed's
+     * "Settings") with a box beneath — the box comes up over the new window with its grace from the commit's flush, and
+     * his next gestures are the window's: a tap commits the window's row, a double is its back (to the window that
+     * handed off); the box takes focus only at the grace's end. Watched on the unfixed tree: focus in the commit's flush
+     * (the tap would have opened the notice and the double dismissed it read). Prints the commit's flushes.
+     */
+    @Test
+    fun aCommitThatChangesTheWindowGivesTheBoxBeneathItsGraceAndTheNextGesturesToTheWindow_P3aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            var committed = -1
+            var otherTaps = 0
+            val rows = Rows(r.text, wide = true)
+            val other = Rows(r.text, wide = true, id = "other").also { it.onTap = { otherTaps++ } }
+            val menu = MenuSurface.Spec("", listOf(MenuSurface.Item("Open other"), MenuSurface.Item("Keep")), onCommit = { i ->
+                committed = i
+                if (i == 0) check(rows.services?.openWindow("other", null) == true) { "the hand-off to the other window" }
+            })
+            rows.onTap = { it.openMenu(menu, rows) }
+            r.shell.register(rows); r.shell.register(other)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertBeneath(r, r.overlayBox("the menu"), "the box beneath the menu")
+            val box = boxRectOf(r, "the box")
+            val commit = r.step("commit: open the other window") { r.shell.postGesture(EvenHubMsg.EV_CLICK) }
+            println("OverlayCachedPaintTest: P3aF, the grace at a commit that changes the window: ${commit.flushes.map(::batchBytes)} B: ${commit.shapes()}")
+            assertEquals(0, committed, "the tap went to the menu: its first row committed")
+            assertEquals("other", r.sample("where") { r.shell.currentWindowId() ?: "main" }, "the row opened the other window")
+            assertUpWithItsGrace(r, "the box after the commit")
+            assertEquals(8, boxPlane(r, box, "up").first, "the box in its grace sits with the content")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap after the commit")
+            assertEquals(1, otherTaps, "the tap went to the window's row, not to the box")
+            assertUpWithItsGrace(r, "the box after the tap")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "a double after the commit")
+            assertEquals("rows", r.sample("where") { r.shell.currentWindowId() ?: "main" }, "the double was the window's back, to the window that handed off")
+            assertUpWithItsGrace(r, "the box after the double (not dismissed)")
+            graceToFocus(r, "the box over the window")
+            r.assertGlassMatchesBelief("the box focused at its grace's end")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3aF (D67; reader a, finding 1): a menu cancelled with a box beneath — the box comes up with its grace from the
+     * cancel's flush, and his next gestures are the window's: a tap commits the window's row, a double is its back (to
+     * Main); the box takes focus only at the grace's end. Watched on the unfixed tree: focus in the closing flush.
+     */
+    @Test
+    fun aCancelGivesTheBoxBeneathItsGraceAndTheNextGesturesToTheWindow_P3aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            var taps = 0
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { s -> if (taps++ == 0) s.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertBeneath(r, r.overlayBox("the menu"), "the box beneath the menu")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the menu")
+            assertUpWithItsGrace(r, "the box after the cancel")
+            r.gesture(EvenHubMsg.EV_CLICK, "a tap after the cancel")
+            assertEquals(2, taps, "the tap went to the window's row, not to the box")
+            assertTrue(!r.shell.menuIsOpen, "the window's second tap opens nothing")
+            assertUpWithItsGrace(r, "the box after the tap")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "a double after the cancel")
+            assertEquals("main", r.sample("where") { r.shell.currentWindowId() ?: "main" }, "the double was the window's back, to Main")
+            assertUpWithItsGrace(r, "the box after the double (not dismissed)")
+            graceToFocus(r, "the box over Main")
+            r.assertGlassMatchesBelief("the box focused at its grace's end")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3aF (reader b, finding 2): a menu row whose handler opens a confirm (Files' trash, Torrents' delete chain, Feed's
+     * "Mark all read") with a box beneath — the box stays beneath the confirm, unfocused, its timer not running, dimmed;
+     * his tap commits the confirm's row; at the confirm's close the box comes up with its grace. Watched by the rows
+     * `P3a-keepdim-close-grace` and `P3a-kept-dim-repaint`.
+     */
+    @Test
+    fun aCommitThatOpensAConfirmKeepsTheBoxBeneathIt_P3aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            var confirmed = -1
+            val rows = Rows(r.text, wide = true)
+            val confirm = MenuSurface.Spec("", listOf(MenuSurface.Item("Cancel"), MenuSurface.Item("Delete")), onCommit = { confirmed = it })
+            rows.onTap = { s -> s.openMenu(MenuSurface.Spec("", listOf(MenuSurface.Item("Delete"), MenuSurface.Item("Keep")),
+                onCommit = { if (it == 0) s.openMenu(confirm, rows) }), rows) }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertBeneath(r, r.overlayBox("the menu"), "the box beneath the menu")
+            r.gesture(EvenHubMsg.EV_CLICK, "commit: the confirm")
+            assertBeneath(r, r.overlayBox("the confirm"), "the box beneath the confirm")
+            r.gesture(EvenHubMsg.EV_CLICK, "commit the confirm's row")
+            assertEquals(0, confirmed, "the tap went to the confirm: its first row committed")
+            assertUpWithItsGrace(r, "the box after the confirm")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3aF (reader b, finding 3): a menu that lands over an open menu (Torrents' Stats over its entry menu: the
+     * cancel-first close, the dim kept) with a box beneath — the box stays beneath, its ink the dimmed level across the
+     * second open; the second menu's cancel brings it up with its grace. Watched by the rows `P3a-keepdim-close-grace` and
+     * `P3a-kept-dim-repaint`.
+     */
+    @Test
+    fun aMenuOverAMenuKeepsTheBoxBeneathDimmed_P3aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            val stats = MenuSurface.Spec("", listOf(MenuSurface.Item("Ratio 1.2"), MenuSurface.Item("Seeds 14")), onCommit = {})
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertBeneath(r, r.overlayBox("the menu"), "the box beneath the menu")
+            r.shell.services.runOnShell { r.shell.services.openMenu(stats, rows) }; r.calm("the Stats menu over the menu")
+            assertBeneath(r, r.overlayBox("the Stats menu"), "the box beneath the second menu")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the Stats menu")
+            assertUpWithItsGrace(r, "the box after the second menu")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3aF (reader b, finding 5c): at a window's own Depth 0 under a non-zero Global the box beneath a menu sits at the
+     * content's plane 0 — never behind the content. Watched by the row `P3a-recede-behind-content`.
+     */
+    @Test
+    fun aBoxBeneathAMenuNeverSitsBehindTheContentAtAWindowsDepthZero_P3aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.shell.updateSettings { it.copy(appStyles = mapOf("rows" to wm.damage.core.shell.ShellSettings.AppStyle(depth = 0))) }
+            r.calm("the window at Depth 0")
+            assertTrue(r.sample("global") { r.shell.settings.depth } != 0, "the Global Depth is not 0")
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertBeneath(r, r.overlayBox("the menu"), "the box beneath the menu at Depth 0", plane = 0)
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the menu")
+            assertUpWithItsGrace(r, "the box after the menu at Depth 0")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3aF (reader b, finding 5d): a withdraw of the box beneath a menu shows the next queued box beneath it — whole at
+     * once (no unfurl over the menu), without focus, its timer waiting; the menu's cancel brings it up with its grace.
+     * Watched by the row `P3a-withdraw-next-unfurls`.
+     */
+    @Test
+    fun aWithdrawBeneathAMenuShowsTheNextBoxBeneathWhole_P3aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            val ref1 = wm.damage.core.app.NoticeRef("n1", "o1"); val ref2 = wm.damage.core.app.NoticeRef("n2", "o2")
+            r.shell.postNotice(longNotice().copy(record = ref1)); r.calm("the first box beneath the menu")
+            r.shell.postNotice(longNotice("t2").copy(record = ref2)); r.calm("the second, queued")
+            assertEquals(1, r.sample("queued") { r.shell.notifications.queueDepth }, "the second box waits in the queue")
+            val whole = java.util.concurrent.atomic.AtomicReference<Boolean>()
+            r.shell.withdrawNotice(ref1, queuedOnly = false)
+            r.shell.services.runOnShell { whole.set(!r.shell.notifications.animating) }   // the run right after the withdraw's
+            r.calm("the withdraw")
+            assertEquals(true, whole.get(), "the next box shows beneath whole at once, in the withdraw's own run (no unfurl over the menu)")
+            assertEquals(ref2, r.sample("current") { r.shell.notifications.current?.record ?: ref1 }, "the next box is up")
+            assertBeneath(r, r.overlayBox("the menu"), "the next box beneath the menu")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the menu")
+            assertUpWithItsGrace(r, "the next box after the menu")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3aF (reader a, finding 2): a relayout (a height change from another interface) while a menu is open with a box
+     * beneath — `syncLayout` closes the menu; the box comes up with its grace and takes focus at its end. Watched on the
+     * unfixed tree: the box left without a timer until his next input.
+     */
+    @Test
+    fun aRelayoutUnderAMenuGivesTheBoxBeneathItsGrace_P3aF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertBeneath(r, r.overlayBox("the menu"), "the box beneath the menu")
+            val h = r.sample("height") { r.shell.layout.content.h }
+            r.shell.updateSettings { it.copy(heightMode = 352) }; r.calm("the relayout")
+            assertTrue(r.sample("height after") { r.shell.layout.content.h } != h, "the layout changed")
+            assertUpWithItsGrace(r, "the box after the relayout")
+            graceToFocus(r, "the box after the relayout")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3a (the envelope's withdraw row): the box beneath a menu withdrawn by another interface is dropped at once — no
+     * furl, which would draw over the menu — and the menu stays whole on the glass; the next close brings the content
+     * back. Watched: the withdraw folding the box beneath like a shown one (`silent = quiet` alone).
+     */
+    @Test
+    fun aWithdrawOfTheBoxBeneathAMenuDropsItAndLeavesTheMenuWhole_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            val content = r.sample("layout") { r.shell.layout.content }
+            val before = r.sample("before") { r.lens(true) to r.lens(false) }
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            val menuBox = r.overlayBox("the menu")
+            val ref = wm.damage.core.app.NoticeRef("n1", "o1")
+            r.shell.postNotice(longNotice().copy(record = ref)); r.calm("a record's box beneath the menu")
+            assertTrue(r.sample("beneath") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box beneath the menu")
+            fun menuPixels(g: Gray8) = (menuBox.y until menuBox.bottom).flatMap { y -> (menuBox.x until menuBox.right).map { x -> g[x, y] } }
+            val menuBefore = r.sample("the menu on the glass") { menuPixels(r.lens(true)) }
+            r.shell.withdrawNotice(ref, queuedOnly = false); r.calm("the withdraw")
+            assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box beneath is dropped")
+            assertTrue(r.shell.menuIsOpen, "the menu stays up")
+            assertTrue(menuBefore == r.sample("the menu after") { menuPixels(r.lens(true)) }, "the menu is whole on the glass after the withdraw")
+            r.assertGlassMatchesBelief("the box beneath withdrawn")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "cancel the menu")
+            r.assertGlassMatchesBelief("the menu closed")
+            assertContentBack(before, r.sample("after") { r.lens(true) to r.lens(false) }, content, "the menu closed after the withdraw")
+        } finally { r.close() }
+    }
+
+    /**
+     * P3a (the session start; a wake from the glasses' Silent Mode is one): a menu up with a box beneath it when the
+     * session ends — the next session closes the menu with no restore, and the box comes back from the record over the
+     * window with its grace (the start is no dismiss: no focus), no dim left behind.
+     */
+    @Test
+    fun aSessionStartWithABoxBeneathAMenuBringsTheBoxBackWithItsGrace_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box beneath the menu")
+            assertTrue(r.shell.menuIsOpen && r.sample("beneath") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box beneath the menu")
+            r.shell.stop()
+            r.shell.start()
+            r.calm("the next session")
+            assertTrue(!r.shell.menuIsOpen, "the leftover menu closed at the start")
+            assertTrue(r.sample("back") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is back, without focus")
+            assertTrue(r.sample("timer") { r.shell.graceState().second }, "its grace runs")
+            assertTrue(r.sample("the record") { r.shell.menuDimForTest() == null }, "no dim left behind")
+            r.assertGlassMatchesBelief("the next session")
+        } finally { r.close() }
+    }
+
+    /** P3a: an emergency over a menu with a box beneath it cancels the menu, parks the box in the queue and shows first
+     *  (`handleNotice`, as built before P3a: kept green on the new paths). */
+    @Test
+    fun anEmergencyOverAMenuWithABoxBeneathShowsFirst_P3a(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(shortMenu(), w) } }
+            r.shell.register(rows)
+            r.up()
+            r.gesture(EvenHubMsg.EV_CLICK, "the menu")
+            r.shell.postNotice(longNotice()); r.calm("a box over the menu")
+            r.shell.postNotice(Notifications.Notice("ALERT · TEST", "e1", "the emergency", "12:00", emergency = true)); r.calm("the emergency")
+            assertTrue(!r.shell.menuIsOpen, "the emergency cancelled the menu")
+            assertTrue(r.sample("shown") { r.shell.notifications.current?.emergency == true }, "the emergency is up")
+            assertEquals(1, r.sample("queued") { r.shell.notifications.queueDepth }, "the ordinary box waits in the queue")
+            r.assertGlassMatchesBelief("the emergency over a menu with a box beneath")
         } finally { r.close() }
     }
 
@@ -1144,6 +3039,9 @@ class OverlayCachedPaintTest {
         val top = c.top
         c.top = top + lines
         try { (c.view() as WindowView.CanvasView).paint(next, region) } finally { c.top = top }
+        // stage P2: the shell maps a canvas painted under an open menu through the dim before it reads the move
+        // (`Shell.paintCanvasOf`), so the scene's model does too — dimmed against dimmed
+        if (r.shell.menuIsOpen && r.shell.comp.v2) wm.damage.core.shell.PopoverDim.apply(next, region)
         val moved = CanvasShift.detect(prev, region, next, region, minRun = maxOf(32, content.h / 8))
         if (moved == null) Rect(0, 0, 0, 0) else {
             val dst = moved.second
@@ -1159,6 +3057,13 @@ class OverlayCachedPaintTest {
     }
 
     private val oneRow = MenuSurface.Spec("", listOf(MenuSurface.Item("Dismiss")), onCommit = {})
+
+    /** Stage P2: the content on the composed surface outside the open menu's [box] reads no level above the dim table's top. */
+    private suspend fun assertDimmedOnTheSurface(r: Rig, box: Rect, what: String) {
+        val top = wm.damage.core.shell.PopoverDim.TABLE.max()
+        val m = r.sample(what) { brightestOutside(r.shell.comp.composed, r.shell.layout.content, box) }
+        assertTrue(m <= top, "$what: the canvas under the open menu is dimmed — level $m outside the box, the table's top $top")
+    }
 
     /** The menu is open and its top rule stands whole on the composed surface (one loop sample). */
     private suspend fun assertTheMenuStandsOnTheCanvas(r: Rig, box: Rect, what: String) {
@@ -1189,12 +3094,18 @@ class OverlayCachedPaintTest {
             r.shell.services.runOnShell { r.shell.services.openMenu(oneRow, null) }; r.calm("the menu")
             assertTrue(r.shell.menuIsOpen, "the menu is up")
             val box = r.overlayBox("the menu")
+            // P2F (the first review's gap 2): the dim checked before the scene is read — a canvas painted again under the
+            // menu and not mapped fails here, by name, not at the shape guard below (whose model dims its next frame)
+            assertDimmedOnTheSurface(r, box, "the menu opened over the canvas")
             assertTheSceneSplits(stripAMoveExposes(r, c, 2, "the scene"), box, "a two-line move under a one-row menu")
             val top = c.top
             val moved = r.step("the canvas moved under the menu") { r.shell.services.runOnShell { c.top += 2; r.shell.services.requestRender(c) } }
             assertEquals(top + 2, c.top, "the canvas moved two lines")
             moved.say("a canvas that moved two lines under an open menu")
             assertTheMenuStandsOnTheCanvas(r, box, "the canvas moved two lines under the open menu")
+            // stage P2: the canvas painted again under the open menu is dimmed — no level above the table's 7 outside
+            // the box (watched: the canvas not mapped before its move is read)
+            assertDimmedOnTheSurface(r, box, "the canvas moved under the open menu")
             // the strip was not sent blank first: the move is ONE flush of the content. With the split
             // left in `paintCanvasOf` the run behind it still puts the frame right (it composes), and
             // only this count says the strip went out blank under the menu a flush earlier
@@ -1541,6 +3452,7 @@ class OverlayCachedPaintTest {
                 is DisplayOp.DrawText2 -> "T2(${it.xL}/${it.xR},${it.y} '${textOf(it)}')"
                 is DisplayOp.DrawImage2 -> "I2(${it.xL}/${it.xR},${it.y})"
                 is DisplayOp.Fill -> "F"
+                is DisplayOp.Lut -> "L"
                 is DisplayOp.Clip -> "CL"
                 is DisplayOp.PresentHint -> "H${it.y0}-${it.y1}"
                 is DisplayOp.CacheWrite2 -> "CW2"

@@ -69,17 +69,33 @@ class FilesTest {
     }
 
     /** A deterministic world: one SC root (+ Trash when non-empty). */
-    private class Harness(tmp: Path, pc: NoPcOpen) {
+    internal class Harness(tmp: Path, pc: NoPcOpen) {
         val root: Path = tmp.resolve("sc-root")
         val books: Path = tmp.resolve("books")
         val trash: Path = tmp.resolve("trash")
         val local = LocalFilesProvider(books, trash, opener = pc, decoder = null,
             mountsFile = tmp.resolve("no-mounts"))
+        /** The calls that change files, as the window made them (P4s). */
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        /** P4aF: while set, a trash call is in flight: recorded, nothing moved yet. */
+        @Volatile var hold: java.util.concurrent.CountDownLatch? = null
         val provider = object : FilesProvider by local {
             override fun locations(): List<FLocation> =
                 listOf(FLocation("SC", root.toString(), "mount", 1_000_000, 500_000)) +
                     local.locations().filter { it.kind == "trash" }
+            override fun thumb(path: String, sizePx: Int): wm.damage.core.gfx.Gray8? {
+                thumbsAsked += path.substringAfterLast('/'); return local.thumb(path, sizePx)
+            }
+            override fun trash(path: String): String {
+                calls += "trash:$path"
+                hold?.let { check(it.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "the held call was never let go" } }
+                return local.trash(path)
+            }
+            override fun purge(id: String) { calls += "purge:$id"; local.purge(id) }
+            override fun rename(path: String, newName: String): String { calls += "rename:$path:$newName"; return local.rename(path, newName) }
+            override fun mkdir(dir: String, name: String): String { calls += "mkdir:$dir:$name"; return local.mkdir(dir, name) }
         }
+        val thumbsAsked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
         init {
             Files.createDirectories(root.resolve("sub"))
@@ -177,6 +193,36 @@ class FilesTest {
             // back out to locations, then to Main
             r.back()
             awaitTrue("locations again") { r.win.summary().line.contains("locations") }
+            r.stop()
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /** C4 K4c (K4b's "for the lead" 1): a list's staging paints every row's lens form; the picture under the cursor alone is loaded. */
+    @Test
+    fun onlyThePictureUnderTheCursorIsLoadedWhenEveryRowsLensFormIsPainted(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-files-thumb")
+        val r = Rig(tmp, pc)
+        try {
+            for (i in 1..4) Files.write(r.h.root.resolve("p$i.png"), byteArrayOf(0))
+            r.start()
+            awaitTrue("locations") { r.win.summary().line == "1 locations" }
+            r.tap()
+            awaitTrue("entries") { r.win.summary().detail.contains("5 files") }
+            r.down(); r.down()                          // sub, a.txt, p1.png
+            awaitTrue("the picture under the cursor is asked for") { r.h.thumbsAsked.toList() == listOf("p1.png") }
+            val painted = java.util.concurrent.CompletableFuture<Int>()
+            r.shell.services.runOnShell {
+                val v = r.win.view() as wm.damage.core.shell.WindowView.ListView
+                val g = wm.damage.core.gfx.Gray8(640, 480)
+                for (i in 0 until v.rowCount()) v.paintLens(g, wm.damage.core.geom.Rect(0, 0, 576, 64), i)
+                painted.complete(v.rowCount())
+            }
+            assertEquals(7, painted.get(20, java.util.concurrent.TimeUnit.SECONDS))
+            r.down()
+            awaitTrue("the next one when the cursor comes to it") { "p2.png" in r.h.thumbsAsked }
+            assertEquals(listOf("p1.png", "p2.png"), r.h.thumbsAsked.toList(), "a lens paint asks for no picture")
             r.stop()
         } finally {
             tmp.toFile().deleteRecursively()
@@ -308,6 +354,238 @@ class FilesTest {
         }
     }
 
+    /**
+     * POP P4s (D96): Files' confirms are the one confirm. At rest on Cancel, where a tap calls nothing; a name is whole in its
+     * case, however long; the act is the call it always was, on the path the box was opened on; a file gone from under
+     * the box is said in words and nothing is moved. Temp directories; the calls are the provider's, recorded.
+     * Seen red on `fe166830` by the box's shape only (its title held the name, its rows "Apply", no body); with the shape
+     * checks printed there it is green: the rest, the calls and the refusal stood. What it proves of them is its rows'.
+     */
+    @Test
+    fun filesConfirmsRestOnCancelAndActOnWhatTheyNamed_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-files-confirm")
+        val r = Rig(tmp, pc)
+        val h = ConfirmHands(r.shell)
+        val long = "Z Rather Long Name " + "With Its Case Kept ".repeat(4) + "x".repeat(60) + ".txt"
+        suspend fun entry(name: String) {
+            awaitTrue("the list holds $name") { r.shell.isQuiescent() }
+            var n = 0
+            while (r.shell.onLoop { r.win.browseCursorName() } != name && n++ < 12) h.down()
+            assertEquals(name, r.shell.onLoop { r.win.browseCursorName() })
+            h.tap()
+        }
+        suspend fun typed(menu: String, line: String): BoxNow {
+            h.pick(menu)
+            awaitTrue("the keyboard for $menu") { r.shell.keyboardIsOpen }
+            r.transport.injectText(line)
+            return h.asked("$menu $line")
+        }
+        try {
+            Files.writeString(r.h.root.resolve(long), "x")
+            r.start()
+            awaitTrue("locations listed") { r.win.summary().line == "1 locations" }
+            h.tap()
+            awaitTrue("entries") { r.win.summary().detail.contains("1 folders") }
+
+            // Move to Trash, the long name
+            val path = r.h.root.resolve(long).toString()
+            entry(long); h.pick("Delete")
+            val trash = h.asked("the trash")
+            h.rest("the trash")
+            assertEquals("[]", r.h.calls.toString(), "a tap at rest calls nothing")
+            h.one(trash, "Move to Trash?", "Move to Trash", false, long)
+            entry(long); h.pick("Delete"); h.asked("the trash again"); h.act()
+            awaitTrue("trashed") { !Files.exists(Path.of(path)) }
+            assertEquals(listOf("trash:$path"), r.h.calls.toList(), "the call it always was, once")
+            assertEquals(null, r.shell.boxNow()?.rows, "asked once")
+
+            // a typed rename
+            r.h.calls.clear()
+            entry("a.txt")
+            val ren = typed("Rename", "Other Name.txt")
+            h.rest("the rename")
+            assertEquals("[]", r.h.calls.toString(), "a tap at rest renames nothing")
+            h.one(ren, "Rename?", "Rename", false, "a.txt", "Other Name.txt")
+            entry("a.txt"); typed("Rename", "Other Name.txt"); h.act()
+            awaitTrue("renamed") { Files.exists(r.h.root.resolve("Other Name.txt")) }
+            assertEquals(listOf("rename:${r.h.root.resolve("a.txt")}:Other Name.txt"), r.h.calls.toList())
+
+            // a typed new folder, from the This-folder row
+            r.h.calls.clear()
+            awaitTrue("relisted") { r.shell.isQuiescent() }
+            suspend fun thisFolder() {
+                var n = 0
+                while (r.shell.onLoop { r.win.browseCursorName() }?.startsWith('\u0000') != true && n++ < 12) h.down()
+                h.tap()
+            }
+            thisFolder()
+            val mk = typed("New folder", "Fresh One")
+            h.rest("the new folder")
+            assertEquals("[]", r.h.calls.toString(), "a tap at rest makes nothing")
+            h.one(mk, "New folder?", "Create", false, "Fresh One")
+            thisFolder(); typed("New folder", "Fresh One"); h.act()
+            awaitTrue("made") { Files.isDirectory(r.h.root.resolve("Fresh One")) }
+            assertEquals(listOf("mkdir:${r.h.root}:Fresh One"), r.h.calls.toList())
+
+            // the file goes from under the box: words, and the trash holds what it held
+            val held = r.h.local.trashList().map { it.name }
+            entry("Other Name.txt"); h.pick("Delete"); h.asked("a file about to go")
+            Files.delete(r.h.root.resolve("Other Name.txt"))
+            h.act()
+            h.said("trashing failed", "Other Name.txt does not exist")
+            assertEquals(held, r.h.local.trashList().map { it.name }, "nothing moved")
+            r.stop()
+        } finally { r.scope.cancel(); tmp.toFile().deleteRecursively() }
+    }
+
+    /**
+     * POP P4s (D96 item 3): deleting forever asks twice, because `FilesCore` says so (the glasses asked once before); a close
+     * between the two steps forgets the first; the act is the entry the box named, and an entry restored meanwhile is
+     * said in words, its file untouched. P4aF (D110 item 1): a folder is named as one, with everything in it and no size —
+     * red on `9fba16df` ("'sub' (0B) is removed"). The asking twice: red on `fe166830` (the first act purged).
+     */
+    @Test
+    fun deletingForeverAsksTwiceAndACloseForgetsTheFirst_P4s(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-files-purge")
+        val r = Rig(tmp, pc)
+        val h = ConfirmHands(r.shell)
+        try {
+            Files.writeString(r.h.root.resolve("Keep Me.txt"), "kept")
+            val keep = r.h.local.trash(r.h.root.resolve("Keep Me.txt").toString())
+            delay(5)
+            val gone = r.h.local.trash(r.h.root.resolve("a.txt").toString())      // the newest: the list's first row
+            r.start()
+            awaitTrue("locations listed") { r.win.summary().line == "2 locations" }
+            h.down(); h.tap()
+            awaitTrue("trash listed") { r.win.summary().line.startsWith("trash") && r.shell.isQuiescent() }
+            suspend fun ask(): BoxNow { h.tap(); h.pick("Delete forever"); return h.asked("the purge") }
+            ask(); h.rest("the purge")
+            assertEquals("[]", r.h.calls.toString(), "a tap at rest deletes nothing")
+            h.tap(); h.pick("Stats")                                      // P4b: figures to read, no row to choose; a tap closes
+            assertEquals(listOf("a.txt", "Size", "Was", "Trashed") to listOf<String>(), r.shell.deckWords.map { it.substringBefore(' ') } to r.shell.menuLabels)
+            h.tap(); assertEquals(null to "[]", r.shell.boxNow() to r.h.calls.toString())
+            val b = ask(); h.act()
+            h.again("the purge") { r.h.calls }
+            h.one(b, "Delete forever?", "Delete forever", true, "a.txt")
+            h.back()
+            assertEquals(null, r.shell.boxNow()?.rows, "closed between the steps")
+            val first = ask()
+            assertEquals(false, first.confirm?.second, "the close forgot the first step: it asks from the start")
+            h.act(); h.again("the purge, anew") { r.h.calls }
+            h.act()
+            awaitTrue("deleted") { r.h.local.trashList().none { it.id == gone } }
+            assertEquals(listOf("purge:$gone"), r.h.calls.toList(), "the entry the box named, once")
+
+            // the other entry is restored elsewhere under the box
+            awaitTrue("the trash relisted") { r.win.summary().line == "trash · 1" && r.shell.isQuiescent() }
+            ask(); h.act(); h.asked("the second step over a restored entry")
+            r.h.local.restore(keep)
+            h.act()
+            h.said("deleting forever failed", "no trash entry $keep")
+            assertEquals("kept", Files.readString(r.h.root.resolve("Keep Me.txt")), "the restored file stands")
+
+            // a folder: what goes is everything in it, and its row holds no size
+            r.h.calls.clear()
+            val dir = r.h.local.trash(r.h.root.resolve("sub").toString())
+            h.back(); awaitTrue("the locations, the trash among them") { r.win.summary().line == "2 locations" && r.shell.isQuiescent() }
+            h.tap(); awaitTrue("the trash holds the folder") { r.win.summary().line == "trash · 1" && r.shell.isQuiescent() }
+            val f = ask(); h.act(); h.again("a folder") { r.h.calls }
+            h.one(f, "Delete forever?", "Delete forever", true, "The folder 'sub', with everything in it,")
+            assertFalse("0B" in f.confirm!!.confirm.body, f.confirm.confirm.body)
+            h.act()
+            awaitTrue("the folder deleted") { r.h.local.trashList().isEmpty() }
+            assertEquals(listOf("purge:$dir"), r.h.calls.toList(), "once")
+            r.stop()
+        } finally { r.scope.cancel(); tmp.toFile().deleteRecursively() }
+    }
+
+    /** P4aF (D110 item 3): a place that has gone is refused in words, at the door every surface's act goes through.
+     *  Red on `9fba16df`: the bare path (the JDK's own message), four ways of six. */
+    @Test
+    fun aPlaceThatHasGoneIsRefusedInWords_P4aF() {
+        val tmp = Files.createTempDirectory("damage-files-gone")
+        try {
+            val local = LocalFilesProvider(Files.createDirectories(tmp.resolve("books")), tmp.resolve("trash"), opener = pc, decoder = null, mountsFile = tmp.resolve("no-mounts"))
+            val here = Files.writeString(tmp.resolve("here.txt"), "here").toString()
+            val gone = tmp.resolve("gone.txt").toString()
+            val dir = tmp.resolve("gone-dir").toString()
+            val said = listOf<Pair<String, () -> Unit>>(
+                gone to { local.rename(gone, "other.txt") }, dir to { local.mkdir(dir, "new") },
+                gone to { local.copy(gone, "$tmp") }, dir to { local.copy(here, dir) },
+                gone to { local.move(gone, "$tmp") }, dir to { local.move(here, dir) },
+            ).map { (p, act) -> "$p does not exist" to runCatching(act).exceptionOrNull()?.message }
+            assertEquals(said.map { it.first }, said.map { it.second }, "rename, mkdir, copy (source, place), move (source, place)")
+            assertEquals("here", Files.readString(Path.of(here)), "the file that is there stands")
+        } finally { tmp.toFile().deleteRecursively() }
+    }
+
+    /** The rows under SC, by name, and the confirm of its Delete row. */
+    private suspend fun askTrash(r: Rig, h: ConfirmHands, name: String): BoxNow {
+        h.settle("the list")
+        var n = 0
+        while (r.shell.onLoop { r.win.browseCursorName() } != name && n++ < 12) h.down()
+        assertEquals(name, r.shell.onLoop { r.win.browseCursorName() })
+        h.tap(); h.pick("Delete")
+        return h.asked("the trash of $name")
+    }
+
+    /**
+     * P4aF (b 4): an act in flight — the provider's call held — refuses a second in words and makes no second call; let go,
+     * the window works again. The behaviour stood before the stage: the row `P4aF-files-busy-ignored` is what it catches.
+     */
+    @Test
+    fun anActInFlightRefusesASecondInWords_P4aF(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-files-flight")
+        val r = Rig(tmp, pc)
+        val h = ConfirmHands(r.shell)
+        try {
+            Files.writeString(r.h.root.resolve("b.txt"), "b")
+            r.start(); awaitTrue("locations listed") { r.win.summary().line == "1 locations" }
+            h.tap(); awaitTrue("entries") { r.win.summary().detail.contains("1 folders") }
+            val held = java.util.concurrent.CountDownLatch(1).also { r.h.hold = it }
+            val a = "trash:${r.h.root.resolve("a.txt")}"; val b = "trash:${r.h.root.resolve("b.txt")}"
+            try {
+                askTrash(r, h, "a.txt"); h.act()
+                awaitTrue("the call in flight") { r.h.calls.toList() == listOf(a) }
+                askTrash(r, h, "b.txt"); h.act()
+                awaitTrue("said busy (${r.win.title()})") { "busy" in r.shell.onLoop { r.win.title() } }
+                assertEquals(listOf(a), r.h.calls.toList(), "no second call")
+            } finally { r.h.hold = null; held.countDown() }
+            awaitTrue("the first act ended") { !Files.exists(r.h.root.resolve("a.txt")) && "1 files" in r.win.summary().detail }
+            askTrash(r, h, "b.txt"); h.act()
+            awaitTrue("the window works again") { !Files.exists(r.h.root.resolve("b.txt")) }
+            assertEquals(listOf(a, b), r.h.calls.toList())
+            r.stop()
+        } finally { r.h.hold?.countDown(); r.scope.cancel(); tmp.toFile().deleteRecursively() }
+    }
+
+    /** P4aF (D110 item 7): an act whose answer the session's end dropped leaves Files busy no longer than that: the next
+     *  session's restore resets it, as Music's does. Red on `9fba16df`: "busy — one operation at a time" at every act after it. */
+    @Test
+    fun aSessionsEndUnderAnActLeavesFilesUsable_P4aF(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-files-dropped")
+        val r = Rig(tmp, pc)
+        val h = ConfirmHands(r.shell)
+        try {
+            Files.writeString(r.h.root.resolve("b.txt"), "b")
+            r.start(); awaitTrue("locations listed") { r.win.summary().line == "1 locations" }
+            h.tap(); awaitTrue("entries") { r.win.summary().detail.contains("1 folders") }
+            val held = java.util.concurrent.CountDownLatch(1).also { r.h.hold = it }
+            askTrash(r, h, "a.txt"); h.act()
+            awaitTrue("the call in flight") { r.h.calls.size == 1 }
+            h.stopBeforeTheAnswer {
+                r.h.hold = null; held.countDown()
+                awaitTrue("it ended") { !Files.exists(r.h.root.resolve("a.txt")) }
+            }
+            r.shell.start(); h.settle("the next session")
+            r.shell.services.runOnShell { r.shell.services.openWindow("files", "path:${r.h.root}/") }
+            awaitTrue("the folder again (${r.win.title()})") { r.shell.isQuiescent() && r.shell.onLoop { r.win.browseCursorName() } != null }
+            askTrash(r, h, "b.txt"); h.act()
+            awaitTrue("the next act goes (${r.win.title()})") { !Files.exists(r.h.root.resolve("b.txt")) }
+            r.stop()
+        } finally { r.h.hold?.countDown(); r.scope.cancel(); tmp.toFile().deleteRecursively() }
+    }
+
     @Test
     fun menuDefersNotifications(): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-files-menu-notice")
@@ -320,9 +598,11 @@ class FilesTest {
             r.tap()
             awaitTrue("menu open") { r.shell.menuIsOpen }
             r.shell.postNotice(wm.damage.core.shell.Notifications.Notice(
-                "SMS · TEST", "t", "waits behind the menu", "12:00"))
-            delay(300)
-            assertFalse(r.shell.notifications.active, "a notice must WAIT behind the menu (decision 6)")
+                "SMS · TEST", "t", "shows beneath the menu", "12:00"))
+            // P3a (D54 item 3): shown beneath the menu, without focus — the menu keeps the gestures (decision 6's wait is
+            // the wheel's and the keyboard's now)
+            awaitTrue("the notice shows beneath the menu") { r.shell.notifications.active }
+            assertTrue(r.shell.menuIsOpen && !r.shell.notifications.focused, "the menu keeps focus over the box beneath it")
             // an EMERGENCY cancels the menu and shows FIRST — ahead of the
             // parked ordinary box (R2#3: addLast seated the ordinary box
             // ahead of the alert, inverting "the emergency shows now")

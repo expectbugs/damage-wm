@@ -5,22 +5,33 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import wm.damage.core.comp.CachedText
+import wm.damage.core.comp.FillDraw
 import wm.damage.core.comp.GlyphAtlas
+import wm.damage.core.comp.IconDraw
+import wm.damage.core.comp.PaintDraw
 import wm.damage.core.comp.TextDraw
 import wm.damage.core.geom.LintError
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.motion.Motion
+import wm.damage.core.motion.MotionProgram
 import wm.damage.core.motion.RowRecords
 import wm.damage.core.motion.ScrollEffects
+import wm.damage.core.gfx.Pack
+import wm.damage.core.shell.ListStaging
+import wm.damage.core.shell.MainLocalCheck
+import wm.damage.core.sim.EffectsSim
+import wm.damage.core.wire.DamageMsg
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontMetrics
 import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 
 /**
- * C4 K2: a list row as its ROWS record and the face block (`FIRMWARE.md` §8.4–§8.5). The record's layout is read here
- * by a decoder written from §8.4's text ([decode]), not by the encoder under test; the expectations are written by
- * hand from that text. What waits for K1 (the simulator drawing a record equal to the row's paint) is not here.
+ * C4 K2/K3a: a list row as its ROWS record and the face block (`FIRMWARE.md` §8.4–§8.5). The record's layout is read
+ * here by a decoder written from §8.4's text ([decode]), not by the encoder under test (the DSL's, decisions D17); the
+ * expectations are written by hand from that text. K3a: PIECEs and FILLs from the paint, Main's real rows drawn by the
+ * simulator from their laid bytes equal to their paint, the budget term the DSL's, and no code 1..31 in a record (D30).
  */
 class RowRecordsTest {
     /** Faces that differ in size: ink height = the size, advance = half of it (a bold face [wide] px), a pair kerning
@@ -66,13 +77,14 @@ class RowRecordsTest {
             ct.atlas = atlas; ct.live = faces.keys
         }
         val entries: Map<FontSpec, GlyphAtlas.Entry> = faces.keys.associateWith { atlas.entry(it)!! }
-        /** A row's paint into a [w]×[h] picture through the survey: the picture and its runs. */
-        fun paint(w: Int, h: Int, block: (Gray8) -> Unit): Pair<Gray8, List<TextDraw>> {
+        /** A row's paint into a [w]×[h] picture through the survey: the picture and what its paint recorded, in order. */
+        fun paint(w: Int, h: Int, block: (Gray8) -> Unit): Pair<Gray8, List<PaintDraw>> {
             val g = Gray8(w, h)
-            val runs = ct.survey(g) { block(g) }
-            return g to runs
+            val paint = ArrayList<PaintDraw>()
+            ct.survey(g, false, { block(g) }, paint = paint)
+            return g to paint
         }
-        fun describe(index: Int, p: Pair<Gray8, List<TextDraw>>) = RowRecords.describe("Test", index, p.first, p.second, entries, ct::kernOf)
+        fun describe(index: Int, p: Pair<Gray8, List<PaintDraw>>) = RowRecords.describe("Test", index, p.first, p.second, entries, ct::kernOf)
     }
 
     // ------------------------------------------------------------------ §8.4 read from its text
@@ -116,14 +128,14 @@ class RowRecordsTest {
     @Test
     fun aSmallRowsBytesAreSection84sLayout() {
         val rig = Rig(mapOf(small to "Ab"))
-        val piece = RowRecords.Piece("dot", 3, 2, bytes(0, 15, 0, 7, 7, 7), x = -10, y = 3, level = 4)
+        val piece = RowRecords.Piece(3, 2, bytes(0, 15, 0, 7, 7, 7), x = -10, y = 3, level = 4)
         val row = RowRecords.Row("Test", 0, listOf(
             RowRecords.Run(small, 5, -2, 9, intArrayOf('A'.code, 'b'.code), intArrayOf(7, 6)),
             piece,
             RowRecords.Fill(1, 4, 300, 7, 15)))
         val faces = RowRecords.faceBlock(1024, listOf(row), rig.entries, null)
         val font = faces.fonts.getValue(small).off4
-        val rec = faces.pieces.getValue("dot").off4
+        val rec = faces.pieceOf(piece)!!.off4
         val lineH = rig.entries.getValue(small).lineH
         assertEquals(12, lineH)
         // band: RUN [-2, 10), PIECE [3, 5), FILL [4, 11) -> top -2, h 13
@@ -132,6 +144,7 @@ class RowRecordsTest {
             2, 4, rec and 0xFF, rec shr 8, 0xF6, 0xFF, 3, 0,
             3, 15, 1, 0, 4, 0, 0x2C, 0x01, 7, 0)
         val got = RowRecords.record(row, faces, 777)
+        assertEquals(want.size, got.length)
         assertEquals(want.toList(), got.bytes.toList(), "§8.4's bytes")
         assertEquals(-2, got.top); assertEquals(13, got.h)
     }
@@ -147,7 +160,7 @@ class RowRecordsTest {
         val laid = RowRecords.lay(4096, listOf(row), rig.entries, null)
         val r = laid.records.single()
         val d = decode(laid.bytes, r.off4 * 4 - laid.at)
-        assertEquals(r.bytes.size, d.len)
+        assertEquals(r.length, d.len)
         assertEquals(row.items.size, d.items.size)
         for ((it, di) in row.items.zip(d.items)) {
             it as RowRecords.Run
@@ -180,7 +193,7 @@ class RowRecordsTest {
         val row = RowRecords.Row("Test", 1, listOf(
             RowRecords.Fill(0, 0, 4, 4, 3),
             RowRecords.Run(small, 0, 0, 15, intArrayOf('a'.code), intArrayOf(6)),
-            RowRecords.Piece("p", 2, 2, bytes(1, 2, 3, 4), 0, 0, 15),
+            RowRecords.Piece(2, 2, bytes(1, 2, 3, 4), 0, 0, 15),
             RowRecords.Run(main, 0, 0, 15, intArrayOf('W'.code), intArrayOf(9))))
         val laid = RowRecords.lay(0, listOf(row), rig.entries, null)
         assertEquals(listOf(3, 1, 2, 1), decode(laid.bytes, laid.records.single().off4 * 4).items.map { it.type })
@@ -266,17 +279,20 @@ class RowRecordsTest {
             val e = assertFailsWith<LintError>(why) { block() }
             assertTrue("row 4 of Test" in (e.message ?: ""), "$why names the row: ${e.message}")
         }
-        // text the host drew (a code the face does not pack): painted, not in a run
-        refused("host-drawn text") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7z", main, 255) }) }
-        // an icon or a rule beside the text: not recorded by the survey
-        refused("a rule") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7", main, 255); g.fillRect(Rect(0, 22, 160, 2), 255) }) }
-        // a run the survey's keep rule dropped (its box leaves the temp): painted clipped, not recorded
-        refused("a dropped run") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 12, "Row", main, 255) }) }
+        // text the host drew (a code the face does not pack) is no refusal since C4 K3F (D85 1 (a)): its own PIECE beside the
+        // run, and nothing else — what the host draws inside a text draw is no fill of the row's
+        val host = rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7z", main, 255) })
+        assertEquals(listOf("Row 7", "a PIECE"), host.items.map { if (it is RowRecords.Run) String(CharArray(it.codes.size) { k -> it.codes[k].toChar() }) else if (it is RowRecords.Piece) "a PIECE" else "$it" })
+        // ink written past the atlas's runs, IconPaint.blit and Gray8.fillRect (a pixel set by hand): no item records it
+        refused("a pixel set by hand") { rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7", main, 255); for (x in 0 until 160) g[x, 22] = 255 }) }
+        // a run the survey's keep rule dropped (its box leaves the temp): painted clipped and, since C4 K4b, recorded as the
+        // ink it left there — a PIECE of its own, no run
+        assertEquals(listOf(true), rig.describe(4, rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 12, "Row", main, 255) }).items.map { it is RowRecords.Piece }, "a cut run's ink")
         // ink cut at the row's box: the temp cropped as `ListStaging.paintStripRow` crops it
         refused("a run cut at the box") {
             val (g, runs) = rig.paint(160, 24) { g -> rig.ct.draw(g, 4, 2, "Row 7", main, 255) }
             val c = Gray8(150, 24).also { o -> for (y in 0 until 24) for (x in 0 until 150) o[x, y] = g[x + 10, y] }
-            val moved = runs.map { d -> TextDraw(Rect(d.rect.x - 10, d.rect.y, d.rect.w, d.rect.h), d.text, d.spec, d.x - 10, d.y, d.level) }
+            val moved = runs.map { d -> d as TextDraw; TextDraw(Rect(d.rect.x - 10, d.rect.y, d.rect.w, d.rect.h), d.text, d.spec, d.x - 10, d.y, d.level) }
             RowRecords.describe("Test", 4, c, moved, rig.entries, rig.ct::kernOf)
         }
         // a face the entries do not hold
@@ -289,7 +305,7 @@ class RowRecordsTest {
         // a code outside 0, 32..255 in a run
         refused("a code past 255") {
             val p = rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7", main, 255) }
-            val d = p.second.first()
+            val d = p.second.first() as TextDraw
             RowRecords.describe("Test", 4, p.first, listOf(TextDraw(d.rect, "Rā", d.spec, d.x, d.y, d.level)), rig.entries, rig.ct::kernOf)
         }
         // the record's own ranges
@@ -299,42 +315,174 @@ class RowRecordsTest {
         refused("a band past 255 rows") { rec(RowRecords.Fill(0, 0, 4, 200, 15), RowRecords.Fill(0, 100, 4, 200, 15)) }
         refused("a FILL of width 0") { rec(RowRecords.Fill(0, 0, 0, 4, 15)) }
         refused("a face not in the block") { rec(RowRecords.Run(main, 0, 0, 15, intArrayOf('R'.code), intArrayOf(9))) }
-        refused("a PIECE not in the block") { rec(RowRecords.Piece("x", 1, 1, bytes(1), 0, 0, 15)) }
+        refused("a PIECE not in the block") { rec(RowRecords.Piece(1, 1, bytes(1), 0, 0, 15)) }
         refused("a run of no codes") { rec(RowRecords.Run(main, 0, 0, 15, IntArray(0), IntArray(0))) }
         refused("a code the face does not pack, in the face block") {
             RowRecords.faceBlock(0, listOf(RowRecords.Row("Test", 4, listOf(RowRecords.Run(main, 0, 0, 15, intArrayOf('z'.code), intArrayOf(9))))), rig.entries, null)
         }
         refused("an x past s16") { rec(RowRecords.Fill(40000, 0, 4, 4, 15)) }
-        assertFailsWith<LintError>("a PIECE taller than a v2 record") { RowRecords.Piece("t", 1, 2049, ByteArray(2049), 0, 0, 15) }
+        assertFailsWith<LintError>("a PIECE taller than a v2 record") { RowRecords.Piece(1, 2049, ByteArray(2049), 0, 0, 15) }
     }
 
-    /** §8.5's GLYPHS ROWS term counted by hand on one record: 64 for the row; a RUN 64 + Σ over codes but 0 and 32 of
-     *  (16·Lg + 10·g + 64); a PIECE 16·L + 10·w·h + 64; a FILL min(w, Wa)·min(h, Ha) + 64; with a role, each code's Lg
-     *  and g over its glyph and the alphabet's glyphs in its font. */
+    /** §8.5's GLYPHS ROWS term counted by hand on one laid record, through the DSL's own count (decisions D17: one
+     *  implementation; K2's second count is gone): a 1-row plain table named (first 0) less the same program naming
+     *  nothing (first 1, §8.4: adds nothing to the budget) is the row's term — 64 for the row; a RUN 64 + Σ over codes
+     *  but 0 and 32 of (16·Lg + 10·g + 64); a PIECE 16·L + 10·w·h + 64 (its private record's RLE); a FILL min(w, Wa)·
+     *  min(h, Ha) + 64; with a role, each code's Lg and g over its glyph and the alphabet's glyphs in its font. */
     @Test
-    fun theBudgetCountIsSection85sTermsByHand() {
+    fun theBudgetTermOfALaidRecordIsSection85sTermsByHand() {
         val rig = Rig(mapOf(small to "ab"))
         val e = rig.entries.getValue(small)
+        val pic = ByteArray(15) { (it % 16).toByte() }
         val row = RowRecords.Row("Test", 0, listOf(
             RowRecords.Run(small, 0, 0, 15, intArrayOf('a'.code, 32, 'b'.code), intArrayOf(6, 6, 6)),
-            RowRecords.Piece("p", 5, 3, ByteArray(15) { (it % 16).toByte() }, 20, 0, 15),
+            RowRecords.Piece(5, 3, pic, 20, 0, 15),
             RowRecords.Fill(0, 0, 900, 40, 7)))
         val noise = ScrollEffects.noiseRecords(rig.base, "test")
-        val laid = RowRecords.lay(0, listOf(row), rig.entries, noise)
-        val r = laid.records.single()
+        val laid = RowRecords.lay(4096, listOf(row), rig.entries, noise)
+        val tb = Motion.RowTable((laid.at + laid.bytes.size) / 4, 40, laid.records, alphabet = laid.faces.alphabet)
+        val fx = Motion.effects(DamageMsg.Caps(2, 0x3dff), 0x7c)
+        fun term(role: Int, nN: Int): Long {
+            fun prog(first: Int): MotionProgram = Motion.program2(16000, fx) {
+                track(Rect(0, 0, 640, 30), Motion.Backdrop.Level(0)) { rows(tb, 1, first = first, n = 6, role = role, noise = nN) }
+            }
+            return prog(0).cost() - prog(1).cost()
+        }
         fun rle(rec: ByteArray, head: Int) = rec.size - head
         val glyph = mapOf('a'.code to e.images['a'.code - 32].encode(), 'b'.code to e.images['b'.code - 32].encode())
-        val pieceRle = rle(wm.damage.core.wire.TextureCache.Image2(5, 3, ByteArray(15) { (it % 16).toByte() }).encode(), 4)
+        val pieceRle = rle(wm.damage.core.wire.TextureCache.Image2(5, 3, pic).encode(), 4)
         val wa = 640; val ha = 30
         val piece = 16L * pieceRle + 10L * 5 * 3 + 64
         val fill = 640L * 30 + 64
         val plainRun = 64L + glyph.values.sumOf { g -> 16L * rle(g, 2) + 10L * (g[0].toInt() and 0xFF) * (g[1].toInt() and 0xFF) + 64 }
-        assertEquals(64 + plainRun + piece + fill, RowRecords.cost(r, laid.faces, roles = false, wa = wa, ha = ha))
+        assertEquals(64 + plainRun + piece + fill, term(0, 0))
         // with a role: the small face packs none of the alphabet, so each code's set is its glyph and the 16 noise glyphs
         val lgN = noise.maxOf { rle(it, 2) }
         val gN = noise.maxOf { (it[0].toInt() and 0xFF) * (it[1].toInt() and 0xFF) }
         val roleRun = 64L + glyph.values.sumOf { g -> 16L * maxOf(rle(g, 2), lgN) + 10L * maxOf((g[0].toInt() and 0xFF) * (g[1].toInt() and 0xFF), gN) + 64 }
         assertTrue(roleRun > plainRun, "the alphabet raises the RUN's term")
-        assertEquals(64 + roleRun + piece + fill, RowRecords.cost(r, laid.faces, roles = true, wa = wa, ha = ha))
+        assertEquals(64 + roleRun + piece + fill, term(2, 2))
+        assertEquals(wa * ha, 640 * 30)
+    }
+
+    // ------------------------------------------------------------------ K3a: Main's rows from their paint
+    /** The paint's draws moved by ([dx], [dy]) — a picture's crop (`ListStaging.paintStripRow`, `paintBandForm`). */
+    private fun moved(p: List<PaintDraw>, dx: Int, dy: Int): List<PaintDraw> = p.map { d ->
+        when (d) {
+            is TextDraw -> TextDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.text, d.spec, d.x + dx, d.y + dy, d.level)
+            is IconDraw -> IconDraw(d.x + dx, d.y + dy, d.w, d.h, d.levels)
+            is FillDraw -> FillDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.v)
+        }
+    }
+
+    /** Main at [height] through its cached text (the phone's with `Cached text` on), each row painted as the staging
+     *  paints it — its strip-row form and its band form — through a survey that keeps the paint: (picture, row) pairs. */
+    private class MainRows(val entries: Map<FontSpec, GlyphAtlas.Entry>, val rows: List<Pair<Gray8, RowRecords.Row>>, val refused: List<String>)
+
+    /** [refusals]: a row the description refuses is kept as its message instead of failing the call. */
+    private fun mainRows(height: Int, rows: List<wm.damage.core.shell.DamageWindow> = MainLocalCheck.sampleRows(), refusals: Boolean = false,
+                         text: TextRasterizer = wm.damage.core.motion.BoxFace): MainRows {
+        val rig = MainLocalCheck.MainRig(text, height, rows, cached = true)
+        val ct = rig.cachedText!!
+        val entries = wm.damage.core.shell.MainSurface.FACES.associateWith { ct.atlas!!.entry(it)!! }
+        val l = rig.layout
+        val out = ArrayList<Pair<Gray8, RowRecords.Row>>()
+        val refused = ArrayList<String>()
+        fun add(pic: Gray8, describe: () -> RowRecords.Row) {
+            try { out += pic to describe() } catch (e: LintError) { if (!refusals) throw e; refused += e.message ?: "" }
+        }
+        for (i in rows.indices) {
+            val strip = ArrayList<PaintDraw>()
+            val s = ListStaging.paintStripRow(rig.view, l, i) { g, b -> ct.survey(g, false, b, paint = strip); Unit }
+            add(s) { RowRecords.describe("Main", i, s, moved(strip, -l.content.x, 0), entries, ct::kernOf) }
+            val band = ArrayList<PaintDraw>()
+            val b = ListStaging.paintBandForm(rig.view, rig.kit, l, i) { g, blk -> ct.survey(g, false, blk, paint = band); Unit }
+            add(b) { RowRecords.describe("Main band", i, b, moved(band, -l.lens.x, -l.lens.y), entries, ct::kernOf) }
+        }
+        return MainRows(entries, out, refused)
+    }
+
+    /** Row [q] of [laid] (with a row table after it) drawn by the simulator over level 0 at lvl(t) 15, role 0, at the
+     *  origin of a [w]×[h] area: the 4-bit levels (§8.5). */
+    private fun drawnBySim(laid: RowRecords.Laid, q: Int, w: Int, h: Int): ByteArray {
+        val cache = ByteArray(256 * 1024)
+        laid.bytes.copyInto(cache, laid.at)
+        val tb = Motion.RowTable((laid.at + laid.bytes.size + 3) / 4, 0, laid.records, alphabet = laid.faces.alphabet)
+        tb.bytes.copyInto(cache, tb.off4 * 4)
+        val rows = EffectsSim.walkRows(cache, tb.off4 * 4, q, 1, 0, 0, EffectsSim.Reads(0, 0)) ?: throw AssertionError("the walk refuses row $q (5)")
+        val buf = ByteArray(320 * 480)
+        EffectsSim.rows(buf, 320, Rect(0, 0, w, h), rows, 0, 4, 0, 0, 0, 15)
+        return ByteArray(w * h) { p -> EffectsSim.nib(buf, 320, p % w, p / w).toByte() }
+    }
+
+    /** K3a (decisions D17 l.225–229, D46 item 1): every row of Main as the shell paints it — its icon through
+     *  `IconPaint.blit` (a PIECE, its picture a private copy), its progress blocks and continuation mark through
+     *  `Gray8.fillRect` (FILLs), its text through the atlas (RUNs) — in both forms, at two heights, is described with the
+     *  completeness check on; and its record, laid with its face block (Scramble's alphabet in it) and named by a row
+     *  table, drawn by the simulator at lvl(t) 15 over level 0, is the row's picture pixel for pixel. Watched red with
+     *  the PIECE or the FILL recording removed (the description refuses the row). */
+    @Test
+    fun everyMainRowWithItsIconAndProgressIsRecordedAsItsPaint_K3a() {
+        val noise = ScrollEffects.noiseRecords(wm.damage.core.motion.BoxFace, "test")
+        for (height in listOf(352, 480)) {
+            val main = mainRows(height)
+            val rows = main.rows
+            val ids = MainLocalCheck.sampleRows().map { it.id }
+            assertEquals(2 * ids.size, rows.size)
+            for ((_, row) in rows) assertTrue(row.items.any { it is RowRecords.Piece }, "${row.name} at $height: its icon is a PIECE")
+            val torrents = rows.first { it.second.list == "Main" && it.second.index == ids.indexOf("torrents") }.second
+            assertTrue(torrents.items.count { it is RowRecords.Fill } >= 8, "the progress blocks are FILLs: ${torrents.items.map { it::class.simpleName }}")
+            val files = rows.first { it.second.list == "Main" && it.second.index == ids.indexOf("files") }.second
+            assertTrue(files.items.any { it is RowRecords.Fill }, "the continuation mark is FILLs: ${files.items.map { it::class.simpleName }}")
+            val laid = RowRecords.lay(8192, rows.map { it.second }, main.entries, noise)
+            for ((q, pr) in rows.withIndex()) {
+                val (pic, row) = pr
+                val want = ByteArray(pic.pix.size) { Pack.level(pic.pix[it].toInt() and 0xFF).toByte() }
+                val got = drawnBySim(laid, q, pic.w, pic.h)
+                val bad = want.indices.count { want[it] != got[it] }
+                assertEquals(0, bad, "${row.name} at $height: the simulator's drawing of its record differs from its paint in $bad px")
+            }
+        }
+    }
+
+    /** Decisions D30: a code 1..31 from a title never reaches a record (the walk refuses the whole program for one, 5).
+     *  (a) A run holding one is refused by the description itself, the code and the row named, before any face block or
+     *  record is made — watched red with that check removed (the face's packing then refuses it as a tofu, another rule).
+     *  (b) Main's rows with control codes in their names and summaries, on a face that draws them as nothing, are
+     *  recorded, with none; (c) on one that draws them (the rig's box face) the host's ink is a small PIECE since C4 K3F
+     *  (D85 1 (a)), so the row is recorded with none of those codes in a RUN, or refused, loud, the row named. */
+    @Test
+    fun noCode1To31FromATitleReachesARecord_K3a() {
+        val rig = Rig(mapOf(main to "Row 7"))
+        val (g, paint) = rig.paint(160, 24) { g -> rig.ct.draw(g, 2, 2, "Row 7", main, 255) }
+        val d = paint.single() as TextDraw
+        for (c in 1..31) {
+            val e = assertFailsWith<LintError>("code $c") {
+                RowRecords.describe("Test", 4, g, listOf(TextDraw(d.rect, "R${c.toChar()}w 7", d.spec, d.x, d.y, d.level)), rig.entries, rig.ct::kernOf)
+            }
+            assertTrue("row 4 of Test" in (e.message ?: "") && "code $c (§8.4: 0 or 32..255)" in (e.message ?: ""), "code $c: ${e.message}")
+        }
+        fun noControlCodes(main: MainRows) {
+            val laid = RowRecords.lay(0, main.rows.map { it.second }, main.entries, null)
+            for ((q, rec) in laid.records.withIndex()) {
+                val codes = decode(rec.bytes).items.filter { it.type == 1 }.flatMap { it.pairs.map { p -> p.first } }
+                assertTrue(codes.none { it in 1..31 }, "${laid.rows[q].name}: codes ${codes.filter { it in 1..31 }} reach its record")
+                assertTrue(codes.isNotEmpty(), "${laid.rows[q].name} has its text")
+            }
+        }
+        val titled = MainLocalCheck.sampleRows().mapIndexed { i, r ->
+            MainLocalCheck.SampleRow("t$i", "T\tab${(1 + i).toChar()}", r.icon, r.summary().copy(line = "a\u0001b\u001bc\nd${(20 + i).toChar()}e\t"))
+        }
+        val quiet = object : TextRasterizer by wm.damage.core.motion.BoxFace {
+            override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) =
+                wm.damage.core.motion.BoxFace.draw(surface, x, y, text.filter { it.code >= 32 }, font, level)
+        }
+        val recorded = mainRows(352, titled, text = quiet)
+        assertEquals(2 * titled.size, recorded.rows.size, "every row recorded")
+        noControlCodes(recorded)
+        val boxed = mainRows(352, titled, refusals = true)
+        assertEquals(2 * titled.size, boxed.rows.size + boxed.refused.size)
+        for (m in boxed.refused) assertTrue(m.startsWith("row ") && "no ROWS record" in m, m)
+        noControlCodes(boxed)
     }
 }

@@ -275,6 +275,10 @@ sealed class DisplayOp {
      *  [level] 0..15 — a black strip after a copy, a seam, a whole-panel reseed. */
     data class Fill(val left: Rect, val right: Rect, val level: Int) : DisplayOp()
 
+    /** Stage P2: a mode-22 level table over [left] on the left lens and [right] on the right (one size): every pixel p
+     *  becomes [table][p] (`FIRMWARE.md` §4) — the dim behind a popover. [table] is 16 entries 0..15. No fid. */
+    class Lut(val left: Rect, val right: Rect, val table: IntArray) : DisplayOp()
+
     /** A mode-20 clip for the v2 ops after it in the same batch, per lens. */
     data class Clip(val left: Rect, val right: Rect) : DisplayOp()
 
@@ -477,6 +481,10 @@ data class LinkState(
     val damageContract: Int = 0,
     val damageFeatures: Int = 0,
     val flagsInForce: Int = 0,
+    /** Build C4 (`FIRMWARE.md` §8.7): this session's start armed ladder stage 6 — the stored stage 6 on a build that
+     *  reports DamageCaps bit 12 (a stored 6 elsewhere arms 5). Its flags are stage 5's (0x7c), so the flags cannot say
+     *  it; [rows] reads it with EFFECTS in force. False until a start decides it. */
+    val rowsStage: Boolean = false,
     /** `FIRMWARE.md` §4, op 5: the texture cache's size this session (64 KiB until a contract-2
      *  build took a larger one). */
     val cacheSize: Int = wm.damage.core.wire.CfwModes.TEXTURE_CACHE_SIZE,
@@ -540,6 +548,20 @@ val LinkState.effects: Boolean
     get() = damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_EFFECTS != 0 &&
         flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_EFFECTS != 0 && draw2 &&
         flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE != 0
+
+/** Build C4 (`FIRMWARE.md` §8.7, §8.9): ladder stage 6 in force — DamageCaps bit 12 reported, this session's start
+ *  armed stage 6 ([LinkState.rowsStage]) and EFFECTS in force (ROWS is gated by EFFECTS on the glasses). The first of
+ *  §8.9's conditions for text rows; the shell's whole condition (Cached text, the session's size) is
+ *  `ResidentRows.notInForce`. */
+val LinkState.rows: Boolean
+    get() = damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT &&
+        damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_ROWS != 0 && rowsStage && effects
+
+/** Build C4 (`FIRMWARE.md` §8.7, §8.9): ladder stage 7 in force — stage 6's conditions, BIND, DamageCaps bit 13 reported and
+ *  PULSE armed. Only then does the phone send a PULSE (mode 26 sub 9); what else it needs is `PulseChain`'s. */
+val LinkState.pulse: Boolean
+    get() = rows && bind && damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 &&
+        flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_PULSE != 0
 
 /** Build C3 (DP2): where the transitions' records lie this session — the [wm.damage.core.wire.CfwModes.TRANSITION_REGION]
  *  bytes right above the emblem block ([emblemBlock]), below Main's region and the stage reserve; null without

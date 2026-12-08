@@ -29,14 +29,16 @@ import wm.damage.core.wire.TextureCache
 /**
  * Build C3, stage DP1b (`FIRMWARE.md` §7.2–§7.6, §7.12): the Motion DSL's version-2 records against two other readings —
  * the `v5-*` vector inputs `firmware/make_vectors.py` wrote (every program record and every table they name, rebuilt
- * through the DSL from its decoded fields, byte for byte) and the simulator's walk (`MotionSim.validate`, written by
- * another stage): what the DSL builds the walk accepts, on the vectors' programs and on a seeded random set, with the
- * same §7.12 cost. Then the DSL's refusals, one row per rule of §7.2, the one gate, the budget's sum and END on the model.
+ * through the DSL from its decoded fields, byte for byte; build C4: the `v6-*` ones too, with §8.4's row tables and
+ * records) and the simulator's walk (`MotionSim.validate`, written by another stage): what the DSL builds the walk
+ * accepts, on the vectors' programs and on a seeded random set, with the same §7.12 cost. Then the DSL's refusals, one
+ * row per rule of §7.2, the one gate, the budget's sum and END on the model.
  */
 class Version2MotionTest {
 
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xdff), 0x7c)
-    private fun model() = MotionSim(scaled = { true }, effects = { true })
+    // the DSL's peer is a build with bits 14 to 16 (D50 item 8: the DSL refuses nothing by capability)
+    private fun model(bit12: Boolean = false) = MotionSim(scaled = { true }, effects = { true }, rows = { bit12 }, flow = { true }, squeeze = { true }, burn = { true })
 
     // ------------------------------------------------------------------------------------------------ the vectors
     private fun vectorDir(): Path {
@@ -69,9 +71,10 @@ class Version2MotionTest {
     /**
      * The program record at [prog4] of [cache], decoded field by field into the DSL's own calls (a PIECES grid as
      * gw and gh, a model, a stagger; SHRINK's anchors; a cell list as cells with their fonts...) and built again.
-     * [p] the naming message's parameters (null: a SET's, none) — a `src` parameter's record is then known.
+     * [p] the naming message's parameters (null: a SET's, none) — a `src` parameter's record is then known. [bit12]: the
+     * vector is a C4 build's (§8.4) — GLYPHS kind 2 ROWS, its row table and its records are read too; without it kind 2 is 5.
      */
-    private fun rebuild(cache: ByteArray, prog4: Int, p: IntArray?): Rebuilt {
+    private fun rebuild(cache: ByteArray, prog4: Int, p: IntArray?, bit12: Boolean): Rebuilt {
         val off = prog4 * 4
         if (off + 8 > cache.size) ex("past the cache")
         val version = u8(cache, off)
@@ -132,6 +135,34 @@ class Version2MotionTest {
             if (u16(cache, b + 14) != 0) ex("a rain record's reserved u16 (§7.6: 5)")
             return Motion.Rain(o4, u8(cache, b), u8(cache, b + 1), u8(cache, b + 2), u8(cache, b + 3), font(u16(cache, b + 4)), alphabet(u16(cache, b + 6)),
                 u8(cache, b + 8), u8(cache, b + 9), u8(cache, b + 10), u8(cache, b + 11), u8(cache, b + 12), u8(cache, b + 13)).also { tables += Triple("rain", o4, it.bytes) }
+        }
+        // §8.4: a row record's items in order (1 RUN, 2 PIECE, 3 FILL), each read to its own length, ending on the record's
+        val rowRecords = HashMap<Int, Motion.RowRecord>()
+        fun rowRecord(o4: Int): Motion.RowRecord = rowRecords.getOrPut(o4) {
+            val b = o4 * 4; val rl = u16(cache, b); val items = ArrayList<Motion.RowItem>()
+            var i = b + 4
+            while (i < b + rl) {
+                val lvl = u8(cache, i + 1)
+                if (lvl and 0xF0 != 0) ex("a row item's opt bits 4–7 (§8.4: 5)")
+                when (val type = u8(cache, i)) {
+                    1 -> { val k = u8(cache, i + 8); val at = i + 10
+                           if (u8(cache, i + 9) != 0) ex("a RUN's reserved byte (§8.4: 5)")
+                           items += Motion.Run(font(u16(cache, i + 2)), s16(cache, i + 4), s16(cache, i + 6), List(k) { u8(cache, at + 2 * it) to cache[at + 2 * it + 1].toInt() }, lvl)
+                           i += 10 + 2 * k }
+                    2 -> { items += Motion.Piece(recordAt(u16(cache, i + 2)) ?: ex("a PIECE names no v2 record (§8.4: 5)"), s16(cache, i + 4), s16(cache, i + 6), lvl); i += 8 }
+                    3 -> { if (u8(cache, i + 9) != 0) ex("a FILL's reserved byte (§8.4: 5)")
+                           items += Motion.FillItem(s16(cache, i + 2), s16(cache, i + 4), u16(cache, i + 6), u8(cache, i + 8), lvl); i += 10 }
+                    else -> ex("a row item of type $type (§8.4: 5)")
+                }
+            }
+            if (i != b + rl) ex("a row record's len $rl, its items end at ${i - b} (§8.4: 5)")
+            Motion.RowRecord(o4, cache[b + 2].toInt(), u8(cache, b + 3), items).also { tables += Triple("row record", o4, it.bytes) }
+        }
+        fun rowTable(o4: Int): Motion.RowTable {
+            val b = o4 * 4
+            if (u8(cache, b + 6) and 0xFE != 0 || u8(cache, b + 7) != 0) ex("a row table's reserved bits or byte (§8.4: 5)")
+            return Motion.RowTable(o4, s16(cache, b + 2), List(minOf(u16(cache, b), 1100)) { rowRecord(u16(cache, b + 8 + 2 * it)) }, u8(cache, b + 6) == 1,
+                u16(cache, b + 4).takeIf { it != 0xFFFF }?.let { alphabet(it) }).also { tables += Triple("row table", o4, it.bytes) }
         }
         fun ease(code: Int, t4: Int): Ease = when (code) {
             0 -> { if (t4 != 0) ex("a table field with ease 0 (ignored; the DSL writes 0)"); Ease.Linear }
@@ -196,7 +227,13 @@ class Version2MotionTest {
                     zero("opt" to opt, "xL" to xL, "xR" to xR, "y" to y, "dxL" to dxL, "dxR" to dxR, "dy" to dy, "aux0" to aux0, "aux1" to aux1)
                     shrink(n, e, w0, w1, h0, h1, an and 3, (an shr 2) and 3, src, lvl0, lvl1, prefs)
                 }
-                Motion.GLYPHS -> {
+                Motion.GLYPHS -> if (kind == Motion.ROWS && bit12) {
+                    if (opt and 0x77 != 0) ex("ROWS opt bits 0–2, 4–6 (§8.4: 5)")
+                    if (h1 and 0xFF00 != 0 || aux1 and 0xFCC0 != 0) ex("ROWS' reserved bits of h1 or aux1 (§8.4: 5)")
+                    zero("w0" to w0, "w1" to w1, "anchor" to an)
+                    rows(rowTable(src), aux1 and 0x3F, aux0.toShort().toInt(), n, aux1 shr 8, h1, e, xL, y, dxL, dy, xr, dxr, lvl0, lvl1, h0,
+                        opt and 0x80 != 0, opt and Motion.ROWS_BOX != 0, prefs)
+                } else {
                     if (opt and 0x7F != 0) ex("GLYPHS opt bits 0–6 (5)")
                     zero("h1" to h1, "w0" to w0, "w1" to w1, "aux1" to aux1, "anchor" to an)
                     when (kind) {
@@ -294,7 +331,7 @@ class Version2MotionTest {
         fun ints(key: String) = k[key]!!.jsonArray.map { it.jsonPrimitive.content.toInt() }
         val g = k["geo"]!!.jsonObject
         fun gi(key: String) = g[key]!!.jsonPrimitive.content.toInt()
-        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, k["height"]!!.jsonPrimitive.content.toInt(), wm.damage.core.shell.MainLocalCheck.sampleRows())
+        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, k["height"]!!.jsonPrimitive.content.toInt(), rowsBeforeK3F())
         val cacheSize = wm.damage.core.wire.CfwModes.CACHE2_MAX_RIDERS
         val ms = rig.staging(cacheSize, wm.damage.core.wire.CfwModes.mainRegion(cacheSize, true),
             wm.damage.core.shell.ListStaging.ScrollMotion.DEFAULT.copy(effect = wm.damage.core.motion.ScrollEffect.MATRIX), stage5 = true)
@@ -379,7 +416,7 @@ class Version2MotionTest {
         fun ki(key: String) = k[key]!!.jsonPrimitive.content.toInt()
         val g = k["geo"]!!.jsonObject
         fun gi(key: String) = g[key]!!.jsonPrimitive.content.toInt()
-        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, ki("height"), wm.damage.core.shell.MainLocalCheck.sampleRows(), cached = true)
+        val rig = wm.damage.core.shell.MainLocalCheck.MainRig(wm.damage.core.motion.BoxFace, ki("height"), rowsBeforeK3F(), cached = true)
         val cacheSize = wm.damage.core.wire.CfwModes.CACHE2_MAX_RIDERS
         val ms = rig.staging(cacheSize, wm.damage.core.wire.CfwModes.mainRegion(cacheSize, true),
             wm.damage.core.shell.ListStaging.ScrollMotion.DEFAULT.copy(effect = wm.damage.core.motion.ScrollEffect.SCRAMBLE), stage5 = true)
@@ -433,14 +470,41 @@ class Version2MotionTest {
         }
     }
 
-    /** Every program record and table the 28 `v5-*` vectors name — by a PLAY, a PLAY-AFTER, a COMMIT or a SET, batches
+    /**
+     * C4 FZS (decisions D168 A): the hand-made `v5-fzs-held-lapse`'s one program, written by `make_vectors.py`'s
+     * `vectors_v5_fzs` with `vectors_v5_x3`'s builders as `prog2(track(rect(360, 80, 160, 100), 5, w2(3)), fl=OWN)` (one
+     * track over the owned rect, level 5, a WAIT of 3; OWN, no LAND), is byte for byte what the Motion DSL builds for that
+     * program at the off4 the file's one PLAY names, read against the cache its mode-19 writes leave. A difference is a
+     * finding, never an edit of either side.
+     */
+    @Test
+    fun theHeldLapseProgramInVFzsHeldLapseIsTheDslsBytes_FZS() {
+        val vec = Json.parseToJsonElement(Files.readString(vectorDir().resolve("v5-fzs-held-lapse.json"))).jsonObject
+        val cache = ByteArray(256 * 1024)
+        val plays = ArrayList<Int>()
+        for (st in vec["steps"]!!.jsonArray) for (op in st.jsonObject["ops"]!!.jsonArray) {
+            val h = op.jsonObject["msg"]?.jsonPrimitive?.content ?: continue
+            for (m in subs(hex(h))) when {
+                u8(m, 0) == 19 || u8(m, 0) == 25 -> for ((o, d) in ShipVectors.cacheWrites(m)) d.copyInto(cache, o)
+                u8(m, 0) == 26 && u8(m, 1) == 0 && m.size == 18 -> plays += u16(m, 4)
+            }
+        }
+        val prog4 = plays.single()
+        val built = Motion.program2(prog4, fx, own = true) { track(Rect(360, 80, 160, 100), Backdrop.Level(5)) { wait(3) } }
+        val at = prog4 * 4
+        assertEquals(built.bytes.size, u16(cache, at + 2), "the program's length field")
+        assertContentEquals(built.bytes, cache.copyOfRange(at, at + built.bytes.size), "v5-fzs-held-lapse's program is the DSL's")
+    }
+
+    /** Every program record and table the `v5-*` and `v6-*` vectors name — by a PLAY, a PLAY-AFTER, a COMMIT or a SET, batches
      *  unwrapped, against the cache their mode-19 writes have left at that message — rebuilt through the DSL: equal byte
      *  for byte, or listed (a record the DSL cannot say, or one it refuses, with the walk's answer beside it). And at
      *  every naming message the DSL's verdict against the model's walk: the DSL never accepts what the walk refuses, and
-     *  where both accept a version-2 program its §7.12 C is the model's. */
+     *  where both accept a version-2 program its §7.12 C is the model's. A ship vector (`v5-ship-*`, `v6-ship-*`) is what the
+     *  shell sends: every record it names is one the DSL says and takes, and no act's file goes unread (C4 K3H). */
     @Test
     fun everyV5ProgramAndTableIsTheDslsByteForByte_7_2() {
-        val files = Files.list(vectorDir()).use { s -> s.filter { it.fileName.toString().let { n -> n.startsWith("v5-") && n.endsWith(".json") } }.sorted().toList() }
+        val files = Files.list(vectorDir()).use { s -> s.filter { it.fileName.toString().let { n -> (n.startsWith("v5-") || n.startsWith("v6-")) && n.endsWith(".json") } }.sorted().toList() }
         // stage X2D (decisions Y, C-3) added eight `v5-x2-*` files beside the 20: every one is read here too; stage X3D the
         // shipped transitions (`v5-ship-*`, their records written as mode 25 where ZWRITE is in force) and `v5-x3-hint`;
         // stage X3T Encode's and Matrix's ship vectors (their cell lists and alphabets, rain records), filled at X5T's
@@ -470,16 +534,23 @@ class Version2MotionTest {
         // C3 DM-2b: Main's Scramble act (in `acts()`) and the hand-made v5-dm-cells-fire (its programs pinned by [mainsScramblePansInVDmCellsFireAreTheProductsBytes_DM2b])
         val dm2b = ShipVectors.dm2bActs().size
         // C3 TXB: the hand-made v5-txb-bench (its records pinned by TxBenchTest.vTxbBenchHoldsTheProductsBytes_TXB)
-        assertEquals(28 + ShipVectors.acts().size + 1 + mml + 1 + 1 + 1 + 1, files.size,
-            "the 20 v5 vectors, X2D's 8, X3D's ${ShipVectors.specs().size - x3t} ship vectors and v5-x3-hint, X3T's $x3t ship vectors, SV-083's $sv, SVR's $svr, SV2's $sv2, X2MX2's $x2mx2, SV3's $sv3, K1-2 stage 4f's $k12, stage L's, S's and L2's $mml, DW-3's $dw and v5-dw-fire, DM-2a's $dm2a and v5-dm-rain-fire, DM-2b's $dm2b and v5-dm-cells-fire, TXB's v5-txb-bench")
+        // C4 FZS: the hand-made v5-fzs-held-lapse (its program pinned by [theHeldLapseProgramInVFzsHeldLapseIsTheDslsBytes_FZS])
+        // C4 K3F: stage 6's acts (Main on text rows; `v6-ship-*`, in `acts()`): the count follows that list. The hand-made v6 files
+        // (`v6-rows-*`, `v6-pulse-*`) are read when they join firmware/vectors/ and are not counted here
+        val rows6 = ShipVectors.acts().map { it.name }.filter { it.startsWith(ShipVectors.PREFIX6) }
+        assertEquals(28 + ShipVectors.acts().size + 1 + mml + 1 + 1 + 1 + 1 + 1, files.count { f -> f.fileName.toString().let { it.startsWith("v5-") || it.startsWith(ShipVectors.PREFIX6) } },
+            "the 20 v5 vectors, X2D's 8, X3D's ${ShipVectors.specs().size - x3t} ship vectors and v5-x3-hint, X3T's $x3t ship vectors, SV-083's $sv, SVR's $svr, SV2's $sv2, X2MX2's $x2mx2, SV3's $sv3, K1-2 stage 4f's $k12, stage L's, S's and L2's $mml, DW-3's $dw and v5-dw-fire, DM-2a's $dm2a and v5-dm-rain-fire, DM-2b's $dm2b and v5-dm-cells-fire, TXB's v5-txb-bench, FZS's v5-fzs-held-lapse, the ${rows6.size} v6 ship vectors")
         val comparedProg = HashMap<String, Int>(); val comparedTab = HashMap<String, Int>()
         val seenProg = HashSet<String>(); val seenTab = HashSet<String>()
         val inexpressible = LinkedHashMap<String, String>(); val refusedByDsl = LinkedHashMap<String, String>()
         val mismatches = ArrayList<String>(); val dslLooser = ArrayList<String>(); val dslStricter = LinkedHashMap<String, String>(); val costs = ArrayList<String>()
         var verdicts = 0; var bothAccept = 0; var bothRefuse = 0; var costsCompared = 0
+        // the files with a program compared, and with a row table compared
+        val progsIn = HashSet<String>(); val rowsIn = HashSet<String>()
         for (f in files) {
             val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
             val name = vec["name"]!!.jsonPrimitive.content
+            val bit12 = name.startsWith("v6-")
             val cache = ByteArray(256 * 1024)
             for ((si, st) in vec["steps"]!!.jsonArray.withIndex()) for (op in st.jsonObject["ops"]!!.jsonArray) {
                 val h = op.jsonObject["msg"]?.jsonPrimitive?.content ?: continue
@@ -499,7 +570,7 @@ class Version2MotionTest {
                     val recKey = "$name/$prog4/" + cache.copyOfRange(prog4 * 4, minOf(cache.size, prog4 * 4 + maxOf(recLen, 8))).joinToString("") { "%02x".format(it) }
                     val first = seenProg.add(recKey)
                     // the DSL: built (its static checks), then the naming message's own (the parameters', OWN's place)
-                    val built: Rebuilt? = try { rebuild(cache, prog4, p) }
+                    val built: Rebuilt? = try { rebuild(cache, prog4, p, bit12) }
                         catch (e: Inexpressible) { if (first) inexpressible[at] = e.message!!; null }
                         catch (e: IndexOutOfBoundsException) { if (first) inexpressible[at] = "a structure it names reads past the cache"; null }
                         catch (e: LintError) { if (first) refusedByDsl[at] = e.message!!; null }
@@ -516,16 +587,16 @@ class Version2MotionTest {
                         val v = if (built.program.version == 2) "v2" else "v1"
                         val want = cache.copyOfRange(prog4 * 4, prog4 * 4 + built.program.bytes.size)
                         if (!want.contentEquals(built.program.bytes)) mismatches += "$at: program differs"
-                        else comparedProg[v] = (comparedProg[v] ?: 0) + 1
+                        else { comparedProg[v] = (comparedProg[v] ?: 0) + 1; progsIn += name }
                     }
                     built?.tables?.forEach { (kind, o4, bytes) ->
                         if (!seenTab.add("$name/$kind/$o4/" + bytes.joinToString("") { "%02x".format(it) })) return@forEach
                         val want = cache.copyOfRange(o4 * 4, o4 * 4 + bytes.size)
                         if (!want.contentEquals(bytes)) mismatches += "$at: the $kind at off4 $o4 differs"
-                        else comparedTab[kind] = (comparedTab[kind] ?: 0) + 1
+                        else { comparedTab[kind] = (comparedTab[kind] ?: 0) + 1; if (kind == "row table") rowsIn += name }
                     }
                     // the model's walk at this message (EFFECTS armed: the gate is tested apart)
-                    val sim = model()
+                    val sim = model(bit12)
                     val modelProg = when (namer) {
                         Namer.SET -> if (sim.ownStructureOk(cache, prog4, armed = true)) Unit else null
                         else -> sim.validate(cache, prog4, p!!, when (namer) { Namer.AFTER -> MotionSim.Op.AFTER; Namer.COMMIT -> MotionSim.Op.COMMIT; else -> MotionSim.Op.PLAY }, armed = true)
@@ -554,7 +625,10 @@ class Version2MotionTest {
         assertEquals(emptyList(), mismatches, "byte mismatches")
         assertEquals(emptyList(), dslLooser, "the DSL would emit what the walk refuses")
         assertEquals(emptyList(), costs, "§7.12's C")
-        assertTrue((comparedProg["v2"] ?: 0) > 50 && listOf("easing", "cell table", "cell list", "alphabet", "rain", "font").all { (comparedTab[it] ?: 0) > 0 },
+        assertEquals(emptyList(), (inexpressible + refusedByDsl).filterKeys { "-ship-" in it }.map { (k, v) -> "$k: $v" }, "a ship vector's record the DSL cannot say or refuses")
+        assertEquals(emptyList(), ShipVectors.acts().map { it.name }.filter { it !in progsIn }, "acts whose file had no program compared")
+        assertEquals(emptyList(), rows6.filter { it !in rowsIn }, "acts on text rows whose file had no row table compared")
+        assertTrue((comparedProg["v2"] ?: 0) > 50 && listOf("easing", "cell table", "cell list", "alphabet", "rain", "font", "row table", "row record").all { (comparedTab[it] ?: 0) > 0 },
             "every kind compared: $comparedProg $comparedTab")
     }
 
@@ -665,7 +739,12 @@ class Version2MotionTest {
             if (v !is MotionSim.Prog) { bad += "#$i: the walk refuses ($v) what the DSL built: own $own land $land, ${prog.tracks.map { t -> t.segments.map { it.verb } }}"; return@repeat }
             if (prog.cost(p) != sim.cost(v)) bad += "#$i: C ${prog.cost(p)} against the model's ${sim.cost(v)}"
             val panel = ByteArray(320 * 480) { (it * 31).toByte() }; val shadow = ByteArray(320 * 480) { (it * 17 + 5).toByte() }
-            Motion.endOnModel(prog, p, cache, panel, shadow, r.nextBoolean(), tag = r.nextInt(65536))
+            try { Motion.endOnModel(prog, p, cache, panel, shadow, r.nextBoolean(), tag = r.nextInt(65536)) }
+            catch (e: LintError) {
+                bad += "#$i: END on the model: ${e.message} — own $own land $land, the walk above took it ($op); tracks " +
+                    prog.tracks.map { t -> "${t.areaL} bd ${t.backdrop.code} ${t.segments.map { s -> "${s.verb}/${s.steps}" }}" }
+                return@repeat
+            }
             for (t in prog.tracks) for (s in t.segments) verbs[s.verb]++
             built++
         }
@@ -709,6 +788,8 @@ class Version2MotionTest {
         // the fields each verb uses, opt bits and anchors (5)
         refused("a parameter into REVEAL's w0", "§7.2") { bound { track(a, Backdrop.Level(1)) { reveal(pic, Edge.TOP, n = 3, x = 100, y = 100, prefs = listOf(Pref(0, Field.W0))) } } }
         refused("a parameter into SHRINK's aux0", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.AUX0))) } } }
+        refused("a parameter into SHRINK's dxL", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.DXL))) } } }
+        refused("a parameter into SHRINK's dx", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.DX))) } } }
         refused("a parameter into PIECES' h1", "§7.2") { own { track(a, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 3, prefs = listOf(Pref(0, Field.H1))) } } }
         refused("a parameter into GLYPHS' w0", "§7.2") { bound { track(a, Backdrop.Level(0)) { cells(table(), n = 3, prefs = listOf(Pref(0, Field.W0))) } } }
         refused("a parameter into RAIN's aux0", "§7.2") { bound { track(a, Backdrop.Level(0)) { rain(rainRec(), 3, prefs = listOf(Pref(0, Field.AUX0))) } } }
@@ -776,7 +857,7 @@ class Version2MotionTest {
         // SHRINK (12)
         refused("SHRINK w1 > w0", "§7.5") { own { track(a, Backdrop.None) { shrink(3, w0 = 100, w1 = 120) } } }
         refused("SHRINK w0 past the area", "§7.5") { own { track(a, Backdrop.None) { shrink(3, w0 = 201, w1 = 10) } } }
-        refused("SHRINK's vacate level 16", "§7.5") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, vacate = 16) } } }
+        refused("SHRINK's vacate 0x12 (no bit defines it)", "§12.2") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, vacate = 0x12) } } }
         refused("SHRINK's level leaving 0..15", "§7.2") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, lvl1 = 17) } } }
         // GLYPHS and its tables (5, 12)
         refused("a CELLS index at n (by a parameter)", "§7.6") { Motion.play(bound { track(a, Backdrop.Level(0)) { cells(table(), n = 3, prefs = listOf(Pref(0, Field.AUX0))) } }, 0, 34, 1, 0, intArrayOf(1, 0, 0, 0)) }

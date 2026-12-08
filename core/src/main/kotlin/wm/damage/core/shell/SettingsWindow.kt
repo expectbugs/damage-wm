@@ -52,6 +52,10 @@ class SettingsWindow(
     /** C3 DM-1 (D3): what plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
      *  Crush below stage 5, "plays its height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
     private val scrollPlays: () -> String = { "" },
+    /** Build C4 K5 (D84 item 8): the build reports DamageCaps bit 13 — `Pulse` is shown only then, as `Taps` on bit 10. */
+    private val pulseBuild: () -> Boolean = { false },
+    /** Why `Pulse` sends nothing now ([PulseChain.WORDS]), "" while it does. */
+    private val pulseWhy: () -> String = { "" },
 ) : DamageWindow("settings", "Settings", IconKind.SETTINGS) {
 
     private val fRow = FontSpec(Face.SYSTEM, 18)
@@ -135,6 +139,11 @@ class SettingsWindow(
         Entry("Local input", { localInput().ifEmpty { "no session" } }, null, tap = {
             if (localInput().startsWith("held back")) localRearm()
         }),
+        // build C4 K5 (`FIRMWARE.md` §8.9; D84 item 8): the swell on the beat; whenever it is on and nothing is sent, why
+        Entry("Pulse", {
+            val p = get().pulse
+            p.word + (if (p == PulseLook.OFF) " (default)" else pulseWhy().let { if (it.isEmpty()) "" else " · $it" })
+        }, { s, d -> s.copy(pulse = PulseLook.entries[(s.pulse.ordinal + d).coerceIn(0, PulseLook.entries.size - 1)]) }),
         // S1-5 S (his word, 2026-11-23): `Head tracking`, `Profiler` and `Diag overlay` are removed (no reader); `Battery
         // alert` has no row until its pulse exists.
         // Notification toggles live in each APP's category (Adam, 2026-09-01 —
@@ -219,7 +228,8 @@ class SettingsWindow(
             Entry("${t.title} frames", {
                 val f = get().framesOf(t)
                 val tm = wm.damage.core.motion.Transitions.timing(get().lengthOf(t), f)
-                (if (f == 0) "auto" else "$f") + " (${tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms a half)" +
+                // C4 K3F: under Auto each effect plays its own fit (`Transitions.timingFor`), so one figure would be wrong for most
+                (if (f == 0) "auto (each effect's own fit)" else "$f (${tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms a half)") +
                     if (f == ShellSettings().framesOf(t)) " (default)" else ""
             }, { s, d ->
                 val fs = ShellSettings.TIER_FRAME_COUNTS
@@ -307,7 +317,7 @@ class SettingsWindow(
      *  rows, then one per app that contributes rows. */
     private fun cats(): List<Cat> {
         val out = ArrayList<Cat>()
-        out.add(Cat("Global", (if (bindBuild()) entries else entries.filter { it.name !in BIND_ROWS }) + host().map(::hostEntry)))
+        out.add(Cat("Global", entries.filter { (bindBuild() || it.name !in BIND_ROWS) && (pulseBuild() || it.name != "Pulse") } + host().map(::hostEntry)))
         if (bindBuild()) out.add(Cat("Animations", listOf(scrollTier) + (if (effectsInForce()) transitionTiers else emptyList()) + popupTier +
             (if (effectsInForce()) listOf(switcherEntry) else emptyList())))
         for ((app, rows) in apps()) out.add(Cat(app, rows.map(::hostEntry)))

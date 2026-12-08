@@ -313,6 +313,14 @@ class TransitionsTest {
             val base = Transitions.timing(len, f)
             val t = Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h), cells)
             val at = "${e.label} at $h, $len ms / $f${if (cells > 0) ", $cells cells" else ""}: ${t.steps} × ${t.period} against the setting's ${base.steps} × ${base.period}"
+            if (f == 0 && e in Transitions.OWN_FIT_UNDER_AUTO) {
+                // build C4 K3b (D46 item 7): under `Auto` the effect plays its own fit — as many frames as the length holds
+                // at the fit's period, not the setting's 16-frame cap (the length holds, frames give, as below)
+                val held = (Math.floor(len * 1.024 / fit).toInt().coerceAtMost(2 * Motion.MAX_STEPS) / 2 * 2).coerceAtLeast(2)
+                assertEquals(Transitions.Timing(held / 2, maxOf(fit, Math.floor(len * 1.024 / held).toInt()).coerceAtMost(last)), t,
+                    "$at — Auto plays the fit's frames")
+                return t
+            }
             assertTrue(t.steps <= base.steps, "$at — more steps than the setting's")
             assertTrue(t.period in wm.damage.core.wire.CfwModes.MOTION_PERIODS, "$at — a period the PLAY refuses")
             val half = len * 1.024 / 2
@@ -360,8 +368,16 @@ class TransitionsTest {
         assertEquals(Transitions.Timing(1, 118), Transitions.timingFor(Transitions.Effect.ENCODE, 225, 0, Rect(0, 0, Geometry.PANEL_W, 480), 1600))
         // (stage A1: the Batman and CRT under Auto have their own row, `theBatmanAndCrtPlayTheirOwnFitUnderAuto_A1`)
         for ((_, e, _) in pathPlays.filter { it.second !in setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.BATMAN, Transitions.Effect.CRT) }.distinctBy { it.second })
-            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) for (h in heights)
-                assertEquals(Transitions.timing(len, f), Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h)), "${e.label} keeps its timing")
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) for (h in heights) {
+                val t = Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h))
+                val base = Transitions.timing(len, f)
+                if (f == 0 && e in Transitions.OWN_FIT_UNDER_AUTO) {
+                    // C4 K3b (D46 item 7): under Auto the seven are not held at 16 frames — never fewer steps than the cap
+                    // gives, and the length still holds (each period rounded to whole ticks: under a ms a step, both halves)
+                    assertTrue(t.steps >= base.steps, "${e.label} at $len ms, Auto: ${t.steps} steps under the cap's ${base.steps}")
+                    assertTrue(Math.abs(2.0 * t.halfMs - len) <= t.steps, "${e.label} at $len ms, Auto: ${t.steps}×${t.period} plays ${2 * t.halfMs} ms")
+                } else assertEquals(base, t, "${e.label} keeps its timing")
+            }
         println("X1MX2 item 3 and X2MX2 item 1, Warp's and Flip's timings (352 measured, the other heights modeled):\n$table")
     }
 
@@ -401,6 +417,11 @@ class TransitionsTest {
         // every tier row says "(default)" at its default, as Scroll's rows do (X2T item 7), the scroll rows included
         assertEquals("450 ms (default)", v["Select length"]); assertEquals("10 (5 × 45 ms a half) (default)", v["Select frames"])
         assertEquals("auto (10 × 45 ms) (default)", v["Scroll frames"])
+        // C4 K3F (reader a's finding 6): under Auto each effect plays its own fit, so the line names no figure
+        val auto = st
+        st = st.withTier(Transitions.Tier.SELECT, frames = 0)
+        assertEquals("auto (each effect's own fit)", tiers().toMap()["Select frames"])
+        st = auto
         assertEquals("on (default)", v["Select · Depth"]); assertEquals("off (default)", v["Select · Warp"])
         assertEquals("on (default)", v["Close / Back · Depth"]); assertEquals("on (default)", v["Lock Screen · Fade"]); assertEquals("off (default)", v["Lock Screen · Encode"])
         st = st.withTier(Transitions.Tier.SELECT, effects = wm.damage.core.shell.ShellSettings.tierEffects(Transitions.Tier.SELECT, st.selectEffects + "warp"))
@@ -1002,5 +1023,72 @@ class TransitionsTest {
     private companion object {
         /** C3 MX2: the most of the area's cells a step of Matrix's rain may light — a trail is a third of the rows. */
         const val WASH_MAX = 0.40
+    }
+
+    /** Build C4 K3b (D46 item 7; decisions D27 (1)): the seven transitions he has played on glass play their own fit under
+     *  `Auto`, past 16 frames where the length holds more; an explicit `Frames` and the other effects keep today's rule. */
+    @Test
+    fun theSevenPlayTheirOwnFitUnderAutoPast16Frames_K3b() {
+        assertEquals(setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.FALL, Transitions.Effect.GLITCH, Transitions.Effect.ENCODE, Transitions.Effect.MATRIX, Transitions.Effect.EXPLODE), Transitions.OWN_FIT_UNDER_AUTO)
+        val area = Rect(0, 0, Geometry.PANEL_W, 352)
+        // no step fit: one frame a 45 ms without the cap — 800 ms is 18 frames, not 16
+        for (e in listOf(Transitions.Effect.FALL, Transitions.Effect.GLITCH, Transitions.Effect.EXPLODE)) assertEquals(9, Transitions.timingFor(e, 800, 0, area).steps, "${e.label} at 800 ms, Auto")
+        assertEquals(8, Transitions.timingFor(Transitions.Effect.DEPTH, 800, 0, area).steps, "Depth, not one of the seven, keeps the cap")
+        // a step fit at the period's floor (Encode over a short page): as many frames as 450 ms holds at 16 ticks — 28
+        assertEquals(Transitions.Timing(14, 16), Transitions.timingFor(Transitions.Effect.ENCODE, 450, 0, area, cells = 50), "Encode at 450 ms, Auto")
+        // an explicit Frames is honoured
+        assertEquals(Transitions.timing(450, 10), Transitions.timingFor(Transitions.Effect.ENCODE, 450, 10, area, cells = 50), "Encode at 450 ms / 10")
+    }
+
+    /** Build C4 K3b (D46 item 7), the lift's class: under `Auto` Encode and Matrix play their own fit — past the 5 and 8
+     *  steps a half their own tests take (DMT, MX2) — so at every height and every length of the tier rows, over a short,
+     *  a typical and a dense page (the DM spec's cells, as [encodeAndMatrixBudgetsAndTimingsAtTheFourHeights_DMT]), both
+     *  halves are built, keep their share and their walk, and are taken offline as the shell asks for them: the out half's
+     *  PLAY, then the in half's PLAY-AFTER with the out half still drawing (X2P2's rule for the path effects). */
+    @Test
+    fun encodeAndMatrixAreTakenAtEveryLengthUnderAuto_K3b() {
+        val glyphs = (('A'..'Z') + ('a'..'z') + ('0'..'9')).associateWith { ch ->
+            wm.damage.core.wire.TextureCache.Image(12, 20, ByteArray(240) { i -> (((i * 7 + ch.code) % 5) * 3 + (i / 12) % 2).toByte() })
+        }
+        val tofu = wm.damage.core.wire.TextureCache.Image(6, 20, ByteArray(120) { 5 })
+        val builder = wm.damage.core.wire.TextureCache.Builder(v2 = true, capacity = 160 * 1024)
+        val font = builder.addFont(glyphs, tofu)
+        val entry = wm.damage.core.comp.GlyphAtlas.Entry(font, Array(224) { glyphs[(32 + it).toChar()] ?: tofu }, 20, glyphs, tofu,
+            builder.content().size, BooleanArray(224) { (32 + it).toChar() in glyphs }, builder.content().size)
+        val spec = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.READER, 20)
+        val face = wm.damage.core.motion.CellLists.face(spec, entry)!!
+        val refused = ArrayList<String>()
+        val taken = StringBuilder()
+        var most = 0
+        for ((h, typical) in listOf(288 to 160, 352 to 200, 416 to 240, 480 to 280)) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            fun take(what: String, e: Transitions.Effect, t: Transitions.Timing, g: Transitions.Glyphs) {
+                most = maxOf(most, t.steps)
+                val at = "$what, Auto: ${t.steps} × ${t.period}"
+                try {
+                    val b = Transitions.build(fx, e, false, area, t, 4096, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, glyphs = g)
+                    if (!b.withinShare) refused += "$at: ${b.outCost} / ${b.inCost} u past ${Transitions.SHARE_MAX_PERCENT} % of the cap"
+                    if (maxOf(b.out.walkBytes(), b.inn.walkBytes()) > Motion.WALK_BYTES_MAX) refused += "$at: the walk ${b.out.walkBytes()} / ${b.inn.walkBytes()} B"
+                    Motion.play(b.out, 2, t.period, 0xC000, 0, IntArray(4), cost = b.outCost)
+                    Motion.playAfter(b.inn, 3, t.period, 0xD000, 2, IntArray(4), listOf(Motion.Drawing(b.outCost)), 0, cost = b.inCost)
+                    taken.append("$at\n")
+                } catch (x: wm.damage.core.geom.LintError) { refused += "$at: ${x.message}" }
+            }
+            for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
+                for ((name, cells) in listOf("short" to 45, "typical" to typical, "dense" to ((h - 32) / 24) * 45)) {
+                    val runs = (0 until (cells + 44) / 45).map { i ->
+                        val n = minOf(45, cells - 45 * i)
+                        wm.damage.core.comp.TextDraw(Rect(8, 8 + 24 * i % (h - 28), 12 * n, 20), "Ab3".repeat(15).take(n), spec, 8, 8 + (24 * i) % (h - 28), 255)
+                    }
+                    val screen = wm.damage.core.motion.CellLists.screen(runs, { entry }, { { _, _ -> 0 } }, { 0 }, area)
+                    val g = Transitions.Glyphs(face, screen, screen, (256 * 1024 - 32 * 1024) / 4, 32 * 1024)
+                    take("Encode $name at $h, $len ms", Transitions.Effect.ENCODE, Transitions.timingFor(Transitions.Effect.ENCODE, len, 0, area, g.cells), g)
+                }
+                take("Matrix at $h, $len ms", Transitions.Effect.MATRIX, Transitions.timingFor(Transitions.Effect.MATRIX, len, 0, area), Transitions.Glyphs(rain = face))
+            }
+        }
+        println("K3b, Encode and Matrix under Auto (modeled):\n$taken")
+        assertTrue(most > 8, "the lift takes them past the cap's 8 steps a half (the most here: $most)")
+        assertTrue(refused.isEmpty(), "under Auto, ${refused.size} play(s) not taken:\n" + refused.joinToString("\n"))
     }
 }

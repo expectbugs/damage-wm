@@ -70,7 +70,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     fun place(): Long = stallPlace ?: (nowMs - songZero)
     private var stallPlace: Long? = null
     /** The window's stall rule, the product's own (`MusicGlasses.lanes`, the second review's finding 3). */
-    private val still = MusicMotion.StillPlace(wm.damage.core.windows.music.MusicGlasses.SEEK_SLACK_MS)
+    private val still = MusicMotion.StillPlace(wm.damage.core.shell.SEEK_SLACK_MS)
 
     /** Stage S: the envelope Scope plays (made up by the seed: loud passages, quiet ones and silences, 10 minutes). */
     val viz = ScopeRehearsal.envelope(java.util.Random(seed).let { g -> var lv = 8

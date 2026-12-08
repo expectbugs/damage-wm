@@ -1,0 +1,12 @@
+{"t": 1800000000000, "ev": "note", "kind": "keeper", "detail": "starting"}
+{"t": 1800000000900, "ev": "note", "kind": "build", "detail": "0.87 (87) · session start via ble"}
+{"t": 1800000001000, "ev": "submit", "id": 8, "epoch": 3, "label": "MAIN", "via": "ble", "handleMs": 3, "handlerMs": 3, "mirrorMs": 0, "assembleMs": 2, "truthMs": 0, "compressMs": 0, "compressN": 1, "slidesMs": 0, "chromeMs": 0, "overlaysMs": 0, "textMs": 0, "cached": 0, "cacheMiss": "", "staged": 0, "unpacked": 0, "in": 1, "inWaitMs": 0, "win": "", "mode": "MAIN", "ops": []}
+{"t": 1800000001200, "ev": "done", "id": 8, "ok": true, "ackMs": 200, "bytes": 900}
+{"t": 1800000002000, "ev": "note", "kind": "pulse", "detail": "sent: 8 beats of 500.0 ms, t0 -307 ticks, depth 10, attack 32, decay 192; its last swell ends 3919 ms after the handling, expected in 35 ms (flush 9)"}
+{"t": 1800000002068, "ev": "done", "id": 9, "ok": true, "ackMs": 68, "bytes": 51}
+{"t": 1800000005900, "ev": "note", "kind": "pulse", "detail": "sent: 8 beats of 500.0 ms, t0 -307 ticks, depth 10, attack 32, decay 192; its last swell ends 3919 ms after the handling, expected in 35 ms (flush 10)"}
+{"t": 1800000005972, "ev": "done", "id": 10, "ok": true, "ackMs": 72, "bytes": 51}
+{"t": 1800000007000, "ev": "note", "kind": "pulse", "detail": "count 0: nothing plays on Damage's player (flush 11)"}
+{"t": 1800000007070, "ev": "done", "id": 11, "ok": true, "ackMs": 70, "bytes": 51}
+{"t": 1800000019000, "ev": "note", "kind": "pulse", "detail": "sent: 8 beats of 500.0 ms, t0 -307 ticks, depth 10, attack 32, decay 192; its last swell ends 3919 ms after the handling, expected in 35 ms (flush 12)"}
+{"t": 1800000019060, "ev": "done", "id": 12, "ok": false, "ackMs": 60, "bytes": 51, "error": "ImgResCmd status 5"}

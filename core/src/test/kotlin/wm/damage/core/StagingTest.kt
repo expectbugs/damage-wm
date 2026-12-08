@@ -275,6 +275,7 @@ class StagingTest {
             is DisplayOp.DrawText2 -> 11 + it.text.size
             is DisplayOp.DrawImage2 -> 10
             is DisplayOp.Fill -> 18
+            is DisplayOp.Lut -> 25
             is DisplayOp.Clip -> 17
             is DisplayOp.PresentHint -> 5
             is DisplayOp.CacheWrite2 -> it.payload.size
@@ -294,6 +295,7 @@ class StagingTest {
             is DisplayOp.DrawText2 -> "T2(${it.xL}/${it.xR},${it.y})"
             is DisplayOp.DrawImage2 -> "I2(${it.xL}/${it.xR},${it.y} ${it.w}x${it.h})"
             is DisplayOp.Fill -> "F"
+            is DisplayOp.Lut -> "L"
             is DisplayOp.Clip -> "CL${it.left}"
             is DisplayOp.PresentHint -> "H${it.y0}-${it.y1}"
             is DisplayOp.CacheWrite2 -> "CW2(${it.payload.size})"

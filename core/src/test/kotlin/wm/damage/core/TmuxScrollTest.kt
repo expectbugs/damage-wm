@@ -278,6 +278,10 @@ class TmuxScrollTest {
         override fun docContentWidth(): Int = 564
         override fun docContentHeight(): Int = 256
         fun <T> on(f: () -> T): T = loop.submit(Callable { f() }).get(20, TimeUnit.SECONDS)
+        /** The box up (a confirm is one: POP P4a), and a tap on its row [i]: closed first, as the shell does. */
+        var box: wm.damage.core.shell.MenuSurface.Spec? = null
+        override fun openMenu(spec: wm.damage.core.shell.MenuSurface.Spec, owner: DamageWindow?): Boolean { box = spec; return true }
+        fun tap(i: Int) { val b = box!!; box = null; b.onCommit(i) }
     }
 
     /** Measures and draws a mono face; says on which thread the scrollback's OLDEST line was measured (a line no view at
@@ -446,7 +450,7 @@ class TmuxScrollTest {
     fun aLineRunFromTheScrollbackLeavesItWithItsWords() {
         val spy = WrapSpy()
         withWindow(spy) { w, p, svc ->
-            fun run(line: String) = svc.on { assertTrue(w.onTypedText(line)); (w.view() as WindowView.ListView).onCommit(0) }
+            fun run(line: String) = svc.on { assertTrue(w.onTypedText(line)); svc.tap(1) }     // the act under Cancel (POP P4a)
             p.answer = (1..300).map { "another text $it" }
             p.frame(ScrollTmux.pane(500, context = 100))
             content(w, svc, spy)

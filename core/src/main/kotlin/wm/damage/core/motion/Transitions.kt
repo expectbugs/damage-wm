@@ -82,8 +82,15 @@ object Transitions {
         return Timing(steps, unclamped(lengthMs, steps).coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last))
     }
 
-    private fun stepsOf(lengthMs: Int, frames: Int): Int =
-        maxOf(1, (if (frames > 0) frames else (Math.round(lengthMs / 45.0).toInt().coerceIn(4, 16) + 1) / 2 * 2) / 2)
+    private fun stepsOf(lengthMs: Int, frames: Int, autoMax: Int = 16): Int =
+        maxOf(1, (if (frames > 0) frames else (Math.round(lengthMs / 45.0).toInt().coerceIn(4, autoMax) + 1) / 2 * 2) / 2)
+
+    /** Build C4 K3b (D46 item 7; decisions D27 (1)): the transitions he has played on glass — the installed build's seven
+     *  — play their own fit under `Auto`, not clamped at 16 frames: as many steps a half as the length holds at the fit's
+     *  period where the effect has a step fit (Warp, Flip, Encode, Matrix), and `Auto`'s one frame a 45 ms without the
+     *  cap where it has none (Fall, Glitch, Explode: their step is the in-place ≈ 1–3 ms, §7.12, I). The fit's terms are
+     *  unchanged; an explicit `Frames` is honoured as before, and the tiers' `Frames` default (10) is his. */
+    val OWN_FIT_UNDER_AUTO: Set<Effect> = setOf(Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE)
     private fun unclamped(lengthMs: Int, steps: Int): Int = Math.round(lengthMs / 2.0 / steps * 1.024).toInt()
 
     /**
@@ -105,21 +112,24 @@ object Transitions {
      */
     fun timingFor(effect: Effect, lengthMs: Int, frames: Int, area: Rect, cells: Int = 0): Timing {
         val base = timing(lengthMs, frames)
+        // build C4 K3b (D46 item 7): `Auto`'s lift for the effects he has seen ([OWN_FIT_UNDER_AUTO]); stage A1: the Batman and CRT
+        val auto = frames <= 0 && (effect in OWN_FIT_UNDER_AUTO || effect == Effect.BATMAN || effect == Effect.CRT)
         val px = area.w.toDouble() * area.h
-        val auto = frames <= 0 && (effect == Effect.BATMAN || effect == Effect.CRT)
         val ms = when (effect) {
             Effect.ENCODE -> 0.5 + 0.036e-3 * px + 0.058 * cells
             Effect.MATRIX -> 0.5 + 0.036e-3 * px + 0.065 * rainCols(area) * RAIN_TRAIL
             Effect.WARP -> 0.5 + (WARP_STEP_MS_352 - 0.5) * px / MEASURED_PX
             Effect.FLIP -> 0.5 + (FLIP_STEP_MS_352 - 0.5) * px / MEASURED_PX
             Effect.BATMAN, Effect.CRT -> 0.0                       // the period from the length: the floor, 16 ticks
-            else -> return base
+            else -> return if (auto) stepsOf(lengthMs, 0, 2 * Motion.MAX_STEPS).let { t ->
+                Timing(t, unclamped(lengthMs, t).coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)) } else base
         }
         val fit = Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt().coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
         // C3 X1MX2 item 3's class: the frames give only to a longer period — at the setting's own period (rounded to whole
         // ticks, so 2·T·P may pass the length by under a tick a step) the setting's frames play, as for every other effect;
         // stage A1Y: that period is never the clamp's ([timing] holds the length at the floor and the ceiling)
         if (!auto && fit <= base.period) return base
+        // under the lift, as many frames as the length holds at the fit (K3b's seven, the Batman's and CRT's: one form)
         val held = Math.floor(lengthMs * 1.024 / fit).toInt()
         val f = ((if (auto) held.coerceAtMost(2 * Motion.MAX_STEPS) else minOf(base.steps * 2, held)) / 2 * 2).coerceAtLeast(2)
         // C3 X2MX2 item 1 (decisions CJ (2), the lead's ruling on Encode and Matrix): the length holds — once the fit has

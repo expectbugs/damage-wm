@@ -101,7 +101,7 @@ class CellListsTest {
         assertTrue(s.lists.size in 1..CellLists.MAX_LISTS, "$what: ${s.lists.size} lists")
         for (g in s.lists) {
             assertTrue(g.glyphs.size in 1..CellLists.MAX_CELLS, "$what: a list of ${g.glyphs.size} cells")
-            assertTrue(g.face.alphabet.size <= CellLists.MAX_ALPHABET, "$what: an alphabet of ${g.face.alphabet.size}")
+            assertTrue(g.face.alphabet.size <= 224, "$what: an alphabet of ${g.face.alphabet.size}")
             // the alphabet: the face's packed codes among A–Z a–z 0–9, each a real glyph (§7.11)
             val e = assertNotNull(rig.entries[g.face.spec], "$what: the face ${g.face.spec} is held")
             assertEquals(CellLists.ALNUM.filter { e.packs(it.toChar()) }, g.face.alphabet.toList(), "$what: the alphabet of ${g.face.spec}")

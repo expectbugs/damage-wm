@@ -55,6 +55,9 @@ class TorrentsScopesTest {
         assertEquals(Levels.FULL, actions.getValue("deleteFiles").s("level"))
         assertEquals(Levels.CONTROL, actions.getValue("delete").s("level"))
         assertEquals("true", actions.getValue("deleteFiles")["confirm"]!!.jsonObject.s("double"))
+        // POP P4s: what a page reads of a confirm is as it was
+        assertEquals(mapOf("delete" to "{}", "deleteFiles" to "{\"double\":true}", "add" to "{}", "addStopped" to "{}"),
+            actions.entries.filter { "confirm" in it.value }.associate { "${it.key}" to it.value["confirm"].toString() })
         val rowsSet = d["settings"]!!.jsonArray.map { it.jsonObject }.associateBy { it.s("id") }
         assertEquals("device", rowsSet.getValue("poll").s("scope"))
         assertEquals("0", rowsSet.getValue("glasses.size").s("value"), "global")

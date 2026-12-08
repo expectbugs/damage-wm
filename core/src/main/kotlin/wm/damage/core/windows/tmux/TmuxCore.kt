@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import wm.damage.core.app.Confirm
 import wm.damage.core.app.ActionSpec
 import wm.damage.core.app.ActionTable
 import wm.damage.core.app.Draft
@@ -155,8 +156,9 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
             }
         }
 
+        /** [confirm]: the action asks first; [double] (D96 item 3): it asks twice, because it cannot be undone from Damage. */
         data class ActionDesc(val id: String, val label: String, val kind: String, val into: String, val targets: String,
-                              val confirm: Boolean = false)
+                              val confirm: Boolean = false, val double: Boolean = false)
 
         val ACTION_LIST: List<ActionDesc> = listOf(
             ActionDesc(KEY, "Send a key", "r", "program", "one"),
@@ -165,11 +167,16 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
             ActionDesc(RAW, "Type", "r", "program", "one"),
             ActionDesc(NEW, "New session", "o", "program", "one"),
             ActionDesc(RENAME, "Rename", "o", "program", "one"),
-            ActionDesc(END, "End session", "i", "program", "one", confirm = true),
+            ActionDesc(END, "End session", "i", "program", "one", confirm = true, double = true),
             ActionDesc(SELECT, "Select window", "r", "program", "one"),
             ActionDesc(MUTE_ACTION, "Mute alerts", "register", "record", "one"),
             ActionDesc(SET, "Set a row", "register", "record", "one"),
         )
+
+        /** The one source of whether an action asks, and whether twice (D96 item 8): null where it does not. The words are
+         *  the presenter's. (What the page reads of it is the model's `confirm`, whose shape is as it was.) */
+        fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
+            ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act, double = it.double) else null }
 
         // ---- names ----
 

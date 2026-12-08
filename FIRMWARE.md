@@ -267,7 +267,11 @@ then an argument other than 0 (stop) or 1 (start) (12). Mode 8's own checks each
 past the message (the sub-messages before it have already applied); bytes after the last counted sub-message are not
 read, and a batch counting 0 sub-messages is accepted and presents. A batch is not all-or-nothing: it records its own structural
 refusals (1/8), a refused sub-message ends it and leaves that sub-message's record standing, the sub-messages before
-it have already changed the shadow, and nothing presents until the next present; a mode this build has no handler for records 8, then the stock BMP path runs as before. A duplicate
+it have already changed the shadow, and nothing presents until the next present; a mode this build has no handler for records 8, then the stock BMP path runs as before; after such a message at the top
+level the direct-frame mark (`direct_active`) is clear, so the next refresh takes the stock path though the lease is live —
+measured on the host build of the fork's C (the panel after the next refresh is §9's stock pattern, CRC `cb00284c`, in the
+differential fuzz's files 9602, 9920 and 9941); what the glasses' own stock path does to the mark, a `B` message and such a
+sub-message inside a batch are not read, and the shell sends none of them. A duplicate
 fid stays a silent skip (v1). Field **26** is the last Damage transfer's path (0 full, 1 rows). The ack still precedes
 the decode, so the shell reads them at its next telemetry read and journals a `glass` refusal note. The DWT µs figures
 are calibrated against one OS tick and read ~2.4 % low (§3's tick note).
@@ -632,7 +636,11 @@ on both lenses (the meeting's row 11).
   the new END); after a CLOSE or a release point it is refused (16) — the phone tracks closes in stream order, so it
   sends none. **A second PLAY over a busy area** closes the first (its END is already the shadow the second captures
   from). **A record, table, program or capture overwritten:** a cache write (12, 19, 25) whose entries meet an open
-  instance's read ranges closes that instance first, under the engine word. An instance has two read ranges:
+  instance's read ranges closes that instance first, under the engine word. A write of several entries is applied
+  entry by entry, in the message's order: before an entry is written, every open instance whose read ranges that entry
+  meets is closed, lowest slot first, and a closed instance takes its notify sequence number at that moment — two
+  instances closed by one message are therefore numbered in the order of the entries that closed them. Their bodies
+  are sent as §5.8 says. An instance has two read ranges:
   `[lowest, highest)` over its program record (its `length`), every v2 image record it names (from `off` to the end of
   its RLE stream, as the validator's walk finds it) and every easing table (`2 + 2n`); and its capture range. The
   phone's model computes the same two and keeps a program's records and tables together, so the first stays tight; a
@@ -2099,6 +2107,10 @@ walk (5) and values (12) positions, the step budget after their values.
   ui_task's claim does not fail). **The copy hook's direct path copies the shadow into the framebuffer except inside
   the job's rects**, read once. So a phone frame that lands while an instance owns is written into the shadow and shown
   everywhere but its owned rect. Nothing new is sent for it.
+  **The held copy does not read the lease:** with the lease lapsed and no message yet noticing it (a v1 frame reads no
+  lease), the copy still leaves the rects out, and only the instances take the stock path (§5.3) — the text's own reading,
+  measured on the host build of the fork's C (the differential fuzz's files 11059, 20172 and 25140; the vector
+  `v5-fzs-held-lapse`, filled by the fork's runner).
 - **Steps.** An owning instance draws a step only when k > d, on every path (its owned rect still holds step d). A
   present on the direct path that draws no step may carry its mode-24 hint as §4 allows (the owned rect's rows show what
   the panel already shows). **As built** (the second review pass, 2026-11-20): a present whose copy left an owned rect
@@ -3285,9 +3297,98 @@ walk).
   [rows] so the one read range stays tight; a cache write that meets an open ROWS instance's read range — the whole
   interval, which with [faces][rows] spans every resident row between the face block and the farthest row named, not
   only the rows it names — waits for it (≤ one motion, ≈ 0.3 s; TX-spec §2.4's P9).
-- **Resident lists** by `TX-spec.md` §0.7 and §2.4: the lists in use stay in Main's region for the session, the least
-  recently used goes first, a long list keeps a window of ≤ 64 rows rebased by LIST, and the rest load at open in one
-  message. Everything is re-staged after a release point (the cache is lease-scoped, §5.6), the list in front first.
+- **Main's staging on text rows** — where ROWS is staged for Main (the condition above, a 256 KiB session with BIND) and
+  the asked effect plays on rows: None, Depth, Slide, Fall, Scramble, Matrix. It lies in one piece from the start of Main's
+  region (§6.9: byte 98,304): the row table (a record per row form, pitch the row height) and the band table (a record
+  per band form, pitch the band's height), both RING where the list is a ring list (§7.8); the face block; the records,
+  every row form's, then every band form's, each in a room its words can grow into; the press; two pan slots of one
+  size, the pans in force in one and the other free for a change of the scroll rows. **Nothing else of Main's is
+  staged there:** no strip, no band pictures, no spare band slots, no item table (LIST's items 0xFFFF). Every parameter
+  of the pans and of the press is kind 3 (§7.8) or kind 0. **The press** (§6.4) is one ROWS segment of the band table,
+  m 1, role 0, its first row the cursor (kind 3, arg 0 — a tap's step is 0), from the band's plane one depth notch
+  forward over 3 steps on the ease-out, over a level-0 backdrop of the band's area, then HOLD. The phone keeps its own
+  picture of every row form and band form, unsent: each record was checked against it pixel for pixel when it was made,
+  belief's END is painted from it, and a row painted again is compared with it. **A changed row:** the record of each
+  form that draws otherwise is written in place, in its room, with no entry live (P9), and nothing else; a record past
+  its room stages Main again whole.
+- **What later parts read of it is one bound: the END of Main's staging** (the last byte of its second pan slot,
+  4-byte aligned). It comes from the layout in force — the rows' words, the atlas, the height — and is no constant of
+  the map. The wheel's block is laid down from the end of Main's region (byte 229,376, P9) and has its place
+  first; resident lists live between Main's end and the wheel's base; Main wins an overlap with one of them.
+- **A window's list on text rows** — every list other than Main's, where ROWS is staged (the condition above, a 256 KiB
+  session with BIND). The one in front is bound as glasses list 1, entries 3–5, slot 0, its tap report-only (no press);
+  the others stay staged beside it ("Resident lists", below). **What is staged**, in one piece: the row table and the band
+  table (both RING where the list is a ring list, §7.8), **the list's own face block**, the records — every row form's,
+  then every band form's, the band as the window's lens paints it with its rules, each in its room —, two pan slots of one
+  size; nothing else (no strip, no item table). The pans are Main's: the rows above, the rows below and the band, each
+  naming its first row by a kind-3 parameter, at the planes the window is drawn at; a notch's END is the window's own
+  paint at the moved cursor, the band with it. **Which effects play:** None, Depth, Slide, Fall, Scramble and Matrix on
+  every list as asked (Scramble's alphabet named by the list's own two tables, its roles and `box` as below; Matrix below);
+  Crush plays Slide and Flip plays Depth, said. **Where it lies:** between the END of Main's staging and the wheel block's base, in the
+  place the map gives it ("Resident lists"): the first one ends at the wheel block's base.
+- **The face block of a window's list** holds, beside the codes its rows draw: every ASCII character of its **line
+  faces** — the face that draws the most characters of its row forms, and the one of its band forms — and, of every
+  other face, the digits and the formats' characters (`%.,:;+-/()` and the units' letters of a size, a rate and a time),
+  but of a face a single row names (a preview of a font) only what it draws. So a changed count, rate, time or ASCII
+  title is codes; any other character is a PIECE in its record's own room. **The room** of a record is the larger of
+  the room its own size asks and the room the longest record of its form in the list asks, and never less than 160 B past
+  its own size: one such character with its picture. A line whose glyph boxes the form's edge cuts is a PIECE (§8.4: the
+  ink stays in the band), another one at every change: its record has that picture's bytes once more.
+- **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
+  per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
+  form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages
+  the list whole, once while that list stays in front, said; a later one keeps its staged record, and the phone
+  repaints that row after a notch.
+- **Where a window's list gives text rows up** — a row or a pan refused from records (the 80 % check at every cursor
+  included), a face its atlas lacks, the space too short for a list of 32 rows or fewer — it is staged as at stage 5
+  (§6.9, the strip), the reason said in the journal, and unbound where that form refuses it too. The space too short for
+  a longer list: a window of its rows (*A long list*, below), and unbound, said, where no window fits.
+- **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush or Flip chosen; a
+  session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
+  short — the reason said in the journal. With Cached text off Main is not staged at any stage.
+- **Resident lists** (a window's list, at stage 6). *The area* is the bytes of Main's region from the END of Main's staging
+  to the wheel block's base (the region's start while Main has no staging there; the place reserved for the block while
+  it is not placed): both bounds are read from the layouts in force each time, and neither is a constant of the map.
+  The wheel's block has its place first and Main wins an overlap: a list that either one's new layout meets leaves the
+  map and is staged again when it is next in front. *What is resident:* every window's list staged since the session's
+  start that has not left the map, each in one piece with its own face block; a holder in the map is a key, a byte range
+  and its last use, and is placed by its need in bytes, so a holder need not be a list. *A return* to a resident list
+  writes nothing into the cache: its staging is offered as it stands once every record of it is counted (field 17), LIST
+  names it under a new mark, the entries are SET and the cursor is named by the batch's answer; its rows are painted
+  again in idle and one that changed while it was away is written in place (below). A list is found by its window, level
+  and model, and several lists can share one (Settings' categories, Files' folders of one depth): the resident keeps the
+  title its window had while it was in front, and at a return under another title it is offered only after a compose
+  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew.
+  *Placing and eviction:* a list goes into the highest gap that holds it; where none does, the fewest lists whose removal
+  makes one leave the map. The list used last is kept wherever any other choice exists; among choices of equal number
+  that one goes whose most recently used list is the oldest. Never in a choice: a list whose motion may draw; where only
+  that stands in the way the new list waits for the motion's end. A list larger than the whole area evicts nothing and is
+  refused, or staged as a window of its rows (below), said.
+- **When a write waits** (stage 6, the hold). A motion of a list whose report said it drew may draw from its staging's
+  bytes until RIGHT's 114 body says its end (outcome 0 or 1, or outcome 3 with every step drawn), until the next fire of
+  its slot, or until the ack of a flush submitted with no burst open (the lone SETTLE's, or any later one). Every cache
+  write of the stage lane that meets those bytes, a record's first piece or a later one, stays with the phone until
+  then; nothing on the phone's clock releases it. A session start and a sleep also end it; a lapse, an atlas reset and
+  Cached text turned off do not: there the next fire of the slot or a later ack does. A list's own rows are written with
+  no entry live besides (P9).
+- **After a session's start or any release point** the cache is empty and the map with it. The list in front is staged
+  first. The window lists that were resident are staged again only while Main is in front with nothing over it, after
+  Main's staging and the wheel's block, the most recently used first, each from its window's view as it then is, and a
+  staging behind Main evicts nothing and keeps its list's own last use; one whose window shows another list by then, or
+  whose place would need an eviction, is left out, and is staged when it is opened.
+- **A long list** (more than 64 rows, or more than 32 that do not fit the area whole): its staging holds a window of 64
+  consecutive rows, counted round the list's end (a list this long wraps in its paint) — of 48, then of 32, where the
+  larger ones do not fit the area or the list has no more rows than that, said. The space alone makes a window smaller; a
+  row or a pan refused ends the attempt. The tables are plain, not RING, and LIST's count is the window's inner rows: the
+  rows the paint shows above and below the cursor stay inside the table at every cursor the list can hold, each kind-3
+  argument moved by the rows above. A notch past an inner end is the staged edge (§6.4) and the phone's. *The rebase:* when
+  the cursor stands within 12 rows of an inner end (a quarter of the inner rows in a window of fewer) with no burst open, the window moves so that the cursor stands in
+  its middle. The rows it gains are painted one a loop turn; then the list is withdrawn (its entries CLEARed), and in
+  one re-stage the records of the rows it loses are written over by those of the rows it gains, and the two tables are
+  written in place in the new order; the face block and the pans stay. The pans are checked at every cursor of the new
+  window (the 80 % of §7.12) before anything is sent. Once the write is counted the list is offered under a new mark:
+  LIST, the SETs, and an answer that names the cursor in the moved window. A notch between the withdrawal and the offer
+  is the phone's, said. A row gained that passes its record's room stages the list whole round the cursor, said.
 - **`box`** (D13, D16): with Scramble on text rows the phone draws the arriving rows' track (role 2) first and the
   leaving rows' track (role 1) after it over the same place, inside the arriving track's level-0 backdrop with backdrop
   none (§7.2's none-backdrop rule). The two segments have equal seeds (h0, opt bit 7 alike), n and N, the same
@@ -3299,6 +3400,14 @@ walk).
   simulator before the flash and on glass after it. The fit (K3) prices a band-high box only from a measured play,
   never at M0's glyph-sized 5.8 µs (§8.8): `txbench` gains a boxed play beside B5 (K1's second stage), run at the
   flash sitting.
+- **Matrix on text rows** (Main's and every window's list): the rows move one place under the rain, as at stage 5 (§7.11).
+  Five tracks: the list's whole area at level 0 under a WAIT of T; Depth's rows above and below (ROWS, level-0 backdrop);
+  the rain (GLYPHS kind 1, §7.6, reveal 0, backdrop none, linear over T) at the area's corner on each lens; Depth's band
+  over it. The rain's h0 comes from P3 (kind 3: the cursor before the move and the step), which both lenses compute alike,
+  and no tag is mixed in; no parameter is added. Its table (224 entries over the alphabet's noise glyphs) and its record
+  stand in the list's face block behind the alphabet, in every staging, so a change to or from Matrix writes the pans
+  alone. At step T no cell is lit: END is Depth's. Where a cursor's C passes 80 % of the cap (§7.12) the list gives text
+  rows up, said.
 - **Crush and Flip** stay on pictures (`TX-spec.md` §0.5): ROWS draws unscaled; Main keeps its pictures for those two
   effects and window lists play Slide or Depth for them.
 - **PULSE** is sent only with bit 13, stage 7 in force and flag 7 armed, never while Global Brightness is `auto` (the
