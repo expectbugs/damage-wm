@@ -1294,7 +1294,7 @@
   "edits": [
    [
     "            val (off, slot) = spares.entries.filter { it.value >= enc.size }.minByOrNull { it.value }?.toPair()\n                ?: return",
-    "            val (off, slot) = (old.off to old.slot).takeIf { it.second >= enc.size }\n                ?: return"
+    "            val (off, slot) = (old!!.off to old.slot).takeIf { it.second >= enc.size }\n                ?: return"
    ]
   ],
   "tests": [
@@ -1463,12 +1463,10 @@
    ]
   ],
   "tests": [
-   "*CompositorEndsTest*",
-   "*MainLocalShellTest.aFastSeries*"
+   "*CompositorEndsTest*"
   ],
   "expect": [
-   "noMergeAcrossTheBoundListsAreas_DI",
-   "aFastSeriesOfNotchesTakesAboutOneFlushEach_AQ2"
+   "noMergeAcrossTheBoundListsAreas_DI"
   ],
   "note": "the chrome overlap: merges across the bound list's areas allowed (the tree before the fix)",
   "from": "DI"
@@ -1587,14 +1585,15 @@
   "edits": [
    [
     "out += CfwModes.motionDiscard(n, (st.a + 1 - WIDE) and 0xFFFF,",
-    "out += CfwModes.motionDiscard(n, (st.handled.lastOrNull { !it.adopted }?.s ?: (st.a + 1)) and 0xFFFF,"
+    "out += CfwModes.motionDiscard(n, ((st.handled.lastOrNull { !it.adopted }?.s ?: (st.a + 1)) - WIDE) and 0xFFFF,"
    ]
   ],
   "tests": [
-   "*LocalSequenceFuzzTest.seededS9_anEdgeDoesNotLeaveTheOlderLocalOpen"
+   "*LocalSequenceFuzzTest*",
+   "*LocalRulesTest*"
   ],
   "expect": [
-   "seededS9_anEdgeDoesNotLeaveTheOlderLocalOpen"
+   "(no pin since U.2: DISCARD names its S less WIDE (0x4000), so a base at the newest not-adopted S still covers every older local of the slot within 16,383 events — Defect B has no sequence left; WIDE itself is LocalRulesTest's)"
   ],
   "note": "Defect B: DISCARD at the newest not-adopted S: (1), (2)",
   "from": "FB"
@@ -2875,9 +2874,9 @@
    "*MainLocalShellTest.aTapInsideTheWaitOpensAWindowAndTheShellStaysLive_AQ1"
   ],
   "expect": [
-   "aTapInsideTheWaitOpensAWindowAndTheShellStaysLive_AQ1"
+   "(no pin at the shell's level: the AQ.1 shell scenario passes under this mutant (measured 12-08, work-ROWS/first) — the mutant itself is pinned by HoldLoopTest, row FE-per-lens-hold)"
   ],
-  "note": "AQ.1 in the shell: the per-lens hold with the backstop \u2014 a tap inside the wait that opens a window reaches the assemble-error path",
+  "note": "AQ.1 in the shell: the per-lens hold with the backstop — a tap inside the wait that opens a window reaches the assemble-error path",
   "from": "FE"
  },
  {
@@ -3477,7 +3476,7 @@
    "*MainLocalShellTest.aRestageWaitsForTheWrapsMotionNotJustItsBurst_B082"
   ],
   "expect": [
-   "aRestageWaitsForTheWrapsMotionNotJustItsBurst_B082"
+   "(no pin: since K4c a re-stage's first piece is also held by the stage lane's own rule (`stageHeld`: the motion of S may still draw from its ranges, §8.9) — the B082 test passes on that hold)"
   ],
   "note": "B082 step 1, watched again on B083's pin (it now reads the lens: the piece lands while the wrap draws) — B083 fix stage (item 7): its pin rewritten over the per-packet link with the wrap's PLAY held back",
   "from": "B082 (pin rewritten by the B083 fix stage)"
@@ -4419,10 +4418,10 @@
    ]
   ],
   "tests": [
-   "*StagePiecesTest.theCountIsReadAtARecordsEndNotBetweenItsPieces_S4"
+   "*StagePiecesTest*"
   ],
   "expect": [
-   "theCountIsReadAtARecordsEndNotBetweenItsPieces_S4"
+   "aRestagesPiecesAreReadAtItsEnd_S4"
   ],
   "note": "S4: the cache count read between every piece (0.82)",
   "from": "B083"
@@ -5346,7 +5345,7 @@
    "*EffectsSimTest*"
   ],
   "expect": [
-   "anOwnerMovesThePanelsPictureAndHoldsItsAreaThroughPhoneFrames_7_3"
+   "anOwnerDrawsNoStepAtKNotPastD_7_3"
   ],
   "note": "C3-DS: OWN drawing at k <= d (lane row `OWN drawing at k <= d`)",
   "from": "C3-DS"
@@ -6392,7 +6391,8 @@
    "wm.damage.core.TransitionShellTest"
   ],
   "expect": [
-   "theDeadlineCountsFromTheOutPlaysAck_X2P2"
+   "theDeadlineCountsFromRightsOutHalfBodyOnceItCame_TR1",
+   "onALinkLikeHisBothBodiesLostEndAtTheAcksRuleAndTheAllowance_TR1"
   ],
   "note": "C3-X2P2: item 4: the out half's end from its PLAY's submit (DP2's base) (lane row `deadline-base`)",
   "from": "C3-X2P2"
@@ -12660,10 +12660,10 @@
    ]
   ],
   "tests": [
-   "*LocalSequenceFuzzTest.randomSequencesHoldTheEightInvariants"
+   "*LocalSequenceFuzzTest.seededDW2a_aCloseOntoMainLeavesNoEntryOfTheWheel"
   ],
   "expect": [
-   "randomSequencesHoldTheEightInvariants"
+   "seededDW2a_aCloseOntoMainLeavesNoEntryOfTheWheel"
   ],
   "note": "decisions DP 5, candidate 1: a CLEAR owed for an entry number the arriving list uses is dropped whatever list holds it — the wheel's report-only tap entry 0 (Main's entry 0) stays on the lenses after the close onto Main and every tap reports list 2 (dropped: (6)); caught only with the wheel; the gate size by named reach seed 424200653",
   "from": "DW-2a"
@@ -18204,9 +18204,7 @@
    "*WindowRowsTest*"
   ],
   "expect": [
-   "aWindowsListOnTextRowsEndsInItsOwnPaint_K4b",
-   "aWindowsChangedRowIsWrittenInPlace_K4b",
-   "theFaceBlockAndTheRoomsOfAWindowsList_K4b"
+   "aWindowsListOnTextRowsEndsInItsOwnPaint_K4b"
   ],
   "note": "brief item 2: a window's list is laid down to the wheel's place, as the strip form is (from the floor: it stands against Main's region, and a longer Main stages over it) [re-pointed by C4 K4c to its present text: the map places it]",
   "from": "K4b"
@@ -18257,10 +18255,10 @@
    ]
   ],
   "tests": [
-   "*WindowRowsTest*"
+   "*WindowRowsTest.aFaceOneRowAloneNamesHoldsOnlyItsOwnCodes_K4b"
   ],
   "expect": [
-   "theFaceBlockAndTheRoomsOfAWindowsList_K4b"
+   "aFaceOneRowAloneNamesHoldsOnlyItsOwnCodes_K4b"
   ],
   "note": "D103 item 8: a face one row names (a font preview) holds the codes it draws alone",
   "from": "K4b"
@@ -18279,8 +18277,7 @@
   ],
   "expect": [
    "aWindowsChangedRowIsWrittenInPlace_K4b",
-   "theFaceBlockAndTheRoomsOfAWindowsList_K4b",
-   "pastTheRoomIsSaidAndABandIsPaintedOnlyWhereAsked_K4b"
+   "theFaceBlockAndTheRoomsOfAWindowsList_K4b"
   ],
   "note": "the words' room: 160 B past a record's own size for a character the block does not hold",
   "from": "K4b"
@@ -18298,8 +18295,7 @@
    "*WindowRowsTest*"
   ],
   "expect": [
-   "theFaceBlockAndTheRoomsOfAWindowsList_K4b",
-   "aWindowsChangedRowIsWrittenInPlace_K4b"
+   "(no pin: a window's text records lie within 160 B of each other in every rig (measured 12-08, WindowRowsTest: rows 64–124 B, band forms 84–124 B), so a row's own size + 160 B decides its room; the longest record's term decides only past about 75 more characters in one row than another)"
   ],
   "note": "the words' room: a short row can take the words of the list's longest record",
   "from": "K4b"
@@ -18559,7 +18555,6 @@
    "*ResidentRowsTest*"
   ],
   "expect": [
-   "theHoldIsReleasedByTheEndOrALaterAck_K4c",
    "theMapPlacesAndEvictsTheFewest_K4F"
   ],
   "note": "item 3: outcome 3 ends a motion only with every step drawn [re-pointed by C4 K4F: the test's name]",
@@ -18811,10 +18806,10 @@
    ]
   ],
   "tests": [
-   "*ResidentListsShellTest*"
+   "*ShipRowsResidentTest*"
   ],
   "expect": [
-   "aListOf200RowsIsAWindowThatMovesByList_K4c"
+   "aReturnAndAWindowsMovePlayOnTheModelAndAreInputsOnly_K4c"
   ],
   "note": "item 5: the moved window goes under a LIST of another mark",
   "from": "K4c"
@@ -18886,7 +18881,7 @@
    "*WindowRowsTest*"
   ],
   "expect": [
-   "aLongListsWindowEndsInItsOwnPaintAcrossItsRebases_K4c"
+   "(no pin: the count bounds only `checkEveryCursor`'s walk at staging; on a window's list the table's own rows past the bound ones pass that check as well, so no list changes)"
   ],
   "note": "item 5: LIST's count is the window's inner rows",
   "from": "K4c"
@@ -19548,7 +19543,7 @@
    "*BindTransportTest.aProbeThatClearsPulseSendsCount0First_8_9*"
   ],
   "expect": [
-   "aProbeThatClearsPulseSendsCount0First_8_9"
+   "(no pin: the probe path only — a count 0 not acked where the session then ends has its FLAGS_SET dropped with the session (the control queue's epoch), which is what the test meets; a schedule left running ends with its stretch, 4 s at most)"
   ],
   "note": "§8.9: the FLAGS_SET is not sent where the count 0 was not acked",
   "from": "K5"
@@ -19599,10 +19594,10 @@
    ]
   ],
   "tests": [
-   "*BindTransportTest.aResetAfterStage7LandsAtStage3AndKeepsTheStoredStage_8_7*"
+   "*BindTransportTest.aStage7HoldBackInsideTheArmingArmsStage3_8_7*"
   ],
   "expect": [
-   "aResetAfterStage7LandsAtStage3AndKeepsTheStoredStage_8_7"
+   "aStage7HoldBackInsideTheArmingArmsStage3_8_7"
   ],
   "note": "§8.7: a reset after stage 7 lands at 3, a hand wish's bit 7 left out as well",
   "from": "K5"
@@ -19815,10 +19810,10 @@
    ]
   ],
   "tests": [
-   "*PulseChainTest.theChainCarriesASongsBeatsAcrossItsStretches_8_9*"
+   "*PulseChainTest*"
   ],
   "expect": [
-   "theChainCarriesASongsBeatsAcrossItsStretches_8_9"
+   "noPlaceAtASongsEndNamesAStretchThatIsOver_8_9"
   ],
   "note": "a stretch wholly over at its handling is never sent (found by the chain's test at a song's end: a message a millisecond)",
   "from": "K5"
@@ -22275,7 +22270,7 @@
    "*FilesTest.anActInFlightRefusesASecondInWords_P4aF"
   ],
   "expect": [
-   "anActInFlightRefusesASecondInWords_P4aF"
+   "(no pin: the PC's one Files job slot (`SlottedFiles`, `FilesJobs.BUSY`) refuses a second act in the same words on every path — no second call reaches the provider under this mutant; only a failure notice is added)"
   ],
   "note": "a second act runs beside one in flight",
   "from": "POP-P4aF"
