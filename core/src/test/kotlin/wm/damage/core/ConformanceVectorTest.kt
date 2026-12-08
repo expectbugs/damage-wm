@@ -435,6 +435,26 @@ class ConformanceVectorTest {
         assertEquals(emptyList(), out.problems, "the simulator disagrees with the firmware C:\n" + out.problems.joinToString("\n"))
     }
 
+    /** Stage VW: every file of the project's sets (`v1-` to `v7-`) whose `features` is a list names 0x11fdff, the image
+     *  planned for his glasses, so the fork's runner and this class play it on that build — or is one of
+     *  [KEEP_WITHOUT_C5D], the five that answer otherwise on it by design (and so do not name it). A new file whose list
+     *  misses the word fails here. Any folder: the fuzz's files (`fuzz*`) are not the project's sets. */
+    @Test
+    fun everyListNamesTheImagesBuildButFive_VW() {
+        val problems = ArrayList<String>()
+        for (f in vectorFiles(vectorDir())) {
+            val vec = Json.parseToJsonElement(Files.readString(f)).jsonObject
+            val name = vec["name"]!!.jsonPrimitive.content
+            val list = vec["features"] as? JsonArray ?: continue
+            if (!Regex("v[1-7]-.*").matches(name)) continue
+            val names = list.any { it.jsonPrimitive.int == C5D_FEATURES }
+            val why = KEEP_WITHOUT_C5D[name]
+            if (why == null && !names) problems += "$name: its features $list do not name 0x11fdff, the image's build (stage VW)"
+            if (why != null && names) problems += "$name: it names 0x11fdff, yet it is one of the five kept without it ($why)"
+        }
+        assertEquals(emptyList(), problems, "features lists:\n" + problems.joinToString("\n"))
+    }
+
     @Test
     fun theSelfTestPathMatchesTheNormalPath() {
         val out = runSelfTest(vectorFiles(vectorDir()))
@@ -1192,11 +1212,21 @@ class ConformanceVectorTest {
         const val C1_FEATURES = 0x1FF
         /** `FIRMWARE.md` §12.10: a build with the four §12 bits (14–17). */
         const val C5_FEATURES = 0x3FDFF
+        /** §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay) — the image planned for his glasses. */
+        const val C5D_FEATURES = 0x11FDFF
         /** §12.13 (AK1aF; the lead, D60 (3)): the sets every v7 input lists — bits 14 and 15, with 16, with 16 and 20 (decay),
          *  all four §12 bits. */
-        val V7_INPUT_SETS = listOf(0xFDFF, 0x1FDFF, 0x11FDFF, C5_FEATURES)
+        val V7_INPUT_SETS = listOf(0xFDFF, 0x1FDFF, C5D_FEATURES, C5_FEATURES)
         /** Stage AK1b-1: the sets a v7 input that holds BURN lists — the builds with bit 16. */
-        val V7_BURN_SETS = listOf(0x1FDFF, 0x11FDFF, C5_FEATURES)
+        val V7_BURN_SETS = listOf(0x1FDFF, C5D_FEATURES, C5_FEATURES)
+        /** Stage VW: the files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
+         *  host build at 0x11fdff, its filter off), by design. */
+        val KEEP_WITHOUT_C5D = mapOf(
+            "v5-pieces-old" to "it sends `src` 16, a value bit 14 defines (§12.13)",
+            "v5-shrink" to "it sends `src` 16, a value bit 14 defines (§12.13)",
+            "v7-after-c4" to "its waiting programs are refused 12 without bit 14 and taken with it",
+            "v7-order-c4" to "each value it sends is one bit 14 defines",
+            "v7-order-c5a" to "verb 8 is refused 5 only on a build without bit 16")
         /** The capability token Warp's out half is built with (TransitionsTest's). */
         val WARP_FX = wm.damage.core.motion.Motion.effects(wm.damage.core.wire.DamageMsg.Caps(2, 0xdff),
             wm.damage.core.wire.DamageMsg.FLAG_DRAW2 or wm.damage.core.wire.DamageMsg.FLAG_ENGINE or wm.damage.core.wire.DamageMsg.FLAG_EFFECTS)
