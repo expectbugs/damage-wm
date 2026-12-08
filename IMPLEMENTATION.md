@@ -1,8 +1,9 @@
 # Damage — implementation notes
 
 What runs and how. State today (builds, installs, counts): `REMINDER.md`; each build's record: `HANDOFF.md`;
-operations: `DAILY.md`. The phone halves of C1–C3 (motion programs, local input, the scroll effects and transitions)
-are the section "The phone's halves of C1–C3"; C2's guards also appear under "Review hardening".
+operations: `DAILY.md`. The phone halves of C1–C4 (motion programs, local input, the scroll effects and transitions,
+text rows, Pulse) and §12's modeled pieces are the section "The phone's halves of C1–C4"; C2's guards also appear
+under "Review hardening".
 
 **The topology** (`HANDOFF.md` §19, §79): **the phone shell drives (radio and shell, while the APK is up); the
 OpenRC `damage` service is the data provider — content, tmux, the windows' lanes and the PC record on the content
@@ -217,8 +218,37 @@ mouse, on a pixel-exact replica.*
   a category a host supplies before its window exists — the phone's "Bastion" (`bastion/BastionRows.kt`); a window
   built later returns the same row ids and wins by name. Shared rows in it go through `Shell.sharedRow`
   (`ShellSettings`, on the PC record); the phone's own rows live in its preferences.
-- **Decision 6**: an ORDINARY notification arriving while the wheel, the context menu or the keyboard is open
-  waits behind it; an EMERGENCY cancels the surface (the keyboard's draft kept) and shows first.
+- **The popover family** (`POPOVER.md`, built in stages P1–P4b; `shell/Popover.kt`, `PopoverBlocks.kt`,
+  `Notifications.kt`): **one modal stack** (`PopoverStack`), read once per decision from the surfaces' own state — the
+  wheel, a box on the menu's surface (MENU, a CONFIRM or a DECK), the keyboard, a notice, in that order; the top has
+  focus and takes the input. MENU and the keyboard refuse each other and the wheel; the wheel displaces both. An
+  ORDINARY notice that arrives under an open box shows beneath it one depth notch back (`PopoverStack.STEP`), without
+  focus, its timer waiting, and takes focus when the box closes; behind the wheel or the keyboard it waits; an
+  EMERGENCY cancels the surface (the keyboard's draft kept) and shows first. **The dim:** the content behind an open
+  box goes to ⌊level/2⌋ in the open's own flush, as one mode-22 LUT over the content rect (`PopoverDim`,
+  `Compositor.declareLut`), and the shell's truth is mapped the same way, so belief and both shadows agree; held cells
+  keep the LUT until their release, a close drops it, and the next compose is the dismiss. **One paint**
+  (`BodyText`, `Block`: text, heading, key and value, rule) for a menu's rows, a notice's body and rows, a confirm's
+  body and a deck, at one pitch from the measured face; nothing is cut, a body taller than its box scrolls inside it.
+  **The notice** (`NoticeSurface` the box, `Notifications` the policy): a host notice carries actions
+  (`Notifications.HostAction`) as rows under its body, the first row Open where the notice names a window and
+  Dismiss where it names none; a tap on an action row starts it once through the host's one door
+  (`Shell.noticeActions`), and the row shows the answer's words (`actOnRow`, `noticeActionAnswered`). A bus alert's
+  box carries `Acknowledge` (`AlertDelivery.ackAction`): on the phone `AlertAckDoor` sends the same `ack {id,
+  episode}` the notification's button sends (`Acknowledged`, `Already ended`, `Home: no answer`); a host with no door
+  (the PC's shell, a tool) says so on the row and sends nothing. **CONFIRM** (`app/Confirm.kt`; `ConfirmSpec`,
+  `ShellServices.openConfirm`, `ask`): every confirm on the glasses — Files, Torrents, Music, Feed, Tmux, Reader,
+  Games — is a box on the stack, worded by the window core's `confirmOf` where it has one (`FilesCore`,
+  `TorrentsCore`, `TmuxCore`, `ReaderCore`), the presenter elsewhere: the title and body whole, Cancel at rest, the act
+  one notch under it, a `double` act asked a second time ("This cannot be undone."); the act runs once after the box
+  closed, on what it captured at the open, and every other end (a double-tap, the wheel, another window, a new
+  height, a session start, the glasses' sleep) runs nothing. **DECK** (`DeckSpec`: a body, no rows): Files' Stats (a
+  file's, the trash's) and Torrents' Stats; a notch moves a line, a tap or a double-tap closes. **The held repaint:**
+  a window's render asked while a confirm or a deck is up waits for the box's end (`Shell.heldRender`,
+  `askHeldRender`), so the dimmed pane behind it sends nothing (measured on the simulator, height 480: Torrents' polls
+  behind its Stats 0 flushes where they took 3). An ask's record is the notice record's ("The shared window core").
+  `PopoverDimTest`, `PopoverBlocksTest`, `OverlayCachedPaintTest`, `NoticeTimerTest`, `AckActionTest`,
+  `AlertDeliveryTest`, `OracleWalkTest`; desktop `ConfirmBoxTest`, `NoticeActionsTest`.
 - **Long-press defaults off** (`DESIGN.md` §1.2/§1.3): a bare long-press is a no-op everywhere. The
   switcher opens by the chord: long-press, then double-tap within 800 ms of the release (event 9 arms, event 10
   refreshes; a mistimed chord is plain back). The Settings row **"Long-press": off / switcher** restores the
@@ -396,7 +426,8 @@ lead's decisions; `CONTRACT.md` §7, §11.2; `BASTION.md` F13). Rules and the co
   Ns`); a
   truncated answer is reconciled and sets `lastSeq`; every re-ask is paced (5 s, else the next ping); an unapplied push
   is journaled once per reason per connection. One record drives the glasses notice
-  (`Shell.notifyFromHost(…, gatedBy = "Bastion")`, gated by the category's own rows, never by `Notify · Damage`) and
+  (`Shell.notifyFromHost(…, gatedBy = "Bastion")`, gated by the category's own rows, never by `Notify · Damage`; its
+  box's `Acknowledge` row: the popover family, under "The mirror, the keeper and the replicas") and
   the Android notification (channels "Bus alerts", "Bus alerts · urgent", "Home unreachable"; an Acknowledge button
   that sends `ack`; not behind Global `Phone notifications`). Quiet hours (Global, shared; default off) hold a NORMAL
   raise or repeat and release each still-raised alert once at the end, "since HH:MM"; a NORMAL clear inside them is
@@ -494,9 +525,14 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   (`window.reader`). `ReaderWindow(…)` is the compatibility factory over a
   `MemoryRecord` that tools, `SelfCheck` and tests build. An old `window.reader.conv` key stays in his stores, unread.
 - **The notice record** (`Notices`, `NoticeCore`, `NoticeMirror`): items `rec.notices.<source>:<thread>`, raised
-  on the PC only (Torrents' done and error notices among them), read and dismissed from input on any interface, ordered
-  by occurrence (`Notices.RULE`). Each host's `NoticeMirror` keeps its notice cursor and pops only what is raised past
-  it; with no shell on the PC its cursor follows the top. `heldUntil` carries Quiet hours' decision.
+  on the PC (Torrents' done and error notices among them) or by the agent (`Notices.CLAUDE`, its own source only), read
+  and dismissed from input on any interface, ordered by occurrence (`Notices.RULE`). Each host's `NoticeMirror` keeps
+  its notice cursor and pops only what is raised past it; with no shell on the PC its cursor follows the top.
+  `heldUntil` carries Quiet hours' decision. One record for notices and asks (POP P1): `kind` notice or ask, an ask's
+  `choices`, `multi`, `text` and `doc`; the op `answer` (level control) ANSWERS an ask, the raiser's `withdraw` takes a
+  record back, and ANSWERED and WITHDRAWN end an occurrence as DISMISSED does, the first ending standing; nothing ends
+  an unanswered ask on a clock. No interface offers an answer yet: the pages show an ask as a notice
+  (`notices.mjs`).
 - **Torrents and Files**: `TorrentsCore` and `FilesCore` hold their own rows in the record (Torrents' search
   recents and Notify rows; Files' clipboard, sort and hidden), with `TorrentsGlasses` / `FilesGlasses` as the glasses'
   presenters and `TorrentsScopes` / `FilesScopes` serving the pages; ops into the torrent client and the filesystem are
@@ -720,8 +756,8 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
-- **At ladder stage 5** the progress bar and Music Mode's Scope are held lanes the glasses play (`MUSIC.md` §14.2;
-  "The phone's halves of C1–C3" below).
+- **At ladder stage 5** the progress bar, Music Mode's Scope and the lyric Wipe are held lanes the glasses play
+  (`MUSIC.md` §14.2; "The phone's halves of C1–C4" below).
 - **Harnesses**: `ScriptedMusic` (the selfcheck walk incl. Music Mode with the queue ADVANCING, then at 130 % and
   the tallest face; snapshot scenes 30–39); `--music-check` (read-only; asserts a track the catalog FLAGS as
   having art extracts one); `MusicTest`, `MusicWindowTest`, `MusicModeTest`, `ResolverTest`, `LyricsFetchTest`,
@@ -837,7 +873,7 @@ ladder (`DESIGN.md` §3): the Global row moves everything with the selection bar
 The firmware's **64 KiB lease-scoped texture cache** and three draw modes (on contract 2 the cache is sized by op 5,
 160 KiB a session, and modes 17–19 draw and write it — `FIRMWARE.md` §4; on a C1 build or later the ladder's stage 2
 and up asks 256 KiB, `CfwModes.CACHE2_MAX_RIDERS`, and what lies above the atlas there is `CfwModes.reserveAbove` —
-the section "The phone's halves of C1–C3"); the compositor uses it behind the Global `Cached text` row.
+the section "The phone's halves of C1–C4"); the compositor uses it behind the Global `Cached text` row.
 
 - `wire/CfwModes.kt` — `cleanup()` (11), `cacheUpdate()` (12), `drawImage()` (13), `drawCachedText()` (14),
   `options()`, `xAdjust()`; every builder refuses what the firmware would reject in silence (mode 13's exact
@@ -1040,11 +1076,13 @@ fork's C (`~/damage-cfw`).
   and C3, the C1–C3 comparisons, the ship vectors), `DevProbeTest` (4). The fork's side: `host/test_damage_ext.py`,
   `host/run_self_test.py`.
 
-## The phone's halves of C1–C3 (`HANDOFF.md` §85, §90–§92, §98–§101)
+## The phone's halves of C1–C4 (`HANDOFF.md` §85, §90–§92, §98–§101, §105)
 
-The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input) and §7 (C3, effects); the plan is `MOTION.md`
-§7; operating the ladder is `DAILY.md`. Nothing here is sent unless its ladder stage is armed on a build that reports
-its DamageCaps bit (7–8 C1, 10 C2, 11 C3, 12–13 C4). C2's guards are under "Review hardening".
+The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
+Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
+Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
+C3, 12–13 C4); §12's bits 14–16 are modeled, and nothing sends their programs yet. C2's guards are under "Review
+hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
@@ -1061,7 +1099,8 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3, 12–13 C4). C2's guards are under "
   `websockets`; no self-test. Stage 4 is the way back from 5 without a Claude session.
 - **The motion DSL and its encoders** (`motion/Motion.kt`, from §5's and §7's text, never the fork's C):
   `Motion.program` builds a version-1 program (tracks, segments, eases; FILL · DRAW · REVEAL · WAIT), `program2`
-  version 2 (OWN, LAND; PIECES, SHRINK, GLYPHS) only through the gate's token `Motion.effects` (EFFECTS in force);
+  version 2 (OWN, LAND; PIECES, SHRINK, GLYPHS; §12's FLOW and BURN, below) only through the gate's token
+  `Motion.effects` (EFFECTS in force);
   `play` · `playAfter` · `retarget` · `close` · `commit` encode mode 26 (`CfwModes.motion*`), `CfwModes.bind*` mode 27,
   `CfwModes.zwrite` mode 25; `Motion.end` is the END applied to the shell's belief (§5.6); `MotionProgram.cost` is
   §7.12's cost. What §5.5 would refuse offline is refused loudly (`LintError`). `MotionDslTest`, `Version2MotionTest`,
@@ -1099,8 +1138,8 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3, 12–13 C4). C2's guards are under "
   follow the run (`Shell.pumpLane`, LO-1). It plays its app's own `Scroll effect` row (`ShellSettings.scrollEffectOf`: None · Depth · Slide · Fall,
   `ScrollEffects.WINDOW_EFFECTS`; at "default" and on Settings' own lists `Animations`' effect, of which Crush plays
   Slide and any other outside those four Depth, said: `ScrollEffects.playsFor`); a change re-makes its pans alone.
-  `WindowListShellTest`, `WindowListCheck` (`--local-check`'s and `--motion-check`'s window-list cases), the
-  `v5-ship-list1-*` vectors.
+  At stage 6 it is staged on text rows instead (below). `WindowListShellTest`, `WindowListCheck` (`--local-check`'s
+  and `--motion-check`'s window-list cases), the `v5-ship-list1-*` vectors.
 - **The local scroll** (C2, stage 4): a ring notch fires on the glasses from its SET; RIGHT's report (notify 115,
   `TransportEvent.Applied`) is answered by the phone's rules (`local/LocalRules.kt`: COMMIT · DISCARD · SETTLE, one
   answer per bound slot per batch; `Taps` phone · report (the default) · glasses); a mode 27 that did not land is
@@ -1109,36 +1148,52 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3, 12–13 C4). C2's guards are under "
   `MainLocalShellTest`.
 - **The scroll effects and the fit** (`motion/ScrollEffects.kt`, K1-1; the `Scroll effect` row): None · Depth (the
   default) · Slide · Fall in version 1 from stage 4; Crush, Flip's width turn, Scramble and Matrix in version 2 at stage
-  5 (`DESIGN.md` §4.2). **Matrix**
-  (C3 DM-2a; Main's list only, a window's list plays Depth) is Depth's move with noise glyphs raining down through the
-  rows, seeded from the entering row's band form so both lenses draw one picture; its records (the noise glyphs, their
-  table, the alphabet, the rain record: `ScrollEffects.rainRecords`) are part of Main's staging, laid last and given up
-  first (Matrix then plays Depth, said), so a change into or out of it stages the list again whole, with Main in front
-  (`ScrollEffects.hasRecords`, `ListStaging.remake`). **Scramble** (C3 DM-2b; Main's list only, a window's list plays
-  Depth) keeps the rows in place and changes their letters in random order to the new ones, one seed for both lenses;
-  its records (the rows' cells and the private faces they are drawn in: `ScrollEffects.scrambleRecords`) are part of
-  Main's staging as Matrix's are, laid last and given up first (at 160 KiB it plays Depth, said). Its noise and Auto's
-  floor at N + 1, where every letter changes at once: `FIRMWARE.md` §7.11. A notch's period is fitted on the effect's
-  painted area: C2's fit `ListStaging.timing` (P0 with a margin, inside 16..128 ticks), at stage 5 the fast DRAW path's
-  `ListStaging.fastStepMs` (§7.12; four modeled figures, the fourth for Flip's scaled turn), both through `timingOf`;
-  Auto frames take the steps that fit `Scroll length`, and the glasses' measured period (notify 114 field 9) raises the
-  period. `ScrollEffectsTest`, `MainLocalShellTest` (Matrix's and Scramble's re-stagings), the `v5-dm-rain-fire`,
-  `v5-ship-ring-matrix-352`, `v5-dm-cells-fire` and `v5-ship-ring-scramble-352` vectors.
+  5 (`DESIGN.md` §4.2). **Matrix** (C3 DM-2a; at stage 5 Main's list only, a window's list plays Depth) is Depth's
+  move with noise glyphs raining down through the rows, seeded from the entering row's band form so both lenses draw
+  one picture; its records (the noise glyphs, their table, the alphabet, the rain record: `ScrollEffects.rainRecords`)
+  are part of Main's staging, laid last and given up first (Matrix then plays Depth, said), so a change into or out of
+  it stages the list again whole, with Main in front (`ScrollEffects.hasRecords`, `ListStaging.remake`). **Scramble**
+  (C3 DM-2b; at stage 5 Main's list only, a window's list plays Depth) keeps the rows in place and changes their
+  letters in random order to the new ones, one seed for both lenses; its records (the rows' cells and the private
+  faces they are drawn in: `ScrollEffects.scrambleRecords`) are part of Main's staging as Matrix's are, laid last and
+  given up first (at 160 KiB it plays Depth, said). Its noise and Auto's floor at N + 1, where every letter changes at
+  once: `FIRMWARE.md` §7.11. A notch's period is fitted on the effect's painted area: C2's fit `ListStaging.timing`
+  (P0 with a margin, inside 16..128 ticks), at stage 5 the fast DRAW path's `ListStaging.fastStepMs` (§7.12; four
+  modeled figures, the fourth for Flip's scaled turn), both through `timingOf`; Auto frames take the steps that fit
+  `Scroll length`, and the glasses' measured period (notify 114 field 9) raises the period. `ScrollEffectsTest`,
+  `MainLocalShellTest` (Matrix's and Scramble's re-stagings), the `v5-dm-rain-fire`, `v5-ship-ring-matrix-352`,
+  `v5-dm-cells-fire` and `v5-ship-ring-scramble-352` vectors.
 - **The ring list** (C3 DM-0, 0.84): at stage 5, where Main's paint wraps (his eight rows at 288 and 352), the list is
   bound with LIST-RING (`CfwModes.bindListRing`, `BoundList.ring`); the strip carries the other end's rows as margins
   and no wrap record, and the phone measures the cursor modulo the count (`BoundList.distance`). `LocalRulesTest`,
   `MainLocalShellTest`, `LocalSequenceFuzzTest`, the ship vectors.
-- **The transitions** (C3; `motion/Transitions.kt`, `shell/TransitionRun.kt`; stage 5 only): Select, Close / Back
-  (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Depth · Warp · Flip · Fall ·
-  Glitch · Explode · Fade · Build · Encode · Matrix · The Batman · CRT off/on, one picked at random among those checked at each act. Two halves
-  over one area: the out half (an OWN program, slot 2) moves the leaving picture in place; the arriving frame goes in
-  as many flushes as it takes, and the last carries the in half's PLAY-AFTER (slot 3, `after` 2; OWN + LAND, drawn
-  from the shadow). Every flush from the out PLAY to the end is held by both owners, so it plays in full. **The end
-  rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both slots at RIGHT's out-half body plus T
-  periods plus `BODY_ALLOWANCE_MS` (500), or, with no out-half body, the acks' rule plus `ACKS_ALLOWANCE_MS` (750).
-  Records in two 2 KiB slots above the atlas (`CfwModes.TRANSITION_SLOT`), A1's emblem block in the atlas's top 2 KiB below them (`EMBLEM_BLOCK`); Encode and Matrix draw from the atlas's
-  fonts (`motion/CellLists.kt`) and hold every other cache write while they run (`TransitionRun.holdsCache`).
-  `TransitionsTest`, `TransitionShellTest`, `CellListsTest`, `TransitionRehearsal` (`--motion-check`'s frames).
+- **The transitions** (C3; `motion/Transitions.kt`, `shell/TransitionRun.kt`; stage 5 and up): Select, Close / Back
+  (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Select and Close / Back offer
+  Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT off/on, Lock Screen Fade · Build ·
+  Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), one picked at random among
+  those checked at each act. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
+  in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
+  (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
+  owners, so it plays in full. **The end rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both
+  slots at RIGHT's out-half body plus T periods plus `BODY_ALLOWANCE_MS` (500), or, with no out-half body, the acks'
+  rule plus `ACKS_ALLOWANCE_MS` (750). Records in two 2 KiB slots (`CfwModes.TRANSITION_SLOT`) above the emblem block,
+  the atlas's top 2 KiB (`EMBLEM_BLOCK`); Encode and Matrix draw from the atlas's fonts (`motion/CellLists.kt`) and
+  hold every other cache write while they run (`TransitionRun.holdsCache`). **The Batman and CRT off/on** (A1;
+  `Transitions.batman`, `crt`; each its own reverse): the Batman dims the old screen to black in place (PIECES layer
+  old, 15 → 0) under his emblem growing from 24 to 650 px wide and 12 px forward, then brings the new screen up behind
+  it as it shrinks back; CRT squashes the old screen into a 2-row line at the centre, then the line shrinks to a dot and
+  widens again while the new screen powers on (`crtPhases`). The emblem (`motion/Emblem.kt`: a 160-px version-2 record
+  from `design/brand/damage-logo.png`, committed as a resource that the desktop's `EmblemGen` regenerates and
+  `EmblemTest` compares) is written into the block once a session, with EFFECTS in force and a tier checking the
+  Batman, through the stage lane's own door in idle — after the atlas, Main's staging and the list lane, ahead of the
+  notice's programs, never while a glyph run holds the cache writes — and counted by the ledger
+  (`Shell.pumpEmblemStage`); until the count proves it the Batman leaves the act's pick, with the reason
+  (`emblemSource`). CRT's record rides its act's slot. Under `Auto` both play their own fit, not clamped at 16 frames:
+  a period of 16 ticks, the floor, and as many steps a half as the length holds (28 frames at 450 ms); the Batman's
+  peak steps fold on the glasses (the 114's field 9 says by how much), and CRT's step, 0.5 ms + 0.036 µs a pixel of
+  its in half's tracks, is 14 ticks at 640 × 480 (modeled), under the floor; an explicit `Frames` plays as for every
+  effect (`Transitions.timingFor`). `TransitionsTest`, `TransitionShellTest`, `CellListsTest`, `EmblemBlockTest`,
+  `TransitionRehearsal` (`--motion-check`'s frames).
 - **The notice on the engine** (`motion/PopupPrograms.kt`, K1-4a; a 256 KiB session with BIND in force): the focus
   timer as one program in slot 2 (17 steps at 128 ticks, 2.0 s) and the Fade and Slide arrivals as their own PLAYs,
   written into the top 16 KiB of the stage reserve (`CfwModes.NOTICE_REGION`, `Shell.pumpNoticeStage`) and counted by
@@ -1164,6 +1219,42 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3, 12–13 C4). C2's guards are under "
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
   `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` and
   `music-wipe-*` strips.
+- **Text rows** (C4 K3–K4; stage 6 with DamageCaps bit 12; the records `FIRMWARE.md` §8.4–§8.5, the phone's rules
+  §8.9): where `ResidentRows.notInForce` gives no reason — bit 12, stage 6 armed with EFFECTS in force, Global `Cached
+  text` on, a 256 KiB session with BIND — a list's rows go to the glasses as text. `motion/RowRecords.kt` describes each
+  row form and band form from the paint its picture was drawn with (RUNs of the atlas's glyphs, PIECEs, FILLs) and
+  checks the record against that picture pixel for pixel; a row it cannot say goes as one PIECE of its picture, said.
+  `ListStaging.textRowsOf` / `assembleRows` lay the row table, the band table, the list's face block (the codes its
+  rows draw and every ASCII character of its line face) and each record in a room sized for the longest words its
+  form can take (`wordsRoom`, `recordRoom`), then two pan slots. **Main** on text rows stages that, its press (a ROWS
+  segment of the band table at the cursor) and nothing else: no strip, no band pictures, no item table; the phone
+  keeps its own 8-bit pictures of every form (`rowPics`) for its belief at END (`paintRows`). **A changed row** writes
+  only the record of each form that now draws otherwise, in place; past its room, or naming a face the block lacks,
+  the list is staged whole, said (`ListStaging.restage`, `Restage.Outgrown`). **Effects:** None, Depth, Slide, Fall,
+  Scramble and Matrix play on text rows (`ScrollEffects.ROWS_EFFECTS`, `rowsPan`: band tracks over the tables,
+  Scramble as pairs of an arriving and a leaving row, Matrix as Depth's tracks under the rain); Crush and Flip keep
+  Main's stage-5 pictures and on a window's list play Slide and Depth, said (`playsOnRows`); an app's `Scroll effect`
+  row offers Scramble and Matrix at stage 6 (`ScrollEffects.APP_EFFECTS`). A step's period is fitted on the glyphs it
+  draws (`rowsTiming`, `rowsGlyphsPerStep`). **Every window's list** is staged the same way in the window form
+  (`ListForm.STRIP_WINDOWS`, no press), laid downward into the space the map gives it. **Resident lists**
+  (`shell/ResidentRows.kt`, `Shell.WindowListBind`): the window lists staged since the session's start stay
+  between the end of Main's staging and the wheel's block; a return to one writes nothing — it is offered as it
+  stands once counted, a row changed while away written in place; a new list takes the highest gap or evicts the
+  fewest, never the one used last and never one whose motion may still draw (`ResidentRows.place`); a stage-lane
+  write that meets a list whose report said it drew waits for RIGHT's 114 body, the slot's next fire or the ack of a
+  flush sent with no burst open (`ResidentRows.holds`); after a session start the lists are staged again behind Main,
+  most recently used first, evicting nothing (`stageAgain`, `ListStays`). **A long list** (more than 64 rows, or 33
+  to 64 that do not fit): a window of 64 rows, then 48, then 32 (`RowWindow`), moved when the cursor comes within 12
+  rows of an inner end (a quarter of a smaller window's): the list withdrawn, the records of the rows it loses
+  overwritten by those it gains, the tables written in place, a new LIST once counted (`ListStaging.rebase`). Where a
+  condition fails, or a list gives text rows up, it is staged as at stage 5, byte for byte, and the journal says why
+  once per reason ("on pictures, not text rows — …"). **The engine's twin:** `sim/MotionSim.kt` and `EffectsSim.kt`
+  model GLYPHS kind 2 ROWS (the row table's walk and its refusals, the cull, the two-stage LUT, the roles, `box`, the
+  budget term) on a build reporting bit 12 (`GlassFirmwareSim.FEATURE_ROWS`); `Version2MotionTest` rebuilds every v6
+  ship vector's row records through the DSL. `RowRecordsTest`, `RowsDslTest`, `RowsSimTest`, `MainTextRowsTest`,
+  `MainTextRowsShellTest`, `MainFinalLayoutTest`, `WindowRowsTest`, `WindowRowsShellTest`, `ResidentRowsTest`,
+  `ResidentListsShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
+  `--local-check`'s and `--motion-check`'s stage-6 cases, the `v6-ship-*` vectors.
 - **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
   period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
   next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone, a new stretch only into an
@@ -1175,6 +1266,18 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3, 12–13 C4). C2's guards are under "
   notes say each one sent, stopped or failed (a refused image is a "failed") and why none is; RIGHT's refusal of one is a
   `motion` note. `PulseChainTest`, `PulseShellTest`,
   `BindTransportTest`.
+- **§12's first pieces, modeled** (AK1; DamageCaps bits 14–16, `FIRMWARE.md` §12): the model (`sim/MotionSim.kt`,
+  `EffectsSim.kt`) and the DSL (`Motion.flow`, `Motion.burn`, `Motion.Profile`) hold FLOW (verb 7: the picture's lines
+  moved along one axis by a line profile), the vacated part that shows the new screen (`src` 0x10, 0x11, with its ramp)
+  and the later track that waits out a move (§12.8) — bit 14; SHRINK's carry, row profile and quiver — bit 15; BURN
+  (verb 8: a fire front rising from the bottom) — bit 16; 15 and 16 each with 14 (`GlassFirmwareSim.FEATURE_FLOW`,
+  `FEATURE_SQUEEZE`, `FEATURE_BURN`). PIECES model 3 (the fall, bit 17) is not built. No transition, scroll effect or
+  setting names these pieces, so the phone sends none of them. The v7 set (23 files: vacate, profile, flow old and
+  new, after, shrink path and profile, burn, order, budget and their fold pairs; filled by the fork) pins the model
+  against the fork's C on both lenses at every step; the v3–v6 vectors carry the new feature sets with their
+  expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential
+  fuzz draws them under `firmware/fuzz_vectors.py --c5a`. `ReshapeSimTest`, `BurnSimTest`, `Version2MotionTest`,
+  `ConformanceVectorTest`.
 - **`Animations`** (`shell/SettingsWindow.kt`; the fields in `ShellSettings`, on the PC record): a category on a BIND
   build, one row per tier opening its sub menu (0.84): Scroll (`Scroll effect`, `Scroll length` 300 ms, `Scroll
   frames` Auto); at stage 5 Select, Close / Back, Lock Screen (450 ms, 10 frames, a checkbox per effect; Depth, Depth,
@@ -1397,8 +1500,9 @@ the sections cited):
   every `syncLayout`; `ContentKit` hangs the rows above from the lens; every window's second lens line is placed
   by `Draw.lineBelow`. `Review29Test`. Do not put `Layout.ROW_H` back into a paint path or `+34` into a lens.
 - **The shell's own surfaces measure their rhythm from the chrome face** (§28.2): `MenuSurface.titleH()/rowH()`,
-  `Notifications.srcH()/pitch()/roomFor()`, `Switcher.paint`'s `bandH`, `TableLayout(statusH, lineH)` +
-  `HoldemView.paintSeat`. The design numbers are the FLOOR, so 100 % is pixel-identical. No pitch constants.
+  `NoticeSurface.srcH()/pitch()/roomFor()` (the rows' pitch `BodyText.pitch()`), `Switcher.paint`'s `bandH`,
+  `TableLayout(statusH, lineH)` + `HoldemView.paintSeat`. The design numbers are the FLOOR, so 100 % is
+  pixel-identical. No pitch constants.
 - **A generation bump and its in-flight flag are ONE operation** (`GamesWindow.cancelPacer`, §28.1).
 - **Events 9/10 are UNATTRIBUTED** (`EventSource` absent, source 0; `HANDOFF.md` §11–§12). Do not reintroduce a
   source gate on events 9/10,
@@ -1510,7 +1614,7 @@ Every review's pins were run against the unfixed tree and watched to fail before
   walk of the §1 grammar at all four heights, belief = glass = per-lens TRUTH after every settle);
   `Review28Test`, `Review29Test`, `Review30Test`; `WrapEstimateTest` and the §40 pins; `SilentGlassesTest` and
   the §42 pins; `TextureCacheTest`, `AckStatusTest`; `FeedTest`, `FeedWindowTest`, `FeedNetTest`; `DevProbeTest`,
-  `ConformanceVectorTest`, `DamageMsgTest` (§49); C1–C3's sets (the section "The phone's halves of C1–C3").
+  `ConformanceVectorTest`, `DamageMsgTest` (§49); C1–C4's and §12's sets (the section "The phone's halves of C1–C4").
   ⚠ `FeedWindowTest.deepLinksResolveEveryForm` misses in some
   full runs (§49.6: the window flips to comic #1, which `ScriptedFeed` cannot serve; the trigger is unknown).
 - `./gradlew :desktop:test` — the BlueZ glue over a fake link (`BlueZTransportTest`), `CliTest` (the argument list),
@@ -1519,7 +1623,7 @@ Every review's pins were run against the unfixed tree and watched to fail before
   `FeedStripsTest` (the real xkcd PNG through the decoder), `FilesThumbsTest`, `NoticeTimerRenderTest`,
   `TerminalLibraryTest` (the library's pin), `MotionCheckTest` (C1), `HealthPartsTest` (the PC's health readers),
   `HostTagFitTest` (the link cell's tags on the real faces).
-- `--motion-check DIR` and `--local-check DIR` (C1–C3; the section "The phone's halves of C1–C3") — part of a C build's
+- `--motion-check DIR` and `--local-check DIR` (C1–C4; the section "The phone's halves of C1–C4") — part of a C build's
   gate (`HANDOFF.md` §100.7).
 - `--selfcheck` — the whole stack scripted end to end with real fonts: ink budgets, input grammar, persistence
   byte-behaviour, zero faults/failed flushes/sticky flags. **The per-lens TRUTH oracle runs on EVERY settle**
