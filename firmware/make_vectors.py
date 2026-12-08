@@ -21,7 +21,8 @@ the reference; a disagreement is a finding about the simulator or about the docs
 
 A file that already exists keeps the expectations of the longest prefix of steps whose inputs (and vector-level
 keys) did not change: those are the C's answers to the same input. Every step from the first changed one on is
-written with an empty expectation, for the fork's `host/run_vectors.py --write` to fill.
+written with an empty expectation, for the fork's `host/run_vectors.py --write` to fill. A `features` list widened
+to more builds keeps them too. Every list names 0x11fdff (FEATURES_C5D) but five (NO_BIT14, the -c4 and -c5a v7 inputs).
 
 Ops in a step: {"tick": ms} sets the firmware clock, {"lease": "acquire"|"release"}
 sends the framebuffer lease op, {"msg": HEX} is one completed image message; Phase 2
