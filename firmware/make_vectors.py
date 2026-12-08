@@ -1765,10 +1765,10 @@ FEATURES_C5A = 0xFDFF                      # §12.10, §12.13: C4's 0x3dff plus 
                                            # and bit 15 (the squeeze) — the fork's first §12 build
 FEATURES_C5B = 0x1FDFF                     # §12.13: with bit 16 (BURN) too
 FEATURES_C5 = 0x3FDFF                      # §12.10: a build with all four §12 bits (14–17)
-V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5]   # §12.13: the sets every v7 vector carries, added to every v3–v6 list
-FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the fork's build that
-                                           # reports it answers every v7 input as 0x1fdff does (the fill, its filter off)
-V7_INPUT_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # the v7 inputs' own lists (v3–v6 keep V7_SETS)
+FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the image planned for
+                                           # his glasses: every file of vectors/ but five answers on it as stored (the fork's host
+                                           # build, its filter off), so every list names it but those five (NO_BIT14, three v7)
+V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # §12.13: the sets every v7 input carries, added to every v3–v6 list
 V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # AK1b-1: a v7 input that holds BURN — the builds with bit 16 (§12.6)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
@@ -5088,7 +5088,7 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
         if c5:                                          # §12.13: the v7 sets — those with bit 16 where the vector holds BURN
             want = ([FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
-                    else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget")) else V7_INPUT_SETS)
+                    else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget")) else V7_SETS)
             assert vec["features"] == want and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
             assert vec["features"] == [FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
@@ -5826,7 +5826,7 @@ def vectors_v7(kf, v5):
                 if "msg" in op and op["msg"][:2] in ("1a", "1b") and (i, j) not in named]
         assert not bare, f"{name}: engine messages with no intent at (step, op) {bare[:5]}"
         v.append({"name": name, "steps": steps, "contract": 2, "start": "zero", "panel": True,
-                  "features": list(V7_INPUT_SETS if feats is None else feats), "intent": intent, **extra})
+                  "features": list(V7_SETS if feats is None else feats), "intent": intent, **extra})
     def arm(c, t=1000):
         return step(tk(t), {"lease": "acquire"}, flags(FULL5), page(True), msg(kf), *writes(c))
     def seedp(c):
@@ -6005,6 +6005,7 @@ def vectors_v7(kf, v5):
             bad += [prg(fo, later(5))]
         sub = prg(so, [w2(1, pref0=pref(0, F_STEPS)), f2(2, 12)])            # s_e reached by a substituted WAIT (pref 13)
         return good, bad, sub
+    # `v7-after-c4` keeps the builds without bit 14: each waiting program it plays is refused 12 there and taken with bit 14
     for name, feats, wn in (("v7-after", None, True), ("v7-after-c4", [FEATURES_C3, FEATURES_C4], False)):
         c = Cache2(); ok = okp(c); sd = seedp(c)
         good, bad, sub = after_progs(c, wn)
@@ -6189,11 +6190,11 @@ def vectors_v7(kf, v5):
           nw(sh(8, w=(300, 0), vacate=VAC_NEW), bd=BD_NONE),                          # 0x10 (12)
           c.add(prog2(track(OA, BD_NONE, sh(8, w=(300, 0))), track(OA, 5, w2(8), f2(2, 12)), fl=OWN))]   # a waiting track (12)
     s2, t = refused(ok, [play(0, P, m_, 0x77A0 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 5, 5, 5, 12, 12])
-    vec("v7-order-c4", [arm(c)] + s2, feats=[FEATURES_C3, FEATURES_C4])
+    vec("v7-order-c4", [arm(c)] + s2, feats=[FEATURES_C3, FEATURES_C4])   # the builds without bit 14: each value is one bit 14 defines
     c = Cache2(); ok = okp(c); drip = c.add(profile(DRIP))                             # verb 8 without bit 16 (5), over the panel and over a level
     ms = [nw(bn(8, drip, dy=100, tmax=40, kw=8, s=8, fl=2), bd=bd) for bd in (BD_NONE, 3)]
     s2, t = refused(ok, [play(0, P, m_, 0x77B0 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 5])
-    vec("v7-order-c5a", [arm(c)] + s2, feats=[FEATURES_C3, FEATURES_C4, FEATURES_C5A])
+    vec("v7-order-c5a", [arm(c)] + s2, feats=[FEATURES_C3, FEATURES_C4, FEATURES_C5A])   # the builds without bit 16: verb 8 is 5 there alone
 
     # ---------------------------------------------------------------------------------------------------------------
     # v7-budget (bits 14 and 15, and AK1b-1's BURN; AK2 appends model 3's) — §12.9 "FLOW (either kind): 3·A + 64·NL; SHRINK ...
