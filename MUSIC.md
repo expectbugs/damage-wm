@@ -575,7 +575,7 @@ floor, modeled) and each later stretch starts exactly one stretch on. The target
 ### 14.2 The pieces, in order
 
 **A. The bar and the timer — built** (stage L; no firmware change). At ladder stage 5, where Music's held lanes run
-(`IMPLEMENTATION.md`, "The phone's halves of C1–C3"), the progress bar on Now Playing and on Music Mode's card is a
+(`IMPLEMENTATION.md`, "The phone's halves of C1–C4"), the progress bar on Now Playing and on Music Mode's card is a
 continuous fill the glasses grow a pixel at a time (his answer: continuous, not blocks): one program a stretch over
 the bar, a step at most a pixel — on a four-minute song and a bar of about 500 px a step of about 125 ms and a
 stretch of 31.9 s, each stretch after the first a 17-B PLAY-AFTER (modeled). The elapsed time repaints once a

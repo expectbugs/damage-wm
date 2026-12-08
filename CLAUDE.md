@@ -427,7 +427,7 @@ got into the world).
   modals and popups FORWARD** (Adam, 2026-08-17). Global `Depth` moves everything, the selection bar one notch
   nearer, a per-app `Depth` row only that app (§41.2).
 - **The glasses play motion themselves** (programs, mode 26; bound lists, mode 27: `FIRMWARE.md` §5–§8, §12;
-  `IMPLEMENTATION.md`, "The phone's halves of C1–C3"). **A program's bytes come only from the Motion DSL**
+  `IMPLEMENTATION.md`, "The phone's halves of C1–C4"). **A program's bytes come only from the Motion DSL**
   (`motion/Motion.kt`, written from the contract's text); a new program shape gets a conformance vector the fork
   fills, and a disagreement is a finding. Four instances on fixed slots: 0 the bound list, 1 the wrap, 2 a
   transition's out half or the notice, 3 the in half.

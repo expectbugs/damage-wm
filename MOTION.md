@@ -434,8 +434,8 @@ turns the old picture INTO the new one as one motion; a cover and then a reveal 
 
 **As built** (`HANDOFF.md` §100–§102, §105; the rows and their defaults are `DESIGN.md` §4.2's `Animations`): every tier
 is built, the transition tiers shown at ladder stage 5 and up: Select and Close / Back offer Depth, Warp, Flip, Fall,
-Glitch, Encode, Matrix, Explode, The Batman and CRT off/on, Lock Screen Fade, Build, Matrix, Encode, Glitch, Explode,
-The Batman and CRT off/on (`Transitions.effectsOf`). Scroll's effect is a Global row, and at ladder stage 5 each app has its own `Scroll effect` row in its Settings
+Glitch, Encode, Matrix, Explode, The Batman and CRT off/on; Lock Screen offers Fade, Build, Matrix, Encode, Glitch,
+Explode, The Batman and CRT off/on (`Transitions.effectsOf`). Scroll's effect is a Global row, and at ladder stage 5 each app has its own `Scroll effect` row in its Settings
 category ("default" follows the Global row). Main's bound list plays the Global choice; a window's own list, bound at
 stage 5 on a 256 KiB session, plays its app's — None, Depth, Slide or Fall, and asked for Crush it plays Slide, for Flip, Matrix or
 Scramble Depth, the row saying so (`FIRMWARE.md` §7.11). Main's list also plays Matrix and Scramble at stage 5, their records staged

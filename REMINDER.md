@@ -59,10 +59,12 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   headers). The seven fuzz files on which the simulator and the firmware's C disagreed in no known form are judged
   against the contract: three causes, none a case the shell sends, nothing holds the flash (§106.4). The firmware
   candidate is the fork's local branch `anim1` (`88204a1`, features `0x11fdff`), with `c4` (`0bfb369`, `0x3dff`)
-  beside it: neither is pushed and no image is built for flashing. Nothing of this is measured on the glasses. The
-  steps left: Next.
-- **Owed with other changes** (§103.6): the rate job for `WindowListShellTest`'s K12S3a; `FIRMWARE.md`'s "a pixel at
-  a time" for glyphs. The local-rules race that could leave the cursor on two rows and the test rig's wake loop
+  beside it; neither is pushed. The candidate's image (sha256 `7c856db8…01b5`, 4,448,875 B) builds from that head to
+  the same bytes (12-01, and again 12-08 with `tools/verify.py` 46 of 46 and its `--selftest` 120 of 120); it is
+  not in `fws/` and nothing is prepared for flashing. The candidate's host build answers 329 of `main`'s 334 vector
+  files as stored (12-08, the list filter off; the five that differ are by design). Nothing of this is measured on
+  the glasses. The steps left: Next.
+- **Owed with other changes** (§103.6): the rate job for `WindowListShellTest`'s K12S3a. The local-rules race that could leave the cursor on two rows and the test rig's wake loop
   reading its clock outside the model's lock are cured and on `main`.
 - **What 0.85 carries beyond 0.84** (the code of `main` `e2147fac`: the whole battery was green on that tree on
   2026-11-27 between 09:23 and 11:14, the counts below, and the upgrade check on a fresh copy of his PC data held 23
