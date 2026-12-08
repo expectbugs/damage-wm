@@ -626,7 +626,7 @@ function render() {
       h('h1', { text: 'This browser is waiting for approval' }),
       h('p', { class: 'pcode', text: S.code }),
       h('p', { text: 'Approve it on the PC with' }),
-      h('pre', { class: 'cmd', text: `desktop --approve ${S.code} full` }),
+      h('pre', { class: 'cmd', text: `java -jar ~/.damage/damage.jar --approve ${S.code} full` }),
       h('p', { class: 'note', text: 'or pick its level on the Devices page of a browser already approved. Levels: view (read), control (bookmarks, reset), full (the device table and everything else). This page stays open while it waits; closing it withdraws the code.' })));
   } else if (S.phase === 'ended') {
     el.main.replaceChildren(h('section', { class: 'page pair' }, h('h1', { text: 'Not connected' }),
