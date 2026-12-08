@@ -176,7 +176,7 @@ and shell) and the OpenRC `damage` service on beardos holds every window's state
 driving the glasses by itself: PC-direct BLE only by hand (the replica probe `drive=ble`, back with `drive=auto`; the
 PC shell's `Target` row; `--transport ble`; `--transport remote` is the dev override). Detect the CFW by the
 `EVENCFW/` string and the DamageCaps field, never the version. `WINDOWS.md` is the conversion checklist; `POPOVER.md`
-a spec, not built.
+the popover family's spec, built in part (stages P1–P4b).
 
 **Rules from the whole-codebase reviews (`HANDOFF.md` §25–§36) that bind every change:**
 - **A rect a paint returns is a promise.** Size every band from the face's MEASURED ink (`ascent + descent`), never
@@ -331,8 +331,8 @@ is gone and not in the public archive.
 - **Never guess a CFW display mode byte, rect encoding or batch layout** — a guess draws garbage on the lens,
   silently. The mode contract: `g2flash/patches/zlib_glue.c`'s header (modes 3/5/6/7/8/9/10/11/12/13/14/15 and the
   high-bit "lenses differ" flag); `patches/texture_cache.c` for 12–15; `FIRMWARE.md` §3 for 16 (the self-test), §4
-  for 17–24, §5 for 25 (the deflated cache write) and 26 (motion control), §6.3 for 27 (lists and bindings), §7 for
-  the effects' verbs.
+  for 17–24, §5 for 25 (the deflated cache write) and 26 (motion control), §6.3 for 27 (lists and bindings), §7 and
+  §12 for the effects' verbs, §8 for C4's text rows and Pulse.
 - **Never gate a feature on a capability token that could be dropped for space** (a5d1c31 dropped `img576` and
   `compass10` from the 127-byte string; both features remain). Require only `SettingsMsg.REQUIRED_CAPS`; check
   `EVENCFW/<n>` for anything version-shaped; parse field 100's length as a real varint; field 104 trails it.
@@ -426,12 +426,12 @@ got into the world).
 - **Depth:** horizontal offsets only, small, never different content per eye. **Content far back; notifications,
   modals and popups FORWARD** (Adam, 2026-08-17). Global `Depth` moves everything, the selection bar one notch
   nearer, a per-app `Depth` row only that app (§41.2).
-- **The glasses play motion themselves** (programs, mode 26; bound lists, mode 27: `FIRMWARE.md` §5–§7;
+- **The glasses play motion themselves** (programs, mode 26; bound lists, mode 27: `FIRMWARE.md` §5–§8, §12;
   `IMPLEMENTATION.md`, "The phone's halves of C1–C3"). **A program's bytes come only from the Motion DSL**
   (`motion/Motion.kt`, written from the contract's text); a new program shape gets a conformance vector the fork
   fills, and a disagreement is a finding. Four instances on fixed slots: 0 the bound list, 1 the wrap, 2 a
   transition's out half or the notice, 3 the in half.
-- **The ladder** (stages 0–5: `DAILY.md`): the phone stores the stage and arms it at each session start; it changes
+- **The ladder** (stages 0–7: `DAILY.md`; 6 and 7 are C4's): the phone stores the stage and arms it at each session start; it changes
   only on his word.
 - **His rules for motion** (`MOTION.md` §7 with its amendment): five tiers, each with None; one Scroll effect per app,
   never random; checkbox-random in the other tiers; **a transition always plays in full at the tier's length — the

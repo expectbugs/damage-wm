@@ -119,7 +119,7 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   and AK1, on the merged tree, measured on the PC): the whole core suite 2,666 / 0, desktop 100 / 0, the conformance
   step 298 / 0, the sequence fuzz 60 / 0, the oracle walk twice (9 and 9), `--local-check` and `--motion-check` ALL
   HOLD, lint 0, no `oom_kill`. **In the tree:** 334 vector files; the mutation list 1,340 rows, all applying at the
-  landing. The slow set, made from the whole run of 12-07: 134 of 2,421 tests, 45.4 of 57.5 minutes.
+  landing. The slow set, made from that gate's whole run: 169 of 2,666 tests, 64.0 of 77.8 minutes.
 
 ## Open from the documents' audit (2026-11-23)
 
