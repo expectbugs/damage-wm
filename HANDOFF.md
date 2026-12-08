@@ -10004,3 +10004,61 @@ harness, `oom_kill 0` throughout; the lead's decisions D157–D162).
 - **The web pages:** the page a new browser waits on prints `desktop --approve CODE full`, which is not a command
   on his PATH; the deployed form is `java -jar ~/.damage/damage.jar --approve CODE LEVEL` (`DAILY.md`). For C4's
   release.
+
+
+## 106. 2026-12-07 → 12-08, no build: two landings put C4's K line, the fuzz's simulator stage, the popover line and AK1 on `main`
+
+Nothing here reached his devices (no APK staged, no jar deployed, nothing flashed; the ladder is at stage 5, nothing
+arms 6 or 7). Figures are measured on the PC's rigs (the simulator) or its host harness for the fork's C, or modeled
+where said; none is from the glasses. The lead's dated decisions: D166–D179 in the file §105 names.
+
+**106.1 Two landings.** **12-07, 20:11** (`main` `0cdb29a2`): Music L2 and A1 (§105.4); L2's two reds cured in the
+test (a wait that read the loop through its own queued message; a window count that passed by timing, because the
+lyric line's repaint was not armed when lyrics load inside Music Mode — a product defect on his glasses that WF cures,
+so the lyric Wipe W + WF landed with it); the flake batch's rig cures, each shown by a forced-order probe red before
+and green after. Rows 895 → 926; whole gate green (core 2,421 / 0, conformance 284, ALL HOLD, lint 0). **12-08**
+(`main` `a2a987bc`): the K line (K3 the engine's twin, K4 every list on text rows at stage 6, K5 Pulse at stage 7),
+the fuzz's C4 pieces and its simulator stage, the popover line P2–P4bF, AK1. Rows 926 → 1,340 (414 added, 52
+replaced), all applying; whole gate green (core 2,666 / 0, desktop 100 / 0, conformance 298, sequence fuzz 60, both
+walks, ALL HOLD, lint 0).
+
+**106.2 Two merge stages, one reader each; neither found a defect.** The K line with G1: six one-hunk conflicts, and
+git had merged both sides' `val auto` in `Transitions.timingFor` into two declarations (made one); the reader modeled
+`timingFor` over 10,400 cases, each giving its owning parent's timing. Six stage-6 ship acts moved — they draw
+Settings' root, whose `Animations` count is 37 on the K line and 43 with A1's six tier rows (a probe without A1's rows
+in the count gave the files' bytes) — and the fork's host runner filled them again (every vector matching on both
+builds and lenses). Then the popover line and AK1 on that head: two sites git did not flag were cured (a Tmux test
+confirming on a level P4a removed; FZS's vector taking AK1's longer feature list), and that vector was filled again.
+
+**106.3 Two reds that were a count in a test**, each counted first (the class alone 20 times on both trees: 20 of 20
+against 0) and cured in the test. `WindowRowsTest…_K4b`: the same root count; `main`'s line with no K stage gives all
+twelve values of the merged tree, so below stage 6 the K stages change no byte, and the four values were taken there.
+Ruled: the pin and the acts stay on Settings' real root; a stage that adds a tier row re-pins and refills them as a
+known step. `Version2MotionTest`'s census of `v5-` and `v6-ship-` files lacked FZS's new one; a pin now also compares
+that file's program with the Motion DSL's bytes (watched red on one changed byte).
+
+**106.4 The fuzz reader and the simulator stage.** The seven files of §105.5 are three causes, judged against
+`FIRMWARE.md`'s text; none is a case the shell sends (inferred), nothing holds the flash. A: with a done owner's rect
+held and the lease lapsed unnoticed, the C copies a mode-3 frame except inside the rect (§7.3); the model copied it
+whole — FZS drops that one condition, with the reduced case as a vector the fork's runner filled. B: after a top-level
+message with no handler the C's next refresh takes the stock path, a case the text left open — the model now clears
+its direct-frame mark there (§4's sentence graded as measured on the host build; the glasses' own stock path not
+read). C: the simulator's stated inflate limit, now the scratch tool's known form for any zlib data error. The corpus
+on the new simulator: 35 files disagreed, now 28; A's 3 and B's 4 agree to the end, nothing new.
+
+**106.5 A gap in an instrument, and the read-only run.** git joins two fills of one vector as text, with no flag:
+`v5-dm-cells-fire` and `v5-dm-rain-fire` came out of the merge with the K line's answers under AK1's five-word list.
+The class was checked by the fork's runner, read-only, over the whole merged folder (334 files), each file at every
+host build on hand whose word it names (`0xdff` 294 files, `0x3dff` 123, `0x11fdff` 74, `0xfdff` 114, `0x1fdff` 118):
+every vector matches, none left unrun. Not measured: `0x3fdff` (no build on hand) — to the fork's verification, with
+which list is right where AK1's v3–v5 files name no `0x11fdff`.
+
+**106.6 How the work was run.** No count beside another build in one tree (§105.3), and a script's use of a tree is
+read whole before a job goes beside it: a corpus run whose first check ran gradle in the counted tree cleared two of
+its result files (both runs repeated apart). A fill is per build, by the feature words a file names: each file is
+filled at the first build its list names and checked at every one it names. A stage that lays in a new `v5-` or
+`v6-ship-` file adds the census line in the same commit.
+
+**106.7 Open.** For the consistency pass, not built: at 480 a window list mid-notch plus The Batman's in half sum to
+8.10 M against the 8.00 M cap (modeled; 79 % at 352, his height). The meter: 0 % at the reset (12-07 15:00), 6 % on
+12-08 at 03:02; the lanes about 3.2 % of his week (modeled), the rest the lead's own turns. Next: `REMINDER.md`.
