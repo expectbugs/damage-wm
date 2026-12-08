@@ -211,8 +211,8 @@ whatever content had to be staged, not N frames on the wire.
 
 **Music's motion update (Adam's ask, 2026-11-22)** — the bar and timer, the visualizers and the lyrics as programs
 sent ahead of the playhead, new visualizers, lyric effects by the word, a Global beat pulse. At ladder stage 5 the
-bar (U2) and Scope (U7) are built as programs the glasses play, the timer as the phone's repaint each second; the
-rest is planned. The design, what is built and what is open: `MUSIC.md` §14; its place in the order `REPLAN.md`
+bar (U2), Scope (U7) and the lyric Wipe are built as programs the glasses play, the timer as the phone's repaint
+each second; at stage 7 the Global beat pulse (`Pulse`); the rest is planned. The design, what is built and what is open: `MUSIC.md` §14; its place in the order `REPLAN.md`
 §17.3 item 9.
 
 ### 2.6 Feed (`FEED.md`)

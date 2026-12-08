@@ -13,7 +13,7 @@ own interface on it.
 last frame (the X11 DAMAGE extension). Batching a frame's damage into one Bluetooth message
 instead of one per region is the whole thesis: the round-trip cost is per message, not per region.
 
-## Status (2026-11-27)
+## Status (2026-12-08)
 
 **Built and in daily use since 2026-08-31** (on the author's glasses since first light, 2026-08-30):
 - **The phone APK** drives the glasses: the radio and the shell.
@@ -31,11 +31,15 @@ instead of one per region is the whole thesis: the round-trip cost is per messag
   lenses: telemetry, a self-test, the drawing contract v2 — per-lens cached draws, fills, clips, a partial panel
   refresh, LE 2M (`FIRMWARE.md` §3, §4) — and, from builds C1–C3, motion programs the glasses play on their own
   clock, local ring input and the transition effects (`FIRMWARE.md` §5–§7; the animation plan is `MOTION.md` §7).
+- **Since APK 0.85 (2026-11-27):** every window's state on the PC's record (Music, Games and Settings joined it; the
+  old phone–PC sync is removed), a Settings page and a health view, and at ladder stage 5 a window's own list, the
+  switcher's wheel, Matrix and Scramble as Main's scroll effects and Music's progress bar and Scope played by the
+  glasses.
 
-**Built, not yet on the author's devices** (the next build; [`REMINDER.md`](REMINDER.md)): every window's state on the PC's
-record (Music, Games and Settings joined it; the old phone–PC sync is removed), a Settings page and a health view, and
-at ladder stage 5 a window's own list, the switcher's wheel, Matrix and Scramble as Main's scroll effects and Music's
-progress bar and Scope played by the glasses.
+**Built, not yet on the author's devices** (C4's APK and its flash; [`REMINDER.md`](REMINDER.md)): for the fork's C4
+build, text rows drawn by the glasses on every list (ladder stage 6) and a Global beat pulse (stage 7); the popover
+family's modal stack, its dim, the one confirm and decks; The Batman and CRT off/on transitions; Music's lyric Wipe;
+Tmux's scrollback on the kernel's slide; the simulator's side of the next firmware's effects (`FIRMWARE.md` §12).
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md) §18 (2026-11-29): first the glasses kit
 redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses windows (lists

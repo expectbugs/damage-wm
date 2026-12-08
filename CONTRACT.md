@@ -345,9 +345,8 @@ value's `staleAfter` (`INTERFACES.md` §6).
 allowlist entry, never from a model** (`REMINDERS.md` H-19). **A guarded op is two steps on the PC:** a request — a tap,
 the command line or the helper, which passes only an action id — makes the PC word the confirm from the allowlist entry
 and show it on his interfaces; the confirm comes only from an interface with a screen at level full, so the command
-line and the helper can raise it and never give it. In S1 the glasses keep today's confirm text and shapes (the act
-behind a dim spacer, `W/files/FilesGlasses.kt:1172-1178`, `W/torrents/TorrentsGlasses.kt:840-847`; Tmux's at row 0, cursor
-on cancel, `W/tmux/TmuxGlasses.kt:759-772`); the popover family's CONFIRM replaces them in K (`POPOVER.md` §4.3). A
+line and the helper can raise it and never give it. On the glasses every confirm is the popover
+family's one CONFIRM (`POPOVER.md` §4.3; `WINDOWS.md` §4 item 4). A
 guarded op's confirm is void if its interface's connection ends before the act — nothing is sent on half a confirm
 (`BASTION.md` §9; built with the guarded kind). Every other confirm stands: a queued kind's op applies locally, and on a
 page an outbound or program act goes on the connection current at the act.

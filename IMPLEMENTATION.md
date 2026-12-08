@@ -1044,7 +1044,7 @@ fork's C (`~/damage-cfw`).
 
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input) and §7 (C3, effects); the plan is `MOTION.md`
 §7; operating the ladder is `DAILY.md`. Nothing here is sent unless its ladder stage is armed on a build that reports
-its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review hardening".
+its DamageCaps bit (7–8 C1, 10 C2, 11 C3, 12–13 C4). C2's guards are under "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
@@ -1130,13 +1130,13 @@ its DamageCaps bit (7–8 C1, 10 C2, 11 C3). C2's guards are under "Review harde
   `MainLocalShellTest`, `LocalSequenceFuzzTest`, the ship vectors.
 - **The transitions** (C3; `motion/Transitions.kt`, `shell/TransitionRun.kt`; stage 5 only): Select, Close / Back
   (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Depth · Warp · Flip · Fall ·
-  Glitch · Explode · Fade · Build · Encode · Matrix, one picked at random among those checked at each act. Two halves
+  Glitch · Explode · Fade · Build · Encode · Matrix · The Batman · CRT off/on, one picked at random among those checked at each act. Two halves
   over one area: the out half (an OWN program, slot 2) moves the leaving picture in place; the arriving frame goes in
   as many flushes as it takes, and the last carries the in half's PLAY-AFTER (slot 3, `after` 2; OWN + LAND, drawn
   from the shadow). Every flush from the out PLAY to the end is held by both owners, so it plays in full. **The end
   rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both slots at RIGHT's out-half body plus T
   periods plus `BODY_ALLOWANCE_MS` (500), or, with no out-half body, the acks' rule plus `ACKS_ALLOWANCE_MS` (750).
-  Records in two 2 KiB slots above the atlas (`CfwModes.TRANSITION_SLOT`); Encode and Matrix draw from the atlas's
+  Records in two 2 KiB slots above the atlas (`CfwModes.TRANSITION_SLOT`), A1's emblem block in the atlas's top 2 KiB below them (`EMBLEM_BLOCK`); Encode and Matrix draw from the atlas's
   fonts (`motion/CellLists.kt`) and hold every other cache write while they run (`TransitionRun.holdsCache`).
   `TransitionsTest`, `TransitionShellTest`, `CellListsTest`, `TransitionRehearsal` (`--motion-check`'s frames).
 - **The notice on the engine** (`motion/PopupPrograms.kt`, K1-4a; a 256 KiB session with BIND in force): the focus
