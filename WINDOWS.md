@@ -173,8 +173,9 @@ A conversion consumes these; it does not build them:
    uncoverable glyphs), `MenuSurface`, open-on-PC via the channel. A confirm is
    `services.openConfirm(Confirm(title, body, act, double = …), owner) { act }` (Cancel at rest, the act second; asked
    twice where the window's core says so), never a level or a menu of the window's own; what it acts on is captured at
-   the call. A window asks through `services.ask(this, confirm, gone) { act }`: `confirm` from its core's `confirmOf` where
-   the core lists actions, `gone` the words for a source that has gone while the box was up. Every window's confirms are on it.
+   the call. A window asks through `services.ask(this, confirm) { act }`: `confirm` from its core's `confirmOf` where the
+   core lists actions (null acts at once); what has gone by the tap is refused by the act's own door, in its own words.
+   Every window's confirms are on it.
 5. **The keyboard** (`DESIGN.md` §4.8): `services.openKeyboard(spec, owner)` — ring-driven wireframe,
    row-then-key, QWERTY/abc from Settings; `onCommit(text)` / `onCancel(draft)`; a requester may supply a row
    of live keys. Torrents (search), Tmux (Type…), Files (rename / new folder) ride it.
