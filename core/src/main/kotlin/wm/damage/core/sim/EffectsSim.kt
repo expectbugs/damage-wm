@@ -126,10 +126,15 @@ object EffectsSim {
      * passed through G. Ruled (C3, the seventeen, item 14): where two pieces' moved rects overlap, the highest-indexed
      * piece that passes both tests wins.
      */
-    fun piecesOld(buf: ByteArray, stride: Int, area: Rect, a: PiecesArgs, jb: Int, jk: Int, g: IntArray, vacate: Int) {
+    fun piecesOld(buf: ByteArray, stride: Int, area: Rect, a: PiecesArgs, jb: Int, jk: Int, g: IntArray, vacate: Int) =
+        piecesOld(buf, stride, area, a, jb, jk, g, Vacate.level(vacate))
+
+    /** §7.4 layer old as above with §12.2's vacate (bit 14): a level, or 0x10 the shadow's pixel at the same place, with
+     *  its ramp (0x11 is refused on PIECES, 12). */
+    fun piecesOld(buf: ByteArray, stride: Int, area: Rect, a: PiecesArgs, jb: Int, jk: Int, g: IntArray, vacate: Vacate) {
         val n = a.gw * a.gh
         val base = grab(buf, stride, area)
-        val out = IntArray(area.w * area.h) { vacate }
+        val out = IntArray(area.w * area.h) { i -> vacate.at(area.x + i % area.w, area.y + i / area.w) }
         for (p in 0 until n) {                                           // index order: a later piece that passes wins
             val dk = displacement(a, area, p, jk); val db = displacement(a, area, p, jb)
             val hr = home(area, a.gw, a.gh, p)
@@ -150,13 +155,126 @@ object EffectsSim {
      * every pixel q becomes G of the base pixel at the place, at size (W(b), H(b)), of the kept row and column q is the
      * place of at size (W(k), H(k)); every other pixel the vacate level. [anchor] bits 0–1 vertical, 2–3 horizontal.
      */
-    fun shrink(buf: ByteArray, stride: Int, area: Rect, wb: Int, hb: Int, wk: Int, hk: Int, anchor: Int, g: IntArray, vacate: Int) {
+    fun shrink(buf: ByteArray, stride: Int, area: Rect, wb: Int, hb: Int, wk: Int, hk: Int, anchor: Int, g: IntArray, vacate: Int) =
+        shrinkRows(buf, stride, area, IntArray(area.h) { wb }, hb, IntArray(area.h) { wk }, hk, anchor, g, Vacate.level(vacate), 0, wb != area.w || wk != area.w)
+
+    /**
+     * §7.5 SHRINK with §12.5 (bits 14 and 15): row r of the area at widths [wb] (base step b) and [wk] (step k) — every
+     * row alike without a profile, W_r with one (the caller's) — and the height (hb, hk); the kept pixels G of the base
+     * pixel at their place at b, every other pixel the vacate: a level, 0x10 the shadow's same place, or 0x11 the
+     * shadow's pixel displaced away from the anchor by the kept size and the quiver [quiver] — on the scaled axis
+     * ([widthAxis]: the width): anchor left (X − A_r, y), right (X + A_r, y), A_r = W_r(k) + J; top (x, Y − A), bottom
+     * (x, Y + A), A = H(k) + J; a source outside the area reads 0.
+     */
+    fun shrinkRows(buf: ByteArray, stride: Int, area: Rect, wb: IntArray, hb: Int, wk: IntArray, hk: Int, anchor: Int, g: IntArray,
+                   vacate: Vacate, quiver: Int, widthAxis: Boolean) {
         val base = grab(buf, stride, area)
-        val colFrom = placeMap(area.w, wb, wk, (anchor shr 2) and 3)
-        val rowFrom = placeMap(area.h, hb, hk, anchor and 3)
+        val hA = (anchor shr 2) and 3; val vA = anchor and 3
+        val rowFrom = placeMap(area.h, hb, hk, vA)
+        val maps = HashMap<Long, IntArray>()
+        for (r in 0 until area.h) {
+            val colFrom = maps.getOrPut((wb[r].toLong() shl 32) or wk[r].toLong()) { placeMap(area.w, wb[r], wk[r], hA) }
+            val br = rowFrom[r]; val y = area.y + r
+            for (c in 0 until area.w) {
+                val bc = colFrom[c]; val x = area.x + c
+                val v = if (br >= 0 && bc >= 0) g[base[br * area.w + bc].toInt()]
+                        else if (vacate.v != VAC_ATTACHED) vacate.at(x, y)
+                        else if (widthAxis) vacate.at(if (hA == 0) x - (wk[r] + quiver) else x + (wk[r] + quiver), y)
+                        else vacate.at(x, if (vA == 0) y - (hk + quiver) else y + (hk + quiver))
+                setNib(buf, stride, x, y, v)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ §12.2 the vacate
+    /** §12.2 (bit 14): what a vacated pixel shows — [v] a level 0..15, or (0x10, 0x11) the shadow's pixel at the source
+     *  place each verb names ([at]; a source outside [area] reads 0, as does every source with no shadow published),
+     *  brought up from black by the ramp: at the segment's local step [j] < [r] through make_lut(⌊15·j / r⌋), from j ≥ r
+     *  (or r = 0) as it is. Never through G. */
+    class Vacate(val v: Int, val r: Int, val j: Int, private val shadow: ByteArray?, private val stride: Int, private val area: Rect) {
+        private val ramp: IntArray? = if (r == 0 || j >= r) null else lut(15 * j / r)
+        fun at(x: Int, y: Int): Int {
+            if (v <= 15) return v
+            val s = if (shadow == null || x < area.x || x >= area.right || y < area.y || y >= area.bottom) 0 else nib(shadow, stride, x, y)
+            return ramp?.get(s) ?: s
+        }
+        companion object { fun level(v: Int) = Vacate(v, 0, 0, null, 0, Rect(0, 0, 0, 0)) }
+    }
+
+    // ------------------------------------------------------------------------------------ §12.3 the line profile
+    /** §12.3: the profile record at byte [off] — `n u8 (1..128) · 0 u8 · P[n] u16` (each 0..4095) — or null (5, the
+     *  walk's): n out of range, the reserved byte not 0, an entry above 4095, or the record not inside the cache. */
+    fun walkProfile(cache: ByteArray, off: Int): IntArray? {
+        if (off < 0 || off + 2 > cache.size) return null
+        val n = u8(cache, off)
+        if (n !in 1..PROFILE_N_MAX || u8(cache, off + 1) != 0 || off + 2 + 2 * n > cache.size) return null
+        val p = IntArray(n) { u16(cache, off + 2 + 2 * it) }
+        return if (p.all { it <= PROFILE_P_MAX }) p else null
+    }
+
+    /** §12.3: P(λ) over [nl] lines — P[0] when n = 1 or NL = 1; else with u = λ·(n − 1), i = u / (NL − 1), ν = u mod
+     *  (NL − 1), P[n − 1] when i = n − 1, else ⌊(P[i]·(NL − 1 − ν) + P[i + 1]·ν) / (NL − 1)⌋ (u32). */
+    fun profileLines(p: IntArray, nl: Int): IntArray = IntArray(nl) { lam ->
+        val n = p.size
+        if (n == 1 || nl == 1) p[0]
+        else {
+            val u = lam * (n - 1); val i = u / (nl - 1); val nu = u % (nl - 1)
+            if (i == n - 1) p[n - 1] else (p[i] * (nl - 1 - nu) + p[i + 1] * nu) / (nl - 1)
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------- §12.4 FLOW
+    /** §12.4 FLOW kind 0 (layer old, axis V), in place from base step b to step k: line λ = (x − l) >> 1 with Ō_λ at b
+     *  ([ob]) and k ([ok], each min(O_λ, Ha)); a pixel (x, Y) with Y ≥ t + Ō_λ(k) is G of the base pixel (x, Y − Δ_λ),
+     *  Δ_λ = Ō_λ(k) − Ō_λ(b); every other the vacate — 0x10 the shadow's (x, Y), 0x11 the shadow's (x, Y + Ha − Ō_λ(k)). */
+    fun flowOld(buf: ByteArray, stride: Int, area: Rect, ob: IntArray, ok: IntArray, g: IntArray, vacate: Vacate) {
+        val base = grab(buf, stride, area)
         for (r in 0 until area.h) for (c in 0 until area.w) {
-            val br = rowFrom[r]; val bc = colFrom[c]
-            setNib(buf, stride, area.x + c, area.y + r, if (br < 0 || bc < 0) vacate else g[base[br * area.w + bc].toInt()])
+            val lam = c shr 1; val x = area.x + c; val y = area.y + r
+            val v = if (r >= ok[lam]) g[base[(r - (ok[lam] - ob[lam])) * area.w + c].toInt()]
+                    else vacate.at(x, if (vacate.v == VAC_ATTACHED) y + area.h - ok[lam] else y)
+            setNib(buf, stride, x, y, v)
+        }
+    }
+
+    /** §12.4 FLOW kind 4 (layer new), over the track's backdrop: the shadow's lines displaced by [o] (O_λ at the step)
+     *  through make_lut([lvl]) — axis V (x, Y) takes (x, Y − O_λ), λ = (x − l) >> 1; axis H ([axisH]) (X, y) takes
+     *  (X − O_λ, y), λ = y − t; a pixel whose source lies outside the area is not drawn. */
+    fun flowNew(buf: ByteArray, stride: Int, shadow: ByteArray, area: Rect, o: IntArray, axisH: Boolean, lvl: Int) {
+        val lut = lut(lvl)
+        for (r in 0 until area.h) for (c in 0 until area.w) {
+            val sx = if (axisH) c - o[r] else c
+            val sy = if (axisH) r else r - o[c shr 1]
+            if (sx < 0 || sx >= area.w || sy < 0 || sy >= area.h) continue
+            setNib(buf, stride, area.x + c, area.y + r, lut[nib(shadow, stride, area.x + sx, area.y + sy)])
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------- §12.6 BURN
+    /** §12.6 BURN (kind 0) at one step, over what [buf] holds: lines are the column pairs λ = (x − l) >> 1, d = t + Ha − 1 − Y
+     *  counts up from the area's bottom row, [h] is h_λ and [phi] φ. Per line the tongue T_λ between the knots' T_κ = H3(σ, κ,
+     *  φ) mod (Tmax + 1), [aux0] = Tmax | kw << 8; then by d: below h_λ − S the [below] source, below h_λ the scorch — the
+     *  ember level where (H3(σ, 0x01000000 + (r << 12) + λ, φ) & 0xFF) < the density, r = Y − t — below h_λ + T_λ the flame
+     *  from the hot level to the tip level, below h_λ + Tmax the char level, and above that nothing is painted. [w0] holds
+     *  hot | tip << 4 | scorch << 8 | ember << 12, [w1] the density and the char level at bits 8–11. READING: h_λ is exact
+     *  here (§12.15 allows a 2-byte h saturated to 65,535: every d is below 480, so both draw the same pixels). */
+    fun burn(buf: ByteArray, stride: Int, area: Rect, h: IntArray, sigma: Int, phi: Int, w0: Int, w1: Int, aux0: Int, scorch: Int, below: Vacate) {
+        val tmax = aux0 and 0xFF; val kw = aux0 shr 8
+        val hot = w0 and 15; val tip = (w0 shr 4) and 15; val scorchLvl = (w0 shr 8) and 15; val ember = w0 shr 12
+        val density = w1 and 0xFF; val char = (w1 shr 8) and 15
+        fun knot(k: Int) = umod(h3(sigma, k, phi), tmax + 1)
+        for (lam in h.indices) {
+            val tongue = if (tmax == 0) 0 else { val k = lam / kw; val nu = lam % kw; (knot(k) * (kw - nu) + knot(k + 1) * nu) / kw }
+            for (r in 0 until area.h) {
+                val d = area.h - 1 - r
+                if (d >= h[lam] + tmax) continue
+                for (c in 2 * lam until minOf(2 * lam + 2, area.w)) setNib(buf, stride, area.x + c, area.y + r, when {
+                    d < h[lam] - scorch -> below.at(area.x + c, area.y + r)
+                    d < h[lam] -> if (h3(sigma, 0x01000000 + (r shl 12) + lam, phi) and 0xFF < density) ember else scorchLvl
+                    d < h[lam] + tongue -> { val u = d - h[lam]; (hot * (tongue - u) + tip * u) / tongue }
+                    else -> char
+                })
+            }
         }
     }
 
@@ -549,6 +667,9 @@ object EffectsSim {
     fun grab(buf: ByteArray, stride: Int, r: Rect): ByteArray = PixelLoops.current().grab(buf, stride, r)
 
     const val MODEL_UNIFORM = 0; const val MODEL_RADIAL = 1; const val MODEL_RANDOM = 2
+    /** §12.2: 0x11 `new` attached; §12.3 a profile's n and entry bounds. */
+    const val VAC_ATTACHED = 0x11
+    const val PROFILE_N_MAX = 128; const val PROFILE_P_MAX = 4095
     /** §8.4 row item types; §8.5 ROWS' roles (aux1 bits 8–9: 0 plain, 1 out, 2 in). */
     const val ROW_RUN = 1; const val ROW_PIECE = 2; const val ROW_FILL = 3
     const val ROLE_PLAIN = 0; const val ROLE_OUT = 1; const val ROLE_IN = 2

@@ -77,6 +77,11 @@ object DamageMsg {
     /** Bit 13 (build C4, `FIRMWARE.md` §8.6, §8.7): PULSE — mode 26 sub 9, flag bit 7, telemetry 42 and 43. The phone
      *  sends none of it below ladder stage 7. */
     const val FEATURE_PULSE = 1 shl 13
+    /** `FIRMWARE.md` §12.10: bit 14 FLOW (verb 7, the line profile, the vacate 0x10/0x11, the waiting track); bit 15 the
+     *  squeeze (SHRINK's carry, row profile and quiver; needs 14); bit 16 BURN (verb 8; needs 14). The phone offers an effect only with its bits (§12.11). */
+    const val FEATURE_FLOW = 1 shl 14
+    const val FEATURE_SQUEEZE = 1 shl 15
+    const val FEATURE_BURN = 1 shl 16
     const val PHASE1_FEATURES = FEATURE_TELEMETRY or FEATURE_FLAGS or FEATURE_PRESENTED or FEATURE_CACHE_KEEP or FEATURE_SELF_TEST
     const val PHASE2_FEATURES = PHASE1_FEATURES or FEATURE_DRAW2 or FEATURE_LINK
 

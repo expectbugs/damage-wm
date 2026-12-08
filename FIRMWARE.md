@@ -636,7 +636,11 @@ on both lenses (the meeting's row 11).
   the new END); after a CLOSE or a release point it is refused (16) — the phone tracks closes in stream order, so it
   sends none. **A second PLAY over a busy area** closes the first (its END is already the shadow the second captures
   from). **A record, table, program or capture overwritten:** a cache write (12, 19, 25) whose entries meet an open
-  instance's read ranges closes that instance first, under the engine word. An instance has two read ranges:
+  instance's read ranges closes that instance first, under the engine word. A write of several entries is applied
+  entry by entry, in the message's order: before an entry is written, every open instance whose read ranges that entry
+  meets is closed, lowest slot first, and a closed instance takes its notify sequence number at that moment — two
+  instances closed by one message are therefore numbered in the order of the entries that closed them. Their bodies
+  are sent as §5.8 says. An instance has two read ranges:
   `[lowest, highest)` over its program record (its `length`), every v2 image record it names (from `off` to the end of
   its RLE stream, as the validator's walk finds it) and every easing table (`2 + 2n`); and its capture range. The
   phone's model computes the same two and keeps a program's records and tables together, so the first stays tight; a

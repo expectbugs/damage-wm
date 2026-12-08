@@ -37,7 +37,8 @@ import wm.damage.core.wire.TextureCache
 class Version2MotionTest {
 
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xdff), 0x7c)
-    private fun model(bit12: Boolean = false) = MotionSim(scaled = { true }, effects = { true }, rows = { bit12 })
+    // the DSL's peer is a build with bits 14 to 16 (D50 item 8: the DSL refuses nothing by capability)
+    private fun model(bit12: Boolean = false) = MotionSim(scaled = { true }, effects = { true }, rows = { bit12 }, flow = { true }, squeeze = { true }, burn = { true })
 
     // ------------------------------------------------------------------------------------------------ the vectors
     private fun vectorDir(): Path {
@@ -738,7 +739,12 @@ class Version2MotionTest {
             if (v !is MotionSim.Prog) { bad += "#$i: the walk refuses ($v) what the DSL built: own $own land $land, ${prog.tracks.map { t -> t.segments.map { it.verb } }}"; return@repeat }
             if (prog.cost(p) != sim.cost(v)) bad += "#$i: C ${prog.cost(p)} against the model's ${sim.cost(v)}"
             val panel = ByteArray(320 * 480) { (it * 31).toByte() }; val shadow = ByteArray(320 * 480) { (it * 17 + 5).toByte() }
-            Motion.endOnModel(prog, p, cache, panel, shadow, r.nextBoolean(), tag = r.nextInt(65536))
+            try { Motion.endOnModel(prog, p, cache, panel, shadow, r.nextBoolean(), tag = r.nextInt(65536)) }
+            catch (e: LintError) {
+                bad += "#$i: END on the model: ${e.message} — own $own land $land, the walk above took it ($op); tracks " +
+                    prog.tracks.map { t -> "${t.areaL} bd ${t.backdrop.code} ${t.segments.map { s -> "${s.verb}/${s.steps}" }}" }
+                return@repeat
+            }
             for (t in prog.tracks) for (s in t.segments) verbs[s.verb]++
             built++
         }
@@ -782,6 +788,8 @@ class Version2MotionTest {
         // the fields each verb uses, opt bits and anchors (5)
         refused("a parameter into REVEAL's w0", "§7.2") { bound { track(a, Backdrop.Level(1)) { reveal(pic, Edge.TOP, n = 3, x = 100, y = 100, prefs = listOf(Pref(0, Field.W0))) } } }
         refused("a parameter into SHRINK's aux0", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.AUX0))) } } }
+        refused("a parameter into SHRINK's dxL", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.DXL))) } } }
+        refused("a parameter into SHRINK's dx", "§7.2") { own { track(a, Backdrop.None) { shrink(3, prefs = listOf(Pref(0, Field.DX))) } } }
         refused("a parameter into PIECES' h1", "§7.2") { own { track(a, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 3, prefs = listOf(Pref(0, Field.H1))) } } }
         refused("a parameter into GLYPHS' w0", "§7.2") { bound { track(a, Backdrop.Level(0)) { cells(table(), n = 3, prefs = listOf(Pref(0, Field.W0))) } } }
         refused("a parameter into RAIN's aux0", "§7.2") { bound { track(a, Backdrop.Level(0)) { rain(rainRec(), 3, prefs = listOf(Pref(0, Field.AUX0))) } } }
@@ -849,7 +857,7 @@ class Version2MotionTest {
         // SHRINK (12)
         refused("SHRINK w1 > w0", "§7.5") { own { track(a, Backdrop.None) { shrink(3, w0 = 100, w1 = 120) } } }
         refused("SHRINK w0 past the area", "§7.5") { own { track(a, Backdrop.None) { shrink(3, w0 = 201, w1 = 10) } } }
-        refused("SHRINK's vacate level 16", "§7.5") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, vacate = 16) } } }
+        refused("SHRINK's vacate 0x12 (no bit defines it)", "§12.2") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, vacate = 0x12) } } }
         refused("SHRINK's level leaving 0..15", "§7.2") { own { track(a, Backdrop.None) { shrink(3, h0 = 120, h1 = 10, lvl1 = 17) } } }
         // GLYPHS and its tables (5, 12)
         refused("a CELLS index at n (by a parameter)", "§7.6") { Motion.play(bound { track(a, Backdrop.Level(0)) { cells(table(), n = 3, prefs = listOf(Pref(0, Field.AUX0))) } }, 0, 34, 1, 0, intArrayOf(1, 0, 0, 0)) }

@@ -275,6 +275,31 @@ class EffectsSimTest {
     }
 
     // ------------------------------------------------------- §7.3 the owning instance, the held present, LAND
+    /** §7.4: a stagger of 0 is no stagger, so a PIECES' table is compared with its steps (5), 0 of them too; with a stagger the n
+     *  is steps − stagger, and only from stagger ≥ steps on is that comparison skipped: the table is walked (5) and the values
+     *  answer 12. The steps here are a parameter's. */
+    @Test
+    fun aPiecesTableAgainstItsStepsAndStagger_7_4() {
+        fun why(stagger: Int, p0: Int, table: ByteArray = byteArrayOf(4, 0) + u16(1000) + u16(2000) + u16(3000) + u16(4096), kind: Int = 4, ease: Int = 2): Int {
+            val r = Rig()
+            r.write(400, table)
+            val s = seg2(PIECES, 6, ease, kind = kind, src = if (kind == 4) 0 else 1, dxL = 8, lvl0 = 15, lvl1 = 15, table = 400, w1 = 4096, aux0 = 0x0101, aux1 = stagger shl 8)
+            s[30] = (0x80 or (13 shl 2)).toByte()                       // pref0: P0 into the steps
+            r.write(64, prog2(OWN, track(rect(100, 100, 40, 20), if (kind == 4) 0 else NONE, s)))
+            return if (r.msg(play(0, 20, 64, 1, p = intArrayOf(p0)))) 0 else r.reason()
+        }
+        for (kind in intArrayOf(4, 0)) {
+            assertEquals(0, why(0, 4, kind = kind), "kind $kind, stagger 0, the table's own n"); assertEquals(5, why(0, 6, kind = kind), "kind $kind, stagger 0, another n")
+            assertEquals(5, why(0, 0, kind = kind), "kind $kind, stagger 0, 0 steps"); assertEquals(12, why(0, 0, kind = kind, ease = 0), "kind $kind, 0 steps without a table")
+        }
+        assertEquals(0, why(2, 6), "stagger 2 of 6: n' = 4"); assertEquals(5, why(2, 4), "stagger 2 of 4: n' = 2")
+        val bad = byteArrayOf(4, 0) + u16(1000) + u16(2000) + u16(3000) + u16(4000)
+        for (p0 in intArrayOf(0, 1, 2)) {
+            assertEquals(12, why(2, p0), "stagger 2 of $p0: the comparison is skipped, the values refuse")
+            assertEquals(5, why(2, p0, table = bad), "stagger 2 of $p0: the table is still walked (E[n] = 4000)")
+        }
+    }
+
     /** A uniform layer-old PIECES moves the area right by D = ((8·f + 2048) >> 12): 2, 4, 6, 8 at f = 1024 … 4096 (linear,
      *  4 steps), from the panel's own picture, the vacate (1) behind it. A phone frame while it owns lands in the shadow
      *  and shows outside the owned rect only; the done owner holds step T until a CLOSE, whose present copies the shadow. */
