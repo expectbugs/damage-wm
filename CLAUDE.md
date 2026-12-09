@@ -176,7 +176,7 @@ and shell) and the OpenRC `damage` service on beardos holds every window's state
 driving the glasses by itself: PC-direct BLE only by hand (the replica probe `drive=ble`, back with `drive=auto`; the
 PC shell's `Target` row; `--transport ble`; `--transport remote` is the dev override). Detect the CFW by the
 `EVENCFW/` string and the DamageCaps field, never the version. `WINDOWS.md` is the conversion checklist; `POPOVER.md`
-the popover family's spec, built in part (stages P1–P5).
+the popover family's spec, built in part (stages P1–P6b).
 
 **Rules from the whole-codebase reviews (`HANDOFF.md` §25–§36) that bind every change:**
 - **A rect a paint returns is a promise.** Size every band from the face's MEASURED ink (`ascent + descent`), never
