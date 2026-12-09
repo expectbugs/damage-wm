@@ -22,7 +22,7 @@ import wm.damage.core.wire.EvenHubMsg
  *  - `set K=V …`: [ShellSettings] keys by their stored names; V is JSON, or a bare word read as a string; a key the
  *    settings do not have, a value they cannot hold, and a value `clamped()` would change are each refused here. A K
  *    `music.ROW` is one of Music's own ([musicRow]), V a word that row shows in Settings (`music.viz=Bars`,
- *    `music.mm.viz=on`);
+ *    `music.mm.viz=on`); a V with a space is written in double quotes (`music.viz="Mirror bars"`, [setArgs]);
  *  - `open NAME [/STEP]`: notches to Main's row NAME (a window's id, [SceneWorld.MAIN]), STEP apart ([OPEN_STEP_S] when
  *    absent), then `tap` at TIME — the number of notches is read from the glasses' list at the run; an `@` is the tap's;
  *  - `cut FILE LEN`: LEN seconds of the clip FILE (a path, from the run's `cuts=` folder) full-frame from TIME; nothing
@@ -155,15 +155,17 @@ internal object FilmSheet {
                     }
                 }
                 verb == "set" -> {
-                    if (args.isEmpty()) err("`set` needs K=V")
-                    val kv = args.map { a ->
+                    val setArgs = setArgs(line.substringAfter(verb))
+                    if (setArgs.isEmpty()) err("`set` needs K=V")
+                    val kv = setArgs.map { a ->
                         val k = a.substringBefore('=', "")
                         if (k.isEmpty() || '=' !in a) err("'$a' is not K=V")
                         val vText = a.substringAfter('=')
                         if (k.startsWith("music.")) {
                             val row = musicRow(k) ?: err("Music has no '$k' (its keys: ${MUSIC.keys.joinToString(" ")})")
-                            return@map k to (row.options.firstOrNull { it.second == vText }?.first
-                                ?: err("'${row.label}' has no '$vText' (${row.options.joinToString(" ") { it.second }})"))
+                            val word = vText.removeSurrounding("\"")
+                            return@map k to (row.options.firstOrNull { it.second == word }?.first
+                                ?: err("'${row.label}' has no '$vText' (${row.options.joinToString(" ") { quoted(it.second) }})"))
                         }
                         // JSON where it is JSON (a number, true/false, an array, a quoted string); any other word is a string
                         // (the parser takes a bare word as an unquoted literal, which the settings' decoder then refuses)
@@ -220,6 +222,13 @@ internal object FilmSheet {
         }
         return Sheet(height, sorted, end, beatsUsed.toList(), startMs)
     }
+
+    /** A `set` line's K=V words after the verb: a V in double quotes is one word with its spaces (`music.viz="Mirror bars"`,
+     *  `music.defaultMode="library random"`; MUS-V1a's "Mirror bars" was the first Visualizer word with a space). */
+    private fun setArgs(rest: String): List<String> = Regex("""[^\s=]*="[^"]*"|\S+""").findAll(rest).map { it.value }.toList()
+
+    /** A row's word as a `set` line writes it: quoted where it has a space. */
+    private fun quoted(word: String) = if (' ' in word) "\"$word\"" else word
 
     /** Null when every key of [kv] is a stored setting that holds its value unclamped; else why not. */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)

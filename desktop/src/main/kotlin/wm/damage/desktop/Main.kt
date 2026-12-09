@@ -275,7 +275,8 @@ internal val USAGE: String = """
                                    their own times under an @ and may lie under a cut. After `set
                                    scrollEffect=…` leave 5 s before the next notch
                                  set music.viz=Bars, music.mm.viz=on: Music's Settings rows, the words
-                                   they show; a wrong one is refused with the list
+                                   they show, one with a space in quotes (music.viz="Mirror bars"); a
+                                   wrong one is refused with the list
                                  Only notches on Main are judged (those in windows and menus are
                                    counted): each opens a play, and it plays to its end unless a later
                                    notch is inside it. One cut by the sheet's own tap or double is

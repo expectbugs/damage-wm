@@ -83,7 +83,19 @@ class FilmSheetTest {
         assertEquals(listOf("music.viz" to JsonPrimitive("Bars"), "music.mm.viz" to JsonPrimitive(true), "music.vizRate" to JsonPrimitive(12)),
             (parse("0 set music.viz=Bars music.mm.viz=on music.vizRate=12\n1 end").cues[0].act as FilmSheet.SetKeys).kv)
         assertTrue("Music has no 'music.volume'" in refused("0 set music.volume=50\n1 end"))
-        assertTrue("'Visualizer' has no 'Sparkle' (Off Bars Scope Pulse Meter)" in refused("0 set music.viz=Sparkle\n1 end"))
+        assertTrue("'Visualizer' has no 'Sparkle' (Off Bars \"Mirror bars\" Scope Pulse Meter)" in refused("0 set music.viz=Sparkle\n1 end"))
+    }
+
+    /** MUS-V1aH: a Settings word with a space ("Mirror bars", MUS-V1a's; "library random") is written in double quotes and
+     *  sets that row; unquoted, its first word is refused with the list — never a value set in silence. */
+    @Test
+    fun aWordWithASpaceIsWrittenInQuotes() {
+        assertEquals(listOf("music.viz" to JsonPrimitive("Mirror bars"), "music.defaultMode" to JsonPrimitive("LIBRARY_RANDOM"),
+            "music.mm.viz" to JsonPrimitive(true)),
+            (parse("0 set music.viz=\"Mirror bars\" music.defaultMode=\"library random\" music.mm.viz=on\n1 end").cues[0].act as FilmSheet.SetKeys).kv)
+        assertEquals(listOf("music.viz" to JsonPrimitive("Bars")), (parse("0 set music.viz=\"Bars\"\n1 end").cues[0].act as FilmSheet.SetKeys).kv)
+        assertTrue("'Visualizer' has no 'Mirror' (Off Bars \"Mirror bars\" Scope Pulse Meter)" in refused("0 set music.viz=Mirror bars\n1 end"))
+        assertTrue("'Default mode' has no '\"library\"'" in refused("0 set music.defaultMode=\"library\" random\n1 end"))
     }
 
     @Test
