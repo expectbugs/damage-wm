@@ -154,7 +154,7 @@ class MusicLaneShellTest {
         /** The one clock the player, the window and the engine read. */
         val clock: () -> Long = { System.currentTimeMillis() }
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xdff }
-        val t = StartRig(sim, scope, clock = clock, c1StageFile = tmp.resolve("c1-stage").also { f ->
+        val t = RefusingStartRig(sim, scope, clock = clock, c1StageFile = tmp.resolve("c1-stage").also { f ->
             Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) })
         val journal = tmp.resolve("journal.jsonl")
         val ct = wm.damage.core.comp.CachedText(DigitText())
@@ -1474,6 +1474,38 @@ class MusicLaneShellTest {
         } finally { r.stop() }
     }
 
+    /** MUS-V1b ruling 5 (MUS-V1a-V2 finding 6): once the stage lane is off for the session (three of its writes refused) the lanes
+     *  are not in force — no area is laid again for a set laid ahead, no chain opens — and Music Mode's strip is the window's own
+     *  frames. Bars alone (8), its band data; the refusals start at a seek, whose new chain writes a new area. */
+    @Test
+    fun aStageOffForTheSessionTurnsTheLanesOffAndTheWindowsFramesShow(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { BARS_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Bars", "Music Mode · visualizer" to "on", "Music Mode · card" to "off")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("the bars' chain open", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 1 && r.laneTagIn(Arm.RIGHT) != null }
+            r.t.refuse = true
+            r.onLoop { r.player.seekTo(r.player.positionMs() + 20_000) }
+            r.until("three refused writes: staging off for the session", 30_000) { r.notes("stage").any { "off for the session" in it } }
+            delay(1_000)
+            val laid = r.notes("lane").count { "written for its programs" in it }
+            val miss = ArrayList<String>()
+            val strip = r.onLoop { r.win.mmStrip }!!
+            var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
+            val end = System.currentTimeMillis() + 1_500
+            while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+            if (n < 4) miss += "the strip changed $n time(s) in 1.5 s in the phone's shadow after staging went off"
+            delay(4_500)
+            val again = r.notes("lane").count { "written for its programs" in it } - laid
+            if (again > 0) miss += "$again area(s) laid again in 6 s after staging went off: ${r.notes("lane").takeLast(3)}"
+            if (r.laneTagIn(Arm.RIGHT) != null || r.holds() != 0) miss += "a chain is open after staging went off: ${r.onLoop { r.shell.lanesForTest() }}"
+            if (r.onLoop { r.shell.services.lanesInForce() }) miss += "the window is told the lanes are in force"
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
     /** MUS-V1a (D204 ruling 5): below stage 5 Bars and Mirror bars are the phone's frames — no lanes, the strip moving in the
      *  phone's own shadow. */
     @Test
@@ -1508,3 +1540,12 @@ class MusicLaneShellTest {
     }
 }
 
+/** MUS-V1b ruling 5: a start rig whose stage lane refuses its writes once [refuse] is set (as `StagingTest`'s spy refuses them). */
+private class RefusingStartRig(sim: GlassFirmwareSim, scope: CoroutineScope, clock: () -> Long, c1StageFile: java.nio.file.Path) :
+    StartRig(sim, scope, clock = clock, c1StageFile = c1StageFile) {
+    @Volatile var refuse = false
+    override suspend fun submit(flush: wm.damage.core.transport.FlushRequest): Long {
+        if (flush.label == "STAGE" && refuse) throw IllegalStateException("test: the lane refuses the write")
+        return super.submit(flush)
+    }
+}
