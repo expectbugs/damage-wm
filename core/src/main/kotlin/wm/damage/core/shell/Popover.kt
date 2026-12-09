@@ -151,7 +151,7 @@ class MenuSurface(private val text: TextRasterizer) {
 
     private val under = UnderCapture()
 
-    private val fTitle = FontSpec(Face.SYSTEM, 13, bold = true)
+    private val fTitle = DeckVocabulary.TITLE_FACE
     private val fRow = body.font
 
     /**

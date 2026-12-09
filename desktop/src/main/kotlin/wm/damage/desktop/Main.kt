@@ -875,6 +875,23 @@ private fun webUploads(cfg: Config, say: (String) -> Unit): wm.damage.core.web.U
     wm.damage.core.web.Uploads(Path.of(cfg.dataDir)).also { it.atStart(say) }
 
 /**
+ * POP P6a (D201 L1, L4): the agent's deck door and the decks' store and scopes, made at a PROCESS START by both host
+ * builders after the notice record's raiser, before the content host can ask: `tools/damage-show` calls the door on the
+ * `app` lane with the local secret; the store is `<dataDir>/decks`; [covers] is the glasses' faces on the PC.
+ */
+private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core.app.AppHost,
+                      notices: wm.damage.core.app.NoticeCore, dataDir: Path,
+                      covers: (String, wm.damage.core.text.FontSpec) -> Boolean, note: (String) -> Unit) {
+    val decks = wm.damage.core.app.Decks(appHost, notices, dataDir.resolve("decks"),
+        { src, checked -> DeckParse.parse(src, if (checked) covers else null) },
+        { file, text -> wm.damage.core.shell.Persistence.writeAtomic(file, text, sync = true) },
+        { appNet.connected(wm.damage.core.app.Peer.PHONE.device) }, note)
+    appNet.register(decks)
+    appNet.serveDecks(decks)
+    Log.i("damage", "the deck door on the lane: decks raised as ${wm.damage.core.app.Notices.CLAUDE}, kept in ${decks.dir}")
+}
+
+/**
  * Build S1-2 Q4 (the spec's §3.1, §2.3): Torrents' PC-served parts, made at a PROCESS START by both host builders over
  * the process-wide [provider], before the content host or the web listener can ask: the table and the tracker on the
  * `app` lane (each on its own describe executor), the program ops, Main's card, the pace per web viewer (`web:<conn>`;
@@ -1139,6 +1156,7 @@ private suspend fun hostOnly(cfg: Config) {
     wm.damage.core.shell.SettingsMigration.onHost(appHost, store) { }
     val noticeCore = wm.damage.core.app.NoticeCore.atProcessStart(appHost,
         { wm.damage.core.shell.SettingsCore.onHost(appHost).quietHours }, null)
+    deckParts(appNet, appHost, noticeCore, Path.of(cfg.dataDir), AwtText()::covers) { }    // POP P6a, as in runShell
     // build S1-2 (Q4): Torrents' parts on the lane and its notices, as in runShell (host-only has no presenter: the
     // core serves the web and raises the notices)
     torrentsParts(appNet, appHost, torrents, noticeCore)
@@ -1532,6 +1550,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
     val noticeCore = wm.damage.core.app.NoticeCore.atProcessStart(appHost,
         { wm.damage.core.shell.SettingsCore.onHost(appHost).quietHours }, journalFile)
+    deckParts(appNet, appHost, noticeCore, dataDir, text::covers) { line -> Journal.appendNote(journalFile, "decks", line) }
     val noticeMirror = wm.damage.core.app.NoticeMirror(
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()),
         say = { line -> Log.i("notices", line); Journal.appendNote(journalFile, "notices", line) })

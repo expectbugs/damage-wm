@@ -31,6 +31,20 @@ sealed class Block {
     fun words(): String = when (this) { is Text -> text; is Heading -> text; is Kv -> "$key $value"; Rule -> "" }
 }
 
+/**
+ * POP P6a (D201 L5, L6): what a deck from outside the WM may hold — ONE list of the document kinds (`CONTRACT.md` §3.2, by
+ * their names on the wire) this presenter draws today, and the faces a deck's words are drawn in. The PC refuses a deck
+ * holding a kind outside [KINDS], or a character its face cannot draw, at the raise and in words (the asker is a program
+ * and can rewrite). P6b and P6d extend [KINDS] as [Block] grows.
+ */
+object DeckVocabulary {
+    val KINDS: Set<String> = setOf("heading", "para", "kv", "rule")
+    /** The box's title band. */
+    val TITLE_FACE = FontSpec(Face.SYSTEM, 13, bold = true)
+    /** The body's lines and the rows. */
+    val BODY_FACE = FontSpec(Face.SYSTEM, 17)
+}
+
 /** A body's words in one line: what a notice says where the deck could not open. */
 fun List<Block>.said(): String = map { it.words() }.filter { it.isNotEmpty() }.joinToString(" · ")
 
@@ -46,7 +60,7 @@ class BodyLine(val text: String, val level: Int, val indent: Int = 0, val value:
  * draws it at (a notice's before its focus).
  */
 class BodyText(private val text: TextRasterizer) {
-    val font = FontSpec(Face.SYSTEM, 17)
+    val font = DeckVocabulary.BODY_FACE
     private val fDetail = FontSpec(Face.SYSTEM, 13)
 
     /** MEASURED from the chrome face, even (the box is a damage rect): 24 at 100 %, the ink's own height above it. */
