@@ -409,14 +409,14 @@ class NoticeSurface(private val text: TextRasterizer) {
     // ------------------------------------------------------------------ paint
     /** The box rect at the CURRENT unfurl step (grows downward from its top
      *  rule, §4.5), in whole lines so it quantizes for free. */
-    fun boxRect(n: Notifications.Notice, unfurl: Int, l: Layout, silent: Boolean): Rect {
-        val full = fullRect(n, l, silent)
+    fun boxRect(n: Notifications.Notice, unfurl: Int, l: Layout, silent: Boolean, w: Wrapped? = null): Rect {
+        val full = fullRect(n, l, silent, w)
         if (unfurl >= 4) return full
         val h = maxOf(2, Geometry.snapY(full.h * unfurl / 4))
         return Rect(full.x, full.y, full.w, h)
     }
 
-    fun fullRect(n: Notifications.Notice, l: Layout, silent: Boolean): Rect {
+    fun fullRect(n: Notifications.Notice, l: Layout, silent: Boolean, w: Wrapped? = null): Rect {
         if (n.emergency) {
             // full-content-width band, doubled rules, plane +1 (§4.5)
             return Rect(l.content.x, Geometry.snapY(l.content.y + l.content.h / 2 - 38), 608.coerceAtMost(l.content.w), 76)
@@ -426,16 +426,23 @@ class NoticeSurface(private val text: TextRasterizer) {
             val h = srcH() + 8 + pitch() + 8                      // 56 at 100 %
             return Rect(Geometry.snapX(cx - SILENT_W / 2), Geometry.snapY(l.content.y + l.content.h / 2 - h / 2), SILENT_W, h)
         }
-        return windowBox(linesFor(n, l), l)
+        return windowBox(linesFor(n, l, w ?: wrapped(n, l)), l)
     }
 
     /** Build K1-4a: the window form's box rect for a body of [lines] visible lines at [l] (the engine's programs are
      *  laid out per line count), the visible lines of [n], the most a box holds, and its top rule's row offset. */
-    fun linesFor(n: Notifications.Notice, l: Layout): Int =
-        bodyIn(n, l) + if (isAsk(n)) minOf(askLines(n, l).sumOf { it.size }, rowsCap(n, l)) else rowsOf(n)   // D80 item 3: the body keeps its room, the rows go under it
+    fun linesFor(n: Notifications.Notice, l: Layout, w: Wrapped = wrapped(n, l)): Int =
+        bodyIn(w, l) + if (isAsk(n)) minOf(w.rows.sumOf { it.size }, rowsCap(w, l)) else rowsOf(n)   // D80 item 3: the body keeps its room, the rows go under it
     fun maxLines(l: Layout): Int = roomFor(l)
     /** The body's lines in sight in the window form. */
-    private fun bodyIn(n: Notifications.Notice, l: Layout): Int = bodyLines(n, l).size.coerceIn(1, roomFor(l))
+    private fun bodyIn(w: Wrapped, l: Layout): Int = w.body.size.coerceIn(1, roomFor(l))
+
+    /** POP P5F (review item 8: "never wrap … what did not change"): a box's words wrapped ONCE — its body at its form's width
+     *  ([bodyLines]) and an ask's rows ([askLines]; none in the silent form, which draws no rows) — and passed on to every
+     *  measure and the paint of that one paint. */
+    class Wrapped(val body: List<BodyLine>, val rows: List<List<String>>)
+    fun wrapped(n: Notifications.Notice, l: Layout, silent: Boolean = false): Wrapped =
+        Wrapped(bodyLines(n, l, silent), if (silent || !isAsk(n)) emptyList() else askLines(n, l))
 
     // ------------------------------------------------------------------ POP P5: an ask's rows
     private fun isAsk(n: Notifications.Notice) = n.ask != null && !n.emergency
@@ -443,14 +450,14 @@ class NoticeSurface(private val text: TextRasterizer) {
     /** The most lines a box holds inside the content at [l], 4 px clear of each edge (an ask's rows are the one thing that grows it). */
     private fun boxLinesMax(l: Layout): Int = (l.content.h - 8 - srcH() - 16) / pitch()
 
-    /** An ask's row lines in sight under its body: what the content leaves, at least one; the rest pan ([askTop]). */
-    fun rowsCap(n: Notifications.Notice, l: Layout): Int = maxOf(1, boxLinesMax(l) - bodyIn(n, l))
+    /** An ask's row lines in sight under its body (the pan): what the content leaves, at least one; the rest pan ([askTop]). */
+    fun rowsCap(w: Wrapped, l: Layout): Int = maxOf(1, boxLinesMax(l) - bodyIn(w, l))
 
     /**
      * POP P5 (ruling 5: the notice box's own width; nothing is cut): an ask's rows' words, each row wrapped to its room — its
      * choices (a mark before each), the text row (its label, then the draft after it), and [DONE] last.
      */
-    fun askLines(n: Notifications.Notice, l: Layout): List<List<String>> {
+    private fun askLines(n: Notifications.Notice, l: Layout): List<List<String>> {
         val ask = n.ask ?: return emptyList()
         val room = rowRoom(l)
         fun wrap(s: String, w: Int) = body.lines(listOf(Block.Text(s)), w).map { it.text }
@@ -458,10 +465,10 @@ class NoticeSurface(private val text: TextRasterizer) {
             listOfNotNull(ask.text?.let { wrap(if (n.typed.isEmpty()) it else "$it: ${n.typed}", room) }) + listOf(listOf(DONE))
     }
 
-    /** An ask's rows as [paint] draws them: [askLines], the marks, Done dim until an answer can be given, the pan from [top]. */
-    fun askRows(n: Notifications.Notice, l: Layout, selected: Int, top: Int): Rows {
+    /** An ask's rows as [paint] draws them: [w]'s lines, the marks, Done dim until an answer can be given, the pan from [top]. */
+    fun askRows(n: Notifications.Notice, w: Wrapped, selected: Int, top: Int): Rows {
         val ask = n.ask!!
-        val lines = askLines(n, l)
+        val lines = w.rows
         val marks = ask.choices.map { c ->
             val on = c.id in n.picked
             if (ask.multi) (if (on) RowMark.CHECKED else RowMark.CHECK) else (if (on) RowMark.RADIOED else RowMark.RADIO)
@@ -469,15 +476,21 @@ class NoticeSurface(private val text: TextRasterizer) {
         return Rows(lines.map { it.first() }, selected, BooleanArray(lines.size) { it == lines.size - 1 && !answerable(n) }, lines, marks, top)
     }
 
-    /** The first row in sight: [top] kept unless [selected] would fall outside the [cap] lines under it. */
-    fun askTop(n: Notifications.Notice, l: Layout, selected: Int, top: Int): Int {
+    /**
+     * The pan's top, in the rows' LINES (POP P5F, review item 1: nothing is cut), for the cursor on [selected]: [top] kept while
+     * that row stays whole in the pan; a row taller than the pan is seen a pan at a time, the top inside it — each of its
+     * hidden lines a stop of the cursor ([Notifications.moveCursor]), as the body's are ([BodyText.walk]). On the body: 0.
+     */
+    fun askTop(w: Wrapped, l: Layout, selected: Int, top: Int): Int {
         if (selected == BodyText.ON_BODY) return 0
-        val lines = askLines(n, l)
-        val cap = rowsCap(n, l)
-        var t = top.coerceIn(0, selected)
-        while (t < selected && (t..selected).sumOf { lines[it].size } > cap) t++
-        return t
+        val (start, h) = askRowAt(w, selected)
+        val cap = rowsCap(w, l)
+        val t = if (h > cap) top.coerceIn(start, start + h - cap) else top.coerceIn(maxOf(0, start + h - cap), start)
+        return minOf(t, maxOf(0, w.rows.sumOf { it.size } - cap))     // never past the last line: the pan stays full
     }
+
+    /** Row [i]'s first line among the rows' lines, and its height in lines. */
+    fun askRowAt(w: Wrapped, i: Int): Pair<Int, Int> = (0 until i).sumOf { w.rows[it].size } to w.rows[i].size
     fun ruleOffset(): Int = srcH()
 
     fun windowBox(lines: Int, l: Layout): Rect {
@@ -526,9 +539,9 @@ class NoticeSurface(private val text: TextRasterizer) {
     /** Paint [n]'s box at [box] (its rect at the unfurl's step: [boxRect]) over the content, as the policy's state says:
      *  [focused], its timer on the glasses ([engine]) or at [graceStep], its body at [scroll], [queued] behind it. */
     fun paint(g: Gray8, l: Layout, silent: Boolean, n: Notifications.Notice, box: Rect, focused: Boolean, engine: Boolean,
-              graceStep: Int, scroll: Int, queued: Int, rows: Rows? = null): Rect {
+              graceStep: Int, scroll: Int, queued: Int, rows: Rows? = null, wrap: Wrapped = wrapped(n, l, silent)): Rect {
         g.fillRect(box, Level.BG)                        // the hole — level 0 is see-through
-        val full = fullRect(n, l, silent)
+        val full = fullRect(n, l, silent, wrap)
 
         if (n.emergency) {
             for (yy in intArrayOf(full.y, full.y + 4, full.bottom - 6, full.bottom - 2)) {
@@ -586,7 +599,7 @@ class NoticeSurface(private val text: TextRasterizer) {
             }
             drawStr(g, full.right - 8 - tw, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
         }
-        val lines = bodyLines(n, l, silent)
+        val lines = wrap.body
         val visible = if (silent) 1 else maxLinesFor(n, l)
         // the silent box holds exactly ONE body line by height: when more
         // exist, reserve the continuation mark's own room so it can never
@@ -606,27 +619,29 @@ class NoticeSurface(private val text: TextRasterizer) {
             val room = rowRoom(l)
             val first = lines.size.coerceIn(1, visible)          // the body's lines in sight, as [linesFor] counts them
             val rowsY = full.y + srcH + 8 + first * pitch
-            val cap = linesFor(n, l) - first                     // POP P5: an ask's rows pan inside its box (the menu's window)
-            var used = 0
-            var i = rows.top
-            while (i < rows.lines.size && used < cap) {
+            val cap = linesFor(n, l, wrap) - first               // the pan: the rows' lines in sight (all of them but an ask's)
+            // POP P5F (review item 1): the pan's top is a LINE ([Rows.top]), so a row taller than the pan is seen a pan at a
+            // time; a line outside it is out of sight, never cut off — the bars below say where more is
+            var at = 0                                           // each line's index among the rows' lines
+            for (i in rows.lines.indices) {
                 val mark = rows.marks.getOrElse(i) { RowMark.NONE }
                 val markW = if (mark == RowMark.NONE) 0 else BodyText.MARK_W
-                // a row taller than the whole pan (a long draft) shows the lines that fit; the mark below says there is more
-                for ((k, t) in rows.lines[i].take(cap - used).withIndex()) {
-                    val y = rowsY + (used + k) * pitch
-                    if (y + pitch - 4 > box.bottom) break
+                for ((k, t) in rows.lines[i].withIndex()) {
+                    val line = at++
+                    if (line < rows.top || line >= rows.top + cap) continue
+                    val y = rowsY + (line - rows.top) * pitch
+                    if (y + pitch - 4 > box.bottom) continue      // the unfurl's shorter frames
                     val w = rowWidth(t) + markW
                     check(w <= room) { "the notice row \"$t\" is $w px wide, its room $room: a row is never cut" }
-                    body.row(g, full.x, y, full.w, t, "", selected = i == rows.selected, enabled = !rows.inert[i], ink = ::lv, mark = mark, cont = k > 0)
+                    // the cursor's lead on the selected row's first line in sight (a tall row panned inside still shows it)
+                    body.row(g, full.x, y, full.w, t, "", selected = i == rows.selected, enabled = !rows.inert[i], ink = ::lv, mark = mark,
+                        cont = k > 0, lead = i == rows.selected && (k == 0 || line == rows.top))
                 }
-                used += rows.lines[i].size
-                i++
             }
             // rows out of sight are advertised, never hidden (the menu's marks)
             if (box.h >= full.h) {
                 if (rows.top > 0) g.fillRect(full.x + full.w / 2 - 8, rowsY - 2, 16, 2, lv(Level.MID))
-                if (i < rows.lines.size || used > cap) g.fillRect(full.x + full.w / 2 - 8, full.bottom - 6, 16, 2, lv(Level.MID))
+                if (rows.top + cap < at) g.fillRect(full.x + full.w / 2 - 8, full.bottom - 6, 16, 2, lv(Level.MID))
             }
         }
         // bottom rule carries scroll position within the message (§4.5)

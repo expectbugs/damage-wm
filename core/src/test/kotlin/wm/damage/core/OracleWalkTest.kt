@@ -675,8 +675,6 @@ class OracleWalkTest {
     @Test
     fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = runBlocking { walk(2, true) }
 
-    /** P3bF (finding b 6): every second notice of the walk carries one action, so its box has two rows. By the step, not a
-     *  draw of the pinned seed: the walk's picks stay the ones they were. */
     /** POP P5: the walk's ask at [step] — one of three, or several of four with a label that wraps, and a text row every other one. */
     private fun walkAsk(step: Int): wm.damage.core.app.NoticeRecord {
         val multi = step % (2 * ASK_EVERY) != ASK_EVERY / 2
@@ -684,7 +682,9 @@ class OracleWalkTest {
             else listOf("Yes", "No", "Later")
         val v = kotlinx.serialization.json.JsonObject(mapOf(
             "occ" to kotlinx.serialization.json.JsonPrimitive("$step"), "raisedAt" to kotlinx.serialization.json.JsonPrimitive(0L),
-            "source" to kotlinx.serialization.json.JsonPrimitive("walk"), "body" to kotlinx.serialization.json.JsonPrimitive("ask $step of the walk: what now?"),
+            "source" to kotlinx.serialization.json.JsonPrimitive("walk"), "body" to kotlinx.serialization.json.JsonPrimitive(
+                if (step == CLOSING_ASK) "ask $step of the walk: a question long enough for five lines of its box, so a notch walks into what it hides and back. What now?"
+                else "ask $step of the walk: what now?"),
             "state" to kotlinx.serialization.json.JsonPrimitive(wm.damage.core.app.Notices.RAISED),
             "kind" to kotlinx.serialization.json.JsonPrimitive(wm.damage.core.app.Notices.ASK),
             "multi" to kotlinx.serialization.json.JsonPrimitive(multi),
@@ -696,19 +696,49 @@ class OracleWalkTest {
 
     /** POP P5: the ask at the front, focused, walked against the truth — at rest, its first choice ticked, every row
      *  (panned where they do not fit), the text row's keyboard over it and that keyboard's cancel, Done under the cursor.
-     *  The caller's double tap then dismisses it. */
-    private suspend fun walkAskBox(rig: Rig, tag: String, seen: MutableSet<String>) {
+     *  POP P5F (review item 3), on the closing ask ([CLOSING_ASK]) only: its five-line body one notch in and back, a long line
+     *  committed through the keyboard before the cancel (a row taller than the pan at 288, walked through its stops), and
+     *  Done pressed. True when Done closed the box; otherwise the caller's double tap dismisses it. */
+    private suspend fun walkAskBox(rig: Rig, tag: String, seen: MutableSet<String>): Boolean {
         val ask = rig.shell.onLoop { rig.shell.notifications.current!!.ask!! }
+        val full = rig.shell.onLoop { rig.shell.notifications.current!!.record?.id } == "walk:a$CLOSING_ASK"
         suspend fun step(g: Int, what: String) { rig.shell.postGesture(g); rig.settle("$tag an ask, $what"); rig.assertOracle("$tag an ask, $what") }
+        suspend fun row() = rig.shell.onLoop { rig.shell.notifications.row }
         rig.assertOracle("$tag an ask at rest")
         seen.add(rig.surface())
+        if (full) {
+            assertEquals(5, rig.shell.onLoop { rig.shell.notifications.let { n -> n.surface.bodyLines(n.current!!, rig.shell.layout).size } },
+                "$tag: the shape guard: the closing ask's body is five lines")
+            step(EvenHubMsg.EV_SCROLL_TOP, "one notch into its body")
+            assertEquals(wm.damage.core.shell.BodyText.ON_BODY, row(), "$tag: the notch went into the ask's body")
+            step(EvenHubMsg.EV_SCROLL_BOTTOM, "back out to its first row")
+            assertEquals(0, row(), "$tag: the notch came back to the first row")
+        }
         step(EvenHubMsg.EV_CLICK, "its first choice ticked")
         for (i in 1 until ask.choices.size) step(EvenHubMsg.EV_SCROLL_BOTTOM, "choice ${i + 1} under the cursor")
+        val textRow = ask.choices.size
+        val done = textRow + (if (ask.text != null) 1 else 0)
         if (ask.text != null) {
             step(EvenHubMsg.EV_SCROLL_BOTTOM, "the text row under the cursor")
             step(EvenHubMsg.EV_CLICK, "the text row's keyboard over it")
             assertTrue(rig.shell.onLoop { rig.shell.keyboardIsOpen }, "$tag: the ask's text row opened no keyboard")
             seen.add(rig.surface())
+            if (full) {
+                rig.transport.injectText(LONG_DRAFT)                          // a line committed: the draft, wrapped on its row
+                waitUntil(8_000, 20, { "$tag: the line did not commit" }) { rig.shell.onLoop { !rig.shell.keyboardIsOpen } }
+                rig.settle("$tag the ask's draft committed")
+                rig.assertOracle("$tag an ask, its draft committed")
+                val (h, cap) = rig.shell.onLoop { rig.shell.notifications.let { n -> val w = n.surface.wrapped(n.current!!, rig.shell.layout)
+                    n.surface.askRowAt(w, textRow).second to n.surface.rowsCap(w, rig.shell.layout) } }
+                if (rig.shell.onLoop { rig.shell.layout.safe.h } == 288) assertTrue(h > cap, "$tag: the shape guard: the draft's row ($h lines) is taller than the pan ($cap)")
+                var notches = 0
+                while (row() == textRow) { assertTrue(++notches <= h, "$tag: the draft's row has more stops than lines"); step(EvenHubMsg.EV_SCROLL_BOTTOM, "the draft's next stop") }
+                assertEquals(done, row(), "$tag: past the draft's last stop is Done")
+                step(EvenHubMsg.EV_SCROLL_TOP, "back up into the draft's last lines")
+                assertEquals(textRow, row(), "$tag: one notch up from Done is the draft's row")
+                step(EvenHubMsg.EV_CLICK, "the text row's keyboard again, pre-filled")
+                assertEquals(LONG_DRAFT, rig.shell.onLoop { rig.shell.keyboardDraft() }, "$tag: the keyboard opened on the draft")
+            }
             var cancels = 0
             while (rig.shell.onLoop { rig.shell.keyboardIsOpen }) {
                 assertTrue(++cancels <= 2, "$tag: two double taps did not cancel the ask's keyboard")
@@ -717,9 +747,16 @@ class OracleWalkTest {
             waitUntil(8_000, 20, { "$tag: the ask never took focus again after its keyboard" }) { rig.shell.notifications.focused }
             rig.settle("$tag the ask focused again")
         }
-        step(EvenHubMsg.EV_SCROLL_BOTTOM, "Done under the cursor")
+        if (!full) { step(EvenHubMsg.EV_SCROLL_BOTTOM, "Done under the cursor"); return false }
+        var notches = 0
+        while (row() != done) { assertTrue(++notches <= 20, "$tag: Done never came under the cursor"); step(EvenHubMsg.EV_SCROLL_BOTTOM, "on to Done") }
+        step(EvenHubMsg.EV_CLICK, "Done")
+        assertTrue(rig.shell.onLoop { rig.shell.notifications.current?.record?.id != "walk:a$CLOSING_ASK" }, "$tag: Done did not close the ask")
+        return true
     }
 
+    /** P3bF (finding b 6): every second notice of the walk carries one action, so its box has two rows. By the step, not a
+     *  draw of the pinned seed: the walk's picks stay the ones they were. */
     private fun walkActions(step: Int) = if (step % 2 == 0) listOf(Notifications.HostAction("walk", "Act on it", "$step")) else emptyList()
 
     private suspend fun walk(contract: Int, cached: Boolean) {
@@ -776,7 +813,15 @@ class OracleWalkTest {
                 // POP P5: the walk's asks queue behind its first box, which no walk gesture ends (it is never focused there), and
                 // a quiet mode's 5 s drop takes the ones it shows; so one more, in window mode, and each ask the line below
                 // meets at the front is walked by script (walkAskBox) — every height meets one
-                rig.shell.noticeFromRecord(walkAsk(STEPS + ASK_EVERY + ASK_EVERY / 2))
+                // POP P5F: Done on the closing ask folds it — an answer needs a door here (it records nothing; the rig has no record)
+                rig.shell.noticeInput = object : wm.damage.core.app.NoticeInput {
+                    override fun read(ref: wm.damage.core.app.NoticeRef) {}
+                    override fun dismiss(ref: wm.damage.core.app.NoticeRef) {}
+                    override fun minute() {}
+                    override fun answer(ref: wm.damage.core.app.NoticeRef, a: wm.damage.core.app.NoticeAnswer, at: Long) {}
+                    override fun reshowAsks() {}
+                }
+                rig.shell.noticeFromRecord(walkAsk(CLOSING_ASK))
                 rig.shell.postNotice(Notifications.Notice(
                     "SMS · WALK", "focus", "the box takes focus and steps forward, three lines of body over its two rows", "12:00",
                     actions = walkActions(0)))
@@ -789,9 +834,11 @@ class OracleWalkTest {
                 // and its tap, which this rig (no door) answers on the row — each one against the truth
                 // (the boxes the walk left in front of it are dismissed first; none left and no focus raises)
                 while (rig.shell.onLoop { rig.shell.notifications.current?.thread } != "focus") {
-                    if (rig.shell.onLoop { rig.shell.notifications.current?.ask } != null) walkAskBox(rig, tag, seen)
-                    rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
-                    rig.settle("$tag a box in front dismissed")
+                    val closed = rig.shell.onLoop { rig.shell.notifications.current?.ask } != null && walkAskBox(rig, tag, seen)
+                    if (!closed) {
+                        rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+                        rig.settle("$tag a box in front dismissed")
+                    }
                     waitUntil(8_000, 20, { "$tag: the next box never took focus" }) { rig.shell.notifications.focused }
                     rig.settle("$tag the next box focused")
                 }
@@ -1354,6 +1401,10 @@ class OracleWalkTest {
         const val STEPS = 240
         /** POP P5: an ask every this many steps of the random walk. */
         const val ASK_EVERY = 40
+        /** POP P5F: the ask queued in window mode at the walk's end (a multi-choice ask with a text row) — the one walked whole. */
+        const val CLOSING_ASK = STEPS + ASK_EVERY + ASK_EVERY / 2
+        /** POP P5F: the line committed on its text row: taller than the rows' pan at 288 under its five-line body. */
+        const val LONG_DRAFT = "the line typed for this ask runs on past the rows' pan at 288, so the cursor walks the hidden lines of its own row one notch at a time, and back"
         /** DP2: the stage-5 walk's steps per height. */
         const val TRANSITION_STEPS = 90
         /** The local walk's steps per height (each local event waits for its picture to be held). */

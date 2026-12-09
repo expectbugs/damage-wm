@@ -102,11 +102,11 @@ class BodyText(private val text: TextRasterizer) {
      * not act at the rest level, the [detail] at the right. Every string is DYNAMIC (file names, torrent names, tracker text):
      * sanitized against THIS surface's rasterizer and the exact spec it draws with (review 2026-09-01 R2-W6). POP P5: an ask's
      * choice draws its [mark] before its words ([MARK_W] of the row's room); [cont] is a wrapped row's next line — its words only,
-     * at the first line's level and indent.
+     * at the first line's level and indent; [lead] the cursor's mark (POP P5F: also on a tall row's first line in sight).
      */
     fun row(g: Gray8, x: Int, y: Int, w: Int, label: String, detail: String, selected: Boolean, enabled: Boolean, ink: (Int) -> Int = { it },
-            mark: RowMark = RowMark.NONE, cont: Boolean = false) {
-        if (selected && !cont) Icons.tri(g, x + 6, y + 4, 11, ink(Level.MID))      // focus as brightness plus a small drawn lead mark
+            mark: RowMark = RowMark.NONE, cont: Boolean = false, lead: Boolean = selected && !cont) {
+        if (lead) Icons.tri(g, x + 6, y + 4, 11, ink(Level.MID))      // focus as brightness plus a small drawn lead mark
         val markW = if (mark == RowMark.NONE) 0 else MARK_W
         // the detail is CAPPED to half the box (review 2026-09-01 F2): an unbounded right-align walked left past the box,
         // painting outside the damage rect and the plane-0 region — undamaged composed ink the mirror check cannot see,

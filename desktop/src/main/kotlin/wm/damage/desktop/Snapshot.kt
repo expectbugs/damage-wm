@@ -1846,13 +1846,6 @@ object Snapshot {
         else if (ms > 5_000) println("  (waited ${ms / 1000}s for $label)")
     }
 
-    /**
-     * 🔴 The panel is copied ON the shell loop (`Shell.sampleIdle`, review §30),
-     * not read from this thread while the shell is free to repaint under the
-     * scan: these PNGs are the evidence a person judges the design by, and a
-     * torn one is a design decision made against a frame that never existed.
-     * The same torn read failed the `--selfcheck` oracle one run in ten.
-     */
     /** POP P5: a made-up ask as the record holds it (the scenes have no record: shown, never answered). */
     private fun snapAsk(thread: String, body: String, multi: Boolean, text: String?, choices: List<String>): wm.damage.core.app.NoticeRecord {
         fun p(v: String) = kotlinx.serialization.json.JsonPrimitive(v)
@@ -1865,6 +1858,13 @@ object Snapshot {
         return wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.JsonObject(v))!!
     }
 
+    /**
+     * 🔴 The panel is copied ON the shell loop (`Shell.sampleIdle`, review §30),
+     * not read from this thread while the shell is free to repaint under the
+     * scan: these PNGs are the evidence a person judges the design by, and a
+     * torn one is a design decision made against a frame that never existed.
+     * The same torn read failed the `--selfcheck` oracle one run in ten.
+     */
     private suspend fun save(sim: GlassFirmwareSim, dir: Path, name: String) {
         val ctx = sim.left
         val shell = snapShell
