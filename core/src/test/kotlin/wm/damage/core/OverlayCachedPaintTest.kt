@@ -2229,6 +2229,53 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
+    /**
+     * POP P6d (D217 rulings 2, 3): a card with each chart form opened from its notice at 480 — the first flush and the whole open
+     * (measured, simulator, contract 2), the pack's model being 2 KB and 0.3 s for an 8-bar chart at 564 wide — and at 352 a
+     * notch through a line chart's plot, its slices moved a line as text is.
+     */
+    @Test
+    fun aChartCardOpensFromItsNoticeAndANotchMovesItsPlotByALine_P6d(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val cards = CHART_CARDS.mapKeys { "decks/${it.key}" } + ("decks/long" to CHART_CARDS.getValue("line").let { c ->
+                // the line card with six figures after it: at 352 it scrolls, and a notch moves the plot a line
+                val doc = c["document"] as JsonObject
+                val more = (1..6).map { kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"k$it","kind":"kv","key":"Gate $it","value":"$it min"}""") }
+                JsonObject(c + ("document" to JsonObject(doc + ("blocks" to kotlinx.serialization.json.JsonArray((doc["blocks"] as kotlinx.serialization.json.JsonArray) + more)))))
+            })
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            suspend fun open(thread: String, what: String): Read {
+                r.shell.noticeFromRecord(deckNotice(thread))
+                waitUntil(10_000, 5, { "$what: the box with its card" }) { r.shell.onLoop { r.shell.notifications.focused && r.shell.notifications.current?.deck != null } }
+                r.calm("$what: the box")
+                return r.step(what) { r.gesture(EvenHubMsg.EV_CLICK, "$what: the tap") }
+            }
+            for (form in listOf("bars", "line", "gauge")) {
+                val first = open(form, "the $form card")
+                println("OverlayCachedPaintTest: P6d, a $form chart's card opened from its notice at 480 (measured, simulator): first flush " +
+                    "${batchBytes(first.flushes.first())} B, all ${price(first)}; its description ${cards["decks/$form"].toString().toByteArray().size} B")
+                r.assertGlassMatchesBelief("the $form card")
+                r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            }
+            r.shell.services.runOnShell { rows.height = 352; r.shell.services.requestRender(rows) }; r.calm("352")
+            open("long", "the line card at 352")
+            val m = r.shell.menu
+            val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertTrue(b.hidden > 0, "the line card scrolls at 352: ${b.lines.size} lines, ${b.visible} in sight")
+            val notch = r.step("a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on") }
+            println("OverlayCachedPaintTest: P6d, a notch moving a line chart's plot at 352 (measured, simulator): ${price(notch)} — ${notch.shapes()}")
+            assertEquals(1, r.sample("moved") { m.scroll }, "a notch is one line")
+            r.assertGlassMatchesBelief("the line card, a line on")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            f.close()
+        } finally { r.close() }
+    }
+
     /** POP P6b: a deck's notice as the record holds it, its document at `decks/<thread>`. */
     private fun deckNotice(thread: String) = wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.Json.parseToJsonElement(
         """{"occ":"1","raisedAt":0,"source":"claude","body":"Tonight's build","urgency":"NORMAL","gatedBy":"Claude","state":"RAISED",
@@ -3529,6 +3576,17 @@ class OverlayCachedPaintTest {
 }
 
 /** POP P6b: the card of the snapshot scene `08h-deck-claude`; `Snapshot.kt` holds the same text. */
+/** POP P6d: a card for each chart form, as the PC describes it (the snapshot scenes 08l–08q draw the same charts). */
+internal val CHART_CARDS: Map<String, JsonObject> = mapOf(
+    "bars" to """{"id":"b1","kind":"chart","chart":"bars","unit":"min","rows":[["core",41.5],["desktop",6.2],["phone",3.8],["lint",0.9],["walk",12.0],["fuzz",7.25],["mutate",55],["snap",4.1]]}""",
+    "line" to """{"id":"b1","kind":"chart","chart":"line","unit":"%","rows":[${(0 until 24).joinToString(",") { "[\"%02d:00\",%d.%d]".format(it, 48 + (it * 7) % 19, it % 10) }}]}""",
+    "gauge" to """{"id":"b1","kind":"chart","chart":"gauge","unit":"%","min":0,"max":100,"rows":[["Fresh water",62]]}""",
+).mapValues { (id, chart) ->
+    kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
+"document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"Times of the last gate, in minutes.","marks":[]}]},
+$chart]}}""") as JsonObject
+}
+
 internal const val CARD_08H_JSON = """{"id":"h1","thread":"h1","title":"Tonight's build","kind":"notice","state":"RAISED",
 "document":{"kind":"deck","id":"h1","extractor":"deck","blocks":[
 {"id":"b0","kind":"heading","level":2,"spans":[{"text":"What changed","marks":[]}]},

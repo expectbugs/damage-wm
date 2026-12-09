@@ -37,7 +37,7 @@ object DeckParse {
         "notify" to "every deck is raised as a notice whose tap opens it; leave the field out",
     )
     private val BLOCK_FIELDS = mapOf(
-        "markdown" to setOf("t", "md"), "kv" to setOf("t", "rows"), "chart" to setOf("t", "kind", "unit", "rows"),
+        "markdown" to setOf("t", "md"), "kv" to setOf("t", "rows"), "chart" to setOf("t", "kind", "unit", "rows", "min", "max"),
         "image" to setOf("t", "path"),
     )
     private val CHARTS = setOf("bars", "line", "gauge")
@@ -111,24 +111,7 @@ object DeckParse {
             "kv" -> pairs(i, t, b["rows"], no)?.let { rows ->
                 for ((k, v) in rows) out += buildJsonObject { put("kind", "kv"); put("key", k); put("value", v) }
             }
-            "chart" -> {
-                val kind = text(b, "kind")
-                if (kind !in CHARTS) no += "block $i (chart): 'kind' is one of ${CHARTS.joinToString()}"
-                val unit = if (b.containsKey("unit")) text(b, "unit").also { if (it == null) no += "block $i (chart): 'unit' is text" } else null
-                val rows = (b["rows"] as? JsonArray)?.mapNotNull { r ->
-                    val p = r as? JsonArray
-                    val label = (p?.getOrNull(0) as? JsonPrimitive)?.takeIf { it.isString }?.content
-                    val n = (p?.getOrNull(1) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it.isFinite() }
-                    if (p?.size != 2 || label == null || n == null) null else label to n
-                }
-                if (rows == null || rows.size != (b["rows"] as JsonArray).size || rows.isEmpty())
-                    no += "block $i (chart): 'rows' is a list of [label, number], at least one, every number written out"
-                else if (kind == "gauge" && rows.size != 1) no += "block $i (chart): a gauge has one row"
-                else out += buildJsonObject {
-                    put("kind", "chart"); put("chart", kind); unit?.let { put("unit", it) }
-                    put("rows", buildJsonArray { for ((l, n) in rows) add(buildJsonArray { add(JsonPrimitive(l)); add(JsonPrimitive(n)) }) })
-                }
-            }
+            "chart" -> chart(i, b, out, no)
             "image" -> {
                 val path = text(b, "path")
                 if (path == null || !path.startsWith("/")) no += "block $i (image): 'path' is an absolute path"
@@ -136,6 +119,54 @@ object DeckParse {
             }
         }
     }
+
+    /**
+     * POP P6d (D217 ruling 3): a chart drawn from the deck's own numbers — each kept as the deck wrote it (its JSON literal: the
+     * glasses draw those digits, never a rounding of them). What cannot be drawn is refused in words, never drawn as something
+     * else: a value that is not a number, a chart of no rows, more rows than the card's width holds at a pixel each
+     * ([DeckVocabulary.MAX_CHART_ROWS]), a line of one value, a gauge that is not one value inside its `min` and `max`.
+     */
+    private fun chart(i: Int, b: JsonObject, out: MutableList<JsonObject>, no: MutableList<String>) {
+        val kind = text(b, "kind")
+        val before = no.size
+        if (kind !in CHARTS) no += "block $i (chart): 'kind' is one of ${CHARTS.joinToString()}"
+        val unit = if (b.containsKey("unit")) text(b, "unit").also { if (it == null) no += "block $i (chart): 'unit' is text" } else null
+        val raw = b["rows"] as? JsonArray
+        val rows = raw?.map { r ->
+            val p = r as? JsonArray
+            val label = (p?.getOrNull(0) as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val n = number(p?.getOrNull(1))
+            if (p?.size != 2 || label == null || n == null) null else label to n
+        }
+        val max = DeckVocabulary.MAX_CHART_ROWS
+        when {
+            rows == null || rows.isEmpty() || rows.any { it == null } ->
+                no += "block $i (chart): 'rows' is a list of [label, number], at least one, every number written out as a JSON number"
+            rows.size > max -> no += "block $i (chart): ${rows.size} rows; a chart holds at most $max (a pixel each across the card)"
+            kind == "line" && rows.size < 2 -> no += "block $i (chart): a line has two rows at least"
+            kind == "gauge" && rows.size != 1 -> no += "block $i (chart): a gauge has one row"
+        }
+        val scale = listOf("min", "max").filter { b.containsKey(it) }
+        if (kind == "gauge") {
+            val lo = number(b["min"])
+            val hi = number(b["max"])
+            val v = rows?.singleOrNull()?.second
+            if (lo == null || hi == null) no += "block $i (chart): a gauge names its scale, 'min' and 'max', as JSON numbers"
+            else if (lo.content.toDouble() >= hi.content.toDouble()) no += "block $i (chart): a gauge's 'min' is below its 'max'"
+            else if (v != null && v.content.toDouble() !in lo.content.toDouble()..hi.content.toDouble())
+                no += "block $i (chart): the gauge's value ${v.content} is outside its scale ${lo.content}..${hi.content}"
+        } else if (kind in CHARTS && scale.isNotEmpty()) no += "block $i (chart): ${scale.joinToString(" and ") { "'$it'" }} belong to a gauge"
+        if (no.size > before) return
+        out += buildJsonObject {
+            put("kind", "chart"); put("chart", kind); unit?.let { put("unit", it) }
+            if (kind == "gauge") { put("min", b["min"]!!); put("max", b["max"]!!) }
+            put("rows", buildJsonArray { for ((l, n) in rows!!.filterNotNull()) add(buildJsonArray { add(JsonPrimitive(l)); add(n) }) })
+        }
+    }
+
+    /** A JSON number as the deck wrote it (its literal, kept), or null: text, `true`, a number past a double's range. */
+    private fun number(e: JsonElement?): JsonPrimitive? =
+        (e as? JsonPrimitive)?.takeIf { !it.isString && it.doubleOrNull?.isFinite() == true }
 
     private fun pairs(i: Int, t: String, e: JsonElement?, no: MutableList<String>): List<Pair<String, String>>? {
         val rows = (e as? JsonArray)?.map { r ->

@@ -185,6 +185,60 @@ class PopoverBlocksTest {
         }
     }
 
+    private val charts = listOf(
+        Block.Chart("bars", listOf("core", "desktop", "phone", "lint"), listOf("41.50", "6.2", "0", "-3"), "min"),
+        Block.Chart("line", (1..24).map { "%02d:00".format(it - 1) }, (1..24).map { (50 + (it * 7) % 13).toString() + ".5" }, "%"),
+        Block.Chart("gauge", listOf("Fresh water"), listOf("62"), "%", "0", "100"))
+
+    /**
+     * POP P6d (D217 rulings 2, 3): a chart stands on the measured ink inside the box as every kind does — its lines of one pitch, a
+     * tall plot as several of them, passed by the notch line by line — and draws the deck's own words and digits whole: every
+     * value as the deck wrote it ("41.50" stays "41.50"), its unit after it. Bars run from zero over the scale from the least of
+     * zero and the values to the greatest: a bar is its value's share of the room, a value of zero draws none, a negative one
+     * runs left of zero.
+     */
+    @Test
+    fun chartsStandOnTheMeasuredInkAndDrawTheDecksOwnDigits_P6d() {
+        for (ink in listOf(16, 24, 34)) for (h in listOf(480, 288)) {
+            val at = "ink $ink, height $h"
+            val tx = Tall(ink); val l = layout(h); val m = MenuSurface(tx); val d = DeckSpec("Tonight", charts, data = true)
+            m.requireFits(d, l); m.openWith(d)
+            val box = m.rect(l)!!; val b = m.bodyOf(d, l)!!
+            assertTrue(l.content.contains(box), "$at: $box in ${l.content}")
+            val words = HashSet<String>()
+            var plotInk = 0
+            for (n in 0..b.hidden) {
+                tx.drawn.clear()
+                val g = Gray8(640, 480); m.paint(g, l)
+                for (y in 0 until g.h) for (x in 0 until g.w) if (g[x, y] != 0) assertTrue(x in box.x until box.right && y in box.y until box.bottom, "$at: ink at $x,$y, the box $box")
+                val ys = tx.drawn.drop(1).map { it.third }.distinct()
+                for ((a, c) in ys.zipWithNext()) assertTrue(c - a >= ink, "$at: a line at $a runs into the one at $c")
+                words += tx.drawn.map { it.first }
+                if (n == 0) plotInk = (0 until g.h).sumOf { y -> (0 until g.w).count { x -> g[x, y] != 0 } }
+                m.scroll(1, l)
+            }
+            assertTrue(plotInk > 0, "$at: the first view draws")
+            for (c in charts) for (v in c.values) assertTrue(c.shown(v) in words || words.any { it.endsWith(c.shown(v)) } || c.form == "line", "$at: '${c.shown(v)}' is never drawn whole: $words")
+            val line = charts[1]
+            for (v in listOf("62.5 %", "50.5 %", line.shown(line.values.first()), line.shown(line.values.last()), line.labels.first(), line.labels.last()))
+                assertTrue(v in words, "$at: the line chart draws '$v': $words")
+            assertTrue(listOf("0", "100", "Fresh water").all { it in words }, "$at: the gauge's scale and name")
+            val w = box.w - 16
+            val bars = BodyText(tx).lines(listOf(charts[0]), w)
+            val beside = bars.size == 4
+            assertTrue(beside || ink == 34, "$at: four bars beside their labels where they fit: ${bars.map { it.text }}")
+            val fills = bars.filter { it.fills.isNotEmpty() }.map { it.fills.single() }
+            assertEquals(4, fills.size, "$at: a bar a value")
+            val (core, desktop, phone, lint) = fills
+            assertEquals(0, phone.w, "$at: a value of zero draws no bar")
+            assertTrue(lint.x + lint.w == core.x && desktop.x == core.x, "$at: bars run from zero, a negative one left of it: ${fills.map { it.x to it.w }}")
+            assertEquals(41.5 / 6.2, core.w.toDouble() / desktop.w, 0.25, "$at: a bar is its value's share")
+            assertEquals(41.5 / 3.0, core.w.toDouble() / lint.w, 1.5, "$at: a bar is its value's share")
+            val plot = BodyText(tx).lines(listOf(line), w).filter { it.art != null }
+            assertEquals((0 until BodyText.PLOT_LINES).toList(), plot.map { it.slice }, "$at: the plot is ${BodyText.PLOT_LINES} lines, a slice each")
+        }
+    }
+
     private companion object {
         const val GOLDEN = """
 menu 480 row 0 d5625924

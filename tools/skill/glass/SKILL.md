@@ -33,8 +33,14 @@ service records it and his phone draws it on the glasses. Everything stays on hi
   step in), `>` quotes, code (fenced: drawn in the mono face and wrapped at the card's width, so keep code lines
   short) and tables (each row drawn as a small card, every cell beside its column's name where both fit on the line,
   under it where not — keep a table to a few columns); bold and links show as plain text. And `kv` (`rows: [[name, value], …]`, a figure beside its name).
-  `chart` and `image` blocks are part of the form but not drawn yet: such a deck is refused (exit 2) with the kind
-  named.
+  `image` blocks are part of the form but not drawn yet: such a deck is refused (exit 2) with the kind named.
+- `chart`: `{"t": "chart", "kind": "bars", "unit": "min", "rows": [["core", 41.5], ["phone", 3.8]]}` — `kind` is `bars`
+  (a bar a line: its label, the bar from zero, its value), `line` (the values in order as a plot, the highest and lowest
+  above and below it, the first and last beside their labels; two rows at least) or `gauge` (one row on its scale: add
+  `"min"` and `"max"`). `unit` (optional) follows every value. Each number is drawn with your own digits (`2.50` stays
+  `2.50`), never rounded: write the figure you read. Refused (exit 2) in words: a value that is not a JSON number, no rows,
+  more than 304 rows, a line of one value, a gauge without `min` and `max` or with its value outside them. Its cost
+  (measured on the simulator): a card opens with about 0.8 KB for 8 bars, 1.5 KB for a 24-value line, 0.4 KB for a gauge.
 - Bounds: the deck as sent at most 64 KiB, and the notice's words (the title with the first heading or paragraph) at
   most 600 characters — over either it is refused (exit 2) with the limit and the size; put a short heading first.
 - Rows: `{"t": "radio", "id", "label"}` (pick one) or `{"t": "check", "id", "label"}` (pick several, then Done); at

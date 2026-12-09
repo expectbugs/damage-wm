@@ -253,8 +253,11 @@ mouse, on a pixel-exact replica.*
   box and opens nothing. An ask whose record carries a `doc` has a first row that opens the card over the ask, sending
   nothing. The kinds drawn: heading, para, kv, rule, item (its mark or kept marker, the words hung), quote (in from a
   rule at its left), mono (the mono face sized to the body's pitch from measured ink, wrapped at the box's width, nothing
-  cut) and table (one card a row, each cell beside its header's name where both fit on the line,
-  under it where not). **ASK** (the notice's
+  cut), table (one card a row, each cell beside its header's name where both fit on the line,
+  under it where not) and chart (POP P6d, the deck's own digits: bars a line each — label, bar from zero, value — or
+  each bar under its label and value where the labels are wide; a line's plot over four lines with its highest, lowest,
+  first and last values; a gauge's value, track and scale). A block with its own height is several lines of the body,
+  each drawing its slice (`Art`): a notch moves it a line, as text. **ASK** (the notice's
   box with rows, `NoticeSurface.Rows`): the ask's choices with drawn marks (a check where it takes several, a diamond
   radio otherwise), a text row whose keyboard opens on top of the box with the draft in it, and `Done`, dim until the
   ask can be answered. A tap on `Done` sends ONE `answer` with the input's time and folds the box; a double-tap
