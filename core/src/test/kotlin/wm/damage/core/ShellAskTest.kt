@@ -28,7 +28,11 @@ import wm.damage.core.app.NoticeRef
 import wm.damage.core.app.Notices
 import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
+import wm.damage.core.shell.ShellKeeper
+import wm.damage.core.shell.ShellSettings
 import wm.damage.core.sim.GlassFirmwareSim
+import wm.damage.core.text.FontSpec
+import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.wire.EvenHubMsg
 
@@ -37,7 +41,9 @@ import wm.damage.core.wire.EvenHubMsg
  * POP P5 (the brief's rulings; `POPOVER.md` §3.5, §3.7; `CONTRACT.md` §7.1): an ask on the glasses — the notice box with
  * its choices, a text row and Done. One Done is one `answer`; the text row's keyboard opens over the ask and its cancel
  * leaves the draft; a live ask the quiet form dropped, or a process that started without it, comes back from the record;
- * his answer refused comes back in words. Made-up asks; a shell on the simulator; the record in a scratch directory.
+ * his answer refused comes back in words. POP P5F: every line of a row taller than the pan is reached; every cancel of the
+ * keyboard keeps what he typed; the sleep parks the ask; a typed line goes to the ask. Made-up asks; a shell on the simulator;
+ * the record in a scratch directory.
  */
 class ShellAskTest {
 
@@ -52,10 +58,36 @@ class ShellAskTest {
         override fun reshowAsks() {}
     }
 
-    private class Rig(scope: CoroutineScope, tmp: Path, input: NoticeInput) {
-        val transport = SimTransport(GlassFirmwareSim(), scope, SimTransport.Timing(instant = true))
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("s.json")), null, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+    private class Rig(scope: CoroutineScope, tmp: Path, input: NoticeInput, height: Int = 480, text: TextRasterizer = FakeText()) {
+        val sim = GlassFirmwareSim()
+        val transport = SimTransport(sim, scope, SimTransport.Timing(instant = true))
+        val shell = Shell(text, transport, Persistence(tmp.resolve("s.json")).also { st ->
+            if (height != 480) st.put("shell.settings", ShellSettings(heightMode = height).toJson())
+        }, null, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
         init { shell.noticeInput = input }
+    }
+
+    /** POP P5F: every string the shell draws, in order (the test's text face). */
+    private class Recording(private val base: FakeText = FakeText()) : TextRasterizer by base {
+        val drawn = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        override fun draw(surface: wm.damage.core.gfx.Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) {
+            drawn.add(text); base.draw(surface, x, y, text, font, level)
+        }
+    }
+
+    /** POP P5F: a window that takes a typed line (`QueueWhileDownTest`'s), so a line has somewhere to go under the ask. */
+    private class Typer(private val tx: TextRasterizer) :
+        wm.damage.core.shell.DamageWindow("typer", "Typer", wm.damage.core.gfx.IconKind.FILES) {
+        private val model = wm.damage.core.shell.ListModel()
+        private val font = FontSpec(wm.damage.core.text.Face.SYSTEM, 20)
+        val lines = CopyOnWriteArrayList<String>()
+        override fun view(): wm.damage.core.shell.WindowView = wm.damage.core.shell.WindowView.ListView(model, { 4 },
+            paintRow = { g, i, r, _ -> tx.draw(g, r.x + 40, r.y + 4, "Row $i", font, wm.damage.core.gfx.Level.BODY) },
+            paintLens = { _, _, _ -> }, onCommit = {})
+        override fun summary() = Summary("4 rows")
+        override fun saveState(): JsonObject = buildJsonObject {}
+        override fun restoreState(state: JsonObject) {}
+        override fun onTypedText(line: String): Boolean { lines.add(line); return true }
     }
 
     private suspend fun settle(shell: Shell) =
@@ -67,20 +99,24 @@ class ShellAskTest {
     }
 
     /** A made-up ask as the record holds it: one of three, or typed text. */
-    private fun askRec(thread: String, occ: String = "1", multi: Boolean = false): NoticeRecord = Notices.parse("claude:$thread", buildJsonObject {
+    private fun askRec(thread: String, occ: String = "1", multi: Boolean = false, text: Boolean = true,
+                       choices: List<Pair<String, String>> = listOf("a" to "The staged one", "b" to "Last week's", "c" to "Neither")): NoticeRecord =
+        Notices.parse("claude:$thread", buildJsonObject {
         put("occ", occ); put("raisedAt", RAISED_AT); put("source", "claude"); put("body", "Which build goes on the phone tonight?")
         put("urgency", Notices.NORMAL); put("gatedBy", "Claude"); put("state", Notices.RAISED); put("kind", Notices.ASK)
         put("choices", buildJsonArray {
-            for ((id, label) in listOf("a" to "The staged one", "b" to "Last week's", "c" to "Neither")) add(buildJsonObject { put("id", id); put("label", label) })
+            for ((id, label) in choices) add(buildJsonObject { put("id", id); put("label", label) })
         })
-        put("multi", multi); put("text", "Something else")
+        put("multi", multi); if (text) put("text", "Something else")
     })!!
 
-    private fun test(name: String, input: NoticeInput, body: suspend (Rig) -> Unit): Unit = runBlocking {
+    private fun test(name: String, input: NoticeInput, height: Int = 480, text: TextRasterizer = FakeText(), setup: (Rig) -> Unit = {},
+                     body: suspend (Rig) -> Unit): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-ask-$name")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val r = Rig(scope, tmp, input)
+            val r = Rig(scope, tmp, input, height, text)
+            setup(r)
             r.shell.start(); settle(r.shell)
             body(r)
             r.shell.stop()
@@ -119,9 +155,11 @@ class ShellAskTest {
         assertTrue(r.shell.onLoop { r.shell.notifications.current?.record != ask.ref }, "the ask's box is gone")
     }
 
-    /** Ruling 7: the text row's keyboard opens over the ask; its text is the draft, a cancel leaves the draft as it was. */
+    /** Ruling 7: the text row's keyboard opens over the ask and its commit is the draft; POP P5F (`DESIGN.md` §4.8, his verdict):
+     *  every cancel keeps what he typed as the draft — his double tap, and one the shell makes (the wheel) — and nothing is sent
+     *  before Done (watched: at `da9d1759` the cancel left the draft as it was). */
     @Test
-    fun theTextRowsKeyboardOpensOverTheAskAndACancelKeepsTheDraft() = test("text", Input()) { r ->
+    fun theTextRowsKeyboardOpensOverTheAskAndEveryCancelKeepsWhatHeTyped() = test("text", Input()) { r ->
         val input = r.shell.noticeInput as Input
         val ask = askRec("t1")
         r.shell.noticeFromRecord(ask)
@@ -138,12 +176,57 @@ class ShellAskTest {
         assertTrue(r.shell.onLoop { r.shell.notifications.focused && r.shell.notifications.row == 3 }, "back on the ask, on its text row")
         r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                         // open it again: pre-filled
         assertEquals("the one from Tuesday", r.shell.onLoop { r.shell.keyboardDraft() })
-        r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)                  // the keyboard's cancel at its row stage
-        if (r.shell.onLoop { r.shell.keyboardIsOpen }) { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell) }
-        assertEquals("the one from Tuesday", r.shell.onLoop { r.shell.notifications.current!!.typed }, "a cancel leaves the draft")
-        notch(r, 1)                                                                       // Done
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)   // the home row's first key
+        val typed = r.shell.onLoop { r.shell.keyboardDraft() }
+        assertEquals("the one from Tuesdaya", typed, "one key typed with the ring")
+        r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)                  // back to the row stage
+        r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)                  // his cancel
+        assertTrue(!r.shell.onLoop { r.shell.keyboardIsOpen }, "two double taps closed the keyboard")
+        assertEquals(typed, r.shell.onLoop { r.shell.notifications.current!!.typed }, "his cancel keeps what he typed")
+        assertEquals(emptyList(), input.answers, "nothing is sent before Done")
+        // a cancel the shell makes: the wheel opens over the keyboard (the chord), the ask waits behind it and comes back
+        focused(r.shell, "the ask after the keyboard")
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                         // the text row's keyboard again
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        val typed2 = r.shell.onLoop { r.shell.keyboardDraft() }
+        assertEquals("${typed}a", typed2)
+        r.shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS); r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)
+        assertTrue(r.shell.onLoop { r.shell.switcherIsOpen && !r.shell.keyboardIsOpen }, "the wheel opened over the keyboard")
+        r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)                  // the wheel away
+        focused(r.shell, "the ask after the wheel")
+        assertEquals(typed2, r.shell.onLoop { r.shell.notifications.current!!.takeIf { it.record == ask.ref }?.typed }, "the wheel's cancel kept it")
+        notch(r, 4)                                                                       // at rest again: three choices, the text row, Done
         r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
-        assertEquals(NoticeAnswer(emptyList(), "the one from Tuesday"), input.answers.single().second)
+        assertEquals(NoticeAnswer(emptyList(), typed2), input.answers.single().second)
+    }
+
+    /** POP P5F (review item 1; the third absolute rule): a choice and a typed draft taller than the rows' pan at 288 — every line
+     *  of each is drawn at some stop of the cursor, the pan moving a line a notch inside the row (watched: at `da9d1759` the
+     *  lines past the pan were never drawn). Words numbered so each line is told apart. */
+    @Test
+    fun everyLineOfARowTallerThanThePanIsReachedAt288() {
+        val rec = Recording()
+        test("tall", Input(), height = 288, text = rec) { r ->
+            val words = { rec.drawn.flatMap { it.split(' ') }.toSet() }
+            val choice = (1..60).map { "w%02d".format(it) }
+            val draft = (1..80).map { "t%02d".format(it) }
+            r.shell.noticeFromRecord(askRec("tall", choices = listOf("a" to choice.joinToString(" "), "b" to "Short")))
+            settle(r.shell)
+            focused(r.shell, "the ask")
+            assertTrue(choice.any { it !in words() }, "the choice is taller than the pan at 288: not all of it in sight at rest")
+            repeat(40) { notch(r, 1) }                                                    // every stop of the walk, round it and on
+            val missChoice = choice.filter { it !in words() }
+            while (r.shell.onLoop { r.shell.notifications.row } != 2) notch(r, 1)         // the text row
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+            r.transport.injectText(draft.joinToString(" "))
+            waitUntil(5_000, 10, { "the typed line did not commit" }) { r.shell.onLoop { !r.shell.keyboardIsOpen } }
+            focused(r.shell, "the ask after its keyboard")
+            assertEquals(draft.joinToString(" "), r.shell.onLoop { r.shell.notifications.current!!.typed })
+            rec.drawn.clear()                                                             // the keyboard drew the draft too
+            repeat(60) { notch(r, 1) }
+            val missDraft = draft.filter { it !in words() }
+            assertEquals(emptyList<String>() to emptyList(), missChoice to missDraft, "every line of the tall choice and of the tall draft is reached")
+        }
     }
 
     /** The whole path on a record: the answer lands with the device that gave it; an ask the silent clock's small form dropped
@@ -206,6 +289,77 @@ class ShellAskTest {
             waitUntil(10_000, 20, { "no notice said it (${r.shell.noticesNow().map { it.body }})" }) {
                 r.shell.noticesNow().any { "your answer was not taken" in it.body && "replaced" in it.body }
             }
+        }
+    }
+
+    /** POP P5F (review item 4; D110 item 2's class): in the glasses' Silent Mode a focused ask takes no gesture — a Done reached
+     *  on the dark panel sends no answer — and at the wake it is there with its draft, and answers (watched: at `da9d1759` that
+     *  Done answered). The sleep's own notice arrives behind it, as every arrival in the sleep may. */
+    @Test
+    fun aDoneOnTheDarkPanelSendsNoAnswerAndTheAskIsThereAtTheWake(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-ask-sleep")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val input = Input()
+        try {
+            val r = Rig(scope, tmp, input)
+            val keeper = ShellKeeper(r.shell, r.transport, scope, onStatus = {}, retryPauseMs = 100)
+            r.shell.silentPacingMs = 600_000                     // no paced check: the push OFF below is the wake
+            keeper.start()
+            waitUntil(10_000, 10, { "the keeper never drove" }) { keeper.state == ShellKeeper.State.RUNNING && r.transport.state.value.started }
+            settle(r.shell)
+            val ask = askRec("z1")
+            r.shell.noticeFromRecord(ask)
+            settle(r.shell)
+            focused(r.shell, "the ask")
+            notch(r, 1)
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                     // "Last week's"
+            notch(r, 3)                                                                   // Done, live
+            r.sim.setSilent(true)
+            waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }
+            settle(r.shell)
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                     // a tap on the dark panel
+            assertEquals(emptyList(), input.answers, "no answer from a dark panel")
+            r.sim.setSilent(false)                                                        // the push OFF: the wake rebuilds the session
+            waitUntil(10_000, 10, { "the wake did not rebuild the session" }) { keeper.attempts == 2 && !r.shell.glassesAsleep }
+            settle(r.shell)
+            waitUntil(10_000, 20, { "the ask is not up at the wake" }) { r.shell.onLoop { r.shell.notifications.current?.record == ask.ref } }
+            focused(r.shell, "the ask at the wake")
+            assertEquals(setOf("b"), r.shell.onLoop { r.shell.notifications.current!!.picked }, "its draft kept")
+            while (r.shell.onLoop { r.shell.notifications.row } != 4) notch(r, 1)
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                     // Done, on the lit panel
+            assertEquals(NoticeAnswer(listOf("b"), null), input.answers.single().second)
+            keeper.stop()
+        } finally {
+            scope.cancel(); tmp.toFile().deleteRecursively()
+        }
+    }
+
+    /** POP P5F (review item 7): a typed line while an ask is focused goes to the ask, never to the window under it — as its draft
+     *  where it takes text, refused in words where it takes none (watched: at `da9d1759` the window took the line). */
+    @Test
+    fun aTypedLineWhileAnAskIsFocusedGoesToTheAsk() {
+        val text = FakeText()
+        val typer = Typer(text)
+        test("typed", Input(), text = text, setup = { it.shell.register(typer) }) { r ->
+            r.shell.services.runOnShell { r.shell.services.openWindow("typer", null) }
+            settle(r.shell)
+            val ask = askRec("y1")
+            r.shell.noticeFromRecord(ask)
+            settle(r.shell)
+            focused(r.shell, "the ask")
+            r.transport.injectText("the one from Tuesday")
+            waitUntil(5_000, 10, { "the line did not reach the ask" }) { r.shell.onLoop { r.shell.notifications.current?.typed == "the one from Tuesday" } }
+            settle(r.shell)
+            assertEquals(emptyList(), typer.lines, "the window under the ask took nothing")
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)              // dismissed
+            r.shell.noticeFromRecord(askRec("y2", text = false))
+            settle(r.shell)
+            focused(r.shell, "the ask that takes no text")
+            r.transport.injectText("a line for nobody")
+            waitUntil(5_000, 10, { "no refusal said (${r.shell.noticesNow().map { it.body }})" }) {
+                r.shell.noticesNow().any { "an ask is open — answer it first" in it.body }
+            }
+            assertEquals(emptyList(), typer.lines, "the window under it took nothing")
         }
     }
 

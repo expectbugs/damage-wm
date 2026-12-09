@@ -1682,7 +1682,16 @@ class Shell(
             commitKeyboard(trimmed)
             return
         }
-        val w = if (mode == Mode.WINDOW && !switcher.open && !stack.box) current else null
+        // POP P5F (review item 7): a focused ask takes the line, never the window under it — as its draft where it takes text
+        // (painted; nothing is sent before Done), refused in words as a menu refuses it where it takes none
+        val asked = notifications.current?.takeIf { it.ask != null && notifications.active && notifications.focused && !notifications.furlingOut }
+        if (asked?.ask?.text != null) {
+            asked.typed = trimmed
+            paintNotification()
+            scheduleSave()
+            return
+        }
+        val w = if (mode == Mode.WINDOW && !switcher.open && !stack.box && asked == null) current else null
         val accepted = try {
             w?.onTypedText(trimmed) ?: false
         } catch (e: Exception) {
@@ -1697,6 +1706,7 @@ class Shell(
                 menuConfirm != null -> "a confirm is open — answer it first"
                 stack.top() == PopoverKind.DECK -> "${menu.current()?.title} is open — close it first"   // D144: the box by its own title
                 menu.open -> "a menu is open — close it first"
+                asked != null -> "an ask is open — answer it first"
                 w == null -> "no window is focused"
                 else -> "${w.name} does not accept typed text"
             }
@@ -1796,6 +1806,13 @@ class Shell(
                 }
                 else -> chordArmedAtMs = 0L    // any other gesture ends the chord
             }
+        }
+        // POP P5F (review item 4; D110 item 2's class: no box takes a tap on a dark panel): in the firmware's Silent Mode a focused
+        // box with rows — an ask, a notice's action rows — takes no gesture, however it came to be up there (an arrival in the
+        // sleep shows the queue's head again); nothing he cannot see is answered or started. It waits as it is for the wake
+        if (sleep != null && notifications.active && notifications.focused && !keyboard.open && notifications.rowsOf(notifications.current!!) > 0) {
+            journal.note("notice", "a gesture on the dark panel (type $type): the box's rows take none until the wake")
+            return
         }
         // Notification holds focus: its own gesture table (§4.5) — unless the keyboard is open over it (POP P5: an ask's text row)
         if (notifications.active && notifications.focused && !keyboard.open) {
@@ -1987,18 +2004,22 @@ class Shell(
     }
 
     /** POP P5 (ruling 7): the keyboard ON TOP of the ask, which stays where it is (beneath it, [PopoverStack.noticeBeneath]).
-     *  Its commit puts the text in the ask's draft; a cancel leaves the draft as it was. */
+     *  Its commit puts the text in the ask's draft, and so does every cancel (POP P5F: `DESIGN.md` §4.8, "the draft is kept on
+     *  cancel", his verdict — his double tap, the wheel, an emergency, the sleep, a new session, a new height); nothing is sent
+     *  before Done. */
     private fun askKeyboard(n: Notifications.Notice, label: String) {
         val ref = n.record
         settleSlidesForOverlay()
-        keyboard.openWith(KeyboardSurface.Spec(label, n.typed, onCommit = { t -> askTyped(ref, t) }), settings.keyboardLayout)
+        keyboard.openWith(KeyboardSurface.Spec(label, n.typed, onCommit = { t -> askTyped(ref, t) }, onCancel = { t -> askTyped(ref, t) }),
+            settings.keyboardLayout)
         updatePlanes()
         paintKeyboard()
     }
 
-    /** The keyboard's text for the ask [ref] — into its box's draft, wherever that box is now; one gone is said, not dropped. */
+    /** The keyboard's text for the ask [ref] — into its box's draft (every close of that keyboard runs before anything requeues
+     *  the box beneath it); one gone is said, not dropped. */
     private fun askTyped(ref: wm.damage.core.app.NoticeRef?, text: String) {
-        val n = (listOfNotNull(notifications.current) + notifications.queued()).firstOrNull { it.ask != null && it.record == ref }
+        val n = notifications.current?.takeIf { it.ask != null && it.record == ref }
         if (n == null) {
             services.notifyInternal("ask", "the typed text was not used — that ask is no longer asked", answer = true)
             return
@@ -2886,10 +2907,11 @@ class Shell(
     private fun paintNoticeBox() {
         val n = notifications.current ?: return
         val silent = quiet
-        val full = notifications.surface.fullRect(n, layout, silent)
+        val w = notifications.surface.wrapped(n, layout, silent)   // POP P5F (review item 8): its words wrapped once for this paint
+        val full = notifications.surface.fullRect(n, layout, silent, w)
         notifications.surface.captureUnder(comp.composed, full)
-        retire(notifications.boxRect(layout, silent))      // the box at its current unfurl step: what `paint` fills
-        val box = notifications.paint(comp.composed, layout, silent) ?: return
+        retire(notifications.boxRect(layout, silent, w))      // the box at its current unfurl step: what `paint` fills
+        val box = notifications.paint(comp.composed, layout, silent, w) ?: return
         if (stack.noticeBeneath && menu.dim != null) { retire(box); PopoverDim.apply(comp.composed, box) }
         comp.damage(box)
     }
