@@ -1,5 +1,9 @@
 package wm.damage.core.shell
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Icons
@@ -12,8 +16,8 @@ import wm.damage.core.text.Wrap
 /*
  * The popover family's block renderer (`POPOVER.md` §3.2, §3.6; stage P4b, D96 items 10–12). A box's body is a list of [Block]s laid
  * out as lines of one pitch, its rows stand under it, and [BodyText] is the one paint of both: a menu's rows, a notice's body and
- * rows, a confirm's body and rows, a deck. The kinds here have a user today; bullets, table, chart, image and the markdown parse
- * come with theirs (P6).
+ * rows, a confirm's body and rows, a deck. POP P6b (D209 ruling 3): a deck from Claude adds list items, quotes, code (`mono`)
+ * and tables reflowed as cards ([DeckDoc] reads them from the deck's scope); chart and image come with P6d.
  */
 
 /** One block of a popover's body. */
@@ -26,9 +30,100 @@ sealed class Block {
     class Kv(val key: String, val value: String) : Block()
     /** A thin line across the body, one pitch high. */
     data object Rule : Block()
+    /** POP P6b: a list item at [depth] (1 = the top level): a drawn bullet before its words, or — an ordered item, whose marker
+     *  is its first words ("1. Build", P6aF) — that marker; its other lines hang under its words. */
+    class Item(val text: String, val depth: Int = 1) : Block()
+    /** POP P6b: words quoted from elsewhere, set in from a rule at their left. */
+    class Quote(val text: String) : Block()
+    /** POP P6b: code and other column-set text, in the mono face: '\n' and leading spaces kept, wrapped at the box's width —
+     *  nothing cut, no sideways scroll. */
+    class Mono(val text: String) : Block()
+    /** POP P6b: a table reflowed as cards ("tables reflow", `POPOVER.md` §5.1) — one card a row, each cell by its header's name
+     *  as a [Kv] line (the cell under the name where the two do not fit on one line), a rule between two cards. */
+    class Table(val header: List<String>, val rows: List<List<String>>) : Block()
 
     /** The block as words: a notice's, a harness's. */
-    fun words(): String = when (this) { is Text -> text; is Heading -> text; is Kv -> "$key $value"; Rule -> "" }
+    fun words(): String = when (this) {
+        is Text -> text; is Heading -> text; is Kv -> "$key $value"; Rule -> ""
+        is Item -> text; is Quote -> text; is Mono -> text
+        is Table -> if (rows.isEmpty()) header.joinToString(" ") else rows.joinToString(" · ") { r -> header.indices.joinToString(" ") { "${header[it]} ${r.getOrElse(it) { "" }}" } }
+    }
+}
+
+/**
+ * POP P6b (D209 rulings 2, 3): a deck's card as the glasses draw it — its title and blocks, read from the deck's scope
+ * (`decks/<id>`: `title` and `document.blocks`, `CONTRACT.md` §3.2) that the presenter fetched. A block of a kind this build does
+ * not draw (the PC refuses those at the raise: a deck kept by a newer PC) is said in words where it stands, never left out.
+ */
+class DeckDoc(val title: String, val blocks: List<Block>) {
+    companion object {
+        /** [desc] as a card; one that holds no title or document throws [IllegalArgumentException], said by the caller. */
+        fun of(desc: JsonObject): DeckDoc {
+            val title = str(desc, "title") ?: throw IllegalArgumentException("the card's description has no title")
+            val doc = desc["document"] as? JsonObject ?: throw IllegalArgumentException("the card's description has no document")
+            val raw = doc["blocks"] as? JsonArray ?: throw IllegalArgumentException("the card's document has no blocks")
+            return DeckDoc(title, raw.map { e -> (e as? JsonObject)?.let(::block) ?: Block.Text("(a block of the card that does not read: $e)") })
+        }
+
+        private fun block(b: JsonObject): Block {
+            val words = (b["spans"] as? JsonArray).orEmpty().joinToString("") { s -> (s as? JsonObject)?.let { str(it, "text") } ?: "" }
+            fun cells(e: kotlinx.serialization.json.JsonElement?) = (e as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.content ?: "" }
+            return when (val kind = str(b, "kind")) {
+                "heading" -> Block.Heading(words)
+                "para" -> Block.Text(words)
+                "item" -> Block.Item(words, (b["level"] as? JsonPrimitive)?.intOrNull ?: 1)
+                "quote" -> Block.Quote(words)
+                "mono" -> Block.Mono(words)
+                "rule" -> Block.Rule
+                "kv" -> Block.Kv(str(b, "key") ?: "", str(b, "value") ?: "")
+                "table" -> Block.Table(cells(b["header"]), (b["rows"] as? JsonArray).orEmpty().map(::cells))
+                else -> Block.Text("(a ${kind ?: "nameless"} block: this build of the glasses does not draw it)")
+            }
+        }
+
+        private fun str(o: JsonObject, k: String): String? = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    }
+}
+
+/**
+ * POP P6a (D201 L5, L6): what a deck from outside the WM may hold — ONE list of the document kinds (`CONTRACT.md` §3.2, by
+ * their names on the wire) this presenter draws today, and the faces a deck's words are drawn in. The PC refuses a deck
+ * holding a kind outside [KINDS], or a character its face cannot draw, at the raise and in words (the asker is a program
+ * and can rewrite). P6b and P6d extend [KINDS] as [Block] grows.
+ */
+object DeckVocabulary {
+    val KINDS: Set<String> = setOf("heading", "para", "kv", "rule", "item", "quote", "mono", "table")
+    /** The box's title band. */
+    val TITLE_FACE = FontSpec(Face.SYSTEM, 13, bold = true)
+    /** The body's lines and the rows. */
+    val BODY_FACE = FontSpec(Face.SYSTEM, 17)
+
+    /** POP P6aF (D206 point 3): every face the glasses may draw a deck's words in — each of [Face.entries], plain and bold.
+     *  The chrome follows his Global `Font`, which he may change after the PC took a deck (decks are kept), so a deck is
+     *  held against all of them at the PC, once. */
+    val FACES: List<FontSpec> = Face.entries.flatMap { f -> listOf(false, true).map { b -> FontSpec(f, BODY_FACE.sizePx, bold = b) } }
+
+    /** What [strings] hold that a face of [FACES] cannot draw, by [covers] (the platform's own check): each character, in the
+     *  order met, with the faces that lack it; a control code (no face draws one) with none. Empty when every face draws all. */
+    fun missing(strings: Iterable<String>, covers: (String, FontSpec) -> Boolean): Map<Int, List<FontSpec>> {
+        val out = LinkedHashMap<Int, List<FontSpec>>()
+        val seen = HashSet<Int>()
+        for (s in strings) {
+            var i = 0
+            while (i < s.length) {
+                val cp = s.codePointAt(i)
+                i += Character.charCount(cp)
+                if (!seen.add(cp)) continue
+                val c = String(Character.toChars(cp))
+                val lack = if (cp < 0x20 || cp == 0x7F) emptyList() else FACES.filter { !covers(c, it) }
+                if (cp < 0x20 || cp == 0x7F || lack.isNotEmpty()) out[cp] = lack
+            }
+        }
+        return out
+    }
+
+    /** [f] as the refusal names it: its family, and "bold" where it is. */
+    fun name(f: FontSpec): String = f.face.family + if (f.bold) " bold" else ""
 }
 
 /** A body's words in one line: what a notice says where the deck could not open. */
@@ -37,8 +132,11 @@ fun List<Block>.said(): String = map { it.words() }.filter { it.isNotEmpty() }.j
 /** POP P5: what an ask's choice row draws before its words ([BodyText.row]) — a check (several may be ticked) or a radio (one). */
 enum class RowMark { NONE, CHECK, CHECKED, RADIO, RADIOED }
 
-/** One line of a laid-out body ([BodyText.lines]): [text] from the left — [indent] px in at [level] — and [value] at the right end. */
-class BodyLine(val text: String, val level: Int, val indent: Int = 0, val value: String = "", val rule: Boolean = false)
+/** One line of a laid-out body ([BodyText.lines]): [text] from the left — [indent] px in at [level] — and [value] at the right end.
+ *  POP P6b: [mark] draws a list item's bullet before it, [bar] a quote's rule at the body's left; [face] is the line's own face
+ *  (a code line's mono), null the body's. */
+class BodyLine(val text: String, val level: Int, val indent: Int = 0, val value: String = "", val rule: Boolean = false,
+               val mark: Boolean = false, val bar: Boolean = false, val face: FontSpec? = null)
 
 /**
  * A popover's body and rows (D96 item 10). The body: whole, its case kept, one pitch; lines past those in sight are reached by the
@@ -46,7 +144,7 @@ class BodyLine(val text: String, val level: Int, val indent: Int = 0, val value:
  * draws it at (a notice's before its focus).
  */
 class BodyText(private val text: TextRasterizer) {
-    val font = FontSpec(Face.SYSTEM, 17)
+    val font = DeckVocabulary.BODY_FACE
     private val fDetail = FontSpec(Face.SYSTEM, 13)
 
     /** MEASURED from the chrome face, even (the box is a damage rect): 24 at 100 %, the ink's own height above it. */
@@ -60,25 +158,111 @@ class BodyText(private val text: TextRasterizer) {
      * measured a joiner as 0 px; drawn as an 8 px `?`, a line that filled the width came back wider and `Draw.fit` cut its tail, on
      * no other line.
      */
-    fun lines(blocks: List<Block>, w: Int): List<BodyLine> = blocks.flatMap { b ->
+    fun lines(blocks: List<Block>, w: Int): List<BodyLine> {
+        val mono by lazy { monoFace() }
         fun wrapped(s: String, lv: Int, indent: Int = 0) = Wrap.wrap(drawn(s), font, text, w - indent).map { BodyLine(it, lv, indent) }
-        when (b) {
-            is Block.Text -> wrapped(b.text, Level.BODY)
-            is Block.Heading -> wrapped(b.text, Level.HEAD)
-            is Block.Kv -> drawn(b.value).let { v ->
-                if ('\n' !in v && widthOf(b) <= w) listOf(BodyLine(drawn(b.key), Level.MID, value = v))
-                else wrapped(b.key, Level.MID) + wrapped(b.value, Level.BODY, KV_INDENT)
-            }
-            Block.Rule -> listOf(BodyLine("", Level.FAINT, rule = true))
+        fun kv(key: String, value: String): List<BodyLine> = drawn(value).let { v ->
+            if ('\n' !in v && kvWidth(key, value) <= w) listOf(BodyLine(drawn(key), Level.MID, value = v))
+            else wrapped(key, Level.MID) + wrapped(value, Level.BODY, KV_INDENT)
         }
+        return blocks.flatMap { b ->
+            when (b) {
+                is Block.Text -> wrapped(b.text, Level.BODY)
+                is Block.Heading -> wrapped(b.text, Level.HEAD)
+                is Block.Kv -> kv(b.key, b.value)
+                Block.Rule -> listOf(BodyLine("", Level.FAINT, rule = true))
+                is Block.Item -> item(b, w)
+                is Block.Quote -> wrapped(b.text, Level.BODY, QUOTE_INDENT).map { BodyLine(it.text, it.level, it.indent, bar = true) }
+                is Block.Mono -> monoLines(b.text, w, mono).map { BodyLine(it, Level.BODY, face = mono) }
+                is Block.Table -> if (b.rows.isEmpty()) wrapped(b.header.joinToString(" · "), Level.MID)
+                    else b.rows.flatMapIndexed { i, r ->
+                        (if (i > 0) listOf(BodyLine("", Level.FAINT, rule = true)) else emptyList()) +
+                            b.header.indices.flatMap { c -> kv(b.header[c], r.getOrElse(c) { "" }) }
+                    }
+            }
+        }
+    }
+
+    /** POP P6b: a list item's lines — the bullet's room (or an ordered item's marker) [ITEM_MARK] in from its depth's indent, its
+     *  words wrapped beside it and every further line hung under the words. */
+    private fun item(b: Block.Item, w: Int): List<BodyLine> {
+        val base = (b.depth - 1).coerceIn(0, MAX_DEPTH) * ITEM_STEP
+        val m = ORDERED.matchEntire(b.text)
+        if (m == null) return Wrap.wrap(drawn(b.text), font, text, w - base - ITEM_MARK)
+            .mapIndexed { i, s -> BodyLine(s, Level.BODY, base + ITEM_MARK, mark = i == 0) }
+        val marker = drawn(m.groupValues[1] + " ")
+        val mw = text.measure(marker, font)
+        // the marker and the words' first line are measured apart: two pixels kept for the join, so the line never passes its room
+        return Wrap.wrap(drawn(m.groupValues[2]), font, text, maxOf(1, w - base - mw - 2))
+            .mapIndexed { i, s -> if (i == 0) BodyLine(marker + s, Level.BODY, base) else BodyLine(s, Level.BODY, base + mw) }
+    }
+
+    /** POP P6b: the mono face at the largest size up to the body's whose MEASURED ink fits the body's pitch — the body's lines are
+     *  one pitch, so a code line stands in it like any other. */
+    fun monoFace(): FontSpec {
+        val p = pitch()
+        var s = font.sizePx
+        while (s > MONO_MIN && text.metrics(FontSpec(Face.MONO, s)).let { it.ascent + it.descent } > p) s--
+        return FontSpec(Face.MONO, s)
+    }
+
+    /** POP P6b: [s]'s lines in [f], each wrapped at [w] (nothing cut): a line wider than [w] breaks after its last space that leaves
+     *  more than its indent on the line, else at the last character that fits; its spaces are kept. */
+    internal fun monoLines(s: String, w: Int, f: FontSpec): List<String> {
+        val out = ArrayList<String>()
+        for (raw in s.split('\n')) {
+            val line = Draw.dynamic(text, raw, f)
+            if (line.isEmpty()) { out += ""; continue }
+            var left = line.codePointCount(0, line.length)   // the rest's code points: the rest is line[p, end)
+            var p = 0
+            while (p < line.length) {
+                // POP P6bF (review item 7): the longest head of the rest that fits, by the search as it was over every code point of
+                // the rest — but a head is measured only inside a window that grows until it measures past TWICE the width: no
+                // longer head comes back from there (a head is not always narrower than a longer one: AWT kerns a string holding a
+                // combining mark), so one past the window is answered "does not fit" unmeasured. It measured its whole rest a line
+                // at a time; the same lines now (`WrapWindowTest`)
+                val bounds = ArrayList<Int>()            // the rest's code point ends, as far as the window reaches
+                var e = p
+                var whole = false
+                while (true) {
+                    val target = bounds.size.coerceAtLeast(MONO_HEAD / 2) * 2
+                    while (bounds.size < target && e < line.length) { e += Character.charCount(line.codePointAt(e)); bounds += e - p }
+                    val m = text.measure(line.substring(p, e), f)
+                    if (e == line.length) { whole = m <= w; break }
+                    if (m > 2 * w) break
+                }
+                if (whole) { out += line.substring(p); break }
+                // at least one character (progress is guaranteed)
+                var a = 0; var z = left - 1; var fit = bounds[0]
+                while (a <= z) {
+                    val k = (a + z) / 2
+                    if (k < bounds.size && text.measure(line.substring(p, p + bounds[k]), f) <= w) { fit = bounds[k]; a = k + 1 } else z = k - 1
+                }
+                var indent = 0
+                while (indent < fit && line[p + indent] == ' ') indent++
+                var sp = fit - 1
+                while (sp >= 0 && line[p + sp] != ' ') sp--
+                val cut = if (sp >= indent && sp + 1 < fit) sp + 1 else fit
+                out += line.substring(p, p + cut)
+                left -= line.codePointCount(p, p + cut)
+                p += cut
+            }
+        }
+        return out
     }
 
     /** The widest of [blocks], unwrapped. */
     fun width(blocks: List<Block>): Int = blocks.maxOf(::widthOf)
     private fun widthOf(b: Block): Int = when (b) {
-        is Block.Kv -> text.measure(drawn(b.key), font) + KV_GAP + text.measure(drawn(b.value), font)
+        is Block.Kv -> kvWidth(b.key, b.value)
+        is Block.Table -> b.rows.flatMap { r -> b.header.indices.map { c -> kvWidth(b.header[c], r.getOrElse(c) { "" }) } }.maxOrNull()
+            ?: text.measure(drawn(b.words()), font)
+        is Block.Item -> (b.depth - 1).coerceIn(0, MAX_DEPTH) * ITEM_STEP + ITEM_MARK + text.measure(drawn(b.text), font)
+        is Block.Quote -> QUOTE_INDENT + text.measure(drawn(b.text), font)
+        is Block.Mono -> monoFace().let { f -> b.text.split('\n').maxOf { text.measure(Draw.dynamic(text, it, f), f) } }
         else -> drawn(b.words()).split('\n').maxOf { text.measure(it, font) }
     }
+    private fun kvWidth(key: String, value: String): Int = text.measure(drawn(key), font) + KV_GAP + text.measure(drawn(value), font)
 
     /** The lines from [scroll] on, [visible] of them, the first's top at [y]; none that passes [bottom] (an unfurl's step).
      *  FITTED, not drawn raw: the wrap already fits the width, and the fit is what makes a residue impossible rather than a
@@ -89,9 +273,13 @@ class BodyText(private val text: TextRasterizer) {
         while (n < visible && scroll + n < lines.size && y + n * pitch + pitch - 4 <= bottom) {
             val l = lines[scroll + n]
             val top = y + n * pitch
+            val f = l.face ?: font
             if (l.rule) g.fillRect(x, top + pitch / 4 * 2, w, 2, ink(l.level))
-            else Draw.fit(g, text, x + l.indent, top, Draw.dynamic(text, l.text, font), ink(l.level), font, w - l.indent, ink(Level.DIM))
+            else Draw.fit(g, text, x + l.indent, top, Draw.dynamic(text, l.text, f), ink(l.level), f, w - l.indent, ink(Level.DIM))
             if (l.value.isNotEmpty()) Draw.right(g, text, x + w, top, l.value, ink(Level.BODY), font)
+            // POP P6b: drawn, never a glyph (SYM002): a bullet at the middle of the words' ink, a quote's rule down its line
+            if (l.mark) g.fillRect(x + l.indent - ITEM_MARK + 4, top + text.metrics(font).ascent * 2 / 3 - 2, 4, 4, ink(Level.MID))
+            if (l.bar) g.fillRect(x + 2, top, 2, minOf(pitch, bottom - top), ink(Level.DIM))
             n++
         }
         return n
@@ -160,6 +348,17 @@ class BodyText(private val text: TextRasterizer) {
         /** Between a key and its value on one line, at least; how far in a value that has its own lines stands. */
         private const val KV_GAP = 12
         private const val KV_INDENT = 16
+        /** POP P6b: a list item's bullet room, each level of depth's step (the deepest drawn as [MAX_DEPTH] + 1), a quote's indent
+         *  from its rule, and the least mono size before the box's width is the code's only bound. */
+        const val ITEM_MARK = 16
+        const val ITEM_STEP = 16
+        const val MAX_DEPTH = 3
+        const val QUOTE_INDENT = 12
+        private const val MONO_MIN = 10
+        /** POP P6bF: [monoLines]' first window, in code points; it doubles until it measures past twice the width. */
+        private const val MONO_HEAD = 32
+        /** An ordered item's marker, kept as its first words by the PC's parse (P6aF): "1. ", "2) ". */
+        private val ORDERED = Regex("^(\\d{1,9}[.)]) (.*)$", RegexOption.DOT_MATCHES_ALL)
 
         /** The box's bottom rule carries the scroll position within the message (§4.5): nothing where every line is in sight. */
         fun scrollRule(g: Gray8, box: Rect, scroll: Int, visible: Int, lines: Int, lv: Int) {
@@ -194,5 +393,10 @@ class BodyText(private val text: TextRasterizer) {
  * the menu's surface, so it opens, dims and closes as a menu does ([ShellServices.openMenu]); [PopoverKind.DECK] on the stack. A
  * notch moves its body by a line, a tap closes it as a double-tap does. [title] and the keys are our own words: one the face
  * cannot draw refuses the spawn ([MenuSurface.requireFits]); the rest is data, and a character the face lacks shows as `?`.
+ *
+ * POP P6b: [data] — a card from an agent (`DeckDoc`): its title and keys are its words, not ours, so a character the face lacks
+ * shows as `?` there too, and nothing refuses the card for it (a title wider than the widest box is the shell's to move:
+ * `Shell.cardSpec`).
  */
-class DeckSpec(title: String, blocks: List<Block>) : MenuSurface.Spec(title, emptyList(), onCommit = {}, body = blocks)
+class DeckSpec(title: String, blocks: List<Block>, val data: Boolean = false) :
+    MenuSurface.Spec(title, emptyList(), onCommit = {}, body = blocks)

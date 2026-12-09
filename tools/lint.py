@@ -150,6 +150,21 @@ def _string_literals(tree: ast.AST, every: bool):
                 yield lineno, val
 
 
+def python_files(root: Path) -> list[Path]:
+    """Every `*.py` under [root], and the Python tools under its `tools/` that carry no extension (POP P6a: the
+    `damage-show` command line is named as he types it) — a file there whose first line is a python shebang."""
+    out = sorted(root.rglob("*.py"))
+    tools = root / "tools"
+    if tools.is_dir():
+        for f in sorted(tools.iterdir()):
+            if f.is_file() and not f.suffix:
+                with f.open("rb") as fh:
+                    first = fh.readline()
+                if first.startswith(b"#!") and b"python" in first:
+                    out.append(f)
+    return out
+
+
 def check_file(path: Path, cov: dict[str, set[int]], every: bool = False) -> list[str]:
     src = path.read_text(encoding="utf-8", errors="replace")
     lines = src.splitlines()
@@ -934,6 +949,17 @@ def selftest() -> int:
     # or one whose case had quietly stopped naming it — could stop firing forever and this line
     # still said every rule fired (2026-09-16 review). The claim is now checked against the rule
     # ids the two files define, and the ones with no case are NAMED rather than counted as fired.
+    # POP P6a: a Python tool with no extension (`tools/damage-show`) is linted as the `.py` tools are
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td) / "tools"
+        t.mkdir()
+        (t / "show").write_text("#!/usr/bin/env python3\nprint('x')\n")
+        (t / "run").write_text("#!/bin/sh\necho x\n")
+        (t / "a.py").write_text("x = 1\n")
+        names = sorted(f.name for f in python_files(Path(td)))
+    good = names == ["a.py", "show"]
+    print(f"  {'PASS' if good else 'FAIL'}  {'an extensionless Python tool':30s} -> {names}")
+    ok &= good
     fired = {e for _, got, e in cases for g in got if e in g}
     missing = sorted(RULE_IDS - fired)
     if missing:
@@ -992,7 +1018,7 @@ def main() -> int:
     roots = [Path(p) for p in (args.paths or [Path(__file__).resolve().parent.parent])]
     files: list[Path] = []
     for r in roots:
-        files.extend(sorted(r.rglob("*.py")) if r.is_dir() else [r])
+        files.extend(python_files(r) if r.is_dir() else [r])
     # reference/ is other people's code; venv/ is vendored; research/ renders mockups with
     # a pinned face and is measurement code, not shell code. Pass a path explicitly to
     # lint any of them anyway.

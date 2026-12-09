@@ -817,6 +817,7 @@ class OracleWalkTest {
                 rig.shell.noticeInput = object : wm.damage.core.app.NoticeInput {
                     override fun read(ref: wm.damage.core.app.NoticeRef) {}
                     override fun dismiss(ref: wm.damage.core.app.NoticeRef) {}
+                    override fun open(ref: wm.damage.core.app.NoticeRef) {}
                     override fun minute() {}
                     override fun answer(ref: wm.damage.core.app.NoticeRef, a: wm.damage.core.app.NoticeAnswer, at: Long) {}
                     override fun reshowAsks() {}

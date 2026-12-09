@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""Show Adam a deck on the glasses, or ask him something there, from a program on his PC (POP P6a).
+
+Context for the reader: Damage is Adam's own window manager for his own G2 glasses, phone and PC; this is
+its command line for a Claude Code session on that PC (the skill: tools/skill/glass/SKILL.md). It talks to
+the RUNNING Damage service on loopback only, as the PC's own command line (the local secret in the data
+directory, device `local`), through ONE action: `decks show`. The service raises the deck on its record
+as the agent `claude`; the phone shows it on the glasses. Nothing here starts, binds or writes anything.
+
+    damage-show deck FILE|-              push a deck (deck.v1 JSON); print its id and a truthful status
+    damage-show ask FILE|- [--for S]     push an ask and wait for its ending; print it as JSON
+    damage-show --wait ID [--for S]      wait again for an ask whose wait ended (the Bash cap, Ctrl-C, --for)
+    damage-show --result ID              print the stored ending of a deck or an ask (no service needed)
+    damage-show list                     the decks the PC holds, newest last (no service needed)
+    damage-show --selftest               the tool's own checks, against a stand-in on loopback and a temp dir
+
+Options: --data-dir DIR (default: `dataDir` from the config, else ~/.damage), --port N (default:
+`contentPort` from the config, else 7401), --config FILE (default ~/.damage/config.json; only `dataDir`
+and `contentPort` are read from it, and nothing from it is printed).
+
+Exit status (POPOVER.md §5.2): 0 recorded on the PC and the phone is connected, or an ask has ended (its
+JSON on stdout; `state` says how: ANSWERED, or OPENED / DISMISSED / WITHDRAWN / SUPERSEDED, said on stderr) ·
+3 recorded on the PC and not visible now (the phone is not in reach: it arrives when the phone is back;
+or Quiet hours hold it to their end), or a wait ended with no ending yet (the ask stands: --wait ID) ·
+2 refused (the reason on stderr: the form, a block kind the glasses do not draw yet, a character their
+faces cannot draw, a deck over 64 KiB as sent or a notice over 600 characters, an id that holds another
+deck, an id the PC does not hold) · 1 transport (no local
+secret, no service on the port, a connection that ended, the PC could not keep the deck). It never says
+that he saw anything: the PC knows what it recorded and whether the phone is connected, nothing more.
+
+No timer of its own and no socket timeout: a wait lasts until the ask ends, the caller's --for runs out,
+or the caller ends it (the Bash tool's cap, Ctrl-C). Nothing on the PC withdraws an ask on a clock.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import re
+import secrets
+import select
+import socket
+import struct
+import sys
+import time
+from pathlib import Path
+
+OK, TRANSPORT, REFUSED, NOT_VISIBLE = 0, 1, 2, 3
+MAX_FRAME = 4 << 20                 # core/app/AppWire.kt MAX_FRAME
+MAX_DECK = 64 << 10                 # core/app/Decks.kt Deck.MAX_BYTES: the deck as sent (its JSON, UTF-8), checked here first
+LANE_PROTO = 4                      # core/app/AppWire.kt PROTO
+ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')   # core/app/Decks.kt Deck.validId
+SCOPE = 'decks/'                    # core/app/DeckDoor.kt SCOPE
+ENDED_WORDS = {
+    'OPENED': 'its card was opened on the glasses',            # POP P6b: his tap on the deck's notice
+    'DISMISSED': 'it was dismissed without an answer',
+    'WITHDRAWN': 'it was withdrawn',
+    'SUPERSEDED': 'a newer deck on its thread replaced it',
+}
+
+
+class Ended(Exception):
+    """The connection to the service ended (said by the caller)."""
+
+
+def clock(ms) -> str:
+    return datetime.datetime.fromtimestamp(ms / 1000).strftime('%H:%M') if isinstance(ms, (int, float)) else '?'
+
+
+class Lane:
+    """One connection to the service's `app` lane on loopback: 4-byte big-endian length, then UTF-8 JSON."""
+
+    def __init__(self, port: int, secret: str):
+        self.sock = socket.create_connection(('127.0.0.1', port))      # no timeout: the caller supervises
+        self.buf = b''
+        self.send({'t': 'hello', 'token': '', 'local': secret, 'proto': 1})
+        self.send({'t': 'app', 'proto': LANE_PROTO, 'stream': str(secrets.randbits(63)), 'contracts': {}})
+
+    def send(self, obj: dict) -> None:
+        b = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        self.sock.sendall(struct.pack('>i', len(b)) + b)
+
+    def ready(self, wait: float | None) -> bool:
+        """True when a frame's bytes are here or arrive within [wait] seconds (None: no bound)."""
+        if self.buf or wait is None:
+            return True
+        r, _, _ = select.select([self.sock], [], [], max(0.0, wait))
+        return bool(r)
+
+    def _take(self, n: int) -> bytes:
+        while len(self.buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise Ended('the service closed the connection')
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def read(self) -> dict:
+        (n,) = struct.unpack('>i', self._take(4))
+        if not 1 <= n <= MAX_FRAME:
+            raise Ended(f'a frame of {n} bytes is out of range')
+        f = json.loads(self._take(n).decode('utf-8'))
+        if not isinstance(f, dict):
+            raise Ended('a frame is not a JSON object')
+        return f
+
+    def close(self) -> None:
+        try:
+            self.send({'t': 'end', 'reason': 'done'})
+        except OSError:
+            pass                    # the connection is already gone; nothing is owed to it
+        self.sock.close()
+
+
+class Tool:
+    def __init__(self, data_dir: Path, port: int, out, err):
+        self.data_dir, self.port, self.out, self.err = data_dir, port, out, err
+
+    def say(self, line: str) -> None:
+        print(f'damage-show: {line}', file=self.err)
+
+    # ---- the connection ----
+
+    def connect(self) -> tuple[Lane, int] | int:
+        f = self.data_dir / 'local.secret'
+        try:
+            secret = f.read_text(encoding='ascii').strip()
+        except OSError as e:
+            self.say(f'no usable local secret in {self.data_dir} ({e.__class__.__name__}); the service writes it at its '
+                     'start - is it running on this machine, as this user?')
+            return TRANSPORT
+        try:
+            lane = Lane(self.port, secret)
+        except OSError as e:
+            self.say(f'the service is not answering on 127.0.0.1:{self.port} ({e.__class__.__name__})')
+            return TRANSPORT
+        try:
+            first = lane.read()
+        except (Ended, OSError, ValueError) as e:
+            self.say(f'the service ended the connection before its welcome ({e})')
+            lane.sock.close()
+            return TRANSPORT
+        if first.get('t') != 'welcome':
+            why = first.get('detail') or first.get('reason') or first.get('t')
+            self.say(f'the service refused this command line ({why})')
+            lane.sock.close()
+            return TRANSPORT
+        return lane, int(first['conn'])
+
+    # ---- deck / ask ----
+
+    def push(self, src: str, ask: bool, wait_for: float | None) -> int:
+        try:
+            text = sys.stdin.read() if src == '-' else Path(src).read_text(encoding='utf-8')
+        except OSError as e:
+            self.say(f'cannot read {src}: {e}')
+            return REFUSED
+        try:
+            deck = json.loads(text)
+        except ValueError as e:
+            self.say(f'{src} is not JSON: {e}')
+            return REFUSED
+        if not isinstance(deck, dict) or not isinstance(deck.get('id'), str):
+            self.say("a deck is a JSON object with an 'id' (deck.v1)")
+            return REFUSED
+        if ask and 'rows' not in deck:
+            self.say("an ask carries 'rows' (check, radio, text, done); without them push it with `deck`")
+            return REFUSED
+        try:
+            size = len(json.dumps(deck, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+        except UnicodeEncodeError as e:
+            self.say(f'{src} holds text that is not UTF-8 ({e.reason}): write it with other characters')
+            return REFUSED
+        if size > MAX_DECK:      # refused here, never sent: the same deck would be refused each time it is sent
+            self.say(f'the deck is {size} bytes as sent (its JSON); the PC takes at most {MAX_DECK} (64 KiB): keep what '
+                     'he reads at a glance and leave the rest out')
+            return REFUSED
+        did = deck['id']
+        got = self.connect()
+        if isinstance(got, int):
+            return got
+        lane, conn = got
+        try:
+            lane.send({'t': 'op', 'op': {'device': 'local', 'conn': conn, 'k': 1, 'window': 'decks', 'action': 'show',
+                                         'targets': [did], 'result': None, 'at': int(time.time() * 1000),
+                                         'params': {'deck': deck}}})
+            while True:
+                f = lane.read()
+                if f.get('t') == 'ans' and f.get('conn') == conn and f.get('k') == 1:
+                    break
+            a = f.get('answer') or {}
+            if a.get('a') == 'refused':
+                code = a.get('code')
+                self.say(f"refused ({code}): {a.get('reason')}")
+                return REFUSED if code == 'invalid' else TRANSPORT
+            made = a.get('result') or {}
+            status = self.status(did, made)
+            if not ask or 'ending' in made:
+                if 'ending' in made:
+                    return self.ended(made['ending'], ask)
+                print(status[1], file=self.out)
+                return status[0]
+            self.say(status[1])
+            return self.wait_on(lane, did, wait_for)
+        except (Ended, OSError, ValueError) as e:
+            self.say(f'the connection to the service ended ({e}); whether the deck was recorded is not known: '
+                     f'send it again (the same deck is never raised twice), or --wait {did}')
+            return TRANSPORT
+        finally:
+            lane.close()
+
+    def status(self, did: str, made: dict) -> tuple[int, str]:
+        occ = made.get('occ', '?')
+        again = '' if made.get('raised', True) else ' (sent before; not raised again)'
+        held = made.get('heldUntil')
+        if isinstance(held, (int, float)) and held > time.time() * 1000:
+            return NOT_VISIBLE, (f'{did} recorded on the PC (occurrence {occ}){again}; Quiet hours hold it until '
+                                 f'{clock(held)} - it shows then')
+        if not made.get('phone'):
+            return NOT_VISIBLE, (f'{did} recorded on the PC (occurrence {occ}){again}; the phone is not in reach now - '
+                                 'it arrives when the phone is back')
+        return OK, f'{did} recorded on the PC (occurrence {occ}){again}; the phone is connected'
+
+    def ended(self, ending: dict, quiet: bool = False) -> int:
+        print(json.dumps(ending, ensure_ascii=False), file=self.out)
+        state = ending.get('state')
+        if state != 'ANSWERED':
+            words = ENDED_WORDS.get(state, f'it ended as {state}')
+            by = ending.get('supersededBy')
+            self.say(f"{ending.get('id')}: {words}{f' ({by})' if by else ''}, at {clock(ending.get('at'))}")
+        return OK
+
+    # ---- the wait ----
+
+    def wait(self, did: str, wait_for: float | None) -> int:
+        if not ID.match(did):
+            self.say(f'"{did}" is not a deck id')
+            return REFUSED
+        got = self.connect()
+        if isinstance(got, int):
+            return got
+        lane, _ = got
+        try:
+            return self.wait_on(lane, did, wait_for)
+        except (Ended, OSError, ValueError) as e:
+            self.say(f'the connection to the service ended ({e}); the ask stands: --wait {did}')
+            return TRANSPORT
+        finally:
+            lane.close()
+
+    def wait_on(self, lane: Lane, did: str, wait_for: float | None) -> int:
+        """Reads the deck's scope until its description carries an ending: the first description included, so a
+        wait started after the answer reads it at once (pin 3)."""
+        scope = SCOPE + did
+        lane.send({'t': 'sub', 'scope': scope})
+        until = None if wait_for is None else time.monotonic() + wait_for
+        try:
+            while True:
+                if not lane.ready(None if until is None else until - time.monotonic()):
+                    self.say(f'no answer yet; the ask stands on the PC - resume with --wait {did}')
+                    return NOT_VISIBLE
+                f = lane.read()
+                if f.get('scope') != scope:
+                    continue
+                if f.get('t') == 'ans':
+                    a = f.get('answer') or {}
+                    self.say(f"the service does not serve {scope}: {a.get('reason')}")
+                    return REFUSED if a.get('code') == 'unknown' else TRANSPORT
+                d = f.get('desc')
+                if f.get('t') != 'snap' or not isinstance(d, dict):
+                    continue
+                if 'ending' in d:
+                    return self.ended(d['ending'])
+                if d.get('state') == 'NOT_RAISED':
+                    self.say(f'the PC holds {did} and no raise of it (its record did not take it): send it again')
+                    return TRANSPORT
+        except KeyboardInterrupt:
+            self.say(f'the wait ended here; the ask stands on the PC - resume with --wait {did}')
+            return NOT_VISIBLE
+
+    # ---- the store, read directly ----
+
+    def result(self, did: str) -> int:
+        if not ID.match(did):
+            self.say(f'"{did}" is not a deck id')
+            return REFUSED
+        f = self.data_dir / 'decks' / f'{did}.answer.json'
+        try:
+            ending = json.loads(f.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            if (self.data_dir / 'decks' / f'{did}.json').exists():
+                self.say(f'{did} has no ending yet; it stands on the PC (--wait {did} waits for it)')
+                return NOT_VISIBLE
+            self.say(f'the PC holds no deck {did}')
+            return REFUSED
+        except (OSError, ValueError) as e:
+            self.say(f'cannot read {f}: {e}')
+            return TRANSPORT
+        return self.ended(ending)
+
+    def list(self) -> int:
+        d = self.data_dir / 'decks'
+        decks = sorted((p for p in d.glob('*.json') if not p.name.endswith('.answer.json')),
+                       key=lambda p: p.stat().st_mtime) if d.is_dir() else []
+        if not decks:
+            print('no decks yet', file=self.out)
+            return OK
+        for p in decks:
+            did = p.name[:-len('.json')]
+            try:
+                deck = json.loads(p.read_text(encoding='utf-8'))
+            except (OSError, ValueError) as e:
+                print(f'{did:24} (cannot read: {e})', file=self.out)
+                continue
+            end = d / f'{did}.answer.json'
+            try:
+                state = json.loads(end.read_text(encoding='utf-8')).get('state', '?') if end.exists() else 'standing'
+            except (OSError, ValueError) as e:
+                state = f'(ending unreadable: {e})'
+            when = datetime.datetime.fromtimestamp(p.stat().st_mtime).strftime('%m-%d %H:%M')
+            kind = 'ask' if 'rows' in deck else 'deck'
+            print(f"{did:24} {kind:4} {when}  {state:10} {deck.get('title', '')}", file=self.out)
+        return OK
+
+
+def config(path: Path) -> dict:
+    """`dataDir` and `contentPort` from the service's config; nothing else is read out of it."""
+    try:
+        c = json.loads(path.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        print(f'damage-show: cannot read {path} ({e.__class__.__name__}); its defaults are used', file=sys.stderr)
+        return {}
+    return {k: c[k] for k in ('dataDir', 'contentPort') if k in c}
+
+
+def main(argv: list[str], out=None, err=None) -> int:
+    out, err = out or sys.stdout, err or sys.stderr
+    p = argparse.ArgumentParser(prog='damage-show', description='Show Adam a deck on the glasses, or ask him there.')
+    p.add_argument('verb', nargs='?', choices=['deck', 'ask', 'list'])
+    p.add_argument('file', nargs='?', help='the deck (deck.v1 JSON), or - for stdin')
+    p.add_argument('--wait', metavar='ID')
+    p.add_argument('--result', metavar='ID')
+    p.add_argument('--for', dest='wait_for', type=float, metavar='SECONDS', help='end a wait after this long (exit 3)')
+    p.add_argument('--data-dir')
+    p.add_argument('--port', type=int)
+    p.add_argument('--config', default=str(Path.home() / '.damage' / 'config.json'))
+    p.add_argument('--selftest', action='store_true')
+    a = p.parse_args(argv)
+    if a.selftest:
+        return selftest()
+    c = config(Path(a.config))
+    tool = Tool(Path(a.data_dir or c.get('dataDir') or Path.home() / '.damage'), a.port or int(c.get('contentPort', 7401)), out, err)
+    if a.wait_for is not None and a.wait_for < 0:
+        tool.say('--for takes seconds, 0 or more')
+        return REFUSED
+    if a.wait:
+        return tool.wait(a.wait, a.wait_for)
+    if a.result:
+        return tool.result(a.result)
+    if a.verb == 'list':
+        return tool.list()
+    if a.verb in ('deck', 'ask') and a.file:
+        return tool.push(a.file, a.verb == 'ask', a.wait_for)
+    p.print_usage(err)
+    return REFUSED
+
+
+# ---- the selftest: a stand-in service on a loopback port it binds itself, a temp data directory ----
+
+def selftest() -> int:
+    import io
+    import tempfile
+    import threading
+
+    class StandIn:
+        """The `app` lane as the PC speaks it, reduced to the deck door and the decks' scopes."""
+
+        def __init__(self, root: Path, secret: str):
+            self.root, self.secret = root, secret
+            self.srv = socket.socket()
+            self.srv.bind(('127.0.0.1', 0))
+            self.srv.listen(8)
+            self.port = self.srv.getsockname()[1]
+            self.decks: dict[str, dict] = {}       # id -> state (`state`, `occ`, `ending`?)
+            self.phone = True
+            self.refuse = None                      # (code, reason) for the next show
+            self.ops = 0                            # the shows that reached it
+            self.drop_after_sub = False
+            self.subs: list[tuple[socket.socket, str]] = []
+            self.lock = threading.Lock()
+            threading.Thread(target=self.accept, daemon=True).start()
+
+        def accept(self):
+            while True:
+                try:
+                    s, _ = self.srv.accept()
+                except OSError:
+                    return
+                threading.Thread(target=self.serve, args=(s,), daemon=True).start()
+
+        @staticmethod
+        def write(s, obj):
+            b = json.dumps(obj).encode()
+            s.sendall(struct.pack('>i', len(b)) + b)
+
+        def serve(self, s):
+            lane = Lane.__new__(Lane)
+            lane.sock, lane.buf = s, b''
+            try:
+                hello = lane.read()
+                lane.read()                         # the lane's hello
+                if hello.get('local') != self.secret:
+                    self.write(s, {'t': 'err', 'detail': 'credential refused'})
+                    s.close()
+                    return
+                self.write(s, {'t': 'welcome', 'conn': 4242, 'device': 'local', 'level': 'full'})
+                while True:
+                    f = lane.read()
+                    if f.get('t') == 'op':
+                        self.show(s, f['op'])
+                    elif f.get('t') == 'sub':
+                        did = f['scope'][len(SCOPE):]
+                        with self.lock:
+                            if did not in self.decks:
+                                self.write(s, {'t': 'ans', 'scope': f['scope'],
+                                               'answer': {'a': 'refused', 'reason': 'names nothing', 'code': 'unknown'}})
+                                continue
+                            self.subs.append((s, did))
+                            self.write(s, {'t': 'snap', 'scope': f['scope'], 'desc': dict(self.decks[did], id=did)})
+                        if self.drop_after_sub:
+                            s.close()
+                            return
+                    elif f.get('t') == 'end':
+                        s.close()
+                        return
+            except (Ended, OSError):
+                s.close()
+
+        def show(self, s, op):
+            self.ops += 1
+            deck = op['params']['deck']
+            did = deck['id']
+            ans = {'t': 'ans', 'conn': op['conn'], 'k': op['k']}
+            if self.refuse:
+                code, reason = self.refuse
+                ans['answer'] = {'a': 'refused', 'reason': reason, 'code': code}
+            else:
+                with self.lock:
+                    raised = did not in self.decks
+                    st = self.decks.setdefault(did, {'state': 'RAISED', 'occ': str(len(self.decks) + 1)})
+                    (self.root / 'decks').mkdir(exist_ok=True)
+                    (self.root / 'decks' / f'{did}.json').write_text(json.dumps(deck))
+                ans['answer'] = {'a': 'seen', 'result': dict(st, id=did, raised=raised, phone=self.phone)}
+            self.write(s, ans)
+
+        def end(self, did, state, choices=None):
+            """His answer (or a dismissal) lands: the store's file is written and every subscriber described again."""
+            ending = {'id': did, 'state': state, 'by': 'phone', 'at': int(time.time() * 1000)}
+            if choices is not None:
+                ending['answer'] = {'choices': choices}
+            with self.lock:
+                self.decks[did] = dict(self.decks[did], state=state, ending=ending)
+                (self.root / 'decks' / f'{did}.answer.json').write_text(json.dumps(ending))
+                for s, d in self.subs:
+                    if d == did:
+                        try:
+                            self.write(s, {'t': 'snap', 'scope': SCOPE + did, 'desc': dict(self.decks[did], id=did)})
+                        except OSError:
+                            pass                     # that wait has ended; its own call said so
+
+        def close(self):
+            self.srv.close()
+
+    fails: list[str] = []
+
+    def run(root, port, *args):
+        o, e = io.StringIO(), io.StringIO()
+        code = main(['--data-dir', str(root), '--port', str(port), '--config', str(root / 'no-config.json'), *args], o, e)
+        return code, o.getvalue(), e.getvalue()
+
+    def check(name, cond, detail=''):
+        print(('ok    ' if cond else 'FAIL  ') + name + ('' if cond else f'  -- {detail}'))
+        if not cond:
+            fails.append(name)
+
+    with tempfile.TemporaryDirectory(prefix='damage-show-selftest-') as tmp:
+        root = Path(tmp)
+        secret = 'selftest-secret-not-a-real-one-0000000000000'
+        (root / 'local.secret').write_text(secret + '\n')
+        si = StandIn(root, secret)
+        deck = root / 'd.json'
+        deck.write_text(json.dumps({'id': 'd1', 'title': 'Shortlist', 'blocks': []}))
+        askf = root / 'a.json'
+        askf.write_text(json.dumps({'id': 'q1', 'title': 'Which?', 'rows': [{'t': 'radio', 'id': 'x', 'label': 'X'}]}))
+        try:
+            c, o, e = run(root, si.port, 'deck', str(deck))
+            check('deck: recorded and the phone connected -> 0', c == OK and 'recorded on the PC' in o, (c, o, e))
+            check('deck: never claims he saw it', 'seen' not in (o + e).lower(), o + e)
+            si.phone = False
+            c, o, e = run(root, si.port, 'deck', str(deck))
+            check('deck: the phone not in reach -> 3, said', c == NOT_VISIBLE and 'not in reach' in o and 'sent before' in o, (c, o, e))
+            si.phone = True
+            si.refuse = ('invalid', "deck.v1 has no field 'widthCap'")
+            c, o, e = run(root, si.port, 'deck', str(deck))
+            check('deck: refused by the PC -> 2, its words on stderr', c == REFUSED and 'widthCap' in e, (c, e))
+            si.refuse = ('retry', 'the PC could not keep the deck')
+            c, o, e = run(root, si.port, 'deck', str(deck))
+            check('deck: not kept -> 1', c == TRANSPORT and 'could not keep' in e, (c, e))
+            si.refuse = None
+            bad = root / 'bad.json'
+            bad.write_text('[1, 2]')
+            check('deck: not an object -> 2', run(root, si.port, 'deck', str(bad))[0] == REFUSED)
+            ops = si.ops
+            big = root / 'big.json'
+            big.write_text(json.dumps({'id': 'big', 'title': 'Log', 'blocks': [{'t': 'markdown', 'md': 'x' * MAX_DECK}]}))
+            c, o, e = run(root, si.port, 'deck', str(big))
+            check('deck: over 64 KiB as sent -> 2, the limit and the size said, nothing sent',
+                  c == REFUSED and f'at most {MAX_DECK}' in e and 'bytes as sent' in e and si.ops == ops, (c, e, si.ops - ops))
+            lone = root / 'lone.json'
+            lone.write_text('{"id": "lone", "title": "\\ud800"}')
+            c, o, e = run(root, si.port, 'deck', str(lone))
+            check('deck: text that is not UTF-8 -> 2, nothing sent', c == REFUSED and 'not UTF-8' in e and si.ops == ops, (c, e))
+            closed = socket.socket()
+            closed.bind(('127.0.0.1', 0))
+            free = closed.getsockname()[1]
+            closed.close()
+            c, o, e = run(root, free, 'deck', str(deck))
+            check('no service on the port -> 1', c == TRANSPORT and 'not answering' in e, (c, e))
+            other = root / 'other'
+            other.mkdir()
+            (other / 'local.secret').write_text('another-secret\n')
+            c, o, e = run(other, si.port, 'deck', str(deck))
+            check('a secret the service refuses -> 1', c == TRANSPORT and 'refused this command line' in e, (c, e))
+            c, o, e = run(root / 'none', si.port, 'deck', str(deck))
+            check('no local secret -> 1', c == TRANSPORT and 'no usable local secret' in e, (c, e))
+
+            # pin 3: an ask whose wait ended, answered meanwhile, read by --wait
+            c, o, e = run(root, si.port, 'ask', str(askf), '--for', '0.3')
+            check('ask: --for runs out with no answer -> 3, naming --wait', c == NOT_VISIBLE and '--wait q1' in e, (c, e))
+            si.end('q1', 'ANSWERED', ['x'])         # his answer while no tool waits
+            c, o, e = run(root, si.port, '--wait', 'q1', '--for', '5')
+            check('--wait after an ended wait reads the answer given meanwhile -> 0 (pin 3)',
+                  c == OK and json.loads(o or '{}').get('state') == 'ANSWERED', (c, o, e))
+            c, o, e = run(root, si.port, '--result', 'q1')
+            check('--result reads the stored answer -> 0', c == OK and json.loads(o).get('answer') == {'choices': ['x']}, (c, o, e))
+
+            # an ask answered while the tool waits
+            askf.write_text(json.dumps({'id': 'q2', 'title': 'Now?', 'rows': [{'t': 'check', 'id': 'y', 'label': 'Y'}]}))
+            box: dict = {}
+            t = threading.Thread(target=lambda: box.update(r=run(root, si.port, 'ask', str(askf))))
+            t.start()
+            for _ in range(200):
+                if any(d == 'q2' for _, d in si.subs):
+                    break
+                time.sleep(0.02)
+            si.end('q2', 'DISMISSED')
+            t.join(10)
+            c, o, e = box.get('r', (None, '', ''))
+            check('ask: dismissed while waiting -> 0, its JSON, words on stderr',
+                  c == OK and json.loads(o or '{}').get('state') == 'DISMISSED' and 'without an answer' in e, (c, o, e))
+            c, o, e = run(root, si.port, 'ask', str(askf))
+            check('ask sent again after its ending: its ending at once -> 0', c == OK and 'DISMISSED' in o, (c, o, e))
+
+            # a connection that ends mid-wait
+            askf.write_text(json.dumps({'id': 'q3', 'title': 'Later?', 'rows': [{'t': 'radio', 'id': 'z', 'label': 'Z'}]}))
+            si.drop_after_sub = True
+            c, o, e = run(root, si.port, 'ask', str(askf))
+            check('a connection that ends mid-wait -> 1, naming --wait', c == TRANSPORT and '--wait q3' in e, (c, e))
+            si.drop_after_sub = False
+            c, o, e = run(root, si.port, '--wait', 'nope')
+            check('--wait on an id the PC does not hold -> 2', c == REFUSED, (c, e))
+            c, o, e = run(root, si.port, '--result', 'q3')
+            check('--result with no ending yet -> 3', c == NOT_VISIBLE and 'no ending yet' in e, (c, e))
+            si.end('q3', 'OPENED')                  # POP P6b: his tap opened the card
+            c, o, e = run(root, si.port, '--result', 'q3')
+            check('--result of an opened deck -> 0, OPENED, said as opened (not dismissed)',
+                  c == OK and json.loads(o or '{}').get('state') == 'OPENED' and 'card was opened' in e and 'dismissed' not in e, (c, o, e))
+            check('--result of an unknown id -> 2', run(root, si.port, '--result', 'none')[0] == REFUSED)
+            check('--result of a path, not an id -> 2', run(root, si.port, '--result', '../local')[0] == REFUSED)
+            c, o, e = run(root, si.port, 'list')
+            check('list names the decks and their states', c == OK and 'q1' in o and 'ANSWERED' in o and 'standing' in o and ' open ' not in o, (c, o))
+        finally:
+            si.close()
+    print(f"damage-show selftest: {'ALL HOLD' if not fails else f'{len(fails)} FAILED'}")
+    return 0 if not fails else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -151,7 +151,7 @@ class MenuSurface(private val text: TextRasterizer) {
 
     private val under = UnderCapture()
 
-    private val fTitle = FontSpec(Face.SYSTEM, 13, bold = true)
+    private val fTitle = DeckVocabulary.TITLE_FACE
     private val fRow = body.font
 
     /**
@@ -189,6 +189,7 @@ class MenuSurface(private val text: TextRasterizer) {
         top = 0
         scroll = 0
         open = true
+        laid = null
         invalidateUnder()
     }
 
@@ -203,6 +204,7 @@ class MenuSurface(private val text: TextRasterizer) {
         val s = spec
         open = false
         spec = null
+        laid = null
         if (!keepDim) dim = null
         return s
     }
@@ -224,9 +226,10 @@ class MenuSurface(private val text: TextRasterizer) {
      *  over the rows. */
     class Body(val lines: List<BodyLine>, val visible: Int, val h: Int) { val hidden: Int get() = lines.size - visible }
 
-    /** Wrapped at each call (a notch, a paint): a font changed under the box never draws an old wrap. */
+    /** Wrapped once per (spec, layout, face) — [laid]: a font changed under the box never draws an old wrap. */
     fun bodyOf(s: Spec, l: Layout): Body? {
-        val lines = body.lines(s.body ?: return null, boxW(l, s) - 16)
+        if (s.body == null) return null
+        val lines = laid(s, l).lines
         val room = (l.content.h - 32 - chromeH() - BODY_GAP - s.items.size * rowH()) / rowH()
         val visible = minOf(lines.size, maxOf(1, room))
         return Body(lines, visible, visible * rowH() + BODY_GAP)
@@ -246,7 +249,7 @@ class MenuSurface(private val text: TextRasterizer) {
         }
         fits("title", s.title, fTitle, confirmMaxW(l) - 16)
         for (i in s.items) fits("row", i.label, fRow, confirmMaxW(l) - 28)
-        if (s is DeckSpec) for (t in listOf(s.title to fTitle) + told.filterIsInstance<Block.Kv>().map { it.key to fRow })
+        if (s is DeckSpec && !s.data) for (t in listOf(s.title to fTitle) + told.filterIsInstance<Block.Kv>().map { it.key to fRow })
             check(text.covers(t.first, t.second)) { "the deck's \"${t.first}\" has a character its face cannot draw" }
     }
 
@@ -262,9 +265,29 @@ class MenuSurface(private val text: TextRasterizer) {
      *  so a label keeps the room it was designed with under a bigger chrome
      *  face — at 120 % the fixed box cut "Fold and leave" to "Fold and ▸".
      *  Grid-legal, and never wider than the content. P4a: a confirm's grows with its words from there to [confirmMaxW]. */
-    private fun boxW(l: Layout, s: Spec): Int {
-        val least = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, l.content.w - 16))
-        val told = s.body ?: return least
+    private fun boxW(l: Layout, s: Spec): Int = if (s.body == null) leastW(l) else laid(s, l).w
+
+    private fun leastW(l: Layout): Int = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, l.content.w - 16))
+
+    /**
+     * POP P6b (D209 ruling 4): a body's width and wrap kept per (spec, layout, face) — a long deck is measured and wrapped once,
+     * not at every notch and paint (each asks [rect] and [bodyOf] several times). The face is read as its MEASURED ink and a
+     * probe's width, so a font scale changed under an open box wraps again; [openWith] and [close] drop it.
+     */
+    private class Laid(val spec: Spec, val l: Layout, val face: List<Any>, val w: Int, val lines: List<BodyLine>)
+    private var laid: Laid? = null
+
+    private fun laid(s: Spec, l: Layout): Laid {
+        val face = listOf(text.metrics(fRow), text.metrics(fTitle), text.measure(Draw.dynamic(text, PROBE, fRow), fRow),
+            text.measure(Draw.dynamic(text, PROBE, fTitle), fTitle))
+        laid?.let { if (it.spec === s && it.l == l && it.face == face) return it }
+        val w = measuredW(l, s)
+        return Laid(s, l, face, w, body.lines(s.body!!, w - 16)).also { laid = it }
+    }
+
+    private fun measuredW(l: Layout, s: Spec): Int {
+        val least = leastW(l)
+        val told = s.body!!
         val rows = (s.items.maxOfOrNull { text.measure(Draw.dynamic(text, it.label, fRow), fRow) } ?: 0) + 28
         val words = maxOf(text.measure(Draw.dynamic(text, s.title, fTitle), fTitle), body.width(told)) + 16
         return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, confirmMaxW(l)))
@@ -337,6 +360,8 @@ class MenuSurface(private val text: TextRasterizer) {
         /** The 100 % rhythm — the FLOOR of the measured values above. */
         const val ROW_H = 24
         const val TITLE_H = 18
+        /** POP P6b: the words a kept wrap measures to know its face is the one it was wrapped in ([laid]). */
+        private const val PROBE = "Hamburgefontsiv 0123456789"
         const val CHROME_H = TITLE_H + 4 + 8   // title + rule gap + bottom pad (kept even)
 
         /** P4a (D96 item 7): a confirm's widest box at 100 % — one constant until his look on glass; [W] is its least. */
@@ -461,7 +486,8 @@ class NoticeSurface(private val text: TextRasterizer) {
         val ask = n.ask ?: return emptyList()
         val room = rowRoom(l)
         fun wrap(s: String, w: Int) = body.lines(listOf(Block.Text(s)), w).map { it.text }
-        return ask.choices.map { wrap(it.label, room - BodyText.MARK_W) } +
+        val card = if (n.doc != null) listOf(wrap(n.say ?: CARD, room)) else emptyList()    // POP P6b (ruling 5): the card's row first
+        return card + ask.choices.map { wrap(it.label, room - BodyText.MARK_W) } +
             listOfNotNull(ask.text?.let { wrap(if (n.typed.isEmpty()) it else "$it: ${n.typed}", room) }) + listOf(listOf(DONE))
     }
 
@@ -469,7 +495,7 @@ class NoticeSurface(private val text: TextRasterizer) {
     fun askRows(n: Notifications.Notice, w: Wrapped, selected: Int, top: Int): Rows {
         val ask = n.ask!!
         val lines = w.rows
-        val marks = ask.choices.map { c ->
+        val marks = (if (n.doc != null) listOf(RowMark.NONE) else emptyList()) + ask.choices.map { c ->
             val on = c.id in n.picked
             if (ask.multi) (if (on) RowMark.CHECKED else RowMark.CHECK) else (if (on) RowMark.RADIOED else RowMark.RADIO)
         }
@@ -531,7 +557,7 @@ class NoticeSurface(private val text: TextRasterizer) {
      *  no mark, and the part outside the damaged rect was ink in `composed`
      *  that nothing would ever send. */
     fun bodyLines(n: Notifications.Notice, l: Layout, silent: Boolean = false): List<BodyLine> =
-        body.lines(listOf(Block.Text(n.body)), bodyWidth(l, silent))
+        body.lines(listOfNotNull(n.say?.takeIf { n.ask == null }?.let { Block.Text(it) }, Block.Text(n.body)), bodyWidth(l, silent))
 
     private fun bodyWidth(l: Layout, silent: Boolean): Int =
         (if (silent) SILENT_W else l.notificationMax.w) - 16
@@ -666,13 +692,15 @@ class NoticeSurface(private val text: TextRasterizer) {
          *  POP P5: an ask's — its choices, its text row, Done. */
         fun rowsOf(n: Notifications.Notice): Int = when {
             n.emergency -> 0
-            n.ask != null -> n.ask.choices.size + (if (n.ask.text != null) 1 else 0) + 1
+            n.ask != null -> (if (n.doc != null) 1 else 0) + n.ask.choices.size + (if (n.ask.text != null) 1 else 0) + 1
             n.actions.isEmpty() -> 0
             else -> 1 + n.actions.size
         }
 
         /** POP P5: the last row of an ask. */
         const val DONE = "Done"
+        /** POP P6b (ruling 5): an ask's first row where its record carries a document — it opens the card over the box. */
+        const val CARD = "Open card"
 
         /** POP P5: whether [n]'s draft is an answer its ask takes (`Notices.RULE`'s check, kept here so Done is dim, not refused):
          *  on a multi-choice ask any ticks, none included; on another one choice, or typed text where it takes some. */

@@ -136,6 +136,55 @@ class PopoverBlocksTest {
         assertEquals(listOf("?.txt" to "", "Was" to "/?"), m.bodyOf(d, l)!!.lines.map { it.text to it.value })
     }
 
+    private val p6b = listOf(Block.Heading("Tonight"),
+        Block.Item("A point long enough that it takes more than one line of the box it is in, hung under its own words"),
+        Block.Item("12. A numbered point long enough that it takes more than one line of the box, hung under its words"),
+        Block.Item("A nested point", 2),
+        Block.Quote("Quoted words long enough to take more than the one line of the box they are in, set in from the rule"),
+        Block.Mono("fun main() {\n    println(\"a line of code long enough that it wraps at the box's width, nothing cut\")\n}"),
+        Block.Table(listOf("Name", "Size"), listOf(listOf("phone.apk", "41 MB"), listOf("desktop.jar", "88 MB"))))
+
+    /**
+     * POP P6b (D209 ruling 3): items, quotes, code and tables stand on the measured ink inside the box as the P4b kinds do, and
+     * nothing is cut — an item's words hang beside its mark (an ordered one's marker kept, its words under its first), a quote
+     * is set in from its rule, code wraps at the box's width in the mono face with its spaces kept, and a table is one card a
+     * row, each cell under its header's name.
+     */
+    @Test
+    fun itemsQuotesCodeAndTablesStandOnTheMeasuredInkAndNothingIsCut_P6b() {
+        for (ink in listOf(16, 24, 34)) for (h in listOf(480, 288)) {
+            val at = "ink $ink, height $h"
+            val tx = Tall(ink); val l = layout(h); val m = MenuSurface(tx); val d = DeckSpec("Tonight", p6b, data = true)
+            m.requireFits(d, l); m.openWith(d)
+            val box = m.rect(l)!!; val b = m.bodyOf(d, l)!!
+            assertTrue(l.content.contains(box), "$at: $box in ${l.content}")
+            for (n in 0..b.hidden) {
+                tx.drawn.clear()
+                val g = Gray8(640, 480); m.paint(g, l)
+                for (y in 0 until g.h) for (x in 0 until g.w) if (g[x, y] != 0) assertTrue(x in box.x until box.right && y in box.y until box.bottom, "$at: ink at $x,$y, the box $box")
+                val ys = tx.drawn.drop(1).map { it.third }.distinct()
+                for ((a, c) in ys.zipWithNext()) assertTrue(c - a >= ink, "$at: a line at $a runs into the one at $c")
+                m.scroll(1, l)
+            }
+            val bt = BodyText(tx); val w = box.w - 16
+            fun of(i: Int) = bt.lines(listOf(p6b[i]), w)
+            fun words(s: String) = s.filterNot { it.isWhitespace() }
+            val item = of(1)
+            assertTrue(item.size > 1 && item.first().mark && item.drop(1).none { it.mark } && item.all { it.indent == BodyText.ITEM_MARK }, "$at: ${item.map { it.indent to it.mark }}")
+            assertEquals(words(p6b[1].words()), words(item.joinToString("") { it.text }), "$at: the item's words, whole")
+            val ord = of(2); val mw = tx.measure("12. ", wm.damage.core.shell.DeckVocabulary.BODY_FACE)
+            assertTrue(ord.size > 1 && ord[0].text.startsWith("12. ") && ord[0].indent == 0 && ord.drop(1).all { it.indent == mw } && ord.none { it.mark }, "$at: ${ord.map { it.text to it.indent }}")
+            assertTrue(of(3).all { it.indent == BodyText.ITEM_MARK + BodyText.ITEM_STEP && it.mark }, "$at: a nested item steps in")
+            val quote = of(4)
+            assertTrue(quote.size > 1 && quote.all { it.bar && it.indent == BodyText.QUOTE_INDENT }, "$at: ${quote.map { it.indent to it.bar }}")
+            val mono = of(5); val code = (p6b[5] as Block.Mono).text
+            assertTrue(mono.size > 3 && mono.all { it.face?.face == wm.damage.core.text.Face.MONO && tx.measure(it.text, it.face!!) <= w }, "$at: ${mono.map { it.text }}")
+            assertEquals(code.replace("\n", ""), mono.joinToString("") { it.text }, "$at: the code's characters, every one, its spaces kept")
+            assertEquals(listOf("Name=phone.apk", "Size=41 MB", "-", "Name=desktop.jar", "Size=88 MB"),
+                of(6).map { if (it.rule) "-" else "${it.text}=${it.value}" }, "$at: a card a row, each cell under its header's name")
+        }
+    }
+
     private companion object {
         const val GOLDEN = """
 menu 480 row 0 d5625924

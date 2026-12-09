@@ -536,6 +536,10 @@ def check(root=ROOT, say=print):
             # made at the PC's two starts — never per stack or tool
             ('Main', 'tmuxParts'): [('desktop/src/main/kotlin/wm/damage/desktop/Main.kt', 'hostOnly'),
                                     ('desktop/src/main/kotlin/wm/damage/desktop/Main.kt', 'runShell')],
+            # POP P6a (D201 L1; D206 point 5): the agent's deck door, the decks' store and their ending listener (a second
+            # record listener that writes into the data directory) are made at the PC's two starts — never per stack or tool
+            ('Main', 'deckParts'): [('desktop/src/main/kotlin/wm/damage/desktop/Main.kt', 'hostOnly'),
+                                    ('desktop/src/main/kotlin/wm/damage/desktop/Main.kt', 'runShell')],
             ('LocalSecret', 'ensure'): [('core/src/main/kotlin/wm/damage/core/web/WebAccess.kt', 'atProcessStart')],
             ('LocalSecret', 'read'): [('core/src/main/kotlin/wm/damage/core/app/DeviceCli.kt', 'run'),
                                       ('core/src/main/kotlin/wm/damage/core/web/WebAccess.kt', 'localSecret')],
@@ -1025,6 +1029,14 @@ def selftest():
              [n for n in ['exit %d, not 1' % code if code != 1 else '',
                           'said %r' % said(out, 'FAIL') if not said(out, 'FAIL  WebAccess.atProcessStart is called from the two PC starts (runShell, hostOnly) only: '
                           'called from core/src/main/kotlin/wm/damage/core/util/SelftestTool.kt (run), ') else ''] if n])
+        # POP P6a (D206 point 5): a tool that makes the deck door (a second record listener writing into the data
+        # directory) is named
+        tool_with('        Main.deckParts(appNet, appHost, notices, p, { _, _ -> true }) { }')
+        code, out = run()
+        case('POP P6a: a tool that makes the deck door and its store is a FAIL line naming it (exit 1)',
+             [n for n in ['exit %d, not 1' % code if code != 1 else '',
+                          'said %r' % said(out, 'FAIL') if not said(out, 'FAIL  Main.deckParts is called from the two PC starts (runShell, '
+                          'hostOnly) only: called from core/src/main/kotlin/wm/damage/core/util/SelftestTool.kt (run), ') else ''] if n])
         tool_with('        val f = p.resolve(wm.damage.core.web.Devices.FILE)')
         code, out = run()
         case('S1-1 P6: a tool that names the device table\'s file is a FAIL line (exit 1)',

@@ -95,7 +95,7 @@ core/       wm.damage.core.geom       panel constants, Rect, the runtime lint ga
                                       copy and queue (WorkingCopy, OpQueue: `workcopy/copy.json`,
                                       `workcopy/queue.jsonl`), built once per service in ShellService; + Levels,
                                       DevicesCore, DeviceCli; + PcScopes · Notices and NoticeMirror (the
-                                      notice record), Viewers, Paged, Program (ops into an outside program), Migrate
+                                      notice record), Decks (the agent's decks), Viewers, Paged, Program (ops into an outside program), Migrate
                                       (the one PC pass of Torrents' and Files' old rows), Windows (the registry)
             wm.damage.core.web        WebServer, Access, Devices, LocalSecret, Blobs, Bundle, WebAccess, Uploads,
                                       Vendor (the terminal library); the access state opens at a process start
@@ -243,14 +243,27 @@ mouse, on a pixel-exact replica.*
   one notch under it, a `double` act asked a second time ("This cannot be undone."); the act runs once after the box
   closed, on what it captured at the open, and every other end (a double-tap, the wheel, another window, a new
   height, a session start, the glasses' sleep) runs nothing. **DECK** (`DeckSpec`: a body, no rows): Files' Stats (a
-  file's, the trash's) and Torrents' Stats; a notch moves a line, a tap or a double-tap closes. **ASK** (the notice's
+  file's, the trash's), Torrents' Stats and the agent's cards (POP P6b); a notch moves a line, a tap or a double-tap
+  closes; a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The
+  agent's card** (POP P6b; `DeckFetch` in `core/…/app`, `DeckDoc` and the drawn kinds in `PopoverBlocks.kt`): the
+  presenter fetches a deck notice's `doc` scope at the notice's arrival, off the loop (the phone's over its working
+  copy's lane, the scope held only while fetching and every card not here asked again at the next welcome; the PC's
+  shells from the process's store), and keeps the card with the notice. A tap on the notice opens the card (a shell
+  DECK, over Main too) and ends the occurrence OPENED (`open`); a tap before the card is here says why in words on the
+  box and opens nothing. An ask whose record carries a `doc` has a first row that opens the card over the ask, sending
+  nothing. The kinds drawn: heading, para, kv, rule, item (its mark or kept marker, the words hung), quote (in from a
+  rule at its left), mono (the mono face sized to the body's pitch from measured ink, wrapped at the box's width, nothing
+  cut) and table (one card a row, each cell beside its header's name where both fit on the line,
+  under it where not). **ASK** (the notice's
   box with rows, `NoticeSurface.Rows`): the ask's choices with drawn marks (a check where it takes several, a diamond
   radio otherwise), a text row whose keyboard opens on top of the box with the draft in it, and `Done`, dim until the
   ask can be answered. A tap on `Done` sends ONE `answer` with the input's time and folds the box; a double-tap
   dismisses. The draft (what is picked, what is typed) is the box's view state: kept across every requeue and every
   cancel of the keyboard, saved and restored. A live ask is shown again at each session start and at the end of the
-  shell's quiet modes (`NoticeInput.reshowAsks`) and passes the notice gate always; in Silent Mode a box with rows
-  takes no gesture; an answer the record refuses comes back as one notice (`ShellAskTest`). **The held repaint:**
+  shell's quiet modes (`NoticeInput.reshowAsks`) and passes the notice gate always; in Silent Mode no focused notice
+  box of any kind, no keyboard and no menu takes a gesture — nothing he cannot see is answered, started, dismissed or
+  marked read, and it waits as it is for the wake; an answer the record refuses comes back as one notice
+  (`ShellAskTest`). **The held repaint:**
   a window's render asked while a confirm or a deck is up waits for the box's end (`Shell.heldRender`,
   `askHeldRender`), so the dimmed pane behind it sends nothing (measured on the simulator, height 480: Torrents' polls
   behind its Stats 0 flushes where they took 3). An ask's record is the notice record's ("The shared window core").
@@ -510,7 +523,8 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   different builds for <window>". The phone holds the shared token (level full); `local` (the command line) is the
   local secret on loopback. A device action (approve, deny, rename, revoke; the PC's own browser's self-approval too)
   is a `devices` journal note with who, what and the answer; a web page taking or leaving a scope is a `usage` note
-  (`<device> web <window> open|leave <scope>`).
+  (`<device> web <window> open|leave <scope>`). A deck (`decks show`) is taken from `local` alone and is a `decks`
+  note.
 - **The working copy and its queue** (the phone, built once per service in `ShellService.onCreate`, closed in
   `onDestroy`, never per stack): `WorkingCopy` (`workcopy/copy.json`, temp-and-move, forced) and `OpQueue`
   (`workcopy/queue.jsonl`, one writer thread, `force(true)`; an op carries `at`, the draft's input time; it is sent only
@@ -539,7 +553,18 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   `choices`, `multi`, `text` and `doc`; the op `answer` (level control) ANSWERS an ask, the raiser's `withdraw` takes a
   record back, and ANSWERED and WITHDRAWN end an occurrence as DISMISSED does, the first ending standing; nothing ends
   an unanswered ask on a clock. No interface offers an answer yet: the pages show an ask as a notice
-  (`notices.mjs`).
+  (`notices.mjs`). `doc` (a deck's address) rides on either kind.
+- **The agent's decks** (POP P6a; `DeckDoor`, `Decks` in `core/…/app`, `DeckParse` in `desktop`, built by `deckParts`
+  in both host builders; the command line `tools/damage-show`, its skill `tools/skill/glass/SKILL.md`): the op
+  `decks show` (the command line only) parses `deck.v1` whole (an unknown field, a block kind the glasses do not draw
+  yet — `DeckVocabulary.KINDS` —, a character any face lacks plain or bold — `DeckVocabulary.FACES` —, a deck over
+  64 KiB as sent or notice words over 600 characters — `Deck.MAX_BYTES`, `Deck.MAX_BODY` — is refused in words), keeps the deck as
+  `<dataDir>/decks/<id>.json` (`Persistence.writeAtomic`, never over an existing file; a failed write is said to the
+  asker and in the journal, nothing raised) and raises it as `claude` (`NoticeCore.raiseAgent`: numbered by the PC,
+  `doc = decks/<id>`); a resend is the same occurrence. Its ending is written once to `<id>.answer.json` from the
+  record's change flow; one whose write failed is written at the next start, while the thread's record still shows that
+  deck. The scope `decks/<id>` (level view)
+  serves the document, the ask and the status (state, occ, heldUntil, the ending, `phone` in reach).
 - **Torrents and Files**: `TorrentsCore` and `FilesCore` hold their own rows in the record (Torrents' search
   recents and Notify rows; Files' clipboard, sort and hidden), with `TorrentsGlasses` / `FilesGlasses` as the glasses'
   presenters and `TorrentsScopes` / `FilesScopes` serving the pages; ops into the torrent client and the filesystem are

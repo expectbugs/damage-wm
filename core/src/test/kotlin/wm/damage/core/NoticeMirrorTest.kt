@@ -221,6 +221,48 @@ class NoticeMirrorTest {
         assertEquals("1", (d.result as JsonObject)["occ"]!!.jsonPrimitive.content, "the occurrence it acts on, in its value")
     }
 
+    /** POP P6b (D209 ruling 1): the shell's open is one `open` op carrying the record's value with state OPENED; a stale ref sends
+     *  nothing. */
+    @Test
+    fun anOpenIsOneOpenCarryingTheRecordsValue_P6b() {
+        val b = backend()
+        b.items = rec("claude:a" to value(1))
+        val m = NoticeMirror(b)
+        settle(b)
+        m.open(NoticeRef("claude:a", "1"))
+        m.open(NoticeRef("claude:a", "2"))
+        settle(b)
+        assertEquals(listOf(Notices.OPEN), b.submitted.map { it.action }, "a stale ref sends nothing")
+        assertEquals(Notices.OPENED, (b.submitted[0].result as JsonObject)["state"]!!.jsonPrimitive.content)
+    }
+
+    /** POP P6b (D209 ruling 2): a card is asked for once while it is on its way; one the PC refuses is kept in words for his tap —
+     *  a card it does not hold is not asked for again at a welcome, one it could not read is; the PC's own lane reads its store. */
+    @Test
+    fun aCardIsAskedOnceAndARefusalIsKeptInWords_P6b() {
+        val asked = CopyOnWriteArrayList<String>()
+        val got = CopyOnWriteArrayList<String>()
+        val store = mapOf("decks/ok" to buildJsonObject { put("title", "T") })
+        val f = wm.damage.core.app.DeckFetch.local { s -> asked += s; if (s == "decks/bad") throw java.io.IOException("unreadable") else store[s] }
+        f.attach { a, _ -> got += a }
+        // POP P6bG: ONE evaluation decides, and it covers what is asserted. The PC's lane asks on the fetch's one thread in the
+        // order wanted, so the card that lands is wanted last: when it is here the other two have been asked and refused. (The
+        // old wait, `got.size == 1 && pending().size == 1` with the card wanted first, was true between the second refusal and
+        // the third ask: red 4 and 7 runs of 20.)
+        f.want("decks/none"); f.want("decks/bad"); f.want("elsewhere/x"); f.want("decks/ok")
+        waitUntilBlocking { got.size == 1 }
+        assertEquals(listOf("decks/none", "decks/bad", "decks/ok"), asked.toList(), "each asked once, in the order wanted; no other scope")
+        assertEquals(listOf("decks/bad"), f.pending(), "a card the PC holds none of is not asked again; one it could not read is")
+        assertTrue(f.why("decks/none").startsWith("The PC has no such card"), f.why("decks/none"))
+        assertTrue(f.why("decks/bad").startsWith("The PC could not send the card"), f.why("decks/bad"))
+        f.close()
+    }
+
+    private fun waitUntilBlocking(test: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (!test()) { check(System.currentTimeMillis() < end) { "never" }; Thread.sleep(5) }
+    }
+
     /** Pin (L1 A-M1): the PC's mirror (its cursor in memory) follows the top while no stack runs, so a stack started
      *  later pops nothing raised before it; the phone's (its cursor on disk) waits for its shell. */
     @Test

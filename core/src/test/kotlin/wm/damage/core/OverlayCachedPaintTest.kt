@@ -2186,6 +2186,63 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
+    /**
+     * POP P6b (D209 rulings 1, 4): a deck's card opened by a tap on its notice — the open's first flush at 480, the fetch's size
+     * (the card of the snapshot scene `08h-deck-claude`), and a notch inside a long card at 352 (measured, simulator, contract 2):
+     * a notch at most 500 B, and the long card wrapped once, not at the notch.
+     */
+    @Test
+    fun aDecksCardOpensFromItsNoticeAndANotchInsideALongOneIsSmall_P6b(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val cards = mapOf("decks/h1" to CARD_08H, "decks/i1" to longCard("i1"))
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            suspend fun open(thread: String, what: String): Read {
+                r.shell.noticeFromRecord(deckNotice(thread))
+                waitUntil(10_000, 5, { "$what: the box with its card" }) { r.shell.onLoop { r.shell.notifications.focused && r.shell.notifications.current?.deck != null } }
+                r.calm("$what: the box")
+                return r.step(what) { r.gesture(EvenHubMsg.EV_CLICK, "$what: the tap") }
+            }
+            val first = open("h1", "the card")
+            assertEquals("Tonight's build", r.sample("open") { r.shell.menuTitle ?: "" })
+            println("OverlayCachedPaintTest: P6b, a deck's card opened from its notice at 480 (measured, simulator): first flush " +
+                "${batchBytes(first.flushes.first())} B, all ${price(first)}; the fetch (the card's description as sent) ${CARD_08H.toString().toByteArray().size} B")
+            r.assertGlassMatchesBelief("the card")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            r.shell.services.runOnShell { rows.height = 352; r.shell.services.requestRender(rows) }; r.calm("352")
+            open("i1", "the long card")
+            val m = r.shell.menu
+            val before = r.sample("the wrap") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertTrue(before.hidden > 10, "a long card: ${before.lines.size} lines, ${before.visible} in sight")
+            r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on")
+            val notch = r.step("a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on") }
+            println("OverlayCachedPaintTest: P6b, a notch inside a long card at 352 (measured, simulator): ${price(notch)} — ${notch.shapes()}")
+            assertTrue(notch.flushes.sumOf(::batchBytes) <= 500, "a notch at most 500 B: ${price(notch)}")
+            assertTrue(before.lines === r.sample("kept") { m.bodyOf(m.current()!!, r.shell.layout)!!.lines }, "the card is wrapped once, not at a notch")
+            r.assertGlassMatchesBelief("the long card")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            f.close()
+        } finally { r.close() }
+    }
+
+    /** POP P6b: a deck's notice as the record holds it, its document at `decks/<thread>`. */
+    private fun deckNotice(thread: String) = wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.Json.parseToJsonElement(
+        """{"occ":"1","raisedAt":0,"source":"claude","body":"Tonight's build","urgency":"NORMAL","gatedBy":"Claude","state":"RAISED",
+        "kind":"notice","doc":"decks/$thread"}""") as JsonObject)!!
+
+    /** POP P6b: a long card — 28 items and a code block — as the PC describes it. */
+    private fun longCard(id: String): JsonObject {
+        fun span(t: String) = "[{\"text\":\"$t\",\"marks\":[]}]"
+        val blocks = (1..28).map { "{\"id\":\"b$it\",\"kind\":\"item\",\"level\":1,\"spans\":${span("Step $it of the long card, its words long enough to wrap")}}" } +
+            "{\"id\":\"m\",\"kind\":\"mono\",\"spans\":${span("./gradlew :core:test --tests OverlayCachedPaintTest")}}"
+        return kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"A long card","kind":"notice","state":"RAISED",
+            "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[${blocks.joinToString(",")}]}}""") as JsonObject
+    }
+
     /** P3bF (D80 item 5): the first row says what its tap does — Dismiss where the notice names no window (a bus alert),
      *  Open where it does. Read on the glass: the rig's face gives every character its own width, so where the row's ink
      *  ends names the word. Watched on `eb7c477b` (Open on both). */
@@ -3410,6 +3467,8 @@ class OverlayCachedPaintTest {
     }
 
     private companion object {
+        /** POP P6b: the card of the snapshot scene `08h-deck-claude` (`Snapshot.kt`, the same text), as the PC describes it. */
+        val CARD_08H: JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(CARD_08H_JSON) as JsonObject
         /** [Rig.inOneFrame]'s "not taken": the sample found cache work on its way. Compared by identity. */
         val NOT_HELD = Pair(-1, -1)
 
@@ -3468,3 +3527,15 @@ class OverlayCachedPaintTest {
         }
     }
 }
+
+/** POP P6b: the card of the snapshot scene `08h-deck-claude`; `Snapshot.kt` holds the same text. */
+internal const val CARD_08H_JSON = """{"id":"h1","thread":"h1","title":"Tonight's build","kind":"notice","state":"RAISED",
+"document":{"kind":"deck","id":"h1","extractor":"deck","blocks":[
+{"id":"b0","kind":"heading","level":2,"spans":[{"text":"What changed","marks":[]}]},
+{"id":"b1","kind":"para","spans":[{"text":"The deck's card opens from its notice on the glasses.","marks":[]}]},
+{"id":"b2","kind":"item","level":1,"spans":[{"text":"Items hang under their own words","marks":[]}]},
+{"id":"b3","kind":"item","level":1,"spans":[{"text":"2. An ordered one keeps its number","marks":[]}]},
+{"id":"b4","kind":"quote","spans":[{"text":"A quote is set in from its rule.","marks":[]}]},
+{"id":"b5","kind":"mono","spans":[{"text":"./gradlew :phone:assembleRelease","marks":[]}]},
+{"id":"b6","kind":"kv","key":"Size","value":"41 MB"},
+{"id":"b7","kind":"table","header":["Build","When"],"rows":[["0.87","tonight"],["0.86","Monday"]]}]}}"""

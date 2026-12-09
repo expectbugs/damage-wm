@@ -60,6 +60,7 @@ class ShellNoticeRecordTest {
         override fun dismiss(ref: NoticeRef) { dismissed += ref }
         override fun minute() {}
         override fun answer(ref: NoticeRef, a: wm.damage.core.app.NoticeAnswer, at: Long) { throw AssertionError("no ask here") }
+        override fun open(ref: NoticeRef) { throw AssertionError("no deck here") }
         override fun reshowAsks() {}
         val sent: Int get() = reads.size + dismissed.size
     }

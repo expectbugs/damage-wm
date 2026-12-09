@@ -199,6 +199,9 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // silent
         settle(shell)
         save(sim, out, "10-silent")
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // out of the silent clock: 08i is taken last, where no scene follows it
+        settle(shell)
+        deckLongScene(shell, sim, out)
 
         w.close()
     }
@@ -759,6 +762,7 @@ object Snapshot {
                 val st = wm.damage.core.app.WindowState(gamesCore.window, pcRecord.read(gamesCore.window).third.items)
                 st.itemNamed(wm.damage.core.windows.games.GamesCore.WORLD) != null && gamesCore.summary(st) == gamesWin.summary()
             }
+            deckLongScene(shell, sim, out)                     // POP P6bF: 08i last, where no scene follows it
         } finally {
             shell.stop()
             filesWin.detach()
@@ -886,6 +890,9 @@ object Snapshot {
         shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · MOM", "t2", "running a little late", "14:40"))
         settle(shell)
         save(sim, out, "08g-ask-notice-beneath")            // a notice over an ask waits behind it (its +1)
+        // POP P6bG: the keyboard's close brought the ask up with its grace (`Shell.closeKeyboardSurface`); a gesture before its
+        // focus goes to the window under it, so the dismissal waits for the focus
+        waitFor("the ask focused over the notice") { shell.notifications.current?.ask != null && shell.notifications.focused && shell.isQuiescent() }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // the ask dismissed (no record here: nothing sent)
         waitFor("the notice behind it focused") { shell.notifications.current?.ask == null && shell.notifications.focused && shell.isQuiescent() }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
@@ -908,6 +915,43 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
         settle(shell)
 
+        // POP P6b: a deck's card from Claude — opened by a tap on its notice (480), and an ask whose record carries a document: its
+        // card's row, and the card over the ask (the long card at 352, 08i, is taken last: [deckLongScene]). The cards as the PC
+        // describes them, read by a local fetch
+        val cards = mapOf("decks/h1" to snapCard08h(), "decks/j1" to snapCard08h().let { c ->
+            kotlinx.serialization.json.JsonObject(c + ("title" to kotlinx.serialization.json.JsonPrimitive("Which build tonight"))) })
+        val fetch = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
+        suspend fun deckBox(rec: wm.damage.core.app.NoticeRecord, what: String) {
+            shell.noticeFromRecord(rec)
+            waitFor(what) { shell.notifications.focused && shell.notifications.current?.deck != null && shell.isQuiescent() }
+            settle(shell)
+        }
+        deckBox(snapDeck("h1"), "the deck's notice, its card here")
+        shell.postGesture(EvenHubMsg.EV_CLICK)
+        waitFor("the card open") { shell.menuIsOpen && shell.isQuiescent() }
+        settle(shell)
+        save(sim, out, "08h-deck-claude")                  // heading, text, items, a quote, code, a figure and a table as cards
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // a tap closes the card
+        settle(shell)
+        deckBox(snapAsk("j1", "Which build goes on the phone tonight?", false, null, listOf("The staged one", "Last week's"), doc = "decks/j1"),
+            "the ask with its card")
+        save(sim, out, "08j-ask-with-doc")                 // the card's row first, the cursor at rest on it
+        shell.postGesture(EvenHubMsg.EV_CLICK)
+        waitFor("the card over the ask") { shell.menuIsOpen && shell.isQuiescent() }
+        settle(shell)
+        save(sim, out, "08k-ask-card-open")                // the card over the ask, which waits beneath it
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // the card closes: the ask comes back as it was
+        // POP P6bG: it comes back with its grace (`Shell.closeMenuSurface`, P3a's rule) — focus at the grace's end. A double tap
+        // before it went to the Reader under it, the ask stayed the queue's head and scene 25's dismissal took it
+        waitFor("the ask back") { !shell.menuIsOpen && shell.notifications.current?.ask != null && shell.notifications.focused && shell.isQuiescent() }
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+        settle(shell)
+        fetch.detach(shell.deckSink)
+        shell.services.runOnShell { shell.deckFetch = null }
+        fetch.close()
+
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // book -> library (maybe inside a folder)
         settle(shell)
         // Ascend to the library ROOT deterministically (§3a: double-tap
@@ -924,6 +968,44 @@ object Snapshot {
         settle(shell)
         save(sim, out, "09-main-back")
 
+    }
+
+    /**
+     * POP P6bF (P6b-V1 item 9): scene 08i, a long card read down at 352 — the Global height set and set back — taken after every
+     * other scene of its arrangement, from Main. A height change re-lays out every window (`Shell.syncLayout`), so inside the
+     * Reader's run the round trip could have moved the book's page, and every scene after it, against `main`'s; here no scene
+     * follows it.
+     */
+    private suspend fun deckLongScene(shell: Shell, sim: GlassFirmwareSim, out: Path) {
+        var guard = 0
+        while (shell.currentWindowId() != null && guard++ < 10) {
+            shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            settle(shell, "08i-to-main")
+        }
+        val fetch = wm.damage.core.app.DeckFetch.local { s -> if (s == "decks/i1") snapLongCard("i1") else null }
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
+        try {
+            shell.updateSettings { it.copy(heightMode = 352) }
+            settle(shell)
+            waitFor("Main at 352") { shell.layout.safe.h == 352 && shell.isQuiescent() }
+            shell.noticeFromRecord(snapDeck("i1"))
+            waitFor("the long card's notice") { shell.notifications.focused && shell.notifications.current?.deck != null && shell.isQuiescent() }
+            settle(shell)
+            shell.postGesture(EvenHubMsg.EV_CLICK)
+            waitFor("the long card open") { shell.menuIsOpen && shell.isQuiescent() }
+            repeat(6) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            settle(shell)
+            save(sim, out, "08i-deck-long-352")            // read down a long card at 352
+            shell.postGesture(EvenHubMsg.EV_CLICK)
+            settle(shell)
+            shell.updateSettings { it.copy(heightMode = 480) }
+            settle(shell)
+        } finally {
+            fetch.detach(shell.deckSink)
+            shell.services.runOnShell { shell.deckFetch = null }
+            fetch.close()
+        }
     }
 
     /** Build S1-2 Q5: "PC and phone on different builds for Files", or null when they match. */
@@ -1847,15 +1929,43 @@ object Snapshot {
     }
 
     /** POP P5: a made-up ask as the record holds it (the scenes have no record: shown, never answered). */
-    private fun snapAsk(thread: String, body: String, multi: Boolean, text: String?, choices: List<String>): wm.damage.core.app.NoticeRecord {
+    private fun snapAsk(thread: String, body: String, multi: Boolean, text: String?, choices: List<String>, doc: String? = null): wm.damage.core.app.NoticeRecord {
         fun p(v: String) = kotlinx.serialization.json.JsonPrimitive(v)
         val v = mapOf("occ" to p("1"), "raisedAt" to kotlinx.serialization.json.JsonPrimitive(0L), "source" to p("claude"), "body" to p(body),
             "state" to p(wm.damage.core.app.Notices.RAISED), "kind" to p(wm.damage.core.app.Notices.ASK),
             "multi" to kotlinx.serialization.json.JsonPrimitive(multi),
             "choices" to kotlinx.serialization.json.JsonArray(choices.mapIndexed { i, l ->
                 kotlinx.serialization.json.JsonObject(mapOf("id" to p("c$i"), "label" to p(l))) })) +
-            (if (text != null) mapOf("text" to p(text)) else emptyMap())
+            (if (text != null) mapOf("text" to p(text)) else emptyMap()) + (if (doc != null) mapOf("doc" to p(doc)) else emptyMap())
         return wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.JsonObject(v))!!
+    }
+
+    /** POP P6b: a made-up deck's notice, its document at `decks/<thread>`. */
+    private fun snapDeck(thread: String): wm.damage.core.app.NoticeRecord =
+        wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"occ":"1","raisedAt":0,"source":"claude","body":"Tonight's build · What changed","state":"RAISED","kind":"notice",
+            "doc":"decks/$thread"}""") as kotlinx.serialization.json.JsonObject)!!
+
+    /** POP P6b: the card of `08h-deck-claude` as the PC describes it (`OverlayCachedPaintTest`'s `CARD_08H_JSON` holds the same text,
+     *  its fetch's size measured there). */
+    private fun snapCard08h(): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"h1","thread":"h1","title":"Tonight's build","kind":"notice","state":"RAISED",
+"document":{"kind":"deck","id":"h1","extractor":"deck","blocks":[
+{"id":"b0","kind":"heading","level":2,"spans":[{"text":"What changed","marks":[]}]},
+{"id":"b1","kind":"para","spans":[{"text":"The deck's card opens from its notice on the glasses.","marks":[]}]},
+{"id":"b2","kind":"item","level":1,"spans":[{"text":"Items hang under their own words","marks":[]}]},
+{"id":"b3","kind":"item","level":1,"spans":[{"text":"2. An ordered one keeps its number","marks":[]}]},
+{"id":"b4","kind":"quote","spans":[{"text":"A quote is set in from its rule.","marks":[]}]},
+{"id":"b5","kind":"mono","spans":[{"text":"./gradlew :phone:assembleRelease","marks":[]}]},
+{"id":"b6","kind":"kv","key":"Size","value":"41 MB"},
+{"id":"b7","kind":"table","header":["Build","When"],"rows":[["0.87","tonight"],["0.86","Monday"]]}]}}""") as kotlinx.serialization.json.JsonObject
+
+    /** POP P6b: a long card — 28 items and a code block — as `OverlayCachedPaintTest` reads it at 352. */
+    private fun snapLongCard(id: String): kotlinx.serialization.json.JsonObject {
+        fun span(t: String) = "[{\"text\":\"$t\",\"marks\":[]}]"
+        val blocks = (1..28).map { "{\"id\":\"b$it\",\"kind\":\"item\",\"level\":1,\"spans\":${span("Step $it of the long card, its words long enough to wrap")}}" } +
+            "{\"id\":\"m\",\"kind\":\"mono\",\"spans\":${span("./gradlew :core:test --tests OverlayCachedPaintTest")}}"
+        return kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"A long card","kind":"notice","state":"RAISED",
+            "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[${blocks.joinToString(",")}]}}""") as kotlinx.serialization.json.JsonObject
     }
 
     /**
