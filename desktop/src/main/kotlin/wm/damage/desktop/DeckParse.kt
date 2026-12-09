@@ -64,6 +64,9 @@ object DeckParse {
         val raw = src["blocks"]
         if (raw != null && raw !is JsonArray) no += "'blocks' is a list"
         for ((i, b) in (raw as? JsonArray).orEmpty().withIndex()) block(i, b, blocks, no)
+        val pictures = blocks.count { kindOf(it) == "image" }
+        if (pictures > Deck.MAX_PICTURES)        // POP P6d (D217 ruling 4): each is read, kept and sent; the skill says two or three
+            no += "$pictures images; a card holds at most ${Deck.MAX_PICTURES}: keep the ones he needs to see"
         val ask = src["rows"]?.let { rows(it, no) }
         if (no.isNotEmpty()) throw DeckRefused(no)
         val deck = Deck(id!!, thread!!, title!!, blocks.mapIndexed { i, b -> JsonObject(mapOf("id" to JsonPrimitive("b$i")) + b) }, ask, src)

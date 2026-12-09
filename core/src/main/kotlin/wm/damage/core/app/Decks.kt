@@ -12,6 +12,8 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import wm.damage.core.util.Log
+import wm.damage.core.windows.feed.Strip
+import wm.damage.core.windows.feed.Strips
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
@@ -31,6 +33,11 @@ import wm.damage.core.util.Log
  *    derives the ending from the record meanwhile.
  *  - The scope `decks/<id>` (level view): the deck's document, its ask, its state and ending, described again on every
  *    change to an agent's record. The tool's wait reads it; the glasses' presenter fetches the document there (P6b).
+ *  - POP P6d (D217 ruling 4): a deck's pictures. The door reads each `image` block's file once ([picture]: bounded, refused
+ *    in words when it is not one), and keeps the rendition for the card's width beside the deck, `<id>.image<k>.strip`
+ *    (Feed's 4-bit form, [Strips.encode]) — a new file, written only where none is, so the id's first rendition stands as
+ *    its deck file does; the card's image blocks name it by address, `decks/<id>/<k>` ([DeckDoor.pictureOf]), with its size,
+ *    and that scope serves its pixels ([describePicture]), fetched as the card's text is.
  * Nothing here moves or deletes a file; the only writes are new files under the store.
  */
 /** One deck as the PC took it (`deck.v1`, `POPOVER.md` §5.1): [blocks] `CONTRACT.md` §3.2's document's, in Feed's shape
@@ -73,12 +80,21 @@ class Deck(
         const val MAX_BYTES = 64 * 1024
         /** ... and the notice's words ([body]: the title with the first heading or paragraph), in characters. */
         const val MAX_BODY = 600
+        /** POP P6d (D217 ruling 4): a card's pictures, at most (the skill's "two or three"), and the rendition's bounds — the
+         *  card's body at 100 % (the confirm's 320 less its margins) and eight lines of it; a larger picture is fitted inside,
+         *  never cut, and never made larger. */
+        const val MAX_PICTURES = 3
+        const val PICTURE_W = 304
+        const val PICTURE_H = 192
 
         /** True when [s] is a deck's id or thread as the form takes it (a file name under the store, a record id's part). */
         fun validId(s: String): Boolean = ID.matches(s)
 
         fun kindOf(b: JsonObject): String = (b["kind"] as? JsonPrimitive)?.content ?: ""
     }
+
+    /** POP P6d: the files the deck's image blocks name, in order (its [k]th is the picture `decks/<id>/<k>`). */
+    fun pictures(): List<String> = blocks.filter { kindOf(it) == "image" }.map { (it["path"] as? JsonPrimitive)?.content ?: "" }
 }
 
 /** A deck the PC does not take: every reason, in words (the asker is a program and rewrites). */
@@ -96,6 +112,12 @@ class Decks(
     private val write: (Path, String) -> Unit,
     /** True while the phone holds a connection (`AppNet.connected`; any thread). */
     private val phoneUp: () -> Boolean,
+    /** POP P6d: an `image` block's file read once and made the card's rendition (at most [Deck.PICTURE_W] by [Deck.PICTURE_H],
+     *  16 grays, no dithering); throws [DeckRefused] for what the asker can fix (not a readable file, over the bound, not a
+     *  picture), anything else for the PC's own failure. */
+    private val picture: (String) -> Strip = { throw DeckRefused(listOf("this PC makes no pictures for a card")) },
+    /** POP P6d: writes a NEW file's bytes whole, synced; called only where no file is. */
+    private val writeBytes: (Path, ByteArray) -> Unit = { f, _ -> throw IOException("this PC keeps no pictures ($f)") },
     /** A line in the PC's journal. */
     private val note: (String) -> Unit = {},
 ) : DeckDoor, AppNet.Described {
@@ -148,6 +170,20 @@ class Decks(
         }
         if (stored != null && stored != src)
             return reply(Answer.Refused("the id \"${deck.id}\" holds another deck ($file); give this deck an id of its own", Answer.INVALID), null)
+        // POP P6d: each picture's rendition, made once from its file and kept before the deck is: nothing is raised without them
+        for ((k, path) in deck.pictures().withIndex()) {
+            val pic = pictureFile(deck.id, k)
+            if (Files.exists(pic)) continue                    // the id's first rendition stands: never made or written again
+            val strip = try {
+                picture(path)
+            } catch (e: DeckRefused) {
+                return reply(Answer.Refused(e.reasons.joinToString("; "), Answer.INVALID), null)
+            } catch (e: Exception) {
+                return reply(Answer.Refused("the PC could not read the picture $path (${e::class.simpleName}: ${e.message}); nothing was raised", Answer.RETRY), null)
+            }
+            if (!writeOnce(pic, Strips.encode(strip), "picture $k of deck ${deck.id}"))
+                return reply(Answer.Refused("the PC could not keep the picture $path in $dir (see its journal); nothing was raised: send it again", Answer.RETRY), null)
+        }
         if (stored == null && !writeOnce(file, src, "deck ${deck.id}"))
             return reply(Answer.Refused("the PC could not keep the deck in $dir (see its journal); nothing was raised: send it again", Answer.RETRY), null)
         // a deck whose ending stands, that the record shows, or whose raise is in flight raises nothing (pin 1)
@@ -221,10 +257,16 @@ class Decks(
     }
 
     /** Writes [o] to [file] when no file is there (never over one: the first stands); false when it could not, said. */
-    private fun writeOnce(file: Path, o: JsonObject, what: String): Boolean = try {
+    private fun writeOnce(file: Path, o: JsonObject, what: String): Boolean =
+        writeOnce(file, what) { write(file, PRETTY.encodeToString(JsonObject.serializer(), o) + "\n") }
+
+    /** POP P6d: the same for a picture's bytes. */
+    private fun writeOnce(file: Path, bytes: ByteArray, what: String): Boolean = writeOnce(file, what) { writeBytes(file, bytes) }
+
+    private fun writeOnce(file: Path, what: String, put: () -> Unit): Boolean = try {
         if (!Files.exists(file)) {
             if (!Files.notExists(file)) throw IOException("cannot tell whether it exists")
-            write(file, PRETTY.encodeToString(JsonObject.serializer(), o) + "\n")
+            put()
         }
         true
     } catch (e: Exception) {
@@ -237,9 +279,11 @@ class Decks(
     // ---- the scope ----
 
     override fun gate(scope: String): AppNet.Gate? =
-        if (scope.startsWith(DeckDoor.SCOPE) && Deck.validId(scope.removePrefix(DeckDoor.SCOPE))) AppNet.Gate(null, Levels.VIEW) else null
+        if (scope.startsWith(DeckDoor.SCOPE) && (Deck.validId(scope.removePrefix(DeckDoor.SCOPE)) || pictureAt(scope) != null))
+            AppNet.Gate(null, Levels.VIEW) else null
 
     override fun describe(scope: String): JsonObject? {
+        pictureAt(scope)?.let { (id, k) -> return readPicture(id, k)?.let { describePicture(id, k, it) } }
         val id = scope.removePrefix(DeckDoor.SCOPE)
         val src = readJson(deckFile(id)) ?: return null
         val deck = parse(src, false)
@@ -248,7 +292,7 @@ class Decks(
             put("thread", deck.thread)
             put("title", deck.title)
             put("kind", deck.kind)
-            put("document", deck.document())
+            put("document", document(deck))
             deck.ask?.let { a ->
                 put("choices", buildJsonArray { for (c in a.choices) add(buildJsonObject { put("id", c.id); put("label", c.label) }) })
                 put("multi", a.multi)
@@ -259,7 +303,36 @@ class Decks(
     }
 
     override fun follows(scope: String, c: Change?): Boolean =
-        c != null && scope.startsWith(DeckDoor.SCOPE) && c.effect.items.keys.any { it.startsWith(PREFIX) }
+        c != null && scope.startsWith(DeckDoor.SCOPE) && pictureAt(scope) == null && c.effect.items.keys.any { it.startsWith(PREFIX) }
+
+    /** POP P6d: the card's document, each image block naming its picture by address with the rendition's size (none: the
+     *  PC holds no rendition for it, and its address names nothing). */
+    private fun document(deck: Deck): JsonObject {
+        var k = 0
+        val blocks = deck.blocks.map { b ->
+            if (Deck.kindOf(b) != "image") b
+            else {
+                val at = k++
+                val strip = try { readPicture(deck.id, at) } catch (e: Exception) {
+                    Log.w(TAG, "picture $at of deck ${deck.id} does not read (${e::class.simpleName}: ${e.message}): its card says so")
+                    null
+                }
+                buildJsonObject {
+                    put("id", b["id"] ?: JsonPrimitive("b?"))
+                    put("kind", "image")
+                    put("ref", DeckDoor.pictureOf(deck.id, at))
+                    strip?.let { put("w", it.w); put("h", it.h) }
+                }
+            }
+        }
+        return JsonObject(deck.document() + ("blocks" to JsonArray(blocks)))
+    }
+
+    private fun readPicture(id: String, k: Int): Strip? {
+        val f = pictureFile(id, k)
+        if (Files.notExists(f)) return null
+        return Strips.decode(Files.readAllBytes(f))
+    }
 
     /** The store has no source of its own that moves: every description follows the record. */
     override fun addListener(l: () -> Unit) {}
@@ -303,6 +376,8 @@ class Decks(
         r.doc?.takeIf { r.source == Notices.CLAUDE && it.startsWith(DeckDoor.SCOPE) }?.removePrefix(DeckDoor.SCOPE)
 
     fun deckFile(id: String): Path = dir.resolve("$id.json")
+    /** POP P6d: deck [id]'s [k]th picture as the PC made it for the card (an id holds no '.', so no deck's file is another's). */
+    fun pictureFile(id: String, k: Int): Path = dir.resolve("$id.image$k.strip")
     fun endingFile(id: String): Path = dir.resolve("$id.answer.json")
 
     /** [file] as a JSON object, or null when it is not there; a file that cannot be read or told apart throws. */
@@ -318,6 +393,57 @@ class Decks(
         /** An agent's record keys. */
         private val PREFIX = WINDOW_PREFIX + Notices.CLAUDE + ":"
         private val PRETTY = Json { prettyPrint = true }
+
+        /** POP P6d: `decks/<id>/<k>` as (id, k), or null. */
+        fun pictureAt(scope: String): Pair<String, Int>? {
+            if (!scope.startsWith(DeckDoor.SCOPE)) return null
+            val rest = scope.removePrefix(DeckDoor.SCOPE)
+            val id = rest.substringBefore('/', "")
+            val k = rest.substringAfter('/', "").toIntOrNull()
+            return if (Deck.validId(id) && k != null && k in 0 until Deck.MAX_PICTURES && rest == "$id/$k") id to k else null
+        }
+
+        /** POP P6d: a picture's description, as the scope `decks/<id>/<k>` serves it: its size, its levels, whether it was
+         *  inverted (a white page drawn light on dark, Feed's rule), and its 4-bit rows two pixels a byte, deflated, in Base64. */
+        fun describePicture(id: String, k: Int, s: Strip): JsonObject = buildJsonObject {
+            put("id", id)
+            put("picture", k)
+            put("w", s.w)
+            put("h", s.h)
+            put("levels", s.levels)
+            put("inverted", s.inverted)
+            val z = java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION)
+            val out = java.io.ByteArrayOutputStream()
+            try {
+                z.setInput(s.packed); z.finish()
+                val buf = ByteArray(8192)
+                while (!z.finished()) out.write(buf, 0, z.deflate(buf))
+            } finally { z.end() }
+            put("data", java.util.Base64.getEncoder().encodeToString(out.toByteArray()))
+        }
+
+        /** POP P6d: the picture a description of `decks/<id>/<k>` carries ([describePicture]); throws where it does not read. */
+        fun pictureOf(d: JsonObject): Strip {
+            fun field(k: String) = (d[k] as? JsonPrimitive)?.content ?: throw IllegalArgumentException("a picture without '$k'")
+            val w = field("w").toInt()
+            val h = field("h").toInt()
+            require(w in 4..Deck.PICTURE_W && w % 2 == 0 && h in 1..Deck.PICTURE_H) { "a picture of $w x $h" }
+            val size = w / 2 * h
+            val out = ByteArray(size + 1)
+            val z = java.util.zip.Inflater()
+            var n = 0
+            try {
+                z.setInput(java.util.Base64.getDecoder().decode(field("data")))
+                while (!z.finished()) {
+                    val got = z.inflate(out, n, out.size - n)
+                    require(got > 0 || !(z.needsInput() || z.needsDictionary())) { "a picture's rows end early ($n of $size B)" }
+                    n += got
+                    require(n <= size) { "a picture's rows run past $size B" }
+                }
+            } finally { z.end() }
+            require(n == size) { "a picture's rows are $n B, $size B for $w x $h" }
+            return Strip(w, h, field("inverted") == "true", field("levels").toInt(), out.copyOf(size))
+        }
 
         /** A deck a newer deck on its thread replaced before it ended. */
         const val SUPERSEDED = "SUPERSEDED"

@@ -70,6 +70,20 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
         }
     }
 
+    /** POP P6d: where a card's picture stands, for the words its place says until its pixels are here — asked for again. */
+    enum class Look { ON_ITS_WAY, AWAY, FAILED, GONE }
+
+    fun look(address: String): Look {
+        val e = synchronized(lock) { wanted[address]?.state }
+        want(address)
+        return when (e) {
+            null, State.FETCHING -> if (lane.up()) Look.ON_ITS_WAY else Look.AWAY
+            State.AWAY -> Look.AWAY
+            State.FAILED -> Look.FAILED
+            State.GONE -> Look.GONE
+        }
+    }
+
     // ---- the lane's (its reading thread, or the fetch's own: hand off, never block) ----
 
     /** The scopes to ask for at a welcome: every card not here (the phone's working copy subscribes them with the record). */

@@ -256,7 +256,10 @@ mouse, on a pixel-exact replica.*
   cut), table (one card a row, each cell beside its header's name where both fit on the line,
   under it where not) and chart (POP P6d, the deck's own digits: bars a line each — label, bar from zero, value — or
   each bar under its label and value where the labels are wide; a line's plot over four lines with its highest, lowest,
-  first and last values; a gauge's value, track and scale). A block with its own height is several lines of the body,
+  first and last values; a gauge's value, track and scale) and image (POP P6d: the PC's rendition, fetched by its address
+  as the card was, at the card's arrival; its place is held at its height from the first paint, saying in words why its
+  pixels are not here until they are, and they land a line a flush after the card's own flush, and again after a notch —
+  `MenuSurface.landed`, the pump's). A block with its own height is several lines of the body,
   each drawing its slice (`Art`): a notch moves it a line, as text. **ASK** (the notice's
   box with rows, `NoticeSurface.Rows`): the ask's choices with drawn marks (a check where it takes several, a diamond
   radio otherwise), a text row whose keyboard opens on top of the box with the draft in it, and `Done`, dim until the

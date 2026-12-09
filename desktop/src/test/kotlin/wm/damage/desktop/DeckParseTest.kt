@@ -86,11 +86,15 @@ class DeckParseTest {
 
     @Test
     fun aKindTheGlassesDoNotDrawYetIsRefusedNamingIt() {
-        // POP P6b (D209 ruling 3): items, quotes, code and tables are drawn; POP P6d: charts too — only image is refused
+        // POP P6b (D209 ruling 3): items, quotes, code and tables are drawn; POP P6d: charts and images too — the refusal list
+        // names no kind the glasses cannot draw, and a fourth picture is refused in words
         DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"- one\n\n| a |\n|---|\n| 1 |"},
             {"t":"chart","kind":"gauge","min":0,"max":1,"rows":[["fuel",0.6]]}]}"""), noCurrency)
         DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"- one\n\n> said\n\n```\ncode\n```\n\n| a |\n|---|\n| 1 |"}]}"""), noCurrency)
-        assertTrue("the glasses draw no 'image' block yet" in refused("""{"id":"a","title":"T","blocks":[{"t":"image","path":"/x.png"}]}"""))
+        val three = (1..3).joinToString(",") { """{"t":"image","path":"/p$it.png"}""" }
+        assertEquals(listOf("image", "image", "image"), DeckParse.parse(j("""{"id":"a","title":"T","blocks":[$three]}"""), noCurrency).blocks.map { Deck.kindOf(it) })
+        assertTrue("4 images; a card holds at most 3: keep the ones he needs to see" in refused("""{"id":"a","title":"T","blocks":[$three,{"t":"image","path":"/p4.png"}]}"""))
+        assertTrue("block 0 (image): 'path' is an absolute path" in refused("""{"id":"a","title":"T","blocks":[{"t":"image","path":"p.png"}]}"""))
         DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"## H\n\npara **b**\n\n***"},{"t":"kv","rows":[["k","v"]]}]}"""), noCurrency)
     }
 

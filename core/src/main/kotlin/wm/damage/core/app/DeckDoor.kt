@@ -25,5 +25,8 @@ fun interface DeckDoor {
         const val SCOPE = "decks/"
 
         fun scopeOf(id: String): String = SCOPE + id
+
+        /** POP P6d: the address of deck [id]'s [k]th picture as the PC made it for the card: `decks/<id>/<k>`. */
+        fun pictureOf(id: String, k: Int): String = "$SCOPE$id/$k"
     }
 }
