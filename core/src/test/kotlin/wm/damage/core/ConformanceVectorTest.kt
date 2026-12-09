@@ -104,12 +104,10 @@ class ConformanceVectorTest {
         // DM-2b's for its two new files, `v5-dm-cells-fire` and Main's Scramble ship act (ended with DM-2bL's comparison),
         // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), C3 stage LO-1F's for
         // the twelve ship acts LO-1 moved (ended with LO-1L's comparison), Music stage L2's for its five lane files (ended
-        // with the fork's fill, stage L2Z) and Music stage W's for its two (the same, at WF) — are gone: every unfilled file
+        // with the fork's fill, stage L2Z), Music stage W's for its two (the same, at WF) and Music stage V1a's for its four
+        // (the same, at its postfill) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
-        // Music stage V1a's exception for its four lane files (MUS-V1aF's `-bars-wipe` among them), inputs written before the
-        // fork's runner fills them (ends with that fill: the stage's postfill takes these lines out)
-        val musV1a = setOf("v5-mml-bars", "v5-mml-bars-mirror", "v5-mml-bars-chain", "v5-mml-bars-wipe")
-        for (n in out.notFilled) if (n.substringBefore(" (") !in musV1a)
+        for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 
