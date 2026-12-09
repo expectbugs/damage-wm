@@ -1857,8 +1857,11 @@ class LocalSequenceFuzzTest {
      *  uses is superseded only when that list holds the entry — the close onto Main still clears the wheel's report-only
      *  tap entry 0 (Main's entry 0). Named reach seed 424200653 closes the wheel onto Main: no report after it comes from an
      *  entry the record holds for another list. (Since DW-2c such a report is repaired from itself, so the invariants
-     *  alone no longer see the entry left on the lenses.) */
+     *  alone no longer see the entry left on the lenses.) The seed is named at the default timing ([reachSeedsFor]) and the
+     *  pin plays it there whatever `LOCAL_FUZZ_TIMING` says: the stage-4 timing has plain lists only, so no wheel rides it
+     *  ([harnessFor]) and the same seed closes nothing (the battery of 2026-12-08, red at stage 4 on that alone). */
     @Test fun seededDW2a_aCloseOntoMainLeavesNoEntryOfTheWheel() {
+        timing = null
         val v = randomSequence(424200653L)
         assertTrue(v.failed.isEmpty(), v.failed.joinToString("\n"))
         assertTrue("$W2 a close onto main" in v.counted, "the seed closes the wheel onto Main: ${v.counted.keys.filter { it.startsWith(W2) }}")
