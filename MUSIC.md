@@ -141,8 +141,8 @@ pages. Mode-14 glyph strings are shell-wide as `Cached text` (`HANDOFF.md` §40.
 Data precomputed on the PC (ffmpeg/librosa: a low-rate spectrum envelope, a waveform envelope,
 beat times — §6.4), sent with the track; the phone renders from data + position. Candidates that
 fit the display (one small dirty region, one flush per frame, RLE-friendly): **Bars** (cava-style
-spectrum, gravity/smoothing), **Scope** (a scrolling waveform strip via mode-9 shift + a thin new
-column), **Pulse** (beat-synced size/depth of the card), **Meter** (VU bars). Frame rate is a
+spectrum, gravity/smoothing), **Mirror bars** (the same about the strip's centre line), **Scope** (a
+scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (beat-synced size/depth of the card), **Meter** (VU bars). Frame rate is a
 setting; the achievable rate is measured on glass, not assumed. Off is an option.
 
 ### 3.9 YouTube ingest
@@ -253,7 +253,8 @@ and never applies the record's volume — the phone's stream is the truth.
   `track_id` link (additive migration, `MusicDb` owns it).
 - **VizData** `fps (20) · bands (24) · frames: 4-bit packed levels · rms: 4-bit per 20 ms · beats:
   ms[]`, computed by `audio/viz.py` (librosa) on the first `viz()` ask (in the background, a
-  `vizReady` push) and during a YouTube ingest — never at transcode time; stored as
+  `vizReady` push) and at the end of a YouTube grab (the same job, after its transcode) — never by the library's
+  pre-transcode; stored as
   `<musicCache>/viz/<key>.viz` (a `.miss` marker when the build produced nothing), sent as a blob,
   cached on the phone with the track.
 - **Art**: embedded picture (ffprobe/ffmpeg) else a folder image (`folder|Folder|cover|Cover|front|
@@ -389,7 +390,7 @@ Notify · track change (on) · queue end (on) · route loss (on) · PC unreachab
 (on) · Output (supplier: Auto + devices) · Quality (High/Standard/Saver/Lossless) · Channels (mono
 default/stereo) · Normalization (on) · Default mode (Shuffle) · Prefetch (1/2/3/5/10) · Lyrics
 offset (−500…+500 by 50, per output device) · Lyrics sources (LRCLIB+local / +NetEase /
-+Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Scope/Pulse/Meter) · Visualizer rate (4/8/12) · Music Mode:
++Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Mirror bars/Scope/Pulse/Meter) · Visualizer rate (4/8/12) · Music Mode:
 Card/Lyrics/Visualizer/Queue peek/Clock/PC link (on/off each) · Spotify fallback (auto/never) ·
 Sleep (off/after track/15/30/60/90) · Pre-transcode library (action) · Rescan library (action) ·
 Size · Font/Font size/Font style/Depth (automatic). Global gains **Phone notifications** (off).
@@ -590,7 +591,27 @@ lower 16 KiB of the stage reserve as one deflated message of about 0.5–1 KB (m
 card shown, its bar is in the same chain, grown by the glasses at Scope's period: the program's first track passes
 the live picture through over the box that holds the strip and the bar, so the lyrics and the queue peek between
 them reach the panel at the next step while the program owns the box (`FIRMWARE.md` §7.3). With the card off the
-strip plays alone. Bars, Pulse and Meter keep the phone's frames beside the bar's lane.
+strip plays alone. Pulse and Meter keep the phone's frames beside the bar's lane.
+
+**Bars and Mirror bars — built** (stage V1a; Music Mode only, with either chosen and the track's band frames in hand).
+The strip is solid bars the glasses draw, one track a bar: each a one-row record at level 15 drawn by the scaled DRAW
+(`FIRMWARE.md` §6.6) — Bars from the strip's bottom (anchor 2), Mirror bars about its centre row (anchor 1) — whose one
+table a stretch moves the height and the level together (level 15 − U + u at step u of U; 12 steps of 5 px on the 64-px
+strip, 12 of 4 on the 48-px; Mirror 10 of 3 and 11 of 2), at each step the window's own bars at the song's place
+(`BarsViz`'s fall over its grouped bands). The count is fixed by what is shown (`MusicMotion.barsCount`): the strip alone
+8 · with the card's bar 6 · with the Wipe 6 · with both 5. With the card's bar, the program passes the live picture
+through over the box first, as Scope's; alone or with the card's bar a stretch is 255 steps, 8.47 s (modeled), its area
+about 3.6–4.6 KB raw, 0.25–0.8 KB deflated (measured on the simulator). Beside the Wipe the bars are in the Wipe's own
+set and a stretch follows the line (1–8 s): their tables in its area, a standing part of a line shortened first. Each
+line is decided once, at its start, by its record and the tables over its own steps (`LineLane.needs`): a line that
+does not fit beside the bars (a long wipe of a large line) keeps its Wipe on the Wipe's own set, as without the bars,
+and for that line the bars are the phone's frames in the same form and count (`misses the set beside the bars` in the
+journal); at the next line that fits, the shared set again. Each such switch ends one chain and starts the next, so
+the bars are the phone's frames for a moment there (about 0.6 s, modeled) and the line before is cut 100 ms short; and
+at each switch the new line stands whole at full brightness from its stamp until the next chain's first step (about
+0.5 s, modeled), then dims and wipes from the place already sung. A line that misses makes two such switches. A
+line no set holds is the phone's frames as W's (`fits no area`) beside the bars' own set. Below stage 5 and wherever the lanes
+do not run, Bars is the phone's 24-bar form and Mirror bars the same renderer mirrored about the strip's centre line.
 
 **What ends them.** A pause, a seek, a track change, an output or layout change, a stream that stalls, Music leaving
 the front, the wheel, an overlay, a transition, a notice box over a lane (with Scope and the card's bar, over the box
@@ -622,7 +643,7 @@ free geometry, so each one is built from those:
 
 | name | what he sees | built from (to confirm in the design pass) |
 |---|---|---|
-| Bars, Mirror bars | 5–8 wide spectrum bars eased between keyframes (8 with the card's bar and lyrics off, 5 with both on; judged on his face) | one track a bar and the vertical-scale draw; at most 8 tracks a program (§5.4) |
+| Bars, Mirror bars | 5–8 wide spectrum bars, a height step each 33 ms (8 with the card's bar and the Wipe off, 5 with both on; judged on his face) | built: one track a bar, the scaled DRAW of a one-row record, its table moving height and level together |
 | Scope | the waveform scrolling past a fixed playhead | built: one cell list of the RMS columns a stretch, the field panned at a constant rate |
 | Meter | two level bars with peak-hold ticks | two tracks and two ticks |
 | Pulse | the card swelling in brightness and depth on the beat | a DRAW's level ramp and per-lens shift |
@@ -657,8 +678,8 @@ needs no firmware: the phone repaints its digits once a second (A).
 - A source the PC cannot decode (Spotify, §3.10) gets the continuous bar and the timer from the phone's repaint
   each second; no visualizer program, no word effects.
 - Settings → Music: `Lyrics effect` is there (B), None (the phone's frame) · Wipe, Wipe as built. `Visualizer` gains each new entry as it is built (Off stays);
-  `Visualizer rate` goes with Bars, Mirror bars and Meter (until then it drives the phone's frames, Scope's
-  included where its lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
+  `Visualizer rate` stays: it drives the phone's frames wherever the glasses do not play the visualizer (below stage 5,
+  Pulse and Meter, and Scope, Bars or Mirror bars where their lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
   Wipe, then Bounce · Pop · Forward · Ball with D. Global gains `Pulse` with E.
 
 ### 14.4 Still open (reads and measurements; none needs a flash)

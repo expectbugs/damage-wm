@@ -336,7 +336,8 @@ data class Lyrics(
 // ====================================================================== visualizer data
 
 /**
- * Precomputed on the PC at transcode time (`audio/viz.py`, librosa): a
+ * Computed on the PC (`audio/viz.py`, librosa) on the first ask for it and at the end of a YouTube grab, never by the
+ * pre-transcode (`MUSIC.md` §6.4): a
  * low-rate spectrum envelope (bands × 4-bit levels per frame), an RMS
  * envelope (4-bit per 20 ms) and beat times. Binary, little-endian:
  *

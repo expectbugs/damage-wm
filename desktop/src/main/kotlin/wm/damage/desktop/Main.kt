@@ -75,9 +75,16 @@ import wm.damage.core.windows.reader.ReaderWindow
  * as unknown, so it cannot be reached before the other two exist.
  */
 fun main(args: Array<String>) {
+    val code = desktopMain(args)
+    if (code != 0) kotlin.system.exitProcess(code)
+}
+
+/** [main] up to its exit status, which it hands back — the process ends once, in [main] (MUS-V1aF, review b 8: a tool's red
+ *  run from a test is that test's failure, not the end of the test process). */
+internal fun desktopMain(args: Array<String>): Int =
     // build S1-1 P6 (dec. A.6): a device command is a client of the RUNNING service on loopback — the config is read
     // for the content port and the data directory's local secret; nothing is started, bound or claimed
-    val code = runCli(args, System.out, System.err, client = { c ->
+    runCli(args, System.out, System.err, client = { c ->
         val cfg = Config.load()
         wm.damage.core.app.DeviceCli.run(c.cmd, cfg.contentPort, Path.of(cfg.dataDir), System.out, System.err)
     }) { cli ->
@@ -85,16 +92,12 @@ fun main(args: Array<String>) {
         // reads nothing under ~/.damage, and before any stack, so it binds no port; headless, so it opens no window
         if (cli is Cli.MotionCheck) {
             System.setProperty("java.awt.headless", "true")
-            val status = MotionCheck.run(Path.of(cli.dir))
-            if (status != 0) kotlin.system.exitProcess(status)
-            return@runCli
+            return@runCli MotionCheck.run(Path.of(cli.dir))
         }
         // build C2, stage DM2: the local check likewise — before the config and any stack, headless, DIR only
         if (cli is Cli.LocalCheck) {
             System.setProperty("java.awt.headless", "true")
-            val status = LocalCheck.run(Path.of(cli.dir))
-            if (status != 0) kotlin.system.exitProcess(status)
-            return@runCli
+            return@runCli LocalCheck.run(Path.of(cli.dir))
         }
         // FILM F1: the film likewise — before the config and any stack, headless; it reads only what its arguments name
         if (cli is Cli.Film) {
@@ -107,9 +110,7 @@ fun main(args: Array<String>) {
         // C3 X1W: the wheel's cells with the theme's icons likewise (it reads the theme under /usr/share/icons only)
         if (cli is Cli.WheelIcons) {
             System.setProperty("java.awt.headless", "true")
-            val status = MotionCheck.wheelIcons(Path.of(cli.dir))
-            if (status != 0) kotlin.system.exitProcess(status)
-            return@runCli
+            return@runCli MotionCheck.wheelIcons(Path.of(cli.dir))
         }
         // --no-preview: the all-day service mode (DAILY.md) — no Swing window, no
         // X needed; the phone screen and the browser replica are the views. Set
@@ -133,9 +134,8 @@ fun main(args: Array<String>) {
             is Cli.HostOnly -> runBlocking { hostOnly(cfg) }
             is Cli.Shell -> runShell(cfg, cli.mode, cli.remoteHost, preview = cli.preview)
         }
+        0
     }
-    if (code != 0) kotlin.system.exitProcess(code)
-}
 
 /** What an argument list asks of the program — [parseArgs]'s answer. */
 internal sealed interface Cli {
@@ -275,7 +275,8 @@ internal val USAGE: String = """
                                    their own times under an @ and may lie under a cut. After `set
                                    scrollEffect=…` leave 5 s before the next notch
                                  set music.viz=Bars, music.mm.viz=on: Music's Settings rows, the words
-                                   they show; a wrong one is refused with the list
+                                   they show, one with a space in quotes (music.viz="Mirror bars"); a
+                                   wrong one is refused with the list
                                  Only notches on Main are judged (those in windows and menus are
                                    counted): each opens a play, and it plays to its end unless a later
                                    notch is inside it. One cut by the sheet's own tap or double is
@@ -439,13 +440,13 @@ internal fun unknownStackMode(mode: String): String =
  * not called for the first two, so when they return nothing was read, bound or drawn.
  */
 internal fun runCli(args: Array<String>, out: java.io.PrintStream, err: java.io.PrintStream,
-                    client: ((Cli.Client) -> Int)? = null, start: (Cli.Run) -> Unit): Int =
+                    client: ((Cli.Client) -> Int)? = null, start: (Cli.Run) -> Int): Int =
     when (val cli = parseArgs(args)) {
         Cli.Usage -> { out.println(USAGE); 0 }
         is Cli.Refused -> { err.println("desktop: ${cli.what}"); err.println(USAGE); CLI_REFUSED }
         // build S1-1 P6: a device command's own exit status; with no [client] (a test) nothing is called
         is Cli.Client -> client?.invoke(cli) ?: run { err.println("desktop: device commands are not run from here"); CLI_REFUSED }
-        is Cli.Run -> { start(cli); 0 }
+        is Cli.Run -> start(cli)
     }
 
 @Serializable

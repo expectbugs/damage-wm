@@ -114,8 +114,11 @@ object ScopeRehearsal {
     }
 
     /** [stretches] of [spec]'s chain on the model (the class's text): [check] at every step, given the place heard at the
-     *  step's tick and both panels — null where it holds; a frame each [every] steps and at each stretch's last. */
-    internal fun chain(spec: LaneSpec, stretches: Int, every: Int, heard: (Long) -> Long, check: (Long, List<ByteArray>) -> String?): Played {
+     *  step's tick and both panels — null where it holds; a frame each [every] steps and at each stretch's last. MUS-V1aF: [until]
+     *  is the song's place where the window ends the chain (its set changes there): no stretch is planned from it and no step
+     *  past it is played; a stretch the planner does not give before it is a failure. */
+    internal fun chain(spec: LaneSpec, stretches: Int, every: Int, heard: (Long) -> Long, until: Long = Long.MAX_VALUE,
+                       check: (Long, List<ByteArray>) -> String?): Played {
         val failures = ArrayList<String>(); val notes = ArrayList<String>()
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xdff; it.clockIsOsTick = true }
         val flags = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_EFFECTS
@@ -145,9 +148,11 @@ object ScopeRehearsal {
         var lastCost = 0L
         /** Stretch [k] (0-based): its area written, then its PLAY (k = 0, slot 0; stage W: at the moment it is laid for) or
          *  PLAY-AFTER naming the one before. */
-        fun stretch(k: Int, stepOneTick: Long) {
+        fun stretch(k: Int, stepOneTick: Long): Boolean {
             val base = region.first + (k % WindowLanes.AREAS) * WindowLanes.AREA_BYTES
-            val (plan, blob) = WindowLanes.area(spec, base, D, fx, Math.round(ms(stepOneTick)), ms(p.toLong()), first = k == 0)
+            val at = Math.round(ms(stepOneTick))
+            val (plan, blob) = WindowLanes.stretch(spec, base, D, fx, at, ms(p.toLong()), first = k == 0)
+                ?: run { failures += "the planner gives no stretch ${k + 1} at $at ms (the song at ${heard(at)} ms)"; return false }
             if (k == 0 && plan.notBefore > 0) now = Math.round((plan.notBefore + WindowLanes.SEND_MS) * 1.024)
             val w = CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(base / 4, blob)), CACHE_KIB * 1024)
             writes += Triple(k + 1, w.size, CfwModes.zwrite(w).size)
@@ -160,22 +165,26 @@ object ScopeRehearsal {
             lastCost = cost
             send("stretch ${k + 1}'s ${if (k == 0) "PLAY" else "PLAY-AFTER"}", msg)
             notes()
+            return true
         }
         fun check(label: String, tick: Long) {
             checked++
             check(heard(Math.round(ms(tick))), Arm.entries.map { sim.snapshot(it) })?.let { failures += "$label: $it" }
         }
         now = T0
-        stretch(0, now)
-        check("stretch 1 step 1", now)
-        frames += Frame("1/1", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
+        if (!stretch(0, now)) return Played(frames, checked, writes, notes, failures)
+        var cut = heard(Math.round(ms(now))) >= until
+        if (!cut) {
+            check("stretch 1 step 1", now)
+            frames += Frame("1/1", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
+        }
         var k = 0; var step = 1
         var start = now                                           // the drawing stretch's step 1
         var sentNext = false
         var seen = 0 to 1
         var guard = 0
         val most = (stretches + 2) * spec.steps * 4
-        while (guard++ < most) {
+        while (!cut && guard++ < most) {
             val waits = Arm.entries.map { sim.conformancePlan(it, now) }.filter { it != MotionSim.PLAN_FOREVER }
             if (waits.isEmpty()) break
             now += maxOf(1L, waits.min())
@@ -184,18 +193,22 @@ object ScopeRehearsal {
             step = ((now - start) / p).toInt() + 1
             if (step > lens[k]) { start += lens[k].toLong() * p; k++; step = ((now - start) / p).toInt() + 1; sentNext = false }
             if (k >= stretches) break
+            // the window's set changes here: the chain ends (the stretch drawing is cut, none follows)
+            if (k >= lens.size || heard(Math.round(ms(start + (step - 1).toLong() * p))) >= until) { cut = true; break }
             if (seen == k to step) continue                     // a wake inside a step: its picture was checked
             seen = k to step
             check("stretch ${k + 1} step $step", start + (step - 1).toLong() * p)     // the place at the step's own tick
             if (step % every == 1 || step == lens[k]) frames += Frame("${k + 1}/$step", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
             // the next stretch with half of this one left (the lane's cadence; stage W's chains: early); none after the last
             if (!sentNext && k + 1 < stretches && step >= (if (spec.ahead) Math.round(WindowLanes.AHEAD_MS * 1.024 / p).toInt() + 1 else lens[k] / 2)) {
-                stretch(k + 1, start + lens[k].toLong() * p); sentNext = true
+                val next = start + lens[k].toLong() * p
+                if (heard(Math.round(ms(next))) < until && !stretch(k + 1, next)) break
+                sentNext = true
             }
         }
         if (guard >= most) failures += "the plan never ran out"
         val drew = bodies.filter { it.outcome == DamageMsg.OUTCOME_DREW }
-        if (drew.size < stretches - 1) failures += "RIGHT said ${drew.size} stretch(es) drew their last step, not ${stretches - 1} or more: ${bodies.map { it.describe() }}"
+        if (drew.size < (if (cut) k else stretches - 1)) failures += "RIGHT said ${drew.size} stretch(es) drew their last step, not ${if (cut) k else stretches - 1} or more: ${bodies.map { it.describe() }}"
         for (b in drew) { val n = lens.getOrElse((b.tag ?: 0) - TAG0) { -1 }; if ((b.drawn ?: 0) + (b.fields[7] ?: 0) != n.toLong()) failures += "tag 0x%04x drew %s + folded %s, not T %d".format(b.tag, b.drawn, b.fields[7], n) }
         if (bodies.any { it.outcome != DamageMsg.OUTCOME_DREW }) failures += "a stretch was closed or refused: ${bodies.filter { it.outcome != DamageMsg.OUTCOME_DREW }.map { it.describe() }}"
         notes += "T ${lens.distinct().joinToString("/")} steps at P $p (${lens.distinct().joinToString("/") { "%.0f".format(it * ms(p.toLong())) }} ms a stretch); area writes ${writes.joinToString { "${it.first}: ${it.second} B (${it.third} B deflated)" }}"

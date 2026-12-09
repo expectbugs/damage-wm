@@ -308,7 +308,9 @@ class MusicGlasses(
             if (before.entry?.qid != s.entry?.qid) { lyricsGen++; if (lyricsFront()) loadLyrics() }
             if (s.problem.isNotEmpty() && s.problem != before.problem) setNotice(s.problem)
             if (active || exclusive) render()
-            if (before.play != s.play) scheduleTimeTick()       // stage L: the time text's second follows the play state
+            // stage L: the time text's second follows the play state; MUS-V1a (D99 item 1): so does the next lyric line's arm,
+            // which a pause longer than the line spent
+            if (before.play != s.play) { scheduleTimeTick(); if (lyricsFront()) scheduleLyricFlush() }
             return
         }
         val rowsBefore = r.rowsCache
@@ -332,7 +334,7 @@ class MusicGlasses(
         if (trackChanged) { lyricsGen++; if (lyricsFront()) loadLyrics() }
         if (s.problem.isNotEmpty() && s.problem != before.problem) setNotice(s.problem)
         if (active || exclusive) render()
-        if (before.play != s.play) scheduleTimeTick()           // stage L
+        if (before.play != s.play) { scheduleTimeTick(); if (lyricsFront()) scheduleLyricFlush() }   // stage L; MUS-V1a (D99 item 1)
     }
 
     /** The queue cursor the WINDOW last set: a cursor elsewhere means the
@@ -1871,8 +1873,8 @@ class MusicGlasses(
                     if (vizName == "Off" || !mmViz) continue
                     // KEYED (P7 item 3, OS-4; §72's rule, as the 1 Hz tick): a stop leaves `exclusive` and the
                     // generation as they were, and an unkeyed post queued 8 messages a second while the shell was down
-                    // stage S: not while Scope's chain is open — the glasses draw the strip; it repaints once a second (ruling 8)
-                    onShell("vizframe") { if (exclusive && gen == mmVizGen && st.play == PlayState.PLAYING && !scopeHeld()) { mmVizDue = true; render() } }
+                    // stage S: not while the strip's chain is open (Scope, Bars, Mirror bars) — the glasses draw it; it repaints once a second (ruling 8)
+                    onShell("vizframe") { if (exclusive && gen == mmVizGen && st.play == PlayState.PLAYING && !stripHeld()) { mmVizDue = true; render() } }
                 }
             }
         } else {
@@ -1926,6 +1928,10 @@ class MusicGlasses(
      *  have held it since, its picture in the truth as old as that paint (a seek's release paint, then a chain held
      *  until a pause inside the same second, with no once-a-second paint between). */
     private var stripLaned = false
+    /** MUS-V1a: [lanes]' last answer held the visualizer's strip (Scope's or the bars' set). */
+    private var stripInSet = false
+    /** MUS-V1a: the bars' form the strip was last painted in as its truth — the count and the look; a new form is painted at once. */
+    private var mmBarsForm: List<Any>? = null
     /** [lanes]' last answer was a spec: while the paint is behind the place an open chain is kept, and none is offered
      *  once there was none (after a pause or a stall). */
     private var lanesAnswered = false
@@ -1969,7 +1975,8 @@ class MusicGlasses(
 
     override fun lanes(content: Rect): LaneSpec? = lanesNow().also {
         lanesAnswered = it != null
-        if (it != null && scopeTruth() && scopeData() != null) stripLaned = true      // stage SF2: Scope's strip is the set
+        stripInSet = it != null && mmLayoutCache?.viz?.let { v -> v in it.rects } == true
+        if (stripInSet) stripLaned = true      // stage SF2: the strip is in the set (Scope's; MUS-V1a: the bars')
     }
 
     private fun lanesNow(): LaneSpec? {
@@ -1990,6 +1997,7 @@ class MusicGlasses(
         // next step (`WindowLanes`). With the card off the strip is alone
         val strip = mmLayoutCache?.viz
         val scope = if (exclusive && strip != null && scopeTruth()) scopeData() else null
+        val barsData = if (exclusive && strip != null && barsTruth()) barsData() else null
         val (bar, lit) = when {
             scope != null -> strip!! to 0
             exclusive -> mmBar to MM_BAR_LIT                   // null: the card is off (stage W: the lyric line may be the set alone)
@@ -2007,17 +2015,30 @@ class MusicGlasses(
         // stage W: the current lyric line beside the bar, or alone with the card off (with Scope the set is L2's) — while the line
         // heard now fits a stretch's area; one that does not is the phone's frames, and the bar goes on alone (D54 item 1)
         fun barLane() = bar?.let { MusicMotion.BarLane(it, lit, BAR_UNLIT, dur) }
+        // MUS-V1a (D204 rulings 2, 3): Bars and Mirror bars are the glasses' own — the strip's bars in the set beside the card's bar
+        // and the Wipe, their count fixed by what is shown (the Wipe in play, not whether its line fits: the bars never change
+        // form inside a track because of fit)
+        val shown = barsData?.let { MusicMotion.BarsSet(strip!!, it, MusicMotion.barsCount(bar != null, lineLane() != null), vizName == "Mirror bars") }
         val at = MusicMotion.heardAt(now, now, player.positionMs(), true, off)
-        val line = lineLane()?.takeIf { l -> l.fits(at, barLane()) || l.needs(at, barLane()).let { (i, bytes, room) ->
+        // MUS-V1aF (D208): the line heard now, decided once a line ([MusicMotion.LineLane.needs]) — beside the bars in one set where
+        // it fits that set; else on the Wipe's own set as without them, still wiped, and the strip is the phone's frames in the same
+        // form for that line (out of the set, the frame loop paints it); a line no set holds is the phone's frames beside the bars'
+        // own set (W's path, D54 item 1). At the next line that fits, the shared set again
+        val ll = lineLane()
+        val beside = shown != null && ll != null && ll.fits(at, barLane(), shown)
+        val line = ll?.takeIf { l -> beside || l.fits(at, barLane()) || l.needs(at, barLane()).let { (i, bytes, room) ->
             services?.laneSay("lyric line ${i + 1} fits no area: $bytes B of its record and its table, $room B of room — the phone's frames show it"); false } }
-        if (bar == null && line == null) return null
-        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key)
+        if (shown != null && line != null && !beside) line.needs(at, barLane(), shown).let { (i, bytes, room) ->
+            services?.laneSay("lyric line ${i + 1} misses the set beside the bars: $bytes B of its record and the tables, $room B of room — the Wipe's own set plays it, the bars are the phone's frames for it") }
+        val bars = shown?.takeIf { line == null || beside }
+        if (bar == null && line == null && bars == null) return null
+        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key, bars?.key)
         // finding 1's class: the key moves with the zero the bar's truth was PAINTED at, so a chain that ends on it is written
         // from a truth that shows the new place — a seek reaches the player a message before the window hears of it, and a
         // pump can come between. Until the paint that move brings, an open chain goes on and none starts
         // Scope's truth is its strip, keyed on the zero the strip was painted at (none painted yet: no lane)
-        val zero = if (scope != null) stripZero else barZero
-        if (scope != null && zero == Long.MIN_VALUE) return null
+        val zero = if (scope != null || bars != null) stripZero else barZero
+        if ((scope != null || bars != null) && zero == Long.MIN_VALUE) return null
         if (behind(zero)) return laneSpec?.takeIf { lanesAnswered && it.first == keyNow() }?.second
         if (laneZero == Long.MIN_VALUE || kotlin.math.abs(zero - laneZero) > SEEK_SLACK_MS) { laneZero = zero; laneGen++ }
         val key = keyNow()
@@ -2025,7 +2046,8 @@ class MusicGlasses(
         laneSpec?.takeIf { it.first == key }?.let { return it.second }
         val heard = { t1: Long -> MusicMotion.heardAt(t1, clock(), player.positionMs(), true, off) }
         return (if (scope != null) MusicMotion.scopeLanes(key, bar!!, scope, cardBar?.let { MusicMotion.BarLane(it, MM_BAR_LIT, BAR_UNLIT, dur) }, heard)
-            else if (line != null) MusicMotion.wipeLanes(key, line, barLane(), { !behind(barZero) }, heard)
+            else if (line != null) MusicMotion.wipeLanes(key, line, barLane(), { !behind(barZero) }, bars, heard)
+            else if (bars != null) MusicMotion.barsLanes(key, bars, barLane(), heard)
             else MusicMotion.barLanes(key, bar!!, lit, BAR_UNLIT, dur, heard))
             .also { laneSpec = key to it }
     }
@@ -2076,8 +2098,12 @@ class MusicGlasses(
     private fun scopeTruth(): Boolean = exclusive && vizName == "Scope" && mmViz && lanesOn()
     /** The playing track's RMS envelope, when it is in hand. */
     private fun scopeData(): VizData? = st.track?.id?.let { vizCache[it] }?.takeIf { it.rmsCount > 0 }
-    /** Scope's chain is open on the glasses: the strip is held, its truth painted once a second. */
-    private fun scopeHeld(): Boolean = scopeTruth() && services?.lanesHeld() == true
+    /** MUS-V1a: Music Mode paints the bars' strip as its lane's truth — held lanes in force, Bars or Mirror bars chosen and on. */
+    private fun barsTruth(): Boolean = exclusive && (vizName == "Bars" || vizName == "Mirror bars") && mmViz && lanesOn()
+    /** The playing track's band frames, when they are in hand. */
+    private fun barsData(): VizData? = st.track?.id?.let { vizCache[it] }?.takeIf { it.frameCount > 0 && it.bands > 0 }
+    /** The strip's chain is open on the glasses (Scope's or the bars'): the strip is held, its truth painted once a second. */
+    private fun stripHeld(): Boolean = (scopeTruth() || barsTruth()) && stripInSet && services?.lanesHeld() == true
 
     override fun paintExclusive(g: Gray8, safe: Rect, full: Boolean): List<Rect> {
         val l = mmLayout(safe)
@@ -2140,13 +2166,21 @@ class MusicGlasses(
         // with no chain open after its lane was offered repaints it once more, at the place shown now ([stripLaned]; stage
         // SF2: the shell makes that paint in the pump that takes the release): a pause starts no frame loop, and the strip
         // there would stay the last paint a chain held — a once-a-second paint, or a seek's release paint
-        val held = scopeHeld()
+        val held = stripHeld()
         val second = if (held) Math.floorDiv(shownPos(), 1000L) else null
-        if (l.viz != null && (whole || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {
-            mmVizDue = false; mmVizSecond = second
+        // MUS-V1a: with held lanes the bars are the glasses' — the strip painted as the set plays it ([MusicMotion.paintBars]), in
+        // the form the count and the look give (a new form is painted at once); below stage 5 the phone's frames (D204 ruling 5)
+        val barsIn = if (barsTruth()) barsData() else null
+        val form = barsIn?.let { listOf(MusicMotion.barsCount(mmBar != null, lineLane() != null), vizName) }
+        if (l.viz != null && (whole || mmVizDue || form != mmBarsForm || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {
+            mmVizDue = false; mmVizSecond = second; mmBarsForm = form
             if (!held) stripLaned = false
             val r = Viz.byName(vizName)
-            if (r != null) {
+            if (barsIn != null && form != null) {
+                stripZero = clock() - player.positionMs()
+                MusicMotion.paintBars(g, MusicMotion.BarsGeo(l.viz, form[0] as Int, vizName == "Mirror bars"), barsIn, shownPos())
+                out.add(l.viz)
+            } else if (r != null) {
                 val truth = scopeTruth()
                 if (truth) stripZero = clock() - player.positionMs()
                 val painted = try { r.paint(g, l.viz, vizCache[st.track?.id ?: -1], if (truth) shownPos() else player.positionMs()) } catch (e: Exception) {

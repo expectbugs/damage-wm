@@ -62,6 +62,17 @@ class WipeLaneTest {
         assertEquals(1, pieces(lines(0, 0, 2_000), 0)[0].first)
     }
 
+    /** MUS-V1aF (b7; D204 ruling 2): where the room holds no whole standing part, the part that stands is cut shorter — to
+     *  [WIPE_MIN_STEPS] at the least — and the stretch ends there; below that the stretch ends with the wipe. */
+    @Test
+    fun aStandingPartIsCutShorterToTheRoomAndNeverBelowThirtySteps() {
+        val l = lines(0, 100_000)
+        val wipe = Triple(0, st(1_000), Math.round(4096 * 7_000.0 / 8_000).toInt())
+        assertEquals(listOf(wipe, Triple(0, 255 - st(1_000), 4096)), pieces(l, 7_000), "room for all: the rest of the 255 steps stands")
+        assertEquals(listOf(wipe, Triple(0, 100 - st(1_000), 4096)), pieces(l, 7_000) { ps -> ps.sumOf { it.n } <= 100 }, "room for 100 steps: it stands to the 100th")
+        assertEquals(listOf(wipe), pieces(l, 7_000) { ps -> ps.sumOf { it.n } <= st(1_000) + 29 }, "room for less than 30 standing steps: the stretch ends with the wipe")
+    }
+
     /** Mid-line (D54 item 7): what was sung is bright at once and the rest takes the time left; within 100 ms of a stamp the
      *  line is at its start. */
     @Test

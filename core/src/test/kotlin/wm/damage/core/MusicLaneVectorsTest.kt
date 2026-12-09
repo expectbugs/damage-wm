@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import wm.damage.core.geom.Rect
+import wm.damage.core.windows.music.MusicMotion
 
 /**
  * Music's motion update, stage L: the held lanes' program shapes as conformance vector INPUTS (`CLAUDE.md`: a new program
@@ -176,12 +177,74 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-wipe-chain")
     }
 
+    /** Stage V1a: Bars alone (8 bars), one stretch of the engine's 255 steps. */
+    private fun bars(): JsonObject {
+        val r = LaneRig(20, 34, 255, fixed = true, record = true, bars = "Bars")
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-bars")
+    }
+
+    /** Stage V1a: Mirror bars beside the card's bar (6 bars under the pass-through over their box), one stretch. */
+    private fun barsMirror(): JsonObject {
+        val r = LaneRig(21, 34, 255, fixed = true, record = true, bars = "Mirror", joined = true)
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true
+        // MUS-V1aF (review b 4): the stretch ends in the rig's quiet seconds, so bars' j = 0 pose is the far one (u0 = U) — a data
+        // shape the fork's fill then checks (Mirror's, about the centre row)
+        // (its step 1 is the place heard a little after the PLAY went: every place from 0.2 s before to 0.4 s after has one)
+        val set = MusicMotion.BarsSet(LaneRig.STRIP, r.bands, MusicMotion.barsCount(true, false), true)
+        val at = r.heard(r.sent[0][2])
+        val far = (-200L..400L step 20).minOf { dh -> MusicMotion.barsSegs(set, at + dh, 255, 34 * 1000.0 / 1024) { 0 }.count { it.u0 == set.geo.steps } }
+        assertTrue(far > 0, "Mirror's stretch: no bar at the far pose (u0 = U) from the place $at — ${r.notes}")
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-bars-mirror")
+    }
+
+    /** Stage V1a: Bars' chain — a PLAY and two PLAY-AFTERs, an area a link. */
+    private fun barsChain(): JsonObject {
+        val r = LaneRig(22, 34, 255, fixed = true, record = true, bars = "Bars")
+        r.pump()
+        val stop = r.nowMs + 60_000
+        while (r.sent.size < 3 && r.nowMs < stop) r.runUntil(r.nowMs + 20)
+        assertTrue(r.sent.size >= 3, "three links: ${r.notes}")
+        r.frozen = true                                       // the third link plays to its end; nothing more goes
+        r.runUntil(r.nowMs + 2 * 255 * stepMs + 300)
+        assertEquals(listOf(0L, 1L, 1L), r.sent.take(3).map { it[3] }, "a PLAY, then two PLAY-AFTERs")
+        assertEquals(3, r.areasWritten().size, "an area a link: ${r.areasWritten()}")
+        return r.vector("v5-mml-bars-chain")
+    }
+
+    /** MUS-V1aF (D208): the shared set — the lyric line wiping beside the card's bar and 5 bars, one program a stretch (the
+     *  line's records, its table and the bars' tables in one area), one stretch. */
+    private fun barsWipe(): JsonObject {
+        val r = LaneRig(23, 34, 60, fixed = true, record = true, wipe = true, joined = true, bars = "Bars",
+            song = listOf(0L to 1, 2_700L to 1, 4_200L to 2, 5_400L to 1, 14_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        val t = r.tagT.getValue(r.sent[0][0].toInt())
+        assertTrue(r.tagPics.getValue(r.sent[0][0].toInt()) >= 2, "the program names the lines' records: ${r.notes}")
+        assertTrue(r.notes.any { "a chain starts" in it && "3 lane(s)" in it }, "the line, the card's bar and the bars in one set: ${r.notes}")
+        r.runUntil(r.nowMs + 10 * stepMs)
+        assertTrue(r.wipeShown(), "the first line, from its middle, is wiping")
+        assertEquals(null, r.wipeMiss(), "the line heard, as far as it is sung — ${r.notes}")
+        r.runUntil(r.nowMs + t * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-bars-wipe")
+    }
+
     private fun ops(v: JsonObject): List<String> = v["steps"]!!.jsonArray.map { it.jsonObject["ops"].toString() }
 
     @Test
     fun theLanesShapesAreVectorInputsTheBuilderSendsToday() {
         val dump = System.getenv("DAMAGE_MML_DUMP")?.let { Path.of(it).toAbsolutePath() }
-        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain())
+        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain(), barsWipe())
         for (v in made) assertTrue(v["steps"]!!.jsonArray.size > 10, "${v["name"]}: a vector of its steps")
         if (dump != null) {
             Files.createDirectories(dump)

@@ -270,10 +270,11 @@ class WindowLanes(private val say: (String) -> Unit) {
         val sendAt = if (spec.ahead) start + AHEAD_MS else due - Math.round(last.lenMs / 2)
         if (env.nowMs < sendAt) { wakeAt = sendAt; if (!spec.ahead || ch.readyAfter == ch.n) return }
         val stepOne = maxOf(due, env.nowMs + SEND_MS)
-        if (spec.ahead) {                                      // stage W: its area is written before its PLAY-AFTER may go
-            if (stepOne > due + LATE_MS) { end("its next stretch was not ready ${stepOne - due} ms after it was due", true); return }
-            if (env.nowMs >= sendAt) wakeAt = due + LATE_MS    // the latest this is looked at again (an unproven area, no plan)
-        }
+        // stage W, and MUS-V1aF for every set (a-F3): a next stretch not there [LATE_MS] past its due step 1 — its area unproven,
+        // no free area or no plan — ends the chain, so the window's own picture comes back instead of the last step standing
+        // until the key moves
+        if (stepOne > due + LATE_MS) { end("its next stretch was not ready ${stepOne - due} ms after it was due", true); return }
+        if (env.nowMs >= sendAt) wakeAt = due + LATE_MS        // the latest this is looked at again (an unproven area, no plan)
         val (area, plan) = place(env, spec, stepOne, ch.stepMs, chainArea = last.area) ?: return
         if (env.nowMs < sendAt) { ch.readyAfter = ch.n; return }
         wakeAt = null

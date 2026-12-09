@@ -749,7 +749,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   bumps and grab progress as `wpush` frames).
 - **The leaf modules** (`Plugins.kt`): `Resolver` (three lanes; `ClaudeOneShot`, `EmbedQuery`), `LyricsFetch`
   (tags · `.lrc` · LRCLIB · NetEase · Musixmatch behind the toggle; a FAULT throws, a MISS is null), `YouTube`,
-  `Viz` (Bars · Scope · Pulse · Meter), `Enrich`; on the phone `MusicListener` + `SpotifyRemote`.
+  `Viz` (Bars · Mirror bars · Scope · Pulse · Meter), `Enrich`; on the phone `MusicListener` + `SpotifyRemote`.
 - **The player** — `QueueEngine` (pure; `qid` identity) and `PlayerCore` (hold-my-volume: a drop ≥ 25 points not
   ours is the limiter, re-set at most 3× in 10 min, then said; the Spotify fallback, switchback deliberate) over
   a `Sink`: `SimMusicPlayer`, `AndroidMusicPlayer` (ExoPlayer + a media3 `MediaSession` over a `ForwardingPlayer`
@@ -763,7 +763,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
-- **At ladder stage 5** the progress bar, Music Mode's Scope and the lyric Wipe are held lanes the glasses play
+- **At ladder stage 5** the progress bar, Music Mode's Scope, Bars and Mirror bars and the lyric Wipe are held lanes the glasses play
   (`MUSIC.md` §14.2; "The phone's halves of C1–C4" below).
 - **Harnesses**: `ScriptedMusic` (the selfcheck walk incl. Music Mode with the queue ADVANCING, then at 130 % and
   the tallest face; snapshot scenes 30–39); `--music-check` (read-only; asserts a track the catalog FLAGS as
@@ -1216,16 +1216,19 @@ hardening".
   the compositor holds its cells (`Compositor.laneHold`) and the flush names slots 0 and 1 held (`FlushRequest.held`);
   every end releases them (`laneRelease`), so the next frame writes the lane from the truth and the transport CLOSEs
   what the mirror holds; no chain starts in the pump that ended one. The lens's clock is the PLAY's landing
-  (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain; three refusals in a session
-  turn the lanes off. Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), the
+  (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain, and so does a next stretch not
+  ready 100 ms past its due step 1 (`WindowLanes.next`: its area unproven, no plan); three refusals in a session
+  turn the lanes off. Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), Bars and Mirror
+  bars (`barsLanes`, and in the Wipe's set beside a line that fits it, decided once a line; beside one that does not, the Wipe's
+  own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
   one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
   seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
   damage, the pre-merge keeps to a side of it, a cached string's box grown into it goes as pixels), the
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
-  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicLaneVectorsTest`, `--motion-check`'s `music-scope-*` and
-  `music-wipe-*` strips.
+  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicLaneVectorsTest`, `--motion-check`'s
+  `music-scope-*`, `music-wipe-*`, `music-bars-*` and `music-mirror-*` strips.
 - **Text rows** (C4 K3–K4; stage 6 with DamageCaps bit 12; the records `FIRMWARE.md` §8.4–§8.5, the phone's rules
   §8.9): where `ResidentRows.notInForce` gives no reason — bit 12, stage 6 armed with EFFECTS in force, Global `Cached
   text` on, a 256 KiB session with BIND — a list's rows go to the glasses as text. `motion/RowRecords.kt` describes each
