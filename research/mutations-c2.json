@@ -12973,7 +12973,7 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "st.play == PlayState.PLAYING && !scopeHeld()) { mmVizDue = true; render() } }",
+    "st.play == PlayState.PLAYING && !stripHeld()) { mmVizDue = true; render() } }",
     "st.play == PlayState.PLAYING) { mmVizDue = true; render() } }"
    ]
   ],
@@ -12981,9 +12981,10 @@
    "*MusicLaneShellTest"
   ],
   "expect": [
-   "scopesChainEndsAtASeekAPauseAndAStallAndStartsAgain"
+   "scopesChainEndsAtASeekAPauseAndAStallAndStartsAgain",
+   "barsAndMirrorBarsAreTheGlassesOwnInMusicMode"
   ],
-  "note": "ruling 8: under Scope's held strip the window paints once a second (the time line's tick) — the mutant paints it at the visualizer's rate, each frame a compose of the content (the phone's CPU) with no byte sent",
+  "note": "ruling 8: under Scope's held strip the window paints once a second (the time line's tick) — the mutant paints it at the visualizer's rate, each frame a compose of the content (the phone's CPU) with no byte sent — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MM-S"
  },
  {
@@ -12991,8 +12992,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        if (l.viz != null && (whole || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {",
-    "        if (l.viz != null && (whole || mmVizDue || (held && (second != mmVizSecond || behind(stripZero))))) {"
+    "(held && (second != mmVizSecond || behind(stripZero))) || (!held && stripLaned))) {",
+    "(held && (second != mmVizSecond || behind(stripZero))))) {"
    ]
   ],
   "tests": [
@@ -13002,7 +13003,7 @@
    "aPauseShowsScopesStripAtThePausedPlaceAtEveryHeight",
    "scopesChainEndsAtASeekAPauseAndAStallAndStartsAgain"
   ],
-  "note": "stage SF finding 1: the first paint after Scope's chain ends repaints the strip at the place shown now — the mutant (stage S's line) leaves it its last once-a-second paint at a pause, up to about 190 px back (modeled) (stage SF2: re-pointed — the not-held term is now the lane offered since the last paint with no chain, [stripLaned]) (MUS-L2X: re-pointed — the paint's whole term is now `whole`, the shell's full paint or a new layout)",
+  "note": "stage SF finding 1: the first paint after Scope's chain ends repaints the strip at the place shown now — the mutant (stage S's line) leaves it its last once-a-second paint at a pause, up to about 190 px back (modeled) (stage SF2: re-pointed — the not-held term is now the lane offered since the last paint with no chain, [stripLaned]) (MUS-L2X: re-pointed — the paint's whole term is now `whole`, the shell's full paint or a new layout) — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MM-SF, MM-SF2 (re-pointed), MUS-L2X (re-pointed)"
  },
  {
@@ -13010,7 +13011,7 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        val zero = if (scope != null) stripZero else barZero",
+    "        val zero = if (scope != null || bars != null) stripZero else barZero",
     "        val zero = barZero"
    ]
   ],
@@ -13018,9 +13019,10 @@
    "*MusicLaneShellTest"
   ],
   "expect": [
-   "scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode"
+   "scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode",
+   "barsAndMirrorBarsAreTheGlassesOwnInMusicMode"
   ],
-  "note": "stage S's painted-zero rule for Scope (review pass 1, finding 2): Scope's lane keys on the zero its strip was painted at — with the card off nothing paints the bar, so the mutant keeps the old chain after a seek until its next link",
+  "note": "stage S's painted-zero rule for Scope (review pass 1, finding 2): Scope's lane keys on the zero its strip was painted at — with the card off nothing paints the bar, so the mutant keeps the old chain after a seek until its next link — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MM-SF"
  },
  {
@@ -13028,8 +13030,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key)",
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key, vizName)"
+    "cardBar, line?.key, bars?.key)",
+    "cardBar, line?.key, bars?.key, vizName)"
    ]
   ],
   "tests": [
@@ -13038,7 +13040,7 @@
   "expect": [
    "scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode"
   ],
-  "note": "stage SF finding 3: the lane's key is its set (bar, lit) — the mutant puts the visualizer back in it, and a change among Bars, Pulse and Meter ends and restarts the bar's chain (a release frame and a PLAY for nothing) (re-anchored at MUS-L2: the key holds the card's bar too)",
+  "note": "stage SF finding 3: the lane's key is its set (bar, lit) — the mutant puts the visualizer back in it, and a change among Bars, Pulse and Meter ends and restarts the bar's chain (a release frame and a PLAY for nothing) (re-anchored at MUS-L2: the key holds the card's bar too) — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MM-SF"
  },
  {
@@ -16170,8 +16172,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key)",
-    "        fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, line?.key)"
+    "dur, cardBar, line?.key, bars?.key)",
+    "dur, line?.key, bars?.key)"
    ]
   ],
   "tests": [
@@ -16180,7 +16182,7 @@
   "expect": [
    "scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode"
   ],
-  "note": "MUS-L2-V1-b 1: the lane's key holds the card's bar — without it \"Music Mode · card off\" moves nothing in the key (the strip and lit are the card's either way), the window answers its cached JOINED spec and the bar's rect stays held where the card no longer is",
+  "note": "MUS-L2-V1-b 1: the lane's key holds the card's bar — without it \"Music Mode · card off\" moves nothing in the key (the strip and lit are the card's either way), the window answers its cached JOINED spec and the bar's rect stays held where the card no longer is — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MUS-L2F"
  },
  {
@@ -16594,8 +16596,8 @@
   "file": "shell/WindowLanes.kt",
   "edits": [
    [
-    "            if (stepOne > due + LATE_MS) { end(\"its next stretch was not ready ${stepOne - due} ms after it was due\", true); return }",
-    "            if (false && stepOne > due + LATE_MS) { end(\"its next stretch was not ready ${stepOne - due} ms after it was due\", true); return }"
+    "        if (stepOne > due + LATE_MS) { end(\"its next stretch was not ready ${stepOne - due} ms after it was due\", true); return }",
+    "        if (false && stepOne > due + LATE_MS) { end(\"its next stretch was not ready ${stepOne - due} ms after it was due\", true); return }"
    ]
   ],
   "tests": [
@@ -16604,7 +16606,7 @@
   "expect": [
    "aSlowLinkEndsTheChainAndAnotherStarts"
   ],
-  "note": "MUS-W: a chain whose next stretch cannot be there in time is kept, a finished line held",
+  "note": "MUS-W: a chain whose next stretch cannot be there in time is kept, a finished line held — MUS-V1aF: re-pointed (the check left the stage-W block: every set)",
   "from": "MUS-W"
  },
  {
@@ -16648,17 +16650,19 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "        fun fits(pos: Long, bar: BarLane?): Boolean = needs(pos, bar).let { (_, bytes, room) -> bytes <= room }",
-    "        fun fits(pos: Long, bar: BarLane?): Boolean = needs(pos, bar).let { (_, bytes, room) -> true || bytes <= room }"
+    "needs(pos, bar, bars).let { (_, bytes, room) -> bytes <= room }",
+    "needs(pos, bar, bars).let { (_, bytes, room) -> true || bytes <= room }"
    ]
   ],
   "tests": [
-   "*WipeLaneTest"
+   "*WipeLaneTest",
+   "*MusicBarsTest.theRehearsal*"
   ],
   "expect": [
-   "anAreaHoldsWholeLinesWhileTheirRecordsFit"
+   "anAreaHoldsWholeLinesWhileTheirRecordsFit",
+   "theRehearsalHoldsForEveryScene"
   ],
-  "note": "MUS-W: a line whose record fits no area is offered as a lane",
+  "note": "MUS-W: a line whose record fits no area is offered as a lane — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MUS-W"
  },
  {
@@ -16666,8 +16670,8 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "            pieces?.let { if (laidFirst == first && (if (first) h - h0 in -10 * WIPE_LEAD_MS..WIPE_KEEP_MS else kotlin.math.abs(h - h0) <= WIPE_SNAP_MS / 2)) return it }",
-    "            pieces?.let { if (laidFirst == first && (if (first) h - h0 in -10 * WIPE_LEAD_MS..WIPE_KEEP_MS else kotlin.math.abs(h - h0) <= -1)) return it }"
+    "(if (first) h - h0 in -10 * WIPE_LEAD_MS..WIPE_KEEP_MS else kotlin.math.abs(h - h0) <= WIPE_SNAP_MS / 2)",
+    "(if (first) h - h0 in -10 * WIPE_LEAD_MS..WIPE_KEEP_MS else kotlin.math.abs(h - h0) <= -1)"
    ]
   ],
   "tests": [
@@ -16676,7 +16680,7 @@
   "expect": [
    "aStretchAskedAgainHasTheSameBytesAndAFirstOneWaitsForItsPlace"
   ],
-  "note": "MUS-W: a next stretch asked again some ms off is laid again (its area written again)",
+  "note": "MUS-W: a next stretch asked again some ms off is laid again (its area written again) — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MUS-W"
  },
  {
@@ -16684,8 +16688,8 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "            lead = if (first && laidFirst && pieces != null) minOf(2 * lead, 4 * WIPE_LEAD_MS) else WIPE_LEAD_MS",
-    "            lead = if (first && laidFirst && pieces != null) minOf(lead, 4 * WIPE_LEAD_MS) else WIPE_LEAD_MS"
+    "lead = if (first && laidFirst && laid) minOf(2 * lead, 4 * WIPE_LEAD_MS) else WIPE_LEAD_MS",
+    "lead = if (first && laidFirst && laid) minOf(lead, 4 * WIPE_LEAD_MS) else WIPE_LEAD_MS"
    ]
   ],
   "tests": [
@@ -16694,7 +16698,7 @@
   "expect": [
    "aStretchAskedAgainHasTheSameBytesAndAFirstOneWaitsForItsPlace"
   ],
-  "note": "MUS-W: a missed first stretch is laid again with the same lead",
+  "note": "MUS-W: a missed first stretch is laid again with the same lead — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MUS-W"
  },
  {
@@ -16738,8 +16742,8 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "                val n = if (rest <= left) rest else if (rest - left >= WIPE_MIN_STEPS) left else rest - WIPE_MIN_STEPS",
-    "                val n = if (rest <= left) rest else if (rest - left >= 0) left else rest - WIPE_MIN_STEPS"
+    "val n0 = if (rest <= left) rest else if (rest - left >= WIPE_MIN_STEPS) left else rest - WIPE_MIN_STEPS",
+    "val n0 = if (rest <= left) rest else if (rest - left >= 0) left else rest - WIPE_MIN_STEPS"
    ]
   ],
   "tests": [
@@ -16748,7 +16752,7 @@
   "expect": [
    "aStretchIsWholeLinesAndTheirChangesFollowTheStamps"
   ],
-  "note": "MUS-W: a line that stands is cut so that a stretch of a few steps is left",
+  "note": "MUS-W: a line that stands is cut so that a stretch of a few steps is left — re-pointed by MUS-V1a (the same intent: the line moved with the bars' set)",
   "from": "MUS-W"
  },
  {
@@ -17084,8 +17088,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "            services?.laneSay(\"lyric line",
-    "            if (false) services?.laneSay(\"lyric line"
+    "            services?.laneSay(\"lyric line ${i + 1} fits no area",
+    "            if (false) services?.laneSay(\"lyric line ${i + 1} fits no area"
    ]
   ],
   "tests": [
@@ -17094,7 +17098,7 @@
   "expect": [
    "aLineThatFitsNoAreaIsNamedOnceInTheJournal"
   ],
-  "note": "MUS-WF: a line that fits no area is named nowhere",
+  "note": "MUS-WF: a line that fits no area is named nowhere — MUS-V1aF: re-pointed (a second laneSay names a line that misses the set beside the bars)",
   "from": "MUS-WF"
  },
  {
@@ -24872,5 +24876,281 @@
   ],
   "note": "P5F (review item 7): a typed line while an ask is focused goes to the window under it",
   "from": "POP-P5F"
+ },
+ {
+  "id": "V1a-bars-count-ignores-the-wipe",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "= when { cardBar && wipe -> 5; cardBar || wipe -> 6; else -> 8 }",
+    "= when { cardBar -> 6; else -> 8 }"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theFourLayouts*"
+  ],
+  "expect": [
+   "theFourLayoutsCountsAreTheProgramsTracks"
+  ],
+  "note": "V1a (D204 ruling 3): beside the Wipe the strip keeps 8 bars (and 6 with both) — the four layouts' counts",
+  "from": "MUS-V1a"
+ },
+ {
+  "id": "V1a-mirror-anchored-at-the-bottom",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "        val anchor: Int = if (mirror) 1 else 2\n",
+    "        val anchor: Int = 2\n"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.barsAnchor*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "barsAnchorAtTheBottomAndMirrorAboutTheCentre",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1a: Mirror bars drawn from the bottom row instead of about the centre row — the bytes and the model's pixels",
+  "from": "MUS-V1a"
+ },
+ {
+  "id": "V1a-pose-always-zero",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "        val u0 = if (2 * uT >= set.geo.steps) 0 else set.geo.steps\n",
+    "        val u0 = 0\n"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1a: the j = 0 pose at 0 whatever the last step — a stretch ending silent or low draws the wrong heights (or a table past s16)",
+  "from": "MUS-V1a"
+ },
+ {
+  "id": "V1a-fits-ignores-the-bars-tables",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            val tables = bars?.let { it.n * pad(2 + 2 * (if (n > 0) n else WIPE_MIN_STEPS)) } ?: 0\n",
+    "            val tables = 0\n"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.besideTheWipe*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "besideTheWipeTheBarsAreOneSetAndTheStretchIsShortenedFirst",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1a (D204 ruling 2): a line is offered to the Wipe beside the bars without their tables counted — it is then laid with no room — MUS-V1aF: re-pointed at needs' own tables line (needs rewritten, the same intent)",
+  "from": "MUS-V1a"
+ },
+ {
+  "id": "V1a-play-arms-no-lyric-flush",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "            if (before.play != s.play) { scheduleTimeTick(); if (lyricsFront()) scheduleLyricFlush() }\n",
+    "            if (before.play != s.play) scheduleTimeTick()\n"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aLongPauseThenPlay*"
+  ],
+  "expect": [
+   "aLongPauseThenPlayMovesTheLyricLineOnAtItsStamp"
+  ],
+  "note": "V1a (D99 item 1), no queue level open: play arms no lyric flush, so after a pause longer than the line the next line does not move on at its stamp — MUS-V1aF: split, the queue level's site is its own row",
+  "from": "MUS-V1a"
+ },
+ {
+  "id": "V1aF-play-arms-no-lyric-flush-queue",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        if (before.play != s.play) { scheduleTimeTick(); if (lyricsFront()) scheduleLyricFlush() }   // stage L; MUS-V1a (D99 item 1)\n",
+    "        if (before.play != s.play) scheduleTimeTick()\n"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aLongPauseThenPlayMovesTheLyricLineOnOver*"
+  ],
+  "expect": [
+   "aLongPauseThenPlayMovesTheLyricLineOnOverAnOpenQueueLevel"
+  ],
+  "note": "V1aF (b7; D99 item 1) with a queue level open under the Lyrics level: play arms no lyric flush",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aF-needs-from-the-place",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            val tables = bars?.let { it.n * pad(2 + 2 * (if (n > 0) n else WIPE_MIN_STEPS)) } ?: 0\n",
+    "            val tables = bars?.let { b -> val p = wipePieces(lines, pos, STEP_MS) { it.size <= 1 }.firstOrNull(); b.n * pad(2 + 2 * (p?.let { if (it.from == 4096) minOf(it.n, WIPE_MIN_STEPS) else it.n } ?: 1)) } ?: 0\n"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.aLineIsDecided*"
+  ],
+  "expect": [
+   "aLineIsDecidedOnceAndKeepsItsSetToItsEnd"
+  ],
+  "note": "V1aF (a-F2): the bars' tables counted from the place heard (V1a's form), so a line's set changes in its middle",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aF-next-waits-without-ahead",
+  "file": "shell/WindowLanes.kt",
+  "edits": [
+   [
+    "        if (stepOne > due + LATE_MS) { end(",
+    "        if (spec.ahead && stepOne > due + LATE_MS) { end("
+   ]
+  ],
+  "tests": [
+   "*MusicLaneFuzzTest.aNextStretch*"
+  ],
+  "expect": [
+   "aNextStretchWhoseAreaNeverProvesEndsTheChainAndOneStartsAgain"
+  ],
+  "note": "V1aF (a-F3): a next stretch not ready past due + LATE_MS ends the chain only for the Wipe's set (stage W's form)",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aF-bars-truth-below-stage5",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "(vizName == \"Bars\" || vizName == \"Mirror bars\") && mmViz && lanesOn()",
+    "(vizName == \"Bars\" || vizName == \"Mirror bars\") && mmViz"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.belowStage5BarsAndMirror*"
+  ],
+  "expect": [
+   "belowStage5BarsAndMirrorBarsAreThePhonesFrames"
+  ],
+  "note": "V1aF (b6): below stage 5 the window paints the glasses' bar form (8/6/5) instead of its own 24",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aF-stripHeld-bars-term",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "= (scopeTruth() || barsTruth()) && stripInSet",
+    "= scopeTruth() && stripInSet"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.barsAndMirrorBars*"
+  ],
+  "expect": [
+   "barsAndMirrorBarsAreTheGlassesOwnInMusicMode"
+  ],
+  "note": "V1aF (b7): the strip held by the bars' chain is not 'held' to the window, which repaints Music Mode at the bars' rate",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aF-key-no-bars",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "cardBar, line?.key, bars?.key)",
+    "cardBar, line?.key)"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.barsAndMirrorBars*"
+  ],
+  "expect": [
+   "barsAndMirrorBarsAreTheGlassesOwnInMusicMode"
+  ],
+  "note": "V1aF (b7): the lane's key without the bars' — band data arriving late leave the card's bar alone the lane",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aF-standing-not-shortened",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "                    else (n0 - 1 downTo minOf(n0, WIPE_MIN_STEPS)).firstOrNull { room(out + WipePiece(i, it, 4096)) } ?: n0\n",
+    "                    else n0\n"
+   ]
+  ],
+  "tests": [
+   "*WipeLaneTest.aStandingPart*"
+  ],
+  "expect": [
+   "aStandingPartIsCutShorterToTheRoomAndNeverBelowThirtySteps"
+  ],
+  "note": "V1aF (b7; D204 ruling 2): a standing part the room cannot hold whole is not cut shorter — the stretch ends with the wipe",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aF-need-ignores-bars",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "            (bars?.n ?: 0) * pad(2 + 2 * ps.sumOf { it.n })",
+    "            0 * pad(2 + 2 * ps.sumOf { it.n })"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.besideTheWipe*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "besideTheWipeTheBarsAreOneSetAndTheStretchIsShortenedFirst",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1aF (b7): the planner's room check leaves the bars' tables out",
+  "from": "MUS-V1aF"
+ },
+ {
+  "id": "V1aG-bars-whatever-the-line",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        val bars = shown?.takeIf { line == null || beside }\n",
+    "        val bars = shown\n"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aLineThatMisses*"
+  ],
+  "expect": [
+   "aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt"
+  ],
+  "note": "V1aG (review pass 2, finding 1; D208): the bars stay in the set whatever the line, so a line that misses the set beside them is offered with them (V1a's look: the planner gives no stretch, the line is not wiped)",
+  "from": "MUS-V1aG"
+ },
+ {
+  "id": "V1aG-beside-without-the-bars",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "        val beside = shown != null && ll != null && ll.fits(at, barLane(), shown)\n",
+    "        val beside = shown != null && ll != null && ll.fits(at, barLane())\n"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aLineThatMisses*"
+  ],
+  "expect": [
+   "aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt"
+  ],
+  "note": "V1aG (review pass 2, finding 1; D208): 'beside' counted without the bars' tables, so a line that misses the shared set is offered in it and the journal never names it",
+  "from": "MUS-V1aG"
  }
 ]
