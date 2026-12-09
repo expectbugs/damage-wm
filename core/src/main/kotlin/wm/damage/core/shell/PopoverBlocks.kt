@@ -43,6 +43,33 @@ object DeckVocabulary {
     val TITLE_FACE = FontSpec(Face.SYSTEM, 13, bold = true)
     /** The body's lines and the rows. */
     val BODY_FACE = FontSpec(Face.SYSTEM, 17)
+
+    /** POP P6aF (D206 point 3): every face the glasses may draw a deck's words in — each of [Face.entries], plain and bold.
+     *  The chrome follows his Global `Font`, which he may change after the PC took a deck (decks are kept), so a deck is
+     *  held against all of them at the PC, once. */
+    val FACES: List<FontSpec> = Face.entries.flatMap { f -> listOf(false, true).map { b -> FontSpec(f, BODY_FACE.sizePx, bold = b) } }
+
+    /** What [strings] hold that a face of [FACES] cannot draw, by [covers] (the platform's own check): each character, in the
+     *  order met, with the faces that lack it; a control code (no face draws one) with none. Empty when every face draws all. */
+    fun missing(strings: Iterable<String>, covers: (String, FontSpec) -> Boolean): Map<Int, List<FontSpec>> {
+        val out = LinkedHashMap<Int, List<FontSpec>>()
+        val seen = HashSet<Int>()
+        for (s in strings) {
+            var i = 0
+            while (i < s.length) {
+                val cp = s.codePointAt(i)
+                i += Character.charCount(cp)
+                if (!seen.add(cp)) continue
+                val c = String(Character.toChars(cp))
+                val lack = if (cp < 0x20 || cp == 0x7F) emptyList() else FACES.filter { !covers(c, it) }
+                if (cp < 0x20 || cp == 0x7F || lack.isNotEmpty()) out[cp] = lack
+            }
+        }
+        return out
+    }
+
+    /** [f] as the refusal names it: its family, and "bold" where it is. */
+    fun name(f: FontSpec): String = f.face.family + if (f.bold) " bold" else ""
 }
 
 /** A body's words in one line: what a notice says where the deck could not open. */

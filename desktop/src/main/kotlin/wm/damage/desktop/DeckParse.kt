@@ -14,6 +14,7 @@ import wm.damage.core.app.DeckRefused
 import wm.damage.core.app.NoticeAsk
 import wm.damage.core.app.NoticeChoice
 import wm.damage.core.shell.DeckVocabulary
+import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 
 /*
@@ -45,7 +46,8 @@ object DeckParse {
 
     /**
      * [src] as a [Deck], or [DeckRefused] with every reason. [covers] (a face covers a string) is asked for every drawn string
-     * against its face; null skips the kinds' and the faces' checks (a stored deck read again, already taken once).
+     * against every face of [DeckVocabulary.FACES]; null skips the kinds' and the faces' checks (a stored deck read again,
+     * already taken once).
      */
     fun parse(src: JsonObject, covers: ((String, FontSpec) -> Boolean)?): Deck {
         val no = ArrayList<String>()
@@ -68,21 +70,18 @@ object DeckParse {
         if (covers != null) {
             for (k in deck.blocks.map { kindOf(it) }.distinct()) if (k !in DeckVocabulary.KINDS)
                 no += "the glasses draw no '$k' block yet (they draw ${DeckVocabulary.KINDS.joinToString()})"
-            val missing = LinkedHashSet<String>()
-            fun check(s: String, f: FontSpec) {
-                var i = 0
-                while (i < s.length) {
-                    val cp = s.codePointAt(i)
-                    i += Character.charCount(cp)
-                    val c = String(Character.toChars(cp))
-                    if (cp < 0x20 || cp == 0x7F) missing += "U+%04X".format(cp)
-                    else if (!covers(c, f)) missing += c + " (U+%04X)".format(cp)
+            // every face the glasses may draw it in, plain and bold (D206 point 3): his Global `Font` may change after a deck is kept
+            val strings = listOf(deck.title) + deck.blocks.flatMap { drawn(it) } + ask?.let { a -> a.choices.map { it.label } + listOfNotNull(a.text) }.orEmpty()
+            val missing = DeckVocabulary.missing(strings, covers).map { (cp, lack) ->
+                val u = "U+%04X".format(cp)
+                when {
+                    cp < 0x20 || cp == 0x7F -> "$u (a control code)"
+                    lack.size == DeckVocabulary.FACES.size -> String(Character.toChars(cp)) + " ($u) in any face"
+                    else -> String(Character.toChars(cp)) + " ($u) in ${lack.joinToString(", ") { DeckVocabulary.name(it) }}"
                 }
             }
-            check(deck.title, DeckVocabulary.TITLE_FACE)
-            for (b in deck.blocks) for (s in drawn(b)) check(s, DeckVocabulary.BODY_FACE)
-            ask?.let { a -> for (c in a.choices) check(c.label, DeckVocabulary.BODY_FACE); a.text?.let { check(it, DeckVocabulary.BODY_FACE) } }
-            if (missing.isNotEmpty()) no += "the glasses' faces cannot draw ${missing.joinToString(", ")}: write it with other characters"
+            if (missing.isNotEmpty()) no += "the glasses' faces cannot draw ${missing.joinToString("; ")}: write it with other characters " +
+                "(a deck is drawn in the face his Settings choose, plain or bold: ${Face.entries.joinToString { it.family }})"
             if (no.isNotEmpty()) throw DeckRefused(no)
         }
         return deck
@@ -196,7 +195,9 @@ object DeckParse {
 
     // ---- the markdown subset (`POPOVER.md` §5.1: headings, paragraphs, bullets, bold; tables; links as text) ----
 
-    private val HEADING = Regex("^ {0,3}(#{1,6})\\s+(.*?)\\s*#*\\s*$")
+    private val HEADING = Regex("^ {0,3}(#{1,6})\\s+(.*?)\\s*$")
+    /** A heading's closing `#`s: only after a space ("## Done ##"); "C#" and "#12" are words, kept (D206 point 1). */
+    private val CLOSING = Regex("\\s+#+$")
     private val RULE = Regex("^ {0,3}([-*_])(\\s*\\1){2,}\\s*$")
     private val ITEM = Regex("^(\\s*)([-*+]|\\d{1,9}[.)])\\s+(.*)$")
     private val QUOTE = Regex("^ {0,3}>\\s?(.*)$")
@@ -224,7 +225,7 @@ object DeckParse {
                 }
                 HEADING.matches(l) -> {
                     val m = HEADING.matchEntire(l)!!
-                    out += spansBlock("heading", m.groupValues[1].length, inline(m.groupValues[2]))
+                    out += spansBlock("heading", m.groupValues[1].length, inline(CLOSING.replace(m.groupValues[2], "")))
                     i++
                 }
                 RULE.matches(l) -> {
@@ -234,7 +235,9 @@ object DeckParse {
                 ITEM.matches(l) -> {
                     val m = ITEM.matchEntire(l)!!
                     val depth = m.groupValues[1].replace("\t", "    ").length / 2
-                    val words = StringBuilder(m.groupValues[3].trim())
+                    // an ordered item keeps its marker as its first words ("1. Build"; "2024. A good year" loses nothing)
+                    val marker = m.groupValues[2].takeIf { it[0].isDigit() }?.let { "$it " } ?: ""
+                    val words = StringBuilder(marker + m.groupValues[3].trim())
                     i++
                     while (i < lines.size && !startsBlock(lines[i])) words.append(' ').append(lines[i].trim()).also { i++ }
                     out += spansBlock("item", depth + 1, inline(words.toString()))

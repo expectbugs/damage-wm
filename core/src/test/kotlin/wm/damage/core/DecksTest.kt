@@ -1,6 +1,7 @@
 package wm.damage.core
 
 import java.io.IOException
+import java.net.InetAddress
 import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,6 +19,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -47,7 +49,13 @@ import wm.damage.core.app.Op
 import wm.damage.core.app.OpId
 import wm.damage.core.app.Peer
 import wm.damage.core.app.Windows
+import wm.damage.core.content.ContentHostServer
+import wm.damage.core.content.LocalContent
+import wm.damage.core.shell.DeckVocabulary
 import wm.damage.core.shell.Persistence
+import wm.damage.core.text.Face
+import wm.damage.core.text.FontSpec
+import wm.damage.core.web.LocalSecret
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
@@ -127,8 +135,8 @@ class DecksTest {
         choices?.let { put("choices", buildJsonArray { for (c in it) add(JsonPrimitive(c)) }) }
     }
 
-    /** The stand-in for the desktop's parse: paragraphs from `lines`, an ask from `choices`; a title holding `¤` is refused
-     *  at the door as the faces' check would. */
+    /** The stand-in for the desktop's parse: paragraphs from `lines`, an ask from `choices` (or `deck.v1`'s `rows`, as the
+     *  tool sends them); a title holding `¤` is refused at the door as the faces' check would. */
     private fun standIn(src: JsonObject, checked: Boolean): Deck {
         fun s(k: String) = (src[k] as? JsonPrimitive)?.content
         val title = s("title")!!
@@ -137,7 +145,9 @@ class DecksTest {
             put("id", "b$i"); put("kind", "para")
             put("spans", buildJsonArray { add(buildJsonObject { put("text", l.jsonPrimitive.content); put("marks", JsonArray(emptyList())) }) })
         } }
+        val rows = (src["rows"] as? JsonArray)?.map { it.jsonObject }?.filter { str(it, "t") != "done" }
         val ask = (src["choices"] as? JsonArray)?.let { cs -> NoticeAsk(cs.map { NoticeChoice(it.jsonPrimitive.content, "pick ${it.jsonPrimitive.content}") }) }
+            ?: rows?.let { rs -> NoticeAsk(rs.map { NoticeChoice(str(it, "id")!!, str(it, "label")!!) }, multi = rs.any { str(it, "t") == "check" }) }
         return Deck(s("id")!!, s("thread") ?: s("id")!!, title, blocks, ask, src)
     }
 
@@ -373,6 +383,110 @@ class DecksTest {
         assertIs<Answer.Seen>(local.answer)
         assertEquals("true", str(local.result as? JsonObject, "raised"))
         assertEquals(Notices.CLAUDE, r.item("d1").by)
+    }
+
+    /** D206 point 4: a deck over 64 KiB as sent is refused in words — the limit and the size met — and nothing is kept or
+     *  raised; one at the limit is taken. */
+    @Test
+    fun aDeckOverItsSizeIsRefusedInWords() {
+        val r = Rig()
+        fun sized(id: String, bytes: Int): JsonObject {
+            val base = deck(id, lines = listOf("short", "")).toString().toByteArray(Charsets.UTF_8).size
+            return deck(id, lines = listOf("short", "y".repeat(bytes - base))).also {
+                assertEquals(bytes, it.toString().toByteArray(Charsets.UTF_8).size)
+            }
+        }
+        val over = assertIs<Answer.Refused>(r.show(sized("big", Deck.MAX_BYTES + 1)).first)
+        assertEquals(Answer.INVALID, over.code)
+        assertTrue("${Deck.MAX_BYTES + 1} bytes" in over.reason && "at most ${Deck.MAX_BYTES}" in over.reason, over.reason)
+        assertFalse(Files.exists(r.store.resolve("big.json")))
+        assertNull(r.value("big"))
+        assertIs<Answer.Seen>(r.show(sized("full", Deck.MAX_BYTES)).first, "a deck at the limit is taken")
+    }
+
+    /** D206 point 4: the notice's words (the title with the first heading or paragraph) over 600 characters are refused in
+     *  words that say how to pass; the rest of the deck is not counted. */
+    @Test
+    fun aNoticeBodyOverItsBoundIsRefusedInWords() {
+        val r = Rig()
+        val title = "Shortlist"
+        val at = deck("b1", title = title, lines = listOf("é".repeat(Deck.MAX_BODY - title.length - 1), "z".repeat(5000)))
+        assertIs<Answer.Seen>(r.show(at).first, "600 characters (é is two bytes, one character) and a long second paragraph")
+        val over = assertIs<Answer.Refused>(r.show(deck("b2", title = title, lines = listOf("é".repeat(Deck.MAX_BODY - title.length)))).first)
+        assertEquals(Answer.INVALID, over.code)
+        assertTrue("${Deck.MAX_BODY + 1} characters" in over.reason && "at most ${Deck.MAX_BODY}" in over.reason &&
+            "heading first" in over.reason, over.reason)
+        assertFalse(Files.exists(r.store.resolve("b2.json")))
+        assertNull(r.value("b2"))
+    }
+
+    /** D206 point 3: the faces' check holds every face, plain and bold — a stand-in for the platform's check where Fira Sans
+     *  lacks ′ and JetBrains Mono bold lacks ‼; a control code is named with no face. */
+    @Test
+    fun theGlyphCheckHoldsEveryFacePlainAndBold() {
+        val covers: (String, FontSpec) -> Boolean = { s, f ->
+            !(s == "′" && f.face == Face.LIST) && !(s == "‼" && f.face == Face.MONO && f.bold) }
+        val got = DeckVocabulary.missing(listOf("a ′ b", "‼ c\t", "′ again"), covers)
+        assertEquals(listOf(0x2032, 0x203C, 0x09), got.keys.toList())
+        assertEquals(listOf("Fira Sans", "Fira Sans bold"), got.getValue(0x2032).map { DeckVocabulary.name(it) })
+        assertEquals(listOf("JetBrains Mono bold"), got.getValue(0x203C).map { DeckVocabulary.name(it) })
+        assertEquals(emptyList(), got.getValue(0x09))
+        assertTrue(DeckVocabulary.missing(listOf("plain words · 3 €"), covers).isEmpty())
+    }
+
+    /**
+     * D206 point 6: `tools/damage-show` against the real wire — a content host on a loopback port of its own over this rig's
+     * record, the door and the decks' scope registered as the PC's start does, the local secret in the rig's temp directory.
+     * The tool runs as a child (`python3 -I`), its data directory, port and config all in that directory and its HOME too, so
+     * no default reaches his store or his service; each run is bounded here and ended by its own handle only.
+     */
+    @Test
+    fun theToolSpeaksTheRealWire() {
+        val r = Rig()
+        LocalSecret.ensure(root)
+        val net = AppNet(r.host, mapOf("t" to 1))
+        closers += { net.close() }
+        net.register(r.decks)
+        net.serveDecks(r.decks)
+        val server = ContentHostServer(LocalContent(Files.createDirectories(root.resolve("books"))), 0, "shared-token", app = net,
+            localSecret = { LocalSecret.read(root) }, bindAddress = InetAddress.getLoopbackAddress()).also { it.start() }
+        closers += { server.close() }
+        fun tool(vararg args: String): Triple<Int, String, String> {
+            val script = generateSequence(Path.of("").toAbsolutePath()) { it.parent }.map { it.resolve("tools/damage-show") }
+                .first { Files.isRegularFile(it) }
+            val out = root.resolve("tool.out")
+            val err = root.resolve("tool.err")
+            val pb = ProcessBuilder(listOf("python3", "-I", script.toString(), "--data-dir", root.toString(),
+                "--port", server.boundPort.toString(), "--config", root.resolve("none.json").toString()) + args)
+                .directory(root.toFile()).redirectOutput(out.toFile()).redirectError(err.toFile())
+            pb.environment()["HOME"] = root.toString()
+            val p = pb.start()
+            try {
+                if (!p.waitFor(60, TimeUnit.SECONDS)) fail("damage-show ${args.toList()} did not end within 60 s: ${Files.readString(err)}")
+                return Triple(p.exitValue(), Files.readString(out), Files.readString(err))
+            } finally {
+                if (p.isAlive) p.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
+            }
+        }
+        Files.writeString(root.resolve("d.json"), """{"id":"w1","title":"Shortlist","lines":["two left"]}""")
+        val (c1, o1, e1) = tool("deck", root.resolve("d.json").toString())
+        assertEquals(3, c1, "the rig holds no phone connection: recorded, not in reach — $o1 $e1")
+        assertTrue("w1 recorded on the PC" in o1 && "not in reach" in o1, o1)
+        assertEquals(Notices.CLAUDE, r.item("w1").by)
+        Files.writeString(root.resolve("q.json"),
+            """{"id":"w2","title":"Which?","rows":[{"t":"radio","id":"a","label":"A"},{"t":"radio","id":"b","label":"B"}]}""")
+        val (c2, _, e2) = tool("ask", root.resolve("q.json").toString(), "--for", "1")
+        assertEquals(3, c2, e2)
+        assertTrue("--wait w2" in e2, e2)
+        r.answer("w2", "a")
+        val (c3, o3, e3) = tool("--wait", "w2", "--for", "30")
+        assertEquals(0, c3, "$o3 $e3")
+        val waited = Json.parseToJsonElement(o3).jsonObject
+        assertEquals(Notices.ANSWERED, str(waited, "state"))
+        assertEquals(listOf("a"), waited["answer"]!!.jsonObject["choices"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val (c4, o4, e4) = tool("--result", "w2")
+        assertEquals(0, c4, e4)
+        assertEquals(Notices.ANSWERED, str(Json.parseToJsonElement(o4).jsonObject, "state"))
     }
 
     /** A lane connection driven in process (PairingTest's). */

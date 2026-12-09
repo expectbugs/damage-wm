@@ -23,7 +23,8 @@ JSON on stdout; `state` says how: ANSWERED, or DISMISSED / WITHDRAWN / SUPERSEDE
 3 recorded on the PC and not visible now (the phone is not in reach: it arrives when the phone is back;
 or Quiet hours hold it to their end), or a wait ended with no ending yet (the ask stands: --wait ID) ·
 2 refused (the reason on stderr: the form, a block kind the glasses do not draw yet, a character their
-faces cannot draw, an id that holds another deck, an id the PC does not hold) · 1 transport (no local
+faces cannot draw, a deck over 64 KiB as sent or a notice over 600 characters, an id that holds another
+deck, an id the PC does not hold) · 1 transport (no local
 secret, no service on the port, a connection that ended, the PC could not keep the deck). It never says
 that he saw anything: the PC knows what it recorded and whether the phone is connected, nothing more.
 
@@ -47,6 +48,7 @@ from pathlib import Path
 
 OK, TRANSPORT, REFUSED, NOT_VISIBLE = 0, 1, 2, 3
 MAX_FRAME = 4 << 20                 # core/app/AppWire.kt MAX_FRAME
+MAX_DECK = 64 << 10                 # core/app/Decks.kt Deck.MAX_BYTES: the deck as sent (its JSON, UTF-8), checked here first
 LANE_PROTO = 4                      # core/app/AppWire.kt PROTO
 ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')   # core/app/Decks.kt Deck.validId
 SCOPE = 'decks/'                    # core/app/DeckDoor.kt SCOPE
@@ -164,6 +166,15 @@ class Tool:
             return REFUSED
         if ask and 'rows' not in deck:
             self.say("an ask carries 'rows' (check, radio, text, done); without them push it with `deck`")
+            return REFUSED
+        try:
+            size = len(json.dumps(deck, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+        except UnicodeEncodeError as e:
+            self.say(f'{src} holds text that is not UTF-8 ({e.reason}): write it with other characters')
+            return REFUSED
+        if size > MAX_DECK:      # refused here, never sent: the same deck would be refused each time it is sent
+            self.say(f'the deck is {size} bytes as sent (its JSON); the PC takes at most {MAX_DECK} (64 KiB): keep what '
+                     'he reads at a glance and leave the rest out')
             return REFUSED
         did = deck['id']
         got = self.connect()
@@ -376,6 +387,7 @@ def selftest() -> int:
             self.decks: dict[str, dict] = {}       # id -> state (`state`, `occ`, `ending`?)
             self.phone = True
             self.refuse = None                      # (code, reason) for the next show
+            self.ops = 0                            # the shows that reached it
             self.drop_after_sub = False
             self.subs: list[tuple[socket.socket, str]] = []
             self.lock = threading.Lock()
@@ -428,6 +440,7 @@ def selftest() -> int:
                 s.close()
 
         def show(self, s, op):
+            self.ops += 1
             deck = op['params']['deck']
             did = deck['id']
             ans = {'t': 'ans', 'conn': op['conn'], 'k': op['k']}
@@ -500,6 +513,16 @@ def selftest() -> int:
             bad = root / 'bad.json'
             bad.write_text('[1, 2]')
             check('deck: not an object -> 2', run(root, si.port, 'deck', str(bad))[0] == REFUSED)
+            ops = si.ops
+            big = root / 'big.json'
+            big.write_text(json.dumps({'id': 'big', 'title': 'Log', 'blocks': [{'t': 'markdown', 'md': 'x' * MAX_DECK}]}))
+            c, o, e = run(root, si.port, 'deck', str(big))
+            check('deck: over 64 KiB as sent -> 2, the limit and the size said, nothing sent',
+                  c == REFUSED and f'at most {MAX_DECK}' in e and 'bytes as sent' in e and si.ops == ops, (c, e, si.ops - ops))
+            lone = root / 'lone.json'
+            lone.write_text('{"id": "lone", "title": "\\ud800"}')
+            c, o, e = run(root, si.port, 'deck', str(lone))
+            check('deck: text that is not UTF-8 -> 2, nothing sent', c == REFUSED and 'not UTF-8' in e and si.ops == ops, (c, e))
             closed = socket.socket()
             closed.bind(('127.0.0.1', 0))
             free = closed.getsockname()[1]

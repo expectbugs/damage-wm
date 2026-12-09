@@ -3,6 +3,7 @@ package wm.damage.desktop
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -12,6 +13,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import wm.damage.core.app.Deck
 import wm.damage.core.app.DeckRefused
+import wm.damage.core.shell.DeckVocabulary
+import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 
 /*
@@ -98,6 +101,50 @@ class DeckParseTest {
         val pua = refused("""{"id":"a","title":"plain","blocks":[{"t":"markdown","md":"x  y"}]}""", real::covers)
         assertTrue("U+E000" in pua, pua)
         DeckParse.parse(j("""{"id":"a","title":"Café · 9 Prevosts","blocks":[{"t":"markdown","md":"déjà vu — 3 €"}]}"""), real::covers)
+    }
+
+    /** D206 point 3: a deck is held against every face the glasses may draw it in, plain and bold (his Global `Font` may
+     *  change after the deck is kept): a character Clear Sans draws and another face lacks is refused, the face named. The
+     *  character is found through the platform's own check, from a few the faces are likely to differ on. */
+    @Test
+    fun aCharacterAnotherFaceLacksIsRefusedNamingTheFace() {
+        val real = AwtText()
+        val candidates = "′″‼≡∩─│┌✓✗"
+        val found = candidates.codePoints().toArray().asSequence().map { String(Character.toChars(it)) }.mapNotNull { c ->
+            val sys = listOf(false, true).all { b -> real.covers(c, FontSpec(Face.SYSTEM, 17, bold = b)) }
+            val lack = Face.entries.filter { it != Face.SYSTEM }
+                .flatMap { f -> listOf(false, true).filter { b -> !real.covers(c, FontSpec(f, 17, bold = b)) }.map { f to it } }
+            if (sys && lack.isNotEmpty()) c to lack.first() else null
+        }.firstOrNull()
+        val (c, face) = assertNotNull(found, "one of $candidates is drawn by Clear Sans and lacked by another face (the faces as installed)")
+        val why = refused("""{"id":"a","title":"plain","blocks":[{"t":"markdown","md":"a $c b"}]}""", real::covers)
+        val name = DeckVocabulary.name(FontSpec(face.first, 17, bold = face.second))
+        assertTrue("U+%04X".format(c.codePointAt(0)) in why && name in why, "$c and $name in: $why")
+    }
+
+    /** D206 point 1: a heading loses only a closing run of `#` after a space; a word ending in `#` and a `#12` are kept. */
+    @Test
+    fun aHeadingKeepsEveryWordAndLosesOnlyItsClosingRun() {
+        fun heading(md: String): String {
+            val b = DeckParse.markdown(md).single()
+            assertEquals("heading", Deck.kindOf(b), md)
+            return spans(b).joinToString("") { it.first }
+        }
+        assertEquals("Learn C#", heading("## Learn C#"))
+        assertEquals("Done", heading("## Done ##"))
+        assertEquals("Issue #12", heading("## Issue #12"))
+        assertEquals("##", heading("## ##"), "a heading of # signs only keeps them")
+        assertEquals("#", heading("#  #"))
+        assertEquals("#", heading("# # #"))
+    }
+
+    /** D206 point 2: an ordered item keeps its marker as its first words; a prose line that opens with a number and a full
+     *  stop loses nothing. */
+    @Test
+    fun anOrderedItemKeepsItsMarker() {
+        val b = DeckParse.markdown("1. Build\n2) Ship **it**\n\n2024. A good year\n- a bullet")
+        assertEquals(listOf("item", "item", "item", "item"), b.map { Deck.kindOf(it) })
+        assertEquals(listOf("1. Build", "2) Ship it", "2024. A good year", "a bullet"), b.map { x -> spans(x).joinToString("") { it.first } })
     }
 
     @Test

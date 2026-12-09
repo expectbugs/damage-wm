@@ -18,7 +18,8 @@ import wm.damage.core.util.Log
  * POP P6a (`POPOVER.md` §5.1–§5.4; POP-spec O3, O9; D201 L1–L4, L10–L12): the PC's half of the Claude path — the deck door,
  * the store `<dataDir>/decks/` and each deck's scope. Built by both PC host builders (`desktop`'s `deckParts`), which hand
  * in the parse (`deck.v1`, the glasses' kinds and faces: `desktop`'s `DeckParse`) and the writer (`Persistence.writeAtomic`).
- *  - The door ([show], on the core executor, one call at a time): the deck parsed; its file `<id>.json`
+ *  - The door ([show], on the core executor, one call at a time): the deck held to its bounds in words ([Deck.MAX_BYTES],
+ *    [Deck.MAX_BODY]) and parsed; its file `<id>.json`
  *    written when absent and never over another (the same id with other content is refused in words); a deck whose ending
  *    stands, or that the record shows already, or whose raise is in flight, raises nothing — so one deck sent twice is ONE
  *    occurrence and an answered ask is never raised again; else raised as the agent `claude` ([NoticeCore.raiseAgent],
@@ -26,7 +27,8 @@ import wm.damage.core.util.Log
  *  - The endings (`<id>.answer.json`): written from the record's change flow on the executor, whether or not a tool
  *    waits — the record's first ending of the deck's occurrence (with who and when), or SUPERSEDED when a new deck on its
  *    thread replaced it unended; once, never written over; caught up at the process start. A write that fails is said
- *    (log and journal) and tried again at the next start; the scope derives the ending from the record meanwhile.
+ *    (log and journal) and tried again at the next start while the thread's record still shows that deck; the scope
+ *    derives the ending from the record meanwhile.
  *  - The scope `decks/<id>` (level view): the deck's document, its ask, its state and ending, described again on every
  *    change to an agent's record. The tool's wait reads it; the glasses' presenter fetches the document there (P6b).
  * Nothing here moves or deletes a file; the only writes are new files under the store.
@@ -66,6 +68,11 @@ class Deck(
         private val ID = Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
         /** How an id is written, in the refusal's words. */
         const val ID_RULE = "1–64 letters, digits, '-' or '_', starting with a letter or digit"
+        /** POP P6aF (D206 point 4): the bounds the door holds a deck to, said in words when met. The deck as sent (its JSON,
+         *  UTF-8 bytes; `tools/damage-show` checks it before it sends, far under the lane's `AppWire.MAX_FRAME`) ... */
+        const val MAX_BYTES = 64 * 1024
+        /** ... and the notice's words ([body]: the title with the first heading or paragraph), in characters. */
+        const val MAX_BODY = 600
 
         /** True when [s] is a deck's id or thread as the form takes it (a file name under the store, a record id's part). */
         fun validId(s: String): Boolean = ID.matches(s)
@@ -118,11 +125,19 @@ class Decks(
     override fun show(op: Op, reply: (Answer, JsonElement?) -> Unit) {
         val src = op.params["deck"] as? JsonObject
             ?: return reply(Answer.Refused("the op carries the deck as params.deck", Answer.INVALID), null)
+        val bytes = src.toString().toByteArray(Charsets.UTF_8).size
+        if (bytes > Deck.MAX_BYTES) return reply(Answer.Refused("the deck is $bytes bytes as sent (its JSON); the PC takes " +
+            "at most ${Deck.MAX_BYTES} (64 KiB): keep what he reads at a glance and leave the rest out", Answer.INVALID), null)
         val deck = try {
             parse(src, true)
         } catch (e: DeckRefused) {
             return reply(Answer.Refused(e.reasons.joinToString("; "), Answer.INVALID), null)
         }
+        val body = deck.body()
+        val chars = body.codePointCount(0, body.length)
+        if (chars > Deck.MAX_BODY) return reply(Answer.Refused("the notice's words (the title with the first heading or " +
+            "paragraph) are $chars characters; a notice takes at most ${Deck.MAX_BODY}: write a shorter title or first " +
+            "paragraph, or put a short heading first (the rest of the deck is not counted)", Answer.INVALID), null)
         if (op.targets != listOf(deck.id))
             return reply(Answer.Refused("the op's one target is the deck's id \"${deck.id}\"", Answer.INVALID), null)
         val file = deckFile(deck.id)
