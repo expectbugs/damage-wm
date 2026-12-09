@@ -21408,7 +21408,7 @@
   "file": "shell/Notifications.kt",
   "edits": [
    [
-    "            if (n.actions != cur.actions || n.ask != cur.ask) resetRows() else if",
+    "            if (n.actions != cur.actions || n.ask != cur.ask || n.doc != cur.doc) resetRows() else if",
     "            if"
    ]
   ],
@@ -21419,7 +21419,7 @@
    "nothingOfOneBoxReachesTheNext_P3bF",
    "aNewEpisodePutsTheCursorBack_P3bF"
   ],
-  "note": "P3bF (b 4, D80 item 4): a new episode over an acknowledged box keeps its cursor and its dim row [re-pointed at POP-P5: an ask's change also resets the rows]",
+  "note": "P3bF (b 4, D80 item 4): a new episode over an acknowledged box keeps its cursor and its dim row [re-pointed at POP-P5: an ask's change also resets the rows] [re-pointed at POP-P6b: a change of the card's address also resets the rows]",
   "from": "POP-P3bF"
  },
  {
@@ -21796,8 +21796,8 @@
   "file": "shell/Popover.kt",
   "edits": [
    [
-    "        val told = s.body ?: return least\n",
-    "        val told = s.body?.takeIf { it.isEmpty() } ?: return least\n"
+    "        return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, confirmMaxW(l)))\n",
+    "        return least\n"
    ]
   ],
   "tests": [
@@ -21806,7 +21806,7 @@
   "expect": [
    "aConfirmThatCannotBeDrawnWholeRaisesBeforeAnythingIsTouched_P4a"
   ],
-  "note": "P4a (D96 item 7): a confirm stays at the least width",
+  "note": "P4a (D96 item 7): a confirm stays at the least width [re-pointed at POP-P6b: the width is measured once per (spec, layout, face), in measuredW]",
   "from": "POP-P4a"
  },
  {
@@ -24846,7 +24846,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (sleep != null && notifications.active && notifications.focused && !keyboard.open && notifications.rowsOf(notifications.current!!) > 0) {\n",
+    "        if (sleep != null && (keyboard.open || menu.open || notifications.active && notifications.focused)) {\n",
     "        if (false) {\n"
    ]
   ],
@@ -24856,7 +24856,7 @@
   "expect": [
    "aDoneOnTheDarkPanelSendsNoAnswerAndTheAskIsThereAtTheWake"
   ],
-  "note": "P5F (review item 4; D110 item 2's class): in the firmware's Silent Mode a focused box with rows takes gestures, so a Done on the dark panel answers",
+  "note": "P5F (review item 4; D110 item 2's class): in the firmware's Silent Mode a focused box with rows takes gestures, so a Done on the dark panel answers [re-pointed at POP-P6bF: the guard also takes in a deck's notice, the keyboard and a menu; again at POP-P6bG: every focused box (D215)]",
   "from": "POP-P5F"
  },
  {
@@ -25152,5 +25152,347 @@
   ],
   "note": "V1aG (review pass 2, finding 1; D208): 'beside' counted without the bars' tables, so a line that misses the shared set is offered in it and the journal never names it",
   "from": "MUS-V1aG"
+ },
+ {
+  "id": "P6A-resend-after-ending-raises",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "        if (ended != null) return reply(Answer.Seen, made(deck, raised = false))\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "aDeckANewerOneReplacedIsNotRaisedAgainOverIt"
+  ],
+  "note": "pin 1: a deck whose ending stands (here SUPERSEDED) is raised again when it is sent again",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6A-resend-of-shown-raises",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "        if (current(deck.thread).first?.let { deckOf(it) } == deck.id) return reply(Answer.Seen, made(deck, raised = false))\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "oneDeckSentTwiceIsOneOccurrence"
+  ],
+  "note": "pin 1: a deck the record shows is raised again (a second occurrence) when it is sent again",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6A-no-join-in-flight",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "        joining[deck.id]?.let { it += reply; return }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "twoSendsBeforeTheRaiseLandsAreOneOccurrence"
+  ],
+  "note": "pin 1: a second send while the first raise is in flight raises a second occurrence",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6A-ending-not-written",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "            if (r != null && d != null && !r.live) writeOnce(endingFile(d), ending(d, r, item), \"the ending of deck $d\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "anAnswerGivenWhileNoToolWaitsReachesItsFile"
+  ],
+  "note": "pin 2: an answer given while no tool waits never reaches <id>.answer.json",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6A-no-catch-up-at-start",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "                if (d != null && !r.live) writeOnce(endingFile(d), ending(d, r, item), \"the ending of deck $d\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "anEndingTheLastProcessDidNotWriteIsWrittenAtTheStart"
+  ],
+  "note": "pin 2: an ending the last process applied and did not write is never written",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6A-superseded-not-written",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "            if (was?.deck != null && was.deck != d && !was.ended)\n                writeOnce(endingFile(was.deck), superseded(was.deck, thread, d, item), \"the ending of deck ${was.deck}\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "aDeckANewerOneReplacedIsNotRaisedAgainOverIt"
+  ],
+  "note": "pin 2: a deck a newer one replaced gets no SUPERSEDED ending, so a resend raises it over the newer one",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6A-same-id-other-deck-taken",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "        if (stored != null && stored != src)\n            return reply(Answer.Refused(\"the id \\\"${deck.id}\\\" holds another deck ($file); give this deck an id of its own\", Answer.INVALID), null)\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "theSameIdWithOtherContentIsRefusedAndItsFileKept"
+  ],
+  "note": "pin 4: the same id with other content is taken (raised as the stored deck's id) instead of refused in words",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6A-written-over",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "        if (!Files.exists(file)) {\n            if (!Files.notExists(file)) throw IOException(\"cannot tell whether it exists\")\n            write(",
+    "        run {\n            write("
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "anEndingFileAlreadyThereIsNeverWrittenOver"
+  ],
+  "note": "pin 4: an ending already on disk is written over by a later one",
+  "from": "POP-P6a"
+ },
+ {
+  "id": "P6AF-faces-clear-sans-only",
+  "file": "shell/PopoverBlocks.kt",
+  "edits": [
+   [
+    "    val FACES: List<FontSpec> = Face.entries.flatMap { f ->",
+    "    val FACES: List<FontSpec> = listOf(Face.SYSTEM).flatMap { f ->"
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "theGlyphCheckHoldsEveryFacePlainAndBold"
+  ],
+  "note": "D206 point 3: the faces' check holds Clear Sans only (as P6a did); a character another face lacks is taken",
+  "from": "POP-P6aF"
+ },
+ {
+  "id": "P6AF-faces-plain-only",
+  "file": "shell/PopoverBlocks.kt",
+  "edits": [
+   [
+    "listOf(false, true).map { b -> FontSpec(f, BODY_FACE.sizePx, bold = b) }",
+    "listOf(false).map { b -> FontSpec(f, BODY_FACE.sizePx, bold = b) }"
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "theGlyphCheckHoldsEveryFacePlainAndBold"
+  ],
+  "note": "D206 point 3: the faces' check holds the plain faces only; a character a bold face lacks is taken",
+  "from": "POP-P6aF"
+ },
+ {
+  "id": "P6AF-no-size-bound",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "        if (bytes > Deck.MAX_BYTES) return reply(",
+    "        if (bytes > Int.MAX_VALUE - 1) return reply("
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "aDeckOverItsSizeIsRefusedInWords"
+  ],
+  "note": "D206 point 4: a deck over 64 KiB as sent is taken whole",
+  "from": "POP-P6aF"
+ },
+ {
+  "id": "P6AF-no-body-bound",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "        if (chars > Deck.MAX_BODY) return reply(",
+    "        if (chars > Int.MAX_VALUE - 1) return reply("
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "aNoticeBodyOverItsBoundIsRefusedInWords"
+  ],
+  "note": "D206 point 4: notice words over 600 characters become the record's body whole",
+  "from": "POP-P6aF"
+ },
+ {
+  "id": "P6B-deck-tap-keeps-box",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        dismissNotice(markRead = true, clearing = false, op = wm.damage.core.app.Notices.OPEN)\n",
+    "        n.record?.let { noticeInput?.open(it) }\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest*"
+  ],
+  "expect": [
+   "aTapOnADecksNoticeOpensItsCardWithOneOpenAndTheBoxDoesNotComeBack"
+  ],
+  "note": "ruling 1: the tap sends its open but keeps the box, which comes back at the card's close and opens it again",
+  "from": "POP-P6b"
+ },
+ {
+  "id": "P6B-card-row-ends-ask",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            i < 0 -> askCard(n)\n",
+    "            i < 0 -> openDeckNotice(n)\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest*"
+  ],
+  "expect": [
+   "theAsksCardRowOpensTheCardOverItAndItsDraftIsKept"
+  ],
+  "note": "ruling 5: the ask's card row goes the deck notice's way: it sends an open and takes the ask and its draft away",
+  "from": "POP-P6b"
+ },
+ {
+  "id": "P6BF-dark-deck-notice-takes-tap",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "notifications.active && notifications.focused)) {\n",
+    "notifications.active && notifications.focused && notifications.current!!.doc == null)) {\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.aDecksNoticeTakesNoTap*"
+  ],
+  "expect": [
+   "aDecksNoticeTakesNoTapOnTheDarkPanel_P6bF"
+  ],
+  "note": "P6b-V1 item 1 (D110 item 2's class): in the firmware's Silent Mode a deck's notice takes a tap: its card opens on the dark panel and `open` is sent [re-pointed at POP-P6bG: the guard takes every focused box (D215); the mutant leaves a deck's notice out of it]",
+  "from": "POP-P6bF"
+ },
+ {
+  "id": "P6BF-dark-keyboard-takes-gesture",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (sleep != null && (keyboard.open || menu.open ||",
+    "        if (sleep != null && (menu.open ||"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.theKeyboardTakesNoGesture*"
+  ],
+  "expect": [
+   "theKeyboardTakesNoGestureOnTheDarkPanel_P6bF"
+  ],
+  "note": "P6bF's sweep of D110 item 2's class: the keyboard takes gestures on the dark panel (a tap types, a double tap closes it)",
+  "from": "POP-P6bF"
+ },
+ {
+  "id": "P6BF-dark-menu-takes-tap",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "(keyboard.open || menu.open ||",
+    "(keyboard.open ||"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.aMenuOpenedInTheSleep*"
+  ],
+  "expect": [
+   "aMenuOpenedInTheSleepTakesNoTap_P6bF"
+  ],
+  "note": "P6bF's sweep of D110 item 2's class: a menu opened in the sleep takes a tap on the dark panel and commits a row unseen",
+  "from": "POP-P6bF"
+ },
+ {
+  "id": "P6BF-ask-row-not-shifted",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        val i = notifications.row - card\n",
+    "        val i = notifications.row\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.theAsksCardRow*"
+  ],
+  "expect": [
+   "theAsksCardRowOpensTheCardOverItAndItsDraftIsKept"
+  ],
+  "note": "P6b-V1 item 8 (a), D209 ruling 5: the ask's row index not shifted by its card's row, so a tap on a choice ticks the one below",
+  "from": "POP-P6bF"
+ },
+ {
+  "id": "P6BG-dark-plain-notice-takes-tap",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "notifications.active && notifications.focused)) {\n",
+    "notifications.active && notifications.focused &&\n                (notifications.rowsOf(notifications.current!!) > 0 || notifications.current!!.doc != null))) {\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.aPlainNoticeTakesNoGesture*"
+  ],
+  "expect": [
+   "aPlainNoticeTakesNoGestureOnTheDarkPanelAndTheTapActsAtTheWake_P6bG"
+  ],
+  "note": "D215 (no box takes a gesture on a dark panel): in the firmware's Silent Mode a plain notice (no rows, no card) takes a tap or a double tap: it is dismissed and marked read unseen, and its `dismiss` is sent",
+  "from": "POP-P6bG"
  }
 ]
