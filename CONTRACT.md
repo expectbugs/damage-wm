@@ -462,10 +462,16 @@ The notice policy (gating, coalescing, read state) moves from `Notifications.kt`
    versus dismissed is usage data the later agents need). **Dismissed** on one interface is gone on all — except a
    dismiss on the TV, which hides it on the TV only (§10.4). **Read and dismiss come only from input:** Silent Mode's
    5 s drop (`S/Shell.kt:2400-2404`, `S/Notifications.kt:298-303`) sends nothing.
-3. Actions on a notice (not built: a reminder's `Done` and `Snooze 1 h`, an alert's `Acknowledge` once S1-5 moves the
-   alerts here, `Open`) are ordinary ops of their window from the interface that pressed them, ordered by that window's
-   rule. A button outside Damage (Android, the desktop) offers only reversible actions; anything with a confirm opens
-   the app (`INTERFACES.md` §7).
+3. Actions on a notice. **As built (read):** a bus alert's `Acknowledge` is the host's action, not a window's op — a
+   tap on its row starts it through the host's one door, `Shell.noticeActions` (`S/Shell.kt:399`, `actOnRow` :1927);
+   on the phone that door is `AlertAckDoor` (`C/bastion/AlertDelivery.kt:259`), which sends the bus channel's `ack
+   {id, episode}` through `RemoteBastion.ack`, the same request as the Android notification's button. The PC's shell
+   has no door: there the row says so and nothing is sent. `Open` is no action of its own: it is the first row's label
+   where a notice names a window, the word for what a tap on the box does (`Notifications.firstRow`,
+   `S/Notifications.kt:399`); only host notices carry actions and they name no window, so no box shows it today.
+   **Not built:** a reminder's `Done` and `Snooze 1 h` — ordinary ops of their window from the interface that pressed
+   them, ordered by that window's rule. A button outside Damage (Android, the desktop) offers only reversible actions;
+   anything with a confirm opens the app (`INTERFACES.md` §7).
 4. Records leave the live table when dismissed, answered or withdrawn; their history stays in day files (the Notices window later).
 
 ### 7.3 Delivery, urgency, quiet hours
