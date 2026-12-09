@@ -1831,14 +1831,13 @@ class Shell(
                 else -> chordArmedAtMs = 0L    // any other gesture ends the chord
             }
         }
-        // POP P5F (review item 4; D110 item 2's class: no box takes a tap on a dark panel): in the firmware's Silent Mode a focused
-        // box with rows — an ask, a notice's action rows — takes no gesture, however it came to be up there (an arrival in the
-        // sleep shows the queue's head again); nothing he cannot see is answered or started. It waits as it is for the wake.
-        // POP P6bF (review item 1, the class swept): nor a deck's notice (no rows; a tap opens its card and sends `open`), the
-        // keyboard (over an ask or a window: a tap types, its send key sends the line) or a menu (the sleep closed any that was up;
-        // one opened in the sleep — an async completion, a window's own tap — would commit a row unseen)
-        if (sleep != null && (keyboard.open || menu.open || notifications.active && notifications.focused &&
-                (notifications.rowsOf(notifications.current!!) > 0 || notifications.current!!.doc != null))) {
+        // POP P5F (review item 4; D110 item 2's class: no box takes a tap on a dark panel), as ruled in D215: in the firmware's
+        // Silent Mode a focused notice box of ANY kind — an ask, a notice's action rows, a deck's notice, a plain one — takes no
+        // gesture, however it came to be up there (an arrival in the sleep shows the queue's head again): nothing he cannot see
+        // is answered, started, dismissed or marked read. It waits as it is for the wake. Nor the keyboard (POP P6bF: over an ask
+        // or a window, a tap types and its send key sends the line) or a menu (the sleep closed any that was up; one opened in the
+        // sleep — an async completion, a window's own tap — would commit a row unseen). The chord's wheel, above, is a view change
+        if (sleep != null && (keyboard.open || menu.open || notifications.active && notifications.focused)) {
             val box = if (keyboard.open) "the keyboard" else if (menu.open) "the menu" else "the box"
             journal.note("notice", "a gesture on the dark panel (type $type): $box takes none until the wake")
             return

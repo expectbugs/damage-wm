@@ -890,6 +890,9 @@ object Snapshot {
         shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · MOM", "t2", "running a little late", "14:40"))
         settle(shell)
         save(sim, out, "08g-ask-notice-beneath")            // a notice over an ask waits behind it (its +1)
+        // POP P6bG: the keyboard's close brought the ask up with its grace (`Shell.closeKeyboardSurface`); a gesture before its
+        // focus goes to the window under it, so the dismissal waits for the focus
+        waitFor("the ask focused over the notice") { shell.notifications.current?.ask != null && shell.notifications.focused && shell.isQuiescent() }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // the ask dismissed (no record here: nothing sent)
         waitFor("the notice behind it focused") { shell.notifications.current?.ask == null && shell.notifications.focused && shell.isQuiescent() }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
@@ -940,7 +943,9 @@ object Snapshot {
         settle(shell)
         save(sim, out, "08k-ask-card-open")                // the card over the ask, which waits beneath it
         shell.postGesture(EvenHubMsg.EV_CLICK)             // the card closes: the ask comes back as it was
-        waitFor("the ask back") { !shell.menuIsOpen && shell.notifications.current?.ask != null && shell.isQuiescent() }
+        // POP P6bG: it comes back with its grace (`Shell.closeMenuSurface`, P3a's rule) — focus at the grace's end. A double tap
+        // before it went to the Reader under it, the ask stayed the queue's head and scene 25's dismissal took it
+        waitFor("the ask back") { !shell.menuIsOpen && shell.notifications.current?.ask != null && shell.notifications.focused && shell.isQuiescent() }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
         settle(shell)
         fetch.detach(shell.deckSink)

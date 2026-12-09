@@ -245,9 +245,13 @@ class NoticeMirrorTest {
         val store = mapOf("decks/ok" to buildJsonObject { put("title", "T") })
         val f = wm.damage.core.app.DeckFetch.local { s -> asked += s; if (s == "decks/bad") throw java.io.IOException("unreadable") else store[s] }
         f.attach { a, _ -> got += a }
-        f.want("decks/ok"); f.want("decks/none"); f.want("decks/bad"); f.want("elsewhere/x")
-        waitUntilBlocking { got.size == 1 && f.pending().size == 1 }
-        assertEquals(listOf("decks/ok", "decks/none", "decks/bad"), asked.toList(), "each asked once; no other scope")
+        // POP P6bG: ONE evaluation decides, and it covers what is asserted. The PC's lane asks on the fetch's one thread in the
+        // order wanted, so the card that lands is wanted last: when it is here the other two have been asked and refused. (The
+        // old wait, `got.size == 1 && pending().size == 1` with the card wanted first, was true between the second refusal and
+        // the third ask: red 4 and 7 runs of 20.)
+        f.want("decks/none"); f.want("decks/bad"); f.want("elsewhere/x"); f.want("decks/ok")
+        waitUntilBlocking { got.size == 1 }
+        assertEquals(listOf("decks/none", "decks/bad", "decks/ok"), asked.toList(), "each asked once, in the order wanted; no other scope")
         assertEquals(listOf("decks/bad"), f.pending(), "a card the PC holds none of is not asked again; one it could not read is")
         assertTrue(f.why("decks/none").startsWith("The PC has no such card"), f.why("decks/none"))
         assertTrue(f.why("decks/bad").startsWith("The PC could not send the card"), f.why("decks/bad"))

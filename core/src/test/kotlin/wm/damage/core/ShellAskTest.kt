@@ -53,7 +53,8 @@ class ShellAskTest {
         val answers = CopyOnWriteArrayList<Triple<NoticeRef, NoticeAnswer, Long>>()
         val dismissed = CopyOnWriteArrayList<NoticeRef>()
         val opened = CopyOnWriteArrayList<NoticeRef>()
-        override fun read(ref: NoticeRef) {}
+        val reads = CopyOnWriteArrayList<NoticeRef>()
+        override fun read(ref: NoticeRef) { reads += ref }
         override fun dismiss(ref: NoticeRef) { dismissed += ref }
         override fun open(ref: NoticeRef) { opened += ref }
         override fun minute() {}
@@ -588,6 +589,52 @@ class ShellAskTest {
             settle(r.shell)
             r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                 // a stray tap on the dark panel
             assertEquals(true to emptyList<Int>(), r.shell.onLoop { r.shell.menuIsOpen to rows.toList() }, "no row committed; the menu waits")
+        }
+    }
+
+    /** A made-up plain notice as the record holds it: no rows, no card. */
+    private fun plainRec(thread: String): NoticeRecord = Notices.parse("claude:$thread", buildJsonObject {
+        put("occ", "1"); put("raisedAt", RAISED_AT); put("source", "claude"); put("body", "The backup finished · 41 MB")
+        put("urgency", Notices.NORMAL); put("gatedBy", "Claude"); put("state", Notices.RAISED); put("kind", Notices.NOTICE)
+    })!!
+
+    /** The pin of D215 (watched: with the guard asking for rows or a card, the tap on the dark panel dismissed the plain notice and
+     *  sent its `dismiss`): in the glasses' Silent Mode a plain notice — no rows, no card — takes no tap and no double tap. The box
+     *  stays up and unread and nothing is sent; at the wake the same tap acts. */
+    @Test
+    fun aPlainNoticeTakesNoGestureOnTheDarkPanelAndTheTapActsAtTheWake_P6bG(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-ask-plain-dark")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val input = Input()
+        try {
+            val r = Rig(scope, tmp, input)
+            val keeper = ShellKeeper(r.shell, r.transport, scope, onStatus = {}, retryPauseMs = 100)
+            r.shell.silentPacingMs = 600_000                     // no paced check: the push OFF below is the wake
+            keeper.start()
+            waitUntil(10_000, 10, { "the keeper never drove" }) { keeper.state == ShellKeeper.State.RUNNING && r.transport.state.value.started }
+            settle(r.shell)
+            val rec = plainRec("p1")
+            r.shell.noticeFromRecord(rec)
+            settle(r.shell)
+            focused(r.shell, "the plain notice")
+            r.sim.setSilent(true)
+            waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }
+            settle(r.shell)
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                     // a tap on the dark panel
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)              // and a double tap
+            assertEquals(Triple(rec.ref, true, false), r.shell.onLoop {
+                r.shell.notifications.current.let { Triple(it?.record, r.shell.notifications.focused, it?.read) } }, "the box still up, unread")
+            assertEquals(emptyList(), input.dismissed + input.reads + input.opened, "nothing sent from a dark panel")
+            r.sim.setSilent(false)                                                        // the push OFF: the wake rebuilds the session
+            waitUntil(10_000, 10, { "the wake did not rebuild the session" }) { keeper.attempts == 2 && !r.shell.glassesAsleep }
+            settle(r.shell)
+            waitUntil(10_000, 20, { "the notice is not up at the wake" }) { r.shell.onLoop { r.shell.notifications.current?.record == rec.ref } }
+            focused(r.shell, "the notice at the wake")
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                     // the same tap, on the lit panel
+            assertEquals(listOf(rec.ref), input.dismissed.toList(), "at the wake the tap dismisses it")
+            keeper.stop()
+        } finally {
+            scope.cancel(); tmp.toFile().deleteRecursively()
         }
     }
 
