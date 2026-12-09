@@ -59,6 +59,10 @@ class MusicWindowTest {
         // 0.65 P7 item 10 (RD-7): decided on the answer that ended the wait ([waitUntil])
         waitUntil(ms, 20, { "did not converge: $what" + (lastRig?.let { " — the last rig built: ${it.shell.quiescenceReport()} link=${it.transport.state.value}" } ?: "") }) { cond() }
     }
+    /** Stage FLK3B: [awaitTrue] deciding on ONE evaluation ON this rig's loop while its shell is idle apart from it
+     *  ([waitIdle]): [cond] runs on the loop and reads the window directly (never `shell.onLoop`). */
+    private suspend fun Rig.awaitIdle(what: String, ms: Long = 20_000, cond: () -> Boolean) =
+        shell.waitIdle(ms, 20, { "did not converge: $what — ${shell.quiescenceReport()} link=${transport.state.value}" }, cond = cond)
     /** The rig a failed [awaitTrue] reports on: this helper holds no shell, and a test's rigs are built one after the other. */
     private companion object { @Volatile var lastRig: Rig? = null }
 
@@ -908,8 +912,8 @@ class MusicWindowTest {
         fun queue() = player.state.queue.map { it.track.id }
         suspend fun playlist(menu: String) {                    // the playlist level's own menu: its wrap-end row
             r.shell.services.runOnShell { r.win.open("pl:7") }
-            awaitTrue("the playlist and its rows") {
-                r.win.title().startsWith("Hard") && r.shell.onLoop { (r.win.view() as? WindowView.ListView)?.rowCount?.invoke() ?: 0 } >= 4 && r.shell.isQuiescent()
+            r.awaitIdle("the playlist and its rows") {           // stage FLK3B: one evaluation on the loop ([waitIdle])
+                r.win.title().startsWith("Hard") && ((r.win.view() as? WindowView.ListView)?.rowCount?.invoke() ?: 0) >= 4
             }
             h.up(1); h.tap(); h.pick(menu)
         }
@@ -1015,8 +1019,8 @@ class MusicWindowTest {
             awaitTrue("music opens") { r.win.title() == "music" && r.shell.isQuiescent() }
             lib.refuse = "no such playlist: 7"
             r.shell.services.runOnShell { r.win.open("pl:7") }
-            awaitTrue("the playlist and its rows") {
-                r.win.title().startsWith("Hard") && r.shell.onLoop { (r.win.view() as? WindowView.ListView)?.rowCount?.invoke() ?: 0 } >= 4 && r.shell.isQuiescent()
+            r.awaitIdle("the playlist and its rows") {           // stage FLK3B: one evaluation on the loop ([waitIdle])
+                r.win.title().startsWith("Hard") && ((r.win.view() as? WindowView.ListView)?.rowCount?.invoke() ?: 0) >= 4
             }
             h.up(1); h.tap(); h.pick("Delete"); h.asked("the delete"); h.act(); h.asked("the delete, again"); h.act()
             h.said("deleting failed", "no such playlist: 7")

@@ -194,6 +194,12 @@ class TransitionShellTest {
 
         suspend fun settle(what: String) = until("$what: settled") { shell.isQuiescent() }
 
+        /** Stage FLK3B: [until] deciding on ONE evaluation ON the loop while the shell is idle apart from it
+         *  ([Shell.waitIdle]): [cond] runs on the loop and reads the shell directly (never [onLoop]); [beside] holds the
+         *  model's and the recorder's terms, read first on the test's thread. */
+        suspend fun untilIdle(what: String, maxMs: Long = 30_000, beside: () -> Boolean = { true }, cond: () -> Boolean) =
+            shell.waitIdle(maxMs, 5, { "$what — transition ${notes("transition").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, beside, cond)
+
         fun <T> onLoop(block: () -> T): T {
             val out = java.util.concurrent.CompletableFuture<T>()
             shell.services.runOnShell { out.complete(block()) }

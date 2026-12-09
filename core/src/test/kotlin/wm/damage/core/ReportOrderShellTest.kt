@@ -80,9 +80,10 @@ class ReportOrderShellTest {
             for (k in 0 until 8) {
                 val to = if (k % 2 == 0) row + 1 else row - 1
                 r.fire(if (k % 2 == 0) CfwModes.EV_UPROLL else CfwModes.EV_DOWNROLL)
-                r.until("notch $k: the burst closed, the engine idle, row $to, no body held") {
-                    !r.onLoop { r.shell.localBurstOpenForTest() } && held.isEmpty() && reads.isEmpty() && r.row() == to &&
-                        synchronized(r.sim) { Arm.entries.none { a -> r.sim.motionForTest(a).slots[0]?.drawing == true } } && r.shell.isQuiescent() }
+                // stage FLK3B: the burst, the row and quiescence in one evaluation on the loop ([TransitionShellTest.Rig.untilIdle])
+                r.untilIdle("notch $k: the burst closed, the engine idle, row $to, no body held", beside = { held.isEmpty() && reads.isEmpty() &&
+                    synchronized(r.sim) { Arm.entries.none { a -> r.sim.motionForTest(a).slots[0]?.drawing == true } } }) {
+                    !r.shell.localBurstOpenForTest() && r.shell.mainBoundForTest().second == to }
                 r.settle("notch $k")
                 row = to
             }

@@ -838,11 +838,12 @@ internal object ShipVectors {
             val count = r.onLoop { r.shell.mainBoundForTest().first?.count } ?: error("${spec.name}: Main's list not bound")
             check(count >= 4) { "${spec.name}: Main's list holds $count rows, a burst needs 4" }
             fun drawing(a: Arm, s: Int) = r.sim.motionForTest(a).slots[s]?.drawing == true
-            /** One gesture's end: RIGHT has its burst's SETTLE, neither lens draws in slot 0 or 1, the row is [to]. */
-            suspend fun ended(from: Int, to: Int, what: String) = r.until("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to") {
-                rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } &&
-                    synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } &&
-                    r.onLoop { r.shell.mainBoundForTest().second } == to && r.shell.isQuiescent()
+            /** One gesture's end: RIGHT has its burst's SETTLE, neither lens draws in slot 0 or 1, the row is [to] — the row
+             *  and quiescence in one evaluation on the loop (stage FLK3B, [TransitionShellTest.Rig.untilIdle]). */
+            suspend fun ended(from: Int, to: Int, what: String) = r.untilIdle("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to",
+                beside = { rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } &&
+                    synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } }) {
+                r.shell.mainBoundForTest().second == to
             }
             suspend fun notch(eventId: Int, to: Int, what: String) { val from = rec.events.size; rec.fire(eventId); ended(from, to, what); r.settle("${spec.name}: $what") }
             check(r.row() == 0) { "${spec.name}: Main's row is ${r.row()} at the start, not 0" }
@@ -1029,11 +1030,12 @@ internal object ShipVectors {
             check(r.row() == 0) { "${spec.name}: Main's row is ${r.row()} at the start, not 0" }
             fun drawing(a: Arm, s: Int) = r.sim.motionForTest(a).slots[s]?.drawing == true
             /** One gesture's end: its burst closed (the lone SETTLE sent) and RIGHT handed a SETTLE since [from], neither lens
-             *  draws in slot 0 or 1, the row is [to]. */
-            suspend fun ended(from: Int, to: Int, what: String) = r.until("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to") {
-                rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } && !r.onLoop { r.shell.localBurstOpenForTest() } &&
-                    synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } &&
-                    r.onLoop { r.shell.mainBoundForTest().second } == to && r.shell.isQuiescent()
+             *  draws in slot 0 or 1, the row is [to] — the burst, the row and quiescence in one evaluation on the loop (stage
+             *  FLK3B, [TransitionShellTest.Rig.untilIdle]). */
+            suspend fun ended(from: Int, to: Int, what: String) = r.untilIdle("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to",
+                beside = { rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } &&
+                    synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } }) {
+                !r.shell.localBurstOpenForTest() && r.shell.mainBoundForTest().second == to
             }
             suspend fun notch(eventId: Int, to: Int, what: String) { val from = rec.events.size; rec.fire(eventId); ended(from, to, what); r.settle("${spec.name}: $what") }
             fun owed() = r.notes("transition").count { it.startsWith("owed: ") }
@@ -1545,12 +1547,16 @@ internal object ShipVectors {
             }
             fun drawing(a: Arm, s: Int) = r.sim.motionForTest(a).slots[s]?.drawing == true
             /** One gesture on list 1 ended: its burst closed (the lone SETTLE sent) and RIGHT handed a SETTLE since [from],
-             *  neither lens draws in slot 0 or 1, list 1's row is [to]. */
-            suspend fun ended(from: Int, to: Int, what: String, row: () -> Int = { wrow() }) = r.until("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to") {
-                rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } && !r.onLoop { r.shell.localBurstOpenForTest() } &&
-                    synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } && row() == to && r.shell.isQuiescent()
-            }
-            suspend fun notch(eventId: Int, to: Int, what: String, row: () -> Int = { wrow() }) {
+             *  neither lens draws in slot 0 or 1, list 1's row is [to] — the burst, [row] and quiescence in one evaluation on
+             *  the loop (stage FLK3B, [TransitionShellTest.Rig.untilIdle]: the cure of 0.87's red), so [row] reads the shell
+             *  directly, never through `onLoop`. */
+            suspend fun ended(from: Int, to: Int, what: String, row: () -> Int = { r.shell.windowBoundForTest().second }) =
+                r.untilIdle("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to",
+                    beside = { rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } &&
+                        synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } }) {
+                    !r.shell.localBurstOpenForTest() && row() == to
+                }
+            suspend fun notch(eventId: Int, to: Int, what: String, row: () -> Int = { r.shell.windowBoundForTest().second }) {
                 val from = rec.events.size; rec.fire(eventId); ended(from, to, what, row); r.settle("${spec.name}: $what") }
             suspend fun intoGlobal() {
                 rec.fire(CfwModes.EV_TAP)                                   // the categories' row 0: Global (no transition)
@@ -1744,7 +1750,7 @@ internal object ShipVectors {
                     check(r.onLoop { r.shell.windowListBinding.staging } === ms1) { "${spec.name}: the window list's staging not kept while Main is in front" }
                     val mainCount = r.onLoop { r.shell.mainBoundForTest().first }?.count ?: error("${spec.name}: Main's list not bound")
                     check(r.row() == 0) { "${spec.name}: Main at row ${r.row()}, not 0" }
-                    notch(CfwModes.EV_DOWNROLL, mainCount - 1, "Main's wrap notch up to Settings' row") { r.row() }
+                    notch(CfwModes.EV_DOWNROLL, mainCount - 1, "Main's wrap notch up to Settings' row") { r.shell.mainBoundForTest().second }
                     idle(r, spec.name)
                     rec.fire(CfwModes.EV_TAP)                               // Main's last row: a Select of Settings (Depth)
                     inHalf()
@@ -1956,10 +1962,12 @@ internal object ShipVectors {
             }
             fun drawing(a: Arm, s: Int) = r.sim.motionForTest(a).slots[s]?.drawing == true
             /** One notch on the wheel ended: its burst closed (the lone SETTLE sent) and RIGHT handed a SETTLE since [from],
-             *  neither lens draws in slot 0 or 1, the cursor is [to]. */
-            suspend fun ended(from: Int, to: Int, what: String) = r.until("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to") {
-                rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } && !r.onLoop { r.shell.localBurstOpenForTest() } &&
-                    synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } && wrow() == to && r.shell.isQuiescent()
+             *  neither lens draws in slot 0 or 1, the cursor is [to] — the burst, the cursor and quiescence in one evaluation
+             *  on the loop (stage FLK3B, [TransitionShellTest.Rig.untilIdle]). */
+            suspend fun ended(from: Int, to: Int, what: String) = r.untilIdle("${spec.name}: $what — its SETTLE on RIGHT, the engine idle, row $to",
+                beside = { rec.rightFrom(from).any { ss -> ss.any { isSub(it, 26, CfwModes.MOTION_SETTLE) } } &&
+                    synchronized(r.sim) { Arm.entries.none { a -> drawing(a, 0) || drawing(a, 1) } } }) {
+                !r.shell.localBurstOpenForTest() && r.shell.wheelBoundForTest().second == to
             }
             suspend fun notch(eventId: Int, to: Int, what: String) { val from = rec.events.size; rec.fire(eventId); ended(from, to, what); r.settle("${spec.name}: $what") }
 
