@@ -453,21 +453,30 @@ class Shell(
     val noticeSink: wm.damage.core.app.NoticeSink = object : wm.damage.core.app.NoticeSink {
         override fun pop(rec: wm.damage.core.app.NoticeRecord) = noticeFromRecord(rec)
         override fun withdraw(ref: wm.damage.core.app.NoticeRef, queuedOnly: Boolean) = withdrawNotice(ref, queuedOnly)
+        // POP P5 (ruling 10): his answer not taken — one answer notice, in words, where he gave it
+        override fun refused(ref: wm.damage.core.app.NoticeRef, why: String) = services.runOnShell("notice:refused") {
+            services.notifyInternal(ref.id.substringBefore(':'), "your answer was not taken — $why", answer = true)
+        }
     }
 
     /** S1-2 Q3: a record of the PC's notice record, shown as the box its app's own raise showed: the source and thread
      *  of today's (`DAMAGE · <source>`, the thread after `<source>:`), the body through the app's presenter formatter
      *  when one is registered, the time its raise formatted on this device. Safe from any thread. */
     fun noticeFromRecord(rec: wm.damage.core.app.NoticeRecord) = services.runOnShell("notice:${rec.id}") {
+        // POP P5: a record this host shows or queues already (an ask shown again by the queue) is not shown twice — the
+        // box there keeps its draft
+        if (notifications.current?.record == rec.ref || notifications.queued().any { it.record == rec.ref }) return@runOnShell
         val body = rec.app?.let { noticeFormatters[it] }?.let { f ->
             try { f(rec) } catch (e: Exception) {
                 Log.e("shell", "the ${rec.app} notice formatter failed on ${rec.id}: its body is shown as raised", e)
                 rec.body
             }
         } ?: rec.body
+        // POP P5: an ask's box names no window — a tap acts on its rows, and entering an app does not read it away
+        val ask = rec.ask
         handleNotice(Notifications.Notice("DAMAGE · ${rec.source}", rec.thread, body, recordTime(rec.raisedAt),
-            emergency = false, appId = rec.app, target = rec.target,
-            gatedBy = if (rec.app == null) rec.gatedBy else null, record = rec.ref))
+            emergency = false, appId = if (ask == null) rec.app else null, target = if (ask == null) rec.target else null,
+            gatedBy = if (rec.app == null) rec.gatedBy else null, record = rec.ref, ask = ask))
     }
 
     /** S1-2 Q3 (§5 N5): [ref] moved on another interface — queued entries leave; the shown box folds away as a
@@ -1398,6 +1407,8 @@ class Shell(
                 if (quiet) scheduleSilentDismiss() else scheduleGrace()
                 updatePlanes()   // the restored box enters the plane map now (round 3 S3)
             }
+            // POP P5 (ruling 3): every live ask the queue does not hold comes again — this start may be the Silent Mode wake
+            noticeInput?.reshowAsks()
 
             // §72: the session is up and its loop about to run — window pushes run as they
             // come, and the ones held while it was down (the latest per key) run now. Not any
@@ -1786,8 +1797,8 @@ class Shell(
                 else -> chordArmedAtMs = 0L    // any other gesture ends the chord
             }
         }
-        // Notification holds focus: its own gesture table (§4.5)
-        if (notifications.active && notifications.focused) {
+        // Notification holds focus: its own gesture table (§4.5) — unless the keyboard is open over it (POP P5: an ask's text row)
+        if (notifications.active && notifications.focused && !keyboard.open) {
             handleNotificationGesture(type)
             return
         }
@@ -1879,6 +1890,19 @@ class Shell(
         // lines and the rows, a tap on an action row starts it. The first row, and a tap on the body, are today's tap (below). A
         // box without rows keeps today's grammar exactly, and one folding away has no rows any more (D80 item 4)
         val shown = notifications.current
+        // POP P5: an ask's box — scroll walks its body and rows, a tap acts on the row, a double tap dismisses it (ruling 2).
+        // Nothing lands on it while it folds away: one Done is one answer
+        if (shown?.ask != null) {
+            if (notifications.furlingOut) return
+            when (type) {
+                EvenHubMsg.EV_SCROLL_TOP -> { notifications.moveCursor(-1, layout); paintNotification() }
+                EvenHubMsg.EV_SCROLL_BOTTOM -> { notifications.moveCursor(1, layout); paintNotification() }
+                EvenHubMsg.EV_CLICK -> askTap(shown)
+                EvenHubMsg.EV_DOUBLE_CLICK -> dismissNotice(markRead = true)
+                EvenHubMsg.EV_RING_LONG_PRESS -> dismissNotice(markRead = false)
+            }
+            return
+        }
         if (shown != null && notifications.rowsOf(shown) > 0 && !notifications.furlingOut) {
             when (type) {
                 EvenHubMsg.EV_SCROLL_TOP -> { notifications.moveCursor(-1, layout); paintNotification(); return }
@@ -1942,6 +1966,61 @@ class Shell(
             Log.e("shell", "notice action '${a.id}' (${n.thread}) did not start", e)
             noticeActionAnswered(n, a, false, Notifications.NOT_SENT)
         }
+    }
+
+    /** POP P5: a tap on the focused ask's row — a choice ticks (a radio: the one), the text row opens the keyboard over the box,
+     *  Done answers. On the body nothing happens. */
+    private fun askTap(n: Notifications.Notice) {
+        val ask = n.ask ?: return
+        val i = notifications.row
+        when {
+            i < 0 -> {}
+            i < ask.choices.size -> {
+                val id = ask.choices[i].id
+                n.picked = if (!ask.multi) setOf(id) else if (id in n.picked) n.picked - id else n.picked + id
+                paintNotification()
+                scheduleSave()
+            }
+            ask.text != null && i == ask.choices.size -> askKeyboard(n, ask.text)
+            else -> askDone(n)
+        }
+    }
+
+    /** POP P5 (ruling 7): the keyboard ON TOP of the ask, which stays where it is (beneath it, [PopoverStack.noticeBeneath]).
+     *  Its commit puts the text in the ask's draft; a cancel leaves the draft as it was. */
+    private fun askKeyboard(n: Notifications.Notice, label: String) {
+        val ref = n.record
+        settleSlidesForOverlay()
+        keyboard.openWith(KeyboardSurface.Spec(label, n.typed, onCommit = { t -> askTyped(ref, t) }), settings.keyboardLayout)
+        updatePlanes()
+        paintKeyboard()
+    }
+
+    /** The keyboard's text for the ask [ref] — into its box's draft, wherever that box is now; one gone is said, not dropped. */
+    private fun askTyped(ref: wm.damage.core.app.NoticeRef?, text: String) {
+        val n = (listOfNotNull(notifications.current) + notifications.queued()).firstOrNull { it.ask != null && it.record == ref }
+        if (n == null) {
+            services.notifyInternal("ask", "the typed text was not used — that ask is no longer asked", answer = true)
+            return
+        }
+        n.typed = text
+    }
+
+    /** POP P5: Done — one `answer` (the ticked choices in the ask's order, the typed text where it takes some), stamped with
+     *  this input's time; the box folds away as a dismissal does and sends nothing else. Dim (no answer yet): a visible no-op. */
+    private fun askDone(n: Notifications.Notice) {
+        val ask = n.ask ?: return
+        val ref = n.record ?: return
+        if (!NoticeSurface.answerable(n)) return
+        val input = noticeInput
+        if (input == null) {
+            Log.w("shell", "answer to ${ref.id}: no notice record on this device — nothing sent")
+            services.notifyInternal("ask", "your answer was not sent — this device has no notice record", answer = true)
+            return
+        }
+        input.answer(ref, wm.damage.core.app.NoticeAnswer(ask.choices.map { it.id }.filter { it in n.picked },
+            n.typed.takeIf { ask.text != null && it.isNotBlank() }), System.currentTimeMillis())
+        dismissNotice(markRead = true, op = null)
     }
 
     /** POP P3b: the answer of [a], started on [n]'s box — on its row while that box (its thread, coalesced or shown again,
@@ -2240,6 +2319,7 @@ class Shell(
             paintNotification()
             scheduleGrace()
         }
+        noticeInput?.reshowAsks()     // POP P5 (ruling 3): the small form's 5 s drop dropped them
         scheduleSave()
     }
 
@@ -2396,6 +2476,7 @@ class Shell(
      *  shows with its grace (the menu's decision-6 shape). */
     private fun closeKeyboardSurface(restore: Boolean): KeyboardSurface.Spec? {
         if (!keyboard.open) return null
+        val beneath = stack.noticeBeneath       // POP P5: an ask's box under it (its text row's keyboard) comes up
         val s = keyboard.close()
         if (restore) {
             val r = keyboard.restoreUnderFinished(comp.composed)
@@ -2404,7 +2485,7 @@ class Shell(
             keyboard.invalidateUnder()
         }
         updatePlanes()
-        if (notifications.showNextIfIdle()) {
+        if (beneath || notifications.showNextIfIdle()) {
             updatePlanes()
             paintNotification()
             if (!quiet) scheduleGrace()
@@ -2494,6 +2575,7 @@ class Shell(
         // openWindow re-sets it right after when IT is the caller
         backTarget = null
         val leftWhole = mode == Mode.EXCLUSIVE   // POP P5 (D144): a box shown there in the small form takes its grace here
+        if (leftWhole) noticeInput?.reshowAsks()  // POP P5 (ruling 3): and the asks its 5 s drop dropped come again
         if (mode == Mode.EXCLUSIVE) {
             // a commit from under exclusive mode (a synced hand-off): leave it first
             mode = Mode.WINDOW
@@ -2559,6 +2641,7 @@ class Shell(
         syncLayout()              // §2: silent kept the old window's layout
         composeFullSurface()
         if (notifications.active && !notifications.focused) scheduleGrace()
+        noticeInput?.reshowAsks()     // POP P5 (ruling 3): the silent clock's 5 s drop dropped them
         scheduleSave()
     }
 
@@ -2740,7 +2823,7 @@ class Shell(
     /** §4.5: the source filter is load-bearing, not hygiene — every allowed
      *  notification interrupts, so the filter is what buys the box its focus. */
     private fun noticeAllowed(n: Notifications.Notice): Boolean {
-        if (n.emergency || n.fault) return true
+        if (n.emergency || n.fault || n.ask != null) return true      // POP P5: an ask waits for his answer — never filtered away
         val kind = n.source.substringBefore('·').trim().uppercase()
         return when (kind) {
             // MUSIC is NOT gated here: the window owns its six Notify rows
@@ -2761,14 +2844,18 @@ class Shell(
     }
 
     /** Every caller is a gesture on the box (S1-2 Q3, §5 N4): a record notice sends [op] — `dismiss` for a double-tap,
-     *  a long-press or an app-less tap, `read` for the tap-through. */
-    private fun dismissNotice(markRead: Boolean, clearing: Boolean = true, op: String = wm.damage.core.app.Notices.DISMISS) {
+     *  a long-press or an app-less tap, `read` for the tap-through, nothing (null) for an ask's Done. */
+    private fun dismissNotice(markRead: Boolean, clearing: Boolean = true, op: String? = wm.damage.core.app.Notices.DISMISS) {
         settleSlidesForOverlay()      // the furl restores from a snapshot:
         val n = notifications.dismiss(markRead, clearing)  // settle the base
         stopGrace()                   // a box folding away owes no step
         if (n?.fault == true) faults.mute(n.thread)        // a dismissed fault stays dismissed for its episode (§69)
         n?.record?.let { ref ->
-            if (op == wm.damage.core.app.Notices.MARK_READ) noticeInput?.read(ref) else noticeInput?.dismiss(ref)
+            when (op) {
+                null -> {}                                          // POP P5: an ask's Done sent its answer
+                wm.damage.core.app.Notices.MARK_READ -> noticeInput?.read(ref)
+                else -> noticeInput?.dismiss(ref)
+            }
         }
         scheduleSave()
         // the furl animation runs via pump, restoring from the under snapshot
@@ -11028,6 +11115,15 @@ class Shell(
             if (n.actions.isNotEmpty()) put("actions", buildJsonArray {               // POP P3b
                 for (a in n.actions) add(buildJsonObject { put("id", a.id); put("label", a.label); put("arg", a.arg) })
             })
+            n.ask?.let { a ->                                                         // POP P5: the ask and its draft
+                put("ask", buildJsonObject {
+                    put("choices", buildJsonArray { for (c in a.choices) add(buildJsonObject { put("id", c.id); put("label", c.label) }) })
+                    put("multi", a.multi)
+                    a.text?.let { put("text", it) }
+                })
+                put("picked", buildJsonArray { for (id in n.picked) add(kotlinx.serialization.json.JsonPrimitive(id)) })
+                put("typed", n.typed)
+            }
         })
     }
 
@@ -11052,6 +11148,12 @@ class Shell(
                     actions = (o["actions"] as? JsonArray)?.map { a -> a.jsonObject.let { Notifications.HostAction(
                         it["id"]!!.jsonPrimitive.content, it["label"]!!.jsonPrimitive.content, it["arg"]!!.jsonPrimitive.content) } }
                         ?: emptyList(),
+                    ask = (o["ask"] as? JsonObject)?.let { a -> wm.damage.core.app.NoticeAsk(
+                        (a["choices"] as JsonArray).map { c -> c.jsonObject.let { wm.damage.core.app.NoticeChoice(
+                            it["id"]!!.jsonPrimitive.content, it["label"]!!.jsonPrimitive.content) } },
+                        a["multi"]?.jsonPrimitive?.booleanOrNull ?: false, a["text"]?.jsonPrimitive?.contentOrNull) },
+                    picked = (o["picked"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet(),
+                    typed = o["typed"]?.jsonPrimitive?.contentOrNull ?: "",
                 ))
             } catch (ex: Exception) {
                 Log.w("shell", "unreadable persisted notice skipped: ${ex.message}")

@@ -54,6 +54,13 @@ class Notifications(text: TextRasterizer) {
         /** POP P3b (D54 items 2 and 9): a HOST notice's actions — rows on its box ([rowsOf]); empty for every
          *  other notice, whose box keeps today's grammar. Saved and restored with the notice. */
         val actions: List<HostAction> = emptyList(),
+        /** POP P5: what the record's ask asks ([rowsOf]: its choices, its text row, Done); null for every other notice. Saved and
+         *  restored with the notice. */
+        val ask: wm.damage.core.app.NoticeAsk? = null,
+        /** POP P5: the ask's draft before Done — the choice ids ticked and the typed text: this interface's view state
+         *  (`POP-spec.md` §1 item 8), saved and restored with the notice, gone with the box. */
+        var picked: Set<String> = emptySet(),
+        var typed: String = "",
     )
 
     /**
@@ -91,8 +98,12 @@ class Notifications(text: TextRasterizer) {
         scroll = at
     }
 
+    /** POP P5: an ask's first row in sight ([NoticeSurface.askTop]: its rows pan inside the box). */
+    var rowTop = 0
+        private set
+
     /** POP P3b: a new box's rows at rest, nothing in flight, nothing said. */
-    private fun resetRows() { row = 0; rowInert.clear(); rowWords.clear() }
+    private fun resetRows() { row = 0; rowTop = 0; rowInert.clear(); rowWords.clear() }
     var current: Notice? = null
         private set
 
@@ -176,7 +187,7 @@ class Notifications(text: TextRasterizer) {
             scroll = 0
             // P3b: the same actions (a repeat) leave the cursor where his finger is; others (a new episode) are rows at rest
             // — but one on the body is back on the first row: the body is at its top again and may have no stop (P3b-V2 finding 2)
-            if (n.actions != cur.actions) resetRows() else if (row == BodyText.ON_BODY) row = 0
+            if (n.actions != cur.actions || n.ask != cur.ask) resetRows() else if (row == BodyText.ON_BODY) row = 0
             return oldRect
         }
         val i = queue.indexOfFirst { it.source == n.source && it.thread == n.thread }
@@ -385,8 +396,12 @@ class Notifications(text: TextRasterizer) {
     /** Paint the current box (full or partially unfurled) over the content: the family's NOTICE surface draws it. */
     fun paint(g: Gray8, l: Layout, silent: Boolean): Rect? {
         val n = current ?: return null
-        val rows = if (silent || rowsOf(n) == 0) null else NoticeSurface.Rows(listOf(firstRow(n)) + n.actions.map { rowWords[it.id] ?: it.label },
-            row, BooleanArray(rowsOf(n)) { it > 0 && n.actions[it - 1].id in rowInert })
+        val rows = when {
+            silent || rowsOf(n) == 0 -> null
+            n.ask != null -> { rowTop = surface.askTop(n, l, row, rowTop); surface.askRows(n, l, row, rowTop) }    // POP P5
+            else -> NoticeSurface.Rows(listOf(firstRow(n)) + n.actions.map { rowWords[it.id] ?: it.label },
+                row, BooleanArray(rowsOf(n)) { it > 0 && n.actions[it - 1].id in rowInert })
+        }
         return surface.paint(g, l, silent, n, boxRect(l, silent) ?: return null, focused, engine, graceStep, scroll, queue.size, rows)
     }
 

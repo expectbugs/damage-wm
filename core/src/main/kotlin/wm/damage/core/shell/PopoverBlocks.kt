@@ -34,6 +34,9 @@ sealed class Block {
 /** A body's words in one line: what a notice says where the deck could not open. */
 fun List<Block>.said(): String = map { it.words() }.filter { it.isNotEmpty() }.joinToString(" · ")
 
+/** POP P5: what an ask's choice row draws before its words ([BodyText.row]) — a check (several may be ticked) or a radio (one). */
+enum class RowMark { NONE, CHECK, CHECKED, RADIO, RADIOED }
+
 /** One line of a laid-out body ([BodyText.lines]): [text] from the left — [indent] px in at [level] — and [value] at the right end. */
 class BodyLine(val text: String, val level: Int, val indent: Int = 0, val value: String = "", val rule: Boolean = false)
 
@@ -97,10 +100,14 @@ class BodyText(private val text: TextRasterizer) {
     /**
      * One row of a box at [x], [w] wide, its words' top at [y]: the cursor's lead mark and bright label ([selected]), a row that does
      * not act at the rest level, the [detail] at the right. Every string is DYNAMIC (file names, torrent names, tracker text):
-     * sanitized against THIS surface's rasterizer and the exact spec it draws with (review 2026-09-01 R2-W6).
+     * sanitized against THIS surface's rasterizer and the exact spec it draws with (review 2026-09-01 R2-W6). POP P5: an ask's
+     * choice draws its [mark] before its words ([MARK_W] of the row's room); [cont] is a wrapped row's next line — its words only,
+     * at the first line's level and indent.
      */
-    fun row(g: Gray8, x: Int, y: Int, w: Int, label: String, detail: String, selected: Boolean, enabled: Boolean, ink: (Int) -> Int = { it }) {
-        if (selected) Icons.tri(g, x + 6, y + 4, 11, ink(Level.MID))      // focus as brightness plus a small drawn lead mark
+    fun row(g: Gray8, x: Int, y: Int, w: Int, label: String, detail: String, selected: Boolean, enabled: Boolean, ink: (Int) -> Int = { it },
+            mark: RowMark = RowMark.NONE, cont: Boolean = false) {
+        if (selected && !cont) Icons.tri(g, x + 6, y + 4, 11, ink(Level.MID))      // focus as brightness plus a small drawn lead mark
+        val markW = if (mark == RowMark.NONE) 0 else MARK_W
         // the detail is CAPPED to half the box (review 2026-09-01 F2): an unbounded right-align walked left past the box,
         // painting outside the damage rect and the plane-0 region — undamaged composed ink the mirror check cannot see,
         // shipped as garbage later
@@ -111,7 +118,13 @@ class BodyText(private val text: TextRasterizer) {
         val cut = shown.length < full.length
         val taken = if (shown.isEmpty()) 0 else text.measure(shown, fDetail) + 8 + (if (cut) 12 else 0)
         val lv = when { !enabled -> Level.REST; selected -> Level.HEAD; else -> Level.BODY }
-        Draw.fit(g, text, x + 20, y, Draw.dynamic(text, label, font), ink(lv), font, w - 28 - taken, ink(Level.DIM))
+        // drawn, never a glyph (SYM002; `POPOVER.md` §3.5): a check's box, a radio's diamond, filled when ticked
+        if (!cont && mark != RowMark.NONE) {
+            val on = mark == RowMark.CHECKED || mark == RowMark.RADIOED
+            if (mark == RowMark.CHECK || mark == RowMark.CHECKED) Icons.check(g, x + 20, y + 4, MARK_D, on, ink(lv))
+            else Icons.radio(g, x + 20, y + 3, MARK_D + 2, on, ink(lv))
+        }
+        Draw.fit(g, text, x + 20 + markW, y, Draw.dynamic(text, label, font), ink(lv), font, w - 28 - markW - taken, ink(Level.DIM))
         if (shown.isNotEmpty()) {
             val dlv = ink(if (selected) Level.MID else Level.DIM)
             Draw.right(g, text, x + w - 8, y + 4, shown, dlv, fDetail)
@@ -157,6 +170,10 @@ class BodyText(private val text: TextRasterizer) {
 
         /** The cursor's row while it walks the body's hidden lines: on the body, no row marked. */
         const val ON_BODY = -1
+
+        /** POP P5: a marked row's words stand this far right of an unmarked row's; the mark is [MARK_D] square. */
+        const val MARK_W = 20
+        const val MARK_D = 12
 
         /**
          * R4 (`POPOVER.md` §3.5: "Scroll moves the row cursor … or scrolls the body"): one walk over the body's [hidden]

@@ -15,7 +15,7 @@ import wm.damage.core.text.TextRasterizer
  * [MenuSurface] below (its name kept: the presenters build `MenuSurface.Spec`s, D15) — NOTICE (stage P3a,
  * [NoticeSurface]: the box's geometry, paint and capture; `Notifications` keeps the policy) and CONFIRM (stage P4a, D96 item
  * 6: a form of MENU on the stack — a spec with a body, [ConfirmSpec]) and DECK (P4b: a body and no rows, [DeckSpec]). The
- * bodies' and rows' one paint is `PopoverBlocks.kt`. ASK joins in P5.
+ * bodies' and rows' one paint is `PopoverBlocks.kt`. ASK (P5) is the NOTICE box with an ask's rows ([NoticeSurface.askRows]).
  */
 
 /** The stack's entries, top first when read ([PopoverStack.top]). */
@@ -25,7 +25,8 @@ enum class PopoverKind { WHEEL, MENU, DECK, KEYBOARD, NOTICE }
  * The one modal stack (design §1). Its state is the surfaces' own `open` and the notice's `active` — no second copy to
  * fall out of step — and the rules of what may open over what are the shell's: MENU and the keyboard refuse each other
  * and the wheel, the wheel displaces both, and a notice sits under whichever is up (P3a, D54 item 3: beneath a menu,
- * shown; behind the wheel or the keyboard, queued). [top] is the one that has focus. Loop-only.
+ * shown; behind the wheel or the keyboard, queued — but an ask stays beneath the keyboard its own text row opened, POP P5).
+ * [top] is the one that has focus. Loop-only.
  */
 class PopoverStack(private val menu: MenuSurface, private val keyboard: KeyboardSurface, private val notice: Notifications,
                    private val wheelOpen: () -> Boolean) {
@@ -43,8 +44,9 @@ class PopoverStack(private val menu: MenuSurface, private val keyboard: Keyboard
     /** A popover the window owns (a [box] or the keyboard), the wheel not counted. */
     val modal: Boolean get() = box || top() == PopoverKind.KEYBOARD
     /** P3a (D54 items 3 and 7): a notice shown beneath an open menu — no focus, its timer waiting, one [STEP] back; it
-     *  comes up when the menu closes. A furl never runs beneath (a withdraw there drops the box at once). */
-    val noticeBeneath: Boolean get() = menu.open && notice.active && !notice.furlingOut
+     *  comes up when the menu closes. A furl never runs beneath (a withdraw there drops the box at once). POP P5 (ruling 7):
+     *  and an ask beneath the keyboard its text row opened — it keeps its focus there, and has it again at the close. */
+    val noticeBeneath: Boolean get() = (menu.open || keyboard.open) && notice.active && !notice.furlingOut
 
     companion object {
         /** `Popover step` (`POPOVER.md` §3.4; D54 item 6): how far behind the top popover's plane 0 the one beneath
@@ -430,8 +432,52 @@ class NoticeSurface(private val text: TextRasterizer) {
     /** Build K1-4a: the window form's box rect for a body of [lines] visible lines at [l] (the engine's programs are
      *  laid out per line count), the visible lines of [n], the most a box holds, and its top rule's row offset. */
     fun linesFor(n: Notifications.Notice, l: Layout): Int =
-        bodyLines(n, l).size.coerceIn(1, roomFor(l)) + rowsOf(n)      // D80 item 3: the body keeps its room, the rows go under it
+        bodyIn(n, l) + if (isAsk(n)) minOf(askLines(n, l).sumOf { it.size }, rowsCap(n, l)) else rowsOf(n)   // D80 item 3: the body keeps its room, the rows go under it
     fun maxLines(l: Layout): Int = roomFor(l)
+    /** The body's lines in sight in the window form. */
+    private fun bodyIn(n: Notifications.Notice, l: Layout): Int = bodyLines(n, l).size.coerceIn(1, roomFor(l))
+
+    // ------------------------------------------------------------------ POP P5: an ask's rows
+    private fun isAsk(n: Notifications.Notice) = n.ask != null && !n.emergency
+
+    /** The most lines a box holds inside the content at [l], 4 px clear of each edge (an ask's rows are the one thing that grows it). */
+    private fun boxLinesMax(l: Layout): Int = (l.content.h - 8 - srcH() - 16) / pitch()
+
+    /** An ask's row lines in sight under its body: what the content leaves, at least one; the rest pan ([askTop]). */
+    fun rowsCap(n: Notifications.Notice, l: Layout): Int = maxOf(1, boxLinesMax(l) - bodyIn(n, l))
+
+    /**
+     * POP P5 (ruling 5: the notice box's own width; nothing is cut): an ask's rows' words, each row wrapped to its room — its
+     * choices (a mark before each), the text row (its label, then the draft after it), and [DONE] last.
+     */
+    fun askLines(n: Notifications.Notice, l: Layout): List<List<String>> {
+        val ask = n.ask ?: return emptyList()
+        val room = rowRoom(l)
+        fun wrap(s: String, w: Int) = body.lines(listOf(Block.Text(s)), w).map { it.text }
+        return ask.choices.map { wrap(it.label, room - BodyText.MARK_W) } +
+            listOfNotNull(ask.text?.let { wrap(if (n.typed.isEmpty()) it else "$it: ${n.typed}", room) }) + listOf(listOf(DONE))
+    }
+
+    /** An ask's rows as [paint] draws them: [askLines], the marks, Done dim until an answer can be given, the pan from [top]. */
+    fun askRows(n: Notifications.Notice, l: Layout, selected: Int, top: Int): Rows {
+        val ask = n.ask!!
+        val lines = askLines(n, l)
+        val marks = ask.choices.map { c ->
+            val on = c.id in n.picked
+            if (ask.multi) (if (on) RowMark.CHECKED else RowMark.CHECK) else (if (on) RowMark.RADIOED else RowMark.RADIO)
+        }
+        return Rows(lines.map { it.first() }, selected, BooleanArray(lines.size) { it == lines.size - 1 && !answerable(n) }, lines, marks, top)
+    }
+
+    /** The first row in sight: [top] kept unless [selected] would fall outside the [cap] lines under it. */
+    fun askTop(n: Notifications.Notice, l: Layout, selected: Int, top: Int): Int {
+        if (selected == BodyText.ON_BODY) return 0
+        val lines = askLines(n, l)
+        val cap = rowsCap(n, l)
+        var t = top.coerceIn(0, selected)
+        while (t < selected && (t..selected).sumOf { lines[it].size } > cap) t++
+        return t
+    }
     fun ruleOffset(): Int = srcH()
 
     fun windowBox(lines: Int, l: Layout): Rect {
@@ -458,7 +504,9 @@ class NoticeSurface(private val text: TextRasterizer) {
 
     /** P3b: the rows a box with actions draws under its body — their words ([Notifications.firstRow], then each action's label or its
      *  last answer), the cursor's row ([BodyText.ON_BODY]: on the body, none marked), and the rows that do not act now. */
-    class Rows(val labels: List<String>, val selected: Int, val inert: BooleanArray)
+    class Rows(val labels: List<String>, val selected: Int, val inert: BooleanArray,
+               /** POP P5: each row's lines (an ask's wrap; one line a row otherwise), the marks before them, the first row in sight. */
+               val lines: List<List<String>> = labels.map { listOf(it) }, val marks: List<RowMark> = emptyList(), val top: Int = 0)
 
     /** Wrapped against the box's fixed width — NOT fullRect, whose height
      *  depends on this count (that cycle was a real stack overflow, caught by
@@ -557,12 +605,28 @@ class NoticeSurface(private val text: TextRasterizer) {
         if (rows != null) {
             val room = rowRoom(l)
             val first = lines.size.coerceIn(1, visible)          // the body's lines in sight, as [linesFor] counts them
-            for (i in rows.labels.indices) {
-                val y = full.y + srcH + 8 + (first + i) * pitch
-                if (y + pitch - 4 > box.bottom) break
-                val w = rowWidth(rows.labels[i])
-                check(w <= room) { "the notice row \"${rows.labels[i]}\" is $w px wide, its room $room: a row is never cut" }
-                body.row(g, full.x, y, full.w, rows.labels[i], "", selected = i == rows.selected, enabled = !rows.inert[i], ink = ::lv)
+            val rowsY = full.y + srcH + 8 + first * pitch
+            val cap = linesFor(n, l) - first                     // POP P5: an ask's rows pan inside its box (the menu's window)
+            var used = 0
+            var i = rows.top
+            while (i < rows.lines.size && used < cap) {
+                val mark = rows.marks.getOrElse(i) { RowMark.NONE }
+                val markW = if (mark == RowMark.NONE) 0 else BodyText.MARK_W
+                // a row taller than the whole pan (a long draft) shows the lines that fit; the mark below says there is more
+                for ((k, t) in rows.lines[i].take(cap - used).withIndex()) {
+                    val y = rowsY + (used + k) * pitch
+                    if (y + pitch - 4 > box.bottom) break
+                    val w = rowWidth(t) + markW
+                    check(w <= room) { "the notice row \"$t\" is $w px wide, its room $room: a row is never cut" }
+                    body.row(g, full.x, y, full.w, t, "", selected = i == rows.selected, enabled = !rows.inert[i], ink = ::lv, mark = mark, cont = k > 0)
+                }
+                used += rows.lines[i].size
+                i++
+            }
+            // rows out of sight are advertised, never hidden (the menu's marks)
+            if (box.h >= full.h) {
+                if (rows.top > 0) g.fillRect(full.x + full.w / 2 - 8, rowsY - 2, 16, 2, lv(Level.MID))
+                if (i < rows.lines.size || used > cap) g.fillRect(full.x + full.w / 2 - 8, full.bottom - 6, 16, 2, lv(Level.MID))
             }
         }
         // bottom rule carries scroll position within the message (§4.5)
@@ -583,8 +647,24 @@ class NoticeSurface(private val text: TextRasterizer) {
          *  which form it is wrapping for. */
         const val SILENT_W = 200
 
-        /** POP P3b: the rows a box shows under its body — the first and [n]'s actions — or none (no action; the emergency band). */
-        fun rowsOf(n: Notifications.Notice): Int = if (n.actions.isEmpty() || n.emergency) 0 else 1 + n.actions.size
+        /** POP P3b: the rows a box shows under its body — the first and [n]'s actions — or none (no action; the emergency band).
+         *  POP P5: an ask's — its choices, its text row, Done. */
+        fun rowsOf(n: Notifications.Notice): Int = when {
+            n.emergency -> 0
+            n.ask != null -> n.ask.choices.size + (if (n.ask.text != null) 1 else 0) + 1
+            n.actions.isEmpty() -> 0
+            else -> 1 + n.actions.size
+        }
+
+        /** POP P5: the last row of an ask. */
+        const val DONE = "Done"
+
+        /** POP P5: whether [n]'s draft is an answer its ask takes (`Notices.RULE`'s check, kept here so Done is dim, not refused):
+         *  on a multi-choice ask any ticks, none included; on another one choice, or typed text where it takes some. */
+        fun answerable(n: Notifications.Notice): Boolean {
+            val a = n.ask ?: return false
+            return a.multi || n.picked.isNotEmpty() || (a.text != null && n.typed.isNotBlank())
+        }
         /**
          * How far in from each end of its rule the bar runs: under the text column (the box's text is 8 px in, the
          * band's 16), so a step never changes the rule's ends. Measured (build NT, `NoticeTimerRenderTest`): with the

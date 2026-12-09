@@ -362,6 +362,7 @@ class OracleWalkTest {
             if (shell.switcherIsOpen) append("+wheel")
             if (shell.keyboardIsOpen) append("+kbd")
             if (shell.exclusiveMode) append("+excl")
+            if (shell.notifications.current?.ask != null) append("+ask")     // POP P5
             if (shell.notifications.active) append(if (shell.notifications.focused) "+notice!" else "+notice")
         }
 
@@ -676,6 +677,23 @@ class OracleWalkTest {
 
     /** P3bF (finding b 6): every second notice of the walk carries one action, so its box has two rows. By the step, not a
      *  draw of the pinned seed: the walk's picks stay the ones they were. */
+    /** POP P5: the walk's ask at [step] — one of three, or several of four with a label that wraps, and a text row every other one. */
+    private fun walkAsk(step: Int): wm.damage.core.app.NoticeRecord {
+        val multi = step % (2 * ASK_EVERY) != ASK_EVERY / 2
+        val choices = if (multi) listOf("Keep it", "A choice long enough to wrap onto a second line of its row", "Move it", "Delete it")
+            else listOf("Yes", "No", "Later")
+        val v = kotlinx.serialization.json.JsonObject(mapOf(
+            "occ" to kotlinx.serialization.json.JsonPrimitive("$step"), "raisedAt" to kotlinx.serialization.json.JsonPrimitive(0L),
+            "source" to kotlinx.serialization.json.JsonPrimitive("walk"), "body" to kotlinx.serialization.json.JsonPrimitive("ask $step of the walk: what now?"),
+            "state" to kotlinx.serialization.json.JsonPrimitive(wm.damage.core.app.Notices.RAISED),
+            "kind" to kotlinx.serialization.json.JsonPrimitive(wm.damage.core.app.Notices.ASK),
+            "multi" to kotlinx.serialization.json.JsonPrimitive(multi),
+            "choices" to kotlinx.serialization.json.JsonArray(choices.mapIndexed { i, l -> kotlinx.serialization.json.JsonObject(mapOf(
+                "id" to kotlinx.serialization.json.JsonPrimitive("c$i"), "label" to kotlinx.serialization.json.JsonPrimitive(l))) }),
+        ) + (if (multi) mapOf("text" to kotlinx.serialization.json.JsonPrimitive("Something else")) else emptyMap()))
+        return wm.damage.core.app.Notices.parse("walk:a$step", v)!!
+    }
+
     private fun walkActions(step: Int) = if (step % 2 == 0) listOf(Notifications.HostAction("walk", "Act on it", "$step")) else emptyList()
 
     private suspend fun walk(contract: Int, cached: Boolean) {
@@ -712,6 +730,9 @@ class OracleWalkTest {
                             "SMS · WALK", "t$step", "step $step of the walk", "12:00",
                             emergency = rig.rnd.nextInt(9) == 0, actions = walkActions(step)))
                     }
+                    // POP P5: an ask every so often, by the step (not a draw of the pinned seed): its marks, its panned rows,
+                    // its text row's keyboard over it — met by the walk's own gestures
+                    if (step % ASK_EVERY == ASK_EVERY / 2) rig.shell.noticeFromRecord(walkAsk(step))
                     val where = "$tag step $step (${EvenHubMsg.eventName(g)})"
                     rig.settle(where)
                     rig.assertOracle(where)
@@ -755,7 +776,7 @@ class OracleWalkTest {
                 println("$tag reached ${seen.size} surfaces: ${seen.sorted()}")
                 // the walk is only worth its runtime if it actually gets
                 // somewhere: every shell surface must have been on screen
-                for (must in listOf("+menu", "+deck", "+wheel", "+kbd", "+excl", "+notice!")) {
+                for (must in listOf("+menu", "+deck", "+wheel", "+kbd", "+excl", "+notice!", "+ask")) {
                     assertTrue(seen.any { it.contains(must) },
                         "$tag: the walk never reached '$must' — it proves less than it claims (saw $seen)")
                 }
@@ -1300,6 +1321,8 @@ class OracleWalkTest {
 
     internal companion object {
         const val STEPS = 240
+        /** POP P5: an ask every this many steps of the random walk. */
+        const val ASK_EVERY = 40
         /** DP2: the stage-5 walk's steps per height. */
         const val TRANSITION_STEPS = 90
         /** The local walk's steps per height (each local event waits for its picture to be held). */
