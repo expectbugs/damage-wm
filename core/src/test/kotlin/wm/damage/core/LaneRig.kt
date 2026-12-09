@@ -46,7 +46,11 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                         *  window caches it) — with [joined] the card's bar beside it, and then some lines that fit no area (the bar
                         *  goes on alone, as in the window); [layout] switches it to Music Mode's bar and back. [song]: the lines, and
                         *  their pictures' weight (px of noise a row: a record's bytes), in the seed's place. */
-                       val wipe: Boolean = false, song: List<Pair<Long, Int>>? = null) {
+                       val wipe: Boolean = false, song: List<Pair<Long, Int>>? = null,
+                       /** Stage V1a: Music Mode with Bars ("Bars") or Mirror bars ("Mirror") — the lane is the strip's bars
+                        *  ([STRIP], `MusicMotion.barsLanes` over made-up band frames, cached by key as the window caches it); with
+                        *  [joined] the card's bar beside it (6 bars, else 8); [layout] switches it to Music Mode's bar and back. */
+                       val bars: String? = null) {
     val rnd = java.util.Random(seed)
     val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xDFF; it.clockIsOsTick = true }
     var nowMs = 1_000L
@@ -57,7 +61,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xDFF), FLAGS)
 
     // ---- the window: a bar playing a song
-    var bar = if (scope) STRIP else if (wipe) LINE else NP_BAR
+    var bar = if (scope || bars != null) STRIP else if (wipe) LINE else NP_BAR
     var d = 8
     var songZero = 0L
     var durMs = 200_000L
@@ -76,6 +80,9 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     val viz = ScopeRehearsal.envelope(java.util.Random(seed).let { g -> var lv = 8
         IntArray(30_000) { i -> if (i % 400 == 0) lv = g.nextInt(16); if ((i / 400) % 5 == 4) 0 else (lv + g.nextInt(5) - 2).coerceIn(1, 15) } })
     private var scopeSpec: Pair<Int, LaneSpec>? = null
+    /** Stage V1a: the bars' band frames, made up from the seed. */
+    val bands = wm.damage.core.windows.music.BarsRehearsal.bands(3_000) { fr, b -> java.util.Random(seed * 7919 + fr * 31L + b).nextInt(16) }
+    private var barsSpec: Pair<Int, LaneSpec>? = null
 
     /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */
     private val words: List<Pair<Long, Int>> = song ?: java.util.Random(seed xor 0x57).let { g -> var t = 500L
@@ -114,6 +121,9 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private fun windowSpec(): LaneSpec? {
         val stalled = still.stalled(nowMs, playing, place())
         if (!playing || boxOver || stalled) return null
+        if (bar == STRIP && bars != null) return barsSpec?.takeIf { it.first == keyGen }?.second
+            ?: MusicMotion.barsLanes(listOf(keyGen), MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, false), bars == "Mirror"),
+                if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }.also { barsSpec = keyGen to it }
         if (bar == STRIP) return scopeSpec?.takeIf { it.first == keyGen }?.second
             ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz, if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }
                 .also { scopeSpec = keyGen to it }
@@ -424,7 +434,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
 
     /** Now Playing ↔ Music Mode: the bar moves to the other layout's rect (a new key; the chain ends). Stage S (a Scope
      *  rig): Scope ↔ Bars in Music Mode — the lane moves between the strip and the card's bar. */
-    fun layout() { bar = if (wipe) (if (bar == LINE) MM_BAR else LINE) else if (scope) (if (bar == STRIP) MM_BAR else STRIP) else if (bar == NP_BAR) MM_BAR else NP_BAR; keyGen++; pump() }
+    fun layout() { bar = if (wipe) (if (bar == LINE) MM_BAR else LINE) else if (scope || bars != null) (if (bar == STRIP) MM_BAR else STRIP) else if (bar == NP_BAR) MM_BAR else NP_BAR; keyGen++; pump() }
 
     /** Runs every event due up to [until]; the lenses wake each 8 ticks while an instance is due. */
     fun runUntil(until: Long) {

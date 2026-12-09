@@ -27,8 +27,10 @@ class MusicLaneFuzzTest {
      *  (the ring of three) — its layout event switches the visualizer to Bars and back. Stage L2 adds SCOPEBAR: Scope with
      *  the card's bar, two lanes under the pass-through over their box (the notice clear of the lane is clear of the box).
      *  Stage W adds WIPE and WIPEBAR: the lyric line alone and under the card's bar, each stretch as long as its lines (T 120
-     *  here paces the events). */
-    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T), WIPE(34, 120), WIPEBAR(34, 120) }
+     *  here paces the events). Stage V1a adds BARS and MIRRORBAR: Bars alone (8 bars) and Mirror bars under the card's bar (6),
+     *  each stretch the engine's 255 steps, a new area at every link. */
+    enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T), WIPE(34, 120), WIPEBAR(34, 120),
+        BARS(34, 255), MIRRORBAR(34, 255) }
 
     private fun lenMs(t: Timing) = t.steps * t.period * 1000L / 1024
 
@@ -273,8 +275,8 @@ class MusicLaneFuzzTest {
                        val strikes: List<String>, val samePump: Int, val nextPump: Int, val splits: Int, val stalls: Int, val writes: List<IntArray>, val looked: Int)
 
     private fun walk(seed: Long, t: Timing): Walk {
-        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR,
-            wipe = t == Timing.WIPE || t == Timing.WIPEBAR)
+        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR || t == Timing.MIRRORBAR,
+            wipe = t == Timing.WIPE || t == Timing.WIPEBAR, bars = when (t) { Timing.BARS -> "Bars"; Timing.MIRRORBAR -> "Mirror"; else -> null })
         val fails = ArrayList<String>()
         val len = lenMs(t)
         var events = 0

@@ -176,12 +176,48 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-wipe-chain")
     }
 
+    /** Stage V1a: Bars alone (8 bars), one stretch of the engine's 255 steps. */
+    private fun bars(): JsonObject {
+        val r = LaneRig(20, 34, 255, fixed = true, record = true, bars = "Bars")
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-bars")
+    }
+
+    /** Stage V1a: Mirror bars beside the card's bar (6 bars under the pass-through over their box), one stretch. */
+    private fun barsMirror(): JsonObject {
+        val r = LaneRig(21, 34, 255, fixed = true, record = true, bars = "Mirror", joined = true)
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-bars-mirror")
+    }
+
+    /** Stage V1a: Bars' chain — a PLAY and two PLAY-AFTERs, an area a link. */
+    private fun barsChain(): JsonObject {
+        val r = LaneRig(22, 34, 255, fixed = true, record = true, bars = "Bars")
+        r.pump()
+        val stop = r.nowMs + 60_000
+        while (r.sent.size < 3 && r.nowMs < stop) r.runUntil(r.nowMs + 20)
+        assertTrue(r.sent.size >= 3, "three links: ${r.notes}")
+        r.frozen = true                                       // the third link plays to its end; nothing more goes
+        r.runUntil(r.nowMs + 2 * 255 * stepMs + 300)
+        assertEquals(listOf(0L, 1L, 1L), r.sent.take(3).map { it[3] }, "a PLAY, then two PLAY-AFTERs")
+        assertEquals(3, r.areasWritten().size, "an area a link: ${r.areasWritten()}")
+        return r.vector("v5-mml-bars-chain")
+    }
+
     private fun ops(v: JsonObject): List<String> = v["steps"]!!.jsonArray.map { it.jsonObject["ops"].toString() }
 
     @Test
     fun theLanesShapesAreVectorInputsTheBuilderSendsToday() {
         val dump = System.getenv("DAMAGE_MML_DUMP")?.let { Path.of(it).toAbsolutePath() }
-        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain())
+        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain())
         for (v in made) assertTrue(v["steps"]!!.jsonArray.size > 10, "${v["name"]}: a vector of its steps")
         if (dump != null) {
             Files.createDirectories(dump)
