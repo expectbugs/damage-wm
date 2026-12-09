@@ -23,7 +23,10 @@ import wm.damage.core.wire.EvenHubMsg
 /** The box up as one turn of the loop holds it. */
 internal class BoxNow(val title: String?, val rows: List<String>, val cursor: Int, val confirm: ConfirmSpec?)
 
-internal fun Shell.boxNow(): BoxNow? = onLoop { if (menuIsOpen) BoxNow(menuTitle, menuLabels, menuCursor, menuConfirm) else null }
+internal fun Shell.boxNow(): BoxNow? = onLoop { boxOnLoop() }
+
+/** The box up, read ON the loop (inside [waitIdle]'s condition). */
+private fun Shell.boxOnLoop(): BoxNow? = if (menuIsOpen) BoxNow(menuTitle, menuLabels, menuCursor, menuConfirm) else null
 
 internal class ConfirmHands(private val shell: Shell) {
     /** P4aF: a notice's grace is stepped by [said], never waited for (2 s each in real time). */
@@ -46,8 +49,9 @@ internal class ConfirmHands(private val shell: Shell) {
 
     /** The box that asks before an act is up: its first row is Cancel and the cursor rests there. */
     suspend fun asked(what: String): BoxNow {
-        waitUntil(20_000, 10, { "never asked: $what — the box is ${shell.boxNow()?.let { "'${it.title}' ${it.rows}" }}" }) {
-            shell.boxNow()?.rows?.firstOrNull() == "Cancel" && shell.isQuiescent()
+        // stage FLK3B: the box and quiescence in one evaluation on the loop ([waitIdle])
+        shell.waitIdle(20_000, 10, { "never asked: $what — the box is ${shell.boxNow()?.let { "'${it.title}' ${it.rows}" }}" }) {
+            shell.boxOnLoop()?.rows?.firstOrNull() == "Cancel"
         }
         return shell.boxNow()!!.also { assertEquals(0, it.cursor, "$what: at rest on Cancel: ${it.rows}") }
     }

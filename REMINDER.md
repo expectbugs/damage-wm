@@ -71,8 +71,8 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
 - **Owed with other changes** (§103.6): the rate job for `WindowListShellTest`'s K12S3a. The local-rules race that could leave the cursor on two rows and the test rig's wake loop
   reading its clock outside the model's lock are cured and on `main`. The two rigs FLK2B corrected (`MusicHostsTest`,
   `GlyphSubsetShellTest`) are on `main`; their forty-run rates, each class alone on `wip/087-flk2` `1b02cbc1`:
-  `MusicHostsTest` 40 runs, 0 red; `GlyphSubsetShellTest` counting (`private/build087/work-FLK2B/rate/`). Their
-  lines in `private/flakes.md` stay open until both rates are read.
+  `MusicHostsTest` 40 runs, 0 red; `GlyphSubsetShellTest` 40 runs, 0 red (`private/build087/work-FLK2B/rate/`). Their
+  lines in `private/flakes.md` are closed.
 - **What 0.85 carries beyond 0.84** (the code of `main` `e2147fac`: the whole battery was green on that tree on
   2026-11-27 between 09:23 and 11:14, the counts below, and the upgrade check on a fresh copy of his PC data held 23
   checks of 23 against it): at stage 5, a window's own list bound on the glasses beside Main's (K1-2: Main on one strip with band
@@ -131,9 +131,12 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   timing only — the test's own defect (its seed is the default timing's, and no wheel rides the stage-4 timing),
   cured in the test (`8c6a13f5`) and landed with the class green at its three timings and the gate's size (61 / 0
   each); (b) `ShipRowsListTest.aWindowsListUnderMatrixPlaysOnTheModelAndIsInputsOnly_K4dG` once in the whole core run
-  — alone, twenty times, 0 red on the battery's tree and 0 on `0c216605`: on the flake list (`private/flakes.md`), a
-  reader's verdict owed before the flash sitting (being read; `private/build087/FLK3.md`). The fuzz pin's cure changes
-  no product file: the battery's result on 0.87's product tree stands. **In the tree:** 334 vector files; the mutation
+  — alone, twenty times, 0 red on the battery's tree and 0 on `0c216605`. A reader found the cause in the test rig
+  (`private/build087/FLK3.md`): the wait read the shell's quiescence right behind its own message to the shell's loop,
+  so a notch the product ended in 575 ms was seen after seconds, and that once not within the wait's 30 s. Cured as
+  a class in test code (stage FLK3B, on `main`: eleven such waits decide in one sample on the loop); the class alone,
+  twenty times, 0 red, and ten more classes on the changed rigs twenty times each, 0 red. Neither cure changes a
+  product file: the battery's result on 0.87's product tree stands. **In the tree:** 334 vector files; the mutation
   list 1,340 rows, all applying. The slow set, made from the battery's whole run: 169 of 2,672 tests, 66.4 of 80.1
   minutes.
 
@@ -166,8 +169,8 @@ remaining glasses windows, then the system entire; every run sized first and bot
 **From here** (2026-12-08; `HANDOFF.md` §106): (a) the rows stage and (b) the documents stage are done (Where we
 are). (c) The full battery on 0.87 is done (the counts); what is left of it is his word for staging C4's APK (the
 `release` variant) and for the PC deploy, the one feature word no host build on hand runs (`0x3fdff`) and the lists
-for the image after C4. (d) The flash sitting: his in-the-moment go, one lens at a time (`FORK.md` §7), after the
-reader's verdict on `ShipRowsListTest` (the counts). **Beside it, started ahead:** the popover family's stage P5
+for the image after C4. (d) The flash sitting: his in-the-moment go, one lens at a time (`FORK.md` §7); the
+reader's verdict on `ShipRowsListTest` is in (the rig's, cured: the counts). **Beside it, started ahead:** the popover family's stage P5
 (ASK; the pack `private/packs/POP-P5.md`, built on a branch). **After the flash, by his ruling of 2026-12-02:** the
 remaining animation families, Music's visualizers and Pulse → the scrolled bodies' stages S2–S5 (Reader and Tmux
 scrolling: "essential, they must be smooth and responsive") → the consistency pass → his video →

@@ -132,6 +132,11 @@ class WindowListShellTest {
 
         suspend fun settle(what: String) = until("$what: settled") { shell.isQuiescent() }
 
+        /** Stage FLK3B: [until] deciding on ONE evaluation ON the loop while the shell is idle apart from it
+         *  ([Shell.waitIdle]): [cond] runs on the loop and reads the shell directly (never [onLoop]). */
+        suspend fun untilIdle(what: String, maxMs: Long = 60_000, cond: () -> Boolean) =
+            shell.waitIdle(maxMs, 5, { "$what — liststage ${notes("liststage").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, cond = cond)
+
         fun <T> onLoop(block: () -> T): T {
             val out = java.util.concurrent.CompletableFuture<T>()
             shell.services.runOnShell { out.complete(block()) }
@@ -792,8 +797,8 @@ class WindowListShellTest {
                     delay(r.motionMs() + r.q() + 200); r.settle("at row ${at + step}")
                 }
             }
-            suspend fun into(what: String) { r.fire(CfwModes.EV_TAP); r.until("into $what") { r.onLoop { r.shell.transitionPhaseForTest() } == null && r.shell.isQuiescent() } }
-            suspend fun back() { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); delay(200); r.until("back") { r.onLoop { r.shell.transitionPhaseForTest() } == null && r.shell.isQuiescent() } }
+            suspend fun into(what: String) { r.fire(CfwModes.EV_TAP); r.untilIdle("into $what") { r.shell.transitionPhaseForTest() == null } }
+            suspend fun back() { r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); delay(200); r.untilIdle("back") { r.shell.transitionPhaseForTest() == null } }
             r.open("settings")
             for (h in listOf(288, 352, 416, 480)) {
                 r.shell.updateSettings { it.copy(heightMode = h) }

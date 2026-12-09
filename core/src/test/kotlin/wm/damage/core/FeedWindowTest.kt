@@ -117,7 +117,9 @@ class FeedWindowTest {
             ask()
             val had = rows()
             val fresh = r.feed.fireNew("popular").id
-            awaitTrue("the list holds the new item") { rows() == had + 1 && r.shell.isQuiescent() }
+            // stage FLK3B: the rows and quiescence in one evaluation on the loop ([waitIdle])
+            r.shell.waitIdle(20_000, 20, { "did not converge: the list holds the new item [${dump()}]" }) {
+                (r.win.view() as wm.damage.core.shell.WindowView.ListView).rowCount() == had + 1 }
             h.act()
             awaitTrue("marked") { readOf(r, "popular").isNotEmpty() }
             assertFalse(fresh in readOf(r, "popular"), "an item that arrived under the box stays unread")
