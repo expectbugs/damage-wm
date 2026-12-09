@@ -218,7 +218,7 @@ mouse, on a pixel-exact replica.*
   a category a host supplies before its window exists — the phone's "Bastion" (`bastion/BastionRows.kt`); a window
   built later returns the same row ids and wins by name. Shared rows in it go through `Shell.sharedRow`
   (`ShellSettings`, on the PC record); the phone's own rows live in its preferences.
-- **The popover family** (`POPOVER.md`, built in stages P1–P4b; `shell/Popover.kt`, `PopoverBlocks.kt`,
+- **The popover family** (`POPOVER.md`, built in stages P1–P5; `shell/Popover.kt`, `PopoverBlocks.kt`,
   `Notifications.kt`): **one modal stack** (`PopoverStack`), read once per decision from the surfaces' own state — the
   wheel, a box on the menu's surface (MENU, a CONFIRM or a DECK), the keyboard, a notice, in that order; the top has
   focus and takes the input. MENU and the keyboard refuse each other and the wheel; the wheel displaces both. An
@@ -243,7 +243,14 @@ mouse, on a pixel-exact replica.*
   one notch under it, a `double` act asked a second time ("This cannot be undone."); the act runs once after the box
   closed, on what it captured at the open, and every other end (a double-tap, the wheel, another window, a new
   height, a session start, the glasses' sleep) runs nothing. **DECK** (`DeckSpec`: a body, no rows): Files' Stats (a
-  file's, the trash's) and Torrents' Stats; a notch moves a line, a tap or a double-tap closes. **The held repaint:**
+  file's, the trash's) and Torrents' Stats; a notch moves a line, a tap or a double-tap closes. **ASK** (the notice's
+  box with rows, `NoticeSurface.Rows`): the ask's choices with drawn marks (a check where it takes several, a diamond
+  radio otherwise), a text row whose keyboard opens on top of the box with the draft in it, and `Done`, dim until the
+  ask can be answered. A tap on `Done` sends ONE `answer` with the input's time and folds the box; a double-tap
+  dismisses. The draft (what is picked, what is typed) is the box's view state: kept across every requeue and every
+  cancel of the keyboard, saved and restored. A live ask is shown again at each session start and at the end of the
+  shell's quiet modes (`NoticeInput.reshowAsks`) and passes the notice gate always; in Silent Mode a box with rows
+  takes no gesture; an answer the record refuses comes back as one notice (`ShellAskTest`). **The held repaint:**
   a window's render asked while a confirm or a deck is up waits for the box's end (`Shell.heldRender`,
   `askHeldRender`), so the dimmed pane behind it sends nothing (measured on the simulator, height 480: Torrents' polls
   behind its Stats 0 flushes where they took 3). An ask's record is the notice record's ("The shared window core").
