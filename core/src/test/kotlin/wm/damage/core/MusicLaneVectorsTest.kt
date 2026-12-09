@@ -32,6 +32,8 @@ import wm.damage.core.windows.music.MusicMotion
  * table, the bar — with a phone write between the bar and the line while it wipes, drawn to its end; `v5-mml-wipe-chain`, the line alone (its dim line a track of its own), a PLAY from the middle of a line and two
  * PLAY-AFTERs, the second over an empty line. Their expectations are the fork's runner's.
  *
+ * Stage V1b (D218): `v5-mml-meter`, Meter alone, one stretch, and `v5-mml-meter-wipe`, the meter in the Wipe's shared set
+ * beside the card's bar; the chain is the bars' (`v5-mml-bars-chain`: an area a link, a PLAY and PLAY-AFTERs), so none of its own.
  * `DAMAGE_MML_DUMP=DIR` writes them; otherwise each committed file's inputs must equal what the builder sends today.
  */
 class MusicLaneVectorsTest {
@@ -239,12 +241,43 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-bars-wipe")
     }
 
+    /** Stage V1b (D218): Meter alone — its five tracks (the scale drawn once, two fills whose width follows a table, two ticks
+     *  moved by one), one stretch of the engine's 255 steps over the rig's RMS envelope. */
+    private fun meter(): JsonObject {
+        val r = LaneRig(24, 34, 255, fixed = true, record = true, bars = "Meter")
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-meter")
+    }
+
+    /** Stage V1b (D218 ruling 4, D208 as built for the bars): the shared set — the lyric line wiping beside the card's bar and the
+     *  meter, one program a stretch (the line's records, its table and the meter's four tables in one area), one stretch. */
+    private fun meterWipe(): JsonObject {
+        val r = LaneRig(25, 34, 60, fixed = true, record = true, wipe = true, joined = true, bars = "Meter",
+            song = listOf(0L to 1, 2_700L to 1, 4_200L to 2, 5_400L to 1, 14_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        val t = r.tagT.getValue(r.sent[0][0].toInt())
+        assertTrue(r.tagPics.getValue(r.sent[0][0].toInt()) >= 2, "the program names the lines' records: ${r.notes}")
+        assertTrue(r.notes.any { "a chain starts" in it && "3 lane(s)" in it }, "the line, the card's bar and the meter in one set: ${r.notes}")
+        r.runUntil(r.nowMs + 10 * stepMs)
+        assertTrue(r.wipeShown(), "the first line, from its middle, is wiping")
+        assertEquals(null, r.wipeMiss(), "the line heard, as far as it is sung — ${r.notes}")
+        r.runUntil(r.nowMs + t * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-meter-wipe")
+    }
+
     private fun ops(v: JsonObject): List<String> = v["steps"]!!.jsonArray.map { it.jsonObject["ops"].toString() }
 
     @Test
     fun theLanesShapesAreVectorInputsTheBuilderSendsToday() {
         val dump = System.getenv("DAMAGE_MML_DUMP")?.let { Path.of(it).toAbsolutePath() }
-        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain(), barsWipe())
+        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain(), barsWipe(), meter(), meterWipe())
         for (v in made) assertTrue(v["steps"]!!.jsonArray.size > 10, "${v["name"]}: a vector of its steps")
         if (dump != null) {
             Files.createDirectories(dump)

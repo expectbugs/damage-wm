@@ -107,7 +107,10 @@ class ConformanceVectorTest {
         // with the fork's fill, stage L2Z), Music stage W's for its two (the same, at WF) and Music stage V1a's for its four
         // (the same, at its postfill) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
-        for (n in out.notFilled)
+        // Music stage V1b's exception for its two lane files (Meter alone and beside the Wipe), inputs written before the fork's
+        // runner fills them (ends with that fill: the stage's postfill takes these lines out)
+        val musV1b = setOf("v5-mml-meter", "v5-mml-meter-wipe")
+        for (n in out.notFilled) if (n.substringBefore(" (") !in musV1b)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 

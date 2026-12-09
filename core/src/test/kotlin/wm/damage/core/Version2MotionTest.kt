@@ -526,8 +526,8 @@ class Version2MotionTest {
         // Music's motion update, stage L: the held lanes' two (`v5-mml-*`, `MusicLaneVectorsTest`), their programs read too;
         // stage S: Scope's two (one stretch, and a chain writing an area at each link); stage L2: the pass-through's two and
         // Scope's with the card's bar; stage W: the lyric Wipe's two; stage V1a: Bars' one stretch and chain, Mirror bars' with the card's bar;
-        // MUS-V1aF: the bars beside the Wipe and the card's bar, one set
-        val mml = 13                                        // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain, -bars, -bars-mirror, -bars-chain, -bars-wipe
+        // MUS-V1aF: the bars beside the Wipe and the card's bar, one set; MUS-V1b: Meter alone and beside the Wipe and the card's bar
+        val mml = 15                                        // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain, -bars, -bars-mirror, -bars-chain, -bars-wipe, -meter, -meter-wipe
         // C3 DW-3: the wheel's acts (in `acts()`) and the hand-made v5-dw-fire (its programs pinned by [theWheelsProgramsInVDwFireAreTheProductsBytes_DW3])
         val dw = ShipVectors.wheelActs().size
         // C3 DM-2a: Main's Matrix act (in `acts()`) and the hand-made v5-dm-rain-fire (its programs pinned by [mainsMatrixPansInVDmRainFireAreTheProductsBytes_DM2a])
