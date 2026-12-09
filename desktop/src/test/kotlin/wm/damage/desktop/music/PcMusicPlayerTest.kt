@@ -89,6 +89,11 @@ class PcMusicPlayerTest {
         waitUntil("the open") { server.commands().any { it.startsWith("[\"loadfile\"") } }
         server.emit("""{"event":"playback-restart"}""")
         assertEquals(null, moved.get(5, java.util.concurrent.TimeUnit.SECONDS))
+        // FLK4: the move is answered once `out` is handed to the record (an act on the record's executor: in the tests
+        // MemoryRecord's one shared thread); the player takes it in later on its own thread, and a verb is refused
+        // until it has ("the PC is not the output now"). The record's `out` alone is not enough: it changes before the
+        // player hears of it. Wait on what the verb's guard reads.
+        waitUntil("the player holds the output") { pc.isOutput }
         val answer = java.util.concurrent.CompletableFuture<String?>()
         pc.command("playNow", kotlinx.serialization.json.buildJsonObject {
             put("entries", MusicCore.queueJson(listOf(QueueEntry(11L, track), QueueEntry(12L, missing)), Mode.QUEUE, "A")["entries"]!!)
