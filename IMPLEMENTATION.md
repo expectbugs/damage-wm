@@ -95,7 +95,7 @@ core/       wm.damage.core.geom       panel constants, Rect, the runtime lint ga
                                       copy and queue (WorkingCopy, OpQueue: `workcopy/copy.json`,
                                       `workcopy/queue.jsonl`), built once per service in ShellService; + Levels,
                                       DevicesCore, DeviceCli; + PcScopes · Notices and NoticeMirror (the
-                                      notice record), Viewers, Paged, Program (ops into an outside program), Migrate
+                                      notice record), Decks (the agent's decks), Viewers, Paged, Program (ops into an outside program), Migrate
                                       (the one PC pass of Torrents' and Files' old rows), Windows (the registry)
             wm.damage.core.web        WebServer, Access, Devices, LocalSecret, Blobs, Bundle, WebAccess, Uploads,
                                       Vendor (the terminal library); the access state opens at a process start
@@ -503,7 +503,8 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   different builds for <window>". The phone holds the shared token (level full); `local` (the command line) is the
   local secret on loopback. A device action (approve, deny, rename, revoke; the PC's own browser's self-approval too)
   is a `devices` journal note with who, what and the answer; a web page taking or leaving a scope is a `usage` note
-  (`<device> web <window> open|leave <scope>`).
+  (`<device> web <window> open|leave <scope>`). A deck (`decks show`) is taken from `local` alone and is a `decks`
+  note.
 - **The working copy and its queue** (the phone, built once per service in `ShellService.onCreate`, closed in
   `onDestroy`, never per stack): `WorkingCopy` (`workcopy/copy.json`, temp-and-move, forced) and `OpQueue`
   (`workcopy/queue.jsonl`, one writer thread, `force(true)`; an op carries `at`, the draft's input time; it is sent only
@@ -532,7 +533,16 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   `choices`, `multi`, `text` and `doc`; the op `answer` (level control) ANSWERS an ask, the raiser's `withdraw` takes a
   record back, and ANSWERED and WITHDRAWN end an occurrence as DISMISSED does, the first ending standing; nothing ends
   an unanswered ask on a clock. No interface offers an answer yet: the pages show an ask as a notice
-  (`notices.mjs`).
+  (`notices.mjs`). `doc` (a deck's address) rides on either kind.
+- **The agent's decks** (POP P6a; `DeckDoor`, `Decks` in `core/…/app`, `DeckParse` in `desktop`, built by `deckParts`
+  in both host builders; the command line `tools/damage-show`, its skill `tools/skill/glass/SKILL.md`): the op
+  `decks show` (the command line only) parses `deck.v1` whole (an unknown field, a block kind the glasses do not draw
+  yet — `DeckVocabulary.KINDS` — or a character the deck faces lack is refused in words), keeps the deck as
+  `<dataDir>/decks/<id>.json` (`Persistence.writeAtomic`, never over an existing file; a failed write is said to the
+  asker and in the journal, nothing raised) and raises it as `claude` (`NoticeCore.raiseAgent`: numbered by the PC,
+  `doc = decks/<id>`); a resend is the same occurrence. Its ending is written once to `<id>.answer.json` from the
+  record's change flow, and at start for any the last process did not write. The scope `decks/<id>` (level view)
+  serves the document, the ask and the status (state, occ, heldUntil, the ending, `phone` in reach).
 - **Torrents and Files**: `TorrentsCore` and `FilesCore` hold their own rows in the record (Torrents' search
   recents and Notify rows; Files' clipboard, sort and hidden), with `TorrentsGlasses` / `FilesGlasses` as the glasses'
   presenters and `TorrentsScopes` / `FilesScopes` serving the pages; ops into the torrent client and the filesystem are

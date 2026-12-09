@@ -431,9 +431,9 @@ pseudo-window `notices` in the PC record, `rec.notices.<source>:<thread>`, its v
 raisedAt (an instant, the PC's clock; each presenter formats it), app, source, body (fixed at raise, never cut; an
 ask's question), urgency NORMAL · URGENT, gatedBy (a category), target (an address), state RAISED · READ · DISMISSED ·
 ANSWERED · WITHDRAWN, heldUntil? (set when Quiet hours hold it, §7.3), kind notice · ask (absent: a notice), actions?
-[{id, label, window, action}] (ordinary ops of their own windows, §7.2 item 3); for an ask choices [{id, label}],
-multi, text? (the label of a typed answer's row; absent: none), doc? (a deck's document, by address, §5), and once
-answered answer {choices [ids], text?}}`. Its actions are `raise` (level full: the PC's for any source, and the agent
+[{id, label, window, action}] (ordinary ops of their own windows, §7.2 item 3); doc? (a deck's document, by address:
+the PC-served scope `decks/<id>`, on a notice or an ask); for an ask choices [{id, label}], multi, text? (the label of
+a typed answer's row; absent: none), and once answered answer {choices [ids], text?}}`. Its actions are `raise` (level full: the PC's for any source, and the agent
 `claude`'s — a fixed id like `pc`, outside the device table — for its own source only), `read` and `dismiss` (level
 view, from input on any interface), `answer` (level control, an ask only; judged against the standing ask and refused
 `invalid` with the reason when it names what the ask does not offer) and `withdraw` (the raiser takes its record back;
@@ -448,6 +448,15 @@ nothing. An unanswered ask waits: nothing answers, dismisses or withdraws it on 
 and Reminders' (item, scheduled instant) map onto it (`REMINDERS.md` L-06); the watcher's alerts keep their own store
 and acknowledge (`ack {id, episode}`, §6) until S1-5 moves them onto this record. An urgent repeat re-shows the same
 occurrence.
+
+The agent's decks reach the record through ONE door (POP P6a): the op `show` of the pseudo-window `decks`, taken only
+from the PC's own command line (`local`, the local secret; `tools/damage-show`) and raised as the agent `claude` on
+`claude:<thread>`, NORMAL, gated by `Claude`. The deck's `id` keys it: `<dataDir>/decks/<id>.json` is written at the
+first send and never written over (the same id with other content is refused `invalid`, in words); a send of a deck
+that is already raised, being raised or ended is that same occurrence and raises nothing; its ending (ANSWERED,
+DISMISSED, WITHDRAWN, or SUPERSEDED by a newer deck on its thread) is written once to `<id>.answer.json` from the
+record's change, whether or not anything waits. An answer the agent's raise receives is told to the asker only (the
+record keeps none).
 
 ### 7.2 Life
 
