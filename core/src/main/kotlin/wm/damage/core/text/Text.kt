@@ -135,6 +135,15 @@ object Wrap {
             for (word in paragraph.split(' ')) {
                 var w = word
                 while (true) {
+                    // POP P6bF (review item 7): a long word on an empty line is decided on a head of it ([head]), never measured
+                    // whole a line at a time — an agent's long unbroken run cost the loop its whole rest per line, twice over
+                    if (line.isEmpty() && w.length > HEAD) {
+                        val (cut, fitW) = head(w, font, r, width)
+                        if (cut == w.length) { line.append(w); lineW = fitW; break }
+                        out.add(w.substring(0, cut))
+                        w = w.substring(cut)
+                        continue
+                    }
                     val est = if (line.isEmpty()) wordWidth(w) else lineW + spaceW + wordWidth(w)
                     var fitW = -1
                     if (est <= width - ESTIMATE_SLACK_PX) fitW = est
@@ -173,4 +182,42 @@ object Wrap {
         if (out.size > 1 && out.last().isEmpty() && text.endsWith('\n')) out.removeAt(out.size - 1)
         return out
     }
+
+    /** POP P6bF: the first window of [head], in chars; it doubles until it measures past twice the width. */
+    private const val HEAD = 32
+
+    /**
+     * POP P6bF (review item 7): [w] on an empty line, as the hard break below decides it — its length and width where the whole
+     * of it fits, else the cut that break makes (the longest head that fits, at least one char) and -1 — searched below an end
+     * of [w] that measures past TWICE the width, never over the whole rest a line at a time (its cost grew with the square of
+     * the run). The margin is not slack: a head is not always narrower than a longer one (AWT lays out a string holding a
+     * combining mark on its kerning path, so the mark can make it a few pixels narrower), but no longer head comes back from
+     * past twice the width. Below that end the break's own downward search runs as it was: the same lines (`WrapWindowTest`).
+     */
+    private fun head(w: String, font: FontSpec, r: TextRasterizer, width: Int): Pair<Int, Int> {
+        var lo = 0                                       // a head known to fit (0: none)
+        var under = 0                                    // the longest head measured at most twice the width
+        var hi = end(w, HEAD)
+        while (true) {
+            val m = r.measure(w.substring(0, hi), font)
+            if (hi == w.length && m <= width) return hi to m
+            if (hi == w.length || m > 2 * width) break
+            if (m <= width) lo = hi
+            under = hi
+            hi = end(w, 2 * hi)
+        }
+        // a shorter head past twice the width is as good an end: halve towards it
+        while (true) {
+            val mid = end(w, (under + hi) / 2)
+            if (mid <= under || mid >= hi) break
+            if (r.measure(w.substring(0, mid), font) > 2 * width) hi = mid else under = mid
+        }
+        var cut = maxOf(1, hi - 1)                       // [hi] measured past the width already
+        while (cut > 1 && cut > lo && r.measure(w.substring(0, cut), font) > width) cut--
+        return cut to -1
+    }
+
+    /** [n] chars of [w], or one more where the [n]th is the first half of a pair: a window ends between code points. */
+    private fun end(w: String, n: Int): Int =
+        if (n >= w.length) w.length else if (Character.isHighSurrogate(w[n - 1]) && Character.isLowSurrogate(w[n])) n + 1 else n
 }

@@ -21,9 +21,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import wm.damage.core.app.AppClient
 import wm.damage.core.app.AppHost
+import wm.damage.core.app.AppNet
 import wm.damage.core.app.AppWire
 import wm.damage.core.app.Change
 import wm.damage.core.app.CoreExecutor
+import wm.damage.core.app.DeckFetch
 import wm.damage.core.app.HealthBand
 import wm.damage.core.app.HealthCore
 import wm.damage.core.app.HealthCore.Reading
@@ -327,5 +329,48 @@ class HealthLaneTest {
                 core.line(HealthCore.REACH).state == HealthCore.LIVE
             }
         }
+    }
+
+    /** POP P6bF (P6b-V1 item 8 (c)): a deck's card over a real lane — [DeckFetch.overCopy] on a real working copy and app lane to
+     *  the content host, which serves `decks/<id>` from a stand-in description. A card wanted before the lane is up comes at
+     *  its welcome; one wanted while the lane is ended comes at the reconnect's welcome (its re-ask), each once, its scope let
+     *  go; nothing is left wanted. */
+    @Test
+    fun aDecksCardComesOverARealLaneAndAReconnectAsksAgain() {
+        val (rig, _) = pc()
+        fun card(id: String) = buildJsonObject {
+            put("title", "Card $id")
+            put("document", buildJsonObject {
+                put("blocks", buildJsonArray { add(buildJsonObject { put("id", "b0"); put("kind", "para")
+                    put("spans", buildJsonArray { add(buildJsonObject { put("text", "The words of $id.") }) }) }) })
+            })
+        }
+        val asked = CopyOnWriteArrayList<String>()
+        rig.net.register(object : AppNet.Described {
+            override fun gate(scope: String): AppNet.Gate? = if (scope.startsWith("decks/")) AppNet.Gate(null, Levels.VIEW) else null
+            override fun describe(scope: String): JsonObject? { asked += scope; return card(scope.removePrefix("decks/")) }
+            override fun follows(scope: String, c: Change?): Boolean = false
+            override fun addListener(l: () -> Unit) {}
+        })
+        val wc = copy("decks")
+        val fetch = DeckFetch.overCopy(wc).also { closing += it }
+        val got = java.util.concurrent.LinkedBlockingQueue<Pair<String, String>>()
+        fetch.attach { a, d -> got.add(a to (d["title"] as kotlinx.serialization.json.JsonPrimitive).content) }
+        fetch.want("decks/x1")                                                 // the lane not up yet
+        eventually("the first card away until the welcome") { fetch.why("decks/x1") == DeckFetch.AWAY }
+        fun client(s: String) = AppClient("127.0.0.1", rig.port, AppClient.Credential.Token(AppLaneRig.TOKEN), s, wc, scope,
+            contracts = mapOf("t" to 1), retryPacingMs = 20, refusedPacingMs = 50, pingEveryMs = 0)
+        wc.start { s -> client(s) }
+        assertEquals("decks/x1" to "Card x1", got.poll(10, TimeUnit.SECONDS), "the first card at the welcome")
+        val old = assertNotNull(wc.client?.welcome).conn
+        wc.executor.call { wc.client?.close() }                               // the lane's end
+        eventually("the old connection ended at the PC: ${rig.net.connectionLines()}") {
+            rig.net.connectionLines().none { "connection $old " in it } }
+        fetch.want("decks/x2")
+        wc.reconnect { s -> client(s) }
+        assertEquals("decks/x2" to "Card x2", got.poll(10, TimeUnit.SECONDS), "the second card at the reconnect's welcome")
+        assertEquals(listOf("decks/x1", "decks/x2"), asked.toList(), "each described once")
+        eventually("nothing left wanted") { fetch.pending().isEmpty() }
+        assertEquals(null, got.poll(200, TimeUnit.MILLISECONDS), "no card twice")
     }
 }

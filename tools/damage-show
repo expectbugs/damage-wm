@@ -316,7 +316,7 @@ class Tool:
                 continue
             end = d / f'{did}.answer.json'
             try:
-                state = json.loads(end.read_text(encoding='utf-8')).get('state', '?') if end.exists() else 'open'
+                state = json.loads(end.read_text(encoding='utf-8')).get('state', '?') if end.exists() else 'standing'
             except (OSError, ValueError) as e:
                 state = f'(ending unreadable: {e})'
             when = datetime.datetime.fromtimestamp(p.stat().st_mtime).strftime('%m-%d %H:%M')
@@ -582,7 +582,7 @@ def selftest() -> int:
             check('--result of an unknown id -> 2', run(root, si.port, '--result', 'none')[0] == REFUSED)
             check('--result of a path, not an id -> 2', run(root, si.port, '--result', '../local')[0] == REFUSED)
             c, o, e = run(root, si.port, 'list')
-            check('list names the decks and their states', c == OK and 'q1' in o and 'ANSWERED' in o and 'open' in o, (c, o))
+            check('list names the decks and their states', c == OK and 'q1' in o and 'ANSWERED' in o and 'standing' in o and ' open ' not in o, (c, o))
         finally:
             si.close()
     print(f"damage-show selftest: {'ALL HOLD' if not fails else f'{len(fails)} FAILED'}")

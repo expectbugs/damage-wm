@@ -253,7 +253,8 @@ mouse, on a pixel-exact replica.*
   box and opens nothing. An ask whose record carries a `doc` has a first row that opens the card over the ask, sending
   nothing. The kinds drawn: heading, para, kv, rule, item (its mark or kept marker, the words hung), quote (in from a
   rule at its left), mono (the mono face sized to the body's pitch from measured ink, wrapped at the box's width, nothing
-  cut) and table (one card a row, each cell under its header's name). **The held repaint:**
+  cut) and table (one card a row, each cell beside its header's name where both fit on the line,
+  under it where not). **The held repaint:**
   a window's render asked while a confirm or a deck is up waits for the box's end (`Shell.heldRender`,
   `askHeldRender`), so the dimmed pane behind it sends nothing (measured on the simulator, height 480: Torrents' polls
   behind its Stats 0 flushes where they took 3). An ask's record is the notice record's ("The shared window core").

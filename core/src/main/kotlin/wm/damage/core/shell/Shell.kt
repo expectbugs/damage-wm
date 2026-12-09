@@ -1833,9 +1833,14 @@ class Shell(
         }
         // POP P5F (review item 4; D110 item 2's class: no box takes a tap on a dark panel): in the firmware's Silent Mode a focused
         // box with rows — an ask, a notice's action rows — takes no gesture, however it came to be up there (an arrival in the
-        // sleep shows the queue's head again); nothing he cannot see is answered or started. It waits as it is for the wake
-        if (sleep != null && notifications.active && notifications.focused && !keyboard.open && notifications.rowsOf(notifications.current!!) > 0) {
-            journal.note("notice", "a gesture on the dark panel (type $type): the box's rows take none until the wake")
+        // sleep shows the queue's head again); nothing he cannot see is answered or started. It waits as it is for the wake.
+        // POP P6bF (review item 1, the class swept): nor a deck's notice (no rows; a tap opens its card and sends `open`), the
+        // keyboard (over an ask or a window: a tap types, its send key sends the line) or a menu (the sleep closed any that was up;
+        // one opened in the sleep — an async completion, a window's own tap — would commit a row unseen)
+        if (sleep != null && (keyboard.open || menu.open || notifications.active && notifications.focused &&
+                (notifications.rowsOf(notifications.current!!) > 0 || notifications.current!!.doc != null))) {
+            val box = if (keyboard.open) "the keyboard" else if (menu.open) "the menu" else "the box"
+            journal.note("notice", "a gesture on the dark panel (type $type): $box takes none until the wake")
             return
         }
         // Notification holds focus: its own gesture table (§4.5) — unless the keyboard is open over it (POP P5: an ask's text row)

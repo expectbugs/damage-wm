@@ -199,6 +199,9 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // silent
         settle(shell)
         save(sim, out, "10-silent")
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // out of the silent clock: 08i is taken last, where no scene follows it
+        settle(shell)
+        deckLongScene(shell, sim, out)
 
         w.close()
     }
@@ -759,6 +762,7 @@ object Snapshot {
                 val st = wm.damage.core.app.WindowState(gamesCore.window, pcRecord.read(gamesCore.window).third.items)
                 st.itemNamed(wm.damage.core.windows.games.GamesCore.WORLD) != null && gamesCore.summary(st) == gamesWin.summary()
             }
+            deckLongScene(shell, sim, out)                     // POP P6bF: 08i last, where no scene follows it
         } finally {
             shell.stop()
             filesWin.detach()
@@ -908,9 +912,10 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
         settle(shell)
 
-        // POP P6b: a deck's card from Claude — opened by a tap on its notice (480), a long one read at 352, and an ask whose record
-        // carries a document: its card's row, and the card over the ask. The cards as the PC describes them, read by a local fetch
-        val cards = mapOf("decks/h1" to snapCard08h(), "decks/i1" to snapLongCard("i1"), "decks/j1" to snapCard08h().let { c ->
+        // POP P6b: a deck's card from Claude — opened by a tap on its notice (480), and an ask whose record carries a document: its
+        // card's row, and the card over the ask (the long card at 352, 08i, is taken last: [deckLongScene]). The cards as the PC
+        // describes them, read by a local fetch
+        val cards = mapOf("decks/h1" to snapCard08h(), "decks/j1" to snapCard08h().let { c ->
             kotlinx.serialization.json.JsonObject(c + ("title" to kotlinx.serialization.json.JsonPrimitive("Which build tonight"))) })
         val fetch = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
         shell.services.runOnShell { shell.deckFetch = fetch }
@@ -926,18 +931,6 @@ object Snapshot {
         settle(shell)
         save(sim, out, "08h-deck-claude")                  // heading, text, items, a quote, code, a figure and a table as cards
         shell.postGesture(EvenHubMsg.EV_CLICK)             // a tap closes the card
-        settle(shell)
-        shell.updateSettings { it.copy(heightMode = 352) }
-        settle(shell)
-        deckBox(snapDeck("i1"), "the long card's notice")
-        shell.postGesture(EvenHubMsg.EV_CLICK)
-        waitFor("the long card open") { shell.menuIsOpen && shell.isQuiescent() }
-        repeat(6) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
-        settle(shell)
-        save(sim, out, "08i-deck-long-352")                // read down a long card at 352
-        shell.postGesture(EvenHubMsg.EV_CLICK)
-        settle(shell)
-        shell.updateSettings { it.copy(heightMode = 480) }
         settle(shell)
         deckBox(snapAsk("j1", "Which build goes on the phone tonight?", false, null, listOf("The staged one", "Last week's"), doc = "decks/j1"),
             "the ask with its card")
@@ -970,6 +963,44 @@ object Snapshot {
         settle(shell)
         save(sim, out, "09-main-back")
 
+    }
+
+    /**
+     * POP P6bF (P6b-V1 item 9): scene 08i, a long card read down at 352 — the Global height set and set back — taken after every
+     * other scene of its arrangement, from Main. A height change re-lays out every window (`Shell.syncLayout`), so inside the
+     * Reader's run the round trip could have moved the book's page, and every scene after it, against `main`'s; here no scene
+     * follows it.
+     */
+    private suspend fun deckLongScene(shell: Shell, sim: GlassFirmwareSim, out: Path) {
+        var guard = 0
+        while (shell.currentWindowId() != null && guard++ < 10) {
+            shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            settle(shell, "08i-to-main")
+        }
+        val fetch = wm.damage.core.app.DeckFetch.local { s -> if (s == "decks/i1") snapLongCard("i1") else null }
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
+        try {
+            shell.updateSettings { it.copy(heightMode = 352) }
+            settle(shell)
+            waitFor("Main at 352") { shell.layout.safe.h == 352 && shell.isQuiescent() }
+            shell.noticeFromRecord(snapDeck("i1"))
+            waitFor("the long card's notice") { shell.notifications.focused && shell.notifications.current?.deck != null && shell.isQuiescent() }
+            settle(shell)
+            shell.postGesture(EvenHubMsg.EV_CLICK)
+            waitFor("the long card open") { shell.menuIsOpen && shell.isQuiescent() }
+            repeat(6) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            settle(shell)
+            save(sim, out, "08i-deck-long-352")            // read down a long card at 352
+            shell.postGesture(EvenHubMsg.EV_CLICK)
+            settle(shell)
+            shell.updateSettings { it.copy(heightMode = 480) }
+            settle(shell)
+        } finally {
+            fetch.detach(shell.deckSink)
+            shell.services.runOnShell { shell.deckFetch = null }
+            fetch.close()
+        }
     }
 
     /** Build S1-2 Q5: "PC and phone on different builds for Files", or null when they match. */

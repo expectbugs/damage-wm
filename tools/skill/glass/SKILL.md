@@ -27,12 +27,12 @@ service records it and his phone draws it on the glasses. Everything stays on hi
 - `thread` (optional, default the id): a new deck on a thread replaces the one shown there.
 - `title`: one short line. `blocks`: what he reads. `rows`: present makes it an ask.
 - What the glasses draw: a deck arrives as a notice — its title and its first heading or paragraph. His tap on it opens
-  the card, the whole deck, and ends the deck `OPENED` (he read it; it is not an answer). An ask's notice carries its
+  the card, the whole deck, and ends the deck `OPENED` (his tap opened it on the glasses; it is not an answer). An ask's notice carries its
   choices (and its text row) and he answers there; where the ask has blocks, its first row opens the card over it.
 - Blocks the glasses draw: `markdown` with headings, paragraphs, `---` rules, bullets and numbered lists (nested lists
-  step in), `>` quotes, code (fenced or indented: drawn in the mono face and wrapped at the card's width, so keep code
-  lines short) and tables (each row drawn as a small card, every cell under its column's name — keep a table to a few
-  columns); bold and links show as plain text. And `kv` (`rows: [[name, value], …]`, a figure beside its name).
+  step in), `>` quotes, code (fenced: drawn in the mono face and wrapped at the card's width, so keep code lines
+  short) and tables (each row drawn as a small card, every cell beside its column's name where both fit on the line,
+  under it where not — keep a table to a few columns); bold and links show as plain text. And `kv` (`rows: [[name, value], …]`, a figure beside its name).
   `chart` and `image` blocks are part of the form but not drawn yet: such a deck is refused (exit 2) with the kind
   named.
 - Bounds: the deck as sent at most 64 KiB, and the notice's words (the title with the first heading or paragraph) at
@@ -42,8 +42,8 @@ service records it and his phone draws it on the glasses. Everything stays on hi
 - Any other field is refused, never ignored (there is no width or notify field).
 
 ## The display
-Roughly 35 characters a line in a deck's box (an estimate from the box's width, not measured on the glasses); text
-wraps and scrolls, nothing is cut. 16 grays, no colour. Keep it to what he needs at a glance: a title, a few lines, a few figures. Every character must be one each of the
+About 35 characters of text a line in a deck's box, and about 29 of code (both modeled from the box's width and the
+faces, not measured on the glasses); text wraps and scrolls, nothing is cut. 16 grays, no colour. Keep it to what he needs at a glance: a title, a few lines, a few figures. Every character must be one each of the
 glasses' fonts draws (he can change the font later; the deck is kept): a deck holding one a font lacks is refused with
 the characters and the fonts named (exit 2) — no emoji; replace what it names and send again. Never invent a number: every figure comes from something you read or ran.
 
@@ -53,7 +53,7 @@ damage-show deck FILE|-              # push; prints the id and what the PC knows
 damage-show ask FILE|- [--for S]     # push and wait for his answer; prints it as JSON
 damage-show --wait ID [--for S]      # wait again for an ask whose wait ended
 damage-show --result ID              # the stored answer, at any later time (no service needed)
-damage-show list                     # the decks the PC holds
+damage-show list                     # the decks the PC holds, each with its ending (`standing`: none yet)
 ```
 A wait has no limit of its own. Give it yours with `--for SECONDS`, shorter than the time your own command may run;
 when it runs out (exit 3) the ask still stands on the PC: carry on and come back with `--wait ID`, or read a stored

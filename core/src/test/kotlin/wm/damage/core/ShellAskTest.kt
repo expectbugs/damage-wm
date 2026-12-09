@@ -521,6 +521,76 @@ class ShellAskTest {
         assertEquals(emptyList(), input.opened + input.dismissed)
     }
 
+    /** POP P6bF: the glasses' Silent Mode on — the shell asleep, the panel dark — with no paced check in the test's time. */
+    private suspend fun asleep(r: Rig) {
+        r.shell.silentPacingMs = 600_000
+        r.sim.setSilent(true)
+        waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }
+        settle(r.shell)
+    }
+
+    /** The pin of POP P6bF (review item 1; D110 item 2's class): in the glasses' Silent Mode a deck's notice takes no tap — no
+     *  card opens on the dark panel, no `open` is sent — and it waits as it is for the wake (watched: without the guard's card
+     *  clause the tap opened the card and sent its `open`). */
+    @Test
+    fun aDecksNoticeTakesNoTapOnTheDarkPanel_P6bF() = test("deck-dark", Input(),
+        setup = { r -> fetchFor(r, Lane(mapOf("decks/d1" to card("d1")))) }) { r ->
+        val input = r.shell.noticeInput as Input
+        val rec = deckRec("d1")
+        r.shell.noticeFromRecord(rec)
+        settle(r.shell)
+        focused(r.shell, "the deck's notice")
+        waitUntil(5_000, 10, { "the card never landed on the box" }) { r.shell.onLoop { r.shell.notifications.current?.deck != null } }
+        asleep(r)
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                     // a stray tap on the dark panel
+        assertEquals(Triple(false, rec.ref, true), r.shell.onLoop {
+            Triple(r.shell.menuIsOpen, r.shell.notifications.current?.record, r.shell.notifications.focused) }, "no card opened; the box waits")
+        assertEquals(emptyList(), input.opened + input.dismissed, "nothing sent")
+    }
+
+    /** The pin of POP P6bF's sweep: the keyboard takes no gesture on the dark panel — not the double tap that would close it, not
+     *  the taps that would type — and waits for the wake with its draft (watched: without the keyboard clause the double tap
+     *  closed it). */
+    @Test
+    fun theKeyboardTakesNoGestureOnTheDarkPanel_P6bF() {
+        val text = FakeText()
+        val typer = Typer(text)
+        test("kb-dark", Input(), text = text, setup = { it.shell.register(typer) }) { r ->
+            r.shell.services.runOnShell { r.shell.services.openWindow("typer", null) }
+            settle(r.shell)
+            var ended = 0
+            assertTrue(r.shell.onLoop { r.shell.services.openKeyboard(wm.damage.core.shell.KeyboardSurface.Spec("A line",
+                onCommit = { ended++ }, onCancel = { ended++ }), typer) }, "the keyboard opens")
+            settle(r.shell)
+            asleep(r)
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); settle(r.shell)
+            repeat(2) { r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell) }  // into a row, onto its first key
+            assertEquals(Triple(true, "", 0), r.shell.onLoop { Triple(r.shell.keyboardIsOpen, r.shell.keyboardDraft(), ended) },
+                "nothing typed, nothing closed: the keyboard waits")
+            assertEquals(emptyList(), typer.lines, "no line sent")
+        }
+    }
+
+    /** The pin of POP P6bF's sweep: a menu opened in the sleep (an async completion's; the sleep closed any that was up) takes no
+     *  tap on the dark panel — no row is committed unseen (watched: without the menu clause the tap committed its first row). */
+    @Test
+    fun aMenuOpenedInTheSleepTakesNoTap_P6bF() {
+        val text = FakeText()
+        val typer = Typer(text)
+        test("menu-dark", Input(), text = text, setup = { it.shell.register(typer) }) { r ->
+            r.shell.services.runOnShell { r.shell.services.openWindow("typer", null) }
+            settle(r.shell)
+            asleep(r)
+            val rows = CopyOnWriteArrayList<Int>()
+            assertTrue(r.shell.onLoop { r.shell.services.openMenu(wm.damage.core.shell.MenuSurface.Spec("Actions",
+                listOf(wm.damage.core.shell.MenuSurface.Item("Delete"), wm.damage.core.shell.MenuSurface.Item("Open")),
+                onCommit = { rows += it }), typer) }, "the completion's menu opens in the sleep")
+            settle(r.shell)
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                 // a stray tap on the dark panel
+            assertEquals(true to emptyList<Int>(), r.shell.onLoop { r.shell.menuIsOpen to rows.toList() }, "no row committed; the menu waits")
+        }
+    }
+
     private companion object {
         /** 2026-11-15 18:07 UTC, a made-up raise. */
         const val RAISED_AT = 1_763_230_020_000L

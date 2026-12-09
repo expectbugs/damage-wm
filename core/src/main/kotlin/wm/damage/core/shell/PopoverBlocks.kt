@@ -208,27 +208,44 @@ class BodyText(private val text: TextRasterizer) {
 
     /** POP P6b: [s]'s lines in [f], each wrapped at [w] (nothing cut): a line wider than [w] breaks after its last space that leaves
      *  more than its indent on the line, else at the last character that fits; its spaces are kept. */
-    private fun monoLines(s: String, w: Int, f: FontSpec): List<String> {
+    internal fun monoLines(s: String, w: Int, f: FontSpec): List<String> {
         val out = ArrayList<String>()
         for (raw in s.split('\n')) {
-            var rest = Draw.dynamic(text, raw, f)
-            if (rest.isEmpty()) { out += ""; continue }
-            while (rest.isNotEmpty()) {
-                if (text.measure(rest, f) <= w) { out += rest; break }
-                val bounds = ArrayList<Int>()
-                var i = 0
-                while (i < rest.length) { i += Character.charCount(rest.codePointAt(i)); bounds += i }
-                // the longest head that fits, at least one character (progress is guaranteed)
-                var a = 0; var z = bounds.size - 1; var fit = bounds[0]
+            val line = Draw.dynamic(text, raw, f)
+            if (line.isEmpty()) { out += ""; continue }
+            var left = line.codePointCount(0, line.length)   // the rest's code points: the rest is line[p, end)
+            var p = 0
+            while (p < line.length) {
+                // POP P6bF (review item 7): the longest head of the rest that fits, by the search as it was over every code point of
+                // the rest — but a head is measured only inside a window that grows until it measures past TWICE the width: no
+                // longer head comes back from there (a head is not always narrower than a longer one: AWT kerns a string holding a
+                // combining mark), so one past the window is answered "does not fit" unmeasured. It measured its whole rest a line
+                // at a time; the same lines now (`WrapWindowTest`)
+                val bounds = ArrayList<Int>()            // the rest's code point ends, as far as the window reaches
+                var e = p
+                var whole = false
+                while (true) {
+                    val target = bounds.size.coerceAtLeast(MONO_HEAD / 2) * 2
+                    while (bounds.size < target && e < line.length) { e += Character.charCount(line.codePointAt(e)); bounds += e - p }
+                    val m = text.measure(line.substring(p, e), f)
+                    if (e == line.length) { whole = m <= w; break }
+                    if (m > 2 * w) break
+                }
+                if (whole) { out += line.substring(p); break }
+                // at least one character (progress is guaranteed)
+                var a = 0; var z = left - 1; var fit = bounds[0]
                 while (a <= z) {
                     val k = (a + z) / 2
-                    if (text.measure(rest.substring(0, bounds[k]), f) <= w) { fit = bounds[k]; a = k + 1 } else z = k - 1
+                    if (k < bounds.size && text.measure(line.substring(p, p + bounds[k]), f) <= w) { fit = bounds[k]; a = k + 1 } else z = k - 1
                 }
-                val indent = rest.length - rest.trimStart(' ').length
-                val sp = rest.lastIndexOf(' ', fit - 1)
+                var indent = 0
+                while (indent < fit && line[p + indent] == ' ') indent++
+                var sp = fit - 1
+                while (sp >= 0 && line[p + sp] != ' ') sp--
                 val cut = if (sp >= indent && sp + 1 < fit) sp + 1 else fit
-                out += rest.substring(0, cut)
-                rest = rest.substring(cut)
+                out += line.substring(p, p + cut)
+                left -= line.codePointCount(p, p + cut)
+                p += cut
             }
         }
         return out
@@ -338,6 +355,8 @@ class BodyText(private val text: TextRasterizer) {
         const val MAX_DEPTH = 3
         const val QUOTE_INDENT = 12
         private const val MONO_MIN = 10
+        /** POP P6bF: [monoLines]' first window, in code points; it doubles until it measures past twice the width. */
+        private const val MONO_HEAD = 32
         /** An ordered item's marker, kept as its first words by the PC's parse (P6aF): "1. ", "2) ". */
         private val ORDERED = Regex("^(\\d{1,9}[.)]) (.*)$", RegexOption.DOT_MATCHES_ALL)
 
