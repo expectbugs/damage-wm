@@ -574,6 +574,7 @@ class FilesGlasses(
         "books" -> IconNames.BOOKS
         "project" -> IconNames.PROJECT
         "trash" -> IconNames.TRASH
+        "claude" -> IconNames.CLAUDE
         else -> IconNames.MOUNT
     }
 
@@ -987,8 +988,24 @@ class FilesGlasses(
                 setNotice("not in the Reader library — Open on PC instead")
                 services?.requestRender(this)
             }
+            deckIdIn(path) != null -> openDeck(path, e.name, deckIdIn(path)!!)
             else -> openText(path, e.name)
         }
+    }
+
+    /** POP P6c (ruling 4): the id of the deck whose file [path] is — `<id>.json` directly in a `claude` location — or null (an
+     *  `.answer.json`, any other file there, anything elsewhere opens as Files opens it). */
+    private fun deckIdIn(path: String): String? {
+        val dir = path.substringBeforeLast('/')
+        if (locations.none { it.kind == "claude" && it.path.trimEnd('/') == dir }) return null
+        return path.substringAfterLast('/').removeSuffix(".json").takeIf { path.endsWith(".json") && wm.damage.core.app.Deck.validId(it) }
+    }
+
+    /** POP P6c (ruling 4): a deck's file opens as its card (the shell fetches it by its address and opens it over Files); a file the PC
+     *  reads as no card opens as text, with no refusal box. */
+    private fun openDeck(path: String, name: String, id: String) {
+        val s = services ?: return openText(path, name)
+        s.openCard(wm.damage.core.app.DeckDoor.SCOPE + id, this) { openText(path, name) }?.let { setNotice(it) }
     }
 
     private fun readerIdFor(path: String): String? {

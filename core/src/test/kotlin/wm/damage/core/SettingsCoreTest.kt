@@ -165,7 +165,7 @@ class SettingsCoreTest {
             // the description itself: every row with its value, at its default here
             val d = SettingsCore().describe(WindowState.empty(SettingsCore.WINDOW))
             val rows = d["categories"]!!.jsonArray.flatMap { it.jsonObject["rows"]!!.jsonArray }
-            assertEquals(SettingsCore.ROWS.size + SettingsCore.APPS.size * 5, rows.size)
+            assertEquals(SettingsCore.ROWS.size + SettingsCore.APPS.size * 5 + SettingsCore.claudeStyleRows().size, rows.size)   // POP P6c: Claude's four
             for (row in rows) assertEquals(row.jsonObject["default"], row.jsonObject["value"], "${row.jsonObject["id"]} reads its default")
         } finally {
             r.stop()

@@ -455,7 +455,10 @@ from the PC's own command line (`local`, the local secret; `tools/damage-show`) 
 first send and never written over (the same id with other content is refused `invalid`, in words); a send of a deck
 that is already raised, being raised or ended is that same occurrence and raises nothing; its ending (ANSWERED,
 OPENED, DISMISSED, WITHDRAWN, or SUPERSEDED by a newer deck on its thread) is written once to `<id>.answer.json` from the
-record's change, whether or not anything waits. The door holds a deck to two bounds, refused `invalid` in words with
+record's change, whether or not anything waits. Files lists `<dataDir>/decks` as the location `Claude` (kind `claude`)
+while it exists, a location like any other; a deck's file there opens as its card and records nothing (POP P6c). The
+shell's `Claude` Settings category holds the card's style rows and `Notify · deck` (shared, decks only: an ask passes
+every Notify row). The door holds a deck to two bounds, refused `invalid` in words with
 the limit and the size met: the deck as sent over 64 KiB (its JSON, UTF-8), the notice's words (the title with the first
 heading or paragraph) over 600 characters; its characters are held against every face the glasses may draw it in,
 plain and bold. The record's

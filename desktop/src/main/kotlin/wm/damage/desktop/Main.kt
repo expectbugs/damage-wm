@@ -886,7 +886,13 @@ private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
     val decks = wm.damage.core.app.Decks(appHost, notices, dataDir.resolve("decks"),
         { src, checked -> DeckParse.parse(src, if (checked) covers else null) },
         { file, text -> wm.damage.core.shell.Persistence.writeAtomic(file, text, sync = true) },
-        { appNet.connected(wm.damage.core.app.Peer.PHONE.device) }, note)
+        { appNet.connected(wm.damage.core.app.Peer.PHONE.device) }, note,
+        // POP P6c (L8): Settings → Claude's `Notify · deck`, as the PC's record of Settings holds it (absent: on)
+        notify = {
+            val item = appHost.read(wm.damage.core.shell.SettingsCore.WINDOW).third
+                .items[wm.damage.core.app.Record.key(wm.damage.core.shell.SettingsCore.WINDOW, "notifyDeck")]?.takeIf { !it.gone }
+            (item?.value as? kotlinx.serialization.json.JsonPrimitive)?.content != "false"
+        })
     appNet.register(decks)
     appNet.serveDecks(decks)
     Log.i("damage", "the deck door on the lane: decks raised as ${wm.damage.core.app.Notices.CLAUDE}, kept in ${decks.dir}")
@@ -1132,7 +1138,8 @@ private suspend fun hostOnly(cfg: Config) {
     val store = Persistence(Path.of(cfg.dataDir).resolve("state.json"))
     store.load()
     val filesLocal = wm.damage.core.windows.files.LocalFilesProvider(
-        Path.of(cfg.booksDir), Path.of(cfg.dataDir).resolve("trash"), xdgOpen("files"), AwtImages())
+        Path.of(cfg.booksDir), Path.of(cfg.dataDir).resolve("trash"), xdgOpen("files"), AwtImages(),
+        decksDir = Path.of(cfg.dataDir).resolve("decks"))     // POP P6c: Files' `Claude` location
     val themeIcons = ThemeIcons(AwtImages(), Path.of(cfg.dataDir).resolve("icons"))
     val torrents = cfg.torrentsProvider(scope)
     val music = startMusic(cfg, scope, reach)
@@ -1500,7 +1507,8 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     // phone's (over the win channel) share it — trash manifest included.
     // S1-2 Q5: behind the PC's one job slot (`filesProvider` below, once the record is open)
     val filesLocal = wm.damage.core.windows.files.LocalFilesProvider(
-        Path.of(cfg.booksDir), Path.of(cfg.dataDir).resolve("trash"), xdgOpen("files"), AwtImages())
+        Path.of(cfg.booksDir), Path.of(cfg.dataDir).resolve("trash"), xdgOpen("files"), AwtImages(),
+        decksDir = Path.of(cfg.dataDir).resolve("decks"))     // POP P6c: Files' `Claude` location
 
     // The PC always serves its library + tmux + files + icons — the
     // DATA PROVIDER role (§19.1) — whoever is driving the glasses.

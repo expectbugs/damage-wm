@@ -97,15 +97,44 @@ class Shell(
      *  (Style.kt, 2026-08-31 — Adam's reversal of the fixed-system-face
      *  rule): face swap for SYSTEM specs, the global scale, the global style
      *  force. Windows carry their own per-app transform instead. */
-    private val chromeText = wm.damage.core.text.StyledText(text) { spec ->
-        wm.damage.core.text.StyleTransform(
-            face = wm.damage.core.text.Faces.byLabel(settings.fontFace),
-            systemOnly = true,
-            scale = chromeScale(),
-            bold = when (settings.fontStyle) { "bold" -> true; "regular", "italic" -> false; else -> null },
-            italic = when (settings.fontStyle) { "italic" -> true; "regular", "bold" -> false; else -> null },
-        ).apply(spec)
+    private val chromeText = wm.damage.core.text.StyledText(text) { spec -> chromeTransform().apply(spec) }
+    private fun chromeTransform(): wm.damage.core.text.StyleTransform = wm.damage.core.text.StyleTransform(
+        face = wm.damage.core.text.Faces.byLabel(settings.fontFace),
+        systemOnly = true,
+        scale = chromeScale(),
+        bold = when (settings.fontStyle) { "bold" -> true; "regular", "italic" -> false; else -> null },
+        italic = when (settings.fontStyle) { "italic" -> true; "regular", "bold" -> false; else -> null },
+    )
+
+    /**
+     * POP P6c (ruling 1): the menu family's text — the chrome's ([chromeTransform]: Global `Font`, `Font style` and the scale as far
+     * as the bars take it, as every box before this stage), but for a card from Claude (a [DeckSpec] with `data`) measured or drawn
+     * while its `Claude` category says otherwise ([claudeTransform]). Each row at "default" keeps the chrome's, so at the defaults a
+     * card is the same pixels as before. Keyed on the spec the menu lays out ([MenuSurface.styled]: the one being fitted, else the
+     * one open), so a card's fit is checked in the face it is drawn in.
+     */
+    private val menuText: wm.damage.core.text.TextRasterizer = wm.damage.core.text.StyledText(text) { spec ->
+        ((menu.styled() as? DeckSpec)?.takeIf { it.data }?.let { claudeTransform() } ?: chromeTransform()).apply(spec)
     }
+
+    /** POP P6c: the `Claude` category's style over the chrome's, row by row; null where every row is at "default". The face replaces the
+     *  words' face only (a card's code stays in the mono face); a size is the content's ladder, not the bars' cap. */
+    private fun claudeTransform(): wm.damage.core.text.StyleTransform? {
+        val a = settings.appStyle(SettingsCore.CLAUDE)
+        if (a.face == "default" && a.scale == 0.0 && a.style == "default") return null
+        val c = chromeTransform()
+        return c.copy(
+            face = if (a.face == "default") c.face else wm.damage.core.text.Faces.byLabel(a.face),
+            scale = if (a.scale == 0.0) c.scale else a.scale,
+            bold = when (a.style) { "bold" -> true; "regular", "italic" -> false; else -> c.bold },
+            italic = when (a.style) { "italic" -> true; "regular", "bold" -> false; else -> c.italic },
+        )
+    }
+
+    /** POP P6c: the plane of the card from Claude while it is the open box — its category's `Depth`, or 0 (the focused box's, as
+     *  every popover) at "default" and for any other box. */
+    private fun menuPlane(): Int = (menu.current() as? DeckSpec)?.takeIf { it.data }
+        ?.let { settings.appStyle(SettingsCore.CLAUDE).depth.takeIf { d -> d >= 0 } } ?: 0
     /**
      * The global font scale AS FAR AS THE BARS CAN TAKE IT.
      *
@@ -186,7 +215,7 @@ class Shell(
     fun journalNote(kind: String, detail: String) = journal.note(kind, detail)
     val notifications = Notifications(chromeText).also { n -> n.arrivalFor = { noticeArrival(it) } }
     private val switcher = Switcher(chromeText, { iconSource })
-    val menu = MenuSurface(chromeText)         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
+    val menu: MenuSurface = MenuSurface(menuText)         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
     /** §4.8 the keyboard (2026-09-01) — routed like the menu while open. */
     private val keyboard = KeyboardSurface(chromeText)
     /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
@@ -464,12 +493,21 @@ class Shell(
 
     /** POP P6b: a card that landed for [address] — read off the loop, then kept with every box that names it; a box that said
      *  why it could not open says nothing any more. Safe from any thread. */
-    val deckSink: wm.damage.core.app.DeckFetch.Sink = wm.damage.core.app.DeckFetch.Sink { address, desc ->
+    val deckSink: wm.damage.core.app.DeckFetch.Sink = object : wm.damage.core.app.DeckFetch.Sink {
+      override fun notGot(address: String, why: String) = services.runOnShell("deck:$address") {
+        // POP P6c (ruling 4): a file in Files' `Claude` location that the PC reads as no card opens as text, with no refusal box
+        val f = filesCard?.takeIf { it.address == address } ?: return@runOnShell
+        filesCard = null
+        Log.i("shell", "$address is no card the PC reads ($why): Files opens the file as text")
+        f.otherwise()
+      }
+      override fun got(address: String, desc: kotlinx.serialization.json.JsonObject) {
         val doc = try { DeckDoc.of(desc) } catch (e: IllegalArgumentException) {
             Log.e("shell", "the card $address does not read (${e.message}): its box says so at a tap")
             null
         }
         services.runOnShell("deck:$address") {
+            filesCard?.takeIf { it.address == address }?.let { f -> filesCard = null; openFilesCard(f, desc, doc) }
             var repaint = false
             for (n in listOfNotNull(notifications.current) + notifications.queued()) {
                 if (n.doc != address || n.deck != null) continue
@@ -478,6 +516,48 @@ class Shell(
                 if (n.say != null) { n.say = null; repaint = repaint || n === notifications.current }
             }
             if (repaint && notifications.active && !notifications.furlingOut) composeContent()   // its height may change
+        }
+      }
+    }
+
+    /** POP P6c (ruling 4): Files' open of a deck's file in its `Claude` location, waiting for the card: one at a time (a later
+     *  open replaces it), cleared when the card lands or the PC refuses it; loop only. */
+    private class FilesCard(val address: String, val owner: DamageWindow?, val otherwise: () -> Unit)
+    private var filesCard: FilesCard? = null
+
+    /**
+     * POP P6c (ruling 4): the card Files asked for has landed. An ask that is still live opens its ask (the record's box, popped again
+     * with every live ask — the shell shows a box it holds once); any other opens as the CARD through [cardSpec], the one path a
+     * notice's tap takes, and sends nothing to the record (that occurrence is over): an ended one says how it ended in a last line.
+     * A description that does not read as a card opens the file as text. On the dark panel nothing opens (said in the journal).
+     */
+    private fun openFilesCard(f: FilesCard, desc: kotlinx.serialization.json.JsonObject, doc: DeckDoc?) {
+        if (sleep != null) { Log.i("shell", "the card ${f.address} landed on the dark panel: nothing opens"); return }
+        val ending = desc["ending"] as? kotlinx.serialization.json.JsonObject
+        val state = (desc["state"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val ask = (desc["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content == wm.damage.core.app.Notices.ASK
+        if (ask && ending == null && (state == wm.damage.core.app.Notices.RAISED || state == wm.damage.core.app.Notices.READ)) {
+            val input = noticeInput
+            if (input != null) { input.reshowAsks(); return }
+        }
+        if (doc == null) return f.otherwise()
+        val card = if (ending == null) doc else DeckDoc(doc.title, doc.blocks + Block.Text(endingLine(ending)))
+        if (!services.openMenu(cardSpec(card), f.owner)) Log.i("shell", "the card ${f.address} did not open: its window is not in front")
+    }
+
+    /** POP P6c: how a deck's occurrence ended, in words — the card's last line when Files opens it again. */
+    private fun endingLine(e: kotlinx.serialization.json.JsonObject): String {
+        fun str(k: String) = (e[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val labels = (e["labels"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+        val text = ((e["answer"] as? kotlinx.serialization.json.JsonObject)?.get("text") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val at = (e["at"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.let { " · ${recordTime(it)}" } ?: ""
+        return when (str("state")) {
+            wm.damage.core.app.Notices.ANSWERED -> "Answered: " + (labels + listOfNotNull(text?.let { "\"$it\"" })).joinToString(", ").ifEmpty { "nothing chosen" } + at
+            wm.damage.core.app.Notices.OPENED -> "Opened on the glasses$at"
+            wm.damage.core.app.Notices.DISMISSED -> "Dismissed without an answer$at"
+            wm.damage.core.app.Notices.WITHDRAWN -> "Withdrawn$at"
+            wm.damage.core.app.Decks.SUPERSEDED -> "Replaced by a newer deck on its thread$at"
+            else -> "Ended (${str("state")})$at"
         }
     }
 
@@ -496,6 +576,12 @@ class Shell(
         } ?: rec.body
         // POP P5: an ask's box names no window — a tap acts on its rows, and entering an app does not read it away
         val ask = rec.ask
+        // POP P6c (L8): `Notify · deck` off — a deck's notice from Claude is not raised here, and its card is not fetched; the record,
+        // the PC's store and Files' `Claude` location keep it, and the tool said "accepted, not shown". An ask passes (D196)
+        if (ask == null && rec.doc != null && rec.source == wm.damage.core.app.Notices.CLAUDE && !settings.notifyDeck) {
+            Log.i("shell", "the deck notice ${rec.id} is not raised: Notify · deck is off (Settings → Claude)")
+            return@runOnShell
+        }
         handleNotice(Notifications.Notice("DAMAGE · ${rec.source}", rec.thread, body, recordTime(rec.raisedAt),
             emergency = false, appId = if (ask == null) rec.app else null, target = if (ask == null) rec.target else null,
             gatedBy = if (rec.app == null) rec.gatedBy else null, record = rec.ref, ask = ask, doc = rec.doc))
@@ -556,6 +642,15 @@ class Shell(
             val c = wallClock()
             post(Msg.Notice(Notifications.Notice("DAMAGE · $source", thread.ifEmpty { source },
                 body, c.hhmm, emergency = false, appId = appId, target = target, answer = answer)))
+        }
+
+        override fun openCard(address: String, owner: DamageWindow?, otherwise: () -> Unit): String? {
+            // POP P6c (ruling 4): Files' `Claude` location opens a deck's file as its card, fetched by its address as a notice's is
+            val f = deckFetch ?: run { otherwise(); return null }
+            if (sleep != null) return "The panel is dark: nothing opens"
+            filesCard = FilesCard(address, owner, otherwise)
+            f.want(address)
+            return if (f.up()) null else wm.damage.core.app.DeckFetch.AWAY
         }
 
         override fun openMenu(spec: MenuSurface.Spec, owner: DamageWindow?): Boolean {
@@ -1061,8 +1156,24 @@ class Shell(
                 (if (w === settingsWindow) emptyList() else styleRowsFor(w.id).let { s -> if (stage5) s else s.filter { it.name != APP_SCROLL_ROW } })
             rows.takeIf { it.isNotEmpty() }?.let { w.name to it }
         }
-        val host = hostCategories.filter { (name, _) -> windows.none { it.name.equals(name, ignoreCase = true) } }
+        val host = (hostCategories + claudeCategory).filter { (name, _) -> windows.none { it.name.equals(name, ignoreCase = true) } }
         return own + host
+    }
+
+    /**
+     * POP P6c (ruling 1; precedent `bastion/BastionRows.kt`): the `Claude` category, owned by the shell — the rows a card from
+     * Claude is drawn with (Font, Font size, Font style: the app's rows on `appStyles["claude"]`; Depth, whose "default" is the
+     * focused box's own plane) and `Notify · deck` (shared). No `Popover width` (D96 item 7) and no `Ask on glass` (D11). Built
+     * once: Settings matches a staged row by identity.
+     */
+    private val claudeCategory: Pair<String, List<HostSetting>> by lazy {
+        val id = SettingsCore.CLAUDE
+        SettingsCore.CLAUDE_CATEGORY to styleRowsFor(id).filter { it.name in setOf("Font", "Font size", "Font style") } + listOf(
+            HostSetting("Depth", { listOf("default") + ShellSettings.DEPTHS.map { "$it" } },
+                { settings.appStyle(id).depth.let { if (it < 0) "default" else "$it" } },
+                { v -> applySettings(settings.withAppStyle(id) { it.copy(depth = v.toIntOrNull() ?: ShellSettings.GLOBAL_DEPTH) }) }),
+            sharedRow("Notify · deck", listOf("on", "off"), { if (it.notifyDeck) "on" else "off" }, { s, v -> s.copy(notifyDeck = v == "on") }),
+        )
     }
 
     // ------------------------------------------------------------------ set-up
@@ -9837,7 +9948,7 @@ class Shell(
             if (menu.open) {
                 // the menu owns the depth story while open (the §4.3 wheel
                 // lesson applied): its box is the only plane-0 region
-                menu.rect(layout)?.let { planes.add(Compositor.PlaneRegion(it, 0)) }
+                menu.rect(layout)?.let { planes.add(Compositor.PlaneRegion(it, menuPlane())) }     // POP P6c: a card from Claude, its Depth
             }
             if (keyboard.open) {
                 // the keyboard owns the depth story while open (§4.8): plane 0
@@ -9863,6 +9974,8 @@ class Shell(
     private var noticePlane: Compositor.PlaneRegion? = null
     /** Tests only (on the loop): the notice box's region in the plane map. */
     internal fun noticePlaneForTest(): Rect? = noticePlane?.rect
+    /** Tests only (on the loop): the plane map [updatePlanes] last set. */
+    internal fun planesForTest(): List<Compositor.PlaneRegion> = comp.planes
 
     // ------------------------------------------------------------------ slides
     private fun snapSlides() {

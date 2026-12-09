@@ -104,6 +104,8 @@ object IconNames {
     val BOOKS = listOf("folder-books", "folder-library", "folder")
     val MOUNT = listOf("drive-harddisk", "drive-removable-media")
     val PROJECT = listOf("folder-development", "folder-code", "folder")
+    /** POP P6c: Files' `Claude` location, the decks Claude showed him. */
+    val CLAUDE = listOf("x-office-presentation", "folder-documents", "folder")
 }
 
 /**

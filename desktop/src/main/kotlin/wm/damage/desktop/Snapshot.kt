@@ -1057,6 +1057,7 @@ object Snapshot {
         waitFor("settings' category list") { shell.currentWindowId() == "settings" && shell.isQuiescent() }
         settle(shell, "settings-categories")
         save(sim, out, "26-settings-categories")
+        settingsCategoryScene(shell, sim, out, "Claude", "37l-claude-settings")     // POP P6c: the shell's Claude category
         settingsCategoryScene(shell, sim, out, "Global", "27-settings-global")
         for (name in listOf("27b-settings-global-mid", "27c-settings-global-end")) {
             repeat(8) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
@@ -1137,6 +1138,68 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → the locations
         waitFor("the locations at the end") { filesWin.title() == "locations" }
         settle(shell, "files-more-done")
+        claudeFilesScenes(shell, sim, out, filesWin, scene, iconsSettled)
+    }
+
+    /**
+     * POP P6c (ruling 5): Files' `Claude` location — its listing (13f, the cursor on an ask's file), that file opened as its card,
+     * its answer said last (13g), and the locations with the `Claude` row (13h). The location is in [SceneFiles]' world only
+     * while these three are taken, and the cards come from a local fetch set here alone; it ends as it began — the locations,
+     * listed again without it, the cursor on Scene, the shell's fetch as it was — so no later scene moves.
+     */
+    private suspend fun claudeFilesScenes(shell: Shell, sim: GlassFirmwareSim, out: Path,
+        filesWin: wm.damage.core.windows.files.FilesWindow, scene: SceneFiles, iconsSettled: suspend () -> Unit) {
+        val k1 = kotlinx.serialization.json.JsonObject(snapCard08h() + mapOf(
+            "id" to kotlinx.serialization.json.JsonPrimitive("k1"), "title" to kotlinx.serialization.json.JsonPrimitive("Which build tonight"),
+            "kind" to kotlinx.serialization.json.JsonPrimitive(wm.damage.core.app.Notices.ASK),
+            "state" to kotlinx.serialization.json.JsonPrimitive(wm.damage.core.app.Notices.ANSWERED),
+            "ending" to kotlinx.serialization.json.buildJsonObject {
+                put("id", kotlinx.serialization.json.JsonPrimitive("k1")); put("state", kotlinx.serialization.json.JsonPrimitive(wm.damage.core.app.Notices.ANSWERED))
+                put("labels", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("The staged one"))))
+            }))
+        val cards = mapOf("decks/h1" to snapCard08h(), "decks/k1" to k1)
+        val before = shell.deckFetch
+        val fetch = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
+        suspend fun link(target: String, what: String, cond: () -> Boolean) {
+            val opened = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+            shell.services.runOnShell { opened.set(shell.services.openWindow("files", target)) }
+            waitFor(what) { opened.get() == true && cond() }
+            settle(shell, what)
+        }
+        scene.claude = true
+        link("path:${SceneFiles.DIR}/", "the scene folder (claude)") { filesWin.title() == SceneFiles.DIR }
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // the locations listed again, Claude among them
+        waitFor("the locations with Claude") { filesWin.title() == "locations" && filesWin.summary().line == "${scene.shownLocations} locations" &&
+            scene.shownLocations == 10 }
+        settle(shell, "files-claude-listed")
+        link("path:${SceneFiles.CLAUDE_DIR}/k1.json", "the Claude location's listing") {
+            filesWin.title() == SceneFiles.CLAUDE_DIR && filesWin.summary().detail == "0 folders · 3 files" }
+        iconsSettled()
+        save(sim, out, "13f-files-claude-listing")
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // k1.json's menu, Open first
+        waitFor("k1.json's menu") { shell.menuIsOpen && shell.menuLabels.firstOrNull() == "Open" }
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // Open → the card, fetched by its address; nothing sent to the record
+        waitFor("the card from Files") { shell.menuIsOpen && shell.menuTitle == "Which build tonight" && shell.isQuiescent() }
+        settle(shell, "files-claude-card")
+        save(sim, out, "13g-files-claude-card")
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // a tap closes the card
+        waitFor("the card closed") { !shell.menuIsOpen && shell.isQuiescent() }
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → the locations
+        waitFor("the locations, the Claude row") { filesWin.title() == "locations" && filesWin.summary().line == "10 locations" }
+        iconsSettled()
+        settle(shell, "files-claude-location")
+        save(sim, out, "13h-files-claude-location")
+        scene.claude = false                               // as it began: the scene folder, then the locations listed again
+        link("path:${SceneFiles.DIR}/", "the scene folder again") { filesWin.title() == SceneFiles.DIR }
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+        waitFor("the locations without Claude") { filesWin.title() == "locations" && scene.shownLocations == 9 &&
+            filesWin.summary().line == "9 locations" }
+        settle(shell, "files-claude-done")
+        fetch.detach(shell.deckSink)
+        shell.services.runOnShell { shell.deckFetch = before }
+        fetch.close()
     }
 
     /**

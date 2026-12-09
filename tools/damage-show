@@ -21,7 +21,8 @@ and `contentPort` are read from it, and nothing from it is printed).
 Exit status (POPOVER.md §5.2): 0 recorded on the PC and the phone is connected, or an ask has ended (its
 JSON on stdout; `state` says how: ANSWERED, or OPENED / DISMISSED / WITHDRAWN / SUPERSEDED, said on stderr) ·
 3 recorded on the PC and not visible now (the phone is not in reach: it arrives when the phone is back;
-or Quiet hours hold it to their end), or a wait ended with no ending yet (the ask stands: --wait ID) ·
+or Quiet hours hold it to their end; or a deck while his `Notify · deck` is off: accepted, not shown — it
+is kept in Files' Claude location), or a wait ended with no ending yet (the ask stands: --wait ID) ·
 2 refused (the reason on stderr: the form, a block kind the glasses do not draw yet, a character their
 faces cannot draw, a deck over 64 KiB as sent or a notice over 600 characters, an id that holds another
 deck, an id the PC does not hold) · 1 transport (no local
@@ -215,6 +216,10 @@ class Tool:
         occ = made.get('occ', '?')
         again = '' if made.get('raised', True) else ' (sent before; not raised again)'
         held = made.get('heldUntil')
+        if made.get('notify') is False:     # POP P6c: a deck (never an ask) while Settings -> Claude's Notify row is off
+            return NOT_VISIBLE, (f'{did} recorded on the PC (occurrence {occ}){again}; accepted, not shown: Notify · deck '
+                                 'is off (Settings -> Claude), so the glasses raise no notice for it - it is kept in '
+                                 "Files' Claude location")
         if isinstance(held, (int, float)) and held > time.time() * 1000:
             return NOT_VISIBLE, (f'{did} recorded on the PC (occurrence {occ}){again}; Quiet hours hold it until '
                                  f'{clock(held)} - it shows then')
@@ -387,6 +392,7 @@ def selftest() -> int:
             self.port = self.srv.getsockname()[1]
             self.decks: dict[str, dict] = {}       # id -> state (`state`, `occ`, `ending`?)
             self.phone = True
+            self.notify = True                      # POP P6c: Notify · deck as the PC reads it (decks only)
             self.refuse = None                      # (code, reason) for the next show
             self.ops = 0                            # the shows that reached it
             self.drop_after_sub = False
@@ -454,7 +460,10 @@ def selftest() -> int:
                     st = self.decks.setdefault(did, {'state': 'RAISED', 'occ': str(len(self.decks) + 1)})
                     (self.root / 'decks').mkdir(exist_ok=True)
                     (self.root / 'decks' / f'{did}.json').write_text(json.dumps(deck))
-                ans['answer'] = {'a': 'seen', 'result': dict(st, id=did, raised=raised, phone=self.phone)}
+                res = dict(st, id=did, raised=raised, phone=self.phone)
+                if 'rows' not in deck:
+                    res['notify'] = self.notify
+                ans['answer'] = {'a': 'seen', 'result': res}
             self.write(s, ans)
 
         def end(self, did, state, choices=None):
@@ -504,6 +513,11 @@ def selftest() -> int:
             c, o, e = run(root, si.port, 'deck', str(deck))
             check('deck: the phone not in reach -> 3, said', c == NOT_VISIBLE and 'not in reach' in o and 'sent before' in o, (c, o, e))
             si.phone = True
+            si.notify = False
+            c, o, e = run(root, si.port, 'deck', str(deck))
+            check('deck: Notify · deck off -> 3, accepted and not shown, said', c == NOT_VISIBLE and 'not shown' in o
+                  and 'Notify · deck' in o and 'seen' not in (o + e).lower(), (c, o, e))
+            si.notify = True
             si.refuse = ('invalid', "deck.v1 has no field 'widthCap'")
             c, o, e = run(root, si.port, 'deck', str(deck))
             check('deck: refused by the PC -> 2, its words on stderr', c == REFUSED and 'widthCap' in e, (c, e))

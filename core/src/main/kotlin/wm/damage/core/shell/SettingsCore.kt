@@ -244,8 +244,21 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             // the bus watcher's two shared rows (`bastion/BastionRows.kt`)
             out += Row("notifyAlerts", "Notify · alerts", "Bastion", "shared", ON_OFF)
             out += Row("notifyCleared", "Notify · cleared", "Bastion", "shared", ON_OFF)
+            // POP P6c: the shell's `Claude` category (`Shell.claudeCategory`): `Notify · deck` (its style rows: [claudeStyleRows])
+            out += Row("notifyDeck", "Notify · deck", CLAUDE_CATEGORY, "shared", ON_OFF)
             out
         }
+
+        /** POP P6c (POPOVER.md §6 as ruled: no `Popover width`, no `Ask on glass`): the `Claude` category's style rows — a card's Font,
+         *  Font size, Font style and Depth (item `app.claude`, an app's style; Depth's "default" is the focused box's own plane) —
+         *  described before its `Notify · deck`, as the glasses order them. */
+        fun claudeStyleRows(): List<Row> = styleRows(CLAUDE, CLAUDE_CATEGORY).filter { it.field != "scrollEffect" }.map { r ->
+            if (r.field != "depth") r else r.copy(options = listOf(p(ShellSettings.GLOBAL_DEPTH) to "default") + ShellSettings.DEPTHS.map { p(it) to "$it" })
+        }
+
+        /** POP P6c: the `Claude` category's name and its style's id in `appStyles` (`app.claude`). */
+        const val CLAUDE = "claude"
+        const val CLAUDE_CATEGORY = "Claude"
 
         private fun frameWords(counts: List<Int> = ShellSettings.FRAME_COUNTS) = counts.map { p(it) to if (it == 0) "auto" else "$it" }
 
@@ -268,7 +281,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
 
         /** The description (C§3.1): every row, by category, with its value in [state] (absent = the default). */
         fun describe(state: WindowState, apps: List<Pair<String, String>> = APPS): JsonObject {
-            val rows = ROWS + apps.flatMap { (id, name) -> styleRows(id, name) }
+            val rows = ROWS.flatMap { if (it.id == "notifyDeck") claudeStyleRows() + it else listOf(it) } + apps.flatMap { (id, name) -> styleRows(id, name) }
             return buildJsonObject {
                 put("id", WINDOW)
                 put("name", "Settings")

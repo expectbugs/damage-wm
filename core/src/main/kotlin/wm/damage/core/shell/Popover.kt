@@ -242,6 +242,16 @@ class MenuSurface(private val text: TextRasterizer) {
      *  — asked by the shell before it touches anything for the box. */
     fun requireFits(s: Spec, l: Layout) {
         val told = s.body ?: return
+        fitting = s
+        try { fitsOf(s, l, told) } finally { fitting = null }
+    }
+
+    /** POP P6c: the spec whose words are being measured — the one [requireFits] checks, else the one open (the shell styles its
+     *  text by it: a card from Claude in its category's face). */
+    fun styled(): Spec? = fitting ?: spec
+    private var fitting: Spec? = null
+
+    private fun fitsOf(s: Spec, l: Layout, told: List<Block>) {
         val box = if (s is DeckSpec) "deck" else "confirm"
         fun fits(what: String, t: String, f: FontSpec, room: Int) {
             val w = text.measure(Draw.dynamic(text, t, f), f)

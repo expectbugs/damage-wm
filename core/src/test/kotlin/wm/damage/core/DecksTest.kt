@@ -86,10 +86,12 @@ class DecksTest {
         val core = NoticeCore(host, { quiet }, { now }, { zone })
         val store: Path = root.resolve("decks")
         @Volatile var phone = false
+        /** POP P6c: Settings → Claude's `Notify · deck` as the PC reads it. */
+        @Volatile var notify = true
         val notes = CopyOnWriteArrayList<String>()
         var decks = newDecks()
 
-        fun newDecks() = Decks(host, core, store, { src, checked -> standIn(src, checked) }, write, { phone }) { notes += it }
+        fun newDecks() = Decks(host, core, store, { src, checked -> standIn(src, checked) }, write, { phone }, note = { line: String -> notes += line }, notify = { notify })
 
         fun drain() = repeat(6) { host.executor.call {} }
 
@@ -174,6 +176,21 @@ class DecksTest {
         assertEquals(Notices.NORMAL, str(v, "urgency"), "an agent raises NORMAL only (L9)")
         r.phone = true
         assertEquals("true", str(r.show(deck("d2")).second, "phone"))
+    }
+
+    /** POP P6c (L8): the door says whether `Notify · deck` lets a deck's notice show (the tool's "accepted, not shown"); the deck is
+     *  recorded and kept either way; an ask passes every Notify row, so its answer carries no such word. */
+    @Test
+    fun theDoorSaysWhetherNotifyDeckLetsADecksNoticeShow() {
+        val r = Rig()
+        r.notify = false
+        val (a, made) = r.show(deck("n1"))
+        assertIs<Answer.Seen>(a)
+        assertEquals("false" to "true", str(made, "notify") to str(made, "raised"), "recorded, not shown")
+        assertTrue(Files.exists(r.store.resolve("n1.json")), "kept in the store")
+        assertNull(r.show(deck("q1", choices = listOf("yes", "no"))).second!!["notify"], "an ask passes every Notify row")
+        r.notify = true
+        assertEquals("true", str(r.show(deck("n2")).second, "notify"))
     }
 
     @Test
