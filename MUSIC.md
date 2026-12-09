@@ -607,7 +607,9 @@ line is decided once, at its start, by its record and the tables over its own st
 does not fit beside the bars (a long wipe of a large line) keeps its Wipe on the Wipe's own set, as without the bars,
 and for that line the bars are the phone's frames in the same form and count (`misses the set beside the bars` in the
 journal); at the next line that fits, the shared set again. Each such switch ends one chain and starts the next, so
-the bars are the phone's frames for a moment there (about 0.6 s, modeled) and the line before is cut 100 ms short. A
+the bars are the phone's frames for a moment there (about 0.6 s, modeled) and the line before is cut 100 ms short; and
+at each switch the new line stands whole at full brightness from its stamp until the next chain's first step (about
+0.5 s, modeled), then dims and wipes from the place already sung. A line that misses makes two such switches. A
 line no set holds is the phone's frames as W's (`fits no area`) beside the bars' own set. Below stage 5 and wherever the lanes
 do not run, Bars is the phone's 24-bar form and Mirror bars the same renderer mirrored about the strip's centre line.
 

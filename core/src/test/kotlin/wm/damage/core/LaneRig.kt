@@ -90,10 +90,10 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         val v = ((h ushr 7) and 0xFFFF).toInt()
         if (fr % 400 in 180..219) v % 3 else v % 16 }
     private var barsSpec: Pair<Int, LaneSpec>? = null
-    /** MUS-V1aF: the bars beside the Wipe ([wipe] with [bars]), kept as the window keeps them (their count fixed by the Wipe in play). */
     /** MUS-V1aF: how many times the set beside the bars changed in a walk (the line beside them, the Wipe's own, the bars'). */
     var setSwitches = 0
     private var lastSet: Pair<Boolean, Boolean>? = null
+    /** MUS-V1aF: the bars beside the Wipe ([wipe] with [bars]), kept as the window keeps them (their count fixed by the Wipe in play). */
     private val wipeBars by lazy { bars?.let { MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, true), it == "Mirror") } }
 
     /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */

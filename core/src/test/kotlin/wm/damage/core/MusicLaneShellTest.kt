@@ -24,7 +24,11 @@ import wm.damage.core.shell.Shell
 import wm.damage.core.shell.WindowLanes
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.transport.Arm
+import wm.damage.core.windows.music.Lyrics
+import wm.damage.core.windows.music.LyricsSync
 import wm.damage.core.windows.music.Mode
+import wm.damage.core.windows.music.MusicGlasses
+import wm.damage.core.windows.music.MusicMotion
 import wm.damage.core.windows.music.MusicWindow
 import wm.damage.core.windows.music.PlayState
 import wm.damage.core.windows.music.SimMusicPlayer
@@ -1379,6 +1383,95 @@ class MusicLaneShellTest {
             val q = panel(); val truth = r.onLoop { r.shell.comp.truthForTest(false) }
             val off = (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> lv(q, x, y) != Pack.level(truth[x, y]) } }
             if (off > 0) miss += "paused: $off px of RIGHT's strip are not the window's paint"
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** MUS-V1aG: the window's own line lane (the function its lanes ask) and Music Mode's strip, read on the loop, so a case is
+     *  sized by what the window itself paints — never a copy of its choice. */
+    private fun windowLane(w: MusicGlasses): MusicMotion.LineLane? =
+        w.javaClass.getDeclaredMethod("lineLane").also { it.isAccessible = true }.invoke(w) as MusicMotion.LineLane?
+    private fun windowStrip(w: MusicGlasses): Rect? {
+        val l = w.javaClass.getDeclaredField("mmLayoutCache").also { it.isAccessible = true }.get(w) ?: return null
+        return l.javaClass.getDeclaredField("viz").also { it.isAccessible = true }.get(l) as Rect?
+    }
+
+    /** MUS-V1aG (review pass 2, finding 1; D208 as the window must show it): the window's OWN choice of set, line by line
+     *  (`MusicGlasses.lanesNow`), read at the shell's outputs. Music Mode at stage 5 with Bars, its band data and the card off
+     *  (6 bars beside the Wipe), three lyric lines of 6 s: the first and the third fit the set beside the bars, the middle one
+     *  misses it but fits the Wipe's own set — its length chosen with [MusicMotion.LineLane.needs] over the window's own
+     *  picture of each candidate (the rig's second track carries them as its lines), so the case follows the face's sizes.
+     *  The journal names the middle line once; while it is heard its row is held by the Wipe's own set without the strip, and
+     *  the strip moves on RIGHT's panel as the phone's frames in the six-bar form; at the third line the strip is held again
+     *  beside the row. */
+    @Test
+    fun aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            fun stamp(ms: Long) = "[%02d:%02d.%02d]".format(ms / 60_000, ms / 1000 % 60, ms % 1000 / 10)
+            val short = listOf("1".repeat(40), "3".repeat(40), "4".repeat(40))
+            fun noise(k: Int) = "#".repeat(k)
+            // the probe: the short lines, then a candidate of k noise cells for each k (past the second track's end: never heard)
+            val probe = Lyrics("test", (short.mapIndexed { i, s -> stamp(i * 1_000L) + s } +
+                (1..80).map { k -> stamp(60_000L + k * 100L) + noise(k) }).joinToString("\n"))
+            val real = java.util.concurrent.atomic.AtomicReference<Lyrics?>(null)
+            r.lib.vizFor = { BARS_DATA }
+            r.lib.lyricsFor = { id -> if (id == 2) probe else real.get() }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Bars", "Music Mode · visualizer" to "on", "Music Mode · card" to "off")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("Music Mode") { r.shell.exclusiveMode && r.shell.isQuiescent() }
+            r.player.playQueue(r.lib.tracks.map { it.ref() }, 1, Mode.QUEUE, "test")
+            r.until("the probe's lines in the window's own lane", 10_000) { r.onLoop { (windowLane(r.win)?.lines?.size ?: 0) > 80 && windowStrip(r.win) != null } }
+            val stamps = listOf(0L, 6_000L, 12_000L, 18_000L)
+            fun texts(k: Int) = listOf(short[0], noise(k), short[1], short[2])
+            val (fitting, row) = r.onLoop {
+                val own = windowLane(r.win)!!
+                val six = MusicMotion.BarsSet(windowStrip(r.win)!!, BARS_DATA, MusicMotion.barsCount(false, true), false)
+                fun lane(k: Int) = MusicMotion.LineLane("k$k", own.rect, stamps.zip(texts(k)).map { (t, s) -> LyricsSync.Line(t, s) }) { i ->
+                    own.picture(own.lines.indexOfFirst { it.text == texts(k)[i] }.also { j -> check(j >= 0) { "no probe line for ${texts(k)[i]}" } }) }
+                (1..80).filter { k -> lane(k).let { l -> l.fits(3_000, null, six) && !l.fits(9_000, null, six) && l.fits(9_000, null) && l.fits(15_000, null, six) } } to own.rect
+            }
+            assertTrue(fitting.isNotEmpty(), "no line of noise cells misses the set beside 6 bars and fits the Wipe's own set in a row of ${row.w} px")
+            val k = fitting[fitting.size / 2]
+            real.set(Lyrics("test", stamps.zip(texts(k)).joinToString("\n") { (t, s) -> stamp(t) + s }))
+            r.player.playQueue(r.lib.tracks.map { it.ref() }, 0, Mode.QUEUE, "test")
+            val miss = ArrayList<String>()
+            suspend fun within(ms: Long, cond: () -> Boolean): Boolean {
+                val end = System.currentTimeMillis() + ms
+                while (System.currentTimeMillis() < end) { if (cond()) return true; delay(10) }
+                return cond()
+            }
+            fun held() = r.onLoop { r.shell.comp.laneHold.map { it.second } }
+            fun open() = r.laneTagIn(Arm.RIGHT) != null
+            fun pos() = r.player.positionMs()
+            // line 1: the row and the strip in one set
+            r.until("the first track again, its first line", 8_000) { r.player.state.track?.id == 1 && pos() < 3_000 && r.onLoop { windowLane(r.win)?.lines?.size } == 4 }
+            assertTrue(within(5_000) { pos() < 5_500 && open() && held().let { h -> h.size == 2 && h.any { it.h == 64 } && h.any { it.w > 500 && it.h < 64 } } },
+                "line 1: the row and the strip are not held in one set by 5.5 s: ${held()} — ${r.notes("lane").takeLast(4)}")
+            val one = held(); val a = one.first { it.h == 64 }; val line = one.first { it.h < 64 }
+            // line 2: the row held by the Wipe's own set, the strip out of it — the phone's frames, six bars
+            r.until("into the second line", 6_000) { pos() > 6_200 }
+            if (!within(3_000) { pos() < 9_000 && open() && held() == listOf(line) })
+                miss += "line 2: the row is not held alone by the Wipe's own set by 9 s — held ${held()}, lane ${r.notes("lane").takeLast(4)}"
+            else {
+                var writes = 0; var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
+                val end = System.currentTimeMillis() + 1_500
+                while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }; if (!c.contentEquals(last)) { writes++; last = c } }
+                if (writes < 3) miss += "line 2: the phone wrote the strip $writes time(s) in 1.5 s"
+                val bars = (0 until 8).maxOf { val p = synchronized(r.sim) { r.sim.right.panel.copyOf() }; delay(60); var n = 0; var on = false
+                    for (x in a.x until a.right) { val lit = (a.y until a.bottom).any { y -> lv(p, x, y) > 0 }; if (lit && !on) n++; on = lit }; n }
+                if (bars != 6) miss += "line 2: $bars bars on RIGHT's strip, not the six-bar form"
+                if (held().any { it.h == 64 }) miss += "line 2: the strip is held inside the line: ${held()}"
+                if (pos() >= 12_000) miss += "line 2: read past its end (${pos()} ms)"
+            }
+            // line 3: the strip held again beside the row
+            r.until("into the third line", 6_000) { pos() > 12_200 }
+            if (!within(4_500) { pos() < 16_500 && open() && held().let { h -> h.size == 2 && a in h && line in h } })
+                miss += "line 3: the strip is not held again beside the row by 16.5 s — held ${held()}, lane ${r.notes("lane").takeLast(4)}"
+            val said = r.notes("lane").filter { "misses the set beside the bars" in it }
+            if (said.size != 1 || "lyric line 2 " !in said[0]) miss += "the journal names the line that misses the set beside the bars: $said"
+            println("MUSV1AG $k noise cells (of ${fitting.first()}..${fitting.last()}): $said")
             assertEquals(emptyList(), miss)
         } finally { r.stop() }
     }
