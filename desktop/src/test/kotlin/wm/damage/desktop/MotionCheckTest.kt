@@ -33,8 +33,9 @@ class MotionCheckTest {
             assertEquals(expected, files(dir).filter { !it.startsWith("scroll-") && !it.startsWith("wheel-") && !it.startsWith("music-") }, "one strip and one text per test program and per transition, nothing else")
             // Music's stage S: Scope's lane, one strip and text per scene, each holding
             val scenes = wm.damage.core.windows.music.ScopeRehearsal.scenes().map { "music-scope-${it.name}" } +
-                wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText()).map { "music-wipe-${it.name}" }          // stage W: the lyric Wipe's
-            assertEquals(scenes.flatMap { listOf("$it.png", "$it.txt") }.sorted(), files(dir).filter { it.startsWith("music-") }, "Scope's and the Wipe's strips")
+                wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText()).map { "music-wipe-${it.name}" } +         // stage W: the lyric Wipe's
+                wm.damage.core.windows.music.BarsRehearsal.scenes().map { if (it.mirror) "music-${it.name}" else "music-bars-${it.name}" }   // MUS-V1a's twelve
+            assertEquals(scenes.flatMap { listOf("$it.png", "$it.txt") }.sorted(), files(dir).filter { it.startsWith("music-") }, "Scope's, the Wipe's and the bars' strips")
             for (n in scenes) assertTrue("checks: all hold" in Files.readString(dir.resolve("$n.txt")), "$n:\n${Files.readString(dir.resolve("$n.txt"))}")
             // C3 DW-0: the wheel's notches (d 0 and 8, n 3, 5 and 9, down, up and both wraps) and his burst, each holding
             assertEquals(2 * 3 * 4 + 1, files(dir).count { it.startsWith("wheel-") && it.endsWith(".png") }, "the wheel's strips: ${files(dir).filter { it.startsWith("wheel-") }}")
@@ -102,7 +103,10 @@ class MotionCheckTest {
         val wasHeadless = System.getProperty("java.awt.headless")
         try {
             System.setProperty("user.home", home.toString())
-            main(arrayOf("--motion-check", dir.toString()))
+            // MUS-V1aF (review b 8): the returning form — a red check is this test's failure, not the end of the test process
+            val out = java.io.ByteArrayOutputStream(); val was = System.out
+            val status = try { System.setOut(PrintStream(out, true)); desktopMain(arrayOf("--motion-check", dir.toString())) } finally { System.setOut(was) }
+            assertEquals(0, status, "--motion-check through main: ${out.toString().lines().filter { "FAILURE" in it || it.startsWith("  - ") }.take(20)}")
         } finally {
             System.setProperty("user.home", wasHome)
             if (wasHeadless == null) System.clearProperty("java.awt.headless") else System.setProperty("java.awt.headless", wasHeadless)

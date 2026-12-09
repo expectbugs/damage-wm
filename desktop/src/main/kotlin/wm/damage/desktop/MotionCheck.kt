@@ -148,7 +148,8 @@ object MotionCheck {
         val line = wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText())[1].line
         for (sc in wm.damage.core.windows.music.BarsRehearsal.scenes()) {
             val name = if (sc.mirror) "music-${sc.name}" else "music-bars-${sc.name}"
-            val r = wm.damage.core.windows.music.BarsRehearsal.play(sc, line = line)
+            // MUS-V1aF (review b 2): a scene's fault names that scene, and the rest still play
+            val r = try { wm.damage.core.windows.music.BarsRehearsal.play(sc, line = line) } catch (e: Exception) { failures += "$name: ${e.javaClass.simpleName}: ${e.message}"; continue }
             failures += r.failures.map { "$name: $it" }
             strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, r.crop)
             Files.writeString(outDir.resolve("$name.txt"), buildString {

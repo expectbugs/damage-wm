@@ -36,7 +36,7 @@ class CliTest {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
         val started = ArrayList<Cli.Run>()
-        val code = runCli(arrayOf(*a), PrintStream(out, true), PrintStream(err, true)) { started += it }
+        val code = runCli(arrayOf(*a), PrintStream(out, true), PrintStream(err, true)) { started += it; 0 }
         return Ran(code, out.toString(), err.toString(), started)
     }
 
@@ -184,7 +184,7 @@ class CliTest {
         val handed = ArrayList<Cli.Client>()
         val started = ArrayList<Cli.Run>()
         val code = runCli(arrayOf("--deny", "K7P4MX"), PrintStream(out, true), PrintStream(out, true),
-            client = { handed += it; 1 }) { started += it }
+            client = { handed += it; 1 }) { started += it; 0 }
         assertEquals(1, code)
         assertEquals(listOf(Cli.Client(DeviceCli.Command.Deny("K7P4MX"))), handed)
         assertTrue(started.isEmpty())
