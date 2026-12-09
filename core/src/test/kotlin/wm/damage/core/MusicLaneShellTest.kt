@@ -79,9 +79,10 @@ private class StripRec(val sim: GlassFirmwareSim, val strip: Rect) : GlassFirmwa
     fun afterClose(): List<Pic> = pics.dropWhile { it.oldOpen }
 }
 
-/** The places in [from]..[to] (5-ms steps, one pixel of Scope's pan) at which Scope's own paint of [strip] with [data] is
- *  exactly the picture [pic] (`cut`'s bytes; [strip] starts on an even column). */
-private fun scopePlaces(pic: ByteArray, strip: Rect, data: wm.damage.core.windows.music.VizData, from: Long, to: Long): List<Long> {
+/** The places in [from]..[to] (5-ms steps, one pixel of Scope's pan) at which [viz]'s own paint of [strip] with [data] is
+ *  exactly the picture [pic] (`cut`'s bytes; [strip] starts on an even column). Scope's by default; MUS-V1b: Meter's. */
+private fun scopePlaces(pic: ByteArray, strip: Rect, data: wm.damage.core.windows.music.VizData, from: Long, to: Long,
+                        viz: wm.damage.core.windows.music.VizRenderer = wm.damage.core.windows.music.ScopeViz): List<Long> {
     check(strip.x % 2 == 0) { "the strip starts on an even column: $strip" }
     val rowB = (strip.w + 1) / 2
     val g = wm.damage.core.gfx.Gray8(Geometry.PANEL_W, Geometry.PANEL_H)
@@ -89,7 +90,7 @@ private fun scopePlaces(pic: ByteArray, strip: Rect, data: wm.damage.core.window
     var q = from
     while (q <= to) {
         g.fillRect(strip, 0)
-        wm.damage.core.windows.music.ScopeViz.paint(g, strip, data, q)
+        viz.paint(g, strip, data, q)
         val same = (0 until strip.h).all { y -> (0 until strip.w).all { x ->
             val b = pic[y * rowB + (x shr 1)].toInt() and 0xFF
             (if (x and 1 == 0) b shr 4 else b and 0x0F) == Pack.level(g[strip.x + x, strip.y + y]) } }
@@ -312,7 +313,8 @@ class MusicLaneShellTest {
          *  EVERY picture of RIGHT's strip from the chain's close to the settle is that paint, within 2 px, in ONE flush —
          *  before the cure the release frame showed the strip's last once-a-second paint first (≈ 90 px back) for one flush.
          *  [wait] false (the seek pin, `MM-SF2-V.md` 1): pause at once, with no wait for the place's half second. */
-        suspend fun pauseShowsTheTruth(data: wm.damage.core.windows.music.VizData, strip: Rect, what: String, wait: Boolean = true) {
+        suspend fun pauseShowsTheTruth(data: wm.damage.core.windows.music.VizData, strip: Rect, what: String, wait: Boolean = true,
+                                       viz: wm.damage.core.windows.music.VizRenderer = wm.damage.core.windows.music.ScopeViz) {
             if (wait) until("$what: half a second past a whole second", 3_000) { onLoop { player.positionMs() } % 1000 in 450..600 }
             val rec = StripRec(sim, strip)
             sim.attachListener(rec)
@@ -327,9 +329,9 @@ class MusicLaneShellTest {
             assertTrue(after.isNotEmpty(), "$what: RIGHT's strip was written after the chain closed (${rec.pics.size} picture(s), none after the close)")
             for ((i, p) in after.withIndex()) {
                 assertFalse(p.oldOpen, "$what: picture ${i + 1} after the close (+${p.atMs - rec.t0} ms) is a step of the ended chain")
-                if (scopePlaces(p.bytes, strip, data, pos - 10, pos + 10).isEmpty()) fail(
-                    "$what, paused at $pos ms: picture ${i + 1} of ${after.size} after the chain closed (+${p.atMs - rec.t0} ms) is Scope's paint " +
-                    "at the paused place within 2 px — it is at ${scopePlaces(p.bytes, strip, data, pos - 1_500, pos + 400).let { q -> if (q.isEmpty()) "no place" else "${q.first() - pos}..${q.last() - pos} ms" }}")
+                if (scopePlaces(p.bytes, strip, data, pos - 10, pos + 10, viz).isEmpty()) fail(
+                    "$what, paused at $pos ms: picture ${i + 1} of ${after.size} after the chain closed (+${p.atMs - rec.t0} ms) is ${viz.name}'s paint " +
+                    "at the paused place within 2 px — it is at ${scopePlaces(p.bytes, strip, data, pos - 1_500, pos + 400, viz).let { q -> if (q.isEmpty()) "no place" else "${q.first() - pos}..${q.last() - pos} ms" }}")
             }
             val flushes = submitsMeeting(lines().drop(j0), strip)
             assertEquals(1, flushes.size, "$what: ONE flush writes the strip from the pause to the settle: ${flushes.map { it.substringAfter("\"label\":").take(160) }}")
@@ -343,10 +345,10 @@ class MusicLaneShellTest {
             }
             val near = (-2..2).firstOrNull { s ->
                 val c = wm.damage.core.gfx.Gray8(Geometry.PANEL_W, Geometry.PANEL_H)
-                wm.damage.core.windows.music.ScopeViz.paint(c, strip, data, pos + s * 5L)
+                viz.paint(c, strip, data, pos + s * 5L)
                 (strip.y until strip.bottom).all { y -> (strip.x until strip.right).all { x -> Pack.level(c[x, y]) == Pack.level(truth[x, y]) } }
             }
-            assertNotNull(near, "$what, paused at ${pos} ms: the strip is Scope's paint at the paused place within 2 px")
+            assertNotNull(near, "$what, paused at ${pos} ms: the strip is ${viz.name}'s paint at the paused place within 2 px")
         }
 
         suspend fun stop() { shell.stop(); scope.cancel(); tmp.toFile().deleteRecursively() }
@@ -1502,6 +1504,95 @@ class MusicLaneShellTest {
             if (again > 0) miss += "$again area(s) laid again in 6 s after staging went off: ${r.notes("lane").takeLast(3)}"
             if (r.laneTagIn(Arm.RIGHT) != null || r.holds() != 0) miss += "a chain is open after staging went off: ${r.onLoop { r.shell.lanesForTest() }}"
             if (r.onLoop { r.shell.services.lanesInForce() }) miss += "the window is told the lanes are in force"
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** MUS-V1b (D218 rulings 2 and 8; the twin of [barsAndMirrorBarsAreTheGlassesOwnInMusicMode] and
+     *  [scopesChainEndsAtASeekAPauseAndAStallAndStartsAgain]): Meter in Music Mode at stage 5 is the glasses' own — its strip held
+     *  beside the card's bar and alone, the phone writing nothing into it while RIGHT's panel moves, every pixel beside the held
+     *  rects the truth, Music Mode repainting about once a second; a seek starts a new chain, a pause ends it and RIGHT's strip
+     *  is the meter's own paint at the paused place, a stall starts none while the place stands, and a notice over the set's box
+     *  ends it. */
+    @Test
+    fun meterIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { SCOPE_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Meter", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("the meter's chain beside the card's bar", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 2 && strip() != null && r.laneTagIn(Arm.RIGHT) != null }
+            val a = strip()!!
+            val miss = ArrayList<String>()
+            val paints0 = r.onLoop { r.shell.exclusiveRepaintsForTest() }
+            delay(2_000)
+            (r.onLoop { r.shell.exclusiveRepaintsForTest() } - paints0).let { if (it > 5) miss += "Music Mode repainted $it times in 2 s while the meter's chain was open" }
+            suspend fun look(what: String) {
+                val sh0 = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
+                r.changes(a, 1_500).let { if (it < 15) miss += "$what: RIGHT's strip moved $it time(s) in 1.5 s" }
+                if (!sh0.contentEquals(synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) })) miss += "$what: the phone wrote into the strip while its chain ran"
+                miss += besideTheLanes(r, what)
+            }
+            look("Meter beside the card's bar")
+            r.setRow("Music Mode · card", "off")
+            r.until("card off: the meter alone", 5_000) { r.shell.isQuiescent() && r.holds() == 1 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            look("Meter alone")
+            val tag0 = r.laneTagIn(Arm.RIGHT); val s0 = r.starts()
+            r.onLoop { r.player.seekTo(r.player.positionMs() + 20_000) }
+            r.until("a new chain after a seek", 5_000) { r.starts() > s0 && r.laneTagIn(Arm.RIGHT).let { it != null && it != tag0 } }
+            r.pauseShowsTheTruth(SCOPE_DATA, a, "Meter paused", viz = wm.damage.core.windows.music.MeterViz)
+            val s1 = r.starts()
+            r.player.play()
+            r.until("a chain again", maxMs = 3_000) { r.starts() > s1 && r.laneTagIn(Arm.RIGHT) != null }
+            delay(800)
+            r.player.pcStopsServing()
+            delay(1_500)
+            val s2 = r.starts()
+            delay(4_000)
+            if (r.starts() != s2) miss += "a chain started while the place stood: ${r.notes("lane").takeLast(6)}"
+            if (r.onLoop { r.shell.lanesOpenForTest }) miss += "a chain is open during the stall"
+            r.player.pcServes = true
+            r.until("a chain once the place moves", maxMs = 3_000) { r.starts() > s2 && r.laneTagIn(Arm.RIGHT) != null }
+            r.setRow("Music Mode · card", "on")
+            r.until("card on: the meter beside the bar", 5_000) { r.shell.isQuiescent() && r.holds() == 2 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            val notes0 = r.notes("lane").size
+            // a notice in the content's middle: its box meets the set's box (between the bar and the strip), so the chain ends
+            r.shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · TEST", "t1", "one line of body", "12:00"))
+            delay(2_000)
+            if (r.notes("lane").drop(notes0).none { "a notice box over a lane" in it })
+                miss += "the notice over the box did not end the meter's chain: ${r.notes("lane").drop(notes0).takeLast(4)}"
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** MUS-V1b (D218 ruling 3): below stage 5 Meter is the phone's frames in the lanes' own picture — no lanes, RIGHT's strip
+     *  moving in the phone's shadow, and each of eight pictures of it the meter's one paint (fixed seams, the fill at its true
+     *  width, the ticks: [wm.damage.core.windows.music.MeterViz.paintMeter]) at a place up to 1.5 s before the song's. */
+    @Test
+    fun belowStage5MeterIsThePhonesFramesInTheLanesPicture(): Unit = runBlocking {
+        val r = Rig(stage = 4)
+        try {
+            r.lib.vizFor = { SCOPE_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Meter", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("Music Mode", 5_000) { r.shell.exclusiveMode && r.shell.isQuiescent() }
+            delay(500)
+            val strip = r.onLoop { r.win.mmStrip }!!
+            assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
+            var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
+            val end = System.currentTimeMillis() + 1_500
+            while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+            assertTrue(n >= 4, "Meter below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
+            val miss = ArrayList<String>()
+            repeat(8) { k ->
+                val (pic, pos) = r.onLoop { synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) } to r.player.positionMs() }
+                if (scopePlaces(pic, strip, SCOPE_DATA, pos - 1_500, pos + 100, wm.damage.core.windows.music.MeterViz).isEmpty())
+                    miss += "picture ${k + 1} of RIGHT's strip at $pos ms is the meter's paint at no place within 1.5 s"
+                delay(130)
+            }
             assertEquals(emptyList(), miss)
         } finally { r.stop() }
     }

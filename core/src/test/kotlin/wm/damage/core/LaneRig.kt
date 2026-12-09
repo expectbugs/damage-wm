@@ -49,7 +49,8 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                        val wipe: Boolean = false, song: List<Pair<Long, Int>>? = null,
                        /** Stage V1a: Music Mode with Bars ("Bars") or Mirror bars ("Mirror") — the lane is the strip's bars
                         *  ([STRIP], `MusicMotion.stripLanes` over made-up band frames, cached by key as the window caches it); with
-                        *  [joined] the card's bar beside it (6 bars, else 8); [layout] switches it to Music Mode's bar and back. */
+                        *  [joined] the card's bar beside it (6 bars, else 8); [layout] switches it to Music Mode's bar and back.
+                        *  MUS-V1b: "Meter" — the meter's set over [viz], the RMS envelope (its five tracks in every layout). */
                        val bars: String? = null) {
     val rnd = java.util.Random(seed)
     val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xDFF; it.clockIsOsTick = true }
@@ -94,7 +95,13 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     var setSwitches = 0
     private var lastSet: Pair<Boolean, Boolean>? = null
     /** MUS-V1aF: the bars beside the Wipe ([wipe] with [bars]), kept as the window keeps them (their count fixed by the Wipe in play). */
-    private val wipeBars by lazy { bars?.let { MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, true), it == "Mirror") } }
+    private val wipeBars by lazy { stripSet(true) }
+    /** The strip's set as the window makes it: the meter's (MUS-V1b), or the bars' with the count the card's bar and [wipe] give. */
+    private fun stripSet(wipe: Boolean): MusicMotion.StripSet? = when (bars) {
+        null -> null
+        "Meter" -> MusicMotion.MeterSet(STRIP, viz)
+        else -> MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, wipe), bars == "Mirror")
+    }
 
     /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */
     private val words: List<Pair<Long, Int>> = song ?: java.util.Random(seed xor 0x57).let { g -> var t = 500L
@@ -134,7 +141,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         val stalled = still.stalled(nowMs, playing, place())
         if (!playing || boxOver || stalled) return null
         if (bar == STRIP && bars != null) return barsSpec?.takeIf { it.first == keyGen }?.second
-            ?: MusicMotion.stripLanes(listOf(keyGen), MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, false), bars == "Mirror"),
+            ?: MusicMotion.stripLanes(listOf(keyGen), stripSet(false)!!,
                 if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }.also { barsSpec = keyGen to it }
         if (bar == STRIP) return scopeSpec?.takeIf { it.first == keyGen }?.second
             ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz, if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }
