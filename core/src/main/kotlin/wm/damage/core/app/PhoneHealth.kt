@@ -56,6 +56,9 @@ class PhoneHealth(
     private val connection: () -> Any? = { wc.client?.welcome },
 ) : WorkingCopy.LaneWatcher {
 
+    /** The PC's health record, asked at every welcome (R-b H2). */
+    override fun subs(): List<String> = listOf(HealthCore.SCOPE)
+
     /** The glasses' side as one pass reads it: the shell's status word (null: no stack runs), whether the stack draws
      *  the simulator, the glasses' battery, and the ladder (null: a transport without one). */
     data class Glasses(val word: String?, val simulated: Boolean, val batteryPct: Int?, val ladder: CfwTransportBase.Ladder?)

@@ -157,6 +157,8 @@ class ShellService : Service() {
     /** Build S1-2 Q3: the phone's notice mirror over the working copy, built with it and kept across stacks (each
      *  stack's shell its sink while it runs; held while no session runs); closed with the copy. */
     @Volatile private var noticeMirror: wm.damage.core.app.NoticeMirror? = null
+    /** POP P6b: the deck cards a notice names, fetched over the working copy's lane (it outlives stacks, as the mirror). */
+    @Volatile private var deckFetch: wm.damage.core.app.DeckFetch? = null
     @Volatile var remoteDriving = false
         private set
     @Volatile var statusLine: String = "starting"
@@ -478,6 +480,10 @@ class ShellService : Service() {
             sh.noticeInput = m
             m.attach(sh.noticeSink)
         }
+        deckFetch?.let { f ->                       // POP P6b: a deck's card, fetched at its notice's arrival
+            sh.deckFetch = f
+            f.attach(sh.deckSink)
+        }
         // S1-5 S: Settings' values are the PC record's, read and written through the working copy (this phone's waiting
         // ops on top; the local copy shows until the copy has heard Settings). Without a copy the shell keeps them in its
         // own store, as before.
@@ -765,6 +771,7 @@ class ShellService : Service() {
         val k = keeper
         keeper = null
         shell?.let { s -> noticeMirror?.detach(s.noticeSink) }   // S1-2 Q3: the mirror outlives the stack
+        shell?.let { s -> deckFetch?.detach(s.deckSink) }        // POP P6b: so does the deck fetch
         shell?.settingsSource = null                              // S1-5 S: the shell leaves Settings' source
         shell = null
         replica?.close()
@@ -886,7 +893,7 @@ class ShellService : Service() {
             // connects, so the first welcome already asks for the PC's record of them
             val ph = PhoneHealth(wc, ::glassesNow, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", serviceScope,
                 onView = { v -> shell?.hostTag = v.tag })
-            wc.laneWatcher = ph
+            wc.laneWatchers += ph
             phoneHealth = ph
             ph.start()
             wc.start(appClientFor(Prefs(this), wc))
@@ -895,6 +902,7 @@ class ShellService : Service() {
             noticeMirror = wm.damage.core.app.NoticeMirror(wc, shared = { wc.shares(wm.damage.core.app.Notices.WINDOW) },
                 cursorFile = dir.resolve("workcopy").resolve(wm.damage.core.app.NoticeMirror.CURSOR_FILE),
                 say = { line -> Journal.appendNote(journalFile, "notices", line) })
+            deckFetch = wm.damage.core.app.DeckFetch.overCopy(wc)
         } catch (e: Exception) {
             Log.e("workcopy", "the working copy could not be started (${e::class.simpleName}: ${e.message}); " +
                 "the stack starts without it", e)
@@ -957,9 +965,11 @@ class ShellService : Service() {
         workingCopy = null
         phoneHealth?.close()
         phoneHealth = null
-        wc?.laneWatcher = null
+        wc?.laneWatchers?.clear()
         try { noticeMirror?.close() } catch (e: Exception) { Log.w("workcopy", "notice mirror close: ${e.message}") }
         noticeMirror = null
+        deckFetch?.close()
+        deckFetch = null
         try {
             wc?.close()
         } catch (e: Exception) {

@@ -116,6 +116,21 @@ class NoticeCoreTest {
         assertNull(v["heldUntil"], "Quiet hours off: nothing held (decisions A.2)")
     }
 
+    /** POP P6b (D209 ruling 1): his tap on a deck's notice ends its occurrence OPENED — not live, so every mirror withdraws its box —
+     *  and, an ending, it stands: a dismiss after it changes nothing. */
+    @Test
+    fun anOpenEndsTheOccurrenceOpenedAndTheFirstEndingStands_P6b() {
+        val h = host()
+        core(h).raise("claude", "d1", "Tonight's build", null, null, "Claude")
+        drain(h)
+        val seen = record(h, "claude:d1")
+        assertIs<Answer.Seen>(ask(h, op("phone", Notices.draft(seen, Notices.OPEN))))
+        assertEquals(Notices.OPENED, record(h, "claude:d1").state)
+        assertFalse(record(h, "claude:d1").live, "an opened notice is no longer live")
+        assertIs<Answer.Seen>(ask(h, op("web-1", Notices.dismissDraft(seen))))
+        assertEquals(Notices.OPENED, record(h, "claude:d1").state, "the first ending of an occurrence stands (D15)")
+    }
+
     @Test
     fun aReadThatComesAfterADismissChangesNothingAndTheNoticeStaysDismissed() {
         val h = host()

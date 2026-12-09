@@ -260,7 +260,7 @@ Which window sends which (`C/app/PcScopes.kt`, each `XCore`'s describe): Reader 
 | **item** | `id` (stable), `kind`, `title`, typed `fields` (§3.3), `icon`, `badges`, `progress`, `check` none · open · done, `dim{reason}`, `group`, `actions` (ids) | every row on every list |
 | **collection** | `id`, item kind, `inline` items or `paged{count (or unknown: the tracker's listing is endless), version, sorts, filters}` queried by anchor, `groups[{id, title}]`, `empty` text | lists; the Music catalog (~3 k rows) and Feed items are paged |
 | **section** | `id`, `title`, item ids | Overdue · Today · In the cart; Feed's sources |
-| **document** | `id`, `extractor` version, `blocks[{id, kind: heading(level) · para · item(depth) · quote · mono · image · rule · table, spans[{text, marks: em · strong · code · link(href)}], charStart, charEnd}]`, `toc[{title, block}]`, `sourceUrl`; a `href` is http or https only and opens outside the app's page. As built for Reader (S1-1): a block's `level` is a heading's level or an item's depth; an image block names its blob in `ref`; an in-book link carries `jump` (an anchor at another spine document's start) instead of an `href`. As built for Feed (S1-3): `feed/item:<src>:<id>` answers `{item, document{id, extractor, sourceUrl, blocks}, extracted, note}`, its blocks Feed's own (heading, para, item, quote, mono, image; `level` 1 on headings and items; an image's `ref` `feed.<key>`), the text exactly the glasses' (spans laid over it, so saved offsets keep their meaning); an article cached before S1-3 is served as plain spans; as built for the agent's decks (POP P6a, `decks/<id>`): a `kv` block `{id, kind: kv, key, value}` (a figure beside its name, no spans), and an ordered item's marker kept as its first words; `feed/comments:<src>:<id>` answers `{entries[{id, author, published, depth, title?, score?, blocks}]}` | Reader, Feed articles and comments, torrent pages (NFO = mono), Files' text and PDF text, Hold'em and Tmux history |
+| **document** | `id`, `extractor` version, `blocks[{id, kind: heading(level) · para · item(depth) · quote · mono · image · rule · table, spans[{text, marks: em · strong · code · link(href)}], charStart, charEnd}]`, `toc[{title, block}]`, `sourceUrl`; a `href` is http or https only and opens outside the app's page. As built for Reader (S1-1): a block's `level` is a heading's level or an item's depth; an image block names its blob in `ref`; an in-book link carries `jump` (an anchor at another spine document's start) instead of an `href`. As built for Feed (S1-3): `feed/item:<src>:<id>` answers `{item, document{id, extractor, sourceUrl, blocks}, extracted, note}`, its blocks Feed's own (heading, para, item, quote, mono, image; `level` 1 on headings and items; an image's `ref` `feed.<key>`), the text exactly the glasses' (spans laid over it, so saved offsets keep their meaning); an article cached before S1-3 is served as plain spans; as built for the agent's decks (POP P6a, `decks/<id>`): a `kv` block `{id, kind: kv, key, value}` (a figure beside its name, no spans), a `table` block `{id, kind: table, header [names], rows [[cells]]}` (no spans; the glasses draw it as one card a row, each cell under its header's name: POP P6b), and an ordered item's marker kept as its first words; `feed/comments:<src>:<id>` answers `{entries[{id, author, published, depth, title?, score?, blocks}]}` | Reader, Feed articles and comments, torrent pages (NFO = mono), Files' text and PDF text, Hold'em and Tmux history |
 | **value** | `id`, `label`, number or text, `unit`, `system`, `band` normal · attention · alarm, `asOf` (the source's time, or the PC's clock where the PC takes the value in), `source`, `staleAfter`, `state` live · stale · lastKnown, `reason`, `corrected` | bus values, PC figures, speeds, a battery, per-source health |
 | **series** | `key`, `span`, `step`, `unit`; points fetched by range; a gap is an explicit null; event marks from the action log | graphs (`BASTION.md` B-08, B-11…B-14) |
 | **event** | `id`, `title`, `start` (instant or date), `end` or `length`, `allDay`, `zone`, `kind`, `ref` | calendar, detections, the action log |
@@ -430,18 +430,18 @@ As built (S1-2, trimmed in L1; the ask, its answer and the agent raiser in POP P
 pseudo-window `notices` in the PC record, `rec.notices.<source>:<thread>`, its value `{occ (the occurrence, as text),
 raisedAt (an instant, the PC's clock; each presenter formats it), app, source, body (fixed at raise, never cut; an
 ask's question), urgency NORMAL · URGENT, gatedBy (a category), target (an address), state RAISED · READ · DISMISSED ·
-ANSWERED · WITHDRAWN, heldUntil? (set when Quiet hours hold it, §7.3), kind notice · ask (absent: a notice), actions?
+OPENED · ANSWERED · WITHDRAWN, heldUntil? (set when Quiet hours hold it, §7.3), kind notice · ask (absent: a notice), actions?
 [{id, label, window, action}] (ordinary ops of their own windows, §7.2 item 3); doc? (a deck's document, by address:
 the PC-served scope `decks/<id>`, on a notice or an ask); for an ask choices [{id, label}], multi, text? (the label of
 a typed answer's row; absent: none), and once answered answer {choices [ids], text?}}`. Its actions are `raise` (level full: the PC's for any source, and the agent
-`claude`'s — a fixed id like `pc`, outside the device table — for its own source only), `read` and `dismiss` (level
-view, from input on any interface), `answer` (level control, an ask only; judged against the standing ask and refused
+`claude`'s — a fixed id like `pc`, outside the device table — for its own source only), `read`, `dismiss` and `open`
+(level view, from input on any interface; `open` is his tap on a deck's notice that opened its card, POP P6b), `answer` (level control, an ask only; judged against the standing ask and refused
 `invalid` with the reason when it names what the ask does not offer) and `withdraw` (the raiser takes its record back;
 level control from anyone else). The agent is refused every other action (`level`). Identity is (source, thread) as
 built (`S/Notifications.kt:178-201`): a new raise on the pair is the next occurrence and supersedes the shown one; a
 raise not above its id's standing occurrence changes nothing. The notice record is ordered by occurrence, not time (the
 window's own rule, §2.4): every other op carries its occurrence in its result, changes the record only on that
-occurrence and never moves a state backwards. DISMISSED, ANSWERED and WITHDRAWN each end an occurrence and the first
+occurrence and never moves a state backwards. DISMISSED, OPENED, ANSWERED and WITHDRAWN each end an occurrence and the first
 ending stands: a dismiss of an occurrence a newer raise replaced, a read after a dismiss of the same occurrence, an
 answer after a dismiss, or a second, different answer changes nothing (never said); the same answer again changes
 nothing. An unanswered ask waits: nothing answers, dismisses or withdraws it on a clock. The watcher's (rule, episode)
@@ -454,13 +454,20 @@ from the PC's own command line (`local`, the local secret; `tools/damage-show`) 
 `claude:<thread>`, NORMAL, gated by `Claude`. The deck's `id` keys it: `<dataDir>/decks/<id>.json` is written at the
 first send and never written over (the same id with other content is refused `invalid`, in words); a send of a deck
 that is already raised, being raised or ended is that same occurrence and raises nothing; its ending (ANSWERED,
-DISMISSED, WITHDRAWN, or SUPERSEDED by a newer deck on its thread) is written once to `<id>.answer.json` from the
+OPENED, DISMISSED, WITHDRAWN, or SUPERSEDED by a newer deck on its thread) is written once to `<id>.answer.json` from the
 record's change, whether or not anything waits. The door holds a deck to two bounds, refused `invalid` in words with
 the limit and the size met: the deck as sent over 64 KiB (its JSON, UTF-8), the notice's words (the title with the first
 heading or paragraph) over 600 characters; its characters are held against every face the glasses may draw it in,
 plain and bold. The record's
 reply to the agent's raise goes to the asker only; a raise it refuses is not kept for the pacing tick — the asker sends
 again. His answer to an agent's ask is on the record as any ask's.
+
+The opening (POP P6b): the glasses' presenter fetches a deck's card from its `doc` scope when the notice arrives, off the
+shell's loop, holding the scope only while fetching (a card not here is asked for again at the lane's next welcome,
+without him); the card stays with the notice for its life. A tap on a deck's notice opens the card in the DECK form and
+ends the occurrence OPENED (one `open`; the box does not come back); a double tap still dismisses; a tap before the card
+is here says why in words on the box and opens nothing. An ask whose record carries a `doc` has a first row that opens
+the card over the ask: nothing is sent, and the card's close brings the ask back with its draft as it was.
 
 ### 7.2 Life
 

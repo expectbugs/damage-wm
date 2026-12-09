@@ -26,13 +26,15 @@ service records it and his phone draws it on the glasses. Everything stays on hi
   the same deck (never shown twice); a DIFFERENT deck needs a NEW id (the same id with other content is refused).
 - `thread` (optional, default the id): a new deck on a thread replaces the one shown there.
 - `title`: one short line. `blocks`: what he reads. `rows`: present makes it an ask.
-- What the glasses show today: a deck arrives as a notice — its title and its first heading or paragraph; an ask's
-  notice carries its choices (and its text row) and he answers there. The card itself, with the rest of the blocks,
-  comes with the next stages of the glasses' side; the PC already takes and keeps the whole deck.
-- Blocks the PC takes today: `markdown` with headings, paragraphs and `---` rules (bold and links show as plain text),
-  and `kv` (`rows: [[name, value], …]`, a figure beside its name). Bullets, numbered lists, quotes, code, tables,
+- What the glasses draw: a deck arrives as a notice — its title and its first heading or paragraph. His tap on it opens
+  the card, the whole deck, and ends the deck `OPENED` (he read it; it is not an answer). An ask's notice carries its
+  choices (and its text row) and he answers there; where the ask has blocks, its first row opens the card over it.
+- Blocks the glasses draw: `markdown` with headings, paragraphs, `---` rules, bullets and numbered lists (nested lists
+  step in), `>` quotes, code (fenced or indented: drawn in the mono face and wrapped at the card's width, so keep code
+  lines short) and tables (each row drawn as a small card, every cell under its column's name — keep a table to a few
+  columns); bold and links show as plain text. And `kv` (`rows: [[name, value], …]`, a figure beside its name).
   `chart` and `image` blocks are part of the form but not drawn yet: such a deck is refused (exit 2) with the kind
-  named — rewrite bullets as short paragraphs or `kv` rows.
+  named.
 - Bounds: the deck as sent at most 64 KiB, and the notice's words (the title with the first heading or paragraph) at
   most 600 characters — over either it is refused (exit 2) with the limit and the size; put a short heading first.
 - Rows: `{"t": "radio", "id", "label"}` (pick one) or `{"t": "check", "id", "label"}` (pick several, then Done); at
@@ -60,7 +62,8 @@ anything waits for it. An ask sent again with the same id is not shown twice: it
 
 The answer (stdout, one JSON object): `{"id", "state", "answer": {"choices": [ids], "text"?}, "labels": [..], "by",
 "at"}`. `state` is `ANSWERED`, or how it ended without an answer: `DISMISSED` (he dismissed it), `WITHDRAWN`, or
-`SUPERSEDED` (a newer deck on its thread replaced it, named in `supersededBy`).
+`SUPERSEDED` (a newer deck on its thread replaced it, named in `supersededBy`). A deck with no rows ends `OPENED` when he
+opens its card, or `DISMISSED`.
 
 ## Exit codes mean what they say
 - **0** recorded on the PC and the phone is connected; or (ask, `--wait`, `--result`) the ask has ended — read `state`.

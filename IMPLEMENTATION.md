@@ -243,7 +243,17 @@ mouse, on a pixel-exact replica.*
   one notch under it, a `double` act asked a second time ("This cannot be undone."); the act runs once after the box
   closed, on what it captured at the open, and every other end (a double-tap, the wheel, another window, a new
   height, a session start, the glasses' sleep) runs nothing. **DECK** (`DeckSpec`: a body, no rows): Files' Stats (a
-  file's, the trash's) and Torrents' Stats; a notch moves a line, a tap or a double-tap closes. **The held repaint:**
+  file's, the trash's), Torrents' Stats and the agent's cards (POP P6b); a notch moves a line, a tap or a double-tap
+  closes; a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The
+  agent's card** (POP P6b; `DeckFetch` in `core/…/app`, `DeckDoc` and the drawn kinds in `PopoverBlocks.kt`): the
+  presenter fetches a deck notice's `doc` scope at the notice's arrival, off the loop (the phone's over its working
+  copy's lane, the scope held only while fetching and every card not here asked again at the next welcome; the PC's
+  shells from the process's store), and keeps the card with the notice. A tap on the notice opens the card (a shell
+  DECK, over Main too) and ends the occurrence OPENED (`open`); a tap before the card is here says why in words on the
+  box and opens nothing. An ask whose record carries a `doc` has a first row that opens the card over the ask, sending
+  nothing. The kinds drawn: heading, para, kv, rule, item (its mark or kept marker, the words hung), quote (in from a
+  rule at its left), mono (the mono face sized to the body's pitch from measured ink, wrapped at the box's width, nothing
+  cut) and table (one card a row, each cell under its header's name). **The held repaint:**
   a window's render asked while a confirm or a deck is up waits for the box's end (`Shell.heldRender`,
   `askHeldRender`), so the dimmed pane behind it sends nothing (measured on the simulator, height 480: Torrents' polls
   behind its Stats 0 flushes where they took 3). An ask's record is the notice record's ("The shared window core").

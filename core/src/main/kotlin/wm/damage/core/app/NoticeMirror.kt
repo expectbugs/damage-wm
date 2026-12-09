@@ -46,6 +46,9 @@ interface NoticeInput {
     /** A double-tap, a long-press or an app-less tap dismissed [ref]. */
     fun dismiss(ref: NoticeRef)
 
+    /** POP P6b (D209 ruling 1): his tap on the deck's notice [ref] opened its card — one `open` op, the occurrence's ending. */
+    fun open(ref: NoticeRef)
+
     /** The shell's minute tick: held records whose `heldUntil` has passed pop, together. */
     fun minute()
 
@@ -109,6 +112,8 @@ class NoticeMirror(
     override fun read(ref: NoticeRef) = input(ref, Notices.MARK_READ)
 
     override fun dismiss(ref: NoticeRef) = input(ref, Notices.DISMISS)
+
+    override fun open(ref: NoticeRef) = input(ref, Notices.OPEN)
 
     override fun minute() = ex.execute("notice minute") { evaluate(backend.stateOf(Notices.WINDOW)) }
 

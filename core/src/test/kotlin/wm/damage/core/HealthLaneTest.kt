@@ -300,7 +300,7 @@ class HealthLaneTest {
         val (rig, core) = pc()
         val wc = copy("wire")
         val ph = PhoneHealth(wc, { PhoneHealth.Glasses("ok", false, 80, null) }, "0.85 (85)", scope, everyMs = 0)
-        wc.laneWatcher = ph
+        wc.laneWatchers += ph
         fun client(s: String) = AppClient("127.0.0.1", rig.port, AppClient.Credential.Token(AppLaneRig.TOKEN), s, wc, scope,
             contracts = mapOf("t" to 1), retryPacingMs = 20, refusedPacingMs = 50, pingEveryMs = 0)
         wc.start { s -> client(s) }

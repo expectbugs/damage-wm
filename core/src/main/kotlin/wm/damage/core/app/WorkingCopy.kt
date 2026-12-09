@@ -197,28 +197,32 @@ class WorkingCopy(
 
     // ---- the wire (AppClient's reading thread: hand off) ----
 
-    /** L1 C2: every subscription takes a snapshot, so none names a cursor. R-b H2: the PC's health record too, while a
-     *  [laneWatcher] reads it. */
-    override fun subs(w: Welcome): List<AppClient.Sub> = listOfNotNull(AppClient.Sub(AppWire.RECORD, null),
-        laneWatcher?.let { AppClient.Sub(HealthCore.SCOPE, null) })
+    /** L1 C2: every subscription takes a snapshot, so none names a cursor. R-b H2: and the PC-served scopes the
+     *  [laneWatchers] read (the PC's health record; POP P6b: the deck cards not fetched yet). */
+    override fun subs(w: Welcome): List<AppClient.Sub> = listOf(AppClient.Sub(AppWire.RECORD, null)) +
+        laneWatchers.flatMap { it.subs() }.distinct().map { AppClient.Sub(it, null) }
 
-    /** R-b H2: told what the lane hands this copy beside the record — the phone's health view (`PhoneHealth`). Called
-     *  on the lane's reading thread: hand off, never block. */
+    /** R-b H2: told what the lane hands this copy beside the record — the phone's health view (`PhoneHealth`); POP P6b: the
+     *  deck cards ([DeckFetch.overCopy]). Called on the lane's reading thread (a refusal on the executor): hand off, never block. */
     interface LaneWatcher {
+        /** The PC-served scopes it reads, asked at every welcome. */
+        fun subs(): List<String> = emptyList()
         fun welcome() {}
         fun described(scope: String, desc: JsonObject) {}
         fun reach(r: AppClient.Reach) {}
+        /** POP P6b: a scope the PC refused (it names nothing, or its describing failed). */
+        fun refused(scope: String, a: Answer.Refused) {}
     }
 
-    @Volatile var laneWatcher: LaneWatcher? = null
+    val laneWatchers = java.util.concurrent.CopyOnWriteArrayList<LaneWatcher>()
 
     override fun welcome(w: Welcome) {
         executor.execute("welcome") { onWelcome(w) }
-        laneWatcher?.welcome()
+        for (l in laneWatchers) l.welcome()
     }
 
     override fun described(scope: String, desc: JsonObject) {
-        laneWatcher?.described(scope, desc)
+        for (l in laneWatchers) l.described(scope, desc)
     }
 
     override fun snap(s: Snap) {
@@ -233,7 +237,7 @@ class WorkingCopy(
 
     override fun reach(r: AppClient.Reach) {
         reach = r
-        laneWatcher?.reach(r)
+        for (l in laneWatchers) l.reach(r)
     }
 
     override fun contracts(s: Contracts.State) = pump()
@@ -288,7 +292,10 @@ class WorkingCopy(
     private fun onAnswer(a: Ans) {
         val id = a.id as? OpId.Queued
         if (id == null) {
-            Log.w(TAG, "an answer that names no queued op: ${a.answer}")
+            Log.w(TAG, "an answer that names no queued op${a.scope?.let { " (scope $it)" } ?: ""}: ${a.answer}")
+            // POP P6b: a scope's refusal goes to the watchers that read scopes (a deck's card the PC has not)
+            val s = a.scope; val r = a.answer as? Answer.Refused
+            if (s != null && r != null) for (l in laneWatchers) l.refused(s, r)
             return
         }
         if (id.stream != queue.stream) {

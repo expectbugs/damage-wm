@@ -35,7 +35,8 @@ import wm.damage.core.util.Log
  * absent when it takes none); either kind may carry `doc` (a deck's document, by address: POP P6a). An ask is ANSWERED by the op `answer` (level
  * control: an answer has consequences) with `answer {choices, text}` in its value; a raiser takes its record back with
  * `withdraw`. ANSWERED and WITHDRAWN end an occurrence as DISMISSED does: the first ending stands. An unanswered ask
- * waits; nothing answers, dismisses or withdraws it on a clock.
+ * waits; nothing answers, dismisses or withdraws it on a clock. POP P6b (D209 ruling 1): `open` — his tap on a deck's
+ * notice opened its card — ends the occurrence OPENED (level view, as a dismiss), so `--result` tells it from a dismiss.
  */
 
 /** A notice of the record as a presenter names it: its id and the occurrence it saw. */
@@ -101,6 +102,8 @@ object Notices : WindowCore {
     const val DISMISS = "dismiss"
     const val ANSWER = "answer"
     const val WITHDRAW = "withdraw"
+    /** POP P6b (D209 ruling 1): his tap on a deck's notice opened its card — the occurrence ends there. */
+    const val OPEN = "open"
 
     // the states, upper case as C§7.1 writes them
     const val RAISED = "RAISED"
@@ -108,6 +111,7 @@ object Notices : WindowCore {
     const val DISMISSED = "DISMISSED"
     const val ANSWERED = "ANSWERED"
     const val WITHDRAWN = "WITHDRAWN"
+    const val OPENED = "OPENED"
 
     // the kinds (`final_form.md` §2.5): absent reads as a notice
     const val NOTICE = "notice"
@@ -128,11 +132,11 @@ object Notices : WindowCore {
 
     /** The state each action writes. */
     val STATE_OF: Map<String, String> = mapOf(RAISE to RAISED, MARK_READ to READ, DISMISS to DISMISSED,
-        ANSWER to ANSWERED, WITHDRAW to WITHDRAWN)
+        ANSWER to ANSWERED, WITHDRAW to WITHDRAWN, OPEN to OPENED)
 
     /** A state's place in a notice's life: an op whose state ranks below the standing one of the same occurrence
-     *  would move it backwards (R0 §2) and changes nothing. The three endings share the top: the first stands (D15). */
-    private val RANK = mapOf(RAISED to 0, READ to 1, DISMISSED to 2, ANSWERED to 2, WITHDRAWN to 2)
+     *  would move it backwards (R0 §2) and changes nothing. The four endings share the top: the first stands (D15). */
+    private val RANK = mapOf(RAISED to 0, READ to 1, DISMISSED to 2, ANSWERED to 2, WITHDRAWN to 2, OPENED to 2)
 
     /** Every action is a register (C§2.4), ordered by [RULE]: a new raise supersedes the shown occurrence; `read`,
      *  `dismiss`, `answer` and `withdraw` act on the occurrence their value carries. */
@@ -142,7 +146,7 @@ object Notices : WindowCore {
      *  withdraw control from anyone but its raiser (D15; [PC] is full, an agent's own is checked by [RULE]); `raise`
      *  full, and a raiser's own. */
     fun levelOf(action: String): String? = when (action) {
-        MARK_READ, DISMISS -> Levels.VIEW
+        MARK_READ, DISMISS, OPEN -> Levels.VIEW
         ANSWER, WITHDRAW -> Levels.CONTROL
         RAISE -> Levels.FULL
         else -> null
@@ -244,7 +248,7 @@ object Notices : WindowCore {
         return NoticeAnswer(ids, text(a, "text"))
     }
 
-    /** A reading effect on [r] (`read` or `dismiss`): its whole value, its occurrence included, with the
+    /** A reading effect on [r] (`read`, `dismiss` or `open`): its whole value, its occurrence included, with the
      *  action's state (C§2.4: the result, never a recipe). */
     fun draft(r: NoticeRecord, action: String): Draft {
         val state = STATE_OF[action] ?: throw IllegalArgumentException("no notice action $action")

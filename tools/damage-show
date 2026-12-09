@@ -19,7 +19,7 @@ Options: --data-dir DIR (default: `dataDir` from the config, else ~/.damage), --
 and `contentPort` are read from it, and nothing from it is printed).
 
 Exit status (POPOVER.md §5.2): 0 recorded on the PC and the phone is connected, or an ask has ended (its
-JSON on stdout; `state` says how: ANSWERED, or DISMISSED / WITHDRAWN / SUPERSEDED, said on stderr) ·
+JSON on stdout; `state` says how: ANSWERED, or OPENED / DISMISSED / WITHDRAWN / SUPERSEDED, said on stderr) ·
 3 recorded on the PC and not visible now (the phone is not in reach: it arrives when the phone is back;
 or Quiet hours hold it to their end), or a wait ended with no ending yet (the ask stands: --wait ID) ·
 2 refused (the reason on stderr: the form, a block kind the glasses do not draw yet, a character their
@@ -53,6 +53,7 @@ LANE_PROTO = 4                      # core/app/AppWire.kt PROTO
 ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')   # core/app/Decks.kt Deck.validId
 SCOPE = 'decks/'                    # core/app/DeckDoor.kt SCOPE
 ENDED_WORDS = {
+    'OPENED': 'its card was opened on the glasses',            # POP P6b: his tap on the deck's notice
     'DISMISSED': 'it was dismissed without an answer',
     'WITHDRAWN': 'it was withdrawn',
     'SUPERSEDED': 'a newer deck on its thread replaced it',
@@ -574,6 +575,10 @@ def selftest() -> int:
             check('--wait on an id the PC does not hold -> 2', c == REFUSED, (c, e))
             c, o, e = run(root, si.port, '--result', 'q3')
             check('--result with no ending yet -> 3', c == NOT_VISIBLE and 'no ending yet' in e, (c, e))
+            si.end('q3', 'OPENED')                  # POP P6b: his tap opened the card
+            c, o, e = run(root, si.port, '--result', 'q3')
+            check('--result of an opened deck -> 0, OPENED, said as opened (not dismissed)',
+                  c == OK and json.loads(o or '{}').get('state') == 'OPENED' and 'card was opened' in e and 'dismissed' not in e, (c, o, e))
             check('--result of an unknown id -> 2', run(root, si.port, '--result', 'none')[0] == REFUSED)
             check('--result of a path, not an id -> 2', run(root, si.port, '--result', '../local')[0] == REFUSED)
             c, o, e = run(root, si.port, 'list')

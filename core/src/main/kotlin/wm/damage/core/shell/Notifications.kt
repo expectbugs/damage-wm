@@ -61,6 +61,14 @@ class Notifications(text: TextRasterizer) {
          *  (`POP-spec.md` §1 item 8), saved and restored with the notice, gone with the box. */
         var picked: Set<String> = emptySet(),
         var typed: String = "",
+        /** POP P6b (D209 rulings 1, 5): the card the record's `doc` names (`decks/<id>`) — a tap on a deck's notice opens it, an
+         *  ask's first row does; null for every other notice. Saved and restored with the notice. */
+        val doc: String? = null,
+        /** POP P6b (ruling 2): the card as fetched for [doc] — kept with the box for its life, never saved (a restored box
+         *  fetches it again). Null until it is here. */
+        var deck: DeckDoc? = null,
+        /** POP P6b (ruling 2): why a tap opened no card, in words, drawn first on the box; null once the card is here. */
+        var say: String? = null,
     )
 
     /**
@@ -199,7 +207,7 @@ class Notifications(text: TextRasterizer) {
             scroll = 0
             // P3b: the same actions (a repeat) leave the cursor where his finger is; others (a new episode) are rows at rest
             // — but one on the body is back on the first row: the body is at its top again and may have no stop (P3b-V2 finding 2)
-            if (n.actions != cur.actions || n.ask != cur.ask) resetRows() else if (row == BodyText.ON_BODY) row = 0
+            if (n.actions != cur.actions || n.ask != cur.ask || n.doc != cur.doc) resetRows() else if (row == BodyText.ON_BODY) row = 0
             return oldRect
         }
         val i = queue.indexOfFirst { it.source == n.source && it.thread == n.thread }

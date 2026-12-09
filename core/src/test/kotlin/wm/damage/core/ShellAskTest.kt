@@ -16,6 +16,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import wm.damage.core.app.AppHost
+import wm.damage.core.app.DeckFetch
 import wm.damage.core.app.HostBackend
 import wm.damage.core.app.NoticeAnswer
 import wm.damage.core.app.NoticeAsk
@@ -51,8 +52,10 @@ class ShellAskTest {
     private class Input : NoticeInput {
         val answers = CopyOnWriteArrayList<Triple<NoticeRef, NoticeAnswer, Long>>()
         val dismissed = CopyOnWriteArrayList<NoticeRef>()
+        val opened = CopyOnWriteArrayList<NoticeRef>()
         override fun read(ref: NoticeRef) {}
         override fun dismiss(ref: NoticeRef) { dismissed += ref }
+        override fun open(ref: NoticeRef) { opened += ref }
         override fun minute() {}
         override fun answer(ref: NoticeRef, a: NoticeAnswer, at: Long) { answers += Triple(ref, a, at) }
         override fun reshowAsks() {}
@@ -382,6 +385,140 @@ class ShellAskTest {
             mirror.close(); host.close(); host.executor.shutdown()
             scope.cancel(); tmp.toFile().deleteRecursively()
         }
+    }
+
+    // ------------------------------------------------------------------ POP P6b: a deck's card on the glasses
+
+    /** A made-up deck's notice (or, with [choices], its ask) as the record holds it: its document at `decks/<thread>`. */
+    private fun deckRec(thread: String, choices: List<Pair<String, String>>? = null): NoticeRecord =
+        Notices.parse("claude:$thread", buildJsonObject {
+            put("occ", "1"); put("raisedAt", RAISED_AT); put("source", "claude"); put("body", "Tonight's build · What changed")
+            put("urgency", Notices.NORMAL); put("gatedBy", "Claude"); put("state", Notices.RAISED); put("doc", "decks/$thread")
+            if (choices == null) put("kind", Notices.NOTICE) else {
+                put("kind", Notices.ASK); put("multi", false)
+                put("choices", buildJsonArray { for ((id, label) in choices) add(buildJsonObject { put("id", id); put("label", label) }) })
+            }
+        })!!
+
+    /** The PC's description of the scope `decks/<id>` (`Decks.describe`'s shape): a heading, a paragraph and a figure. */
+    private fun card(id: String) = buildJsonObject {
+        fun spans(t: String) = buildJsonArray { add(buildJsonObject { put("text", t); put("marks", buildJsonArray {}) }) }
+        put("id", id); put("thread", id); put("title", "Tonight's build"); put("kind", "notice"); put("state", Notices.RAISED)
+        put("document", buildJsonObject {
+            put("kind", "deck"); put("id", id); put("extractor", "deck")
+            put("blocks", buildJsonArray {
+                add(buildJsonObject { put("id", "b0"); put("kind", "heading"); put("level", 2); put("spans", spans("What changed")) })
+                add(buildJsonObject { put("id", "b1"); put("kind", "para"); put("spans", spans("The staged build draws the deck's card.")) })
+                add(buildJsonObject { put("id", "b2"); put("kind", "kv"); put("key", "Size"); put("value", "41 MB") })
+            })
+        })
+    }
+
+    /** A fetch over a lane the test drives: [up] says whether the PC is in reach; each scope asked is answered at once from [cards]. */
+    private class Lane(val cards: Map<String, JsonObject>) : DeckFetch.Lane {
+        @Volatile var up = true
+        lateinit var fetch: DeckFetch
+        override fun up() = up
+        override fun hold(scope: String): Boolean {
+            if (!up) return false
+            fetch.described(scope, cards.getValue(scope)); return true
+        }
+        override fun release(scope: String) {}
+    }
+
+    private fun fetchFor(r: Rig, lane: Lane): DeckFetch = DeckFetch(lane).also { f ->
+        lane.fetch = f; r.shell.deckFetch = f; f.attach(r.shell.deckSink)
+    }
+
+    /** The pin of D209 ruling 1 (watched: with the box kept, it came back at the card's close and his tap opened it again): a tap on
+     *  a deck's notice opens its card with ONE `open`; the box leaves, as a tap-through's does, and does not come back. */
+    @Test
+    fun aTapOnADecksNoticeOpensItsCardWithOneOpenAndTheBoxDoesNotComeBack() = test("deck-open", Input(),
+        setup = { r -> fetchFor(r, Lane(mapOf("decks/o1" to card("o1")))) }) { r ->
+        val input = r.shell.noticeInput as Input
+        val rec = deckRec("o1")
+        r.shell.noticeFromRecord(rec)
+        settle(r.shell)
+        focused(r.shell, "the deck's notice")
+        waitUntil(5_000, 10, { "the card never landed on the box" }) { r.shell.onLoop { r.shell.notifications.current?.deck != null } }
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        assertEquals(Triple(true, "Tonight's build", listOf("What changed", "The staged build draws the deck's card.", "Size 41 MB")),
+            r.shell.onLoop { Triple(r.shell.menuIsOpen, r.shell.menuTitle, r.shell.deckWords) }, "the card is open, its blocks in order")
+        assertEquals(listOf(rec.ref), input.opened.toList(), "one open, the occurrence's")
+        assertEquals(emptyList(), input.dismissed, "an open is not a dismiss")
+        assertTrue(r.shell.onLoop { r.shell.notifications.current?.record != rec.ref }, "the box left with the tap")
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                          // a tap closes the card
+        assertEquals(false, r.shell.onLoop { r.shell.menuIsOpen })
+        assertTrue(r.shell.onLoop { r.shell.notifications.current?.record != rec.ref }, "the box does not come back at the card's close")
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        assertEquals(listOf(rec.ref), input.opened.toList(), "a later tap opens nothing again")
+    }
+
+    /** D209 ruling 2: a tap before the card is here (the PC out of reach) says so in words on the box and opens nothing; the card is
+     *  asked for again when the PC is back, without him, and then the tap opens it. With no fetch on the device, the box says that. */
+    @Test
+    fun aTapBeforeTheCardIsHereSaysSoAndTheCardComesWhenThePcIsBack() {
+      val lane = Lane(mapOf("decks/a1" to card("a1"))).also { it.up = false }
+      test("deck-away", Input(), setup = { r -> fetchFor(r, lane) }) { r ->
+        val input = r.shell.noticeInput as Input
+        val fetch = lane.fetch
+        val rec = deckRec("a1")
+        r.shell.noticeFromRecord(rec)
+        settle(r.shell)
+        focused(r.shell, "the deck's notice")
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        assertEquals(Triple(false, DeckFetch.AWAY, rec.ref), r.shell.onLoop {
+            Triple(r.shell.menuIsOpen, r.shell.notifications.current?.say, r.shell.notifications.current?.record) }, "words, nothing opened")
+        val said = r.shell.onLoop { r.shell.notifications.surface.bodyLines(r.shell.notifications.current!!, r.shell.layout).joinToString(" ") { it.text } }
+        assertTrue(said.startsWith(DeckFetch.AWAY), "the words are the box's first lines: $said")
+        assertEquals(emptyList(), input.opened + input.dismissed, "nothing sent")
+        assertEquals(listOf("decks/a1"), fetch.pending(), "still wanted")
+        // the PC back: the working copy's welcome asks for every card still wanted ([DeckFetch.overCopy])
+        lane.up = true
+        fetch.pending().also { fetch.welcome(it) }.forEach { lane.hold(it) }
+        waitUntil(5_000, 10, { "the card never landed" }) { r.shell.onLoop { r.shell.notifications.current?.deck != null } }
+        assertEquals(null, r.shell.onLoop { r.shell.notifications.current?.say }, "the words go with the card's arrival")
+        settle(r.shell)
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        assertEquals(true to listOf(rec.ref), r.shell.onLoop { r.shell.menuIsOpen } to input.opened.toList())
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        r.shell.onLoop { r.shell.deckFetch = null }
+        val other = deckRec("a2")
+        r.shell.noticeFromRecord(other); settle(r.shell); focused(r.shell, "a second deck's notice")
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        assertEquals(false to "This device fetches no cards from the PC",
+            r.shell.onLoop { r.shell.menuIsOpen to r.shell.notifications.current?.say }, "no fetch here: said")
+      }
+    }
+
+    /** The pin of D209 ruling 5 (watched: through the deck notice's path the row sent an open and took the ask away): an ask whose
+     *  record carries a document has a first row that opens the card over the ask; nothing is sent, the card's close brings the
+     *  ask back with its draft as it was, and Done answers with it. */
+    @Test
+    fun theAsksCardRowOpensTheCardOverItAndItsDraftIsKept() = test("deck-ask", Input(),
+        setup = { r -> fetchFor(r, Lane(mapOf("decks/q1" to card("q1")))) }) { r ->
+        val input = r.shell.noticeInput as Input
+        val rec = deckRec("q1", listOf("y" to "Stage it", "n" to "Not tonight"))
+        r.shell.noticeFromRecord(rec)
+        settle(r.shell)
+        focused(r.shell, "the ask")
+        waitUntil(5_000, 10, { "the card never landed on the ask" }) { r.shell.onLoop { r.shell.notifications.current?.deck != null } }
+        assertEquals(4, r.shell.onLoop { r.shell.notifications.rowsOf(r.shell.notifications.current!!) }, "the card's row, two choices, Done")
+        notch(r, 1)
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                       // "Stage it"
+        r.shell.postGesture(EvenHubMsg.EV_SCROLL_TOP); settle(r.shell)                  // the card's row
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        assertEquals(true to "Tonight's build", r.shell.onLoop { r.shell.menuIsOpen to r.shell.menuTitle }, "the card over the ask")
+        assertEquals(Triple(rec.ref, setOf("y"), 0), r.shell.onLoop { r.shell.notifications.current.let { Triple(it?.record, it?.picked, input.opened.size + input.dismissed.size + input.answers.size) } },
+            "the ask stays beneath with its draft; nothing is sent")
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)                        // a tap closes the card
+        assertEquals(false, r.shell.onLoop { r.shell.menuIsOpen })
+        focused(r.shell, "the ask again")
+        assertEquals(rec.ref to setOf("y"), r.shell.onLoop { r.shell.notifications.current.let { it?.record to it?.picked } }, "back, as it was")
+        notch(r, 3)                                                                       // Done
+        r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+        assertEquals(listOf(NoticeAnswer(listOf("y"), null)), input.answers.map { it.second }, "Done answers with the kept draft")
+        assertEquals(emptyList(), input.opened + input.dismissed)
     }
 
     private companion object {

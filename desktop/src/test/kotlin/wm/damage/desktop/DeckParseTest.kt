@@ -88,7 +88,11 @@ class DeckParseTest {
     fun aKindTheGlassesDoNotDrawYetIsRefusedNamingIt() {
         val why = refused("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"- one\n\n| a |\n|---|\n| 1 |"},
             {"t":"chart","kind":"gauge","rows":[["fuel",0.6]]}]}""")
-        for (k in listOf("'item'", "'table'", "'chart'")) assertTrue("the glasses draw no $k block yet" in why, why)
+        assertTrue("the glasses draw no 'chart' block yet" in why, why)
+        // POP P6b (D209 ruling 3): items, quotes, code and tables are drawn: only chart and image are refused
+        for (k in listOf("'item'", "'table'", "'quote'", "'mono'")) assertTrue("no $k block" !in why, why)
+        DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"- one\n\n> said\n\n```\ncode\n```\n\n| a |\n|---|\n| 1 |"}]}"""), noCurrency)
+        assertTrue("the glasses draw no 'image' block yet" in refused("""{"id":"a","title":"T","blocks":[{"t":"image","path":"/x.png"}]}"""))
         DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"## H\n\npara **b**\n\n***"},{"t":"kv","rows":[["k","v"]]}]}"""), noCurrency)
     }
 

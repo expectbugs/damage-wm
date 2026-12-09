@@ -459,6 +459,28 @@ class Shell(
         }
     }
 
+    /** POP P6b (D209 ruling 2): where this host fetches the deck cards its notices name; null: none here (a tap says so). */
+    @Volatile var deckFetch: wm.damage.core.app.DeckFetch? = null
+
+    /** POP P6b: a card that landed for [address] — read off the loop, then kept with every box that names it; a box that said
+     *  why it could not open says nothing any more. Safe from any thread. */
+    val deckSink: wm.damage.core.app.DeckFetch.Sink = wm.damage.core.app.DeckFetch.Sink { address, desc ->
+        val doc = try { DeckDoc.of(desc) } catch (e: IllegalArgumentException) {
+            Log.e("shell", "the card $address does not read (${e.message}): its box says so at a tap")
+            null
+        }
+        services.runOnShell("deck:$address") {
+            var repaint = false
+            for (n in listOfNotNull(notifications.current) + notifications.queued()) {
+                if (n.doc != address || n.deck != null) continue
+                if (doc == null) { n.say = "The card from the PC does not read on this build"; repaint = repaint || n === notifications.current; continue }
+                n.deck = doc
+                if (n.say != null) { n.say = null; repaint = repaint || n === notifications.current }
+            }
+            if (repaint && notifications.active && !notifications.furlingOut) composeContent()   // its height may change
+        }
+    }
+
     /** S1-2 Q3: a record of the PC's notice record, shown as the box its app's own raise showed: the source and thread
      *  of today's (`DAMAGE · <source>`, the thread after `<source>:`), the body through the app's presenter formatter
      *  when one is registered, the time its raise formatted on this device. Safe from any thread. */
@@ -476,7 +498,8 @@ class Shell(
         val ask = rec.ask
         handleNotice(Notifications.Notice("DAMAGE · ${rec.source}", rec.thread, body, recordTime(rec.raisedAt),
             emergency = false, appId = if (ask == null) rec.app else null, target = if (ask == null) rec.target else null,
-            gatedBy = if (rec.app == null) rec.gatedBy else null, record = rec.ref, ask = ask))
+            gatedBy = if (rec.app == null) rec.gatedBy else null, record = rec.ref, ask = ask, doc = rec.doc))
+        rec.doc?.let { deckFetch?.want(it) }      // POP P6b (ruling 2): the card, fetched at the arrival, off the loop
     }
 
     /** S1-2 Q3 (§5 N5): [ref] moved on another interface — queued entries leave; the shown box folds away as a
@@ -536,8 +559,9 @@ class Shell(
         }
 
         override fun openMenu(spec: MenuSurface.Spec, owner: DamageWindow?): Boolean {
-            // LOOP-ONLY (§16.11): callers are commit handlers, already on the loop
-            if (mode != Mode.WINDOW || switcher.open) {
+            // LOOP-ONLY (§16.11): callers are commit handlers, already on the loop. POP P6b: a card the shell opens itself (a
+            // deck's notice, an ask's card row) opens over Main too — the boxes it comes from are up there
+            if (!(mode == Mode.WINDOW || (mode == Mode.MAIN && owner == null && spec is DeckSpec)) || switcher.open) {
                 Log.w("shell", "openMenu refused: mode=$mode switcher=${switcher.open}")
                 return false
             }
@@ -1930,7 +1954,9 @@ class Shell(
         when (type) {
             EvenHubMsg.EV_CLICK -> {
                 val n = notifications.current
-                if (n != null && !n.emergency && n.appId != null) {
+                if (n != null && !n.emergency && n.doc != null) {
+                    openDeckNotice(n)                                       // POP P6b (ruling 1)
+                } else if (n != null && !n.emergency && n.appId != null) {
                     // opening the app is not clearing the queue: the next box
                     // keeps its grace (§4.5 rule 1), so the tap meant for the
                     // app just entered does not land on it (round 2, d2-10)
@@ -1989,9 +2015,11 @@ class Shell(
      *  Done answers. On the body nothing happens. */
     private fun askTap(n: Notifications.Notice) {
         val ask = n.ask ?: return
-        val i = notifications.row
+        val card = if (n.doc != null) 1 else 0                   // POP P6b (ruling 5): the card's row is the first
+        val i = notifications.row - card
         when {
-            i < 0 -> {}
+            notifications.row < 0 -> {}
+            i < 0 -> askCard(n)
             i < ask.choices.size -> {
                 val id = ask.choices[i].id
                 n.picked = if (!ask.multi) setOf(id) else if (id in n.picked) n.picked - id else n.picked + id
@@ -2001,6 +2029,52 @@ class Shell(
             ask.text != null && i == ask.choices.size -> askKeyboard(n, ask.text)
             else -> askDone(n)
         }
+    }
+
+    /**
+     * POP P6b (D209 ruling 1): a tap on a deck's notice. Its card here: the occurrence ends OPENED — his input on the record through
+     * the notice's one door, sent once: the box leaves as a tap-through's does and does not come back — and the DECK form opens
+     * with the card. Not here (on its way, the PC out of reach, refused): the box says so in words, nothing opens and nothing is
+     * sent, and the card is asked for again.
+     */
+    private fun openDeckNotice(n: Notifications.Notice) {
+        val doc = n.deck ?: return deckNotHere(n)
+        val spec = cardSpec(doc)
+        dismissNotice(markRead = true, clearing = false, op = wm.damage.core.app.Notices.OPEN)
+        if (!services.openMenu(spec, null)) {
+            // not reached while a box takes taps (Main or a window, no keyboard, no wheel): said, never silent
+            Log.w("shell", "the card ${n.doc} did not open after its notice's tap")
+            services.notifyInternal("claude", "the card did not open here — it is on the PC (Files' Claude location)", answer = true)
+        }
+    }
+
+    /** POP P6b (ruling 5): the ask's card row — the card over the ask, which stays beneath it with its draft (the menu family's
+     *  rule: the box beneath comes up at the card's close, its grace from there); nothing is sent. Not here: the row says so. */
+    private fun askCard(n: Notifications.Notice) {
+        val doc = n.deck ?: return deckNotHere(n)
+        if (!services.openMenu(cardSpec(doc), null)) {
+            Log.w("shell", "the card ${n.doc} did not open over its ask")
+            n.say = "The card cannot open here"
+            composeContent()
+        }
+    }
+
+    /** POP P6b: the card as the DECK form takes it — its title in the band where the title fits there whole, else (a title wider
+     *  than the widest box) the band says [CARD] and the title is the card's first heading: nothing is cut. */
+    private fun cardSpec(doc: DeckDoc): DeckSpec {
+        val spec = DeckSpec(doc.title, doc.blocks, data = true)
+        return try { menu.requireFits(spec, layout); spec } catch (e: IllegalStateException) {
+            Log.i("shell", "a card's title does not fit its band (${e.message}): drawn as its first heading")
+            DeckSpec(CARD, listOf(Block.Heading(doc.title)) + doc.blocks, data = true)
+        }
+    }
+
+    /** POP P6b (ruling 2): the card is not here — why, in words on the box (an ask's card row), and the card asked for again. */
+    private fun deckNotHere(n: Notifications.Notice) {
+        val doc = n.doc ?: return
+        n.say = deckFetch?.why(doc) ?: "This device fetches no cards from the PC"
+        if (n.ask == null) notifications.scrollBody(-notifications.scroll, layout)   // the words are the body's first line
+        if (n === notifications.current && !notifications.furlingOut) composeContent()   // the box's height may change: as a coalesce
     }
 
     /** POP P5 (ruling 7): the keyboard ON TOP of the ask, which stays where it is (beneath it, [PopoverStack.noticeBeneath]).
@@ -2875,6 +2949,7 @@ class Shell(
             when (op) {
                 null -> {}                                          // POP P5: an ask's Done sent its answer
                 wm.damage.core.app.Notices.MARK_READ -> noticeInput?.read(ref)
+                wm.damage.core.app.Notices.OPEN -> noticeInput?.open(ref)       // POP P6b (ruling 1): his tap opened its card
                 else -> noticeInput?.dismiss(ref)
             }
         }
@@ -11146,6 +11221,7 @@ class Shell(
                 put("picked", buildJsonArray { for (id in n.picked) add(kotlinx.serialization.json.JsonPrimitive(id)) })
                 put("typed", n.typed)
             }
+            n.doc?.let { put("doc", it) }                                             // POP P6b: the card's address
         })
     }
 
@@ -11176,7 +11252,9 @@ class Shell(
                         a["multi"]?.jsonPrimitive?.booleanOrNull ?: false, a["text"]?.jsonPrimitive?.contentOrNull) },
                     picked = (o["picked"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet(),
                     typed = o["typed"]?.jsonPrimitive?.contentOrNull ?: "",
+                    doc = o["doc"]?.jsonPrimitive?.contentOrNull,
                 ))
+                o["doc"]?.jsonPrimitive?.contentOrNull?.let { deckFetch?.want(it) }   // POP P6b: a restored box fetches its card again
             } catch (ex: Exception) {
                 Log.w("shell", "unreadable persisted notice skipped: ${ex.message}")
             }
@@ -11184,6 +11262,8 @@ class Shell(
     }
 
     companion object {
+        /** POP P6b: a card's band where its own title is wider than the widest box (the title is then its first heading). */
+        const val CARD = "Claude"
         /** K1-2 stage 3c: the per-app `Scroll effect` row's name (shown only at ladder stage 5, [settingsApps]). */
         const val APP_SCROLL_ROW = "Scroll effect"
         /** Pack.level for every 8-bit value — the emitter's quantiser, tabled. */

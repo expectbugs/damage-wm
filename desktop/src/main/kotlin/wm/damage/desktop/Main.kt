@@ -881,7 +881,7 @@ private fun webUploads(cfg: Config, say: (String) -> Unit): wm.damage.core.web.U
  */
 private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core.app.AppHost,
                       notices: wm.damage.core.app.NoticeCore, dataDir: Path,
-                      covers: (String, wm.damage.core.text.FontSpec) -> Boolean, note: (String) -> Unit) {
+                      covers: (String, wm.damage.core.text.FontSpec) -> Boolean, note: (String) -> Unit): wm.damage.core.app.Decks {
     val decks = wm.damage.core.app.Decks(appHost, notices, dataDir.resolve("decks"),
         { src, checked -> DeckParse.parse(src, if (checked) covers else null) },
         { file, text -> wm.damage.core.shell.Persistence.writeAtomic(file, text, sync = true) },
@@ -889,6 +889,7 @@ private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
     appNet.register(decks)
     appNet.serveDecks(decks)
     Log.i("damage", "the deck door on the lane: decks raised as ${wm.damage.core.app.Notices.CLAUDE}, kept in ${decks.dir}")
+    return decks
 }
 
 /**
@@ -1249,6 +1250,8 @@ class DesktopStack(
     /** Build S1-2 Q3: the process's notice mirror (it outlives the stack; this stack's shell is its sink while it
      *  runs); null in tools, whose shells show only their own notices, as before. */
     private val notices: wm.damage.core.app.NoticeMirror? = null,
+    /** POP P6b: the process's deck fetch (its store's cards); null in tools. */
+    private val deckFetch: wm.damage.core.app.DeckFetch? = null,
     /** Build S1-2 Q4: Torrents' process-wide core and the source on the PC record its presenter reads (device `local`);
      *  null in tools, which build Torrents the way it was built before (`TorrentsWindow`, a record in memory). */
     private val torrentsCore: Pair<wm.damage.core.windows.torrents.TorrentsCore, wm.damage.core.app.WindowSource>? = null,
@@ -1318,6 +1321,7 @@ class DesktopStack(
             shell.noticeInput = m
             m.attach(shell.noticeSink)
         }
+        deckFetch?.let { f -> shell.deckFetch = f; f.attach(shell.deckSink) }     // POP P6b
         readerGlasses = reader?.let { (core, source) ->
             wm.damage.core.windows.reader.ReaderGlasses(text, core, source, scope, AwtImages())
         } ?: ReaderWindow(text, LocalContent(Path.of(cfg.booksDir)), scope, AwtImages())
@@ -1393,6 +1397,7 @@ class DesktopStack(
                 // threw, or the leak returns on the failure path (R2-W12)
                 tmuxWindow?.detach()
                 notices?.detach(shell.noticeSink)   // S1-2 Q3: the process's mirror outlives this stack
+                deckFetch?.detach(shell.deckSink)   // POP P6b: so does the deck fetch
                 readerGlasses.detach()     // S1-1 P4: the process-wide core and source outlive this stack
                 torrentsWindow?.detach()   // a leaked listener fed a dead shell's queue every poll (P1); S1-2 Q4: and the source's
                 filesGlasses?.detach()     // S1-2 Q5: the presenter leaves this stack's source, which closes with it
@@ -1550,7 +1555,9 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
     val noticeCore = wm.damage.core.app.NoticeCore.atProcessStart(appHost,
         { wm.damage.core.shell.SettingsCore.onHost(appHost).quietHours }, journalFile)
-    deckParts(appNet, appHost, noticeCore, dataDir, text::covers) { line -> Journal.appendNote(journalFile, "decks", line) }
+    val decks = deckParts(appNet, appHost, noticeCore, dataDir, text::covers) { line -> Journal.appendNote(journalFile, "decks", line) }
+    // POP P6b (D209 ruling 2): the PC's own shells fetch a deck's card from this process's store, off their loops
+    val deckFetch = wm.damage.core.app.DeckFetch.local(decks::describe)
     val noticeMirror = wm.damage.core.app.NoticeMirror(
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()),
         say = { line -> Log.i("notices", line); Journal.appendNote(journalFile, "notices", line) })
@@ -1679,7 +1686,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     build = { m -> DesktopStack(cfg, m, remoteHost, text, onStatus = { keeperStatus.set(it) },
         onSwitch = { switchTo(it) }, tmux = tmuxProvider, sharedStore = store,
         files = filesProvider, themeIcons = themeIcons, torrents = torrentsProvider, music = musicLibrary, feed = feedEngine,
-        reader = readerCore to readerSource, notices = noticeMirror, torrentsCore = torrentsScopes.core to torrentsSource,
+        reader = readerCore to readerSource, notices = noticeMirror, deckFetch = deckFetch, torrentsCore = torrentsScopes.core to torrentsSource,
         feedCore = feedScopes.core to feedSource, tmuxCore = tmuxScopes.core to tmuxSource,
         musicPc = musicParts?.let { Triple(it.player, it.core, it.source) }, gamesCore = gamesCore to gamesSource,
         settingsSource = settingsSource) }
