@@ -133,14 +133,17 @@ class ResidentListsShellTest {
     }
 
     /** The trap of two lists of one number (envelope 3): a report of the list left, handled after another list came to the front
-     *  and before the rules were told, moves no row of that list. */
+     *  and before the rules were told, moves no row of that list. tb stands at row 7, one row past the cursor ta's report names
+     *  (6): farther apart the rules' own distance bound turns the report into an ordinary notch whatever the place says, and
+     *  only next to it does the place alone keep ta's cursor from being adopted onto tb (the focused read of 2026-12-09: with
+     *  tb at row 0 the row `K4c-a-resident-judged-by-the-number` was not caught). */
     @Test
     fun aLateReportOfTheListLeftMovesNoRowOfTheOther_K4c(): Unit = runBlocking {
         val a = TextWin("ta", 12); val b = TextWin("tb", 12)
         val r = rig(a, b, plain = true)
         try {
             r.up()
-            openBound(r, "tb"); r.onLoop { a.rows.view.model.cursor = 5 }; openBound(r, "ta")
+            r.onLoop { b.rows.view.model.cursor = 7 }; openBound(r, "tb"); r.onLoop { a.rows.view.model.cursor = 5 }; openBound(r, "ta")
             assertEquals(listOf("ta", "tb"), residents(r))
             val rep = java.util.concurrent.atomic.AtomicReference<DamageMsg.Applied?>()
             // the report is handled in the loop turn that opened tb, before the pump that tells the rules
@@ -150,7 +153,8 @@ class ResidentListsShellTest {
             r.until("ta's notch reported, tb in front") { rep.get() != null && r.onLoop { r.shell.currentWindowId() } == "tb" }
             assertEquals(6, rep.get()!!.cursor)
             r.done("tb in front"); r.windowBound("tb"); delay(r.q() + 400); r.done("after the burst")
-            assertTrue(b.rows.view.model.cursor <= 1, "the report of ta's notch (row 6) is never adopted onto tb, at row ${b.rows.view.model.cursor} (a notch of today's at most: §6.7): ${r.notes("snapback").takeLast(2)}")
+            val at = b.rows.view.model.cursor
+            assertTrue(at in 7..8, "the report of ta's notch (row 6) is never adopted onto tb (at 7), at row $at (a notch of today's at most: §6.7): ${r.notes("snapback").takeLast(2)}")
             r.assertOracle("tb after it")
             lists.notch(r, CfwModes.EV_UPROLL, "tb's own notch")
         } finally { r.close() }
