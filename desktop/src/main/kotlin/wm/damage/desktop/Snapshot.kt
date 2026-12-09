@@ -92,7 +92,7 @@ object Snapshot {
         }
         shell.start()
         iconsSettled()   // the first wave of resolves lands before any scene
-        readerScenes(shell, sim, w.reader, out)
+        readerScenes(shell, sim, w.reader, out, w.transport)
 
         // Tmux (TMUX.md): sessions, the live SGR grid with context rows and
         // the inverted cursor, the wrapped history, the keys level
@@ -669,7 +669,7 @@ object Snapshot {
                     torrentsWin.summary().line.contains("downloading")
             }
             iconsSettled()
-            readerScenes(shell, sim, reader, out)
+            readerScenes(shell, sim, reader, out, transport)
             // build S1-2 Q4: Torrents' scenes again, the presenter over the phone's provider (the first arrangement's
             // steps; each waits for the phone's copy of the PC's snapshot where the picture shows the list)
             torrentsScenes(shell, sim, out, transport, torrentsWin, torrentsScripted, ::iconsSettled) {
@@ -795,7 +795,8 @@ object Snapshot {
      * actions, the switcher, the notice over the book, Main again) — the same steps in both arrangements of the judge.
      * The shell has started and its first wave of icons has landed.
      */
-    private suspend fun readerScenes(shell: Shell, sim: GlassFirmwareSim, reader: wm.damage.core.windows.reader.ReaderGlasses, out: Path) {
+    private suspend fun readerScenes(shell: Shell, sim: GlassFirmwareSim, reader: wm.damage.core.windows.reader.ReaderGlasses, out: Path,
+        transport: SimTransport) {
         settle(shell)
         save(sim, out, "01-main-active")
 
@@ -864,6 +865,47 @@ object Snapshot {
         settle(shell)
         save(sim, out, "08b-notification-rows")
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // dismiss + read
+        settle(shell)
+
+        // POP P5: an ask on the notice box — drawn marks before its choices, its text row with the draft, Done last
+        shell.noticeFromRecord(snapAsk("snap1", "Which of these go in tonight's backup?", true, "Something else",
+            listOf("Photos", "The books folder", "Mail")))
+        waitFor("the ask focused") { shell.notifications.focused && shell.isQuiescent() }
+        settle(shell)
+        save(sim, out, "08c-ask-rest")
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // tick Photos
+        repeat(2) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // tick Mail
+        shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // the text row: the keyboard over the ask
+        waitFor("the ask's keyboard") { shell.keyboardIsOpen }
+        transport.injectText("the music folder too")     // a typed line commits the keyboard (the replica's path)
+        waitFor("the draft on the ask") { !shell.keyboardIsOpen && shell.isQuiescent() }
+        settle(shell)
+        save(sim, out, "08d-ask-ticked-draft")
+        shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · MOM", "t2", "running a little late", "14:40"))
+        settle(shell)
+        save(sim, out, "08g-ask-notice-beneath")            // a notice over an ask waits behind it (its +1)
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // the ask dismissed (no record here: nothing sent)
+        waitFor("the notice behind it focused") { shell.notifications.current?.ask == null && shell.notifications.focused && shell.isQuiescent() }
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+        settle(shell)
+        shell.noticeFromRecord(snapAsk("snap2", "Restart the PC tonight?", false, null, listOf("Yes", "No", "Ask me tomorrow")))
+        waitFor("the radio ask focused") { shell.notifications.focused && shell.isQuiescent() }
+        repeat(2) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+        shell.postGesture(EvenHubMsg.EV_CLICK)             // "Ask me tomorrow"
+        shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)     // Done, lit
+        settle(shell)
+        save(sim, out, "08e-ask-radio-done")
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+        settle(shell)
+        shell.noticeFromRecord(snapAsk("snap3", "Which torrents should go once they have seeded to 2.0? The list is longer than the box, " +
+            "so its rows pan under the question.", true, null, (1..9).map { if (it == 4) "Season four of the long-titled documentary series, all episodes" else "Torrent number $it" }))
+        waitFor("the long ask focused") { shell.notifications.focused && shell.isQuiescent() }
+        repeat(8) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+        settle(shell)
+        save(sim, out, "08f-ask-long")                     // the rows panned to the cursor, the marks above and below
+        shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
         settle(shell)
 
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // book -> library (maybe inside a folder)
@@ -1802,6 +1844,18 @@ object Snapshot {
         val ms = System.currentTimeMillis() - t0
         if (!ok) failures.add("wait '" + label + "' never became true — snapshots are of the WRONG state")
         else if (ms > 5_000) println("  (waited ${ms / 1000}s for $label)")
+    }
+
+    /** POP P5: a made-up ask as the record holds it (the scenes have no record: shown, never answered). */
+    private fun snapAsk(thread: String, body: String, multi: Boolean, text: String?, choices: List<String>): wm.damage.core.app.NoticeRecord {
+        fun p(v: String) = kotlinx.serialization.json.JsonPrimitive(v)
+        val v = mapOf("occ" to p("1"), "raisedAt" to kotlinx.serialization.json.JsonPrimitive(0L), "source" to p("claude"), "body" to p(body),
+            "state" to p(wm.damage.core.app.Notices.RAISED), "kind" to p(wm.damage.core.app.Notices.ASK),
+            "multi" to kotlinx.serialization.json.JsonPrimitive(multi),
+            "choices" to kotlinx.serialization.json.JsonArray(choices.mapIndexed { i, l ->
+                kotlinx.serialization.json.JsonObject(mapOf("id" to p("c$i"), "label" to p(l))) })) +
+            (if (text != null) mapOf("text" to p(text)) else emptyMap())
+        return wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.JsonObject(v))!!
     }
 
     /**

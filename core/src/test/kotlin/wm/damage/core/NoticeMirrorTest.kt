@@ -64,6 +64,8 @@ class NoticeMirrorTest {
         val withdrawn = CopyOnWriteArrayList<String>()
         override fun pop(rec: NoticeRecord) { popped += "${rec.id}@${rec.occ}" }
         override fun withdraw(ref: NoticeRef, queuedOnly: Boolean) { withdrawn += "${ref.id}@${ref.occ}${if (queuedOnly) " queued" else ""}" }
+        val refusals = CopyOnWriteArrayList<String>()
+        override fun refused(ref: NoticeRef, why: String) { refusals += "${ref.id}@${ref.occ}: $why" }
     }
 
     private val backends = ArrayList<Backend>()

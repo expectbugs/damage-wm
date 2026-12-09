@@ -77,6 +77,7 @@ class TorrentsArrangementsTest {
             mirror.attach(object : NoticeSink {
                 override fun pop(rec: NoticeRecord) { pops += rec; shell.noticeSink.pop(rec) }
                 override fun withdraw(ref: NoticeRef, queuedOnly: Boolean) = shell.noticeSink.withdraw(ref, queuedOnly)
+                override fun refused(ref: NoticeRef, why: String) = shell.noticeSink.refused(ref, why)
             })
             shell.register(win)
         }

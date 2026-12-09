@@ -26,6 +26,29 @@ object Icons {
         }
     }
 
+    /** POP P5: an ask's check mark — a [d]-square box, 2 px stroke, its middle filled when [on]. Solid runs only. */
+    fun check(s: Gray8, x: Int, y: Int, d: Int, on: Boolean, level: Int) {
+        s.fillRect(x, y, d, 2, level)
+        s.fillRect(x, y + d - 2, d, 2, level)
+        s.fillRect(x, y + 2, 2, d - 4, level)
+        s.fillRect(x + d - 2, y + 2, 2, d - 4, level)
+        if (on) s.fillRect(x + 4, y + 4, d - 8, d - 8, level)
+    }
+
+    /** POP P5: an ask's radio mark — a diamond [d] high (even), a 2 px ring, its middle filled when [on]: one shape for "one of these". */
+    fun radio(s: Gray8, x: Int, y: Int, d: Int, on: Boolean, level: Int) {
+        val c = d / 2
+        for (i in 0 until d) {
+            val half = if (i < c) i else d - 1 - i             // 0 .. c-1 .. 0: the diamond's half-width on this row
+            val l = x + c - 1 - half
+            val r = x + c + half
+            if (half <= 1) { s.fillRect(l, y + i, r - l + 1, 1, level); continue }
+            s.fillRect(l, y + i, 2, 1, level)
+            s.fillRect(r - 1, y + i, 2, 1, level)
+            if (on && r - l + 1 > 8) s.fillRect(l + 4, y + i, r - l + 1 - 8, 1, level)
+        }
+    }
+
     /** Coarse block progress (§4.5b): solid blocks are long RLE runs; a smooth
      *  bar is not. */
     fun blocks(s: Gray8, x: Int, y: Int, w: Int, h: Int, frac: Double, n: Int = 8, level: Int = Level.BODY) {

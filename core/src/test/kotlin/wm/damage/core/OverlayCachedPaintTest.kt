@@ -2177,7 +2177,7 @@ class OverlayCachedPaintTest {
             repeat(b.hidden + 1) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "down the body") }
             assertEquals(b.hidden, r.sample("the last lines") { m.scroll }, "the last line is in sight, and a notch past it stays")
             r.assertGlassMatchesBelief("the deck's end")
-            r.spy.injectText("a line"); waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow().map { it.body }})" }) { r.shell.noticesNow().any { "a deck is open — close it first" in it.body } }
+            r.spy.injectText("a line"); waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow().map { it.body }})" }) { r.shell.noticesNow().any { "Stats is open — close it first" in it.body } }
             r.calm("the refusal, beneath the deck")
             assertEquals(true to true, r.sample("beneath") { r.shell.deckWords.isNotEmpty() to r.shell.notifications.active }, "the notice is shown beneath; the deck keeps the gestures")
             r.gesture(EvenHubMsg.EV_CLICK, "a tap")
