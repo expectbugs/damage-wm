@@ -35,7 +35,7 @@ class MusicBarsTest {
      *  Music Mode (measured, `--motion-check`'s `music-wipe-musicmode.txt`: 2,485 853 3,320 8 2,626 569 893 4,225 495 B) — word
      *  blocks and seeded noise inside the ink, the noise grown until the record reaches the face's size — so core plays the
      *  lines the tool plays. */
-    private val faceLike: MusicMotion.LineLane by lazy {
+    internal val faceLike: MusicMotion.LineLane by lazy {
         val sizes = listOf(2_485, 853, 3_320, 8, 2_626, 569, 893, 4_225, 495)
         fun pic(i: Int, k: Int): Gray8 = Gray8(608, 26).also { g ->
             val words = WipeRehearsal.LINES.getOrNull(i)?.text?.split(' ')?.filter { it.isNotEmpty() } ?: emptyList()
@@ -149,17 +149,18 @@ class MusicBarsTest {
         }
     }
 
-    /** Each scene the lead looks at (`desktop --motion-check`, `music-bars-*`, `music-mirror-*`) holds on the model: every step
-     *  on both lenses is the window's truth paint at the song's place. Printed: T and the area writes. */
+    /** Each scene the lead looks at (`desktop --motion-check`, `music-bars-*`, `music-mirror-*`, `music-meter-*`) holds on the
+     *  model: every step on both lenses is the window's truth paint at the song's place. Printed: T and the area writes; beside the
+     *  Wipe, which lines went where (MUS-V1b ruling 4: the meter's figures for the report). */
     @Test
     fun theRehearsalHoldsForEveryScene() {
         for (sc in BarsRehearsal.scenes()) {
             // MUS-V1aF (review b 1): beside the Wipe with lines as heavy as the PC's face gives, so that a line misses the shared set
             val r = BarsRehearsal.play(sc, line = if (sc.wipe) faceLike else null)
-            println("MusicBarsTest: ${sc.name}: ${r.n} bars, ${r.checked} steps checked; ${r.notes.joinToString("; ")}")
+            println("MusicBarsTest: ${sc.name}: ${if (sc.meter) "Meter" else "${r.n} bars"}, ${r.checked} steps checked; ${r.notes.joinToString("; ")}")
             assertEquals(emptyList(), r.failures.take(8), "${sc.name}: ${r.failures.size} failure(s)")
             assertTrue(r.checked >= (if (sc.wipe) 250 else 2 * r.steps), "${sc.name}: ${r.checked} steps checked")
-            if (sc.wipe) assertTrue(r.notes.any { it.startsWith("from ") && "the Wipe's own set" in it } && r.notes.count { it.startsWith("from ") } >= 2,
+            if (sc.wipe && !sc.meter) assertTrue(r.notes.any { it.startsWith("from ") && "the Wipe's own set" in it } && r.notes.count { it.startsWith("from ") } >= 2,
                 "${sc.name}: a line of the face's size goes to the Wipe's own set and the next that fits comes back beside the bars: ${r.notes}")
         }
     }

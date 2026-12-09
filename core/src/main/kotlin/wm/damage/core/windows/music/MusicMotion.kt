@@ -622,6 +622,86 @@ object MusicMotion {
         }
     }
 
+    // ------------------------------------------------------------------------------------------- stage V1b: Meter
+    /** The meter's tracks (MUS-V1b ruling 2, said first in its report): the scale, the two fills, the two ticks — 5, so 7 beside
+     *  the card's bar or the Wipe and 8 beside both. The seams need a DRAW of their own: a scaled record's columns follow its
+     *  width (`FIRMWARE.md` §7.5), so seams inside a fill would move with it. */
+    val METER_TRACKS = List(5) { 1 }
+
+    /** The meter's scale record: 3 rows of the scale's width — each bar's twelve unlit blocks with the seams at 0, the air between
+     *  at 0 — drawn 3 × barH rows tall (the row map gives each source row barH rows exactly, §6.6). */
+    fun meterScale(m: MeterViz.Geo): Gray8 = Gray8(m.w, 3).also { g ->
+        for (y in listOf(0, 2)) for (k in 0 until MeterViz.BLOCKS) g.fillRect(Rect(k * (m.bw + MeterViz.SEAM), y, m.bw, 1), Level.of(MeterViz.SCALE_LV))
+    }
+    /** One pixel at level 15: the fills and the ticks, drawn through their levels (§5.4's LUT: ⌊15·lvl/15⌋ = lvl). */
+    fun meterUnit(): Gray8 = Gray8(1, 1).also { it.fillRect(Rect(0, 0, 1, 1), Level.of(15)) }
+
+    /** Stage V1b's meter in a set: Music Mode's [strip] (on the grid) as [MeterViz] draws it, from [data]'s RMS envelope. [samples]
+     *  keeps each series' steps for the stretch asked last (a plan is asked at every pump while its area is written). */
+    class MeterSet(override val strip: Rect, val data: VizData) : StripSet {
+        init {
+            if (strip.w < Viz.MIN_W || strip.h < Viz.MIN_H || strip != Rect(Geometry.snapX(strip.x), Geometry.snapY(strip.y), Geometry.snapX(strip.w), Geometry.snapY(strip.h)))
+                throw LintError("the meter's lane strip $strip is not on the 4x2 grid or under ${Viz.MIN_W}x${Viz.MIN_H}")
+        }
+        val geo = MeterViz.Geo(strip)
+        override val key: List<Any> get() = listOf("Meter", strip, data)
+        override val what = "meter"
+        override val statics: List<Gray8> by lazy { listOf(meterScale(geo), meterUnit()) }
+        override val tracks: List<Int> = METER_TRACKS
+        /** The two fills' and the two ticks' tables. */
+        override fun tableBytes(steps: Int): Int = 4 * pad(2 + 2 * steps)
+        override fun draw(b: Motion.ProgramBuilder, recs: List<Motion.Source.Record>, h0: Long, steps: Int, stepMs: Double, d: Int, take: (Int) -> Int) =
+            meterTracks(b, geo, recs[0], recs[1], meterSegs(this, h0, steps, stepMs, take), d, steps)
+        private var last: Triple<Long, Int, List<IntArray>>? = null
+        /** Each step's (1..[steps], the place h0 + (j − 1)·P) upper fill, lower fill, upper peak and lower peak, px. */
+        fun samples(h0: Long, steps: Int, stepMs: Double): List<IntArray> = last?.takeIf { it.first == h0 && it.second == steps }?.third
+            ?: listOf<(Long) -> Int>({ geo.fill(data, 0, it) }, { geo.fill(data, 1, it) }, { geo.peak(data, 0, it) }, { geo.peak(data, 1, it) })
+                .map { f -> IntArray(steps) { j -> f(h0 + Math.round(j * stepMs)) } }.also { last = Triple(h0, steps, it) }
+    }
+
+    /** One meter series' segment for a stretch: its j = 0 pose [v0] (never drawn: the far end, so |D| ≥ half the scale), its
+     *  last step's [vT] and the table between. A fill's value is its drawn width (1 + px, from one pixel left of the scale), a
+     *  tick's its right edge (px). */
+    class MeterSeg(val v0: Int, val vT: Int, val ease: Motion.Ease)
+
+    /** The four series' segments (upper fill, lower fill, upper tick, lower tick — the order their tables are placed in) for a
+     *  stretch of [steps] whose step 1 shows the song at [h0]. E[j] = 4096·(v_j − v0) / (v_T − v0), rounded: exact after the
+     *  engine's rounding (the error is under W / 8192 px). */
+    fun meterSegs(set: MeterSet, h0: Long, steps: Int, stepMs: Double, take: (Int) -> Int): List<MeterSeg> {
+        val w = set.geo.w
+        return set.samples(h0, steps, stepMs).mapIndexed { k, px ->
+            val v = if (k < 2) IntArray(steps) { 1 + px[it] } else px
+            val vT = v.last()
+            val v0 = if (k < 2) (if (2 * (vT - 1) >= w) 1 else 1 + w) else (if (2 * vT >= w) 0 else w)
+            MeterSeg(v0, vT, Motion.Ease.table(take(2 + 2 * steps), IntArray(steps) { j -> if (j == steps - 1) 4096 else Math.round(4096.0 * (v[j] - v0) / (vT - v0)).toInt() }))
+        }
+    }
+
+    /** The meter's five tracks at disparity [d]: the strip on level 0 with the scale ([scale], drawn once, never moved), each
+     *  bar's fill ([unit] drawn 1 + px wide from one pixel left of the scale, clipped by its row: a silent bar shows nothing),
+     *  each bar's tick ([unit] [MeterViz.TICK_W] wide, its right edge moved by the table). */
+    fun meterTracks(b: Motion.ProgramBuilder, m: MeterViz.Geo, scale: Motion.Source.Record, unit: Motion.Source.Record, segs: List<MeterSeg>, d: Int, steps: Int) {
+        val a = m.a
+        b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.Level(0)) {
+            draw(scale, a.x - d, m.top, n = steps, xR = a.x + d, h0 = 3 * m.barH, h1 = 3 * m.barH)
+        }
+        for (i in 0..1) {
+            val row = Rect(a.x, m.y(i), a.w, m.barH); val s = segs[i]
+            b.track(row.translate(-d, 0), row.translate(d, 0), Motion.Backdrop.None) {
+                draw(unit, a.x - 1 - d, row.y, n = steps, xR = a.x - 1 + d, ease = s.ease, lvl0 = MeterViz.FILL_LV, lvl1 = MeterViz.FILL_LV,
+                    w0 = s.v0, w1 = s.vT, h0 = m.barH, h1 = m.barH)
+            }
+        }
+        for (i in 0..1) {
+            val row = Rect(a.x, m.y(i), a.w, m.barH); val s = segs[2 + i]
+            val x = a.x + s.v0 - MeterViz.TICK_W
+            b.track(row.translate(-d, 0), row.translate(d, 0), Motion.Backdrop.None) {
+                draw(unit, x - d, row.y, dx = s.vT - s.v0, n = steps, xR = x + d, dxR = s.vT - s.v0, ease = s.ease, lvl0 = MeterViz.TICK_LV,
+                    lvl1 = MeterViz.TICK_LV, w0 = MeterViz.TICK_W, w1 = MeterViz.TICK_W, h0 = m.barH, h1 = m.barH)
+            }
+        }
+    }
+
     /** The bars as the glasses draw them at the song's place [pos], into [gr] (the window's truth while they are its lane, and the
      *  rehearsal's reference): the strip cleared, each bar its rows at its level ([data] null: the resting form). */
     fun paintBars(gr: Gray8, g: BarsGeo, data: VizData?, pos: Long) {

@@ -4,7 +4,6 @@ import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.LintError
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
-import wm.damage.core.gfx.Icons
 import wm.damage.core.gfx.Level
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -392,61 +391,79 @@ object PulseViz : VizRenderer {
 // ====================================================================== Meter
 
 /**
- * Two horizontal VU bars in 12 blocks, the lower one lagging the upper by one
- * 20 ms slot so the pair moves like a stereo meter without the data carrying
- * two channels (the envelope is mono — `MUSIC.md` §6.4 — and inventing a second
- * channel would be a decoration pretending to be a measurement; the lag is
- * stated as what it is).
+ * Two horizontal VU bars over a scale of 12 blocks, the lower one lagging the upper by [LAG_MS] so the pair moves like a stereo
+ * meter without the data carrying two channels (the envelope is mono — `MUSIC.md` §6.4 — and inventing a second channel would be
+ * a decoration pretending to be a measurement; the lag is stated as what it is).
  *
- * Blocks, not a smooth bar: a solid block is a long RLE run and a gradient is
- * not (DESIGN.md §8.5), and `Icons.blocks` is the same primitive the progress
- * bars use, so the meter reads as part of the same shell.
+ * MUS-V1b (D218 rulings 2 and 3): ONE look across the ladder. The scale's twelve unlit blocks and their 2-px seams stand still;
+ * each bar's fill covers them from the left at its true width (the RMS level of its 20-ms slot, of 15, of the scale's width);
+ * each bar's peak tick ([TICK_W] px at [TICK]) has its right edge on the held peak ([peakFrac]: the loudest of the last 1.2 s,
+ * each slot decayed by its age), so it holds and then falls while the fill drops at once. At stage 5 the glasses play exactly
+ * this (`MusicMotion.MeterSet`: the scale drawn once a stretch, each fill a DRAW whose width follows a table, each tick moved by
+ * one); this paint is the window's truth there and the phone's frames wherever the glasses do not play it.
  */
 object MeterViz : VizRenderer {
     override val name = "Meter"
 
-    /** Nearly constant at 0.271–0.319: `Icons.blocks` paints the UNLIT blocks at
-     *  FAINT, so the meter costs its whole frame whatever the signal does. That
-     *  is the trade for a readable scale — the eye needs the empty blocks to
-     *  know how loud "loud" is. */
+    /** At full scale the two fills cover the scale's rows (a third of the strip's height); at rest the unlit blocks — the eye
+     *  needs them to know how loud "loud" is. */
     override val inkBudget = 0.36
 
-    private const val BLOCKS = 12
-    private const val LAG_MS = 20L
+    const val BLOCKS = 12
+    const val SEAM = 2
+    const val LAG_MS = 20L
+    /** The tick's width: one step of the damage grid, narrow enough to read as a mark on the fill's head. */
+    const val TICK_W = 4
+    /** The levels (0..15): the unlit blocks, the fill, the tick. */
+    const val SCALE_LV = 1
+    const val FILL_LV = 8
+    const val TICK_LV = 12
 
     /** Peak hold falls to zero over 60 slots = 1.2 s. */
     private const val PEAK_SLOTS = 60
 
+    /** The meter in the strip [a] (inside the 4x2 grid): two bars [barH] tall with one bar of air between, centred; twelve
+     *  blocks of [bw] with [SEAM]-px seams, the scale [w] wide from [a]'s left. */
+    class Geo(val a: Rect) {
+        val barH = maxOf(Geometry.Y_STEP, Geometry.snapY(a.h / 6))
+        val top = a.y + Geometry.snapY((a.h - 3 * barH) / 2)
+        val bw = (a.w - (BLOCKS - 1) * SEAM) / BLOCKS
+        val w = BLOCKS * bw + (BLOCKS - 1) * SEAM
+        /** The top row of bar [i] (0 the upper, 1 the lower). */
+        fun y(i: Int): Int = top + 2 * i * barH
+        /** What the meter can light: the same rect at every place. */
+        val box: Rect get() = Rect(a.x, top, a.w, 3 * barH)
+        /** Bar [i]'s fill at the song's place [pos], px from the scale's left. */
+        fun fill(d: VizData?, i: Int, pos: Long): Int = Math.round(rmsFrac(d, pos - i * LAG_MS) * w).toInt()
+        /** Bar [i]'s held peak at [pos], px from the scale's left (the tick's right edge; 0: no tick). */
+        fun peak(d: VizData?, i: Int, pos: Long): Int = Math.round(peakFrac(d, pos - i * LAG_MS) * w).toInt()
+    }
+
     override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
         val a = inner(r, g, "Viz.Meter")
         g.fillRect(r, Level.BG)
-
-        val barH = maxOf(Geometry.Y_STEP, Geometry.snapY(a.h / 6))
-        val total = 3 * barH                       // two bars and one bar of air
-        val top = a.y + Geometry.snapY((a.h - total) / 2)
-        val lowY = top + 2 * barH
-
-        Icons.blocks(g, a.x, top, a.w, barH, rmsFrac(data, posMs), BLOCKS, Level.BODY)
-        Icons.blocks(g, a.x, lowY, a.w, barH, rmsFrac(data, posMs - LAG_MS), BLOCKS, Level.BODY)
-        peakMark(g, a.x, top, a.w, barH, peakFrac(data, posMs))
-        peakMark(g, a.x, lowY, a.w, barH, peakFrac(data, posMs - LAG_MS))
-
-        return Rect(a.x, top, a.w, total)
+        val m = Geo(a)
+        paintMeter(g, m, data, posMs)
+        return m.box
     }
 
-    /** The held peak drawn as the one bright block. The block geometry mirrors
-     *  `Icons.blocks` (gfx/Icons.kt) — the same bw and the same 2 px seam. */
-    private fun peakMark(g: Gray8, x: Int, y: Int, w: Int, h: Int, frac: Double) {
-        if (frac <= 0.0) return
-        val bw = (w - (BLOCKS - 1) * 2) / BLOCKS
-        if (bw <= 0) return
-        val k = (ceil(frac * BLOCKS).toInt() - 1).coerceIn(0, BLOCKS - 1)
-        g.fillRect(x + k * (bw + 2), y, bw, h, Level.HEAD)
+    /** The meter at the song's place [pos] into [g] — the strip cleared, each bar's scale, its fill over it, its tick on top:
+     *  what the glasses' program draws at that place (`MusicMotion.MeterSet`) and the phone's frames ([paint]). */
+    fun paintMeter(g: Gray8, m: Geo, data: VizData?, pos: Long) {
+        g.fillRect(m.a, Level.BG)
+        for (i in 0..1) {
+            val y = m.y(i)
+            for (k in 0 until BLOCKS) g.fillRect(m.a.x + k * (m.bw + SEAM), y, m.bw, m.barH, Level.of(SCALE_LV))
+            val f = m.fill(data, i, pos)
+            if (f > 0) g.fillRect(m.a.x, y, f, m.barH, Level.of(FILL_LV))
+            val p = m.peak(data, i, pos)
+            if (p > 0) { val x0 = maxOf(m.a.x, m.a.x + p - TICK_W); g.fillRect(x0, y, m.a.x + p - x0, m.barH, Level.of(TICK_LV)) }
+        }
     }
 
-    /** The loudest of the last 1.2 s, each slot decayed by its age — the same
-     *  look-back shape as the spectrum's gravity, so both are pure. */
-    private fun peakFrac(d: VizData?, ms: Long): Double {
+    /** The loudest of the last 1.2 s, each slot decayed by its age — the same look-back shape as the spectrum's gravity, so
+     *  both are pure. */
+    internal fun peakFrac(d: VizData?, ms: Long): Double {
         if (d == null || ms < 0) return 0.0
         var best = 0.0
         for (k in 0..PEAK_SLOTS) {
