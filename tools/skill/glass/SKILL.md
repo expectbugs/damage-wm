@@ -26,19 +26,24 @@ service records it and his phone draws it on the glasses. Everything stays on hi
   the same deck (never shown twice); a DIFFERENT deck needs a NEW id (the same id with other content is refused).
 - `thread` (optional, default the id): a new deck on a thread replaces the one shown there.
 - `title`: one short line. `blocks`: what he reads. `rows`: present makes it an ask.
-- Blocks the glasses draw today: `markdown` with headings, paragraphs and `---` rules (bold and links show as plain
-  text), and `kv` (`rows: [[name, value], …]`, a figure beside its name). Bullets, quotes, code, tables, `chart` and
-  `image` blocks are part of the form but the glasses do not draw them yet: such a deck is refused (exit 2) with the
-  kind named — rewrite bullets as short paragraphs or `kv` rows.
+- What the glasses show today: a deck arrives as a notice — its title and its first heading or paragraph; an ask's
+  notice carries its choices (and its text row) and he answers there. The card itself, with the rest of the blocks,
+  comes with the next stages of the glasses' side; the PC already takes and keeps the whole deck.
+- Blocks the PC takes today: `markdown` with headings, paragraphs and `---` rules (bold and links show as plain text),
+  and `kv` (`rows: [[name, value], …]`, a figure beside its name). Bullets, numbered lists, quotes, code, tables,
+  `chart` and `image` blocks are part of the form but not drawn yet: such a deck is refused (exit 2) with the kind
+  named — rewrite bullets as short paragraphs or `kv` rows.
+- Bounds: the deck as sent at most 64 KiB, and the notice's words (the title with the first heading or paragraph) at
+  most 600 characters — over either it is refused (exit 2) with the limit and the size; put a short heading first.
 - Rows: `{"t": "radio", "id", "label"}` (pick one) or `{"t": "check", "id", "label"}` (pick several, then Done); at
   most one `{"t": "text", "id", "label"}` (he types an answer); `{"t": "done"}` last, optional (Done is always there).
 - Any other field is refused, never ignored (there is no width or notify field).
 
 ## The display
-About 35 characters a line in a deck's box (it is about 320 px wide); text wraps and scrolls, nothing is cut. 16 grays,
-no colour. Keep it to what he needs at a glance: a title, a few lines, a few figures. Every character must be one the
-glasses' fonts draw: a deck holding one they cannot draw is refused with the characters named (exit 2) — no emoji;
-replace what it names and send again. Never invent a number: every figure comes from something you read or ran.
+Roughly 35 characters a line in a deck's box (an estimate from the box's width, not measured on the glasses); text
+wraps and scrolls, nothing is cut. 16 grays, no colour. Keep it to what he needs at a glance: a title, a few lines, a few figures. Every character must be one each of the
+glasses' fonts draws (he can change the font later; the deck is kept): a deck holding one a font lacks is refused with
+the characters and the fonts named (exit 2) — no emoji; replace what it names and send again. Never invent a number: every figure comes from something you read or ran.
 
 ## The command
 ```
@@ -61,8 +66,8 @@ The answer (stdout, one JSON object): `{"id", "state", "answer": {"choices": [id
 - **0** recorded on the PC and the phone is connected; or (ask, `--wait`, `--result`) the ask has ended — read `state`.
 - **3** recorded, not visible now: the phone is not in reach (it arrives when the phone is back) or Quiet hours hold
   it until their end; or a wait ran out with no ending yet.
-- **2** refused: the reason is on stderr (the form, a block kind, a character, an id that holds another deck, an id
-  the PC does not hold). Rewrite and send again.
+- **2** refused: the reason is on stderr (the form, a block kind, a character, a bound, an id that holds another
+  deck, an id the PC does not hold). Rewrite and send again.
 - **1** transport: the service is not running or the connection ended (stderr says whether to send again or
   `--wait`). Sending the same deck again is always safe.
 

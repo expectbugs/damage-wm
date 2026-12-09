@@ -537,11 +537,13 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
 - **The agent's decks** (POP P6a; `DeckDoor`, `Decks` in `core/…/app`, `DeckParse` in `desktop`, built by `deckParts`
   in both host builders; the command line `tools/damage-show`, its skill `tools/skill/glass/SKILL.md`): the op
   `decks show` (the command line only) parses `deck.v1` whole (an unknown field, a block kind the glasses do not draw
-  yet — `DeckVocabulary.KINDS` — or a character the deck faces lack is refused in words), keeps the deck as
+  yet — `DeckVocabulary.KINDS` —, a character any face lacks plain or bold — `DeckVocabulary.FACES` —, a deck over
+  64 KiB as sent or notice words over 600 characters — `Deck.MAX_BYTES`, `Deck.MAX_BODY` — is refused in words), keeps the deck as
   `<dataDir>/decks/<id>.json` (`Persistence.writeAtomic`, never over an existing file; a failed write is said to the
   asker and in the journal, nothing raised) and raises it as `claude` (`NoticeCore.raiseAgent`: numbered by the PC,
   `doc = decks/<id>`); a resend is the same occurrence. Its ending is written once to `<id>.answer.json` from the
-  record's change flow, and at start for any the last process did not write. The scope `decks/<id>` (level view)
+  record's change flow; one whose write failed is written at the next start, while the thread's record still shows that
+  deck. The scope `decks/<id>` (level view)
   serves the document, the ask and the status (state, occ, heldUntil, the ending, `phone` in reach).
 - **Torrents and Files**: `TorrentsCore` and `FilesCore` hold their own rows in the record (Torrents' search
   recents and Notify rows; Files' clipboard, sort and hidden), with `TorrentsGlasses` / `FilesGlasses` as the glasses'

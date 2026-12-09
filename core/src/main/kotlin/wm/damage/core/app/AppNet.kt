@@ -275,8 +275,9 @@ class AppNet(
             }
     }
 
-    /** S1-4 K: true while a connection of [device] is live — kept by this lane's paced ping, never a socket's state
-     *  (H§86). On the executor or off it. */
+    /** S1-4 K: true while a connection of [device] is held: one counts from its welcome until its socket ends (the lane's
+     *  read or write fails, or it is ended); the paced ping does not decide it — a phone gone without a word counts until
+     *  the PC's socket sees the end. On the executor or off it. */
     fun connected(device: String): Boolean = host.executor.call { conns.values.any { it.peer.device == device && !it.gone } }
 
     /** S1-2 Q2: [l] is told, on the executor, the id of every connection that ends. */
