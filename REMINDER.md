@@ -46,8 +46,10 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   (measured: a firmware clock would save one small flush a minute on the silent page and nothing else) and are
   decided with the offline home. The plan is `private/build087/C4-spec.md`; where it
   stands is the next point. One flash sitting at its end, on his in-the-moment go.
-- **Where C4 and the work beside it stand (2026-12-08; no build, nothing new on his devices; `HANDOFF.md` §105,
-  §106).** C4's phone side is on `main` whole: K1 and K2 since 12-01; since 12-07 Music L2 (Scope and the card's bar
+- **`main` holds 0.87** (versionCode 87, versionName "0.87"; `ea9a92b5`, 2026-12-08; `HANDOFF.md` §105, §106; the
+  lead's records `private/build087/decisions.md` D185–D193). **Nothing of it is staged, deployed or installed:**
+  staging its APK (the `release` variant) and the PC deploy wait for his word, installing is his, the flash his
+  in-the-moment go. C4's phone side is in it whole: K1 and K2 since 12-01; since 12-07 Music L2 (Scope and the card's bar
   in one chain), the first animation family A1 (The Batman, CRT off/on, the emblem block) and the lyric Wipe; since
   12-08 the engine's twin for C4 (K3), every list on text rows at ladder stage 6 with Matrix on rows among it (K4),
   Global Pulse at stage 7 (K5), the differential fuzz's C4 pieces (FZ) with the simulator brought to the contract in
@@ -58,14 +60,19 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   first stage (Tmux's scrollback on the kernel's slide with 100 context lines; Reader laid out from its images'
   headers). The seven fuzz files on which the simulator and the firmware's C disagreed in no known form are judged
   against the contract: three causes, none a case the shell sends, nothing holds the flash (§106.4). The firmware
-  candidate is the fork's local branch `anim1` (`88204a1`, features `0x11fdff`), with `c4` (`0bfb369`, `0x3dff`)
-  beside it; neither is pushed. The candidate's image (sha256 `7c856db8…01b5`, 4,448,875 B) builds from that head to
-  the same bytes (12-01, and again 12-08 with `tools/verify.py` 46 of 46 and its `--selftest` 120 of 120); it is
-  not in `fws/` and nothing is prepared for flashing. The candidate's host build answers 329 of `main`'s 334 vector
-  files as stored (12-08, the list filter off; the five that differ are by design). Nothing of this is measured on
-  the glasses. The steps left: Next.
+  candidate is the fork's local branch `anim1` (head `4ddb8eb`, features `0x11fdff`; its patch sources equal
+  `2fd0fd0`'s, the newer commits are host lists and a README sentence), with `c4` (`0bfb369`, `0x3dff`) beside it;
+  neither is pushed. The candidate's image (sha256 `7c856db8…01b5`, 4,448,875 B) builds to the same bytes (12-01, and
+  twice on 12-08), `tools/verify.py` 46 of 46 and its `--selftest` 120 of 120, and the fork's three host runners exit
+  0 over `main`'s vector folder; it is not in `fws/` and nothing is prepared for flashing. **The vectors:** 334 files
+  on `main`; 329 name `0x11fdff`, the candidate's feature word, and five keep older builds' lists by design (the rule:
+  `FIRMWARE.md` §12.13); on the PC the simulator and the candidate's host build answer those 329 alike (stage VW,
+  12-08). Nothing of this is measured on the glasses. The steps left: Next.
 - **Owed with other changes** (§103.6): the rate job for `WindowListShellTest`'s K12S3a. The local-rules race that could leave the cursor on two rows and the test rig's wake loop
-  reading its clock outside the model's lock are cured and on `main`.
+  reading its clock outside the model's lock are cured and on `main`. The two rigs FLK2B corrected (`MusicHostsTest`,
+  `GlyphSubsetShellTest`) are on `main`; their forty-run rates, each class alone on `wip/087-flk2` `1b02cbc1`:
+  `MusicHostsTest` 40 runs, 0 red; `GlyphSubsetShellTest` counting (`private/build087/work-FLK2B/rate/`). Their
+  lines in `private/flakes.md` stay open until both rates are read.
 - **What 0.85 carries beyond 0.84** (the code of `main` `e2147fac`: the whole battery was green on that tree on
   2026-11-27 between 09:23 and 11:14, the counts below, and the upgrade check on a fresh copy of his PC data held 23
   checks of 23 against it): at stage 5, a window's own list bound on the glasses beside Main's (K1-2: Main on one strip with band
@@ -85,8 +92,9 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
 - **The whole mutation list was swept on 2026-12-03 → 12-05** (`research/mutations-c2.json` on `main`
   `82e2748a`, machine time only; `HANDOFF.md` §105.5): 823 of 867 rows caught, 32 declared without a pin, 2 that no
   longer compile, 10 not caught; of K3's and K4's 164 rows on K4's final tree, 154 caught and 10 not. With K5's 3,
-  one of the confirm stage's, one of the lyric Wipe's and AK1's 3, the 30 rows no sweep caught (the 2 that no longer
-  compile among them) are the rows stage's list (Next). The reading of Crush, Flip, Matrix (the transition and the scroll
+  one of the confirm stage's, one of the lyric Wipe's and AK1's 3, 31 rows no sweep caught; the rows stage (ROWS, on
+  `main` since 12-08) settled 30 of them on the merged tree, and `K4c-a-resident-judged-by-the-number` stays open
+  for a focused read (not caught: no observable difference was found without its guard). The reading of Crush, Flip, Matrix (the transition and the scroll
   effect), Scramble, the wheel and OM is closed (no defect open): only an instrument or the glass reopens it.
 - **Owed on glass from his earlier looks:** his answer to §97.1's question (in very fast scrolling, are the lenses
   a whole row apart, or the same row at different positions); at his next fast-scroll session the phone's `/log`
@@ -109,19 +117,25 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   while rows travel 32; Warp, Flip and Explode centred on the larger height; a notice arriving within about 2 s
   after a fast burst can still double-move Main.
 - **No browser of his is approved yet;** he has not said he has used the pages, or looked at Feed and Tmux on 0.70.
-- **The counts** (simulator; the last full battery, on `main` `8edbfb1d`, 2026-11-28 01:40–03:28, measured on the PC):
-  the whole core suite 2,296 / 0, desktop 78 / 0; the conformance step 279 tests over 269 vector files, every file
-  filled by the fork's runner, the model agreeing with the firmware's C at 0 mismatches (18,852 lens-steps); the
-  sequence fuzz 59 / 0 at each of its three timings and in the gate's fuzz step; the oracle walk twice (7 and 7);
-  `--selfcheck` twice, ALL CHECKS PASS; `--local-check` and `--motion-check` ALL HOLD; the snapshot judge twice, 99 PC
-  and 98 phone scenes, 0 px against `e2147fac`; `--games-check`, `--feed-check`, `--music-check` and `--epub-check`
-  pass; the phone build and its wiring check exit 0; node 217 / 217; the five selftests (45, 30, 31, 40, 22 cases); the
-  mutation list 778 rows, all applying; the upgrade check on a fresh copy of his PC data, no check failed; lint 0; no
-  `oom_kill`. **The last whole gate** (not the battery; 2026-12-08, at the landing of the K line, the popover line
-  and AK1, on the merged tree, measured on the PC): the whole core suite 2,666 / 0, desktop 100 / 0, the conformance
-  step 298 / 0, the sequence fuzz 60 / 0, the oracle walk twice (9 and 9), `--local-check` and `--motion-check` ALL
-  HOLD, lint 0, no `oom_kill`. **In the tree:** 334 vector files; the mutation list 1,340 rows, all applying at the
-  landing. The slow set, made from that gate's whole run: 169 of 2,666 tests, 64.0 of 77.8 minutes.
+- **The counts** (simulator; the last full battery, on 0.87's tree `59f806f2` — `main` `ea9a92b5` adds only the fuzz
+  pin's cure, test code — 2026-12-08 16:58–19:33, measured on the PC; `private/build087/work-B087/`): the whole core
+  suite 2,672 tests in 80 minutes, one red (below); desktop 100 / 0; the conformance step 300 / 0; the
+  sequence fuzz 61 / 0 at the default and stage-5 timings and at the gate's size, 61 / 1 at the stage-4
+  timing (below); the oracle walk twice (9 and 9); `--selfcheck` twice, ALL CHECKS PASS; `--local-check` and
+  `--motion-check` ALL HOLD; the snapshot judge twice against 0.86 (`8edbfb1d`, whose own two renders agree at 0 px,
+  99 PC and 98 phone scenes): the two runs agree, and 17 scenes a side differ outside the mask, each an intended change
+  since 0.86 (D190 names them); `--games-check`, `--feed-check`, `--music-check` and `--epub-check` pass; the release
+  APK and its wiring check exit 0; node 219 / 219; the five selftests (46, 34, 31, 40, 22 cases); the mutation list
+  1,340 rows, all applying; the upgrade check on a fresh copy of his PC data, no check failed; lint 0; no `oom_kill`.
+  **The two reds:** (a) `LocalSequenceFuzzTest.seededDW2a_aCloseOntoMainLeavesNoEntryOfTheWheel` at the stage-4
+  timing only — the test's own defect (its seed is the default timing's, and no wheel rides the stage-4 timing),
+  cured in the test (`8c6a13f5`) and landed with the class green at its three timings and the gate's size (61 / 0
+  each); (b) `ShipRowsListTest.aWindowsListUnderMatrixPlaysOnTheModelAndIsInputsOnly_K4dG` once in the whole core run
+  — alone, twenty times, 0 red on the battery's tree and 0 on `0c216605`: on the flake list (`private/flakes.md`), a
+  reader's verdict owed before the flash sitting (being read; `private/build087/FLK3.md`). The fuzz pin's cure changes
+  no product file: the battery's result on 0.87's product tree stands. **In the tree:** 334 vector files; the mutation
+  list 1,340 rows, all applying. The slow set, made from the battery's whole run: 169 of 2,672 tests, 66.4 of 80.1
+  minutes.
 
 ## Open from the documents' audit (2026-11-23)
 
@@ -149,15 +163,14 @@ Where the code does not do what a ruled design or the contract says; each docume
 
 The order is `REPLAN.md` §18 (his ruling of 2026-11-29: the glasses interface to the state of his video, then the
 remaining glasses windows, then the system entire; every run sized first and both meters read, §17.6).
-**From here** (2026-12-08; `HANDOFF.md` §106): (a) the rows stage: the 30 mutation rows no sweep caught (Where we
-are), each re-pointed, pinned, declared, re-anchored or dropped on the merged tree. (b) The documents stage (the owed
-sentences of the contract and the designs; `REPLAN.md` §18 step 4 as his ruling of 12-02 amends it). (c) The full
-battery on `main`, C4's APK (the `release` variant), `tools/verify.py` on the fork's candidate and its tool lane's
-owed lines; with them the one feature word no host build on hand runs (`0x3fdff`), and which list is right where
-AK1's v3–v5 files name no `0x11fdff` (§106.5). (d) The flash sitting: his in-the-moment go, one lens at a time
-(`FORK.md` §7). **After the flash, by his ruling of
-2026-12-02:** the remaining animation families, Music's visualizers and Pulse → the scrolled bodies' stages S2–S5
-(Reader and Tmux scrolling: "essential, they must be smooth and responsive") → the consistency pass → his video →
+**From here** (2026-12-08; `HANDOFF.md` §106): (a) the rows stage and (b) the documents stage are done (Where we
+are). (c) The full battery on 0.87 is done (the counts); what is left of it is his word for staging C4's APK (the
+`release` variant) and for the PC deploy, the one feature word no host build on hand runs (`0x3fdff`) and the lists
+for the image after C4. (d) The flash sitting: his in-the-moment go, one lens at a time (`FORK.md` §7), after the
+reader's verdict on `ShipRowsListTest` (the counts). **Beside it, started ahead:** the popover family's stage P5
+(ASK; the pack `private/packs/POP-P5.md`, built on a branch). **After the flash, by his ruling of 2026-12-02:** the
+remaining animation families, Music's visualizers and Pulse → the scrolled bodies' stages S2–S5 (Reader and Tmux
+scrolling: "essential, they must be smooth and responsive") → the consistency pass → his video →
 the lyrics upgrade and the remaining windows.
 0. **How the work is run, from his rulings of 2026-11-29** (`CLAUDE.md`, Gates and "Running builds"; `HANDOFF.md`
    §104.6) — the first items after the reset: **TE**, the tooling for the test rules (the gate's `fast` and `slow`
@@ -170,14 +183,14 @@ the lyrics upgrade and the remaining windows.
 1. **His sitting: done on 2026-11-30** (the probe's number and the `release` variant's figures: Where we are).
    The staged APK is the `release` variant from now on (his word of 11-30; the change rides with the next release).
    **No release for small changes** (his word of 11-30): what lands between releases is staged with the next
-   larger one, which is C4's APK.
+   larger one, which is C4's APK (0.87, on `main`).
 2. **The list form the probe picks, on every window** (`private/c3-design/TX-spec.md` §1.3: text rows drawn by the
    glasses, band cells, or pictures kept). The one-form rebuild (`OF-spec.md`) is shelved and DM-W (`wip/085-dmw`)
    held until that number. **C4 is that one firmware build and one flash sitting** (`REPLAN.md` §18.2
    ruling 4; his go of 2026-11-30): text rows on every window (ladder stage 6) and Global `Pulse` (stage 7); the
    firmware clock and chrome are not in it. Its phone side is on `main` (Where we are; the steps: From here).
 3. **Beside it:** the lint rule that refuses a new import between the kernel side and the glasses side (the first
-   code item, §18.2 ruling 5); the rest of the popover family (`POPOVER.md`, K1-4; stages P1–P4b are on `main`) on
+   code item, §18.2 ruling 5); the rest of the popover family (`POPOVER.md`, K1-4; stages P1–P4b are on `main`, P5 is being built) on
    the general notice-and-ask shape of `final_form.md` §2.5; Music's visualizers and line-timed lyrics (`MUSIC.md` §14 B and C; the bar with its timer
    and Scope are in 0.85).
 4. **K2–K4** with his verdict stops, the consistency pass, then **his video**. **S1-4's** half B follows his sitting
@@ -188,7 +201,7 @@ the lyrics upgrade and the remaining windows.
    feeds on 2026-11-13; measured 11-21 on both of the PC's network paths: HTTP 404. The service still asks every 15
    minutes and logs the refusal. His word on what replaces the source, then the change.
 
-**What waits on him:** his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
+**What waits on him:** his word for staging 0.87 (the `release` APK) and the PC deploy; his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
 eyes and stays (the sign that a cache write was lost on one lens: LEFT reports nothing, `FIRMWARE.md` §5.7), Matrix and
 Scramble judged from sequences, whether a row that scrambles or rains the same way each time reads as repetition, and
 Scramble's noise on a row's earlier letters after its text changes (a song's title, a transfer's rate: they stay until
