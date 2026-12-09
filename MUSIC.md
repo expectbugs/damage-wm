@@ -141,8 +141,8 @@ pages. Mode-14 glyph strings are shell-wide as `Cached text` (`HANDOFF.md` §40.
 Data precomputed on the PC (ffmpeg/librosa: a low-rate spectrum envelope, a waveform envelope,
 beat times — §6.4), sent with the track; the phone renders from data + position. Candidates that
 fit the display (one small dirty region, one flush per frame, RLE-friendly): **Bars** (cava-style
-spectrum, gravity/smoothing), **Scope** (a scrolling waveform strip via mode-9 shift + a thin new
-column), **Pulse** (beat-synced size/depth of the card), **Meter** (VU bars). Frame rate is a
+spectrum, gravity/smoothing), **Mirror bars** (the same about the strip's centre line), **Scope** (a
+scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (beat-synced size/depth of the card), **Meter** (VU bars). Frame rate is a
 setting; the achievable rate is measured on glass, not assumed. Off is an option.
 
 ### 3.9 YouTube ingest
@@ -600,10 +600,15 @@ table a stretch moves the height and the level together (level 15 − U + u at s
 strip, 12 of 4 on the 48-px; Mirror 10 of 3 and 11 of 2), at each step the window's own bars at the song's place
 (`BarsViz`'s fall over its grouped bands). The count is fixed by what is shown (`MusicMotion.barsCount`): the strip alone
 8 · with the card's bar 6 · with the Wipe 6 · with both 5. With the card's bar, the program passes the live picture
-through over the box first, as Scope's; beside the Wipe the bars are in the Wipe's own set — their tables in its area, a
-standing part of a line shortened first; a line that still does not fit (a long wipe of a large line beside 6 bars) is
-the phone's frames as W's (`fits no area` in the journal) and the bars go on. A stretch is 255 steps, 8.47 s (modeled),
-its area about 3.6–4.6 KB raw, 0.25–0.8 KB deflated (measured on the simulator). Below stage 5 and wherever the lanes
+through over the box first, as Scope's; alone or with the card's bar a stretch is 255 steps, 8.47 s (modeled), its area
+about 3.6–4.6 KB raw, 0.25–0.8 KB deflated (measured on the simulator). Beside the Wipe the bars are in the Wipe's own
+set and a stretch follows the line (1–8 s): their tables in its area, a standing part of a line shortened first. Each
+line is decided once, at its start, by its record and the tables over its own steps (`LineLane.needs`): a line that
+does not fit beside the bars (a long wipe of a large line) keeps its Wipe on the Wipe's own set, as without the bars,
+and for that line the bars are the phone's frames in the same form and count (`misses the set beside the bars` in the
+journal); at the next line that fits, the shared set again. Each such switch ends one chain and starts the next, so
+the bars are the phone's frames for a moment there (about 0.6 s, modeled) and the line before is cut 100 ms short. A
+line no set holds is the phone's frames as W's (`fits no area`) beside the bars' own set. Below stage 5 and wherever the lanes
 do not run, Bars is the phone's 24-bar form and Mirror bars the same renderer mirrored about the strip's centre line.
 
 **What ends them.** A pause, a seek, a track change, an output or layout change, a stream that stalls, Music leaving

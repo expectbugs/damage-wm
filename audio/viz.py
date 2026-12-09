@@ -5,8 +5,9 @@
     /home/user/G2CC/audio/venv/bin/python -m viz "/home/user/Music/…/x.flac" > out.viz
     /home/user/G2CC/audio/venv/bin/python viz.py -o out.viz "…/x.flac"
 
-`MUSIC.md` §3.8/§6.4: the PC computes the visualizer data once, at transcode
-time, and the phone renders from data + playback position — no microphone
+`MUSIC.md` §3.8/§6.4: the PC computes the visualizer data once, on the first
+ask for it (and at the end of a YouTube grab), never in the pre-transcode, and
+the phone renders from data + playback position — no microphone
 permission, nothing analysed on the phone. Three streams:
 
   * a 24-band log-spaced spectrum envelope at 20 fps, 4-bit levels

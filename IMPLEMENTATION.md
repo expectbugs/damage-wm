@@ -1216,9 +1216,11 @@ hardening".
   the compositor holds its cells (`Compositor.laneHold`) and the flush names slots 0 and 1 held (`FlushRequest.held`);
   every end releases them (`laneRelease`), so the next frame writes the lane from the truth and the transport CLOSEs
   what the mirror holds; no chain starts in the pump that ended one. The lens's clock is the PLAY's landing
-  (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain; three refusals in a session
+  (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain, and so does a next stretch not
+  ready 100 ms past its due step 1 (`WindowLanes.next`: its area unproven, no plan); three refusals in a session
   turn the lanes off. Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), Bars and Mirror
-  bars (`barsLanes`, and in the Wipe's set beside it; the window paints the strip as the set plays it, `paintBars`), the
+  bars (`barsLanes`, and in the Wipe's set beside a line that fits it, decided once a line; beside one that does not, the Wipe's
+  own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
   one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
   seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
