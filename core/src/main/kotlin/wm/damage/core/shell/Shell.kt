@@ -2044,7 +2044,7 @@ class Shell(
         if (!services.openMenu(spec, null)) {
             // not reached while a box takes taps (Main or a window, no keyboard, no wheel): said, never silent
             Log.w("shell", "the card ${n.doc} did not open after its notice's tap")
-            services.notifyInternal("claude", "the card did not open here — it is on the PC (Files' Claude location)", answer = true)
+            services.notifyInternal("claude", "the card did not open here; the deck is kept on the PC", answer = true)
         }
     }
 
