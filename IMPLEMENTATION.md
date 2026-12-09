@@ -788,7 +788,7 @@ place, the enrichment package (`audio/`, Adam's own code), yt-dlp. Two contracts
   **Phone notifications** (off).
 - 🔴 **Music Mode's bands hold what they draw** (§27.2): `paintExclusive` is the one place a window declares its
   own damage rects, so every band is sized from MEASURED ink, never a guessed offset.
-- **At ladder stage 5** the progress bar, Music Mode's Scope, Bars and Mirror bars and the lyric Wipe are held lanes the glasses play
+- **At ladder stage 5** the progress bar, Music Mode's Scope, Bars, Mirror bars and Meter and the lyric Wipe are held lanes the glasses play
   (`MUSIC.md` §14.2; "The phone's halves of C1–C4" below).
 - **Harnesses**: `ScriptedMusic` (the selfcheck walk incl. Music Mode with the queue ADVANCING, then at 130 % and
   the tallest face; snapshot scenes 30–39); `--music-check` (read-only; asserts a track the catalog FLAGS as
