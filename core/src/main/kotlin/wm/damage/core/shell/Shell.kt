@@ -1684,7 +1684,7 @@ class Shell(
                 mode == Mode.EXCLUSIVE -> "${current?.name ?: "a window"} owns the screen (double-tap leaves it)"
                 switcher.open -> "the switcher is open"
                 menuConfirm != null -> "a confirm is open — answer it first"
-                stack.top() == PopoverKind.DECK -> "a deck is open — close it first"
+                stack.top() == PopoverKind.DECK -> "${menu.current()?.title} is open — close it first"   // D144: the box by its own title
                 menu.open -> "a menu is open — close it first"
                 w == null -> "no window is focused"
                 else -> "${w.name} does not accept typed text"
@@ -2493,6 +2493,7 @@ class Shell(
         // an EXPLICIT navigation ends any pending hand-off return (§16.2);
         // openWindow re-sets it right after when IT is the caller
         backTarget = null
+        val leftWhole = mode == Mode.EXCLUSIVE   // POP P5 (D144): a box shown there in the small form takes its grace here
         if (mode == Mode.EXCLUSIVE) {
             // a commit from under exclusive mode (a synced hand-off): leave it first
             mode = Mode.WINDOW
@@ -2510,6 +2511,7 @@ class Shell(
             // "show me the root list", so the navigation happens either way
             if (from == ActivationSource.MAIN) w.onActivate(services, from)
             composeContent()      // e.g. committing the switcher to the current
+            if (leftWhole && notifications.active && !notifications.focused) scheduleGrace()   // POP P5 (D144), as below
             return                // window must still erase the panel
         }
         current?.onDeactivate()
@@ -2524,6 +2526,9 @@ class Shell(
         activated(w, from)
         syncLayout()              // §2: the window's preferred height, on FOCUS
         composeContent()
+        // POP P5 (D144): a box the whole-panel mode showed in its small form is up in the window form now, unfocused —
+        // its grace starts here, as at any other way out of that mode ([exitExclusiveMode])
+        if (leftWhole && notifications.active && !notifications.focused) scheduleGrace()
         scheduleSave()
     }
 

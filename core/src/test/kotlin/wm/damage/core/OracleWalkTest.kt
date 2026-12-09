@@ -722,9 +722,8 @@ class OracleWalkTest {
                 // takes FOCUS after its grace and steps forward to plane 0.
                 // The grace belongs to WINDOW mode (§4.5 rule 4 — the quiet
                 // modes auto-dismiss instead), so land there first, whatever
-                // the walk left on screen. P4bF: out of the whole-panel mode as he leaves it — a window opened from under it does not
-                // start the timer of a notice shown there (`commitWindow`; it stood before: POP-P4bF-built.md, for the lead to rule).
-                if (rig.shell.exclusiveMode) { rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK); rig.settle("$tag out of the whole-panel mode") }
+                // the walk left on screen — a window opened from under the whole-panel mode included (POP P5, D144: that
+                // open starts the timer of a notice shown there, `commitWindow`)
                 rig.shell.services.runOnShell { rig.shell.services.openWindow("walkdoc", null) }
                 rig.settle("$tag back to a window")
                 rig.shell.postNotice(Notifications.Notice(
