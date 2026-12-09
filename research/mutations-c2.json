@@ -20799,8 +20799,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (beneath || notifications.showNextIfIdle()) {\n",
-    "        if (notifications.showNextIfIdle()) {\n"
+    "            menu.invalidateUnder()\n        }\n        updatePlanes()\n        if (beneath || notifications.showNextIfIdle()) {\n",
+    "            menu.invalidateUnder()\n        }\n        updatePlanes()\n        if (notifications.showNextIfIdle()) {\n"
    ]
   ],
   "tests": [
@@ -20815,7 +20815,7 @@
    "aCancelGivesTheBoxBeneathItsGraceAndTheNextGesturesToTheWindow_P3aF",
    "aMenuOverABoxWithItsTimerOnTheGlassesClosesItAndTheCloseStartsItAgain_P3a"
   ],
-  "note": "P3aF (D67): a menu's cancel gives the box beneath neither its grace nor focus (it stays up unfocused with no timer until his next input)",
+  "note": "P3aF (D67): a menu's cancel gives the box beneath neither its grace nor focus (it stays up unfocused with no timer until his next input) [re-pointed at POP-P5: the keyboard's close now hands over too; the edit names the menu's close]",
   "from": "POP-P3a"
  },
  {
@@ -21127,8 +21127,8 @@
   "file": "shell/Notifications.kt",
   "edits": [
    [
-    "    private fun resetRows() { row = 0; rowInert.clear(); rowWords.clear() }",
-    "    private fun resetRows() { row = 1; rowInert.clear(); rowWords.clear() }"
+    "    private fun resetRows() { row = 0; rowTop = 0; rowInert.clear(); rowWords.clear() }",
+    "    private fun resetRows() { row = 1; rowTop = 0; rowInert.clear(); rowWords.clear() }"
    ]
   ],
   "tests": [
@@ -21139,7 +21139,7 @@
    "anAcknowledgeOnTheBoxSendsOneAckForItsAlert_P3b",
    "aSessionStartBringsTheBoxBackWithItsActions_P3b"
   ],
-  "note": "P3b (D54 item 2): the cursor rests on Acknowledge, not on Open (today's tap)",
+  "note": "P3b (D54 item 2): the cursor rests on Acknowledge, not on Open (today's tap) [re-pointed at POP-P5: resetRows also puts the rows' pan back]",
   "from": "POP-P3b"
  },
  {
@@ -21147,8 +21147,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (notifications.active && notifications.focused) {\n            handleNotificationGesture(type)",
-    "        if (notifications.active && (notifications.focused || notifications.current?.actions?.isNotEmpty() == true)) {\n            handleNotificationGesture(type)"
+    "        if (notifications.active && notifications.focused && !keyboard.open) {\n            handleNotificationGesture(type)",
+    "        if (notifications.active && (notifications.focused || notifications.current?.actions?.isNotEmpty() == true) && !keyboard.open) {\n            handleNotificationGesture(type)"
    ]
   ],
   "tests": [
@@ -21157,7 +21157,7 @@
   "expect": [
    "aTapInTheGraceOrBeneathAMenuActsOnNoRow_P3b"
   ],
-  "note": "P3b (D67): a box with rows takes gestures in its grace and beneath a menu",
+  "note": "P3b (D67): a box with rows takes gestures in its grace and beneath a menu [re-pointed at POP-P5: the condition also leaves the gestures to a keyboard opened over an ask]",
   "from": "POP-P3b"
  },
  {
@@ -21165,8 +21165,8 @@
   "file": "shell/Popover.kt",
   "edits": [
    [
-    "        fun rowsOf(n: Notifications.Notice): Int = if (n.actions.isEmpty() || n.emergency) 0 else 1 + n.actions.size",
-    "        fun rowsOf(n: Notifications.Notice): Int = if (n.emergency) 0 else 1 + n.actions.size"
+    "            n.actions.isEmpty() -> 0\n",
+    ""
    ]
   ],
   "tests": [
@@ -21175,7 +21175,7 @@
   "expect": [
    "aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b"
   ],
-  "note": "P3b: a notice without actions draws an Open row (its box no longer today's)",
+  "note": "P3b: a notice without actions draws an Open row (its box no longer today's) [re-pointed at POP-P5: rowsOf is a when with an ask's case]",
   "from": "POP-P3b"
  },
  {
@@ -21404,7 +21404,7 @@
   "file": "shell/Notifications.kt",
   "edits": [
    [
-    "            if (n.actions != cur.actions) resetRows() else if",
+    "            if (n.actions != cur.actions || n.ask != cur.ask) resetRows() else if",
     "            if"
    ]
   ],
@@ -21415,7 +21415,7 @@
    "nothingOfOneBoxReachesTheNext_P3bF",
    "aNewEpisodePutsTheCursorBack_P3bF"
   ],
-  "note": "P3bF (b 4, D80 item 4): a new episode over an acknowledged box keeps its cursor and its dim row",
+  "note": "P3bF (b 4, D80 item 4): a new episode over an acknowledged box keeps its cursor and its dim row [re-pointed at POP-P5: an ask's change also resets the rows]",
   "from": "POP-P3bF"
  },
  {
@@ -21846,8 +21846,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "if (mode == Mode.WINDOW && !switcher.open && !stack.box) current",
-    "if (mode == Mode.WINDOW && !switcher.open) current"
+    "if (mode == Mode.WINDOW && !switcher.open && !stack.box && asked == null) current",
+    "if (mode == Mode.WINDOW && !switcher.open && asked == null) current"
    ]
   ],
   "tests": [
@@ -21856,7 +21856,7 @@
   "expect": [
    "aSecondTypedLineWhileTheFirstIsAskedIsRefusedInWords_P4a"
   ],
-  "note": "P4a (D96 item 4): a second typed line replaces the one being asked [re-pointed at POP-P4b: the line names a box on the menu's surface (a deck too)]",
+  "note": "P4a (D96 item 4): a second typed line replaces the one being asked [re-pointed at POP-P4b: the line names a box on the menu's surface (a deck too)] [re-pointed at POP-P5F: the line also leaves a focused ask's typed line to the ask]",
   "from": "POP-P4a"
  },
  {
@@ -24706,5 +24706,171 @@
   ],
   "note": "§5.6: within one entry the lowest slot is closed first",
   "from": "C5-AK1bG"
+ },
+ {
+  "id": "POP5-second-done",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (notifications.furlingOut) return\n            when (type) {",
+    "            when (type) {"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.oneDone*"
+  ],
+  "expect": [
+   "oneDoneIsOneAnswerWithTheInputsTime"
+  ],
+  "note": "P5: an ask's box takes gestures while it folds away, so a second tap on Done sends a second answer",
+  "from": "POP-P5"
+ },
+ {
+  "id": "POP5-no-reshow-at-silent-exit",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        noticeInput?.reshowAsks()     // POP P5 (ruling 3): the silent clock's 5 s drop dropped them\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.anAskTheSilentClock*"
+  ],
+  "expect": [
+   "anAskTheSilentClockDroppedComesBackAndItsAnswerLands"
+  ],
+  "note": "P5 (ruling 3): an ask the silent clock's 5 s drop dropped does not come back when the clock ends",
+  "from": "POP-P5"
+ },
+ {
+  "id": "POP5-no-reshow-at-start",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            noticeInput?.reshowAsks()\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.aLiveAsk*"
+  ],
+  "expect": [
+   "aLiveAskComesBackInAProcessThatStartedWithoutIt"
+  ],
+  "note": "P5 (ruling 3): a session start (the Silent Mode wake, a new process) does not show the live asks again",
+  "from": "POP-P5"
+ },
+ {
+  "id": "POP5-no-grace-out-of-whole-panel",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (leftWhole && notifications.active && !notifications.focused) scheduleGrace()   // POP P5 (D144), as below\n",
+    ""
+   ],
+   [
+    "        if (leftWhole && notifications.active && !notifications.focused) scheduleGrace()\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*OracleWalkTest.beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight"
+  ],
+  "expect": [
+   "beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight"
+  ],
+  "note": "P5 (D144): a box shown in the whole-panel mode's small form gets no timer when a window opens out of that mode; it stays up with no focus",
+  "from": "POP-P5"
+ },
+ {
+  "id": "POP5-keyboard-opens-empty",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "KeyboardSurface.Spec(label, n.typed, onCommit",
+    "KeyboardSurface.Spec(label, \"\", onCommit"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.theTextRows*"
+  ],
+  "expect": [
+   "theTextRowsKeyboardOpensOverTheAskAndEveryCancelKeepsWhatHeTyped"
+  ],
+  "note": "P5 (ruling 7): the text row's keyboard opens empty, so the draft he typed is not there to edit [re-pointed at POP-P5F: the pin is renamed for its new meaning, every cancel keeps what he typed]",
+  "from": "POP-P5"
+ },
+ {
+  "id": "POP5F-no-tall-row-stops",
+  "file": "shell/Notifications.kt",
+  "edits": [
+   [
+    "        val cap = if (n.ask != null) surface.rowsCap(w, l) else 0\n",
+    "        val cap = Int.MAX_VALUE\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.everyLine*"
+  ],
+  "expect": [
+   "everyLineOfARowTallerThanThePanIsReachedAt288"
+  ],
+  "note": "P5F (review item 1): an ask's row taller than its pan has no stop on its hidden lines, so they are never drawn (the third absolute rule)",
+  "from": "POP-P5F"
+ },
+ {
+  "id": "POP5F-cancel-drops-the-draft",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    ", onCancel = { t -> askTyped(ref, t) }),",
+    "),"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.theTextRows*"
+  ],
+  "expect": [
+   "theTextRowsKeyboardOpensOverTheAskAndEveryCancelKeepsWhatHeTyped"
+  ],
+  "note": "P5F (review item 2; DESIGN §4.8, his verdict): a cancel of the ask's keyboard drops what he typed",
+  "from": "POP-P5F"
+ },
+ {
+  "id": "POP5F-dark-panel-rows-take-taps",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (sleep != null && notifications.active && notifications.focused && !keyboard.open && notifications.rowsOf(notifications.current!!) > 0) {\n",
+    "        if (false) {\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.aDoneOnTheDarkPanel*"
+  ],
+  "expect": [
+   "aDoneOnTheDarkPanelSendsNoAnswerAndTheAskIsThereAtTheWake"
+  ],
+  "note": "P5F (review item 4; D110 item 2's class): in the firmware's Silent Mode a focused box with rows takes gestures, so a Done on the dark panel answers",
+  "from": "POP-P5F"
+ },
+ {
+  "id": "POP5F-typed-line-under-the-ask",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        val asked = notifications.current?.takeIf { it.ask != null && notifications.active && notifications.focused && !notifications.furlingOut }\n",
+    "        val asked: Notifications.Notice? = null\n"
+   ]
+  ],
+  "tests": [
+   "*ShellAskTest.aTypedLine*"
+  ],
+  "expect": [
+   "aTypedLineWhileAnAskIsFocusedGoesToTheAsk"
+  ],
+  "note": "P5F (review item 7): a typed line while an ask is focused goes to the window under it",
+  "from": "POP-P5F"
  }
 ]
