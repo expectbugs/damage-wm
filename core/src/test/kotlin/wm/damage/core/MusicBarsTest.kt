@@ -16,6 +16,7 @@ import wm.damage.core.windows.music.BarsRehearsal
 import wm.damage.core.windows.music.MirrorBarsViz
 import wm.damage.core.windows.music.MusicMotion
 import wm.damage.core.windows.music.ScopeRehearsal
+import wm.damage.core.windows.music.WipeRehearsal
 
 /**
  * Music's stage MUS-V1a (D204): Bars and Mirror bars as programs the glasses play — the four layouts' counts read from the
@@ -28,6 +29,25 @@ class MusicBarsTest {
     private val region = CfwModes.musicRegion(CfwModes.CACHE2_MAX_RIDERS, true)!!
     private val stepMs = 34 * 1000.0 / 1024
     private val loud = BarsRehearsal.bands(3_000) { fr, b -> 9 + ((fr * 31 + b * 7) % 7) }
+    private val card = MusicMotion.BarLane(ScopeRehearsal.BAR, 8, 1, 200_000L)
+
+    /** MUS-V1aF (review b 1): the rehearsal's lines ([WipeRehearsal.LINES]) with records as large as the PC's face makes them in
+     *  Music Mode (measured, `--motion-check`'s `music-wipe-musicmode.txt`: 2,485 853 3,320 8 2,626 569 893 4,225 495 B) — word
+     *  blocks and seeded noise inside the ink, the noise grown until the record reaches the face's size — so core plays the
+     *  lines the tool plays. */
+    private val faceLike: MusicMotion.LineLane by lazy {
+        val sizes = listOf(2_485, 853, 3_320, 8, 2_626, 569, 893, 4_225, 495)
+        fun pic(i: Int, k: Int): Gray8 = Gray8(608, 26).also { g ->
+            val words = WipeRehearsal.LINES.getOrNull(i)?.text?.split(' ')?.filter { it.isNotEmpty() } ?: emptyList()
+            var x = 0
+            for (w in words) { g.fillRect(Rect(x, 4, 8 * w.length, 18), Level.of(12)); x += 8 * w.length + 8 }
+            val ink = minOf(608, x - 8); val r = java.util.Random(i.toLong())
+            if (ink > 0) repeat(k) { g.pix[(4 + r.nextInt(18)) * 608 + r.nextInt(ink)] = Level.of(1 + r.nextInt(14)).toByte() }
+        }
+        val ks = sizes.mapIndexed { i, want -> var lo = 0; var hi = 608 * 18
+            while (lo < hi) { val m = (lo + hi) / 2; if (wm.damage.core.shell.TextureCacheImage.encode(pic(i, m)).size >= want) hi = m else lo = m + 1 }; lo }
+        MusicMotion.LineLane("face-like", Rect(16, 224, 608, 26), WipeRehearsal.LINES) { i -> pic(i, ks.getOrElse(i) { 0 }) }
+    }
 
     /** D204 ruling 3: strip alone 8 · with the card's bar 6 · with the Wipe 6 · with both 5 — and the count is the program's
      *  bar tracks; ruling 2: beside the bar the program plays the pass-through over the box first. */
@@ -121,8 +141,9 @@ class MusicBarsTest {
             println("MusicBarsTest: Wipe, line record ~$bytes B${if (bar != null) ", the card's bar" else ""}: stretches (T, area B) without the bars $alone, with $n bars $with")
             for ((a, w) in alone.zip(with)) if (w.first > 0) assertTrue(w.first <= a.first && w.second <= WindowLanes.AREA_BYTES, "with the bars: $w against $a")
             // a line wiped for its whole 8 s cannot be cut (a REVEAL's table ends at 4096: the line whole), so where it and the
-            // bars' tables do not fit it is the phone's (W's laneSay path) and the bars go on alone — measured, not assumed here
-            assertTrue(with.first().first > 0 && with.last().first > 0, "the line's start and its standing part fit beside $n bars: $with")
+            // bars' tables do not fit, the window gives it the Wipe's own set (D208) — decided once a line (MUS-V1aF, a-F2): its wipe
+            // at 5 s and its standing part at 12 s have one answer
+            assertEquals(lane(bytes).fits(5_000, bar, set), lane(bytes).fits(12_000, bar, set), "line 3 is decided once, beside $n bars: $with")
             val spec = MusicMotion.wipeLanes(0, lane(bytes), bar, bars = set) { 0L }
             assertEquals(n, WindowLanes.area(spec, region.first, 8, fx, 0, stepMs, first = false).first.program.tracks.count { t -> t.segments.singleOrNull()?.anchor == 2 })
         }
@@ -133,11 +154,60 @@ class MusicBarsTest {
     @Test
     fun theRehearsalHoldsForEveryScene() {
         for (sc in BarsRehearsal.scenes()) {
-            val r = BarsRehearsal.play(sc)
+            // MUS-V1aF (review b 1): beside the Wipe with lines as heavy as the PC's face gives, so that a line misses the shared set
+            val r = BarsRehearsal.play(sc, line = if (sc.wipe) faceLike else null)
             println("MusicBarsTest: ${sc.name}: ${r.n} bars, ${r.checked} steps checked; ${r.notes.joinToString("; ")}")
             assertEquals(emptyList(), r.failures.take(8), "${sc.name}: ${r.failures.size} failure(s)")
-            assertTrue(r.checked >= (if (sc.wipe) 300 else 2 * r.steps), "${sc.name}: ${r.checked} steps checked")
+            assertTrue(r.checked >= (if (sc.wipe) 250 else 2 * r.steps), "${sc.name}: ${r.checked} steps checked")
+            if (sc.wipe) assertTrue(r.notes.any { it.startsWith("from ") && "the Wipe's own set" in it } && r.notes.count { it.startsWith("from ") } >= 2,
+                "${sc.name}: a line of the face's size goes to the Wipe's own set and the next that fits comes back beside the bars: ${r.notes}")
         }
+    }
+
+    /** MUS-V1aF (D208, review a F2): the window decides a line once — the line's answer at its start (its stamp less the snap) is
+     *  its answer at every place to its end, so its set never changes inside it. Review a's modeled case: line 3 (4.3–8.8 s, a
+     *  3,320-B record) beside 6 bars left the shared set at its start and came back at 6.6 s. */
+    @Test
+    fun aLineIsDecidedOnceAndKeepsItsSetToItsEnd() {
+        val strip = ScopeRehearsal.strip(480)
+        val lane = faceLike
+        for (bar in listOf(null, card)) {
+            val set = MusicMotion.BarsSet(strip, loud, MusicMotion.barsCount(bar != null, true), false)
+            val moved = ArrayList<String>()
+            for ((i, l) in lane.lines.withIndex()) {
+                val from = l.tMs - MusicMotion.WIPE_SNAP_MS
+                val to = (lane.lines.getOrNull(i + 1)?.tMs ?: (l.tMs + 9_000)) - MusicMotion.WIPE_SNAP_MS
+                val first = lane.fits(from, bar, set)
+                (from until to step 10).firstOrNull { lane.fits(it, bar, set) != first }?.let {
+                    moved += "line ${i + 1} (${lane.pic(i).record.size} B) is ${if (first) "" else "not "}beside the ${set.n} bars at its start and the answer moves at $it ms" }
+            }
+            println("MusicBarsTest: beside ${set.n} bars${if (bar != null) " and the card's bar" else ""}, the face-sized lines: " +
+                lane.lines.indices.joinToString { i -> "${i + 1} ${lane.pic(i).record.size} B ${if (lane.fits(lane.lines[i].tMs, bar, set)) "beside" else if (lane.fits(lane.lines[i].tMs, bar)) "Wipe's own" else "none"}" })
+            assertEquals(emptyList(), moved)
+        }
+    }
+
+    /** MUS-V1aF (review b 10): the heights read against the bands, not against themselves — one bar's band group at full level and
+     *  the rest silent paints that bar alone at full height (Bars: the strip's U steps of k px; Mirror: 2kU + 1 rows about the
+     *  centre), every other bar at rest. The groups written out: 8 bars take three bands each, 6 four, 5 the split 0–3, 4–8,
+     *  9–13, 14–18, 19–23. */
+    @Test
+    fun oneBandGroupLoudPaintsOnlyItsBarTall() {
+        val strip = ScopeRehearsal.strip(480)
+        val groups = mapOf(8 to (0 until 8).map { 3 * it until 3 * it + 3 }, 6 to (0 until 6).map { 4 * it until 4 * it + 4 },
+            5 to listOf(0..3, 4..8, 9..13, 14..18, 19..23))
+        val wrong = ArrayList<String>()
+        for ((n, gs) in groups) for (mirror in listOf(false, true)) for ((i, bands) in gs.withIndex()) {
+            val g = MusicMotion.BarsGeo(strip, n, mirror)
+            val c = Gray8(640, 480)
+            MusicMotion.paintBars(c, g, BarsRehearsal.bands(100) { _, b -> if (b in bands) 15 else 0 }, 2_000)
+            val rows = (0 until n).map { j -> val x = g.barX(j) + g.barW / 2; (strip.y until strip.bottom).count { y -> Pack.level(c[x, y]) > 0 } }
+            val tall = if (mirror) 2 * g.k * g.steps + 1 else g.k * g.steps
+            val rest = if (mirror) 1 else 0
+            val want = (0 until n).map { if (it == i) tall else rest }
+            if (rows != want) wrong += "${if (mirror) "Mirror" else "Bars"} $n, bands $bands loud: lit rows $rows, not $want"
+        }
+        assertEquals(emptyList(), wrong)
     }
 
     /** The truth paint at rest (no data): Bars shows nothing in the strip, Mirror a dash on the centre row at the lowest level. */

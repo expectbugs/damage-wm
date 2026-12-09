@@ -2018,10 +2018,19 @@ class MusicGlasses(
         // MUS-V1a (D204 rulings 2, 3): Bars and Mirror bars are the glasses' own — the strip's bars in the set beside the card's bar
         // and the Wipe, their count fixed by what is shown (the Wipe in play, not whether its line fits: the bars never change
         // form inside a track because of fit)
-        val bars = barsData?.let { MusicMotion.BarsSet(strip!!, it, MusicMotion.barsCount(bar != null, lineLane() != null), vizName == "Mirror bars") }
+        val shown = barsData?.let { MusicMotion.BarsSet(strip!!, it, MusicMotion.barsCount(bar != null, lineLane() != null), vizName == "Mirror bars") }
         val at = MusicMotion.heardAt(now, now, player.positionMs(), true, off)
-        val line = lineLane()?.takeIf { l -> l.fits(at, barLane(), bars) || l.needs(at, barLane(), bars).let { (i, bytes, room) ->
+        // MUS-V1aF (D208): the line heard now, decided once a line ([MusicMotion.LineLane.needs]) — beside the bars in one set where
+        // it fits that set; else on the Wipe's own set as without them, still wiped, and the strip is the phone's frames in the same
+        // form for that line (out of the set, the frame loop paints it); a line no set holds is the phone's frames beside the bars'
+        // own set (W's path, D54 item 1). At the next line that fits, the shared set again
+        val ll = lineLane()
+        val beside = shown != null && ll != null && ll.fits(at, barLane(), shown)
+        val line = ll?.takeIf { l -> beside || l.fits(at, barLane()) || l.needs(at, barLane()).let { (i, bytes, room) ->
             services?.laneSay("lyric line ${i + 1} fits no area: $bytes B of its record and its table, $room B of room — the phone's frames show it"); false } }
+        if (shown != null && line != null && !beside) line.needs(at, barLane(), shown).let { (i, bytes, room) ->
+            services?.laneSay("lyric line ${i + 1} misses the set beside the bars: $bytes B of its record and the tables, $room B of room — the Wipe's own set plays it, the bars are the phone's frames for it") }
+        val bars = shown?.takeIf { line == null || beside }
         if (bar == null && line == null && bars == null) return null
         fun keyNow() = listOf(st.entry?.qid, st.play, laneGen, st.output, exclusive, off, bar, lit, dur, cardBar, line?.key, bars?.key)
         // finding 1's class: the key moves with the zero the bar's truth was PAINTED at, so a chain that ends on it is written

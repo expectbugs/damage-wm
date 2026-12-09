@@ -2,6 +2,7 @@ package wm.damage.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import wm.damage.core.shell.WindowLanes
@@ -28,9 +29,11 @@ class MusicLaneFuzzTest {
      *  the card's bar, two lanes under the pass-through over their box (the notice clear of the lane is clear of the box).
      *  Stage W adds WIPE and WIPEBAR: the lyric line alone and under the card's bar, each stretch as long as its lines (T 120
      *  here paces the events). Stage V1a adds BARS and MIRRORBAR: Bars alone (8 bars) and Mirror bars under the card's bar (6),
-     *  each stretch the engine's 255 steps, a new area at every link. */
+     *  each stretch the engine's 255 steps, a new area at every link. Stage V1aF adds WIPEBARS: the Wipe beside the card's bar
+     *  and 5 bars, its lines decided once each — beside the bars, on the Wipe's own set (the strip the phone's) or none (the
+     *  bars' own set): the walk's standing checks cover each switch. */
     enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T), WIPE(34, 120), WIPEBAR(34, 120),
-        BARS(34, 255), MIRRORBAR(34, 255) }
+        BARS(34, 255), MIRRORBAR(34, 255), WIPEBARS(34, 120) }
 
     private fun lenMs(t: Timing) = t.steps * t.period * 1000L / 1024
 
@@ -238,6 +241,36 @@ class MusicLaneFuzzTest {
         assertEquals(1, r.areasWritten().size, "one area write before the first PLAY: ${r.notes}")
     }
 
+    /** MUS-V1aF (a-F3): a next stretch whose area never proves ends the chain [WindowLanes.LATE_MS] past its due step 1, for
+     *  every set (before, only the Wipe's): its instances released, nothing of it open on either lens; once the writes prove
+     *  again a chain starts. Bars (a new area at every link) and Scope beside the card's bar. */
+    @Test
+    fun aNextStretchWhoseAreaNeverProvesEndsTheChainAndOneStartsAgain() {
+        for (t in listOf(Timing.BARS, Timing.SCOPEBAR)) {
+            val r = LaneRig(33, t.period, t.steps, fixed = true, scope = t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR,
+                bars = if (t == Timing.BARS) "Bars" else null)
+            r.pump()
+            r.runUntil(r.nowMs + 2_000)
+            assertTrue(r.lanes.open && r.sent.isNotEmpty(), "${t.name}: the chain started: ${r.notes.takeLast(4)}")
+            // from here every area write proves a stretch and a second late: the next stretch's area (written half a stretch
+            // before its due) is not there at its due step 1, nor a new chain's first (each written again as its place moves on)
+            r.proofExtra = lenMs(t) + 1_000
+            val stop = r.nowMs + 3 * lenMs(t)
+            while (r.notes.none { "its next stretch was not ready" in it } && r.nowMs < stop) r.runUntil(r.nowMs + 10)
+            val said = r.notes.filter { "its next stretch was not ready" in it }
+            assertTrue(said.isNotEmpty(), "${t.name}: the chain ended when its next stretch was not ready — ${r.notes.takeLast(5)}")
+            val late = Regex("not ready (\\d+) ms").find(said[0])!!.groupValues[1].toLong()
+            assertTrue(late in WindowLanes.LATE_MS + 1..WindowLanes.LATE_MS + WindowLanes.SEND_MS + 100, "${t.name}: ended ${late} ms after its due step 1: ${said[0]}")
+            r.runUntil(r.nowMs + 500)
+            assertFalse(r.lanes.open, "${t.name}: no chain open while its first area is unproven")
+            assertEquals(emptyList(), r.laneTagsOpen(), "${t.name}: nothing of the ended chain open on either lens")
+            r.proofExtra = 0                                  // writes prove again: the next area written starts a chain
+            val before = r.sent.size
+            r.runUntil(r.nowMs + 2 * lenMs(t) + 2_000)
+            assertTrue(r.sent.size > before && r.sent[before][3] == 0L, "${t.name}: a chain again once its area proves: ${r.notes.takeLast(4)}")
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------- the walk
     @Test
     fun theCancelEnvelopeAtThreeTimings() {
@@ -247,7 +280,7 @@ class MusicLaneFuzzTest {
         for (t in Timing.entries) {
             var stretches = 0; var seams = 0; var restarts = 0; var strikesOff = 0; var events = 0
             var samePump = 0; var nextPumpSeqs = 0; var nextPump = 0; var splits = 0; var leftOpen = 0; var stallSeqs = 0; var stalls = 0
-            var writes = 0; var raw = 0L; var zw = 0L; var looked = 0
+            var writes = 0; var raw = 0L; var zw = 0L; var looked = 0; var switches = 0
             val why = HashMap<String, Int>()
             for (seed in 1..n.toLong()) {
                 val f = walk(seed * 7919 + t.ordinal, t)
@@ -255,7 +288,7 @@ class MusicLaneFuzzTest {
                 stretches += f.stretches; seams += f.seams; restarts += f.restarts; strikesOff += f.off; events += f.events
                 samePump += f.samePump; nextPump += f.nextPump; if (f.nextPump > 0) nextPumpSeqs++; splits += f.splits
                 stalls += f.stalls; if (f.stalls > 0) stallSeqs++
-                looked += f.looked
+                looked += f.looked; switches += f.switches
                 writes += f.writes.size; raw += f.writes.sumOf { it[0].toLong() }; zw += f.writes.sumOf { it[1].toLong() }
                 leftOpen += f.fails.count { "are open on a lens" in it }
                 for (w in f.strikes) why.merge(if ("reason" in w) w else w.replace(Regex("[0-9]+"), "N"), 1, Int::plus)
@@ -264,19 +297,23 @@ class MusicLaneFuzzTest {
                 "$restarts chain ends, $strikesOff sequences off for strikes; a chain started in the pump that ended one: $samePump; " +
                 "started at the next pump with no area written ($nextPump, in $nextPumpSeqs sequences); releases a later frame wrote: $splits; an ended chain's instance found open: $leftOpen; " +
                 "stalls of 1-6 s: $stalls in $stallSeqs sequences; area writes $writes (mean ${if (writes > 0) raw / writes else 0} B, ${if (writes > 0) zw / writes else 0} B deflated)" +
-                (if (t == Timing.WIPE || t == Timing.WIPEBAR) "; the Wipe's picture compared $looked times" else "") + "\n" + why.entries.sortedByDescending { it.value }.joinToString("") { "    strike ×${it.value}: ${it.key}\n" })
+                (if (t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS) "; the Wipe's picture compared $looked times" else "") +
+                (if (t == Timing.WIPEBARS) "; the set beside the bars changed $switches times" else "") + "\n" + why.entries.sortedByDescending { it.value }.joinToString("") { "    strike ×${it.value}: ${it.key}\n" })
         }
         println("MusicLaneFuzzTest (modeled, the firmware model on a virtual clock):\n$figures")
+        assertEquals(emptyList(), figures.lines().filter { "set beside the bars changed" in it && it.substringAfter("bars changed ").substringBefore(" ").toInt() < 10 },
+            "the walks beside the bars change the set")
         assertEquals(emptyList(), figures.lines().filter { "picture compared" in it && it.substringAfter("picture compared ").substringBefore(" ").toInt() < 25 * n }, "the Wipe's picture is compared in the walks")
         if (fails.isNotEmpty()) fail(fails.take(30).joinToString("\n") + "\n(${fails.size} in all)")
     }
 
     private class Walk(val fails: List<String>, val stretches: Int, val seams: Int, val restarts: Int, val off: Int, val events: Int,
-                       val strikes: List<String>, val samePump: Int, val nextPump: Int, val splits: Int, val stalls: Int, val writes: List<IntArray>, val looked: Int)
+                       val strikes: List<String>, val samePump: Int, val nextPump: Int, val splits: Int, val stalls: Int, val writes: List<IntArray>, val looked: Int,
+                       val switches: Int)
 
     private fun walk(seed: Long, t: Timing): Walk {
-        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR || t == Timing.MIRRORBAR,
-            wipe = t == Timing.WIPE || t == Timing.WIPEBAR, bars = when (t) { Timing.BARS -> "Bars"; Timing.MIRRORBAR -> "Mirror"; else -> null })
+        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR || t == Timing.MIRRORBAR || t == Timing.WIPEBARS,
+            wipe = t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS, bars = when (t) { Timing.BARS, Timing.WIPEBARS -> "Bars"; Timing.MIRRORBAR -> "Mirror"; else -> null })
         val fails = ArrayList<String>()
         val len = lenMs(t)
         var events = 0
@@ -350,7 +387,7 @@ class MusicLaneFuzzTest {
         // no walk of these gives a strike (a held link's late PLAY-AFTER is an end): three of them would also stop the checks above
         if (strikes.isNotEmpty()) fails += "strikes: $strikes"
         return Walk(fails, r.notes.count { "drew its last step" in it }, drew.size, r.notes.count { "the chain ends" in it }, if (r.lanes.off != null) 1 else 0, events, strikes,
-            r.startsInTheEndingPump, r.startsAtTheNextPump, r.splits, stalls, r.writeBytes, looked)
+            r.startsInTheEndingPump, r.startsAtTheNextPump, r.splits, stalls, r.writeBytes, looked, r.setSwitches)
     }
 
     private companion object {

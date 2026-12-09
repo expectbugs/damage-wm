@@ -17,6 +17,13 @@ import wm.damage.core.gfx.Pack
  * the window paints its truth ([MusicMotion.paintBars]) at the song's place within one band frame, panned by the disparity;
  * the card's bar within 2 px ([ScopeRehearsal.barMiss]); beside the Wipe, the line as [WipeRehearsal.miss] reads it; every
  * stretch drew all its steps.
+ *
+ * Beside the Wipe (MUS-V1aF, D208) the rehearsal plays the window's own decision, a line at a time ([MusicMotion.LineLane.fits],
+ * as `MusicGlasses.lanes` asks it): a chain of the shared set while the line heard fits it; from a line that does not, a chain of
+ * the Wipe's own set — the line still wiped and checked, the strip out of the set (the phone's frames in the window); a line no
+ * set holds, the bars' own set and the line unchecked (the phone's); back to the shared set at the next line that fits. Each
+ * switch ends one chain where the window's answer changes and starts the next from there, and is a note naming the line. A
+ * stretch the planner does not give where the window offers its set is a failure.
  */
 object BarsRehearsal {
     /** [bar]: the card's bar beside the strip; [wipe]: the lyric line beside it (the scene's line, or [LINE]). */
@@ -31,6 +38,8 @@ object BarsRehearsal {
 
     /** A step may show the song up to a band frame (50 ms at 20 fps) from its place: the place's rounding at a frame's edge. */
     const val FRAME_TOL_MS = 50L
+    /** Beside the Wipe a scene plays this much of the song, its chains as the window's decision gives them. */
+    const val WIPE_SPAN_MS = 12_000L
 
     /** [frames] band frames at 20 fps of 24 bands, band b of frame f at level [f] (0..15), packed as `VizData` holds them. */
     fun bands(frames: Int, f: (Int, Int) -> Int): VizData {
@@ -69,20 +78,59 @@ object BarsRehearsal {
             Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true))
     }
 
-    /** [scene] over [stretches]; [line] the Wipe's line (null: [LINE]). */
+    /** [scene] over [stretches] (beside the Wipe, [WIPE_SPAN_MS] of the song); [line] the Wipe's line (null: [LINE]). */
     fun play(scene: Scene, stretches: Int = 3, line: MusicMotion.LineLane? = null): Result {
         val strip = ScopeRehearsal.strip(scene.height)
-        val heard = ScopeRehearsal.heardFrom(scene.fromMs)
         val bar = if (scene.bar) MusicMotion.BarLane(ScopeRehearsal.BAR, 8, 1, 200_000L) else null
         val lane = if (scene.wipe) (line ?: LINE) else null
         val set = MusicMotion.BarsSet(strip, scene.data, MusicMotion.barsCount(bar != null, lane != null), scene.mirror)
-        val spec = if (lane != null) MusicMotion.wipeLanes("rehearsal", lane, bar, bars = set, heard = heard) else MusicMotion.barsLanes("rehearsal", set, bar, heard)
-        val p = ScopeRehearsal.chain(spec, stretches, 3, heard) { place, got ->
-            barsMiss(set.geo, scene.data, place, got) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got) }
-                ?: lane?.let { WipeRehearsal.miss(it, place, got, ScopeRehearsal.D) }
-        }
         val box = listOfNotNull(strip, bar?.rect, lane?.rect).reduce { a, b -> a.union(b) }
-        return Result(scene, strip, set.n, spec.steps, p.frames, p.checked, p.writes, p.notes, p.failures, box)
+        if (lane == null) {
+            val heard = ScopeRehearsal.heardFrom(scene.fromMs)
+            val spec = MusicMotion.barsLanes("rehearsal", set, bar, heard)
+            val p = ScopeRehearsal.chain(spec, stretches, 3, heard) { place, got -> barsMiss(set.geo, scene.data, place, got) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got) } }
+            return Result(scene, strip, set.n, spec.steps, p.frames, p.checked, p.writes, p.notes, p.failures, box)
+        }
+        // the window's answer at a place: 0 beside the bars, 1 the Wipe's own set, 2 no set holds the line (the bars' own set)
+        fun setAt(q: Long) = if (lane.fits(q, bar, set)) 0 else if (lane.fits(q, bar)) 1 else 2
+        val say = listOf("beside the ${set.n} bars", "the Wipe's own set — the line wiped, the bars the phone's frames", "no set holds the line — the bars' own set, the line the phone's")
+        val end = scene.fromMs + WIPE_SPAN_MS
+        val frames = ArrayList<ScopeRehearsal.Frame>(); val writes = ArrayList<Triple<Int, Int, Int>>()
+        val notes = ArrayList<String>(); val failures = ArrayList<String>()
+        var checked = 0; var from = scene.fromMs; var leg = 0; var steps = 0
+        while (from < end) {
+            val kind = setAt(from)
+            // where the window's answer changes: a line's start less the planner's snap (the line heard there is the next)
+            val until = (LyricsSync.lineAt(lane.lines, from + MusicMotion.WIPE_SNAP_MS) + 1 until lane.lines.size).asSequence()
+                .map { lane.lines[it].tMs - MusicMotion.WIPE_SNAP_MS }.takeWhile { it < end }.firstOrNull { setAt(it) != kind } ?: end
+            val heard = ScopeRehearsal.heardFrom(from)
+            val spec = when (kind) {
+                0 -> MusicMotion.wipeLanes("rehearsal", lane, bar, bars = set, heard = heard)
+                1 -> MusicMotion.wipeLanes("rehearsal", lane, bar, heard = heard)
+                else -> MusicMotion.barsLanes("rehearsal", set, bar, heard)
+            }
+            if (leg == 0) steps = spec.steps
+            val i = LyricsSync.lineAt(lane.lines, from + MusicMotion.WIPE_SNAP_MS)
+            if (leg > 0 || kind != 0) notes += "from $from ms, line ${i + 1} (its record ${lane.pic(i).record.size} B): ${say[kind]}"
+            val p = ScopeRehearsal.chain(spec, 64, 3, heard, until) { place, got ->
+                (if (kind != 1) barsMiss(set.geo, scene.data, place, got) else null) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got) }
+                    ?: (if (kind != 2) WipeRehearsal.miss(lane, place, got, ScopeRehearsal.D) else null)
+            }
+            val tag = "${leg + 1}:"
+            frames += p.frames.map { ScopeRehearsal.Frame(tag + it.label, it.tick, it.l, it.r) }
+            writes += p.writes.map { Triple(writes.size + it.first, it.second, it.third) }
+            notes += p.notes.map { "chain ${leg + 1}: $it" }
+            failures += p.failures.map { "chain ${leg + 1} (from $from ms, ${say[kind].substringBefore(" —")}): $it" }
+            checked += p.checked
+            leg++; from = until
+        }
+        // the lines heard, by the window's answer for each (decided once a line)
+        val heardLines = (listOf(LyricsSync.lineAt(lane.lines, scene.fromMs + MusicMotion.WIPE_SNAP_MS)) +
+            lane.lines.indices.filter { lane.lines[it].tMs - MusicMotion.WIPE_SNAP_MS in scene.fromMs + 1 until end }).distinct()
+        val by = heardLines.groupBy { setAt(maxOf(scene.fromMs, lane.lines.getOrNull(it)?.tMs?.minus(MusicMotion.WIPE_SNAP_MS) ?: scene.fromMs)) }
+        notes += "lines heard ${heardLines.size}: beside the ${set.n} bars ${by[0].orEmpty().map { it + 1 }}, on the Wipe's own set ${by[1].orEmpty().map { it + 1 }}" +
+            (if (by[2] != null) ", in no set ${by[2]!!.map { it + 1 }}" else "") + "; $leg chain(s)"
+        return Result(scene, strip, set.n, steps, frames, checked, writes, notes, failures, box)
     }
 
     /** What is wrong with the strip on both lenses ([got], packed panels, left then right) at the song's [place] (null:

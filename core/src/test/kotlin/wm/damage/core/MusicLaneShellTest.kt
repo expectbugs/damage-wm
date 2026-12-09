@@ -1292,6 +1292,33 @@ class MusicLaneShellTest {
         } finally { r.stop() }
     }
 
+    /** MUS-V1aF (b7): the same with a queue level open under the Lyrics level — the state change's other path (the queue
+     *  cursor's) arms the line too. */
+    @Test
+    fun aLongPauseThenPlayMovesTheLyricLineOnOverAnOpenQueueLevel(): Unit = runBlocking {
+        val r = Rig(stage = 4)
+        try {
+            r.lib.lyricsFor = { WIPE_LYRICS }
+            r.up()
+            r.menuPick("Queue")
+            r.until("the queue level") { r.shell.isQuiescent() && !r.shell.menuIsOpen }
+            r.menuPick("Lyrics")                            // the current entry's row menu
+            r.until("the Lyrics level") { r.shell.isQuiescent() && !r.shell.menuIsOpen }
+            delay(500)
+            r.until("early in a line", 8_000) { r.player.positionMs() % 2400 in 200..500 }
+            r.onLoop { r.player.pause() }
+            delay(3_000)
+            r.onLoop { r.player.play() }
+            delay(400)
+            val body = Rect(0, 40, 640, 300)
+            val before = synchronized(r.sim) { cut(r.sim.right.panel.copyOf(), body) }
+            val next = (r.player.positionMs() / 2400 + 1) * 2400
+            r.until("the next stamp passed", 4_000) { r.player.positionMs() > next + 500 }
+            val after = synchronized(r.sim) { cut(r.sim.right.panel.copyOf(), body) }
+            assertFalse(before.contentEquals(after), "after a 3-s pause and play, the Lyrics level over the queue stood past the next line's stamp ($next ms)")
+        } finally { r.stop() }
+    }
+
     /** MUS-V1a (D204): in Music Mode with Bars and its band frames the glasses play the strip — the set the card's bar and the
      *  strip, the phone writing nothing into the strip while RIGHT's panel moves, 6 bars there (8 with the card off), and every
      *  pixel beside the held rects the truth; Mirror bars the same, mirrored about the strip's centre row; a pause ends the chain
@@ -1300,13 +1327,23 @@ class MusicLaneShellTest {
     fun barsAndMirrorBarsAreTheGlassesOwnInMusicMode(): Unit = runBlocking {
         val r = Rig(stage = 5)
         try {
-            r.lib.vizFor = { BARS_DATA }
             r.up()
             r.onLoop { for ((row, v) in listOf("Visualizer" to "Bars", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
             r.menuPick("Music Mode")
             fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
-            r.until("the bars' chain open", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 2 && strip() != null && r.laneTagIn(Arm.RIGHT) != null }
+            // MUS-V1aF (b7): before the band data are in hand the card's bar is the lane; their arrival (the host's
+            // `vizReady`) re-keys the lane and the strip joins the set
+            r.until("the bar's chain (no band data yet)", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 1 && r.held()?.second?.h == 6 && r.laneTagIn(Arm.RIGHT) != null }
+            r.lib.vizFor = { BARS_DATA }
+            val id = r.onLoop { r.player.state.track!!.id }
+            for (l in r.lib.listeners) l.vizReady(id)
+            r.until("the data arrived: the bars' chain open", 5_000) { r.shell.isQuiescent() && r.holds() == 2 && strip() != null && r.laneTagIn(Arm.RIGHT) != null }
             val miss = ArrayList<String>()
+            // MUS-V1aF (b7): while the strip is held the window paints Music Mode once a second with its time line, never at
+            // the bars' own rate (no lyrics here: about twice in 2 s), as Scope's pin counts it
+            val paints0 = r.onLoop { r.shell.exclusiveRepaintsForTest() }
+            delay(2_000)
+            (r.onLoop { r.shell.exclusiveRepaintsForTest() } - paints0).let { if (it > 5) miss += "Music Mode repainted $it times in 2 s while the bars' chain was open" }
             val a = strip()!!
             fun panel() = synchronized(r.sim) { r.sim.right.panel.copyOf() }
             /** The runs of lit columns in the strip on RIGHT's panel, the most over [k] looks: the bars drawn. */
@@ -1367,6 +1404,14 @@ class MusicLaneShellTest {
                 while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
                 assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
                 assertTrue(n >= 4, "$look below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
+                // MUS-V1aF (b6): the phone's own form, 24 bars — never the glasses' 8/6/5 (the most runs of lit pixels on one
+                // row of the strip, over eight looks at RIGHT's panel)
+                val rows = IntArray(strip.h)
+                repeat(8) { val p = synchronized(r.sim) { r.sim.right.panel.copyOf() }; delay(60)
+                    for (dy in 0 until strip.h) { var k = 0; var on = false
+                        for (x in strip.x until strip.right) { val lit = lv(p, x, strip.y + dy) > 0; if (lit && !on) k++; on = lit }
+                        rows[dy] = maxOf(rows[dy], k) } }
+                assertEquals(24, rows.max(), "$look below stage 5: ${rows.max()} bars on RIGHT's panel (runs a row: ${rows.toList()})")
             }
         } finally { r.stop() }
     }

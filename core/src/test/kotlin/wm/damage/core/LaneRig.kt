@@ -61,7 +61,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xDFF), FLAGS)
 
     // ---- the window: a bar playing a song
-    var bar = if (scope || bars != null) STRIP else if (wipe) LINE else NP_BAR
+    var bar = if (wipe) LINE else if (scope || bars != null) STRIP else NP_BAR
     var d = 8
     var songZero = 0L
     var durMs = 200_000L
@@ -80,9 +80,21 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     val viz = ScopeRehearsal.envelope(java.util.Random(seed).let { g -> var lv = 8
         IntArray(30_000) { i -> if (i % 400 == 0) lv = g.nextInt(16); if ((i / 400) % 5 == 4) 0 else (lv + g.nextInt(5) - 2).coerceIn(1, 15) } })
     private var scopeSpec: Pair<Int, LaneSpec>? = null
-    /** Stage V1a: the bars' band frames, made up from the seed. */
-    val bands = wm.damage.core.windows.music.BarsRehearsal.bands(3_000) { fr, b -> java.util.Random(seed * 7919 + fr * 31L + b).nextInt(16) }
+    /** Stage V1a: the bars' band frames, made up from the seed — MUS-V1aF (review b 11): a hashed level a cell (a seed a cell gave
+     *  a slow ramp, all bands alike), and in each 20 s the 9th and 10th seconds quiet (levels 0–2), so that a stretch ending
+     *  there ends low and its bars' j = 0 pose is the far one (u0 = U: Mirror's included, `-bars-mirror`). Only the bars' rigs
+     *  read them. */
+    val bands = wm.damage.core.windows.music.BarsRehearsal.bands(3_000) { fr, b ->
+        var h = (seed * -7046029254386353131L) xor (fr * 0x9E3779B97F4A7C15uL.toLong()) xor (b * 0xC2B2AE3D27D4EB4FuL.toLong())
+        h = (h xor (h ushr 31)) * -4658895280553007687L; h = h xor (h ushr 29)
+        val v = ((h ushr 7) and 0xFFFF).toInt()
+        if (fr % 400 in 180..219) v % 3 else v % 16 }
     private var barsSpec: Pair<Int, LaneSpec>? = null
+    /** MUS-V1aF: the bars beside the Wipe ([wipe] with [bars]), kept as the window keeps them (their count fixed by the Wipe in play). */
+    /** MUS-V1aF: how many times the set beside the bars changed in a walk (the line beside them, the Wipe's own, the bars'). */
+    var setSwitches = 0
+    private var lastSet: Pair<Boolean, Boolean>? = null
+    private val wipeBars by lazy { bars?.let { MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, true), it == "Mirror") } }
 
     /** Stage W: ten minutes of lines 0.3–9 s long, one in eight empty; each row's right part a seeded noise (weight 0: none). */
     private val words: List<Pair<Long, Int>> = song ?: java.util.Random(seed xor 0x57).let { g -> var t = 500L
@@ -128,6 +140,22 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
             ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz, if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }
                 .also { scopeSpec = keyGen to it }
         if (pass) return passSpec()
+        if (bar == LINE && bars != null) {
+            // MUS-V1aF (D208): as the window decides, once a line — beside the bars in one set where the line heard fits it; else the
+            // Wipe's own set (the strip the phone's frames); a line no set holds, the bars' own set
+            val card = if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null
+            val set = wipeBars!!
+            val beside = line.fits(heard(nowMs), card, set)
+            val alone = !beside && line.fits(heard(nowMs), card)
+            val key = listOf(keyGen, beside, alone)
+            if (lastSet != null && lastSet != (beside to alone)) setSwitches++
+            lastSet = beside to alone
+            return (wipeSpec?.takeIf { it.first == key } ?: (key to when {
+                beside -> MusicMotion.wipeLanes(key, line, card, bars = set) { heard(it) }
+                alone -> MusicMotion.wipeLanes(key, line, card) { heard(it) }
+                else -> MusicMotion.barsLanes(key, set, card) { heard(it) }
+            }).also { wipeSpec = it }).second
+        }
         if (bar == LINE) {
             val card = if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null
             val fits = line.fits(heard(nowMs), card)

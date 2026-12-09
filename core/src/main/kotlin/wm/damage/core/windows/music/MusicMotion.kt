@@ -296,16 +296,18 @@ object MusicMotion {
             val right = (g.w - 1 downTo 0).firstOrNull { x -> (0 until g.h).any { y -> g.pix[y * g.w + x].toInt() != 0 } } ?: -1
             Pic(wm.damage.core.shell.TextureCacheImage.encode(g), (right + 1) * 4096 / g.w)
         }
-        /** The line heard at [pos] (its place in [lines]), the bytes it needs in an area — its record with the longest easing table,
-         *  and stage V1's [bars] tables for its own piece's steps (a line that stands, for the shortest stretch it may be cut to) —
-         *  and the room an area has for them. */
+        /** The line heard at [pos] (its place in [lines]), the bytes it needs in an area and the room an area has for them, as the
+         *  planner counts a stretch that starts with it ([wipePieces]) and once a line (MUS-V1aF, D208): its record, its easing
+         *  table and stage V1's [bars] tables, each over the most steps a piece of it can have — from [WIPE_SNAP_MS] before its
+         *  stamp to its sung end — so the answer is the same at every place in the line. Before the first line nothing is wiped:
+         *  no table, and the bars' for the shortest a standing piece is cut to. */
         fun needs(pos: Long, bar: BarLane?, bars: BarsSet? = null): Triple<Int, Int, Int> {
             val i = LyricsSync.lineAt(lines, pos + WIPE_SNAP_MS)
-            val tables = bars?.let { b ->
-                val p = wipePieces(lines, pos, STEP_MS) { it.size <= 1 }.firstOrNull()
-                b.n * pad(2 + 2 * (p?.let { if (it.from == 4096) minOf(it.n, WIPE_MIN_STEPS) else it.n } ?: 1))
-            } ?: 0
-            return Triple(i, pad(pic(i).record.size) + pad(2 + 2 * Motion.MAX_STEPS) + tables, wipeRoom(bar, bars))
+            val start = lines.getOrNull(i)?.tMs
+            val n = if (start == null) 0 else minOf(Motion.MAX_STEPS,
+                Math.round((minOf(lines.getOrNull(i + 1)?.tMs ?: Long.MAX_VALUE, start + WIPE_MAX_MS) - start + WIPE_SNAP_MS) / STEP_MS).toInt())
+            val tables = bars?.let { it.n * pad(2 + 2 * (if (n > 0) n else WIPE_MIN_STEPS)) } ?: 0
+            return Triple(i, pad(pic(i).record.size) + (if (n > 0) pad(2 + 2 * n) else 0) + tables, wipeRoom(bar, bars))
         }
         /** Whether a stretch can show that line; else it is the phone's frames (D54 item 1) and stage V1's bars go on without it. */
         fun fits(pos: Long, bar: BarLane?, bars: BarsSet? = null): Boolean = needs(pos, bar, bars).let { (_, bytes, room) -> bytes <= room }
