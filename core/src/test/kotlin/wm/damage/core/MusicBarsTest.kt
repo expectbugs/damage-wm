@@ -57,7 +57,7 @@ class MusicBarsTest {
         val strip = ScopeRehearsal.strip(480)
         for ((bar, want) in listOf(null to 8, MusicMotion.BarLane(ScopeRehearsal.BAR, 8, 1, 200_000L) to 6)) {
             val set = MusicMotion.BarsSet(strip, loud, MusicMotion.barsCount(bar != null, false), false)
-            val spec = MusicMotion.barsLanes(0, set, bar) { 30_000L + it }
+            val spec = MusicMotion.stripLanes(0, set, bar) { 30_000L + it }
             val (plan, _) = WindowLanes.area(spec, region.first, 8, fx, 60_000, stepMs)
             val tracks = plan.program.tracks
             val bars = tracks.filter { t -> t.segments.single().anchor == 2 }
@@ -77,7 +77,7 @@ class MusicBarsTest {
             val strip = ScopeRehearsal.strip(h)
             val set = MusicMotion.BarsSet(strip, loud, 8, mirror)
             val g = set.geo
-            val spec = MusicMotion.barsLanes(0, set, null) { 30_000L + it }
+            val spec = MusicMotion.stripLanes(0, set, null) { 30_000L + it }
             val (plan, blob) = WindowLanes.area(spec, region.first, 8, fx, 60_000, stepMs)
             val segs = plan.program.tracks.map { it.segments.single() }
             println("MusicBarsTest: height $h ${if (mirror) "Mirror" else "Bars"}: strip $strip, pitch ${g.pitch}, bar ${g.barW} px, " +
@@ -101,7 +101,7 @@ class MusicBarsTest {
             val strip = ScopeRehearsal.strip(h)
             val b = if (bar) MusicMotion.BarLane(if (ScopeRehearsal.BAR.bottom <= strip.y) ScopeRehearsal.BAR else ScopeRehearsal.BAR.translate(0, -60), 8, 1, 200_000L) else null
             val set = MusicMotion.BarsSet(strip, loud, MusicMotion.barsCount(bar, false), false)
-            val spec = MusicMotion.barsLanes(0, set, b) { 30_000L + it }
+            val spec = MusicMotion.stripLanes(0, set, b) { 30_000L + it }
             val (plan, blob) = WindowLanes.area(spec, region.first, 8, fx, 60_000, stepMs)
             val w = CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(region.first / 4, blob)), 256 * 1024)
             val cost = plan.program.cost(plan.p)

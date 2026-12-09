@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 /**
  * MUSIC — the visualizer renderers (`MUSIC.md` §3.8, §8.3; the Settings row is
  * "Visualizer: Off/Bars/Mirror bars/Scope/Pulse/Meter" in §8.4; with held lanes Bars and
- * Mirror bars are played by the glasses — `MusicMotion.barsLanes` — and these are the phone's form).
+ * Mirror bars are played by the glasses — `MusicMotion.stripLanes` — and these are the phone's form).
  *
  * These are PURE: a renderer is an object with no mutable state, and one paint
  * is a function of (data, posMs, r) alone. That matters twice over — the

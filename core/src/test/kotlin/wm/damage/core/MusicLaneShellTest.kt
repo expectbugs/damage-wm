@@ -1388,13 +1388,9 @@ class MusicLaneShellTest {
     }
 
     /** MUS-V1aG: the window's own line lane (the function its lanes ask) and Music Mode's strip, read on the loop, so a case is
-     *  sized by what the window itself paints — never a copy of its choice. */
-    private fun windowLane(w: MusicGlasses): MusicMotion.LineLane? =
-        w.javaClass.getDeclaredMethod("lineLane").also { it.isAccessible = true }.invoke(w) as MusicMotion.LineLane?
-    private fun windowStrip(w: MusicGlasses): Rect? {
-        val l = w.javaClass.getDeclaredField("mmLayoutCache").also { it.isAccessible = true }.get(w) ?: return null
-        return l.javaClass.getDeclaredField("viz").also { it.isAccessible = true }.get(l) as Rect?
-    }
+     *  sized by what the window itself paints — never a copy of its choice (MUS-V1b: plain calls, no reflection). */
+    private fun windowLane(w: MusicGlasses): MusicMotion.LineLane? = w.lineLane()
+    private fun windowStrip(w: MusicGlasses): Rect? = w.mmStrip
 
     /** MUS-V1aG (review pass 2, finding 1; D208 as the window must show it): the window's OWN choice of set, line by line
      *  (`MusicGlasses.lanesNow`), read at the shell's outputs. Music Mode at stage 5 with Bars, its band data and the card off
@@ -1430,7 +1426,9 @@ class MusicLaneShellTest {
                 val six = MusicMotion.BarsSet(windowStrip(r.win)!!, BARS_DATA, MusicMotion.barsCount(false, true), false)
                 fun lane(k: Int) = MusicMotion.LineLane("k$k", own.rect, stamps.zip(texts(k)).map { (t, s) -> LyricsSync.Line(t, s) }) { i ->
                     own.picture(own.lines.indexOfFirst { it.text == texts(k)[i] }.also { j -> check(j >= 0) { "no probe line for ${texts(k)[i]}" } }) }
-                (1..80).filter { k -> lane(k).let { l -> l.fits(3_000, null, six) && !l.fits(9_000, null, six) && l.fits(9_000, null) && l.fits(15_000, null, six) } } to own.rect
+                // MUS-V1b ruling 1: the window's own choice, the one function it asks — beside, the Wipe's own set, beside
+                fun set(l: MusicMotion.LineLane, at: Long) = MusicMotion.chooseSet(l, at, null, six).let { it.line to it.strip }
+                (1..80).filter { k -> lane(k).let { l -> set(l, 3_000) == (true to true) && set(l, 9_000) == (true to false) && set(l, 15_000) == (true to true) } } to own.rect
             }
             assertTrue(fitting.isNotEmpty(), "no line of noise cells misses the set beside 6 bars and fits the Wipe's own set in a row of ${row.w} px")
             val k = fitting[fitting.size / 2]
@@ -1509,3 +1507,4 @@ class MusicLaneShellTest {
         } finally { r.stop() }
     }
 }
+

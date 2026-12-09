@@ -12,7 +12,7 @@ import wm.damage.core.gfx.Pack
  * are made up ([scenes]: never a file of his).
  *
  * The chain as the lane sends it ([ScopeRehearsal.chain]): each stretch planned by the product's own builder —
- * [MusicMotion.barsLanes], or beside the Wipe [MusicMotion.wipeLanes] with the bars in its set — and laid out by
+ * [MusicMotion.stripLanes], or beside the Wipe [MusicMotion.wipeLanes] with the bars in its set — and laid out by
  * [wm.damage.core.shell.WindowLanes.area]. **Checks**, each a failure: every step on both lenses shows the strip exactly as
  * the window paints its truth ([MusicMotion.paintBars]) at the song's place within one band frame, panned by the disparity;
  * the card's bar within 2 px ([ScopeRehearsal.barMiss]); beside the Wipe, the line as [WipeRehearsal.miss] reads it; every
@@ -87,12 +87,12 @@ object BarsRehearsal {
         val box = listOfNotNull(strip, bar?.rect, lane?.rect).reduce { a, b -> a.union(b) }
         if (lane == null) {
             val heard = ScopeRehearsal.heardFrom(scene.fromMs)
-            val spec = MusicMotion.barsLanes("rehearsal", set, bar, heard)
+            val spec = MusicMotion.stripLanes("rehearsal", set, bar, heard)
             val p = ScopeRehearsal.chain(spec, stretches, 3, heard) { place, got -> barsMiss(set.geo, scene.data, place, got) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got) } }
             return Result(scene, strip, set.n, spec.steps, p.frames, p.checked, p.writes, p.notes, p.failures, box)
         }
         // the window's answer at a place: 0 beside the bars, 1 the Wipe's own set, 2 no set holds the line (the bars' own set)
-        fun setAt(q: Long) = if (lane.fits(q, bar, set)) 0 else if (lane.fits(q, bar)) 1 else 2
+        fun setAt(q: Long) = MusicMotion.chooseSet(lane, q, bar, set).let { c -> if (c.line && c.strip) 0 else if (c.line) 1 else 2 }
         val say = listOf("beside the ${set.n} bars", "the Wipe's own set — the line wiped, the bars the phone's frames", "no set holds the line — the bars' own set, the line the phone's")
         val end = scene.fromMs + WIPE_SPAN_MS
         val frames = ArrayList<ScopeRehearsal.Frame>(); val writes = ArrayList<Triple<Int, Int, Int>>()
@@ -107,7 +107,7 @@ object BarsRehearsal {
             val spec = when (kind) {
                 0 -> MusicMotion.wipeLanes("rehearsal", lane, bar, bars = set, heard = heard)
                 1 -> MusicMotion.wipeLanes("rehearsal", lane, bar, heard = heard)
-                else -> MusicMotion.barsLanes("rehearsal", set, bar, heard)
+                else -> MusicMotion.stripLanes("rehearsal", set, bar, heard)
             }
             if (leg == 0) steps = spec.steps
             val i = LyricsSync.lineAt(lane.lines, from + MusicMotion.WIPE_SNAP_MS)

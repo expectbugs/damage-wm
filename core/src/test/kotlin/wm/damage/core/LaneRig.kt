@@ -48,7 +48,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                         *  their pictures' weight (px of noise a row: a record's bytes), in the seed's place. */
                        val wipe: Boolean = false, song: List<Pair<Long, Int>>? = null,
                        /** Stage V1a: Music Mode with Bars ("Bars") or Mirror bars ("Mirror") — the lane is the strip's bars
-                        *  ([STRIP], `MusicMotion.barsLanes` over made-up band frames, cached by key as the window caches it); with
+                        *  ([STRIP], `MusicMotion.stripLanes` over made-up band frames, cached by key as the window caches it); with
                         *  [joined] the card's bar beside it (6 bars, else 8); [layout] switches it to Music Mode's bar and back. */
                        val bars: String? = null) {
     val rnd = java.util.Random(seed)
@@ -134,7 +134,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
         val stalled = still.stalled(nowMs, playing, place())
         if (!playing || boxOver || stalled) return null
         if (bar == STRIP && bars != null) return barsSpec?.takeIf { it.first == keyGen }?.second
-            ?: MusicMotion.barsLanes(listOf(keyGen), MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, false), bars == "Mirror"),
+            ?: MusicMotion.stripLanes(listOf(keyGen), MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, false), bars == "Mirror"),
                 if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }.also { barsSpec = keyGen to it }
         if (bar == STRIP) return scopeSpec?.takeIf { it.first == keyGen }?.second
             ?: MusicMotion.scopeLanes(listOf(keyGen), STRIP, viz, if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null) { heard(it) }
@@ -145,15 +145,16 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
             // Wipe's own set (the strip the phone's frames); a line no set holds, the bars' own set
             val card = if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null
             val set = wipeBars!!
-            val beside = line.fits(heard(nowMs), card, set)
-            val alone = !beside && line.fits(heard(nowMs), card)
+            val c = MusicMotion.chooseSet(line, heard(nowMs), card, set)
+            val beside = c.line && c.strip
+            val alone = c.line && !c.strip
             val key = listOf(keyGen, beside, alone)
             if (lastSet != null && lastSet != (beside to alone)) setSwitches++
             lastSet = beside to alone
             return (wipeSpec?.takeIf { it.first == key } ?: (key to when {
                 beside -> MusicMotion.wipeLanes(key, line, card, bars = set) { heard(it) }
                 alone -> MusicMotion.wipeLanes(key, line, card) { heard(it) }
-                else -> MusicMotion.barsLanes(key, set, card) { heard(it) }
+                else -> MusicMotion.stripLanes(key, set, card) { heard(it) }
             }).also { wipeSpec = it }).second
         }
         if (bar == LINE) {
