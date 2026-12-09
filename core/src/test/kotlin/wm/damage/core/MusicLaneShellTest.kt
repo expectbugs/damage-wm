@@ -1330,6 +1330,12 @@ class MusicLaneShellTest {
             r.setRow("Music Mode · card", "off")
             r.until("card off: the strip alone", 5_000) { r.shell.isQuiescent() && r.holds() == 1 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
             look("Mirror bars alone", 8)
+            // a seek ends the chain and a new one starts from the new place; its first flush printed for the report
+            val s1 = r.starts(); val j1 = r.lines().size
+            r.onLoop { r.player.seekTo(r.player.positionMs() + 20_000) }
+            r.until("a new chain after a seek", 5_000) { r.starts() > s1 && r.laneTagIn(Arm.RIGHT) != null }
+            delay(200)
+            println("MUSV1A Mirror bars alone after a seek: ${r.flushesSince(j1, 2_500)}")
             r.onLoop { r.player.pause() }
             r.until("paused: the chain ended", 5_000) { r.shell.isQuiescent() && r.laneTagIn(Arm.RIGHT) == null && r.holds() == 0 }
             delay(300)
