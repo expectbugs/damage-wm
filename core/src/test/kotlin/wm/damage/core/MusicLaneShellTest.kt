@@ -821,7 +821,8 @@ class MusicLaneShellTest {
             val safe = r.onLoop { r.shell.layout.safe }
             val strip = Rect(0, safe.bottom - 60, Geometry.PANEL_W, 52)
             delay(500)
-            shadowChanges(strip, 1_500).let { if (it < 4) wrong += "Visualizer Bars while the mode is up: its strip changed $it time(s) in 1.5 s on RIGHT's shadow" }
+            // MUS-V1a: at stage 5 the glasses play Bars (the phone writes nothing into the strip), so the strip is read on RIGHT's panel
+            r.changes(strip, 1_500).let { if (it < 4) wrong += "Visualizer Bars while the mode is up: its strip changed $it time(s) in 1.5 s on RIGHT's panel" }
             assertTrue(r.shell.exclusiveMode, "Music Mode is up throughout")
             assertEquals(emptyList(), wrong, "a part of Music Mode set while the mode is up")
         } finally { r.stop() }
@@ -1073,6 +1074,8 @@ class MusicLaneShellTest {
                 val shadow = synchronized(r.sim) { (if (left) r.sim.left else r.sim.right).shadow.copyOf() }
                 val truth = c.truthForTest(left)
                 val off = ArrayList<String>(); var n = 0
+                // MUS-V1a (D99 item 2): nothing else is held there — a defect that held too much would hide in what is skipped
+                if (c.heldRects(left).isNotEmpty()) off += "rects held beside the lanes: ${c.heldRects(left)}"
                 for (y in 0 until Geometry.PANEL_H) for (x in 0 until Geometry.PANEL_W) if (held.none { x >= it.x && x < it.right && y >= it.y && y < it.bottom }) {
                     n++; if (lv(shadow, x, y) != Pack.level(truth[x, y])) off += "($x,$y) shows ${lv(shadow, x, y)} of ${Pack.level(truth[x, y])}" }
                 Triple(off, n, held)
@@ -1263,6 +1266,102 @@ class MusicLaneShellTest {
             val stamps = (p1 / 2400 - p0 / 2400).toInt()
             assertTrue(first.any { it.toInt() != 0 } && changes >= stamps - 1 && changes >= 2,
                 "Now Playing's lyric row changed $changes time(s) while $stamps lines began (an empty row at the start: ${first.all { it.toInt() == 0 }})")
+        } finally { r.stop() }
+    }
+
+    /** MUS-V1a (D99 item 1): a pause longer than the armed wait spends the lyric arm (it fires while paused and arms nothing);
+     *  play arms it again, so the line heard next moves on at its stamp — before, nothing armed it until the player's next tick
+     *  (none in this rig: never). Now Playing below stage 5, where nothing else repaints the row. */
+    @Test
+    fun aLongPauseThenPlayMovesTheLyricLineOnAtItsStamp(): Unit = runBlocking {
+        val r = Rig(stage = 4)
+        try {
+            r.lib.lyricsFor = { WIPE_LYRICS }
+            r.up()
+            r.until("early in a line", 8_000) { r.player.positionMs() % 2400 in 200..500 }
+            r.onLoop { r.player.pause() }
+            delay(3_000)                                    // past the next stamp: the arm made before the pause has fired
+            r.onLoop { r.player.play() }
+            delay(400)
+            val low = Rect(0, 300, 640, 140)
+            val before = synchronized(r.sim) { cut(r.sim.right.panel.copyOf(), low) }
+            val next = (r.player.positionMs() / 2400 + 1) * 2400
+            r.until("the next stamp passed", 4_000) { r.player.positionMs() > next + 500 }
+            val after = synchronized(r.sim) { cut(r.sim.right.panel.copyOf(), low) }
+            assertFalse(before.contentEquals(after), "after a 3-s pause and play, Now Playing's lyric row stood past the next line's stamp ($next ms)")
+        } finally { r.stop() }
+    }
+
+    /** MUS-V1a (D204): in Music Mode with Bars and its band frames the glasses play the strip — the set the card's bar and the
+     *  strip, the phone writing nothing into the strip while RIGHT's panel moves, 6 bars there (8 with the card off), and every
+     *  pixel beside the held rects the truth; Mirror bars the same, mirrored about the strip's centre row; a pause ends the chain
+     *  and the strip is the window's own paint. */
+    @Test
+    fun barsAndMirrorBarsAreTheGlassesOwnInMusicMode(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { BARS_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Bars", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("the bars' chain open", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 2 && strip() != null && r.laneTagIn(Arm.RIGHT) != null }
+            val miss = ArrayList<String>()
+            val a = strip()!!
+            fun panel() = synchronized(r.sim) { r.sim.right.panel.copyOf() }
+            /** The runs of lit columns in the strip on RIGHT's panel, the most over [k] looks: the bars drawn. */
+            suspend fun bars(k: Int = 8): Int = (0 until k).maxOf { val p = panel(); delay(60); var n = 0; var on = false
+                for (x in a.x until a.right) { val lit = (a.y until a.bottom).any { y -> lv(p, x, y) > 0 }; if (lit && !on) n++; on = lit }; n }
+            suspend fun look(what: String, want: Int) {
+                val sh0 = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
+                r.changes(a, 1_500).let { if (it < 15) miss += "$what: RIGHT's strip moved $it time(s) in 1.5 s" }
+                if (!sh0.contentEquals(synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) })) miss += "$what: the phone wrote into the strip while its chain ran"
+                bars().let { if (it != want) miss += "$what: $it bars on RIGHT's panel, not $want" }
+                miss += besideTheLanes(r, what)
+            }
+            look("Bars beside the card's bar", 6)
+            r.setRow("Visualizer", "Mirror bars")
+            r.until("Mirror bars' chain open", 5_000) { r.shell.isQuiescent() && r.holds() == 2 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            look("Mirror bars beside the card's bar", 6)
+            val cy = a.y + (a.h - 1) / 2
+            val p = panel()
+            val skew = (a.x until a.right).count { x -> (1..(a.h - 1) / 2).any { k -> (lv(p, x, cy - k) > 0) != (lv(p, x, cy + k) > 0) } }
+            if (skew > 0) miss += "Mirror bars: $skew column(s) of RIGHT's strip are not mirrored about row $cy"
+            r.setRow("Music Mode · card", "off")
+            r.until("card off: the strip alone", 5_000) { r.shell.isQuiescent() && r.holds() == 1 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            look("Mirror bars alone", 8)
+            r.onLoop { r.player.pause() }
+            r.until("paused: the chain ended", 5_000) { r.shell.isQuiescent() && r.laneTagIn(Arm.RIGHT) == null && r.holds() == 0 }
+            delay(300)
+            val q = panel(); val truth = r.onLoop { r.shell.comp.truthForTest(false) }
+            val off = (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> lv(q, x, y) != Pack.level(truth[x, y]) } }
+            if (off > 0) miss += "paused: $off px of RIGHT's strip are not the window's paint"
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** MUS-V1a (D204 ruling 5): below stage 5 Bars and Mirror bars are the phone's frames — no lanes, the strip moving in the
+     *  phone's own shadow. */
+    @Test
+    fun belowStage5BarsAndMirrorBarsAreThePhonesFrames(): Unit = runBlocking {
+        val r = Rig(stage = 4)
+        try {
+            r.lib.vizFor = { BARS_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Bars", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("Music Mode", 5_000) { r.shell.exclusiveMode && r.shell.isQuiescent() }
+            val safe = r.onLoop { r.shell.layout.safe }
+            val strip = Rect(0, safe.bottom - 72, Geometry.PANEL_W, 64)
+            for (look in listOf("Bars", "Mirror bars")) {
+                r.setRow("Visualizer", look)
+                delay(500)
+                var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
+                val end = System.currentTimeMillis() + 1_500
+                while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+                assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
+                assertTrue(n >= 4, "$look below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
+            }
         } finally { r.stop() }
     }
 }

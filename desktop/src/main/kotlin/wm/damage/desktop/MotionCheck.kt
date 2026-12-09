@@ -103,6 +103,7 @@ object MotionCheck {
         failures += try { transitions(outDir, out) } catch (e: Exception) { listOf("transitions: ${e.javaClass.simpleName}: ${e.message}") }
         failures += try { musicWipe(outDir, out) } catch (e: Exception) { listOf("music-wipe: ${e.javaClass.simpleName}: ${e.message}") }
         failures += try { musicScope(outDir, out) } catch (e: Exception) { listOf("music-scope: ${e.javaClass.simpleName}: ${e.message}") }
+        failures += try { musicBars(outDir, out) } catch (e: Exception) { listOf("music-bars: ${e.javaClass.simpleName}: ${e.message}") }
         if (scroll) failures += scrollEffects(outDir, out)
         if (scroll) failures += wheel(outDir, out)
         if (scroll) failures += scrollBursts(outDir, out)
@@ -131,6 +132,31 @@ object MotionCheck {
                 appendLine("strip: ${r.frames.size} frames (stretch/step: every third step and each stretch's last), $COLS per row; in each frame the left lens above the right; the strip at 1x")
                 for ((i, f) in r.frames.withIndex()) appendLine("  frame $i (${f.label}) at tick ${f.tick}: L %08x R %08x".format(crc(f.l), crc(f.r)))
                 if (r.failures.isEmpty()) appendLine("checks: all hold — ${r.checked} steps each today's Scope on both lenses within 2 px of the song's place; every stretch drew all its steps")
+                else for (f in r.failures) appendLine("FAILED: $f")
+            })
+            out.println("motion-check: $name — ${r.checked} steps checked, ${r.failures.size} failure(s)")
+        }
+        return failures
+    }
+
+    /** Music's stage MUS-V1a: Bars and Mirror bars played at 1x on the model of a C3 build
+     *  ([wm.damage.core.windows.music.BarsRehearsal]: the product's own builders, three stretches through the ring of areas;
+     *  beside the Wipe with the PC's face) — `DIR/music-bars-SCENE.png` and `music-mirror-*`, every third step and each
+     *  stretch's last, the left lens above the right, at true 1x — and its `.txt` (the set, T, the area writes, the checks). */
+    private fun musicBars(outDir: Path, out: java.io.PrintStream): List<String> {
+        val failures = ArrayList<String>()
+        val line = wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText())[1].line
+        for (sc in wm.damage.core.windows.music.BarsRehearsal.scenes()) {
+            val name = if (sc.mirror) "music-${sc.name}" else "music-bars-${sc.name}"
+            val r = wm.damage.core.windows.music.BarsRehearsal.play(sc, line = line)
+            failures += r.failures.map { "$name: $it" }
+            strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, r.crop)
+            Files.writeString(outDir.resolve("$name.txt"), buildString {
+                appendLine("$name: ${r.n} ${if (sc.mirror) "Mirror bars" else "Bars"} in Music Mode, the strip ${r.strip} at height ${sc.height}${if (sc.bar) ", the card's bar" else ""}${if (sc.wipe) ", the Wipe's line ${line.rect}" else ""}, the song from ${sc.fromMs} ms, disparity ${wm.damage.core.windows.music.ScopeRehearsal.D}")
+                for (n in r.notes) appendLine(n)
+                appendLine("strip: ${r.frames.size} frames (stretch/step: every third step and each stretch's last), $COLS per row; in each frame the left lens above the right; at 1x")
+                for ((i, f) in r.frames.withIndex()) appendLine("  frame $i (${f.label}) at tick ${f.tick}: L %08x R %08x".format(crc(f.l), crc(f.r)))
+                if (r.failures.isEmpty()) appendLine("checks: all hold — ${r.checked} steps each the window's bars on both lenses at the song's place; every stretch drew all its steps")
                 else for (f in r.failures) appendLine("FAILED: $f")
             })
             out.println("motion-check: $name — ${r.checked} steps checked, ${r.failures.size} failure(s)")

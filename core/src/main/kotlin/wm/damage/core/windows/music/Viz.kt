@@ -11,7 +11,8 @@ import kotlin.math.roundToInt
 
 /**
  * MUSIC — the visualizer renderers (`MUSIC.md` §3.8, §8.3; the Settings row is
- * "Visualizer: Off/Bars/Scope/Pulse/Meter" in §8.4).
+ * "Visualizer: Off/Bars/Mirror bars/Scope/Pulse/Meter" in §8.4; with held lanes Bars and
+ * Mirror bars are played by the glasses — `MusicMotion.barsLanes` — and these are the phone's form).
  *
  * These are PURE: a renderer is an object with no mutable state, and one paint
  * is a function of (data, posMs, r) alone. That matters twice over — the
@@ -57,7 +58,7 @@ interface VizRenderer {
 }
 
 object Viz {
-    val ALL: List<VizRenderer> = listOf(BarsViz, ScopeViz, PulseViz, MeterViz)
+    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz)
 
     /** The Settings values in row order; "Off" is the absence of a renderer. */
     val NAMES: List<String> = listOf("Off") + ALL.map { it.name }
@@ -172,7 +173,7 @@ object BarsViz : VizRenderer {
 
     /** Levels per second the bar falls once a band goes quiet: full scale in
      *  ~0.47 s. Expressed per SECOND so the look is the same at any data fps. */
-    private const val FALL_PER_S = 32.0
+    internal const val FALL_PER_S = 32.0
 
     /** The cap falls at 5 levels/s — full scale in 3 s, long enough to read. */
     private const val PEAK_FALL_PER_S = 5.0
@@ -228,7 +229,7 @@ object BarsViz : VizRenderer {
 
     /** The loudest of bands [b0,b1) at [frame], and every earlier frame decayed
      *  by [fallPerFrame] levels — the higher wins. Pure in the data. */
-    private fun gravity(d: VizData, frame: Int, b0: Int, b1: Int, fallPerFrame: Double): Double {
+    internal fun gravity(d: VizData, frame: Int, b0: Int, b1: Int, fallPerFrame: Double): Double {
         if (fallPerFrame <= 0.0) return 0.0
         val look = ceil(15.0 / fallPerFrame).toInt().coerceIn(1, 400)
         var best = 0.0
@@ -242,6 +243,32 @@ object BarsViz : VizRenderer {
             if (v > best) best = v
         }
         return best
+    }
+}
+
+// ====================================================================== Mirror bars
+
+/**
+ * Stage V1 (D204 ruling 5): Mirror bars' frames where the glasses do not play them — [BarsViz]'s picture of the whole strip,
+ * folded about its centre line: each side holds every second row of it, the bars' feet at the centre, so the bars grow both
+ * ways from the centre line (the floor line becomes it). The same renderer, not a second one, on any strip it takes.
+ */
+object MirrorBarsViz : VizRenderer {
+    override val name = "Mirror bars"
+    override val inkBudget = BarsViz.inkBudget
+
+    override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
+        val a = inner(r, g, "Viz.Mirror bars")
+        val s = Gray8(a.w, a.h)
+        BarsViz.paint(s, Rect(0, 0, a.w, a.h), data, posMs)
+        g.fillRect(r, Level.BG)
+        val half = a.h / 2
+        for (k in 0 until half) {
+            val from = (a.h - 1 - 2 * k) * a.w
+            System.arraycopy(s.pix, from, g.pix, (a.y + half - 1 - k) * g.w + a.x, a.w)
+            System.arraycopy(s.pix, from, g.pix, (a.y + half + k) * g.w + a.x, a.w)
+        }
+        return a
     }
 }
 

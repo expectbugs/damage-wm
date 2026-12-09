@@ -245,7 +245,7 @@ class MusicCore : WindowCore {
 
         val LYRICS_SOURCES = listOf("lrclib+local", "+netease", "+musixmatch")
         val LYRICS_EFFECTS = listOf("None", "Wipe")
-        val VIZ_NAMES = listOf("Off", "Bars", "Scope", "Pulse", "Meter")
+        val VIZ_NAMES = listOf("Off", "Bars", "Mirror bars", "Scope", "Pulse", "Meter")
 
         private fun texts(xs: List<String>) = xs.map { JsonPrimitive(it) to it }
         private fun onOff(item: String, label: String, scope: String, on: Boolean) =
