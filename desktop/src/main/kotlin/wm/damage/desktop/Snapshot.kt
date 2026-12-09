@@ -92,7 +92,7 @@ object Snapshot {
         }
         shell.start()
         iconsSettled()   // the first wave of resolves lands before any scene
-        readerScenes(shell, sim, w.reader, out)
+        readerScenes(shell, sim, w.reader, out, w.transport)
 
         // Tmux (TMUX.md): sessions, the live SGR grid with context rows and
         // the inverted cursor, the wrapped history, the keys level
@@ -669,7 +669,7 @@ object Snapshot {
                     torrentsWin.summary().line.contains("downloading")
             }
             iconsSettled()
-            readerScenes(shell, sim, reader, out)
+            readerScenes(shell, sim, reader, out, transport)
             // build S1-2 Q4: Torrents' scenes again, the presenter over the phone's provider (the first arrangement's
             // steps; each waits for the phone's copy of the PC's snapshot where the picture shows the list)
             torrentsScenes(shell, sim, out, transport, torrentsWin, torrentsScripted, ::iconsSettled) {
@@ -795,7 +795,8 @@ object Snapshot {
      * actions, the switcher, the notice over the book, Main again) — the same steps in both arrangements of the judge.
      * The shell has started and its first wave of icons has landed.
      */
-    private suspend fun readerScenes(shell: Shell, sim: GlassFirmwareSim, reader: wm.damage.core.windows.reader.ReaderGlasses, out: Path) {
+    private suspend fun readerScenes(shell: Shell, sim: GlassFirmwareSim, reader: wm.damage.core.windows.reader.ReaderGlasses, out: Path,
+        transport: SimTransport) {
         settle(shell)
         save(sim, out, "01-main-active")
 
@@ -878,7 +879,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
         shell.postGesture(EvenHubMsg.EV_CLICK)             // the text row: the keyboard over the ask
         waitFor("the ask's keyboard") { shell.keyboardIsOpen }
-        w.transport.injectText("the music folder too")     // a typed line commits the keyboard (the replica's path)
+        transport.injectText("the music folder too")     // a typed line commits the keyboard (the replica's path)
         waitFor("the draft on the ask") { !shell.keyboardIsOpen && shell.isQuiescent() }
         settle(shell)
         save(sim, out, "08d-ask-ticked-draft")

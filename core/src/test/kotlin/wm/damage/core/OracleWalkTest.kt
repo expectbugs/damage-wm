@@ -694,6 +694,32 @@ class OracleWalkTest {
         return wm.damage.core.app.Notices.parse("walk:a$step", v)!!
     }
 
+    /** POP P5: the ask at the front, focused, walked against the truth — at rest, its first choice ticked, every row
+     *  (panned where they do not fit), the text row's keyboard over it and that keyboard's cancel, Done under the cursor.
+     *  The caller's double tap then dismisses it. */
+    private suspend fun walkAskBox(rig: Rig, tag: String, seen: MutableSet<String>) {
+        val ask = rig.shell.onLoop { rig.shell.notifications.current!!.ask!! }
+        suspend fun step(g: Int, what: String) { rig.shell.postGesture(g); rig.settle("$tag an ask, $what"); rig.assertOracle("$tag an ask, $what") }
+        rig.assertOracle("$tag an ask at rest")
+        seen.add(rig.surface())
+        step(EvenHubMsg.EV_CLICK, "its first choice ticked")
+        for (i in 1 until ask.choices.size) step(EvenHubMsg.EV_SCROLL_BOTTOM, "choice ${i + 1} under the cursor")
+        if (ask.text != null) {
+            step(EvenHubMsg.EV_SCROLL_BOTTOM, "the text row under the cursor")
+            step(EvenHubMsg.EV_CLICK, "the text row's keyboard over it")
+            assertTrue(rig.shell.onLoop { rig.shell.keyboardIsOpen }, "$tag: the ask's text row opened no keyboard")
+            seen.add(rig.surface())
+            var cancels = 0
+            while (rig.shell.onLoop { rig.shell.keyboardIsOpen }) {
+                assertTrue(++cancels <= 2, "$tag: two double taps did not cancel the ask's keyboard")
+                step(EvenHubMsg.EV_DOUBLE_CLICK, "its keyboard cancelled")
+            }
+            waitUntil(8_000, 20, { "$tag: the ask never took focus again after its keyboard" }) { rig.shell.notifications.focused }
+            rig.settle("$tag the ask focused again")
+        }
+        step(EvenHubMsg.EV_SCROLL_BOTTOM, "Done under the cursor")
+    }
+
     private fun walkActions(step: Int) = if (step % 2 == 0) listOf(Notifications.HostAction("walk", "Act on it", "$step")) else emptyList()
 
     private suspend fun walk(contract: Int, cached: Boolean) {
@@ -747,6 +773,10 @@ class OracleWalkTest {
                 // open starts the timer of a notice shown there, `commitWindow`)
                 rig.shell.services.runOnShell { rig.shell.services.openWindow("walkdoc", null) }
                 rig.settle("$tag back to a window")
+                // POP P5: the walk's asks queue behind its first box, which no walk gesture ends (it is never focused there), and
+                // a quiet mode's 5 s drop takes the ones it shows; so one more, in window mode, and each ask the line below
+                // meets at the front is walked by script (walkAskBox) — every height meets one
+                rig.shell.noticeFromRecord(walkAsk(STEPS + ASK_EVERY + ASK_EVERY / 2))
                 rig.shell.postNotice(Notifications.Notice(
                     "SMS · WALK", "focus", "the box takes focus and steps forward, three lines of body over its two rows", "12:00",
                     actions = walkActions(0)))
@@ -759,6 +789,7 @@ class OracleWalkTest {
                 // and its tap, which this rig (no door) answers on the row — each one against the truth
                 // (the boxes the walk left in front of it are dismissed first; none left and no focus raises)
                 while (rig.shell.onLoop { rig.shell.notifications.current?.thread } != "focus") {
+                    if (rig.shell.onLoop { rig.shell.notifications.current?.ask } != null) walkAskBox(rig, tag, seen)
                     rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
                     rig.settle("$tag a box in front dismissed")
                     waitUntil(8_000, 20, { "$tag: the next box never took focus" }) { rig.shell.notifications.focused }
