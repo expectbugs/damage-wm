@@ -525,8 +525,9 @@ class Version2MotionTest {
         val k12 = ShipVectors.list1Acts().size
         // Music's motion update, stage L: the held lanes' two (`v5-mml-*`, `MusicLaneVectorsTest`), their programs read too;
         // stage S: Scope's two (one stretch, and a chain writing an area at each link); stage L2: the pass-through's two and
-        // Scope's with the card's bar; stage W: the lyric Wipe's two; stage V1a: Bars' one stretch and chain, Mirror bars' with the card's bar
-        val mml = 12                                        // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain, -bars, -bars-mirror, -bars-chain
+        // Scope's with the card's bar; stage W: the lyric Wipe's two; stage V1a: Bars' one stretch and chain, Mirror bars' with the card's bar;
+        // MUS-V1aF: the bars beside the Wipe and the card's bar, one set
+        val mml = 13                                        // v5-mml-bar, -chain, -scope, -scope-chain, -pass, -pass-chain, -bar-scope, -wipe, -wipe-chain, -bars, -bars-mirror, -bars-chain, -bars-wipe
         // C3 DW-3: the wheel's acts (in `acts()`) and the hand-made v5-dw-fire (its programs pinned by [theWheelsProgramsInVDwFireAreTheProductsBytes_DW3])
         val dw = ShipVectors.wheelActs().size
         // C3 DM-2a: Main's Matrix act (in `acts()`) and the hand-made v5-dm-rain-fire (its programs pinned by [mainsMatrixPansInVDmRainFireAreTheProductsBytes_DM2a])
@@ -539,7 +540,7 @@ class Version2MotionTest {
         // (`v6-rows-*`, `v6-pulse-*`) are read when they join firmware/vectors/ and are not counted here
         val rows6 = ShipVectors.acts().map { it.name }.filter { it.startsWith(ShipVectors.PREFIX6) }
         assertEquals(28 + ShipVectors.acts().size + 1 + mml + 1 + 1 + 1 + 1 + 1, files.count { f -> f.fileName.toString().let { it.startsWith("v5-") || it.startsWith(ShipVectors.PREFIX6) } },
-            "the 20 v5 vectors, X2D's 8, X3D's ${ShipVectors.specs().size - x3t} ship vectors and v5-x3-hint, X3T's $x3t ship vectors, SV-083's $sv, SVR's $svr, SV2's $sv2, X2MX2's $x2mx2, SV3's $sv3, K1-2 stage 4f's $k12, stage L's, S's and L2's $mml, DW-3's $dw and v5-dw-fire, DM-2a's $dm2a and v5-dm-rain-fire, DM-2b's $dm2b and v5-dm-cells-fire, TXB's v5-txb-bench, FZS's v5-fzs-held-lapse, the ${rows6.size} v6 ship vectors")
+            "the 20 v5 vectors, X2D's 8, X3D's ${ShipVectors.specs().size - x3t} ship vectors and v5-x3-hint, X3T's $x3t ship vectors, SV-083's $sv, SVR's $svr, SV2's $sv2, X2MX2's $x2mx2, SV3's $sv3, K1-2 stage 4f's $k12, Music's lanes' $mml (stages L, S, L2, W, V1a), DW-3's $dw and v5-dw-fire, DM-2a's $dm2a and v5-dm-rain-fire, DM-2b's $dm2b and v5-dm-cells-fire, TXB's v5-txb-bench, FZS's v5-fzs-held-lapse, the ${rows6.size} v6 ship vectors")
         val comparedProg = HashMap<String, Int>(); val comparedTab = HashMap<String, Int>()
         val seenProg = HashSet<String>(); val seenTab = HashSet<String>()
         val inexpressible = LinkedHashMap<String, String>(); val refusedByDsl = LinkedHashMap<String, String>()
