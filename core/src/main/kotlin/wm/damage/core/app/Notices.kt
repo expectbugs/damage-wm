@@ -22,7 +22,7 @@ import wm.damage.core.util.Log
  * Build S1-2, package Q3 (the spec's §2.1, §5 rows N1–N3; `CONTRACT.md` §7; decisions A.1, A.2; S1-2 R0 §2): the PC's
  * notice record. Every notice is an item of the pseudo-window `notices` in the PC record, `rec.notices.<source>:<thread>`,
  * its value {occ, raisedAt, app, source, body, urgency, gatedBy, target, state, heldUntil?, kind, actions?, and for an
- * ask choices, multi, text?, doc?, answer?}. `occ` is both the occurrence and the unit of each interface's notice cursor, and it is written as TEXT:
+ * ask choices, multi, text?, answer?; doc? on either kind}. `occ` is both the occurrence and the unit of each interface's notice cursor, and it is written as TEXT:
  * [Notices.RULE] reads an occurrence only as text, so a number would make every read and dismiss change nothing,
  * unsaid (R0 §2). A core raises on the PC ([NoticeCore]), the agent ([Notices.CLAUDE]) its own source only; reads
  * and dismisses come from input on any interface; a state never moves backwards ([Notices.RULE]).
@@ -32,7 +32,7 @@ import wm.damage.core.util.Log
  * POP P1 (`final_form.md` §2.5; `CONTRACT.md` §3.2 `question`; POP-spec §1, O1–O3; decisions D11, D15): one record
  * for notices and asks. `kind` is `notice` or `ask` (absent: a notice, as every record written before P1); `actions`
  * are ordinary ops of their own windows; an ask carries `choices`, `multi`, `text` (the label of a typed answer's row,
- * absent when it takes none) and `doc` (a deck's document, by address). An ask is ANSWERED by the op `answer` (level
+ * absent when it takes none); either kind may carry `doc` (a deck's document, by address: POP P6a). An ask is ANSWERED by the op `answer` (level
  * control: an answer has consequences) with `answer {choices, text}` in its value; a raiser takes its record back with
  * `withdraw`. ANSWERED and WITHDRAWN end an occurrence as DISMISSED does: the first ending stands. An unanswered ask
  * waits; nothing answers, dismisses or withdraws it on a clock.
@@ -48,8 +48,8 @@ data class NoticeAction(val id: String, val label: String, val window: String, v
 data class NoticeChoice(val id: String, val label: String)
 
 /** What an ask asks: its [choices] (one, or several when [multi]), [text] the label of a typed answer's row (null: it
- *  takes none), [doc] a deck's document by address (C§5). Its question is the record's `body`. */
-data class NoticeAsk(val choices: List<NoticeChoice>, val multi: Boolean = false, val text: String? = null, val doc: String? = null)
+ *  takes none). Its question is the record's `body`; a deck's document is the record's `doc`. */
+data class NoticeAsk(val choices: List<NoticeChoice>, val multi: Boolean = false, val text: String? = null)
 
 /** An ask's answer as the record holds it: the choice ids checked and the typed text, if any. */
 data class NoticeAnswer(val choices: List<String>, val text: String?)
@@ -78,6 +78,8 @@ data class NoticeRecord(
     /** An ANSWERED ask's answer, else null. */
     val answer: NoticeAnswer?,
     val value: JsonObject,
+    /** POP P6a (L3, L4): a deck's document by address (`decks/<id>`, [DeckDoor]) — a notice's or an ask's; null: none. */
+    val doc: String? = null,
 ) {
     val ref: NoticeRef get() = NoticeRef(id, occ)
 
@@ -121,6 +123,8 @@ object Notices : WindowCore {
     /** Claude's fixed device id (O3; D15): like [PC] outside the device table; the agent raises and withdraws only its
      *  own source (the source named by its id) and nothing else (step 5's actor row brings the actor's kind). */
     const val CLAUDE = "claude"
+    /** The agent's stream on the PC (POP P6a). */
+    const val AGENT_STREAM = "claude"
 
     /** The state each action writes. */
     val STATE_OF: Map<String, String> = mapOf(RAISE to RAISED, MARK_READ to READ, DISMISS to DISMISSED,
@@ -227,10 +231,10 @@ object Notices : WindowCore {
             (o["choices"] as? JsonArray).orEmpty().mapNotNull { e ->
                 (e as? JsonObject)?.let { c -> text(c, "id")?.let { NoticeChoice(it, text(c, "label") ?: it) } }
             },
-            (o["multi"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false, text(o, "text"), text(o, "doc"))
+            (o["multi"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false, text(o, "text"))
         return NoticeRecord(id, occ, n, num(o, "raisedAt") ?: 0L, text(o, "app"), text(o, "source") ?: id.substringBefore(':'),
             id.substringAfter(':', id), text(o, "body") ?: "", text(o, "urgency") ?: NORMAL, text(o, "gatedBy"),
-            text(o, "target"), text(o, "state") ?: RAISED, num(o, "heldUntil"), kind, actions, ask, answerOf(o), o)
+            text(o, "target"), text(o, "state") ?: RAISED, num(o, "heldUntil"), kind, actions, ask, answerOf(o), o, text(o, "doc"))
     }
 
     /** A value's `answer`, or null when it carries none in the form {choices: [ids as text], text?}. */
@@ -312,11 +316,21 @@ class NoticeCore(
         val raisedAt: Long,
         val actions: List<NoticeAction> = emptyList(),
         val ask: NoticeAsk? = null,
+        /** The raiser: [Notices.PC], or the agent [Notices.CLAUDE] (POP P6a). */
+        val by: String = Notices.PC,
+        /** A deck's document by address (POP P6a, L4). */
+        val doc: String? = null,
+        /** The agent's raise only: told the record's answer and the occurrence it carried; such a raise is never kept for
+         *  the tick (its asker is told and sends again). */
+        val answered: ((Answer, String) -> Unit)? = null,
     ) {
         val id: String get() = "$source:$thread"
     }
 
     private val backend = HostBackend(host, Notices.PC, Notices.STREAM)
+    /** POP P6a (L1, D15, D26): the agent's own backend — its raises are the record's ops by device [Notices.CLAUDE],
+     *  numbered here as the PC's are, so the op log says who and when. */
+    private val agent = HostBackend(host, Notices.CLAUDE, Notices.AGENT_STREAM)
     /** Raises handed to the record and not yet answered, by the occurrence they carry. */
     private val inFlight = HashMap<String, Raise>()
     /** §5 N1 (b): raises answered `retry` (the log did not take them), the latest per id, sent again at the
@@ -330,7 +344,10 @@ class NoticeCore(
     }
 
     init {
-        host.executor.call { backend.watch(Notices.WINDOW, listener) }
+        host.executor.call {
+            backend.watch(Notices.WINDOW, listener)
+            agent.watch(Notices.WINDOW, listener)
+        }
     }
 
     /**
@@ -356,6 +373,20 @@ class NoticeCore(
             }
             submit(r)
         }
+    }
+
+    /**
+     * POP P6a (L1, L9, D26): a raise by the agent [Notices.CLAUDE] of its own source on [thread], NORMAL (an agent has no
+     * urgency: Quiet hours hold it as any NORMAL raise), naming no window, gated by its own category ([CLAUDE_CATEGORY]),
+     * its document at [doc] and, for an ask, [ask]. ON THE EXECUTOR (the deck door's): the occurrence is minted here, above
+     * every one the window holds or this core minted, and [answered] gets the record's answer with that occurrence. A raise
+     * the record does not take is answered and never kept.
+     */
+    fun raiseAgent(thread: String, body: String, doc: String, ask: NoticeAsk?, answered: (Answer, String) -> Unit) {
+        check(host.executor.isCurrent()) { "the agent's raise is the deck door's, on the core executor" }
+        if (ask != null) require(ask.choices.isNotEmpty() || ask.text != null) { "an ask offers a choice or a typed answer: ${Notices.CLAUDE}:$thread" }
+        submit(Raise(Notices.CLAUDE, thread, body, null, null, CLAUDE_CATEGORY, Notices.NORMAL, clock(), ask = ask,
+            by = Notices.CLAUDE, doc = doc, answered = answered))
     }
 
     /** The record's pacing tick (on the executor): kept raises are minted and sent again. */
@@ -392,6 +423,7 @@ class NoticeCore(
             put("state", Notices.RAISED)
             if (held != null) put("heldUntil", held)
             put("kind", if (r.ask != null) Notices.ASK else Notices.NOTICE)
+            r.doc?.let { put("doc", it) }
             if (r.actions.isNotEmpty()) put("actions", buildJsonArray {
                 for (a in r.actions) add(buildJsonObject { put("id", a.id); put("label", a.label); put("window", a.window); put("action", a.action) })
             })
@@ -399,17 +431,20 @@ class NoticeCore(
                 put("choices", buildJsonArray { for (c in k.choices) add(buildJsonObject { put("id", c.id); put("label", c.label) }) })
                 put("multi", k.multi)
                 k.text?.let { put("text", it) }
-                k.doc?.let { put("doc", it) }
             }
         }
         inFlight[occ] = r
-        backend.submit(Notices.WINDOW, Draft(Notices.RAISE, listOf(r.id), value))
+        (if (r.by == Notices.CLAUDE) agent else backend).submit(Notices.WINDOW, Draft(Notices.RAISE, listOf(r.id), value))
     }
 
     private fun answeredNow(op: Op, a: Answer) {
         if (op.action != Notices.RAISE) return
         val occ = (op.result as? JsonObject)?.let { Notices.text(it, "occ") } ?: return
         val r = inFlight.remove(occ) ?: return
+        r.answered?.let { tell ->
+            tell(a, occ)
+            return
+        }
         when {
             a is Answer.Refused && a.code == Answer.RETRY -> {
                 // a newer raise of the same id, in flight or kept, supersedes this one
@@ -428,6 +463,9 @@ class NoticeCore(
 
     companion object {
         private const val TAG = "notices"
+
+        /** POP P6a: the Settings category an agent's raise names (`POPOVER.md` §6's `Claude`; its rows are P6c's). */
+        const val CLAUDE_CATEGORY = "Claude"
 
         /** A value's occurrence as a number, or 0 when it carries none as text. */
         fun occOf(v: kotlinx.serialization.json.JsonElement): Long =

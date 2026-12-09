@@ -667,6 +667,7 @@ class AppNet(
             id is OpId.Conn && id.conn != conn.id -> answer(conn, id, Answer.Refused(
                 "connection ${id.conn} has ended; an op of a connection is never queued", Answer.ENDED))
             o.window == DevicesCore.SCOPE && devices != null -> deviceOp(conn, o)
+            o.window == DeckDoor.WINDOW -> deckOp(conn, o)
             o.window !in conn.shared -> answer(conn, id, Answer.Refused(
                 if (o.window in contracts) Contracts.mismatchLine(o.window) else "this PC shares no window '${o.window}'",
                 Answer.CONTRACT))
@@ -770,6 +771,42 @@ class AppNet(
             }
             answer(conn, o.id, a)
             note("devices", o, a)                     // L1: approve, revoke, rename — who and when, as program ops
+        }
+    }
+
+    /** POP P6a (D201 L1): the agent's door, set once by both PC host builders ([serveDecks]); null = no door here. */
+    @Volatile private var deckDoor: DeckDoor? = null
+
+    /** POP P6a: serves the deck door on this lane from now on (both PC host builders, once). */
+    fun serveDecks(door: DeckDoor) {
+        deckDoor = door
+    }
+
+    /** POP P6a (D201 L1): a deck's `show` — never queued, from the local secret's holder only (the PC's own command line:
+     *  the agent raises through it, and no other device speaks as the agent), answered on the executor with the deck's
+     *  state; one `decks` note per op, who and the deck's id, as the device table's. */
+    private fun deckOp(conn: Conn, o: Op) {
+        host.executor.execute("app decks ${conn.id}") {
+            val door = deckDoor
+            val no = when {
+                o.id !is OpId.Conn -> Answer.Refused("a deck is never queued; send it as (conn, k)", Answer.INVALID)
+                conns[conn.id] !== conn -> Answer.Refused("this connection ended before the deck was taken", Answer.ENDED)
+                conn.endedBy != null -> Answer.Refused("this device was ${conn.endedBy}", Answer.ENDED)
+                conn.peer.device != Peer.LOCAL.device -> Answer.Refused("a deck comes through the PC's own command line " +
+                    "(the local secret), not device ${conn.peer.device}", Answer.LEVEL)
+                door == null -> Answer.Refused("this PC serves no deck door", Answer.UNSUPPORTED)
+                o.action != DeckDoor.SHOW -> Answer.Refused("the deck door has no action ${o.action}", Answer.UNKNOWN)
+                else -> null
+            }
+            if (no != null) {
+                answer(conn, o.id, no)
+                note("decks", o, no)
+                return@execute
+            }
+            door!!.show(o) { a, made ->
+                answer(conn, o.id, a, result = made)
+                note("decks", o, a)
+            }
         }
     }
 
