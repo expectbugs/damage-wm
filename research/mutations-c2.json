@@ -25284,8 +25284,8 @@
   "file": "app/Decks.kt",
   "edits": [
    [
-    "        if (!Files.exists(file)) {\n            if (!Files.notExists(file)) throw IOException(\"cannot tell whether it exists\")\n            write(",
-    "        run {\n            write("
+    "        if (!Files.exists(file)) {\n            if (!Files.notExists(file)) throw IOException(\"cannot tell whether it exists\")\n            put()",
+    "        run {\n            put()"
    ]
   ],
   "tests": [
@@ -25294,7 +25294,7 @@
   "expect": [
    "anEndingFileAlreadyThereIsNeverWrittenOver"
   ],
-  "note": "pin 4: an ending already on disk is written over by a later one",
+  "note": "pin 4: an ending already on disk is written over by a later one (re-pointed by POP P6d: the guard is the one writeOnce of a deck's file, its ending and its pictures, the same intent)",
   "from": "POP-P6a"
  },
  {
@@ -25494,5 +25494,77 @@
   ],
   "note": "D215 (no box takes a gesture on a dark panel): in the firmware's Silent Mode a plain notice (no rows, no card) takes a tap or a double tap: it is dismissed and marked read unseen, and its `dismiss` is sent",
   "from": "POP-P6bG"
+ },
+ {
+  "id": "P6D-picture-made-again",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "filter { (k, _) -> !Files.exists(pictureFile(deck.id, k)) }",
+    "filter { (k, _) -> k >= 0 || !Files.exists(pictureFile(deck.id, k)) }"
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "aPictureIsMadeOnceKeptBesideItsDeckAndServedByAddress_P6d"
+  ],
+  "note": "POP P6d (D217 ruling 4): a deck sent again reads its picture's file and makes its rendition again (the id's first rendition is the one kept; the second making is the PC's work for nothing and a file read the show said happens once) (re-pointed by POP P6dF: the existence check now chooses the pictures owed before they are made off the executor; the same intent)",
+  "from": "POP-P6d"
+ },
+ {
+  "id": "P6D-refused-picture-raises",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "                    no = Answer.Refused(e.reasons.joinToString(\"; \"), Answer.INVALID); break\n",
+    "                    continue\n"
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "aPictureIsMadeOnceKeptBesideItsDeckAndServedByAddress_P6d"
+  ],
+  "note": "POP P6d: a picture refused in words (not a file, over the bound, not a picture) and the deck raised anyway, its place saying the PC holds none — the asker is never told (re-pointed by POP P6dF: the refusal is now taken on the worker that makes the pictures; the same intent)",
+  "from": "POP-P6d"
+ },
+ {
+  "id": "P6D-unkept-picture-raises",
+  "file": "app/Decks.kt",
+  "edits": [
+   [
+    "            if (!writeOnce(pictureFile(deck.id, k), bytes, \"picture $k of deck ${deck.id}\"))\n                return reply(Answer.Refused(\"the PC could not keep the picture ${deck.pictures()[k]} in $dir (see its journal); nothing was raised: send it again\", Answer.RETRY), null)\n",
+    "            writeOnce(pictureFile(deck.id, k), bytes, \"picture $k of deck ${deck.id}\")\n"
+   ]
+  ],
+  "tests": [
+   "*DecksTest*"
+  ],
+  "expect": [
+   "aPictureIsMadeOnceKeptBesideItsDeckAndServedByAddress_P6d"
+  ],
+  "note": "POP P6d: a picture the PC could not keep (a full disk) and the deck kept and raised without it — exit 0 where a send again would have drawn it (re-pointed by POP P6dF: the writes now follow every picture made, in the executor's keep; the same intent)",
+  "from": "POP-P6d"
+ },
+ {
+  "id": "P6DF-dark-line-waits",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (landing && pictureOwed && inflightFlushes.isEmpty()) post(Msg.Pump)\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d"
+  ],
+  "expect": [
+   "(no test pins it: on the simulator another message comes about every 70 ms and lands each dark line without the pump's own ask — measured POP P6dF, NOT CAUGHT by anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d)"
+  ],
+  "note": "POP P6dF (the review's 2): a card's picture line that landed and sent nothing (a band as dark as its place held blank) leaves the lines below waiting for another message — on the simulator about 70 ms a dark line (measured), at worst the idle tick, 5 s",
+  "from": "POP-P6dF"
  }
 ]
