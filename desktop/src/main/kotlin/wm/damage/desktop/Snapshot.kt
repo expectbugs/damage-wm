@@ -2050,10 +2050,13 @@ object Snapshot {
     /**
      * POP P6d (D217 ruling 4): a card holding a picture — `08r` as it opens on its text, its picture still on its way (this lane
      * holds the picture back: its place says so in words, held at its height), `08s` with its picture landed, a line a flush.
+     * POP P6e (ruling 7): `08t` a longer card with the same picture after two notches down — the picture's kept lines moved up in
+     * place (the copy), whole, its first two lines out of sight above.
      */
     private suspend fun deckImageScenes(shell: Shell, sim: GlassFirmwareSim, out: Path) {
         val cards = mapOf("decks/im1" to snapImageCard("im1"), "decks/im2" to snapImageCard("im2"),
-            "decks/im2/0" to wm.damage.core.app.Decks.describePicture("im2", 0, snapPicture()))
+            "decks/im2/0" to wm.damage.core.app.Decks.describePicture("im2", 0, snapPicture()),
+            "decks/im3" to snapImageCard("im3", more = 10), "decks/im3/0" to wm.damage.core.app.Decks.describePicture("im3", 0, snapPicture()))
         lateinit var fetch: wm.damage.core.app.DeckFetch
         fetch = wm.damage.core.app.DeckFetch(object : wm.damage.core.app.DeckFetch.Lane {
             override fun up() = true
@@ -2063,7 +2066,7 @@ object Snapshot {
         shell.services.runOnShell { shell.deckFetch = fetch }
         fetch.attach(shell.deckSink)
         try {
-            for ((id, name) in listOf("im1" to "08r-image-text-first", "im2" to "08s-image-landed")) {
+            for ((id, name) in listOf("im1" to "08r-image-text-first", "im2" to "08s-image-landed", "im3" to "08t-image-notched")) {
                 shell.noticeFromRecord(snapDeck(id))
                 waitFor("the $id card's notice") {
                     val d = shell.notifications.current?.deck
@@ -2074,6 +2077,11 @@ object Snapshot {
                 shell.postGesture(EvenHubMsg.EV_CLICK)
                 waitFor("the $id card open") { shell.menuIsOpen && shell.isQuiescent() }
                 settle(shell)
+                if (id == "im3") repeat(2) {                        // P6e: two notches down, the picture's kept lines moved in the copy
+                    shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+                    waitFor("the $id card a notch on") { shell.isQuiescent() }
+                    settle(shell)
+                }
                 save(sim, out, name)
                 shell.postGesture(EvenHubMsg.EV_CLICK)              // a tap closes the card
                 settle(shell)
@@ -2085,11 +2093,12 @@ object Snapshot {
         }
     }
 
-    /** POP P6d: a made-up card holding a picture at `decks/<id>/0`, as the PC describes it. */
-    private fun snapImageCard(id: String): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(
+    /** POP P6d: a made-up card holding a picture at `decks/<id>/0`, as the PC describes it; P6e: [more] figures after it. */
+    private fun snapImageCard(id: String, more: Int = 0): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(
         """{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
 "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"The ridge from the gate at six.","marks":[]}]},
-{"id":"b1","kind":"image","ref":"decks/$id/0","w":304,"h":160},{"id":"b2","kind":"kv","key":"Light","value":"low, from the east"}]}}""") as kotlinx.serialization.json.JsonObject
+{"id":"b1","kind":"image","ref":"decks/$id/0","w":304,"h":160},{"id":"b2","kind":"kv","key":"Light","value":"low, from the east"}""" +
+            (1..more).joinToString("") { """,{"id":"k$it","kind":"kv","key":"Gate $it","value":"$it min"}""" } + "]}}") as kotlinx.serialization.json.JsonObject
 
     /** POP P6d: a made-up picture drawn here, 304 x 160 in 16 grays: a sky falling off to a ridge, a sun over it. */
     private fun snapPicture(): wm.damage.core.windows.feed.Strip {

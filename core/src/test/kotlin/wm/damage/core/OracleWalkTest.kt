@@ -549,9 +549,11 @@ class OracleWalkTest {
                 MenuSurface.Item("Close"), MenuSurface.Item("Also close", "detail"),
                 MenuSurface.Item("Third row", "more detail here")), onCommit = { }), owner = this) == true
             "kbd" -> ctx?.openKeyboard(KeyboardSurface.Spec("walk", "abc", onCommit = { }), owner = this) == true
-            // P4bF: every kind of block, and more lines than the tallest box shows
+            // P4bF: every kind of block, and more lines than the tallest box shows; POP P6e (ruling 5): a picture among them, its
+            // pixels here, so it lands a line a flush and a notch moves its kept lines in the copy
             "deck" -> ctx?.openMenu(wm.damage.core.shell.DeckSpec("Walk", listOf(wm.damage.core.shell.Block.Heading("What it is"),
-                wm.damage.core.shell.Block.Text("read, not chosen from"), wm.damage.core.shell.Block.Rule) +
+                wm.damage.core.shell.Block.Text("read, not chosen from"), wm.damage.core.shell.Block.Rule,
+                wm.damage.core.shell.Block.Image("decks/walk/0", 304, 96).also { it.pixels = wm.damage.core.windows.feed.Strips.unpack(WALK_PICTURE) }) +
                 (1..14).map { wm.damage.core.shell.Block.Kv("Figure $it", "$it.5 MB") }), owner = this) == true
             "excl" -> ctx?.enterExclusive(this) == true
             "deep" -> { level = (level + 1) % 3; true }
@@ -761,6 +763,7 @@ class OracleWalkTest {
 
     private suspend fun walk(contract: Int, cached: Boolean) {
         val reached = LinkedHashSet<String>()     // every height's surfaces, for the musts one height may miss
+        var deckNotches = 0                       // POP P6e: the scripted notches inside the deck with its picture
         for (h in ShellSettings.HEIGHTS) {
             val rig = Rig(h, seed = 0xDA_4A_6EL + h + contract, contract = contract, cached = cached)
             val seen = LinkedHashSet<String>()
@@ -781,6 +784,17 @@ class OracleWalkTest {
                         rig.settle(where)
                         rig.assertOracle(where)
                         seen.add(rig.surface())
+                        // POP P6e (ruling 5): a notch down the deck and back, its picture in sight — the kept lines go in a copy inside
+                        // the box's plane, the entering one lands after; under the oracle. Scripted, not a draw of the pinned seed
+                        if (target == "deck" && rig.shell.onLoop { rig.shell.menuIsOpen && rig.shell.deckWords.isNotEmpty() }) {
+                            assertTrue(rig.shell.onLoop { rig.shell.menu.landed.isNotEmpty() }, "$where: the shape guard: the deck's picture is drawn")
+                            for (g in intArrayOf(EvenHubMsg.EV_SCROLL_BOTTOM, EvenHubMsg.EV_SCROLL_TOP)) {
+                                rig.shell.postGesture(g)
+                                rig.settle("$where, a notch")
+                                rig.assertOracle("$where, a notch (${EvenHubMsg.eventName(g)})")
+                            }
+                            deckNotches += 2
+                        }
                         continue
                     }
                     val g = GESTURES[rig.rnd.nextInt(GESTURES.size)]
@@ -875,6 +889,7 @@ class OracleWalkTest {
         // contract 1, h=352 does not reach it (measured, `p3a-g1`: 7 of the 8 walks did)
         for (must in listOf("+menu+notice")) assertTrue(reached.any { it.endsWith(must) },
             "contract $contract: no walk reached '$must' at any height — it proves less than it claims (saw $reached)")
+        assertTrue(deckNotches > 0, "contract $contract: no walk notched the deck with its picture — it proves less than it claims")
     }
 
     /**
@@ -1574,3 +1589,6 @@ class OracleWalkTest {
         }
     }
 }
+
+/** POP P6e (ruling 5): the walk's deck's picture, 304 x 96 (four lines at the box's pitch), made in code. */
+private val WALK_PICTURE: wm.damage.core.windows.feed.Strip = photoStrip(304, 96, 11)
