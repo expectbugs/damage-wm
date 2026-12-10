@@ -886,7 +886,9 @@ private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
     val decks = wm.damage.core.app.Decks(appHost, notices, dataDir.resolve("decks"),
         { src, checked -> DeckParse.parse(src, if (checked) covers else null) },
         { file, text -> wm.damage.core.shell.Persistence.writeAtomic(file, text, sync = true) },
-        { appNet.connected(wm.damage.core.app.Peer.PHONE.device) }, note)
+        { appNet.connected(wm.damage.core.app.Peer.PHONE.device) },
+        picture = DeckPictures::rendition,
+        writeBytes = { file, bytes -> wm.damage.core.shell.Persistence.writeAtomic(file, bytes, sync = true) }, note = note)
     appNet.register(decks)
     appNet.serveDecks(decks)
     Log.i("damage", "the deck door on the lane: decks raised as ${wm.damage.core.app.Notices.CLAUDE}, kept in ${decks.dir}")

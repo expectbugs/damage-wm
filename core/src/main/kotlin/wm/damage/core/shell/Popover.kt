@@ -188,6 +188,7 @@ class MenuSurface(private val text: TextRasterizer) {
         if (s.items.isEmpty()) cursor = BodyText.ON_BODY
         top = 0
         scroll = 0
+        landed = 0
         open = true
         laid = null
         invalidateUnder()
@@ -205,6 +206,7 @@ class MenuSurface(private val text: TextRasterizer) {
         open = false
         spec = null
         laid = null
+        landed = 0
         if (!keepDim) dim = null
         return s
     }
@@ -214,8 +216,27 @@ class MenuSurface(private val text: TextRasterizer) {
         val s = spec ?: return
         val (c, at) = BodyText.walk(cursor, scroll, delta, bodyOf(s, l)?.hidden ?: 0, s.items.size)
         cursor = c
+        if (at != scroll) landed = 0                    // POP P6d: a notch's flush carries the moved text; the picture lands after it
         scroll = at
     }
+
+    /** POP P6d (D217 ruling 4): of the picture lines in sight whose pixels are here, how many are drawn — the rest are held blank
+     *  and land one a flush ([landNext], the shell's pump), so the card's own flush, and a notch's, carry its text alone. An open,
+     *  a close, a notch and a new wrap start again from none. */
+    var landed = 0
+        private set
+
+    /** A picture line in sight has its pixels and is not drawn yet. */
+    fun owes(l: Layout): Boolean {
+        val s = spec ?: return false
+        val b = bodyOf(s, l) ?: return false
+        var n = 0
+        for (i in scroll until minOf(b.lines.size, scroll + b.visible)) if (b.lines[i].art?.image?.pixels != null) n++
+        return open && landed < n
+    }
+
+    /** One more picture line drawn at the next paint; false when none is owed. */
+    fun landNext(l: Layout): Boolean = owes(l).also { if (it) landed++ }
 
     /** The row under the cursor; [BodyText.ON_BODY] while it walks a confirm's body (a tap there does nothing). */
     fun selected(): Int = cursor
@@ -282,7 +303,7 @@ class MenuSurface(private val text: TextRasterizer) {
             text.measure(Draw.dynamic(text, PROBE, fTitle), fTitle))
         laid?.let { if (it.spec === s && it.l == l && it.face == face) return it }
         val w = measuredW(l, s)
-        return Laid(s, l, face, w, body.lines(s.body!!, w - 16)).also { laid = it }
+        return Laid(s, l, face, w, body.lines(s.body!!, w - 16)).also { laid = it; landed = 0 }
     }
 
     private fun measuredW(l: Layout, s: Spec): Int {
@@ -334,7 +355,7 @@ class MenuSurface(private val text: TextRasterizer) {
         val told = bodyOf(s, l)
         if (told != null) {
             scroll = minOf(scroll, told.hidden)                 // a font changed under the box can leave fewer hidden lines
-            body.paint(g, box.x + 8, box.y + titleH + 6, box.w - 16, told.lines, scroll, told.visible, box.bottom)
+            body.paint(g, box.x + 8, box.y + titleH + 6, box.w - 16, told.lines, scroll, told.visible, box.bottom, landed = landed)
             BodyText.scrollRule(g, box, scroll, told.visible, told.lines.size, Level.HEAD)
         }
         val rowsY = box.y + titleH + 4 + (told?.h ?: 0)

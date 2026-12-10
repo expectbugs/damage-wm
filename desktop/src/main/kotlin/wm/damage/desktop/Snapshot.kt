@@ -202,6 +202,8 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // out of the silent clock: 08i is taken last, where no scene follows it
         settle(shell)
         deckLongScene(shell, sim, out)
+        deckChartScenes(shell, sim, out)                   // POP P6d: after 08i, where no scene follows them
+        deckImageScenes(shell, sim, out)                   // POP P6d: the image card, after the charts
 
         w.close()
     }
@@ -763,6 +765,8 @@ object Snapshot {
                 st.itemNamed(wm.damage.core.windows.games.GamesCore.WORLD) != null && gamesCore.summary(st) == gamesWin.summary()
             }
             deckLongScene(shell, sim, out)                     // POP P6bF: 08i last, where no scene follows it
+            deckChartScenes(shell, sim, out)                   // POP P6d: after it, where no scene follows them
+            deckImageScenes(shell, sim, out)                   // POP P6d: the image card, after the charts
         } finally {
             shell.stop()
             filesWin.detach()
@@ -1938,6 +1942,121 @@ object Snapshot {
                 kotlinx.serialization.json.JsonObject(mapOf("id" to p("c$i"), "label" to p(l))) })) +
             (if (text != null) mapOf("text" to p(text)) else emptyMap()) + (if (doc != null) mapOf("doc" to p(doc)) else emptyMap())
         return wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.JsonObject(v))!!
+    }
+
+    /**
+     * POP P6d (D217 ruling 7): a card with each chart form, opened from its notice on Main — at 480 (08l–08n) and at his 352
+     * (08o–08q, each read down to its last line) — taken after 08i, where no scene follows them; the Global height set back to
+     * 480. The charts are made up here (`OverlayCachedPaintTest.CHART_CARDS` holds the same).
+     */
+    private suspend fun deckChartScenes(shell: Shell, sim: GlassFirmwareSim, out: Path) {
+        val forms = listOf("bars", "line", "gauge")
+        val cards = listOf(480, 352).flatMap { h -> forms.map { f -> "decks/$f$h" to snapChartCard("$f$h", f) } }.toMap()
+        val fetch = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
+        try {
+            for ((h, names) in listOf(480 to listOf("08l-chart-bars", "08m-chart-line", "08n-chart-gauge"),
+                    352 to listOf("08o-chart-bars-352", "08p-chart-line-352", "08q-chart-gauge-352"))) {
+                shell.updateSettings { it.copy(heightMode = h) }
+                settle(shell)
+                waitFor("Main at $h") { shell.layout.safe.h == h && shell.isQuiescent() }
+                for ((form, name) in forms.zip(names)) {
+                    shell.noticeFromRecord(snapDeck("$form$h"))
+                    waitFor("the $form card's notice at $h") { shell.notifications.focused && shell.notifications.current?.deck != null && shell.isQuiescent() }
+                    settle(shell)
+                    shell.postGesture(EvenHubMsg.EV_CLICK)
+                    waitFor("the $form card open at $h") { shell.menuIsOpen && shell.isQuiescent() }
+                    if (h == 352) repeat(12) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // to its last line; a notch past it stays
+                    settle(shell)
+                    save(sim, out, name)
+                    shell.postGesture(EvenHubMsg.EV_CLICK)          // a tap closes the card
+                    settle(shell)
+                }
+            }
+            shell.updateSettings { it.copy(heightMode = 480) }
+            settle(shell)
+        } finally {
+            fetch.detach(shell.deckSink)
+            shell.services.runOnShell { shell.deckFetch = null }
+            fetch.close()
+        }
+    }
+
+    /**
+     * POP P6d (D217 ruling 4): a card holding a picture — `08r` as it opens on its text, its picture still on its way (this lane
+     * holds the picture back: its place says so in words, held at its height), `08s` with its picture landed, a line a flush.
+     */
+    private suspend fun deckImageScenes(shell: Shell, sim: GlassFirmwareSim, out: Path) {
+        val cards = mapOf("decks/im1" to snapImageCard("im1"), "decks/im2" to snapImageCard("im2"),
+            "decks/im2/0" to wm.damage.core.app.Decks.describePicture("im2", 0, snapPicture()))
+        lateinit var fetch: wm.damage.core.app.DeckFetch
+        fetch = wm.damage.core.app.DeckFetch(object : wm.damage.core.app.DeckFetch.Lane {
+            override fun up() = true
+            override fun hold(scope: String): Boolean { cards[scope]?.let { fetch.described(scope, it) }; return true }   // im1's picture never comes
+            override fun release(scope: String) {}
+        })
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
+        try {
+            for ((id, name) in listOf("im1" to "08r-image-text-first", "im2" to "08s-image-landed")) {
+                shell.noticeFromRecord(snapDeck(id))
+                waitFor("the $id card's notice") {
+                    val d = shell.notifications.current?.deck
+                    shell.notifications.focused && d != null && shell.isQuiescent() &&
+                        (id == "im1" || d.blocks.any { it is wm.damage.core.shell.Block.Image && it.pixels != null })
+                }
+                settle(shell)
+                shell.postGesture(EvenHubMsg.EV_CLICK)
+                waitFor("the $id card open") { shell.menuIsOpen && shell.isQuiescent() }
+                settle(shell)
+                save(sim, out, name)
+                shell.postGesture(EvenHubMsg.EV_CLICK)              // a tap closes the card
+                settle(shell)
+            }
+        } finally {
+            fetch.detach(shell.deckSink)
+            shell.services.runOnShell { shell.deckFetch = null }
+            fetch.close()
+        }
+    }
+
+    /** POP P6d: a made-up card holding a picture at `decks/<id>/0`, as the PC describes it. */
+    private fun snapImageCard(id: String): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(
+        """{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
+"document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"The ridge from the gate at six.","marks":[]}]},
+{"id":"b1","kind":"image","ref":"decks/$id/0","w":304,"h":160},{"id":"b2","kind":"kv","key":"Light","value":"low, from the east"}]}}""") as kotlinx.serialization.json.JsonObject
+
+    /** POP P6d: a made-up picture drawn here, 304 x 160 in 16 grays: a sky falling off to a ridge, a sun over it. */
+    private fun snapPicture(): wm.damage.core.windows.feed.Strip {
+        val w = 304
+        val h = 160
+        val packed = ByteArray(w / 2 * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val ridge = 100 + (18 * Math.sin(x / 37.0) + 9 * Math.sin(x / 11.0)).toInt()
+            val sx = x - 220
+            val sy = y - 52
+            val q = when {
+                sx * sx + sy * sy < 18 * 18 -> 15
+                y > ridge -> (2 + (h - y) / 30).coerceIn(1, 4)
+                else -> (12 - y / 12).coerceIn(5, 12)
+            }
+            val i = y * (w / 2) + x / 2
+            packed[i] = (if (x % 2 == 0) q shl 4 else packed[i].toInt() or q).toByte()
+        }
+        return wm.damage.core.windows.feed.Strip(w, h, false, 16, packed)
+    }
+
+    /** POP P6d: a made-up card holding a chart of [form], as the PC describes it. */
+    private fun snapChartCard(id: String, form: String): kotlinx.serialization.json.JsonObject {
+        val chart = when (form) {
+            "bars" -> """{"id":"b1","kind":"chart","chart":"bars","unit":"min","rows":[["core",41.5],["desktop",6.2],["phone",3.8],["lint",0.9],["walk",12.0],["fuzz",7.25],["mutate",55],["snap",4.1]]}"""
+            "line" -> """{"id":"b1","kind":"chart","chart":"line","unit":"%","rows":[${(0 until 24).joinToString(",") { "[\"%02d:00\",%d.%d]".format(it, 48 + (it * 7) % 19, it % 10) }}]}"""
+            else -> """{"id":"b1","kind":"chart","chart":"gauge","unit":"%","min":0,"max":100,"rows":[["Fresh water",62]]}"""
+        }
+        return kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
+"document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"Times of the last gate, in minutes.","marks":[]}]},
+$chart]}}""") as kotlinx.serialization.json.JsonObject
     }
 
     /** POP P6b: a made-up deck's notice, its document at `decks/<thread>`. */

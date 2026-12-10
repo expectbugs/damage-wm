@@ -183,19 +183,22 @@ class Persistence(private val file: Path) {
          *  interruption never leaves half a file under the real name. [sync] forces the temp file's bytes to disk
          *  before the move (the PC record's saver, S1-1 P1: a log set aside after a save must not outlive a
          *  record.json a crash emptied). Throws what the write throws; the temp file never outlives the call. */
-        fun writeAtomic(file: Path, text: String, sync: Boolean = false) {
+        fun writeAtomic(file: Path, text: String, sync: Boolean = false) = writeAtomic(file, text.toByteArray(Charsets.UTF_8), sync)
+
+        /** POP P6d: the same for bytes (a card's picture). */
+        fun writeAtomic(file: Path, bytes: ByteArray, sync: Boolean = false) {
             file.toAbsolutePath().parent?.let { Files.createDirectories(it) }
             val tmp = file.resolveSibling(file.fileName.toString() + ".${System.nanoTime()}.tmp")
             try {
                 if (sync) {
                     java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.CREATE_NEW,
                         java.nio.file.StandardOpenOption.WRITE).use { ch ->
-                        val buf = java.nio.ByteBuffer.wrap(text.toByteArray(Charsets.UTF_8))
+                        val buf = java.nio.ByteBuffer.wrap(bytes)
                         while (buf.hasRemaining()) ch.write(buf)
                         ch.force(true)
                     }
                 } else {
-                    Files.writeString(tmp, text)
+                    Files.write(tmp, bytes)
                 }
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } finally {

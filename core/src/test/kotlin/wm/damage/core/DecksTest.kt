@@ -8,12 +8,14 @@ import java.nio.file.Path
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -56,6 +58,7 @@ import wm.damage.core.shell.Persistence
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontSpec
 import wm.damage.core.web.LocalSecret
+import wm.damage.core.windows.feed.Strip
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
@@ -89,7 +92,13 @@ class DecksTest {
         val notes = CopyOnWriteArrayList<String>()
         var decks = newDecks()
 
-        fun newDecks() = Decks(host, core, store, { src, checked -> standIn(src, checked) }, write, { phone }) { notes += it }
+        /** POP P6d: the files the door made pictures of, and how it makes one (a stand-in for the desktop's). */
+        val made = CopyOnWriteArrayList<String>()
+        @Volatile var picture: (String) -> Strip = { p -> made += p; PICTURE }
+        @Volatile var writeBytes: (Path, ByteArray) -> Unit = { f, b -> Persistence.writeAtomic(f, b, sync = true) }
+
+        fun newDecks() = Decks(host, core, store, { src, checked -> standIn(src, checked) }, write, { phone },
+            picture = { p -> picture(p) }, writeBytes = { f, b -> writeBytes(f, b) }) { notes += it }
 
         fun drain() = repeat(6) { host.executor.call {} }
 
@@ -127,8 +136,9 @@ class DecksTest {
 
     /** A deck: its id, title, thread, its paragraphs and, for an ask, its choices. */
     private fun deck(id: String, title: String = "Shortlist", thread: String? = null, lines: List<String> = listOf("two left"),
-                     choices: List<String>? = null): JsonObject = buildJsonObject {
+                     choices: List<String>? = null, images: List<String> = emptyList()): JsonObject = buildJsonObject {
         put("id", id)
+        if (images.isNotEmpty()) put("images", buildJsonArray { for (i in images) add(JsonPrimitive(i)) })
         thread?.let { put("thread", it) }
         put("title", title)
         put("lines", buildJsonArray { for (l in lines) add(JsonPrimitive(l)) })
@@ -144,6 +154,8 @@ class DecksTest {
         val blocks = (src["lines"] as? JsonArray).orEmpty().mapIndexed { i, l -> buildJsonObject {
             put("id", "b$i"); put("kind", "para")
             put("spans", buildJsonArray { add(buildJsonObject { put("text", l.jsonPrimitive.content); put("marks", JsonArray(emptyList())) }) })
+        } } + (src["images"] as? JsonArray).orEmpty().mapIndexed { i, p -> buildJsonObject {
+            put("id", "i$i"); put("kind", "image"); put("path", p.jsonPrimitive.content)
         } }
         val rows = (src["rows"] as? JsonArray)?.map { it.jsonObject }?.filter { str(it, "t") != "done" }
         val ask = (src["choices"] as? JsonArray)?.let { cs -> NoticeAsk(cs.map { NoticeChoice(it.jsonPrimitive.content, "pick ${it.jsonPrimitive.content}") }) }
@@ -153,6 +165,97 @@ class DecksTest {
 
     private fun json(p: Path): JsonObject = Json.parseToJsonElement(Files.readString(p)).jsonObject
     private fun str(o: JsonObject?, k: String): String? = (o?.get(k) as? JsonPrimitive)?.content
+
+    /**
+     * POP P6d (D217 ruling 4): a deck's picture is made once, from its file, at the show, and kept beside the deck as a new
+     * file — sent again, nothing is made or written; another deck under the id is refused and the first rendition stands. The
+     * card names it by address with its size (never the PC's file name), and the address serves its pixels. A picture refused
+     * in words raises nothing and keeps nothing; the PC's own failure is said as one to send again.
+     */
+    @Test
+    fun aPictureIsMadeOnceKeptBesideItsDeckAndServedByAddress_P6d() {
+        val r = Rig()
+        assertIs<Answer.Seen>(r.show(deck("p1", images = listOf("/pics/one.png"))).first)
+        assertEquals(listOf("/pics/one.png"), r.made.toList(), "the file is read once, at the show")
+        val file = r.decks.pictureFile("p1", 0)
+        val kept = Files.readAllBytes(file)
+        assertEquals(setOf("p1.json", Decks.STRIPS), Files.list(r.store).use { l -> l.map { it.fileName.toString() }.toList().toSet() },
+            "the renditions are kept in the store's dot-named folder, which Files' listing hides (P6dF)")
+        val img = (r.decks.describe("decks/p1")!!["document"]!!.jsonObject["blocks"] as JsonArray).map { it.jsonObject }.single { str(it, "kind") == "image" }
+        assertEquals(listOf("decks/p1/0", "${PICTURE.w}", "${PICTURE.h}"), listOf("ref", "w", "h").map { str(img, it) })
+        assertNull(img["path"], "the card does not carry the PC's file name")
+        val pic = assertNotNull(r.decks.describe("decks/p1/0"), "the address serves the picture")
+        assertContentEquals(PICTURE.packed, Decks.pictureOf(pic).packed)
+        assertNotNull(r.decks.gate("decks/p1/0"))
+        for (no in listOf("decks/p1/3", "decks/p1/0/0", "decks/p1/x")) assertNull(r.decks.gate(no), no)
+        r.picture = { p -> r.made += p; OTHER }
+        assertIs<Answer.Seen>(r.show(deck("p1", images = listOf("/pics/one.png"))).first)
+        assertEquals(1, r.made.size, "a deck sent again makes no picture again")
+        assertEquals(Answer.INVALID, assertIs<Answer.Refused>(r.show(deck("p1", images = listOf("/pics/two.png"))).first).code)
+        assertContentEquals(kept, Files.readAllBytes(file), "the id's first rendition stands: nothing is written over")
+        r.picture = { throw DeckRefused(listOf("the image /pics/x.txt is not a picture this PC reads")) }
+        val no = assertIs<Answer.Refused>(r.show(deck("p2", images = listOf("/pics/x.txt"))).first)
+        assertEquals(Answer.INVALID to true, no.code to ("not a picture" in no.reason), no.reason)
+        assertNull(r.value("p2"), "a refused picture raises nothing")
+        assertFalse(Files.exists(r.decks.deckFile("p2")) || Files.exists(r.decks.pictureFile("p2", 0)), "and keeps nothing")
+        r.picture = { throw IOException("input/output error (test)") }
+        assertEquals(Answer.RETRY, assertIs<Answer.Refused>(r.show(deck("p3", images = listOf("/pics/y.png"))).first).code)
+        assertNull(r.value("p3"))
+        r.picture = { PICTURE }
+        r.writeBytes = { _, _ -> throw IOException("no space left on device (test)") }
+        val full = assertIs<Answer.Refused>(r.show(deck("p4", images = listOf("/pics/z.png"))).first)
+        assertEquals(Answer.RETRY to true, full.code to ("could not keep the picture" in full.reason), full.reason)
+        assertNull(r.value("p4"), "a picture the PC could not keep raises nothing")
+        assertFalse(Files.exists(r.decks.deckFile("p4")), "and its deck is not kept without it")
+    }
+
+    /**
+     * POP P6dF (the review's 3): every picture of a deck is made before any is kept — a deck whose second picture is refused
+     * keeps no rendition of its first, so the corrected deck sent under the same id shows ITS first picture.
+     */
+    @Test
+    fun aDeckRefusedAtItsSecondPictureKeepsNoneOfIt_P6dF() {
+        val r = Rig()
+        r.picture = { p -> if (p.endsWith(".webp")) throw DeckRefused(listOf("the image $p is not a picture this PC reads")); r.made += p; if (p == "/pics/a.png") PICTURE else OTHER }
+        val no = assertIs<Answer.Refused>(r.show(deck("p5", images = listOf("/pics/a.png", "/pics/b.webp"))).first)
+        assertEquals(Answer.INVALID to true, no.code to ("b.webp" in no.reason), no.reason)
+        assertFalse(Files.exists(r.decks.pictureFile("p5", 0)), "a deck refused at its second picture keeps no rendition of its first")
+        assertNull(r.value("p5"))
+        assertIs<Answer.Seen>(r.show(deck("p5", images = listOf("/pics/c.png", "/pics/d.png"))).first)
+        assertContentEquals(OTHER.packed, Decks.pictureOf(assertNotNull(r.decks.describe("decks/p5/0"))).packed,
+            "the corrected deck under the same id shows its own first picture")
+    }
+
+    /**
+     * POP P6dF (the review's 4): a deck's pictures are made off the executor — it takes other work while one is decoded. The
+     * same deck sent again while its picture is still made ends as one deck sent twice: both answered, one occurrence; the
+     * second makes its own rendition and writes none over the first's.
+     */
+    @Test
+    fun aPictureIsMadeOffTheExecutorAndTheSameDeckSentMeanwhileIsOneOccurrence_P6dF() {
+        val r = Rig()
+        val making = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        r.picture = { p -> making.countDown(); go.await(); r.made += p; PICTURE }
+        val got = LinkedBlockingQueue<Pair<Answer, JsonElement?>>()
+        val ops = List(2) { op(deck("p6", images = listOf("/pics/e.png"))) }
+        try {
+            for (o in ops) r.host.executor.execute("test show") { r.decks.show(o) { a, m -> got.put(a to m) } }
+            assertTrue(making.await(10, TimeUnit.SECONDS), "the picture is being made")
+            val free = CountDownLatch(1)
+            r.host.executor.execute("test probe") { free.countDown() }
+            assertTrue(free.await(10, TimeUnit.SECONDS), "the executor takes other work while a picture is decoded")
+        } finally {
+            go.countDown()
+        }
+        val answers = List(2) { assertNotNull(got.poll(10, TimeUnit.SECONDS), "both shows answered") }
+        r.drain()
+        assertNull(got.poll(), "each answered once")
+        for ((a, _) in answers) assertIs<Answer.Seen>(a)
+        assertEquals("1", str(r.value("p6"), "occ"), "one occurrence")
+        assertEquals(2, r.made.size, "each show made its own rendition")
+        assertContentEquals(PICTURE.packed, Decks.pictureOf(assertNotNull(r.decks.describe("decks/p6/0"))).packed)
+    }
 
     @Test
     fun theAgentsRaiseIsNumberedByThePcWithWhoAndWhen() {
@@ -500,5 +603,10 @@ class DecksTest {
         }
         override fun write(frame: ByteArray) { fromServer.put(AppWire.parse(String(frame, Charsets.UTF_8))) }
         fun next(): JsonObject = fromServer.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no frame within 10 s")
+    }
+
+    private companion object {
+        val PICTURE = Strip(8, 4, false, 16, ByteArray(16) { (it * 17).toByte() })
+        val OTHER = Strip(8, 4, false, 16, ByteArray(16) { 0x11 })
     }
 }

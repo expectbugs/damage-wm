@@ -17,7 +17,9 @@ import wm.damage.core.text.Wrap
  * The popover family's block renderer (`POPOVER.md` §3.2, §3.6; stage P4b, D96 items 10–12). A box's body is a list of [Block]s laid
  * out as lines of one pitch, its rows stand under it, and [BodyText] is the one paint of both: a menu's rows, a notice's body and
  * rows, a confirm's body and rows, a deck. POP P6b (D209 ruling 3): a deck from Claude adds list items, quotes, code (`mono`)
- * and tables reflowed as cards ([DeckDoc] reads them from the deck's scope); chart and image come with P6d.
+ * and tables reflowed as cards ([DeckDoc] reads them from the deck's scope). POP P6d (D217): a chart from the deck's own numbers,
+ * a line kind with its own height — the body still counts lines of one pitch, a tall block is several of them ([Art]), so a
+ * notch moves it by a line as it moves text and nothing is cut.
  */
 
 /** One block of a popover's body. */
@@ -41,11 +43,64 @@ sealed class Block {
     /** POP P6b: a table reflowed as cards ("tables reflow", `POPOVER.md` §5.1) — one card a row, each cell by its header's name
      *  as a [Kv] line (the cell under the name where the two do not fit on one line), a rule between two cards. */
     class Table(val header: List<String>, val rows: List<List<String>>) : Block()
+    /** POP P6d: a chart from the deck's own numbers — [form] `bars` (a bar a line, its label and value beside it), `line` (a
+     *  plot of [values] in order, the highest and lowest above and below it, the first and last named) or `gauge` (one value on
+     *  its scale [min]..[max]). [labels] and [values] as the deck wrote them: a value's digits are its own, never rounded; [unit]
+     *  follows each. */
+    class Chart(val form: String, val labels: List<String>, val values: List<String>, val unit: String? = null,
+                val min: String? = null, val max: String? = null) : Block() {
+        /** The values as numbers (the PC took only numbers); a gauge's scale. */
+        val numbers: List<Double> = values.map { it.toDouble() }
+        val low: Double? = min?.toDouble()
+        val high: Double? = max?.toDouble()
+
+        init {
+            require(form in FORMS && labels.size == values.size && labels.isNotEmpty()) { "a $form chart of ${labels.size} labels and ${values.size} values" }
+            require(form != LINE || labels.size >= 2) { "a line chart has two values at least" }
+            require(form != GAUGE || (labels.size == 1 && low != null && high != null && low < high && numbers[0] in low..high)) {
+                "a gauge is one value inside its min and max" }
+        }
+
+        /** [v] as drawn: the deck's digits, then its unit. */
+        fun shown(v: String): String = if (unit.isNullOrEmpty()) v else "$v $unit"
+
+        companion object {
+            const val BARS = "bars"
+            const val LINE = "line"
+            const val GAUGE = "gauge"
+            val FORMS = setOf(BARS, LINE, GAUGE)
+        }
+    }
+
+    /** POP P6d (D217 ruling 4): a picture the PC made for the card, at [ref] (`decks/<id>/<k>`), [w] by [h] px — 0 by 0: the PC
+     *  holds none for its place. Its [pixels] come by address after the card, set on the shell's loop; until they are here its
+     *  place, held at its height, says [say] (one of [WORDS]). */
+    class Image(val ref: String, val w: Int, val h: Int) : Block() {
+        @Volatile var pixels: Gray8? = null
+        @Volatile var say: String = if (w == 0) NONE else ON_ITS_WAY
+
+        companion object {
+            const val ON_ITS_WAY = "The picture is on its way from the PC"
+            const val AWAY = "The PC is out of reach; the picture comes when it is back"
+            const val FAILED = "The PC could not send the picture; it is asked again"
+            const val GONE = "The PC holds no such picture"
+            const val NONE = "The PC holds no picture for this place"
+            const val UNREAD = "The picture from the PC does not read on this build"
+            const val NO_FETCH = "This device fetches no pictures from the PC"
+            /** Every word its place may say: each wrapped when the card is laid out, so a change of words never moves a line. */
+            val WORDS = listOf(ON_ITS_WAY, AWAY, FAILED, GONE, NONE, UNREAD, NO_FETCH)
+            /** The widest and tallest a card's picture is (the PC's rendition: `Deck.PICTURE_W`, `Deck.PICTURE_H`). */
+            const val MAX_W = 304
+            const val MAX_H = 192
+        }
+    }
 
     /** The block as words: a notice's, a harness's. */
     fun words(): String = when (this) {
         is Text -> text; is Heading -> text; is Kv -> "$key $value"; Rule -> ""
         is Item -> text; is Quote -> text; is Mono -> text
+        is Chart -> labels.indices.joinToString(" · ") { "${labels[it]} ${shown(values[it])}" }
+        is Image -> if (w == 0) "(a picture: $say)" else "(a picture, $w x $h)"
         is Table -> if (rows.isEmpty()) header.joinToString(" ") else rows.joinToString(" · ") { r -> header.indices.joinToString(" ") { "${header[it]} ${r.getOrElse(it) { "" }}" } }
     }
 }
@@ -77,8 +132,34 @@ class DeckDoc(val title: String, val blocks: List<Block>) {
                 "rule" -> Block.Rule
                 "kv" -> Block.Kv(str(b, "key") ?: "", str(b, "value") ?: "")
                 "table" -> Block.Table(cells(b["header"]), (b["rows"] as? JsonArray).orEmpty().map(::cells))
+                "chart" -> chart(b) ?: Block.Text("(a chart of the card that does not read: $b)")
+                "image" -> image(b) ?: Block.Text("(a picture of the card that does not read: $b)")
                 else -> Block.Text("(a ${kind ?: "nameless"} block: this build of the glasses does not draw it)")
             }
+        }
+
+        /** POP P6d: `{chart, unit?, rows [[label, number]], min?, max?}` as the PC describes it — a number kept as the deck wrote
+         *  it (its literal); null where it does not read (said where it stands). */
+        private fun chart(b: JsonObject): Block.Chart? = try {
+            val rows = (b["rows"] as? JsonArray).orEmpty().map { r ->
+                val p = r as JsonArray
+                (p[0] as JsonPrimitive).content to number(p[1])!!
+            }
+            Block.Chart(str(b, "chart") ?: "", rows.map { it.first }, rows.map { it.second }, str(b, "unit"), number(b["min"]), number(b["max"]))
+        } catch (e: RuntimeException) {
+            null
+        }
+
+        private fun number(e: kotlinx.serialization.json.JsonElement?): String? =
+            (e as? JsonPrimitive)?.takeIf { !it.isString && it.content.toDoubleOrNull()?.isFinite() == true }?.content
+
+        /** POP P6d: a picture's place — its address, and its size where the PC holds one (both or neither). */
+        private fun image(b: JsonObject): Block.Image? {
+            val ref = str(b, "ref") ?: return null
+            val w = (b["w"] as? JsonPrimitive)?.intOrNull ?: 0
+            val h = (b["h"] as? JsonPrimitive)?.intOrNull ?: 0
+            if (w !in 0..Block.Image.MAX_W || h !in 0..Block.Image.MAX_H || (w == 0) != (h == 0)) return null
+            return Block.Image(ref, w, h)
         }
 
         private fun str(o: JsonObject, k: String): String? = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -92,7 +173,9 @@ class DeckDoc(val title: String, val blocks: List<Block>) {
  * and can rewrite). P6b and P6d extend [KINDS] as [Block] grows.
  */
 object DeckVocabulary {
-    val KINDS: Set<String> = setOf("heading", "para", "kv", "rule", "item", "quote", "mono", "table")
+    val KINDS: Set<String> = setOf("heading", "para", "kv", "rule", "item", "quote", "mono", "table", "chart", "image")
+    /** POP P6d: the most rows a chart holds — a pixel each across the card's body at 100 % ([BodyText.CHART_W]). */
+    const val MAX_CHART_ROWS = BodyText.CHART_W
     /** The box's title band. */
     val TITLE_FACE = FontSpec(Face.SYSTEM, 13, bold = true)
     /** The body's lines and the rows. */
@@ -136,7 +219,19 @@ enum class RowMark { NONE, CHECK, CHECKED, RADIO, RADIOED }
  *  POP P6b: [mark] draws a list item's bullet before it, [bar] a quote's rule at the body's left; [face] is the line's own face
  *  (a code line's mono), null the body's. */
 class BodyLine(val text: String, val level: Int, val indent: Int = 0, val value: String = "", val rule: Boolean = false,
-               val mark: Boolean = false, val bar: Boolean = false, val face: FontSpec? = null)
+               val mark: Boolean = false, val bar: Boolean = false, val face: FontSpec? = null,
+               /** POP P6d: [value]'s level; flat [fills] inside the line (a chart's bar, a gauge's track); [art]'s [slice]. */
+               val valueLevel: Int = Level.BODY, val fills: List<Fill> = emptyList(), val art: Art? = null, val slice: Int = 0)
+
+/** POP P6d: a flat fill inside a body line, [x] from the body's left and [y] from the line's top. */
+class Fill(val x: Int, val y: Int, val w: Int, val h: Int, val level: Int)
+
+/** POP P6d (D217 ruling 2): pixels laid over [lines] lines of the body, each line drawing its own pitch-tall slice — a block with
+ *  its own height, scrolled by the same notch as text: a line chart's [plot], drawn with the card, or a picture's [image], whose
+ *  pixels come after it (until then its place says its words, [said] each wrapped at the card's width). */
+class Art(val lines: Int, private val plot: Gray8? = null, val image: Block.Image? = null, val said: Map<String, List<String>> = emptyMap()) {
+    fun pixels(): Gray8? = plot ?: image?.pixels
+}
 
 /**
  * A popover's body and rows (D96 item 10). The body: whole, its case kept, one pitch; lines past those in sight are reached by the
@@ -179,8 +274,90 @@ class BodyText(private val text: TextRasterizer) {
                         (if (i > 0) listOf(BodyLine("", Level.FAINT, rule = true)) else emptyList()) +
                             b.header.indices.flatMap { c -> kv(b.header[c], r.getOrElse(c) { "" }) }
                     }
+                is Block.Chart -> chart(b, w, { k, v -> kv(k, v) }, { t, lv -> wrapped(t, lv) })
+                is Block.Image -> picture(b) { t -> wrapped(t, Level.DIM).map { it.text } }
             }
         }
+    }
+
+    /**
+     * POP P6d (D217 ruling 3): a chart's lines at the width [w], its words and digits the deck's own, drawn as text (the cached
+     * path where `Cached text` is on), its marks flat fills of the 16 grays. `bars`: a bar a line — its label, the bar and its
+     * value beside each other where the widest label takes at most two fifths of the width and a bar keeps [MIN_BAR] px; else
+     * each label and value as a figure beside its name ([kv]) with the bar on a line under it, the whole width. A bar runs from
+     * zero to its value over the scale from the least of zero and the values to the greatest; one that is not zero is a pixel
+     * at least. `line`: the highest value, the plot ([PLOT_LINES] lines, the values in order across the width, the last one
+     * marked), the lowest value, then the first and the last value beside their labels. `gauge`: the value beside its label,
+     * the track with the value's share filled, the scale's two ends.
+     */
+    /** POP P6d (D217 ruling 4): a picture's place — as many lines as its height takes (or as its longest words wrap to, where
+     *  more), held from the first paint, so its pixels landing move no line. */
+    private fun picture(b: Block.Image, wrapped: (String) -> List<String>): List<BodyLine> {
+        val said = Block.Image.WORDS.associateWith(wrapped)
+        val art = Art(maxOf((b.h + pitch() - 1) / pitch(), said.values.maxOf { it.size }, 1), image = b, said = said)
+        return List(art.lines) { BodyLine("", Level.DIM, art = art, slice = it) }
+    }
+
+    private fun chart(b: Block.Chart, w: Int, kv: (String, String) -> List<BodyLine>, wrapped: (String, Int) -> List<BodyLine>): List<BodyLine> {
+        val p = pitch()
+        val barH = p / 2
+        val barY = (p - barH) / 2 - 2
+        fun span(lo: Double, hi: Double, v: Double, from: Int, room: Int): Pair<Int, Int> {
+            if (hi <= lo) return from to 0
+            val z = from + Math.round((0.0.coerceIn(lo, hi) - lo) / (hi - lo) * room).toInt()
+            val e = from + Math.round((v - lo) / (hi - lo) * room).toInt()
+            val len = kotlin.math.abs(e - z).let { if (it == 0 && v != 0.0 && v.coerceIn(lo, hi) != 0.0) 1 else it }
+            return (if (e >= z) z else z - len) to len
+        }
+        return when (b.form) {
+            Block.Chart.BARS -> {
+                val lo = minOf(0.0, b.numbers.min())
+                val hi = maxOf(0.0, b.numbers.max())
+                val shown = b.values.map { drawn(b.shown(it)) }
+                val labelW = b.labels.maxOf { text.measure(drawn(it), font) }
+                val valueW = shown.maxOf { text.measure(it, font) }
+                val room = w - labelW - valueW - 2 * CHART_GAP
+                if (labelW <= w * 2 / 5 && room >= MIN_BAR) b.labels.indices.map { i ->
+                    val (x, len) = span(lo, hi, b.numbers[i], labelW + CHART_GAP, room)
+                    BodyLine(drawn(b.labels[i]), Level.MID, value = shown[i], fills = listOf(Fill(x, barY, len, barH, Level.MID)))
+                } else b.labels.indices.flatMap { i ->
+                    val (x, len) = span(lo, hi, b.numbers[i], 0, w)
+                    kv(b.labels[i], b.shown(b.values[i])) + BodyLine("", Level.MID, fills = listOf(Fill(x, barY, len, barH, Level.MID)))
+                }
+            }
+            Block.Chart.LINE -> {
+                val hiAt = b.numbers.indices.maxBy { b.numbers[it] }
+                val loAt = b.numbers.indices.minBy { b.numbers[it] }
+                val plot = Art(PLOT_LINES, plot(b.numbers, w, PLOT_LINES * p))
+                wrapped(b.shown(b.values[hiAt]), Level.DIM) + (0 until PLOT_LINES).map { BodyLine("", Level.MID, art = plot, slice = it) } +
+                    wrapped(b.shown(b.values[loAt]), Level.DIM) + kv(b.labels.first(), b.shown(b.values.first())) +
+                    kv(b.labels.last(), b.shown(b.values.last()))
+            }
+            else -> {
+                val (x, len) = span(b.low!!, b.high!!, b.numbers[0], 0, w)
+                val track = listOf(Fill(0, p / 2 - 3, w, 2, Level.DIM), Fill(x, barY, len, barH, Level.MID))
+                val ends = drawn(b.min!!) to drawn(b.max!!)
+                kv(b.labels[0], b.shown(b.values[0])) + BodyLine("", Level.MID, fills = track) +
+                    (if (text.measure(ends.first, font) + KV_GAP + text.measure(ends.second, font) <= w)
+                        listOf(BodyLine(ends.first, Level.DIM, value = ends.second, valueLevel = Level.DIM))
+                    else wrapped(b.min!!, Level.DIM) + wrapped(b.max!!, Level.DIM))
+            }
+        }
+    }
+
+    /** POP P6d: a line chart's plot, [w] by [h]: [v] in order across the width (the first at the left edge, the last at the right),
+     *  the highest at the top and the lowest at the bottom ([PLOT_PAD] in from each), joined by a 2 px line, the last marked. */
+    private fun plot(v: List<Double>, w: Int, h: Int): Gray8 {
+        val g = Gray8(w, h)
+        val lo = v.min()
+        val hi = v.max()
+        val inner = h - 1 - 2 * PLOT_PAD
+        fun x(i: Int) = 1 + (i.toLong() * (w - 3) / (v.size - 1)).toInt()
+        fun y(i: Int) = PLOT_PAD + if (hi > lo) Math.round((hi - v[i]) / (hi - lo) * inner).toInt() else inner / 2
+        g.fillRect(0, h - 2, w, 1, Level.FAINT)                       // the plot's floor
+        for (i in 1 until v.size) g.line(x(i - 1), y(i - 1), x(i), y(i), Level.MID, width = 2)
+        g.fillRect(x(v.size - 1) - 2, y(v.size - 1) - 2, 4, 4, Level.BODY)
+        return g
     }
 
     /** POP P6b: a list item's lines — the bullet's room (or an ordered item's marker) [ITEM_MARK] in from its depth's indent, its
@@ -260,6 +437,8 @@ class BodyText(private val text: TextRasterizer) {
         is Block.Item -> (b.depth - 1).coerceIn(0, MAX_DEPTH) * ITEM_STEP + ITEM_MARK + text.measure(drawn(b.text), font)
         is Block.Quote -> QUOTE_INDENT + text.measure(drawn(b.text), font)
         is Block.Mono -> monoFace().let { f -> b.text.split('\n').maxOf { text.measure(Draw.dynamic(text, it, f), f) } }
+        is Block.Chart -> CHART_W
+        is Block.Image -> b.w
         else -> drawn(b.words()).split('\n').maxOf { text.measure(it, font) }
     }
     private fun kvWidth(key: String, value: String): Int = text.measure(drawn(key), font) + KV_GAP + text.measure(drawn(value), font)
@@ -267,16 +446,29 @@ class BodyText(private val text: TextRasterizer) {
     /** The lines from [scroll] on, [visible] of them, the first's top at [y]; none that passes [bottom] (an unfurl's step).
      *  FITTED, not drawn raw: the wrap already fits the width, and the fit is what makes a residue impossible rather than a
      *  matter of the two widths agreeing (review 2026-09-03). Returns how many were drawn. */
-    fun paint(g: Gray8, x: Int, y: Int, w: Int, lines: List<BodyLine>, scroll: Int, visible: Int, bottom: Int, ink: (Int) -> Int = { it }): Int {
+    fun paint(g: Gray8, x: Int, y: Int, w: Int, lines: List<BodyLine>, scroll: Int, visible: Int, bottom: Int, ink: (Int) -> Int = { it },
+              landed: Int = Int.MAX_VALUE): Int {
         val pitch = pitch()
         var n = 0
+        var met = 0                                   // POP P6d: picture lines with their pixels met so far; [landed] of them drawn
         while (n < visible && scroll + n < lines.size && y + n * pitch + pitch - 4 <= bottom) {
             val l = lines[scroll + n]
             val top = y + n * pitch
             val f = l.face ?: font
+            val art = l.art
             if (l.rule) g.fillRect(x, top + pitch / 4 * 2, w, 2, ink(l.level))
-            else Draw.fit(g, text, x + l.indent, top, Draw.dynamic(text, l.text, f), ink(l.level), f, w - l.indent, ink(Level.DIM))
-            if (l.value.isNotEmpty()) Draw.right(g, text, x + w, top, l.value, ink(Level.BODY), font)
+            else if (art != null) {
+                // POP P6d: the line's own slice of the block's pixels, centred in the body
+                // POP P6d: a picture's line before its pixels came says its words; one whose pixels have not landed is held blank
+                val px = art.pixels()
+                val y0 = l.slice * pitch
+                if (px == null) art.said[art.image?.say]?.getOrNull(l.slice)?.let { t ->
+                    Draw.fit(g, text, x, top, Draw.dynamic(text, t, font), ink(Level.DIM), font, w, ink(Level.DIM))
+                } else if ((art.image == null || met++ < landed) && y0 < px.h)
+                    g.blit(px, Rect(0, y0, minOf(px.w, w), minOf(pitch, px.h - y0, bottom - top)), x + maxOf(0, (w - px.w) / 2), top)
+            } else Draw.fit(g, text, x + l.indent, top, Draw.dynamic(text, l.text, f), ink(l.level), f, w - l.indent, ink(Level.DIM))
+            for (r in l.fills) g.fillRect(x + r.x, top + r.y, r.w, r.h, ink(r.level))
+            if (l.value.isNotEmpty()) Draw.right(g, text, x + w, top, l.value, ink(l.valueLevel), font)
             // POP P6b: drawn, never a glyph (SYM002): a bullet at the middle of the words' ink, a quote's rule down its line
             if (l.mark) g.fillRect(x + l.indent - ITEM_MARK + 4, top + text.metrics(font).ascent * 2 / 3 - 2, 4, 4, ink(Level.MID))
             if (l.bar) g.fillRect(x + 2, top, 2, minOf(pitch, bottom - top), ink(Level.DIM))
@@ -357,6 +549,14 @@ class BodyText(private val text: TextRasterizer) {
         private const val MONO_MIN = 10
         /** POP P6bF: [monoLines]' first window, in code points; it doubles until it measures past twice the width. */
         private const val MONO_HEAD = 32
+        /** POP P6d: a chart asks the card's width at 100 % (the confirm's 320 less its margins); a bar keeps [MIN_BAR] px beside
+         *  its label and value, [CHART_GAP] apart; a line chart's plot is [PLOT_LINES] lines tall, its values [PLOT_PAD] in from
+         *  its top and bottom. */
+        const val CHART_W = 304
+        const val MIN_BAR = 48
+        const val CHART_GAP = 8
+        const val PLOT_LINES = 4
+        private const val PLOT_PAD = 3
         /** An ordered item's marker, kept as its first words by the PC's parse (P6aF): "1. ", "2) ". */
         private val ORDERED = Regex("^(\\d{1,9}[.)]) (.*)$", RegexOption.DOT_MATCHES_ALL)
 

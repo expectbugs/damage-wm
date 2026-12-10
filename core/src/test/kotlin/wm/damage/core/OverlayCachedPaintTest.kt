@@ -33,7 +33,9 @@ import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.IconKind
 import wm.damage.core.gfx.Level
+import wm.damage.core.shell.Block
 import wm.damage.core.shell.DamageWindow
+import wm.damage.core.shell.DeckSpec
 import wm.damage.core.shell.DocModel
 import wm.damage.core.shell.KeyboardSurface
 import wm.damage.core.shell.ListModel
@@ -2229,6 +2231,147 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
+    /**
+     * POP P6d (D217 rulings 2, 3): a card with each chart form opened from its notice at 480 — the first flush and the whole open
+     * (measured, simulator, contract 2), the pack's model being 2 KB and 0.3 s for an 8-bar chart at 564 wide — and at 352 a
+     * notch through a line chart's plot, its slices moved a line as text is.
+     */
+    @Test
+    fun aChartCardOpensFromItsNoticeAndANotchMovesItsPlotByALine_P6d(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val cards = CHART_CARDS.mapKeys { "decks/${it.key}" } + ("decks/long" to CHART_CARDS.getValue("line").let { c ->
+                // the line card with six figures after it: at 352 it scrolls, and a notch moves the plot a line
+                val doc = c["document"] as JsonObject
+                val more = (1..6).map { kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"k$it","kind":"kv","key":"Gate $it","value":"$it min"}""") }
+                JsonObject(c + ("document" to JsonObject(doc + ("blocks" to kotlinx.serialization.json.JsonArray((doc["blocks"] as kotlinx.serialization.json.JsonArray) + more)))))
+            })
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            suspend fun open(thread: String, what: String): Read {
+                r.shell.noticeFromRecord(deckNotice(thread))
+                waitUntil(10_000, 5, { "$what: the box with its card" }) { r.shell.onLoop { r.shell.notifications.focused && r.shell.notifications.current?.deck != null } }
+                r.calm("$what: the box")
+                return r.step(what) { r.gesture(EvenHubMsg.EV_CLICK, "$what: the tap") }
+            }
+            for (form in listOf("bars", "line", "gauge")) {
+                val first = open(form, "the $form card")
+                println("OverlayCachedPaintTest: P6d, a $form chart's card opened from its notice at 480 (measured, simulator): first flush " +
+                    "${batchBytes(first.flushes.first())} B, all ${price(first)}; its description ${cards["decks/$form"].toString().toByteArray().size} B")
+                r.assertGlassMatchesBelief("the $form card")
+                r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            }
+            r.shell.services.runOnShell { rows.height = 352; r.shell.services.requestRender(rows) }; r.calm("352")
+            open("long", "the line card at 352")
+            val m = r.shell.menu
+            val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertTrue(b.hidden > 0, "the line card scrolls at 352: ${b.lines.size} lines, ${b.visible} in sight")
+            val notch = r.step("a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on") }
+            println("OverlayCachedPaintTest: P6d, a notch moving a line chart's plot at 352 (measured, simulator): ${price(notch)} — ${notch.shapes()}")
+            assertEquals(1, r.sample("moved") { m.scroll }, "a notch is one line")
+            r.assertGlassMatchesBelief("the line card, a line on")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            f.close()
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P6d (D217 ruling 4): a card holding a picture opens on its text — its first flush carries the words and the picture's
+     * place held blank at its height — and the picture lands a line a flush after it; at 352 a notch's flush carries the moved
+     * text alone and the picture lands again. A picture the PC holds no more is said in words in its place, its height kept.
+     * POP P6dF (the review's 2): a picture whose lines between its first and last are as dark as their places held blank lands
+     * whole, its glass as believed, well inside one idle tick (5 s) — a line that sends nothing leaves no flush whose end pumps
+     * the next. Not a pin of the shell's own pump: on this rig some other message comes about every 70 ms and lands the next
+     * dark line without it (measured on 8df35236: 6 dark lines 374 ms, with the pump about 60 ms).
+     */
+    @Test
+    fun anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val cards = mapOf("decks/img" to imageCard("img", 0), "decks/img/0" to wm.damage.core.app.Decks.describePicture("img", 0, IMAGE_STRIP),
+                "decks/tall" to imageCard("tall", 6), "decks/tall/0" to wm.damage.core.app.Decks.describePicture("tall", 0, IMAGE_STRIP),
+                "decks/gone" to imageCard("gone", 0),
+                "decks/dark" to imageCard("dark", 0, h = DARK_BAND_STRIP.h), "decks/dark/0" to wm.damage.core.app.Decks.describePicture("dark", 0, DARK_BAND_STRIP))
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            fun pictureLines() = m.bodyOf(m.current()!!, r.shell.layout)!!.let { b ->
+                b.lines.subList(m.scroll, m.scroll + b.visible).count { it.art?.image != null } }
+            var tapMs = 0L
+            suspend fun open(thread: String, what: String, landed: Boolean = true): Read {
+                r.shell.noticeFromRecord(deckNotice(thread))
+                waitUntil(10_000, 5, { "$what: the box with its card${if (landed) " and its picture" else ""}" }) { r.shell.onLoop {
+                    val d = r.shell.notifications.current?.deck
+                    r.shell.notifications.focused && d != null && (!landed || d.blocks.any { it is Block.Image && it.pixels != null }) } }
+                r.calm("$what: the box")
+                val t0 = System.currentTimeMillis()
+                return r.step(what) { r.gesture(EvenHubMsg.EV_CLICK, "$what: the tap") }.also { tapMs = System.currentTimeMillis() - t0 }
+            }
+            val first = open("img", "the image card")
+            val sizes = first.flushes.map { batchBytes(it) }
+            val n = r.sample("in sight") { pictureLines() }
+            println("OverlayCachedPaintTest: P6d, an image card (304 x 144) opened from its notice at 480 (measured, simulator): " +
+                "first flush ${sizes.first()} B, then ${sizes.size - 1} flushes for its $n lines, all $sizes (${sizes.sum()} B); " +
+                "the picture's description ${cards.getValue("decks/img/0").toString().toByteArray().size} B")
+            assertTrue(sizes.first() <= 1024, "the card opens on its text: its first flush is ${sizes.first()} B")
+            assertTrue(n == 6 && sizes.size >= 1 + n, "its picture lands a line a flush after the text: $n lines, flushes $sizes")
+            assertEquals(n, r.sample("landed") { m.landed }, "every line of it landed")
+            r.assertGlassMatchesBelief("the image card")
+            val box = r.sample("the box") { m.rect(r.shell.layout)!! }
+            val g = r.sample("the glass") { r.lens(true) }
+            val lit = (box.y until box.bottom).sumOf { y -> (box.x until box.right).count { x -> g[x, y] != 0 } }
+            val pic = wm.damage.core.windows.feed.Strips.unpack(IMAGE_STRIP)
+            val want = (0 until pic.h).sumOf { y -> (0 until pic.w).count { x -> pic[x, y] != 0 } }
+            assertTrue(lit >= want, "the picture's ink is on the glass: $lit lit in the box, the picture alone $want")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+
+            // P6dF: its middle lines as dark as their held places — each lands with no flush; the last still lands
+            val dark = open("dark", "the card of a picture dark between its edges")
+            println("OverlayCachedPaintTest: P6dF, a card whose picture is dark between its edges at 480 (measured, simulator): the tap's " +
+                "step $tapMs ms, flushes ${dark.flushes.map { batchBytes(it) }} — ${dark.shapes()}")
+            assertTrue(tapMs < 10_000, "the dark picture landed without waiting for another message: the tap's step took $tapMs ms")
+            assertEquals(r.sample("in sight") { pictureLines() }, r.sample("landed") { m.landed }, "every line of the dark picture landed")
+            r.assertGlassMatchesBelief("the card of a picture dark between its edges (its last line's ink with it)")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+
+            open("gone", "the card of a picture the PC holds no more", landed = false)
+            val gone = r.sample("its place") { (m.current() as DeckSpec).body!!.filterIsInstance<Block.Image>().single() }
+            assertEquals(Block.Image.GONE, gone.say)
+            assertEquals(6, r.sample("held") { pictureLines() }, "its place is held at its height")
+            r.assertGlassMatchesBelief("the card of a picture the PC holds no more")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+
+            r.shell.services.runOnShell { rows.height = 352; r.shell.services.requestRender(rows) }; r.calm("352")
+            open("tall", "the image card at 352")
+            val b = r.sample("the body") { m.bodyOf(m.current()!!, r.shell.layout)!! }
+            assertTrue(b.hidden > 0, "the card scrolls at 352: ${b.lines.size} lines, ${b.visible} in sight")
+            val notch = r.step("a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a line on") }
+            val ns = notch.flushes.map { batchBytes(it) }
+            println("OverlayCachedPaintTest: P6d, a notch over an image card at 352 (measured, simulator): first flush ${ns.first()} B, " +
+                "then ${ns.size - 1} flushes as its picture lands again, all $ns (${ns.sum()} B)")
+            assertEquals(1, r.sample("moved") { m.scroll }, "a notch is one line")
+            assertEquals(r.sample("in sight") { pictureLines() }, r.sample("landed") { m.landed }, "the moved picture landed again")
+            r.assertGlassMatchesBelief("the image card, a line on")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            f.close()
+        } finally { r.close() }
+    }
+
+    /** POP P6d: a card holding a 304 x [h] picture at `decks/<id>/0` between two paragraphs, and [more] figures after it. */
+    private fun imageCard(id: String, more: Int, h: Int = 144): JsonObject {
+        fun para(b: String, t: String) = """{"id":"$b","kind":"para","spans":[{"text":"$t","marks":[]}]}"""
+        val blocks = listOf(para("b0", "The van at the gate this morning."), """{"id":"b1","kind":"image","ref":"decks/$id/0","w":304,"h":$h}""",
+            para("b2", "Taken from the porch.")) + (1..more).map { """{"id":"k$it","kind":"kv","key":"Gate $it","value":"$it min"}""" }
+        return kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
+            "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[${blocks.joinToString(",")}]}}""") as JsonObject
+    }
+
     /** POP P6b: a deck's notice as the record holds it, its document at `decks/<thread>`. */
     private fun deckNotice(thread: String) = wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.Json.parseToJsonElement(
         """{"occ":"1","raisedAt":0,"source":"claude","body":"Tonight's build","urgency":"NORMAL","gatedBy":"Claude","state":"RAISED",
@@ -3528,6 +3671,17 @@ class OverlayCachedPaintTest {
     }
 }
 
+/** POP P6d: a card for each chart form, as the PC describes it (the snapshot scenes 08l–08q draw the same charts). */
+internal val CHART_CARDS: Map<String, JsonObject> = mapOf(
+    "bars" to """{"id":"b1","kind":"chart","chart":"bars","unit":"min","rows":[["core",41.5],["desktop",6.2],["phone",3.8],["lint",0.9],["walk",12.0],["fuzz",7.25],["mutate",55],["snap",4.1]]}""",
+    "line" to """{"id":"b1","kind":"chart","chart":"line","unit":"%","rows":[${(0 until 24).joinToString(",") { "[\"%02d:00\",%d.%d]".format(it, 48 + (it * 7) % 19, it % 10) }}]}""",
+    "gauge" to """{"id":"b1","kind":"chart","chart":"gauge","unit":"%","min":0,"max":100,"rows":[["Fresh water",62]]}""",
+).mapValues { (id, chart) ->
+    kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
+"document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"Times of the last gate, in minutes.","marks":[]}]},
+$chart]}}""") as JsonObject
+}
+
 /** POP P6b: the card of the snapshot scene `08h-deck-claude`; `Snapshot.kt` holds the same text. */
 internal const val CARD_08H_JSON = """{"id":"h1","thread":"h1","title":"Tonight's build","kind":"notice","state":"RAISED",
 "document":{"kind":"deck","id":"h1","extractor":"deck","blocks":[
@@ -3539,3 +3693,27 @@ internal const val CARD_08H_JSON = """{"id":"h1","thread":"h1","title":"Tonight'
 {"id":"b5","kind":"mono","spans":[{"text":"./gradlew :phone:assembleRelease","marks":[]}]},
 {"id":"b6","kind":"kv","key":"Size","value":"41 MB"},
 {"id":"b7","kind":"table","header":["Build","When"],"rows":[["0.87","tonight"],["0.86","Monday"]]}]}}"""
+
+/** POP P6d: a made-up picture, 304 x 144 in 16 grays — rings about its middle, as the PC's rendition holds one. */
+/** POP P6dF: a 304 x 192 picture (the card's tallest) dark but for its first and last four rows — every line between them is as dark as its place held
+ *  blank, so landing one sends nothing. */
+internal val DARK_BAND_STRIP: wm.damage.core.windows.feed.Strip = run {
+    val w = 304
+    val h = 192
+    val packed = ByteArray(w / 2 * h)
+    for (y in 0 until h) if (y < 4 || y >= h - 4) for (i in 0 until w / 2) packed[y * (w / 2) + i] = 0x9C.toByte()
+    wm.damage.core.windows.feed.Strip(w, h, false, 16, packed)
+}
+
+internal val IMAGE_STRIP: wm.damage.core.windows.feed.Strip = run {
+    val w = 304
+    val h = 144
+    val packed = ByteArray(w / 2 * h)
+    for (y in 0 until h) for (x in 0 until w) {
+        val d = Math.sqrt(((x - w / 2) * (x - w / 2) + (y - h / 2) * (y - h / 2)).toDouble()).toInt()
+        val q = if (d % 16 < 3) 0 else (15 - d / 12).coerceIn(2, 15)
+        val i = y * (w / 2) + x / 2
+        packed[i] = (if (x % 2 == 0) q shl 4 else packed[i].toInt() or q).toByte()
+    }
+    wm.damage.core.windows.feed.Strip(w, h, false, 16, packed)
+}

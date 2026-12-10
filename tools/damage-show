@@ -78,7 +78,10 @@ class Lane:
         self.send({'t': 'app', 'proto': LANE_PROTO, 'stream': str(secrets.randbits(63)), 'contracts': {}})
 
     def send(self, obj: dict) -> None:
-        b = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        self.send_text(json.dumps(obj, ensure_ascii=False, separators=(',', ':')))
+
+    def send_text(self, frame: str) -> None:
+        b = frame.encode('utf-8')
         self.sock.sendall(struct.pack('>i', len(b)) + b)
 
     def ready(self, wait: float | None) -> bool:
@@ -158,7 +161,7 @@ class Tool:
             self.say(f'cannot read {src}: {e}')
             return REFUSED
         try:
-            deck = json.loads(text)
+            deck = json.loads(text, parse_constant=not_a_number)
         except ValueError as e:
             self.say(f'{src} is not JSON: {e}')
             return REFUSED
@@ -183,9 +186,7 @@ class Tool:
             return got
         lane, conn = got
         try:
-            lane.send({'t': 'op', 'op': {'device': 'local', 'conn': conn, 'k': 1, 'window': 'decks', 'action': 'show',
-                                         'targets': [did], 'result': None, 'at': int(time.time() * 1000),
-                                         'params': {'deck': deck}}})
+            lane.send_text(show_frame(conn, did, text))
             while True:
                 f = lane.read()
                 if f.get('t') == 'ans' and f.get('conn') == conn and f.get('k') == 1:
@@ -323,6 +324,22 @@ class Tool:
             kind = 'ask' if 'rows' in deck else 'deck'
             print(f"{did:24} {kind:4} {when}  {state:10} {deck.get('title', '')}", file=self.out)
         return OK
+
+
+def not_a_number(c: str):
+    raise ValueError(f'{c} is not a JSON number: write the number, or leave the row out')
+
+
+def show_frame(conn: int, did: str, text: str) -> str:
+    """POP P6d: the show op as sent, the deck's own text spliced in whole, so its numbers keep the deck's digits (a chart's
+    2.50 stays 2.50; a long decimal is not rounded through a float and printed again)."""
+    hole = '\u0000deck\u0000'
+    frame = json.dumps({'t': 'op', 'op': {'device': 'local', 'conn': conn, 'k': 1, 'window': 'decks', 'action': 'show',
+                                          'targets': [did], 'result': None, 'at': int(time.time() * 1000),
+                                          'params': {'deck': hole}}}, ensure_ascii=False, separators=(',', ':'))
+    spot = json.dumps(hole)
+    assert frame.count(spot) == 1
+    return frame.replace(spot, text.strip())
 
 
 def config(path: Path) -> dict:
@@ -524,6 +541,14 @@ def selftest() -> int:
             lone.write_text('{"id": "lone", "title": "\\ud800"}')
             c, o, e = run(root, si.port, 'deck', str(lone))
             check('deck: text that is not UTF-8 -> 2, nothing sent', c == REFUSED and 'not UTF-8' in e and si.ops == ops, (c, e))
+            long = '0.1000000000000000055511151231257827'
+            frame = show_frame(5, 'n1', '{"id": "n1", "title": "T", "blocks": [{"t": "chart", "kind": "bars", "rows": [["a", 2.50], ["b", %s]]}]}\n' % long)
+            check('deck: sent with its own digits (2.50 stays 2.50, a long decimal is not rounded)',
+                  '["a", 2.50]' in frame and long in frame and json.loads(frame)['op']['params']['deck']['id'] == 'n1', frame)
+            nan = root / 'nan.json'
+            nan.write_text('{"id": "nan", "title": "T", "blocks": [{"t": "chart", "kind": "bars", "rows": [["a", NaN]]}]}')
+            c, o, e = run(root, si.port, 'deck', str(nan))
+            check('deck: NaN is not a JSON number -> 2, nothing sent', c == REFUSED and 'NaN is not a JSON number' in e and si.ops == ops, (c, e))
             closed = socket.socket()
             closed.bind(('127.0.0.1', 0))
             free = closed.getsockname()[1]

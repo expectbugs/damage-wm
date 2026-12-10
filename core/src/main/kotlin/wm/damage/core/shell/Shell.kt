@@ -465,6 +465,7 @@ class Shell(
     /** POP P6b: a card that landed for [address] — read off the loop, then kept with every box that names it; a box that said
      *  why it could not open says nothing any more. Safe from any thread. */
     val deckSink: wm.damage.core.app.DeckFetch.Sink = wm.damage.core.app.DeckFetch.Sink { address, desc ->
+        if (desc.containsKey("picture")) return@Sink deckPicture(address, desc)
         val doc = try { DeckDoc.of(desc) } catch (e: IllegalArgumentException) {
             Log.e("shell", "the card $address does not read (${e.message}): its box says so at a tap")
             null
@@ -477,9 +478,47 @@ class Shell(
                 n.deck = doc
                 if (n.say != null) { n.say = null; repaint = repaint || n === notifications.current }
             }
+            // POP P6d: a kept card's pictures are fetched at once, by address, as the card was — the card opens on its text either way
+            if (doc != null && (listOfNotNull(notifications.current) + notifications.queued()).any { it.deck === doc })
+                for (b in doc.blocks) if (b is Block.Image && b.w > 0) deckFetch?.want(b.ref)
             if (repaint && notifications.active && !notifications.furlingOut) composeContent()   // its height may change
         }
     }
+
+    /** POP P6d (D217 ruling 4): a card's picture that landed for [address] — read off the loop, then kept with every place that
+     *  names it (the waiting boxes' cards and the open card); the open card draws it a line a flush (the pump). */
+    private fun deckPicture(address: String, desc: kotlinx.serialization.json.JsonObject) {
+        val px = try { wm.damage.core.windows.feed.Strips.unpack(wm.damage.core.app.Decks.pictureOf(desc)) } catch (e: Exception) {
+            Log.e("shell", "the picture $address does not read (${e::class.simpleName}: ${e.message}): its place says so")
+            null
+        }
+        services.runOnShell("picture:$address") {
+            val open = (menu.current() as? DeckSpec)?.body.orEmpty()
+            var said = false
+            for (b in (listOfNotNull(notifications.current) + notifications.queued()).flatMap { it.deck?.blocks.orEmpty() } + open) {
+                if (b !is Block.Image || b.ref != address || b.pixels != null) continue
+                if (px != null && px.w == b.w && px.h == b.h) b.pixels = px
+                else { b.say = Block.Image.UNREAD; said = said || b in open }
+            }
+            if (said && menu.open) paintMenu()
+        }
+    }
+
+    /** POP P6d: what a picture's place says at the card's open while its pixels are not here — and the picture asked for again. */
+    private fun pictureWords(b: Block.Image): String {
+        if (b.w == 0) return Block.Image.NONE
+        if (b.say == Block.Image.UNREAD) return b.say
+        return when (deckFetch?.look(b.ref)) {
+            null -> Block.Image.NO_FETCH
+            wm.damage.core.app.DeckFetch.Look.ON_ITS_WAY -> Block.Image.ON_ITS_WAY
+            wm.damage.core.app.DeckFetch.Look.AWAY -> Block.Image.AWAY
+            wm.damage.core.app.DeckFetch.Look.FAILED -> Block.Image.FAILED
+            wm.damage.core.app.DeckFetch.Look.GONE -> Block.Image.GONE
+        }
+    }
+
+    /** POP P6d: a picture line of the open card is still to land (read by the harnesses' quiescence alone). */
+    @Volatile private var pictureOwed = false
 
     /** S1-2 Q3: a record of the PC's notice record, shown as the box its app's own raise showed: the source and thread
      *  of today's (`DAMAGE · <source>`, the thread after `<source>:`), the body through the app's presenter formatter
@@ -2066,6 +2105,7 @@ class Shell(
     /** POP P6b: the card as the DECK form takes it — its title in the band where the title fits there whole, else (a title wider
      *  than the widest box) the band says [CARD] and the title is the card's first heading: nothing is cut. */
     private fun cardSpec(doc: DeckDoc): DeckSpec {
+        for (b in doc.blocks) if (b is Block.Image && b.pixels == null) b.say = pictureWords(b)
         val spec = DeckSpec(doc.title, doc.blocks, data = true)
         return try { menu.requireFits(spec, layout); spec } catch (e: IllegalStateException) {
             Log.i("shell", "a card's title does not fit its band (${e.message}): drawn as its first heading")
@@ -10191,6 +10231,12 @@ class Shell(
 
         overlaysNs = System.nanoTime() - phaseT0; phaseT0 = System.nanoTime()
 
+        // POP P6d (D217 ruling 4): an open card's picture lands a line a flush, once the flush before it has gone — the card's own
+        // flush, and a notch's, carry its text alone ([MenuSurface.landed])
+        val landing = menu.open && !quiet && !comp.hasPending && !comp.needsKeyframe && menu.landNext(layout)
+        if (landing) paintMenu()
+        pictureOwed = menu.open && !quiet && menu.owes(layout)
+
         // 4. chrome rides along with content, or flushes alone on the idle tick.
         //    Telemetry (the throughput readout, the link cell) only on a
         //    gesture's own flush, an animation frame or the idle tick — never
@@ -10419,6 +10465,10 @@ class Shell(
         if (animated || slides.any { it.active } || switcher.spinning || notifications.animating) {
             post(Msg.Pump)
         }
+        // POP P6dF (the review's 2): a picture's line that landed and sent nothing (a band as dark as its place held blank) leaves
+        // no flush whose completion pumps the next line: the pump asks for itself — only after a line landed, so it repeats at
+        // most once a line in sight, and never while a deferral holds the paint (no line lands then)
+        if (landing && pictureOwed && inflightFlushes.isEmpty()) post(Msg.Pump)
     }
 
     // ------------------------------------------------------------------ build C3, stage DP2: transitions
@@ -11073,7 +11123,7 @@ class Shell(
      *  reads it. */
     private fun idleApartFromMessages(): Boolean =
         (glassesSilent || (!comp.hasPending && !comp.needsKeyframe && !comp.deferring)) && inflightFlushes.isEmpty() &&
-            noticePlayFlush == null &&                     // build K1-4a: the notice's PLAY alone in flight is a flush in flight
+            noticePlayFlush == null && !pictureOwed &&     // build K1-4a: the notice's PLAY alone in flight is a flush in flight
             !notifications.animating && slides.none { it.active } && !switcher.spinning && transition == null && transitionCloses.isEmpty() &&
             !glyphHoldKeepsWritesBack()
 

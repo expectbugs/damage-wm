@@ -86,14 +86,46 @@ class DeckParseTest {
 
     @Test
     fun aKindTheGlassesDoNotDrawYetIsRefusedNamingIt() {
-        val why = refused("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"- one\n\n| a |\n|---|\n| 1 |"},
-            {"t":"chart","kind":"gauge","rows":[["fuel",0.6]]}]}""")
-        assertTrue("the glasses draw no 'chart' block yet" in why, why)
-        // POP P6b (D209 ruling 3): items, quotes, code and tables are drawn: only chart and image are refused
-        for (k in listOf("'item'", "'table'", "'quote'", "'mono'")) assertTrue("no $k block" !in why, why)
+        // POP P6b (D209 ruling 3): items, quotes, code and tables are drawn; POP P6d: charts and images too — the refusal list
+        // names no kind the glasses cannot draw, and a fourth picture is refused in words
+        DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"- one\n\n| a |\n|---|\n| 1 |"},
+            {"t":"chart","kind":"gauge","min":0,"max":1,"rows":[["fuel",0.6]]}]}"""), noCurrency)
         DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"- one\n\n> said\n\n```\ncode\n```\n\n| a |\n|---|\n| 1 |"}]}"""), noCurrency)
-        assertTrue("the glasses draw no 'image' block yet" in refused("""{"id":"a","title":"T","blocks":[{"t":"image","path":"/x.png"}]}"""))
+        val three = (1..3).joinToString(",") { """{"t":"image","path":"/p$it.png"}""" }
+        assertEquals(listOf("image", "image", "image"), DeckParse.parse(j("""{"id":"a","title":"T","blocks":[$three]}"""), noCurrency).blocks.map { Deck.kindOf(it) })
+        assertTrue("4 images; a card holds at most 3: keep the ones he needs to see" in refused("""{"id":"a","title":"T","blocks":[$three,{"t":"image","path":"/p4.png"}]}"""))
+        assertTrue("block 0 (image): 'path' is an absolute path" in refused("""{"id":"a","title":"T","blocks":[{"t":"image","path":"p.png"}]}"""))
         DeckParse.parse(j("""{"id":"a","title":"T","blocks":[{"t":"markdown","md":"## H\n\npara **b**\n\n***"},{"t":"kv","rows":[["k","v"]]}]}"""), noCurrency)
+    }
+
+    /**
+     * POP P6d (D217 ruling 3): a chart's numbers reach the glasses as the deck wrote them — each its own JSON literal, never a
+     * double printed again ("2.50" stays "2.50", "1e3" stays "1e3") — and what cannot be drawn is refused in words, all at once.
+     */
+    @Test
+    fun aChartKeepsTheDecksOwnDigitsAndWhatCannotBeDrawnIsRefusedInWords() {
+        val d = DeckParse.parse(j("""{"id":"c","title":"T","blocks":[{"t":"chart","kind":"bars","unit":"${'$'}","rows":[["tea",2.50],["vat",1e3],["back",-4]]},
+            {"t":"chart","kind":"gauge","min":0.0,"max":100,"rows":[["fill",62]]}]}"""), noCurrency)
+        val bars = d.blocks[0]
+        assertEquals(listOf("2.50", "1e3", "-4"), bars["rows"]!!.jsonArray.map { it.jsonArray[1].jsonPrimitive.content })
+        assertEquals("""[["tea",2.50],["vat",1e3],["back",-4]]""", bars["rows"].toString(), "the literals, as the description is sent")
+        assertEquals(listOf("0.0", "100"), listOf("min", "max").map { d.blocks[1][it]!!.jsonPrimitive.content })
+        assertEquals("""{"id":"b1","kind":"chart","chart":"gauge","min":0.0,"max":100,"rows":[["fill",62]]}""", d.blocks[1].toString())
+        fun chart(c: String) = refused("""{"id":"c","title":"T","blocks":[{"t":"chart",$c}]}""")
+        assertTrue("every number written out as a JSON number" in chart(""""kind":"bars","rows":[["a","2.5"]]"""))
+        assertTrue("every number written out as a JSON number" in chart(""""kind":"bars","rows":[]"""))
+        assertTrue("every number written out as a JSON number" in chart(""""kind":"bars","rows":[["a",true]]"""))
+        assertTrue("every number written out as a JSON number" in chart(""""kind":"line","rows":[["a",1],["b",null]]"""))
+        val many = (0..DeckVocabulary.MAX_CHART_ROWS).joinToString(",") { "[\"r$it\",$it]" }
+        assertTrue("305 rows; a chart holds at most 304" in chart(""""kind":"line","rows":[$many]"""), chart(""""kind":"line","rows":[$many]"""))
+        assertTrue("a line has two rows at least" in chart(""""kind":"line","rows":[["a",1]]"""))
+        assertTrue("a gauge names its scale" in chart(""""kind":"gauge","rows":[["a",1]]"""))
+        assertTrue("a gauge's 'min' is below its 'max'" in chart(""""kind":"gauge","min":5,"max":5,"rows":[["a",5]]"""))
+        assertTrue("the gauge's value 101 is outside its scale 0..100" in chart(""""kind":"gauge","min":0,"max":100,"rows":[["a",101]]"""))
+        assertTrue("a gauge has one row" in chart(""""kind":"gauge","min":0,"max":9,"rows":[["a",1],["b",2]]"""))
+        assertTrue("'max' belong to a gauge" in chart(""""kind":"bars","max":9,"rows":[["a",1]]"""))
+        assertTrue("'kind' is one of bars, line, gauge" in chart(""""kind":"pie","rows":[["a",1]]"""))
+        assertTrue("¤ (U+00A4)" in chart(""""kind":"bars","unit":"¤","rows":[["a",1]]"""), "the unit is held against the faces")
     }
 
     @Test
