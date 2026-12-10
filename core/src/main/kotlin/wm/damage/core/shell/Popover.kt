@@ -688,19 +688,16 @@ class NoticeSurface(private val text: TextRasterizer) {
             }
         }
         if (box.h >= 16) {
-            val tw = text.measure(n.timeHHMM, fTiny)
-            // the source is a HANDLE and shares its line with the queue badge
-            // and the clock: fit it to the room before whichever comes first,
-            // or "DAMAGE · compositor" overprints both (every internal source
-            // is long enough to reach the badge — review 2 2026-09-02)
-            val srcEnd = if (queued == 0) full.right - 8 - tw - 6 else full.x + full.w / 2 - 16
-            Draw.fit(g, text, full.x + 8, full.y + srcY(fSmall), Draw.dynamic(text, n.source, fSmall),
-                lv(Level.HEAD), fSmall, srcEnd - (full.x + 8), lv(Level.DIM))
+            // the source is a HANDLE and shares its line with the queue badge and the clock. POP P7w (the lead's ruling 7; D200's
+            // `DAMAGE · cla▸ +1`): the badge stands beside the time at the right, and the handle has the room left of them — whole,
+            // or its source alone where the whole does not fit ([header]); nothing is cut
             val tinyY = full.y + srcY(fTiny)
-            if (queued > 0) {
-                drawStr(g, full.x + full.w / 2 - 12, tinyY, "+$queued", lv(Level.DIM), fTiny)
-            }
-            drawStr(g, full.right - 8 - tw, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
+            val timeX = full.right - 8 - text.measure(n.timeHHMM, fTiny)
+            val badge = if (queued > 0) "+$queued" else null
+            val badgeX = badge?.let { timeX - 6 - text.measure(it, fTiny) }
+            drawStr(g, full.x + 8, full.y + srcY(fSmall), header(n.source, (badgeX ?: timeX) - 6 - (full.x + 8)), lv(Level.HEAD), fSmall)
+            if (badge != null) drawStr(g, badgeX!!, tinyY, badge, lv(Level.DIM), fTiny)
+            drawStr(g, timeX, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
         }
         val lines = wrap.body
         val visible = if (silent) 1 else maxLinesFor(n, l)
@@ -755,6 +752,16 @@ class NoticeSurface(private val text: TextRasterizer) {
         return box
     }
 
+    /** POP P7w (the lead's ruling 7): the header's words in [room] px — the handle [source] whole (`DAMAGE · claude`) where it fits, else
+     *  its source alone (`claude`); a source that does not fit alone raises, as a row does: a header is never cut. */
+    fun header(source: String, room: Int): String {
+        fun w(s: String) = text.measure(Draw.dynamic(text, s, fSmall), fSmall)
+        if (w(source) <= room) return source
+        val alone = source.removePrefix(HANDLE)
+        check(alone != source && w(alone) <= room) { "the notice header \"$source\" is ${w(alone)} px wide${if (alone != source) " as \"$alone\"" else ""}, its room $room: a header is never cut" }
+        return alone
+    }
+
     /** The width of the bar's run [span] the timer has lit: [GRACE_STEPS] equal parts, each a multiple of 4 px. */
     fun barShare(span: Int, focused: Boolean, graceStep: Int): Int =
         if (focused) span else span * graceStep / Notifications.GRACE_STEPS / 4 * 4
@@ -764,6 +771,10 @@ class NoticeSurface(private val text: TextRasterizer) {
          *  form's [Layout.notificationMax], which is why [bodyLines] must know
          *  which form it is wrapping for. */
         const val SILENT_W = 200
+
+        /** The shell's own sources' handle before the source (`Shell`'s notices: `"DAMAGE · $source"`) — what [header] leaves out where
+         *  the whole does not fit. */
+        const val HANDLE = "DAMAGE · "
 
         /** POP P3b: the rows a box shows under its body — the first and [n]'s actions — or none (no action; the emergency band).
          *  POP P5: an ask's — its choices, its text row, Done. */

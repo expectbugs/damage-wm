@@ -22,6 +22,8 @@ import wm.damage.core.shell.Shell
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.text.Faces
+import wm.damage.core.text.FontSpec
+import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.SimTransport
 
 /**
@@ -49,8 +51,7 @@ class NoticeActionsTest {
     private val heights = ShellSettings.HEIGHTS.map { Layout(Rect(0, 0, 640, it)) }
 
     /** [body] with the surface of a shell whose Global Font, Font size and Font style are these, for every one there is. */
-    private fun everyFont(body: (what: String, face: String, scale: Double, style: String, s: NoticeSurface) -> Unit) {
-        val awt = AwtText()
+    private fun everyFont(awt: TextRasterizer = AwtText(), body: (what: String, face: String, scale: Double, style: String, s: NoticeSurface) -> Unit) {
         val tmp = Files.createTempDirectory("notice-actions")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -62,6 +63,97 @@ class NoticeActionsTest {
                 body("$face ${Math.round(scale * 100)} % $style", face, scale, style, shell.notifications.surface)
             }
         } finally { scope.cancel(); tmp.toFile().deleteRecursively() }
+    }
+
+    /** [base], with every string it draws kept. */
+    private class Kept(private val base: TextRasterizer) : TextRasterizer by base {
+        val drawn = ArrayList<String>()
+        override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) { drawn += text; base.draw(surface, x, y, text, font, level) }
+    }
+
+    /**
+     * POP P7w: every source the product can put in a notice's header, collected from the code: the shell's own sources (each a
+     * `"DAMAGE · $source"`: what `notifyInternal`, `notifyFromHost`, `raiseFault` and `raiseHostFault` are called with, a fault's
+     * `source = "…"`, a window's id for its own notices, the record's `NOTICE_SOURCE` and `SOURCE` constants, the literal handles) and
+     * the phone's error notices (the logged ERROR's tag, through `notifyInternal`). The record's `claude` is a window id's sibling: named.
+     */
+    /** POP P7w, the lead's FINDING (`POP-P7w-built.md`, said first): the phone's error notices (`ShellService.errorNotice`: a logged
+     *  ERROR's tag as the source) whose tag does not fit the header alone in the silent form (200) at some size and badge — and two,
+     *  `remote-transport` and `transport-server`, in the window form (248) at 130 % with `+10` or more queued. Ruling 7 raises there. */
+    private val RAISED_TAGS = sortedSetOf("content-host", "feed-remote", "music-android", "music-enrich", "music-remote", "remote-transport",
+        "tmux-remote", "torrents-remote", "transport-server")
+
+    private fun sources(): Set<String> {
+        var root = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath()
+        while (!Files.isDirectory(root.resolve("core/src/main/kotlin"))) root = root.parent ?: error("no core/src/main above ${System.getProperty("user.dir")}")
+        val calls = Regex("""(?:notifyInternal|notifyFromHost|raiseFault|raiseHostFault)\(\s*"([^"$]+)"""")
+        val named = Regex("""(?:source = |NOTICE_SOURCE = |const val SOURCE = |const val WINDOW = |"DAMAGE · )"([^"$]+)"""")
+        val handle = Regex(""""DAMAGE · ([a-z]+)"""")
+        val tags = Regex("""Log\.e\(\s*"([^"$]+)"""")
+        val out = sortedSetOf("claude")
+        for (dir in listOf("core/src/main/kotlin", "desktop/src/main/kotlin", "phone/src/main/kotlin")) Files.walk(root.resolve(dir)).use { files ->
+            for (f in files.filter { it.toString().endsWith(".kt") }) {
+                val t = Files.readString(f)
+                for (re in listOf(calls, named, handle)) re.findAll(t).forEach { out += it.groupValues[1] }
+                if (!dir.startsWith("desktop")) tags.findAll(t).forEach { out += it.groupValues[1] }     // the PC's logged errors are no notices
+            }
+        }
+        out.removeAll { it.isBlank() || it.length > 40 || ' ' in it }        // a lyric's or a feed item's `source = "…"` is no notice's
+        return out
+    }
+
+    /**
+     * POP P7w (the lead's ruling 7; D200: `DAMAGE · cla▸ +1` on the glass): the header draws its source whole — `DAMAGE · <source>`
+     * where that fits, `<source>` alone where it does not — beside the queue badge and the time, in every face, Font size and Font
+     * style Global offers, in the window form (248) and the silent form (200), at the four heights, with no badge, `+1` and `+12`,
+     * for every source the product can put there ([sources]). The pin: `DAMAGE · claude` with `+1` in Clear Sans at 100 % draws whole.
+     * Red on the tree before it (`3737cc7e`): the handle was cut before a badge at the box's middle, a mark after it.
+     */
+    @Test
+    fun theHeaderDrawsItsSourceWholeInEveryFont_P7w() {
+        val srcs = sources()
+        assertTrue(srcs.containsAll(listOf("claude", "compositor", "transport", "bastion", "health", "feed", "torrent", "tmux", "shell")), "the sources: $srcs")
+        val kept = Kept(AwtText())
+        val bad = ArrayList<String>()
+        val alone = LinkedHashMap<String, MutableSet<String>>()     // the sources drawn alone, by face, size and form, with +1 at 480
+        var pin: String? = null
+        val fails = sortedMapOf<String, MutableSet<String>>()     // the sources that raise: by size, form (W 248, S 200) and badge
+        everyFont(kept) { what, face, scale, _, s ->
+            for (l in heights) for (silent in listOf(false, true)) for (q in listOf(0, 1, 12)) for (src in srcs) {
+                val n = Notifications.Notice("DAMAGE · $src", "t", "One line", "23:59")
+                val g = Gray8(640, 480)
+                kept.drawn.clear()
+                val form = "$what, ${if (silent) "silent" else "window"} form, height ${l.safe.h}, +$q, \"${n.source}\""
+                try {
+                    s.paint(g, l, silent, n, s.boxRect(n, 4, l, silent), focused = true, engine = false, graceStep = Notifications.GRACE_STEPS, scroll = 0, queued = q)
+                } catch (e: IllegalStateException) {
+                    // the lead's FINDING (POP-P7w-built.md): only a phone error notice's log tag may raise, never in the window
+                    // form with a one-digit badge, and a raise is the "never cut" one
+                    if (src !in RAISED_TAGS || (!silent && q < 10) || "a header is never cut" !in (e.message ?: "")) bad += "$form raises: ${e.message}"
+                    fails.getOrPut(src) { sortedSetOf() } += "${Math.round(scale * 100)}% ${if (silent) "S" else "W"}+$q"
+                    continue
+                }
+                val head = kept.drawn.firstOrNull()
+                if (head != n.source && head != src) bad += "$form is drawn as \"$head\""
+                if (src == "claude" && q == 1 && !silent && l.safe.h == 480 && face == "Clear Sans" && scale == 1.0 && what.endsWith("default")) pin = head
+                if (q == 1 && l.safe.h == 480 && head == src)
+                    alone.getOrPut("$face ${Math.round(scale * 100)} %, ${if (silent) "silent" else "window"} form") { sortedSetOf() } += src
+            }
+        }
+        println("NoticeActionsTest: P7w, ${srcs.size} sources: $srcs")
+        alone.forEach { (k, v) -> println("NoticeActionsTest: P7w, $k, +1: ${v.size} of ${srcs.size} drawn alone: $v") }
+        fails.forEach { (k, v) -> println("NoticeActionsTest: P7w raises: \"$k\" at $v") }
+        assertEquals("DAMAGE · claude", pin, "the pin: DAMAGE · claude with +1 at 100 % draws whole")
+        assertTrue(bad.isEmpty(), "${bad.size} headers not drawn whole: ${bad.take(12).joinToString("; ")}")
+        assertEquals(RAISED_TAGS, fails.keys.toSortedSet(), "the sources whose header raises somewhere (a new one, or one cured: the record follows)")
+        // a source that does not fit even alone raises, as a row does: nothing is cut
+        everyFont(kept) { what, _, _, _, s ->
+            if (what != "Clear Sans 100 % default") return@everyFont
+            val n = Notifications.Notice("DAMAGE · " + "w".repeat(60), "t", "One line", "23:59")
+            val said = try { s.paint(Gray8(640, 480), heights[0], false, n, s.boxRect(n, 4, heights[0], false), true, false, Notifications.GRACE_STEPS, 0, 1); "drawn" }
+                catch (e: IllegalStateException) { e.message ?: "" }
+            assertTrue("a header is never cut" in said, "a header wider than its box raises: $said")
+        }
     }
 
     @Test

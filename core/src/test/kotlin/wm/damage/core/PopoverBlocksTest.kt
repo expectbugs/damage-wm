@@ -44,7 +44,9 @@ class PopoverBlocksTest {
 
     /**
      * Pixels equal before and after (D96 item 10: no third paint): a menu, a notice and a confirm, in the forms the surfaces draw,
-     * are drawn through the shared paint as `e181161c` drew them. The checksums are that tree's, taken by this test there.
+     * are drawn through the shared paint as `e181161c` drew them. The checksums are that tree's, taken by this test there — but for
+     * the four notices with a queue badge (`scrolled`, `step 5` at 480 and 288), taken again by this test at POP P7w (the lead's
+     * ruling 7: the badge stands beside the time, no longer at the box's middle; every other picture unchanged).
      */
     @Test
     fun aMenuANoticeAndAConfirmAreDrawnAsBefore_P4b() {
@@ -254,10 +256,10 @@ confirm 480 stop 1 e36c2051
 confirm 480 stop 2 7be22925
 confirm 480 second c96e7d09
 notice 480 focused e055f8fa
-notice 480 scrolled 1753024c
+notice 480 scrolled 45d11146
 notice 480 one line 8af92260
 notice 480 step 0 4ce141ba
-notice 480 step 5 94464309
+notice 480 step 5 a429a302
 notice 480 engine 8a2b16c3
 notice 480 silent 437dacc7
 notice 480 silent one 35b77bb5
@@ -282,10 +284,10 @@ confirm 288 stop 1 9a1f3a4a
 confirm 288 stop 2 c605c418
 confirm 288 second d12c49fc
 notice 288 focused d58624a9
-notice 288 scrolled acf8c033
+notice 288 scrolled d6f2f4c7
 notice 288 one line 3df2e29c
 notice 288 step 0 b557c797
-notice 288 step 5 806445f
+notice 288 step 5 50b301c1
 notice 288 engine b9c0e089
 notice 288 silent 845903b5
 notice 288 silent one b4f16628
