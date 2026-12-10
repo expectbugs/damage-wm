@@ -42,7 +42,8 @@ family's modal stack, its dim, the one confirm and decks; The Batman and CRT off
 Tmux's scrollback on the kernel's slide; the simulator's side of the next firmware's effects (`FIRMWARE.md` §12).
 On `main` past that build: an ask answered on the glasses (the popover family's stage P5); a card or an ask from a
 Claude Code session on the PC, the card opened from its notice on the glasses and drawing a chart and pictures, the
-`Claude` Settings category and Files' `Claude` location (stage P6, its first four parts); Music's Bars, Mirror bars
+`Claude` Settings category and Files' `Claude` location, and a notch inside such a box sent as one copy and a fill,
+a picture's landed lines kept through it (stage P6); Music's Bars, Mirror bars
 and Meter visualizers as programs the glasses play.
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md) §18 (2026-11-29): first the glasses kit
