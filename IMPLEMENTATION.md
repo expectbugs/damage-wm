@@ -1231,7 +1231,7 @@ hardening".
   written into the top 16 KiB of the stage reserve (`CfwModes.NOTICE_REGION`, `Shell.pumpNoticeStage`) and counted by
   the ledger; tags `0xE000 + n` (0.83). Elsewhere the timer is the phone's own steps; Unfurl is always the phone's.
   `NoticeEngineTest`, `NoticeTimerTest`, `NoticeTimerRenderTest` (desktop).
-- **Held lanes** (Music's motion update, stages L, S and W; `shell/WindowLanes.kt`, `windows/music/MusicMotion.kt`; at
+- **Held lanes** (Music's motion update, stages L, S, W, V1a and V1b; `shell/WindowLanes.kt`, `windows/music/MusicMotion.kt`; at
   stage 5 on a 256 KiB session with BIND, `ShellServices.lanesInForce`): a window in front declares rects the glasses
   animate while it keeps painting (`DamageWindow.lanes` → `LaneSpec`: rects, a key whose change plans again, period
   and steps, the records and font its programs read, a planner). The shell plays one version-2 OWN program a stretch:
@@ -1243,17 +1243,19 @@ hardening".
   what the mirror holds; no chain starts in the pump that ended one. The lens's clock is the PLAY's landing
   (`WindowLanes.flushDone`); a PLAY-AFTER landing over 100 ms late restarts the chain, and so does a next stretch not
   ready 100 ms past its due step 1 (`WindowLanes.next`: its area unproven, no plan); three refusals in a session
-  turn the lanes off. Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), Bars and Mirror
-  bars (`barsLanes`, and in the Wipe's set beside a line that fits it, decided once a line; beside one that does not, the Wipe's
-  own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`), the
+  turn the lanes off, and so does the stage lane going off for the session (`lanesInForce` reads `stageFailed`). Music: the bar (`MusicMotion.barLanes`), Scope's strip in Music Mode (`scopeLanes`), Bars, Mirror
+  bars and Meter (`stripLanes` over the strip's set, `BarsSet` or `MeterSet`, and in the Wipe's set beside a line that fits it,
+  decided once a line by `chooseSet`, the one function the window, the rehearsal and the rig ask; beside one that does not, the
+  Wipe's own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`,
+  `MeterViz.paintMeter`, which is also the meter's phone frames), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
   one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
   seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
   damage, the pre-merge keeps to a side of it, a cached string's box grown into it goes as pixels), the
   time text each second (`MusicGlasses.scheduleTimeTick`); `MpvSink` ages its place by the time since its last
   `time-pos`; `ClockSkew` journals the PC–phone wall-clock difference (`clocks:`). `MusicLaneShellTest`,
-  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicLaneVectorsTest`, `--motion-check`'s
-  `music-scope-*`, `music-wipe-*`, `music-bars-*` and `music-mirror-*` strips.
+  `MusicLaneFuzzTest`, `ScopeLaneTest`, `WipeLaneTest`, `MusicBarsTest`, `MusicMeterTest`, `MusicLaneVectorsTest`,
+  `--motion-check`'s `music-scope-*`, `music-wipe-*`, `music-bars-*`, `music-mirror-*` and `music-meter-*` strips.
 - **Text rows** (C4 K3–K4; stage 6 with DamageCaps bit 12; the records `FIRMWARE.md` §8.4–§8.5, the phone's rules
   §8.9): where `ResidentRows.notInForce` gives no reason — bit 12, stage 6 armed with EFFECTS in force, Global `Cached
   text` on, a 256 KiB session with BIND — a list's rows go to the glasses as text. `motion/RowRecords.kt` describes each

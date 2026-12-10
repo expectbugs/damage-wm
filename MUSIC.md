@@ -391,7 +391,7 @@ Notify · track change (on) · queue end (on) · route loss (on) · PC unreachab
 (on) · Output (supplier: Auto + devices) · Quality (High/Standard/Saver/Lossless) · Channels (mono
 default/stereo) · Normalization (on) · Default mode (Shuffle) · Prefetch (1/2/3/5/10) · Lyrics
 offset (−500…+500 by 50, per output device) · Lyrics sources (LRCLIB+local / +NetEase /
-+Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Mirror bars/Scope/Pulse/Meter) · Visualizer rate (4/8/12; the phone's frames: Pulse, below stage 5, a line that misses the set beside the strip) · Music Mode:
++Musixmatch) · Lyrics effect (None/Wipe; Wipe) · Visualizer (Off/Bars/Mirror bars/Scope/Pulse/Meter) · Visualizer rate (4/8/12; the phone's frames wherever the glasses do not play the strip) · Music Mode:
 Card/Lyrics/Visualizer/Queue peek/Clock/PC link (on/off each) · Spotify fallback (auto/never) ·
 Sleep (off/after track/15/30/60/90) · Pre-transcode library (action) · Rescan library (action) ·
 Size · Font/Font size/Font style/Depth (automatic). Global gains **Phone notifications** (off).
@@ -614,16 +614,20 @@ at each switch the new line stands whole at full brightness from its stamp until
 line no set holds is the phone's frames as W's (`fits no area`) beside the bars' own set. Below stage 5 and wherever the lanes
 do not run, Bars is the phone's 24-bar form and Mirror bars the same renderer mirrored about the strip's centre line.
 
-**Meter — built** (stage V1b; Music Mode only, with Meter chosen and the track's RMS envelope in hand). Two bars over
-a scale of twelve unlit blocks (level 1) with 2-px seams; each bar's fill (level 8) covers the scale from the left at
-its true width (the RMS level of its 20-ms slot, of 15, of the scale's width), the lower bar 20 ms behind the upper
-(the envelope is mono; the lag is said as what it is); each bar's tick (4 px at level 12) has its right edge on the
-held peak (`MeterViz.peakFrac`: the loudest of the last 1.2 s, each slot decayed by its age), so it holds and falls
-while the fill drops at once. The glasses play it in five tracks whatever the layout (5 alone, 7 beside the card's
-bar or the Wipe, 8 beside both — so its count never changes): the scale, drawn once a stretch and never moved (a
-scaled record's columns follow its width, `FIRMWARE.md` §7.5, so the seams need a DRAW of their own); each fill, a
-one-pixel record at level 15 drawn 1 + px wide from one column left of the scale and clipped by its row (a silent bar
-shows nothing), its width moved by a table; each tick, the same record moved by a table. ONE look across the ladder:
+**Meter — built** (stages V1b and V1bF; Music Mode only, with Meter chosen and the track's RMS envelope in hand). Two
+bars of twelve blocks with 2-px seams that stay dark throughout, in the lit part too; each bar's fill (level 8) lights
+it from the left at its true width (the RMS level of its 20-ms slot, of 15, of the scale's width: sixteen widths, most
+ending mid-block), the rest of the bar unlit (level 1); the lower bar 20 ms behind the upper (the envelope is mono; the
+lag is said as what it is); each bar's tick (4 px at level 12, whole over a seam) has its right edge on the held peak
+(`MeterViz.peakFrac`: the loudest of the last 1.2 s, each slot decayed by its age), so it holds and falls while the
+fill drops at once. At rest the unlit blocks alone. The glasses play it in five tracks whatever the layout (5 alone,
+7 beside the card's bar or the Wipe, 8 beside both — so its count never changes): each fill, a one-pixel record at
+level 15 drawn 1 + px wide from one column left of the scale and clipped by its row (a silent bar shows the unlit row
+alone), its width moved by a table, the first fill's track holding the unlit level under the two bars' box (every
+later meter track lies inside it, `FIRMWARE.md` §7.2); then one mask over that box, drawn once a stretch at level 0 with
+the transparency option (a source 0 is skipped before the level table, §5.4, §7.5), which cuts the seams and the air
+row to 0 and nothing else — a scaled record's columns follow its width (§7.5), so the seams need a DRAW of their own;
+then each tick, the same record moved by a table, on top. ONE look across the ladder:
 the phone's frames (below stage 5, wherever the lanes do not run, and for a line that misses the shared set) are the
 same paint (`MeterViz.paintMeter`), which is also the lane's truth. Alone or with the card's bar a stretch is 255
 steps, 8.47 s (modeled); its program is 308 B (428 B with the card's bar), its area about 2.4–2.6 KB raw and 0.4–0.75 KB deflated (measured on
@@ -665,7 +669,7 @@ free geometry, so each one is built from those:
 |---|---|---|
 | Bars, Mirror bars | 5–8 wide spectrum bars, a height step each 33 ms (8 with the card's bar and the Wipe off, 5 with both on; judged on his face) | built: one track a bar, the scaled DRAW of a one-row record, its table moving height and level together |
 | Scope | the waveform scrolling past a fixed playhead | built: one cell list of the RMS columns a stretch, the field panned at a constant rate |
-| Meter | two level bars over a fixed scale, with peak-hold ticks | built: five tracks — the scale drawn once, two fills whose width follows a table, two ticks moved by one |
+| Meter | two level bars over a fixed scale, with peak-hold ticks | built: five tracks — two fills whose width follows a table, one mask drawn once that cuts the seams through them, two ticks moved by one |
 | Pulse | the card swelling in brightness and depth on the beat | a DRAW's level ramp and per-lens shift |
 | Depth spectrum (ours) | bass, mids and highs on three depth planes, each coming forward on its hits | per-lens shifts by band group |
 | Rain in tempo (ours) | the Matrix rain, its speed and density following the track's energy | the rain record of §7.6 |
