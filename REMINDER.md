@@ -55,11 +55,13 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   Global Pulse at stage 7 (K5), the differential fuzz's C4 pieces (FZ) with the simulator brought to the contract in
   two places (FZS), the popover line to the deck (P2–P4b) and the second animation family's simulator side (AK1:
   `FIRMWARE.md` §12's additions in the simulator and the Motion DSL, the v7 vectors). Stages 6 and 7 are built and
-  not armed: the ladder changes only on his word. **Since 12-09 `main` also holds the popover family's stages P5 and
-  P6a + P6b** (an ask answered on the glasses: its choices, a typed line, `Done`; the Claude path: a card or an ask
-  from a Claude Code session on his PC through `tools/damage-show`, the card opened from its notice on the glasses)
-  **and Music's Bars and Mirror bars as programs the glasses play** (stage V1a; the whole core suite at the last of
-  the three landings 2,733 / 0), **none of which is in 0.87:** the battery ran before them, and what is staged on his
+  not armed: the ladder changes only on his word. **Since 12-09 and 12-10 `main` also holds the popover family's
+  stages P5, P6a + P6b, P6d and P6c** (an ask answered on the glasses: its choices, a typed line, `Done`; the Claude
+  path: a card or an ask from a Claude Code session on his PC through `tools/damage-show`, the card opened from its
+  notice on the glasses; a card that draws a chart — bars, a line, a gauge — and pictures, its text first and a
+  picture's lines after; the `Claude` Settings category, Files' `Claude` location, a card that arrives late kept for
+  his next open) **and Music's Bars, Mirror bars and Meter as programs the glasses play** (stages V1a and V1b; the
+  whole core suite at the last landing, 12-10, 2,758 / 0), **none of which is in 0.87:** the battery ran before them, and what is staged on his
   word is the battery's product tree with documents and test code (`665a873c`). Also on `main` since 12-01 and 12-03: the race cure, the popover's
   first stage, the film tool (`desktop --film`, a cue sheet and a verdict on every take) and the scrolled bodies'
   first stage (Tmux's scrollback on the kernel's slide with 100 context lines; Reader laid out from its images'
@@ -69,10 +71,12 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   `2fd0fd0`'s, the newer commits are host lists and a README sentence), with `c4` (`0bfb369`, `0x3dff`) beside it;
   neither is pushed. The candidate's image (sha256 `7c856db8…01b5`, 4,448,875 B) builds to the same bytes (12-01, and
   twice on 12-08), `tools/verify.py` 46 of 46 and its `--selftest` 120 of 120, and the fork's three host runners exit
-  0 over `main`'s vector folder; it is not in `fws/` and nothing is prepared for flashing. **The vectors:** 334 files
-  on `main`; 329 name `0x11fdff`, the candidate's feature word, and five keep older builds' lists by design (the rule:
-  `FIRMWARE.md` §12.13); on the PC the simulator and the candidate's host build answer those 329 alike (stage VW,
-  12-08). Nothing of this is measured on the glasses. The steps left: Next.
+  0 over `main`'s vector folder; it is not in `fws/` and nothing is prepared for flashing. **The vectors:** 340 files
+  on `main`; 335 run on `0x11fdff`, the candidate's feature word (301 name it; the 34 of contracts 1 and 2 carry no
+  list), and five keep older builds' lists by design (the rule: `FIRMWARE.md` §12.13); on the PC the simulator and the
+  candidate's host build answered the 329 of 12-08 alike (stage VW). Since then V1a's four and V1b's two lane files
+  were added and the 14 ship acts that P6c's `Claude` row moved were recorded again, all filled by the fork's runner
+  (no firmware change). Nothing of this is measured on the glasses. The steps left: Next.
 - **Owed with other changes** (§103.6): the rate job for `WindowListShellTest`'s K12S3a. The local-rules race that could leave the cursor on two rows and the test rig's wake loop
   reading its clock outside the model's lock are cured and on `main`. The two rigs FLK2B corrected (`MusicHostsTest`,
   `GlyphSubsetShellTest`) are on `main`; their forty-run rates, each class alone on `wip/087-flk2` `1b02cbc1`:
@@ -142,12 +146,12 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   so a notch the product ended in 575 ms was seen after seconds, and that once not within the wait's 30 s. Cured as
   a class in test code (stage FLK3B, on `main`: eleven such waits decide in one sample on the loop); the class alone,
   twenty times, 0 red, and ten more classes on the changed rigs twenty times each, 0 red. Neither cure changes a
-  product file: the battery's result on 0.87's product tree stands. **In the tree:** 338 vector files; the mutation
-  list 1,383 rows, all applying (since the battery: P5's nine, V1a's fifteen, P6's nineteen). The slow set, made from
-  the whole run of P6's landing: 172 of 2,733 tests, 58.5 of 73.4 minutes. At P6's landing (12-09, the last of that
-  day's three merges; the merge's gate, measured on the PC): the whole core suite 2,733 / 0, the desktop suite
-  111 / 0, the conformance step 300 / 0, the sequence fuzz 61 / 0, the oracle walk twice (9 and 9), `--local-check`
-  and `--motion-check` ALL HOLD, lint 0.
+  product file: the battery's result on 0.87's product tree stands. **In the tree:** 340 vector files; the mutation
+  list 1,404 rows, all applying (since the battery: P5's nine, V1a's fifteen, P6's nineteen, P6d's four, P6c's one,
+  V1b's sixteen). The slow set, made from the whole run of V1b's landing: 179 of 2,758 tests, 59.6 of 74.4 minutes. At
+  V1b's landing (12-10, the last of that day's merges; the merge's gate, measured on the PC): the whole core suite
+  2,758 / 0, the desktop suite 115 / 0, the shell's set 201 / 0, the conformance step 300 / 0, the sequence fuzz
+  61 / 0, the oracle walk twice (9 and 9), `--local-check` and `--motion-check` ALL HOLD, lint 0.
 
 ## Open from the documents' audit (2026-11-23)
 
@@ -179,10 +183,12 @@ remaining glasses windows, then the system entire; every run sized first and bot
 are). (c) The full battery on 0.87 is done (the counts); what is left of it is his word for staging C4's APK (the
 `release` variant) and for the PC deploy, the one feature word no host build on hand runs (`0x3fdff`) and the lists
 for the image after C4. (d) The flash sitting: his in-the-moment go, one lens at a time (`FORK.md` §7); the
-reader's verdict on `ShipRowsListTest` is in (the rig's, cured: the counts). **Beside it:** the popover family's stages P5 (ASK) and
-P6a + P6b (the Claude path: the PC's half, and the card on the glasses) are on `main` since 12-09 (Where we are), as
-are Music's Bars and Mirror bars (V1a). Next in each line: P6c (the `Claude` Settings category, Files' location),
-P6d (chart and image on a card), then P7 and P8 (the pack `private/packs/POP-P6.md`); Music's Meter (V1b). **After the flash, by his ruling of 2026-12-02:** the
+reader's verdict on `ShipRowsListTest` is in (the rig's, cured: the counts). **Beside it:** the popover family's stages P5 (ASK),
+P6a + P6b (the Claude path: the PC's half, and the card on the glasses) and P6d (a chart and pictures on a card) are
+on `main` since 12-09 and P6c (the `Claude` Settings category, Files' location) since 12-10 (Where we are), as are
+Music's Bars and Mirror bars (V1a, 12-09) and Meter (V1b, 12-10). Next in each line: P6e (a notch inside a box as a
+copy and a fill; built, in review, not on `main`), then P7 and P8 (the pack `private/packs/POP-P6.md`); Music's later
+visualizers (Pulse, then our own: `MUSIC.md` §14 C). **After the flash, by his ruling of 2026-12-02:** the
 remaining animation families, Music's visualizers and Pulse → the scrolled bodies' stages S2–S5 (Reader and Tmux
 scrolling: "essential, they must be smooth and responsive") → the consistency pass → his video →
 the lyrics upgrade and the remaining windows.
@@ -204,9 +210,9 @@ the lyrics upgrade and the remaining windows.
    ruling 4; his go of 2026-11-30): text rows on every window (ladder stage 6) and Global `Pulse` (stage 7); the
    firmware clock and chrome are not in it. Its phone side is on `main` (Where we are; the steps: From here).
 3. **Beside it:** the lint rule that refuses a new import between the kernel side and the glasses side (the first
-   code item, §18.2 ruling 5); the rest of the popover family (`POPOVER.md`, K1-4; stages P1–P6b are on `main`, P6c and P6d are next) on
+   code item, §18.2 ruling 5); the rest of the popover family (`POPOVER.md`, K1-4; stages P1–P6d are on `main`, P6e is in review) on
    the general notice-and-ask shape of `final_form.md` §2.5; Music's visualizers and line-timed lyrics (`MUSIC.md` §14 B and C; the bar with its timer
-   and Scope are in 0.85; Bars and Mirror bars are on `main`, Meter is next).
+   and Scope are in 0.85; Bars, Mirror bars and Meter are on `main`, Pulse is next).
 4. **K2–K4** with his verdict stops, the consistency pass, then **his video**. **S1-4's** half B follows his sitting
    on half A (in 0.85, §97.5). Built and in 0.85, his look owed: S1-5, and the health view (R-b).
 5. **After the video:** the remaining glasses windows (Lists with the helper, Messages, Notices, Info), each a
@@ -318,7 +324,7 @@ his shelf's titles in a tracked file; tests use made-up ids such as `sensor.fres
 - **On-glass verdicts owed**, taken once at K's stops (§16.1: K2 Files, Torrents; K3 Music, Tmux, Feed; K4 Games):
   Torrents + the keyboard; Files; Games (`HOLDEM.md` §17.4); Music (the grants, `DAILY.md`); Tmux. **Feed polish**
   (§43.6, `FEED.md` §8.3) → K3; never re-open `FEED.md` §1's verdicts (verdict 15 amended by `CONTRACT.md` §14 (a) row
-  1). `POPOVER.md`: stages P1–P6b on `main`, the rest in K1 on the general notice-and-ask shape (`REPLAN.md` §18.3 step 3). **Next windows,
+  1). `POPOVER.md`: stages P1–P6d on `main`, the rest in K1 on the general notice-and-ask shape (`REPLAN.md` §18.3 step 3). **Next windows,
   after the video** (§18.3 step 5): Lists (Reminders, its helper as the first station), Messages (Mail, SMS and chat
   as one window), Notices, Info — each a headless core with its glasses presenter, the other interfaces' presenters
   added when those interfaces exist; FF1 (§10.9) first if he says so.
