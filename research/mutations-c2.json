@@ -20909,7 +20909,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                minOf(PopoverStack.STEP, contentD)).also { noticePlane = it })",
+    "                minOf(menuPlane(contentD) + PopoverStack.STEP, contentD)).also { noticePlane = it })",
     "                0).also { noticePlane = it })"
    ]
   ],
@@ -20921,7 +20921,7 @@
    "aMenuOpenedOverAShownNoticeKeepsItBeneathOneStepBack_P3a",
    "aNoticeArrivingOverAMenuShowsBeneathItAndComesUpAtItsClose_P3a"
   ],
-  "note": "P3a (D54 item 6, POPOVER.md 3.4): the box beneath a menu stays at plane 0 (no step back); its run also prices the step (the open's flush without it)",
+  "note": "P3a (D54 item 6, POPOVER.md 3.4): the box beneath a menu stays at plane 0 (no step back); its run also prices the step (the open's flush without it). POP P6cF: re-pointed (the step is now behind the menu's own plane, a Claude card's clamped Depth), the same intent",
   "from": "POP-P3a"
  },
  {
@@ -21057,8 +21057,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                minOf(PopoverStack.STEP, contentD)).also { noticePlane = it })",
-    "                PopoverStack.STEP).also { noticePlane = it })"
+    "                minOf(menuPlane(contentD) + PopoverStack.STEP, contentD)).also { noticePlane = it })",
+    "                (menuPlane(contentD) + PopoverStack.STEP)).also { noticePlane = it })"
    ]
   ],
   "tests": [
@@ -21067,7 +21067,7 @@
   "expect": [
    "aBoxBeneathAMenuNeverSitsBehindTheContentAtAWindowsDepthZero_P3aF"
   ],
-  "note": "P3aF (reader b finding 5c): the box beneath a menu at the step whatever the content's plane (behind the content at a window's Depth 0)",
+  "note": "P3aF (reader b finding 5c): the box beneath a menu at the step whatever the content's plane (behind the content at a window's Depth 0). POP P6cF: re-pointed (the step behind the menu's own plane), the same intent",
   "from": "POP-P3a"
  },
  {
@@ -25566,5 +25566,23 @@
   ],
   "note": "POP P6dF (the review's 2): a card's picture line that landed and sent nothing (a band as dark as its place held blank) leaves the lines below waiting for another message — on the simulator about 70 ms a dark line (measured), at worst the idle tick, 5 s",
   "from": "POP-P6dF"
+ },
+ {
+  "id": "P6CF-late-card-replaces-what-is-up",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "    private fun lateBusy(f: FilesCard): String? {\n        val top = stack.top()\n",
+    "    private fun lateBusy(f: FilesCard): String? {\n        if (f.address.isNotEmpty()) return null\n        val top = stack.top()\n"
+   ]
+  ],
+  "tests": [
+   "*ClaudeCategoryTest.aLateCard*"
+  ],
+  "expect": [
+   "aLateCardNeverReplacesAMenuOpenedSinceAndTheNextOpenShowsIt"
+  ],
+  "note": "POP P6cF ruling 4 (P6c-V1 finding 5): a card from Files that lands after he opened something else (a menu, a confirm, the keyboard, the wheel, a notice in focus, or his window no longer in front) opens anyway and cancels the menu or confirm he has open",
+  "from": "POP-P6cF"
  }
 ]
