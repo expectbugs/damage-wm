@@ -41,8 +41,9 @@ build, text rows drawn by the glasses on every list (ladder stage 6) and a Globa
 family's modal stack, its dim, the one confirm and decks; The Batman and CRT off/on transitions; Music's lyric Wipe;
 Tmux's scrollback on the kernel's slide; the simulator's side of the next firmware's effects (`FIRMWARE.md` §12).
 On `main` past that build: an ask answered on the glasses (the popover family's stage P5); a card or an ask from a
-Claude Code session on the PC, the card opened from its notice on the glasses (stage P6, its first two parts);
-Music's Bars and Mirror bars visualizers as programs the glasses play.
+Claude Code session on the PC, the card opened from its notice on the glasses and drawing a chart and pictures, the
+`Claude` Settings category and Files' `Claude` location (stage P6, its first four parts); Music's Bars, Mirror bars
+and Meter visualizers as programs the glasses play.
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md) §18 (2026-11-29): first the glasses kit
 redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses windows (lists
