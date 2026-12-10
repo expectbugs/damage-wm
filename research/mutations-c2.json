@@ -21724,7 +21724,7 @@
   "file": "shell/Popover.kt",
   "edits": [
    [
-    "bodyOf(s, l)?.hidden ?: 0, s.items.size)",
+    "b?.hidden ?: 0, s.items.size)",
     "0, s.items.size)"
    ]
   ],
@@ -21734,7 +21734,7 @@
   "expect": [
    "aConfirmsLongBodyIsReachedLineByLineAndATapOnItDoesNothing_P4a"
   ],
-  "note": "P4a (D96 item 10): a confirm's lines past the box cannot be reached",
+  "note": "P4a (D96 item 10): a confirm's lines past the box cannot be reached (re-pointed by POP P6e: the walk reads the body taken once per notch, the same intent)",
   "from": "POP-P4a"
  },
  {
@@ -25564,9 +25564,9 @@
    "*OverlayCachedPaintTest.anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d"
   ],
   "expect": [
-   "(no test pins it: on the simulator another message comes about every 70 ms and lands each dark line without the pump's own ask — measured POP P6dF, NOT CAUGHT by anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d)"
+   "anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d"
   ],
-  "note": "POP P6dF (the review's 2): a card's picture line that landed and sent nothing (a band as dark as its place held blank) leaves the lines below waiting for another message — on the simulator about 70 ms a dark line (measured), at worst the idle tick, 5 s",
+  "note": "POP P6dF (the review's 2): a card's picture line that landed and sent nothing (a band as dark as its place held blank) leaves the lines below waiting for another message — on the phone the idle tick, 5 s a line (POP P6e: the rig's battery readings, a message every 60 ms on a test link, are off for the pin)",
   "from": "POP-P6dF"
  },
  {
@@ -25579,12 +25579,14 @@
    ]
   ],
   "tests": [
-   "*ClaudeCategoryTest.aLateCard*"
+   "*ClaudeCategoryTest.aLateCard*",
+   "*ClaudeCategoryTest.aCardWithAPictureFromFiles*"
   ],
   "expect": [
-   "aLateCardNeverReplacesAMenuOpenedSinceAndTheNextOpenShowsIt"
+   "aLateCardNeverReplacesAMenuOpenedSinceAndTheNextOpenShowsIt",
+   "aCardWithAPictureFromFilesAsksForItAtTheOpenAndLandsItALineAFlush"
   ],
-  "note": "POP P6cF ruling 4 (P6c-V1 finding 5): a card from Files that lands after he opened something else (a menu, a confirm, the keyboard, the wheel, a notice in focus, or his window no longer in front) opens anyway and cancels the menu or confirm he has open",
+  "note": "POP P6cF ruling 4 (P6c-V1 finding 5): a card from Files that lands after he opened something else (a menu, a confirm, the keyboard, the wheel, a notice in focus, or his window no longer in front) opens anyway and cancels the menu or confirm he has open (POP P6eF, the review's b4: the card kept under his menu in the Files picture test is also read)",
   "from": "POP-P6cF"
  },
  {
@@ -25881,5 +25883,209 @@
   ],
   "note": "V1bG (MUS-V1b-V2 finding 3): the bars' tables one 50-ms frame late — the rehearsal's strip check at 0 and ±10 ms (V1bF ruling 3) watched red for the bars too",
   "from": "MUS-V1bG"
+ },
+ {
+  "id": "P6E-notch-no-copy",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        before?.let { (body, prev) -> declareTranslation(prev, Rect(0, 0, body.w, body.h), body) }",
+    "        before?.let { }"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aNotchInsideABoxIsACopyAndAFillAtEveryHeight_P6e",
+   "*OverlayCachedPaintTest.aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e"
+  ],
+  "expect": [
+   "aNotchInsideABoxIsACopyAndAFillAtEveryHeight_P6e",
+   "aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e"
+  ],
+  "note": "POP P6e (ruling 2): a notch in a box whose body pans is sent as the whole body again (P4b's 565-673 B at 480) instead of a copy and a fill (re-pointed by POP P6eF: notchMenu's declare is one line on the snapshot it took, the same intent; the picture pin added, the review's b8)",
+  "from": "POP-P6e"
+ },
+ {
+  "id": "P6E-kept-lines-cleared",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "if (at != scroll && b != null) drawn.retainAll { it >= at && it < at + b.visible }",
+    "if (at != scroll) drawn.clear()"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e"
+  ],
+  "expect": [
+   "aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e"
+  ],
+  "note": "POP P6e (ruling 1; the review's 1): a notch over an open picture blanks its lines in sight and lands them all again, a line a flush",
+  "from": "POP-P6e"
+ },
+ {
+  "id": "P6E-left-lines-kept",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "        if (at != scroll && b != null) drawn.retainAll { it >= at && it < at + b.visible }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e"
+  ],
+  "expect": [
+   "aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e"
+  ],
+  "note": "POP P6e (ruling 1): a picture line that left sight and comes back is drawn whole in the notch's own flush, its pixels in the fill, instead of landing after it",
+  "from": "POP-P6e"
+ },
+ {
+  "id": "P6E-paint-ignores-set",
+  "file": "shell/PopoverBlocks.kt",
+  "edits": [
+   [
+    "landed == null || scroll + n in landed",
+    "true"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d",
+   "*OverlayCachedPaintTest.twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e"
+  ],
+  "expect": [
+   "anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d",
+   "twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e"
+  ],
+  "note": "POP P6e (ruling 1): a picture line is drawn whatever the set says — the card's own flush carries its picture whole, and pixels that come later go in one flush",
+  "from": "POP-P6e"
+ },
+ {
+  "id": "P6E-owed-ignores-drawn",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "if (i !in drawn && b.lines[i].art?.image?.pixels != null) return i",
+    "if (b.lines[i].art?.image?.pixels != null) return i"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e"
+  ],
+  "expect": [
+   "twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e"
+  ],
+  "note": "POP P6e (ruling 1): the next line to land is the first picture line in sight with its pixels, drawn or not — the landing stops at the first drawn line and the lines after it are never drawn",
+  "from": "POP-P6e"
+ },
+ {
+  "id": "P6EF-pieces-counted",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        if (splitByPlanes(src).any { disparityAt(it) != d } || splitByPlanes(dst).any { disparityAt(it) != d }) {",
+    "        if (splitByPlanes(src).size != 1 || splitByPlanes(dst).size != 1 || disparityAt(src.alignOut()) != d) {"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aNotchInACardOverABoxBeneathItIsACopyAtEveryHeight_P6eF",
+   "*LensOracleTest.aShiftCopiesWhereItsPiecesShareOneDisparityAndIsDamageWhereTheyDiffer_P6eF"
+  ],
+  "expect": [
+   "aNotchInACardOverABoxBeneathItIsACopyAtEveryHeight_P6eF",
+   "aShiftCopiesWhereItsPiecesShareOneDisparityAndIsDamageWhereTheyDiffer_P6eF"
+  ],
+  "note": "POP P6eF (ruling A; the review's a1): a shift cut into pieces of ONE disparity is refused as a cut one — a notch in a picture card over a box beneath it at a Depth other than 0 (an ask's card row, Files' open under a notice) sends every kept picture line as pixels in its first flush (~25 KB)",
+  "from": "POP-P6eF"
+ },
+ {
+  "id": "P6EF-src-pieces-unread",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "splitByPlanes(src).any { disparityAt(it) != d } || splitByPlanes(dst)",
+    "splitByPlanes(dst)"
+   ]
+  ],
+  "tests": [
+   "*LensOracleTest.aShiftCopiesWhereItsPiecesShareOneDisparityAndIsDamageWhereTheyDiffer_P6eF"
+  ],
+  "expect": [
+   "aShiftCopiesWhereItsPiecesShareOneDisparityAndIsDamageWhereTheyDiffer_P6eF"
+  ],
+  "note": "POP P6eF (ruling A): a shift whose source reaches into a plane of another disparity is copied at the destination's — pixels moved from the wrong lens place, repaired by the diff (bytes)",
+  "from": "POP-P6eF"
+ },
+ {
+  "id": "P6EF-dst-pieces-unread",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    " || splitByPlanes(dst).any { disparityAt(it) != d }) {",
+    ") {"
+   ]
+  ],
+  "tests": [
+   "*LensOracleTest.aShiftCopiesWhereItsPiecesShareOneDisparityAndIsDamageWhereTheyDiffer_P6eF"
+  ],
+  "expect": [
+   "aShiftCopiesWhereItsPiecesShareOneDisparityAndIsDamageWhereTheyDiffer_P6eF"
+  ],
+  "note": "POP P6eF (ruling A): a shift whose destination reaches into a plane of another disparity is copied at the disparity of the region that holds it whole — pixels written at the wrong lens place, repaired by the diff (bytes)",
+  "from": "POP-P6eF"
+ },
+ {
+  "id": "P6EF-look-asks-nothing",
+  "file": "app/DeckFetch.kt",
+  "edits": [
+   [
+    "        val e = synchronized(lock) { wanted[address]?.state }\n        want(address)\n        return when (e) {\n            null, State.FETCHING -> if (lane.up()) Look.ON_ITS_WAY else Look.AWAY",
+    "        val e = synchronized(lock) { wanted[address]?.state }\n        return when (e) {\n            null, State.FETCHING -> if (lane.up()) Look.ON_ITS_WAY else Look.AWAY"
+   ]
+  ],
+  "tests": [
+   "*ClaudeCategoryTest.aCardWithAPictureFromFiles*"
+  ],
+  "expect": [
+   "aCardWithAPictureFromFilesAsksForItAtTheOpenAndLandsItALineAFlush"
+  ],
+  "note": "POP P6eF (ruling H; the review's b4): a picture's place asks for nothing — a card opened from Files (no notice fetched its pictures at arrival) says its picture is on its way and it never comes",
+  "from": "POP-P6eF"
+ },
+ {
+  "id": "P6EF-landing-burst",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        if (landing && pictureOwed && inflightFlushes.isEmpty()) post(Msg.Pump)\n",
+    "        if (landing && pictureOwed) post(Msg.Pump)\n"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d"
+  ],
+  "expect": [
+   "anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d"
+  ],
+  "note": "POP P6eF (ruling J; the review's b6): a landing that sent a flush asks for the next at once — a picture lands as a burst up to the window's depth, ahead of his next notch",
+  "from": "POP-P6eF"
+ },
+ {
+  "id": "P6EF-rewrap-keeps-set",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    ".also { laid = it; drawn.clear() }",
+    ".also { laid = it }"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e"
+  ],
+  "expect": [
+   "twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e"
+  ],
+  "note": "POP P6eF (ruling L; the review's b8): a new wrap keeps the landed set — a picture card closed and opened again draws its pictures whole in its own flush, and a re-wrapped body draws lines by an old wrap's indices",
+  "from": "POP-P6eF"
  }
 ]
