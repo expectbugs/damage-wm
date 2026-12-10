@@ -248,7 +248,13 @@ mouse, on a pixel-exact replica.*
   `Shell.notchMenu` reads the body's lines in sight, `MenuSurface.bodyRect`, before the paint and DETECTS the translation
   after it, the canvas's path below; the lines kept move in one copy, the line that enters is the fill, the frame, title
   and rows stay outside the rect and the scroll rule's thumb is the diff's; a box beneath the card does not stop the copy,
-  POP P6eF; measured on the simulator 100–173 B at 352 and 480); a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The
+  POP P6eF; measured on the simulator 100–173 B at 352 and 480); a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The width** (POP P7w): a deck measures to its
+  widest line up to Global `Popover width` (248 · 320 · 400 · 480 · 608, default 480; a card from Claude the `Claude`
+  category's row, `global` = Global's), a confirm to min(320, measured), a menu 248 grown with the face, a notice 248;
+  the box with its disparity stays inside x 16–624 at the largest plane it stands at while open (its own, one stack step
+  beneath it), the width giving and never the depth (`MenuSurface.widest`, `Shell.boxLimits`); the width is in the
+  wrap's key, so a row changed under an open box wraps it again at the next paint. A notice's header reads `DAMAGE ·
+  <source>` where it fits, else `<source>`, else it raises as a row does; the badge `+N` stands beside the time. **The
   agent's card** (POP P6b; `DeckFetch` in `core/…/app`, `DeckDoc` and the drawn kinds in `PopoverBlocks.kt`): the
   presenter fetches a deck notice's `doc` scope at the notice's arrival, off the loop (the phone's over its working
   copy's lane, the scope held only while fetching and every card not here asked again at the next welcome; the PC's
@@ -584,8 +590,9 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   at `decks/<id>/<k>`.
 - **The `Claude` category and location** (POP P6c): a Settings category owned by the shell (`Shell.claudeCategory`, as
   Bastion's: on every shell, in Settings' description as `SettingsCore.claudeStyleRows` and its `notifyDeck` row) — `Font`, `Font size`, `Font style`
-  (the app style `app.claude`) and `Depth` ("default": the focused box's plane 0; a value clamped one step forward of the
-  content it covers, the box beneath one step behind it, POP P6cF), which a card from Claude is drawn with
+  (the app style `app.claude`), `Depth` ("default": the focused box's plane 0; a value clamped one step forward of the
+  content it covers, the box beneath one step behind it, POP P6cF) and `Popover width` (POP P7w: a card's cap, `global` =
+  Global's row), which a card from Claude is drawn with
   (the menu family's text is the chrome's but for a card, `Shell.menuText`; at every "default" the same pixels as
   before), and `Notify · deck` (shared; off, `noticeFromRecord` raises no deck notice and fetches no card; an ask passes;
   the tool exits 3 "accepted, not shown"). The ask's own box keeps the notice family's face. Files lists the PC's store
