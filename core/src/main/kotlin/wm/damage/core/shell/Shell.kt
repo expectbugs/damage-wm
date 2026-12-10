@@ -3861,8 +3861,10 @@ class Shell(
         catch (e: Exception) { txb.notSent(e.message ?: e::class.simpleName ?: "the submit failed") }
     }
 
-    /** The session can run held lanes (the look a window paints follows it: [ShellServices.lanesInForce]). */
-    private fun lanesInForce(st: LinkState): Boolean = lanes.off == null && st.effects && st.draw2 && st.leaseHeld &&
+    /** The session can run held lanes (the look a window paints follows it: [ShellServices.lanesInForce]). MUS-V1b ruling 5 (pass 2's
+     *  finding 6): not once the stage lane is off for the session — its writer ([pumpLaneStage]) refuses every area then, and a set
+     *  laid ahead would be laid again every few seconds for nothing; the window's own frames show instead. */
+    private fun lanesInForce(st: LinkState): Boolean = lanes.off == null && !stageFailed && st.effects && st.draw2 && st.leaseHeld &&
         CfwModes.musicRegion(st.cacheSize, st.bind) != null && transport.mirror.modelsMotion && ledgerReadable(st)
 
     private fun laneSay(why: String) { if (laneSaid.add(why)) journal.note("lane", why) }

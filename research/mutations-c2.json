@@ -24938,7 +24938,7 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "            val tables = bars?.let { it.n * pad(2 + 2 * (if (n > 0) n else WIPE_MIN_STEPS)) } ?: 0\n",
+    "            val tables = bars?.tableBytes(if (n > 0) n else WIPE_MIN_STEPS) ?: 0\n",
     "            val tables = 0\n"
    ]
   ],
@@ -24950,7 +24950,7 @@
    "besideTheWipeTheBarsAreOneSetAndTheStretchIsShortenedFirst",
    "theRehearsalHoldsForEveryScene"
   ],
-  "note": "V1a (D204 ruling 2): a line is offered to the Wipe beside the bars without their tables counted — it is then laid with no room — MUS-V1aF: re-pointed at needs' own tables line (needs rewritten, the same intent)",
+  "note": "V1a (D204 ruling 2): a line is offered to the Wipe beside the bars without their tables counted — it is then laid with no room — MUS-V1aF: re-pointed at needs' own tables line (needs rewritten, the same intent) — MUS-V1b: re-pointed at needs' tables line through StripSet.tableBytes (the same intent)",
   "from": "MUS-V1a"
  },
  {
@@ -24994,8 +24994,8 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "            val tables = bars?.let { it.n * pad(2 + 2 * (if (n > 0) n else WIPE_MIN_STEPS)) } ?: 0\n",
-    "            val tables = bars?.let { b -> val p = wipePieces(lines, pos, STEP_MS) { it.size <= 1 }.firstOrNull(); b.n * pad(2 + 2 * (p?.let { if (it.from == 4096) minOf(it.n, WIPE_MIN_STEPS) else it.n } ?: 1)) } ?: 0\n"
+    "            val tables = bars?.tableBytes(if (n > 0) n else WIPE_MIN_STEPS) ?: 0\n",
+    "            val tables = bars?.let { b -> val p = wipePieces(lines, pos, STEP_MS) { it.size <= 1 }.firstOrNull(); b.tableBytes(p?.let { if (it.from == 4096) minOf(it.n, WIPE_MIN_STEPS) else it.n } ?: 1) } ?: 0\n"
    ]
   ],
   "tests": [
@@ -25004,7 +25004,7 @@
   "expect": [
    "aLineIsDecidedOnceAndKeepsItsSetToItsEnd"
   ],
-  "note": "V1aF (a-F2): the bars' tables counted from the place heard (V1a's form), so a line's set changes in its middle",
+  "note": "V1aF (a-F2): the bars' tables counted from the place heard (V1a's form), so a line's set changes in its middle — MUS-V1b: re-pointed through StripSet.tableBytes (the same intent)",
   "from": "MUS-V1aF"
  },
  {
@@ -25048,8 +25048,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "= (scopeTruth() || barsTruth()) && stripInSet",
-    "= scopeTruth() && stripInSet"
+    "= (scopeTruth() || barsTruth() || meterTruth()) && stripInSet",
+    "= (scopeTruth() || meterTruth()) && stripInSet"
    ]
   ],
   "tests": [
@@ -25058,7 +25058,7 @@
   "expect": [
    "barsAndMirrorBarsAreTheGlassesOwnInMusicMode"
   ],
-  "note": "V1aF (b7): the strip held by the bars' chain is not 'held' to the window, which repaints Music Mode at the bars' rate",
+  "note": "V1aF (b7): the strip held by the bars' chain is not 'held' to the window, which repaints Music Mode at the bars' rate — MUS-V1b: re-pointed (the term list now holds Meter's) (the same intent)",
   "from": "MUS-V1aF"
  },
  {
@@ -25102,8 +25102,8 @@
   "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "            (bars?.n ?: 0) * pad(2 + 2 * ps.sumOf { it.n })",
-    "            0 * pad(2 + 2 * ps.sumOf { it.n })"
+    "            (bars?.tableBytes(ps.sumOf { it.n }) ?: 0)",
+    "            (0)"
    ]
   ],
   "tests": [
@@ -25114,7 +25114,7 @@
    "besideTheWipeTheBarsAreOneSetAndTheStretchIsShortenedFirst",
    "theRehearsalHoldsForEveryScene"
   ],
-  "note": "V1aF (b7): the planner's room check leaves the bars' tables out",
+  "note": "V1aF (b7): the planner's room check leaves the bars' tables out — MUS-V1b: re-pointed through StripSet.tableBytes (the same intent)",
   "from": "MUS-V1aF"
  },
  {
@@ -25122,7 +25122,7 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        val bars = shown?.takeIf { line == null || beside }\n",
+    "        val bars = shown?.takeIf { choice.strip }\n",
     "        val bars = shown\n"
    ]
   ],
@@ -25132,25 +25132,27 @@
   "expect": [
    "aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt"
   ],
-  "note": "V1aG (review pass 2, finding 1; D208): the bars stay in the set whatever the line, so a line that misses the set beside them is offered with them (V1a's look: the planner gives no stretch, the line is not wiped)",
+  "note": "V1aG (review pass 2, finding 1; D208): the bars stay in the set whatever the line, so a line that misses the set beside them is offered with them (V1a's look: the planner gives no stretch, the line is not wiped) — MUS-V1b: re-pointed at the window's use of chooseSet's answer (the same intent)",
   "from": "MUS-V1aG"
  },
  {
   "id": "V1aG-beside-without-the-bars",
-  "file": "windows/music/MusicGlasses.kt",
+  "file": "windows/music/MusicMotion.kt",
   "edits": [
    [
-    "        val beside = shown != null && ll != null && ll.fits(at, barLane(), shown)\n",
-    "        val beside = shown != null && ll != null && ll.fits(at, barLane())\n"
+    "        strip != null && line.fits(pos, bar, strip) -> SetChoice(true, true)\n",
+    "        strip != null && line.fits(pos, bar) -> SetChoice(true, true)\n"
    ]
   ],
   "tests": [
-   "*MusicLaneShellTest.aLineThatMisses*"
+   "*MusicLaneShellTest.aLineThatMisses*",
+   "*MusicBarsTest.theRehearsal*"
   ],
   "expect": [
-   "aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt"
+   "aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt",
+   "theRehearsalHoldsForEveryScene"
   ],
-  "note": "V1aG (review pass 2, finding 1; D208): 'beside' counted without the bars' tables, so a line that misses the shared set is offered in it and the journal never names it",
+  "note": "V1aG (review pass 2, finding 1; D208): 'beside' counted without the bars' tables, so a line that misses the shared set is offered in it and the journal never names it — MUS-V1b: re-pointed into MusicMotion.chooseSet, the one function the window, the rehearsal and the rig ask (ruling 1) (the same intent)",
   "from": "MUS-V1aG"
  },
  {
@@ -25584,5 +25586,300 @@
   ],
   "note": "POP P6cF ruling 4 (P6c-V1 finding 5): a card from Files that lands after he opened something else (a menu, a confirm, the keyboard, the wheel, a notice in focus, or his window no longer in front) opens anyway and cancels the menu or confirm he has open",
   "from": "POP-P6cF"
+ },
+ {
+  "id": "V1b-stage-off-lanes-in-force",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "lanes.off == null && !stageFailed && st.effects",
+    "lanes.off == null && st.effects"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aStageOffForTheSession*"
+  ],
+  "expect": [
+   "aStageOffForTheSessionTurnsTheLanesOffAndTheWindowsFramesShow"
+  ],
+  "note": "V1b ruling 5 (MUS-V1a-V2 finding 6): staging off for the session leaves the lanes in force — a set laid ahead is laid again every stretch for nothing and the window waits on it",
+  "from": "MUS-V1b"
+ },
+ {
+  "id": "V1b-tick-tied-to-the-fill",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "fun peak(d: VizData?, i: Int, pos: Long): Int = Math.round(peakFrac(d, pos - i * LAG_MS) * w).toInt()",
+    "fun peak(d: VizData?, i: Int, pos: Long): Int = Math.round(rmsFrac(d, pos - i * LAG_MS) * w).toInt()"
+   ]
+  ],
+  "tests": [
+   "*MusicMeterTest.theTickHolds*"
+  ],
+  "expect": [
+   "theTickHoldsThenFallsWithThePeakWhileTheFillDrops"
+  ],
+  "note": "V1b ruling 2: the meter's tick rides the fill instead of holding and falling with the held peak (both the glasses' tables and the window's paint)",
+  "from": "MUS-V1b"
+ },
+ {
+  "id": "V1b-glass-tick-from-the-fill",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "{ geo.peak(data, 0, it) }, { geo.peak(data, 1, it) }",
+    "{ geo.fill(data, 0, it) }, { geo.fill(data, 1, it) }"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1b ruling 3: the glasses' tick tables sampled from the fill — the program no longer draws the window's truth",
+  "from": "MUS-V1b"
+ },
+ {
+  "id": "V1b-silent-fill-shows-a-column",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "draw(unit, a.x - 1 - d, row.y, n = steps, xR = a.x - 1 + d,",
+    "draw(unit, a.x - d, row.y, n = steps, xR = a.x + d,"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1b ruling 2: the fill drawn from the scale's first column (W = 1 + px), so a silent bar shows a column and every fill is one pixel long",
+  "from": "MUS-V1b"
+ },
+ {
+  "id": "V1b-near-j0-pose",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val v0 = if (k < 2) (if (2 * (vT - 1) >= w) 1 else 1 + w) else (if (2 * vT >= w) 0 else w)",
+    "val v0 = if (k < 2) 1 else 0"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*",
+   "*MusicMeterTest*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1b: the j = 0 pose always at the near end — a quiet stretch's |D| is small and its table leaves the s16 range (caught by that check; a nearer pose rounds less, not more: the rounding error is under |D| / 8192 px)",
+  "from": "MUS-V1b"
+ },
+ {
+  "id": "V1b-meter-tables-not-counted",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "override fun tableBytes(steps: Int): Int = 4 * pad(2 + 2 * steps)",
+    "override fun tableBytes(steps: Int): Int = 0"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*",
+   "*MusicMeterTest*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1b ruling 4: the meter's four tables are left out of the room — beside the Wipe a line is offered a set that cannot hold it, and T is sized past the area",
+  "from": "MUS-V1b"
+ },
+ {
+  "id": "V1b-meter-strip-not-held",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "= (scopeTruth() || barsTruth() || meterTruth()) && stripInSet",
+    "= (scopeTruth() || barsTruth()) && stripInSet"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.meterIsTheGlassesOwn*"
+  ],
+  "expect": [
+   "meterIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
+  ],
+  "note": "V1b (ruling 8 of stage S, Meter's twin): the strip held by the meter's chain is not 'held' to the window, which repaints Music Mode at the visualizer's rate",
+  "from": "MUS-V1b"
+ },
+ {
+  "id": "V1bF-mask-left-out",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "draw(mask, a.x - d, m.top, n = steps, xR = a.x + d, lvl0 = 0, lvl1 = 0, opt = MASK_OPT, h0 = 3 * m.barH, h1 = 3 * m.barH)",
+    "wait(steps)"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1bF ruling 1: the mask not drawn — the fills cover the seams in the lit part (the form before the ruling); the rehearsal reads each step's picture against paintMeter",
+  "from": "MUS-V1bF"
+ },
+ {
+  "id": "V1bF-mask-before-a-fill",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "        b.track(box.translate(-d, 0), box.translate(d, 0), Motion.Backdrop.None) {\n            draw(mask, a.x - d, m.top, n = steps, xR = a.x + d, lvl0 = 0, lvl1 = 0, opt = MASK_OPT, h0 = 3 * m.barH, h1 = 3 * m.barH)\n        }\n",
+    ""
+   ],
+   [
+    "        for (i in 0..1) {\n            val row = m.row(i); val s = segs[i]\n            val area = if (i == 0) box else row",
+    "        for (i in 0..1) {\n            val row = m.row(i); val s = segs[i]\n            if (i == 1) b.track(box.translate(-d, 0), box.translate(d, 0), Motion.Backdrop.None) {\n                draw(mask, a.x - d, m.top, n = steps, xR = a.x + d, lvl0 = 0, lvl1 = 0, opt = MASK_OPT, h0 = 3 * m.barH, h1 = 3 * m.barH)\n            }\n            val area = if (i == 0) box else row"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1bF ruling 1: the mask drawn before the second fill (the first fill's track must come first, §7.2) — the lower bar's fill and its lit part repaint the seams the mask cut",
+  "from": "MUS-V1bF"
+ },
+ {
+  "id": "V1bF-mask-at-another-level",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "lvl0 = 0, lvl1 = 0, opt = MASK_OPT",
+    "lvl0 = 1, lvl1 = 1, opt = MASK_OPT"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1bF ruling 1: the mask at level 1 — the seams and the air row written at 1 (15·1/15), not 0",
+  "from": "MUS-V1bF"
+ },
+ {
+  "id": "V1bF-mask-transparency-off",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "const val MASK_OPT = 0x10",
+    "const val MASK_OPT = 0"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1bF ruling 1: the mask without the transparency option — its 0 pixels written too (lut 0), the whole box dark",
+  "from": "MUS-V1bF"
+ },
+ {
+  "id": "V1bF-meter-samples-a-slot-late",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    ".map { f -> IntArray(steps) { j -> f(h0 + Math.round(j * stepMs)) } }",
+    ".map { f -> IntArray(steps) { j -> f(h0 + Math.round(j * stepMs) + 20) } }"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1bF ruling 3 (review b 2): the meter's tables one 20-ms slot late — the rehearsal's check at 0 and ±10 ms (it held a whole meter shifted up to ±50 ms before)",
+  "from": "MUS-V1bF"
+ },
+ {
+  "id": "V1bF-choice-no-set-with-the-strip",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "        else -> SetChoice(false, strip != null)",
+    "        else -> SetChoice(false, false)"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneFuzzTest",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theCancelEnvelopeAtThreeTimings"
+  ],
+  "note": "V1bF ruling 3 (review b 4): a line no set holds answered (false, false) with a strip offered — the window would drop the strip from its lane; the rig and setAt read the strip field",
+  "from": "MUS-V1bF"
+ },
+ {
+  "id": "V1bG-bars-strip-not-declared",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "                out.add(l.viz)\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.aLineThatMissesTheSetBesideTheBars*"
+  ],
+  "expect": [
+   "aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt"
+  ],
+  "note": "V1bG (MUS-V1b-V2 finding 2, the reader's probe): the bars' strip painted as the phone's frames but its rect not declared — caught by the write count (\"line 2: the phone wrote the strip 0 time(s) in 1.5 s\"), NOT by besideTheLanes: the compositor renders its truth only where a paint declares damage, so an undeclared paint leaves the truth and the glass alike (CLAUDE.md, §27: no check can see it); besideTheLanes is still not watched red",
+  "from": "MUS-V1bG"
+ },
+ {
+  "id": "V1bG-meter-seams-moved",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val seams: List<Int> get() = (1 until BLOCKS).map { k -> k * (bw + SEAM) - SEAM }",
+    "val seams: List<Int> get() = (1 until BLOCKS).map { k -> k * (bw + SEAM) }"
+   ]
+  ],
+  "tests": [
+   "*MusicMeterTest.onePicture*"
+  ],
+  "expect": [
+   "onePictureAcrossTheLadderWithSeamsThatNeverMove"
+  ],
+  "note": "V1bG (MUS-V1b-V2 finding 3): the meter's seams two px right, inside the blocks — the mask and the truth paint both read MeterViz.Geo.seams, so the rehearsal cannot see it; the one-picture test's own column rule does",
+  "from": "MUS-V1bG"
+ },
+ {
+  "id": "V1bG-bars-samples-a-frame-late",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "IntArray(steps) { j -> geo.stepAt(data, i, h0 + Math.round(j * stepMs)) }",
+    "IntArray(steps) { j -> geo.stepAt(data, i, h0 + Math.round(j * stepMs) + 50) }"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1bG (MUS-V1b-V2 finding 3): the bars' tables one 50-ms frame late — the rehearsal's strip check at 0 and ±10 ms (V1bF ruling 3) watched red for the bars too",
+  "from": "MUS-V1bG"
  }
 ]

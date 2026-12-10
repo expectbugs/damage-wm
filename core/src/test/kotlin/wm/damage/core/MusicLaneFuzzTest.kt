@@ -31,9 +31,10 @@ class MusicLaneFuzzTest {
      *  here paces the events). Stage V1a adds BARS and MIRRORBAR: Bars alone (8 bars) and Mirror bars under the card's bar (6),
      *  each stretch the engine's 255 steps, a new area at every link. Stage V1aF adds WIPEBARS: the Wipe beside the card's bar
      *  and 5 bars, its lines decided once each — beside the bars, on the Wipe's own set (the strip the phone's) or none (the
-     *  bars' own set): the walk's standing checks cover each switch. */
+     *  bars' own set): the walk's standing checks cover each switch. Stage V1b adds METERBAR and METERWIPE: Meter under the card's
+     *  bar (7 tracks) and beside the Wipe and the card's bar (8), its lines decided as the bars' are. */
     enum class Timing(val period: Int, val steps: Int) { DEFAULT(16, 3), STAGE4(46, 6), BAR(128, 255), SCOPE(34, LaneRig.SCOPE_T), SCOPEBAR(34, LaneRig.SCOPE_BAR_T), WIPE(34, 120), WIPEBAR(34, 120),
-        BARS(34, 255), MIRRORBAR(34, 255), WIPEBARS(34, 120) }
+        BARS(34, 255), MIRRORBAR(34, 255), WIPEBARS(34, 120), METERBAR(34, 255), METERWIPE(34, 120) }
 
     private fun lenMs(t: Timing) = t.steps * t.period * 1000L / 1024
 
@@ -297,12 +298,16 @@ class MusicLaneFuzzTest {
                 "$restarts chain ends, $strikesOff sequences off for strikes; a chain started in the pump that ended one: $samePump; " +
                 "started at the next pump with no area written ($nextPump, in $nextPumpSeqs sequences); releases a later frame wrote: $splits; an ended chain's instance found open: $leftOpen; " +
                 "stalls of 1-6 s: $stalls in $stallSeqs sequences; area writes $writes (mean ${if (writes > 0) raw / writes else 0} B, ${if (writes > 0) zw / writes else 0} B deflated)" +
-                (if (t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS) "; the Wipe's picture compared $looked times" else "") +
-                (if (t == Timing.WIPEBARS) "; the set beside the bars changed $switches times" else "") + "\n" + why.entries.sortedByDescending { it.value }.joinToString("") { "    strike ×${it.value}: ${it.key}\n" })
+                (if (t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS || t == Timing.METERWIPE) "; the Wipe's picture compared $looked times" else "") +
+                (if (t == Timing.WIPEBARS) "; the set beside the bars changed $switches times" else "") +
+                (if (t == Timing.METERWIPE) "; the set beside the meter changed $switches times" else "") + "\n" + why.entries.sortedByDescending { it.value }.joinToString("") { "    strike ×${it.value}: ${it.key}\n" })
         }
         println("MusicLaneFuzzTest (modeled, the firmware model on a virtual clock):\n$figures")
-        assertEquals(emptyList(), figures.lines().filter { "set beside the bars changed" in it && it.substringAfter("bars changed ").substringBefore(" ").toInt() < 10 },
+        // MUS-V1bF (review b 5): a share of the sequences, so that a smaller N reads the same rate (N 40: the bars 29, the meter 35)
+        assertEquals(emptyList(), figures.lines().filter { "set beside the bars changed" in it && it.substringAfter("bars changed ").substringBefore(" ").toInt() < n / 4 },
             "the walks beside the bars change the set")
+        assertEquals(emptyList(), figures.lines().filter { "set beside the meter changed" in it && it.substringAfter("meter changed ").substringBefore(" ").toInt() < n / 4 },
+            "the walks beside the meter change the set")
         assertEquals(emptyList(), figures.lines().filter { "picture compared" in it && it.substringAfter("picture compared ").substringBefore(" ").toInt() < 25 * n }, "the Wipe's picture is compared in the walks")
         if (fails.isNotEmpty()) fail(fails.take(30).joinToString("\n") + "\n(${fails.size} in all)")
     }
@@ -312,8 +317,10 @@ class MusicLaneFuzzTest {
                        val switches: Int)
 
     private fun walk(seed: Long, t: Timing): Walk {
-        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR, joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR || t == Timing.MIRRORBAR || t == Timing.WIPEBARS,
-            wipe = t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS, bars = when (t) { Timing.BARS, Timing.WIPEBARS -> "Bars"; Timing.MIRRORBAR -> "Mirror"; else -> null })
+        val r = LaneRig(seed, t.period, t.steps, scope = t == Timing.SCOPE || t == Timing.SCOPEBAR,
+            joined = t == Timing.SCOPEBAR || t == Timing.WIPEBAR || t == Timing.MIRRORBAR || t == Timing.WIPEBARS || t == Timing.METERBAR || t == Timing.METERWIPE,
+            wipe = t == Timing.WIPE || t == Timing.WIPEBAR || t == Timing.WIPEBARS || t == Timing.METERWIPE,
+            bars = when (t) { Timing.BARS, Timing.WIPEBARS -> "Bars"; Timing.MIRRORBAR -> "Mirror"; Timing.METERBAR, Timing.METERWIPE -> "Meter"; else -> null })
         val fails = ArrayList<String>()
         val len = lenMs(t)
         var events = 0
