@@ -28,6 +28,7 @@ import wm.damage.core.bastion.AlertState
 import wm.damage.core.bastion.Severity
 import wm.damage.core.comp.CachedText
 import wm.damage.core.comp.CanvasShift
+import wm.damage.core.comp.Compositor
 import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
@@ -2743,6 +2744,105 @@ class OverlayCachedPaintTest {
             for (k in 0..1) assertTrue(second[k].contentEquals(after[k]), "the second picture is unchanged on the ${if (k == 0) "left" else "right"} lens")
         } finally { r.close() }
     }
+
+    /**
+     * POP P6eF (ruling A; the review's a1): a notch in a picture card with a box beneath it, at a Depth other than 0 — the region
+     * beneath cuts the card's body into pieces that all resolve to the card's own plane — is a copy and a fill. At each of the four
+     * heights: a card opened from an ask's card row at Global Depth 8 (the card at 0, the ask beneath at 4), and a card opened from
+     * Files while a notice is on screen, at Global Depth 8 and the card's Depth 4 (the card at 4, the notice beneath at 8). The
+     * notch's first flush moves the body in ONE copy at the card's plane, nothing is sent over a kept picture line, the first flush
+     * is at most [UNDER_BOX_NOTCH] bytes, and the glass is the truth on both lenses. Each case is measured at every height before the
+     * pins are read, so the tree without the cure prints all eight.
+     */
+    @Test
+    fun aNotchInACardOverABoxBeneathItIsACopyAtEveryHeight_P6eF(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            r.shell.updateSettings { it.copy(depth = 8) }
+            val heights = listOf(288, 352, 416, 480)
+            val cards = heights.flatMap { h -> listOf("a$h", "f$h").flatMap { id -> listOf("decks/$id" to photoCard(id),
+                "decks/$id/0" to wm.damage.core.app.Decks.describePicture(id, 0, PHOTO_STRIP)) } }.toMap()
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            class At(val body: Rect, val pitch: Int, val scroll: Int, val visible: Int, val pic: List<Int>, val plane: Int, val beneath: Compositor.PlaneRegion?, val landed: Set<Int>)
+            suspend fun at(what: String) = r.sample(what) {
+                val b = m.bodyOf(m.current()!!, r.shell.layout)!!; val body = m.bodyRect(r.shell.layout)!!; val box = m.rect(r.shell.layout)!!
+                val planes = r.shell.planesForTest()
+                At(body, body.h / b.visible, m.scroll, b.visible, b.lines.indices.filter { b.lines[it].art?.image != null },
+                    planes.last { it.rect == box }.disparity, r.shell.noticePlaneForTest()?.let { n -> planes.single { it.rect == n } }, m.landed)
+            }
+            class Case(val what: String, val bytes: Int, val copies: List<DisplayOp.Copy>, val body: Rect, val plane: Int, val over: List<String>, val shapes: String)
+            val cases = ArrayList<Case>()
+            suspend fun notch(what: String) {
+                val a = at("$what: before")
+                val under = a.beneath
+                assertTrue(under != null && under.rect.overlaps(a.body) && !under.rect.contains(a.body) && under.disparity != a.plane,
+                    "$what: the shape guard: the box beneath (${under?.rect}@${under?.disparity}) cuts the body ${a.body} at a disparity not the card's (${a.plane})")
+                val kept = a.pic.filter { it in a.scroll + 1 until a.scroll + a.visible }
+                assertTrue(kept.isNotEmpty() && a.landed == a.pic.filter { it in a.scroll until a.scroll + a.visible }.toSet(),
+                    "$what: the shape guard: its picture landed (${a.landed} of ${a.pic}) and the notch keeps picture lines (${a.visible} in sight)")
+                val x = r.step(what) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, what) }
+                assertEquals(a.scroll + 1, r.sample("$what: moved") { m.scroll }, "$what: a notch is one line")
+                val first = x.flushes.first()
+                val copies = first.ops.filterIsInstance<DisplayOp.Copy>()
+                val over = kept.flatMap { i -> val y = a.body.y + (i - a.scroll - 1) * a.pitch; sentOver(x.flushes, a.body, y, y + a.pitch, copies.singleOrNull()) }
+                println("OverlayCachedPaintTest: P6eF, $what (measured, simulator): the card @${a.plane}, beneath ${under?.rect}@${under?.disparity}, " +
+                    "first flush ${batchBytes(first)} B, all ${price(x)} — ${x.shapes()}")
+                cases += Case(what, batchBytes(first), copies, a.body, a.plane, over, x.shapes().toString())
+                r.assertGlassIsTruth(what)
+                val b = at("$what: after")
+                assertEquals(b.pic.filter { it in b.scroll until b.scroll + b.visible }.toSet(), b.landed, "$what: every picture line in sight is drawn")
+            }
+            for (h in heights) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                // the ask's card row: the card at the Claude Depth's default, 0, the ask beneath it one step back, 4
+                r.shell.updateSettings { it.copy(appStyles = emptyMap()) }
+                r.shell.noticeFromRecord(askNotice("a$h"))
+                waitUntil(10_000, 5, { "the ask at $h with its card and its picture" }) { r.shell.onLoop {
+                    val d = r.shell.notifications.current?.deck
+                    d != null && d.blocks.filterIsInstance<Block.Image>().all { it.pixels != null } } }
+                graceToFocus(r, "the ask at $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "its card row at $h")
+                assertTrue(r.sample("the card") { r.shell.menuIsOpen && m.current() is DeckSpec }, "the card opened over its ask at $h")
+                notch("a notch in the card over its ask at $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "the card closed, the ask up again at $h")
+                graceToFocus(r, "the ask again at $h"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the ask dismissed at $h")
+                assertTrue(!r.sample("gone") { r.shell.notifications.active || r.shell.menuIsOpen }, "the ask is dismissed at $h")
+                // Files' open while a notice is on screen (before its grace ends): the card on its Depth 4, the notice beneath at 8
+                r.shell.updateSettings { it.copy(appStyles = mapOf(wm.damage.core.shell.SettingsCore.CLAUDE to wm.damage.core.shell.ShellSettings.AppStyle(depth = 4))) }
+                r.step("a notice at $h") { r.shell.postNotice(longNotice("n$h")) }
+                assertTrue(r.sample("the notice") { r.shell.notifications.active && !r.shell.notifications.focused }, "a notice on screen, in its grace, at $h")
+                r.shell.services.runOnShell { r.shell.services.openCard("decks/f$h", rows) { error("a card is no text") } }
+                waitUntil(10_000, 5, { "the card from Files at $h" }) { r.shell.onLoop { r.shell.menuIsOpen && m.current() is DeckSpec } }
+                r.calm("the card from Files at $h")
+                notch("a notch in the card from Files over a notice at $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "the card closed, the notice up again at $h")
+                graceToFocus(r, "the notice again at $h"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the notice dismissed at $h")
+                assertTrue(!r.sample("gone") { r.shell.notifications.active || r.shell.menuIsOpen }, "the notice is dismissed at $h")
+            }
+            for (c in cases) {
+                assertEquals(listOf(c.plane), c.copies.map { it.disparity }, "${c.what}: the notch's first flush moves the body in one copy at the card's plane: ${c.shapes}")
+                assertTrue(c.body.contains(c.copies[0].src) && c.body.contains(c.copies[0].dst), "${c.what}: the copy ${c.copies[0]} lies inside the body ${c.body}")
+                assertEquals(emptyList(), c.over, "${c.what}: nothing is sent over the kept picture lines: ${c.shapes}")
+                assertTrue(c.bytes <= UNDER_BOX_NOTCH, "${c.what}: its first flush at most $UNDER_BOX_NOTCH B: ${c.bytes} B")
+            }
+            f.close()
+        } finally { r.close() }
+    }
+
+    /** POP P6eF: the first flush of a notch in a picture card over a box beneath it, at most — measured on the simulator at 107–162 B
+     *  over the four heights and both doors (`POP-P6eF-built.md`), where the kept picture lines went again as pixels before the cure. */
+    private val UNDER_BOX_NOTCH = 240
+
+    /** POP P6eF: an ask from Claude as the record holds it, its card at `decks/<thread>` (its first row opens the card). */
+    private fun askNotice(thread: String) = wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.Json.parseToJsonElement(
+        """{"occ":"1","raisedAt":0,"source":"claude","body":"Which build tonight?","urgency":"NORMAL","gatedBy":"Claude","state":"RAISED",
+        "kind":"ask","multi":false,"choices":[{"id":"a","label":"The staged one"}],"doc":"decks/$thread"}""") as JsonObject)!!
 
     /** POP P6d: a card holding a 304 x [h] picture at `decks/<id>/0` between two paragraphs, and [more] figures after it. */
     private fun imageCard(id: String, more: Int, h: Int = 144): JsonObject {

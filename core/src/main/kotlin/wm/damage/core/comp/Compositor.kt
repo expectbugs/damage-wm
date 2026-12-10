@@ -224,8 +224,13 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     /**
      * Declare a translation (§5.2/§5.3): pixels now at [dst] came from [src]
      * (same size). The caller has ALREADY repainted `composed`; this records
-     * the cheap transmission path. A shift that crosses plane pieces has no
-     * single per-lens copy (round 5): it is plain damage.
+     * the cheap transmission path. A shift whose pieces resolve to different
+     * disparities has no single per-lens copy (round 5): it is plain damage.
+     * POP P6eF: pieces at ONE disparity — a box over the region beneath it,
+     * whose own region is added last and wins where the two overlap — go in
+     * one copy at that disparity, the one the replay reads; the diff after
+     * the replay repairs every lens pixel the copy moved that the truth
+     * paints otherwise (a nearer neighbour's shifted edge, a seam).
      *
      * [movePending] says whether damage already recorded describes the frame
      * BEFORE the move. The slide path records damage and then shifts, so its
@@ -242,8 +247,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             damage(src.union(dst))
             return
         }
-        if (splitByPlanes(src).size != 1 || splitByPlanes(dst).size != 1 ||
-            disparityAt(src.alignOut()) != disparityAt(dst.alignOut())) {
+        val d = disparityAt(dst.alignOut())            // what the replay shifts both rects by ([assembleFlushInner])
+        if (splitByPlanes(src).any { disparityAt(it) != d } || splitByPlanes(dst).any { disparityAt(it) != d }) {
             damage(src.union(dst))
             return
         }

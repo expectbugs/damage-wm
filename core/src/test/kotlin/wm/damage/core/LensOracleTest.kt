@@ -2,6 +2,7 @@ package wm.damage.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Pack
 import wm.damage.core.gfx.Zl
 import wm.damage.core.sim.GlassFirmwareSim
+import wm.damage.core.transport.DisplayOp
 import wm.damage.core.transport.FlushRequest
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
@@ -242,6 +244,60 @@ class LensOracleTest {
                 rig.assertGlassIsTruth("slide d=$d", content)
             }
             assertEquals(emptyList(), rig.failed, "transport faults during the oracle run")
+            rig.t.stop()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * POP P6eF (ruling A): a declared shift is refused only where the pieces of its source and destination resolve to DIFFERENT
+     * disparities. A box over the region beneath it (that region in the map first, the box last: the box wins where they overlap)
+     * cuts a rect inside the box into pieces that all resolve to the box's plane — one copy at that plane, the body of a card opened
+     * from an ask's card row; a source, or a destination, that reaches out of the box into the content's plane is damage. After
+     * each: belief = glass, and glass = the truth on both lenses. The box at Depth 0 (the region beneath at 4) and at 4 (beneath at 8).
+     */
+    @Test
+    fun aShiftCopiesWhereItsPiecesShareOneDisparityAndIsDamageWhereTheyDiffer_P6eF(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val rig = Rig(scope); rig.start()
+            val l = Layout()
+            val comp = rig.comp
+            val box = Rect(168, 120, 304, 208)
+            val beneath = Rect(196, 96, 248, 96)
+            for (bd in intArrayOf(0, 4)) {
+                val planes = listOf(Compositor.PlaneRegion(l.content, 8), Compositor.PlaneRegion(beneath, minOf(bd + 4, 8)), Compositor.PlaneRegion(box, bd))
+                comp.planes = planes
+                paintScene(comp.composed, l, bd + 3)
+                for (y in box.y until box.bottom step 4) for (x in box.x until box.right step 8)       // columns, so a lens offset shows
+                    comp.composed.fillRect(x, y, 4, 4, (((x / 8) + (y / 4) + bd) % 15 + 1) * 17)
+                comp.damageAll()
+                rig.drain("reset bd=$bd")
+                rig.assertGlassIsTruth("reset bd=$bd", planes)
+                /** [src] moved to [dst] in the frame and declared, shipped and drained: the copies of the flush that carried it. */
+                suspend fun move(src: Rect, dst: Rect, what: String): List<DisplayOp.Copy> {
+                    val tmp = Gray8(src.w, src.h); tmp.blit(comp.composed, src, 0, 0)
+                    comp.composed.blit(tmp, Rect(0, 0, src.w, src.h), dst.x, dst.y)
+                    comp.declareShift(src, dst)
+                    val a = assertNotNull(comp.assembleFlush(Geometry.rectBudget(3)), "$what: a flush")
+                    val id = rig.t.submit(FlushRequest(a.ops, a.epoch, what, wide = a.wide))
+                    val t0 = System.currentTimeMillis()
+                    while (synchronized(rig.done) { id !in rig.done } && System.currentTimeMillis() - t0 < 10_000) delay(5)
+                    assertTrue(synchronized(rig.done) { id in rig.done }, "$what: its flush never completed")
+                    rig.drain(what)
+                    rig.assertBeliefMatchesGlass(what)
+                    rig.assertGlassIsTruth(what, planes)
+                    return a.ops.filterIsInstance<DisplayOp.Copy>()
+                }
+                val inside = move(Rect(176, 150, 288, 120), Rect(176, 140, 288, 120), "a body inside the box across the region beneath, bd=$bd")
+                assertEquals(listOf(bd), inside.map { it.disparity }, "bd=$bd: pieces of one disparity, the box's, go in one copy at it: $inside")
+                val srcOut = move(Rect(176, 300, 288, 40), Rect(176, 250, 288, 40), "a source reaching out of the box, bd=$bd")
+                assertEquals(emptyList(), srcOut, "bd=$bd: a source whose pieces lie in the box and in the content is damage")
+                val dstOut = move(Rect(176, 340, 288, 40), Rect(176, 310, 288, 40), "a destination reaching into the box, bd=$bd")
+                assertEquals(emptyList(), dstOut, "bd=$bd: a destination whose pieces lie in the box and in the content is damage")
+            }
+            assertEquals(emptyList(), rig.failed, "transport faults")
             rig.t.stop()
         } finally {
             scope.cancel()
