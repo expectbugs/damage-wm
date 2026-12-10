@@ -188,9 +188,8 @@ class MenuSurface(private val text: TextRasterizer) {
         if (s.items.isEmpty()) cursor = BodyText.ON_BODY
         top = 0
         scroll = 0
-        landed = 0
         open = true
-        laid = null
+        laid = null                                     // the next wrap clears the landed lines ([laid])
         invalidateUnder()
     }
 
@@ -205,38 +204,52 @@ class MenuSurface(private val text: TextRasterizer) {
         val s = spec
         open = false
         spec = null
-        laid = null
-        landed = 0
+        laid = null                                     // the next wrap clears the landed lines ([laid])
         if (!keepDim) dim = null
         return s
     }
 
-    /** One notch: the rows, and before them a confirm's hidden body lines ([BodyText.walk]). */
+    /** One notch: the rows, and before them a confirm's hidden body lines ([BodyText.walk]). POP P6e (ruling 1): the picture lines
+     *  still in sight stay drawn — they move with the text, in the shell's copy — and one that enters lands after the notch. */
     fun scroll(delta: Int, l: Layout) {
         val s = spec ?: return
-        val (c, at) = BodyText.walk(cursor, scroll, delta, bodyOf(s, l)?.hidden ?: 0, s.items.size)
+        val b = bodyOf(s, l)
+        val (c, at) = BodyText.walk(cursor, scroll, delta, b?.hidden ?: 0, s.items.size)
         cursor = c
-        if (at != scroll) landed = 0                    // POP P6d: a notch's flush carries the moved text; the picture lands after it
+        if (at != scroll && b != null) drawn.retainAll { it >= at && it < at + b.visible }
         scroll = at
     }
 
-    /** POP P6d (D217 ruling 4): of the picture lines in sight whose pixels are here, how many are drawn — the rest are held blank
-     *  and land one a flush ([landNext], the shell's pump), so the card's own flush, and a notch's, carry its text alone. An open,
-     *  a close, a notch and a new wrap start again from none. */
-    var landed = 0
-        private set
+    /** POP P6d (D217 ruling 4), P6e (ruling 1): the body's picture lines drawn, by their index in the wrap — a picture line in sight
+     *  whose pixels are here and whose index is not here is held blank and lands one a flush ([landNext], the shell's pump), so the
+     *  card's own flush, and a notch's, carry its text alone. A notch keeps those still in sight; a new wrap clears it ([laid]) — and
+     *  an open and a close drop the wrap, so every reader ([scroll], [owed], [landNext], [paint]) meets it cleared. */
+    private val drawn = HashSet<Int>()
+    /** Tests and harnesses: [drawn], a copy — empty unless the box is open on the wrap the set belongs to. */
+    val landed: Set<Int> get() = if (open && laid?.spec === spec) HashSet(drawn) else emptySet()
 
-    /** A picture line in sight has its pixels and is not drawn yet. */
-    fun owes(l: Layout): Boolean {
-        val s = spec ?: return false
-        val b = bodyOf(s, l) ?: return false
-        var n = 0
-        for (i in scroll until minOf(b.lines.size, scroll + b.visible)) if (b.lines[i].art?.image?.pixels != null) n++
-        return open && landed < n
+    /** The first picture line in sight that has its pixels and is not drawn, top first; -1: none. */
+    private fun owed(l: Layout): Int {
+        val s = spec?.takeIf { open } ?: return -1
+        val b = bodyOf(s, l) ?: return -1
+        for (i in scroll until minOf(b.lines.size, scroll + b.visible)) if (i !in drawn && b.lines[i].art?.image?.pixels != null) return i
+        return -1
     }
 
-    /** One more picture line drawn at the next paint; false when none is owed. */
-    fun landNext(l: Layout): Boolean = owes(l).also { if (it) landed++ }
+    /** A picture line in sight has its pixels and is not drawn yet. */
+    fun owes(l: Layout): Boolean = owed(l) >= 0
+
+    /** The first owed picture line drawn at the next paint; false when none is owed. */
+    fun landNext(l: Layout): Boolean = owed(l).let { it >= 0 && drawn.add(it) }
+
+    /** POP P6e (ruling 2): the body's lines in sight, inside the box's margins — under its title, over its rows and its scroll rule:
+     *  what a notch moves ([Shell]'s copy); null with no body. */
+    fun bodyRect(l: Layout): Rect? {
+        val s = spec ?: return null
+        val b = bodyOf(s, l) ?: return null
+        val box = rect(l) ?: return null
+        return Rect(box.x + 8, box.y + titleH() + 6, box.w - 16, b.visible * rowH())
+    }
 
     /** The row under the cursor; [BodyText.ON_BODY] while it walks a confirm's body (a tap there does nothing). */
     fun selected(): Int = cursor
@@ -313,7 +326,7 @@ class MenuSurface(private val text: TextRasterizer) {
             text.measure(Draw.dynamic(text, PROBE, fTitle), fTitle))
         laid?.let { if (it.spec === s && it.l == l && it.face == face) return it }
         val w = measuredW(l, s)
-        return Laid(s, l, face, w, body.lines(s.body!!, w - 16)).also { laid = it; landed = 0 }
+        return Laid(s, l, face, w, body.lines(s.body!!, w - 16)).also { laid = it; drawn.clear() }
     }
 
     private fun measuredW(l: Layout, s: Spec): Int {
@@ -365,7 +378,7 @@ class MenuSurface(private val text: TextRasterizer) {
         val told = bodyOf(s, l)
         if (told != null) {
             scroll = minOf(scroll, told.hidden)                 // a font changed under the box can leave fewer hidden lines
-            body.paint(g, box.x + 8, box.y + titleH + 6, box.w - 16, told.lines, scroll, told.visible, box.bottom, landed = landed)
+            body.paint(g, box.x + 8, box.y + titleH + 6, box.w - 16, told.lines, scroll, told.visible, box.bottom, landed = drawn)
             BodyText.scrollRule(g, box, scroll, told.visible, told.lines.size, Level.HEAD)
         }
         val rowsY = box.y + titleH + 4 + (told?.h ?: 0)

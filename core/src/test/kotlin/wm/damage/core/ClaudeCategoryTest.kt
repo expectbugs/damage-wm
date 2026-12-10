@@ -350,6 +350,92 @@ class ClaudeCategoryTest {
         }
     }
 
+    /** POP P6e (ruling 9; P6c and P6d met at their merge): the PC's description of `decks/<id>` holding a 304 x 96 picture at
+     *  `decks/<id>/0` between two paragraphs, [extra] over it. */
+    private fun pictureCard(id: String, extra: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap()): JsonObject {
+        fun spans(t: String) = buildJsonArray { add(buildJsonObject { put("text", t); put("marks", buildJsonArray {}) }) }
+        return JsonObject(card(id) + ("document" to buildJsonObject {
+            put("kind", "document"); put("id", id); put("extractor", "deck")
+            put("blocks", buildJsonArray {
+                add(buildJsonObject { put("id", "b0"); put("kind", "para"); put("spans", spans("The van at the gate.")) })
+                add(buildJsonObject { put("id", "b1"); put("kind", "image"); put("ref", "decks/$id/0"); put("w", 304); put("h", 96) })
+                add(buildJsonObject { put("id", "b2"); put("kind", "para"); put("spans", spans("Taken from the porch.")) })
+            })
+        }) + extra)
+    }
+
+    /** POP P6e: the open card's picture lines, all of them landed and in sight, and the glass as the shell believes it, both lenses —
+     *  POP P6eF (the review's b5b): read in ONE idle turn of the loop ([Shell.sampleIdle]), settled again and asked again until the
+     *  shell sits idle, as `OverlayCachedPaintTest`'s rig samples. */
+    private suspend fun pictureLanded(r: Rig, what: String) {
+        var read: Triple<Set<Int>, Set<Int>, List<Int>>? = null
+        repeat(2_000) { if (read == null) { settle(r.shell); read = r.shell.sampleIdle {
+            val m = r.shell.menu
+            val b = m.bodyOf(m.current()!!, r.shell.layout)!!
+            val lines = b.lines.indices.filter { it < m.scroll + b.visible && it >= m.scroll && b.lines[it].art?.image != null }.toSet()
+            val diffs = listOf(true, false).map { left ->
+                val e = OracleWalkTest.quantised(r.shell.comp.expectedLens(left)); val ctx = if (left) r.sim.left else r.sim.right
+                var n = 0
+                for (y in 0 until 480) for (x in 0 until 640) {
+                    val v = ctx.panel[y * ctx.stride + (x shr 1)].toInt() and 0xFF
+                    if ((if (x and 1 == 0) v shr 4 else v and 0x0F) * 17 != e[x, y]) n++
+                }
+                n
+            }
+            Triple(lines, m.landed, diffs)
+        } } }
+        val (lines, landed, diffs) = read ?: throw AssertionError("$what: the shell never sat idle for a sample — ${r.shell.quiescenceReport()}")
+        assertTrue(lines.size == 4, "$what: the shape guard: the picture's four lines are in sight ($lines)")
+        assertEquals(lines, landed, "$what: every line of the picture landed")
+        assertEquals(listOf(0, 0), diffs, "$what: the glass as believed (pixels differing, left and right)")
+    }
+
+    /**
+     * POP P6e (ruling 9): a deck's file holding a picture, opened from Files' `Claude` location — the picture asked for at the open, the
+     * card ending on how it ended, the picture landing a line a flush after the card's own flush; and the same for a card that landed
+     * while he had a menu up, kept, and opened at his next open of the file.
+     */
+    @Test
+    fun aCardWithAPictureFromFilesAsksForItAtTheOpenAndLandsItALineAFlush() {
+        val owner = Owner()
+        val ended = buildJsonObject {
+            put("id", "f1"); put("state", Notices.ANSWERED); put("labels", buildJsonArray { add(JsonPrimitive("The staged one")) })
+            put("answer", buildJsonObject { put("choices", buildJsonArray { add(JsonPrimitive("a")) }) }); put("at", 1_765_000_000_000L)
+        }
+        val strip = photoStrip(304, 96, 5)
+        val cards = mapOf("decks/f1" to pictureCard("f1", mapOf("kind" to JsonPrimitive(Notices.ASK), "state" to JsonPrimitive(Notices.ANSWERED), "ending" to ended)),
+            "decks/f1/0" to wm.damage.core.app.Decks.describePicture("f1", 0, strip),
+            "decks/l2" to pictureCard("l2"), "decks/l2/0" to wm.damage.core.app.Decks.describePicture("l2", 0, strip))
+        test("pictures", cards = cards, setup = { it.shell.register(owner) }) { r, input, lane ->
+            r.shell.services.runOnShell { r.shell.services.openWindow("owner", null) }; settle(r.shell)
+            val n0 = r.shell.flushesSubmitted
+            assertEquals(null, r.shell.onLoop { r.shell.services.openCard("decks/f1", owner) { error("a card is no text") } })
+            pictureLanded(r, "the ended card from Files")
+            assertTrue("decks/f1/0" in lane.held, "its picture asked for at the open: ${lane.held}")
+            val words = r.shell.onLoop { r.shell.deckWords }
+            assertTrue(words.last().startsWith("Answered: The staged one · "), "its ending, its last line: $words")
+            assertTrue(r.shell.flushesSubmitted - n0 >= 1 + 4, "the card's flush, then a line a flush: ${r.shell.flushesSubmitted - n0} flushes")
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+
+            lane.later += "decks/l2"
+            assertEquals(null, r.shell.onLoop { r.shell.services.openCard("decks/l2", owner) { error("a card is no text") } })
+            settle(r.shell)
+            assertTrue(r.shell.onLoop { r.shell.services.openMenu(MenuSurface.Spec("Actions",
+                listOf(MenuSurface.Item("Delete"), MenuSurface.Item("Open")), onCommit = {}), owner) }, "his menu opens")
+            settle(r.shell)
+            lane.land("decks/l2"); settle(r.shell)                     // the card lands under his menu: kept
+            assertEquals("Actions", r.shell.onLoop { r.shell.menuTitle }, "the menu he opened stays up")
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
+            val n1 = r.shell.flushesSubmitted
+            assertEquals(null, r.shell.onLoop { r.shell.services.openCard("decks/l2", owner) { error("a card is no text") } })
+            pictureLanded(r, "the kept card at his next open")
+            assertEquals("Tonight's build", r.shell.onLoop { r.shell.menuTitle })
+            assertTrue("decks/l2/0" in lane.held, "its picture asked for at that open: ${lane.held}")
+            assertTrue(r.shell.flushesSubmitted - n1 >= 1 + 4, "the card's flush, then a line a flush: ${r.shell.flushesSubmitted - n1} flushes")
+            assertEquals(emptyList(), input.opened + input.dismissed, "nothing is sent to the record")
+        }
+    }
+
     /** Ruling 4: on the dark panel nothing opens from Files — the words say why — and a card that lands while it is dark does not open. */
     @Test
     fun onTheDarkPanelACardFromFilesDoesNotOpen() = test("dark", cards = mapOf("decks/d1" to card("d1"))) { r, input, lane ->

@@ -445,12 +445,12 @@ class BodyText(private val text: TextRasterizer) {
 
     /** The lines from [scroll] on, [visible] of them, the first's top at [y]; none that passes [bottom] (an unfurl's step).
      *  FITTED, not drawn raw: the wrap already fits the width, and the fit is what makes a residue impossible rather than a
-     *  matter of the two widths agreeing (review 2026-09-03). Returns how many were drawn. */
+     *  matter of the two widths agreeing (review 2026-09-03). Returns how many were drawn. POP P6e: [landed], the picture lines
+     *  drawn by their index in [lines] (null: all). */
     fun paint(g: Gray8, x: Int, y: Int, w: Int, lines: List<BodyLine>, scroll: Int, visible: Int, bottom: Int, ink: (Int) -> Int = { it },
-              landed: Int = Int.MAX_VALUE): Int {
+              landed: Set<Int>? = null): Int {
         val pitch = pitch()
         var n = 0
-        var met = 0                                   // POP P6d: picture lines with their pixels met so far; [landed] of them drawn
         while (n < visible && scroll + n < lines.size && y + n * pitch + pitch - 4 <= bottom) {
             val l = lines[scroll + n]
             val top = y + n * pitch
@@ -464,7 +464,7 @@ class BodyText(private val text: TextRasterizer) {
                 val y0 = l.slice * pitch
                 if (px == null) art.said[art.image?.say]?.getOrNull(l.slice)?.let { t ->
                     Draw.fit(g, text, x, top, Draw.dynamic(text, t, font), ink(Level.DIM), font, w, ink(Level.DIM))
-                } else if ((art.image == null || met++ < landed) && y0 < px.h)
+                } else if ((art.image == null || landed == null || scroll + n in landed) && y0 < px.h)
                     g.blit(px, Rect(0, y0, minOf(px.w, w), minOf(pitch, px.h - y0, bottom - top)), x + maxOf(0, (w - px.w) / 2), top)
             } else Draw.fit(g, text, x + l.indent, top, Draw.dynamic(text, l.text, f), ink(l.level), f, w - l.indent, ink(Level.DIM))
             for (r in l.fills) g.fillRect(x + r.x, top + r.y, r.w, r.h, ink(r.level))
