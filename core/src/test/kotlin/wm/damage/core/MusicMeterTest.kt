@@ -20,8 +20,8 @@ import wm.damage.core.windows.music.ScopeRehearsal
  * Music's stage MUS-V1b (D218): Meter as a program the glasses play — its five tracks in every layout (5, 7 beside the card's
  * bar or the Wipe, 8 beside both) read from the program, T and the area's bytes printed for the report, the tick that holds
  * and then falls with the held peak while the fill drops at once, the one picture across the ladder (the phone's frames are
- * the lanes' truth paint; the seams never move; at rest the scale alone), and the nine face-sized lines decided once a line
- * beside the meter. The rehearsal of its seven scenes runs in `MusicBarsTest` (every step on both lenses the truth paint).
+ * the lanes' truth paint; the seams never move and stay in the lit part, MUS-V1bF ruling 1; at rest the scale alone), and the
+ * nine face-sized lines decided once a line beside the meter. The rehearsal of its seven scenes runs in `MusicBarsTest` (every step on both lenses the truth paint).
  * Synthetic RMS envelopes only.
  */
 class MusicMeterTest {
@@ -44,8 +44,9 @@ class MusicMeterTest {
     }
 
     /** Ruling 2: the meter's set is five tracks whatever the layout — 5 alone, 7 beside the card's bar (the pass-through and
-     *  the bar first), 7 beside the Wipe, 8 beside both — so Meter never changes its count; the scale's track first on level 0,
-     *  the fills and the ticks over it with no backdrop of their own. Printed for the report: T, the program's bytes and the
+     *  the bar first), 7 beside the Wipe, 8 beside both — so Meter never changes its count; MUS-V1bF ruling 1: the two fills
+     *  first, the first's track the unlit level under the two bars' box (§7.2: every later meter track inside it), then the
+     *  mask (level 0, transparency tested on the source), then the ticks — none but the first with a backdrop of its own. Printed for the report: T, the program's bytes and the
      *  area's, raw and deflated, at 480 and 352, alone and with the card's bar. */
     @Test
     fun theMetersFiveTracksInEveryLayoutAndItsBytes() {
@@ -66,8 +67,13 @@ class MusicMeterTest {
             assertTrue(blob.size <= WindowLanes.AREA_BYTES && plan.program.bytes.size <= spec.programBytes)
             assertTrue(cost <= Motion.BUDGET_CAP * 8 / 10, "height $h: $cost u past 80 % of the cap")
             val meter = tracks.takeLast(5)
-            assertTrue(meter[0].backdrop is Motion.Backdrop.Level && meter.drop(1).all { it.backdrop is Motion.Backdrop.None },
-                "the scale's track on level 0 first, the fills and ticks with no backdrop: ${meter.map { it.backdrop }}")
+            val box = Rect(set.geo.a.x - 8, set.geo.top, set.geo.w, 3 * set.geo.barH)
+            assertTrue(meter[0].backdrop is Motion.Backdrop.Level && meter[0].backdrop.code == MeterViz.SCALE_LV && meter[0].areaL == box &&
+                meter.drop(1).all { it.backdrop is Motion.Backdrop.None && it.areaL.x >= box.x && it.areaL.right <= box.right && it.areaL.y >= box.y && it.areaL.bottom <= box.bottom },
+                "the first fill's track the unlit level under the box $box, the rest with no backdrop inside it: ${meter.map { it.backdrop.code to it.areaL }}")
+            val mask = meter[2].segments.single()
+            assertTrue(mask.verb == 2 && mask.lvl0 == 0 && mask.lvl1 == 0 && mask.opt == MusicMotion.MASK_OPT && mask.h0 == 3 * set.geo.barH,
+                "the mask: a DRAW at level 0 with the transparency option over the two bars' box (verb ${mask.verb}, lvl ${mask.lvl0}..${mask.lvl1}, opt ${mask.opt}, h ${mask.h0})")
             if (bar) assertTrue(tracks[0].backdrop is Motion.Backdrop.New, "the pass-through first beside the card's bar")
         }
         val strip = ScopeRehearsal.strip(480)
@@ -110,8 +116,9 @@ class MusicMeterTest {
 
     /** Ruling 3: ONE picture across the ladder. The phone's frames ([MeterViz.paint], what the window draws wherever the
      *  glasses do not play the meter) are the lanes' truth paint ([MeterViz.paintMeter] over the set's geometry) at every level;
-     *  the seams beyond the fill and the tick are 0 and the unlit blocks the scale's level at every fill width (the seams never
-     *  move); the air between the bars is dark; at rest (no data) the scale alone, the same box. */
+     *  MUS-V1bF ruling 1: at every fill width every seam is 0 — in the lit part too — but under the tick (whole on top), the
+     *  fill ends at its true width (mid-block), the unlit blocks are the scale's level, the air between the bars is dark; at
+     *  rest (no data) the scale alone, the same box. */
     @Test
     fun onePictureAcrossTheLadderWithSeamsThatNeverMove() {
         val bad = ArrayList<String>()
@@ -126,14 +133,18 @@ class MusicMeterTest {
                 if (box != m.box) bad += "height $h level $lv: the phone's rect $box is not the set's box ${m.box}"
                 if (!phone.pix.contentEquals(glass.pix)) bad += "height $h level $lv: the phone's frame is not the lanes' truth paint"
                 for (i in 0..1) {
-                    val lit = maxOf(m.fill(d, i, 2_000), m.peak(d, i, 2_000))
-                    for (y in m.y(i) until m.y(i) + m.barH) for (k in 0 until MeterViz.BLOCKS) {
-                        val x0 = strip.x + k * (m.bw + MeterViz.SEAM)
-                        for (x in x0 until x0 + m.bw + MeterViz.SEAM) if (x - strip.x >= lit && x < strip.x + m.w) {
-                            val want = if (x < x0 + m.bw) MeterViz.SCALE_LV else 0
-                            if (Pack.level(glass[x, y]) != want) { bad += "height $h level $lv bar $i: ($x,$y) is ${Pack.level(glass[x, y])}, not $want (fill $lit px)"; break }
-                        }
+                    val fill = m.fill(d, i, 2_000); val peak = m.peak(d, i, 2_000)
+                    // each column of the bar's row: the tick whole on top; else a seam (between two blocks) 0; else lit to the
+                    // fill's true width; else an unlit block; past the scale nothing
+                    fun want(c: Int): Int = when {
+                        peak > 0 && c in peak - MeterViz.TICK_W until peak -> MeterViz.TICK_LV
+                        c >= m.w -> 0
+                        c % (m.bw + MeterViz.SEAM) >= m.bw -> 0
+                        c < fill -> MeterViz.FILL_LV
+                        else -> MeterViz.SCALE_LV
                     }
+                    for (y in m.y(i) until m.y(i) + m.barH) for (x in strip.x until strip.right)
+                        if (Pack.level(glass[x, y]) != want(x - strip.x)) { bad += "height $h level $lv bar $i: ($x,$y) is ${Pack.level(glass[x, y])}, not ${want(x - strip.x)} (fill $fill, peak $peak px)"; break }
                 }
                 for (y in m.y(0) + m.barH until m.y(1)) if ((strip.x until strip.right).any { Pack.level(glass[it, y]) != 0 }) bad += "height $h level $lv: the air row $y is lit"
             }

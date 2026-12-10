@@ -431,6 +431,10 @@ object MeterViz : VizRenderer {
         val w = BLOCKS * bw + (BLOCKS - 1) * SEAM
         /** The top row of bar [i] (0 the upper, 1 the lower). */
         fun y(i: Int): Int = top + 2 * i * barH
+        /** Bar [i]'s row: the scale's width, [barH] tall — what its fill and its tick are clipped to. */
+        fun row(i: Int): Rect = Rect(a.x, y(i), w, barH)
+        /** The eleven seams' first columns, from the scale's left. */
+        val seams: List<Int> get() = (1 until BLOCKS).map { k -> k * (bw + SEAM) - SEAM }
         /** What the meter can light: the same rect at every place. */
         val box: Rect get() = Rect(a.x, top, a.w, 3 * barH)
         /** Bar [i]'s fill at the song's place [pos], px from the scale's left. */
@@ -447,15 +451,17 @@ object MeterViz : VizRenderer {
         return m.box
     }
 
-    /** The meter at the song's place [pos] into [g] — the strip cleared, each bar's scale, its fill over it, its tick on top:
-     *  what the glasses' program draws at that place (`MusicMotion.MeterSet`) and the phone's frames ([paint]). */
+    /** The meter at the song's place [pos] into [g] — the strip cleared, each bar's row at the unlit level, its fill over it,
+     *  the seams cut through both, its tick whole on top: what the glasses' program draws at that place (`MusicMotion.MeterSet`:
+     *  the fills, the mask, the ticks) and the phone's frames ([paint]). */
     fun paintMeter(g: Gray8, m: Geo, data: VizData?, pos: Long) {
         g.fillRect(m.a, Level.BG)
         for (i in 0..1) {
-            val y = m.y(i)
-            for (k in 0 until BLOCKS) g.fillRect(m.a.x + k * (m.bw + SEAM), y, m.bw, m.barH, Level.of(SCALE_LV))
+            val r = m.row(i); val y = r.y
+            g.fillRect(r, Level.of(SCALE_LV))
             val f = m.fill(data, i, pos)
             if (f > 0) g.fillRect(m.a.x, y, f, m.barH, Level.of(FILL_LV))
+            for (x in m.seams) g.fillRect(m.a.x + x, y, SEAM, m.barH, Level.BG)
             val p = m.peak(data, i, pos)
             if (p > 0) { val x0 = maxOf(m.a.x, m.a.x + p - TICK_W); g.fillRect(x0, y, m.a.x + p - x0, m.barH, Level.of(TICK_LV)) }
         }

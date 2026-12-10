@@ -623,15 +623,22 @@ object MusicMotion {
     }
 
     // ------------------------------------------------------------------------------------------- stage V1b: Meter
-    /** The meter's tracks (MUS-V1b ruling 2, said first in its report): the scale, the two fills, the two ticks — 5, so 7 beside
-     *  the card's bar or the Wipe and 8 beside both. The seams need a DRAW of their own: a scaled record's columns follow its
-     *  width (`FIRMWARE.md` §7.5), so seams inside a fill would move with it. */
+    /** The meter's tracks (MUS-V1b ruling 2; MUS-V1bF ruling 1, the seams kept in the lit part): the two fills, the mask, the two
+     *  ticks — 5, so 7 beside the card's bar or the Wipe and 8 beside both. The seams need a DRAW of their own: a scaled record's
+     *  columns follow its width (`FIRMWARE.md` §7.5), so seams inside a fill would move with it. */
     val METER_TRACKS = List(5) { 1 }
 
-    /** The meter's scale record: 3 rows of the scale's width — each bar's twelve unlit blocks with the seams at 0, the air between
-     *  at 0 — drawn 3 × barH rows tall (the row map gives each source row barH rows exactly, §6.6). */
-    fun meterScale(m: MeterViz.Geo): Gray8 = Gray8(m.w, 3).also { g ->
-        for (y in listOf(0, 2)) for (k in 0 until MeterViz.BLOCKS) g.fillRect(Rect(k * (m.bw + MeterViz.SEAM), y, m.bw, 1), Level.of(MeterViz.SCALE_LV))
+    /** The mask's options: bit 4, transparency tested on the source before the level table (§5.4: options = (opt & 0x30) |
+     *  lvl(j), the v1 LUT lut[i] = i·lvl / 15; §7.5: "its transparency tested on the source"), so at level 0 the mask writes 0
+     *  wherever its source is not 0 and nothing elsewhere. */
+    const val MASK_OPT = 0x10
+
+    /** The meter's mask record: 3 rows of the scale's width — each bar's row with its eleven seams at 15 and the blocks at 0, the
+     *  air row between all 15 — drawn 3 × barH rows tall (the row map gives each source row barH rows exactly, §6.6) at level 0
+     *  with [MASK_OPT] after the fills: the seams and the air row cut to 0, the blocks, lit or not, left as the fills drew them. */
+    fun meterMask(m: MeterViz.Geo): Gray8 = Gray8(m.w, 3).also { g ->
+        g.fillRect(Rect(0, 1, m.w, 1), Level.of(15))
+        for (y in listOf(0, 2)) for (x in m.seams) g.fillRect(Rect(x, y, MeterViz.SEAM, 1), Level.of(15))
     }
     /** One pixel at level 15: the fills and the ticks, drawn through their levels (§5.4's LUT: ⌊15·lvl/15⌋ = lvl). */
     fun meterUnit(): Gray8 = Gray8(1, 1).also { it.fillRect(Rect(0, 0, 1, 1), Level.of(15)) }
@@ -646,7 +653,7 @@ object MusicMotion {
         val geo = MeterViz.Geo(strip)
         override val key: List<Any> get() = listOf("Meter", strip, data)
         override val what = "meter"
-        override val statics: List<Gray8> by lazy { listOf(meterScale(geo), meterUnit()) }
+        override val statics: List<Gray8> by lazy { listOf(meterMask(geo), meterUnit()) }
         override val tracks: List<Int> = METER_TRACKS
         /** The two fills' and the two ticks' tables. */
         override fun tableBytes(steps: Int): Int = 4 * pad(2 + 2 * steps)
@@ -677,23 +684,28 @@ object MusicMotion {
         }
     }
 
-    /** The meter's five tracks at disparity [d]: the strip on level 0 with the scale ([scale], drawn once, never moved), each
-     *  bar's fill ([unit] drawn 1 + px wide from one pixel left of the scale, clipped by its row: a silent bar shows nothing),
-     *  each bar's tick ([unit] [MeterViz.TICK_W] wide, its right edge moved by the table). */
-    fun meterTracks(b: Motion.ProgramBuilder, m: MeterViz.Geo, scale: Motion.Source.Record, unit: Motion.Source.Record, segs: List<MeterSeg>, d: Int, steps: Int) {
+    /** The meter's five tracks at disparity [d]: each bar's fill on its own row ([MeterViz.Geo.row]) over the unlit level ([unit]
+     *  drawn 1 + px wide from one pixel left of the scale, clipped by its row: a silent bar shows the unlit row alone), then ONE
+     *  [mask] over the two bars' box at level 0 with [MASK_OPT] (the seams and the air row to 0, drawn once, never moved), then
+     *  each bar's tick, whole, on top ([unit] [MeterViz.TICK_W] wide, its right edge moved by the table). The first fill's track
+     *  holds the unlit level under the whole box: §7.2's none-backdrop rule wants every later track here — the second fill's,
+     *  the mask's, the ticks' — inside ONE earlier track that paints its whole area (alone, no pass-through track is there). */
+    fun meterTracks(b: Motion.ProgramBuilder, m: MeterViz.Geo, mask: Motion.Source.Record, unit: Motion.Source.Record, segs: List<MeterSeg>, d: Int, steps: Int) {
         val a = m.a
-        b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.Level(0)) {
-            draw(scale, a.x - d, m.top, n = steps, xR = a.x + d, h0 = 3 * m.barH, h1 = 3 * m.barH)
-        }
+        val box = Rect(a.x, m.top, m.w, 3 * m.barH)
         for (i in 0..1) {
-            val row = Rect(a.x, m.y(i), a.w, m.barH); val s = segs[i]
-            b.track(row.translate(-d, 0), row.translate(d, 0), Motion.Backdrop.None) {
+            val row = m.row(i); val s = segs[i]
+            val area = if (i == 0) box else row
+            b.track(area.translate(-d, 0), area.translate(d, 0), if (i == 0) Motion.Backdrop.Level(MeterViz.SCALE_LV) else Motion.Backdrop.None) {
                 draw(unit, a.x - 1 - d, row.y, n = steps, xR = a.x - 1 + d, ease = s.ease, lvl0 = MeterViz.FILL_LV, lvl1 = MeterViz.FILL_LV,
                     w0 = s.v0, w1 = s.vT, h0 = m.barH, h1 = m.barH)
             }
         }
+        b.track(box.translate(-d, 0), box.translate(d, 0), Motion.Backdrop.None) {
+            draw(mask, a.x - d, m.top, n = steps, xR = a.x + d, lvl0 = 0, lvl1 = 0, opt = MASK_OPT, h0 = 3 * m.barH, h1 = 3 * m.barH)
+        }
         for (i in 0..1) {
-            val row = Rect(a.x, m.y(i), a.w, m.barH); val s = segs[2 + i]
+            val row = m.row(i); val s = segs[2 + i]
             val x = a.x + s.v0 - MeterViz.TICK_W
             b.track(row.translate(-d, 0), row.translate(d, 0), Motion.Backdrop.None) {
                 draw(unit, x - d, row.y, dx = s.vT - s.v0, n = steps, xR = x + d, dxR = s.vT - s.v0, ease = s.ease, lvl0 = MeterViz.TICK_LV,

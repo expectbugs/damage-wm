@@ -241,11 +241,14 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-bars-wipe")
     }
 
-    /** Stage V1b (D218): Meter alone — its five tracks (the scale drawn once, two fills whose width follows a table, two ticks
-     *  moved by one), one stretch of the engine's 255 steps over the rig's RMS envelope. */
+    /** Stage V1b (D218): Meter alone — its five tracks (two fills whose width follows a table, the first's track the unlit level
+     *  under the bars' box; the mask drawn once at level 0 with the transparency option; two ticks moved by one), one stretch of the engine's 255 steps
+     *  over the rig's RMS envelope. MUS-V1bF (review b 1): placed by a seek so that it ends in the rig's silent block (32–40 s) —
+     *  what real use makes at every quiet ending: the far-FULL pose (a width falling from 1 + w, a tick moved left from w),
+     *  silent fills (drawn wholly left of their rows) and ticks at 0 (wholly outside); `-meter-wipe` keeps the far-empty one. */
     private fun meter(): JsonObject {
         val r = LaneRig(24, 34, 255, fixed = true, record = true, bars = "Meter")
-        r.pump()
+        r.seek(25_000)                                        // the first pump, at 26 s: the stretch's last 2.5 s silent
         while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
         r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
         r.runUntil(r.nowMs + 255 * stepMs + 400)
