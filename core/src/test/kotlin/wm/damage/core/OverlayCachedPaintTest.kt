@@ -2389,10 +2389,10 @@ class OverlayCachedPaintTest {
             val landings = bodyFlushes(heldSent, heldBody)
             println("OverlayCachedPaintTest: P6eF, the dark picture's pixels landing with the answers held (measured, simulator): " +
                 "${heldSent.size} flushes while held, $landings landing, lines landed $landedHeld of $heldPic — ${heldSent.map(::shape)}")
-            assertTrue(landings == 1 && heldPic.first() in landedHeld, "the shape guard: the pixels' message landed the first line and sent it: " +
+            assertTrue(landings >= 1 && heldPic.first() in landedHeld, "the shape guard: the pixels' message landed the first line and sent it: " +
                 "$landings landing flushes, landed $landedHeld — ${heldSent.map(::shape)}")
-            assertTrue(landedHeld.size <= 2, "a landing that sent a flush asks for no more while it is out: ${landedHeld.size} of ${heldPic.size} " +
-                "lines landed with the answers held ($landedHeld)")
+            assertTrue(landedHeld.size <= 2 && landings == 1, "a landing that sent a flush asks for no more while it is out: ${landedHeld.size} of " +
+                "${heldPic.size} lines landed and $landings landing flushes sent with the answers held ($landedHeld) — ${heldSent.map(::shape)}")
             assertEquals(heldPic.toSet(), r.sample("landed") { m.landed }, "every line of the held card's picture landed once answered")
             r.assertGlassMatchesBelief("the held card, its picture landed")
             r.gesture(EvenHubMsg.EV_CLICK, "closed")
