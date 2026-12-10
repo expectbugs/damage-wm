@@ -26,6 +26,11 @@ data class ShellSettings(
      *  0 disables stereo entirely (calibrate at first light). */
     val depth: Int = 8,
 
+    /** POP P7w (`POPOVER.md` §6, verdict 5): Global `Popover width` — the widest a DECK's box may be, one of [POPOVER_WIDTHS]
+     *  (the default cap, 480); a menu, a confirm and a notice keep their own widths. A card from Claude takes the `Claude`
+     *  category's row instead ([AppStyle.popoverWidth], `global` = this one). Additive: an old record reads 480. */
+    val popoverWidth: Int = DEFAULT_POPOVER_WIDTH,
+
     /** Presence: the resting-state ink floor (§4.2) — 0 = rows vanish at rest,
      *  1 = dim names stay. */
     val presence: Int = 1,
@@ -198,6 +203,9 @@ data class ShellSettings(
         val style: String = "default",
         val depth: Int = GLOBAL_DEPTH,
         val scrollEffect: String = "default",
+        /** POP P7w: the app's `Popover width` — [GLOBAL_WIDTH] follows Global's ([popoverWidthOf]), else one of [POPOVER_WIDTHS].
+         *  Only the `Claude` category shows the row (a card's cap); no window's category has it. */
+        val popoverWidth: Int = GLOBAL_WIDTH,
     ) {
         fun clamped(): AppStyle = copy(
             face = if (face == "default" || wm.damage.core.text.Faces.byLabel(face) != null) face else "default",
@@ -205,6 +213,7 @@ data class ShellSettings(
             style = if (style in STYLES) style else "default",
             depth = if (depth < 0) GLOBAL_DEPTH else ((depth / 4).coerceIn(0, 4)) * 4,
             scrollEffect = if (scrollEffect in APP_SCROLL_EFFECTS) scrollEffect else "default",
+            popoverWidth = if (popoverWidth < 0) GLOBAL_WIDTH else nearestWidth(popoverWidth),
         )
     }
 
@@ -216,6 +225,9 @@ data class ShellSettings(
 
     /** The per-app depth that means "follow the Global row" (§3.1, 2026-09-06). */
     fun appDepthOf(id: String): Int = appStyle(id).depth.let { if (it < 0) depth else it }
+
+    /** POP P7w: app [id]'s `Popover width` as it reads — its own, or Global's at "global". */
+    fun popoverWidthOf(id: String): Int = appStyle(id).popoverWidth.let { if (it < 0) popoverWidth else it }
 
     fun appStyle(id: String): AppStyle = appStyles[id] ?: AppStyle()
 
@@ -257,6 +269,7 @@ data class ShellSettings(
         brightness = brightness.coerceIn(0, 100),
         heightMode = HEIGHTS.minByOrNull { kotlin.math.abs(it - heightMode) } ?: 480,
         depth = ((depth / 4).coerceIn(0, 4)) * 4,
+        popoverWidth = nearestWidth(popoverWidth),
         presence = presence.coerceIn(0, 1),
         fontScale = SCALES.minByOrNull { kotlin.math.abs(it - fontScale) } ?: 1.0,
         fontFace = if (wm.damage.core.text.Faces.byLabel(fontFace) != null) fontFace else "Clear Sans",
@@ -295,6 +308,14 @@ data class ShellSettings(
         const val GLOBAL_DEPTH = -1
         /** The 4 px disparity ladder (§3.2). */
         val DEPTHS = listOf(0, 4, 8, 12, 16)
+        /** POP P7w (`POPOVER.md` §6, his values in his order): the `Popover width` row's widths, px — each ×4, 248 the least box. */
+        val POPOVER_WIDTHS = listOf(248, 320, 400, 480, 608)
+        /** "the default cap, 480" (`POPOVER.md` §6). */
+        const val DEFAULT_POPOVER_WIDTH = 480
+        /** [AppStyle.popoverWidth] sentinel: the app follows Global's `Popover width`. */
+        const val GLOBAL_WIDTH = -1
+        /** The row's value nearest [w] (a stored value off the row's list reads as its nearest). */
+        fun nearestWidth(w: Int): Int = POPOVER_WIDTHS.minByOrNull { kotlin.math.abs(it - w) } ?: DEFAULT_POPOVER_WIDTH
 
         /** The text-scale ladder (2026-08-31; 0.85 is the measured §Type
          *  ~20 % byte saver, the upper steps are legibility). */

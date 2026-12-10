@@ -173,22 +173,31 @@ class ClaudeCategoryTest {
 
     // ------------------------------------------------------------------ the category
 
-    /** Ruling 1: the category holds the four style rows an app has and `Notify · deck` — no `Popover width`, no `Ask on glass` — on
-     *  the glasses and in Settings' description alike; Depth's resting word is "default" (the focused box's own plane). */
+    /** Ruling 1: the category holds the four style rows an app has, POP P7w's `Popover width` (a card's cap; "global" = Global's row) and
+     *  `Notify · deck` — no `Ask on glass` — on the glasses and in Settings' description alike; Depth's resting word is "default" (the
+     *  focused box's own plane). */
     @Test
     fun theClaudeCategoryHoldsTheStyleRowsAndNotifyDeckOnTheGlassesAndInTheDescription() = test("rows") { r, _, _ ->
         val rows = category(r)
-        assertEquals(listOf("Font", "Font size", "Font style", "Depth", "Notify · deck"), rows.map { it.name })
-        assertEquals(listOf("default", "default", "default", "default", "on"), r.shell.onLoop { rows.map { it.current() } })
+        assertEquals(listOf("Font", "Font size", "Font style", "Depth", "Popover width", "Notify · deck"), rows.map { it.name })
+        assertEquals(listOf("default", "default", "default", "default", "global", "on"), r.shell.onLoop { rows.map { it.current() } })
         assertEquals(listOf("default", "0", "4", "8", "12", "16"), rows.single { it.name == "Depth" }.options())
+        assertEquals(listOf("global", "248", "320", "400", "480", "608"), rows.single { it.name == "Popover width" }.options())
         assertTrue(rows === category(r), "built once: Settings matches a staged row by identity")
         val desc = SettingsCore.describe(WindowState("settings", emptyMap()))
         val cat = desc["categories"]!!.jsonArray.map { it.jsonObject }.single { it["name"]!!.jsonPrimitive.content == "Claude" }
         val described = cat["rows"]!!.jsonArray.map { it.jsonObject }
         assertEquals(rows.map { it.name }, described.map { it["label"]!!.jsonPrimitive.content })
-        assertEquals(listOf("claude", "claude", "claude", "claude", "settings"), described.map { it["window"]!!.jsonPrimitive.content })
+        assertEquals(listOf("claude", "claude", "claude", "claude", "claude", "settings"), described.map { it["window"]!!.jsonPrimitive.content })
+        assertEquals(described.single { it["label"]!!.jsonPrimitive.content == "Popover width" }["options"]!!.jsonArray.map { it.jsonObject["label"]!!.jsonPrimitive.content },
+            rows.single { it.name == "Popover width" }.options(), "the width's words are the description's")
         assertEquals("default", described.single { it["label"]!!.jsonPrimitive.content == "Depth" }["options"]!!.jsonArray.first()
             .jsonObject["label"]!!.jsonPrimitive.content)
+        set(r, "Popover width", "608")
+        assertEquals(608, r.shell.settings.appStyle(SettingsCore.CLAUDE).popoverWidth, "the row is the card's own width, on `app.claude`")
+        assertEquals(480, r.shell.settings.popoverWidth, "Global's row is untouched")
+        set(r, "Popover width", "global")
+        assertEquals(480, r.shell.settings.popoverWidthOf(SettingsCore.CLAUDE), "global: Global's row")
         set(r, "Notify · deck", "off")
         assertEquals(false, r.shell.settings.notifyDeck, "the row is the shared field")
         assertEquals(JsonPrimitive(false), SettingsCore.encode(r.shell.settings)["notifyDeck"], "the item Settings' record carries")
