@@ -218,7 +218,7 @@ mouse, on a pixel-exact replica.*
   a category a host supplies before its window exists — the phone's "Bastion" (`bastion/BastionRows.kt`); a window
   built later returns the same row ids and wins by name. Shared rows in it go through `Shell.sharedRow`
   (`ShellSettings`, on the PC record); the phone's own rows live in its preferences.
-- **The popover family** (`POPOVER.md`, built in stages P1–P6d; `shell/Popover.kt`, `PopoverBlocks.kt`,
+- **The popover family** (`POPOVER.md`, built in part — which stages: `REMINDER.md`; `shell/Popover.kt`, `PopoverBlocks.kt`,
   `Notifications.kt`): **one modal stack** (`PopoverStack`), read once per decision from the surfaces' own state — the
   wheel, a box on the menu's surface (MENU, a CONFIRM or a DECK), the keyboard, a notice, in that order; the top has
   focus and takes the input. MENU and the keyboard refuse each other and the wheel; the wheel displaces both. An
