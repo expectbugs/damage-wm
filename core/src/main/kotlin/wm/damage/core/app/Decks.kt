@@ -34,10 +34,12 @@ import wm.damage.core.windows.feed.Strips
  *  - The scope `decks/<id>` (level view): the deck's document, its ask, its state and ending, described again on every
  *    change to an agent's record. The tool's wait reads it; the glasses' presenter fetches the document there (P6b).
  *  - POP P6d (D217 ruling 4): a deck's pictures. The door reads each `image` block's file once ([picture]: bounded, refused
- *    in words when it is not one), and keeps the rendition for the card's width beside the deck, `<id>.image<k>.strip`
- *    (Feed's 4-bit form, [Strips.encode]) — a new file, written only where none is, so the id's first rendition stands as
- *    its deck file does; the card's image blocks name it by address, `decks/<id>/<k>` ([DeckDoor.pictureOf]), with its size,
- *    and that scope serves its pixels ([describePicture]), fetched as the card's text is.
+ *    in words when it is not one), and keeps the rendition for the card's width in the store's dot-named folder,
+ *    `.strips/<id>.image<k>.strip` (Feed's 4-bit form, [Strips.encode]; hidden from Files' listing, its temporary files
+ *    beside it there) — a new file, written only where none is, so the id's first rendition stands as its deck file does;
+ *    the card's image blocks name it by address, `decks/<id>/<k>` ([DeckDoor.pictureOf]), with its size, and that scope
+ *    serves its pixels ([describePicture]), fetched as the card's text is. POP P6dF: the renditions are read and decoded on
+ *    a worker of their own ([making]), not on the executor, every one before any is kept: a refusal keeps nothing.
  * Nothing here moves or deletes a file; the only writes are new files under the store.
  */
 /** One deck as the PC took it (`deck.v1`, `POPOVER.md` §5.1): [blocks] `CONTRACT.md` §3.2's document's, in Feed's shape
@@ -122,6 +124,10 @@ class Decks(
     private val note: (String) -> Unit = {},
 ) : DeckDoor, AppNet.Described {
 
+    /** POP P6dF (the review's 4): where a deck's pictures are read and decoded — one at a time, off the executor, so every
+     *  window's ops go on while a large picture is made. Its thread is made at the first picture and kept. */
+    private val making = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "damage-deck-pictures").apply { isDaemon = true } }
+
     /** The deck a thread's record shows and whether its occurrence ended, as last seen (executor only). */
     private class Shown(val deck: String?, val ended: Boolean)
     private val shown = HashMap<String, Shown>()
@@ -162,6 +168,33 @@ class Decks(
             "paragraph, or put a short heading first (the rest of the deck is not counted)", Answer.INVALID), null)
         if (op.targets != listOf(deck.id))
             return reply(Answer.Refused("the op's one target is the deck's id \"${deck.id}\"", Answer.INVALID), null)
+        // POP P6d: each picture's rendition, made once from its file and kept before the deck is: nothing is raised without them.
+        // POP P6dF (the review's 3, 4): those the id does not hold yet are read and decoded on [making], off the executor (they
+        // read only the files the deck names), EVERY one before any is written — a refusal keeps nothing; the existence checks
+        // and the writes stay the executor's ([keep]). A second show of the id while they are made makes its own and ends as
+        // one deck sent twice does: [keep] finds the first's files and writes none over them. A stop meanwhile keeps nothing.
+        val owed = deck.pictures().withIndex().filter { (k, _) -> !Files.exists(pictureFile(deck.id, k)) }   // the id's first renditions stand
+        if (owed.isEmpty()) return keep(deck, src, emptyMap(), reply)
+        making.execute {
+            val made = HashMap<Int, ByteArray>()
+            var no: Answer.Refused? = null
+            for ((k, path) in owed) {
+                try {
+                    made[k] = Strips.encode(picture(path))
+                } catch (e: DeckRefused) {
+                    no = Answer.Refused(e.reasons.joinToString("; "), Answer.INVALID); break
+                } catch (e: Throwable) {
+                    no = Answer.Refused("the PC could not read the picture $path (${e::class.simpleName}: ${e.message}); nothing was raised", Answer.RETRY); break
+                }
+            }
+            val refused = no
+            host.executor.execute("the pictures of deck ${deck.id}") { if (refused != null) reply(refused, null) else keep(deck, src, made, reply) }
+        }
+    }
+
+    /** On the executor, [deck]'s new renditions in hand ([made], by picture): the id's file read (after them — a show of the
+     *  same id may have kept its deck meanwhile), each rendition written where none is, the deck, then the raise. */
+    private fun keep(deck: Deck, src: JsonObject, made: Map<Int, ByteArray>, reply: (Answer, JsonElement?) -> Unit) {
         val file = deckFile(deck.id)
         val stored = try {
             readJson(file)
@@ -170,20 +203,9 @@ class Decks(
         }
         if (stored != null && stored != src)
             return reply(Answer.Refused("the id \"${deck.id}\" holds another deck ($file); give this deck an id of its own", Answer.INVALID), null)
-        // POP P6d: each picture's rendition, made once from its file and kept before the deck is: nothing is raised without them
-        for ((k, path) in deck.pictures().withIndex()) {
-            val pic = pictureFile(deck.id, k)
-            if (Files.exists(pic)) continue                    // the id's first rendition stands: never made or written again
-            val strip = try {
-                picture(path)
-            } catch (e: DeckRefused) {
-                return reply(Answer.Refused(e.reasons.joinToString("; "), Answer.INVALID), null)
-            } catch (e: Exception) {
-                return reply(Answer.Refused("the PC could not read the picture $path (${e::class.simpleName}: ${e.message}); nothing was raised", Answer.RETRY), null)
-            }
-            if (!writeOnce(pic, Strips.encode(strip), "picture $k of deck ${deck.id}"))
-                return reply(Answer.Refused("the PC could not keep the picture $path in $dir (see its journal); nothing was raised: send it again", Answer.RETRY), null)
-        }
+        for ((k, bytes) in made)
+            if (!writeOnce(pictureFile(deck.id, k), bytes, "picture $k of deck ${deck.id}"))
+                return reply(Answer.Refused("the PC could not keep the picture ${deck.pictures()[k]} in $dir (see its journal); nothing was raised: send it again", Answer.RETRY), null)
         if (stored == null && !writeOnce(file, src, "deck ${deck.id}"))
             return reply(Answer.Refused("the PC could not keep the deck in $dir (see its journal); nothing was raised: send it again", Answer.RETRY), null)
         // a deck whose ending stands, that the record shows, or whose raise is in flight raises nothing (pin 1)
@@ -376,8 +398,9 @@ class Decks(
         r.doc?.takeIf { r.source == Notices.CLAUDE && it.startsWith(DeckDoor.SCOPE) }?.removePrefix(DeckDoor.SCOPE)
 
     fun deckFile(id: String): Path = dir.resolve("$id.json")
-    /** POP P6d: deck [id]'s [k]th picture as the PC made it for the card (an id holds no '.', so no deck's file is another's). */
-    fun pictureFile(id: String, k: Int): Path = dir.resolve("$id.image$k.strip")
+    /** POP P6d: deck [id]'s [k]th picture as the PC made it for the card (an id holds no '.', so no deck's file is another's),
+     *  under the store's dot-named [STRIPS] (P6dF: Files' rule hides it; made at the first write). */
+    fun pictureFile(id: String, k: Int): Path = dir.resolve(STRIPS).resolve("$id.image$k.strip")
     fun endingFile(id: String): Path = dir.resolve("$id.answer.json")
 
     /** [file] as a JSON object, or null when it is not there; a file that cannot be read or told apart throws. */
@@ -393,6 +416,8 @@ class Decks(
         /** An agent's record keys. */
         private val PREFIX = WINDOW_PREFIX + Notices.CLAUDE + ":"
         private val PRETTY = Json { prettyPrint = true }
+        /** POP P6dF: the store's folder of renditions, dot-named so that a listing of the store (Files' `Claude`) hides it. */
+        const val STRIPS = ".strips"
 
         /** POP P6d: `decks/<id>/<k>` as (id, k), or null. */
         fun pictureAt(scope: String): Pair<String, Int>? {

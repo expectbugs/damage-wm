@@ -42,11 +42,13 @@ service records it and his phone draws it on the glasses. Everything stays on hi
   (measured on the simulator): a card opens with about 0.8 KB for 8 bars, 1.5 KB for a 24-value line, 0.4 KB for a gauge.
 - `image`: `{"t": "image", "path": "/home/user/shot.png"}` — a picture file on the PC, named by its absolute path (PNG,
   JPEG, GIF or BMP, at most 32 MiB). The PC reads it once when you send the deck and keeps it for the card fitted inside
-  304 x 192 px (never enlarged) in 16 grays; a mostly white picture (a page, a diagram) is drawn light on dark. At most 3
+  304 x 192 px (never enlarged) in 16 grays; a mostly white picture (a page, a diagram; a transparent ground counts as
+  white) is drawn light on dark. At most 3
   in a deck. The card opens on its words at once, the picture's place held at its height, and the picture follows a line
   at a time (measured on the simulator, a made-up 304 x 144 picture: the card's first flush 0.5 KB, then 6 flushes of about
-  0.5 KB; a photograph's flushes are larger). Refused (exit 2) in words: not a file, over 32 MiB, not a picture the PC
-  reads, a fourth picture. The file is read once: a deck sent again under its id keeps the picture it was first sent with.
+  0.5 KB; a photograph's flushes are larger). Refused (exit 2) in words: not a file, a file the PC's service may not
+  read, over 32 MiB, not a picture the PC reads, a fourth picture; a refused deck keeps none of its pictures. The file is
+  read once: a deck sent again under its id keeps the picture it was first sent with.
 - Bounds: the deck as sent at most 64 KiB, and the notice's words (the title with the first heading or paragraph) at
   most 600 characters — over either it is refused (exit 2) with the limit and the size; put a short heading first.
 - Rows: `{"t": "radio", "id", "label"}` (pick one) or `{"t": "check", "id", "label"}` (pick several, then Done); at

@@ -8,6 +8,7 @@ import java.nio.file.Path
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -178,6 +179,8 @@ class DecksTest {
         assertEquals(listOf("/pics/one.png"), r.made.toList(), "the file is read once, at the show")
         val file = r.decks.pictureFile("p1", 0)
         val kept = Files.readAllBytes(file)
+        assertEquals(setOf("p1.json", Decks.STRIPS), Files.list(r.store).use { l -> l.map { it.fileName.toString() }.toList().toSet() },
+            "the renditions are kept in the store's dot-named folder, which Files' listing hides (P6dF)")
         val img = (r.decks.describe("decks/p1")!!["document"]!!.jsonObject["blocks"] as JsonArray).map { it.jsonObject }.single { str(it, "kind") == "image" }
         assertEquals(listOf("decks/p1/0", "${PICTURE.w}", "${PICTURE.h}"), listOf("ref", "w", "h").map { str(img, it) })
         assertNull(img["path"], "the card does not carry the PC's file name")
@@ -204,6 +207,54 @@ class DecksTest {
         assertEquals(Answer.RETRY to true, full.code to ("could not keep the picture" in full.reason), full.reason)
         assertNull(r.value("p4"), "a picture the PC could not keep raises nothing")
         assertFalse(Files.exists(r.decks.deckFile("p4")), "and its deck is not kept without it")
+    }
+
+    /**
+     * POP P6dF (the review's 3): every picture of a deck is made before any is kept — a deck whose second picture is refused
+     * keeps no rendition of its first, so the corrected deck sent under the same id shows ITS first picture.
+     */
+    @Test
+    fun aDeckRefusedAtItsSecondPictureKeepsNoneOfIt_P6dF() {
+        val r = Rig()
+        r.picture = { p -> if (p.endsWith(".webp")) throw DeckRefused(listOf("the image $p is not a picture this PC reads")); r.made += p; if (p == "/pics/a.png") PICTURE else OTHER }
+        val no = assertIs<Answer.Refused>(r.show(deck("p5", images = listOf("/pics/a.png", "/pics/b.webp"))).first)
+        assertEquals(Answer.INVALID to true, no.code to ("b.webp" in no.reason), no.reason)
+        assertFalse(Files.exists(r.decks.pictureFile("p5", 0)), "a deck refused at its second picture keeps no rendition of its first")
+        assertNull(r.value("p5"))
+        assertIs<Answer.Seen>(r.show(deck("p5", images = listOf("/pics/c.png", "/pics/d.png"))).first)
+        assertContentEquals(OTHER.packed, Decks.pictureOf(assertNotNull(r.decks.describe("decks/p5/0"))).packed,
+            "the corrected deck under the same id shows its own first picture")
+    }
+
+    /**
+     * POP P6dF (the review's 4): a deck's pictures are made off the executor — it takes other work while one is decoded. The
+     * same deck sent again while its picture is still made ends as one deck sent twice: both answered, one occurrence; the
+     * second makes its own rendition and writes none over the first's.
+     */
+    @Test
+    fun aPictureIsMadeOffTheExecutorAndTheSameDeckSentMeanwhileIsOneOccurrence_P6dF() {
+        val r = Rig()
+        val making = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        r.picture = { p -> making.countDown(); go.await(); r.made += p; PICTURE }
+        val got = LinkedBlockingQueue<Pair<Answer, JsonElement?>>()
+        val ops = List(2) { op(deck("p6", images = listOf("/pics/e.png"))) }
+        try {
+            for (o in ops) r.host.executor.execute("test show") { r.decks.show(o) { a, m -> got.put(a to m) } }
+            assertTrue(making.await(10, TimeUnit.SECONDS), "the picture is being made")
+            val free = CountDownLatch(1)
+            r.host.executor.execute("test probe") { free.countDown() }
+            assertTrue(free.await(10, TimeUnit.SECONDS), "the executor takes other work while a picture is decoded")
+        } finally {
+            go.countDown()
+        }
+        val answers = List(2) { assertNotNull(got.poll(10, TimeUnit.SECONDS), "both shows answered") }
+        r.drain()
+        assertNull(got.poll(), "each answered once")
+        for ((a, _) in answers) assertIs<Answer.Seen>(a)
+        assertEquals("1", str(r.value("p6"), "occ"), "one occurrence")
+        assertEquals(2, r.made.size, "each show made its own rendition")
+        assertContentEquals(PICTURE.packed, Decks.pictureOf(assertNotNull(r.decks.describe("decks/p6/0"))).packed)
     }
 
     @Test

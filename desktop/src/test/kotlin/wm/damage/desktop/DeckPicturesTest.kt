@@ -51,4 +51,27 @@ class DeckPicturesTest {
         val thin = png("thin.png", 3, 1000)
         assertEquals("the image $thin is 3 x 1000: too narrow to draw on a card", refused(thin))
     }
+
+    /** POP P6dF (the review's 5): a file the PC may not read is refused in words, not answered "send it again". */
+    @Test
+    fun aFileThePcMayNotReadIsRefusedInWords_P6dF() {
+        val locked = png("locked.png", 40, 20)
+        Files.setPosixFilePermissions(java.nio.file.Path.of(locked), emptySet())
+        assertEquals("the image $locked is not readable by the PC's service (its permissions): send a copy it can read", refused(locked))
+    }
+
+    /** POP P6dF (the review's 6): a picture on a transparent ground is read over white, so a diagram's black lines are drawn
+     *  light on dark by the page rule — never black on black. */
+    @Test
+    fun aTransparentGroundReadsAsWhite_P6dF() {
+        val im = BufferedImage(200, 100, BufferedImage.TYPE_INT_ARGB)                 // transparent throughout
+        val black = 0xFF000000.toInt()
+        for (x in 0 until 200) for (y in 49..50) im.setRGB(x, y, black)
+        for (y in 0 until 100) for (x in 99..100) im.setRGB(x, y, black)
+        val f = dir.resolve("diagram.png")
+        check(ImageIO.write(im, "png", f.toFile()))
+        val s = DeckPictures.rendition(f.toString())
+        val ink = Strips.ink(s)
+        assertTrue(s.inverted && ink > 0.01 && ink < 0.2, "a transparent ground is the page, drawn dark, its lines light: inverted ${s.inverted}, ink $ink")
+    }
 }

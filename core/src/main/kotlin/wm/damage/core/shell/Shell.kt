@@ -10233,7 +10233,8 @@ class Shell(
 
         // POP P6d (D217 ruling 4): an open card's picture lands a line a flush, once the flush before it has gone — the card's own
         // flush, and a notch's, carry its text alone ([MenuSurface.landed])
-        if (menu.open && !quiet && !comp.hasPending && !comp.needsKeyframe && menu.landNext(layout)) paintMenu()
+        val landing = menu.open && !quiet && !comp.hasPending && !comp.needsKeyframe && menu.landNext(layout)
+        if (landing) paintMenu()
         pictureOwed = menu.open && !quiet && menu.owes(layout)
 
         // 4. chrome rides along with content, or flushes alone on the idle tick.
@@ -10464,6 +10465,10 @@ class Shell(
         if (animated || slides.any { it.active } || switcher.spinning || notifications.animating) {
             post(Msg.Pump)
         }
+        // POP P6dF (the review's 2): a picture's line that landed and sent nothing (a band as dark as its place held blank) leaves
+        // no flush whose completion pumps the next line: the pump asks for itself — only after a line landed, so it repeats at
+        // most once a line in sight, and never while a deferral holds the paint (no line lands then)
+        if (landing && pictureOwed && inflightFlushes.isEmpty()) post(Msg.Pump)
     }
 
     // ------------------------------------------------------------------ build C3, stage DP2: transitions

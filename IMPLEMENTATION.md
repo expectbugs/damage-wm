@@ -570,7 +570,11 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   `doc = decks/<id>`); a resend is the same occurrence. Its ending is written once to `<id>.answer.json` from the
   record's change flow; one whose write failed is written at the next start, while the thread's record still shows that
   deck. The scope `decks/<id>` (level view)
-  serves the document, the ask and the status (state, occ, heldUntil, the ending, `phone` in reach).
+  serves the document, the ask and the status (state, occ, heldUntil, the ending, `phone` in reach). A deck's pictures
+  (POP P6d, P6dF): each `image` block's file read and made the card's rendition once at the show, on a worker of their
+  own (`Decks.making`, never the executor), every one before any is kept — a refused picture keeps none; kept as
+  `decks/.strips/<id>.image<k>.strip` (a dot-named folder, hidden from Files' listing), never written over; served at
+  `decks/<id>/<k>`.
 - **Torrents and Files**: `TorrentsCore` and `FilesCore` hold their own rows in the record (Torrents' search
   recents and Notify rows; Files' clipboard, sort and hidden), with `TorrentsGlasses` / `FilesGlasses` as the glasses'
   presenters and `TorrentsScopes` / `FilesScopes` serving the pages; ops into the torrent client and the filesystem are
