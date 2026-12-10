@@ -275,6 +275,35 @@ class ShellNoticeRecordTest {
         }
     }
 
+    /** POP P6cF (P6c-V1 finding 4 (iii)): `Notify · deck` off on the whole path — a deck the agent raises is handed by the real
+     *  mirror and never boxed, and not when the row is on again; the notice raised after it shows. */
+    @Test
+    fun aDeckRaisedWhileNotifyDeckIsOffIsNeverShownOnTheWholePath(): Unit = runBlocking {
+        val tmp = Files.createTempDirectory("damage-notice-deck-off")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val host = AppHost.inScratchDir(Files.createDirectories(tmp.resolve("record")))
+        try {
+            val core = NoticeCore(host)
+            val mirror = NoticeMirror(HostBackend(host, "local", "s-local"))
+            val r = Rig(scope, tmp, mirror)
+            mirror.attach(r.shell.noticeSink)
+            r.shell.start(); settle(r.shell)
+            r.shell.updateSettings { it.copy(notifyDeck = false) }; settle(r.shell)
+            host.executor.call { core.raiseAgent("t1", "Tonight's build", "decks/t1", null) { _, _ -> } }
+            core.raise("torrent", "h14", "done · made-up h14", "torrents", "t:h14", "Torrents")
+            waitUntil(10_000, 20, { "the notice after the deck did not reach the glasses" }) { r.shell.notifications.current?.record != null }
+            settle(r.shell)
+            fun shown() = r.shell.onLoop { (listOfNotNull(r.shell.notifications.current) + r.shell.notifications.queued()).map { it.record?.id } }
+            assertEquals(listOf("torrent:h14"), shown(), "the deck is not boxed; the notice after it is")
+            r.shell.updateSettings { it.copy(notifyDeck = true) }; settle(r.shell)
+            assertEquals(listOf("torrent:h14"), shown(), "the row on again raises nothing")
+            r.shell.stop()
+        } finally {
+            host.close(); host.executor.shutdown()
+            scope.cancel(); tmp.toFile().deleteRecursively()
+        }
+    }
+
     private fun savedState(thread: String): JsonObject = buildJsonObject {
         put("current", "torrents")
         put("mode", "WINDOW")
