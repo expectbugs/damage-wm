@@ -129,6 +129,10 @@ plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.
 - The window's paint stays suspended under an open popover (as today; banners out means no layered
   repaint). Close restores the under-pixels; the compositor's diff ships only what changed.
 - Check marks are DRAWN (`Icons`), never glyphs (SYM002 refuses ☑; the Hold'em mark trap).
+- **A notch in a body that pans** (a CONFIRM's body, a DECK, a card) is a copy and a fill in one mode-8 batch: the lines
+  kept move in ONE copy inside the body's rect, detected from the frames before and after the paint (never a field);
+  the line that enters is the fill; the frame, the title, the rows and the scroll rule are not sent. A picture's lines
+  kept by a notch stay drawn; a picture line that enters lands after it (§3.6). A notch at the body's end sends nothing.
 
 ### 3.6 Rendering
 Text runs through the owner's `styledText` (its Font / Size / Style rows); decks from Claude use
@@ -157,6 +161,11 @@ The replica shows every popover (it mirrors the frame); input arrives through `i
 | dismiss | ≤ 3 KB | ≤ 500 ms |
 | a plane step (stack) | +155 B (simulator; §2.3's geometry) | in the same flush |
 | an image block | its strips, later flush | stated as the pixels cost |
+
+Measured on the simulator (POP P6e, 352 and 480): a notch inside a box's body 100–165 B (a text card 140 / 165 B, a
+chart card 143 / 142, a deck 161 / 147, a confirm's body 118 / 118, a card over a picture 100–162 B); scrolling past a
+304×192 picture, nine notches, 973 / 950 B. Modeled with `REMINDER.md`'s table (LE 2M medians): under 500 B is ~71 ms a
+flush.
 
 ## 4. Migration of the existing surfaces (inside the one build)
 1. **MENU** — `MenuSurface` becomes the MENU type; Files' whole grammar is the regression suite.

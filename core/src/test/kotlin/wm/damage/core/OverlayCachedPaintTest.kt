@@ -2593,8 +2593,8 @@ class OverlayCachedPaintTest {
         } finally { r.close() }
     }
 
-    /** POP P6e: a text card's notch, its first flush at most — measured on the simulator at 140 B (352) and 165 B (480), where the whole
-     *  body went again before the copy (454 B and 673 B; `POP-P6e-built.md`). */
+    /** POP P6e: a text card's notch, its first flush at most — measured on the simulator at 140–167 B at the four heights, where the
+     *  whole body went again before the copy (454 B at 352, 673 B at 480; `POP-P6e-built.md`). */
     private val TEXT_NOTCH = 240
 
     /**
