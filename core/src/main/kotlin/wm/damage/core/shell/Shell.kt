@@ -134,9 +134,25 @@ class Shell(
     /** POP P6c: the plane of the card from Claude while it is the open box — its category's `Depth`, or 0 (the focused box's, as
      *  every popover) at "default" and for any other box. POP P6cF (ruling 1; `CLAUDE.md`: popups FORWARD): a value is clamped
      *  forward of the content [contentD] it covers — at least one [PopoverStack.STEP] in front of it, never past the screen plane. */
-    private fun menuPlane(contentD: Int): Int = (menu.current()?.takeIf { menu.open } as? DeckSpec)?.takeIf { it.data }
+    private fun menuPlane(contentD: Int): Int = menu.current()?.takeIf { menu.open }?.let { boxPlane(it, contentD) } ?: 0
+
+    /** POP P7w: the plane box [s] stands at while it is open, over content at [contentD] ([menuPlane]'s rule, for a box not yet open too). */
+    private fun boxPlane(s: MenuSurface.Spec, contentD: Int): Int = (s as? DeckSpec)?.takeIf { it.data }
         ?.let { settings.appStyle(SettingsCore.CLAUDE).depth.takeIf { d -> d >= 0 } }
         ?.let { v -> minOf(v, maxOf(0, contentD - PopoverStack.STEP)) } ?: 0
+
+    /**
+     * POP P7w (verdict 5; the lead's rulings 2 and 5): what box [s]'s width reads — a deck's cap, the `Popover width` row (the `Claude`
+     * category's for a card from Claude, "global" its Global row; Global's for every other deck), and the largest disparity the box
+     * stands at while it is open: its own plane, or one stack step beneath it where a box beneath sits ([updatePlanes]: never behind
+     * the content). The width gives to that edge, never the depth, and is fixed for the box's life: going beneath wraps nothing again.
+     */
+    private fun boxLimits(s: MenuSurface.Spec): MenuSurface.Limits {
+        val contentD = contentDepth()
+        val plane = boxPlane(s, contentD)
+        val cap = if ((s as? DeckSpec)?.data == true) settings.popoverWidthOf(SettingsCore.CLAUDE) else settings.popoverWidth
+        return MenuSurface.Limits(cap, maxOf(plane, minOf(plane + PopoverStack.STEP, contentD)))
+    }
     /**
      * The global font scale AS FAR AS THE BARS CAN TAKE IT.
      *
@@ -217,7 +233,7 @@ class Shell(
     fun journalNote(kind: String, detail: String) = journal.note(kind, detail)
     val notifications = Notifications(chromeText).also { n -> n.arrivalFor = { noticeArrival(it) } }
     private val switcher = Switcher(chromeText, { iconSource })
-    val menu: MenuSurface = MenuSurface(menuText)         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
+    val menu: MenuSurface = MenuSurface(menuText).also { m -> m.limits = { s -> boxLimits(s) } }         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
     /** §4.8 the keyboard (2026-09-01) — routed like the menu while open. */
     private val keyboard = KeyboardSurface(chromeText)
     /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
