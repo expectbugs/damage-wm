@@ -107,7 +107,14 @@ class ConformanceVectorTest {
         // with the fork's fill, stage L2Z), Music stage W's for its two (the same, at WF) and Music stage V1a's for its four
         // (the same, at its postfill) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
-        for (n in out.notFilled)
+        // Stage SHIP-P6c's exception for the 14 ship acts POP P6c's `Claude` category moved ([SHIP_P6C_MOVED]): their inputs, written
+        // again by X3D's recorder, are committed before the fork's runner fills them, so X3D compares them with the shell as every
+        // act; only the repo's own files are excused, and only while one still holds an unfilled step (ends with the fill: the
+        // stage's postfill takes these lines out)
+        val shipP6c = repoVectorDir()?.let { Files.isSameFile(dir, it) } == true
+        if (shipP6c) for (n in SHIP_P6C_MOVED) if (out.notFilled.none { it.substringBefore(" (") == n })
+            out.problems += "$n: no step of it unfilled — the SHIP-P6c exception is stale, remove it"
+        for (n in out.notFilled) if (!shipP6c || n.substringBefore(" (") !in SHIP_P6C_MOVED)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 
@@ -1209,6 +1216,16 @@ class ConformanceVectorTest {
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
 
     private companion object {
+        /** Stage SHIP-P6c (`private/build087/SHIP-P6c-built.md`): the ship acts that draw Settings' root, which POP P6c's `Claude`
+         *  category made ten categories — list 1's count 9 -> 10, and its staging one row larger, so every record, table and
+         *  program placed below it one row's bytes lower. Their inputs as X3D's recorder wrote them again are in firmware/vectors/,
+         *  compared with the shell as every act; [notFilledFailsInTheRepo] excuses their unfilled steps until the fork's runner
+         *  fills them (the stage's postfill takes this set out). */
+        val SHIP_P6C_MOVED = setOf("v5-ship-ring-tap-report-last-288", "v5-ship-ring-tap-glasses-last-288", "v5-ship-ring-tap-report-last-352",
+            "v5-ship-ring-tap-glasses-last-352", "v5-ship-list1-kept-fall-352", "v5-ship-list1-select-level-depth-480",
+            "v5-ship-list1-main-over-depth-352", "v5-ship-wheel-commit-window-480", "v6-ship-rows-press-last-352",
+            "v6-ship-list1-rows-depth-352", "v6-ship-list1-rows-scramble-352", "v6-ship-list1-rows-changed-352",
+            "v6-ship-list1-rows-return-352", "v6-ship-list1-rows-matrix-352")
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
         /** `FIRMWARE.md` §12.10: a build with the four §12 bits (14–17). */
