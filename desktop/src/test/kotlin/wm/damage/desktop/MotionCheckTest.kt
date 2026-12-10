@@ -34,7 +34,7 @@ class MotionCheckTest {
             // Music's stage S: Scope's lane, one strip and text per scene, each holding
             val scenes = wm.damage.core.windows.music.ScopeRehearsal.scenes().map { "music-scope-${it.name}" } +
                 wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText()).map { "music-wipe-${it.name}" } +         // stage W: the lyric Wipe's
-                wm.damage.core.windows.music.BarsRehearsal.scenes().map { if (it.mirror) "music-${it.name}" else "music-bars-${it.name}" }   // MUS-V1a's twelve
+                wm.damage.core.windows.music.BarsRehearsal.scenes().map { if (it.mirror || it.meter) "music-${it.name}" else "music-bars-${it.name}" }   // MUS-V1a's twelve, MUS-V1b's seven
             assertEquals(scenes.flatMap { listOf("$it.png", "$it.txt") }.sorted(), files(dir).filter { it.startsWith("music-") }, "Scope's, the Wipe's and the bars' strips")
             for (n in scenes) assertTrue("checks: all hold" in Files.readString(dir.resolve("$n.txt")), "$n:\n${Files.readString(dir.resolve("$n.txt"))}")
             // C3 DW-0: the wheel's notches (d 0 and 8, n 3, 5 and 9, down, up and both wraps) and his burst, each holding
