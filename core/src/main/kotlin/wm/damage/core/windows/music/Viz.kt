@@ -395,12 +395,14 @@ object PulseViz : VizRenderer {
  * meter without the data carrying two channels (the envelope is mono — `MUSIC.md` §6.4 — and inventing a second channel would be
  * a decoration pretending to be a measurement; the lag is stated as what it is).
  *
- * MUS-V1b (D218 rulings 2 and 3): ONE look across the ladder. The scale's twelve unlit blocks and their 2-px seams stand still;
- * each bar's fill covers them from the left at its true width (the RMS level of its 20-ms slot, of 15, of the scale's width);
- * each bar's peak tick ([TICK_W] px at [TICK]) has its right edge on the held peak ([peakFrac]: the loudest of the last 1.2 s,
- * each slot decayed by its age), so it holds and then falls while the fill drops at once. At stage 5 the glasses play exactly
- * this (`MusicMotion.MeterSet`: the scale drawn once a stretch, each fill a DRAW whose width follows a table, each tick moved by
- * one); this paint is the window's truth there and the phone's frames wherever the glasses do not play it.
+ * MUS-V1b (D218 rulings 2 and 3; MUS-V1bF ruling 1): ONE look across the ladder. The scale's twelve unlit blocks and their 2-px
+ * seams stand still; each bar's fill lights the blocks from the left to its true width (the RMS level of its 20-ms slot, of 15,
+ * of the scale's width), ending mid-block, and the seams stay dark through the lit part; each bar's peak tick ([TICK_W] px at
+ * [TICK_LV]), whole on top, has its right edge on the held peak ([peakFrac]: the loudest of the last 1.2 s, each slot decayed by
+ * its age), so it holds and then falls while the fill drops at once. At stage 5 the glasses play exactly this
+ * (`MusicMotion.MeterSet`: two fills, each a DRAW whose width follows a table, the first over the unlit level under the whole
+ * box; one mask drawn once a stretch that cuts the seams and the air row; two ticks, each moved by one); this paint is the
+ * window's truth there and the phone's frames wherever the glasses do not play it.
  */
 object MeterViz : VizRenderer {
     override val name = "Meter"
