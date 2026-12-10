@@ -132,9 +132,11 @@ class Shell(
     }
 
     /** POP P6c: the plane of the card from Claude while it is the open box — its category's `Depth`, or 0 (the focused box's, as
-     *  every popover) at "default" and for any other box. */
-    private fun menuPlane(): Int = (menu.current() as? DeckSpec)?.takeIf { it.data }
-        ?.let { settings.appStyle(SettingsCore.CLAUDE).depth.takeIf { d -> d >= 0 } } ?: 0
+     *  every popover) at "default" and for any other box. POP P6cF (ruling 1; `CLAUDE.md`: popups FORWARD): a value is clamped
+     *  forward of the content [contentD] it covers — at least one [PopoverStack.STEP] in front of it, never past the screen plane. */
+    private fun menuPlane(contentD: Int): Int = (menu.current()?.takeIf { menu.open } as? DeckSpec)?.takeIf { it.data }
+        ?.let { settings.appStyle(SettingsCore.CLAUDE).depth.takeIf { d -> d >= 0 } }
+        ?.let { v -> minOf(v, maxOf(0, contentD - PopoverStack.STEP)) } ?: 0
     /**
      * The global font scale AS FAR AS THE BARS CAN TAKE IT.
      *
@@ -498,6 +500,7 @@ class Shell(
         // POP P6c (ruling 4): a file in Files' `Claude` location that the PC reads as no card opens as text, with no refusal box
         val f = filesCard?.takeIf { it.address == address } ?: return@runOnShell
         filesCard = null
+        lateBusy(f)?.let { busy -> journal.note("deck", "$address is no card the PC reads ($why), told while $busy: the file is not opened as text"); return@runOnShell }
         Log.i("shell", "$address is no card the PC reads ($why): Files opens the file as text")
         f.otherwise()
       }
@@ -525,6 +528,22 @@ class Shell(
     private class FilesCard(val address: String, val owner: DamageWindow?, val otherwise: () -> Unit)
     private var filesCard: FilesCard? = null
 
+    /** POP P6cF (ruling 4): a card from Files that landed while he had something else up — kept, so his next open of that file shows
+     *  it at once; one, the latest; loop only. */
+    private class LandedCard(val address: String, val desc: kotlinx.serialization.json.JsonObject, val doc: DeckDoc)
+    private var keptCard: LandedCard? = null
+
+    /** POP P6cF (ruling 4; P6c-V1 finding 5): why a card from Files that lands now would replace what he opened since — a box, the
+     *  keyboard, the wheel or a notice in focus up, or the window that asked no longer in front — else null. Loop only. */
+    private fun lateBusy(f: FilesCard): String? {
+        val top = stack.top()
+        return when {
+            top != null && (top != PopoverKind.NOTICE || notifications.focused) -> "a ${top.name.lowercase()} is up"
+            f.owner != null && (mode != Mode.WINDOW || current !== f.owner) -> "${f.owner.id} is not in front"
+            else -> null
+        }
+    }
+
     /**
      * POP P6c (ruling 4): the card Files asked for has landed. An ask that is still live opens its ask (the record's box, popped again
      * with every live ask — the shell shows a box it holds once); any other opens as the CARD through [cardSpec], the one path a
@@ -536,12 +555,23 @@ class Shell(
         val ending = desc["ending"] as? kotlinx.serialization.json.JsonObject
         val state = (desc["state"] as? kotlinx.serialization.json.JsonPrimitive)?.content
         val ask = (desc["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content == wm.damage.core.app.Notices.ASK
+        var last = ending?.let { endingLine(it) }
         if (ask && ending == null && (state == wm.damage.core.app.Notices.RAISED || state == wm.damage.core.app.Notices.READ)) {
+            // POP P6cF (ruling 2): an ask Quiet hours hold is popped by no mirror until they end — its card says so instead
+            val held = (desc["heldUntil"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
+                ?.takeIf { it > System.currentTimeMillis() }
             val input = noticeInput
-            if (input != null) { input.reshowAsks(); return }
+            if (held != null) last = "Asked; Quiet hours hold it until ${recordWhen(held)}"
+            else if (input != null) { input.reshowAsks(); return }
+        }
+        // POP P6cF (ruling 4): a late card never replaces what he opened since — kept for his next open of the file
+        lateBusy(f)?.let { busy ->
+            if (doc != null) keptCard = LandedCard(f.address, desc, doc)
+            journal.note("deck", "the card ${f.address} landed while $busy: not opened" + if (doc != null) ", kept for his next open of the file" else "")
+            return
         }
         if (doc == null) return f.otherwise()
-        val card = if (ending == null) doc else DeckDoc(doc.title, doc.blocks + Block.Text(endingLine(ending)))
+        val card = if (last == null) doc else DeckDoc(doc.title, doc.blocks + Block.Text(last))
         if (!services.openMenu(cardSpec(card), f.owner)) Log.i("shell", "the card ${f.address} did not open: its window is not in front")
     }
 
@@ -550,7 +580,7 @@ class Shell(
         fun str(k: String) = (e[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
         val labels = (e["labels"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
         val text = ((e["answer"] as? kotlinx.serialization.json.JsonObject)?.get("text") as? kotlinx.serialization.json.JsonPrimitive)?.content
-        val at = (e["at"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.let { " · ${recordTime(it)}" } ?: ""
+        val at = (e["at"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.let { " · ${recordWhen(it)}" } ?: ""
         return when (str("state")) {
             wm.damage.core.app.Notices.ANSWERED -> "Answered: " + (labels + listOfNotNull(text?.let { "\"$it\"" })).joinToString(", ").ifEmpty { "nothing chosen" } + at
             wm.damage.core.app.Notices.OPENED -> "Opened on the glasses$at"
@@ -611,6 +641,17 @@ class Shell(
         return "%d:%02d".format(if (t.hour % 12 == 0) 12 else t.hour % 12, t.minute)
     }
 
+    /** POP P6cF (rulings 2 and 5): [recordTime] with its date before it when that is not today on this device's clock
+     *  ("Dec 8, 9:14"; the year too when it is not this one) — a card's ending, a hold's end. */
+    private fun recordWhen(ms: Long): String {
+        val z = java.time.ZoneId.systemDefault()
+        val d = java.time.Instant.ofEpochMilli(ms).atZone(z).toLocalDate()
+        val today = java.time.LocalDate.now(z)
+        if (d == today) return recordTime(ms)
+        val month = d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+        return "$month ${d.dayOfMonth}${if (d.year != today.year) " ${d.year}" else ""}, ${recordTime(ms)}"
+    }
+
     val services: ShellServices = object : ShellServices {
         override fun requestRender(window: DamageWindow) { post(Msg.Invalidate(window.id)) }
 
@@ -648,9 +689,12 @@ class Shell(
             // POP P6c (ruling 4): Files' `Claude` location opens a deck's file as its card, fetched by its address as a notice's is
             val f = deckFetch ?: run { otherwise(); return null }
             if (sleep != null) return "The panel is dark: nothing opens"
-            filesCard = FilesCard(address, owner, otherwise)
+            val asked = FilesCard(address, owner, otherwise)
+            // POP P6cF (ruling 4): the card that landed while he had something else up opens now, with nothing fetched
+            keptCard?.takeIf { it.address == address }?.let { k -> keptCard = null; filesCard = null; openFilesCard(asked, k.desc, k.doc); return null }
+            filesCard = asked
             f.want(address)
-            return if (f.up()) null else wm.damage.core.app.DeckFetch.AWAY
+            return if (f.up()) null else wm.damage.core.app.DeckFetch.AWAY_AGAIN
         }
 
         override fun openMenu(spec: MenuSurface.Spec, owner: DamageWindow?): Boolean {
@@ -1168,7 +1212,7 @@ class Shell(
      */
     private val claudeCategory: Pair<String, List<HostSetting>> by lazy {
         val id = SettingsCore.CLAUDE
-        SettingsCore.CLAUDE_CATEGORY to styleRowsFor(id).filter { it.name in setOf("Font", "Font size", "Font style") } + listOf(
+        wm.damage.core.app.NoticeCore.CLAUDE_CATEGORY to styleRowsFor(id).filter { it.name in setOf("Font", "Font size", "Font style") } + listOf(
             HostSetting("Depth", { listOf("default") + ShellSettings.DEPTHS.map { "$it" } },
                 { settings.appStyle(id).depth.let { if (it < 0) "default" else "$it" } },
                 { v -> applySettings(settings.withAppStyle(id) { it.copy(depth = v.toIntOrNull() ?: ShellSettings.GLOBAL_DEPTH) }) }),
@@ -9944,11 +9988,11 @@ class Shell(
             // P3a (D54 items 3 and 6, `POPOVER.md` §3.4): a box beneath the menu recedes one step behind the menu's plane 0
             // — never behind the content — and its region goes first: the menu's, after it, wins where the two overlap
             if (n != null && beneath) planes.add(Compositor.PlaneRegion(notifications.surface.fullRect(n, layout, silent = false),
-                minOf(PopoverStack.STEP, contentD)).also { noticePlane = it })
+                minOf(menuPlane(contentD) + PopoverStack.STEP, contentD)).also { noticePlane = it })     // POP P6cF: behind a card's own plane
             if (menu.open) {
                 // the menu owns the depth story while open (the §4.3 wheel
                 // lesson applied): its box is the only plane-0 region
-                menu.rect(layout)?.let { planes.add(Compositor.PlaneRegion(it, menuPlane())) }     // POP P6c: a card from Claude, its Depth
+                menu.rect(layout)?.let { planes.add(Compositor.PlaneRegion(it, menuPlane(contentD))) }     // POP P6c: a card from Claude, its Depth
             }
             if (keyboard.open) {
                 // the keyboard owns the depth story while open (§4.8): plane 0

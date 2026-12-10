@@ -27,13 +27,18 @@ import wm.damage.core.app.NoticeAnswer
 import wm.damage.core.app.NoticeInput
 import wm.damage.core.app.NoticeRecord
 import wm.damage.core.app.NoticeRef
+import wm.damage.core.app.Item
 import wm.damage.core.app.Notices
+import wm.damage.core.app.Record
 import wm.damage.core.app.WindowState
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.HostSetting
+import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.SettingsCore
 import wm.damage.core.shell.Shell
+import wm.damage.core.shell.ShellSettings
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.text.Face
 import wm.damage.core.text.FontMetrics
@@ -41,6 +46,7 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.wire.EvenHubMsg
+import wm.damage.core.windows.files.FilesGlasses
 import wm.damage.core.windows.files.LocalFilesProvider
 
 /*
@@ -80,11 +86,12 @@ class ClaudeCategoryTest {
         waitUntil(10_000, 10, { "shell did not settle: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
 
     private fun test(name: String, input: Input = Input(), text: TextRasterizer = FakeText(), cards: Map<String, JsonObject> = emptyMap(),
-                     body: suspend (Rig, Input, Lane) -> Unit): Unit = runBlocking {
+                     setup: (Rig) -> Unit = {}, body: suspend (Rig, Input, Lane) -> Unit): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-claude-$name")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val r = Rig(scope, tmp, input, text)
+            setup(r)
             val lane = Lane(cards)
             // POP P6cF §1: the fetch on a DIRECT executor — the lane's answer, the card's parse and the shell's post all run inside the
             // loop call that wants the card, so the post is counted (`queued`) before that call returns and [settle] waits for what it
@@ -98,19 +105,34 @@ class ClaudeCategoryTest {
         }
     }
 
-    /** Each scope asked is answered at once from [cards]; one not there is refused as the PC refuses a scope that names nothing. */
+    /** Each scope asked is answered at once from [cards] (one in [later] only at [land]: a card that comes late); one not there is
+     *  refused as the PC refuses a scope that names nothing. */
     private class Lane(val cards: Map<String, JsonObject>) : DeckFetch.Lane {
         lateinit var fetch: DeckFetch
         val held = CopyOnWriteArrayList<String>()
+        val later: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         override fun up() = true
         override fun hold(scope: String): Boolean {
             held += scope
+            if (scope !in later) land(scope)
+            return true
+        }
+        fun land(scope: String) {
             val c = cards[scope]
             if (c != null) fetch.described(scope, c)
             else fetch.refused(scope, wm.damage.core.app.Answer.Refused("$scope names nothing on this PC", wm.damage.core.app.Answer.UNKNOWN))
-            return true
         }
         override fun release(scope: String) {}
+    }
+
+    /** A window in front that a menu opens over (Files' place in the late card's case). */
+    private class Owner : DamageWindow("owner", "Owner", wm.damage.core.gfx.IconKind.FILES) {
+        private val model = wm.damage.core.shell.ListModel()
+        override fun view(): wm.damage.core.shell.WindowView = wm.damage.core.shell.WindowView.ListView(model, { 4 },
+            paintRow = { _, _, _, _ -> }, paintLens = { _, _, _ -> }, onCommit = {})
+        override fun summary() = Summary("4 rows")
+        override fun saveState(): JsonObject = buildJsonObject {}
+        override fun restoreState(state: JsonObject) {}
     }
 
     private fun category(r: Rig): List<HostSetting> =
@@ -219,11 +241,35 @@ class ClaudeCategoryTest {
         assertNotEquals(base, mono, "another face measures otherwise")
         close()
         set(r, "Font", "default")
-        set(r, "Depth", "12")
-        val deep = open()
-        assertEquals(12, r.shell.onLoop { r.shell.planesForTest().single { it.rect == deep }.disparity }, "its Depth")
-        close()
         assertEquals(emptyList(), input.opened + input.dismissed, "opened from Files: nothing is sent to the record")
+    }
+
+    /** POP P6cF ruling 1 (P6c-V1 finding 1; `CLAUDE.md`: popups FORWARD): at Global Depth 8 every value of the card's Depth row puts
+     *  the card forward of the content it covers and forward of the box beneath it (the ask whose card row opened it). */
+    @Test
+    fun aCardsDepthIsClampedForwardOfTheContentAndOfTheBoxBeneathIt() =
+        test("depth", cards = mapOf("decks/q1" to card("q1", mapOf("kind" to JsonPrimitive(Notices.ASK))))) { r, _, _ ->
+        r.shell.updateSettings { it.copy(depth = 8) }; settle(r.shell)
+        r.shell.noticeFromRecord(askRec("q1")); settle(r.shell)
+        for (v in category(r).single { it.name == "Depth" }.options()) {
+            set(r, "Depth", v)
+            waitUntil(8_000, 20, { "the ask never took focus (Depth $v)" }) {
+                r.shell.onLoop { r.shell.notifications.active && r.shell.notifications.focused && !r.shell.menuIsOpen } }
+            settle(r.shell)
+            r.shell.postGesture(EvenHubMsg.EV_CLICK)              // its card row: the card over the ask, which waits beneath it
+            waitUntil(5_000, 10, { "the card never opened (Depth $v)" }) { r.shell.onLoop { r.shell.menuIsOpen } }
+            settle(r.shell)
+            val (card, content, beneath) = r.shell.onLoop {
+                val planes = r.shell.planesForTest()
+                val box = r.shell.menu.rect(r.shell.layout)!!
+                Triple(planes.single { it.rect == box }.disparity, planes.single { it.rect == r.shell.layout.content }.disparity,
+                    r.shell.noticePlaneForTest()?.let { n -> planes.single { it.rect == n }.disparity })
+            }
+            assertEquals(8, content, "Global Depth 8: the content's plane")
+            assertTrue(card < content, "Depth $v: the card ($card) is forward of the content ($content)")
+            assertTrue(beneath != null && card < beneath, "Depth $v: the card ($card) is forward of the ask beneath it ($beneath)")
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)   // the card closes; the ask comes up again
+        }
     }
 
     // ------------------------------------------------------------------ Files' open (ruling 4)
@@ -251,7 +297,8 @@ class ClaudeCategoryTest {
             r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
             open("e1")
             val words = r.shell.onLoop { r.shell.deckWords }
-            assertTrue(words.last().startsWith("Answered: The staged one"), "its ending, last: $words")
+            assertTrue(words.last().startsWith("Answered: The staged one · ") && words.last().contains(" 2025, "),
+                "its ending, last, its date said (not today): $words")
             r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)
             open("x9")
             assertEquals(1 to false, text.get() to r.shell.onLoop { r.shell.menuIsOpen }, "no card: opened as text, no box")
@@ -259,6 +306,47 @@ class ClaudeCategoryTest {
             open("q1")
             assertEquals(1 to false, input.reshown.get() - before to r.shell.onLoop { r.shell.menuIsOpen }, "a live ask: its ask again, no card")
             assertEquals(emptyList(), input.opened + input.dismissed, "nothing is sent to the record")
+        }
+    }
+
+    /** POP P6cF ruling 2 (P6c-V1 finding 2): a live ask Quiet hours hold, opened from Files — no mirror pops it until they end, so
+     *  its card opens, saying so last. */
+    @Test
+    fun aLiveAskQuietHoursHoldOpensFromFilesAsItsCardSayingWhenItShows() {
+        val until = System.currentTimeMillis() + 2 * 3_600_000L
+        val cards = mapOf("decks/h1" to card("h1", mapOf("kind" to JsonPrimitive(Notices.ASK), "heldUntil" to JsonPrimitive(until))))
+        test("held", cards = cards) { r, input, _ ->
+            val before = input.reshown.get()
+            r.shell.onLoop { r.shell.services.openCard("decks/h1", null) { error("a card is no text") } }
+            settle(r.shell)
+            val words = r.shell.onLoop { r.shell.deckWords }
+            assertTrue(words.lastOrNull()?.startsWith("Asked; Quiet hours hold it until ") == true, "held: its card, saying until when: $words")
+            assertEquals(0, input.reshown.get() - before, "no ask popped again")
+            assertEquals(emptyList(), input.opened + input.dismissed, "nothing is sent to the record")
+        }
+    }
+
+    /** POP P6cF ruling 4 (P6c-V1 finding 5): a card that lands after he opened something else never replaces it — it is kept, and
+     *  his next open of the file shows it at once, nothing fetched again. */
+    @Test
+    fun aLateCardNeverReplacesAMenuOpenedSinceAndTheNextOpenShowsIt() {
+        val owner = Owner()
+        test("late", cards = mapOf("decks/l1" to card("l1")), setup = { it.shell.register(owner) }) { r, _, lane ->
+            lane.later += "decks/l1"
+            r.shell.services.runOnShell { r.shell.services.openWindow("owner", null) }; settle(r.shell)
+            assertEquals(null, r.shell.onLoop { r.shell.services.openCard("decks/l1", owner) { error("a card is no text") } })
+            settle(r.shell)
+            assertTrue(r.shell.onLoop { r.shell.services.openMenu(MenuSurface.Spec("Actions",
+                listOf(MenuSurface.Item("Delete"), MenuSurface.Item("Open")), onCommit = {}), owner) }, "his menu opens")
+            settle(r.shell)
+            lane.land("decks/l1"); settle(r.shell)                     // the card lands after it
+            assertEquals(true to "Actions", r.shell.onLoop { r.shell.menuIsOpen to r.shell.menuTitle }, "the menu he opened stays up")
+            r.shell.postGesture(EvenHubMsg.EV_CLICK); settle(r.shell)  // he closes it (a row that does nothing)
+            assertEquals(false, r.shell.onLoop { r.shell.menuIsOpen })
+            assertEquals(null, r.shell.onLoop { r.shell.services.openCard("decks/l1", owner) { error("a card is no text") } })
+            settle(r.shell)
+            assertEquals(true to "Tonight's build", r.shell.onLoop { r.shell.menuIsOpen to r.shell.menuTitle }, "his next open: the card at once")
+            assertEquals(listOf("decks/l1"), lane.held.toList(), "nothing fetched again")
         }
     }
 
@@ -288,9 +376,28 @@ class ClaudeCategoryTest {
                 decoder = null, mountsFile = tmp.resolve("no-mounts"), decksDir = decks)
             assertEquals(emptyList(), p.locations().filter { it.kind == "claude" }, "no store yet: no location")
             Files.createDirectories(decks)
-            assertEquals(listOf("Claude" to decks.toString()), p.locations().filter { it.kind == "claude" }.map { it.label to it.path })
+            val locs = p.locations()
+            assertEquals(listOf("Claude" to decks.toString()), locs.filter { it.kind == "claude" }.map { it.label to it.path })
+            // POP P6cF (P6c-V1 finding 4 (i)): what Files' open takes for a deck there — a deck's own file only
+            val names = listOf("k1.json", "k1.answer.json", "notes.txt", "My notes.json")
+            for (n in names) Files.writeString(decks.resolve(n), "{}")
+            assertEquals(names.sorted(), p.list(decks.toString(), showHidden = false).map { it.name }.sorted(), "listed as any folder's files")
+            assertEquals(listOf("k1", null, null, null), names.map { FilesGlasses.deckIdIn("$decks/$it", locs) })
+            assertEquals(null, FilesGlasses.deckIdIn("${tmp.resolve("books")}/k1.json", locs), "a deck's name elsewhere is a file")
         } finally {
             tmp.toFile().deleteRecursively()
         }
+    }
+
+    /** POP P6cF (P6c-V1 finding 4 (ii)): the PC reads `Notify · deck` from Settings' record as Settings writes it — off is off, on or
+     *  absent is on (a wrong key would read "on" for ever and the tool would say "recorded" while the glasses raise nothing). */
+    @Test
+    fun thePcReadsNotifyDeckFromSettingsRecordAsSettingsWritesIt() {
+        fun items(from: ShellSettings, to: ShellSettings) = SettingsCore.diff(from, to, at = 5L)
+            .associate { Record.key(SettingsCore.WINDOW, it.targets.single()) to Item(it.result, "phone", 5L) }
+        val off = ShellSettings(notifyDeck = false)
+        assertEquals(false, SettingsCore.notifyDeckIn(items(ShellSettings(), off)), "off, as Settings writes it")
+        assertEquals(true, SettingsCore.notifyDeckIn(items(off, ShellSettings())), "on again")
+        assertEquals(true, SettingsCore.notifyDeckIn(emptyMap()), "absent: on")
     }
 }

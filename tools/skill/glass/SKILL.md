@@ -68,7 +68,8 @@ opens its card, or `DISMISSED`.
 ## Exit codes mean what they say
 - **0** recorded on the PC and the phone is connected; or (ask, `--wait`, `--result`) the ask has ended — read `state`.
 - **3** recorded, not visible now: the phone is not in reach (it arrives when the phone is back) or Quiet hours hold
-  it until their end; or a wait ran out with no ending yet.
+  it until their end; or a deck sent while his `Notify · deck` is off (accepted, not shown — kept in Files' `Claude`
+  location); or a wait ran out with no ending yet.
 - **2** refused: the reason is on stderr (the form, a block kind, a character, a bound, an id that holds another
   deck, an id the PC does not hold). Rewrite and send again.
 - **1** transport: the service is not running or the connection ended (stderr says whether to send again or

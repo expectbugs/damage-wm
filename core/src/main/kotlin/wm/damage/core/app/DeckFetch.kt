@@ -135,6 +135,8 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
         private const val TAG = "decks"
         const val ON_ITS_WAY = "The card is on its way from the PC; tap again in a moment"
         const val AWAY = "The PC is out of reach; the card comes when it is back"
+        /** POP P6cF (ruling 4): Files' words — a card that lands while he has something else up waits for his next open. */
+        const val AWAY_AGAIN = "The PC is out of reach; open the file again when it is back"
 
         private fun single(): ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "damage-deck-fetch").apply { isDaemon = true } }
 

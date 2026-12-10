@@ -888,11 +888,7 @@ private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
         { file, text -> wm.damage.core.shell.Persistence.writeAtomic(file, text, sync = true) },
         { appNet.connected(wm.damage.core.app.Peer.PHONE.device) }, note,
         // POP P6c (L8): Settings → Claude's `Notify · deck`, as the PC's record of Settings holds it (absent: on)
-        notify = {
-            val item = appHost.read(wm.damage.core.shell.SettingsCore.WINDOW).third
-                .items[wm.damage.core.app.Record.key(wm.damage.core.shell.SettingsCore.WINDOW, "notifyDeck")]?.takeIf { !it.gone }
-            (item?.value as? kotlinx.serialization.json.JsonPrimitive)?.content != "false"
-        })
+        notify = { wm.damage.core.shell.SettingsCore.notifyDeckIn(appHost.read(wm.damage.core.shell.SettingsCore.WINDOW).third.items) })
     appNet.register(decks)
     appNet.serveDecks(decks)
     Log.i("damage", "the deck door on the lane: decks raised as ${wm.damage.core.app.Notices.CLAUDE}, kept in ${decks.dir}")

@@ -988,18 +988,11 @@ class FilesGlasses(
                 setNotice("not in the Reader library — Open on PC instead")
                 services?.requestRender(this)
             }
-            deckIdIn(path) != null -> openDeck(path, e.name, deckIdIn(path)!!)
+            deckIdIn(path, locations) != null -> openDeck(path, e.name, deckIdIn(path, locations)!!)
             else -> openText(path, e.name)
         }
     }
 
-    /** POP P6c (ruling 4): the id of the deck whose file [path] is — `<id>.json` directly in a `claude` location — or null (an
-     *  `.answer.json`, any other file there, anything elsewhere opens as Files opens it). */
-    private fun deckIdIn(path: String): String? {
-        val dir = path.substringBeforeLast('/')
-        if (locations.none { it.kind == "claude" && it.path.trimEnd('/') == dir }) return null
-        return path.substringAfterLast('/').removeSuffix(".json").takeIf { path.endsWith(".json") && wm.damage.core.app.Deck.validId(it) }
-    }
 
     /** POP P6c (ruling 4): a deck's file opens as its card (the shell fetches it by its address and opens it over Files); a file the PC
      *  reads as no card opens as text, with no refusal box. */
@@ -1788,6 +1781,14 @@ class FilesGlasses(
     override fun appSettings(): List<HostSetting> = settingsRows
 
     companion object {
+        /** POP P6c (ruling 4): the id of the deck whose file [path] is — `<id>.json` directly in a `claude` location of
+         *  [locations] — or null (an `.answer.json`, any other file there, anything elsewhere opens as Files opens it). */
+        internal fun deckIdIn(path: String, locations: List<FLocation>): String? {
+            val dir = path.substringBeforeLast('/')
+            if (locations.none { it.kind == "claude" && it.path.trimEnd('/') == dir }) return null
+            return path.substringAfterLast('/').removeSuffix(".json").takeIf { path.endsWith(".json") && wm.damage.core.app.Deck.validId(it) }
+        }
+
         /** The browse cursor's name for the This-folder row (no entry holds a name with a NUL). */
         private const val THIS_FOLDER = "\u0000this folder"
         /** The summary's detail for a folder whose listing failed with no cached rows (FILES, ruled 2026-11-20). */

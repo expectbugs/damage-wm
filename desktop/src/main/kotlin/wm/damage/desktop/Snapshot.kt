@@ -1182,6 +1182,7 @@ object Snapshot {
         waitFor("k1.json's menu") { shell.menuIsOpen && shell.menuLabels.firstOrNull() == "Open" }
         shell.postGesture(EvenHubMsg.EV_CLICK)             // Open → the card, fetched by its address; nothing sent to the record
         waitFor("the card from Files") { shell.menuIsOpen && shell.menuTitle == "Which build tonight" && shell.isQuiescent() }
+        repeat(6) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // POP P6cF: read down to the body's end, its answer in sight
         settle(shell, "files-claude-card")
         save(sim, out, "13g-files-claude-card")
         shell.postGesture(EvenHubMsg.EV_CLICK)             // a tap closes the card
