@@ -364,10 +364,12 @@ class ClaudeCategoryTest {
         }) + extra)
     }
 
-    /** POP P6e: the open card's picture lines, all of them landed and in sight, and the glass as the shell believes it, both lenses. */
+    /** POP P6e: the open card's picture lines, all of them landed and in sight, and the glass as the shell believes it, both lenses —
+     *  POP P6eF (the review's b5b): read in ONE idle turn of the loop ([Shell.sampleIdle]), settled again and asked again until the
+     *  shell sits idle, as `OverlayCachedPaintTest`'s rig samples. */
     private suspend fun pictureLanded(r: Rig, what: String) {
-        settle(r.shell)
-        val (lines, landed, diffs) = r.shell.onLoop {
+        var read: Triple<Set<Int>, Set<Int>, List<Int>>? = null
+        repeat(2_000) { if (read == null) { settle(r.shell); read = r.shell.sampleIdle {
             val m = r.shell.menu
             val b = m.bodyOf(m.current()!!, r.shell.layout)!!
             val lines = b.lines.indices.filter { it < m.scroll + b.visible && it >= m.scroll && b.lines[it].art?.image != null }.toSet()
@@ -381,7 +383,8 @@ class ClaudeCategoryTest {
                 n
             }
             Triple(lines, m.landed, diffs)
-        }
+        } } }
+        val (lines, landed, diffs) = read ?: throw AssertionError("$what: the shell never sat idle for a sample — ${r.shell.quiescenceReport()}")
         assertTrue(lines.size == 4, "$what: the shape guard: the picture's four lines are in sight ($lines)")
         assertEquals(lines, landed, "$what: every line of the picture landed")
         assertEquals(listOf(0, 0), diffs, "$what: the glass as believed (pixels differing, left and right)")

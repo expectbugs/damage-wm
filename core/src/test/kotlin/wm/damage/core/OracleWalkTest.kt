@@ -788,9 +788,11 @@ class OracleWalkTest {
                         // the box's plane, the entering one lands after; under the oracle. Scripted, not a draw of the pinned seed
                         if (target == "deck" && rig.shell.onLoop { rig.shell.menuIsOpen && rig.shell.deckWords.isNotEmpty() }) {
                             assertTrue(rig.shell.onLoop { rig.shell.menu.landed.isNotEmpty() }, "$where: the shape guard: the deck's picture is drawn")
-                            for (g in intArrayOf(EvenHubMsg.EV_SCROLL_BOTTOM, EvenHubMsg.EV_SCROLL_TOP)) {
+                            for ((g, at) in listOf(EvenHubMsg.EV_SCROLL_BOTTOM to 1, EvenHubMsg.EV_SCROLL_TOP to 0)) {
                                 rig.shell.postGesture(g)
                                 rig.settle("$where, a notch")
+                                // POP P6eF (the review's b2): the notch moved the body — a notch that moved nothing passed the oracle too
+                                assertEquals(at, rig.shell.onLoop { rig.shell.menu.scroll }, "$where: the body is a line on after the notch (${EvenHubMsg.eventName(g)})")
                                 rig.assertOracle("$where, a notch (${EvenHubMsg.eventName(g)})")
                             }
                             deckNotches += 2
