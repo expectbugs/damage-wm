@@ -2457,68 +2457,6 @@ class OverlayCachedPaintTest {
     private fun p6eCards(heights: List<Int>): Map<String, JsonObject> = heights.flatMap { h -> listOf("decks/t$h" to longCard("t$h"),
         "decks/c$h" to chartLong(), "decks/p$h" to photoCard("p$h"), "decks/p$h/0" to wm.damage.core.app.Decks.describePicture("p$h", 0, PHOTO_STRIP)) }.toMap()
 
-    /**
-     * POP P6e (rulings 2, 6; the design pass): what one notch sends in each box of the menu's surface at 352 and 480 (measured,
-     * simulator, contract 2) — a menu (its cursor over fixed rows), a confirm's body, a deck, a text card, a chart card, a card with a
-     * 304 x 192 picture in sight — and the bytes to scroll that card a line at a time until the picture has left. For the record: it
-     * holds no pin (`aNotchInsideABoxIsACopyAndAFillAtEveryHeight_P6e` and its neighbours do), and reads nothing the shell of
-     * POP P6d did not have, so it runs on both sides of the change.
-     */
-    @Test
-    fun theNotchesOfTheMenusSurfaceMeasured_P6e(): Unit = runBlocking {
-        val r = rig()
-        try {
-            val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openConfirm(confirm(longBody), w) {} } }
-            r.shell.register(rows)
-            r.up()
-            val cards = p6eCards(listOf(352, 480))
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
-            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
-            val m = r.shell.menu
-            fun say(what: String, x: Read) = println("OverlayCachedPaintTest: P6e, $what (measured, simulator): first flush " +
-                "${batchBytes(x.flushes.first())} B, all ${price(x)} (${x.flushes.sumOf(::batchBytes)} B), a copy " +
-                "${x.flushes.first().ops.any { it is DisplayOp.Copy }} — ${x.shapes()}")
-            suspend fun notch(what: String, delta: Int = 1): Read {
-                val s0 = r.sample("$what: before") { m.scroll to m.cursor }
-                val x = r.step(what) { r.gesture(if (delta > 0) EvenHubMsg.EV_SCROLL_BOTTOM else EvenHubMsg.EV_SCROLL_TOP, what) }
-                assertTrue(r.sample("$what: after") { m.scroll to m.cursor } != s0, "$what: the notch moved something")
-                say(what, x)
-                return x
-            }
-            for (h in listOf(352, 480)) {
-                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
-                r.shell.services.runOnShell { r.shell.services.openMenu(menuSpec("measure"), rows) }; r.calm("a menu at $h")
-                notch("a notch in a menu at $h (its cursor over fixed rows)")
-                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "closed")
-                r.gesture(EvenHubMsg.EV_CLICK, "the confirm")
-                assertTrue(r.sample("a confirm") { m.current() is wm.damage.core.shell.ConfirmSpec }, "the confirm is open")
-                r.gesture(EvenHubMsg.EV_SCROLL_TOP, "from Cancel to the body's last line")
-                notch("a notch up a confirm's body at $h", -1)
-                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "closed")
-                r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Stats", figures(30)), rows) }; r.calm("a deck at $h")
-                notch("a notch down a deck at $h")
-                r.gesture(EvenHubMsg.EV_CLICK, "closed")
-                openFromNotice(r, "t$h", "the long card at $h")
-                notch("a notch down a text card at $h")
-                r.gesture(EvenHubMsg.EV_CLICK, "closed")
-                openFromNotice(r, "c$h", "the line chart's card at $h")
-                notch("a notch down a chart card at $h")
-                r.gesture(EvenHubMsg.EV_CLICK, "closed")
-                openFromNotice(r, "p$h", "the photograph's card at $h", pictures = true)
-                val last = r.sample("the picture's last line") { m.bodyOf(m.current()!!, r.shell.layout)!!.lines.indexOfLast { it.art?.image != null } }
-                var bytes = 0; var n = 0
-                while (r.sample("where") { m.scroll } <= last) {
-                    val x = notch("a notch ${n + 1} down a card with a picture at $h")
-                    bytes += x.flushes.sumOf(::batchBytes); n++
-                }
-                println("OverlayCachedPaintTest: P6e, a card scrolled past a 304 x 192 picture at $h (measured, simulator): $n notches, $bytes B in all")
-                r.assertGlassIsTruth("past the picture at $h")
-                r.gesture(EvenHubMsg.EV_CLICK, "closed")
-            }
-            f.close()
-        } finally { r.close() }
-    }
-
     /** POP P6e: every op of [flushes] that sends pixels or a draw over the nominal rows [y0, y1) of [body] (its x widened by the
      *  largest disparity): a line there sent again. POP P6eF (the review's b3): every op that writes pixels — a keyframe as the
      *  whole panel, a LUT and a lens pair of copies by their rects, any copy but the notch's own ([own]) by where it writes. */
@@ -2639,6 +2577,11 @@ class OverlayCachedPaintTest {
      *  whole body went again before the copy (454 B at 352, 673 B at 480; `POP-P6e-built.md`). */
     private val TEXT_NOTCH = 240
 
+    /** POP P6eF: the bytes to scroll a card a line at a time until its 304 x 192 picture has left sight, at most — measured on the
+     *  simulator at 973–1,093 B (352) and 950 B (480), 117,098 / 118,713 B before P6e (`POP-P6e-built.md`); a picture line sent again
+     *  is 3.1–3.3 KB. */
+    private val PAST_PICTURE = 2_048
+
     /**
      * POP P6e (rulings 1, 2, 4): a card scrolled a line at a time past a 304 x 192 picture and back up, at 352 and 480. Each notch's
      * first flush is a copy; nothing is sent over a picture line it kept, and each kept line is unchanged on the glass where it moved
@@ -2668,7 +2611,7 @@ class OverlayCachedPaintTest {
                 val a0 = at("open")
                 assertTrue(a0.pic.first < a0.visible, "the shape guard: the picture is in sight at the open")
                 assertEquals(a0.pic.filter { it < a0.visible }.toSet(), a0.landed, "at $h every picture line in sight landed at the open")
-                suspend fun notch(delta: Int) {
+                suspend fun notch(delta: Int): Int {
                     val a = at("before")
                     val what = "a notch ${if (delta > 0) "down" else "up"} from line ${a.scroll} at $h"
                     val sight = a.scroll until a.scroll + a.visible
@@ -2689,8 +2632,12 @@ class OverlayCachedPaintTest {
                     val glass = r.sample("$what: the glass after") { kept.associateWith { i -> glassRows(r, a.body, a.body.y + (i - b.scroll) * a.pitch, a.pitch) } }
                     for (i in kept) for (k in 0..1) assertTrue(before.getValue(i)[k].contentEquals(glass.getValue(i)[k]),
                         "$what: the kept picture line $i is unchanged on the ${if (k == 0) "left" else "right"} lens where it moved to")
+                    return x.flushes.sumOf(::batchBytes)
                 }
-                while (at("down").scroll <= a0.pic.last) notch(1)
+                var past = 0; var n = 0
+                while (at("down").scroll <= a0.pic.last) { past += notch(1); n++ }
+                println("OverlayCachedPaintTest: P6e, a card scrolled past a 304 x 192 picture at $h (measured, simulator): $n notches, $past B in all")
+                assertTrue(past <= PAST_PICTURE, "at $h the card scrolls past its picture in $n notches and at most $PAST_PICTURE B: $past B")
                 while (at("up").scroll > 0) notch(-1)
                 if (h == 352) {
                     val frame = r.inOneFrame("five notches down the photograph's card at 352, the answers held", inFlight = 3,
@@ -2742,6 +2689,16 @@ class OverlayCachedPaintTest {
             r.assertGlassIsTruth("both pictures")
             val after = r.sample("the second on the glass") { glassRows(r, body, body.y + twos.first() * pitch, twos.size * pitch) }
             for (k in 0..1) assertTrue(second[k].contentEquals(after[k]), "the second picture is unchanged on the ${if (k == 0) "left" else "right"} lens")
+            // POP P6eF (ruling L): closed and opened again, the card opens on its text and its pictures land a line a flush — the set
+            // comes up empty from the card's new wrap (the one clear it has: an open and a close drop the wrap)
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            assertEquals(emptySet(), r.sample("closed") { m.landed }, "nothing is landed on a closed box")
+            val again = r.step("opened again") { r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Two pictures", listOf(Block.Text("The first."), one,
+                Block.Text("The second."), two, Block.Text("The end."))), rows) } }
+            println("OverlayCachedPaintTest: P6eF, the two pictures' card opened again (measured, simulator): ${price(again)} — ${again.shapes()}")
+            assertEquals(ones.size + twos.size, bodyFlushes(again.flushes.drop(1), body), "opened again, its pictures land a line a flush after its own flush: ${again.shapes()}")
+            assertEquals((ones + twos).toSet(), r.sample("landed") { m.landed }, "every picture line in sight is drawn again")
+            r.assertGlassIsTruth("both pictures, opened again")
         } finally { r.close() }
     }
 

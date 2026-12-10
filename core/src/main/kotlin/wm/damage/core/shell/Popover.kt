@@ -188,9 +188,8 @@ class MenuSurface(private val text: TextRasterizer) {
         if (s.items.isEmpty()) cursor = BodyText.ON_BODY
         top = 0
         scroll = 0
-        drawn.clear()
         open = true
-        laid = null
+        laid = null                                     // the next wrap clears the landed lines ([laid])
         invalidateUnder()
     }
 
@@ -205,8 +204,7 @@ class MenuSurface(private val text: TextRasterizer) {
         val s = spec
         open = false
         spec = null
-        laid = null
-        drawn.clear()
+        laid = null                                     // the next wrap clears the landed lines ([laid])
         if (!keepDim) dim = null
         return s
     }
@@ -224,11 +222,11 @@ class MenuSurface(private val text: TextRasterizer) {
 
     /** POP P6d (D217 ruling 4), P6e (ruling 1): the body's picture lines drawn, by their index in the wrap — a picture line in sight
      *  whose pixels are here and whose index is not here is held blank and lands one a flush ([landNext], the shell's pump), so the
-     *  card's own flush, and a notch's, carry its text alone. A notch keeps those still in sight; an open, a close and a new wrap
-     *  clear it. */
+     *  card's own flush, and a notch's, carry its text alone. A notch keeps those still in sight; a new wrap clears it ([laid]) — and
+     *  an open and a close drop the wrap, so every reader ([scroll], [owed], [landNext], [paint]) meets it cleared. */
     private val drawn = HashSet<Int>()
-    /** Tests and harnesses: [drawn], a copy. */
-    val landed: Set<Int> get() = HashSet(drawn)
+    /** Tests and harnesses: [drawn], a copy — empty unless the box is open on the wrap the set belongs to. */
+    val landed: Set<Int> get() = if (open && laid?.spec === spec) HashSet(drawn) else emptySet()
 
     /** The first picture line in sight that has its pixels and is not drawn, top first; -1: none. */
     private fun owed(l: Layout): Int {

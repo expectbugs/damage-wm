@@ -2667,15 +2667,15 @@ class Shell(
      * ([paintCanvasOf]): its lines in sight ([MenuSurface.bodyRect]) are read before the paint and the translation DETECTED after it
      * ([declareTranslation]) — the kept lines, a picture's among them, travel in the copy; the line that enters is the diff's fill; an
      * entering picture line lands after it (the pump). The box's frame, title, rows and scroll rule are outside the rect. A cursor
-     * that moves over fixed rows moves no body: nothing is declared, its diff is the notch.
+     * that moves over fixed rows moves no body: the detector finds no shift (an unmoved frame matches best where it is), its diff
+     * is the notch.
      */
     private fun notchMenu(delta: Int) {
-        val body = menu.bodyRect(layout)
-        val was = menu.scroll
-        val prev = body?.let { r -> (menuPrev?.takeIf { it.w == r.w && it.h == r.h } ?: Gray8(r.w, r.h).also { menuPrev = it }).also { it.blit(comp.composed, r, 0, 0) } }
+        val before = menu.bodyRect(layout)?.let { r ->
+            r to (menuPrev?.takeIf { it.w == r.w && it.h == r.h } ?: Gray8(r.w, r.h).also { menuPrev = it }).also { it.blit(comp.composed, r, 0, 0) } }
         menu.scroll(delta, layout)
         paintMenu()
-        if (body != null && prev != null && menu.scroll != was) declareTranslation(prev, Rect(0, 0, body.w, body.h), body)
+        before?.let { (body, prev) -> declareTranslation(prev, Rect(0, 0, body.w, body.h), body) }
     }
 
     /** POP P6e: the body's lines as [notchMenu] read them before its paint — one buffer, kept as [canvasPrev] is. Loop only. */
