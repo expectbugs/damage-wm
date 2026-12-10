@@ -1,9 +1,10 @@
 # POPOVER.md — the popover family, and the Claude path that rides it
 
-**Spec, designed with Adam 2026-09-11/12; built in part** — stages P1–P6b: the one record for notices and asks, the
+**Spec, designed with Adam 2026-09-11/12; built in part** — stages P1–P6d: the one record for notices and asks, the
 modal stack with its dim, the notice on it with a bus alert's rows, the one CONFIRM for every window, decks, an ask answered on the glasses,
-the Claude path (a card or an ask from a Claude Code session on the PC, the card opened from its notice) (state
-today: `REMINDER.md`). Built whole in one pass when
+the Claude path (a card or an ask from a Claude Code session on the PC, the card opened from its notice, a chart and
+pictures on a card, the `Claude` Settings category and Files' `Claude` location) (state today:
+`REMINDER.md`). Built whole in one pass when
 Adam calls it (verdict 7); nothing ships before §8's last milestone. Its place in the order: the glasses kit's K1
 (`REPLAN.md` §4 K, §16.1; `CONTRACT.md` §11.2), built beside the lists' end design and on the general notice-and-ask
 shape of `final_form.md` §2.5 (his ruling of 2026-11-29, `REPLAN.md` §18.3 step 3). The notice the glasses' engine plays (`HANDOFF.md` §100) is not this
