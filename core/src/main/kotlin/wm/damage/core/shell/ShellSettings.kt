@@ -169,6 +169,11 @@ data class ShellSettings(
     val notifyAlerts: Boolean = true,
     val notifyCleared: Boolean = true,
 
+    /** POP P6c (L8): `Notify · deck` in the shell's `Claude` category — off, a deck's notice from Claude is not raised on the
+     *  glasses (the record, the store and Files' `Claude` location still hold it; an ask passes every Notify row, D196).
+     *  SHARED (Settings' record item), so the PC's deck door reads it too and the tool says "accepted, not shown". */
+    val notifyDeck: Boolean = true,
+
     /** Build W (dec. B.2; `CONTRACT.md` §7.3, §14 (b)): the ONE shared quiet-hours row, in Global beside
      *  `Notify · Damage` — a [QuietHours] preset id, default `off`. This build applies it to the bus watcher's
      *  notices and "home unreachable" only; step S1-2's notice record applies it to every notice. */

@@ -311,6 +311,14 @@ interface ShellServices {
     }
 
     /**
+     * POP P6c (ruling 4): open the card of the deck at [address] (`decks/<id>`) — fetched by its address as a notice's card is, and
+     * opened through the one path a notice's tap takes, over [owner] while it is still in front; nothing is sent to the record. A
+     * live ask opens its ask instead. [otherwise] runs (on the loop) where the PC reads no card there, or this host fetches none.
+     * Returns words for the window to show while the card cannot come now (the PC out of reach, the panel dark), else null.
+     */
+    fun openCard(address: String, owner: DamageWindow? = null, otherwise: () -> Unit): String? { otherwise(); return null }
+
+    /**
      * CONFIRM (`POPOVER.md` §4.3; D96): ask [c] in the one confirm — its body whole, Cancel at rest, the act under it; asked
      * twice where [Confirm.double] says so ([ConfirmSpec]). [onAct] runs on the loop, once, after the box closed;
      * it acts on what it CAPTURED at this call and re-reads no target; what has gone by then is refused by the act's own

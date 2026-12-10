@@ -122,6 +122,8 @@ class Decks(
     private val writeBytes: (Path, ByteArray) -> Unit = { f, _ -> throw IOException("this PC keeps no pictures ($f)") },
     /** A line in the PC's journal. */
     private val note: (String) -> Unit = {},
+    /** POP P6c (L8): Settings → Claude's `Notify · deck` now (any thread): off, a deck's notice is not raised on the glasses. */
+    private val notify: () -> Boolean = { true },
 ) : DeckDoor, AppNet.Described {
 
     /** POP P6dF (the review's 4): where a deck's pictures are read and decoded — one at a time, off the executor, so every
@@ -228,9 +230,11 @@ class Decks(
         }
     }
 
-    /** The door's answer: the deck's state now, whether this call raised it, and whether the phone is connected. */
+    /** The door's answer: the deck's state now, whether this call raised it, whether the phone is connected, and (a deck) whether
+     *  `Notify · deck` lets its notice show (POP P6c: off, the tool says "accepted, not shown"). */
     private fun made(deck: Deck, raised: Boolean): JsonObject = JsonObject(status(deck) + mapOf(
-        "raised" to JsonPrimitive(raised), "phone" to JsonPrimitive(phoneUp())))
+        "raised" to JsonPrimitive(raised), "phone" to JsonPrimitive(phoneUp())) +
+        (if (deck.ask == null) mapOf("notify" to JsonPrimitive(notify())) else emptyMap()))
 
     // ---- the endings ----
 

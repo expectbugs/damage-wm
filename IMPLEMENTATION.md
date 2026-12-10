@@ -570,11 +570,25 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   `doc = decks/<id>`); a resend is the same occurrence. Its ending is written once to `<id>.answer.json` from the
   record's change flow; one whose write failed is written at the next start, while the thread's record still shows that
   deck. The scope `decks/<id>` (level view)
-  serves the document, the ask and the status (state, occ, heldUntil, the ending, `phone` in reach). A deck's pictures
-  (POP P6d, P6dF): each `image` block's file read and made the card's rendition once at the show, on a worker of their
-  own (`Decks.making`, never the executor), every one before any is kept — a refused picture keeps none; kept as
-  `decks/.strips/<id>.image<k>.strip` (a dot-named folder, hidden from Files' listing), never written over; served at
-  `decks/<id>/<k>`.
+  serves the document, the ask and the status (state, occ, heldUntil, the ending, `phone` in reach); the door's answer
+  also carries, for a deck, `notify` — Settings → Claude's `Notify · deck` as the PC's record of Settings holds it (POP P6c).
+  A deck's pictures (POP P6d, P6dF): each `image` block's file read and made the card's rendition once at the show, on a
+  worker of their own (`Decks.making`, never the executor), every one before any is kept — a refused picture keeps none;
+  kept as `decks/.strips/<id>.image<k>.strip` (a dot-named folder, hidden from Files' listing), never written over; served
+  at `decks/<id>/<k>`.
+- **The `Claude` category and location** (POP P6c): a Settings category owned by the shell (`Shell.claudeCategory`, as
+  Bastion's: on every shell, in Settings' description as `SettingsCore.claudeStyleRows` and its `notifyDeck` row) — `Font`, `Font size`, `Font style`
+  (the app style `app.claude`) and `Depth` ("default": the focused box's plane 0; a value clamped one step forward of the
+  content it covers, the box beneath one step behind it, POP P6cF), which a card from Claude is drawn with
+  (the menu family's text is the chrome's but for a card, `Shell.menuText`; at every "default" the same pixels as
+  before), and `Notify · deck` (shared; off, `noticeFromRecord` raises no deck notice and fetches no card; an ask passes;
+  the tool exits 3 "accepted, not shown"). The ask's own box keeps the notice family's face. Files lists the PC's store
+  `<dataDir>/decks` as the location `Claude` (kind `claude`, its own icon) while it exists, with Files' own ops; there a
+  deck's `<id>.json` opens as its card (`ShellServices.openCard`: fetched by its address, opened through `cardSpec`,
+  nothing sent to the record; a live ask pops its ask again, one Quiet hours hold opens as its card saying until when; an
+  ended one says its ending last, dated when not today; a card that lands while he has something else up, or Files is no
+  longer in front, is kept for his next open of the file, POP P6cF), anything else as Files opens it, a file the PC reads
+  as no card as text.
 - **Torrents and Files**: `TorrentsCore` and `FilesCore` hold their own rows in the record (Torrents' search
   recents and Notify rows; Files' clipboard, sort and hidden), with `TorrentsGlasses` / `FilesGlasses` as the glasses'
   presenters and `TorrentsScopes` / `FilesScopes` serving the pages; ops into the torrent client and the filesystem are

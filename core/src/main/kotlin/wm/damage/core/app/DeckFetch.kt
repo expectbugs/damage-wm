@@ -31,6 +31,8 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
     /** What the shell is told: the card for [address] is here. Any thread; returns at once. */
     fun interface Sink {
         fun got(address: String, desc: JsonObject)
+        /** POP P6c: the PC refused [address] ([why], in words) — what Files' open of a file that is no card is told. */
+        fun notGot(address: String, why: String) {}
     }
 
     private enum class State { FETCHING, AWAY, FAILED, GONE }
@@ -57,6 +59,9 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
         }
         ex.execute { ask(address) }
     }
+
+    /** POP P6c: a description can arrive now (the PC's lane is up). */
+    fun up(): Boolean = lane.up()
 
     /** POP P6b (ruling 2): what his tap on a box whose card is not here says, in words — and the card is asked for again. */
     fun why(address: String): String {
@@ -117,6 +122,7 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
         }
         Log.w(TAG, "the card $scope was not fetched: ${a.reason} (${a.code})")
         ex.execute { letGo(scope) }
+        sink?.notGot(scope, a.reason)
     }
 
     override fun close() {
@@ -143,6 +149,8 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
         private const val TAG = "decks"
         const val ON_ITS_WAY = "The card is on its way from the PC; tap again in a moment"
         const val AWAY = "The PC is out of reach; the card comes when it is back"
+        /** POP P6cF (ruling 4): Files' words — a card that lands while he has something else up waits for his next open. */
+        const val AWAY_AGAIN = "The PC is out of reach; open the file again when it is back"
 
         private fun single(): ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "damage-deck-fetch").apply { isDaemon = true } }
 

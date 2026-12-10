@@ -44,6 +44,8 @@ class LocalFilesProvider(
     private val opener: (String) -> Unit,
     private val decoder: ImageDecoder? = null,
     private val extraRoots: List<Pair<String, String>> = emptyList(),
+    /** POP P6c (ruling 3): the PC's deck store (`<dataDir>/decks`), listed as the location `Claude` while it exists; null: none. */
+    private val decksDir: Path? = null,
     /** Writes the trash's manifest whole (L1 B-S6: atomically, synced); injected for tests. */
     private val manifestWriter: (Path, String) -> Unit = { f, text -> Persistence.writeAtomic(f, text, sync = true) },
     /** True when two folders are on one volume (a move between them is a rename); injected for tests. */
@@ -78,6 +80,7 @@ class LocalFilesProvider(
         add("Downloads", "$home/Downloads", "downloads")
         add("Books", booksDir.toString(), "books")
         add("damagewm", "$home/damagewm", "project")
+        decksDir?.let { add("Claude", it.toString(), "claude") }     // POP P6c: a location like any other, Files' own ops as built
         for ((label, path) in extraRoots) add(label, path, "mount")
         // mounted volumes per /proc/mounts (G2CC rule: an unmounted mountpoint
         // is just an empty dir — never list it); mountpoints octal-escape

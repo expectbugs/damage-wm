@@ -20,7 +20,7 @@ data class FEntry(val name: String, val dir: Boolean, val size: Long, val mtimeM
 @Serializable
 data class FLocation(
     val label: String, val path: String,
-    /** For icon choice: home|root|downloads|books|project|mount|trash. */
+    /** For icon choice: home|root|downloads|books|project|mount|trash|claude (POP P6c: the PC's deck store, `<dataDir>/decks`). */
     val kind: String,
     val totalBytes: Long = 0, val freeBytes: Long = 0,
 )

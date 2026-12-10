@@ -25,6 +25,9 @@ class SceneFiles(private val real: FilesProvider, private val booksDir: String) 
     /** Text reads of [NOTES] answered: the viewer's scene waits for its one chunk to have been served. */
     @Volatile var textServed = 0
 
+    /** POP P6c: set by the script around Files' `Claude` scenes only (13f–13h), so no other scene's location count moves. */
+    @Volatile var claude = false
+
     /** How many locations the last listing answered once [shown]: the scene waits for the window to show that many. */
     @Volatile var shownLocations = 0
 
@@ -40,7 +43,8 @@ class SceneFiles(private val real: FilesProvider, private val booksDir: String) 
 
     override fun locations(): List<FLocation> =
         if (!shown) pinned
-        else (pinned + FLocation("Scene", DIR, "mount") + FLocation("Trash", TRASH_DIR, "trash"))
+        else (pinned + FLocation("Scene", DIR, "mount") + listOfNotNull(FLocation("Claude", CLAUDE_DIR, "claude").takeIf { claude }) +
+            FLocation("Trash", TRASH_DIR, "trash"))
             .also { shownLocations = it.size }
 
     /** No copy of its own: the pinned list is answered at once. */
@@ -90,6 +94,14 @@ class SceneFiles(private val real: FilesProvider, private val booksDir: String) 
         private fun at(month: Int, day: Int, hour: Int): Long =
             LocalDateTime.of(2026, month, day, hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+        /** POP P6c: the made-up deck store, Files' `Claude` location: a deck, an ask and its answer (their cards: the script's). */
+        const val CLAUDE_DIR = "/srv/scene-decks"
+        val CLAUDE_ENTRIES = listOf(
+            FEntry("h1.json", false, 1_412, at(3, 11, 9)),
+            FEntry("k1.answer.json", false, 236, at(3, 12, 21)),
+            FEntry("k1.json", false, 988, at(3, 12, 20)),
+        )
+
         val ENTRIES = listOf(
             FEntry("notes.txt", false, 1_310, at(3, 14, 10)),
             FEntry("packing-list.txt", false, 642, at(2, 2, 9)),
@@ -116,7 +128,7 @@ class SceneFiles(private val real: FilesProvider, private val booksDir: String) 
         )
 
         /** The made-up folders by path: listed, stat'ed and summed from here, never from the disk. */
-        private val LISTINGS = mapOf(DIR to ENTRIES, ROOT to ROOT_ENTRIES)
+        private val LISTINGS = mapOf(DIR to ENTRIES, ROOT to ROOT_ENTRIES, CLAUDE_DIR to CLAUDE_ENTRIES)
 
         val TRASHED = listOf(
             FTrashEntry("t2", "old-draft.txt", "$DIR/old-draft.txt", false, 2_048, at(4, 9, 15)),
