@@ -246,8 +246,9 @@ mouse, on a pixel-exact replica.*
   file's, the trash's), Torrents' Stats and the agent's cards (POP P6b); a notch moves a line, a tap or a double-tap
   closes; a notch in a body that pans — a confirm's, a deck's, a card's — is a copy and a fill (POP P6e:
   `Shell.notchMenu` reads the body's lines in sight, `MenuSurface.bodyRect`, before the paint and DETECTS the translation
-  after it, the canvas's path below; the lines kept move in one copy, the line that enters is the fill, the frame, rows
-  and scroll rule stay outside the rect; measured on the simulator 100–165 B at 352 and 480); a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The
+  after it, the canvas's path below; the lines kept move in one copy, the line that enters is the fill, the frame, title
+  and rows stay outside the rect and the scroll rule's thumb is the diff's; a box beneath the card does not stop the copy,
+  POP P6eF; measured on the simulator 100–173 B at 352 and 480); a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The
   agent's card** (POP P6b; `DeckFetch` in `core/…/app`, `DeckDoc` and the drawn kinds in `PopoverBlocks.kt`): the
   presenter fetches a deck notice's `doc` scope at the notice's arrival, off the loop (the phone's over its working
   copy's lane, the scope held only while fetching and every card not here asked again at the next welcome; the PC's
@@ -264,7 +265,7 @@ mouse, on a pixel-exact replica.*
   pixels are not here until they are, and they land a line a flush after the card's own flush, the first line in sight not
   yet drawn first (`MenuSurface.landed`, the SET of the lines drawn, by index; the pump's, which asks itself again when a
   line's landing sent nothing). A notch keeps the drawn lines still in sight — they travel in its copy — and drops those
-  that left; a line that enters lands after it; an open, a close and a new wrap clear the set. A block with its own height is several lines of the body,
+  that left; a line that enters lands after it; a new wrap clears the set (an open and a close drop the wrap). A block with its own height is several lines of the body,
   each drawing its slice (`Art`): a notch moves it a line, as text. **ASK** (the notice's
   box with rows, `NoticeSurface.Rows`): the ask's choices with drawn marks (a check where it takes several, a diamond
   radio otherwise), a text row whose keyboard opens on top of the box with the draft in it, and `Done`, dim until the
@@ -1536,6 +1537,9 @@ the sections cited):
   6–12 KB is a median 1,193 ms). The shell DETECTS the shift from the frames before and after; it never asks the
   window. `declareShift(movePending = false)` is the canvas ORDER. Never a field on the window contract. An open
   box's body goes the same way (`Shell.notchMenu`, POP P6e), the body's lines in sight as the canvas, at the box's plane.
+  `declareShift` refuses a copy only where the pieces of its source and destination resolve to DIFFERENT disparities
+  (POP P6eF): pieces at one (a box over the region beneath it, whose region is added last) go in one copy at it, and the
+  diff after the replay repairs what the copy moved that the truth paints otherwise.
 - **A CLOSED wheel is not spinning** (`Switcher.spinning` / `close`, §30): a commit or cancel inside the four
   animation frames left the flag true for ever — an unbounded loop of empty frames. `close()` stops the drum;
   the flag is `open &&`-gated.
