@@ -1455,6 +1455,8 @@ class MusicLaneShellTest {
             if (!within(3_000) { pos() < 9_000 && open() && held() == listOf(line) })
                 miss += "line 2: the row is not held alone by the Wipe's own set by 9 s — held ${held()}, lane ${r.notes("lane").takeLast(4)}"
             else {
+                // MUS-V1bF (review b 7): the strip is then the phone's, in the truth — every pixel beside the row held is what was composed
+                miss += besideTheLanes(r, "line 2")
                 var writes = 0; var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
                 val end = System.currentTimeMillis() + 1_500
                 while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }; if (!c.contentEquals(last)) { writes++; last = c } }

@@ -303,9 +303,10 @@ class MusicLaneFuzzTest {
                 (if (t == Timing.METERWIPE) "; the set beside the meter changed $switches times" else "") + "\n" + why.entries.sortedByDescending { it.value }.joinToString("") { "    strike ×${it.value}: ${it.key}\n" })
         }
         println("MusicLaneFuzzTest (modeled, the firmware model on a virtual clock):\n$figures")
-        assertEquals(emptyList(), figures.lines().filter { "set beside the bars changed" in it && it.substringAfter("bars changed ").substringBefore(" ").toInt() < 10 },
+        // MUS-V1bF (review b 5): a share of the sequences, so that a smaller N reads the same rate (N 40: the bars 29, the meter 35)
+        assertEquals(emptyList(), figures.lines().filter { "set beside the bars changed" in it && it.substringAfter("bars changed ").substringBefore(" ").toInt() < n / 4 },
             "the walks beside the bars change the set")
-        assertEquals(emptyList(), figures.lines().filter { "set beside the meter changed" in it && it.substringAfter("meter changed ").substringBefore(" ").toInt() < 1 },
+        assertEquals(emptyList(), figures.lines().filter { "set beside the meter changed" in it && it.substringAfter("meter changed ").substringBefore(" ").toInt() < n / 4 },
             "the walks beside the meter change the set")
         assertEquals(emptyList(), figures.lines().filter { "picture compared" in it && it.substringAfter("picture compared ").substringBefore(" ").toInt() < 25 * n }, "the Wipe's picture is compared in the walks")
         if (fails.isNotEmpty()) fail(fails.take(30).joinToString("\n") + "\n(${fails.size} in all)")

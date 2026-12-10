@@ -160,8 +160,9 @@ class MusicBarsTest {
             println("MusicBarsTest: ${sc.name}: ${if (sc.meter) "Meter" else "${r.n} bars"}, ${r.checked} steps checked; ${r.notes.joinToString("; ")}")
             assertEquals(emptyList(), r.failures.take(8), "${sc.name}: ${r.failures.size} failure(s)")
             assertTrue(r.checked >= (if (sc.wipe) 250 else 2 * r.steps), "${sc.name}: ${r.checked} steps checked")
-            if (sc.wipe && !sc.meter) assertTrue(r.notes.any { it.startsWith("from ") && "the Wipe's own set" in it } && r.notes.count { it.startsWith("from ") } >= 2,
-                "${sc.name}: a line of the face's size goes to the Wipe's own set and the next that fits comes back beside the bars: ${r.notes}")
+            // MUS-V1bF (review b 3): the meter's Wipe scenes too
+            if (sc.wipe) assertTrue(r.notes.any { it.startsWith("from ") && "the Wipe's own set" in it } && r.notes.count { it.startsWith("from ") } >= 2,
+                "${sc.name}: a line of the face's size goes to the Wipe's own set and the next that fits comes back beside the strip: ${r.notes}")
         }
     }
 

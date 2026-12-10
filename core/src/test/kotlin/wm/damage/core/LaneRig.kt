@@ -153,6 +153,8 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
             val card = if (joined) MusicMotion.BarLane(MM_BAR, 8, 1, durMs) else null
             val set = wipeBars!!
             val c = MusicMotion.chooseSet(line, heard(nowMs), card, set)
+            // MUS-V1bF (review b 4): the strip field read as the window reads it — no set at all with the strip offered fails
+            check(c.line || c.strip) { "at ${heard(nowMs)} ms the window's choice gives no set with the strip offered" }
             val beside = c.line && c.strip
             val alone = c.line && !c.strip
             val key = listOf(keyGen, beside, alone)
