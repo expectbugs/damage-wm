@@ -10389,7 +10389,8 @@ class Shell(
         overlaysNs = System.nanoTime() - phaseT0; phaseT0 = System.nanoTime()
 
         // POP P6d (D217 ruling 4): an open card's picture lands a line a flush, once the flush before it has gone — the card's own
-        // flush, and a notch's, carry its text alone ([MenuSurface.landed])
+        // flush, and a notch's, carry its text alone; P6e: the first owed line in sight first, a line kept by a notch stays drawn
+        // ([MenuSurface.landNext])
         val landing = menu.open && !quiet && !comp.hasPending && !comp.needsKeyframe && menu.landNext(layout)
         if (landing) paintMenu()
         pictureOwed = menu.open && !quiet && menu.owes(layout)
