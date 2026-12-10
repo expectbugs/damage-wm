@@ -86,7 +86,10 @@ class ClaudeCategoryTest {
         try {
             val r = Rig(scope, tmp, input, text)
             val lane = Lane(cards)
-            DeckFetch(lane).also { f -> lane.fetch = f; r.shell.deckFetch = f; f.attach(r.shell.deckSink) }
+            // POP P6cF §1: the fetch on a DIRECT executor — the lane's answer, the card's parse and the shell's post all run inside the
+            // loop call that wants the card, so the post is counted (`queued`) before that call returns and [settle] waits for what it
+            // does. On its own thread the post could come after a settle had decided (4 red of 20, the live ask's read of `reshown`)
+            DeckFetch(lane) { it.run() }.also { f -> lane.fetch = f; r.shell.deckFetch = f; f.attach(r.shell.deckSink) }
             r.shell.start(); settle(r.shell)
             body(r, input, lane)
             r.shell.stop()
