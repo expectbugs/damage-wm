@@ -2367,27 +2367,33 @@ class OverlayCachedPaintTest {
             r.assertGlassMatchesBelief("the card of a picture dark between its edges (its last line's ink with it)")
             r.gesture(EvenHubMsg.EV_CLICK, "closed")
 
-            // POP P6eF (the review's b6): the pump asks for itself only with nothing in flight. The same picture on a card opened with
-            // the glasses' answers held: ONE message after the card's flush lands its first line, whose flush goes out, and nothing asks
-            // for the next — the lines below wait for an answer, as every landing that sent a flush does (without the term they went as
-            // a burst up to the window's depth, ahead of his next notch). The test asks nothing of the loop while it waits.
-            val held = Block.Image("decks/held/0", 304, DARK_BAND_STRIP.h).also { it.pixels = wm.damage.core.windows.feed.Strips.unpack(DARK_BAND_STRIP) }
+            // POP P6eF (the review's b6): the pump asks for itself only with nothing in flight. The same picture on a card already up,
+            // its pixels arriving while the glasses' answers are held: that ONE message lands the picture's first line, whose flush
+            // goes out, and nothing asks for the next — the lines below wait for an answer, as after every landing that sent a flush
+            // (without the term the pump asked for itself at once: every dark line landed and the last one's flush went too, ahead
+            // of his next notch). The test asks nothing of the loop while it waits; an idle tick there lands one dark line more.
+            val held = Block.Image("decks/held/0", 304, DARK_BAND_STRIP.h)
+            r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Held", listOf(Block.Text("The van at the gate."), held, Block.Text("Taken from the porch."))), rows) }
+            r.calm("the held card, its picture's place")
+            val heldPic = r.sample("its picture's lines") { m.bodyOf(m.current()!!, r.shell.layout)!!.let { b -> b.lines.indices.filter { b.lines[it].art?.image != null } } }
             var n1 = -1
             repeat(1_000) { if (n1 < 0) { r.calm("the hold"); n1 = r.sample("the hold") { if (r.shell.cacheWorkInFlight) -1 else { r.link.hold(); r.all().size } } } }
             assertTrue(n1 >= 0, "the hold: cache work was on its way at every try — ${r.shell.quiescenceReport()}")
-            r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Held", listOf(Block.Text("The van at the gate."), held, Block.Text("Taken from the porch."))), rows) }
-            waitUntil(5_000, 5, { "the held card's flush" }) { r.all().size > n1 }
-            val one = CompletableDeferred<Unit>(); r.shell.services.runOnShell { one.complete(Unit) }; one.await()
-            delay(600)
+            r.shell.services.runOnShell { held.pixels = wm.damage.core.windows.feed.Strips.unpack(DARK_BAND_STRIP) }
+            delay(400)
+            val landedHeld = r.shell.onLoop { m.landed }              // read before this message's own pump
             val heldSent = r.all().drop(n1)
             r.link.release()
             r.calm("the held card, its answers released")
             val heldBody = r.sample("its body") { m.bodyRect(r.shell.layout)!! }
-            val landings = bodyFlushes(heldSent.drop(1), heldBody)
-            println("OverlayCachedPaintTest: P6eF, the dark picture's card with the answers held (measured, simulator): ${heldSent.size} flushes " +
-                "while held, $landings landing — ${heldSent.map(::shape)}")
-            assertEquals(1, landings, "one message after the card's flush lands one line and nothing asks for the next while a flush is out: ${heldSent.map(::shape)}")
-            assertEquals(r.sample("in sight") { pictureLines() }, r.sample("landed") { m.landed.size }, "every line of the held card's picture landed once answered")
+            val landings = bodyFlushes(heldSent, heldBody)
+            println("OverlayCachedPaintTest: P6eF, the dark picture's pixels landing with the answers held (measured, simulator): " +
+                "${heldSent.size} flushes while held, $landings landing, lines landed $landedHeld of $heldPic — ${heldSent.map(::shape)}")
+            assertTrue(landings == 1 && heldPic.first() in landedHeld, "the shape guard: the pixels' message landed the first line and sent it: " +
+                "$landings landing flushes, landed $landedHeld — ${heldSent.map(::shape)}")
+            assertTrue(landedHeld.size <= 2, "a landing that sent a flush asks for no more while it is out: ${landedHeld.size} of ${heldPic.size} " +
+                "lines landed with the answers held ($landedHeld)")
+            assertEquals(heldPic.toSet(), r.sample("landed") { m.landed }, "every line of the held card's picture landed once answered")
             r.assertGlassMatchesBelief("the held card, its picture landed")
             r.gesture(EvenHubMsg.EV_CLICK, "closed")
 
