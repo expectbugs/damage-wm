@@ -2046,8 +2046,8 @@ class Shell(
         // cancels) and a bare long-press stays a no-op
         if (menu.open) {
             when (type) {
-                EvenHubMsg.EV_SCROLL_TOP -> { menu.scroll(-1, layout); paintMenu() }
-                EvenHubMsg.EV_SCROLL_BOTTOM -> { menu.scroll(1, layout); paintMenu() }
+                EvenHubMsg.EV_SCROLL_TOP -> notchMenu(-1)
+                EvenHubMsg.EV_SCROLL_BOTTOM -> notchMenu(1)
                 EvenHubMsg.EV_CLICK -> if (stack.top() == PopoverKind.DECK) cancelMenu("his tap") else commitMenu()
                 EvenHubMsg.EV_DOUBLE_CLICK, EvenHubMsg.EV_RING_LONG_PRESS -> cancelMenu("his cancel")
             }
@@ -2661,6 +2661,25 @@ class Shell(
         menu.paint(comp.composed, layout)?.let { comp.damage(it) }
         chromeDirty = true
     }
+
+    /**
+     * POP P6e (ruling 2): one notch of the open box. A body that pans goes as a copy and a fill, the way a canvas does
+     * ([paintCanvasOf]): its lines in sight ([MenuSurface.bodyRect]) are read before the paint and the translation DETECTED after it
+     * ([declareTranslation]) — the kept lines, a picture's among them, travel in the copy; the line that enters is the diff's fill; an
+     * entering picture line lands after it (the pump). The box's frame, title, rows and scroll rule are outside the rect. A cursor
+     * that moves over fixed rows moves no body: nothing is declared, its diff is the notch.
+     */
+    private fun notchMenu(delta: Int) {
+        val body = menu.bodyRect(layout)
+        val was = menu.scroll
+        val prev = body?.let { r -> (menuPrev?.takeIf { it.w == r.w && it.h == r.h } ?: Gray8(r.w, r.h).also { menuPrev = it }).also { it.blit(comp.composed, r, 0, 0) } }
+        menu.scroll(delta, layout)
+        paintMenu()
+        if (body != null && prev != null && menu.scroll != was) declareTranslation(prev, Rect(0, 0, body.w, body.h), body)
+    }
+
+    /** POP P6e: the body's lines as [notchMenu] read them before its paint — one buffer, kept as [canvasPrev] is. Loop only. */
+    private var menuPrev: Gray8? = null
 
     /** Close + restore what the menu covered; the box beneath it comes up, or a box that waited in the queue shows, with
      *  its grace (P3a). [keepDim] (P2F): the dim stays in force for the
