@@ -180,13 +180,14 @@ A conversion consumes these; it does not build them:
    row-then-key, QWERTY/abc from Settings; `onCommit(text)` / `onCancel(draft)`; a requester may supply a row
    of live keys. Torrents (search), Tmux (Type…), Files (rename / new folder) ride it.
 
-6. **The popover family** (`POPOVER.md`, `DESIGN.md` §4.11, 2026-09-12): menus, one confirm shape, peeks,
+6. **The popover family** (`POPOVER.md`, `DESIGN.md` §4.11, 2026-09-12): menus, one confirm shape, peeks (not built),
    decks/asks with report-back; built with the glasses kit (`REPLAN.md` §4 K). Built so far (which stages: `REMINDER.md`): one
    modal stack with the dim behind it, the notice on it with a bus alert's rows, the one confirm (item 4), decks
    (Files' and Torrents' Stats, an agent's card), an ask answered on its box (choices, a typed line, `Done`) and the
    Claude path (`tools/damage-show`: a card or an ask from a Claude Code session on the PC; a card's chart and
    pictures; the `Claude` Settings category and Files' `Claude` location); a notch inside a box's body sent as one
-   copy and a fill, a picture's landed lines kept through it.
+   copy and a fill, a picture's landed lines kept through it. Every box is priced on the simulator against
+   `POPOVER.md` §3.9 by `desktop --popover-check DIR` and walked in the selfcheck's popover leg.
 
 Icons: theme icons resolve automatically; the drawn-set quality pass is queued (`REMINDER.md`). Independent
 backlog: the curated font-library expansion (§16.6; B612 never a default).

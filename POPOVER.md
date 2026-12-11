@@ -5,10 +5,8 @@ modal stack with its dim, the notice on it with a bus alert's rows, the one CONF
 the Claude path (a card or an ask from a Claude Code session on the PC, the card opened from its notice, a chart and
 pictures on a card, the `Claude` Settings category and Files' `Claude` location), a notch inside a box's body sent
 as one copy and a fill with a picture's landed lines kept through it (which stages, and the state today:
-`REMINDER.md`). Built whole in one pass when
-Adam calls it (verdict 7); nothing ships before §8's last milestone. The stages are built ahead on `main`; the build
-that waits for his word, 0.87 (staged from `665a873c` when he says so), holds P1–P4b, and whether those ride it
-ahead of the last milestone is his to rule. Its place in the order: the glasses kit's K1
+`REMINDER.md`). Verdict 7 asked for one pass;
+it was built in stages, each landed on `main` (§8 as built), and which build carries which stage is `REMINDER.md`'s. Its place in the order: the glasses kit's K1
 (`REPLAN.md` §4 K, §16.1; `CONTRACT.md` §11.2), built beside the lists' end design and on the general notice-and-ask
 shape of `final_form.md` §2.5 (his ruling of 2026-11-29, `REPLAN.md` §18.3 step 3). The notice the glasses' engine plays (`HANDOFF.md` §100) is not this
 family. Precedence as always: `overview.md`
@@ -38,7 +36,8 @@ Standing constraint behind 3 and 4: *less latency, not more.*
 ### 2.1 What exists (code, read 2026-09-11)
 - `MenuSurface`: a 248-wide hole at plane 0, cursor on the first row that can act, scroll wraps, tap
   commits, double-tap cancels, a pan window for long menus, save-under and restore, ordinary notices
-  defer behind it, an emergency cancels it, `Spec.onClose` runs on the loop after the restore.
+  defer behind it, an emergency cancels it, `Spec.onClose` runs on the loop after the restore. (As built since: in
+  `shell/Popover.kt`, 248 wide grown with its face's measured words, §3.3.)
 - `Notifications`: takes focus after the `DESIGN.md` §4.5 grace (not when clearing a queue); dim on arrival,
   full on focus; a queue with `+N`; coalescing by `thread`; persisted and re-enqueued at start; tap
   = commit + activate + `open(target)`; double-tap = dismiss + read; silent-mode variant display-only
@@ -63,7 +62,7 @@ Standing constraint behind 3 and 4: *less latency, not more.*
 | what | bytes | time |
 |---|---:|---:|
 | open a text popover (hole + marks) | few hundred B cached · < 1 KB pixels | ~0.15–0.2 s |
-| dismiss (restore the under-pixels) | 1–3 KB | 0.2–0.5 s |
+| dismiss (restore the under-pixels) | a menu's close 49 B median, 106 B p90 (measured on the glasses, n = 61, APK 0.63's journals); the dim's hand-back 1.1–1.2 KB (simulator) | ~71 ms a flush under 500 B, ~193 ms at 1.5–3 KB (modeled, LE 2M) |
 | dim the surroundings by repaint (verdict 3; mode 22 replaces it) | 1.5–3.5 KB draws · 2.5–6.3 KB pixels, ×2 | +0.5 s each way |
 | a 564×160 photo band | 14 KB | 1.7 s |
 | an image OF a text table (564×416) | 8.4 KB | 1.1 s |
@@ -79,13 +78,18 @@ Standing constraint behind 3 and 4: *less latency, not more.*
 ## 3. The surface
 
 ### 3.1 One family, one stack
-`Popover` is one surface with types **MENU** (today's context menu) · **NOTICE** (today's
-notification) · **CONFIRM** · **PEEK** (a window level presented as a popover) · **DECK** (rich
-read-only content) · **ASK** (a deck with check/radio/text rows and Done). The switcher and the
+The family is **MENU** (`MenuSurface`) · **NOTICE** (a notice record's box) · **CONFIRM** (a MENU form,
+`ConfirmSpec`) · **DECK** (rich read-only content, `DeckSpec`; a card from Claude is one) · **ASK** (a notice record
+with check/radio/text rows and Done); **PEEK** (a window level presented as a popover) is not built. The switcher and the
 keyboard keep their own presentations but sit on the same **modal stack**; `Shell` asks `stack.top()`
 where it asked three flags. Reverses `DESIGN.md` §0's "no generic overlay abstraction" (recorded there).
 
-### 3.2 Spawn (`PopoverSpec`)
+### 3.2 Spawn
+As built there is no one spawn type: a menu opens with `MenuSurface.Spec` (`shell/Popover.kt`: title, items, `onCommit`,
+`onClose`, a body of blocks), a confirm with `openConfirm` (`ConfirmSpec`), a deck with `DeckSpec` or a card by its
+address (`openCard`); a NOTICE and an ASK are records on the PC (`app/Notices.kt`). There is no `widthCap` field (a
+box's width: §3.3). The spec's fields, for their notes:
+
 | field | notes |
 |---|---|
 | `owner` | window id, `shell`, or `claude` — receives the result |
@@ -103,20 +107,22 @@ axis, §3.3), a timer (verdict 4), dimming (verdict 3).
 
 ### 3.3 Geometry
 Inherits `DESIGN.md` §4.5/§4.7: a **hole, not a card** — cleared to level 0, two horizontal rules, no vertical
-bars, no fills; ink ≤ 25 %. `w` = min(cap, measured content) rounded to ×4, floor 248; `h` = the sum
+bars, no fills; ink ≤ 25 %. `w`: a deck its widest line up to Global `Popover width` (a card from Claude the `Claude`
+category's row), a confirm min(320, measured), a menu 248 grown with its face, a notice and an ask 248; ×4, the
+width giving and never the depth (`MenuSurface.widest`, `Shell.boxLimits`); `h` = the sum
 of measured bands, capped at the content area less an 8 px margin (400 at height 480, 208 at 288;
 the body scrolls beyond); centred on x 320 and on y 242 by its own height. x/w ×4, y/h ×2. The box
 plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.md` §1).
 
 ### 3.4 Depth and stacking
-- Content at −1. **The focused popover owns plane 0** (flat: cached text lands there for free).
-- A second popover: the first **recedes** by `Popover step` notches, the new one takes plane 0. The step goes as
+- Content at the Global `Depth` plane (default 8; the selection bar one notch nearer). **The focused popover owns plane 0** (flat: cached text lands there for free).
+- A second popover: the first **recedes** one step (`PopoverStack.STEP`, 4; there is no `Popover step` row), the new one takes plane 0. The step goes as
   deltas of the box's visible parts and the content beside it, not as a copy pair: +155 B in a menu's open at a box of
   104 rows and a menu of 78 (measured on the simulator; that geometry's price). Dismissing the top brings the one
   beneath back (its focus: §3.5).
-- **At most two visible.** Further arrivals queue behind with the `+N` badge on the notice band.
-- Global `Depth` moves everything together (`DESIGN.md` §3.1 ladder). `Popover step` default 1 notch (4 px);
-  calibrated on glass (§2.4).
+- **At most a menu over one box.** A notice arriving over an ask waits beneath it with the `+1` badge on the notice band (snapshot `08g`).
+- Global `Depth` moves everything together (`DESIGN.md` §3.1 ladder). The step is one notch (4 px), fixed;
+  whether it reads is §10's, on glass.
 
 ### 3.5 Focus and grammar (the ring grammar is unchanged)
 - The top of the stack has focus. Scroll moves the row cursor (wrapping onto Done / the actions) or
@@ -124,12 +130,12 @@ plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.
   opens the keyboard; `done` returns the answer; NOTICE opens its target. Double-tap dismisses
   (NOTICE marks read, as today). Long-press per `DESIGN.md` §1.2.
 - Cursor rest: the first row that can act, never an irreversible one, never Done (`DESIGN.md` §1.7).
-- **An arrival never steals focus from an interactive popover** (rows or a text draft): it shows
-  DIM above and takes focus only after the top has closed — `DESIGN.md` §4.5's arrival/focus language. The §4.5
+- **An arrival never steals focus from an interactive popover** (rows or a text draft): it waits beneath
+  the top, one step back and without focus, and takes focus at the grace after the top's close — `DESIGN.md` §4.5's arrival/focus language. The §4.5
   grace applies when a popover appears over a window. **A box beneath a menu** gets its grace from the menu's close
   and focus at the grace's end, when the menu is cancelled and when a row is committed alike: until then taps and
-  scrolls go to the window. An emergency cancels MENU/CONFIRM/PEEK and
-  takes focus over DECK/ASK.
+  scrolls go to the window. An emergency closes a menu, a confirm and a deck as it closes
+  any menu; over an ask it does nothing new (nothing raises one there).
 - The window's paint stays suspended under an open popover (as today; banners out means no layered
   repaint). Close restores the under-pixels; the compositor's diff ships only what changed.
 - Check marks are DRAWN (`Icons`), never glyphs (SYM002 refuses ☑; the Hold'em mark trap).
@@ -146,21 +152,22 @@ Text runs through the owner's `styledText` (its Font / Size / Style rows); decks
 the `Claude` Settings category (§6). Images are strips through the existing decoder/`Strips` path,
 painted in a LATER flush behind a placeholder line (the first-flush rule, `DESIGN.md` §8.6). Charts
 are `Draw` primitives. Every string is linted at spawn (the SYM002 coverage check as a runtime
-function): a glyph the locked faces cannot draw refuses the spawn loudly, never silently.
+function): our own words with a glyph the locked faces cannot draw refuse the spawn loudly; a deck's data and typed
+lines show `?` for it, and the PC refuses an author's deck with such a glyph (exit 2).
 
 ### 3.7 Result protocol
-`PopoverResult = dismissed | committed(rowId) | answered(checked: [id], text?) | superseded`,
-delivered to `owner.onResult` on the loop after the restore (the `MenuSurface.Spec.onClose` shape).
+An ASK's answer is an op on `notices` through `AppHost.act` (one door, recorded with who and when); a MENU and a
+CONFIRM keep the loop callbacks (`onCommit`, `onClose`, the confirm's act) after the restore. There is no `PopoverResult`.
 ASK answers are also written to the history sidecar (§5.4). A new spec with the same `thread`
 supersedes the open one (its result is `superseded`).
 
 ### 3.8 Persistence and continuity
 Persistent types survive a restart (the notification queue's re-enqueue path, generalized). An open
-ASK's checked set is live state in a synced record so the phone replica and the PC converge (`EXPLOSION.md` §16.4;
-the sync as built — from S1 an ASK is a question record on the PC, `CONTRACT.md` §3.2, §2.4).
+ASK's checked set and its typed line are this device's view state; only the answer is an op on the PC's question
+record (`CONTRACT.md` §3.2, §2.4).
 The replica shows every popover (it mirrors the frame); input arrives through `injectInput`.
 
-### 3.9 Latency targets (measured before §8 M6 closes)
+### 3.9 Latency targets (the per-gesture rows on the glasses: §8, still spec)
 | gesture | first flush | target |
 |---|---:|---:|
 | open, text only | ≤ 1 KB | ≤ 250 ms |
@@ -174,6 +181,16 @@ a chart card 143 / 142, a deck 161 / 147, a confirm's body 118 / 118, a card ove
 it 107–162 B at the four heights); scrolling past a 304×192 picture, nine notches, 973–1,093 / 950 B. Modeled with `REMINDER.md`'s table (LE 2M medians): under 500 B is ~71 ms a
 flush.
 
+Measured on the simulator by `desktop --popover-check` (POP P7: both contracts, the four heights; a first flush's bytes as
+sent, the chrome's readout left out), Cached text on. The kinds with no target: a chart's open 822–1,943 B (gauge
+822–903, bars 965–1,167, line 1,790–1,943); a picture card's open 746–869 B, its picture 531–669 B in a later flush; the
+flushes after an open, a notice's or an ask's rows 1,265–1,640 B and a deck from a menu row 909–1,769 B; with Cached
+text off every open 0.6–6.5 KB. Over the targets at P7: a confirm opened from a menu row 900–1,287 B (over 1 KB at
+352–480, and at 288 on contract 2); a long deck's notch at 288 and 480 1,088–1,091 B (the entering line goes as pixels
+beside the copy); a card closed over the ask it came from 4.0–6.3 KB; a deck's open at 416 and 480 1,035–1,154 B (contract 1; the
+long deck at 480 on contract 2 too). The plane step is unseen in the check (the card covers the ask whole); `OverlayCachedPaintTest` pins it.
+Modeled (LE 2M medians): 0.5–1.5 KB ~98 ms a flush, 3–6 KB ~276 ms.
+
 ## 4. Migration of the existing surfaces (inside the one build)
 1. **MENU** — `MenuSurface` becomes the MENU type; Files' whole grammar is the regression suite.
 2. **NOTICE** — `Notifications.kt` keeps the POLICY (queue, `+N`, coalescing, persistence,
@@ -183,7 +200,7 @@ flush.
    History (the Notices window, `EXPLOSION.md` §7) remains a property of this type.
 3. **CONFIRM** — one shape for every irreversible act (title, body, Cancel at rest, the act second);
    replaces the per-window shapes (Tmux TYPE_CONFIRM, Torrents' double confirm, Feed's Mark all read).
-4. **PEEK** — a window level may declare `presentation = POPOVER`; the shell honours it when the
+4. **PEEK** (not built) — a window level may declare `presentation = POPOVER`; the shell honours it when the
    content fits the cap and falls back to FULL when it does not. Long reading stays FULL (§2.4).
 5. **DECK / ASK** — new; §5.
 
@@ -192,32 +209,29 @@ flush.
 ### 5.1 The deck (`deck.v1`, JSON; a `markdown` block for prose)
 ```json
 {"id":"shortlist-0912","thread":"van-shortlist","title":"Shortlist · 9 Prevosts",
- "widthCap":480,"notify":true,
  "blocks":[{"t":"markdown","md":"**#16 1996 Marathon XL40** · $109,500 · TX\n- Series 60 · Allison · batteries 2025"},
            {"t":"chart","kind":"bars","unit":"$k","rows":[["#16",109.5],["#12",89.9]]},
            {"t":"image","path":"/home/user/van/coaches/16-1996-prevost-marathon-xl40/01.jpg"}],
  "rows":[{"t":"check","id":"16","label":"#16 Marathon"},{"t":"text","id":"other","label":"Other…"},{"t":"done"}]}
 ```
-`rows` present ⇒ ASK, else DECK. `notify` raises a NOTICE (thread = the deck's) whose tap opens the
-deck. The `markdown` subset: headings, paragraphs, bullets, bold; tables reflow; links render as text.
+`rows` present ⇒ ASK, else DECK. Every deck is raised as a NOTICE (thread = the deck's) whose tap opens it; a
+`widthCap` or a `notify` field is refused (`DeckParse`, in words). The `markdown` subset: headings, paragraphs, bullets, bold; tables reflow; links render as text.
 
 ### 5.2 The CLI — `damage-show` (stdlib Python, `~/.local/bin`, tracked under `tools/`)
 `damage-show deck FILE|-` pushes and prints the id and a truthful status · `damage-show ask FILE`
 pushes and blocks for the answer, printing it as JSON · `--wait ID` resumes a wait after the harness
 cap · `--result ID` reads a stored answer · `damage-show list`. Exit codes (the Scout discipline):
-0 shown or answered · 3 accepted, not visible (queued, glasses asleep, no shell attached) · 2 refused
-(the lint reason on stderr) · 1 transport. It never claims Adam saw it. Endpoint: `POST /popover`,
-`GET /popover/<id>` on the service's :7300 server, same gate as `/setup`; no server-side timeouts.
-The phone receives through the window channel (`{"t":"win","win":"popover"}`, push slice) and
-caches decks locally, so history survives PC loss; nothing new arrives without the PC (Claude runs
-there) and the state line says so.
+0 shown or answered · 3 recorded, the phone not in reach now (never a word about the glasses) · 2 refused
+(the lint reason on stderr) · 1 transport. It never claims Adam saw it. As built it
+is one action, `decks show`, on loopback as the device `local`, raised as `claude`; the card goes by its address
+(`decks/<id>`) and each presenter fetches it (`DeckFetch`); nothing new arrives without the PC (Claude runs there).
 
 ### 5.3 The skill — `~/.claude/skills/glass/SKILL.md` (a copy tracked under `tools/skill/`)
 When to push (results, comparisons, a question with options); the deck format; the truths of the
 display (≈52 chars per line at 480 wide, four heights, 16 grays, no colour); images 2–3 at most,
 bright and landscape, each priced at seconds; **never invent a number in a chart**; ask through
 `damage-show ask` instead of the terminal prompt when Adam is on glass; exit codes mean what they
-say. Whether a Claude Code hook can route the built-in question tool to `damage-show ask` is a probe.
+say. Whether a Claude Code hook can route the built-in question tool to `damage-show ask` is a probe, not built.
 
 ### 5.4 History
 `~/.damage/decks/<id>.json` and `<id>.answer.json`. Files lists the directory as a location
@@ -225,33 +239,32 @@ say. Whether a Claude Code hook can route the built-in question tool to `damage-
 answers back through `--result` or the file.
 
 ## 6. Settings
-- **Global:** `Popover step` 1 · 2 · 3 notches (default 1) · `Popover width` 248 · 320 · 400 · 480 ·
-  608 (the default cap, 480).
-- **Per app** (every window's category, automatic like Font/Depth): `Popover width` `global` · the
-  five values; the app's spawn value overrides for that popover.
-- **Claude** (a category owned by the shell's deck service, not a window): Font · Font size · Font
-  style · Depth · `Popover width` · `Notify · deck` (per the notification-toggles rule) ·
-  `Ask on glass` on · off.
-- Type defaults: MENU 248 · NOTICE 248 · CONFIRM 320 · DECK/ASK the cap · PEEK the window's row.
+- **Global:** `Popover width` 248 · 320 · 400 · 480 · 608 (default 480), a deck's cap. No `Popover step` row (§3.4).
+- **Claude** (a category owned by the shell's deck service, not a window): Font · Font size · Font style · Depth ·
+  `Popover width` (`global` = Global's) · `Notify · deck` (per the notification-toggles rule). No `Ask on glass`.
+- No per-app `Popover width`. Widths by kind: §3.3.
 
 ## 7. Tests, harnesses, gates
-`PopoverTest` over a real shell (open / dismiss / supersede / stack / recede / queue / result /
-restart) · the truth oracle on every settle already covers the hole-plane cut · `FirstFlushTest`
-shapes for open (text first, image later) and a plane step · the selfcheck walk grows a
-menu → confirm → deck → ask → stacked-arrival leg · snapshot scenes at 288 and 480 with a stacked
-pair · `OracleWalkTest`'s gestures include popovers · the runtime SYM002 check on deck strings ·
-the CLI's exit codes against a fake endpoint · `desktop --popover-check` (fixture decks rendered at
-four heights, priced) · `python3 tools/lint.py` exits 0 · the batteries per `CLAUDE.md`.
+As built: `OverlayCachedPaintTest` over a real shell (the stack, the plane step in the open's flush, a notch as one
+copy, over a box beneath and under a notice in its grace) · `PopoverDimTest` · `PopoverBlocksTest` · `FirstFlushTest`
+· `ShellAskTest`, `ShellNoticeRecordTest`, `NoticeCoreTest`, `NoticeMirrorTest` · `DecksTest` · desktop
+`ConfirmBoxTest`, `DeckParseTest`, `DeckPicturesTest`, `NoticeActionsTest` · the truth oracle on every settle ·
+`OracleWalkTest` (a deck notched, a confirm that asks twice, under the oracle at four heights) · the selfcheck's
+popover leg (a menu, a confirm that asks twice, a card from Claude from its notice with a notch, an ask with a notice
+arriving beneath it) · the snapshot's `08*` scenes · `desktop --popover-check DIR` (every box at four heights, both
+contracts, Cached text on and off, priced against §3.9; `PopoverCheckTest`) · `python3 tools/lint.py` exits 0 · the
+batteries per `CLAUDE.md`. No test of `damage-show`'s exit codes against a fake endpoint; none reads a refused
+flush's rollback over a notch's pending copy in a box's body (`Round7Test.rollbackAfterManyCopiesStaysBounded` reads
+a lost flush's rollback under slide copies) — P8's.
 
-## 8. Build order (one pass; a commit per milestone; battery green after each)
-1. **M1** the surface, the modal stack, MENU migrated (Files' grammar green, the gates collapsed).
-2. **M2** NOTICE migrated; stacking, recede, the queue; persistence.
-3. **M3** CONFIRM and PEEK; the block renderer (markdown, kv, table→cards, charts, images).
-4. **M4** ASK: rows, the keyboard text row, the result protocol, the synced checked set, the history
-   directory, the Files location and viewer.
-5. **M5** the service endpoint, the channel slice, `damage-show`, the skill, the `Claude` category.
-6. **M6** the record (this file §9 "as built", `HANDOFF.md`, `IMPLEMENTATION.md`, `WINDOWS.md`) and
-   the measured walk (`tools/glassdrive.py`, the per-gesture rows into §3.9).
+## 8. Build order (as built)
+Built in stages, each landed on `main` with its record in `HANDOFF.md`, not in one pass: P1–P3 the modal stack, its
+dim and the notice on it, the plane step; P4 the one confirm and decks; P5 an ask answered on the glasses; P6 the
+Claude path (a card or an ask from a session on the PC, the card from its notice, its chart and pictures, the `Claude`
+category, Files' `Claude` location, a notch inside a box as one copy); P7w the boxes' width and the notice's header;
+P7 this record, `desktop --popover-check` and the selfcheck's leg. **Still spec, named here only:** P8 (an ask's rows
+bound on the glasses, after C4's K3; the rollback pin above); the measured walk on the glasses (`tools/glassdrive.py`)
+and §3.9's per-gesture rows from it; PEEK; what P7w left not built; the MCP wrapper and the question-tool hook (§5.3).
 
 ## 9. Traps for the builder
 - The `DESIGN.md` §4.5 grace and its queue-clearing exception; a box that looks the same before and after focus

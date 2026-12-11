@@ -287,7 +287,8 @@ mouse, on a pixel-exact replica.*
   `askHeldRender`), so the dimmed pane behind it sends nothing (measured on the simulator, height 480: Torrents' polls
   behind its Stats 0 flushes where they took 3). An ask's record is the notice record's ("The shared window core").
   `PopoverDimTest`, `PopoverBlocksTest`, `OverlayCachedPaintTest`, `NoticeTimerTest`, `AckActionTest`,
-  `AlertDeliveryTest`, `OracleWalkTest`; desktop `ConfirmBoxTest`, `NoticeActionsTest`.
+  `AlertDeliveryTest`, `OracleWalkTest` (a deck notched, a confirm that asks twice); desktop `ConfirmBoxTest`,
+  `NoticeActionsTest`, `PopoverCheckTest` (`--popover-check`); the selfcheck's popover leg (`SelfCheck.popoverChecks`).
 - **Long-press defaults off** (`DESIGN.md` §1.2/§1.3): a bare long-press is a no-op everywhere. The
   switcher opens by the chord: long-press, then double-tap within 800 ms of the release (event 9 arms, event 10
   refreshes; a mistimed chord is plain back). The Settings row **"Long-press": off / switcher** restores the
@@ -308,6 +309,7 @@ Desktop (the sim standing in for glass; also serves `~/books` to the phone):
 ./gradlew :desktop:run --args="--snapshot DIR"  # lens-truth PNGs of every surface, and the converted windows' again in DIR/phone/
 ./gradlew :desktop:run --args="--motion-check DIR"  # C1–C3: the test programs, the notice's programs, the transitions, Main's scroll effects, the wheel and Music's Scope on the simulator, a strip PNG each; exit 1 when one does not hold
 ./gradlew :desktop:run --args="--local-check DIR"   # C2: Main's bound list fired through the simulator's input hook at every cursor, both directions and the press, four heights, 160 and 256 KiB; C3 DW: the switcher's wheel as list 2
+./gradlew :desktop:run --args="--popover-check DIR"  # POP P7: every popover box on the simulator (a menu, a notice with rows, confirms, decks, charts, a picture, asks, a card from Claude from its notice, its ask and Files) at four heights, both contracts, Cached text on and off; each gesture's flushes priced against POPOVER.md §3.9 (modeled ms), the table in DIR; exit 1 when one does not hold
 ./gradlew :desktop:run --args="--wheel-icons DIR"   # the switcher wheel's cells painted with the theme's icons beside the drawn set's
 ./gradlew :desktop:run --args="--epub-check [DIR]"  # parse every book in DIR (default: the config's booksDir); exit 1 on zero books, a DIR that is not a directory or a failing book
 ./gradlew :desktop:run --args="--music-check" # the real g2cc library, read-only bar the additive schema migration: counts, catalog, lanes, cache keys, Qdrant, one viz blob, the adaptive-playlist derivation

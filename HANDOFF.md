@@ -10062,3 +10062,20 @@ filled at the first build its list names and checked at every one it names. A st
 **106.7 Open.** For the consistency pass, not built: at 480 a window list mid-notch plus The Batman's in half sum to
 8.10 M against the 8.00 M cap (modeled; 79 % at 352, his height). The meter: 0 % at the reset (12-07 15:00), 6 % on
 12-08 at 03:02; the lanes about 3.2 % of his week (modeled), the rest the lead's own turns. Next: `REMINDER.md`.
+
+## 107. 2026-12-11 12:36 CST, no build: POP P7, the popover family's record and its checks (branch `wip/087-pop7`)
+- **`desktop --popover-check DIR`** (`PopoverCheck.kt`, test `PopoverCheckTest`): every box of the family on the simulator
+  — a menu, a notice with rows, a confirm of one step and of two, a text deck and a long one, a deck from a menu row, three
+  charts, a picture card, two asks, a card from Claude from its notice, its ask and Files — at the four heights, both
+  contracts, Cached text on and off: 240 lines, each gesture's flushes priced with `REMINDER.md`'s bands (modeled) and
+  judged against `POPOVER.md` §3.9 where it has a bound (Cached text on). Byte-equal across runs; reads no file of his.
+- **Findings, measured on the simulator, not cured (29 of 240 lines):** a confirm opened from a menu row 1,039–1,287 B
+  (> 1 KB: the menu's uncovered strips go as pixels); a long deck's notch at 288 and 480 1,088–1,091 B (> 500 B: the
+  entering line goes as pixels beside the copy); a card closed over the ask it came from 4.0–6.3 KB (> 3 KB), its
+  figures moving a few bytes a pass; a deck's open at 416–480 1,035–1,154 B (contract 1; the long deck at 480 on contract 2 too). Figures: §3.9.
+- **The selfcheck's popover leg** (`SelfCheck.popoverChecks`): a menu, a confirm that asks twice, a card from Claude from
+  its notice with a notch, an ask with a notice arriving beneath it, answered; the grace stepped by hand.
+- **Tests:** `OracleWalkTest`'s walk opens a confirm that asks twice over its menu, moves to the act and cancels, under the
+  oracle; `OverlayCachedPaintTest` pins a canvas moved under a notice in its grace as one copy (watched red with the copy's
+  rule of `eeaf2af0`: no copy); its "nothing is landed on a closed box" assertion removed.
+- **Records:** `POPOVER.md` said as built in place (§1 and §10 untouched); what is still spec is named in its §8 only.
