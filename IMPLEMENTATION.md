@@ -1279,7 +1279,9 @@ hardening".
   Wipe's own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`,
   `MeterViz.paintMeter` and `PulseViz.paintPulse`, which are also their phone frames; Pulse's lane rests `PULSE_REST_BACK` = 8 px
   a side behind the strip's plane and is at it at the peak — `pulseBack` — while the window's paint stays flat at the plane;
-  its pose's loudness part is the envelope's greatest over `PulseViz.HOLD_MS`), the
+  its pose's loudness part is the envelope's greatest over `PulseViz.HOLD_MS`, its beat part the last of Global Pulse's own
+  schedule over the track — `PulseFit.swells`, K5's chain walked once from the track's start, made at the data's decode as
+  `VizData.pulseSwells`, a swell nearer than three a second to the one before left out), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
   one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
   seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
@@ -1325,7 +1327,8 @@ hardening".
   `ResidentListsShellTest`, `ShipRowsTest` (with `ShipRowsListTest`, `ShipRowsRingTest`, `ShipRowsResidentTest`),
   `--local-check`'s and `--motion-check`'s stage-6 cases, the `v6-ship-*` vectors.
 - **Global Pulse** (C4 K5; stage 7, DamageCaps bit 13; `FIRMWARE.md` §8.6, §8.9): `shell/PulseChain.kt` (`PulseFit`: one
-  period fitted over the beats ahead, each within 32 ticks, at most 4 s; `PulseChain`: the one schedule that may run, its
+  period fitted over the beats ahead, each within 32 ticks, at most 4 s, its pacing `again`/`waitMs` read by the chain and
+  by `swells`, Music's walk of the same chain over a track; `PulseChain`: the one schedule that may run, its
   next stretch, its count 0, why nothing is sent) · `Shell.pulseAfter` sends each PULSE alone, a new stretch only into an
   idle link (no flush of this session unanswered: `Shell.flushesOut`; a count 0 does not wait) and ahead of the next piece
   of a staging run; `pulseStopNow` submits
