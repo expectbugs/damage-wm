@@ -1,0 +1,223 @@
+package wm.damage.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import wm.damage.core.geom.Rect
+import wm.damage.core.gfx.Gray8
+import wm.damage.core.gfx.Level
+import wm.damage.core.gfx.Pack
+import wm.damage.core.motion.Motion
+import wm.damage.core.shell.PulseFit
+import wm.damage.core.shell.WindowLanes
+import wm.damage.core.wire.CfwModes
+import wm.damage.core.wire.DamageMsg
+import wm.damage.core.windows.music.BarsRehearsal
+import wm.damage.core.windows.music.LyricsSync
+import wm.damage.core.windows.music.MusicMotion
+import wm.damage.core.windows.music.PulseViz
+import wm.damage.core.windows.music.ScopeRehearsal
+import wm.damage.core.windows.music.Viz
+
+/**
+ * Music's stage MUS-V1c (D245): Pulse as a program the glasses play — its two tracks in every layout (2 alone, 4 beside the
+ * card's bar or the Wipe, 5 beside both) on ONE table that moves the band's size, its level and the per-lens shift together,
+ * read from the program and printed with T and the area's bytes; the one function (the pose) every step of the table lands on
+ * exactly; K5's thinning of the beats; the one picture across the ladder; the forward step inside the strip at every Depth and
+ * height; the face-sized lines beside it. The rehearsal of its nine scenes runs in `MusicBarsTest` (every step on both lenses the
+ * truth panned by that step's shift). Synthetic envelopes and beats only.
+ */
+class MusicPulseTest {
+    private val fx = Motion.effects(DamageMsg.Caps(2, 0xDFF), 0x7C)
+    private val region = CfwModes.musicRegion(CfwModes.CACHE2_MAX_RIDERS, true)!!
+    private val stepMs = 34 * 1000.0 / 1024
+    /** Up and down every 3 s for 200 s. */
+    private val sweep = ScopeRehearsal.envelope(IntArray(10_000) { i -> val ph = i % 150; if (ph < 75) ph / 5 else 15 - (ph - 75) / 5 })
+    private val silent = ScopeRehearsal.envelope(IntArray(10_000) { 0 })
+    private val two = BarsRehearsal.withBeats(sweep, IntArray(400) { 250 + 500 * it })
+    private val card = MusicMotion.BarLane(ScopeRehearsal.BAR, 8, 1, 200_000L)
+
+    private fun lane(bytes: Int): MusicMotion.LineLane {
+        val lines = listOf(0L, 3_000L, 5_000L, 20_000L, 22_000L).map { LyricsSync.Line(it, "x") }
+        return MusicMotion.LineLane("t$bytes", Rect(16, 224, 608, 26), lines) { i ->
+            Gray8(608, 26).also { g -> val r = java.util.Random(i.toLong())
+                if (i >= 0) { g.fillRect(Rect(0, 2, 608, 20), Level.of(12)); repeat(bytes / 2) { g.pix[r.nextInt(g.pix.size)] = Level.of(1 + r.nextInt(14)).toByte() } } }
+        }
+    }
+
+    /** Ruling 7: Pulse's set is two tracks whatever the layout — 2 alone, 4 beside the card's bar (the pass-through and the bar
+     *  first), 4 beside the Wipe, 5 beside both: the rule on level 0, then the band with no backdrop inside it, both one DRAW of
+     *  the one unit on the SAME table (ruling 1). Printed for the report: T, the program's bytes and the area's, raw and deflated,
+     *  at 480 and 352, alone and with the card's bar, and the step cost. */
+    @Test
+    fun thePulsesTwoTracksInEveryLayoutAndItsBytes() {
+        for (h in listOf(480, 352)) for (bar in listOf(false, true)) {
+            val strip = ScopeRehearsal.strip(h)
+            val b = if (bar) MusicMotion.BarLane(if (ScopeRehearsal.BAR.bottom <= strip.y) ScopeRehearsal.BAR else ScopeRehearsal.BAR.translate(0, -60), 8, 1, 200_000L) else null
+            val set = MusicMotion.PulseSet(strip, two)
+            val spec = MusicMotion.stripLanes(0, set, b) { 30_000L + it }
+            val (plan, blob) = WindowLanes.area(spec, region.first, 8, fx, 60_000, stepMs)
+            val w = CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(region.first / 4, blob)), 256 * 1024)
+            val tracks = plan.program.tracks
+            val cost = plan.program.cost(plan.p)
+            println("MusicPulseTest: height $h, Pulse${if (bar) " with the card's bar" else ""}: ${tracks.size} tracks, T ${spec.steps} " +
+                "(${"%.0f".format(spec.steps * stepMs)} ms), program ${plan.program.bytes.size} B of ${spec.programBytes} declared, area ${blob.size} B " +
+                "(the table ${set.tableBytes(spec.steps)} B), write ${w.size} B raw, ${CfwModes.zwrite(w).size} B deflated, step cost $cost u (${cost * 100 / Motion.BUDGET_CAP} % of the cap)")
+            assertEquals(if (bar) 4 else 2, tracks.size, "height $h: the program's tracks")
+            assertEquals(Motion.MAX_STEPS, spec.steps, "height $h: T is the engine's 255")
+            assertTrue(blob.size <= WindowLanes.AREA_BYTES && plan.program.bytes.size <= spec.programBytes)
+            assertTrue(cost <= Motion.BUDGET_CAP * 8 / 10, "height $h: $cost u past 80 % of the cap")
+            val (rule, band) = tracks.takeLast(2)
+            assertTrue(rule.backdrop is Motion.Backdrop.Level && rule.backdrop.code == 0 && band.backdrop is Motion.Backdrop.None &&
+                band.areaL == rule.areaL && band.areaR == rule.areaR && rule.areaL == strip.translate(-8, 0) && rule.areaR == strip.translate(8, 0),
+                "the rule's track level 0 over the strip at the plane's disparity, the band's with no backdrop inside it")
+            val (rs, bs) = rule.segments.single() to band.segments.single()
+            assertTrue(rs.ease is Motion.Ease.Table && rs.ease === bs.ease, "both tracks on the ONE table")
+            assertTrue(rs.lvl0 == PulseViz.RULE_LV && rs.lvl1 == PulseViz.RULE_LV && rs.w0 == rs.w1 && rs.h0 == PulseViz.RULE_H && rs.h1 == PulseViz.RULE_H,
+                "the rule: its level and size held, only the shift moves")
+            // ruling 3 read from the program's bytes: both tracks a per-lens pair, the left image right and the right image left by
+            // one px a pose each at disparity 8 (the band's level is the rest's + the pose), so the disparity falls on the swell —
+            // red with the shift tied to 0, with dxR = dxL, with the lenses swapped or with one lens's area for both
+            val (q0, qT) = bs.lvl0 - PulseViz.REST_LV to bs.lvl1 - PulseViz.REST_LV
+            for ((what, s) in listOf("the rule" to rs, "the band" to bs))
+                assertTrue(rule.perLens && band.perLens && qT != q0 && s.dxL == qT - q0 && s.dxR == -(qT - q0) && s.xR - s.xL == 2 * 8 - 2 * q0,
+                    "height $h, $what: xL ${s.xL} xR ${s.xR} dxL ${s.dxL} dxR ${s.dxR} over poses $q0..$qT — not forward by 1 px a pose a side")
+            if (bar) assertTrue(tracks[0].backdrop is Motion.Backdrop.New, "the pass-through first beside the card's bar")
+        }
+        val set = MusicMotion.PulseSet(ScopeRehearsal.strip(480), two)
+        for (b in listOf(null, card)) {
+            var place = 0L
+            val spec = MusicMotion.wipeLanes(0, lane(1_000), b, bars = set) { place }
+            val counts = listOf(0L, 5_000L, 20_000L).map { at -> place = at
+                WindowLanes.area(spec, region.first, 8, fx, at, stepMs, first = false).let { (p, blob) -> Triple(p.program.tracks.size, p.program.T, blob.size) } }
+            println("MusicPulseTest: beside the Wipe${if (b != null) " and the card's bar" else ""}: stretches (tracks, T, area B) $counts")
+            assertEquals(listOf(if (b != null) 5 else 4), counts.map { it.first }.distinct(), "beside the Wipe: the program's tracks")
+        }
+    }
+
+    /** Ruling 1 and 2: the ONE table lands every step on the one function's pose exactly — the band's width, height and level and
+     *  each lens's shift, at Depth 0, 4, 8 and 16, over stretches that rise, fall, sit still and cross beats. The engine's eased
+     *  value is v0 + ((D·E[j] + 2048) >> 12) (§5.4). */
+    @Test
+    fun theOneTableLandsEveryStepOnTheOneFunctionsPose() {
+        val bad = ArrayList<String>()
+        val beatless = MusicMotion.PulseSet(ScopeRehearsal.strip(480), sweep)
+        for (set in listOf(MusicMotion.PulseSet(ScopeRehearsal.strip(480), two), MusicMotion.PulseSet(ScopeRehearsal.strip(352), two), beatless))
+            for (h0 in listOf(0L, 1_234L, 30_000L, 61_500L, 199_000L)) for (steps in listOf(1, 7, 255)) {
+                val q = set.poses(h0, steps, stepMs)
+                val seg = MusicMotion.pulseSeg(set, h0, steps, stepMs) { 0 }
+                val e = (seg.ease as Motion.Ease.Table).e
+                assertTrue(2 * kotlin.math.abs(seg.qT - seg.q0) >= PulseViz.POSES, "the j = 0 pose is the far end")
+                for (d in listOf(0, 4, 8, 16)) {
+                    val (sl, sr) = MusicMotion.pulseShift(d)
+                    val m = set.geo
+                    val fields = listOf<Pair<String, (Int) -> Int>>("width" to m::w, "height" to m::h, "level" to m::level, "left shift" to { p -> sl * p }, "right shift" to { p -> -sr * p })
+                    for ((name, f) in fields) for (j in 0 until steps) {
+                        val v = f(seg.q0) + (((f(seg.qT) - f(seg.q0)) * e[j] + 2048) shr 12)
+                        if (v != f(q[j])) { bad += "${set.strip} from $h0 ms, $steps steps, Depth $d: the $name at step ${j + 1} is $v, not ${f(q[j])} (pose ${q[j]})"; break }
+                    }
+                }
+            }
+        assertEquals(emptyList(), bad.take(12))
+    }
+
+    /** Ruling 6: the beats are K5's — every other one swells above three a second (`PulseFit.step`), one with no kept beat within
+     *  4 s on either side does not (the 15-a-minute floor, `PulseFit.keptAt`), and with no beats the loudness alone. Over silence a
+     *  kept beat is pose 4 (0.45 of the full swell) and decays to rest in 250 ms. Red with every beat kept. */
+    @Test
+    fun theBeatsSwellAsK5ThinsThem() {
+        val atTwo = BarsRehearsal.withBeats(silent, IntArray(40) { 1_000 + 500 * it })
+        val atFour = BarsRehearsal.withBeats(silent, IntArray(80) { 1_000 + 250 * it })
+        val lone = BarsRehearsal.withBeats(silent, intArrayOf(1_000, 9_000, 20_000, 20_500))
+        assertEquals(1, PulseFit.step(atTwo.beatsMs)); assertEquals(2, PulseFit.step(atFour.beatsMs))
+        assertEquals(listOf(4, 2, 0, 4), listOf(3_000L, 3_125L, 3_300L, 3_500L).map { PulseViz.pose(atTwo, it) }, "two a second: every beat swells and decays")
+        val four = (0 until 8).map { PulseViz.pose(atFour, 3_000L + 250 * it) }
+        assertEquals(listOf(4, 0, 4, 0, 4, 0, 4, 0), four, "four a second: every other beat swells")
+        assertEquals(listOf(0, 0, 4, 4), listOf(1_000L, 9_000L, 20_000L, 20_500L).map { PulseViz.pose(lone, it) }, "a beat with no kept neighbour within 4 s does not swell")
+        for (p in listOf(0L, 700L, 1_500L, 2_250L, 2_999L)) {
+            val loud = ScopeRehearsal.envelope(IntArray(500) { i -> val ph = i % 150; if (ph < 75) ph / 5 else 15 - (ph - 75) / 5 })
+            val want = Math.round(PulseViz.POSES * 0.50 * (((p / 20) % 150).let { ph -> if (ph < 75) ph / 5 else 15 - (ph - 75) / 5 }) / 15.0 / 0.85).toInt()
+            assertEquals(want, PulseViz.pose(loud, p), "beatless at $p ms: the loudness alone")
+        }
+    }
+
+    /** Ruling 2 and 5: ONE picture across the ladder. The phone's frames ([PulseViz.paint], what the window draws wherever the
+     *  glasses do not play Pulse) are the lanes' truth paint ([PulseViz.paintPulse] over the set's geometry) at every place, the
+     *  rect the same box; at rest the band at level 4 (today's rest was 3) over the faint rule; the peak at 12. */
+    @Test
+    fun onePictureAcrossTheLadder() {
+        val bad = ArrayList<String>()
+        for (h in listOf(480, 416, 352, 288)) {
+            val strip = ScopeRehearsal.strip(h)
+            val set = MusicMotion.PulseSet(strip, two)
+            for (p in (0L..6_000L step 37)) {
+                val phone = Gray8(640, 480); val glass = Gray8(640, 480)
+                val box = PulseViz.paint(phone, strip, two, p)
+                PulseViz.paintPulse(glass, set.geo, two, p)
+                if (box != set.geo.box) bad += "height $h at $p ms: the phone's rect $box is not the set's box ${set.geo.box}"
+                if (!phone.pix.contentEquals(glass.pix)) bad += "height $h at $p ms: the phone's frame is not the lanes' truth paint"
+                val lit = (strip.y until strip.bottom).flatMap { y -> (strip.x until strip.right).map { x -> x to y } }.filter { (x, y) -> Pack.level(glass[x, y]) != 0 }
+                if (lit.any { (x, y) -> set.geo.box.let { b -> x < b.x || x >= b.right || y < b.y || y >= b.bottom } }) bad += "height $h at $p ms: ink outside the box ${set.geo.box}"
+            }
+            val rest = Gray8(640, 480)
+            PulseViz.paint(rest, strip, null, 0)
+            val m = PulseViz.Geo(strip)
+            val band = m.band(0)
+            if (Pack.level(rest[band.x, band.y]) != 4 || Pack.level(rest[m.rule().x, m.rule().y]) != PulseViz.RULE_LV)
+                bad += "height $h at rest: the band ${Pack.level(rest[band.x, band.y])} and the rule ${Pack.level(rest[m.rule().x, m.rule().y])}"
+            if (m.level(PulseViz.POSES) != 12) bad += "height $h: the peak's level ${m.level(PulseViz.POSES)}"
+        }
+        assertEquals(emptyList(), bad.take(12))
+    }
+
+    /** Ruling 3: forward on the swell by min(8, d) px a side at the peak at each of the ladder's Depths 0, 4, 8, 12 and 16 (the
+     *  disparity falls by 2·min(8, d) in all), never nearer than plane 0 at any d (one off the ladder comes forward less), nothing
+     *  at Depth 0; at every Depth 0..16 and at the four heights (and the narrowest strip, where the cut binds)
+     *  the swept columns of every pose stay inside the strip on both lenses. Printed for the report: the widths and the room. */
+    @Test
+    fun theForwardStepStaysInsideTheStripAtEveryDepth() {
+        val bad = ArrayList<String>()
+        assertEquals(0 to 0, MusicMotion.pulseShift(0), "Depth 0: size and level only")
+        val strips = listOf(480, 416, 352, 288).map { "height $it" to ScopeRehearsal.strip(it) } + listOf("the narrowest" to Rect(16, 400, Viz.MIN_W, Viz.MIN_H), "576x72" to Rect(32, 200, 576, 72))
+        for ((name, strip) in strips) {
+            val m = PulseViz.Geo(strip)
+            val peak = m.band(PulseViz.POSES)
+            println("MusicPulseTest: $name, the strip $strip: width ${m.wRest}..${m.w(PulseViz.POSES)} px (+${m.aW} a pose, the cap ${m.maxW}), " +
+                "height ${m.hRest}..${m.h(PulseViz.POSES)} rows (+${m.aH} a pose, the cap ${m.maxH}), room at the peak ${peak.x - strip.x} px left, ${strip.right - peak.right} px right")
+            for (d in 0..16) {
+                val (sl, sr) = MusicMotion.pulseShift(d)
+                if (d in wm.damage.core.shell.ShellSettings.DEPTHS && PulseViz.POSES * (sl + sr) != 2 * minOf(MusicMotion.PULSE_FWD, d)) bad += "Depth $d: the peak's disparity falls ${PulseViz.POSES * (sl + sr)}, not ${2 * minOf(8, d)}"
+                if (2 * d < PulseViz.POSES * (sl + sr)) bad += "Depth $d: nearer than plane 0"
+                for (q in 0..PulseViz.POSES) for ((lens, dx) in listOf("L" to sl * q, "R" to -sr * q))
+                    for (r in listOf(m.band(q, dx), m.rule(dx))) if (r.x < strip.x || r.right > strip.right || r.y < strip.y || r.bottom > strip.bottom)
+                        bad += "$name, Depth $d, pose $q, $lens: $r is outside the strip $strip"
+            }
+        }
+        assertEquals(emptyList(), bad.take(12))
+    }
+
+    /** Ruling 7 (D208 as built for the bars): the rehearsal song's nine lines at the face's sizes beside Pulse, with and without
+     *  the card's bar — each decided once a line ([MusicMotion.chooseSet]: the answer at the line's start holds to its end). Printed
+     *  for the report: each line's record and its set, and the stretch at its start. */
+    @Test
+    fun theFaceSizedLinesBesidePulseAreDecidedOnceALine() {
+        val face = MusicBarsTest().faceLike
+        val set = MusicMotion.PulseSet(ScopeRehearsal.strip(480), two)
+        for (bar in listOf(null, card)) {
+            val moved = ArrayList<String>(); val said = ArrayList<String>()
+            var place = 0L
+            val spec = MusicMotion.wipeLanes(0, face, bar, bars = set) { place }
+            for ((i, l) in face.lines.withIndex()) {
+                val from = l.tMs - MusicMotion.WIPE_SNAP_MS
+                val to = (face.lines.getOrNull(i + 1)?.tMs ?: (l.tMs + 9_000)) - MusicMotion.WIPE_SNAP_MS
+                val first = MusicMotion.chooseSet(face, from, bar, set).let { it.line to it.strip }
+                (from until to step 10).firstOrNull { q -> MusicMotion.chooseSet(face, q, bar, set).let { it.line to it.strip } != first }?.let {
+                    moved += "line ${i + 1} (${face.pic(i).record.size} B) is $first at its start and the answer moves at $it ms" }
+                val t = if (first == (true to true)) { place = maxOf(0L, from); WindowLanes.area(spec, region.first, 8, fx, place, stepMs, first = false).first.program.T } else null
+                said += "${i + 1} ${face.pic(i).record.size} B ${when (first) { true to true -> "beside (T $t)"; true to false -> "Wipe's own"; else -> "none" }}"
+            }
+            println("MusicPulseTest: beside Pulse${if (bar != null) " and the card's bar" else ""}, the face-sized lines: ${said.joinToString()}")
+            assertEquals(emptyList(), moved)
+        }
+    }
+}

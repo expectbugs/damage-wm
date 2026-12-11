@@ -90,9 +90,9 @@ object ScopeRehearsal {
 
     /** What is wrong with [bar]'s picture on both lenses ([got]) at the song's place [pos] (null: nothing): the lit run as
      *  long as the window's own, within 2 px. */
-    internal fun barMiss(bar: MusicMotion.BarLane, pos: Long, got: List<ByteArray>): String? {
+    internal fun barMiss(bar: MusicMotion.BarLane, pos: Long, got: List<ByteArray>, d: Int = D): String? {
         val want = MusicMotion.litPx(bar.rect.w, pos, bar.durMs)
-        val lit = got.mapIndexed { i, p -> (0 until bar.rect.w).takeWhile { level(p, bar.rect.x + (if (i == 0) -D else D) + it, bar.rect.y + 2) == bar.lit }.size }
+        val lit = got.mapIndexed { i, p -> (0 until bar.rect.w).takeWhile { level(p, bar.rect.x + (if (i == 0) -d else d) + it, bar.rect.y + 2) == bar.lit }.size }
         return if (lit.any { kotlin.math.abs(it - want) > 2 }) "the bar is lit $lit px on the two lenses, the song's place says $want" else null
     }
 
@@ -116,8 +116,9 @@ object ScopeRehearsal {
     /** [stretches] of [spec]'s chain on the model (the class's text): [check] at every step, given the place heard at the
      *  step's tick and both panels — null where it holds; a frame each [every] steps and at each stretch's last. MUS-V1aF: [until]
      *  is the song's place where the window ends the chain (its set changes there): no stretch is planned from it and no step
-     *  past it is played; a stretch the planner does not give before it is a failure. */
-    internal fun chain(spec: LaneSpec, stretches: Int, every: Int, heard: (Long) -> Long, until: Long = Long.MAX_VALUE,
+     *  past it is played; a stretch the planner does not give before it is a failure. MUS-V1c: [d] the plane's disparity the
+     *  chain is laid at (Pulse's scenes at Depth 0, 8 and 16). */
+    internal fun chain(spec: LaneSpec, stretches: Int, every: Int, heard: (Long) -> Long, until: Long = Long.MAX_VALUE, d: Int = D,
                        check: (Long, List<ByteArray>) -> String?): Played {
         val failures = ArrayList<String>(); val notes = ArrayList<String>()
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xdff; it.clockIsOsTick = true }
@@ -151,7 +152,7 @@ object ScopeRehearsal {
         fun stretch(k: Int, stepOneTick: Long): Boolean {
             val base = region.first + (k % WindowLanes.AREAS) * WindowLanes.AREA_BYTES
             val at = Math.round(ms(stepOneTick))
-            val (plan, blob) = WindowLanes.stretch(spec, base, D, fx, at, ms(p.toLong()), first = k == 0)
+            val (plan, blob) = WindowLanes.stretch(spec, base, d, fx, at, ms(p.toLong()), first = k == 0)
                 ?: run { failures += "the planner gives no stretch ${k + 1} at $at ms (the song at ${heard(at)} ms)"; return false }
             if (k == 0 && plan.notBefore > 0) now = Math.round((plan.notBefore + WindowLanes.SEND_MS) * 1.024)
             val w = CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(base / 4, blob)), CACHE_KIB * 1024)
