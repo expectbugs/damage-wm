@@ -1261,7 +1261,7 @@ hardening".
   written into the top 16 KiB of the stage reserve (`CfwModes.NOTICE_REGION`, `Shell.pumpNoticeStage`) and counted by
   the ledger; tags `0xE000 + n` (0.83). Elsewhere the timer is the phone's own steps; Unfurl is always the phone's.
   `NoticeEngineTest`, `NoticeTimerTest`, `NoticeTimerRenderTest` (desktop).
-- **Held lanes** (Music's motion update, stages L, S, W, V1a and V1b; `shell/WindowLanes.kt`, `windows/music/MusicMotion.kt`; at
+- **Held lanes** (Music's motion update, stages L, S, W, V1a, V1b and V1c; `shell/WindowLanes.kt`, `windows/music/MusicMotion.kt`; at
   stage 5 on a 256 KiB session with BIND, `ShellServices.lanesInForce`): a window in front declares rects the glasses
   animate while it keeps painting (`DamageWindow.lanes` → `LaneSpec`: rects, a key whose change plans again, period
   and steps, the records and font its programs read, a planner). The shell plays one version-2 OWN program a stretch:
@@ -1277,9 +1277,9 @@ hardening".
   bars, Meter and Pulse (`stripLanes` over the strip's set, `BarsSet`, `MeterSet` or `PulseSet`, and in the Wipe's set beside a line that fits it,
   decided once a line by `chooseSet`, the one function the window, the rehearsal and the rig ask; beside one that does not, the
   Wipe's own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`,
-  `MeterViz.paintMeter` and `PulseViz.paintPulse`, which are also their phone frames; Pulse's lane rests `PULSE_FWD` = 8 px
-  a side behind the strip's plane and comes one px a side nearer a pose, at the plane at the peak — `pulseBack` — while the
-  window's paint stays flat at the plane), the
+  `MeterViz.paintMeter` and `PulseViz.paintPulse`, which are also their phone frames; Pulse's lane rests `PULSE_REST_BACK` = 8 px
+  a side behind the strip's plane and is at it at the peak — `pulseBack` — while the window's paint stays flat at the plane;
+  its pose's loudness part is the envelope's greatest over `PulseViz.HOLD_MS`), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
   one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
   seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
