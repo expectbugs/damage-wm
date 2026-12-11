@@ -54,7 +54,7 @@ import wm.damage.core.windows.reader.ReaderWindow
  * session after every link end. Other entry points, one at a time:
  *
  *   --selfcheck · --snapshot [DIR] · --epub-check [DIR] · --music-check · --games-check [deep]
- *   --feed-check [DIR] [live] · --card-render [DIR] · --motion-check DIR · --local-check DIR
+ *   --feed-check [DIR] [live] · --card-render [DIR] · --motion-check DIR · --local-check DIR · --popover-check DIR
  *   --film SHEET OUT [song= beats= books= lyrics= logo= cuts=]
  *   --host-only · --ble-info
  *   --devices · --approve CODE LEVEL · --deny CODE · --revoke ID   (client calls to the running service, S1-1 P6)
@@ -99,6 +99,11 @@ internal fun desktopMain(args: Array<String>): Int =
             System.setProperty("java.awt.headless", "true")
             return@runCli LocalCheck.run(Path.of(cli.dir))
         }
+        // POP P7: the popover check likewise — before the config and any stack, headless, DIR only
+        if (cli is Cli.PopoverCheck) {
+            System.setProperty("java.awt.headless", "true")
+            return@runCli PopoverCheck.run(Path.of(cli.dir))
+        }
         // FILM F1: the film likewise — before the config and any stack, headless; it reads only what its arguments name
         if (cli is Cli.Film) {
             System.setProperty("java.awt.headless", "true")
@@ -128,6 +133,7 @@ internal fun desktopMain(args: Array<String>): Int =
             is Cli.Snapshot -> Snapshot.run(cfg, Path.of(cli.dir))
             is Cli.MotionCheck -> throw IllegalStateException("--motion-check runs before the config is read (above), never here")
             is Cli.LocalCheck -> throw IllegalStateException("--local-check runs before the config is read (above), never here")
+            is Cli.PopoverCheck -> throw IllegalStateException("--popover-check runs before the config is read (above), never here")
             is Cli.WheelIcons -> throw IllegalStateException("--wheel-icons runs before the config is read (above), never here")
             is Cli.Film -> throw IllegalStateException("--film runs before the config is read (above), never here")
             is Cli.BleInfo -> bleInfo()
@@ -173,6 +179,11 @@ internal sealed interface Cli {
     data class LocalCheck(val dir: String) : Run {
         override val headless: Boolean get() = true
     }
+    /** POP P7: every popover box on the simulator at the four heights, both contracts, Cached text on and off, priced
+     *  against `POPOVER.md` §3.9 into [dir]. Always headless; it reads no config. */
+    data class PopoverCheck(val dir: String) : Run {
+        override val headless: Boolean get() = true
+    }
     /** C3 X1W (decisions BK (2)): the wheel's cells and block with the theme's icons beside the drawn set's, into [dir].
      *  Always headless; it reads no config. */
     data class WheelIcons(val dir: String) : Run {
@@ -211,7 +222,7 @@ internal const val CLI_REFUSED = 2
 internal val CLI_FLAGS: List<String> = listOf(
     "--transport", "--remote", "--sim", "--ble", "--no-preview",
     "--selfcheck", "--snapshot", "--epub-check", "--music-check", "--games-check", "--feed-check", "--card-render",
-    "--motion-check", "--local-check", "--wheel-icons", "--film", "--host-only", "--ble-info",
+    "--motion-check", "--local-check", "--popover-check", "--wheel-icons", "--film", "--host-only", "--ble-info",
     "--devices", "--approve", "--deny", "--revoke",
     "--help", "-h")
 
@@ -247,6 +258,10 @@ internal val USAGE: String = """
       --local-check DIR          Main's bound list fired through the simulator's input hook at every
                                  cursor, both directions and the press, four heights, 160 and 256 KiB;
                                  a strip PNG per case into DIR; reads no config; exit 1 when one fails
+      --popover-check DIR        every popover box (menu, notice, confirm, deck, chart, picture card, ask,
+                                 a card from Claude) on the simulator at four heights, contract 2 and 1,
+                                 Cached text on and off, priced against POPOVER.md §3.9; the table into
+                                 DIR/popover-check.txt; reads no config; exit 1 when a bound fails
       --wheel-icons DIR          the switcher wheel's cells and block painted with the theme's icons
                                  beside the drawn set's, bytes into DIR/wheel-icons.txt; reads only
                                  /usr/share/icons, converts into DIR/icons; reads no config
@@ -350,6 +365,7 @@ internal fun parseArgs(args: Array<String>): Cli {
             "--card-render" -> Cli.CardRender(value() ?: Cli.CARD_DIR, headless)
             "--motion-check" -> Cli.MotionCheck(value() ?: return Cli.Refused("--motion-check needs a DIR to write its strips into"))
             "--local-check" -> Cli.LocalCheck(value() ?: return Cli.Refused("--local-check needs a DIR to write its strips into"))
+            "--popover-check" -> Cli.PopoverCheck(value() ?: return Cli.Refused("--popover-check needs a DIR to write its table into"))
             "--wheel-icons" -> Cli.WheelIcons(value() ?: return Cli.Refused("--wheel-icons needs a DIR to write into"))
             "--film" -> {
                 val sheet = value() ?: return Cli.Refused("--film needs a SHEET and an OUT directory")

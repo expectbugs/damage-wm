@@ -863,11 +863,7 @@ object Snapshot {
 
         // P3bF: a bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two
         // rows, focused, the cursor at rest on the first. No door in this arrangement, and no row is tapped
-        val alert = wm.damage.core.bastion.AlertRecord("grey_full", 3, wm.damage.core.bastion.Severity.NORMAL, 0L,
-            wm.damage.core.bastion.AlertState.RAISED, 0L, "Grey tank nearly full, empty it at the next dump station", "88", 0, false)
-        shell.postNotice(wm.damage.core.shell.Notifications.Notice("DAMAGE · ${wm.damage.core.bastion.AlertDelivery.SOURCE}", alert.id,
-            "${alert.text} · ${alert.value} · 14:32", "14:32", gatedBy = wm.damage.core.bastion.AlertDelivery.CATEGORY,
-            actions = listOf(wm.damage.core.bastion.AlertDelivery.ackAction(alert))))
+        shell.postNotice(snapAlertNotice())
         settle(shell)
         waitFor("the alert's box focused") { shell.notifications.focused && shell.isQuiescent() }
         settle(shell)
@@ -1996,8 +1992,18 @@ object Snapshot {
         else if (ms > 5_000) println("  (waited ${ms / 1000}s for $label)")
     }
 
+    /** P3bF: a bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two rows
+     *  (`08b`; POP P7: `--popover-check`'s notice with rows). */
+    internal fun snapAlertNotice(): wm.damage.core.shell.Notifications.Notice {
+        val alert = wm.damage.core.bastion.AlertRecord("grey_full", 3, wm.damage.core.bastion.Severity.NORMAL, 0L,
+            wm.damage.core.bastion.AlertState.RAISED, 0L, "Grey tank nearly full, empty it at the next dump station", "88", 0, false)
+        return wm.damage.core.shell.Notifications.Notice("DAMAGE · ${wm.damage.core.bastion.AlertDelivery.SOURCE}", alert.id,
+            "${alert.text} · ${alert.value} · 14:32", "14:32", gatedBy = wm.damage.core.bastion.AlertDelivery.CATEGORY,
+            actions = listOf(wm.damage.core.bastion.AlertDelivery.ackAction(alert)))
+    }
+
     /** POP P5: a made-up ask as the record holds it (the scenes have no record: shown, never answered). */
-    private fun snapAsk(thread: String, body: String, multi: Boolean, text: String?, choices: List<String>, doc: String? = null): wm.damage.core.app.NoticeRecord {
+    internal fun snapAsk(thread: String, body: String, multi: Boolean, text: String?, choices: List<String>, doc: String? = null): wm.damage.core.app.NoticeRecord {
         fun p(v: String) = kotlinx.serialization.json.JsonPrimitive(v)
         val v = mapOf("occ" to p("1"), "raisedAt" to kotlinx.serialization.json.JsonPrimitive(0L), "source" to p("claude"), "body" to p(body),
             "state" to p(wm.damage.core.app.Notices.RAISED), "kind" to p(wm.damage.core.app.Notices.ASK),
@@ -2094,14 +2100,14 @@ object Snapshot {
     }
 
     /** POP P6d: a made-up card holding a picture at `decks/<id>/0`, as the PC describes it; P6e: [more] figures after it. */
-    private fun snapImageCard(id: String, more: Int = 0): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(
+    internal fun snapImageCard(id: String, more: Int = 0): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(
         """{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
 "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"The ridge from the gate at six.","marks":[]}]},
 {"id":"b1","kind":"image","ref":"decks/$id/0","w":304,"h":160},{"id":"b2","kind":"kv","key":"Light","value":"low, from the east"}""" +
             (1..more).joinToString("") { """,{"id":"k$it","kind":"kv","key":"Gate $it","value":"$it min"}""" } + "]}}") as kotlinx.serialization.json.JsonObject
 
     /** POP P6d: a made-up picture drawn here, 304 x 160 in 16 grays: a sky falling off to a ridge, a sun over it. */
-    private fun snapPicture(): wm.damage.core.windows.feed.Strip {
+    internal fun snapPicture(): wm.damage.core.windows.feed.Strip {
         val w = 304
         val h = 160
         val packed = ByteArray(w / 2 * h)
@@ -2121,7 +2127,7 @@ object Snapshot {
     }
 
     /** POP P6d: a made-up card holding a chart of [form], as the PC describes it. */
-    private fun snapChartCard(id: String, form: String): kotlinx.serialization.json.JsonObject {
+    internal fun snapChartCard(id: String, form: String): kotlinx.serialization.json.JsonObject {
         val chart = when (form) {
             "bars" -> """{"id":"b1","kind":"chart","chart":"bars","unit":"min","rows":[["core",41.5],["desktop",6.2],["phone",3.8],["lint",0.9],["walk",12.0],["fuzz",7.25],["mutate",55],["snap",4.1]]}"""
             "line" -> """{"id":"b1","kind":"chart","chart":"line","unit":"%","rows":[${(0 until 24).joinToString(",") { "[\"%02d:00\",%d.%d]".format(it, 48 + (it * 7) % 19, it % 10) }}]}"""
@@ -2133,14 +2139,14 @@ $chart]}}""") as kotlinx.serialization.json.JsonObject
     }
 
     /** POP P6b: a made-up deck's notice, its document at `decks/<thread>`. */
-    private fun snapDeck(thread: String): wm.damage.core.app.NoticeRecord =
+    internal fun snapDeck(thread: String): wm.damage.core.app.NoticeRecord =
         wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.Json.parseToJsonElement(
             """{"occ":"1","raisedAt":0,"source":"claude","body":"Tonight's build · What changed","state":"RAISED","kind":"notice",
             "doc":"decks/$thread"}""") as kotlinx.serialization.json.JsonObject)!!
 
     /** POP P6b: the card of `08h-deck-claude` as the PC describes it (`OverlayCachedPaintTest`'s `CARD_08H_JSON` holds the same text,
      *  its fetch's size measured there). */
-    private fun snapCard08h(): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"h1","thread":"h1","title":"Tonight's build","kind":"notice","state":"RAISED",
+    internal fun snapCard08h(): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"h1","thread":"h1","title":"Tonight's build","kind":"notice","state":"RAISED",
 "document":{"kind":"deck","id":"h1","extractor":"deck","blocks":[
 {"id":"b0","kind":"heading","level":2,"spans":[{"text":"What changed","marks":[]}]},
 {"id":"b1","kind":"para","spans":[{"text":"The deck's card opens from its notice on the glasses.","marks":[]}]},
@@ -2152,7 +2158,7 @@ $chart]}}""") as kotlinx.serialization.json.JsonObject
 {"id":"b7","kind":"table","header":["Build","When"],"rows":[["0.87","tonight"],["0.86","Monday"]]}]}}""") as kotlinx.serialization.json.JsonObject
 
     /** POP P6b: a long card — 28 items and a code block — as `OverlayCachedPaintTest` reads it at 352. */
-    private fun snapLongCard(id: String): kotlinx.serialization.json.JsonObject {
+    internal fun snapLongCard(id: String): kotlinx.serialization.json.JsonObject {
         fun span(t: String) = "[{\"text\":\"$t\",\"marks\":[]}]"
         val blocks = (1..28).map { "{\"id\":\"b$it\",\"kind\":\"item\",\"level\":1,\"spans\":${span("Step $it of the long card, its words long enough to wrap")}}" } +
             "{\"id\":\"m\",\"kind\":\"mono\",\"spans\":${span("./gradlew :core:test --tests OverlayCachedPaintTest")}}"
