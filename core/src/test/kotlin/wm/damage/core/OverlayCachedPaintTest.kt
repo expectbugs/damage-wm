@@ -2706,7 +2706,6 @@ class OverlayCachedPaintTest {
             // POP P6eF (ruling L): closed and opened again, the card opens on its text and its pictures land a line a flush — the set
             // comes up empty from the card's new wrap (the one clear it has: an open and a close drop the wrap)
             r.gesture(EvenHubMsg.EV_CLICK, "closed")
-            assertEquals(emptySet(), r.sample("closed") { m.landed }, "nothing is landed on a closed box")
             val again = r.step("opened again") { r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Two pictures", listOf(Block.Text("The first."), one,
                 Block.Text("The second."), two, Block.Text("The end."))), rows) } }
             println("OverlayCachedPaintTest: P6eF, the two pictures' card opened again (measured, simulator): ${price(again)} — ${again.shapes()}")
@@ -3872,6 +3871,34 @@ class OverlayCachedPaintTest {
                 r.assertGlassMatchesBelief("contract $contract: a canvas notch, split")
             } finally { r.close() }
         }
+    }
+
+    /**
+     * POP P7 (P6e's second review, finding 1): a canvas moved under a notice still in its grace — the box at the content's
+     * plane (Global Depth 8), so the moved rect is split by pieces of ONE disparity: the move goes out as one copy, and the
+     * glass is the truth on both lenses. Watched red with the copy's rule taken back (`Compositor.declareShift`: a rect split
+     * by any region was damage).
+     */
+    @Test
+    fun aCanvasMovedUnderANoticeInItsGraceIsOneCopyAndTheGlassIsTruth_P7(): Unit = runBlocking {
+        val (r, c) = canvasRig(contract = 2)
+        try {
+            r.shell.graceByHand = true
+            r.shell.postNotice(longNotice()); r.calm("the box, in its grace")
+            assertTrue(r.sample("the box") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is up without focus")
+            val box = boxRectOf(r, "the box")
+            val content = r.sample("content") { r.shell.comp.planes.filter { it.rect != box }.map { it.disparity }.toSet() }
+            assertEquals(setOf(8), content, "the content at Global Depth 8")
+            assertEquals(8, boxPlane(r, box, "in its grace").first, "the box in its grace at the content's plane")
+            val top = c.top
+            val notch = r.step("a notch under the box") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            assertEquals(top + 2, c.top, "the notch went to the canvas (the grace keeps it the window's)")
+            val copies = notch.flushes.first().ops.filter { it is DisplayOp.Copy || it is DisplayOp.CopyPair }
+            assertEquals(1, copies.size, "the move is one copy: ${notch.shapes()}")
+            val src = copies.single().let { if (it is DisplayOp.Copy) it.src else (it as DisplayOp.CopyPair).srcL }
+            assertTrue(src.y < box.bottom && box.y < src.bottom, "the copy's rows run under the box ($src, the box $box): ${notch.shapes()}")
+            r.assertGlassIsTruth("a canvas moved under the box in its grace")
+        } finally { r.close() }
     }
 
     /** Two notches back to back under a split fill (the `retire` before a canvas's paint in

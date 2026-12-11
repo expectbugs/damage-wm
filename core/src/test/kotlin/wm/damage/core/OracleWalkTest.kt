@@ -764,6 +764,7 @@ class OracleWalkTest {
     private suspend fun walk(contract: Int, cached: Boolean) {
         val reached = LinkedHashSet<String>()     // every height's surfaces, for the musts one height may miss
         var deckNotches = 0                       // POP P6e: the scripted notches inside the deck with its picture
+        var confirms = 0                          // POP P7: the scripted confirms over the walk's menu
         for (h in ShellSettings.HEIGHTS) {
             val rig = Rig(h, seed = 0xDA_4A_6EL + h + contract, contract = contract, cached = cached)
             val seen = LinkedHashSet<String>()
@@ -796,6 +797,30 @@ class OracleWalkTest {
                                 rig.assertOracle("$where, a notch (${EvenHubMsg.eventName(g)})")
                             }
                             deckNotches += 2
+                        }
+                        // POP P7 (P4a's list: a CONFIRM in the walk): a confirm that asks twice, opened over the walk's menu, the
+                        // cursor moved to its act, cancelled — under the oracle; the menu opened again, as the walk had it. Scripted,
+                        // not a draw of the pinned seed
+                        if (target == "menu" && rig.shell.onLoop { rig.shell.menuIsOpen }) {
+                            rig.shell.services.runOnShell {
+                                rig.shell.services.openConfirm(wm.damage.core.app.Confirm("Delete the walk's file?",
+                                    "It goes for good, so the walk asks twice.", "Delete", double = true)) {}
+                            }
+                            rig.settle("$where, a confirm")
+                            assertEquals(false, rig.shell.onLoop { rig.shell.menuConfirm?.second }, "$where: the confirm's first step is up")
+                            rig.assertOracle("$where, a confirm")
+                            rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+                            rig.settle("$where, the confirm's cursor")
+                            assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, rig.shell.onLoop { rig.shell.menuCursor }, "$where: the cursor on the act")
+                            rig.assertOracle("$where, the confirm's cursor")
+                            rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+                            rig.settle("$where, the confirm cancelled")
+                            assertTrue(!rig.shell.onLoop { rig.shell.menuIsOpen }, "$where: the confirm cancelled, nothing up")
+                            rig.assertOracle("$where, the confirm cancelled")
+                            rig.shell.services.runOnShell { rig.shell.services.openWindow(win, target) }
+                            rig.settle("$where, the menu again")
+                            assertTrue(rig.shell.onLoop { rig.shell.menuIsOpen }, "$where: the walk's menu up again")
+                            confirms++
                         }
                         continue
                     }
@@ -892,6 +917,7 @@ class OracleWalkTest {
         for (must in listOf("+menu+notice")) assertTrue(reached.any { it.endsWith(must) },
             "contract $contract: no walk reached '$must' at any height — it proves less than it claims (saw $reached)")
         assertTrue(deckNotches > 0, "contract $contract: no walk notched the deck with its picture — it proves less than it claims")
+        assertTrue(confirms > 0, "contract $contract: no walk opened a confirm — it proves less than it claims")
     }
 
     /**
