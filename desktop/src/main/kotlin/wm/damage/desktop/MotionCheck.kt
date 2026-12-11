@@ -139,21 +139,21 @@ object MotionCheck {
         return failures
     }
 
-    /** Music's stages MUS-V1a and V1b: Bars, Mirror bars and Meter played at 1x on the model of a C3 build
+    /** Music's stages MUS-V1a, V1b and V1c: Bars, Mirror bars, Meter and Pulse played at 1x on the model of a C3 build
      *  ([wm.damage.core.windows.music.BarsRehearsal]: the product's own builders, three stretches through the ring of areas;
      *  beside the Wipe with the PC's face) — `DIR/music-bars-SCENE.png` and `music-mirror-*`, every third step and each
-     *  stretch's last, the left lens above the right, at true 1x (`music-meter-*` for Meter) — and its `.txt` (the set, T, the area writes, the checks). */
+     *  stretch's last, the left lens above the right, at true 1x (`music-meter-*` for Meter, `music-pulse-*` for Pulse, each at its scene's disparity) — and its `.txt` (the set, T, the area writes, the checks). */
     private fun musicBars(outDir: Path, out: java.io.PrintStream): List<String> {
         val failures = ArrayList<String>()
         val line = wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText())[1].line
         for (sc in wm.damage.core.windows.music.BarsRehearsal.scenes()) {
-            val name = if (sc.mirror || sc.meter) "music-${sc.name}" else "music-bars-${sc.name}"
+            val name = if (sc.mirror || sc.meter || sc.pulse) "music-${sc.name}" else "music-bars-${sc.name}"
             // MUS-V1aF (review b 2): a scene's fault names that scene, and the rest still play
             val r = try { wm.damage.core.windows.music.BarsRehearsal.play(sc, line = line) } catch (e: Exception) { failures += "$name: ${e.javaClass.simpleName}: ${e.message}"; continue }
             failures += r.failures.map { "$name: $it" }
             strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, r.crop)
             Files.writeString(outDir.resolve("$name.txt"), buildString {
-                appendLine("$name: ${if (sc.meter) "Meter" else "${r.n} ${if (sc.mirror) "Mirror bars" else "Bars"}"} in Music Mode, the strip ${r.strip} at height ${sc.height}${if (sc.bar) ", the card's bar" else ""}${if (sc.wipe) ", the Wipe's line ${line.rect}" else ""}, the song from ${sc.fromMs} ms, disparity ${wm.damage.core.windows.music.ScopeRehearsal.D}")
+                appendLine("$name: ${if (sc.meter) "Meter" else if (sc.pulse) "Pulse" else "${r.n} ${if (sc.mirror) "Mirror bars" else "Bars"}"} in Music Mode, the strip ${r.strip} at height ${sc.height}${if (sc.bar) ", the card's bar" else ""}${if (sc.wipe) ", the Wipe's line ${line.rect}" else ""}, the song from ${sc.fromMs} ms, disparity ${sc.d}")
                 for (n in r.notes) appendLine(n)
                 appendLine("strip: ${r.frames.size} frames (stretch/step: every third step and each stretch's last), $COLS per row; in each frame the left lens above the right; at 1x")
                 for ((i, f) in r.frames.withIndex()) appendLine("  frame $i (${f.label}) at tick ${f.tick}: L %08x R %08x".format(crc(f.l), crc(f.r)))

@@ -142,7 +142,7 @@ Data precomputed on the PC (ffmpeg/librosa: a low-rate spectrum envelope, a wave
 beat times — §6.4), sent with the track; the phone renders from data + position. Candidates that
 fit the display (one small dirty region, one flush per frame, RLE-friendly): **Bars** (cava-style
 spectrum, gravity/smoothing), **Mirror bars** (the same about the strip's centre line), **Scope** (a
-scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (beat-synced size/depth of the card), **Meter** (two level bars over a fixed scale of twelve
+scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (one band in the strip swelling in size and level on the beats Global `Pulse`'s schedule keeps, at its times, never faster than three a second, and, where the glasses play it, coming up from behind the plane to it, §14.2 C), **Meter** (two level bars over a fixed scale of twelve
 blocks, with peak-hold ticks). Frame rate is a
 setting; the achievable rate is measured on glass, not assumed. Off is an option.
 
@@ -592,7 +592,7 @@ lower 16 KiB of the stage reserve as one deflated message of about 0.5–1 KB (m
 card shown, its bar is in the same chain, grown by the glasses at Scope's period: the program's first track passes
 the live picture through over the box that holds the strip and the bar, so the lyrics and the queue peek between
 them reach the panel at the next step while the program owns the box (`FIRMWARE.md` §7.3). With the card off the
-strip plays alone. Pulse keeps the phone's frames beside the bar's lane.
+strip plays alone. Bars, Mirror bars, Meter and Pulse play in the strip's set the same way (§14.2 C).
 
 **Bars and Mirror bars — built** (stage V1a; Music Mode only, with either chosen and the track's band frames in hand).
 The strip is solid bars the glasses draw, one track a bar: each a one-row record at level 15 drawn by the scaled DRAW
@@ -661,7 +661,7 @@ phone's frames, led by the link's own estimate of their flush (their pan is left
 slice beside a visualizer). Now Playing asks for its lyrics itself and moves its line on at its stamp at every ladder
 stage. Below stage 5, with `Lyrics effect` None and on Spotify the line is the phone's frame, whole at once.
 
-**C. Visualizers as programs** (no firmware change; Scope, Bars, Mirror bars and Meter built, then Pulse and
+**C. Visualizers as programs** (no firmware change; Scope, Bars, Mirror bars, Meter and Pulse built, then
 ours). The engine moves, scales, fades, reveals and tiles records (`FIRMWARE.md` §5.4, §6.6, §7.4–§7.6); it draws no
 free geometry, so each one is built from those:
 
@@ -670,7 +670,7 @@ free geometry, so each one is built from those:
 | Bars, Mirror bars | 5–8 wide spectrum bars, a height step each 33 ms (8 with the card's bar and the Wipe off, 5 with both on; judged on his face) | built: one track a bar, the scaled DRAW of a one-row record, its table moving height and level together |
 | Scope | the waveform scrolling past a fixed playhead | built: one cell list of the RMS columns a stretch, the field panned at a constant rate |
 | Meter | two level bars over a fixed scale, with peak-hold ticks | built: five tracks — two fills whose width follows a table, one mask drawn once that cuts the seams through them, two ticks moved by one |
-| Pulse | the card swelling in brightness and depth on the beat | a DRAW's level ramp and per-lens shift |
+| Pulse | one band in the strip over a faint rule, swelling in size and level on the beat in nine poses (level 4 at rest, 12 at the peak; on Global `Pulse`'s own schedule — the beats it keeps at its fitted times, made once a track with its visualizer data: every other beat above three a second, none under 15 a minute — and never two swells nearer than three a second: one Global `Pulse` starts nearer at a seam between its stretches is not shown; the loudness part held 120 ms, so a held note does not flip it between two poses) and in depth: at rest 8 px a side behind the strip's plane, one px a side nearer a pose, the peak AT the plane, never nearer (Music Mode has no planes: behind the screen plane, up to it on the beat) | built: two tracks on ONE table — the rule on level 0 and the band inside it, each one DRAW of a 1×1 record at the centre anchors; the table moves the band's width, height and level and both tracks' per-lens offset together; the peak's width is cut to Pulse's ink budget where that binds (0.32 of the strip: 512 px on a 48-row strip; a 64-row strip keeps 544, ink 0.25); below stage 5 and wherever the phone draws the frames, the same picture flat (size and level, no depth) |
 | Depth spectrum (ours) | bass, mids and highs on three depth planes, each coming forward on its hits | per-lens shifts by band group |
 | Rain in tempo (ours) | the Matrix rain, its speed and density following the track's energy | the rain record of §7.6 |
 | Speaker ring (ours) | rings that widen and come forward on the bass | a few pre-drawn frames, scaled |
@@ -702,8 +702,8 @@ needs no firmware: the phone repaints its digits once a second (A).
 - A source the PC cannot decode (Spotify, §3.10) gets the continuous bar and the timer from the phone's repaint
   each second; no visualizer program, no word effects.
 - Settings → Music: `Lyrics effect` is there (B), None (the phone's frame) · Wipe, Wipe as built. `Visualizer` gains each new entry as it is built (Off stays);
-  `Visualizer rate` stays: it drives the phone's frames for Pulse, below stage 5, and for a lyric line that misses the
-  set beside the strip (Scope, Bars, Mirror bars and Meter wherever their lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
+  `Visualizer rate` stays: it drives the phone's frames below stage 5 and for a lyric line that misses the
+  set beside the strip (Scope, Bars, Mirror bars, Meter and Pulse wherever their lane does not run). `Lyrics effect` is one chosen effect (his answer 4): None ·
   Wipe, then Bounce · Pop · Forward · Ball with D. Global gains `Pulse` with E.
 
 ### 14.4 Still open (reads and measurements; none needs a flash)

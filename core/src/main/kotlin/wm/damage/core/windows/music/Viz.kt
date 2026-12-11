@@ -338,53 +338,104 @@ object ScopeViz : VizRenderer {
 // ====================================================================== Pulse
 
 /**
- * One centred wide thin bar that swells on the beat and breathes with the RMS.
+ * One centred wide thin bar that swells on the beat and breathes with the RMS, over a faint rule.
  * A filled bar is one RLE run per row (DESIGN.md §8.5 — filled, never outlined)
  * and it is the least ink of the four, which is what makes it the one to leave
  * on all day.
  *
- * The returned rect is the band the bar can reach, not the whole strip: nothing
- * outside that band is ever lit at this r, so pushing the band alone is
- * complete and costs a fraction of the bytes.
+ * MUS-V1c (D245 rulings 2, 3, 5, 6): ONE look across the ladder from ONE function, [pose] — today's swell (0.15 + 0.50·loud +
+ * 0.45·beat, the beat decaying over [DECAY_MS] from the last swell of K5's schedule: `VizData.pulseSwells`, D254; MUS-V1cG: the loudness the greatest
+ * of the envelope's last [HOLD_MS]) as one of nine poses, 0 the rest and [POSES] the peak. Each pose is one level brighter,
+ * [Geo.aW] px wider and [Geo.aH] rows taller: every part of the picture is affine in the pose, so ONE easing table moves the size,
+ * the level and (on the glasses) the per-lens shift to exact pixels (`MusicMotion.PulseSet`: the far j = 0 pose, as the bars'
+ * steps). At stage 5 the glasses play exactly this, the whole picture behind its chain's plane at rest and at it at the peak
+ * (`MusicMotion.PULSE_REST_BACK`, D248); this paint is the window's truth there, flat at the plane (the depth part is the lane's
+ * alone), and the phone's frames wherever the glasses do not play it. MUS-V1cF: the peak's width is cut to what [inkBudget] allows at the peak's height ([Geo.aW]).
+ *
+ * The returned rect is the band the bar can reach, on the grid, not the whole strip: nothing
+ * outside that band is ever lit at this r, so pushing the band alone is complete
+ * and costs a fraction of the bytes.
  */
 object PulseViz : VizRenderer {
     override val name = "Pulse"
 
-    /** 0.288–0.299 on the beat, ~0.10 averaged over a track — by far the
+    /** 0.25–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — by far the
      *  quietest of the four, and the reason it is the one to leave on. */
     override val inkBudget = 0.32
 
     /** The swell decays over ~250 ms — long enough to see at 8 fps, short
      *  enough that it is back down before the next beat at 240 bpm. */
     private const val DECAY_MS = 250.0
+    /** The poses past the rest: the level's 4..12 and the depth (`MusicMotion.PULSE_REST_BACK`) are the narrowest parts, and
+     *  each must move a whole step a pose for one table to draw them exactly. */
+    const val POSES = 8
+    /** The loudness part reads the greatest of the envelope's 20-ms slots over this long (MUS-V1cG, D251): a pose rises at once
+     *  and falls no sooner than this, so a held note whose envelope wobbles by a level on a pose's edge does not flip the band
+     *  between two poses from step to step. */
+    const val HOLD_MS = 120L
+    /** The band's level at rest (today's rest was 3: never dimmer, ruling 5); [POSES] steps up at the peak (12, today's). */
+    const val REST_LV = 4
+    /** The faint rule the swell rides on: its rows and level. */
+    const val RULE_H = 2
+    val RULE_LV = Level.FAINT / 17
+
+    /** Pulse in the strip [a] (inside the 4x2 grid): the band's sizes at each pose, centred on ([cx], [cy]) — the widest leaves
+     *  `MusicMotion.PULSE_REST_BACK` px each side, the room the glasses' depth sweeps. */
+    class Geo(val a: Rect) {
+        val maxW = minOf(maxOf(Geometry.X_STEP, Geometry.snapX(a.w * 9 / 10)), a.w - 2 * MusicMotion.PULSE_REST_BACK)
+        val maxH = maxOf(Geometry.Y_STEP, Geometry.snapY(a.h / 3))
+        val wRest = maxOf(Geometry.X_STEP, Geometry.snapX((maxW * 0.15).roundToInt()))
+        val hRest = maxOf(Geometry.Y_STEP, Geometry.snapY((maxH * 0.15).roundToInt()))
+        /** The rows a pose adds (today's rest to today's peak in [POSES] whole steps). */
+        val aH = maxOf(0, minOf(((maxH - hRest) / POSES.toDouble()).roundToInt(), (a.h - hRest) / POSES))
+        /** The px a pose adds: today's rest to today's peak in [POSES] whole steps, the peak cut to the widest band [inkBudget]
+         *  allows over the strip at the peak's height (MUS-V1cF: the 2-row steps make the peak taller than today's, 18 rows of a
+         *  48-row strip; the peak is the most ink of the nine poses, and the rest is not moved by the cut). */
+        val aW = maxOf(0, (minOf(maxW, (PulseViz.inkBudget * a.w * a.h / h(POSES)).toInt()) - wRest) / POSES)
+        val cx = a.x + a.w / 2
+        val cy = a.y + a.h / 2
+        fun w(q: Int): Int = wRest + aW * q
+        fun h(q: Int): Int = hRest + aH * q
+        fun level(q: Int): Int = REST_LV + q
+        /** The band at pose [q] moved [dx] px: centred as the engine's centre anchor places a 1-px source (x + ((1 − W) >> 1)). */
+        fun band(q: Int, dx: Int = 0): Rect = Rect(cx + dx + ((1 - w(q)) shr 1), cy + ((1 - h(q)) shr 1), w(q), h(q))
+        /** The rule, the peak band's width, moved [dx] px. */
+        fun rule(dx: Int = 0): Rect = Rect(cx + dx + ((1 - w(POSES)) shr 1), cy + ((1 - RULE_H) shr 1), w(POSES), RULE_H)
+        /** What Pulse can light at rest: the peak band and the rule, on the grid — the same rect at every place. */
+        val box: Rect get() = band(POSES).union(rule()).let { r ->
+            val x0 = Geometry.snapX(r.x); val y0 = Geometry.snapY(r.y)
+            Rect(x0, y0, Geometry.snapX(r.right + Geometry.X_STEP - 1) - x0, Geometry.snapY(r.bottom + Geometry.Y_STEP - 1) - y0)
+        }
+    }
+
+    /** THE swell at the song's place [pos] (ruling 2's one function, read by the phone's frames and the glasses' table alike): a
+     *  pose 0..[POSES]. The beat part from the last swell of K5's schedule at or before [pos] (`VizData.pulseSwells`, D254). */
+    fun pose(data: VizData?, pos: Long): Int {
+        if (data == null) return 0
+        val since = data.sinceSwell(pos)
+        val beat = if (since < 0) 0.0 else (1.0 - since / DECAY_MS).coerceIn(0.0, 1.0)
+        val loud = (0..HOLD_MS / 20).maxOf { rmsFrac(data, pos - 20 * it) }
+        return (POSES * (0.50 * loud + 0.45 * beat) / 0.85).roundToInt().coerceIn(0, POSES)
+    }
 
     override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
         val a = inner(r, g, "Viz.Pulse")
         g.fillRect(r, Level.BG)
+        val m = Geo(a)
+        paintPulse(g, m, data, posMs)
+        return m.box
+    }
 
-        val maxW = maxOf(Geometry.X_STEP, Geometry.snapX(a.w * 9 / 10))
-        val maxH = maxOf(Geometry.Y_STEP, Geometry.snapY(a.h / 3))
-        val bandX = Geometry.snapX(a.x + (a.w - maxW) / 2).coerceIn(a.x, a.right - maxW)
-        val bandY = Geometry.snapY(a.y + (a.h - maxH) / 2).coerceIn(a.y, a.bottom - maxH)
-        val band = Rect(bandX, bandY, maxW, maxH)
+    /** Pulse at the song's place [pos] into [g]: the strip cleared, the rule, the band at [pose]'s size and level — what the
+     *  glasses' program draws at that place, there moved behind the plane by the pose's depth (`MusicMotion.PulseSet`), and the
+     *  phone's frames ([paint]), flat. */
+    fun paintPulse(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPose(g, m, pose(data, pos))
 
-        // The resting form: a faint rule the swell rides on.
-        g.fillRect(band.x, band.y + Geometry.snapY((band.h - Geometry.Y_STEP) / 2),
-            band.w, Geometry.Y_STEP, Level.FAINT)
-
-        val since = data?.sinceBeat(posMs) ?: -1L
-        val beat = if (since < 0L) 0.0 else (1.0 - since / DECAY_MS).coerceIn(0.0, 1.0)
-        val loud = rmsFrac(data, posMs)
-        val s = (0.15 + 0.50 * loud + 0.45 * beat).coerceIn(0.0, 1.0)
-
-        val w = maxOf(Geometry.X_STEP, Geometry.snapX((maxW * s).roundToInt())).coerceAtMost(maxW)
-        val h = maxOf(Geometry.Y_STEP, Geometry.snapY((maxH * s).roundToInt())).coerceAtMost(maxH)
-        val x = Geometry.snapX(band.x + (band.w - w) / 2).coerceIn(band.x, band.right - w)
-        val y = Geometry.snapY(band.y + (band.h - h) / 2).coerceIn(band.y, band.bottom - h)
-        // Brightness carries the beat as well as size — a user calibrated to
-        // d = 0 sees no depth at all, and size alone is easy to miss at FAR.
-        g.fillRect(x, y, w, h, Level.of((2.0 + 10.0 * s).toInt().coerceIn(2, 13)))
-        return band
+    /** Pose [q] into [g], the whole picture moved [dx] px (the rehearsal's lens at a step). */
+    fun paintPose(g: Gray8, m: Geo, q: Int, dx: Int = 0) {
+        g.fillRect(m.a, Level.BG)
+        g.fillRect(m.rule(dx), Level.of(RULE_LV))
+        g.fillRect(m.band(q, dx), Level.of(m.level(q)))
     }
 }
 

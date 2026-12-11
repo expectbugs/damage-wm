@@ -154,19 +154,21 @@ class VizTest {
     @Test
     fun inkStaysUnderBudget() {
         val loud = synth(loud = true)
+        // every (visualizer, strip) is looked at and every miss said, not the first alone (MUS-V1cG, review b 2)
+        val bad = ArrayList<String>()
         for (v in Viz.ALL) for (r in strips) {
             var worst = 0.0
             for (ms in 0L..4990L step 43L) {
                 val ink = Pack.inkFraction(paintAlone(v, r, loud, ms))
                 if (ink > worst) worst = ink
             }
-            assertTrue(worst <= v.inkBudget,
-                "${v.name} spends ${"%.3f".format(worst)} ink at ${r.w}x${r.h}, over its " +
-                    "promised ${v.inkBudget}")
-            assertTrue(worst > 0.05,
-                "${v.name} at ${r.w}x${r.h} drew almost nothing for a full-scale signal " +
-                    "(${"%.3f".format(worst)}) — the budget is not being tested")
+            if (worst > v.inkBudget)
+                bad += "${v.name} spends ${"%.3f".format(worst)} ink at ${r.w}x${r.h}, over its promised ${v.inkBudget}"
+            if (worst <= 0.05)
+                bad += "${v.name} at ${r.w}x${r.h} drew almost nothing for a full-scale signal " +
+                    "(${"%.3f".format(worst)}) — the budget is not being tested"
         }
+        assertTrue(bad.isEmpty(), "${bad.size} visualizer strip(s) off their ink promise: " + bad.joinToString("; "))
     }
 
     @Test
