@@ -879,10 +879,11 @@ class WindowListShellTest {
     }
 
     /** Pin 8 (the K1-2 spec §8): an adjusted value is re-staged within 5 s and the next notch's END shows it. Global's
-     *  `Presence` (row 3) adjusted from `dim at rest` to `away at rest` under the band: leaving the adjust level, the row is
-     *  re-staged (the band's picture changed with the row unmoved — the compose compare's band half), and a notch down then
-     *  ends with RIGHT's panel, read before the first image after the motion's end, showing row 3 above the band as the
-     *  window paints it. Without: the old value at that notch's END and every one after, until the round-robin reaches row 3. */
+     *  `Presence` (row 3; row 4 since POP P7w's `Popover width`: found by its name) adjusted from `dim at rest` to `away at
+     *  rest` under the band: leaving the adjust level, the row is re-staged (the band's picture changed with the row unmoved —
+     *  the compose compare's band half), and a notch down then ends with RIGHT's panel, read before the first image after the
+     *  motion's end, showing that row above the band as the window paints it. Without: the old value at that notch's END and
+     *  every one after, until the round-robin reaches the row. */
     @Test
     fun anAdjustedValueIsReStagedWithin5sAndTheNextNotchsEndShowsIt_K12S3b(): Unit = runBlocking {
         val r = Rig()
@@ -893,11 +894,14 @@ class WindowListShellTest {
             r.fire(CfwModes.EV_TAP)                                        // Global
             r.until("Global's rows open") { r.onLoop { r.shell.slot0ForTest() == "window" && r.shell.windowBoundForTest().first?.count?.let { it > 10 } == true } }
             r.done("Global"); r.windowBound("Global")
-            for (k in 1..3) notch(r, CfwModes.EV_UPROLL, "to row $k")
-            assertEquals(3, r.row(), "at Presence")
+            // `Presence` by its name: row 3 until POP P7w's `Popover width` after Depth, row 4 since
+            val p = r.onLoop { r.shell.settingsWindowForTest().globalRowNamesForTest().indexOf("Presence") }
+            assertTrue(p > 0, "Global has a `Presence` row")
+            for (k in 1..p) notch(r, CfwModes.EV_UPROLL, "to row $k")
+            assertEquals(p, r.row(), "at Presence")
             r.done("at Presence")
             val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
-            val restaged0 = r.notes("liststage").count { it.startsWith("row 3 re-staged") }
+            val restaged0 = r.notes("liststage").count { it.startsWith("row $p re-staged") }
             assertEquals(1, r.onLoop { r.shell.settings.presence }, "the fixture: dim at rest")
             r.fire(CfwModes.EV_TAP)                                        // the adjust level
             r.until("adjusting") { r.onLoop { r.shell.slot0ForTest() } == null }
@@ -907,11 +911,11 @@ class WindowListShellTest {
             r.settle("the value moved")
             r.fire(CfwModes.EV_TAP)                                        // kept: the adjust level left
             val t0 = System.currentTimeMillis()
-            r.until("row 3 re-staged", 8_000) { r.notes("liststage").count { it.startsWith("row 3 re-staged") } > restaged0 }
+            r.until("row $p re-staged", 8_000) { r.notes("liststage").count { it.startsWith("row $p re-staged") } > restaged0 }
             val took = System.currentTimeMillis() - t0
             r.windowBound("offered again")
-            println("K12S3b adjusted value: row 3 re-staged $took ms after the adjust level was left (on the rig); " +
-                "${r.notes("liststage").lastOrNull { it.startsWith("row 3 re-staged") }}")
+            println("K12S3b adjusted value: row $p re-staged $took ms after the adjust level was left (on the rig); " +
+                "${r.notes("liststage").lastOrNull { it.startsWith("row $p re-staged") }}")
             assertTrue(took < ListBinding.RESTAGE_PACE_MS, "within 5 s: $took ms")
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging (a row re-staged keeps it)")
             // the next notch: RIGHT's panel at its END — read before the first image RIGHT takes after the motion's end
@@ -930,7 +934,7 @@ class WindowListShellTest {
             delay(((e.program!!.T + 1) * e.period * 1000L) / 1024 + r.q() + 300)
             r.settle("after the notch")
             r.onImage = null
-            assertEquals(4, r.row(), "the notch moved the row")
+            assertEquals(p + 1, r.row(), "the notch moved the row")
             r.assertOracle("after the notch")
             val endPanel = assertNotNull(end.get(), "an image after the motion's end (the held band)")
             val fin = r.panel(false)
@@ -939,7 +943,7 @@ class WindowListShellTest {
             val x1 = l.content.x + l.content.w - wm.damage.core.geom.Layout.RAIL_W - 24
             var diff = 0
             for (y in y0 + 1 until l.lens.y - 1) for (x in x0 until x1) if (endPanel[x, y] != fin[x, y]) diff++
-            assertEquals(0, diff, "the notch's END shows row 3 (above the band) as the window paints it — $diff px differ")
+            assertEquals(0, diff, "the notch's END shows row $p (above the band) as the window paints it — $diff px differ")
         } finally { r.close() }
     }
 
