@@ -61,7 +61,7 @@ object WindowListCheck {
 
     /** S1-5 S (the lead's ruling: a check is measured on the thing it names): the shell's own Global rows after the
      *  window's (`Shell.globalFontRows`: names, options, values and the three font rows' preview faces), so the Global
-     *  sample is the list on the glasses — 20 rows. Names, options and values from the one description
+     *  sample is the list on the glasses — 21 rows (20 before POP P7w's `Popover width`). Names, options and values from the one description
      *  ([SettingsCore.ROWS], which `SettingsCoreTest` holds equal to the shell's rows). */
     private val SHELL_ROWS = listOf("fontFace", "fontScale", "fontStyle", "silentClock", "slideFrames", "slideFill", "cachedText",
         "pageStaging", "linkPriority")

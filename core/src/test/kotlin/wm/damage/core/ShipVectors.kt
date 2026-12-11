@@ -693,7 +693,7 @@ internal object ShipVectors {
         ListSpec("${PREFIX6}list1-rows-scramble-352", ScrollEffect.SCRAMBLE, 352, ListForm.NOTCHES, stage = 6),
         ListSpec("${PREFIX6}list1-rows-changed-352", ScrollEffect.DEPTH, 352, ListForm.ADJUST, stage = 6))
 
-    /** C4 K4dG (D148): the list and the script of `list1-rows-depth-352` — Settings' Global, a ring list 1 of 20 rows: a notch
+    /** C4 K4dG (D148): the list and the script of `list1-rows-depth-352` — Settings' Global, a ring list 1 of its rows (21 since POP P7w): a notch
      *  down and up and the two wraps ([ListForm.NOTCHES]) — under Matrix: the rain over a window's rows, whose tables name more
      *  fonts than Main's. Among [acts] since the fork's runner filled it (K4dG's post-fill step): X3D plays and compares it as
      *  every act, on [rowsForms]. */
