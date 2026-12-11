@@ -50,7 +50,8 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                        /** Stage V1a: Music Mode with Bars ("Bars") or Mirror bars ("Mirror") — the lane is the strip's bars
                         *  ([STRIP], `MusicMotion.stripLanes` over made-up band frames, cached by key as the window caches it); with
                         *  [joined] the card's bar beside it (6 bars, else 8); [layout] switches it to Music Mode's bar and back.
-                        *  MUS-V1b: "Meter" — the meter's set over [viz], the RMS envelope (its five tracks in every layout). */
+                        *  MUS-V1b: "Meter" — the meter's set over [viz], the RMS envelope (its five tracks in every layout). MUS-V1c:
+                        *  "Pulse" — Pulse's set over [pulseViz] (its two tracks in every layout). */
                        val bars: String? = null) {
     val rnd = java.util.Random(seed)
     val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xDFF; it.clockIsOsTick = true }
@@ -80,6 +81,8 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     /** Stage S: the envelope Scope plays (made up by the seed: loud passages, quiet ones and silences, 10 minutes). */
     val viz = ScopeRehearsal.envelope(java.util.Random(seed).let { g -> var lv = 8
         IntArray(30_000) { i -> if (i % 400 == 0) lv = g.nextInt(16); if ((i / 400) % 5 == 4) 0 else (lv + g.nextInt(5) - 2).coerceIn(1, 15) } })
+    /** MUS-V1c: Pulse's data — [viz] with a beat about every half second (the seed's ±20 ms), through its silences too. */
+    val pulseViz by lazy { java.util.Random(seed xor 0x9B).let { g -> wm.damage.core.windows.music.BarsRehearsal.withBeats(viz, IntArray(1_190) { 300 + 500 * it + g.nextInt(41) - 20 }) } }
     private var scopeSpec: Pair<Int, LaneSpec>? = null
     /** Stage V1a: the bars' band frames, made up from the seed — MUS-V1aF (review b 11): a hashed level a cell (a seed a cell gave
      *  a slow ramp, all bands alike), and in each 20 s the 9th and 10th seconds quiet (levels 0–2), so that a stretch ending
@@ -96,10 +99,11 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
     private var lastSet: Pair<Boolean, Boolean>? = null
     /** MUS-V1aF: the bars beside the Wipe ([wipe] with [bars]), kept as the window keeps them (their count fixed by the Wipe in play). */
     private val wipeBars by lazy { stripSet(true) }
-    /** The strip's set as the window makes it: the meter's (MUS-V1b), or the bars' with the count the card's bar and [wipe] give. */
+    /** The strip's set as the window makes it: the meter's (MUS-V1b), Pulse's (MUS-V1c), or the bars' with the count the card's bar and [wipe] give. */
     private fun stripSet(wipe: Boolean): MusicMotion.StripSet? = when (bars) {
         null -> null
         "Meter" -> MusicMotion.MeterSet(STRIP, viz)
+        "Pulse" -> MusicMotion.PulseSet(STRIP, pulseViz)
         else -> MusicMotion.BarsSet(STRIP, bands, MusicMotion.barsCount(joined, wipe), bars == "Mirror")
     }
 

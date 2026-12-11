@@ -32,6 +32,8 @@ import wm.damage.core.windows.music.MusicMotion
  * table, the bar — with a phone write between the bar and the line while it wipes, drawn to its end; `v5-mml-wipe-chain`, the line alone (its dim line a track of its own), a PLAY from the middle of a line and two
  * PLAY-AFTERs, the second over an empty line. Their expectations are the fork's runner's.
  *
+ * Stage V1c (D245): `v5-mml-pulse`, Pulse alone, one stretch, and `v5-mml-pulse-wipe`, Pulse in the Wipe's shared set beside the
+ * card's bar, one stretch.
  * Stage V1b (D218): `v5-mml-meter`, Meter alone, one stretch, and `v5-mml-meter-wipe`, the meter in the Wipe's shared set
  * beside the card's bar; the chain is the bars' (`v5-mml-bars-chain`: an area a link, a PLAY and PLAY-AFTERs), so none of its own.
  * `DAMAGE_MML_DUMP=DIR` writes them; otherwise each committed file's inputs must equal what the builder sends today.
@@ -275,12 +277,45 @@ class MusicLaneVectorsTest {
         return r.vector("v5-mml-meter-wipe")
     }
 
+    /** Stage V1c (D245): Pulse alone — its two tracks on ONE table (the rule on level 0 and the band inside it, each one DRAW of the
+     *  1×1 unit at the centre anchors: the band's width, height and level and both tracks' per-lens shift eased together), one
+     *  stretch of the engine's 255 steps over the rig's envelope with a beat about every half second, at the rig's disparity. Placed
+     *  by a seek as the meter's: the stretch ends in the rig's silent block (32–40 s), the band at rest between beats there. */
+    private fun pulse(): JsonObject {
+        val r = LaneRig(26, 34, 255, fixed = true, record = true, bars = "Pulse")
+        r.seek(25_000)
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        r.runUntil(r.nowMs + 255 * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-pulse")
+    }
+
+    /** Stage V1c (D245 ruling 7): the shared set — the lyric line wiping beside the card's bar and Pulse, one program a stretch (the
+     *  line's records, its table and Pulse's one table in one area: five tracks), one stretch. */
+    private fun pulseWipe(): JsonObject {
+        val r = LaneRig(27, 34, 60, fixed = true, record = true, wipe = true, joined = true, bars = "Pulse",
+            song = listOf(0L to 1, 2_700L to 1, 4_200L to 2, 5_400L to 1, 14_000L to 1))
+        r.pump()
+        while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
+        r.frozen = true                                       // the one stretch plays to its end; no PLAY-AFTER goes
+        val t = r.tagT.getValue(r.sent[0][0].toInt())
+        assertTrue(r.tagPics.getValue(r.sent[0][0].toInt()) >= 2, "the program names the lines' records: ${r.notes}")
+        assertTrue(r.notes.any { "a chain starts" in it && "3 lane(s)" in it }, "the line, the card's bar and Pulse in one set: ${r.notes}")
+        r.runUntil(r.nowMs + 10 * stepMs)
+        assertTrue(r.wipeShown(), "the first line, from its middle, is wiping")
+        assertEquals(null, r.wipeMiss(), "the line heard, as far as it is sung — ${r.notes}")
+        r.runUntil(r.nowMs + t * stepMs + 400)
+        assertEquals(1, r.areasWritten().size, "one area: ${r.notes}")
+        return r.vector("v5-mml-pulse-wipe")
+    }
+
     private fun ops(v: JsonObject): List<String> = v["steps"]!!.jsonArray.map { it.jsonObject["ops"].toString() }
 
     @Test
     fun theLanesShapesAreVectorInputsTheBuilderSendsToday() {
         val dump = System.getenv("DAMAGE_MML_DUMP")?.let { Path.of(it).toAbsolutePath() }
-        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain(), barsWipe(), meter(), meterWipe())
+        val made = listOf(bar(), chain(), scope(), scopeChain(), pass(), passChain(), barScope(), wipe(), wipeChain(), bars(), barsMirror(), barsChain(), barsWipe(), meter(), meterWipe(), pulse(), pulseWipe())
         for (v in made) assertTrue(v["steps"]!!.jsonArray.size > 10, "${v["name"]}: a vector of its steps")
         if (dump != null) {
             Files.createDirectories(dump)
