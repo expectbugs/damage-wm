@@ -79,6 +79,24 @@ private class StripRec(val sim: GlassFirmwareSim, val strip: Rect) : GlassFirmwa
     fun afterClose(): List<Pic> = pics.dropWhile { it.oldOpen }
 }
 
+/** MUS-V1cF: each lens's [strip] at every panel change while a lane's chain is open on that lens — a picture only when it differs
+ *  from that lens's last, the first one at the attach only noted (the phone never writes a held strip, so each kept picture is a
+ *  step the engine drew). Called by the model under its own lock. */
+private class LensRec(val sim: GlassFirmwareSim, val strip: Rect) : GlassFirmwareSim.SimDiag {
+    private val last = arrayOfNulls<ByteArray>(2)
+    val pics = List(2) { java.util.concurrent.CopyOnWriteArrayList<ByteArray>() }
+    override fun event(kind: String, detail: String) {}
+    override fun notify(arm: Arm, packet: ByteArray) {}
+    override fun panelChanged(arm: Arm) {
+        val k = if (arm == Arm.LEFT) 0 else 1
+        val c = cut((if (k == 0) sim.left else sim.right).panel, strip)
+        if (c.contentEquals(last[k])) return
+        val first = last[k] == null
+        last[k] = c
+        if (!first && (0..1).any { s -> sim.motionTagIn(arm, s)?.let { it and 0xF000 == WindowLanes.TAG } == true }) pics[k] += c
+    }
+}
+
 /** The places in [from]..[to] (5-ms steps, one pixel of Scope's pan) at which [viz]'s own paint of [strip] with [data] is
  *  exactly the picture [pic] (`cut`'s bytes; [strip] starts on an even column). Scope's by default; MUS-V1b: Meter's. */
 private fun scopePlaces(pic: ByteArray, strip: Rect, data: wm.damage.core.windows.music.VizData, from: Long, to: Long,
@@ -594,6 +612,10 @@ class MusicLaneShellTest {
     private val SCOPE_DATA = wm.damage.core.windows.music.ScopeRehearsal.envelope(IntArray(2_000) { i -> if (i % 500 in 400..449) 0 else 1 + (i * 7 + i / 25) % 15 })
     /** MUS-V1c: Pulse's data — Scope's envelope with a beat every half second (two a second: every beat kept). */
     private val PULSE_DATA = wm.damage.core.windows.music.BarsRehearsal.withBeats(SCOPE_DATA, IntArray(80) { 250 + 500 * it })
+    /** MUS-V1cF: Pulse's depth pin — two seconds loud (RMS 15) and one silent, over and over (40 s), a beat every half second: the
+     *  swell reaches the peak (pose 8) on the loud beats and rests (pose 0) between the quiet ones. */
+    private val PULSE_DEPTH = wm.damage.core.windows.music.BarsRehearsal.withBeats(
+        wm.damage.core.windows.music.ScopeRehearsal.envelope(IntArray(2_000) { i -> if (i % 150 < 100) 15 else 0 }), IntArray(80) { 250 + 500 * it })
     /** Stage SF2 (the review's "observed, not chased"): the rig's second track's own made-up envelope (15 s, no silence), so
      *  a picture of the strip shows which track it came from. */
     private val SCOPE_DATA_2 = wm.damage.core.windows.music.ScopeRehearsal.envelope(IntArray(750) { i -> 1 + (i * 11 + i / 7) % 15 })
@@ -1670,6 +1692,53 @@ class MusicLaneShellTest {
             if (r.notes("lane").drop(notes0).none { "a notice box over a lane" in it })
                 miss += "the notice over the box did not end Pulse's chain: ${r.notes("lane").drop(notes0).takeLast(4)}"
             assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** MUS-V1cF (D248, which replaces D245 ruling 3): in Music Mode — the real path: no planes, every chain at disparity 0 — Pulse
+     *  rests 8 px a side BEHIND the plane and its peak pose is AT it, one px a side nearer a pose, on both lenses. Every picture the
+     *  engine draws into each lens's strip ([LensRec]) is the one paint of the pose its band's level names
+     *  ([wm.damage.core.windows.music.PulseViz.paintPose]) moved 8 − q px outward — the left image left, the right image right — and
+     *  the rest and the peak are both seen on both lenses. Red with the shift tied to 0, with the lenses swapped and with the rest
+     *  and the peak exchanged. */
+    @Test
+    fun pulseRestsBehindThePlaneAndPeaksAtItOnBothLenses(): Unit = runBlocking {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { PULSE_DEPTH }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Pulse", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("Pulse's chain on both lenses", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && strip() != null && r.laneTagIn(Arm.RIGHT) != null && r.laneTagIn(Arm.LEFT) != null }
+            val a = strip()!!
+            assertEquals(0, r.onLoop { r.shell.comp.laneDisparity(a) }, "Music Mode: the strip's chain at disparity 0 (no planes)")
+            val viz = wm.damage.core.windows.music.PulseViz
+            val m = wm.damage.core.windows.music.PulseViz.Geo(a)
+            val n = viz.POSES
+            fun lv(c: ByteArray, x: Int, y: Int): Int { val lx = x - a.x; val b = c[(y - a.y) * ((a.w + 1) / 2) + (lx shr 1)].toInt() and 0xFF; return if (lx and 1 == 0) b shr 4 else b and 0x0F }
+            fun pose(c: ByteArray): Int = (a.x until a.right).maxOf { x -> lv(c, x, m.cy) } - viz.REST_LV     // the band's level on its middle row
+            // each pose's picture on each lens, written from the ruling: 8 − q px a side behind the plane, the left image left
+            val dx = listOf({ q: Int -> -(8 - q) }, { q: Int -> 8 - q })
+            val want = (0..n).map { q -> dx.map { f -> wm.damage.core.gfx.Gray8(640, 480).also { viz.paintPose(it, m, q, f(q)) } } }
+            val rec = LensRec(r.sim, a)
+            r.sim.attachListener(rec)
+            val t0 = System.currentTimeMillis()
+            fun seen(k: Int) = rec.pics[k].map { pose(it) }.toSet()
+            while (System.currentTimeMillis() - t0 < 12_000 && !(System.currentTimeMillis() - t0 > 3_000 && (0..1).all { k -> seen(k).let { 0 in it && n in it } })) delay(200)
+            r.sim.detachListener(rec)
+            val miss = ArrayList<String>()
+            for (k in 0..1) for (c in rec.pics[k]) {
+                val lens = if (k == 0) "L" else "R"
+                val q = pose(c)
+                if (q !in 0..n) { miss += "$lens: the band's level ${q + viz.REST_LV} names no pose"; continue }
+                val off = (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> lv(c, x, y) != Pack.level(want[q][k][x, y]) } }
+                if (off > 0) miss += "$lens, pose $q: $off px of the strip are not the pose ${8 - q} px a side behind the plane (the band's columns " +
+                    "${(a.x until a.right).filter { x -> lv(c, x, m.cy) == q + viz.REST_LV }.let { "${it.first()}..${it.last()}" }}, the pose's ${m.band(q, dx[k](q)).let { "${it.x}..${it.right - 1}" }})"
+            }
+            println("MusicLaneShellTest: Pulse's depth in Music Mode: ${rec.pics.map { it.size }} pictures of the L and R strips, poses seen L ${seen(0).sorted()} R ${seen(1).sorted()}")
+            assertEquals(emptyList(), miss.distinct().take(8), "${miss.size} picture(s) off")
+            for (k in 0..1) assertTrue(seen(k).let { 0 in it && n in it }, "${if (k == 0) "L" else "R"}: the rest and the peak both seen: ${seen(k).sorted()}")
         } finally { r.stop() }
     }
 

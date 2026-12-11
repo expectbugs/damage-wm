@@ -23,9 +23,10 @@ import wm.damage.core.windows.music.Viz
  * Music's stage MUS-V1c (D245): Pulse as a program the glasses play — its two tracks in every layout (2 alone, 4 beside the
  * card's bar or the Wipe, 5 beside both) on ONE table that moves the band's size, its level and the per-lens shift together,
  * read from the program and printed with T and the area's bytes; the one function (the pose) every step of the table lands on
- * exactly; K5's thinning of the beats; the one picture across the ladder; the forward step inside the strip at every Depth and
- * height; the face-sized lines beside it. The rehearsal of its nine scenes runs in `MusicBarsTest` (every step on both lenses the
- * truth panned by that step's shift). Synthetic envelopes and beats only.
+ * exactly; K5's thinning of the beats; the one picture across the ladder; the depth behind the plane inside the strip at every
+ * height (MUS-V1cF, D248); every promise of the picture at the nine poses; the face-sized lines beside it. The rehearsal of its
+ * eight scenes runs in `MusicBarsTest` (every step on both lenses the truth panned by that step's depth). Synthetic envelopes and
+ * beats only.
  */
 class MusicPulseTest {
     private val fx = Motion.effects(DamageMsg.Caps(2, 0xDFF), 0x7C)
@@ -75,13 +76,16 @@ class MusicPulseTest {
             assertTrue(rs.ease is Motion.Ease.Table && rs.ease === bs.ease, "both tracks on the ONE table")
             assertTrue(rs.lvl0 == PulseViz.RULE_LV && rs.lvl1 == PulseViz.RULE_LV && rs.w0 == rs.w1 && rs.h0 == PulseViz.RULE_H && rs.h1 == PulseViz.RULE_H,
                 "the rule: its level and size held, only the shift moves")
-            // ruling 3 read from the program's bytes: both tracks a per-lens pair, the left image right and the right image left by
-            // one px a pose each at disparity 8 (the band's level is the rest's + the pose), so the disparity falls on the swell —
-            // red with the shift tied to 0, with dxR = dxL, with the lenses swapped or with one lens's area for both
+            // D248 read from the program's bytes: both tracks a per-lens pair, each lens's picture 8 − q px a side behind the plane
+            // (disparity 8 here) at pose q — the left image left of the plane's, the right image right (the band's level is the
+            // rest's + the pose), so it rests 8 behind and its peak is at the plane — red with the shift tied to 0, with dxR = dxL,
+            // with the lenses swapped, with the rest and the peak exchanged or with one lens's area for both
             val (q0, qT) = bs.lvl0 - PulseViz.REST_LV to bs.lvl1 - PulseViz.REST_LV
+            val cx = set.geo.cx
             for ((what, s) in listOf("the rule" to rs, "the band" to bs))
-                assertTrue(rule.perLens && band.perLens && qT != q0 && s.dxL == qT - q0 && s.dxR == -(qT - q0) && s.xR - s.xL == 2 * 8 - 2 * q0,
-                    "height $h, $what: xL ${s.xL} xR ${s.xR} dxL ${s.dxL} dxR ${s.dxR} over poses $q0..$qT — not forward by 1 px a pose a side")
+                assertTrue(rule.perLens && band.perLens && qT != q0 && s.xL == cx - 8 - (8 - q0) && s.xR == cx + 8 + (8 - q0) &&
+                    s.dxL == qT - q0 && s.dxR == -(qT - q0),
+                    "height $h, $what: xL ${s.xL} xR ${s.xR} (the centre $cx) dxL ${s.dxL} dxR ${s.dxR} over poses $q0..$qT — not 8 − q px a side behind the plane at pose q")
             if (bar) assertTrue(tracks[0].backdrop is Motion.Backdrop.New, "the pass-through first beside the card's bar")
         }
         val set = MusicMotion.PulseSet(ScopeRehearsal.strip(480), two)
@@ -96,7 +100,7 @@ class MusicPulseTest {
     }
 
     /** Ruling 1 and 2: the ONE table lands every step on the one function's pose exactly — the band's width, height and level and
-     *  each lens's shift, at Depth 0, 4, 8 and 16, over stretches that rise, fall, sit still and cross beats. The engine's eased
+     *  each lens's offset behind the plane (D248), over stretches that rise, fall, sit still and cross beats. The engine's eased
      *  value is v0 + ((D·E[j] + 2048) >> 12) (§5.4). */
     @Test
     fun theOneTableLandsEveryStepOnTheOneFunctionsPose() {
@@ -108,14 +112,11 @@ class MusicPulseTest {
                 val seg = MusicMotion.pulseSeg(set, h0, steps, stepMs) { 0 }
                 val e = (seg.ease as Motion.Ease.Table).e
                 assertTrue(2 * kotlin.math.abs(seg.qT - seg.q0) >= PulseViz.POSES, "the j = 0 pose is the far end")
-                for (d in listOf(0, 4, 8, 16)) {
-                    val (sl, sr) = MusicMotion.pulseShift(d)
-                    val m = set.geo
-                    val fields = listOf<Pair<String, (Int) -> Int>>("width" to m::w, "height" to m::h, "level" to m::level, "left shift" to { p -> sl * p }, "right shift" to { p -> -sr * p })
-                    for ((name, f) in fields) for (j in 0 until steps) {
-                        val v = f(seg.q0) + (((f(seg.qT) - f(seg.q0)) * e[j] + 2048) shr 12)
-                        if (v != f(q[j])) { bad += "${set.strip} from $h0 ms, $steps steps, Depth $d: the $name at step ${j + 1} is $v, not ${f(q[j])} (pose ${q[j]})"; break }
-                    }
+                val m = set.geo
+                val fields = listOf<Pair<String, (Int) -> Int>>("width" to m::w, "height" to m::h, "level" to m::level, "left offset" to { p -> -(8 - p) }, "right offset" to { p -> 8 - p })
+                for ((name, f) in fields) for (j in 0 until steps) {
+                    val v = f(seg.q0) + (((f(seg.qT) - f(seg.q0)) * e[j] + 2048) shr 12)
+                    if (v != f(q[j])) { bad += "${set.strip} from $h0 ms, $steps steps: the $name at step ${j + 1} is $v, not ${f(q[j])} (pose ${q[j]})"; break }
                 }
             }
         assertEquals(emptyList(), bad.take(12))
@@ -170,28 +171,63 @@ class MusicPulseTest {
         assertEquals(emptyList(), bad.take(12))
     }
 
-    /** Ruling 3: forward on the swell by min(8, d) px a side at the peak at each of the ladder's Depths 0, 4, 8, 12 and 16 (the
-     *  disparity falls by 2·min(8, d) in all), never nearer than plane 0 at any d (one off the ladder comes forward less), nothing
-     *  at Depth 0; at every Depth 0..16 and at the four heights (and the narrowest strip, where the cut binds)
-     *  the swept columns of every pose stay inside the strip on both lenses. Printed for the report: the widths and the room. */
+    /** D248 (which replaces D245 ruling 3): the picture rests [MusicMotion.PULSE_FWD] = 8 px a side behind its chain's plane and
+     *  comes one px a side nearer a pose, its peak AT the plane — never nearer, at every disparity; at the four heights, the narrowest
+     *  strip (where the room's cut binds) and a 576-px one, the swept columns of every pose stay inside the strip on both lenses (the
+     *  tracks' areas are the strip at the plane's disparity). Printed for the report: the widths, the heights and the room at rest
+     *  and at the peak. */
     @Test
-    fun theForwardStepStaysInsideTheStripAtEveryDepth() {
+    fun theDepthStaysInsideTheStripAtEveryHeight() {
         val bad = ArrayList<String>()
-        assertEquals(0 to 0, MusicMotion.pulseShift(0), "Depth 0: size and level only")
+        assertEquals((8 downTo 0).toList(), (0..PulseViz.POSES).map { MusicMotion.pulseBack(it) },
+            "8 px a side behind the plane at rest, one px nearer a pose, at the plane at the peak")
         val strips = listOf(480, 416, 352, 288).map { "height $it" to ScopeRehearsal.strip(it) } + listOf("the narrowest" to Rect(16, 400, Viz.MIN_W, Viz.MIN_H), "576x72" to Rect(32, 200, 576, 72))
         for ((name, strip) in strips) {
             val m = PulseViz.Geo(strip)
-            val peak = m.band(PulseViz.POSES)
+            val peak = m.rule(); val rest = m.rule(-8)          // the rule is the widest part at every pose; the left lens at rest
             println("MusicPulseTest: $name, the strip $strip: width ${m.wRest}..${m.w(PulseViz.POSES)} px (+${m.aW} a pose, the cap ${m.maxW}), " +
-                "height ${m.hRest}..${m.h(PulseViz.POSES)} rows (+${m.aH} a pose, the cap ${m.maxH}), room at the peak ${peak.x - strip.x} px left, ${strip.right - peak.right} px right")
-            for (d in 0..16) {
-                val (sl, sr) = MusicMotion.pulseShift(d)
-                if (d in wm.damage.core.shell.ShellSettings.DEPTHS && PulseViz.POSES * (sl + sr) != 2 * minOf(MusicMotion.PULSE_FWD, d)) bad += "Depth $d: the peak's disparity falls ${PulseViz.POSES * (sl + sr)}, not ${2 * minOf(8, d)}"
-                if (2 * d < PulseViz.POSES * (sl + sr)) bad += "Depth $d: nearer than plane 0"
-                for (q in 0..PulseViz.POSES) for ((lens, dx) in listOf("L" to sl * q, "R" to -sr * q))
-                    for (r in listOf(m.band(q, dx), m.rule(dx))) if (r.x < strip.x || r.right > strip.right || r.y < strip.y || r.bottom > strip.bottom)
-                        bad += "$name, Depth $d, pose $q, $lens: $r is outside the strip $strip"
+                "height ${m.hRest}..${m.h(PulseViz.POSES)} rows (+${m.aH} a pose, the cap ${m.maxH}); room at the peak ${peak.x - strip.x} px a side, " +
+                "at rest ${rest.x - strip.x} px on the side the picture is moved to and ${strip.right - rest.right} on the other")
+            for (q in 0..PulseViz.POSES) for ((lens, dx) in listOf("L" to -(8 - q), "R" to 8 - q))
+                for (r in listOf(m.band(q, dx), m.rule(dx))) if (r.x < strip.x || r.right > strip.right || r.y < strip.y || r.bottom > strip.bottom)
+                    bad += "$name, pose $q, $lens: $r is outside the strip $strip"
+        }
+        assertEquals(emptyList(), bad.take(12))
+    }
+
+    /** MUS-V1cF (the class of the gate's ink red): every promise a test or a document makes about a visualizer's picture, held by
+     *  each of the nine poses at every height — Music Mode's strips (608x64 at 480 and 416, 608x48 at 352 and 288) and `VizTest`'s
+     *  (608x48, x56, x96, 576x72 and the least, 48x16): the ink at most [PulseViz.inkBudget] over the strip
+     *  (`VizTest.inkStaysUnderBudget`) and some at rest (`nullAndShortDataPaintTheRestingForm`); nothing lit outside the strip
+     *  (`VizTest`'s "stays inside the rect") nor outside the box the paint returns (`Viz.kt`: ONE rect holds every pixel it can
+     *  light); the band inside the strip's rows; the band 4..12 over the faint rule, never dimmer at rest than the old rest's 3
+     *  (D245 ruling 5); a higher pose never smaller nor dimmer. Printed: the ink at rest and at the peak. */
+    @Test
+    fun everyPromiseOfThePictureHoldsAtTheNinePoses() {
+        val bad = ArrayList<String>()
+        val strips = listOf(480, 416, 352, 288).map { "Music Mode at $it" to ScopeRehearsal.strip(it) } +
+            listOf(Rect(16, 0, 608, 48), Rect(16, 120, 608, 56), Rect(32, 240, 576, 72), Rect(16, 384, 608, 96), Rect(0, 0, Viz.MIN_W, Viz.MIN_H))
+                .map { "VizTest's ${it.w}x${it.h}" to it }
+        for ((name, strip) in strips) {
+            val m = PulseViz.Geo(strip)
+            val inks = (0..PulseViz.POSES).map { q ->
+                val g = Gray8(640, 480)
+                PulseViz.paintPose(g, m, q)
+                val lit = (0 until 480).flatMap { y -> (0 until 640).filter { x -> Pack.level(g[x, y]) != 0 }.map { x -> x to y } }
+                lit.firstOrNull { (x, y) -> x < strip.x || x >= strip.right || y < strip.y || y >= strip.bottom }?.let { bad += "$name, pose $q: ($it) lit outside the strip" }
+                lit.firstOrNull { (x, y) -> m.box.let { b -> x < b.x || x >= b.right || y < b.y || y >= b.bottom } }?.let { bad += "$name, pose $q: ($it) lit outside the box ${m.box}" }
+                val band = m.band(q)
+                if (band.y < strip.y || band.bottom > strip.bottom) bad += "$name, pose $q: the band $band leaves the strip's rows"
+                if (Pack.level(g[band.x, band.y]) != m.level(q) || m.level(q) !in 4..12) bad += "$name, pose $q: the band at ${Pack.level(g[band.x, band.y])}, the pose's level ${m.level(q)}"
+                if (q > 0 && (m.w(q) < m.w(q - 1) || m.h(q) < m.h(q - 1) || m.level(q) < m.level(q - 1))) bad += "$name, pose $q: smaller or dimmer than pose ${q - 1}"
+                lit.size.toDouble() / (strip.w * strip.h)
             }
+            if (Pack.level(Gray8(640, 480).also { PulseViz.paintPose(it, m, 0) }.let { it[m.rule().x, m.rule().y] }) != PulseViz.RULE_LV)
+                bad += "$name: the rule is not at its faint level ${PulseViz.RULE_LV}"
+            if (m.level(0) < 3) bad += "$name: the rest's level ${m.level(0)} is dimmer than the old rest's 3"
+            println("MusicPulseTest: $name, the strip $strip: ink at rest ${"%.3f".format(inks[0])}, at the peak ${"%.3f".format(inks.last())} (the most: ${"%.3f".format(inks.max())}) of ${PulseViz.inkBudget}; the peak band ${m.w(PulseViz.POSES)}x${m.h(PulseViz.POSES)}")
+            if (inks.max() > PulseViz.inkBudget) bad += "$name: Pulse spends ${"%.3f".format(inks.max())} ink, over its promised ${PulseViz.inkBudget}"
+            if (inks[0] <= 0.0) bad += "$name: nothing lit at rest"
         }
         assertEquals(emptyList(), bad.take(12))
     }

@@ -715,18 +715,16 @@ object MusicMotion {
     }
 
     // ------------------------------------------------------------------------------------------- stage V1c: Pulse
-    /** How far forward Pulse comes at its peak, px a side, never nearer than plane 0 (D245 ruling 3): min(this, d). */
-    const val PULSE_FWD = 8
+    /** How far behind its chain's plane Pulse rests, px a side (D248, which replaces D245 ruling 3): the rest pose this far
+     *  behind, each pose one px a side nearer, the peak pose AT the plane — never nearer than it, at every disparity. */
+    const val PULSE_FWD = PulseViz.POSES
     /** Pulse's tracks: the rule, then the band inside it — 2, so 4 beside the card's bar or the Wipe and 5 beside both. */
     val PULSE_TRACKS = listOf(1, 1)
 
-    /** The per-lens step a pose (D245 ruling 3: forward is toward him, the disparity falls): the left image right by the first,
-     *  the right image left by the second — 2·min([PULSE_FWD], d) / [PulseViz.POSES] px a pose in all, so the peak is
-     *  min([PULSE_FWD], d) a side. Each is a whole px a pose (one table draws it exactly): at d 4 the left image takes the step. */
-    fun pulseShift(d: Int): Pair<Int, Int> {
-        val t = 2 * minOf(PULSE_FWD, maxOf(0, d)) / PulseViz.POSES
-        return (t + 1) / 2 to t / 2
-    }
+    /** Px a side the picture at pose [q] sits behind its chain's plane (D248; forward is toward him, the disparity falls): the
+     *  left image left of the plane's by it, the right image right — [PULSE_FWD] at rest, 0 at the peak, a whole px a side a
+     *  pose (one table draws it exactly). */
+    fun pulseBack(q: Int): Int = PULSE_FWD - q
 
     /** Stage V1c's Pulse in a set: Music Mode's [strip] (on the grid) as [PulseViz] draws it, its pose from [data] (the RMS envelope
      *  and the beats). [poses] keeps the stretch asked last (a plan is asked at every pump while its area is written). */
@@ -768,12 +766,11 @@ object MusicMotion {
 
     /** Pulse's two tracks at disparity [d] over the strip, on the segment's one table: the rule ([unit] drawn the peak band's width
      *  × [PulseViz.RULE_H] at the rule's level) on level 0, then inside it the band ([unit] drawn at the pose's size and level),
-     *  both centred by the anchors and both moved by [pulseShift] a pose — the whole picture comes forward together. */
+     *  both centred by the anchors and both [pulseBack] behind the plane at each pose — the whole picture moves in depth together. */
     fun pulseTracks(b: Motion.ProgramBuilder, m: PulseViz.Geo, unit: Motion.Source.Record, s: PulseSeg, d: Int, steps: Int) {
         val a = m.a
-        val (sl, sr) = pulseShift(d)
-        val xL = m.cx - d + sl * s.q0; val xR = m.cx + d - sr * s.q0
-        val dxL = sl * (s.qT - s.q0); val dxR = -sr * (s.qT - s.q0)
+        val xL = m.cx - d - pulseBack(s.q0); val xR = m.cx + d + pulseBack(s.q0)
+        val dxL = pulseBack(s.q0) - pulseBack(s.qT); val dxR = pulseBack(s.qT) - pulseBack(s.q0)
         val peak = m.w(PulseViz.POSES)
         b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.Level(0)) {
             draw(unit, xL, m.cy, dx = dxL, n = steps, xR = xR, dxR = dxR, ease = s.ease, lvl0 = PulseViz.RULE_LV, lvl1 = PulseViz.RULE_LV,

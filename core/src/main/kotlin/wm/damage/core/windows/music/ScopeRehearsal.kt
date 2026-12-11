@@ -117,7 +117,7 @@ object ScopeRehearsal {
      *  step's tick and both panels — null where it holds; a frame each [every] steps and at each stretch's last. MUS-V1aF: [until]
      *  is the song's place where the window ends the chain (its set changes there): no stretch is planned from it and no step
      *  past it is played; a stretch the planner does not give before it is a failure. MUS-V1c: [d] the plane's disparity the
-     *  chain is laid at (Pulse's scenes at Depth 0, 8 and 16). */
+     *  chain is laid at (Pulse's scenes at [D] and at 0, Music Mode's). */
     internal fun chain(spec: LaneSpec, stretches: Int, every: Int, heard: (Long) -> Long, until: Long = Long.MAX_VALUE, d: Int = D,
                        check: (Long, List<ByteArray>) -> String?): Played {
         val failures = ArrayList<String>(); val notes = ArrayList<String>()

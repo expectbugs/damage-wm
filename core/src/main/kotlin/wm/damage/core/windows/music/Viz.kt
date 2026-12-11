@@ -348,9 +348,10 @@ object ScopeViz : VizRenderer {
  * 0.45·beat, the beat decaying over [DECAY_MS] from the last beat K5 keeps: `PulseFit.keptAt`) as one of nine poses, 0 the rest
  * and [POSES] the peak. Each pose is one level brighter, [Geo.aW] px wider and [Geo.aH] rows taller: every part of the picture is
  * affine in the pose, so ONE easing table moves the size, the level and (on the glasses) the per-lens shift to exact pixels
- * (`MusicMotion.PulseSet`: the far j = 0 pose, as the bars' steps). At stage 5 the glasses play exactly this and bring the whole
- * picture forward on the swell; this paint is the window's truth there (the depth part is the lane's alone) and the phone's frames
- * wherever the glasses do not play it.
+ * (`MusicMotion.PulseSet`: the far j = 0 pose, as the bars' steps). At stage 5 the glasses play exactly this, the whole picture
+ * resting `MusicMotion.PULSE_FWD` px a side behind its chain's plane and one px a side nearer a pose, the peak AT the plane (D248);
+ * this paint is the window's truth there, flat at the plane (the depth part is the lane's alone), and the phone's frames wherever
+ * the glasses do not play it. MUS-V1cF: the peak's width is cut to what [inkBudget] allows at the peak's height ([Geo.aW]).
  *
  * The returned rect is the band the bar can reach, on the grid, not the whole strip: nothing
  * outside that band is ever lit at this r, so pushing the band alone is complete
@@ -359,15 +360,15 @@ object ScopeViz : VizRenderer {
 object PulseViz : VizRenderer {
     override val name = "Pulse"
 
-    /** 0.288–0.299 on the beat, ~0.10 averaged over a track — by far the
+    /** 0.29–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — by far the
      *  quietest of the four, and the reason it is the one to leave on. */
     override val inkBudget = 0.32
 
     /** The swell decays over ~250 ms — long enough to see at 8 fps, short
      *  enough that it is back down before the next beat at 240 bpm. */
     private const val DECAY_MS = 250.0
-    /** The poses past the rest: the level's 4..12 and the shift's 0..8 px are the narrowest parts, and each must move a whole
-     *  step a pose for one table to draw them exactly. */
+    /** The poses past the rest: the level's 4..12 and the depth's 8..0 px a side behind the plane are the narrowest parts, and
+     *  each must move a whole step a pose for one table to draw them exactly. */
     const val POSES = 8
     /** The band's level at rest (today's rest was 3: never dimmer, ruling 5); [POSES] steps up at the peak (12, today's). */
     const val REST_LV = 4
@@ -376,15 +377,18 @@ object PulseViz : VizRenderer {
     val RULE_LV = Level.FAINT / 17
 
     /** Pulse in the strip [a] (inside the 4x2 grid): the band's sizes at each pose, centred on ([cx], [cy]) — the widest leaves
-     *  `MusicMotion.PULSE_FWD` px each side, the room the glasses' forward step sweeps. */
+     *  `MusicMotion.PULSE_FWD` px each side, the room the glasses' depth sweeps (the rest pose that far behind the plane). */
     class Geo(val a: Rect) {
         val maxW = minOf(maxOf(Geometry.X_STEP, Geometry.snapX(a.w * 9 / 10)), a.w - 2 * MusicMotion.PULSE_FWD)
         val maxH = maxOf(Geometry.Y_STEP, Geometry.snapY(a.h / 3))
         val wRest = maxOf(Geometry.X_STEP, Geometry.snapX((maxW * 0.15).roundToInt()))
         val hRest = maxOf(Geometry.Y_STEP, Geometry.snapY((maxH * 0.15).roundToInt()))
-        /** The px and rows a pose adds (today's rest to today's peak in [POSES] whole steps). */
-        val aW = maxOf(0, (maxW - wRest) / POSES)
+        /** The rows a pose adds (today's rest to today's peak in [POSES] whole steps). */
         val aH = maxOf(0, minOf(((maxH - hRest) / POSES.toDouble()).roundToInt(), (a.h - hRest) / POSES))
+        /** The px a pose adds: today's rest to today's peak in [POSES] whole steps, the peak cut to the widest band [inkBudget]
+         *  allows over the strip at the peak's height (MUS-V1cF: the 2-row steps make the peak taller than today's, 18 rows of a
+         *  48-row strip; the peak is the most ink of the nine poses, and the rest is not moved by the cut). */
+        val aW = maxOf(0, (minOf(maxW, (PulseViz.inkBudget * a.w * a.h / h(POSES)).toInt()) - wRest) / POSES)
         val cx = a.x + a.w / 2
         val cy = a.y + a.h / 2
         fun w(q: Int): Int = wRest + aW * q
@@ -420,7 +424,8 @@ object PulseViz : VizRenderer {
     }
 
     /** Pulse at the song's place [pos] into [g]: the strip cleared, the rule, the band at [pose]'s size and level — what the
-     *  glasses' program draws at that place at the plane's disparity (`MusicMotion.PulseSet`) and the phone's frames ([paint]). */
+     *  glasses' program draws at that place, there moved behind the plane by the pose's depth (`MusicMotion.PulseSet`), and the
+     *  phone's frames ([paint]), flat. */
     fun paintPulse(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPose(g, m, pose(data, pos))
 
     /** Pose [q] into [g], the whole picture moved [dx] px (the rehearsal's lens at a step). */

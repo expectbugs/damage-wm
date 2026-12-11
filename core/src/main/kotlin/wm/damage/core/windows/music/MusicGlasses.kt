@@ -2201,7 +2201,7 @@ class MusicGlasses(
                 out.add(l.viz)
             } else if (r != null) {
                 // MUS-V1b (ruling 3): Meter's truth is the same paint as its phone's frames, at the place the time line shows;
-                // MUS-V1c (ruling 2): Pulse's too, at the plane's disparity (the forward step is the lane's alone)
+                // MUS-V1c (ruling 2): Pulse's too, flat at the plane (its depth behind the plane is the lane's alone: D248)
                 val truth = scopeTruth() || meterTruth() || pulseTruth()
                 if (truth) stripZero = clock() - player.positionMs()
                 val painted = try { r.paint(g, l.viz, vizCache[st.track?.id ?: -1], if (truth) shownPos() else player.positionMs()) } catch (e: Exception) {
