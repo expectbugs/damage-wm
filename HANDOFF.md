@@ -10079,3 +10079,9 @@ filled at the first build its list names and checked at every one it names. A st
   oracle; `OverlayCachedPaintTest` pins a canvas moved under a notice in its grace as one copy (watched red with the copy's
   rule of `eeaf2af0`: no copy); its "nothing is landed on a closed box" assertion removed.
 - **Records:** `POPOVER.md` said as built in place (§1 and §10 untouched); what is still spec is named in its §8 only.
+- **POP P7G (the fix stage on the same branch; `private/build087/POP-P7G-built.md`):** a box that holds a picture is never
+  narrower than its picture + 16 (the cap gives; at the `Claude` row's 248 a 304-wide picture had lost 72 columns); no
+  stack step is reserved beneath a box (608 − 2 × its own plane); the selfcheck leg's card fetch attached; the check holds
+  the link's readout and prices each flush whole as his journal does — the two runs inside `PopoverCheckTest` are
+  byte-equal — judges contract 2 only, judges a box from a menu's row as the menu's close plus its own open, and judges a
+  cursor's notch; 22 of its lines FAILED (`POPOVER.md` §3.9's open list), the test asserting exactly that set.

@@ -143,15 +143,13 @@ class Shell(
 
     /**
      * POP P7w (verdict 5; the lead's rulings 2 and 5): what box [s]'s width reads — a deck's cap, the `Popover width` row (the `Claude`
-     * category's for a card from Claude, "global" its Global row; Global's for every other deck), and the largest disparity the box
-     * stands at while it is open: its own plane, or one stack step beneath it where a box beneath sits ([updatePlanes]: never behind
-     * the content). The width gives to that edge, never the depth, and is fixed for the box's life: going beneath wraps nothing again.
+     * category's for a card from Claude, "global" its Global row; Global's for every other deck), and the disparity the box stands
+     * at: its own plane. The width gives to that edge, never the depth. POP P7G (D253 ruling 5): no stack step is reserved beneath
+     * it — the menu's surface holds one box, and only a notice goes beneath one ([updatePlanes]).
      */
     private fun boxLimits(s: MenuSurface.Spec): MenuSurface.Limits {
-        val contentD = contentDepth()
-        val plane = boxPlane(s, contentD)
         val cap = if ((s as? DeckSpec)?.data == true) settings.popoverWidthOf(SettingsCore.CLAUDE) else settings.popoverWidth
-        return MenuSurface.Limits(cap, maxOf(plane, minOf(plane + PopoverStack.STEP, contentD)))
+        return MenuSurface.Limits(cap, boxPlane(s, contentDepth()))
     }
     /**
      * The global font scale AS FAR AS THE BARS CAN TAKE IT.

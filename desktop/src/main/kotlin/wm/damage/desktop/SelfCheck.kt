@@ -753,9 +753,12 @@ object SelfCheck {
         toWindow(shell, "reader")
         val fetchWas = shell.deckFetch
         shell.graceByHand = true                                      // set before any box of the leg arrives
-        shell.services.runOnShell {
-            shell.deckFetch = wm.damage.core.app.DeckFetch.local { s -> if (s == "decks/i1") Snapshot.snapLongCard("i1") else null }
-        }
+        // POP P7G (the P7 review's item 1): the leg's card read by a local fetch ATTACHED to the shell's sink, as the scenes'
+        // (`Snapshot`) and both hosts' are — a fetch set but not attached logs "came while no shell was attached" and the card
+        // never lands; detached and closed in `finally`
+        val fetch = wm.damage.core.app.DeckFetch.local { s -> if (s == "decks/i1") Snapshot.snapLongCard("i1") else null }
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
         suspend fun focused(what: String) {
             repeat(wm.damage.core.shell.Notifications.GRACE_STEPS + 2) {
                 settle(shell, what)
@@ -834,7 +837,9 @@ object SelfCheck {
             awaitTrue("pop: no box left") { !shell.notifications.active && !shell.menuIsOpen }
         } finally {
             shell.graceByHand = false
+            fetch.detach(shell.deckSink)
             shell.services.runOnShell { shell.deckFetch = fetchWas }
+            fetch.close()
         }
     }
 

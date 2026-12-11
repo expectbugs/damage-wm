@@ -2849,10 +2849,9 @@ class OverlayCachedPaintTest {
     /** POP P7w: a deck's body wider than any box gets to be. */
     private val wideDeck = listOf(Block.Text((1..14).joinToString(" ") { "words of a body wider than any box, line $it" }))
 
-    /** POP P7w (ruling 5): the box's width at the largest disparity it stands at while open — its plane [d], or one stack step beneath it
-     *  ([wm.damage.core.shell.PopoverStack.STEP], never behind the content at [contentD]) — inside x 16–624 at [cap]. */
-    private fun edgeWidth(cap: Int, d: Int, contentD: Int): Int =
-        minOf(cap, 608 - 2 * maxOf(d, minOf(d + wm.damage.core.shell.PopoverStack.STEP, contentD)))
+    /** POP P7w (ruling 5): the box's width at the disparity it stands at — its plane [d] (POP P7G, D253 ruling 5: no stack step
+     *  reserved beneath it) — inside x 16–624 at [cap]. */
+    private fun edgeWidth(cap: Int, d: Int): Int = minOf(cap, 608 - 2 * d)
 
     /**
      * POP P7w (verdict 5; the lead's rulings 2 and 3): at Global Depth 0, where no disparity narrows the edge, a deck's box measures to
@@ -2898,8 +2897,8 @@ class OverlayCachedPaintTest {
 
     /**
      * POP P7w (ruling 5; `POPOVER.md` §3.3, "the box plus its disparity stays inside x 16–624"): the width gives, never the depth. At each
-     * of the four heights, Global Depth 16 and `Popover width` 608: a deck (plane 0; one stack step beneath it would be 4: 600 wide), and
-     * a card from Claude at its Depth 12 (plane 12, beneath it 16: 576 wide), alone and with its ask beneath it at 16. The box's region in
+     * of the four heights, Global Depth 16 and `Popover width` 608: a deck (plane 0: 608 wide), and a card from Claude at its Depth 12
+     * (plane 12: 584 wide; POP P7G removed the step reserved beneath it), alone and with its ask beneath it at 16. The box's region in
      * the plane map lies inside the edge at its disparity, its width is the rule's, and the glass is the truth on both lenses. Watched red
      * with the edge taken out of the width (the card 608 wide at plane 12 reaches x 4).
      */
@@ -2924,7 +2923,7 @@ class OverlayCachedPaintTest {
                 println("OverlayCachedPaintTest: P7w, $what: the box $box at $d, the planes ${planes.joinToString { "${it.rect}@${it.disparity}" }}")
                 assertEquals(plane, d, "$what: the shape guard: the box's plane")
                 assertTrue(box.x - d >= MenuSurface.EDGE && box.right + d <= 640 - MenuSurface.EDGE, "$what: the box $box at $d inside x 16–624")
-                assertEquals(edgeWidth(608, d, 16), box.w, "$what: the widest the edge leaves at $d and one step beneath")
+                assertEquals(edgeWidth(608, d), box.w, "$what: the widest the edge leaves at $d")
                 r.assertGlassIsTruth(what)
             }
             for (h in heights) {
@@ -2954,9 +2953,65 @@ class OverlayCachedPaintTest {
     }
 
     /**
+     * POP P7G (D253 ruling 1; the P7w review's finding 1): a box that holds a picture is never narrower than its picture + 16 — the cap
+     * gives, the picture never. At the `Claude` row's 248, at 352 and 480, the photograph's card (a 304-wide picture): its box is 320
+     * and its body holds every column of the picture; the picture's first line in sight is on the glass, where it is placed, as it is
+     * at the row's 480, where the box was never narrower (both lenses); the glass is the truth. Watched red on `93d36357` (the box 248: the picture's
+     * right 72 columns not drawn).
+     */
+    @Test
+    fun aBoxThatHoldsAPictureIsNeverNarrowerThanItsPicture_P7G(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val heights = listOf(352, 480)
+            val ids = heights.flatMap { h -> listOf(480, 248).map { w -> "q$w-$h" } }
+            val cards = ids.flatMap { id -> listOf("decks/$id" to photoCard(id),
+                "decks/$id/0" to wm.damage.core.app.Decks.describePicture(id, 0, PHOTO_STRIP)) }.toMap()
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            class Seen(val box: Rect, val body: Rect, val zone: Rect, val glass: List<IntArray>)
+            /** The open card's box and body, and the glass over its picture's first line in sight, where the picture is placed
+             *  (centred in the body: `PopoverBlocks`' blit) — a line may wrap otherwise at another width, so the place may move. */
+            suspend fun seen(what: String): Seen = r.sample(what) {
+                val l = r.shell.layout
+                val b = m.bodyOf(m.current()!!, l)!!
+                val body = m.bodyRect(l)!!
+                val first = b.lines.indices.first { b.lines[it].art?.image != null }
+                check(first < b.visible) { "$what: the shape guard: the picture's first line is in sight" }
+                val pitch = body.h / b.visible
+                val z = Rect(body.x + maxOf(0, (body.w - 304) / 2), body.y + (first - m.scroll) * pitch, 304, pitch)
+                Seen(m.rect(l)!!, body, z, glassRows(r, Rect(z.x, 0, z.w, 0), z.y, z.h))
+            }
+            for (h in heights) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = 480) } }
+                openFromNotice(r, "q480-$h", "the photograph's card at the row's 480, $h", pictures = true)
+                val ref = seen("at 480, $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "closed at 480, $h")
+                r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = 248) } }
+                openFromNotice(r, "q248-$h", "the photograph's card at the row's 248, $h", pictures = true)
+                val at = seen("at 248, $h")
+                println("OverlayCachedPaintTest: P7G, the photograph's card at the Claude row's 248 at $h: the box ${at.box}, its body ${at.body}" +
+                    " (at 480: ${ref.box})")
+                assertEquals(320, at.box.w, "at 248, $h: the box holds the 304-wide picture and 16 — the cap gives")
+                assertTrue(at.body.w >= 304, "at 248, $h: the body ${at.body} holds every column of the picture")
+                for (k in 0..1) assertTrue(ref.glass[k].contentEquals(at.glass[k]),
+                    "at 248, $h: the picture's first line ${at.zone} on the ${if (k == 0) "left" else "right"} lens is as at 480 (${ref.zone}) — the picture whole")
+                r.assertGlassIsTruth("the photograph's card at 248, $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "closed at 248, $h")
+            }
+            f.close()
+        } finally { r.close() }
+    }
+
+    /**
      * POP P7w (rulings 1, 5): a notch inside a card at the narrowest and the widest `Popover width` is a copy and a fill, as at the
-     * default (P6e's pins, which run at 480): at 352 and 480, a long wide card at the `Claude` row's 248 and 608 (600 at Global Depth 8: the
-     * edge one stack step beneath) notched a line down — one copy inside the body, nothing over the lines it kept, its first flush at most
+     * default (P6e's pins, which run at 480): at 352 and 480, a long wide card at the `Claude` row's 248 and 608 (608 at Global Depth 8 too:
+     * the card at plane 0, no step reserved beneath it since POP P7G) notched a line down — one copy inside the body, nothing over the lines it kept, its first flush at most
      * [TEXT_NOTCH] — and the glass the truth on both lenses.
      */
     @Test
@@ -2973,7 +3028,7 @@ class OverlayCachedPaintTest {
                 r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
                 r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = w) } }
                 openFromNotice(r, "n$h-$w", "the long card at $w at $h")
-                assertEquals(edgeWidth(w, 0, 8), r.sample("its box") { r.shell.menu.rect(r.shell.layout)!!.w }, "the card at $w at $h")
+                assertEquals(edgeWidth(w, 0), r.sample("its box") { r.shell.menu.rect(r.shell.layout)!!.w }, "the card at $w at $h")
                 val down = notchInside(r, "a notch down the card at $w at $h", 1)
                 println("OverlayCachedPaintTest: P7w, a text card's notch at $w at $h (measured, simulator): ${price(down)}")
                 assertTrue(batchBytes(down.flushes.first()) <= TEXT_NOTCH, "the card at $w at $h: its notch's first flush at most $TEXT_NOTCH B: ${price(down)}")
@@ -3053,7 +3108,7 @@ class OverlayCachedPaintTest {
             r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Stats", wideDeck), rows) }; r.calm("a deck")
             val (w0, lines0) = box("the deck at 480")
             assertEquals(480, w0, "the shape guard: the deck at the default cap")
-            for ((w, at) in listOf(320 to 320, 608 to edgeWidth(608, 0, 8), 248 to 248)) {
+            for ((w, at) in listOf(320 to 320, 608 to edgeWidth(608, 0), 248 to 248)) {
                 val before = box("before $w").second
                 r.shell.updateSettings { it.copy(popoverWidth = w) }; r.calm("the row to $w")
                 val (now, lines) = box("the deck after the row went to $w")

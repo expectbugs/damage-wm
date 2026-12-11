@@ -178,8 +178,8 @@ class MenuSurface(private val text: TextRasterizer) {
 
     /**
      * POP P7w (verdict 5; the lead's rulings 2 and 5): what a box's width reads besides its words, asked at each wrap — a deck's [Limits.cap]
-     * (the `Popover width` row: Global's, or the `Claude` category's for a card from Claude) and the largest [Limits.disparity] the box
-     * stands at while it is open (its own plane, and one stack step beneath it). The shell sets it ([Shell]); a surface on its own takes
+     * (the `Popover width` row: Global's, or the `Claude` category's for a card from Claude) and the [Limits.disparity] the box stands
+     * at (its own plane; POP P7G: no step reserved beneath it). The shell sets it ([Shell]); a surface on its own takes
      * Global's default cap at plane 0.
      */
     data class Limits(val cap: Int, val disparity: Int)
@@ -286,16 +286,22 @@ class MenuSurface(private val text: TextRasterizer) {
     }
 
     /** The widest [s]'s box is at [l], inside the edge at its disparity ([limits]): a menu's the edge's; a confirm's [CONFIRM_W] at 100 %,
-     *  grown with the face as [W] is (D96 item 7); a deck's its cap, the row's (POP P7w, ruling 2). */
+     *  grown with the face as [W] is (D96 item 7); a deck's its cap, the row's (POP P7w, ruling 2) — POP P7G (D253 ruling 1): never
+     *  narrower than its widest picture + 16, on the grid; the cap gives, the picture never (a picture is pixels: its columns past the
+     *  body are not drawn), and the edge holds over both (a picture is at most 304 wide, the edge at least 576). */
     private fun widest(l: Layout, s: Spec): Int {
         val lim = limits(s)
         val edge = edgeW(l, lim.disparity)
         return when {
             s.body == null -> edge
-            s is DeckSpec -> minOf(lim.cap, edge)
+            s is DeckSpec -> minOf(maxOf(lim.cap, pictureW(s)), edge)
             else -> Geometry.snapX((CONFIRM_W * rowH() / ROW_H).coerceAtMost(edge))
         }
     }
+
+    /** POP P7G: the least box that holds [s]'s widest picture whole (its described width + 16, up to the grid); 0 for none. */
+    private fun pictureW(s: DeckSpec): Int =
+        s.body?.filterIsInstance<Block.Image>()?.maxOfOrNull { Geometry.snapX(it.w + 16 + Geometry.X_STEP - 1) } ?: 0
 
     /** "Nothing is cut": a confirm's or a deck's title and rows are one line each (the body wraps); one wider than the widest box raises
      *  — asked by the shell before it touches anything for the box. */
@@ -763,7 +769,9 @@ class NoticeSurface(private val text: TextRasterizer) {
      *  3. the source alone and the badge at the right — the time gives way;
      *  4. the source alone cut to its longest prefix with the mark ([Draw.fit]) and the badge — `DESIGN.md` §2.4 rule 3: the source
      *     is a handle and the cut is advertised (D249). Measured (`NoticeActionsTest`): only the silent form reaches it, at 130 %
-     *     with a two-digit badge, and that box shows in the window form on wake, where every source the product holds is whole.
+     *     with a two-digit badge. After a wake only the box still up is drawn again, in the window form, where every source the
+     *     product holds is whole; a box the silent drop took after its 5 s ([Notifications.dropSilent]) is not shown again on the
+     *     glasses (POP P7G, D253 ruling 4: nothing built for it).
      *  In [box]: the words from 8 px in, the time 8 px in from the right, 6 px between the words, the badge and the time. */
     fun header(source: String, time: String, badge: String?, box: Rect): Header {
         fun w(s: String) = text.measure(Draw.dynamic(text, s, fSmall), fSmall)

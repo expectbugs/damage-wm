@@ -76,7 +76,7 @@ class NoticeActionsTest {
      * POP P7w: every source the product can put in a notice's header, collected from the code: the shell's own sources (each a
      * `"DAMAGE · $source"`: what `notifyInternal`, `notifyFromHost`, `raiseFault` and `raiseHostFault` are called with, a fault's
      * `source = "…"`, a window's id for its own notices, the record's `NOTICE_SOURCE` and `SOURCE` constants, the literal handles) and
-     * the phone's error notices (the logged ERROR's tag, through `notifyInternal`). The record's `claude` is a window id's sibling: named.
+     * the phone's error notices (the logged ERROR's tag, through `notifyInternal`: written in the call or as the file's `const val TAG`). The record's `claude` is a window id's sibling: named.
      */
     private fun sources(): Set<String> {
         var root = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath()
@@ -85,12 +85,13 @@ class NoticeActionsTest {
         val named = Regex("""(?:source = |NOTICE_SOURCE = |const val SOURCE = |const val WINDOW = |"DAMAGE · )"([^"$]+)"""")
         val handle = Regex(""""DAMAGE · ([a-z]+)"""")
         val tags = Regex("""Log\.e\(\s*"([^"$]+)"""")
+        val tagConst = Regex("""const val TAG = "([^"$]+)"""")       // POP P7G (the P7w review's finding 3): `Log.e(TAG, …)`
         val out = sortedSetOf("claude")
         for (dir in listOf("core/src/main/kotlin", "desktop/src/main/kotlin", "phone/src/main/kotlin")) Files.walk(root.resolve(dir)).use { files ->
             for (f in files.filter { it.toString().endsWith(".kt") }) {
                 val t = Files.readString(f)
                 for (re in listOf(calls, named, handle)) re.findAll(t).forEach { out += it.groupValues[1] }
-                if (!dir.startsWith("desktop")) tags.findAll(t).forEach { out += it.groupValues[1] }     // the PC's logged errors are no notices
+                if (!dir.startsWith("desktop")) for (re in listOf(tags, tagConst)) re.findAll(t).forEach { out += it.groupValues[1] }     // the PC's logged errors are no notices
             }
         }
         out.removeAll { it.isBlank() || it.length > 40 || ' ' in it }        // a lyric's or a feed item's `source = "…"` is no notice's

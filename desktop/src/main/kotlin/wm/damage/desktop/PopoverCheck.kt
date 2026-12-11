@@ -4,10 +4,15 @@ import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import wm.damage.core.app.Confirm
@@ -35,8 +40,10 @@ import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.DisplayOp
 import wm.damage.core.transport.Emit
 import wm.damage.core.transport.FlushRequest
+import wm.damage.core.transport.LinkState
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.Transport
+import wm.damage.core.transport.TransportEvent
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.EvenHubMsg
 
@@ -50,17 +57,22 @@ import wm.damage.core.wire.EvenHubMsg
  * row (Files' Stats form) and a card by its address (Files' door, `ShellServices.openCard`). Each box at the four heights,
  * on contract 2 and on contract 1, with Cached text on and off: its open, a notch inside it, its dismiss. One line a case
  * in `DIR/popover-check.txt` and on stdout: the open's first flush, the flushes after it, the notch's and the dismiss's
- * first flush, each with its size band's median time (modeled, `REMINDER.md`'s LE 2M table), and `held`, `FAILED: …` or
- * `no bound in §3.9`. Judged with Cached text on, by §3.9 as the lead ruled (P7 ruling 2): a text-only open's first flush
- * at most 1,024 B; a notch inside a body at most 500 B; a dismiss at most 3,072 B; a box opened over another steps that
- * one back in the open's own flush. A chart's and a picture card's open, the flushes after the first, a cursor's notch and
- * every figure with Cached text off are printed with "no bound".
+ * first flush, each with its size band's median time (modeled, `REMINDER.md`'s LE 2M table), and `held`, `FAILED: …`,
+ * `no bound in §3.9` or `not judged: contract 1`. Judged on contract 2 with Cached text on, by §3.9 as the lead ruled (P7
+ * ruling 2; P7G, D256 ruling 2): a text-only open's first flush at most 1,024 B; a notch inside a box — a body's line or a
+ * cursor's row — at most 500 B; a dismiss at most 3,072 B. A box opened by a row of another box: the flush that closes the
+ * first is judged as a dismiss and the new box as an open — by its own first flush where the two go apart (an answer that
+ * lands after the menu's close), by the sub-messages that reach into its own rect where both ride one flush (a confirm
+ * from a menu's row). A chart's and a picture card's open, the flushes after the first, every figure with Cached text off
+ * (`no bound in §3.9`) and every figure on contract 1 (not his path: printed, not judged) carry no bound.
  *
- * Bytes are each flush's sub-messages with their 2 B lengths, as the encoder builds them (`Emit`, `CfwModes`; the unit of
- * `OverlayCachedPaintTest.batchBytes` and of §3.9's simulator figures), the status bar's cells left out: its readout rides
- * a gesture's later flushes with the link's measured rate, which differs run to run. A case is read on the first pass whose
- * figures equal the pass before it (a face gains the glyphs it draws over its first opens). The table holds no time and no
- * path: two runs give equal files.
+ * Bytes are each flush as the transport writes it — the mode-8 batch with its head, every sub-message with its 2 B length,
+ * the bars' cells, a motion CLOSE and the local rules' tail included; a cache write its images — the figure the transport's
+ * `FlushDone` reports and his journal's `bytes` column holds (`CfwTransportBase.laneFlush`). The link the shell reads is
+ * the simulator's with its measured terms held at their defaults ([Held]): the status bar's readout (bytes a second, the
+ * ack's mean) is wall-clock on the simulator and rides any flush that repaints the bar. A case is read on the first pass
+ * whose figures equal the pass before it (a face gains the glyphs it draws over its first opens), at most [MAX_PASSES]. The
+ * table holds no time and no path: two runs give equal files (`PopoverCheckTest`).
  *
  * The bounds (the local check's form): `main` hands this the directory before the config is read, so nothing under
  * `~/.damage` is read; the shell's transport is the simulator's, no port is bound, no window opens (headless), no record
@@ -75,30 +87,34 @@ object PopoverCheck {
     private const val OPEN_MAX = 1024
     private const val NOTCH_MAX = 500
     private const val DISMISS_MAX = 3072
-    private const val MAX_PASSES = 6
+    private const val MAX_PASSES = 3
     private const val WAIT_MS = 20_000L
     private val CLOCK = Shell.LocalClock(12, 0, "12:00", "PM")
 
+    /** How a box opens: by a gesture on its own ([ALONE]); from a menu's row, the menu's close and the box's open in one flush
+     *  ([ROW]); from a menu's row, the box landing after the menu's close ([AFTER_CLOSE]: an answer that comes later). */
+    private enum class From { ALONE, ROW, AFTER_CLOSE }
+
     /** A box the check opens: [text] its open is text only (judged ≤ 1 KB); [body] a notch scrolls its body (else it moves a
-     *  cursor); [stacked] it opens over another box, which steps back. */
-    private class Fixture(val name: String, val text: Boolean, val body: Boolean, val stacked: Boolean = false)
+     *  cursor); [from] how it opens. */
+    private class Fixture(val name: String, val text: Boolean, val body: Boolean, val from: From = From.ALONE)
 
     private val FIXTURES = listOf(
         Fixture("menu", text = true, body = false),
         Fixture("notice-rows", text = true, body = false),
-        Fixture("confirm-1", text = true, body = false),
+        Fixture("confirm-1", text = true, body = false, from = From.ROW),
         Fixture("confirm-2", text = true, body = false),
         Fixture("deck-text", text = true, body = true),
         Fixture("deck-long", text = true, body = true),
-        Fixture("deck-row", text = true, body = true),
+        Fixture("deck-row", text = true, body = true, from = From.AFTER_CLOSE),
         Fixture("chart-bars", text = false, body = true),
         Fixture("chart-line", text = false, body = true),
         Fixture("chart-gauge", text = false, body = true),
         Fixture("image", text = false, body = true),
         Fixture("ask-check", text = true, body = false),
         Fixture("ask-radio", text = true, body = false),
-        Fixture("card-ask", text = true, body = true, stacked = true),
-        Fixture("card-files", text = true, body = true),
+        Fixture("card-ask", text = true, body = true),
+        Fixture("card-files", text = true, body = true, from = From.AFTER_CLOSE),
     )
     private val CONFIGS = listOf(2 to true, 2 to false, 1 to true, 1 to false)
 
@@ -106,30 +122,36 @@ object PopoverCheck {
     internal fun caseKeys(): List<String> = CONFIGS.flatMap { (c, on) -> HEIGHTS.flatMap { h -> FIXTURES.map { f -> key(c, on, h, f.name) } } }
     private fun key(c: Int, on: Boolean, h: Int, name: String) = "c$c ${if (on) "on " else "off"} h$h ${name.padEnd(11)}"
 
-    /** [only]: the fixtures to run (a lane's look at a few; null: all); [trace]: each measured step's flushes, op by op. */
-    fun run(outDir: Path, out: PrintStream = System.out, only: Set<String>? = null, trace: PrintStream? = null): Int {
+    /** [only]: the fixtures to run (a lane's look at a few; null: all); [trace]: each measured step's flushes, op by op, each
+     *  flush with the transport's id and bytes; [journal]: a directory where each contract's shell keeps its journal (a trace's
+     *  `cacheMiss` per flush, by the same id); [configs]: the contracts and Cached text settings to run (a trace's few). */
+    internal fun run(outDir: Path, out: PrintStream = System.out, only: Set<String>? = null, trace: PrintStream? = null,
+                     journal: Path? = null, configs: List<Pair<Int, Boolean>> = CONFIGS): Int {
         Files.createDirectories(outDir)
         val work = outDir.resolve(WORK)
         val lines = ArrayList<String>()
         val failures = ArrayList<String>()
         val header = listOf(
             "popover-check: every popover box on the simulator — contract 2 and 1, Cached text on and off, the four heights",
-            "bytes: each flush's sub-messages with their 2 B lengths, the status bar's cells left out; read on the first pass equal to the one before",
+            "bytes: each flush whole as the transport writes it (the batch, the bars, the tail; his journal's bytes), the link's readout held; " +
+                "read on the first pass equal to the one before",
             "times: modeled, REMINDER.md's LE 2M medians by size (< 500 B 71 · 0.5–1.5 KB 98 · 1.5–3 KB 193 · 3–6 KB 276 ms)",
-            "judged with Cached text on (POPOVER.md §3.9): a text-only open's first flush ≤ 1,024 B · a notch inside a body ≤ 500 B · " +
-                "a dismiss ≤ 3,072 B · a box over a box steps it back in the open's own flush",
-            "open = its first flush · after = the flushes that follow (count, bytes) · notch = a notch inside the body (cursor: on a row) · " +
-                "dismiss = a double tap's first flush")
+            "judged on contract 2 with Cached text on (POPOVER.md §3.9): a text-only open's first flush ≤ 1,024 B · a notch inside a box " +
+                "(a body's line, a cursor's row) ≤ 500 B · a dismiss ≤ 3,072 B; contract 1 printed, not judged (not his path)",
+            "open = its first flush · after = the flushes that follow (count, bytes) · notch = a notch inside the body · cursor = a notch on " +
+                "the rows · dismiss = a double tap's first flush · from a menu's row: close = the flush that closes the menu (a dismiss), " +
+                "own rect = the sub-messages reaching into the new box's rect where both ride one flush")
         val status = try {
             runBlocking {
-                for ((contract, cached) in CONFIGS) {
-                    val rig = Rig(Files.createDirectories(work.resolve("c$contract-${if (cached) "on" else "off"}")), contract, cached, trace)
+                for ((contract, cached) in configs) {
+                    val name = "c$contract-${if (cached) "on" else "off"}"
+                    val rig = Rig(Files.createDirectories(work.resolve(name)), contract, cached, trace, journal?.resolve("$name.journal"))
                     try {
                         rig.up()
                         for (h in HEIGHTS) {
-                            val l = rig.height(h)
+                            rig.height(h)
                             for (f in FIXTURES.filter { only == null || it.name in only }) {
-                                val (line, fails) = rig.case(f, l, key(contract, cached, h, f.name))
+                                val (line, fails) = rig.case(f, key(contract, cached, h, f.name))
                                 lines += line
                                 failures += fails.map { "${key(contract, cached, h, f.name).trim()}: $it" }
                                 out.println(line)
@@ -155,9 +177,10 @@ object PopoverCheck {
         return if (status == null && failures.isEmpty()) 0 else 1
     }
 
-    /** One pass's figures: the open's flushes, the notch's first (null: it sent nothing), the dismiss's, and for a stacked
-     *  box whether the open's first flush stepped the box beneath back. */
-    private data class Fig(val open: List<Int>, val notch: Int?, val dismiss: List<Int>, val step: Boolean?)
+    /** One pass's figures: the open's flushes (bytes each), where the box's own first flush is among them ([ownAt]: 0, or 1 and
+     *  later after a menu's close; null: none reached its rect), the bytes of the open's first flush that reach into the box's own
+     *  rect ([ownRect], a box from a menu's row in one flush), the notch's first flush (null: it sent nothing), the dismiss's. */
+    private data class Fig(val open: List<Int>, val ownAt: Int?, val ownRect: Int?, val notch: Int?, val dismiss: List<Int>)
 
     /** The window under the boxes: rows of text; a tap opens its menu, whose rows open the confirms, the Stats deck and a
      *  card by its address. */
@@ -202,23 +225,58 @@ object PopoverCheck {
         }
     }
 
-    /** The transport's flushes as the shell submits them (the simulator's transport underneath, unchanged). */
-    private class Spy(private val inner: Transport) : Transport by inner {
-        private val flushes = ArrayList<FlushRequest>()
+    /** A flush the shell submitted: its id, its ops, and the bytes the transport wrote for it (null until its `FlushDone`). */
+    private class Sent(val id: Long, val flush: FlushRequest, @Volatile var bytes: Int? = null)
+
+    /** The transport's flushes as the shell submits them, each priced by the transport's own `FlushDone` (the simulator's
+     *  transport underneath, unchanged); the link the shell reads held ([Held]). */
+    private class Spy(private val inner: Transport, scope: CoroutineScope) : Transport by inner {
+        private val flushes = ArrayList<Sent>()
+        private val done = HashMap<Long, Int>()
+        override val state: StateFlow<LinkState> = Held(inner.state)
+        init {
+            // subscribed before the shell starts (UNDISPATCHED: the collector is in place when this returns)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                inner.events.collect { e ->
+                    if (e is TransportEvent.FlushDone) synchronized(flushes) {
+                        val b = if (e.ok) e.bytes else -1
+                        flushes.lastOrNull { it.id == e.id }?.let { it.bytes = b } ?: done.put(e.id, b)
+                    }
+                }
+            }
+        }
         override suspend fun submit(flush: FlushRequest): Long {
-            synchronized(flushes) { flushes.add(flush) }
-            return inner.submit(flush)
+            val id = inner.submit(flush)
+            synchronized(flushes) { flushes.add(Sent(id, flush, done.remove(id))) }
+            return id
         }
         fun count(): Int = synchronized(flushes) { flushes.size }
-        fun since(n: Int): List<FlushRequest> = synchronized(flushes) { flushes.drop(n) }
+        fun since(n: Int): List<Sent> = synchronized(flushes) { flushes.drop(n) }
     }
 
-    private class Rig(work: Path, contract: Int, private val cached: Boolean, private val trace: PrintStream?) {
+    /**
+     * POP P7G (D256 ruling 1): the link as the shell reads it, its measured terms held at [LinkState]'s defaults — on the
+     * simulator the ack's mean, the rate, the floor and the transfer term follow the wall clock, and the status bar's readout
+     * (`Shell.chromeState`'s `thru`) and the link's pacing read them. Everything else is the transport's own, read through.
+     */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class Held(private val inner: StateFlow<LinkState>) : StateFlow<LinkState> {
+        override val value: LinkState get() = hold(inner.value)
+        override val replayCache: List<LinkState> get() = listOf(value)
+        override suspend fun collect(collector: FlowCollector<LinkState>): Nothing = inner.collect { collector.emit(hold(it)) }
+        private companion object {
+            val AT = LinkState()
+            fun hold(s: LinkState) = s.copy(ackMsEma = AT.ackMsEma, bytesPerSecEma = AT.bytesPerSecEma, floorMsEma = AT.floorMsEma,
+                transferMsPerKbEma = AT.transferMsPerKbEma, floorSamples = AT.floorSamples, transferSamples = AT.transferSamples)
+        }
+    }
+
+    private class Rig(work: Path, private val contract: Int, private val cached: Boolean, private val trace: PrintStream?, journal: Path?) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val sim = GlassFirmwareSim().also { if (contract >= 2) it.damageContract = contract }
-        private val spy = Spy(SimTransport(sim, scope, SimTransport.Timing(instant = true)))
+        private val spy = Spy(SimTransport(sim, scope, SimTransport.Timing(instant = true)), scope)
         private val text = CachedText(AwtText())
-        val shell = Shell(text, spy, Persistence(work.resolve("state.json")), null, scope) { CLOCK }
+        val shell = Shell(text, spy, Persistence(work.resolve("state.json")), journal, scope) { CLOCK }
         private val cards: Map<String, JsonObject> = mapOf(
             "decks/h1" to Snapshot.snapCard08h(), "decks/j1" to Snapshot.snapCard08h(), "decks/i1" to Snapshot.snapLongCard("i1"),
             "decks/cb" to Snapshot.snapChartCard("cb", "bars"), "decks/cl" to Snapshot.snapChartCard("cl", "line"),
@@ -287,16 +345,23 @@ object PopoverCheck {
 
         private suspend fun gesture(type: Int, what: String) { shell.postGesture(type); settle(what) }
 
-        /** [act] settled ([until] read first), as the flushes it sent. */
-        private suspend fun measure(what: String, until: (() -> Boolean)? = null, act: () -> Unit): List<FlushRequest> {
+        /** [act] settled ([until] read first), as the flushes it sent, each priced by its `FlushDone` (a flush that wrote nothing
+         *  left out). */
+        private suspend fun measure(what: String, until: (() -> Boolean)? = null, act: () -> Unit): List<Sent> {
             settle("$what (before)")
             val n0 = spy.count()
             act()
             if (until != null) await(what, until)
             settle(what)
-            return spy.since(n0).also { fs ->
-                trace?.println("  $what: " + fs.joinToString(" | ") { f -> f.ops.joinToString(" ") { op -> shape(op) } })
+            val t0 = System.currentTimeMillis()
+            while (spy.since(n0).any { it.bytes == null }) {
+                if (System.currentTimeMillis() - t0 > WAIT_MS) error("$what: a flush's FlushDone never came — ${shell.quiescenceReport()}")
+                delay(5)
             }
+            return spy.since(n0).also { fs ->
+                fs.firstOrNull { it.bytes!! < 0 }?.let { error("$what: the flush #${it.id} was refused (${it.flush.label})") }
+                trace?.println("  $what: " + fs.joinToString(" | ") { f -> "#${f.id} ${f.bytes} B: " + f.flush.ops.joinToString(" ") { op -> shape(op) } })
+            }.filter { it.bytes!! > 0 }
         }
 
         /** The box's grace stepped by hand until it takes focus. */
@@ -349,10 +414,9 @@ object PopoverCheck {
         private fun cardOpen(): Boolean = shell.menuIsOpen && shell.menuConfirm == null && shell.menuLabels.isEmpty()
 
         /** One pass of [f]: brought to its open, opened, a notch, dismissed, cleared. */
-        private suspend fun pass(f: Fixture, l: Layout): Fig {
+        private suspend fun pass(f: Fixture): Fig {
             val w = f.name
-            var beneath: List<Rect> = emptyList()
-            val open: List<FlushRequest> = when (w) {
+            val open: List<Sent> = when (w) {
                 "menu" -> measure("$w: open", { shell.menuIsOpen }) { shell.postGesture(EvenHubMsg.EV_CLICK) }
                 "confirm-1" -> { menuRow(Under.RENAME, w); measure("$w: open", { shell.menuConfirm?.second == false }) { shell.postGesture(EvenHubMsg.EV_CLICK) } }
                 "confirm-2" -> {
@@ -376,8 +440,6 @@ object PopoverCheck {
                 "card-ask" -> {
                     deckNotice(Snapshot.snapAsk("j1", "Which build goes on the phone tonight?", false, null, listOf("The staged one", "Last week's"),
                         doc = "decks/j1"), w)
-                    beneath = shell.sampleIdle { shell.comp.planes.filter { it.disparity == 0 }.map { it.rect } } ?: error("$w: no sample")
-                    check(beneath.isNotEmpty()) { "$w: the ask is not on plane 0" }
                     measure("$w: open", { cardOpen() }) { shell.postGesture(EvenHubMsg.EV_CLICK) }
                 }
                 else -> {
@@ -394,33 +456,29 @@ object PopoverCheck {
                     measure("$w: open", { cardOpen() }) { shell.postGesture(EvenHubMsg.EV_CLICK) }
                 }
             }
-            val box = open.filter { boxBytes(it, l) > 0 }
-            val step = if (!f.stacked) null else {
-                // the box beneath at its plane now (one step back) — the open's FIRST flush must carry it there (§3.9's row)
-                // — judged on the part of it the new box leaves in sight; where the new box covers it whole there is no step to see
-                val now = shell.sampleIdle { shell.comp.planes } ?: error("$w: no sample")
-                val top = now.filter { it.disparity == 0 }.map { it.rect }
-                val seen = beneath.filter { b -> top.none { it.contains(b) } }
-                trace?.println("  $w: beneath $beneath, on top $top, in sight $seen")
-                if (seen.isEmpty()) null else {
-                    val back = now.filter { p -> p.disparity > 0 && seen.any { it.intersect(p.rect) != null } }.map { it.disparity }.toSet()
-                    back.isNotEmpty() && box.firstOrNull()?.ops?.any { op -> nominal(op)?.let { (r, d) -> d in back && seen.any { it.intersect(r) != null } } == true } == true
-                }
+            // a box from a menu's row: its own rect (nominal, at its plane), where the menu's close and its open part
+            var ownAt: Int? = 0
+            var ownRect: Int? = null
+            if (f.from != From.ALONE) {
+                val box = shell.sampleIdle { listOfNotNull(shell.menu.rect(shell.layout)) }?.singleOrNull() ?: error("$w: no sample of the box's rect")
+                fun inBox(op: DisplayOp) = nominal(op)?.first?.let { it.intersect(box) != null } == true
+                if (f.from == From.ROW) ownRect = open.firstOrNull()?.flush?.ops?.filter(::inBox)?.sumOf { 2 + subBytes(it) }
+                else ownAt = open.indices.firstOrNull { i -> i >= 1 && open[i].flush.ops.any(::inBox) }
+                trace?.println("  $w: the box's rect $box; its own first flush ${ownAt ?: "none"}; its own rect's bytes ${ownRect ?: "-"}")
             }
             if (w.startsWith("notice") || w.startsWith("ask")) focus(w)
             val notch = measure("$w: a notch") { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
             val dismiss = measure("$w: dismiss") { shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }
             clear(w)
-            return Fig(box.map { boxBytes(it, l) }, notch.map { boxBytes(it, l) }.firstOrNull { it > 0 },
-                dismiss.map { boxBytes(it, l) }.filter { it > 0 }, step)
+            return Fig(open.map { it.bytes!! }, ownAt, ownRect, notch.firstOrNull()?.bytes, dismiss.map { it.bytes!! })
         }
 
         /** [f] read until two passes agree, as its line and its failures. */
-        suspend fun case(f: Fixture, l: Layout, key: String): Pair<String, List<String>> {
+        suspend fun case(f: Fixture, key: String): Pair<String, List<String>> {
             var last: Fig? = null
             var fig: Fig? = null
             for (k in 1..MAX_PASSES) {
-                fig = pass(f, l)
+                fig = pass(f)
                 trace?.println("$key pass $k: $fig")
                 if (fig == last) break
                 last = fig
@@ -428,38 +486,42 @@ object PopoverCheck {
             }
             val moving = fig == null
             val x = fig ?: last!!
+            val judged = contract == 2 && cached
             val fails = ArrayList<String>()
             val parts = ArrayList<String>()
+            /** [v] as its part, judged against [max] where [bounded] (a failure says [what]). */
+            fun part(word: String, v: Int, max: Int, bounded: Boolean, what: String): String {
+                if (judged && bounded && v > max) fails += "$what $v B > $max B"
+                return "$word ${b(v)}${if (judged && bounded) "" else " no bound"}"
+            }
             if (moving) fails += "its figures still moved after $MAX_PASSES passes"
             val first = x.open.firstOrNull()
-            if (first == null) fails += "the open sent nothing" else {
-                val bounded = cached && f.text
-                if (bounded && first > OPEN_MAX) fails += "the open's first flush $first B > $OPEN_MAX B"
-                parts += "open ${b(first)}${if (bounded) "" else " no bound"}"
+            if (first == null) fails += "the open sent nothing" else when (f.from) {
+                From.ALONE -> parts += part("open", first, OPEN_MAX, f.text, "the open's first flush")
+                From.ROW -> {
+                    parts += part("close", first, DISMISS_MAX, true, "the menu's close and the box's open, one flush,")
+                    parts += part("own rect", x.ownRect ?: 0, OPEN_MAX, f.text, "the box's own rect in it")
+                }
+                From.AFTER_CLOSE -> {
+                    parts += part("close", first, DISMISS_MAX, true, "the menu's close")
+                    val own = x.ownAt?.let { x.open[it] }
+                    if (own == null) fails += "the box's own first flush never came" else parts += part("open", own, OPEN_MAX, f.text, "the box's own first flush")
+                }
             }
-            parts += if (x.open.size > 1) "after ${x.open.size - 1}: ${x.open.drop(1).sum()} B" else "after none"
+            val afterFrom = (x.ownAt ?: 0) + 1
+            parts += if (x.open.size > afterFrom) "after ${x.open.size - afterFrom}: ${x.open.drop(afterFrom).sum()} B" else "after none"
             val notch = x.notch
             parts += when {
                 notch == null -> if (f.body) "notch none (the body fits)" else "cursor none"
-                f.body -> {
-                    if (cached && notch > NOTCH_MAX) fails += "the notch $notch B > $NOTCH_MAX B"
-                    "notch ${b(notch)}${if (cached) "" else " no bound"}"
-                }
-                else -> "cursor ${b(notch)} no bound"
+                else -> part(if (f.body) "notch" else "cursor", notch, NOTCH_MAX, true, if (f.body) "the notch" else "the cursor's notch")
             }
             val d = x.dismiss.firstOrNull()
-            if (d == null) fails += "the dismiss sent nothing" else {
-                if (cached && d > DISMISS_MAX) fails += "the dismiss $d B > $DISMISS_MAX B"
-                parts += "dismiss ${b(d)}${if (cached) "" else " no bound"}"
-            }
-            if (x.step != null) {
-                if (!x.step) fails += "the box beneath did not step back in the open's first flush"
-                parts += "step " + if (x.step) "in the open's flush" else "NOT in the open's flush"
-            } else if (f.stacked) parts += "step unseen (the box beneath is under the new one whole)"
+            if (d == null) fails += "the dismiss sent nothing" else parts += part("dismiss", d, DISMISS_MAX, true, "the dismiss")
             val verdict = when {
                 fails.isNotEmpty() -> "FAILED: " + fails.joinToString("; ")
-                cached || x.step != null -> "held"
-                else -> "no bound in §3.9"
+                judged -> "held"
+                contract == 2 -> "no bound in §3.9"
+                else -> "not judged: contract 1"
             }
             return "$key ${parts.joinToString(" · ")} · $verdict" to fails
         }
@@ -473,33 +535,6 @@ object PopoverCheck {
         bytes < 6000 -> "3–6 KB ≈276 ms"
         else -> "6 KB+, no LE 2M median"
     } + ")"
-
-    /** A flush's bytes as the encoder builds its sub-messages (each with its 2 B length), the status bar's left out; 0 for a
-     *  flush of the status bar alone. */
-    private fun boxBytes(f: FlushRequest, l: Layout): Int = f.ops.filter { !chrome(it, l) }.sumOf { 2 + subBytes(it) }
-
-    /** An op wholly in the top bar or the status bar (the chrome's cells: its readout, its clock). */
-    private fun chrome(op: DisplayOp, l: Layout): Boolean {
-        val top = l.topDivider.bottom
-        val bottom = l.bottomDivider.y
-        fun r(y0: Int, y1: Int) = y1 <= top || y0 >= bottom
-        fun t(y: Int) = y < l.topDivider.y || y >= bottom
-        return when (op) {
-            is DisplayOp.Delta -> r(op.box.y, op.box.bottom)
-            is DisplayOp.Copy -> r(op.dst.y, op.dst.bottom)
-            is DisplayOp.CopyPair -> r(op.dstL.y, op.dstL.bottom)
-            is DisplayOp.StereoPair -> r(op.left.y, op.left.bottom)
-            is DisplayOp.DrawText -> t(op.y)
-            is DisplayOp.DrawText2 -> t(op.y)
-            is DisplayOp.DrawImage -> t(op.y)
-            is DisplayOp.DrawImage2 -> r(op.y, op.y + op.h)
-            is DisplayOp.Fill -> r(op.left.y, op.left.bottom)
-            is DisplayOp.Lut -> r(op.left.y, op.left.bottom)
-            is DisplayOp.Clip -> r(op.left.y, op.left.bottom)
-            is DisplayOp.PresentHint -> r(op.y0, op.y1)
-            is DisplayOp.Keyframe, is DisplayOp.CacheWrite, is DisplayOp.CacheWrite2 -> false
-        }
-    }
 
     /** The sub-message [op] is in a mode-8 batch, as [Emit] builds it (`wire/CfwModes.kt`); a cache write and a keyframe go
      *  as their own image. */

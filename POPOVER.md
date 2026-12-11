@@ -108,8 +108,9 @@ axis, §3.3), a timer (verdict 4), dimming (verdict 3).
 ### 3.3 Geometry
 Inherits `DESIGN.md` §4.5/§4.7: a **hole, not a card** — cleared to level 0, two horizontal rules, no vertical
 bars, no fills; ink ≤ 25 %. `w`: a deck its widest line up to Global `Popover width` (a card from Claude the `Claude`
-category's row), a confirm min(320, measured), a menu 248 grown with its face, a notice and an ask 248; ×4, the
-width giving and never the depth (`MenuSurface.widest`, `Shell.boxLimits`); `h` = the sum
+category's row) and never narrower than its widest picture + 16 (the cap gives, the picture never), a confirm min(320,
+measured), a menu 248 grown with its face, a notice and an ask 248; ×4, the width giving and never the depth — at most
+608 − 2 × the box's own plane, no step reserved beneath it (`MenuSurface.widest`, `Shell.boxLimits`); `h` = the sum
 of measured bands, capped at the content area less an 8 px margin (400 at height 480, 208 at 288;
 the body scrolls beyond); centred on x 320 and on y 242 by its own height. x/w ×4, y/h ×2. The box
 plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.md` §1).
@@ -181,15 +182,20 @@ a chart card 143 / 142, a deck 161 / 147, a confirm's body 118 / 118, a card ove
 it 107–162 B at the four heights); scrolling past a 304×192 picture, nine notches, 973–1,093 / 950 B. Modeled with `REMINDER.md`'s table (LE 2M medians): under 500 B is ~71 ms a
 flush.
 
-Measured on the simulator by `desktop --popover-check` (POP P7: both contracts, the four heights; a first flush's bytes as
-sent, the chrome's readout left out), Cached text on. The kinds with no target: a chart's open 822–1,943 B (gauge
-822–903, bars 965–1,167, line 1,790–1,943); a picture card's open 746–869 B, its picture 531–669 B in a later flush; the
-flushes after an open, a notice's or an ask's rows 1,265–1,640 B and a deck from a menu row 909–1,769 B; with Cached
-text off every open 0.6–6.5 KB. Over the targets at P7: a confirm opened from a menu row 900–1,287 B (over 1 KB at
-352–480, and at 288 on contract 2); a long deck's notch at 288 and 480 1,088–1,091 B (the entering line goes as pixels
-beside the copy); a card closed over the ask it came from 4.0–6.3 KB; a deck's open at 416 and 480 1,035–1,154 B (contract 1; the
-long deck at 480 on contract 2 too). The plane step is unseen in the check (the card covers the ask whole); `OverlayCachedPaintTest` pins it.
-Modeled (LE 2M medians): 0.5–1.5 KB ~98 ms a flush, 3–6 KB ~276 ms.
+Measured on the simulator by `desktop --popover-check` (POP P7, P7G: the four heights; each flush whole as the transport
+writes it — the batch, the bars, the tail: his journal's bytes — with the link's readout held; judged on contract 2 with
+Cached text on; contract 1 and Cached text off printed, not judged). Within the targets: a menu's open 955–963 B, a
+notice's 624, an ask's 341–600, a confirm's second step 304; a confirm from a menu's row, the menu's close and its open in
+one flush 1,082–1,209 B (judged as a dismiss) with its own rect 230 B (judged as an open); a deck from a menu's row, the
+menu's close 438–732 B and its own first flush 938–943; every dismiss but one 438–732 B; a notch inside a body 51–154 B
+(51: the status bar's echo alone, where the body fits); a radio ask's and a confirm's cursor 296 / 124 B. The kinds with
+no target: a chart's open 886–1,929 B; a picture card's open 810–855 B, its picture 576–683 B in later flushes; the
+flushes after a notice's or an ask's open 1,285–1,646 B. **Open — over the targets, the next stage's (P7c):** a cursor's
+notch 607 B (a menu), 732 (a notice's rows), 777 (an ask's checks) at every height, the rows' rect as pixels; a long
+deck's notch at 288 and 480 1,132–1,135 B, the entering line as pixels; a card closed over the ask it came from
+4,262–6,301 B; a text card's open at 416 and 480 1,040–1,161 B and Files' card's own first flush at 480 1,035 B (every
+card's open carries a 387 B strip of the window's cursor row as pixels). The plane step is pinned by
+`OverlayCachedPaintTest`, not judged by the check. Modeled (LE 2M medians): 0.5–1.5 KB ~98 ms a flush, 3–6 KB ~276 ms.
 
 ## 4. Migration of the existing surfaces (inside the one build)
 1. **MENU** — `MenuSurface` becomes the MENU type; Files' whole grammar is the regression suite.
@@ -249,11 +255,14 @@ As built: `OverlayCachedPaintTest` over a real shell (the stack, the plane step 
 copy, over a box beneath and under a notice in its grace) · `PopoverDimTest` · `PopoverBlocksTest` · `FirstFlushTest`
 · `ShellAskTest`, `ShellNoticeRecordTest`, `NoticeCoreTest`, `NoticeMirrorTest` · `DecksTest` · desktop
 `ConfirmBoxTest`, `DeckParseTest`, `DeckPicturesTest`, `NoticeActionsTest` · the truth oracle on every settle ·
-`OracleWalkTest` (a deck notched, a confirm that asks twice, under the oracle at four heights) · the selfcheck's
-popover leg (a menu, a confirm that asks twice, a card from Claude from its notice with a notch, an ask with a notice
+`OracleWalkTest` (a deck notched; a confirm of two steps opened over its menu, moved to its act and cancelled at its
+first step; under the oracle at four heights) · the selfcheck's popover leg (a menu, a confirm that asks twice and is
+cancelled at its second step, a card from Claude from its notice with a notch, an ask with a notice
 arriving beneath it) · the snapshot's `08*` scenes · `desktop --popover-check DIR` (every box at four heights, both
-contracts, Cached text on and off, priced against §3.9; `PopoverCheckTest`) · `python3 tools/lint.py` exits 0 · the
-batteries per `CLAUDE.md`. No test of `damage-show`'s exit codes against a fake endpoint; none reads a refused
+contracts, Cached text on and off, priced against §3.9; `PopoverCheckTest`: two runs byte-equal, the FAILED cases
+exactly the open list) · `tools/damage-show --selftest` (the CLI's exit codes 0–3 and its words against a stand-in
+service on a loopback port it binds itself, in a temp data directory) · `python3 tools/lint.py` exits 0 · the
+batteries per `CLAUDE.md`. None reads a refused
 flush's rollback over a notch's pending copy in a box's body (`Round7Test.rollbackAfterManyCopiesStaysBounded` reads
 a lost flush's rollback under slide copies) — P8's.
 
