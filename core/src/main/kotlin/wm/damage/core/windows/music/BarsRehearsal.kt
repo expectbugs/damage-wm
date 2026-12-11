@@ -184,11 +184,12 @@ object BarsRehearsal {
     internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D): String? = when (set) {
         is MusicMotion.BarsSet -> barsMiss(set.geo, set.data, place, got, d)
         // MUS-V1c (D245 ruling 9): the truth panned PER STEP and per lens — MUS-V1cF (D248): the plane's disparity and, behind it,
-        // PULSE_FWD less one px a pose a side (the left image left, the right image right; at the peak the plane's), written here
-        // from the ruling, not read from the builder's [MusicMotion.pulseBack]. The beat's swell decays continuously, so every place
-        // within the tolerance is looked at (each pose there once), not three of them
+        // 8 px less one px a pose a side (the left image left, the right image right; at the peak the plane's), written here from
+        // the ruling as a literal 8, not read from the product's constant or [MusicMotion.pulseBack] (MUS-V1cG: a depth changed
+        // through the constant is refused here too). The beat's swell decays continuously, so every place within the tolerance is
+        // looked at (each pose there once), not three of them
         is MusicMotion.PulseSet -> {
-            fun back(p: Long) = MusicMotion.PULSE_FWD - PulseViz.pose(set.data, p)
+            fun back(p: Long) = 8 - PulseViz.pose(set.data, p)
             val offs = (-PLACE_TOL_MS..PLACE_TOL_MS).distinctBy { PulseViz.pose(set.data, place + it) }
             miss(set.strip, { c, p -> PulseViz.paintPulse(c, set.geo, set.data, p) }, place, got, d, offs,
                 pan = { p, left -> if (left) -d - back(p) else d + back(p) }) {
