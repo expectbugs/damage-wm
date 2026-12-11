@@ -19863,8 +19863,8 @@
   "file": "shell/PulseChain.kt",
   "edits": [
    [
-    "now + s.endsMs + PulseFit.ms(PulseFit.LOOK.toLong())",
-    "now + s.endsMs - 300"
+    "val r = Run(play.key, zero, look.depth, now + PulseFit.again(s))",
+    "val r = Run(play.key, zero, look.depth, now + s.endsMs - 300)"
    ]
   ],
   "tests": [
@@ -19873,7 +19873,7 @@
   "expect": [
    "theChainCarriesASongsBeatsAcrossItsStretches_8_9"
   ],
-  "note": "D84 item 7: the next stretch goes when the last swell of the running one has ended",
+  "note": "D84 item 7: the next stretch goes when the last swell of the running one has ended — MUS-V1cH: re-pointed at the chain's call of the pacing it now shares with Music's walk (`again`), the same mutant value, the chain alone",
   "from": "K5"
  },
  {
@@ -25048,8 +25048,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "= (scopeTruth() || barsTruth() || meterTruth()) && stripInSet",
-    "= (scopeTruth() || meterTruth()) && stripInSet"
+    "= (scopeTruth() || barsTruth() || meterTruth() || pulseTruth()) && stripInSet",
+    "= (scopeTruth() || meterTruth() || pulseTruth()) && stripInSet"
    ]
   ],
   "tests": [
@@ -25058,7 +25058,7 @@
   "expect": [
    "barsAndMirrorBarsAreTheGlassesOwnInMusicMode"
   ],
-  "note": "V1aF (b7): the strip held by the bars' chain is not 'held' to the window, which repaints Music Mode at the bars' rate — MUS-V1b: re-pointed (the term list now holds Meter's) (the same intent)",
+  "note": "V1aF (b7): the strip held by the bars' chain is not 'held' to the window, which repaints Music Mode at the bars' rate — MUS-V1b: re-pointed (the term list now holds Meter's) (the same intent) — MUS-V1c: re-pointed (the term list now holds Pulse's) (the same intent)",
   "from": "MUS-V1aF"
  },
  {
@@ -25704,8 +25704,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "= (scopeTruth() || barsTruth() || meterTruth()) && stripInSet",
-    "= (scopeTruth() || barsTruth()) && stripInSet"
+    "= (scopeTruth() || barsTruth() || meterTruth() || pulseTruth()) && stripInSet",
+    "= (scopeTruth() || barsTruth() || pulseTruth()) && stripInSet"
    ]
   ],
   "tests": [
@@ -25714,7 +25714,7 @@
   "expect": [
    "meterIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
   ],
-  "note": "V1b (ruling 8 of stage S, Meter's twin): the strip held by the meter's chain is not 'held' to the window, which repaints Music Mode at the visualizer's rate",
+  "note": "V1b (ruling 8 of stage S, Meter's twin): the strip held by the meter's chain is not 'held' to the window, which repaints Music Mode at the visualizer's rate — MUS-V1c: re-pointed (the term list now holds Pulse's) (the same intent)",
   "from": "MUS-V1b"
  },
  {
@@ -26087,5 +26087,390 @@
   ],
   "note": "POP P6eF (ruling L; the review's b8): a new wrap keeps the landed set — a picture card closed and opened again draws its pictures whole in its own flush, and a re-wrapped body draws lines by an old wrap's indices",
   "from": "POP-P6eF"
+ },
+ {
+  "id": "V1c-pulse-strip-not-held",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "(scopeTruth() || barsTruth() || meterTruth() || pulseTruth()) && stripInSet",
+    "(scopeTruth() || barsTruth() || meterTruth()) && stripInSet"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.pulseIsTheGlassesOwn*"
+  ],
+  "expect": [
+   "pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
+  ],
+  "note": "V1c (D245 ruling 1): Pulse's strip not held while its chain runs — the frame loop repaints Music Mode at Visualizer rate for nothing",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-no-pulse-set",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "            ?: pulseData?.let { MusicMotion.PulseSet(strip!!, it) }\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.pulseIsTheGlassesOwn*"
+  ],
+  "expect": [
+   "pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
+  ],
+  "note": "V1c (D245 ruling 1): Pulse never offered as the strip's set — the phone's frames go on at stage 5",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-pulse-not-the-truth",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "val truth = scopeTruth() || meterTruth() || pulseTruth()",
+    "val truth = scopeTruth() || meterTruth()"
+   ]
+  ],
+  "tests": [
+   "*MusicLaneShellTest.pulseIsTheGlassesOwn*"
+  ],
+  "expect": [
+   "pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo"
+  ],
+  "note": "V1c (D245 ruling 2): the strip painted at the player's place, not as the set plays it, and its zero not kept — no chain is laid on it",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-shift-tied-to-0",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "fun pulseBack(q: Int): Int = PULSE_REST_BACK - q",
+    "fun pulseBack(q: Int): Int = 0"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.thePulsesTwoTracks*",
+   "*MusicPulseTest.theDepthStays*",
+   "*MusicBarsTest.theRehearsal*",
+   "*MusicLaneShellTest.pulseRests*"
+  ],
+  "expect": [
+   "thePulsesTwoTracksInEveryLayoutAndItsBytes",
+   "theDepthStaysInsideTheStripAtEveryHeight",
+   "theRehearsalHoldsForEveryScene",
+   "pulseRestsBehindThePlaneAndPeaksAtItOnBothLenses"
+  ],
+  "note": "V1c (D245 rulings 3, 9; MUS-V1cF, D248): the depth tied to 0 — the band at the plane at every pose, size and level only (what V1c played in Music Mode) — MUS-V1cG: re-pointed at the constant's one name (PULSE_REST_BACK), the same intent",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-lenses-swapped",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "fun pulseBack(q: Int): Int = PULSE_REST_BACK - q",
+    "fun pulseBack(q: Int): Int = q - PULSE_REST_BACK"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.thePulsesTwoTracks*",
+   "*MusicPulseTest.theDepthStays*",
+   "*MusicBarsTest.theRehearsal*",
+   "*MusicLaneShellTest.pulseRests*"
+  ],
+  "expect": [
+   "thePulsesTwoTracksInEveryLayoutAndItsBytes",
+   "theDepthStaysInsideTheStripAtEveryHeight",
+   "theRehearsalHoldsForEveryScene",
+   "pulseRestsBehindThePlaneAndPeaksAtItOnBothLenses"
+  ],
+  "note": "V1c (D245 rulings 3, 9; MUS-V1cF, D248): the two lenses' offsets swapped — the band rests 8 px a side NEARER than the plane (crossed) and goes back to it on the swell — MUS-V1cG: re-pointed at the constant's one name (PULSE_REST_BACK), the same intent",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-every-beat-kept",
+  "file": "windows/music/MusicModel.kt",
+  "edits": [
+   [
+    "    val pulseSwells: IntArray = PulseFit.swells(beatsMs)",
+    "    val pulseSwells: IntArray = IntArray(beatsMs.size) { PulseFit.ticks(beatsMs[it].toLong()).toInt() }"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.theBeatsSwell*",
+   "*MusicPulseTest.theSwellsAre*"
+  ],
+  "expect": [
+   "theBeatsSwellAsK5ThinsThem",
+   "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
+  ],
+  "note": "V1c (D245 ruling 6): K5's thinning not applied — every beat swells above three a second — MUS-V1cH: re-pointed (keptAt is gone; the thinning is K5's walk): the swells made from every beat, not K5's schedule (the walk's source)",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-floor-dropped",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "fun inPeriod(period256: Long): Boolean = period256 in MIN_TICKS * 256L..MAX_TICKS * 256L",
+    "fun inPeriod(period256: Long): Boolean = period256 >= MIN_TICKS * 256L"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest.aFastTrack*"
+  ],
+  "expect": [
+   "aFastTrackKeepsItsEvenBeatsAndAVerySlowOneNone_D84_6"
+  ],
+  "note": "V1c (D245 ruling 6): a beat with no kept neighbour one period away swells — K5's 15-a-minute floor and three-a-second bound not read — MUS-V1cH: re-pointed (keptAt is gone): the floor is K5's fit's alone (inPeriod's upper bound), which Music's walk reads; caught by K5's own test (Music's walk from a track's start asks at the next pair directly, so the floor shows only where the chain starts mid-track)",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-poses-a-step-late",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "PulseViz.pose(data, h0 + Math.round(j * stepMs)) }",
+    "PulseViz.pose(data, h0 + Math.round((j + 1) * stepMs)) }"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1c (D245 ruling 9): the table sampled one step (33 ms) late — the swell off the beat — MUS-V1cH: re-pointed (pose lost its step argument), the same intent",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-near-j0-pose",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "val q0 = if (2 * qT >= PulseViz.POSES) 0 else PulseViz.POSES",
+    "val q0 = if (2 * qT >= PulseViz.POSES) PulseViz.POSES else 0"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.theOneTable*"
+  ],
+  "expect": [
+   "theOneTableLandsEveryStepOnTheOneFunctionsPose"
+  ],
+  "note": "V1c: the j = 0 pose the near end — a small |D| rounds the table off the poses (or divides by 0)",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-band-level-held",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "lvl0 = m.level(s.q0), lvl1 = m.level(s.qT)",
+    "lvl0 = m.level(s.qT), lvl1 = m.level(s.qT)"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1c (D245 ruling 5): the band's level not eased with its size — the glasses' picture is not the window's",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-band-past-room",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val maxW = minOf(maxOf(Geometry.X_STEP, Geometry.snapX(a.w * 9 / 10)), a.w - 2 * MusicMotion.PULSE_REST_BACK)",
+    "val maxW = maxOf(Geometry.X_STEP, Geometry.snapX(a.w * 9 / 10))"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.theDepthStays*"
+  ],
+  "expect": [
+   "theDepthStaysInsideTheStripAtEveryHeight"
+  ],
+  "note": "V1c (D245 ruling 3): the band's widest not cut to the forward step's room — on a narrow strip the swept columns leave it — MUS-V1cF: re-pointed at the renamed test (the same intent) — MUS-V1cG: re-pointed at the constant's one name (PULSE_REST_BACK), the same intent",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1c-phone-not-the-pose",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "fun paintPulse(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPose(g, m, pose(data, pos))",
+    "fun paintPulse(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPose(g, m, minOf(PulseViz.POSES, pose(data, pos) + 1))"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.onePicture*",
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "onePictureAcrossTheLadder",
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "V1c (D245 ruling 2): the paint off the one function by a pose — the phone's frames and the truth not what the table plays",
+  "from": "MUS-V1c"
+ },
+ {
+  "id": "V1cF-rest-peak-exchanged",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "fun pulseBack(q: Int): Int = PULSE_REST_BACK - q",
+    "fun pulseBack(q: Int): Int = q"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.thePulsesTwoTracks*",
+   "*MusicPulseTest.theDepthStays*",
+   "*MusicBarsTest.theRehearsal*",
+   "*MusicLaneShellTest.pulseRests*"
+  ],
+  "expect": [
+   "thePulsesTwoTracksInEveryLayoutAndItsBytes",
+   "theDepthStaysInsideTheStripAtEveryHeight",
+   "theRehearsalHoldsForEveryScene",
+   "pulseRestsBehindThePlaneAndPeaksAtItOnBothLenses"
+  ],
+  "note": "MUS-V1cF (D248): the rest and the peak exchanged — the band at the plane at rest and 8 px a side behind it at the peak (the step crossed: it recedes on the beat) — MUS-V1cG: re-pointed at the constant's one name (PULSE_REST_BACK), the same intent",
+  "from": "MUS-V1cF"
+ },
+ {
+  "id": "V1cF-ink-cut-dropped",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "val aW = maxOf(0, (minOf(maxW, (PulseViz.inkBudget * a.w * a.h / h(POSES)).toInt()) - wRest) / POSES)",
+    "val aW = maxOf(0, (maxW - wRest) / POSES)"
+   ]
+  ],
+  "tests": [
+   "*VizTest.inkStaysUnderBudget*",
+   "*MusicPulseTest.everyPromise*"
+  ],
+  "expect": [
+   "inkStaysUnderBudget",
+   "everyPromiseOfThePictureHoldsAtTheNinePoses"
+  ],
+  "note": "MUS-V1cF (the gate's red): the peak's width not cut to the ink budget — 544x18 on a 48-row strip spends 0.336 of it, over its promised 0.32",
+  "from": "MUS-V1cF"
+ },
+ {
+  "id": "V1cG-depth-at-4",
+  "file": "windows/music/MusicMotion.kt",
+  "edits": [
+   [
+    "const val PULSE_REST_BACK = PulseViz.POSES",
+    "const val PULSE_REST_BACK = 4"
+   ]
+  ],
+  "tests": [
+   "*MusicBarsTest.theRehearsal*"
+  ],
+  "expect": [
+   "theRehearsalHoldsForEveryScene"
+  ],
+  "note": "MUS-V1cG (D251, review b 1): the depth changed through the product's constant (rest 4 px behind, the peak 4 px in front of the plane, against D248) — the rehearsal's per-step pan is the ruling's literal 8, so its music-pulse-* scenes refuse it",
+  "from": "MUS-V1cG"
+ },
+ {
+  "id": "V1cG-no-hold",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    "const val HOLD_MS = 120L",
+    "const val HOLD_MS = 0L"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.aHeldNote*"
+  ],
+  "expect": [
+   "aHeldNoteDoesNotFlipTheBand"
+  ],
+  "note": "MUS-V1cG (D251, reader a's 'for his eye'): no hold on Pulse's loudness — a held note on a pose's edge flips the band between two poses from step to step",
+  "from": "MUS-V1cG"
+ },
+ {
+  "id": "V1cH-nearest-swell-read",
+  "file": "windows/music/MusicModel.kt",
+  "edits": [
+   [
+    "if (pulseSwells[m] * 1_000L <= posMs * 1_024L)",
+    "if (pulseSwells[m] <= posMs)"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.theSwellsAre*",
+   "*MusicPulseTest.theBeatsSwell*"
+  ],
+  "expect": [
+   "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
+  ],
+  "note": "V1cH (D254): the pose's beat part reads the list's ticks as ms — each swell shows 2.4 % of its place late",
+  "from": "MUS-V1cH"
+ },
+ {
+  "id": "V1cH-seam-not-spaced",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "if (t >= 0 && (out.isEmpty() || at - out.last() >= MIN_TICKS)) out += at",
+    "if (t >= 0) out += at"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.theSwellsAre*"
+  ],
+  "expect": [
+   "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
+  ],
+  "note": "V1cH (D254): a swell K5 starts nearer than three a second at a stretch's seam is shown — Music swells faster than three a second at 165–178 a minute",
+  "from": "MUS-V1cH"
+ },
+ {
+  "id": "V1cH-walk-pacing-not-the-chains",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "            place += again(s)\n",
+    "            place += s.endsMs\n"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.theSwellsAre*"
+  ],
+  "expect": [
+   "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
+  ],
+  "note": "V1cH (D254): the walk asks again before the chain does (no look): its stretches are not the chain's",
+  "from": "MUS-V1cH"
+ },
+ {
+  "id": "V1c-pose-unclamped",
+  "file": "windows/music/Viz.kt",
+  "edits": [
+   [
+    ".roundToInt().coerceIn(0, POSES)",
+    ".roundToInt()"
+   ]
+  ],
+  "tests": [
+   "*VizTest.inkStaysUnderBudget*"
+  ],
+  "expect": [
+   "inkStaysUnderBudget"
+  ],
+  "note": "V1c pass 2 finding 2: the pose's clamp removed — a kept beat at loudness 14 and over rounds to pose 9: the band in front of the plane and past the box",
+  "from": "MUS-V1cH"
  }
 ]
