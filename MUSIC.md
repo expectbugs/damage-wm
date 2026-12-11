@@ -142,7 +142,7 @@ Data precomputed on the PC (ffmpeg/librosa: a low-rate spectrum envelope, a wave
 beat times — §6.4), sent with the track; the phone renders from data + position. Candidates that
 fit the display (one small dirty region, one flush per frame, RLE-friendly): **Bars** (cava-style
 spectrum, gravity/smoothing), **Mirror bars** (the same about the strip's centre line), **Scope** (a
-scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (one band in the strip swelling in size and level on the beat, §14.2 C), **Meter** (two level bars over a fixed scale of twelve
+scrolling waveform strip via mode-9 shift + a thin new column), **Pulse** (one band in the strip swelling in size and level on the beat and, where the glasses play it, coming up from behind the plane to it, §14.2 C), **Meter** (two level bars over a fixed scale of twelve
 blocks, with peak-hold ticks). Frame rate is a
 setting; the achievable rate is measured on glass, not assumed. Off is an option.
 
@@ -670,7 +670,7 @@ free geometry, so each one is built from those:
 | Bars, Mirror bars | 5–8 wide spectrum bars, a height step each 33 ms (8 with the card's bar and the Wipe off, 5 with both on; judged on his face) | built: one track a bar, the scaled DRAW of a one-row record, its table moving height and level together |
 | Scope | the waveform scrolling past a fixed playhead | built: one cell list of the RMS columns a stretch, the field panned at a constant rate |
 | Meter | two level bars over a fixed scale, with peak-hold ticks | built: five tracks — two fills whose width follows a table, one mask drawn once that cuts the seams through them, two ticks moved by one |
-| Pulse | one band in the strip over a faint rule, swelling in size and level on the beat in nine poses (level 4 at rest, 12 at the peak; every other beat above three a second, none under 15 a minute) and coming forward up to 8 px a side at the peak where the strip has a disparity — Music Mode has no depth planes, so on his glasses today it is size and level | built: two tracks on ONE table — the rule on level 0 and the band inside it, each one DRAW of a 1×1 record at the centre anchors; the table moves the band's width, height and level and both tracks' per-lens shift together; below stage 5 the phone's frames draw the same picture |
+| Pulse | one band in the strip over a faint rule, swelling in size and level on the beat in nine poses (level 4 at rest, 12 at the peak; every other beat above three a second, none under 15 a minute) and in depth: at rest 8 px a side behind the strip's plane, one px a side nearer a pose, the peak AT the plane, never nearer (Music Mode has no planes: behind the screen plane, up to it on the beat) | built: two tracks on ONE table — the rule on level 0 and the band inside it, each one DRAW of a 1×1 record at the centre anchors; the table moves the band's width, height and level and both tracks' per-lens offset together; the peak's width is cut to Pulse's ink budget (0.32 of the strip: 512 px on a 48-row strip, 544 on a 64-row one); below stage 5 and wherever the phone draws the frames, the same picture flat (size and level, no depth) |
 | Depth spectrum (ours) | bass, mids and highs on three depth planes, each coming forward on its hits | per-lens shifts by band group |
 | Rain in tempo (ours) | the Matrix rain, its speed and density following the track's energy | the rain record of §7.6 |
 | Speaker ring (ours) | rings that widen and come forward on the bass | a few pre-drawn frames, scaled |

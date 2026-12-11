@@ -1277,7 +1277,9 @@ hardening".
   bars, Meter and Pulse (`stripLanes` over the strip's set, `BarsSet`, `MeterSet` or `PulseSet`, and in the Wipe's set beside a line that fits it,
   decided once a line by `chooseSet`, the one function the window, the rehearsal and the rig ask; beside one that does not, the
   Wipe's own set and the strip the phone's frames; the window paints the strip as the set plays it, `paintBars`,
-  `MeterViz.paintMeter` and `PulseViz.paintPulse`, which are also their phone frames), the
+  `MeterViz.paintMeter` and `PulseViz.paintPulse`, which are also their phone frames; Pulse's lane rests `PULSE_FWD` = 8 px
+  a side behind the strip's plane and comes one px a side nearer a pose, at the plane at the peak — `pulseBack` — while the
+  window's paint stays flat at the plane), the
   lyric Wipe (`wipeLanes`: a planner may name pictures of its own in its area, give a stretch its own length, send the next
   one early (`LaneSpec.ahead`) and have a first PLAY wait for its place (`LanePlan.notBefore`); nothing is laid behind a
   seek the window has not painted; with a lane held, what is round it is sent beside it — a declared copy over it is
