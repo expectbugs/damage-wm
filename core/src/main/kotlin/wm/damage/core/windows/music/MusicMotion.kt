@@ -715,16 +715,15 @@ object MusicMotion {
     }
 
     // ------------------------------------------------------------------------------------------- stage V1c: Pulse
-    /** How far behind its chain's plane Pulse rests, px a side (D248, which replaces D245 ruling 3): the rest pose this far
-     *  behind, each pose one px a side nearer, the peak pose AT the plane — never nearer than it, at every disparity. */
-    const val PULSE_FWD = PulseViz.POSES
+    /** Px a side Pulse's rest pose sits behind its chain's plane (D248, which replaces D245 ruling 3). One px a side a pose, so
+     *  it is the poses' count and the peak pose is AT the plane — never nearer than it, at every disparity. */
+    const val PULSE_REST_BACK = PulseViz.POSES
     /** Pulse's tracks: the rule, then the band inside it — 2, so 4 beside the card's bar or the Wipe and 5 beside both. */
     val PULSE_TRACKS = listOf(1, 1)
 
-    /** Px a side the picture at pose [q] sits behind its chain's plane (D248; forward is toward him, the disparity falls): the
-     *  left image left of the plane's by it, the right image right — [PULSE_FWD] at rest, 0 at the peak, a whole px a side a
-     *  pose (one table draws it exactly). */
-    fun pulseBack(q: Int): Int = PULSE_FWD - q
+    /** Px a side the picture at pose [q] sits behind its chain's plane ([PULSE_REST_BACK]; forward is toward him, the disparity
+     *  falls): the left image left of the plane's by it, the right image right. */
+    fun pulseBack(q: Int): Int = PULSE_REST_BACK - q
 
     /** Stage V1c's Pulse in a set: Music Mode's [strip] (on the grid) as [PulseViz] draws it, its pose from [data] (the RMS envelope
      *  and the beats). [poses] keeps the stretch asked last (a plan is asked at every pump while its area is written). */

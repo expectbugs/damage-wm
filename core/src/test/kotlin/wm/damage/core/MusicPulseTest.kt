@@ -18,13 +18,15 @@ import wm.damage.core.windows.music.MusicMotion
 import wm.damage.core.windows.music.PulseViz
 import wm.damage.core.windows.music.ScopeRehearsal
 import wm.damage.core.windows.music.Viz
+import wm.damage.core.windows.music.VizData
 
 /**
  * Music's stage MUS-V1c (D245): Pulse as a program the glasses play — its two tracks in every layout (2 alone, 4 beside the
  * card's bar or the Wipe, 5 beside both) on ONE table that moves the band's size, its level and the per-lens shift together,
  * read from the program and printed with T and the area's bytes; the one function (the pose) every step of the table lands on
  * exactly; K5's thinning of the beats; the one picture across the ladder; the depth behind the plane inside the strip at every
- * height (MUS-V1cF, D248); every promise of the picture at the nine poses; the face-sized lines beside it. The rehearsal of its
+ * height (MUS-V1cF, D248); every promise of the picture at the nine poses; the face-sized lines beside it; a held note that does
+ * not flip the band (MUS-V1cG, D251). The rehearsal of its
  * eight scenes runs in `MusicBarsTest` (every step on both lenses the truth panned by that step's depth). Synthetic envelopes and
  * beats only.
  */
@@ -124,7 +126,8 @@ class MusicPulseTest {
 
     /** Ruling 6: the beats are K5's — every other one swells above three a second (`PulseFit.step`), one with no kept beat within
      *  4 s on either side does not (the 15-a-minute floor, `PulseFit.keptAt`), and with no beats the loudness alone. Over silence a
-     *  kept beat is pose 4 (0.45 of the full swell) and decays to rest in 250 ms. Red with every beat kept. */
+     *  kept beat is pose 4 (0.45 of the full swell) and decays to rest in 250 ms; the loudness is the greatest of the envelope's
+     *  last [PulseViz.HOLD_MS] (MUS-V1cG). Red with every beat kept. */
     @Test
     fun theBeatsSwellAsK5ThinsThem() {
         val atTwo = BarsRehearsal.withBeats(silent, IntArray(40) { 1_000 + 500 * it })
@@ -137,7 +140,9 @@ class MusicPulseTest {
         assertEquals(listOf(0, 0, 4, 4), listOf(1_000L, 9_000L, 20_000L, 20_500L).map { PulseViz.pose(lone, it) }, "a beat with no kept neighbour within 4 s does not swell")
         for (p in listOf(0L, 700L, 1_500L, 2_250L, 2_999L)) {
             val loud = ScopeRehearsal.envelope(IntArray(500) { i -> val ph = i % 150; if (ph < 75) ph / 5 else 15 - (ph - 75) / 5 })
-            val want = Math.round(PulseViz.POSES * 0.50 * (((p / 20) % 150).let { ph -> if (ph < 75) ph / 5 else 15 - (ph - 75) / 5 }) / 15.0 / 0.85).toInt()
+            fun lv(ms: Long) = if (ms < 0) 0L else ((ms / 20) % 150).let { ph -> if (ph < 75) ph / 5 else 15 - (ph - 75) / 5 }
+            val held = (0..PulseViz.HOLD_MS / 20).maxOf { lv(p - 20 * it) }
+            val want = Math.round(PulseViz.POSES * 0.50 * held / 15.0 / 0.85).toInt()
             assertEquals(want, PulseViz.pose(loud, p), "beatless at $p ms: the loudness alone")
         }
     }
@@ -171,11 +176,46 @@ class MusicPulseTest {
         assertEquals(emptyList(), bad.take(12))
     }
 
-    /** D248 (which replaces D245 ruling 3): the picture rests [MusicMotion.PULSE_FWD] = 8 px a side behind its chain's plane and
+    /** D248 (which replaces D245 ruling 3): the picture rests [MusicMotion.PULSE_REST_BACK] = 8 px a side behind its chain's plane and
      *  comes one px a side nearer a pose, its peak AT the plane — never nearer, at every disparity; at the four heights, the narrowest
      *  strip (where the room's cut binds) and a 576-px one, the swept columns of every pose stay inside the strip on both lenses (the
      *  tracks' areas are the strip at the plane's disparity). Printed for the report: the widths, the heights and the room at rest
      *  and at the peak. */
+    /** MUS-V1cG (D251, reader a's "for his eye"): the loudness part moves one pose per ~3.2 of the envelope's 16 levels, so a held
+     *  note whose envelope wobbles by one level on a pose's edge flipped the band between two poses (54–58 px, a level, 1 px of
+     *  depth a side) from step to step. Counted at the glasses' steps — A-B-A flips within three steps, a second — for (a) the
+     *  rehearsal's Pulse songs, (b) a held tone wobbling by one level around each pose's edge (seeded, 10 s an edge), (c) the same
+     *  with a beat every 500 ms; and what the hold ([PulseViz.HOLD_MS]) does to a rise (none) and a fall (its lag). Printed for
+     *  the report; (b) and (c) at most twice a second. Red with the hold at 0. */
+    @Test
+    fun aHeldNoteDoesNotFlipTheBand() {
+        fun flips(data: VizData, from: Long, ms: Long): Double {
+            val q = IntArray((ms / stepMs).toInt()) { j -> PulseViz.pose(data, from + Math.round(j * stepMs)) }
+            return (1 until q.size - 1).count { q[it - 1] == q[it + 1] && q[it] != q[it - 1] } * 1000.0 / ms
+        }
+        fun f(x: Double) = "%.2f".format(java.util.Locale.ROOT, x)
+        // the loudness part's pose edges (beatless): the levels L and L + 1 with different poses, each held 10 s, wobbling between them
+        val edges = (0 until 15).filter { l -> Math.round(PulseViz.POSES * 0.50 * l / 15.0 / 0.85) != Math.round(PulseViz.POSES * 0.50 * (l + 1) / 15.0 / 0.85) }
+        val r = java.util.Random(251)
+        val held = ScopeRehearsal.envelope(edges.flatMap { l -> List(500) { l + r.nextInt(2) } }.toIntArray())
+        val span = edges.size * 10_000L
+        val beat = BarsRehearsal.withBeats(held, IntArray((span / 500).toInt()) { 250 + 500 * it })
+        val songs = BarsRehearsal.scenes().filter { it.pulse }.distinctBy { it.data to it.fromMs }
+        val a = songs.map { "${it.name} ${f(flips(it.data, it.fromMs, 25_000L))}" }
+        val b = flips(held, 0L, span); val c = flips(beat, 0L, span)
+        // a fall from full scale to silence at 1 s, and a rise from silence to full scale: ms until the pose has moved
+        val fall = ScopeRehearsal.envelope(IntArray(100) { if (it < 50) 15 else 0 })
+        val rise = ScopeRehearsal.envelope(IntArray(100) { if (it < 50) 0 else 15 })
+        val fallLag = (1_000L..2_000L).first { PulseViz.pose(fall, it) == 0 } - 1_000L
+        val riseLag = (1_000L..2_000L).first { PulseViz.pose(rise, it) == PulseViz.pose(rise, 1_999L) } - 1_000L
+        val said = "flips a second at the glasses' steps — (a) ${a.joinToString()}; (b) a held tone on the ${edges.size} pose edges ${f(b)}; " +
+            "(c) with a beat every 500 ms ${f(c)}; the hold ${PulseViz.HOLD_MS} ms: a rise shows after $riseLag ms, a fall after $fallLag ms"
+        println("MusicPulseTest $said")
+        assertTrue(b <= 2.0 && c <= 2.0, "a held note flips the band: $said")
+        assertEquals(0L, riseLag, "a rise shows at once: $said")
+        assertTrue(fallLag <= PulseViz.HOLD_MS + 20, "a fall lags by the hold and one slot at most: $said")
+    }
+
     @Test
     fun theDepthStaysInsideTheStripAtEveryHeight() {
         val bad = ArrayList<String>()

@@ -345,13 +345,13 @@ object ScopeViz : VizRenderer {
  * on all day.
  *
  * MUS-V1c (D245 rulings 2, 3, 5, 6): ONE look across the ladder from ONE function, [pose] — today's swell (0.15 + 0.50·loud +
- * 0.45·beat, the beat decaying over [DECAY_MS] from the last beat K5 keeps: `PulseFit.keptAt`) as one of nine poses, 0 the rest
- * and [POSES] the peak. Each pose is one level brighter, [Geo.aW] px wider and [Geo.aH] rows taller: every part of the picture is
- * affine in the pose, so ONE easing table moves the size, the level and (on the glasses) the per-lens shift to exact pixels
- * (`MusicMotion.PulseSet`: the far j = 0 pose, as the bars' steps). At stage 5 the glasses play exactly this, the whole picture
- * resting `MusicMotion.PULSE_FWD` px a side behind its chain's plane and one px a side nearer a pose, the peak AT the plane (D248);
- * this paint is the window's truth there, flat at the plane (the depth part is the lane's alone), and the phone's frames wherever
- * the glasses do not play it. MUS-V1cF: the peak's width is cut to what [inkBudget] allows at the peak's height ([Geo.aW]).
+ * 0.45·beat, the beat decaying over [DECAY_MS] from the last beat K5 keeps: `PulseFit.keptAt`; MUS-V1cG: the loudness the greatest
+ * of the envelope's last [HOLD_MS]) as one of nine poses, 0 the rest and [POSES] the peak. Each pose is one level brighter,
+ * [Geo.aW] px wider and [Geo.aH] rows taller: every part of the picture is affine in the pose, so ONE easing table moves the size,
+ * the level and (on the glasses) the per-lens shift to exact pixels (`MusicMotion.PulseSet`: the far j = 0 pose, as the bars'
+ * steps). At stage 5 the glasses play exactly this, the whole picture behind its chain's plane at rest and at it at the peak
+ * (`MusicMotion.PULSE_REST_BACK`, D248); this paint is the window's truth there, flat at the plane (the depth part is the lane's
+ * alone), and the phone's frames wherever the glasses do not play it. MUS-V1cF: the peak's width is cut to what [inkBudget] allows at the peak's height ([Geo.aW]).
  *
  * The returned rect is the band the bar can reach, on the grid, not the whole strip: nothing
  * outside that band is ever lit at this r, so pushing the band alone is complete
@@ -360,16 +360,20 @@ object ScopeViz : VizRenderer {
 object PulseViz : VizRenderer {
     override val name = "Pulse"
 
-    /** 0.29–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — by far the
+    /** 0.25–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — by far the
      *  quietest of the four, and the reason it is the one to leave on. */
     override val inkBudget = 0.32
 
     /** The swell decays over ~250 ms — long enough to see at 8 fps, short
      *  enough that it is back down before the next beat at 240 bpm. */
     private const val DECAY_MS = 250.0
-    /** The poses past the rest: the level's 4..12 and the depth's 8..0 px a side behind the plane are the narrowest parts, and
+    /** The poses past the rest: the level's 4..12 and the depth (`MusicMotion.PULSE_REST_BACK`) are the narrowest parts, and
      *  each must move a whole step a pose for one table to draw them exactly. */
     const val POSES = 8
+    /** The loudness part reads the greatest of the envelope's 20-ms slots over this long (MUS-V1cG, D251): a pose rises at once
+     *  and falls no sooner than this, so a held note whose envelope wobbles by a level on a pose's edge does not flip the band
+     *  between two poses from step to step. */
+    const val HOLD_MS = 120L
     /** The band's level at rest (today's rest was 3: never dimmer, ruling 5); [POSES] steps up at the peak (12, today's). */
     const val REST_LV = 4
     /** The faint rule the swell rides on: its rows and level. */
@@ -377,9 +381,9 @@ object PulseViz : VizRenderer {
     val RULE_LV = Level.FAINT / 17
 
     /** Pulse in the strip [a] (inside the 4x2 grid): the band's sizes at each pose, centred on ([cx], [cy]) — the widest leaves
-     *  `MusicMotion.PULSE_FWD` px each side, the room the glasses' depth sweeps (the rest pose that far behind the plane). */
+     *  `MusicMotion.PULSE_REST_BACK` px each side, the room the glasses' depth sweeps. */
     class Geo(val a: Rect) {
-        val maxW = minOf(maxOf(Geometry.X_STEP, Geometry.snapX(a.w * 9 / 10)), a.w - 2 * MusicMotion.PULSE_FWD)
+        val maxW = minOf(maxOf(Geometry.X_STEP, Geometry.snapX(a.w * 9 / 10)), a.w - 2 * MusicMotion.PULSE_REST_BACK)
         val maxH = maxOf(Geometry.Y_STEP, Geometry.snapY(a.h / 3))
         val wRest = maxOf(Geometry.X_STEP, Geometry.snapX((maxW * 0.15).roundToInt()))
         val hRest = maxOf(Geometry.Y_STEP, Geometry.snapY((maxH * 0.15).roundToInt()))
@@ -411,7 +415,7 @@ object PulseViz : VizRenderer {
         if (data == null) return 0
         val k = PulseFit.keptAt(data.beatsMs, step, pos)
         val beat = if (k < 0) 0.0 else (1.0 - (pos - data.beatsMs[k]) / DECAY_MS).coerceIn(0.0, 1.0)
-        val loud = rmsFrac(data, pos)
+        val loud = (0..HOLD_MS / 20).maxOf { rmsFrac(data, pos - 20 * it) }
         return (POSES * (0.50 * loud + 0.45 * beat) / 0.85).roundToInt().coerceIn(0, POSES)
     }
 
