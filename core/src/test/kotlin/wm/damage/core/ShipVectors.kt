@@ -645,8 +645,9 @@ internal object ShipVectors {
      * Lock tiers are None, so the session runs none.
      *  - NOTCHES: Settings, then Global (a ring list 1); a notch down, a notch up, a wrap notch up from row 0, a wrap notch
      *    down from the last row.
-     *  - ADJUST: at Global's `Presence` (row 3) the adjust level entered (its CLEARs), a notch moving the value, the level
-     *    left (the SETs and the DISCARD naming row 3), the row re-staged by withdrawal (P9); a notch down.
+     *  - ADJUST: at Global's `Presence` (row 3; row 4 since POP P7w's `Popover width` after Depth — the act finds it by name)
+     *    the adjust level entered (its CLEARs), a notch moving the value, the level left (the SETs and the DISCARD naming its
+     *    row), the row re-staged by withdrawal (P9); a notch down.
      *  - KEPT: Settings → Main (a Back, tier None) → a Select of Settings from Main (Depth): an arrival at the kept staging
      *    (pin 11 (ii)), a notch while RIGHT's in half draws (refused 19 on list 1, applied as today); a notch after the run.
      *  - SELECT_LEVEL: a Select from the bound categories into Global (Depth; a new level, pin 11 (i)), a notch while RIGHT's
@@ -1584,6 +1585,7 @@ internal object ShipVectors {
             var row0 = 0
             var count = 0
             var oldMark = -1
+            var presence = -1      // ADJUST: Global's `Presence` row, found by its name (POP P7w put `Popover width` above it)
             var mainEnd = 0
             when (spec.form) {
                 ListForm.NOTCHES, ListForm.RETURN -> { open("settings"); windowBound("Settings"); intoGlobal() }
@@ -1600,6 +1602,8 @@ internal object ShipVectors {
                     // (the walk to `Presence` is the act's: a session's inputs are laid at one tick in step 0)
                     open("settings"); windowBound("Settings"); intoGlobal()
                     check(r.onLoop { r.shell.settings.presence } == 1) { "${spec.name}: the fixture — Presence not at dim at rest" }
+                    presence = r.onLoop { r.shell.settingsWindowForTest().globalRowNamesForTest().indexOf("Presence") }
+                    check(presence > 0) { "${spec.name}: no `Presence` row in Global" }
                 }
                 ListForm.KEPT -> {
                     // (Main's walk to Settings' row is the act's, after the Back: a session's inputs are laid at one tick)
@@ -1685,9 +1689,9 @@ internal object ShipVectors {
                 ListForm.ADJUST -> {
                     val ms = r.onLoop { r.shell.windowListBinding.staging }
                     oldMark = wlist()!!.mark
-                    val restaged0 = r.notes("liststage").count { it.startsWith("row 3 re-staged") }
+                    val restaged0 = r.notes("liststage").count { it.startsWith("row $presence re-staged") }
                     rec.act.set(true)
-                    for (k in 1..3) notch(CfwModes.EV_UPROLL, k, "the walk to Presence, row $k")
+                    for (k in 1..presence) notch(CfwModes.EV_UPROLL, k, "the walk to Presence, row $k")
                     idle(r, spec.name)
                     rec.fire(CfwModes.EV_TAP)                               // Presence: the adjust level, a cover
                     r.until("${spec.name}: adjusting — slot 0 is nobody's") { r.onLoop { r.shell.slot0ForTest() } == null }
@@ -1699,12 +1703,12 @@ internal object ShipVectors {
                     check(synchronized(r.sim) { r.sim.bindForTest(Arm.RIGHT).seq } == seq) { "${spec.name}: the notch while adjusting took an S on RIGHT" }
                     r.settle("${spec.name}: the value moved")
                     rec.fire(CfwModes.EV_TAP)                               // the adjust level left
-                    r.until("${spec.name}: row 3 re-staged", 15_000) { r.notes("liststage").count { it.startsWith("row 3 re-staged") } > restaged0 }
+                    r.until("${spec.name}: row $presence re-staged", 15_000) { r.notes("liststage").count { it.startsWith("row $presence re-staged") } > restaged0 }
                     windowBound("offered again")
                     check(r.onLoop { r.shell.windowListBinding.staging } === ms && wlist()!!.mark == oldMark) { "${spec.name}: the staging or its mark not kept (P9)" }
-                    check(wrow() == 3) { "${spec.name}: list 1 at row ${wrow()} after the adjust, not 3" }
+                    check(wrow() == presence) { "${spec.name}: list 1 at row ${wrow()} after the adjust, not $presence" }
                     words += "re-staged: ${r.notes("liststage").filter { it.startsWith("withdrawn") || "re-staged" in it }.takeLast(2)}"
-                    notch(CfwModes.EV_UPROLL, 4, "a notch down after the adjust")
+                    notch(CfwModes.EV_UPROLL, presence + 1, "a notch down after the adjust")
                 }
                 ListForm.RETURN -> {
                     val staged0 = staged()
@@ -1833,7 +1837,7 @@ internal object ShipVectors {
                 }
                 ListForm.ADJUST -> {
                     check(act.any { cleared35(it) }) { "${spec.name}: no batch CLEARs entries 3–5" }
-                    check(act.any { ss -> ss.any { isSetOf(it, 1) } && ss.any { isDiscard0Of(it, 1) && u16(it, 6) == 3 } }) { "${spec.name}: no return batch of list 1's SETs with the DISCARD naming row 3" }
+                    check(act.any { ss -> ss.any { isSetOf(it, 1) } && ss.any { isDiscard0Of(it, 1) && u16(it, 6) == presence } }) { "${spec.name}: no return batch of list 1's SETs with the DISCARD naming row $presence" }
                 }
                 ListForm.KEPT -> {
                     check(act.any { ss -> cleared35(ss) } && act.any { ss -> ss.any { isSetOf(it, 0) } && ss.any { isDiscard0Of(it, 0) } }) { "${spec.name}: no change of slot 0 to Main (list 1's CLEARs, Main's SETs and DISCARD)" }
@@ -1880,7 +1884,7 @@ internal object ShipVectors {
                 ListForm.APP_EFFECT -> drew(listOf(1, 0))
                 ListForm.RETURN -> drew(listOf(1, 0, 1))
                 ListForm.MOVE -> drew(listOf(row0 + 1, count / 2 + 1))
-                ListForm.ADJUST -> drew(listOf(1, 2, 3, 4))
+                ListForm.ADJUST -> drew((1..presence + 1).toList())
                 ListForm.SELECT_LEVEL -> drew(listOf(row0 + 2))
                 ListForm.COUNT, ListForm.MAIN_OVER -> drew(listOf(1))
                 ListForm.KEPT -> {
