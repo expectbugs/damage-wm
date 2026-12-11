@@ -688,16 +688,16 @@ class NoticeSurface(private val text: TextRasterizer) {
             }
         }
         if (box.h >= 16) {
-            // the source is a HANDLE and shares its line with the queue badge and the clock. POP P7w (the lead's ruling 7; D200's
-            // `DAMAGE · cla▸ +1`): the badge stands beside the time at the right, and the handle has the room left of them — whole,
-            // or its source alone where the whole does not fit ([header]); nothing is cut
+            // the source is a HANDLE and shares its line with the queue badge and the clock. POP P7w (D200's `DAMAGE · cla▸ +1`): the
+            // badge stands beside the time at the right, the handle has the room left of them. POP P7wF (D249: a header never
+            // raises): the first of [header]'s four forms that fits is drawn — the time gives way before the source is cut
             val tinyY = full.y + srcY(fTiny)
-            val timeX = full.right - 8 - text.measure(n.timeHHMM, fTiny)
             val badge = if (queued > 0) "+$queued" else null
-            val badgeX = badge?.let { timeX - 6 - text.measure(it, fTiny) }
-            drawStr(g, full.x + 8, full.y + srcY(fSmall), header(n.source, (badgeX ?: timeX) - 6 - (full.x + 8)), lv(Level.HEAD), fSmall)
-            if (badge != null) drawStr(g, badgeX!!, tinyY, badge, lv(Level.DIM), fTiny)
-            drawStr(g, timeX, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
+            val h = header(n.source, n.timeHHMM, badge, full)
+            if (h.cut) Draw.fit(g, text, full.x + 8, full.y + srcY(fSmall), Draw.dynamic(text, h.words, fSmall), lv(Level.HEAD), fSmall, h.room, lv(Level.DIM))
+            else drawStr(g, full.x + 8, full.y + srcY(fSmall), h.words, lv(Level.HEAD), fSmall)
+            if (badge != null) drawStr(g, h.badgeX!!, tinyY, badge, lv(Level.DIM), fTiny)
+            if (h.timeX != null) drawStr(g, h.timeX, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
         }
         val lines = wrap.body
         val visible = if (silent) 1 else maxLinesFor(n, l)
@@ -752,14 +752,34 @@ class NoticeSurface(private val text: TextRasterizer) {
         return box
     }
 
-    /** POP P7w (the lead's ruling 7): the header's words in [room] px — the handle [source] whole (`DAMAGE · claude`) where it fits, else
-     *  its source alone (`claude`); a source that does not fit alone raises, as a row does: a header is never cut. */
-    fun header(source: String, room: Int): String {
+    /** POP P7wF: the header as [header] lays it out — its [words] in [room] px (cut to it with the mark where [cut]), the badge's x
+     *  (null: no badge) and the time's (null: the time gave way). */
+    data class Header(val words: String, val cut: Boolean, val room: Int, val badgeX: Int?, val timeX: Int?)
+
+    /** POP P7wF (the lead's D249, in place of ruling 7's raise: a notice's header never raises). The forms in order; the first whose
+     *  words fit the room left of what stands beside them is drawn:
+     *  1. [source] whole (`DAMAGE · claude`), the [badge], the [time];
+     *  2. its source alone (`claude`, [HANDLE] left out), the badge, the time;
+     *  3. the source alone and the badge at the right — the time gives way;
+     *  4. the source alone cut to its longest prefix with the mark ([Draw.fit]) and the badge — `DESIGN.md` §2.4 rule 3: the source
+     *     is a handle, the cut is advertised, and the name is whole in the Notifications window's row.
+     *  In [box]: the words from 8 px in, the time 8 px in from the right, 6 px between the words, the badge and the time. */
+    fun header(source: String, time: String, badge: String?, box: Rect): Header {
         fun w(s: String) = text.measure(Draw.dynamic(text, s, fSmall), fSmall)
-        if (w(source) <= room) return source
+        val x = box.x + 8
+        val timeX = box.right - 8 - text.measure(time, fTiny)
+        val badgeW = badge?.let { text.measure(it, fTiny) }
+        val besideTime = badgeW?.let { timeX - 6 - it }                // forms 1 and 2: the badge left of the time
+        val atRight = badgeW?.let { box.right - 8 - it }                // forms 3 and 4: the badge in the time's place
+        val withTime = (besideTime ?: timeX) - 6 - x
+        val without = (atRight?.let { it - 6 } ?: (box.right - 8)) - x
         val alone = source.removePrefix(HANDLE)
-        check(alone != source && w(alone) <= room) { "the notice header \"$source\" is ${w(alone)} px wide${if (alone != source) " as \"$alone\"" else ""}, its room $room: a header is never cut" }
-        return alone
+        return when {
+            w(source) <= withTime -> Header(source, false, withTime, besideTime, timeX)
+            w(alone) <= withTime -> Header(alone, false, withTime, besideTime, timeX)
+            w(alone) <= without -> Header(alone, false, without, atRight, null)
+            else -> Header(alone, true, without, atRight, null)
+        }
     }
 
     /** The width of the bar's run [span] the timer has lit: [GRACE_STEPS] equal parts, each a multiple of 4 px. */

@@ -253,8 +253,9 @@ mouse, on a pixel-exact replica.*
   category's row, `global` = Global's), a confirm to min(320, measured), a menu 248 grown with the face, a notice 248;
   the box with its disparity stays inside x 16–624 at the largest plane it stands at while open (its own, one stack step
   beneath it), the width giving and never the depth (`MenuSurface.widest`, `Shell.boxLimits`); the width is in the
-  wrap's key, so a row changed under an open box wraps it again at the next paint. A notice's header reads `DAMAGE ·
-  <source>` where it fits, else `<source>`, else it raises as a row does; the badge `+N` stands beside the time. **The
+  wrap's key, so a row changed under an open box wraps it again at the next paint. A notice's header never raises (POP P7wF, D249): the first form
+  that fits is drawn — `DAMAGE · <source>`, the badge `+N` and the time; `<source>`, the badge, the time; `<source>` and
+  the badge at the right, the time giving way; `<source>` cut with the mark and the badge (`NoticeSurface.header`). **The
   agent's card** (POP P6b; `DeckFetch` in `core/…/app`, `DeckDoc` and the drawn kinds in `PopoverBlocks.kt`): the
   presenter fetches a deck notice's `doc` scope at the notice's arrival, off the loop (the phone's over its working
   copy's lane, the scope held only while fetching and every card not here asked again at the next welcome; the PC's
