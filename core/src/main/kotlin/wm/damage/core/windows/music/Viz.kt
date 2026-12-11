@@ -7,7 +7,6 @@ import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Level
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-import wm.damage.core.shell.PulseFit
 
 /**
  * MUSIC — the visualizer renderers (`MUSIC.md` §3.8, §8.3; the Settings row is
@@ -345,7 +344,7 @@ object ScopeViz : VizRenderer {
  * on all day.
  *
  * MUS-V1c (D245 rulings 2, 3, 5, 6): ONE look across the ladder from ONE function, [pose] — today's swell (0.15 + 0.50·loud +
- * 0.45·beat, the beat decaying over [DECAY_MS] from the last beat K5 keeps: `PulseFit.keptAt`; MUS-V1cG: the loudness the greatest
+ * 0.45·beat, the beat decaying over [DECAY_MS] from the last swell of K5's schedule: `VizData.pulseSwells`, D254; MUS-V1cG: the loudness the greatest
  * of the envelope's last [HOLD_MS]) as one of nine poses, 0 the rest and [POSES] the peak. Each pose is one level brighter,
  * [Geo.aW] px wider and [Geo.aH] rows taller: every part of the picture is affine in the pose, so ONE easing table moves the size,
  * the level and (on the glasses) the per-lens shift to exact pixels (`MusicMotion.PulseSet`: the far j = 0 pose, as the bars'
@@ -410,11 +409,11 @@ object PulseViz : VizRenderer {
     }
 
     /** THE swell at the song's place [pos] (ruling 2's one function, read by the phone's frames and the glasses' table alike): a
-     *  pose 0..[POSES]. [step]: K5's thinning of the track's beats (`PulseFit.step`, every other above three a second). */
-    fun pose(data: VizData?, pos: Long, step: Int = data?.let { PulseFit.step(it.beatsMs) } ?: 1): Int {
+     *  pose 0..[POSES]. The beat part from the last swell of K5's schedule at or before [pos] (`VizData.pulseSwells`, D254). */
+    fun pose(data: VizData?, pos: Long): Int {
         if (data == null) return 0
-        val k = PulseFit.keptAt(data.beatsMs, step, pos)
-        val beat = if (k < 0) 0.0 else (1.0 - (pos - data.beatsMs[k]) / DECAY_MS).coerceIn(0.0, 1.0)
+        val since = data.sinceSwell(pos)
+        val beat = if (since < 0) 0.0 else (1.0 - since / DECAY_MS).coerceIn(0.0, 1.0)
         val loud = (0..HOLD_MS / 20).maxOf { rmsFrac(data, pos - 20 * it) }
         return (POSES * (0.50 * loud + 0.45 * beat) / 0.85).roundToInt().coerceIn(0, POSES)
     }

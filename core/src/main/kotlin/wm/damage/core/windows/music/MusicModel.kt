@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import wm.damage.core.shell.PulseFit
 
 /**
  * MUSIC — the data model and the two contracts (`MUSIC.md` §5–§6, settled
@@ -356,6 +357,10 @@ class VizData(
     val rms: ByteArray,
     val beatsMs: IntArray,
 ) {
+    /** Music's Pulse swells (D254): K5's schedule over the track from its start, song time in ticks rising
+     *  (`PulseFit.swells`), made here once — at the data's decode, off the loop — and read by every surface. */
+    val pulseSwells: IntArray = PulseFit.swells(beatsMs)
+
     /** Level 0–15 of [band] at [frame] (clamped into range). */
     fun level(frame: Int, band: Int): Int {
         if (frameCount == 0 || bands == 0) return 0
@@ -372,16 +377,16 @@ class VizData(
         return nib(rms, (posMs / 20).toInt().coerceIn(0, rmsCount - 1))
     }
 
-    /** Milliseconds since the last beat at or before [posMs], or -1 before the first. */
-    fun sinceBeat(posMs: Long): Long {
+    /** Ms since the last of [pulseSwells] at or before [posMs] (its tick at or before posMs·1.024), or −1 before the first. */
+    fun sinceSwell(posMs: Long): Double {
         var lo = 0
-        var hi = beatsMs.size - 1
+        var hi = pulseSwells.size - 1
         var best = -1
         while (lo <= hi) {
             val m = (lo + hi) / 2
-            if (beatsMs[m] <= posMs) { best = m; lo = m + 1 } else hi = m - 1
+            if (pulseSwells[m] * 1_000L <= posMs * 1_024L) { best = m; lo = m + 1 } else hi = m - 1
         }
-        return if (best < 0) -1 else posMs - beatsMs[best]
+        return if (best < 0) -1.0 else posMs - pulseSwells[best] / 1.024
     }
 
     fun encode(): ByteArray {

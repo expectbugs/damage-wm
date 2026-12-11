@@ -733,8 +733,6 @@ object MusicMotion {
                 throw LintError("Pulse's lane strip $strip is not on the 4x2 grid or under ${Viz.MIN_W}x${Viz.MIN_H}")
         }
         val geo = PulseViz.Geo(strip)
-        /** K5's thinning for the track, once (`PulseFit.step`). */
-        private val step by lazy { wm.damage.core.shell.PulseFit.step(data.beatsMs) }
         override val key: List<Any> get() = listOf("Pulse", strip, data)
         override val what = "pulse"
         override val statics: List<Gray8> by lazy { listOf(meterUnit()) }
@@ -746,7 +744,7 @@ object MusicMotion {
         private var last: Triple<Long, Int, IntArray>? = null
         /** Each step's (1..[steps], the place h0 + (j − 1)·P) pose ([PulseViz.pose], the one function). */
         fun poses(h0: Long, steps: Int, stepMs: Double): IntArray = last?.takeIf { it.first == h0 && it.second == steps }?.third
-            ?: IntArray(steps) { j -> PulseViz.pose(data, h0 + Math.round(j * stepMs), step) }.also { last = Triple(h0, steps, it) }
+            ?: IntArray(steps) { j -> PulseViz.pose(data, h0 + Math.round(j * stepMs)) }.also { last = Triple(h0, steps, it) }
     }
 
     /** Pulse's segment for a stretch: its j = 0 pose [q0] (never drawn: the far end, so |q_T − q0| ≥ half the poses), its last
