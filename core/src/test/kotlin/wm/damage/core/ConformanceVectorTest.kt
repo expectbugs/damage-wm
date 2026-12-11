@@ -105,17 +105,11 @@ class ConformanceVectorTest {
         // C3 stage TXB's for its one new file, `v5-txb-bench` (ended with TXBL's comparison), C3 stage LO-1F's for
         // the twelve ship acts LO-1 moved (ended with LO-1L's comparison), Music stage L2's for its five lane files (ended
         // with the fork's fill, stage L2Z), Music stage W's for its two (the same, at WF), Music stage V1a's for its four
-        // (the same, at its postfill), Music stage V1b's for its two (the same, at its postfill) and stage SHIP-P6c's for
-        // the 14 ship acts POP P6c's `Claude` category moved (the same, at its postfill) — are gone: every unfilled file
+        // (the same, at its postfill), Music stage V1b's for its two (the same, at its postfill), stage SHIP-P6c's for
+        // the 14 ship acts POP P6c's `Claude` category moved (the same, at its postfill) and stage POP-P7w's for the ten
+        // ship acts its `Popover width` rows moved (the same, at its postfill) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
-        // Stage POP-P7w's exception for the ten ship acts its `Popover width` rows moved ([SHIP_P7W_MOVED]): their inputs, written
-        // again by X3D's recorder, are committed before the fork's runner fills them, so X3D compares them with the shell as every
-        // act; only the repo's own files are excused, and only while one still holds an unfilled step (ends with the fill: the
-        // stage's postfill takes these lines out)
-        val shipP7w = repoVectorDir()?.let { Files.isSameFile(dir, it) } == true
-        if (shipP7w) for (n in SHIP_P7W_MOVED) if (out.notFilled.none { it.substringBefore(" (") == n })
-            out.problems += "$n: no step of it unfilled — the POP-P7w exception is stale, remove it"
-        for (n in out.notFilled) if (!shipP7w || n.substringBefore(" (") !in SHIP_P7W_MOVED)
+        for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 
@@ -1217,15 +1211,6 @@ class ConformanceVectorTest {
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
 
     private companion object {
-        /** Stage POP-P7w (`private/build087/POP-P7w-built.md`): the ship acts that draw Settings' Global page, which the stage's
-         *  Global `Popover width` row made 21 rows (and the `Claude` category's row six) — list 1's count 20 -> 21, its staging one
-         *  row larger, so every record and table placed below it lower, the categories' row counts "21" and "6", and the ADJUST
-         *  acts' walk to `Presence` one notch longer. Their inputs as X3D's recorder wrote them again are in firmware/vectors/,
-         *  compared with the shell as every act; [notFilledFailsInTheRepo] excuses their unfilled steps until the fork's runner
-         *  fills them (the stage's postfill takes this set out). */
-        val SHIP_P7W_MOVED = setOf("v5-ship-list1-notches-depth-352", "v5-ship-list1-adjust-none-288", "v5-ship-list1-select-level-depth-480",
-            "v5-ship-wheel-yield-480", "v6-ship-rows-press-last-352", "v6-ship-list1-rows-depth-352", "v6-ship-list1-rows-scramble-352",
-            "v6-ship-list1-rows-changed-352", "v6-ship-list1-rows-return-352", "v6-ship-list1-rows-matrix-352")
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
         /** `FIRMWARE.md` §12.10: a build with the four §12 bits (14–17). */
