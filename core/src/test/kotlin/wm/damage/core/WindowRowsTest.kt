@@ -500,10 +500,13 @@ class WindowRowsTest {
         /** C4 K4F (b-3): the words of a rig's windows, each of another length. */
         val WORDS = listOf("Oak", "Maple", "Juniper", "Cottonwood")
         /** Printed by the test above on `080983e2` (2026-12-02).
-         *  MKF (2026-12-07 20:42): the four `categories` values taken by this collection on `89b3444c` (main's line, no K stage; A1's six tier rows make the root's `Animations` count 43, not 37), where all twelve equal the merged tree's (`private/build087/C4-MKF-built.md`). */
+         *  MKF (2026-12-07 20:42): the four `categories` values taken by this collection on `89b3444c` (main's line, no K stage; A1's six tier rows make the root's `Animations` count 43, not 37), where all twelve equal the merged tree's (`private/build087/C4-MKF-built.md`).
+         *  POP P7wF (2026-12-11): the four `global` and the four `categories` values printed by this test on `37782d78` — POP P7w's
+         *  Global `Popover width` row makes Global's page one row longer (21) and its count in the categories' list "21"; with that row
+         *  and the `Claude` category's taken out, all twelve equal the values before it (`private/build087/POP-P7wF-built.md`). */
         val DIGESTS: Map<String, Long> = linkedMapOf(
-            "h288-categories" to 0xd15e2d22L, "h288-global" to 0xd46d6aL, "h288-app3" to 0xa8adf4c0L, "h352-categories" to 0x61319972L,
-            "h352-global" to 0x4a268cf7L, "h352-app3" to 0x57bbe51L, "h416-categories" to 0x15a1ee4aL, "h416-global" to 0xa439bb49L,
-            "h416-app3" to 0xbd1ecf84L, "h480-categories" to 0x998943ebL, "h480-global" to 0xe76a4fe1L, "h480-app3" to 0x6e7a69cfL)
+            "h288-categories" to 0x4fbced99L, "h288-global" to 0x3e021741L, "h288-app3" to 0xa8adf4c0L, "h352-categories" to 0xec54711cL,
+            "h352-global" to 0xd4682108L, "h352-app3" to 0x57bbe51L, "h416-categories" to 0x81ba2b3bL, "h416-global" to 0xab3c0decL,
+            "h416-app3" to 0xbd1ecf84L, "h480-categories" to 0x483e500cL, "h480-global" to 0x946ca2bL, "h480-app3" to 0x6e7a69cfL)
     }
 }
