@@ -123,6 +123,7 @@ class NoticeActionsTest {
         val reached = sortedMapOf<String, MutableMap<String, MutableSet<String>>>()     // "115 % silent, form 3" -> source -> its badges
         var pin: String? = null
         var longCut: String? = null
+        val raised = sortedSetOf<String>()                                              // the sources whose header raised anywhere
         everyFont(kept) { what, face, scale, _, s ->
             for (silent in listOf(false, true)) {
                 val boxForm = if (silent) "silent" else "window"
@@ -142,7 +143,7 @@ class NoticeActionsTest {
                     kept.drawn.clear()
                     try {
                         s.paint(g, l, silent, n, s.boxRect(n, 4, l, silent), focused = true, engine = false, graceStep = Notifications.GRACE_STEPS, scroll = 0, queued = q)
-                    } catch (e: IllegalStateException) { bad += "$form raises: ${e.message}"; continue }
+                    } catch (e: IllegalStateException) { bad += "$form raises: ${e.message}"; raised += src; continue }
                     // the layout's rooms: with the time (the badge left of it) and without (the badge at the right)
                     val x = full.x + 8
                     val badge = if (q > 0) "+$q" else null
@@ -190,9 +191,9 @@ class NoticeActionsTest {
         }
         println("NoticeActionsTest: P7wF, ${srcs.size} sources: $srcs")
         reached.forEach { (k, v) -> println("NoticeActionsTest: P7wF, $k: ${v.entries.joinToString(", ") { (src, qs) -> "$src (${qs.joinToString(" ")})" }}") }
+        assertTrue(bad.isEmpty(), "${bad.size} headers not as their form${if (raised.isEmpty()) "" else ", ${raised.size} sources raise: $raised"}: ${bad.take(12).joinToString("; ")}")
         assertEquals("DAMAGE · claude", pin, "the pin: DAMAGE · claude with +1 at 100 % draws whole")
         assertTrue(longCut != null && longCut!!.isNotEmpty() && longCut!!.length < 60, "a source wider than any box is cut with the mark: \"$longCut\"")
-        assertTrue(bad.isEmpty(), "${bad.size} headers not as their form: ${bad.take(12).joinToString("; ")}")
     }
 
     @Test
