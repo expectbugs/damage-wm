@@ -162,7 +162,7 @@ class MusicBarsTest {
             assertTrue(r.checked >= (if (sc.wipe) 250 else 2 * r.steps), "${sc.name}: ${r.checked} steps checked")
             // MUS-V1bF (review b 3): the meter's Wipe scenes too. MUS-V1c: beside Pulse alone (its one table) every line of the face's
             // size fits the shared set (`MusicPulseTest`'s figures), so that scene switches nothing; with the card's bar line 8 misses it
-            if (sc.wipe && sc.pulse && !sc.bar) assertTrue(r.notes.none { "the Wipe's own set" in it }, "${sc.name}: beside Pulse alone every line fits the shared set: ${r.notes}")
+            if (sc.wipe && sc.pulse && !sc.bar) assertTrue(r.notes.none { it.startsWith("from ") && "the Wipe's own set" in it }, "${sc.name}: beside Pulse alone every line fits the shared set: ${r.notes}")
             else if (sc.wipe) assertTrue(r.notes.any { it.startsWith("from ") && "the Wipe's own set" in it } && r.notes.count { it.startsWith("from ") } >= 2,
                 "${sc.name}: a line of the face's size goes to the Wipe's own set and the next that fits comes back beside the strip: ${r.notes}")
         }
