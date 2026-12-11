@@ -107,13 +107,9 @@ class ConformanceVectorTest {
         // with the fork's fill, stage L2Z), Music stage W's for its two (the same, at WF), Music stage V1a's for its four
         // (the same, at its postfill), Music stage V1b's for its two (the same, at its postfill), stage SHIP-P6c's for
         // the 14 ship acts POP P6c's `Claude` category moved (the same, at its postfill) and Music stage V1c's for its two
-        // (the same, at its postfill; written again at V1cG, the same at its second postfill) — are gone: every unfilled file
+        // (the same, at its postfill; written again at V1cG and V1cH, the same at its second and third postfills) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
-        // Music stage V1cH's exception for its two lane files (Pulse alone and beside the Wipe), inputs written again when the
-        // one schedule (D254: K5's own swells) moved Pulse's poses, before the fork's runner fills them (ends with that fill:
-        // the stage's third postfill takes these lines out)
-        val musV1cH = setOf("v5-mml-pulse", "v5-mml-pulse-wipe")
-        for (n in out.notFilled) if (n.substringBefore(" (") !in musV1cH)
+        for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"
     }
 
