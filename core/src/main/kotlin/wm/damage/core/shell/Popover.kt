@@ -762,7 +762,8 @@ class NoticeSurface(private val text: TextRasterizer) {
      *  2. its source alone (`claude`, [HANDLE] left out), the badge, the time;
      *  3. the source alone and the badge at the right — the time gives way;
      *  4. the source alone cut to its longest prefix with the mark ([Draw.fit]) and the badge — `DESIGN.md` §2.4 rule 3: the source
-     *     is a handle, the cut is advertised, and the name is whole in the Notifications window's row.
+     *     is a handle and the cut is advertised (D249). Measured (`NoticeActionsTest`): only the silent form reaches it, at 130 %
+     *     with a two-digit badge, and that box shows in the window form on wake, where every source the product holds is whole.
      *  In [box]: the words from 8 px in, the time 8 px in from the right, 6 px between the words, the badge and the time. */
     fun header(source: String, time: String, badge: String?, box: Rect): Header {
         fun w(s: String) = text.measure(Draw.dynamic(text, s, fSmall), fSmall)
