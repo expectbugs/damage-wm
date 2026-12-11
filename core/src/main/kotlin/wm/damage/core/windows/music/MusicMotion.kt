@@ -714,6 +714,77 @@ object MusicMotion {
         }
     }
 
+    // ------------------------------------------------------------------------------------------- stage V1c: Pulse
+    /** How far forward Pulse comes at its peak, px a side, never nearer than plane 0 (D245 ruling 3): min(this, d). */
+    const val PULSE_FWD = 8
+    /** Pulse's tracks: the rule, then the band inside it — 2, so 4 beside the card's bar or the Wipe and 5 beside both. */
+    val PULSE_TRACKS = listOf(1, 1)
+
+    /** The per-lens step a pose (D245 ruling 3: forward is toward him, the disparity falls): the left image right by the first,
+     *  the right image left by the second — 2·min([PULSE_FWD], d) / [PulseViz.POSES] px a pose in all, so the peak is
+     *  min([PULSE_FWD], d) a side. Each is a whole px a pose (one table draws it exactly): at d 4 the left image takes the step. */
+    fun pulseShift(d: Int): Pair<Int, Int> {
+        val t = 2 * minOf(PULSE_FWD, maxOf(0, d)) / PulseViz.POSES
+        return (t + 1) / 2 to t / 2
+    }
+
+    /** Stage V1c's Pulse in a set: Music Mode's [strip] (on the grid) as [PulseViz] draws it, its pose from [data] (the RMS envelope
+     *  and the beats). [poses] keeps the stretch asked last (a plan is asked at every pump while its area is written). */
+    class PulseSet(override val strip: Rect, val data: VizData) : StripSet {
+        init {
+            if (strip.w < Viz.MIN_W || strip.h < Viz.MIN_H || strip != Rect(Geometry.snapX(strip.x), Geometry.snapY(strip.y), Geometry.snapX(strip.w), Geometry.snapY(strip.h)))
+                throw LintError("Pulse's lane strip $strip is not on the 4x2 grid or under ${Viz.MIN_W}x${Viz.MIN_H}")
+        }
+        val geo = PulseViz.Geo(strip)
+        /** K5's thinning for the track, once (`PulseFit.step`). */
+        private val step by lazy { wm.damage.core.shell.PulseFit.step(data.beatsMs) }
+        override val key: List<Any> get() = listOf("Pulse", strip, data)
+        override val what = "pulse"
+        override val statics: List<Gray8> by lazy { listOf(meterUnit()) }
+        override val tracks: List<Int> = PULSE_TRACKS
+        /** The one table. */
+        override fun tableBytes(steps: Int): Int = pad(2 + 2 * steps)
+        override fun draw(b: Motion.ProgramBuilder, recs: List<Motion.Source.Record>, h0: Long, steps: Int, stepMs: Double, d: Int, take: (Int) -> Int) =
+            pulseTracks(b, geo, recs.single(), pulseSeg(this, h0, steps, stepMs, take), d, steps)
+        private var last: Triple<Long, Int, IntArray>? = null
+        /** Each step's (1..[steps], the place h0 + (j − 1)·P) pose ([PulseViz.pose], the one function). */
+        fun poses(h0: Long, steps: Int, stepMs: Double): IntArray = last?.takeIf { it.first == h0 && it.second == steps }?.third
+            ?: IntArray(steps) { j -> PulseViz.pose(data, h0 + Math.round(j * stepMs), step) }.also { last = Triple(h0, steps, it) }
+    }
+
+    /** Pulse's segment for a stretch: its j = 0 pose [q0] (never drawn: the far end, so |q_T − q0| ≥ half the poses), its last
+     *  step's [qT] and the ONE table between, which moves the size, the level and the shift together. */
+    class PulseSeg(val q0: Int, val qT: Int, val ease: Motion.Ease)
+
+    /** The segment for a stretch of [steps] whose step 1 shows the song at [h0]; [take] places the table and gives its off4.
+     *  E[j] = 4096·(q_j − q0) / (q_T − q0), rounded: every field is affine in the pose, so every step comes out exact (the error
+     *  is under [PulseViz.Geo.aW]·8 / 8192 px). */
+    fun pulseSeg(set: PulseSet, h0: Long, steps: Int, stepMs: Double, take: (Int) -> Int): PulseSeg {
+        val q = set.poses(h0, steps, stepMs)
+        val qT = q.last()
+        val q0 = if (2 * qT >= PulseViz.POSES) 0 else PulseViz.POSES
+        return PulseSeg(q0, qT, Motion.Ease.table(take(2 + 2 * steps), IntArray(steps) { j -> if (j == steps - 1) 4096 else Math.round(4096.0 * (q[j] - q0) / (qT - q0)).toInt() }))
+    }
+
+    /** Pulse's two tracks at disparity [d] over the strip, on the segment's one table: the rule ([unit] drawn the peak band's width
+     *  × [PulseViz.RULE_H] at the rule's level) on level 0, then inside it the band ([unit] drawn at the pose's size and level),
+     *  both centred by the anchors and both moved by [pulseShift] a pose — the whole picture comes forward together. */
+    fun pulseTracks(b: Motion.ProgramBuilder, m: PulseViz.Geo, unit: Motion.Source.Record, s: PulseSeg, d: Int, steps: Int) {
+        val a = m.a
+        val (sl, sr) = pulseShift(d)
+        val xL = m.cx - d + sl * s.q0; val xR = m.cx + d - sr * s.q0
+        val dxL = sl * (s.qT - s.q0); val dxR = -sr * (s.qT - s.q0)
+        val peak = m.w(PulseViz.POSES)
+        b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.Level(0)) {
+            draw(unit, xL, m.cy, dx = dxL, n = steps, xR = xR, dxR = dxR, ease = s.ease, lvl0 = PulseViz.RULE_LV, lvl1 = PulseViz.RULE_LV,
+                w0 = peak, w1 = peak, h0 = PulseViz.RULE_H, h1 = PulseViz.RULE_H, anchor = 1, hAnchor = 1)
+        }
+        b.track(a.translate(-d, 0), a.translate(d, 0), Motion.Backdrop.None) {
+            draw(unit, xL, m.cy, dx = dxL, n = steps, xR = xR, dxR = dxR, ease = s.ease, lvl0 = m.level(s.q0), lvl1 = m.level(s.qT),
+                w0 = m.w(s.q0), w1 = m.w(s.qT), h0 = m.h(s.q0), h1 = m.h(s.qT), anchor = 1, hAnchor = 1)
+        }
+    }
+
     /** The bars as the glasses draw them at the song's place [pos], into [gr] (the window's truth while they are its lane, and the
      *  rehearsal's reference): the strip cleared, each bar its rows at its level ([data] null: the resting form). */
     fun paintBars(gr: Gray8, g: BarsGeo, data: VizData?, pos: Long) {

@@ -47,6 +47,10 @@ object PulseFit {
      *  Settings write clamped to 2..100 and rounded down to even (§8.3's row; `0x0046C1C8`, the shifts at `0x0046C1DA`). */
     fun shows(brightness: Int, depth: Int): Boolean = brightness.coerceIn(2, 100) / 2 * 2 * abs(depth) >= 100
 
+    /** §8.6's period, ticks × 256 a beat: at most three beats a second, at least 15 a minute — the one test the stretch's fit
+     *  ([fit]) and Music's visualizer Pulse ([keptAt]) read. */
+    fun inPeriod(period256: Long): Boolean = period256 in MIN_TICKS * 256L..MAX_TICKS * 256L
+
     /** 1,024 ticks a second. */
     fun ticks(ms: Long): Long = Math.round(ms * 1.024)
     fun ms(ticks: Long): Long = Math.round(ticks / 1.024)
@@ -60,6 +64,19 @@ object PulseFit {
         if (beatsMs.size < 2) return 1
         val gaps = IntArray(beatsMs.size - 1) { beatsMs[it + 1] - beatsMs[it] }.also { it.sort() }
         return if (ticks(gaps[gaps.size / 2].toLong()) < MIN_TICKS) 2 else 1
+    }
+
+    /** Music's visualizer Pulse (MUS-V1c ruling 6: one schedule, two users): the last beat at or before [pos] that this schedule
+     *  keeps — every [step]th ([step]'s answer for the track: every other one above three a second) and only with a kept
+     *  neighbour one period away by [inPeriod] (at most three a second, under 15 a minute nothing swells) — as its index in
+     *  [beatsMs], −1 where none. */
+    fun keptAt(beatsMs: IntArray, step: Int, pos: Long): Int {
+        var i = beatsMs.binarySearch(pos.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()).let { if (it < 0) -it - 2 else it }
+        if (i < 0) return -1
+        while (i + 1 < beatsMs.size && beatsMs[i + 1].toLong() <= pos) i++
+        i -= Math.floorMod(i, step)
+        fun near(j: Int) = j in beatsMs.indices && inPeriod(ticks(abs(beatsMs[j].toLong() - beatsMs[i])) * 256)
+        return if (near(i - step) || near(i + step)) i else -1
     }
 
     /** The longest stretch from beat [from], every [step]th, for a handling at song place [place]: one period through
@@ -80,7 +97,7 @@ object PulseFit {
             num += k.toDouble() * at; den += k.toDouble() * k
             val period = Math.round(num / den * 256)
             if ((0..k).any { abs(it * period / 256 - d[it]) > LOOK }) break
-            if (period in MIN_TICKS * 256L..MAX_TICKS * 256L) {
+            if (inPeriod(period)) {
                 val decay = decay(period)
                 val t0 = ticks(first - place)
                 val end = t0 + k * period / 256 + ATTACK + decay
