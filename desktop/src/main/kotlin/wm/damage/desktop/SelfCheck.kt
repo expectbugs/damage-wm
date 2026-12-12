@@ -29,13 +29,6 @@ import wm.damage.core.transport.TransportEvent
 import wm.damage.core.wire.EvenHubMsg
 import wm.damage.core.windows.reader.ReaderWindow
 
-/**
- * Headless scripted verification of the WHOLE stack — shell -> compositor ->
- * emit -> AA/EvenHub wire -> sim firmware -> per-lens shadow — with real fonts.
- * Exit 0 only when every assertion holds. This is the repeatable gate the
- * review loop runs; a hang here is a failure, so waits are bounded LOUDLY
- * (test harness only — never runtime code, where NO TIMEOUTS stands).
- */
 /** POP P7c (item 0): how long a settled ask ([askSettled]) is tried before its check says it never held still. */
 internal const val SETTLED_ASK_MS = 20_000L
 
@@ -55,6 +48,13 @@ internal suspend fun <T : Any> askSettled(ms: Long, quiet: () -> Boolean, ask: s
     return null
 }
 
+/**
+ * Headless scripted verification of the WHOLE stack — shell -> compositor ->
+ * emit -> AA/EvenHub wire -> sim firmware -> per-lens shadow — with real fonts.
+ * Exit 0 only when every assertion holds. This is the repeatable gate the
+ * review loop runs; a hang here is a failure, so waits are bounded LOUDLY
+ * (test harness only — never runtime code, where NO TIMEOUTS stands).
+ */
 object SelfCheck {
     private val failures = ArrayList<String>()
     /** Stage OP: the Files provider's "Open on PC" — a check opens nothing on the PC. */
