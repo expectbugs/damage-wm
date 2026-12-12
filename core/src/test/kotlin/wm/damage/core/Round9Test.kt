@@ -19,7 +19,8 @@ import wm.damage.core.windows.music.MediaServer
  * fails against the code as it stood (504 px of the badge/clock cell changed
  * with a longer source), because the box drew `n.source` unbounded and every
  * internal source — "DAMAGE · compositor" and friends — is longer than the
- * room before the `+N` badge.
+ * room before the `+N` badge. Its cell follows the header's layout (POP P7w:
+ * the badge beside the time; POP P7wF: the time gives way, then a cut).
  *
  * [mediaServerServesTheExactRequestedRange] pins a CONTRACT rather than
  * catching a live defect: the old implementation seeked with a `skip()` loop
@@ -45,19 +46,47 @@ class Round9Test {
         return g to box
     }
 
+    /** The pixels of the header's band from [x0] to the box's right edge that differ between [a] and [b]. */
+    private fun differ(a: Gray8, b: Gray8, box: Rect, x0: Int): Int {
+        var diff = 0
+        for (y in box.y until minOf(box.y + 20, box.bottom)) for (x in x0 until box.right) if (a[x, y] != b[x, y]) diff++
+        return diff
+    }
+
+    /** With [FakeText] (8 px a character) the badge `+1` is 16 px and the time `14:32` 40 px; the time stands 8 px in from the box's
+     *  right, 6 px between the words, the badge and the time. POP P7w moved the badge from the box's middle to beside the time, and
+     *  POP P7wF (D249) gives the time's place to the badge when the source does not fit beside both, then cuts the source with the
+     *  mark: so the cell is the badge's (and the time's) in the form drawn, each compared with a header of the same form. */
     @Test
     fun notificationSourceNeverOverprintsTheQueueBadge() {
-        val (long, box) = renderNoticeBox("DAMAGE · compositor · a source far longer than its cell")
+        // form 1: a source that ends 12 px short of the badge, against a short one — the badge and the time unchanged
+        val (near, box) = renderNoticeBox("DAMAGE · compositor")
         val (short, _) = renderNoticeBox("SMS · A")
         assertTrue(box.w > 0 && box.h > 0)
-        // the badge cell: from where "+N" is drawn to the box's right edge
-        val x0 = box.x + box.w / 2 - 12
-        var diff = 0
-        for (y in box.y until minOf(box.y + 20, box.bottom)) {
-            for (x in x0 until box.right) if (long[x, y] != short[x, y]) diff++
-        }
+        val besideTime = box.right - 8 - 40 - 6 - 16
+        var diff = differ(near, short, box, besideTime - 6)
         assertEquals(0, diff, "$diff px of the queue badge / clock cell changed with a longer " +
             "source — the source line is not being fitted to the room before them")
+        // form 4: a source wider than the box, against one of the same width that inks nothing (FakeText draws no space) — the
+        // same form, so the badge at the right in both, and no ink of the source's in its cell
+        val (long, _) = renderNoticeBox("DAMAGE · compositor · a source far longer than its cell")
+        val (blank, _) = renderNoticeBox("DAMAGE · " + " ".repeat("compositor · a source far longer than its cell".length))
+        diff = differ(long, blank, box, box.right - 8 - 16 - 6)
+        assertEquals(0, diff, "$diff px of the queue badge's cell changed with a source too long for the header — " +
+            "the source is not cut to the room before the badge")
+    }
+
+    /** POP P7wF (D249, form 3): a source too long to stand beside the badge and the time, but not beside the badge alone, is drawn
+     *  whole with the badge at the right — the time gives way before a source is cut. With [FakeText]: 22 characters, 176 px, past
+     *  the 164 px beside both and inside the 210 px beside the badge. Red on `37782d78` (the header raised there). */
+    @Test
+    fun aSourceThatFitsWhenTheTimeGivesWayIsDrawnWhole_P7wF() {
+        val (g, box) = renderNoticeBox("DAMAGE · " + "a".repeat(22))
+        // the header's rows, above its rule (FakeText inks 10 rows from 2 under the line's top; the band is 16 px)
+        fun inked(x0: Int, x1: Int) = (x0 until x1).any { x -> (box.y until box.y + 16).any { y -> g[x, y] != 0 } }
+        assertTrue(inked(box.x + 8 + 21 * 8, box.x + 8 + 22 * 8 - 2), "the source's last character is drawn: the source is whole")
+        assertTrue(!inked(box.right - 8 - 40, box.right - 8 - 16 - 6), "the time gave way: no ink between the source's end and the badge")
+        assertTrue(inked(box.right - 8 - 16, box.right - 8), "the badge stands at the right")
     }
 
     @Test

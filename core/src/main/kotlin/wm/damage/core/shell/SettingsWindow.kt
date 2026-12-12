@@ -115,6 +115,11 @@ class SettingsWindow(
             // the 4 px ladder: 0/4/8/12/16 (§3.2)
             s.copy(depth = ((s.depth / 4 + d).coerceIn(0, 4)) * 4)
         }),
+        // POP P7w (`POPOVER.md` §6, verdict 5): the widest a deck's box may be — 248 · 320 · 400 · 480 · 608
+        Entry("Popover width", { "${get().popoverWidth}" }, { s, d ->
+            val ws = ShellSettings.POPOVER_WIDTHS
+            s.copy(popoverWidth = ws[(ws.indexOf(ShellSettings.nearestWidth(s.popoverWidth)) + d).coerceIn(0, ws.size - 1)])
+        }),
         Entry("Presence", { if (get().presence == 0) "away at rest" else "dim at rest" }, { s, d ->
             s.copy(presence = (s.presence + d).coerceIn(0, 1))
         }),

@@ -144,6 +144,11 @@ class CliTest {
         assertEquals("--motion-check needs a DIR to write its strips into", refused("--motion-check"))
         assertEquals("--motion-check needs a DIR to write its strips into", refused("--motion-check", "--no-preview"))
         assertEquals(nothing, run("--motion-check").started, "--motion-check with no DIR starts nothing")
+        // POP P7: likewise --popover-check DIR
+        assertEquals<Cli>(Cli.PopoverCheck("out"), parse("--popover-check", "out"))
+        assertTrue(Cli.PopoverCheck("out").headless, "the popover check never opens a window")
+        assertEquals("--popover-check needs a DIR to write its table into", refused("--popover-check"))
+        assertEquals(nothing, run("--popover-check").started, "--popover-check with no DIR starts nothing")
         // C3 X1W: likewise --wheel-icons DIR
         assertEquals<Cli>(Cli.WheelIcons("out"), parse("--wheel-icons", "out"))
         assertTrue(Cli.WheelIcons("out").headless, "the wheel-icons tool never opens a window")
@@ -264,7 +269,7 @@ class CliTest {
      * One line was added after the chain, for a flag born after it (build C1, dec. A.15): `--motion-check DIR`. The
      * chain sent it to the shell; its line here is what it means now, so the walk holds the rest of any list that
      * carries it to the chain (one entry point, no shell flag beside it). Build C2's `--local-check DIR` the same way,
-     * C3 X1W's `--wheel-icons DIR`, and FILM F1's `--film SHEET OUT` (the walk gives it none of its `key=` inputs).
+     * C3 X1W's `--wheel-icons DIR`, POP P7's `--popover-check DIR`, and FILM F1's `--film SHEET OUT` (the walk gives it none of its `key=` inputs).
      */
     private fun before(args: List<String>): Cli.Run {
         fun after(flag: String): String? = args.getOrNull(args.indexOf(flag) + 1)?.takeIf { !it.startsWith("-") }
@@ -280,6 +285,7 @@ class CliTest {
             "--snapshot" in args -> Cli.Snapshot(after("--snapshot") ?: "snapshots", headless)
             "--motion-check" in args -> Cli.MotionCheck(after("--motion-check") ?: "(none)")
             "--local-check" in args -> Cli.LocalCheck(after("--local-check") ?: "(none)")
+            "--popover-check" in args -> Cli.PopoverCheck(after("--popover-check") ?: "(none)")
             "--wheel-icons" in args -> Cli.WheelIcons(after("--wheel-icons") ?: "(none)")
             "--film" in args -> args.indexOf("--film").let { Cli.Film(args[it + 1], args[it + 2]) }
             "--ble-info" in args -> Cli.BleInfo(headless)

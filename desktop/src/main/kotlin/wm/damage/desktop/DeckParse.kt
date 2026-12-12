@@ -33,7 +33,7 @@ object DeckParse {
     private val ID_RULE = Deck.ID_RULE
     private val DECK_FIELDS = setOf("id", "thread", "title", "blocks", "rows")
     private val WHY_NOT = mapOf(
-        "widthCap" to "a deck is drawn at the confirm's width in this build; there is no width field",
+        "widthCap" to "a card's width is his Settings row (Claude's `Popover width`); there is no width field",
         "notify" to "every deck is raised as a notice whose tap opens it; leave the field out",
     )
     private val BLOCK_FIELDS = mapOf(

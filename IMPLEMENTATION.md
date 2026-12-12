@@ -248,7 +248,15 @@ mouse, on a pixel-exact replica.*
   `Shell.notchMenu` reads the body's lines in sight, `MenuSurface.bodyRect`, before the paint and DETECTS the translation
   after it, the canvas's path below; the lines kept move in one copy, the line that enters is the fill, the frame, title
   and rows stay outside the rect and the scroll rule's thumb is the diff's; a box beneath the card does not stop the copy,
-  POP P6eF; measured on the simulator 100–173 B at 352 and 480); a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The
+  POP P6eF; measured on the simulator 100–173 B at 352 and 480); a body is measured and wrapped once per (spec, layout, face) (`MenuSurface.laid`), not at a notch. **The width** (POP P7w): a deck measures to its
+  widest line up to Global `Popover width` (248 · 320 · 400 · 480 · 608, default 480; a card from Claude the `Claude`
+  category's row, `global` = Global's) and never narrower than its widest picture + 16 (the cap gives, the picture never),
+  a confirm to min(320, measured), a menu 248 grown with the face, a notice 248; the box with its disparity stays inside
+  x 16–624 at its own plane, no step reserved beneath it (608 − 2 × the plane, ×4 down), the width giving and never the
+  depth (`MenuSurface.widest`, `Shell.boxLimits`); the width is in the
+  wrap's key, so a row changed under an open box wraps it again at the next paint. A notice's header never raises (POP P7wF, D249): the first form
+  that fits is drawn — `DAMAGE · <source>`, the badge `+N` and the time; `<source>`, the badge, the time; `<source>` and
+  the badge at the right, the time giving way; `<source>` cut with the mark and the badge (`NoticeSurface.header`). **The
   agent's card** (POP P6b; `DeckFetch` in `core/…/app`, `DeckDoc` and the drawn kinds in `PopoverBlocks.kt`): the
   presenter fetches a deck notice's `doc` scope at the notice's arrival, off the loop (the phone's over its working
   copy's lane, the scope held only while fetching and every card not here asked again at the next welcome; the PC's
@@ -280,7 +288,8 @@ mouse, on a pixel-exact replica.*
   `askHeldRender`), so the dimmed pane behind it sends nothing (measured on the simulator, height 480: Torrents' polls
   behind its Stats 0 flushes where they took 3). An ask's record is the notice record's ("The shared window core").
   `PopoverDimTest`, `PopoverBlocksTest`, `OverlayCachedPaintTest`, `NoticeTimerTest`, `AckActionTest`,
-  `AlertDeliveryTest`, `OracleWalkTest`; desktop `ConfirmBoxTest`, `NoticeActionsTest`.
+  `AlertDeliveryTest`, `OracleWalkTest` (a deck notched, a two-step confirm cancelled at its first step); desktop `ConfirmBoxTest`,
+  `NoticeActionsTest`, `PopoverCheckTest` (`--popover-check`); the selfcheck's popover leg (`SelfCheck.popoverChecks`).
 - **Long-press defaults off** (`DESIGN.md` §1.2/§1.3): a bare long-press is a no-op everywhere. The
   switcher opens by the chord: long-press, then double-tap within 800 ms of the release (event 9 arms, event 10
   refreshes; a mistimed chord is plain back). The Settings row **"Long-press": off / switcher** restores the
@@ -301,6 +310,7 @@ Desktop (the sim standing in for glass; also serves `~/books` to the phone):
 ./gradlew :desktop:run --args="--snapshot DIR"  # lens-truth PNGs of every surface, and the converted windows' again in DIR/phone/
 ./gradlew :desktop:run --args="--motion-check DIR"  # C1–C3: the test programs, the notice's programs, the transitions, Main's scroll effects, the wheel and Music's Scope on the simulator, a strip PNG each; exit 1 when one does not hold
 ./gradlew :desktop:run --args="--local-check DIR"   # C2: Main's bound list fired through the simulator's input hook at every cursor, both directions and the press, four heights, 160 and 256 KiB; C3 DW: the switcher's wheel as list 2
+./gradlew :desktop:run --args="--popover-check DIR"  # POP P7: every popover box on the simulator (a menu, a notice with rows, confirms, decks, charts, a picture, asks, a card from Claude from its notice, its ask and Files) at four heights, both contracts, Cached text on and off; each gesture's flushes priced whole, as his journal prices them (the link's readout held), judged against POPOVER.md §3.9 on contract 2 with Cached text on (modeled ms), the table in DIR; exit 1 when one does not hold
 ./gradlew :desktop:run --args="--wheel-icons DIR"   # the switcher wheel's cells painted with the theme's icons beside the drawn set's
 ./gradlew :desktop:run --args="--epub-check [DIR]"  # parse every book in DIR (default: the config's booksDir); exit 1 on zero books, a DIR that is not a directory or a failing book
 ./gradlew :desktop:run --args="--music-check" # the real g2cc library, read-only bar the additive schema migration: counts, catalog, lanes, cache keys, Qdrant, one viz blob, the adaptive-playlist derivation
@@ -584,8 +594,9 @@ working copy; a browser is a third presenter (`CONTRACT.md` §2, §9, §10, §12
   at `decks/<id>/<k>`.
 - **The `Claude` category and location** (POP P6c): a Settings category owned by the shell (`Shell.claudeCategory`, as
   Bastion's: on every shell, in Settings' description as `SettingsCore.claudeStyleRows` and its `notifyDeck` row) — `Font`, `Font size`, `Font style`
-  (the app style `app.claude`) and `Depth` ("default": the focused box's plane 0; a value clamped one step forward of the
-  content it covers, the box beneath one step behind it, POP P6cF), which a card from Claude is drawn with
+  (the app style `app.claude`), `Depth` ("default": the focused box's plane 0; a value clamped one step forward of the
+  content it covers, the box beneath one step behind it, POP P6cF) and `Popover width` (POP P7w: a card's cap, `global` =
+  Global's row), which a card from Claude is drawn with
   (the menu family's text is the chrome's but for a card, `Shell.menuText`; at every "default" the same pixels as
   before), and `Notify · deck` (shared; off, `noticeFromRecord` raises no deck notice and fetches no card; an ask passes;
   the tool exits 3 "accepted, not shown"). The ask's own box keeps the notice family's face. Files lists the PC's store

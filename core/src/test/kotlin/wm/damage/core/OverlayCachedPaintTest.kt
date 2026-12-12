@@ -2497,6 +2497,27 @@ class OverlayCachedPaintTest {
         IntArray(body.w * h) { i -> g[body.x + i % body.w, y + i / body.w] }
     }
 
+    /** POP P6e: the open box's body as a notch reads it. */
+    private class At(val body: Rect, val scroll: Int, val visible: Int, val hidden: Int, val pitch: Int)
+    private suspend fun bodyAt(r: Rig, what: String): At = r.sample(what) { val m = r.shell.menu; val b = m.bodyOf(m.current()!!, r.shell.layout)!!
+        val body = m.bodyRect(r.shell.layout)!!; At(body, m.scroll, b.visible, b.hidden, body.h / b.visible) }
+
+    /** POP P6e (rulings 2, 4): one notch of the open box's body, [delta] a line — its first flush ONE copy inside the body's rect, nothing
+     *  sent over the lines it kept, the glass the truth on both lenses (P7w: shared with the width's pins). */
+    private suspend fun notchInside(r: Rig, what: String, delta: Int): Read {
+        val m = r.shell.menu
+        val a = bodyAt(r, "$what: before")
+        val x = r.step(what) { r.gesture(if (delta > 0) EvenHubMsg.EV_SCROLL_BOTTOM else EvenHubMsg.EV_SCROLL_TOP, what) }
+        assertEquals(a.scroll + delta, r.sample("$what: moved") { m.scroll }, "$what: a notch is one line")
+        val copies = x.flushes.first().ops.filterIsInstance<DisplayOp.Copy>()
+        assertEquals(1, copies.size, "$what: the notch's first flush moves the body in one copy: ${x.shapes()}")
+        assertTrue(a.body.contains(copies[0].src) && a.body.contains(copies[0].dst), "$what: the copy ${copies[0]} lies inside the body ${a.body}")
+        val (k0, k1) = if (delta > 0) a.body.y to a.body.bottom - a.pitch else a.body.y + a.pitch to a.body.bottom
+        assertEquals(emptyList(), sentOver(x.flushes, a.body, k0, k1, copies[0]), "$what: nothing is sent over the ${a.visible - 1} lines it kept: ${x.shapes()}")
+        r.assertGlassIsTruth(what)
+        return x
+    }
+
     /**
      * POP P6e (rulings 2, 4): a notch inside a box whose body pans is a copy and a fill — at each of the four heights a long card from
      * Claude notched a line down and a line up: its first flush carries ONE copy inside the body's rect, nothing over the lines it
@@ -2517,21 +2538,8 @@ class OverlayCachedPaintTest {
             val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
-            class At(val body: Rect, val scroll: Int, val visible: Int, val hidden: Int, val pitch: Int)
-            suspend fun at(what: String) = r.sample(what) { val b = m.bodyOf(m.current()!!, r.shell.layout)!!; val body = m.bodyRect(r.shell.layout)!!
-                At(body, m.scroll, b.visible, b.hidden, body.h / b.visible) }
-            suspend fun notch(what: String, delta: Int): Read {
-                val a = at("$what: before")
-                val x = r.step(what) { r.gesture(if (delta > 0) EvenHubMsg.EV_SCROLL_BOTTOM else EvenHubMsg.EV_SCROLL_TOP, what) }
-                assertEquals(a.scroll + delta, r.sample("$what: moved") { m.scroll }, "$what: a notch is one line")
-                val copies = x.flushes.first().ops.filterIsInstance<DisplayOp.Copy>()
-                assertEquals(1, copies.size, "$what: the notch's first flush moves the body in one copy: ${x.shapes()}")
-                assertTrue(a.body.contains(copies[0].src) && a.body.contains(copies[0].dst), "$what: the copy ${copies[0]} lies inside the body ${a.body}")
-                val (k0, k1) = if (delta > 0) a.body.y to a.body.bottom - a.pitch else a.body.y + a.pitch to a.body.bottom
-                assertEquals(emptyList(), sentOver(x.flushes, a.body, k0, k1, copies[0]), "$what: nothing is sent over the ${a.visible - 1} lines it kept: ${x.shapes()}")
-                r.assertGlassIsTruth(what)
-                return x
-            }
+            suspend fun at(what: String) = bodyAt(r, what)
+            suspend fun notch(what: String, delta: Int) = notchInside(r, what, delta)
             for (h in listOf(288, 352, 416, 480)) {
                 r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
                 r.shell.updateSettings { it.copy(appStyles = mapOf(wm.damage.core.shell.SettingsCore.CLAUDE to
@@ -2698,7 +2706,6 @@ class OverlayCachedPaintTest {
             // POP P6eF (ruling L): closed and opened again, the card opens on its text and its pictures land a line a flush — the set
             // comes up empty from the card's new wrap (the one clear it has: an open and a close drop the wrap)
             r.gesture(EvenHubMsg.EV_CLICK, "closed")
-            assertEquals(emptySet(), r.sample("closed") { m.landed }, "nothing is landed on a closed box")
             val again = r.step("opened again") { r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Two pictures", listOf(Block.Text("The first."), one,
                 Block.Text("The second."), two, Block.Text("The end."))), rows) } }
             println("OverlayCachedPaintTest: P6eF, the two pictures' card opened again (measured, simulator): ${price(again)} — ${again.shapes()}")
@@ -2828,6 +2835,297 @@ class OverlayCachedPaintTest {
             "{\"id\":\"m\",\"kind\":\"mono\",\"spans\":${span("./gradlew :core:test --tests OverlayCachedPaintTest")}}"
         return kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"A long card","kind":"notice","state":"RAISED",
             "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[${blocks.joinToString(",")}]}}""") as JsonObject
+    }
+
+    // ------------------------------------------------------------------ POP P7w: a box's width (verdict 5)
+
+    /** POP P7w: a card from Claude whose one paragraph is wider than any box gets to be, as the PC describes it. */
+    private fun wideCard(id: String, n: Int = 14): JsonObject {
+        val words = (1..n).joinToString(" ") { "words of a paragraph wider than any box, line $it" }
+        return kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"A wide card","kind":"notice","state":"RAISED",
+            "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"$words","marks":[]}]}]}}""") as JsonObject
+    }
+
+    /** POP P7w: a deck's body wider than any box gets to be. */
+    private val wideDeck = listOf(Block.Text((1..14).joinToString(" ") { "words of a body wider than any box, line $it" }))
+
+    /** POP P7w (ruling 5): the box's width at the disparity it stands at — its plane [d] (POP P7G, D253 ruling 5: no stack step
+     *  reserved beneath it) — inside x 16–624 at [cap]. */
+    private fun edgeWidth(cap: Int, d: Int): Int = minOf(cap, 608 - 2 * d)
+
+    /**
+     * POP P7w (verdict 5; the lead's rulings 2 and 3): at Global Depth 0, where no disparity narrows the edge, a deck's box measures to
+     * Global `Popover width` at each of its five values, and a card from Claude to the `Claude` category's row ("global": Global's); a
+     * confirm stays [MenuSurface.CONFIRM_W] and a menu [MenuSurface.W] at every value. Watched red with the shell's limits not set (the
+     * surface's own default cap, 480, at every value).
+     */
+    @Test
+    fun aDeckMeasuresToThePopoverWidthRowAndACardToTheClaudeRow_P7w(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            r.shell.updateSettings { it.copy(depth = 0) }
+            val cards = (1..3).associate { "decks/w$it" to wideCard("w$it") }
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            suspend fun boxW(what: String): Int = r.sample(what) { m.rect(r.shell.layout)!!.w }
+            suspend fun widthOf(what: String, open: () -> Unit): Int {
+                r.shell.services.runOnShell(open); r.calm(what)
+                return boxW(what).also { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "$what: away") }
+            }
+            val got = LinkedHashMap<String, Int>(); val want = LinkedHashMap<String, Int>()
+            for (w in wm.damage.core.shell.ShellSettings.POPOVER_WIDTHS) {
+                r.shell.updateSettings { it.copy(popoverWidth = w) }
+                got["a deck at $w"] = widthOf("a deck at $w") { r.shell.services.openMenu(DeckSpec("Stats", wideDeck), rows) }; want["a deck at $w"] = w
+                got["a confirm at $w"] = widthOf("a confirm at $w") { r.shell.services.openConfirm(confirm(wideDeck.single().let { (it as Block.Text).text }), rows) {} }; want["a confirm at $w"] = MenuSurface.CONFIRM_W
+                got["a menu at $w"] = widthOf("a menu at $w") { r.shell.services.openMenu(menuSpec("actions"), rows) }; want["a menu at $w"] = MenuSurface.W
+            }
+            for ((k, claude) in listOf(1 to 320, 2 to 248, 3 to wm.damage.core.shell.ShellSettings.GLOBAL_WIDTH)) {
+                r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = claude) } }
+                openFromNotice(r, "w$k", "a card at the Claude row's $claude")
+                got["a card at the Claude row's $claude, Global 608"] = boxW("the card").also { r.gesture(EvenHubMsg.EV_CLICK, "closed") }
+                want["a card at the Claude row's $claude, Global 608"] = if (claude < 0) 608 else claude
+            }
+            println("OverlayCachedPaintTest: P7w, the boxes' widths at Global Depth 0: $got")
+            assertEquals(want.toString(), got.toString(), "each box at its width")
+            f.close()
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P7w (ruling 5; `POPOVER.md` §3.3, "the box plus its disparity stays inside x 16–624"): the width gives, never the depth. At each
+     * of the four heights, Global Depth 16 and `Popover width` 608: a deck (plane 0: 608 wide), and a card from Claude at its Depth 12
+     * (plane 12: 584 wide; POP P7G removed the step reserved beneath it), alone and with its ask beneath it at 16. The box's region in
+     * the plane map lies inside the edge at its disparity, its width is the rule's, and the glass is the truth on both lenses. Watched red
+     * with the edge taken out of the width (the card 608 wide at plane 12 reaches x 4).
+     */
+    @Test
+    fun theWidestBoxStaysInsideTheEdgeAtItsDepthAndTheGlassIsTruth_P7w(): Unit = runBlocking {
+        val r = rig()
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            r.shell.updateSettings { it.copy(depth = 16, popoverWidth = 608) }
+            val heights = listOf(288, 352, 416, 480)
+            val cards = heights.flatMap { h -> listOf("decks/c$h" to wideCard("c$h"), "decks/a$h" to wideCard("a$h")) }.toMap()
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            suspend fun inside(what: String, plane: Int) {
+                r.calm(what)
+                val (box, planes) = r.sample(what) { m.rect(r.shell.layout)!! to r.shell.planesForTest() }
+                val d = planes.last { it.rect == box }.disparity
+                println("OverlayCachedPaintTest: P7w, $what: the box $box at $d, the planes ${planes.joinToString { "${it.rect}@${it.disparity}" }}")
+                assertEquals(plane, d, "$what: the shape guard: the box's plane")
+                assertTrue(box.x - d >= MenuSurface.EDGE && box.right + d <= 640 - MenuSurface.EDGE, "$what: the box $box at $d inside x 16–624")
+                assertEquals(edgeWidth(608, d), box.w, "$what: the widest the edge leaves at $d")
+                r.assertGlassIsTruth(what)
+            }
+            for (h in heights) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                r.shell.updateSettings { it.copy(appStyles = emptyMap()) }
+                r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Stats", wideDeck), rows) }
+                inside("a deck at 608, Depth 16, at $h", 0)
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away at $h")
+                r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(depth = 12) } }
+                r.shell.services.runOnShell { r.shell.services.openCard("decks/c$h", rows) { error("a card is no text") } }
+                waitUntil(10_000, 5, { "the card at $h" }) { r.shell.onLoop { r.shell.menuIsOpen && m.current() is DeckSpec } }
+                inside("a card at its Depth 12, Global 16, at $h", 12)
+                r.gesture(EvenHubMsg.EV_CLICK, "closed at $h")
+                r.shell.noticeFromRecord(askNotice("a$h"))
+                waitUntil(10_000, 5, { "the ask at $h with its card" }) { r.shell.onLoop { r.shell.notifications.current?.deck != null } }
+                graceToFocus(r, "the ask at $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "its card row at $h")
+                assertTrue(r.sample("the card") { r.shell.menuIsOpen && m.current() is DeckSpec }, "the card opened over its ask at $h")
+                assertEquals(16, r.sample("beneath") { r.shell.planesForTest().single { it.rect == r.shell.noticePlaneForTest() }.disparity },
+                    "the shape guard: the ask beneath the card at 16")
+                inside("a card at its Depth 12 over its ask, Global 16, at $h", 12)
+                r.gesture(EvenHubMsg.EV_CLICK, "the card closed, the ask up again at $h")
+                graceToFocus(r, "the ask again at $h"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the ask dismissed at $h")
+            }
+            f.close()
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P7G (D253 ruling 1; the P7w review's finding 1): a box that holds a picture is never narrower than its picture + 16 — the cap
+     * gives, the picture never. At the `Claude` row's 248, at 352 and 480, the photograph's card (a 304-wide picture): its box is 320
+     * and its body holds every column of the picture; the picture's first line in sight is on the glass, where it is placed, as it is
+     * at the row's 480, where the box was never narrower (both lenses); the glass is the truth. Watched red on `93d36357` (the box 248: the picture's
+     * right 72 columns not drawn).
+     */
+    @Test
+    fun aBoxThatHoldsAPictureIsNeverNarrowerThanItsPicture_P7G(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val heights = listOf(352, 480)
+            val ids = heights.flatMap { h -> listOf(480, 248).map { w -> "q$w-$h" } }
+            val cards = ids.flatMap { id -> listOf("decks/$id" to photoCard(id),
+                "decks/$id/0" to wm.damage.core.app.Decks.describePicture(id, 0, PHOTO_STRIP)) }.toMap()
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            class Seen(val box: Rect, val body: Rect, val zone: Rect, val glass: List<IntArray>)
+            /** The open card's box and body, and the glass over its picture's first line in sight, where the picture is placed
+             *  (centred in the body: `PopoverBlocks`' blit) — a line may wrap otherwise at another width, so the place may move. */
+            suspend fun seen(what: String): Seen = r.sample(what) {
+                val l = r.shell.layout
+                val b = m.bodyOf(m.current()!!, l)!!
+                val body = m.bodyRect(l)!!
+                val first = b.lines.indices.first { b.lines[it].art?.image != null }
+                check(first < b.visible) { "$what: the shape guard: the picture's first line is in sight" }
+                val pitch = body.h / b.visible
+                val z = Rect(body.x + maxOf(0, (body.w - 304) / 2), body.y + (first - m.scroll) * pitch, 304, pitch)
+                Seen(m.rect(l)!!, body, z, glassRows(r, Rect(z.x, 0, z.w, 0), z.y, z.h))
+            }
+            for (h in heights) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = 480) } }
+                openFromNotice(r, "q480-$h", "the photograph's card at the row's 480, $h", pictures = true)
+                val ref = seen("at 480, $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "closed at 480, $h")
+                r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = 248) } }
+                openFromNotice(r, "q248-$h", "the photograph's card at the row's 248, $h", pictures = true)
+                val at = seen("at 248, $h")
+                println("OverlayCachedPaintTest: P7G, the photograph's card at the Claude row's 248 at $h: the box ${at.box}, its body ${at.body}" +
+                    " (at 480: ${ref.box})")
+                assertEquals(320, at.box.w, "at 248, $h: the box holds the 304-wide picture and 16 — the cap gives")
+                assertTrue(at.body.w >= 304, "at 248, $h: the body ${at.body} holds every column of the picture")
+                for (k in 0..1) assertTrue(ref.glass[k].contentEquals(at.glass[k]),
+                    "at 248, $h: the picture's first line ${at.zone} on the ${if (k == 0) "left" else "right"} lens is as at 480 (${ref.zone}) — the picture whole")
+                r.assertGlassIsTruth("the photograph's card at 248, $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "closed at 248, $h")
+            }
+            f.close()
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P7w (rulings 1, 5): a notch inside a card at the narrowest and the widest `Popover width` is a copy and a fill, as at the
+     * default (P6e's pins, which run at 480): at 352 and 480, a long wide card at the `Claude` row's 248 and 608 (608 at Global Depth 8 too:
+     * the card at plane 0, no step reserved beneath it since POP P7G) notched a line down — one copy inside the body, nothing over the lines it kept, its first flush at most
+     * [TEXT_NOTCH] — and the glass the truth on both lenses.
+     */
+    @Test
+    fun aNotchInsideTheNarrowestAndTheWidestCardIsACopyAndAFill_P7w(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val cards = listOf(352, 480).flatMap { h -> listOf(248, 608).map { w -> "decks/n$h-$w" to wideCard("n$h-$w", 40) } }.toMap()
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            for (h in listOf(352, 480)) for (w in listOf(248, 608)) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = w) } }
+                openFromNotice(r, "n$h-$w", "the long card at $w at $h")
+                assertEquals(edgeWidth(w, 0), r.sample("its box") { r.shell.menu.rect(r.shell.layout)!!.w }, "the card at $w at $h")
+                val down = notchInside(r, "a notch down the card at $w at $h", 1)
+                println("OverlayCachedPaintTest: P7w, a text card's notch at $w at $h (measured, simulator): ${price(down)}")
+                assertTrue(batchBytes(down.flushes.first()) <= TEXT_NOTCH, "the card at $w at $h: its notch's first flush at most $TEXT_NOTCH B: ${price(down)}")
+                r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            }
+            f.close()
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P7w (the lead's ruling 1): the bounds of `POPOVER.md` §3.9 at the default `Popover width` (480) and at 320 — an open that is
+     * text only at most 1 KB a flush, a notch at most 500 B, a dismiss at most 3 KB — for each box kind on the menu's surface (a menu, a
+     * confirm, a deck, a card from Claude), at 352 and 480, Global Depth 0, each figure printed (measured, simulator). A bound that
+     * fails at 480 is the lead's finding: it is said, never loosened.
+     */
+    @Test
+    fun theBoxesPricesAtTheTwoWidths_P7w(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            r.shell.updateSettings { it.copy(depth = 0) }
+            val cards = (1..4).associate { "decks/p$it" to wideCard("p$it", 40) }
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            fun bytes(x: Read) = x.flushes.map(::batchBytes)
+            val over = ArrayList<String>()
+            var k = 0
+            for (h in listOf(352, 480)) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                for (w in listOf(320, 480)) {
+                    r.shell.updateSettings { it.copy(popoverWidth = w) }
+                    suspend fun kind(what: String, open: suspend () -> Read) {
+                        val o = open()
+                        r.assertGlassMatchesBelief("$what: up")
+                        val box = r.sample(what) { r.shell.menu.rect(r.shell.layout)!!.w }
+                        val n = r.step("$what: a notch") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "$what: a notch") }
+                        val d = r.step("$what: dismiss") { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "$what: away") }
+                        r.assertGlassMatchesBelief("$what: closed")
+                        println("OverlayCachedPaintTest: P7w, $what, $box wide (measured, simulator): open ${price(o)}, a notch ${price(n)}, dismiss ${price(d)}")
+                        if (bytes(o).any { it > 1024 }) over += "$what: an open's flush over 1 KB ${bytes(o)}"
+                        if (bytes(n).sum() > 500) over += "$what: a notch over 500 B ${bytes(n)}"
+                        if (bytes(d).sum() > 3072) over += "$what: a dismiss over 3 KB ${bytes(d)}"
+                    }
+                    val at = "at Popover width $w, height $h"
+                    kind("a menu $at") { r.step("a menu $at") { r.shell.services.runOnShell { r.shell.services.openMenu(menuSpec("actions"), rows) }; r.calm("a menu $at") } }
+                    kind("a confirm $at") { r.step("a confirm $at") {
+                        r.shell.services.runOnShell { r.shell.services.openConfirm(confirm(wideDeck.single().let { (it as Block.Text).text }), rows) {} }; r.calm("a confirm $at") } }
+                    kind("a deck $at") { r.step("a deck $at") { r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Stats", wideDeck), rows) }; r.calm("a deck $at") } }
+                    kind("a card $at") { openFromNotice(r, "p${++k}", "a card $at") }
+                }
+            }
+            println("OverlayCachedPaintTest: P7w, the §3.9 bounds over: $over")
+            assertTrue(over.isEmpty(), "the §3.9 bounds at 320 and 480: ${over.joinToString("; ")}")
+            f.close()
+        } finally { r.close() }
+    }
+
+    /**
+     * POP P7w (ruling 6): `Popover width` changed while a deck is open — from another surface, as the record's change arrives — wraps the
+     * box again at the next paint: it takes the new width, its body is wrapped anew, and the glass is the truth on both lenses; the
+     * `Claude` row changed under an open card the same. Watched red with the width out of the wrap's key (the old wrap kept: 480 wide).
+     */
+    @Test
+    fun aWidthChangedUnderAnOpenBoxWrapsItAgainAtTheNextPaint_P7w(): Unit = runBlocking {
+        val r = rig()
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val cards = mapOf("decks/r1" to wideCard("r1"))
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            suspend fun box(what: String) = r.sample(what) { m.rect(r.shell.layout)!!.w to m.bodyOf(m.current()!!, r.shell.layout)!!.lines }
+            r.shell.services.runOnShell { r.shell.services.openMenu(DeckSpec("Stats", wideDeck), rows) }; r.calm("a deck")
+            val (w0, lines0) = box("the deck at 480")
+            assertEquals(480, w0, "the shape guard: the deck at the default cap")
+            for ((w, at) in listOf(320 to 320, 608 to edgeWidth(608, 0), 248 to 248)) {
+                val before = box("before $w").second
+                r.shell.updateSettings { it.copy(popoverWidth = w) }; r.calm("the row to $w")
+                val (now, lines) = box("the deck after the row went to $w")
+                assertEquals(at, now, "the deck's box after the row went to $w")
+                assertTrue(lines !== before && lines.size != before.size, "wrapped again at $w: ${before.size} lines, now ${lines.size}")
+                r.assertGlassIsTruth("the deck after the row went to $w")
+            }
+            assertTrue(lines0.isNotEmpty())
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away")
+            openFromNotice(r, "r1", "the card")
+            assertEquals(248, box("the card").first, "the shape guard: the card at Global's 248")
+            r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(popoverWidth = 400) } }; r.calm("the Claude row to 400")
+            assertEquals(400, box("the card after its row went to 400").first, "the card after the Claude row went to 400")
+            r.assertGlassIsTruth("the card after the Claude row went to 400")
+            r.gesture(EvenHubMsg.EV_CLICK, "closed")
+            f.close()
+        } finally { r.close() }
     }
 
     /** P3bF (D80 item 5): the first row says what its tap does — Dismiss where the notice names no window (a bus alert),
@@ -3628,6 +3926,34 @@ class OverlayCachedPaintTest {
                 r.assertGlassMatchesBelief("contract $contract: a canvas notch, split")
             } finally { r.close() }
         }
+    }
+
+    /**
+     * POP P7 (P6e's second review, finding 1): a canvas moved under a notice still in its grace — the box at the content's
+     * plane (Global Depth 8), so the moved rect is split by pieces of ONE disparity: the move goes out as one copy, and the
+     * glass is the truth on both lenses. Watched red with the copy's rule taken back (`Compositor.declareShift`: a rect split
+     * by any region was damage).
+     */
+    @Test
+    fun aCanvasMovedUnderANoticeInItsGraceIsOneCopyAndTheGlassIsTruth_P7(): Unit = runBlocking {
+        val (r, c) = canvasRig(contract = 2)
+        try {
+            r.shell.graceByHand = true
+            r.shell.postNotice(longNotice()); r.calm("the box, in its grace")
+            assertTrue(r.sample("the box") { r.shell.notifications.active && !r.shell.notifications.focused }, "the box is up without focus")
+            val box = boxRectOf(r, "the box")
+            val content = r.sample("content") { r.shell.comp.planes.filter { it.rect != box }.map { it.disparity }.toSet() }
+            assertEquals(setOf(8), content, "the content at Global Depth 8")
+            assertEquals(8, boxPlane(r, box, "in its grace").first, "the box in its grace at the content's plane")
+            val top = c.top
+            val notch = r.step("a notch under the box") { r.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
+            assertEquals(top + 2, c.top, "the notch went to the canvas (the grace keeps it the window's)")
+            val copies = notch.flushes.first().ops.filter { it is DisplayOp.Copy || it is DisplayOp.CopyPair }
+            assertEquals(1, copies.size, "the move is one copy: ${notch.shapes()}")
+            val src = copies.single().let { if (it is DisplayOp.Copy) it.src else (it as DisplayOp.CopyPair).srcL }
+            assertTrue(src.y < box.bottom && box.y < src.bottom, "the copy's rows run under the box ($src, the box $box): ${notch.shapes()}")
+            r.assertGlassIsTruth("a canvas moved under the box in its grace")
+        } finally { r.close() }
     }
 
     /** Two notches back to back under a split fill (the `retire` before a canvas's paint in

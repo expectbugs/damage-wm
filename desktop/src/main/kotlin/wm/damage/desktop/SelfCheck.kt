@@ -598,6 +598,9 @@ object SelfCheck {
         // script method had reached the JVM's 64 KB limit
         cachedTextChecks(shell, reader, flushFails, contract)
 
+        // ---- POP P7: the popover family in one leg (its own function: the 64 KB limit)
+        popoverChecks(shell)
+
         // ---- persistence round trip: leave a BOOK open, restart, land back in it
         toWindow(shell, "reader")
         awaitTrue("reader reopens") { shell.currentWindowId() == "reader" && shell.isQuiescent() }
@@ -740,6 +743,106 @@ object SelfCheck {
     }
 
     /** The Files part of [script], moved out unchanged (S1-3's merge): the script method is near the JVM's 64 KB limit. */
+    /**
+     * POP P7 (the selfcheck's leg): the popover family on one run — a menu; a confirm that asks twice, cancelled at its second step;
+     * a card from Claude (`noticeFromRecord` + `DeckFetch.local`) opened from its notice, a notch inside its body; an ask, a notice
+     * arriving beneath it (its `+1`), the ask answered with Done and the notice then in focus. Each step settled, so the oracle judges
+     * it on the run's contract; the grace stepped by hand ([Shell.graceByHand]), never a fixed wait.
+     */
+    private suspend fun popoverChecks(shell: Shell) {
+        toWindow(shell, "reader")
+        val fetchWas = shell.deckFetch
+        shell.graceByHand = true                                      // set before any box of the leg arrives
+        // POP P7G (the P7 review's item 1): the leg's card read by a local fetch ATTACHED to the shell's sink, as the scenes'
+        // (`Snapshot`) and both hosts' are — a fetch set but not attached logs "came while no shell was attached" and the card
+        // never lands; detached and closed in `finally`
+        val fetch = wm.damage.core.app.DeckFetch.local { s -> if (s == "decks/i1") Snapshot.snapLongCard("i1") else null }
+        shell.services.runOnShell { shell.deckFetch = fetch }
+        fetch.attach(shell.deckSink)
+        suspend fun focused(what: String) {
+            repeat(wm.damage.core.shell.Notifications.GRACE_STEPS + 2) {
+                settle(shell, what)
+                if (shell.notifications.active && shell.notifications.focused) return
+                shell.graceStepByHand()
+            }
+            awaitTrue("$what: the box takes focus") { shell.notifications.active && shell.notifications.focused }
+        }
+        try {
+            var acted = false
+            shell.services.runOnShell {
+                shell.services.openMenu(wm.damage.core.shell.MenuSurface.Spec("The leg's file",
+                    listOf("Delete", "Keep").map { wm.damage.core.shell.MenuSurface.Item(it) }, onCommit = { i ->
+                        if (i == 0) shell.services.openConfirm(wm.damage.core.app.Confirm("Delete the leg's file?",
+                            "It goes for good, so this asks twice.", "Delete", double = true)) { acted = true }
+                    }))
+            }
+            awaitTrue("pop: the menu opens") { shell.menuIsOpen && shell.menuConfirm == null }
+            settle(shell, "pop-menu")
+            shell.postGesture(EvenHubMsg.EV_CLICK)                    // Delete: the confirm's first step
+            awaitTrue("pop: the confirm's first step") { shell.menuConfirm?.second == false }
+            settle(shell, "pop-confirm-1")
+            shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)            // from Cancel at rest to the act
+            settle(shell, "pop-confirm-act")
+            check("pop: the cursor on the confirm's act", shell.menuCursor == wm.damage.core.shell.ConfirmSpec.ACT)
+            shell.postGesture(EvenHubMsg.EV_CLICK)
+            awaitTrue("pop: the confirm asks twice") { shell.menuConfirm?.second == true }
+            settle(shell, "pop-confirm-2")
+            shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)             // cancelled at the second step
+            awaitTrue("pop: the confirm cancelled") { !shell.menuIsOpen }
+            settle(shell, "pop-confirm-cancel")
+            check("pop: a cancelled confirm acts on nothing", !acted)
+
+            // a card from Claude, opened from its notice; a notch inside its body
+            shell.noticeFromRecord(Snapshot.snapDeck("i1"))
+            awaitTrue("pop: the card's notice, its card here") { shell.notifications.active && shell.notifications.current?.deck != null }
+            focused("pop-card-notice")
+            shell.postGesture(EvenHubMsg.EV_CLICK)
+            awaitTrue("pop: the card opens from its notice") { shell.menuIsOpen && shell.menuConfirm == null && shell.menuLabels.isEmpty() }
+            settle(shell, "pop-card")
+            shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+            settle(shell, "pop-card-notch")
+            check("pop: a notch moves the card's body a line", shell.menu.scroll == 1)
+            shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            awaitTrue("pop: the card closes") { !shell.menuIsOpen && !shell.notifications.active }
+            settle(shell, "pop-card-closed")
+
+            // an ask; a notice arrives beneath it; the ask answered, then the notice in focus
+            shell.noticeFromRecord(Snapshot.snapAsk("pk1", "Restart the PC tonight?", false, null, listOf("Yes", "No")))
+            awaitTrue("pop: the ask arrives") { shell.notifications.current?.ask != null }
+            focused("pop-ask")
+            shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · TEST", "pk2", "the leg's notice, beneath the ask", "12:00"))
+            settle(shell, "pop-ask-beneath")
+            check("pop: the notice waits beneath the ask (its +1)",
+                shell.notifications.current?.ask != null && shell.notifications.queueDepth == 1)
+            shell.postGesture(EvenHubMsg.EV_CLICK)                    // "Yes"
+            settle(shell, "pop-ask-choice")
+            repeat(shell.notifications.rowsOf(shell.notifications.current!!) - 1 - shell.notifications.row) {
+                shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
+            }
+            settle(shell, "pop-ask-done-row")
+            shell.postGesture(EvenHubMsg.EV_CLICK)                    // Done
+            awaitTrue("pop: the ask answered") { shell.notifications.current?.ask == null }
+            // every box left, each focused then dismissed: the notice beneath among them (an answer this run's record
+            // refuses comes back as a notice of its own)
+            val seen = ArrayList<String>()
+            repeat(4) {
+                settle(shell, "pop-after-ask")
+                if (!shell.notifications.active) return@repeat
+                focused("pop-after-ask")
+                shell.notifications.current?.thread?.let { seen += it }
+                shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+                settle(shell, "pop-after-ask-dismissed")
+            }
+            check("pop: the notice beneath took focus once the ask was answered ($seen)", "pk2" in seen)
+            awaitTrue("pop: no box left") { !shell.notifications.active && !shell.menuIsOpen }
+        } finally {
+            shell.graceByHand = false
+            fetch.detach(shell.deckSink)
+            shell.services.runOnShell { shell.deckFetch = fetchWas }
+            fetch.close()
+        }
+    }
+
     private suspend fun filesChecks(shell: Shell, filesWin: wm.damage.core.windows.files.FilesWindow) {
         // ---- Files (Adam's first conversion, 2026-09-01): locations →
         // tap-is-a-menu grammar → viewers, against the deterministic SC root

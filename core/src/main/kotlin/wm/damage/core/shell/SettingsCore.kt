@@ -206,6 +206,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             out += Row("brightnessAuto", "Brightness · auto", GLOBAL, "glasses", ON_OFF)
             out += Row("heightMode", "Size", GLOBAL, "glasses", ShellSettings.HEIGHTS.map { p(it) to "$it" })
             out += Row("depth", "Depth", GLOBAL, "glasses", ShellSettings.DEPTHS.map { p(it) to "$it" })
+            out += Row("popoverWidth", "Popover width", GLOBAL, "glasses", ShellSettings.POPOVER_WIDTHS.map { p(it) to "$it" })
             out += Row("presence", "Presence", GLOBAL, "glasses", listOf(p(0) to "away at rest", p(1) to "dim at rest"))
             out += Row("longPress", "Long-press", GLOBAL, "glasses",
                 listOf(p(ShellSettings.LongPress.OFF.name) to "off", p(ShellSettings.LongPress.SWITCHER.name) to "switcher"))
@@ -250,12 +251,13 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             out
         }
 
-        /** POP P6c (POPOVER.md §6 as ruled: no `Popover width`, no `Ask on glass`): the `Claude` category's style rows — a card's Font,
-         *  Font size, Font style and Depth (item `app.claude`, an app's style; Depth's "default" is the focused box's own plane) —
-         *  described before its `Notify · deck`, as the glasses order them. */
+        /** POP P6c (no `Ask on glass`), P7w: the `Claude` category's style rows — a card's Font, Font size, Font style, Depth and
+         *  `Popover width` (item `app.claude`, an app's style; Depth's "default" is the focused box's own plane, the width's "global"
+         *  Global's row) — described before its `Notify · deck`, as the glasses order them. */
         fun claudeStyleRows(): List<Row> = styleRows(CLAUDE, NoticeCore.CLAUDE_CATEGORY).filter { it.field != "scrollEffect" }.map { r ->
             if (r.field != "depth") r else r.copy(options = listOf(p(ShellSettings.GLOBAL_DEPTH) to "default") + ShellSettings.DEPTHS.map { p(it) to "$it" })
-        }
+        } + Row("${APP + CLAUDE}.popoverWidth", "Popover width", NoticeCore.CLAUDE_CATEGORY, "glasses",
+            listOf(p(ShellSettings.GLOBAL_WIDTH) to "global") + ShellSettings.POPOVER_WIDTHS.map { p(it) to "$it" }, item = APP + CLAUDE, field = "popoverWidth")
 
         /** POP P6c: the `Claude` category's style id in `appStyles` (`app.claude`); its name is [NoticeCore.CLAUDE_CATEGORY], the one the
          *  raise's `gatedBy` names. */

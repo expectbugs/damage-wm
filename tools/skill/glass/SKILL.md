@@ -56,8 +56,8 @@ service records it and his phone draws it on the glasses. Everything stays on hi
 - Any other field is refused, never ignored (there is no width or notify field).
 
 ## The display
-About 35 characters of text a line in a deck's box, and about 29 of code (both modeled from the box's width and the
-faces, not measured on the glasses); text wraps and scrolls, nothing is cut. 16 grays, no colour. Keep it to what he needs at a glance: a title, a few lines, a few figures. Every character must be one each of the
+About 54 characters of text a line in a card at his default width (480 px; his `Popover width` row in Settings → Claude
+sets 248 to 608), and about 45 of code (both modeled from the box's width and the faces, not measured on the glasses); text wraps and scrolls, nothing is cut. 16 grays, no colour. Keep it to what he needs at a glance: a title, a few lines, a few figures. Every character must be one each of the
 glasses' fonts draws (he can change the font later; the deck is kept): a deck holding one a font lacks is refused with
 the characters and the fonts named (exit 2) — no emoji; replace what it names and send again. Never invent a number: every figure comes from something you read or ran.
 

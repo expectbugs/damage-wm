@@ -176,6 +176,15 @@ class MenuSurface(private val text: TextRasterizer) {
     private fun chromeH(): Int = titleH() + 4 + 8
     private fun evenUp(v: Int): Int = (v + 1) / 2 * 2
 
+    /**
+     * POP P7w (verdict 5; the lead's rulings 2 and 5): what a box's width reads besides its words, asked at each wrap — a deck's [Limits.cap]
+     * (the `Popover width` row: Global's, or the `Claude` category's for a card from Claude) and the [Limits.disparity] the box stands
+     * at (its own plane; POP P7G: no step reserved beneath it). The shell sets it ([Shell]); a surface on its own takes
+     * Global's default cap at plane 0.
+     */
+    data class Limits(val cap: Int, val disparity: Int)
+    var limits: (Spec) -> Limits = { Limits(ShellSettings.DEFAULT_POPOVER_WIDTH, 0) }
+
     fun openWith(s: Spec) {
         require(s.items.isNotEmpty() || !s.body.isNullOrEmpty()) { "a menu needs at least one item, a deck at least one block" }
         spec = s
@@ -269,8 +278,30 @@ class MenuSurface(private val text: TextRasterizer) {
         return Body(lines, visible, visible * rowH() + BODY_GAP)
     }
 
-    /** The widest a confirm is at [l] (D96 item 7): [CONFIRM_W] at 100 %, grown with the face as [W] is. */
-    private fun confirmMaxW(l: Layout): Int = Geometry.snapX((CONFIRM_W * rowH() / ROW_H).coerceAtMost(l.content.w - 16))
+    /** POP P7w (ruling 5; `POPOVER.md` §3.3, "the box plus its disparity stays inside x 16–624"): the widest box centred on [l]'s axis
+     *  whose extent at [disparity] either side stays inside that edge, ×4 down — the width gives, never the depth. */
+    private fun edgeW(l: Layout, disparity: Int): Int {
+        val cx = l.safe.x + l.safe.w / 2
+        return Geometry.snapX(2 * minOf(cx - EDGE - disparity, Geometry.PANEL_W - EDGE - disparity - cx))
+    }
+
+    /** The widest [s]'s box is at [l], inside the edge at its disparity ([limits]): a menu's the edge's; a confirm's [CONFIRM_W] at 100 %,
+     *  grown with the face as [W] is (D96 item 7); a deck's its cap, the row's (POP P7w, ruling 2) — POP P7G (D253 ruling 1): never
+     *  narrower than its widest picture + 16, on the grid; the cap gives, the picture never (a picture is pixels: its columns past the
+     *  body are not drawn), and the edge holds over both (a picture is at most 304 wide, the edge at least 576). */
+    private fun widest(l: Layout, s: Spec): Int {
+        val lim = limits(s)
+        val edge = edgeW(l, lim.disparity)
+        return when {
+            s.body == null -> edge
+            s is DeckSpec -> minOf(maxOf(lim.cap, pictureW(s)), edge)
+            else -> Geometry.snapX((CONFIRM_W * rowH() / ROW_H).coerceAtMost(edge))
+        }
+    }
+
+    /** POP P7G: the least box that holds [s]'s widest picture whole (its described width + 16, up to the grid); 0 for none. */
+    private fun pictureW(s: DeckSpec): Int =
+        s.body?.filterIsInstance<Block.Image>()?.maxOfOrNull { Geometry.snapX(it.w + 16 + Geometry.X_STEP - 1) } ?: 0
 
     /** "Nothing is cut": a confirm's or a deck's title and rows are one line each (the body wraps); one wider than the widest box raises
      *  — asked by the shell before it touches anything for the box. */
@@ -291,8 +322,9 @@ class MenuSurface(private val text: TextRasterizer) {
             val w = text.measure(Draw.dynamic(text, t, f), f)
             check(w <= room) { "the $box's $what \"$t\" is $w px wide, its room $room: a $box is never cut" }
         }
-        fits("title", s.title, fTitle, confirmMaxW(l) - 16)
-        for (i in s.items) fits("row", i.label, fRow, confirmMaxW(l) - 28)
+        val widest = widest(l, s)
+        fits("title", s.title, fTitle, widest - 16)
+        for (i in s.items) fits("row", i.label, fRow, widest - 28)
         if (s is DeckSpec && !s.data) for (t in listOf(s.title to fTitle) + told.filterIsInstance<Block.Kv>().map { it.key to fRow })
             check(text.covers(t.first, t.second)) { "the deck's \"${t.first}\" has a character its face cannot draw" }
     }
@@ -308,33 +340,37 @@ class MenuSurface(private val text: TextRasterizer) {
      *  the design's 248 at 100 %, grown by the same ratio the row pitch grew,
      *  so a label keeps the room it was designed with under a bigger chrome
      *  face — at 120 % the fixed box cut "Fold and leave" to "Fold and ▸".
-     *  Grid-legal, and never wider than the content. P4a: a confirm's grows with its words from there to [confirmMaxW]. */
-    private fun boxW(l: Layout, s: Spec): Int = if (s.body == null) leastW(l) else laid(s, l).w
+     *  Grid-legal, and never wider than the edge at its disparity ([edgeW]). P4a: a confirm's grows with its words from there to
+     *  [widest]; POP P7w: a deck's to its cap. */
+    private fun boxW(l: Layout, s: Spec): Int = if (s.body == null) leastW(l, s) else laid(s, l).w
 
-    private fun leastW(l: Layout): Int = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, l.content.w - 16))
+    private fun leastW(l: Layout, s: Spec): Int = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, edgeW(l, limits(s).disparity)))
 
     /**
      * POP P6b (D209 ruling 4): a body's width and wrap kept per (spec, layout, face) — a long deck is measured and wrapped once,
      * not at every notch and paint (each asks [rect] and [bodyOf] several times). The face is read as its MEASURED ink and a
-     * probe's width, so a font scale changed under an open box wraps again; [openWith] and [close] drop it.
+     * probe's width, so a font scale changed under an open box wraps again; [openWith] and [close] drop it. POP P7w (ruling 6): and
+     * the widest the box may be ([widest]: the `Popover width` row, the edge at its plane), so a row changed under an open box — from
+     * any surface — wraps it again at the next paint.
      */
-    private class Laid(val spec: Spec, val l: Layout, val face: List<Any>, val w: Int, val lines: List<BodyLine>)
+    private class Laid(val spec: Spec, val l: Layout, val face: List<Any>, val widest: Int, val w: Int, val lines: List<BodyLine>)
     private var laid: Laid? = null
 
     private fun laid(s: Spec, l: Layout): Laid {
         val face = listOf(text.metrics(fRow), text.metrics(fTitle), text.measure(Draw.dynamic(text, PROBE, fRow), fRow),
             text.measure(Draw.dynamic(text, PROBE, fTitle), fTitle))
-        laid?.let { if (it.spec === s && it.l == l && it.face == face) return it }
-        val w = measuredW(l, s)
-        return Laid(s, l, face, w, body.lines(s.body!!, w - 16)).also { laid = it; drawn.clear() }
+        val widest = widest(l, s)
+        laid?.let { if (it.spec === s && it.l == l && it.face == face && it.widest == widest) return it }
+        val w = measuredW(l, s, widest)
+        return Laid(s, l, face, widest, w, body.lines(s.body!!, w - 16)).also { laid = it; drawn.clear() }
     }
 
-    private fun measuredW(l: Layout, s: Spec): Int {
-        val least = leastW(l)
+    private fun measuredW(l: Layout, s: Spec, widest: Int): Int {
+        val least = leastW(l, s)
         val told = s.body!!
         val rows = (s.items.maxOfOrNull { text.measure(Draw.dynamic(text, it.label, fRow), fRow) } ?: 0) + 28
         val words = maxOf(text.measure(Draw.dynamic(text, s.title, fTitle), fTitle), body.width(told)) + 16
-        return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, confirmMaxW(l)))
+        return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, widest))
     }
 
     fun rect(l: Layout): Rect? {
@@ -408,8 +444,11 @@ class MenuSurface(private val text: TextRasterizer) {
         private const val PROBE = "Hamburgefontsiv 0123456789"
         const val CHROME_H = TITLE_H + 4 + 8   // title + rule gap + bottom pad (kept even)
 
-        /** P4a (D96 item 7): a confirm's widest box at 100 % — one constant until his look on glass; [W] is its least. */
+        /** P4a (D96 item 7): a confirm's widest box at 100 % — one constant until his look on glass; [W] is its least. A deck's widest
+         *  is the `Popover width` row's (POP P7w). */
         const val CONFIRM_W = 320
+        /** POP P7w (`POPOVER.md` §3.3): a box plus its disparity stays this far inside each side of the panel — x 16–624. */
+        const val EDGE = 16
         /** Between a confirm's body and its rows. */
         private const val BODY_GAP = 4
     }
@@ -655,19 +694,16 @@ class NoticeSurface(private val text: TextRasterizer) {
             }
         }
         if (box.h >= 16) {
-            val tw = text.measure(n.timeHHMM, fTiny)
-            // the source is a HANDLE and shares its line with the queue badge
-            // and the clock: fit it to the room before whichever comes first,
-            // or "DAMAGE · compositor" overprints both (every internal source
-            // is long enough to reach the badge — review 2 2026-09-02)
-            val srcEnd = if (queued == 0) full.right - 8 - tw - 6 else full.x + full.w / 2 - 16
-            Draw.fit(g, text, full.x + 8, full.y + srcY(fSmall), Draw.dynamic(text, n.source, fSmall),
-                lv(Level.HEAD), fSmall, srcEnd - (full.x + 8), lv(Level.DIM))
+            // the source is a HANDLE and shares its line with the queue badge and the clock. POP P7w (D200's `DAMAGE · cla▸ +1`): the
+            // badge stands beside the time at the right, the handle has the room left of them. POP P7wF (D249: a header never
+            // raises): the first of [header]'s four forms that fits is drawn — the time gives way before the source is cut
             val tinyY = full.y + srcY(fTiny)
-            if (queued > 0) {
-                drawStr(g, full.x + full.w / 2 - 12, tinyY, "+$queued", lv(Level.DIM), fTiny)
-            }
-            drawStr(g, full.right - 8 - tw, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
+            val badge = if (queued > 0) "+$queued" else null
+            val h = header(n.source, n.timeHHMM, badge, full)
+            if (h.cut) Draw.fit(g, text, full.x + 8, full.y + srcY(fSmall), Draw.dynamic(text, h.words, fSmall), lv(Level.HEAD), fSmall, h.room, lv(Level.DIM))
+            else drawStr(g, full.x + 8, full.y + srcY(fSmall), h.words, lv(Level.HEAD), fSmall)
+            if (badge != null) drawStr(g, h.badgeX!!, tinyY, badge, lv(Level.DIM), fTiny)
+            if (h.timeX != null) drawStr(g, h.timeX, tinyY, n.timeHHMM, lv(Level.DIM), fTiny)
         }
         val lines = wrap.body
         val visible = if (silent) 1 else maxLinesFor(n, l)
@@ -722,6 +758,39 @@ class NoticeSurface(private val text: TextRasterizer) {
         return box
     }
 
+    /** POP P7wF: the header as [header] lays it out — its [words] in [room] px (cut to it with the mark where [cut]), the badge's x
+     *  (null: no badge) and the time's (null: the time gave way). */
+    data class Header(val words: String, val cut: Boolean, val room: Int, val badgeX: Int?, val timeX: Int?)
+
+    /** POP P7wF (the lead's D249, in place of ruling 7's raise: a notice's header never raises). The forms in order; the first whose
+     *  words fit the room left of what stands beside them is drawn:
+     *  1. [source] whole (`DAMAGE · claude`), the [badge], the [time];
+     *  2. its source alone (`claude`, [HANDLE] left out), the badge, the time;
+     *  3. the source alone and the badge at the right — the time gives way;
+     *  4. the source alone cut to its longest prefix with the mark ([Draw.fit]) and the badge — `DESIGN.md` §2.4 rule 3: the source
+     *     is a handle and the cut is advertised (D249). Measured (`NoticeActionsTest`): only the silent form reaches it, at 130 %
+     *     with a two-digit badge. After a wake only the box still up is drawn again, in the window form, where every source the
+     *     product holds is whole; a box the silent drop took after its 5 s ([Notifications.dropSilent]) is not shown again on the
+     *     glasses (POP P7G, D253 ruling 4: nothing built for it).
+     *  In [box]: the words from 8 px in, the time 8 px in from the right, 6 px between the words, the badge and the time. */
+    fun header(source: String, time: String, badge: String?, box: Rect): Header {
+        fun w(s: String) = text.measure(Draw.dynamic(text, s, fSmall), fSmall)
+        val x = box.x + 8
+        val timeX = box.right - 8 - text.measure(time, fTiny)
+        val badgeW = badge?.let { text.measure(it, fTiny) }
+        val besideTime = badgeW?.let { timeX - 6 - it }                // forms 1 and 2: the badge left of the time
+        val atRight = badgeW?.let { box.right - 8 - it }                // forms 3 and 4: the badge in the time's place
+        val withTime = (besideTime ?: timeX) - 6 - x
+        val without = (atRight?.let { it - 6 } ?: (box.right - 8)) - x
+        val alone = source.removePrefix(HANDLE)
+        return when {
+            w(source) <= withTime -> Header(source, false, withTime, besideTime, timeX)
+            w(alone) <= withTime -> Header(alone, false, withTime, besideTime, timeX)
+            w(alone) <= without -> Header(alone, false, without, atRight, null)
+            else -> Header(alone, true, without, atRight, null)
+        }
+    }
+
     /** The width of the bar's run [span] the timer has lit: [GRACE_STEPS] equal parts, each a multiple of 4 px. */
     fun barShare(span: Int, focused: Boolean, graceStep: Int): Int =
         if (focused) span else span * graceStep / Notifications.GRACE_STEPS / 4 * 4
@@ -731,6 +800,10 @@ class NoticeSurface(private val text: TextRasterizer) {
          *  form's [Layout.notificationMax], which is why [bodyLines] must know
          *  which form it is wrapping for. */
         const val SILENT_W = 200
+
+        /** The shell's own sources' handle before the source (`Shell`'s notices: `"DAMAGE · $source"`) — what [header] leaves out where
+         *  the whole does not fit. */
+        const val HANDLE = "DAMAGE · "
 
         /** POP P3b: the rows a box shows under its body — the first and [n]'s actions — or none (no action; the emergency band).
          *  POP P5: an ask's — its choices, its text row, Done. */

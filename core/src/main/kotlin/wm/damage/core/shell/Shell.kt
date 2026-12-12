@@ -134,9 +134,23 @@ class Shell(
     /** POP P6c: the plane of the card from Claude while it is the open box — its category's `Depth`, or 0 (the focused box's, as
      *  every popover) at "default" and for any other box. POP P6cF (ruling 1; `CLAUDE.md`: popups FORWARD): a value is clamped
      *  forward of the content [contentD] it covers — at least one [PopoverStack.STEP] in front of it, never past the screen plane. */
-    private fun menuPlane(contentD: Int): Int = (menu.current()?.takeIf { menu.open } as? DeckSpec)?.takeIf { it.data }
+    private fun menuPlane(contentD: Int): Int = menu.current()?.takeIf { menu.open }?.let { boxPlane(it, contentD) } ?: 0
+
+    /** POP P7w: the plane box [s] stands at while it is open, over content at [contentD] ([menuPlane]'s rule, for a box not yet open too). */
+    private fun boxPlane(s: MenuSurface.Spec, contentD: Int): Int = (s as? DeckSpec)?.takeIf { it.data }
         ?.let { settings.appStyle(SettingsCore.CLAUDE).depth.takeIf { d -> d >= 0 } }
         ?.let { v -> minOf(v, maxOf(0, contentD - PopoverStack.STEP)) } ?: 0
+
+    /**
+     * POP P7w (verdict 5; the lead's rulings 2 and 5): what box [s]'s width reads — a deck's cap, the `Popover width` row (the `Claude`
+     * category's for a card from Claude, "global" its Global row; Global's for every other deck), and the disparity the box stands
+     * at: its own plane. The width gives to that edge, never the depth. POP P7G (D253 ruling 5): no stack step is reserved beneath
+     * it — the menu's surface holds one box, and only a notice goes beneath one ([updatePlanes]).
+     */
+    private fun boxLimits(s: MenuSurface.Spec): MenuSurface.Limits {
+        val cap = if ((s as? DeckSpec)?.data == true) settings.popoverWidthOf(SettingsCore.CLAUDE) else settings.popoverWidth
+        return MenuSurface.Limits(cap, boxPlane(s, contentDepth()))
+    }
     /**
      * The global font scale AS FAR AS THE BARS CAN TAKE IT.
      *
@@ -217,7 +231,7 @@ class Shell(
     fun journalNote(kind: String, detail: String) = journal.note(kind, detail)
     val notifications = Notifications(chromeText).also { n -> n.arrivalFor = { noticeArrival(it) } }
     private val switcher = Switcher(chromeText, { iconSource })
-    val menu: MenuSurface = MenuSurface(menuText)         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
+    val menu: MenuSurface = MenuSurface(menuText).also { m -> m.limits = { s -> boxLimits(s) } }         // read by the checks of its geometry and words (`ConfirmBoxTest`); the loop's own
     /** §4.8 the keyboard (2026-09-01) — routed like the menu while open. */
     private val keyboard = KeyboardSurface(chromeText)
     /** Stage P2: the one modal stack, read once per decision (`Popover.kt`). */
@@ -1246,8 +1260,8 @@ class Shell(
     /**
      * POP P6c (ruling 1; precedent `bastion/BastionRows.kt`): the `Claude` category, owned by the shell — the rows a card from
      * Claude is drawn with (Font, Font size, Font style: the app's rows on `appStyles["claude"]`; Depth, whose "default" is the
-     * focused box's own plane) and `Notify · deck` (shared). No `Popover width` (D96 item 7) and no `Ask on glass` (D11). Built
-     * once: Settings matches a staged row by identity.
+     * focused box's own plane; POP P7w: `Popover width`, the card's cap, "global" = Global's row) and `Notify · deck` (shared).
+     * No `Ask on glass` (D11). Built once: Settings matches a staged row by identity.
      */
     private val claudeCategory: Pair<String, List<HostSetting>> by lazy {
         val id = SettingsCore.CLAUDE
@@ -1255,6 +1269,9 @@ class Shell(
             HostSetting("Depth", { listOf("default") + ShellSettings.DEPTHS.map { "$it" } },
                 { settings.appStyle(id).depth.let { if (it < 0) "default" else "$it" } },
                 { v -> applySettings(settings.withAppStyle(id) { it.copy(depth = v.toIntOrNull() ?: ShellSettings.GLOBAL_DEPTH) }) }),
+            HostSetting("Popover width", { listOf("global") + ShellSettings.POPOVER_WIDTHS.map { "$it" } },
+                { settings.appStyle(id).popoverWidth.let { if (it < 0) "global" else "$it" } },
+                { v -> applySettings(settings.withAppStyle(id) { it.copy(popoverWidth = v.toIntOrNull() ?: ShellSettings.GLOBAL_WIDTH) }) }),
             sharedRow("Notify · deck", listOf("on", "off"), { if (it.notifyDeck) "on" else "off" }, { s, v -> s.copy(notifyDeck = v == "on") }),
         )
     }

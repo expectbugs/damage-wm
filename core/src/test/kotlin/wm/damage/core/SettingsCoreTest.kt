@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -165,7 +166,7 @@ class SettingsCoreTest {
             // the description itself: every row with its value, at its default here
             val d = SettingsCore().describe(WindowState.empty(SettingsCore.WINDOW))
             val rows = d["categories"]!!.jsonArray.flatMap { it.jsonObject["rows"]!!.jsonArray }
-            assertEquals(SettingsCore.ROWS.size + SettingsCore.APPS.size * 5 + SettingsCore.claudeStyleRows().size, rows.size)   // POP P6c: Claude's four
+            assertEquals(SettingsCore.ROWS.size + SettingsCore.APPS.size * 5 + SettingsCore.claudeStyleRows().size, rows.size)   // POP P6c, P7w: Claude's five
             for (row in rows) assertEquals(row.jsonObject["default"], row.jsonObject["value"], "${row.jsonObject["id"]} reads its default")
         } finally {
             r.stop()
@@ -183,7 +184,7 @@ class SettingsCoreTest {
             else -> r.options.first { it.first != SettingsCore.defaultOf(r.id) }.first
         }
         off["batteryAlert"] = JsonPrimitive("ESCALATING")
-        val style = ShellSettings.AppStyle(face = "Alegreya", scale = 1.3, style = "bold", depth = 12, scrollEffect = "slide")
+        val style = ShellSettings.AppStyle(face = "Alegreya", scale = 1.3, style = "bold", depth = 12, scrollEffect = "slide", popoverWidth = 400)
         off[SettingsCore.APP + "reader"] = SettingsCore.style(style)
         val s = SettingsCore.with(ShellSettings(), off)
         val enc = SettingsCore.encode(s)
@@ -203,6 +204,26 @@ class SettingsCoreTest {
         val bad = SettingsCore.with(ShellSettings(), mapOf("depth" to JsonPrimitive("deep"), "fontScale" to JsonPrimitive(1.3),
             "profiler" to JsonPrimitive(true), SettingsCore.APP + "tmux" to JsonPrimitive(3)))
         assertEquals(ShellSettings(fontScale = 1.3), bad)
+    }
+
+    /** POP P7w: a store from the build before `Popover width` reads the row's default (Global 480; an app's `global`, which reads
+     *  Global's), on the phone's copy and in the record's items alike; a value off the row reads as its nearest; and a key this
+     *  build does not know — as the build before reads this one's — is dropped by the codec both share, nothing else moved. */
+    @Test
+    fun aStoreWithoutPopoverWidthReadsItsDefault_P7w() {
+        val oldStyle = """{"face":"default","scale":0.0,"style":"default","depth":4,"scrollEffect":"default"}"""
+        val copy = ShellSettings.fromJson(Json.parseToJsonElement("""{"depth":12,"appStyles":{"claude":$oldStyle}}""").jsonObject)
+        assertEquals(ShellSettings.DEFAULT_POPOVER_WIDTH, copy.popoverWidth, "the phone's copy without the field")
+        assertEquals(ShellSettings.GLOBAL_WIDTH, copy.appStyle(SettingsCore.CLAUDE).popoverWidth, "an app's style without the field")
+        assertEquals(480, copy.popoverWidthOf(SettingsCore.CLAUDE))
+        assertEquals(JsonPrimitive(480), SettingsCore.defaultOf("popoverWidth"), "the record's absent item")
+        val rec = SettingsCore.with(ShellSettings(), mapOf(SettingsCore.APP + SettingsCore.CLAUDE to Json.parseToJsonElement(oldStyle)))
+        assertEquals(ShellSettings.GLOBAL_WIDTH, rec.appStyle(SettingsCore.CLAUDE).popoverWidth, "the record's item from the build before")
+        assertEquals(400, ShellSettings(popoverWidth = 390).clamped().popoverWidth, "off the row: its nearest")
+        assertEquals(608, ShellSettings().withAppStyle(SettingsCore.CLAUDE) { it.copy(popoverWidth = 700) }.appStyle(SettingsCore.CLAUDE).popoverWidth)
+        val s = ShellSettings(popoverWidth = 608)
+        val newer = JsonObject(s.toJson() + ("aRowOfALaterBuild" to JsonPrimitive(3)))
+        assertEquals(s, ShellSettings.fromJson(newer), "an unknown key is dropped, the rest read")
     }
 
     /**
