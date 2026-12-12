@@ -8,7 +8,8 @@ import wm.damage.core.gfx.Pack
 /**
  * Music's motion update, stage MUS-V1a (D204): Bars and Mirror bars played on the simulator's model of a C3 build at 1×, for
  * the lead's look before the glasses (`desktop --motion-check`, `music-bars-*` and `music-mirror-*`) and for `MusicBarsTest`;
- * stage MUS-V1b (D218): Meter the same way (`music-meter-*`, made-up RMS envelopes; `MusicMeterTest`).
+ * stage MUS-V1b (D218): Meter the same way (`music-meter-*`, made-up RMS envelopes; `MusicMeterTest`); stage MUS-V1c (D245): Pulse
+ * (`music-pulse-*`, made-up envelopes and beats; `MusicPulseTest`), its whole picture panned by each step's own per-lens shift.
  * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device, and the band frames
  * are made up ([scenes]: never a file of his).
  *
@@ -32,12 +33,15 @@ object BarsRehearsal {
     /** [bar]: the card's bar beside the strip; [wipe]: the lyric line beside it (the scene's line, or [LINE]); [meter] (MUS-V1b):
      *  the strip is Meter's (its [data] an RMS envelope). */
     class Scene(val name: String, val data: VizData, val fromMs: Long, val height: Int, val bar: Boolean = false,
-                val mirror: Boolean = false, val wipe: Boolean = false, val meter: Boolean = false)
+                val mirror: Boolean = false, val wipe: Boolean = false, val meter: Boolean = false,
+                /** MUS-V1c: the strip is Pulse's (its [data] an RMS envelope with beats), played at the plane's disparity [d] (0: Music
+                 *  Mode's, MUS-V1cF). */
+                val pulse: Boolean = false, val d: Int = ScopeRehearsal.D)
     class Result(val scene: Scene, val strip: Rect, val n: Int, val steps: Int, val frames: List<ScopeRehearsal.Frame>, val checked: Int,
                  /** Each area write: (stretch, raw mode-19 bytes, deflated mode-25 bytes). */
                  val writes: List<Triple<Int, Int, Int>>, val notes: List<String>, val failures: List<String>, val box: Rect) {
         /** Both lenses' set: its box widened by the disparity each way. */
-        val crop: Rect get() = Rect(box.x - ScopeRehearsal.D, box.y, box.w + 2 * ScopeRehearsal.D, box.h)
+        val crop: Rect get() = Rect(box.x - scene.d, box.y, box.w + 2 * scene.d, box.h)
     }
 
     /** A step may show the song this far from its place (MUS-V1bF, review b 2: the lane places a step within 1–2 ms, Scope's
@@ -85,13 +89,29 @@ object BarsRehearsal {
             Scene("meter-loud", mLoud, 30_000, 480, meter = true), Scene("meter-h352", mSweep, 0, 352, meter = true),
             Scene("meter-bar", mLoud, 30_000, 480, bar = true, meter = true), Scene("meter-wipe", mSweep, 0, 480, wipe = true, meter = true),
             Scene("meter-wipe-bar", mLoud, 13_000, 480, bar = true, wipe = true, meter = true))
+        // MUS-V1c: Pulse's — a sweep of loudness under beats at 2 a second, at 4 a second (every other kept), with no beats, at 352,
+        // beside the card's bar, beside the Wipe and both, at the disparity every other scene here is played at; MUS-V1cF (D248): and
+        // at disparity 0, where every Music Mode chain runs (no planes in Music Mode)
+        val pSweep = ScopeRehearsal.envelope(IntArray(2_500) { i -> val ph = i % 200; if (ph < 100) ph * 15 / 99 else 15 - (ph - 100) * 15 / 99 })
+        val pLoud = ScopeRehearsal.envelope(IntArray(3_000) { i -> 4 + (((i * 2654435761L) ushr 9) % 9).toInt() })
+        val two = withBeats(pSweep, IntArray(100) { 250 + 500 * it })
+        val four = withBeats(pLoud, IntArray(280) { 30_000 + 250 * it - 10_000 })
+        val loudTwo = withBeats(pLoud, IntArray(120) { 7_000 + 480 * it })
+        val pulse = listOf(Scene("pulse-steady", two, 0, 480, pulse = true), Scene("pulse-fast", four, 30_000, 480, pulse = true),
+            Scene("pulse-beatless", pSweep, 0, 480, pulse = true), Scene("pulse-h352", two, 0, 352, pulse = true),
+            Scene("pulse-bar", loudTwo, 30_000, 480, bar = true, pulse = true), Scene("pulse-wipe", two, 0, 480, wipe = true, pulse = true),
+            Scene("pulse-wipe-bar", loudTwo, 13_000, 480, bar = true, wipe = true, pulse = true),
+            Scene("pulse-d0", two, 0, 480, pulse = true, d = 0))
         return listOf(Scene("sweep", wave, 0, 480), Scene("silence", gap, 2_000, 480), Scene("loud", loud, 30_000, 480),
             Scene("sweep-h352", wave, 0, 352), Scene("loud-bar", loud, 30_000, 480, bar = true),
             Scene("wipe", wave, 0, 480, wipe = true), Scene("wipe-bar", loud, 13_000, 480, bar = true, wipe = true),
             Scene("mirror-sweep", wave, 0, 480, mirror = true), Scene("mirror-silence", gap, 2_000, 480, mirror = true),
             Scene("mirror-sweep-h352", wave, 0, 352, mirror = true), Scene("mirror-loud-bar", loud, 30_000, 480, bar = true, mirror = true),
-            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter
+            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse
     }
+
+    /** [env] with the beats [beatsMs] (MUS-V1c's scenes). */
+    fun withBeats(env: VizData, beatsMs: IntArray): VizData = VizData(env.fps, env.bands, env.frameCount, env.frames, env.rmsCount, env.rms, beatsMs)
 
     /** [scene] over [stretches] (beside the Wipe, [WIPE_SPAN_MS] of the song); [line] the Wipe's line (null: [LINE]). */
     fun play(scene: Scene, stretches: Int = 3, line: MusicMotion.LineLane? = null): Result {
@@ -99,14 +119,15 @@ object BarsRehearsal {
         val bar = if (scene.bar) MusicMotion.BarLane(ScopeRehearsal.BAR, 8, 1, 200_000L) else null
         val lane = if (scene.wipe) (line ?: LINE) else null
         val set: MusicMotion.StripSet = if (scene.meter) MusicMotion.MeterSet(strip, scene.data)
+            else if (scene.pulse) MusicMotion.PulseSet(strip, scene.data)
             else MusicMotion.BarsSet(strip, scene.data, MusicMotion.barsCount(bar != null, lane != null), scene.mirror)
         val n = (set as? MusicMotion.BarsSet)?.n ?: 0
-        val named = if (set is MusicMotion.BarsSet) "the ${set.n} bars" else "the meter"
+        val named = if (set is MusicMotion.BarsSet) "the ${set.n} bars" else "the ${set.what}"
         val box = listOfNotNull(strip, bar?.rect, lane?.rect).reduce { a, b -> a.union(b) }
         if (lane == null) {
             val heard = ScopeRehearsal.heardFrom(scene.fromMs)
             val spec = MusicMotion.stripLanes("rehearsal", set, bar, heard)
-            val p = ScopeRehearsal.chain(spec, stretches, 3, heard) { place, got -> stripMiss(set, place, got) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got) } }
+            val p = ScopeRehearsal.chain(spec, stretches, 3, heard, d = scene.d) { place, got -> stripMiss(set, place, got, scene.d) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got, scene.d) } }
             return Result(scene, strip, n, spec.steps, p.frames, p.checked, p.writes, p.notes, p.failures, box)
         }
         // the window's answer at a place: 0 beside the bars, 1 the Wipe's own set, 2 no set holds the line (the bars' own set),
@@ -132,9 +153,9 @@ object BarsRehearsal {
             if (leg == 0) steps = spec.steps
             val i = LyricsSync.lineAt(lane.lines, from + MusicMotion.WIPE_SNAP_MS)
             if (leg > 0 || kind != 0) notes += "from $from ms, line ${i + 1} (its record ${lane.pic(i).record.size} B): ${say[kind]}"
-            val p = ScopeRehearsal.chain(spec, 64, 3, heard, until) { place, got ->
-                (if (kind != 1) stripMiss(set, place, got) else null) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got) }
-                    ?: (if (kind != 2) WipeRehearsal.miss(lane, place, got, ScopeRehearsal.D) else null)
+            val p = ScopeRehearsal.chain(spec, 64, 3, heard, until, scene.d) { place, got ->
+                (if (kind != 1) stripMiss(set, place, got, scene.d) else null) ?: bar?.let { ScopeRehearsal.barMiss(it, place, got, scene.d) }
+                    ?: (if (kind != 2) WipeRehearsal.miss(lane, place, got, scene.d) else null)
             }
             val tag = "${leg + 1}:"
             frames += p.frames.map { ScopeRehearsal.Frame(tag + it.label, it.tick, it.l, it.r) }
@@ -156,13 +177,24 @@ object BarsRehearsal {
     /** What is wrong with the strip on both lenses ([got], packed panels, left then right) at the song's [place] (null:
      *  nothing): the window's truth paint at the place, or within [PLACE_TOL_MS] of it, pixel for pixel, panned by the
      *  disparity. */
-    internal fun barsMiss(g: MusicMotion.BarsGeo, data: VizData, place: Long, got: List<ByteArray>): String? =
-        miss(g.a, { c, p -> MusicMotion.paintBars(c, g, data, p) }, place, got) { "the window's ${g.n} bars (steps there ${(0 until g.n).map { g.stepAt(data, it, place) }})" }
+    internal fun barsMiss(g: MusicMotion.BarsGeo, data: VizData, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D): String? =
+        miss(g.a, { c, p -> MusicMotion.paintBars(c, g, data, p) }, place, got, d) { "the window's ${g.n} bars (steps there ${(0 until g.n).map { g.stepAt(data, it, place) }})" }
 
     /** [barsMiss] for any strip in a set (MUS-V1b: the meter's truth is [MeterViz.paintMeter]). */
-    internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>): String? = when (set) {
-        is MusicMotion.BarsSet -> barsMiss(set.geo, set.data, place, got)
-        is MusicMotion.MeterSet -> miss(set.strip, { c, p -> MeterViz.paintMeter(c, set.geo, set.data, p) }, place, got) {
+    internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D): String? = when (set) {
+        is MusicMotion.BarsSet -> barsMiss(set.geo, set.data, place, got, d)
+        // MUS-V1c (D245 ruling 9): the truth panned PER STEP and per lens — MUS-V1cF (D248): the plane's disparity and, behind it,
+        // 8 px less one px a pose a side (the left image left, the right image right; at the peak the plane's), written here from
+        // the ruling as a literal 8, not read from the product's constant or [MusicMotion.pulseBack] (MUS-V1cG: a depth changed
+        // through the constant is refused here too). The beat's swell decays continuously, so every place within the tolerance is
+        // looked at (each pose there once), not three of them
+        is MusicMotion.PulseSet -> {
+            fun back(p: Long) = 8 - PulseViz.pose(set.data, p)
+            val offs = (-PLACE_TOL_MS..PLACE_TOL_MS).distinctBy { PulseViz.pose(set.data, place + it) }
+            miss(set.strip, { c, p -> PulseViz.paintPulse(c, set.geo, set.data, p) }, place, got, d, offs,
+                pan = { p, left -> if (left) -d - back(p) else d + back(p) }) {
+                "the window's Pulse (pose ${PulseViz.pose(set.data, place)} of ${PulseViz.POSES}, ${back(place)} px a side behind the plane)" } }
+        is MusicMotion.MeterSet -> miss(set.strip, { c, p -> MeterViz.paintMeter(c, set.geo, set.data, p) }, place, got, d) {
             val m = set.geo; "the window's meter (fills ${(0..1).map { m.fill(set.data, it, place) }}, peaks ${(0..1).map { m.peak(set.data, it, place) }} of ${m.w} px)" }
         else -> "a strip the rehearsal does not know: $set"
     }
@@ -171,12 +203,17 @@ object BarsRehearsal {
      *  that begins or ends within it). */
     private val PLACE_OFFS = listOf(0L, -PLACE_TOL_MS, PLACE_TOL_MS)
 
-    private fun miss(a: Rect, paint: (Gray8, Long) -> Unit, place: Long, got: List<ByteArray>, offs: List<Long> = PLACE_OFFS, what: () -> String): String? {
+    private fun miss(a: Rect, paint: (Gray8, Long) -> Unit, place: Long, got: List<ByteArray>, d: Int, offs: List<Long> = PLACE_OFFS,
+                     pan: (Long, Boolean) -> Int = { _, left -> if (left) -d else d }, what: () -> String): String? {
         val want = offs.asSequence()
-            .map { Gray8(a.right + 8, a.bottom).also { c -> paint(c, place + it) } }
+            .map { off -> (place + off) to Gray8(a.right + 8, a.bottom).also { c -> paint(c, place + off) } }
+        // each lens's pan at the place looked at: the panel's column X (the strip laid at the plane's disparity) shows the truth's
+        // column X - pan; a column panned in from outside the strip is the backdrop (0)
         val bad = got.withIndex().filter { (k, panel) ->
-            val dx = if (k == 0) -ScopeRehearsal.D else ScopeRehearsal.D
-            want.none { c -> (a.y until a.bottom).all { y -> (a.x until a.right).all { x -> ScopeRehearsal.level(panel, x + dx, y) == Pack.level(c[x, y]) } } }
+            val base = if (k == 0) -d else d
+            want.none { (q, c) -> val dx = pan(q, k == 0)
+                (a.y until a.bottom).all { y -> (a.x until a.right).all { x -> val src = x + base - dx
+                    ScopeRehearsal.level(panel, x + base, y) == (if (src in a.x until a.right) Pack.level(c[src, y]) else 0) } } }
         }.map { if (it.index == 0) "L" else "R" }
         if (bad.isEmpty()) return null
         return "the strip on ${bad.joinToString("+")} is not ${what()} at $place ms ± $PLACE_TOL_MS"

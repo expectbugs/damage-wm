@@ -197,7 +197,8 @@ class MusicTest {
         for (f in 0 until frames) for (k in 0 until bands) assertEquals(((f * bands + k) * 7) % 16, d.level(f, k))
         assertEquals(5, d.rmsAt(0)); assertEquals(10, d.rmsAt(20)); assertEquals(5, d.rmsAt(10_000))   // clamped to slot 24 (even → high nibble)
         assertEquals(20, d.frameAt(1000)); assertEquals(0, d.level(-5, 0))
-        assertEquals(-1L, d.sinceBeat(-1)); assertEquals(0L, d.sinceBeat(500)); assertEquals(250L, d.sinceBeat(1750))
+        assertEquals(listOf(0, 512, 1_024, 1_536), d.pulseSwells.toList(), "K5's schedule over two a second: every beat, in ticks")
+        assertEquals(-1.0, d.sinceSwell(-1)); assertEquals(0.0, d.sinceSwell(500)); assertEquals(250.0, d.sinceSwell(1750))
         assertFailsWith<IllegalArgumentException> { VizData.decode(byteArrayOf(1, 2, 3)) }
         assertFailsWith<IllegalArgumentException> { VizData.decode(b.copyOfRange(0, b.size - 3)) }
     }

@@ -106,8 +106,9 @@ class ConformanceVectorTest {
         // the twelve ship acts LO-1 moved (ended with LO-1L's comparison), Music stage L2's for its five lane files (ended
         // with the fork's fill, stage L2Z), Music stage W's for its two (the same, at WF), Music stage V1a's for its four
         // (the same, at its postfill), Music stage V1b's for its two (the same, at its postfill), stage SHIP-P6c's for
-        // the 14 ship acts POP P6c's `Claude` category moved (the same, at its postfill) and stage POP-P7w's for the ten
-        // ship acts its `Popover width` rows moved (the same, at its postfill) — are gone: every unfilled file
+        // the 14 ship acts POP P6c's `Claude` category moved (the same, at its postfill), Music stage V1c's for its two
+        // (the same, at its postfill; written again at V1cG and V1cH, the same at its second and third postfills) and
+        // stage POP-P7w's for the ten ship acts its `Popover width` rows moved (the same, at its postfill) — are gone: every unfilled file
         // in the repo fails like any other (stage AK1b-1's, for BURN's six inputs, ended with their fill).
         for (n in out.notFilled)
             out.problems += "$n: not filled — a step in firmware/vectors/ with no expectation fails the test (ruling R1.21)"

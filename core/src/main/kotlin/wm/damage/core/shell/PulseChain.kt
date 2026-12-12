@@ -47,6 +47,10 @@ object PulseFit {
      *  Settings write clamped to 2..100 and rounded down to even (§8.3's row; `0x0046C1C8`, the shifts at `0x0046C1DA`). */
     fun shows(brightness: Int, depth: Int): Boolean = brightness.coerceIn(2, 100) / 2 * 2 * abs(depth) >= 100
 
+    /** §8.6's period, ticks × 256 a beat: at most three beats a second, at least 15 a minute — the one test of the stretch's fit
+     *  ([fit]), so of Music's visualizer Pulse too ([swells]). */
+    fun inPeriod(period256: Long): Boolean = period256 in MIN_TICKS * 256L..MAX_TICKS * 256L
+
     /** 1,024 ticks a second. */
     fun ticks(ms: Long): Long = Math.round(ms * 1.024)
     fun ms(ticks: Long): Long = Math.round(ticks / 1.024)
@@ -80,7 +84,7 @@ object PulseFit {
             num += k.toDouble() * at; den += k.toDouble() * k
             val period = Math.round(num / den * 256)
             if ((0..k).any { abs(it * period / 256 - d[it]) > LOOK }) break
-            if (period in MIN_TICKS * 256L..MAX_TICKS * 256L) {
+            if (inPeriod(period)) {
                 val decay = decay(period)
                 val t0 = ticks(first - place)
                 val end = t0 + k * period / 256 + ATTACK + decay
@@ -95,6 +99,38 @@ object PulseFit {
     /** What to send for a handling at song place [place]: a stretch; or the song place to ask again at; or neither, when
      *  no beat that could be fitted is left. */
     class Next(val stretch: PulseStretch?, val askAt: Long?)
+
+    /** The chain's pacing ([PulseChain.step]), the one copy the track's walk ([swells]) reads too: after stretch [s] it asks
+     *  again once that stretch's last swell has ended and one look more (ms after the handling); after [n] named no stretch,
+     *  at the place it names, a ms on at least (null: never, while the play and its place stand). */
+    fun again(s: PulseStretch): Long = s.endsMs + ms(LOOK.toLong())
+    fun waitMs(n: Next, place: Long): Long? = n.askAt?.let { maxOf(1L, it - place) }
+
+    /** Music's visualizer Pulse (D254: one schedule, two users): the swells K5's chain has the glasses start over a track it
+     *  carries from the track's start — each stretch [next] names at the places the chain asks it ([again], [waitMs]; an idle
+     *  link), from its handling on (§8.6: a beat before it is the stretch before's, ended or under way) — at their fitted times,
+     *  as song time in ticks (1,024 a second; the handling's place in ticks plus the beat's ⌊t0 + k·period / 256⌋), rising.
+     *  Every other beat above three a second and none under 15 a minute, as K5's. Within a stretch two are a fitted period
+     *  apart, at least [MIN_TICKS]; across a seam K5 can start the next one nearer (each stretch's fit is anchored on a beat:
+     *  on beats a frame off a steady 165–178 a minute, measured in `MusicPulseTest`), and Music does not swell that one — so
+     *  never faster than three a second (D254), and every swell one of K5's at K5's time. Pure in [beatsMs]: made once a
+     *  track, with its visualizer data (`VizData.pulseSwells`). */
+    fun swells(beatsMs: IntArray): IntArray {
+        val out = ArrayList<Int>()
+        var place = 0L
+        while (true) {
+            val n = next(beatsMs, place)
+            val s = n.stretch
+            if (s == null) { place += waitMs(n, place) ?: break; continue }
+            for (k in 0 until s.count) {
+                val t = s.t0 + k * s.period / 256
+                val at = (ticks(place) + t).toInt()
+                if (t >= 0 && (out.isEmpty() || at - out.last() >= MIN_TICKS)) out += at
+            }
+            place += again(s)
+        }
+        return out.toIntArray()
+    }
 
     /** [play]'s beats at [place] (D84 item 1): from the beat whose swell has ended last (t0 ≤ 0); where there is none, or
      *  none fits from it — before the first beat, in a gap — no schedule is running, and the stretch names its first beat
@@ -204,7 +240,7 @@ class PulseChain(private val say: (String) -> Unit) {
         val next = PulseFit.next(beats!!, place)
         val s = next.stretch
         if (s == null) {
-            val until = next.askAt?.let { now + maxOf(1L, it - place) }
+            val until = PulseFit.waitMs(next, place)?.let { now + it }
             wait = Wait(play.key, zero, beats, until ?: Long.MAX_VALUE)
             wakeAt = until
             hold(NO_STEADY_BEAT)
@@ -216,7 +252,7 @@ class PulseChain(private val say: (String) -> Unit) {
             if (now - dueSince >= PulseFit.STRETCH_MS) hold(BUSY)
             return null
         }
-        val r = Run(play.key, zero, look.depth, now + s.endsMs + PulseFit.ms(PulseFit.LOOK.toLong()))
+        val r = Run(play.key, zero, look.depth, now + PulseFit.again(s))
         run = r; wakeAt = r.nextAt
         why = null; said = null
         note = ("sent: ${s.count} beats of ${"%.1f".format(java.util.Locale.ROOT, s.period / 256.0 / 1.024)} ms, t0 ${s.t0} ticks, depth ${look.depth}, " +
