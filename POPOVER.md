@@ -4,7 +4,8 @@
 modal stack with its dim, the notice on it with a bus alert's rows, the one CONFIRM for every window, decks, an ask answered on the glasses,
 the Claude path (a card or an ask from a Claude Code session on the PC, the card opened from its notice, a chart and
 pictures on a card, the `Claude` Settings category and Files' `Claude` location), a notch inside a box's body sent
-as one copy and a fill with a picture's landed lines kept through it (which stages, and the state today:
+as one copy and a fill with a picture's landed lines kept through it, the boxes' width (the `Popover width` rows) and a
+notice header that always fits, every box priced on the simulator by `desktop --popover-check` (which stages, and the state today:
 `REMINDER.md`). Verdict 7 asked for one pass;
 it was built in stages, each landed on `main` (§8 as built), and which build carries which stage is `REMINDER.md`'s. Its place in the order: the glasses kit's K1
 (`REPLAN.md` §4 K, §16.1; `CONTRACT.md` §11.2), built beside the lists' end design and on the general notice-and-ask
@@ -271,7 +272,7 @@ Built in stages, each landed on `main` with its record in `HANDOFF.md`, not in o
 dim and the notice on it, the plane step; P4 the one confirm and decks; P5 an ask answered on the glasses; P6 the
 Claude path (a card or an ask from a session on the PC, the card from its notice, its chart and pictures, the `Claude`
 category, Files' `Claude` location, a notch inside a box as one copy); P7w the boxes' width and the notice's header;
-P7 this record, `desktop --popover-check` and the selfcheck's leg. **Still spec, named here only:** P8 (an ask's rows
+P7 this record, `desktop --popover-check` and the selfcheck's leg. **Still spec, named here only:** P7c (the cures of §3.9's open lines); P8 (an ask's rows
 bound on the glasses, after C4's K3; the rollback pin above); the measured walk on the glasses (`tools/glassdrive.py`)
 and §3.9's per-gesture rows from it; PEEK; what P7w left not built; the MCP wrapper and the question-tool hook (§5.3).
 

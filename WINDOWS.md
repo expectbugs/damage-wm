@@ -186,7 +186,8 @@ A conversion consumes these; it does not build them:
    (Files' and Torrents' Stats, an agent's card), an ask answered on its box (choices, a typed line, `Done`) and the
    Claude path (`tools/damage-show`: a card or an ask from a Claude Code session on the PC; a card's chart and
    pictures; the `Claude` Settings category and Files' `Claude` location); a notch inside a box's body sent as one
-   copy and a fill, a picture's landed lines kept through it. Every box is priced on the simulator against
+   copy and a fill, a picture's landed lines kept through it; the boxes' width (the `Popover width` rows) and a notice
+   header that always fits. Every box is priced on the simulator against
    `POPOVER.md` §3.9 by `desktop --popover-check DIR` and walked in the selfcheck's popover leg.
 
 Icons: theme icons resolve automatically; the drawn-set quality pass is queued (`REMINDER.md`). Independent
