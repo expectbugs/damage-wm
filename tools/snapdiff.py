@@ -58,6 +58,13 @@ NOTICE_CLOCK = (384, 190, 56, 16)
 # box's rule at y 218..219
 NOTICE_CLOCK_2LINE = (384, 202, 56, 16)
 NOTICE_2LINE_SCENES = ("09f-tmux-alert-main", "78-feed-notice-main")
+# the status bar's operation word in `24-torrents-stats` (POP P7cF; `private/flakes.md`, 2026-12-12): the stats' end posts
+# the word `idle` (`TorrentsGlasses.openStats` → `Shell.setOperation`, a queued message) after the deck's open was drawn
+# with `stats`, and chrome never makes a flush of its own (`DESIGN.md` §8.3): the bar shows `idle` once a flush that
+# carries chrome (an idle tick) has gone, `stats` until then, and the save waits for the shell's quiet, not for that tick.
+# Both are the product's pictures: the op cell (from x = 16, 120 wide, widened by the shift) is live in that scene only.
+OP_CELL_W = 120
+OP_LIVE_SCENES = ("24-torrents-stats.",)
 
 
 def _load(path):
@@ -92,6 +99,8 @@ def declared_cells(name, px, size):
     if hh is not None:
         cells.append(CLOCK)
         cells.append((STATUS_LIVE_X, hh - STATUS_H, STATUS_LIVE_W, STATUS_H))
+        if name.startswith(OP_LIVE_SCENES):
+            cells.append((INSET_X - SHIFT, hh - STATUS_H, OP_CELL_W + 2 * SHIFT, STATUS_H))
     if "done-notice" in name:
         cells.append(NOTICE_CLOCK)
     if name.startswith(NOTICE_2LINE_SCENES):
@@ -259,6 +268,15 @@ def selftest():
         im = Image.open(os.path.join(b, "36-x.png")); d = ImageDraw.Draw(im)
         d.rectangle([300, 460, 340, 470], fill=90); im.save(os.path.join(n, "36-x.png"))
     case("a 480 status cell is not masked in a 288 scene", 1, same_spot_at_480_in_288, expect_in="OUT (300,460)")
+
+    def op_word(scene):
+        def build(b, b2, n):
+            frame(os.path.join(b, scene)); frame(os.path.join(b2, scene))
+            im = Image.open(os.path.join(b, scene)); d = ImageDraw.Draw(im)
+            d.text((16, 460), "idle", fill=200); im.save(os.path.join(n, scene))
+        return build
+    case("the op word is live in 24-torrents-stats", 0, op_word("24-torrents-stats.png"), expect_in="inside")
+    case("the op word is judged in every other scene", 1, op_word("24b-torrents-stats-end.png"), expect_in="OUT (")
 
     def body_changed(b, b2, n):
         frame(os.path.join(b, "03-book.png"), body="the text"); frame(os.path.join(b2, "03-book.png"), body="the text")

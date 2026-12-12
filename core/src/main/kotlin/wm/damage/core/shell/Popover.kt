@@ -750,10 +750,13 @@ class NoticeSurface(private val text: TextRasterizer) {
                 if (rows.top + cap < at) g.fillRect(full.x + full.w / 2 - 8, full.bottom - 6, 16, 2, lv(Level.MID))
             }
         }
-        // bottom rule carries scroll position within the message (§4.5)
+        // bottom rule carries scroll position within the message (§4.5). POP P7cF: its lit part inside the bar's inset, as the top
+        // rule's timer is (build NT): it fades with the timer, and from the box's edge column every step's rect reached the edge,
+        // where a nearer plane's band beside the box takes it to pixels (`two-planes`: 883–986 B a step for a three-line body at
+        // Clear Sans 17, which shows two lines and this rule since P7c's pitch). The rule's FAINT ends stay at one level
         if (box.h >= full.h) {
             g.fillRect(full.x, full.bottom - 2, full.w, 2, Level.FAINT)
-            BodyText.scrollRule(g, full, scroll, visible, lines.size, lv(Level.HEAD))
+            BodyText.scrollRule(g, Rect(full.x + BAR_INSET, full.y, full.w - 2 * BAR_INSET, full.h), scroll, visible, lines.size, lv(Level.HEAD))
         }
         return box
     }
