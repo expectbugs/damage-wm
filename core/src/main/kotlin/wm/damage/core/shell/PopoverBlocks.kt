@@ -242,8 +242,18 @@ class BodyText(private val text: TextRasterizer) {
     val font = DeckVocabulary.BODY_FACE
     private val fDetail = FontSpec(Face.SYSTEM, 13)
 
-    /** MEASURED from the chrome face, even (the box is a damage rect): 24 at 100 %, the ink's own height above it. */
-    fun pitch(): Int = maxOf(24, (text.metrics(font).let { it.ascent + it.descent } / 2) * 2)
+    /** The body face's MEASURED ink, `ascent + descent`: the height of a row's record (`CachedText`). */
+    private fun ink(): Int = text.metrics(font).let { it.ascent + it.descent }
+
+    /** MEASURED from the chrome face, even (the box is a damage rect) and never under its ink: 24 at the design's floor, the ink rounded
+     *  UP above it. POP P7c: rounded down, an odd ink (Clear Sans 17 inks 25, measured) left each row's record one px inside the next
+     *  row's, and a cached rect's growth climbed the box a row a pass and gave up — the rows went as pixels (`CLAUDE.md`: a band is
+     *  sized from the face's measured ink). */
+    fun pitch(): Int = maxOf(24, (ink() + 1) / 2 * 2)
+
+    /** POP P7c: what a box's width grows by with the face (review §29, [MenuSurface]'s width): the ink on the grid rounded DOWN, as the
+     *  width has read it since — the row of gap the pitch adds over an odd ink is not a larger face. */
+    fun faceH(): Int = maxOf(24, ink() / 2 * 2)
 
     /** [s] as it is drawn: each paragraph substituted (a character the face lacks, a control code, becomes its `?`), '\n' kept. */
     private fun drawn(s: String): String = s.split('\n').joinToString("\n") { Draw.dynamic(text, it, font) }

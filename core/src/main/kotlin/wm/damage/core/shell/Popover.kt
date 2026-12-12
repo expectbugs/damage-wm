@@ -295,7 +295,7 @@ class MenuSurface(private val text: TextRasterizer) {
         return when {
             s.body == null -> edge
             s is DeckSpec -> minOf(maxOf(lim.cap, pictureW(s)), edge)
-            else -> Geometry.snapX((CONFIRM_W * rowH() / ROW_H).coerceAtMost(edge))
+            else -> Geometry.snapX((CONFIRM_W * body.faceH() / ROW_H).coerceAtMost(edge))
         }
     }
 
@@ -337,14 +337,14 @@ class MenuSurface(private val text: TextRasterizer) {
     }
 
     /** The box's WIDTH follows the row face too (review §29, the live walk):
-     *  the design's 248 at 100 %, grown by the same ratio the row pitch grew,
+     *  the design's 248 at 100 %, grown by the same ratio the face grew ([BodyText.faceH]),
      *  so a label keeps the room it was designed with under a bigger chrome
      *  face — at 120 % the fixed box cut "Fold and leave" to "Fold and ▸".
      *  Grid-legal, and never wider than the edge at its disparity ([edgeW]). P4a: a confirm's grows with its words from there to
      *  [widest]; POP P7w: a deck's to its cap. */
     private fun boxW(l: Layout, s: Spec): Int = if (s.body == null) leastW(l, s) else laid(s, l).w
 
-    private fun leastW(l: Layout, s: Spec): Int = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, edgeW(l, limits(s).disparity)))
+    private fun leastW(l: Layout, s: Spec): Int = Geometry.snapX((W * body.faceH() / ROW_H).coerceIn(W, edgeW(l, limits(s).disparity)))
 
     /**
      * POP P6b (D209 ruling 4): a body's width and wrap kept per (spec, layout, face) — a long deck is measured and wrapped once,

@@ -183,20 +183,21 @@ a chart card 143 / 142, a deck 161 / 147, a confirm's body 118 / 118, a card ove
 it 107–162 B at the four heights); scrolling past a 304×192 picture, nine notches, 973–1,093 / 950 B. Modeled with `REMINDER.md`'s table (LE 2M medians): under 500 B is ~71 ms a
 flush.
 
-Measured on the simulator by `desktop --popover-check` (POP P7, P7G: the four heights; each flush whole as the transport
-writes it — the batch, the bars, the tail: his journal's bytes — with the link's readout held; judged on contract 2 with
-Cached text on; contract 1 and Cached text off printed, not judged). Within the targets: a menu's open 955–963 B, a
-notice's 624, an ask's 341–600, a confirm's second step 304; a confirm from a menu's row, the menu's close and its open in
-one flush 1,082–1,209 B (judged as a dismiss) with its own rect 230 B (judged as an open); a deck from a menu's row, the
-menu's close 438–732 B and its own first flush 938–943; every dismiss but one 438–732 B; a notch inside a body 51–154 B
-(51: the status bar's echo alone, where the body fits); a radio ask's and a confirm's cursor 296 / 124 B. The kinds with
-no target: a chart's open 886–1,929 B; a picture card's open 810–855 B, its picture 576–683 B in later flushes; the
-flushes after a notice's or an ask's open 1,285–1,646 B. **Open — over the targets, the next stage's (P7c):** a cursor's
-notch 607 B (a menu), 732 (a notice's rows), 777 (an ask's checks) at every height, the rows' rect as pixels; a long
-deck's notch at 288 and 480 1,132–1,135 B, the entering line as pixels; a card closed over the ask it came from
-4,262–6,301 B; a text card's open at 416 and 480 1,040–1,161 B and Files' card's own first flush at 480 1,035 B (every
-card's open carries a 387 B strip of the window's cursor row as pixels). The plane step is pinned by
-`OverlayCachedPaintTest`, not judged by the check. Modeled (LE 2M medians): 0.5–1.5 KB ~98 ms a flush, 3–6 KB ~276 ms.
+Measured on the simulator by `desktop --popover-check` (POP P7, P7G, P7c: the four heights; each flush whole as the
+transport writes it — the batch, the bars, the tail: his journal's bytes — with the link's readout held; judged on contract 2
+with Cached text on; contract 1 and Cached text off printed, not judged). Within the targets: a menu's open 955–963 B, a
+notice's 622, an ask's 308–341, a confirm's second step 304; a confirm from a menu's row, the menu's close and its open in
+one flush 1,206–1,237 B (judged as a dismiss) with its own rect 230 B (judged as an open); a deck from a menu's row, the
+menu's close 438–732 B and its own first flush 938–943; every dismiss but one 438–732 B; a notch inside a body 51–163 B
+(51: the status bar's echo alone, where the body fits); a cursor's notch 124–210 B (a menu's 126, a notice's rows 130, an
+ask's checks 164, a radio ask's 210, a confirm's 124: since P7c a box's row pitch is never under its face's ink, so a row's
+text goes as draws). The kinds with no target: a chart's open 886–1,970 B; a picture card's open 810–854 B, its picture
+641–705 B in later flushes; the flushes after a notice's or an ask's open 1,102–1,288 B. **Open — over the targets, left by
+P7c for a ruling (`POP-P7c-built.md`):** a card closed over the ask it came from 4,188–6,362 B (at the lifted dim the
+content's cached rects grow over the returning ask's records into the cursor row's band, a nearer plane, and go as pixels);
+a text card's open at 416 and 480 1,040–1,145 B and Files' card's own first flush at 480 1,035 B (the cursor row's strip
+beside the card, 387 B as pixels: on the content's plane one lens's box of it runs under the card's nearer plane). The plane
+step is pinned by `OverlayCachedPaintTest`, not judged by the check. Modeled (LE 2M medians): 0.5–1.5 KB ~98 ms a flush, 3–6 KB ~276 ms.
 
 ## 4. Migration of the existing surfaces (inside the one build)
 1. **MENU** — `MenuSurface` becomes the MENU type; Files' whole grammar is the regression suite.
@@ -272,7 +273,8 @@ Built in stages, each landed on `main` with its record in `HANDOFF.md`, not in o
 dim and the notice on it, the plane step; P4 the one confirm and decks; P5 an ask answered on the glasses; P6 the
 Claude path (a card or an ask from a session on the PC, the card from its notice, its chart and pictures, the `Claude`
 category, Files' `Claude` location, a notch inside a box as one copy); P7w the boxes' width and the notice's header;
-P7 this record, `desktop --popover-check` and the selfcheck's leg. **Still spec, named here only:** P7c (the cures of §3.9's open lines); P8 (an ask's rows
+P7 this record, `desktop --popover-check` and the selfcheck's leg; P7c a box's row pitch never under its face's ink (§3.9's
+cursor and notch lines). **Still spec, named here only:** §3.9's lines P7c left open (above); P8 (an ask's rows
 bound on the glasses, after C4's K3; the rollback pin above); the measured walk on the glasses (`tools/glassdrive.py`)
 and §3.9's per-gesture rows from it; PEEK; what P7w left not built; the MCP wrapper and the question-tool hook (§5.3).
 

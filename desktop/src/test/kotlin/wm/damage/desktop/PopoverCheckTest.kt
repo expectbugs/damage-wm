@@ -20,15 +20,12 @@ import kotlin.test.assertTrue
  * printed: the stage's figures are read from this run.
  */
 class PopoverCheckTest {
-    /** POP P7G: the cases `--popover-check` says FAILED today, as `POP-P7G-built.md` lists them — the findings the next stage (P7c)
-     *  cures, each going from this list with its cure. */
+    /** POP P7c: the cases `--popover-check` says FAILED after P7c's cures (`POP-P7c-built.md`) — the lines no cure in the shell's
+     *  paint brings under its bound without a new mechanism, left for the lead's ruling: a card closed over the ask it came from
+     *  (4,188–6,362 B), a text card's open at 416 and 480 (1,040–1,145 B) and Files' card's own first flush at 480 (1,035 B). */
     private val OPEN = setOf(
-        "c2 on h288 menu", "c2 on h352 menu", "c2 on h416 menu", "c2 on h480 menu",
-        "c2 on h288 notice-rows", "c2 on h352 notice-rows", "c2 on h416 notice-rows", "c2 on h480 notice-rows",
-        "c2 on h288 deck-long", "c2 on h416 deck-long", "c2 on h480 deck-long",
-        "c2 on h288 ask-check", "c2 on h352 ask-check", "c2 on h416 ask-check", "c2 on h480 ask-check",
         "c2 on h288 card-ask", "c2 on h352 card-ask", "c2 on h416 card-ask", "c2 on h480 card-ask",
-        "c2 on h416 deck-text", "c2 on h480 deck-text",
+        "c2 on h416 deck-text", "c2 on h480 deck-text", "c2 on h416 deck-long", "c2 on h480 deck-long",
         "c2 on h480 card-files",
     )
 

@@ -36,6 +36,25 @@ import wm.damage.core.windows.reader.ReaderWindow
  * review loop runs; a hang here is a failure, so waits are bounded LOUDLY
  * (test harness only — never runtime code, where NO TIMEOUTS stands).
  */
+/** POP P7c (item 0): how long a settled ask ([askSettled]) is tried before its check says it never held still. */
+internal const val SETTLED_ASK_MS = 20_000L
+
+/**
+ * POP P7c (item 0; P7H's form, `PopoverCheck`'s `Rig.sample`): [ask] — one read of the shell on its loop (`Shell.sampleIdle`) — at a
+ * settled moment ([quiet]). A null is the loop not idle at the ask (a transport event, a timer's tick, a save), never an answer:
+ * settled and asked again, each ask one evaluation, for [ms] at most; null after that, and the caller says so in its failure line.
+ * A harness's wait (no product path waits on time). The one form of every `sampleIdle` read under `desktop/src/main` but
+ * `PopoverCheck`'s, which is P7H's own with its pin's seam.
+ */
+internal suspend fun <T : Any> askSettled(ms: Long, quiet: () -> Boolean, ask: suspend () -> T?): T? {
+    val end = System.currentTimeMillis() + ms
+    while (System.currentTimeMillis() < end) {
+        if (!quiet()) { delay(5); continue }
+        ask()?.let { return it }
+    }
+    return null
+}
+
 object SelfCheck {
     private val failures = ArrayList<String>()
     /** Stage OP: the Files provider's "Open on PC" — a check opens nothing on the PC. */
@@ -106,18 +125,14 @@ object SelfCheck {
     private suspend fun runOracle(label: String) {
         val sim = oracleSim ?: return
         val shell = oracleShell ?: return
-        var s: Sample? = null
         // an idle sample can be refused when the shell picked work up again
         // between the settle and the ask; settle and re-ask until it holds
         // still, bounded so a shell that never settles fails loudly instead
-        val deadline = System.currentTimeMillis() + 20_000
-        while (System.currentTimeMillis() < deadline) {
-            if (!shell.isQuiescent()) { delay(5); continue }
-            s = shell.sampleIdle {
+        val s = askSettled(SETTLED_ASK_MS, shell::isQuiescent) {
+            shell.sampleIdle {
                 Sample(shell.comp.composed.copy(), shell.comp.planes.toList(),
                     sim.left.panel.copyOf(), sim.right.panel.copyOf(), sim.left.stride)
             }
-            if (s != null) break
         }
         if (s == null) {
             failures.add("truth oracle at '$label': the shell never held still long enough to sample " +
@@ -1001,8 +1016,11 @@ object SelfCheck {
             settle(shell, "alegreya130-288-rows-cursor")
             shell.postGesture(EvenHubMsg.EV_CLICK)
             settle(shell, "alegreya130-288-rows-tap")
-            check("a notice's action with no door on this device says so on its row", shell.sampleIdle { shell.notifications.rowWords["ack"] ?: "" } ==
-                wm.damage.core.shell.Notifications.NOT_HERE)
+            // POP P7c (item 0): asked at a settled moment and again where the loop was not idle — a null is no answer (P7H's form)
+            val said = askSettled(SETTLED_ASK_MS, shell::isQuiescent) { shell.sampleIdle { shell.notifications.rowWords["ack"] ?: "" } }
+            check("a notice's action with no door on this device says so on its row" +
+                (if (said == null) " (the loop was not idle at any ask in ${SETTLED_ASK_MS / 1000} s — ${shell.quiescenceReport()})" else ""),
+                said == wm.damage.core.shell.Notifications.NOT_HERE)
             shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
             settle(shell, "alegreya130-288-rows-dismissed")
             awaitTrue("the box with rows dismissed") { !shell.notifications.active }
