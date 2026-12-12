@@ -26544,5 +26544,23 @@
   ],
   "note": "POP P7G (D253 ruling 1): a deck's widest is its cap alone, its picture not read: at the Claude row's 248 the photograph's card is 248 wide and its 304-wide picture's right 72 columns are not drawn",
   "from": "POP-P7G"
+ },
+ {
+  "id": "P7C-pitch-rounds-down",
+  "file": "shell/PopoverBlocks.kt",
+  "edits": [
+   [
+    "    fun pitch(): Int = maxOf(24, (ink() + 1) / 2 * 2)",
+    "    fun pitch(): Int = maxOf(24, ink() / 2 * 2)"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aRowsRecordStaysInsideItsPitchSoANotchGoesAsDraws_P7c"
+  ],
+  "expect": [
+   "aRowsRecordStaysInsideItsPitchSoANotchGoesAsDraws_P7c"
+  ],
+  "note": "POP P7c (item 1): a box's row pitch rounds an odd ink DOWN (the tree before P7c): on a face inking 25 a row's record reaches a px into the next row's, the cached rect grows a row a pass and the rows go as pixels",
+  "from": "POP-P7c"
  }
 ]
