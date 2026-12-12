@@ -8,7 +8,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +74,10 @@ import wm.damage.core.wire.EvenHubMsg
  * the simulator's with its measured terms held at their defaults ([Held]): the status bar's readout (bytes a second, the
  * ack's mean) is wall-clock on the simulator and rides any flush that repaints the bar. A case is read on the first pass
  * whose figures equal the pass before it (a face gains the glyphs it draws over its first opens), at most [MAX_PASSES]. The
- * table holds no time and no path: two runs give equal files (`PopoverCheckTest`).
+ * table holds no time and no path: two runs give equal files (`PopoverCheckTest`). Every read of the shell is taken on its loop
+ * at a settled moment ([Rig.sample], POP P7H): an ask the loop answers "not idle" — a message on it then (on a settled shell a
+ * transport event about every 60 ms, the 5-s idle tick, Main's rest tick, a save: measured) — is settled and asked again,
+ * never read as an answer.
  *
  * The bounds (the local check's form): `main` hands this the directory before the config is read, so nothing under
  * `~/.damage` is read; the shell's transport is the simulator's, no port is bound, no window opens (headless), no record
@@ -122,11 +127,17 @@ object PopoverCheck {
     internal fun caseKeys(): List<String> = CONFIGS.flatMap { (c, on) -> HEIGHTS.flatMap { h -> FIXTURES.map { f -> key(c, on, h, f.name) } } }
     private fun key(c: Int, on: Boolean, h: Int, name: String) = "c$c ${if (on) "on " else "off"} h$h ${name.padEnd(11)}"
 
+    /** A pin's seam (POP P7H): called around each of the rig's asks on the loop ([Rig.sample]) — [posted] false just before the
+     *  ask is posted, true once it is on the loop's queue and before its answer is read; [attempt] counts one sample's asks
+     *  from 1. A pin holds the loop at the first call and puts a message behind the ask at the second (`PopoverCheckTest`). */
+    internal fun interface AtAsk { fun at(shell: Shell, what: String, attempt: Int, posted: Boolean) }
+
     /** [only]: the fixtures to run (a lane's look at a few; null: all); [trace]: each measured step's flushes, op by op, each
      *  flush with the transport's id and bytes; [journal]: a directory where each contract's shell keeps its journal (a trace's
-     *  `cacheMiss` per flush, by the same id); [configs]: the contracts and Cached text settings to run (a trace's few). */
+     *  `cacheMiss` per flush, by the same id); [configs]: the contracts and Cached text settings to run (a trace's few);
+     *  [atAsk]: a pin's seam ([AtAsk]). */
     internal fun run(outDir: Path, out: PrintStream = System.out, only: Set<String>? = null, trace: PrintStream? = null,
-                     journal: Path? = null, configs: List<Pair<Int, Boolean>> = CONFIGS): Int {
+                     journal: Path? = null, configs: List<Pair<Int, Boolean>> = CONFIGS, atAsk: AtAsk? = null): Int {
         Files.createDirectories(outDir)
         val work = outDir.resolve(WORK)
         val lines = ArrayList<String>()
@@ -145,7 +156,7 @@ object PopoverCheck {
             runBlocking {
                 for ((contract, cached) in configs) {
                     val name = "c$contract-${if (cached) "on" else "off"}"
-                    val rig = Rig(Files.createDirectories(work.resolve(name)), contract, cached, trace, journal?.resolve("$name.journal"))
+                    val rig = Rig(Files.createDirectories(work.resolve(name)), contract, cached, trace, journal?.resolve("$name.journal"), atAsk)
                     try {
                         rig.up()
                         for (h in HEIGHTS) {
@@ -271,7 +282,8 @@ object PopoverCheck {
         }
     }
 
-    private class Rig(work: Path, private val contract: Int, private val cached: Boolean, private val trace: PrintStream?, journal: Path?) {
+    private class Rig(work: Path, private val contract: Int, private val cached: Boolean, private val trace: PrintStream?, journal: Path?,
+                      private val atAsk: AtAsk?) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val sim = GlassFirmwareSim().also { if (contract >= 2) it.damageContract = contract }
         private val spy = Spy(SimTransport(sim, scope, SimTransport.Timing(instant = true)), scope)
@@ -343,6 +355,31 @@ object PopoverCheck {
             }
         }
 
+        /** One ask of [block] on the loop ([Shell.sampleIdle]; null: the loop was not idle at it), with the pin's seam around it. */
+        private suspend fun <T : Any> ask(what: String, attempt: Int, block: () -> T): T? {
+            val at = atAsk ?: return shell.sampleIdle(block)
+            at.at(shell, what, attempt, posted = false)
+            return coroutineScope {
+                val answer = async(start = CoroutineStart.UNDISPATCHED) { shell.sampleIdle(block) }   // on the loop's queue when this returns
+                at.at(shell, what, attempt, posted = true)
+                answer.await()
+            }
+        }
+
+        /** POP P7H: [block] read on the loop at a settled moment. A null from [Shell.sampleIdle] is the loop not idle at the ask
+         *  (a message on it then: a transport event, a timer's tick, a save) — never an answer: settled and asked again, each
+         *  ask one evaluation. Bounded and loud. */
+        suspend fun <T : Any> sample(what: String, block: () -> T): T {
+            val t0 = System.currentTimeMillis()
+            var attempt = 0
+            while (true) {
+                settle(what)
+                ask(what, ++attempt, block)?.let { return it }
+                if (System.currentTimeMillis() - t0 > WAIT_MS)
+                    error("$what: the loop not idle at any of $attempt asks in ${WAIT_MS / 1000} s — ${shell.quiescenceReport()}")
+            }
+        }
+
         private suspend fun gesture(type: Int, what: String) { shell.postGesture(type); settle(what) }
 
         /** [act] settled ([until] read first), as the flushes it sent, each priced by its `FlushDone` (a flush that wrote nothing
@@ -367,8 +404,7 @@ object PopoverCheck {
         /** The box's grace stepped by hand until it takes focus. */
         private suspend fun focus(what: String) {
             repeat(Notifications.GRACE_STEPS + 2) {
-                settle(what)
-                if (shell.sampleIdle { shell.notifications.active && shell.notifications.focused } == true) return
+                if (sample("$what: focused?") { shell.notifications.active && shell.notifications.focused }) return
                 shell.graceStepByHand()
             }
             await("$what: focused") { shell.notifications.active && shell.notifications.focused }
@@ -378,8 +414,7 @@ object PopoverCheck {
          *  on the window itself (its back would leave it). */
         private suspend fun clear(what: String) {
             repeat(8) {
-                settle(what)
-                val (menu, notice) = shell.sampleIdle { shell.menuIsOpen to shell.notifications.active } ?: return@repeat
+                val (menu, notice) = sample("$what: a box up?") { shell.menuIsOpen to shell.notifications.active }
                 when {
                     menu -> gesture(EvenHubMsg.EV_DOUBLE_CLICK, "$what: a box closed")
                     notice -> { focus(what); gesture(EvenHubMsg.EV_DOUBLE_CLICK, "$what: a notice dismissed") }
@@ -395,10 +430,11 @@ object PopoverCheck {
         private suspend fun menuRow(label: String, what: String) {
             gesture(EvenHubMsg.EV_CLICK, "$what: the menu")
             await("$what: the menu open") { shell.menuIsOpen && shell.menuConfirm == null }
-            val i = shell.menuLabels.indexOf(label)
-            check(i >= 0) { "$what: no row '$label' in ${shell.menuLabels}" }
-            repeat(i - shell.menuCursor) { gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "$what: to '$label'") }
-            check(shell.menuCursor == i) { "$what: the cursor on ${shell.menuCursor}, not on '$label'" }
+            val (labels, cursor) = sample("$what: the menu's rows") { shell.menuLabels to shell.menuCursor }
+            val i = labels.indexOf(label)
+            check(i >= 0) { "$what: no row '$label' in $labels" }
+            repeat(i - cursor) { gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "$what: to '$label'") }
+            sample("$what: the cursor") { shell.menuCursor }.let { c -> check(c == i) { "$what: the cursor on $c, not on '$label'" } }
         }
 
         /** A deck's notice raised and focused, its card here (and its picture, for [picture]). */
@@ -424,7 +460,7 @@ object PopoverCheck {
                     gesture(EvenHubMsg.EV_CLICK, "$w: the first step")
                     await("$w: the first step open") { shell.menuConfirm?.second == false }
                     gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "$w: to the act")
-                    check(shell.menuCursor == wm.damage.core.shell.ConfirmSpec.ACT) { "$w: the cursor is not on the act" }
+                    check(sample("$w: the cursor") { shell.menuCursor } == wm.damage.core.shell.ConfirmSpec.ACT) { "$w: the cursor is not on the act" }
                     measure("$w: open (the second step)", { shell.menuConfirm?.second == true }) { shell.postGesture(EvenHubMsg.EV_CLICK) }
                 }
                 "deck-row" -> { menuRow(Under.STATS, w); measure("$w: open", { shell.menuIsOpen && shell.menuTitle == "Stats" }) { shell.postGesture(EvenHubMsg.EV_CLICK) } }
@@ -460,7 +496,8 @@ object PopoverCheck {
             var ownAt: Int? = 0
             var ownRect: Int? = null
             if (f.from != From.ALONE) {
-                val box = shell.sampleIdle { listOfNotNull(shell.menu.rect(shell.layout)) }?.singleOrNull() ?: error("$w: no sample of the box's rect")
+                val box = sample("$w: the box's rect") { listOfNotNull(shell.menu.rect(shell.layout)) }.singleOrNull()
+                    ?: error("$w: no box open at its sample (the loop idle, the menu holds none)")
                 fun inBox(op: DisplayOp) = nominal(op)?.first?.let { it.intersect(box) != null } == true
                 if (f.from == From.ROW) ownRect = open.firstOrNull()?.flush?.ops?.filter(::inBox)?.sumOf { 2 + subBytes(it) }
                 else ownAt = open.indices.firstOrNull { i -> i >= 1 && open[i].flush.ops.any(::inBox) }

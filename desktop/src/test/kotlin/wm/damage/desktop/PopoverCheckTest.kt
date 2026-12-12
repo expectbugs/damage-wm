@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.io.PrintStream
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -77,5 +78,49 @@ class PopoverCheckTest {
             assertTrue(cases.none { Regex("""\d:\d\d""").containsMatchIn(it) } && dir.toString() !in table && home.toString() !in table,
                 "the table holds no time and no path")
         } finally { home.toFile().deleteRecursively(); dir.toFile().deleteRecursively(); dir2.toFile().deleteRecursively() }
+    }
+
+    /**
+     * POP P7H: a message on the loop behind one of the rig's asks is asked again, never read as an answer. A settled shell's
+     * loop still takes messages (measured: a transport event about every 60 ms, the 5-s idle tick, Main's rest tick, a save);
+     * an ask that meets one is answered null by `Shell.sampleIdle` (not idle), and the box's sample read that null as "no
+     * box": 4 tool runs of 40 under a landing's load stopped there (`POP-P7H-built.md`). Forced here on every
+     * sample's first ask — the loop held, the ask queued, the shell's own idle tick put behind it, the loop let go — and the
+     * forced run's table is the plain run's, byte for byte. Watched red on 491885b6 with the seam alone: "FAILED to run:
+     * IllegalStateException: confirm-1: no sample of the box's rect".
+     */
+    @Test
+    fun aMessageBehindAnAskIsAskedAgainAndTheTableIsTheSame_P7H() {
+        val only = setOf("notice-rows", "confirm-1", "deck-row", "card-files")
+        val configs = listOf(2 to true)
+        val plain = Files.createTempDirectory("damage-popover-p7h-plain")
+        val forced = Files.createTempDirectory("damage-popover-p7h-forced")
+        var hold: CountDownLatch? = null           // the seam is called from the rig's own thread, one ask at a time
+        var behind = 0
+        var boxes = 0
+        val tick = PopoverCheck.AtAsk { shell, what, attempt, posted ->
+            if (attempt == 1) {
+                if (!posted) CountDownLatch(1).let { l -> hold = l; shell.services.runOnShell { l.await() } }   // the loop held
+                else {
+                    shell.postIdleTick()                                  // the shell's own tick, behind the ask
+                    hold!!.countDown()
+                    behind++
+                    if (what.endsWith("the box's rect")) boxes++
+                }
+            }
+        }
+        try {
+            val none = PrintStream(OutputStream.nullOutputStream())
+            PopoverCheck.run(plain, none, only = only, configs = configs)
+            PopoverCheck.run(forced, none, only = only, configs = configs, atAsk = tick)
+            val a = Files.readString(plain.resolve(PopoverCheck.TABLE))
+            val b = Files.readString(forced.resolve(PopoverCheck.TABLE))
+            println(b)
+            assertTrue("FAILED to run" !in a, "the plain run: ${a.lines().takeLast(3)}")
+            assertTrue("FAILED to run" !in b, "a message behind each first ask: ${b.lines().takeLast(3)}")
+            assertTrue(boxes >= 3 * 4 * 2, "a message behind each box's first ask: $boxes, behind every first ask: $behind")
+            val moved = a.lines().zip(b.lines()).filter { (x, y) -> x != y }
+            assertEquals(a, b, "a message behind each first ask leaves the table as it was: ${moved.size} lines differ, the first ${moved.take(2)}")
+        } finally { plain.toFile().deleteRecursively(); forced.toFile().deleteRecursively() }
     }
 }
