@@ -3250,7 +3250,8 @@ class OverlayCachedPaintTest {
      * draws its box on both lenses exactly as the tree before P3b drew it, and a tap ends it. The box's rect alone is read
      * (P3bF: the list beside it is not the box's look), 8 px in at each side: the box's farthest shift is the content
      * plane's 8, so every pixel read is the box's own. The CRCs were read on `eb7c477b`, whose whole content was equal to
-     * `68308e41`'s (the merge P3b starts from) at every step. Each step's first flush is printed beside the pin's line for the
+     * `68308e41`'s (the merge P3b starts from) at every step; read again at POP P7cF, whose one change to the box is the bottom
+     * rule's scroll mark inside the bar's inset (the nine-part body scrolls at every step). Each step's first flush is printed beside the pin's line for the
      * report (bytes, not pinned: the chrome's readouts ride some flushes). Watched to fail with rows drawn on every box.
      */
     @Test
@@ -3286,7 +3287,7 @@ class OverlayCachedPaintTest {
     }
 
     /** The box's CRCs [aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b] reads, step by step, as `68308e41` drew them. */
-    private val TODAYS_BOX = "show adb76b88/970ec696 | focused e3a0d0c4/e3a0d0c4 | down 2f9bd70a/2f9bd70a | down again f86f19ae/f86f19ae | up 2f9bd70a/2f9bd70a"
+    private val TODAYS_BOX = "show 27eb07a8/9e3452c7 | focused 32ad926c/32ad926c | down 997a097d/997a097d | down again 80b78162/80b78162 | up 997a097d/997a097d"
 
     private fun shortMenu() = MenuSurface.Spec("", listOf(MenuSurface.Item("Keep"), MenuSurface.Item("Dismiss")), onCommit = {})
 
