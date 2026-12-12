@@ -55,16 +55,25 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   Global Pulse at stage 7 (K5), the differential fuzz's C4 pieces (FZ) with the simulator brought to the contract in
   two places (FZS), the popover line to the deck (P2–P4b) and the second animation family's simulator side (AK1:
   `FIRMWARE.md` §12's additions in the simulator and the Motion DSL, the v7 vectors). Stages 6 and 7 are built and
-  not armed: the ladder changes only on his word. **Since 12-09, 12-10 and 12-11 `main` also holds the popover family's
-  stages P5, P6a + P6b, P6d, P6c, P6e, P7w and P7** (the family's stages on `main` are P1–P7, P1–P4b of them in 0.87;
-  P7c and P8 are to come. What they add: an ask answered on the glasses: its choices, a typed line, `Done`; the Claude
+  not armed: the ladder changes only on his word. **Since 12-09 to 12-12 `main` also holds the popover family's
+  stages P5, P6a + P6b, P6d, P6c, P6e, P7w, P7 and P7c** (the family's stages on `main` are P1–P7c, P1–P4b of them in
+  0.87; P8 is to come. What they add: an ask answered on the glasses: its choices, a typed line, `Done`; the Claude
   path: a card or an ask from a Claude Code session on his PC through `tools/damage-show`, the card opened from its
   notice on the glasses; a card that draws a chart — bars, a line, a gauge — and pictures, its text first and a
   picture's lines after; the `Claude` Settings category, Files' `Claude` location, a card that arrives late kept for
   his next open; a notch inside a box's body — a confirm's, a deck's, a card's — sent as one copy and a fill, a
   picture's landed lines kept through it; the `Popover width` rows (Global and the Claude category) and a notice header
-  that always fits; every box priced on the simulator by `desktop --popover-check DIR`, which ends with 22 FAILED
-  lines — the open set its own test requires, named in the merge `585f89ea` — until stage P7c) **and Music's Bars,
+  that always fits; every box priced on the simulator by `desktop --popover-check DIR`; a box's rows 2 px further apart
+  on the faces whose ink is odd (measured on the PC's rasterizer: Clear Sans at every Font size, Fira at 130 %,
+  JetBrains Mono at 115 and 130 %), so a cursor's notch goes as text — a card at 352 shows 8 body lines, not 9, and a
+  notice at the 100 % face 2, not 3: its third line scrolls, the bottom rule's mark saying so; a menu and an ask
+  lose a row the same way (modeled from the faces' metrics, not measured: at 352 a menu 8 rows, not 9, an ask 9
+  lines, not 10; at 416 a menu 11, not 12; at 480 a menu or a deck 13, not 14). **The check's open set**
+  (its FAILED cases, exactly what `PopoverCheckTest` requires; simulator, contract 2, Cached text on): a card closed over
+  the ask it came from 4,188 / 5,890 / 6,132 / 6,362 B at 288 / 352 / 416 / 480 (bound 3,072; its open at 416 and 480
+  over too, 1,040 / 1,070), a text card's open 1,040 / 1,070 B and a long deck's 1,068 / 1,145 at 416 / 480 (bound
+  1,024), Files' card's own first flush 1,035 B at 480 — 9 cases. Their cures are a stage of its own (P7d: the cached
+  path at a nearer plane's edge, or the depth of the cursor row's band under a box — not designed yet).) **and Music's Bars,
   Mirror bars, Meter and Pulse as programs the glasses play** (stages V1a, V1b and V1c; the whole core suite at the last
   landing, 12-11, 2,785 / 0), **none of which is in 0.87:**
   the battery ran before them, and what is staged on his word is the battery's product tree with documents and test code (`665a873c`). Also on `main` since 12-01 and 12-03: the race cure, the popover's
@@ -191,11 +200,11 @@ are). (c) The full battery on 0.87 is done (the counts); what is left of it is h
 for the image after C4. (d) The flash sitting: his in-the-moment go, one lens at a time (`FORK.md` §7); the
 reader's verdict on `ShipRowsListTest` is in (the rig's, cured: the counts). **Beside it:** the popover family's stages
 since 0.87 are on `main` (which: Where we are), as are Music's Bars and Mirror bars (V1a, 12-09), Meter (V1b,
-12-10) and Pulse (V1c, 12-11). Next: P7c, the cures of the popover check's open lines (the pack
-`private/packs/POP-P7c.md`, 12-11); then K5S, the cure of a known defect: Global `Pulse`'s own chain (stage 7, in the
+12-10) and Pulse (V1c, 12-11). Next: K5S, the cure of a known defect: Global `Pulse`'s own chain (stage 7, in the
 build that waits for his word, not armed) can place two swells 263–291 ms apart where one stretch of beats hands over
 to the next, on tracks at 165–178 beats a minute with uneven beat times (measured on the real chain on the simulator,
-`private/build087/MUS-V1cH-built.md`) — a small stage of its own, before stage 7 is armed; P8 after the flash; Music's
+`private/build087/MUS-V1cH-built.md`) — a small stage of its own, before stage 7 is armed; P7d after it (the popover check's open
+set, Where we are: its design pass first); P8 after the flash; Music's
 own visualizers (`MUSIC.md` §14 C). **After the flash, by his ruling of 2026-12-02:** the
 remaining animation families, Music's visualizers and Pulse → the scrolled bodies' stages S2–S5 (Reader and Tmux
 scrolling: "essential, they must be smooth and responsive") → the consistency pass → his video →
@@ -230,7 +239,8 @@ the lyrics upgrade and the remaining windows.
    minutes and logs the refusal. His word on what replaces the source, then the change.
 
 **What waits on him:** his word for staging 0.87 (the `release` APK) and the PC deploy; whether the popover stages
-0.87 holds (Where we are) ride it ahead of `POPOVER.md` §8's last milestone (his verdict 7, `POPOVER.md`'s head); his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
+0.87 holds (Where we are) ride it ahead of `POPOVER.md` §8's last milestone (his verdict 7, `POPOVER.md`'s head);
+whether a notice at the 100 % face keeps three body lines (two since P7c; 6 px less padding gives the third back; not built); his look at the first notches after a window opens, and the open points of `final_form.md` §15; still open from 0.85 — text or a row that differs between the
 eyes and stays (the sign that a cache write was lost on one lens: LEFT reports nothing, `FIRMWARE.md` §5.7), Matrix and
 Scramble judged from sequences, whether a row that scrambles or rains the same way each time reads as repetition, and
 Scramble's noise on a row's earlier letters after its text changes (a song's title, a transfer's rate: they stay until

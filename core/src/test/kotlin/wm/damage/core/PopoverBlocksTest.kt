@@ -46,7 +46,9 @@ class PopoverBlocksTest {
      * Pixels equal before and after (D96 item 10: no third paint): a menu, a notice and a confirm, in the forms the surfaces draw,
      * are drawn through the shared paint as `e181161c` drew them. The checksums are that tree's, taken by this test there — but for
      * the four notices with a queue badge (`scrolled`, `step 5` at 480 and 288), taken again by this test at POP P7w (the lead's
-     * ruling 7: the badge stands beside the time, no longer at the box's middle; every other picture unchanged).
+     * ruling 7: the badge stands beside the time, no longer at the box's middle; every other picture unchanged), and for every
+     * notice whose body scrolls (all of them but `one line`, `silent one`, `unfurl` and the emergency band) taken again at POP
+     * P7cF: the bottom rule's scroll mark stands inside the bar's inset (every other picture unchanged).
      */
     @Test
     fun aMenuANoticeAndAConfirmAreDrawnAsBefore_P4b() {
@@ -255,22 +257,22 @@ confirm 480 stop 0 910c227d
 confirm 480 stop 1 e36c2051
 confirm 480 stop 2 7be22925
 confirm 480 second c96e7d09
-notice 480 focused e055f8fa
-notice 480 scrolled 45d11146
+notice 480 focused 97d300e3
+notice 480 scrolled f20a5601
 notice 480 one line 8af92260
-notice 480 step 0 4ce141ba
-notice 480 step 5 a429a302
-notice 480 engine 8a2b16c3
-notice 480 silent 437dacc7
+notice 480 step 0 c2997bff
+notice 480 step 5 5dd7615e
+notice 480 engine fdadeeda
+notice 480 silent e8808ebf
 notice 480 silent one 35b77bb5
 notice 480 unfurl baf11312
 notice 480 emergency 12e9945e
 notice 480 emergency waits c8985d10
-notice 480 rows 0 false 740c2e9b
-notice 480 rows 1 false 858acaf3
-notice 480 rows 1 true 45a4e725
-notice 480 rows -1 false a3c607
-notice 480 rows wait f4a539ee
+notice 480 rows 0 false 9fd5428
+notice 480 rows 1 false f87bb040
+notice 480 rows 1 true 38559d96
+notice 480 rows -1 false 7d52bcb4
+notice 480 rows wait ef6c4496
 menu 288 row 0 912d7794
 menu 288 row 1 a3c3efcd
 menu 288 row 2 510e9ecd
@@ -283,22 +285,22 @@ confirm 288 stop 0 5c87c23e
 confirm 288 stop 1 9a1f3a4a
 confirm 288 stop 2 c605c418
 confirm 288 second d12c49fc
-notice 288 focused d58624a9
-notice 288 scrolled d6f2f4c7
+notice 288 focused ec12572f
+notice 288 scrolled 91384541
 notice 288 one line 3df2e29c
-notice 288 step 0 b557c797
-notice 288 step 5 50b301c1
-notice 288 engine b9c0e089
-notice 288 silent 845903b5
+notice 288 step 0 a4304261
+notice 288 step 5 7840f7b1
+notice 288 engine 8054930f
+notice 288 silent 8689ef12
 notice 288 silent one b4f16628
 notice 288 unfurl 908197f2
 notice 288 emergency 10771fda
 notice 288 emergency waits c3a28806
-notice 288 rows 0 false 90237aab
-notice 288 rows 1 false d5995c13
-notice 288 rows 1 true 908fd9a8
-notice 288 rows -1 false 373c9484
-notice 288 rows wait a6ad517f
+notice 288 rows 0 false d82c35c
+notice 288 rows 1 false 4838e5e4
+notice 288 rows 1 true d2e605f
+notice 288 rows -1 false aa9d2d73
+notice 288 rows wait d3daca8b
 """
     }
 }

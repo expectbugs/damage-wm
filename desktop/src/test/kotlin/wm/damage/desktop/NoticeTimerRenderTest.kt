@@ -46,7 +46,8 @@ class NoticeTimerRenderTest {
         override suspend fun submit(flush: FlushRequest): Long = inner.submit(flush).also { submitted[it] = flush }
     }
 
-    private class Priced(val label: String, val bytes: Int, val atlas: Boolean, val shape: String)
+    /** [deltaMax]: the largest mode-3 rect's bytes in the flush — a box's strings as draws leave a delta of the fills alone. */
+    private class Priced(val label: String, val bytes: Int, val atlas: Boolean, val shape: String, val deltaMax: Int)
 
     private companion object {
         fun shape(f: FlushRequest?): String = f?.ops?.joinToString(" ") {
@@ -125,7 +126,8 @@ class NoticeTimerRenderTest {
                 val f = spy.submitted[d.id]
                 assertTrue(d.ok, "$what: flush ${d.id} failed: ${d.error}")
                 Priced(f?.label ?: "?", d.bytes, f != null && f.ops.isNotEmpty() &&
-                    f.ops.all { it is DisplayOp.CacheWrite || it is DisplayOp.CacheWrite2 }, shape(f))
+                    f.ops.all { it is DisplayOp.CacheWrite || it is DisplayOp.CacheWrite2 }, shape(f),
+                    f?.ops?.filterIsInstance<DisplayOp.Delta>()?.maxOfOrNull { it.payload.size } ?: 0)
             }
         }
         fun say(p: List<Priced>): String {
@@ -197,6 +199,11 @@ class NoticeTimerRenderTest {
                 for ((i, p) in (steps.dropLast(1) + listOf(reset)).withIndex()) {
                     val what = if (i < steps.size - 1) "step ${i + 1}" else "the reset"
                     assertTrue(p.any { "T2(" in it.shape }, "$tag, $what: the box's strings went as draws (${p.joinToString { it.shape }})")
+                    // POP P7cF: and NO rect of the box as pixels — a step's fills go as a delta of 12–23 B, a body line as pixels
+                    // is hundreds. P7c's pitch left the three-line body two lines and the bottom rule's scroll mark (Clear Sans 17
+                    // inks 25: two pitches of 26 in the 104-px box), and that mark, faded with the timer from the box's edge
+                    // column, took the body to pixels at every step (883–986 B) while the header's draws passed the line above
+                    assertTrue(p.all { it.deltaMax < 100 }, "$tag, $what: a rect of the box went as pixels (${p.joinToString { it.shape }})")
                 }
             }
             sb.append("NT bytes, ${if (cached) "Cached text on" else "pixels"}, $tag box: arrival ${say(arrival)}; ")

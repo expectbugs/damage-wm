@@ -2176,14 +2176,7 @@ $chart]}}""") as kotlinx.serialization.json.JsonObject
     private suspend fun save(sim: GlassFirmwareSim, dir: Path, name: String) {
         val ctx = sim.left
         val shell = snapShell
-        var pan: ByteArray? = null
-        if (shell != null) {
-            val deadline = System.currentTimeMillis() + 20_000
-            while (pan == null && System.currentTimeMillis() < deadline) {
-                if (!shell.isQuiescent()) { delay(5); continue }
-                pan = shell.sampleIdle { ctx.panel.copyOf() }
-            }
-        }
+        var pan: ByteArray? = shell?.let { sh -> askSettled(SETTLED_ASK_MS, sh::isQuiescent) { sh.sampleIdle { ctx.panel.copyOf() } } }
         if (pan == null) {
             // still write the picture — one that may be torn, with a line
             // saying so, beats no picture at all

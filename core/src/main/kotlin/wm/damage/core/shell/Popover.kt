@@ -295,7 +295,7 @@ class MenuSurface(private val text: TextRasterizer) {
         return when {
             s.body == null -> edge
             s is DeckSpec -> minOf(maxOf(lim.cap, pictureW(s)), edge)
-            else -> Geometry.snapX((CONFIRM_W * rowH() / ROW_H).coerceAtMost(edge))
+            else -> Geometry.snapX((CONFIRM_W * body.faceH() / ROW_H).coerceAtMost(edge))
         }
     }
 
@@ -337,14 +337,14 @@ class MenuSurface(private val text: TextRasterizer) {
     }
 
     /** The box's WIDTH follows the row face too (review §29, the live walk):
-     *  the design's 248 at 100 %, grown by the same ratio the row pitch grew,
+     *  the design's 248 at 100 %, grown by the same ratio the face grew ([BodyText.faceH]),
      *  so a label keeps the room it was designed with under a bigger chrome
      *  face — at 120 % the fixed box cut "Fold and leave" to "Fold and ▸".
      *  Grid-legal, and never wider than the edge at its disparity ([edgeW]). P4a: a confirm's grows with its words from there to
      *  [widest]; POP P7w: a deck's to its cap. */
     private fun boxW(l: Layout, s: Spec): Int = if (s.body == null) leastW(l, s) else laid(s, l).w
 
-    private fun leastW(l: Layout, s: Spec): Int = Geometry.snapX((W * rowH() / ROW_H).coerceIn(W, edgeW(l, limits(s).disparity)))
+    private fun leastW(l: Layout, s: Spec): Int = Geometry.snapX((W * body.faceH() / ROW_H).coerceIn(W, edgeW(l, limits(s).disparity)))
 
     /**
      * POP P6b (D209 ruling 4): a body's width and wrap kept per (spec, layout, face) — a long deck is measured and wrapped once,
@@ -750,10 +750,13 @@ class NoticeSurface(private val text: TextRasterizer) {
                 if (rows.top + cap < at) g.fillRect(full.x + full.w / 2 - 8, full.bottom - 6, 16, 2, lv(Level.MID))
             }
         }
-        // bottom rule carries scroll position within the message (§4.5)
+        // bottom rule carries scroll position within the message (§4.5). POP P7cF: its lit part inside the bar's inset, as the top
+        // rule's timer is (build NT): it fades with the timer, and from the box's edge column every step's rect reached the edge,
+        // where a nearer plane's band beside the box takes it to pixels (`two-planes`: 883–986 B a step for a three-line body at
+        // Clear Sans 17, which shows two lines and this rule since P7c's pitch). The rule's FAINT ends stay at one level
         if (box.h >= full.h) {
             g.fillRect(full.x, full.bottom - 2, full.w, 2, Level.FAINT)
-            BodyText.scrollRule(g, full, scroll, visible, lines.size, lv(Level.HEAD))
+            BodyText.scrollRule(g, Rect(full.x + BAR_INSET, full.y, full.w - 2 * BAR_INSET, full.h), scroll, visible, lines.size, lv(Level.HEAD))
         }
         return box
     }

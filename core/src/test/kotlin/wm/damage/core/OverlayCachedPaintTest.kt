@@ -2591,6 +2591,85 @@ class OverlayCachedPaintTest {
      *  whole body went again before the copy (454 B at 352, 673 B at 480; `POP-P6e-built.md`). */
     private val TEXT_NOTCH = 240
 
+    // ------------------------------------------------------------------ POP P7c: an odd ink; the cursor row at a box's open
+
+    /** POP P7c: `POPOVER.md` §3.9's bound for a notch inside a box (a body's line, a cursor's row). */
+    private val P7C_NOTCH = 500
+
+    /** POP P7c: the core rig's face with an odd ink over the box's 24-px floor — every face inks 25 (20 + 5), as Clear Sans 17 does on
+     *  the desktop's rasterizer (measured, `POP-P7c-built.md`); the rigs' 16 never let a row's record reach the next row. */
+    private class OddInk : TextRasterizer by Contract2Test.KernText() {
+        override fun metrics(font: FontSpec) = wm.damage.core.text.FontMetrics(20, 5, 25)
+    }
+
+    /**
+     * POP P7c (item 1; `CLAUDE.md`: a band is sized from the face's MEASURED ink): a box's row pitch is never under its face's ink. With
+     * the pitch rounded DOWN a row's record (`ascent + descent`, 25 here) reached one px into the next row's, the cached rect's growth
+     * climbed a row a pass and gave up ("growing"), and the rows went as pixels — a menu's cursor 607 B, a notice's rows 732 B, a long
+     * deck's entering line 1,135 B on the desktop (`POP-P7G-built.md`). On a face that inks 25: a notice's cursor over its rows; then at 288 and 480 a menu's cursor
+     * notch, and (item 4, the pin P6e left out) a notch inside a long card at the DEFAULT Claude Depth — the card on plane 0 — its
+     * entering line as draws. None grows, each first flush is under its bound, the glass is the truth.
+     */
+    @Test
+    fun aRowsRecordStaysInsideItsPitchSoANotchGoesAsDraws_P7c(): Unit = runBlocking {
+        val r = rig(base = OddInk())
+        try {
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            val cards = p6eCards(listOf(288, 480)) + listOf(288, 480).associate { "decks/t$it" to variedCard("t$it") }
+            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            fun grew(x: Read) = x.misses.filter { "growing" in it }
+            r.shell.postNotice(Notifications.Notice("DAMAGE · bastion", "rows", "Grey tank nearly full, empty it at the next dump station on the road north before the weekend", "14:32",
+                gatedBy = "Bastion", actions = listOf(Notifications.HostAction("ack", "Acknowledge", "grey_full/3"))))
+            waitUntil(10_000, 5, { "the box with rows takes focus" }) { r.shell.onLoop { r.shell.notifications.focused } }
+            r.calm("the box with rows")
+            val row = r.step("a notice's cursor") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a row down") }
+            println("OverlayCachedPaintTest: P7c, a notice's cursor over its rows, a face inking 25 (measured, simulator): ${price(row)} misses ${row.misses}")
+            assertEquals(emptyList(), grew(row), "a notice's cursor: no cached rect grows a row a pass: ${row.shapes()}")
+            assertTrue(batchBytes(row.flushes.first()) <= P7C_NOTCH, "a notice's cursor: its first flush at most $P7C_NOTCH B: ${price(row)}")
+            r.assertGlassIsTruth("a notice's cursor")
+            r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the box dismissed")
+            waitUntil(10_000, 5, { "the box with rows dismissed" }) { r.shell.onLoop { !r.shell.notifications.active } }
+            r.calm("no box")
+            for (h in listOf(288, 480)) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                r.shell.services.runOnShell { r.shell.services.openMenu(menuSpec("Track"), rows) }; r.calm("the menu at $h")
+                val cursor = r.step("a menu's cursor at $h") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a row down") }
+                println("OverlayCachedPaintTest: P7c, a menu's cursor at $h, a face inking 25 (measured, simulator): ${price(cursor)} misses ${cursor.misses}")
+                assertEquals(1, r.sample("moved") { m.selected() }, "the cursor moved a row")
+                assertEquals(emptyList(), grew(cursor), "a menu's cursor at $h: no cached rect grows a row a pass: ${cursor.shapes()}")
+                assertTrue(batchBytes(cursor.flushes.first()) <= P7C_NOTCH, "a menu's cursor at $h: its first flush at most $P7C_NOTCH B: ${price(cursor)}")
+                r.assertGlassIsTruth("a menu's cursor at $h")
+                r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the menu closed")
+                openFromNotice(r, "t$h", "the long card at $h")
+                val box = r.sample("the box") { m.rect(r.shell.layout)!! }
+                assertEquals(0, r.sample("its plane") { r.shell.planesForTest().last { it.rect == box }.disparity }, "the shape guard: at the default Claude Depth the card is on plane 0")
+                val a = bodyAt(r, "the long card at $h")
+                val down = notchInside(r, "a notch down the long card at $h", 1)
+                println("OverlayCachedPaintTest: P7c, a long card's notch at $h at the default Claude Depth (measured, simulator): ${price(down)} misses ${down.misses}")
+                assertEquals(emptyList(), grew(down), "a notch in the long card at $h: no cached rect grows a row a pass: ${down.shapes()}")
+                val entering = a.body.bottom - a.pitch
+                assertTrue(down.flushes.first().ops.any { it is DisplayOp.DrawText2 && it.y >= entering && it.y < a.body.bottom },
+                    "a notch in the long card at $h: the line that enters ($entering..${a.body.bottom}) goes as draws: ${down.shapes()}")
+                assertTrue(batchBytes(down.flushes.first()) <= TEXT_NOTCH, "a notch in the long card at $h: its first flush at most $TEXT_NOTCH B: ${price(down)}")
+                r.gesture(EvenHubMsg.EV_CLICK, "the card closed")
+            }
+            f.close()
+        } finally { r.close() }
+    }
+
+    /** POP P7c: a long card whose lines differ by more than a digit (the [Canvas] note: lines that differ by a digit let "no move"
+     *  out-vote the notch's one-line copy in the detector) — one line an item, seven tails in turn. */
+    private fun variedCard(id: String): JsonObject {
+        fun span(t: String) = "[{\"text\":\"$t\",\"marks\":[]}]"
+        val blocks = (1..28).map { "{\"id\":\"b$it\",\"kind\":\"item\",\"level\":1,\"spans\":${span("Step $it, " + Canvas.TAILS[it % Canvas.TAILS.size])}}" }
+        return kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"$id","thread":"$id","title":"A long card","kind":"notice","state":"RAISED",
+            "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[${blocks.joinToString(",")}]}}""") as JsonObject
+    }
+
     /** POP P6eF: the bytes to scroll a card a line at a time until its 304 x 192 picture has left sight, at most — measured on the
      *  simulator at 973–1,093 B (352) and 950 B (480), 117,098 / 118,713 B before P6e (`POP-P6e-built.md`); a picture line sent again
      *  is 3.1–3.3 KB. */
@@ -3171,7 +3250,8 @@ class OverlayCachedPaintTest {
      * draws its box on both lenses exactly as the tree before P3b drew it, and a tap ends it. The box's rect alone is read
      * (P3bF: the list beside it is not the box's look), 8 px in at each side: the box's farthest shift is the content
      * plane's 8, so every pixel read is the box's own. The CRCs were read on `eb7c477b`, whose whole content was equal to
-     * `68308e41`'s (the merge P3b starts from) at every step. Each step's first flush is printed beside the pin's line for the
+     * `68308e41`'s (the merge P3b starts from) at every step; read again at POP P7cF, whose one change to the box is the bottom
+     * rule's scroll mark inside the bar's inset (the nine-part body scrolls at every step). Each step's first flush is printed beside the pin's line for the
      * report (bytes, not pinned: the chrome's readouts ride some flushes). Watched to fail with rows drawn on every box.
      */
     @Test
@@ -3207,7 +3287,7 @@ class OverlayCachedPaintTest {
     }
 
     /** The box's CRCs [aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b] reads, step by step, as `68308e41` drew them. */
-    private val TODAYS_BOX = "show adb76b88/970ec696 | focused e3a0d0c4/e3a0d0c4 | down 2f9bd70a/2f9bd70a | down again f86f19ae/f86f19ae | up 2f9bd70a/2f9bd70a"
+    private val TODAYS_BOX = "show 27eb07a8/9e3452c7 | focused 32ad926c/32ad926c | down 997a097d/997a097d | down again 80b78162/80b78162 | up 997a097d/997a097d"
 
     private fun shortMenu() = MenuSurface.Spec("", listOf(MenuSurface.Item("Keep"), MenuSurface.Item("Dismiss")), onCommit = {})
 
