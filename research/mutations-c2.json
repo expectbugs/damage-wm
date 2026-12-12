@@ -21796,7 +21796,7 @@
   "file": "shell/Popover.kt",
   "edits": [
    [
-    "        return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, confirmMaxW(l)))\n",
+    "        return Geometry.snapX(maxOf(rows, words) + Geometry.X_STEP - 1).coerceIn(least, maxOf(least, widest))\n",
     "        return least\n"
    ]
   ],
@@ -21806,7 +21806,7 @@
   "expect": [
    "aConfirmThatCannotBeDrawnWholeRaisesBeforeAnythingIsTouched_P4a"
   ],
-  "note": "P4a (D96 item 7): a confirm stays at the least width [re-pointed at POP-P6b: the width is measured once per (spec, layout, face), in measuredW]",
+  "note": "P4a (D96 item 7): a confirm stays at the least width [re-pointed at POP-P6b: the width is measured once per (spec, layout, face), in measuredW] [re-pointed at POP-P7w: the bound is the box's widest (the row's cap, the edge), not confirmMaxW; the same intent]",
   "from": "POP-P4a"
  },
  {
@@ -26472,5 +26472,77 @@
   ],
   "note": "V1c pass 2 finding 2: the pose's clamp removed — a kept beat at loudness 14 and over rounds to pose 9: the band in front of the plane and past the box",
   "from": "MUS-V1cH"
+ },
+ {
+  "id": "P7W-edge-off",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "            s is DeckSpec -> minOf(maxOf(lim.cap, pictureW(s)), edge)",
+    "            s is DeckSpec -> maxOf(lim.cap, pictureW(s))"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.theWidestBoxStaysInsideTheEdgeAtItsDepthAndTheGlassIsTruth_P7w"
+  ],
+  "expect": [
+   "theWidestBoxStaysInsideTheEdgeAtItsDepthAndTheGlassIsTruth_P7w"
+  ],
+  "note": "POP P7w (ruling 5): a deck's width is its row's cap alone, the edge at its plane not read: a card from Claude at 608 and Depth 12 stands at x 4, past the edge x 16-624 with its disparity (re-pointed by POP P7G: the picture's floor joined the line; the same intent)",
+  "from": "POP-P7w"
+ },
+ {
+  "id": "P7W-key-no-width",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "laid?.let { if (it.spec === s && it.l == l && it.face == face && it.widest == widest) return it }",
+    "laid?.let { if (it.spec === s && it.l == l && it.face == face) return it }"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aWidthChangedUnderAnOpenBoxWrapsItAgainAtTheNextPaint_P7w"
+  ],
+  "expect": [
+   "aWidthChangedUnderAnOpenBoxWrapsItAgainAtTheNextPaint_P7w"
+  ],
+  "note": "POP P7w (ruling 6): the wrap's key does not take the width in: a Popover width changed while a deck is open keeps the old wrap at the old width",
+  "from": "POP-P7w"
+ },
+ {
+  "id": "P7WF-time-kept",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "            w(alone) <= without -> Header(alone, false, without, atRight, null)\n",
+    "            w(alone) <= without -> Header(alone, true, withTime, besideTime, timeX)\n"
+   ]
+  ],
+  "tests": [
+   "*Round9Test"
+  ],
+  "expect": [
+   "aSourceThatFitsWhenTheTimeGivesWayIsDrawnWhole_P7wF"
+  ],
+  "note": "POP P7wF (D249, form 3 before form 4): a source that fits once the time gives way is cut with the mark while the time stands",
+  "from": "POP-P7wF"
+ },
+ {
+  "id": "P7G-picture-floor",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "            s is DeckSpec -> minOf(maxOf(lim.cap, pictureW(s)), edge)",
+    "            s is DeckSpec -> minOf(lim.cap, edge)"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aBoxThatHoldsAPictureIsNeverNarrowerThanItsPicture_P7G"
+  ],
+  "expect": [
+   "aBoxThatHoldsAPictureIsNeverNarrowerThanItsPicture_P7G"
+  ],
+  "note": "POP P7G (D253 ruling 1): a deck's widest is its cap alone, its picture not read: at the Claude row's 248 the photograph's card is 248 wide and its 304-wide picture's right 72 columns are not drawn",
+  "from": "POP-P7G"
  }
 ]
