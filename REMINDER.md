@@ -75,7 +75,7 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   1,024), Files' card's own first flush 1,035 B at 480 — 9 cases. Their cures are a stage of its own (P7d: the cached
   path at a nearer plane's edge, or the depth of the cursor row's band under a box — not designed yet).) **and Music's Bars,
   Mirror bars, Meter and Pulse as programs the glasses play** (stages V1a, V1b and V1c; the whole core suite at the last
-  landing, 12-11, 2,785 / 0), **none of which is in 0.87:**
+  landing, 12-12, 2,786 / 0), **none of which is in 0.87:**
   the battery ran before them, and what is staged on his word is the battery's product tree with documents and test code (`665a873c`). Also on `main` since 12-01 and 12-03: the race cure, the popover's
   first stage, the film tool (`desktop --film`, a cue sheet and a verdict on every take) and the scrolled bodies'
   first stage (Tmux's scrollback on the kernel's slide with 100 context lines; Reader laid out from its images'
@@ -162,10 +162,10 @@ for firmware. Firmware facts: `CLAIMS.md` → `research/fork-reads-2026-09-13.md
   a class in test code (stage FLK3B, on `main`: eleven such waits decide in one sample on the loop); the class alone,
   twenty times, 0 red, and ten more classes on the changed rigs twenty times each, 0 red. Neither cure changes a
   product file: the battery's result on 0.87's product tree stands. **In the tree:** 342 vector files; the mutation
-  list 1,439 rows, all applying (since the battery: P5's nine, V1a's fifteen, P6's nineteen, P6d's four, P6c's one,
-  V1b's sixteen, P6e's eleven, V1c's twenty, P7w and P7's four). The slow set, made from the whole run of P7's landing:
-  186 of 2,785 tests, 61.3 of 76.4 minutes. At P7's landing (12-11; the merge's gate, measured on the PC): the whole
-  core suite 2,785 / 0, the desktop suite 118 / 0, the shell's set 201 / 0, the conformance step 300 / 0, the sequence fuzz
+  list 1,440 rows, all applying (since the battery: P5's nine, V1a's fifteen, P6's nineteen, P6d's four, P6c's one,
+  V1b's sixteen, P6e's eleven, V1c's twenty, P7w and P7's four, P7c's one). The slow set, made from the whole run of P7c's
+  landing: 187 of 2,786 tests, 61.5 of 76.6 minutes. At P7c's landing (12-12; the merge's gate, measured on the PC): the whole
+  core suite 2,786 / 0, the desktop suite 119 / 0, the shell's set 201 / 0, the conformance step 300 / 0, the sequence fuzz
   61 / 0, the oracle walk twice (9 and 9), `--local-check` and `--motion-check` ALL HOLD, lint 0.
 
 ## Open from the documents' audit (2026-11-23)
