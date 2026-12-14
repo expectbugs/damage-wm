@@ -1,13 +1,10 @@
 # MOTION.md — the motion explosion and its refinery
 
-**Context for the reader.** Damage is a personal window manager for Adam's own Even Realities G2
-glasses. The glasses run a community custom firmware (`g2flash`, published with its build method and
-its sources) that lets an app draw whole scenes; Damage composes on the phone or PC and sends pixels
-over Bluetooth. `FORK.md` plans a fork of that firmware that can draw, animate and answer the ring on
-the glasses themselves. This file is the "explosion" step of that plan (`FORK.md` §5, Phase 0
-"Design work"): every animation idea, per surface and per window, listed so Adam can cut the list
-down to a verb set the firmware will implement. It is display-rendering and UI work on hardware Adam
-owns, on his own home network. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file is the explosion step (`FORK.md` §5, Phase 0): every animation idea, per surface and
+per window, listed so Adam could cut it to the verb set the firmware implements.
+Read this when: designing or building any motion on the glasses.
 
 **Status: §1–§5 are the explosion (2026-09-13) — the wide list on purpose. No candidate in them is a proposal,
 a default, or a winner** — each is a thing that *could* move, priced where a doc gives a number and marked

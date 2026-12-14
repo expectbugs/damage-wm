@@ -1,12 +1,11 @@
 # final_form.md — Bastion OS: the end state this project is built towards
 
-**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses, on
-firmware he installed with the published patch method; it runs on his own phone, PC and home network. This file says
-where the whole project is going: one home system for one person — the same windows on more screens, his own
-home-automation hub read and asked to act through capped and confirmed actions, his own mail, messages and calls on
-his own accounts, and language models that keep his lists, watch his gauges and act inside limits he sets. It is
-design work on user interfaces, records, schedules and automation rules for hardware and accounts he owns. It builds
-nothing and touches no device. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file is design only, for hardware and accounts he owns (his home-automation hub, his mail,
+messages and calls); it builds nothing and touches no device.
+Read this when: designing a new window, module, helper or automation, or deciding anything that depends on where the
+whole system is going.
 
 **What this file is.** The design Adam and the lead worked out on 2026-11-29, written down the same day on his word:
 "I love it! I think this design is perfect! Please write this up, in full, every final detail … so future sessions

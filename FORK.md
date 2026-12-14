@@ -1,14 +1,11 @@
 # FORK.md — the Damage CFW fork and the Damage rebuild
 
-**Context for the reader.** Damage is a personal window manager for Adam's own Even Realities G2
-glasses. The glasses run a community custom firmware (`g2flash`, published with its build method and
-its sources) that gives an app direct access to the display; Damage draws whole scenes on the phone
-or PC and sends pixels over Bluetooth. This document plans a fork of that firmware, built the same
-way it is built today (a small appended code block and a short list of redirected call sites in the
-stock image, compiled with clang, applied by a reviewed patch list), so that the glasses can draw,
-animate and answer the ring themselves. Everything here runs on hardware Adam owns, on his own home
-network, for his own use. It is display-rendering and UI work. Keep the wording plain (`CLAUDE.md`,
-"Plain engineering wording") in every file, comment and commit this plan produces.
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file plans a fork of the community `g2flash` firmware (published with its build method and
+sources), built the way g2flash is — an appended code block and a short list of redirected call sites, compiled with
+clang, applied by a reviewed patch list — so that the glasses can draw, animate and answer the ring themselves.
+Read this when: working on the firmware fork — its decisions, principles, flash ritual and phase history.
 
 **What is live in this file.** State today: `REMINDER.md`.
 1. **The order of work is `REPLAN.md`** (its §4 as amended by §14, §17 and §18), not §5; the suspension of 2026-09-12 (no new
