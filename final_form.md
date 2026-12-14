@@ -1,19 +1,18 @@
 # final_form.md — Bastion OS: the end state this project is built towards
 
-**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses, on
-firmware he installed with the published patch method; it runs on his own phone, PC and home network. This file says
-where the whole project is going: one home system for one person — the same windows on more screens, his own
-home-automation hub read and asked to act through capped and confirmed actions, his own mail, messages and calls on
-his own accounts, and language models that keep his lists, watch his gauges and act inside limits he sets. It is
-design work on user interfaces, records, schedules and automation rules for hardware and accounts he owns. It builds
-nothing and touches no device. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file is design only, for hardware and accounts he owns (his home-automation hub, his mail,
+messages and calls); it builds nothing and touches no device.
+Read this when: designing a new window, module, helper or automation, or deciding anything that depends on where the
+whole system is going.
 
 **What this file is.** The design Adam and the lead worked out on 2026-11-29, written down the same day on his word:
 "I love it! I think this design is perfect! Please write this up, in full, every final detail … so future sessions
 know exactly what we are building towards." It holds the plan, not the conversation: what he approved, his rulings,
 and — where the talk only named a mechanism — the lead's working-out of it (the schema outlines of §2.5, the
 Runner's rules of §4.7, the station levels of §4.2), which follows the approved design and is his to change.
-**It wins on WHERE THE SYSTEM IS GOING.** It changes no
+It changes no
 order of work (`REPLAN.md`), no rule (`CLAUDE.md`), no part of the app contract (`CONTRACT.md`) and no interface's
 own design (`DESIGN.md` is the glasses'). A build of any part still gets its own spec, its size said first and his
 go, and the three tests of `CLAUDE.md` ("What is worth building") judge every piece of it. Nothing here is built
@@ -137,7 +136,7 @@ What keeps it honest (each is a mechanism, not an intention):
    lines he can read.
 8. **Protective paths are code.** A model can add to an alert; it cannot hold one back.
 9. **Silence is the default.** A run that found nothing he needs says nothing.
-10. **It keeps running or comes back by itself** (`CLAUDE.md`, "Robust means"); a state only a manual restart clears
+10. **It keeps running or comes back by itself** (`CLAUDE.md`); a state only a manual restart clears
     is a defect here too.
 
 ## 2. Organization: a kernel, six kinds of module, and data
@@ -785,7 +784,7 @@ refuses a new import between the kernel side and the glasses side while K2–K4 
   record itself calls detection "a different job" (F11); his to confirm.
 ## 16. His alone, and never
 
-**His alone, never on momentum** (`CLAUDE.md`, "Permission and irreversibility"; unchanged by this file): any
+**His alone, never on momentum** (`CLAUDE.md`; unchanged by this file): any
 flash; installing an APK; pushing the firmware fork; any probe that changes the phone's or the glasses' state;
 applying a script to the hub. In this design also: every standing order; every promotion of a play; every cap on
 money, water, heat and calls; anything sent in his name; the pause row's release after he set it.

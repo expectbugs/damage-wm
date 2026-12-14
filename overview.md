@@ -27,9 +27,8 @@ This document is the complete carry-over from the research that produced the dec
 > 🎨 **The shell is specified in [`DESIGN.md`](DESIGN.md)** (locked 2026-08-17/18, grown with the
 > shipped revisions): input grammar, 640×480 cell geometry on the mode-3 grid, depth order,
 > motion/persistence/failure policy, the shell surfaces, the locked typefaces, per-frame costs
-> **measured from real renders**. Successor to G2CC's `docs/DE_DESIGN.md`; **wins on shell
-> design**; this file wins on facts. Alongside it: **`tools/lint.py`** (the `DESIGN.md` §9.2b build
-> gate — SYM over every string literal, GEO over the declared cells, BUD over the renders; the runtime
+> **measured from real renders**. Successor to G2CC's `docs/DE_DESIGN.md`. Alongside it: **`tools/lint.py`**
+> (the `DESIGN.md` §9.2b build gate — SYM over every string literal, GEO over the declared cells, BUD over the renders; the runtime
 > rules are `core`'s `geom` package; `--selftest` names what it covers; the repo run exits 0; run after
 > any geometry or layout change) and **`design/render_shots.py`**
 > (every surface at **true 1× 640×480**, 4bpp, priced through the firmware's RLE, output in
@@ -1529,7 +1528,7 @@ unconditionally.**
 
 **Why it is kept:** Damage is for himself, not for sale and not for release, no money involved; the repository is
 public so that others can fork it and so that he can show what he built (Adam, 2026-11-23). The rule and its reason
-are in `CLAUDE.md` ("Who it is for", "Clean-room").
+are in `CLAUDE.md`.
 
 ## 15. Collaboration — the Babcock thread (opened 2026-08-16)
 

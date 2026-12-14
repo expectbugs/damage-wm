@@ -1,12 +1,11 @@
 # CONTRACT.md — the app contract: one description per window, every interface a presenter of it
 
-**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses, on
-firmware he installed with the published patch method; it runs on his own phone, PC and home network, reached only from
-his tailnet and the network of the bus he lives in. This file is display and interface design: how each window
-describes what it shows and can do, so that the glasses, a web page, the phone app's own screen, the kitchen TV and the
-desktop each present it, and how every interface connects to the PC that holds the state. Plain wording throughout
-(`CLAUDE.md`). Documents only; what S1-1, S1-2 (with the cleanup L1), S1-3 and S1-4's first half built (`HANDOFF.md`
-§80, §84, §89, §97.5) is said below as built; the rest reads as designed. State today: `REMINDER.md`.
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. Its services are reached only from his tailnet and the network of the bus he lives in. What
+S1-1, S1-2 (with the cleanup L1), S1-3 and S1-4's first half built (`HANDOFF.md` §80, §84, §89, §97.5) is said below as
+built, the rest as designed. State today: `REMINDER.md`.
+Read this when: starting any window or interface work.
 
 **Status: IN FORCE for the build plan (2026-11-13; brought to the code after L1, 2026-11-17).** The three rows of §14
 (a) are taken as recommended on Adam's word of that day ("I trust your recommendations for the open stuff") and were
@@ -279,8 +278,7 @@ matters (`REMINDERS.md` L-19) — each presenter formats "15:00" or "in 20 min" 
 the phone reports its zone as a device value and the PC raises wall-time items in it · `count` · `fraction` (0..1) ·
 `money` (whole dollars) · `rating` · `state` (a word from the window's list, with its band) · `check`, `bool` · `ref`
 (an item id or an address). Where a source gives only text the field stays `text`: the tracker's sizes, dates and
-account are scraped strings (`W/torrents/TorrentLeech.kt:267-350`); the code wins over `INTERFACES.md` §5's "typed
-fields with units".
+account are scraped strings (`W/torrents/TorrentLeech.kt:267-350`), not `INTERFACES.md` §5's "typed fields with units".
 
 ### 3.4 Canvases — typed models, one renderer per interface (`REPLAN.md` §4 principle 1)
 

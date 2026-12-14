@@ -1,10 +1,10 @@
 # REMINDERS.md — the Reminders window, the helper that keeps it current, and the voice path: the explosion
 
-**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses, on
-firmware he installed with the published patch method; it runs on his own phone, PC and home network. This file is
-step A design work (`REPLAN.md` §4): the explosion for the Reminders window (things to buy, things to do, calendar
-events), the always-on Claude Code helper on the PC that keeps the lists current, and the voice path that comes
-later. Documents only; nothing is built, started or probed. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file is step A design work (`REPLAN.md` §4); documents only: nothing was built, started or
+probed for it.
+Read this when: building or planning the Reminders window, its helper or voice input.
 
 **An EXPLOSION written 2026-11-12/13 for Adam's refinery.** The decisions put to him are in `REPLAN.md` §15; his
 rulings are recorded there. Its place in the order (his ruling of 2026-11-29, `REPLAN.md` §18.3 step 5): the first

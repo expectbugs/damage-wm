@@ -1,11 +1,10 @@
 # INTERFACES.md — the web interface, the phone app's own screen and the XFCE4 piece: the explosion
 
 **Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
-on firmware he installed with the published patch method. It runs on his own phone, PC and home networks. This
-file is design work for user interfaces (documents only) for three of the interfaces he ruled beside the glasses:
-the web interface (a desk browser and a phone browser; the kitchen TV uses the same pages, and its design is in
-`BASTION.md`), the phone app's own screen, and the XFCE4 desktop piece. It lists what they could do so he can cut
-the list. Plain wording throughout (`CLAUDE.md`).
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability.
+Read this when: working on the web pages (a desk browser or a phone browser), the phone app's own screen, the XFCE4
+piece, or the access and device rules every interface shares (§4).
 
 **Status: an EXPLOSION written 2026-11-12/13 for Adam's refinery. The decisions put to him are in `REPLAN.md` §15;
 his rulings are recorded there.** `REPLAN.md` §14 wins wherever this differs. What is not built of it (S2: the phone

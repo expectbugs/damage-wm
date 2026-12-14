@@ -1,14 +1,11 @@
 # FORK.md — the Damage CFW fork and the Damage rebuild
 
-**Context for the reader.** Damage is a personal window manager for Adam's own Even Realities G2
-glasses. The glasses run a community custom firmware (`g2flash`, published with its build method and
-its sources) that gives an app direct access to the display; Damage draws whole scenes on the phone
-or PC and sends pixels over Bluetooth. This document plans a fork of that firmware, built the same
-way it is built today (a small appended code block and a short list of redirected call sites in the
-stock image, compiled with clang, applied by a reviewed patch list), so that the glasses can draw,
-animate and answer the ring themselves. Everything here runs on hardware Adam owns, on his own home
-network, for his own use. It is display-rendering and UI work. Keep the wording plain (`CLAUDE.md`,
-"Plain engineering wording") in every file, comment and commit this plan produces.
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file plans a fork of the community `g2flash` firmware (published with its build method and
+sources), built the way g2flash is — an appended code block and a short list of redirected call sites, compiled with
+clang, applied by a reviewed patch list — so that the glasses can draw, animate and answer the ring themselves.
+Read this when: working on the firmware fork — its decisions, principles, flash ritual and phase history.
 
 **What is live in this file.** State today: `REMINDER.md`.
 1. **The order of work is `REPLAN.md`** (its §4 as amended by §14, §17 and §18), not §5; the suspension of 2026-09-12 (no new
@@ -150,7 +147,7 @@ Size is relative (S/M/L/XL). "Flashes" counts candidate flashes; fix flashes are
 Every phase's design pass fills §3.8's envelope before any code; its build ends with a **Not built** list and
 the two instruments' numbers — the differential fuzz (`firmware/fuzz_vectors.py`: the C and the simulator agree
 on N random vectors) and the mutation sweep (`~/damage-cfw/tools/mutate.py`: N of M refusal guards caught by a
-gate) — which is the record a review starts from (`CLAUDE.md` "Scope, build, review").
+gate) — which is the record a review starts from (`CLAUDE.md`).
 
 ### Phase 0 — Measure, research, decide — **done** (`HANDOFF.md` §49–§50, §54; its refinery and decisions moved to step A, `REPLAN.md` §4)
 
@@ -404,7 +401,7 @@ controller's firmware; the voice chip; the bootloader (no second image slot); wr
 flash (fonts live there; a later idea at most); Faceclaw compatibility; a rebase to 2.2.9.
 - **Temple touch bursts restarting an arm** (`HANDOFF.md` §54.8, 2026-09-15): a dozen taps on either temple in a
   few seconds stops that arm (a beep, the stock launcher, the phone's timeout, a rebuild). Adam's ruling: noted, not
-  the work — the ring never does it; parked unless he asks (no release is planned: `CLAUDE.md`, "Who it is for").
+  the work — the ring never does it; parked unless he asks (no release is planned: `CLAUDE.md`).
   Phase 4's design note (local input off the input send's queue) stands.
 
 ## 10. Repos, files, where things live

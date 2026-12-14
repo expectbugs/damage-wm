@@ -1,12 +1,13 @@
 # FIRMWARE.md — the Damage firmware contract
 
-**Context for the reader.** This is the interface between Damage (the phone or PC compositor) and
-the Damage build of the G2 custom firmware (`~/damage-cfw`, a fork of the published `g2flash`
-firmware for Adam's own glasses). It describes messages, data formats and behaviour in words and
-integer arithmetic. Two implementations follow it independently: the fork (C) and Damage's
-simulator (`core/.../sim/GlassFirmwareSim.kt`, Kotlin, written from this text and never from the
-C — `CLAUDE.md`, clean room). A conformance-vector set proves both agree, on the host and on the
-glasses. Plain wording throughout.
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file is the contract, in words and integer arithmetic, between Damage and its build of the
+glasses' firmware (`~/damage-cfw`, a fork of the published `g2flash`); the fork (C) and Damage's simulator
+(`core/.../sim/GlassFirmwareSim.kt`, written from this text and never from the C) implement it independently, and §9's
+conformance vectors prove they agree, on the host and on the glasses.
+Read this when: working on the firmware contract — a message, format or behaviour of the glasses' firmware, the
+simulator or the vectors.
 
 **Status:** v1 is g2flash `a5d1c31`'s contract, the base the fork keeps, pointed at in §2. §0 and §3 (the Phase 1
 extension: DamageCaps, telemetry, flags, the presented notify, cache-keep, the self-test), §4 (Phase 2), §5 (C1), §6

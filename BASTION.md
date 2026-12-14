@@ -1,10 +1,10 @@
 # BASTION.md — the kitchen TV and the bus system ("Bastion"): the explosion
 
-**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2
-glasses, on firmware he installed with the published patch method; it runs on his own phone, PC and home
-network. This file is design work for two user interfaces on hardware he owns: a dashboard on a consumer smart TV
-in his kitchen, and a control system for his bus ("Bastion") that reads his own home-automation hub and, through
-confirmed actions, asks it to act. It builds nothing and touches no device. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
+device interoperability. This file is design only, for a consumer TV in his kitchen and his own home-automation hub on
+the bus, which is asked to act only through confirmed actions; it builds nothing and touches no device.
+Read this when: working on the kitchen TV, the bus pages, the alert watcher, or any action sent to the hub.
 
 **An EXPLOSION written 2026-11-12/13 for Adam's refinery.** The decisions put to him are in `REPLAN.md` §15; his
 rulings are recorded there. It is the wide list, written to be cut. `REPLAN.md` §14 wins wherever this differs.

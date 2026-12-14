@@ -4,9 +4,6 @@
 frame costs.** Locked with Adam 2026-08-17/18. Successor to G2CC's `docs/DE_DESIGN.md`, rewritten
 for the CFW direct-framebuffer path.
 
-**Precedence.** `overview.md` wins on *facts*; `CLAUDE.md` wins on *rules*; **this file wins on
-shell design.**
-
 **Measured vs modeled.** Ink coverage, per-face compression, glyph coverage and full-screen
 keyframe cost are **measured** from real 1× renders (`design/render_shots.py` → `design/shots/`).
 The per-interaction *delta* costs in §8 are **modeled** from the 576×288 capture measurements —
