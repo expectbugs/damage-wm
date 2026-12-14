@@ -58,5 +58,5 @@ HOLD, lint 0; 342 vector files; the mutation list 1,440 rows; the slow set 187 o
 - Measured on glass, and what is still unmeasured (rows cited elsewhere as `REMINDER.md` item N): `CLAIMS.md`, last
   section.
 - Operations (deploys, the ladder, logs, the machines): `DAILY.md`.
-- Standing technical rules not yet carried into `DAILY.md` (public repository, upstream pins, traps):
-  `REMINDER.md` at 3a67f734, Standing rules.
+- Standing technical rules (public repository, upstream pins, what is not to be undone, traps) and the resume crib:
+  `DAILY.md`, Standing rules and traps.

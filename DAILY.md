@@ -795,3 +795,49 @@ per flush plus ~120 ms per KB on 1M, the per-KB term about halved on LE 2M (`REM
 
 **Communication.** Adam's global rules (`~/.claude/CLAUDE.md`) apply. Distinguish measured from modeled every time, unasked. A time written
 into a record is read from the clock, never estimated.
+
+
+## Standing rules and traps (moved from `REMINDER.md`, 2026-12-14)
+
+Copied unchanged from `REMINDER.md` at 3a67f734 ("Standing rules (pointers)"); § numbers are `archive/HANDOFF.md`'s.
+
+`handleMs` in the journal INCLUDES the assemble (§35.1); in a live walk never
+scroll in Music's root, and the tmux pane's SECOND tap is the keys list (a third sends a key); the report's per-gesture
+section judges every window (§42). **Not to be undone:** `IMPLEMENTATION.md` "Review hardening" (builds W's, S1-1's
+and L1's lists included) and its cache's §73 list; `FORK.md` Phase 2's envelope (a)–(f); the phone's and the PC's own firmware
+model is told the build's contract (§62.3 item 1); the atlas recovers from the lapse itself, never from a status string
+(§64.2 item 3); op 5's success from op 5's OWN reply, never the sticky status register (§63.3 item 3); only statuses 2
+and 3 answer a flag arming (§62.3 item 2); a mode-24 partial refresh only while the panel shows the whole previous frame
+(§62.1); `make_vectors.py`'s `arm` takes the lease and arms DRAW2 BEFORE the keyframe (§63.4). §73's traps: a pin that
+WAITS lets an unrelated cue do the mutated code's job — decide by frames; the desktop has no kerning; **a `--transport
+sim` instance is NOT isolated** (the service's ports, the real qBittorrent, music database, tmux, files): beside the
+live service only by §73's recipe. §79.8's: a wait on a side effect written under a lock does not order a value decided
+after it. §80.9's: a judge's base carries the command behind its shelf hash; a clock-relative age is a declared live
+cell. §89.6's: a judge's world is pinned whole — a scene that reaches a real provider reads the machine. **The repository is public:** nothing of his home (the hub's address, entity ids, rules, devices, positions) or
+his shelf's titles in a tracked file; tests use made-up ids such as `sensor.fresh_tank`. **Upstream** (§58, §67–§68, §74): **D1 stands, the fork stays on 2.2.6.10**;
+**never update the R1 ring past 2.2.x while the glasses are on 2.2.6.10; never move `reference/g2flash` (a pull breaks
+`verify_cfw.py`).**
+
+### How to resume (moved from `REMINDER.md`, 2026-12-14, unchanged)
+
+**`aphone` does not resolve on beardos: use the phone's Tailscale address (`tailscale status | grep aphone`). Every
+`glassdrive.py` line drives or writes to his glasses through his phone: only when he asked or is there to watch. The
+`curl` reads are read-only.** "Scanning forever" while the OS shows Connected: toggle the phone's Bluetooth. Gates:
+`CLAUDE.md`; the ops crib, the watcher, the web listener and the drive lines: `DAILY.md`. Kept builds: `~/.damage/backup/`
+(the jar and APK of each deploy since 0.62–0.63; the data files as they stood before 0.68's first start in `pre-068/`;
+from the 0.70 sitting the 0.69 ones and `pre-070/`). **`private/RESUME.md` is the working handoff;** the briefs,
+rulings and reports of every stage are in the gitignored `private/` folders (`build066` … `build085` — C2:
+`build072/C2-decisions.md`, S1-4: `build078/`, K1: `build081/K1-spec.md`, S1-5: `build084/` —, `lean`, `c1-design`,
+`c2-design`, `c3-design/C3-decisions.md`).
+
+```
+ps -C java -o pid,lstart,rss,args | grep damage.jar   # the service's JVM — never `pgrep -f 'java.*damage.jar'` (it matches your shell)
+TOKEN=$(python3 -c "import json;print(json.load(open('/home/user/.damage/config.json'))['token'])")
+curl -s "http://aphone:7403/journal?token=$TOKEN&tail=2000000" | python3 tools/journal_report.py -   # --since DATE, --glasslog; keep &tail=
+python3 tools/journal_pull.py --live                  # the archives and the live file → ~/.damage/phone-journal/
+grep -E ' (bastion|presence|reach|record|web|migrate): ' ~/.damage/damage.log | tail -40   # the watcher, presence, refusals, the record, the web listener, the migration
+java -jar ~/.damage/damage.jar --devices              # approved browsers and waiting codes (asks the running service)
+python3 firmware/fuzz_vectors.py OUT 40 25          # §64's fuzz; its header gives the C's and the simulator's steps
+(cd ~/damage-cfw && python3 tools/mutate.py --list)   # the refusal guards and which gates prove them (the whole sweep ~12 min)
+python3 research/perevent.py  ·  python3 research/flushdecomp.py   # packets per event (§54.4) · flush decompression (§68)
+```

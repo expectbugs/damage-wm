@@ -95,9 +95,10 @@ both deploy orders, two tabs, ceremony that blocks him.
 
 ## Keeping it small
 
-A falling line count is the measure of a cleanup. This file stays under 12,000 characters, `REMINDER.md` under
+A falling line count is the measure of a cleanup. This file stays near 12,000 characters, `REMINDER.md` under
 ~4,000. No new "X wins over Y" layers: rewrite the plan. No diary document: a build's record is its commit message.
-At most one build ahead of what Adam has used on the glasses, in building and in staging.
+At most one build ahead of what Adam has used on the glasses goes onto his devices; work that the waiting build
+cannot change may be built ahead on its own branch (his ruling of 2026-11-19, `REPLAN.md`).
 
 ## Code comments
 
@@ -117,6 +118,7 @@ got into the world).
   region; interleaved fragments; serial ack-gating; a mode-8 cap at 1000 B; image growth without a preamble bump;
   re-sending a flash block; wire constants or addresses without a source comment.
 - **Clean-room:** facts from `g2flash`/`faceclaw`, never their GPL code. Never redistribute others' work.
+- **The repository is public:** nothing of his home (addresses, entity ids, devices) in a tracked file (`DAILY.md`).
 - **Never modify G2CC** (`/home/user/G2CC`): read only; never start it.
 - **His calls, each in the moment:** flashing (`FORK.md` §7), pushing the fork, installing, staging, deploying,
   state-changing probes, `glassdrive.py`. Nothing may need a hand action after the overnight charge.

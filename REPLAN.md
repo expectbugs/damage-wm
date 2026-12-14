@@ -122,9 +122,8 @@ Word for word from this file at 3a67f734, or `REMINDER.md` where named (`HANDOFF
   windows.
 - **2026-12-14, on the two cleanup plans:** "I read the document for your suggested unbloating/fixes, and I agree."
 
-Also in force, worded at 3a67f734 and held where the work reads them: R7 (`FORK.md`); §14.3 #1, #2, #4, R10, R12
-(`CONTRACT.md`, `MUSIC.md`, `MOTION.md`); §14.4's PC-direct Bluetooth and one user, §17.2 item 4 (`CLAUDE.md`);
-§14.4's TV and Reminders (`BASTION.md`, `REMINDERS.md`); §17.3 items 8, 9 (`MOTION.md` §7, `MUSIC.md` §14).
+Also in force: R7, R10, R12; §14.3 items 1, 2 and 4; §14.4's PC-direct Bluetooth, one user, the kitchen TV and
+Reminders; §17.2 item 4; §17.3 items 8 and 9. Their full text is at the end of this file.
 
 ## The order from here
 
@@ -192,3 +191,82 @@ Units are weighted usage (per million tokens: cache reads 0.1, cache writes 1.25
 1 % of his week. The old rows (K1–K4 165–440, S3 110–290 …) are §16.2 at 3a67f734. Each run's size is said first, in
 percent of his week with what he will see for it (§17.6 above); the last two steps are sized at their own specs, each
 with his go.
+
+## Also in force, word for word
+
+Copied unchanged from `REPLAN.md` at 3a67f734 (2026-12-14), because they are rulings still in force. Section
+numbers and file pointers inside them are as they stood then.
+
+**R7, R10, R12** (§11 and §14.1, 2026-11-12):
+
+| ruling | text |
+|---|---|
+| R7 | Phase 5 (firmware-drawn cells, the silent clock): measure first — a day's chrome-only flushes from 0.65's journal, a silent hour without minute flushes — and build only what pays | yes |
+| R6, R7, R8 | yes |
+| R10 | Music is wanted on any or all outputs: the PC's own (a TV and a soundbar), a pair of Bluetooth speakers, the phone and whatever it is connected to (earbuds, other devices). The kitchen TV is mounted portrait and has no audio of its own. A voice device comes back later, only once he has customized it |
+| R12 | the battery: **no limit.** "By default the system should be as nice as possible, but have various settings for power saving in case the default uses too much to get through a day." The usage figure was not answered; each step is still sized and put to him first |
+
+**§14.3 items 1, 2 and 4** (2026-11-12, ~21:00):
+
+1. **The phone keeps a working copy** — it runs the same windows, draws the glasses itself as today and follows
+   the PC's record. Not a relay with the PC composing every frame (`--transport remote`, the arrangement his
+   2026-08-31 correction retired). One mode: out of reach means the PC has not confirmed yet.
+2. **Away from home with the PC out of reach:** Reader works fully (the whole shelf is kept on the phone — 73
+   books, 50 MB); Music plays what is on the phone (the prefetched tracks, and playlists he pins); Main,
+   Settings, Games and the phone's notifications work fully; Files, Torrents, Tmux and Feed show their last
+   state with its age; changes made meanwhile go to the PC on return. His addition: when the tracks on the
+   phone run out and home is still out of reach, Music goes to Spotify on the phone if the phone has internet —
+   which is what is built (`PlayerCore.libraryStalled`; `MUSIC.md` verdicts 3, 20, 25; the way back is
+   deliberate) and is carried over unchanged.
+4. **Audio: one output at a time, chosen and moved.** "I will never intentionally output music to two sources
+   at the same time in sync" — nothing is built to keep two outputs in step. Two players: the PC's own output,
+   and the phone with whatever it is connected to (earbuds; the room speakers over its Bluetooth, which works
+   today because Damage does not care where the phone sends its audio).
+
+**§14.4** (2026-11-12, ~21:50):
+
+- **PC-direct BLE is a manual choice, never automatic.** The PC's Bluetooth is switched off on purpose: it kept
+  connecting to the glasses again and again, and he almost never drives them from the PC. "I want the option to
+  drive glasses from PC directly, but I don't want it automatic." This replaces `HANDOFF.md` §19.1's rule 4. As
+  built, the service's standby still takes the glasses by itself when the phone looks absent for six probes
+  (30 s) and both arms are seen (`desktop/Main.kt`, `StandbyPolicy.kt`; no setting turns it off — the count
+  corrected on 11-12 from a read of the code) — the adapter being off is what holds it today.
+- **One user.** Only Adam uses any interface or the bus network. A new device on the bus network is still
+  approved once from a trusted interface (the lead's recommendation, not objected to).
+- **The kitchen TV's job:** "a big infodump" — a dashboard of every bus system, the four camera feeds, graphs
+  (energy use; the PC's load, usage and temperatures), and **reminders front and centre**: things to buy,
+  things to do, calendar events.
+- **(~22:10) Reminders — things to buy, things to do, calendar events — do not exist anywhere yet and are
+  created in Damage:** designed in step A so the TV keeps their place front and centre, **built as the first
+  new window**, once for every interface. He wants an always-on Claude Code session on the PC (stream-json)
+  that keeps the lists populated and current, connected later to the voice system, which will run on the PC's
+  own speech-to-text and text-to-speech stack (two earlier projects of his hold it; read in step A, read-only).
+  The lead's design notes, for step A's sheet and not yet ruled: the lists live in Damage's state on the PC and
+  the session edits them through a narrow set of operations, so the window works whenever the session is not
+  available; the session wakes on his input and on a schedule rather than running in a loop; anything it asks
+  of the bus goes through the same guarded path as a tap. `POPOVER.md`'s Claude path is the precedent to read.
+
+**§17.2 item 4** (2026-11-17):
+
+4. **The app layer's process is lean** (`CLAUDE.md`, protocol item 7): one review pass, the three tests, no mutation
+   lists, removal as welcome as addition. A build over its planned size says so, with what the extra lines are for, and goes on (Adam, 2026-11-18:
+   absolute size is irrelevant within reason as long as it has purpose); the three tests judge the lines, not their count.
+
+**§17.3 items 8 and 9** (2026-11-19 and 11-22):
+
+8. **The animation plan, ruled by Adam on 2026-11-19** (`MOTION.md` §7; "Let's set this one in stone!"): five tiers
+   (Scroll, Select, Close/Back, Lock Screen, Popups), each with None and its own length and frames; one Scroll effect
+   per app, no randomness; checkbox-random elsewhere; a transition always plays in full; Select is a full-screen
+   transition; the switcher a wheel or gear. It is built with the motion kit's shell part (item 6's K1): first what
+   today's engine draws, then ONE firmware build and flash for Scramble/Encode, Matrix, Explode, Warp, sideways
+   scaling and the list's ring cursor. Polish by his word ("none of it is super critical"): it does not jump the order.
+
+9. **Music's motion update, asked by Adam on 2026-11-22** (`MUSIC.md` §14): the progress bar and timer, the
+   visualizers and the lyrics become programs the glasses play on their own clock, sent ahead of the playhead; new
+   visualizers; lyric effects by the line and by the word; a Global beat pulse. Its place: Music's turn in the kit
+   (§16.1's K3), after S1-4's first half is merged; on his word of 2026-11-24 the bar with its timer and Scope
+   (stages L and S) were built ahead of it. The PC's precompute (strips, the beat schedule, word times) depends on
+   no device and may be built ahead (item 7). Its one firmware item, the pulse's brightness schedule, rides the next
+   firmware build beside `FIRMWARE.md` §8.1's chrome, with that build's design pass and his go for the flash; the
+   timer's digits need none. It does not jump the order.
+
