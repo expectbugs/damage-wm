@@ -10,8 +10,8 @@ Read this when: designing or building any motion on the glasses.
 a default, or a winner** — each is a thing that *could* move, priced where a doc gives a number and marked
 "modeled" otherwise. **§6 is the refinery, RULED by Adam on 2026-11-13**; it fixes the first flash's verb set and
 `FIRMWARE.md` §5 is written on it. Read `DESIGN.md` §6 (the motion contract) and §0 (what is excluded) first;
-this file does not restate them. **§7, the animation plan, ruled on 2026-11-19 and amended on 11-21 and 11-30, wins over
-§6 where they differ**; what is built of it is its "As built" note.
+this file does not restate them. **§7, the animation plan (ruled 2026-11-19, amended 11-21 and 11-30), is the motion
+plan in force; §6 holds only where §7 does not change it**; what is built of it is its "As built" note.
 
 ---
 

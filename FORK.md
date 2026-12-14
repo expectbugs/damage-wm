@@ -147,7 +147,7 @@ Size is relative (S/M/L/XL). "Flashes" counts candidate flashes; fix flashes are
 Every phase's design pass fills §3.8's envelope before any code; its build ends with a **Not built** list and
 the two instruments' numbers — the differential fuzz (`firmware/fuzz_vectors.py`: the C and the simulator agree
 on N random vectors) and the mutation sweep (`~/damage-cfw/tools/mutate.py`: N of M refusal guards caught by a
-gate) — which is the record a review starts from (`CLAUDE.md` "Scope, build, review").
+gate) — which is the record a review starts from (`CLAUDE.md`).
 
 ### Phase 0 — Measure, research, decide — **done** (`HANDOFF.md` §49–§50, §54; its refinery and decisions moved to step A, `REPLAN.md` §4)
 
@@ -401,7 +401,7 @@ controller's firmware; the voice chip; the bootloader (no second image slot); wr
 flash (fonts live there; a later idea at most); Faceclaw compatibility; a rebase to 2.2.9.
 - **Temple touch bursts restarting an arm** (`HANDOFF.md` §54.8, 2026-09-15): a dozen taps on either temple in a
   few seconds stops that arm (a beep, the stock launcher, the phone's timeout, a rebuild). Adam's ruling: noted, not
-  the work — the ring never does it; parked unless he asks (no release is planned: `CLAUDE.md`, "Who it is for").
+  the work — the ring never does it; parked unless he asks (no release is planned: `CLAUDE.md`).
   Phase 4's design note (local input off the input send's queue) stands.
 
 ## 10. Repos, files, where things live

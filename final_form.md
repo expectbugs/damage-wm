@@ -12,7 +12,7 @@ whole system is going.
 know exactly what we are building towards." It holds the plan, not the conversation: what he approved, his rulings,
 and — where the talk only named a mechanism — the lead's working-out of it (the schema outlines of §2.5, the
 Runner's rules of §4.7, the station levels of §4.2), which follows the approved design and is his to change.
-**It wins on WHERE THE SYSTEM IS GOING.** It changes no
+It changes no
 order of work (`REPLAN.md`), no rule (`CLAUDE.md`), no part of the app contract (`CONTRACT.md`) and no interface's
 own design (`DESIGN.md` is the glasses'). A build of any part still gets its own spec, its size said first and his
 go, and the three tests of `CLAUDE.md` ("What is worth building") judge every piece of it. Nothing here is built
@@ -136,7 +136,7 @@ What keeps it honest (each is a mechanism, not an intention):
    lines he can read.
 8. **Protective paths are code.** A model can add to an alert; it cannot hold one back.
 9. **Silence is the default.** A run that found nothing he needs says nothing.
-10. **It keeps running or comes back by itself** (`CLAUDE.md`, "Robust means"); a state only a manual restart clears
+10. **It keeps running or comes back by itself** (`CLAUDE.md`); a state only a manual restart clears
     is a defect here too.
 
 ## 2. Organization: a kernel, six kinds of module, and data
@@ -784,7 +784,7 @@ refuses a new import between the kernel side and the glasses side while K2–K4 
   record itself calls detection "a different job" (F11); his to confirm.
 ## 16. His alone, and never
 
-**His alone, never on momentum** (`CLAUDE.md`, "Permission and irreversibility"; unchanged by this file): any
+**His alone, never on momentum** (`CLAUDE.md`; unchanged by this file): any
 flash; installing an APK; pushing the firmware fork; any probe that changes the phone's or the glasses' state;
 applying a script to the hub. In this design also: every standing order; every promotion of a play; every cap on
 money, water, heat and calls; anything sent in his name; the pause row's release after he set it.

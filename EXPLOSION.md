@@ -11,8 +11,7 @@ and the rejected-ideas guard; the remaining per-window tables await their own re
 
 Inputs: `archive/CAPABILITIES.md`, `DESIGN.md` §0 and §4.6, `core/…/shell/WindowContract.kt`, the measured
 latency curve (`overview.md` §5.2), `/home/user/G2CC/server/src/windows/` (facts and lessons, no
-code). This file proposes; `overview.md` wins on facts, `CLAUDE.md` on rules, `DESIGN.md` on shell
-design.
+code). This file proposes.
 
 ---
 

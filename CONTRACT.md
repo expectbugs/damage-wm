@@ -278,8 +278,7 @@ matters (`REMINDERS.md` L-19) — each presenter formats "15:00" or "in 20 min" 
 the phone reports its zone as a device value and the PC raises wall-time items in it · `count` · `fraction` (0..1) ·
 `money` (whole dollars) · `rating` · `state` (a word from the window's list, with its band) · `check`, `bool` · `ref`
 (an item id or an address). Where a source gives only text the field stays `text`: the tracker's sizes, dates and
-account are scraped strings (`W/torrents/TorrentLeech.kt:267-350`); the code wins over `INTERFACES.md` §5's "typed
-fields with units".
+account are scraped strings (`W/torrents/TorrentLeech.kt:267-350`), not `INTERFACES.md` §5's "typed fields with units".
 
 ### 3.4 Canvases — typed models, one renderer per interface (`REPLAN.md` §4 principle 1)
 
