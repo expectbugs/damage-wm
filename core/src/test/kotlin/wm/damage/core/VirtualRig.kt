@@ -123,7 +123,8 @@ internal class VirtualTime(test: TestScope) : RigTime() {
 
     /** Persistence's writes and a record's ops run in the step that hands them in. Not as a task of their own on the
      *  scheduler: it runs every step on the test's one thread, and the shutdown's save and a record's first read wait
-     *  on their task from that thread. */
+     *  on their task from that thread. A task handed in by a running task runs inside it; the real single thread
+     *  runs it after. */
     private val inStep = Executor { it.run() }
     override fun persistence(file: Path): Persistence = Persistence(file, inStep)
     override val recordExecutor: CoreExecutor = CoreExecutor("damage-core-rig", inStep)
