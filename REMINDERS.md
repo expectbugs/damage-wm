@@ -1,10 +1,11 @@
 # REMINDERS.md — the Reminders window, the helper that keeps it current, and the voice path: the explosion
 
-**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses, on
-firmware he installed with the published patch method; it runs on his own phone, PC and home network. This file is
-step A design work (`REPLAN.md` §4): the explosion for the Reminders window (things to buy, things to do, calendar
-events), the always-on Claude Code helper on the PC that keeps the lists current, and the voice path that comes
-later. Documents only; nothing is built, started or probed. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file is step A design work (`REPLAN.md` §4); documents only:
+nothing was built, started or probed for it.
+Read this when: building or planning the Reminders window, its helper or voice input.
 
 **An EXPLOSION written 2026-11-12/13 for Adam's refinery.** The decisions put to him are in `REPLAN.md` §15; his
 rulings are recorded there. Its place in the order (his ruling of 2026-11-29, `REPLAN.md` §18.3 step 5): the first
@@ -24,7 +25,7 @@ follow the rules of `INTERFACES.md` §4.
 
 | # | fact | grade | source |
 |---|---|---|---|
-| F1 | Lists and calendar exist nowhere today; designed now, built as the first new window, once for every interface; front and centre on the TV; the helper is an always-on stream-json Claude Code session; voice later on the PC's own speech stack | read (ruling) | `REPLAN.md:330-346` |
+| F1 | Lists and calendar exist nowhere today; designed now, built as the first new window, once for every interface; front and centre on the TV; the helper is an always-on stream-json Claude Code session; voice later on the PC's own speech stack | read (ruling) | `REPLAN.md` §14.4 |
 | F2 | The Calendar and Timers windows were axed 2026-09-01, and the scheduled-work piece (§16.13) went with Timers; its sketch said "a duplicate notice, never a missed fire". The 11-12 ruling brings calendar events back inside Reminders | read / inferred | `EXPLOSION.md:193-197,241-246,491` |
 | F3 | The hub holds its default shopping list, contents unknown | read (a backup digest) | R4 §1 |
 | F4 | aria's reminders: date only (time of day lost), recurrence never worked, marked done *before* delivery (a failure was lost), auto-expired 3 days overdue; its Google push-on-failure was never found in code | read / inferred | R5 §B |
@@ -35,7 +36,7 @@ follow the rules of `INTERFACES.md` §4.
 | F9 | Two workflows stopped on the usage limit this week; an expired login stops every request until `/login`; two processes on one config directory can collide on the token refresh | read | R3 §C |
 | F10 | Speech stack: G2CC's two warm daemons (ASR canary-qwen-2.5b on the GPU, TTS Kokoro on the CPU), stdin/stdout framed, whole utterance only, nothing running today; ASR "~95 % at normal voice" (his note); a Kokoro dependency is GPL-3.0+ | read | R5 §A |
 | F11 | The phone mic is banned for dictation (2026-06-11: "I never ever want to fall back to the phone's mic"; the record notes detection is "a different job"); earbud capture cannot run beside A2DP music and that lane was rejected; the glasses' mic was never used; no audio wake word exists in any of his projects | read | R5 §A, §C |
-| F12 | The kitchen voice device stays unplugged until he has customized it; nothing may depend on it listening | read (his words) | memory `damage-endgoal-interfaces-bastion.md`; `REPLAN.md:264` |
+| F12 | The kitchen voice device stays unplugged until he has customized it; nothing may depend on it listening | read (his words) | memory `damage-endgoal-interfaces-bastion.md`; `REPLAN.md` §14.1 R10 |
 | F13 | Glasses notices: tap opens the source, double-tap dismisses and marks read, long-press is a no-op by default, scroll scrolls; a 2–3 s focus grace; in Silent Mode a small box, display-only, left unread | read | `DESIGN.md:35,1078-1145` |
 | F14 | `Phone notifications` is off by default and `Notify · Damage` is off on his phone, so the low-battery alert got an Android channel of its own | read | `DESIGN.md:2070-2080` |
 | F15 | The popover family (MENU, NOTICE, CONFIRM, PEEK, DECK, ASK) and the Claude path (`damage-show`, decks, answers that never claim "seen") are a spec, not built | read | `POPOVER.md:3,164-199` |

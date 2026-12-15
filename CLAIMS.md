@@ -286,7 +286,7 @@ arguments — instruction-level reads decide.
 | **A single tap on RIGHT inside the rubber band sends no click — dropped, not queued (2026-11-18).** The page handler sends the click only when `FUN_00494610` returns 1 (`0x004E0F3E`–`0x004E0F44`), which returns the text adapter's result, and the adapter tests +0x13 before the event code (`0x0049628E` before `0x0049632A`); the double tap and the long press are sent without the adapter. C2's hook at `0x00443FB0` runs before the dispatcher, so it sees a tap whose click stock then drops | **V** (the gate, re-read 2026-11-18; the order; the hook ahead of the gate — the loop's only call to the dispatcher and the synchronous chain from it to the gate — settled by the focused read before F1, `C2-F-focus.md` B answer 4, and re-read by stage D1; it does not rest on the I that follows) / **I** (that `FUN_004E0D3A` is the callback event 10 reaches on the carrier: no static reference) / **M** (not yet reached in his use: his phone log, `FIRMWARE.md` §6.1) | `FIRMWARE.md` §6.1; the amendment had read "taps are not paced" — corrected by its focused read (§2 row 8) |
 | Ring's own BLE link carries decodable gestures (`0x04` SWIPE_UP / `0x05` SWIPE_DOWN, + 32-bit tick) | **C** | `FaceclawRingEventDecoder.java`, two frame shapes |
 | ~~Ring link is "battery/firmware/sensors only; navigation input does NOT come over it"~~ | ❌ | **withdrawn** — `G2_BLE_PROTOCOL.md` §11 is wrong or incomplete; Faceclaw decodes gestures from it |
-| **The glasses drop a ring report that follows the last accepted one by fewer than 100 ring ticks** (releases, type 8, excepted): `FUN_0047269E`, `subs r2,r2,r0; cmp r2,#0x64; bhs` at `0x004726CA`; the last tick at RAM `0x20074900` — the event-rate ceiling is in the glasses' receiver, ahead of the radio | **V** (instruction level, our 2.2.6.10 image, 2026-11-10) / **U** (the tick's unit; what a fast spin loses in daily use) | `HANDOFF.md` §74; upstream g2flash `993e585` forwards the reports ahead of this filter; the fast-spin probe (`REMINDER.md` row 2) now measures the effect, not the existence |
+| **The glasses drop a ring report that follows the last accepted one by fewer than 100 ring ticks** (releases, type 8, excepted): `FUN_0047269E`, `subs r2,r2,r0; cmp r2,#0x64; bhs` at `0x004726CA`; the last tick at RAM `0x20074900` — the event-rate ceiling is in the glasses' receiver, ahead of the radio | **V** (instruction level, our 2.2.6.10 image, 2026-11-10) / **U** (the tick's unit; what a fast spin loses in daily use) | `HANDOFF.md` §74; upstream g2flash `993e585` forwards the reports ahead of this filter; the fast-spin probe (still unmeasured #2, below) now measures the effect, not the existence |
 | **Stock counts a link under 31.25 ms as already fast and then sends no fast-profile request:** `FUN_00476DB8`, `ldrh r0,[r4,#0x18]; cmp r0,#0x19; bge` at `0x00476F4E`, called from the 0xA3 branch at `0x004774AE` — so Phase 2's 7.5 ms record is never asked for on a 15 ms link | **V** (the compare and its caller, 2026-11-10) / **I** (that this is why the link holds 15 ms / latency 1; no capture read) | `HANDOFF.md` §74; upstream replaced the test in `845f665` (`ble_link.c`) |
 | **The display task asks a stock gate before every panel refresh and drops the refresh on a refusal:** `bl 0x0046B238` at `0x00473C96`, between our copy hook (`0x00473C8E`, where `presents` counts) and our refresh hook (`0x00473CE4`, where `transferUs` is stamped) | **V** (the call and the drop branch) / **C** (openCFW's reconstruction of the conditions: an update running, in the box = 5 V from the case, wear detection on and not worn) / **M** (the pattern in our journal: 2026-11-09 12:06 in the case, six frames counted under a frozen `transferUs`; 14:16:50 the stamp moving) | `HANDOFF.md` §74 — the cue for rest mode (`HANDOFF.md` §75.4) |
 | **Stock sends the wear notify only while its wear-detection switch is on:** in the wear handler `FUN_0049EBB6` both notify calls — `0x0049EC3C` (worn, `movs r0,#1`) and `0x0049EC9A` (not worn, `movs r0,#0`), the two sites the fork redirects to its own sender — sit behind `bl 0x0049EAD8; cmp r0,#1; bne`; `FUN_0049EAD8` is `bl 0x0046B44C; ldrb r0,[r0,#0x14]`, and `FUN_0046B44C` returns `0x20072DA8`, the live settings record; the cached wear state is the word at `0x20074EDC` (`FUN_0049EB8E`; 1 off, 2 on) | **V** (instruction level, our 2.2.6.10 image, 2026-11-10) / **I** (that byte +0x14 is the wear-detection switch: its use here and openCFW's reading of the panel gate) / **U** (whether the cached state is kept up with the switch off; whether the switch is on on Adam's pair; what the sensor reads in the closed case) | `HANDOFF.md` §75.4 — item 10's rest mode cannot key on the event until the switch and the in-case state are read |
@@ -395,10 +395,63 @@ Everything here backs a decision in [`DESIGN.md`](DESIGN.md).
 4b. ~~**Per-notch scroll**~~ — **resolved 2026-08-30/31: works, in daily use** (the fixed-cursor
    design is live). Only the fast-spin coalescing question remains.
 5. **"No firmware read-back path"** — the vendor's service enum contains a file-export service never probed. If it works, the one irreversible thing about this project stops being irreversible.
-6. **The rect budget of 5** (`DESIGN.md` §8.2) — graded **I**, derived from reading `cfw_diag()`, never observed. Being wrong is *silent*: a retransmitted batch whose fids have aged out is re-applied instead of skipped. The mitigation independent of the number is **never putting the same fid on the wire twice**; the budget still wants a deliberate probe (`REMINDER.md` item 4).
+6. **The rect budget of 5** (`DESIGN.md` §8.2) — graded **I**, derived from reading `cfw_diag()`, never observed. Being wrong is *silent*: a retransmitted batch whose fids have aged out is re-applied instead of skipped. The mitigation independent of the number is **never putting the same fid on the wire twice**; the budget still wants a deliberate probe (still unmeasured #4, below).
 
 ## What could not be resolved before flashing *(historical — the flash happened 2026-08-30: ack latency is measured, the cross-version flash took, the arm split runs daily but unproven-optimal; msgId-255 / the batch ceilings / stale-base remain unprobed by design)*
 
 CFW ack latency · msgId-255 under CFW · real mode-8 batch limits · stale-compositing-base behaviour ·
 whether the arm split is right · whether 2.2.2 → CFW actually takes. **Do not build a plan that
 quietly assumes any of these are knowable in advance.**
+
+*Moved from `REMINDER.md` on 2026-12-14, unchanged: other documents cite these rows as `REMINDER.md` item N; their § numbers are `archive/HANDOFF.md`'s.*
+
+## Measured on glass (grade M)
+
+First ACK per gesture, the phone's journal. **The ack is the link's share of the wait** (§64.4) and precedes the panel
+refresh (§48.1, verified): price a window against the report's `first wait ms` (a notch: 230 / 1,004 ms median / p90;
+ack 75 / 523). `input->done ms` beside it adds the wait in the shell behind a full window.
+
+| gesture | first flush | first ack | source |
+|---|---|---:|---|
+| window notch, 0.40 → 0.42 (2026-09-07 → 12, n=5,257) | 437 B / 1.2 KB / 3.7 KB (median / p75 / p90) | 105 / 204 / 522 ms | §48.1 |
+| Main notch, 0.40 | 716 B / 1.9 KB | 117 / 247 ms | §42.0 |
+| whole window gesture (burst) | — | 342 ms median, 3.0 s p90 | §48.1 |
+| window notch, 0.40 → 0.44 bursts (to 2026-09-13, n=10,367) | 391 B / 3.2 KB (median / p90) | 89 / 494 ms | §49.1 |
+| Main notch, 0.40 → 0.44 bursts (n=7,346) | 106 B / 228 B | 68 / 96 ms | §49.1 |
+| WINDOW first wait, 0.64 (11-12, n=509) / 0.65 (n=219); seven ≥ 0.8 s on 0.65, none on 0.64 | — | wait 108 / 293 · 128 / 395 ms | §79.5 |
+| the bounded atlas skip (2026-09-15): a Bluetooth-toggle rebuild kept 9 fonts and 16 icons (60 KB), gaps 63.1 / 63.0 s inside the 80 s window | 0 B re-uploaded (was ~60 KB, ~7 s of link) | — | §54.1 |
+| the link (M0.3, 2026-09-14 captures): two full 247 B packets per served connection event on LEFT, every 60 ms in two of three sessions | — | 8.2 KB/s while the phone has more queued | §54.4, `research/perevent.py` |
+| Phase 2's first hour on LE 2M (2026-09-16): partial refresh 2.8 ms median vs full 4.4 (n=162/28); break-even ≈40 rows, `hintMaxRows` 240 too high | 0.5–1.5 KB / 1.5–3 KB / 3–6 KB | 98 / 193 / 276 ms (n=65/9/76) | §65 |
+| the link per KB by place (2026-11-10): 60–72 ms/KB at work against 32–38 at home, floor 55–58 ms (n=21 / 10) — I: place, pocket and music not separated | — | — | §73's last block, §75.1 |
+| the text-rate probe (`txbench`, 2026-11-30 15:46, on his word; 30 of 30 plays reported, height 352): a text cell on C3's renderer 27.2 µs (X_text), the per-cell overhead 2.8 µs, text against the picture path for the same ink 1.14, a cell walked with no write 19.2 µs — the baseline the re-run after C4's flash compares against (`FIRMWARE.md` §8) | — | — | §103; `private/c3-design/TX-spec.md` §1.3 |
+| the `release` variant against debug on his phone (2026-11-30: 3 minutes of release against two days of debug): the mirror's scan 23.1 → 7.8 µs a row, the truth check a flush 8 → 2 ms (medians), a flush of 200–2,000 B inside the write call 49 → 25 ms, a played program applied to the mirror 33 → 17 ms (means); debug was about a factor of 3 of the phone's distance from the PC on those loops (recorded as 70–93 times, §100), the rest not measured | — | — | his journal; `REMINDER.md` at 3a67f734 |
+| a window's list offered during its opening transition (LO-1; two days of his journal, read 2026-11-30): on 0.85 a median 1.96 s after the act (14 opens); on 0.86 0.94 s (22 opens of lists with path effects; 0.24 s after the transition's end) and 1.78 s (3 opens of lists with glyph-run effects) | — | — | §103 |
+
+**To price with** — the PHONE's path, isolated flushes, LE 1M (§33.1, §35.2): under 100 B acks in ~60 ms, each KB adds
+~140 ms, the tail is pixel bytes (§48.1); phone CPU per flush 17 ms median / 66 p90 (§42.0). Median ack < 500 B 72–77
+ms · 0.5–1.5 KB 203–275 · 1.5–3 KB 329–358 · 3–6 KB 543–667 · 6 KB + 1,036–1,140 (p90 221–231 · 411–815 · 495–851 ·
+708–838 · 1,295–1,543). **On Phase 2 (LE 2M; the first hour, n=270; §65): < 500 B 71 · 0.5–1.5 KB 98 · 1.5–3 KB 193 ·
+3–6 KB 276 ms median** — the per-KB term about halved, the floor unchanged. `overview.md` §5.2's `ms ≈ 60 + bytes/50`
+is PC-direct only — price nothing with it.
+
+## 🔴 Still unmeasured on glass (row numbers are cited elsewhere)
+
+| # | what | why it matters |
+|---|---|---|
+| 1 | **Safe area** — draw a border, shrink until fully visible, store it | `DESIGN.md` §2.2b: 480 vs 288 is a *calibrated setting* |
+| 2 | Ring **fast-spin coalescing + event-rate ceiling** — a report under 100 ring ticks after the last is dropped (§74); the tick's unit and the daily effect are not read | the focus model's limits; local input (C2) |
+| 3 | **Comfortable disparity** — ramp 0/4/8/12/16 | stock FAR does NOT stack (§48.1, verified); the ramp: `FORK.md` T3/T4 |
+| 4 | **The rect budget of 5** (graded I) | derived from `cfw_diag()`, never observed; failure is silent |
+| 5 | **A two-arm BTSnoop capture spanning a drop, and one with the ring asleep** | one drop from the radio's side (§42.2); the 60 ms cadence |
+| 7 | **msgId-255 behaviour under CFW** | it ends the link on stock |
+| 8 | **Chrome legibility** at the real faces on glass | renders cannot answer it |
+| 9 | **WEA/CMAS visibility to a normal Android app** | `DESIGN.md` §4.5's emergency promise rides on it |
+| 10 | **Connected RSSI** on glass | the status bar's link cell |
+| 15 | **Is the sid-0x01 prelude required** before CREATE? (U) — a CREATE is dropped while app 0xE0 is still registered (§74); what clears it is unread | three eaten CREATEs per cold start ≈ 6 s (§34.3) |
+| 21 | **Temple long-press accident rate** (gloves) | §1.2's bare-long-press no-op guards it |
+| 24 | **Does the firmware enter Silent Mode by itself** (wear detection, idle)? | the journal will say |
+| 25 | **The arm rebuilds' cause** (§42.2) — REBOOTS (§65: five on 09-16, all in the case); none in 25.3 days to 11-13 (§79.5) | the case's top-up cycle (I, §70) |
+| 26 | **The wake loop's cause** (§42.3) | the `keeper: start failed: …` notes name it |
+| 28 | **True user-perceived latency** (ring press → visible change; the ack is a lower bound) | `FORK.md` M0.2 |
+| — | **0.66's in-case start and wake, Android's position rate; `Go there` on glass; 0.68 on his devices: the desk browser approving itself, the Reader page following, Torrents' and Files' pages, notices across surfaces; 0.70: Feed's and Tmux's pages, the terminal in Chromium, typing over ssh** | §79.9, §80.10, §84, §89 |
+| — | **Cheap probes nobody has run:** the CFW logger service (sid 0x0F — M0.5); the file-export service (sid 198/199) | `NOT_SUPPORT` is a safe answer |

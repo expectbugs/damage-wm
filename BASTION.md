@@ -1,10 +1,12 @@
 # BASTION.md — the kitchen TV and the bus system ("Bastion"): the explosion
 
-**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2
-glasses, on firmware he installed with the published patch method; it runs on his own phone, PC and home
-network. This file is design work for two user interfaces on hardware he owns: a dashboard on a consumer smart TV
-in his kitchen, and a control system for his bus ("Bastion") that reads his own home-automation hub and, through
-confirmed actions, asks it to act. It builds nothing and touches no device. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file is design only, for a consumer TV in his kitchen and his
+own home-automation hub on the bus, which is asked to act only through confirmed actions; it builds nothing and
+touches no device.
+Read this when: working on the kitchen TV, the bus pages, the alert watcher, or any action sent to the hub.
 
 **An EXPLOSION written 2026-11-12/13 for Adam's refinery.** The decisions put to him are in `REPLAN.md` §15; his
 rulings are recorded there. It is the wide list, written to be cut. `REPLAN.md` §14 wins wherever this differs.
@@ -45,7 +47,7 @@ listeners, notices and edits made in several places follow `INTERFACES.md` §4.
 | F11 | The hub's recorder keeps ten days by default; hourly long-term statistics exist only for values declared as measurements or totals | read | R4:22-27 |
 | F12 | A non-admin hub user can still call services, so "read-only" is enforced in Damage's code (one GET path, a lint rule), not by the hub | doc; read | R6:13-15,72-76 |
 | F13 | The watcher as designed: rule kinds above/below/equals/notEquals/unavailable; states CLEAR→RAISED→ACKED→CLEAR in `alerts.json`; a `bastion` channel; Android notifications reconciled; a Settings category before the window. Amended: each rule carries `severity` (`normal` \| `urgent`); and, built in W's package E, a `when` guard on any rule and the kind `change` (a baseline at arming), with the built-in value `damage.phone`; and, built in W's package F, the phone's own position as the second signal of `damage.phone` (a learned bus position, the 300 / 500 m band, only the word and the fix's age leave the phone). Built in W (`HANDOFF.md` §79); L1 removed the kind `stale` and `change`'s `withinMin` (his rules used neither; `HANDOFF.md` §84) | read; the amendment (lead); built (W) | R6 §2-3 |
-| F14 | "Home unreachable" is the phone's to raise: the PC cannot report its own silence | read | `REPLAN.md`:316-317; R6 §4 |
+| F14 | "Home unreachable" is the phone's to raise: the PC cannot report its own silence | read | `REPLAN.md` §14.3 item 9; R6 §4 |
 | F15 | Camera pictures can come from the hub's camera proxy (a still per request, bearer token), or a restreamer (WebRTC, MSE, HLS, MJPEG); a recorder can composite every camera into one stream | read | R1:91-98 |
 | F16 | HTTP/1.1 allows six connections per host: four MJPEG tiles nearly fill it; a WebSocket is outside that pool | read; inferred | R1:100 |
 | F17 | No code in `core/` or `desktop/` reads load, temperatures or the GPU today (search for hwmon, sensors, loadavg, nvidia-smi, 2026-11-13); disk fill per location exists in Files | read | `LocalFilesProvider.kt:103` |
@@ -84,7 +86,7 @@ keeps a page lit and passes the keys, T-01 is the cheaper start.
 |---|---|---|---|---|---|---|
 | T-14 | One long portrait screen, every zone visible at once, no timed paging | "a big infodump" read in one glance | a zone layout in a file on the PC | M | in | — |
 | T-15 | Drill-down pages by remote: one system, one camera full screen, a graph's 30 days | detail without crowding | T-09 | M | in | — |
-| T-16 | Reminders zone, top third: overdue and today's to-dos, the shopping list, the next calendar events | his "front and centre" | the Reminders window (`REPLAN.md`:338-342) | M | in; place reserved from the start | when the TV goes into use (§10) |
+| T-16 | Reminders zone, top third: overdue and today's to-dos, the shopping list, the next calendar events | his "front and centre" | the Reminders window (`REPLAN.md` §14.4) | M | in; place reserved from the start | when the TV goes into use (§10) |
 | T-17 | Ticking a reminder with OK | done at the counter | a reversible tick action | S | in | — |
 | T-18 | Bus strip: one tile per kind of system — value, state, age | every system at a glance | B-02, B-03 | M | in | — |
 | T-19 | Camera block: four tiles; the two wide cameras as full-width strips, not quarter tiles | the four camera feeds | B-16–B-19 | M | in | glasses: images only, never dithered |
@@ -200,7 +202,7 @@ step (S2) builds what its host needs — approval, the remote's keys, the layout
 | B-47 | A status-bar mark while any alert is raised | an alert visible from every window | a chrome cell | S | later | chrome never justifies its own flush (`CLAUDE.md`) |
 | B-48 | The PC keeps the last table with timestamps; every interface shows it with its age; actions are refused with the reason | honest staleness | B-03 | S | in | — |
 | B-49 | The phone keeps the last bus table (R6's `wincache`) and shows it with its age away from home; no actions | the bus picture with the PC out of reach | R6 P7 | S | in | — |
-| B-50 | A direct read path from the phone or the TV's box to the hub when the PC is down | values while the PC is down | a hub token on a second device; a second reader | M | out | the PC is the system (`REPLAN.md`:260) |
+| B-50 | A direct read path from the phone or the TV's box to the hub when the PC is down | values while the PC is down | a hub token on a second device; a second reader | M | out | the PC is the system (`REPLAN.md` §14.1 R3) |
 
 ## 6. What belongs in the hub, not in Damage — scripts the lead writes as files for him to review and apply
 
@@ -228,7 +230,7 @@ switching it on, so its interlock lives in the script. Which entity each one use
 ## 7. The existing windows on the TV
 
 One copy on the PC is window state (ruled); the TV's own is focus, cursor and layout (ruled R4). Where a field falls
-is the lead's first line; S1 fixes it per field (`REPLAN.md`:278-280). The TV's fixed set (`INTERFACES.md` §4.1)
+is the lead's first line; S1 fixes it per field (`REPLAN.md` §14.2). The TV's fixed set (`INTERFACES.md` §4.1)
 bounds what it does: the entries beyond it (a Hold'em hand, next track) wait on his ruling on the TV's level.
 
 | window | the TV shows | the TV does | one copy on the PC | the TV's own |

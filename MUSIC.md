@@ -134,7 +134,7 @@ Why G2CC drifts: the PC extrapolates the position, ticks at 1.5 s, and crosses t
 scheduler runs on the phone from ExoPlayer's real position; a **per-output-device latency offset**
 (Bluetooth adds ~100–250 ms), calibrated once on glass by nudging a line with the ring (±50 ms
 notches) and remembered per device; each line flushed **ahead by the known display latency** (the
-phone path's ~70 ms + ~120 ms/KB, `REMINDER.md`). Sources: §9.4 (verdict 24). Plain-text fallback
+phone path's ~70 ms + ~120 ms/KB, `CLAIMS.md`). Sources: §9.4 (verdict 24). Plain-text fallback
 pages. Mode-14 glyph strings are shell-wide as `Cached text` (`HANDOFF.md` §40.6, §41.4).
 
 ### 3.8 Visualizer

@@ -190,7 +190,7 @@ A conversion consumes these; it does not build them:
    header that always fits. Every box is priced on the simulator against
    `POPOVER.md` §3.9 by `desktop --popover-check DIR` and walked in the selfcheck's popover leg.
 
-Icons: theme icons resolve automatically; the drawn-set quality pass is queued (`REMINDER.md`). Independent
+Icons: theme icons resolve automatically; the drawn-set quality pass is queued (`REPLAN.md`, Suspended work). Independent
 backlog: the curated font-library expansion (§16.6; B612 never a default).
 
 ## 5. Traps already paid for (do not re-learn)
@@ -291,7 +291,7 @@ backlog: the curated font-library expansion (§16.6; B612 never a default).
 ## 6. Latency standards — the bar for every window written after 2026-09-05 (`HANDOFF.md` §37)
 
 The link is the phone's: ~70 ms per flush + ~120 ms per KB on the 1M link, about half that per KB on the
-fork's LE 2M (`REMINDER.md`, measured; on 1M two packets per served connection event, LEFT
+fork's LE 2M (`CLAIMS.md`, measured; on 1M two packets per served connection event, LEFT
 served every 60 ms in the busy sessions — `HANDOFF.md` §54.4). A window is judged on **time to first visible change per gesture**, not on bytes
 per screen.
 
@@ -318,7 +318,7 @@ per screen.
    — and put the rows in the window's record. **The bar, measured on glass on 0.40 (2026-09-07 → 09,
    `HANDOFF.md` §42.0):** a window list notch 540 B / 108 ms median (p90 2.1 KB / 229 ms), a Main notch 716 B /
    117 ms (p90 247 ms) — first-ACK figures; a window is judged by the report's `first wait ms` column (§64.4;
-   `REMINDER.md`, Measured on glass), which on the reference journal read 230 ms median / 1,004 p90 against the
+   `CLAIMS.md`, Measured on glass), which on the reference journal read 230 ms median / 1,004 p90 against the
    ack's 75 / 523. The report's `input->done ms` beside it adds the wait in the shell behind a full
    window, which `first wait ms` does not hold (`HANDOFF.md` §79). A notch whose first flush is over ~1 KB or whose
    first visible change is over ~250 ms at the median has a defect to find, not a link to blame.

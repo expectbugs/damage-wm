@@ -1,12 +1,14 @@
 # FIRMWARE.md — the Damage firmware contract
 
-**Context for the reader.** This is the interface between Damage (the phone or PC compositor) and
-the Damage build of the G2 custom firmware (`~/damage-cfw`, a fork of the published `g2flash`
-firmware for Adam's own glasses). It describes messages, data formats and behaviour in words and
-integer arithmetic. Two implementations follow it independently: the fork (C) and Damage's
-simulator (`core/.../sim/GlassFirmwareSim.kt`, Kotlin, written from this text and never from the
-C — `CLAUDE.md`, clean room). A conformance-vector set proves both agree, on the host and on the
-glasses. Plain wording throughout.
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file is the contract, in words and integer arithmetic, between
+Damage and its build of the glasses' firmware (`~/damage-cfw`, a fork of the published `g2flash`); the fork (C) and
+Damage's simulator (`core/.../sim/GlassFirmwareSim.kt`, written from this text and never from the C) implement it
+independently, and §9's conformance vectors prove they agree, on the host and on the glasses.
+Read this when: working on the firmware contract — a message, format or behaviour of the glasses' firmware, the
+simulator or the vectors.
 
 **Status:** v1 is g2flash `a5d1c31`'s contract, the base the fork keeps, pointed at in §2. §0 and §3 (the Phase 1
 extension: DamageCaps, telemetry, flags, the presented notify, cache-keep, the self-test), §4 (Phase 2), §5 (C1), §6
@@ -1696,7 +1698,7 @@ staged strip's shape and the period (the first two rows, below); the rest wait f
 | the round trip's p90 (the journal's WAIT column, §5.8's notifies) | `age`, then Q |
 | the lens-skew verdict for PLAY (eye, 240 fps video) | an upper bound on what he tolerates; a fire's skew (LEFT leads by one answer) is measured in C2's own feel session |
 | the ladder on glass (hold-back, LEFT's end reasons) | how stage 4's hold-back reads them |
-| the fast-spin probe (`REMINDER.md`) | the highest fire rate → the ui_task's load per fire and the COMMIT rate; scroll messages per notch at a fast spin — how the rubber band paces them on this build (§6.1; its length I) |
+| the fast-spin probe (`CLAIMS.md`, still unmeasured #2) | the highest fire rate → the ui_task's load per fire and the COMMIT rate; scroll messages per notch at a fast spin — how the rubber band paces them on this build (§6.1; its length I) |
 
 **Main on the trial surface** (Adam, 2026-11-18). **The strip covers every row Main shows** — the band and 2 rows each
 side at height 288, 3 at 352, 4 at 416, 5 at 480 (blanks past its ends where Main has fewer rows than it shows, §6.4)
@@ -3273,7 +3275,7 @@ row and column as counters and passes the rows above the clip's top by counting 
 pixels are C3's:** every vector answers byte-identically, and a host differential compares the two walks on every
 vector's glyph draws and on random glyphs, clips, offsets and LUTs. It serves CELLS, RAIN and ROWS alike. Its gain is
 not modeled (the MCU's clock is unread): the probe's re-run after the flash measures it (B0–B5; X_text reads the new
-walk).
+walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 
 **Costs** (M = M0 on his glasses at 352; I = modeled; `C4-spec.md` §1, `private/build087/work-C0/rows_budget.py`):
 | item | figure |
