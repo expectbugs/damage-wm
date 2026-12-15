@@ -11,7 +11,8 @@ concern is raised on an audience's behalf.
 
 ## What to read
 
-At start: this file, `REMINDER.md` (state, next), `REPLAN.md` (order of work). The rest when needed: `CONTRACT.md`
+At start: this file, `REMINDER.md` (state, next), `REPLAN.md` (order of work); while the code cleanup runs, its plan
+`CLEANUP.md`. The rest when needed: `CONTRACT.md`
 before window or interface work; `DESIGN.md` for shell design (its §0, what is excluded, before proposing anything);
 `FIRMWARE.md`, `FORK.md`; `MOTION.md`; `CLAIMS.md` (an `S` or `U` claim is not built on without checking);
 `final_form.md` (where it is going); `overview.md` (facts); `IMPLEMENTATION.md` (what runs); `WINDOWS.md`,
@@ -41,8 +42,9 @@ green: `:core:test`, `:desktop:test`, the `desktop` checks one flag a run (`--se
 `--popover-check DIR`; what each must say: `DAILY.md`), `lint.py`, `:phone:assembleRelease` then
 `check_apk_wiring.py`, `node --test`, the `--selftest`s, `--card-render` after card art, `LocalSequenceFuzzTest` at
 three timings after the local rules or a list's holder. Also before a release and before merging firmware or wire
-work into the integration branch. A nightly battery on `main` is planned (`REPLAN.md`, step 0); until it runs, a
-release's battery is the only whole one a lean change gets.
+work into the integration branch. A whole battery on `main` between releases, run as a
+machine job at the close of a session that landed code, is planned (`CLEANUP.md`, step 1); until then a release's
+battery is the only whole one a lean change gets.
 
 - Tests of 5 s or more are the slow set; every merge and the battery run the whole suite. The slow list comes from
   a whole run's result files, never by hand, remade after each whole run.
@@ -128,7 +130,7 @@ builds beyond saying so, downgrades, both deploy orders, two tabs, ceremony that
 ## Keeping it small
 
 What is already written is cleaned up before more is added; a falling line count is the measure of a cleanup. This
-file stays under about 17,000 characters and `REMINDER.md` under about 6,000 — but a rule that guards his devices,
+file stays under about 18,000 characters and `REMINDER.md` under about 6,000 — but a rule that guards his devices,
 his PC or his usage is never cut for size. No new "X wins over Y" layers: rewrite the plan. No diary document: a
 build's record is its commit message.
 
@@ -142,7 +144,7 @@ planned work that does not depend on it starts.
 A comment says what the code does when not obvious, and why. No dates, build or release numbers, review or stage
 tags, HANDOFF references or past-bug stories. Wire-format source citations always stay, and so does the label on a
 number: measured or modeled, glass or simulator. This binds new and touched comments; the standing ones are cleaned
-in the code cleanup (`REPLAN.md`, step 0).
+in the code cleanup (`CLEANUP.md`, step 5).
 
 ## Fixed rules
 
@@ -167,7 +169,7 @@ got into the world).
   staging, deploying, any probe that changes the phone's or the glasses' state (the ladder's stage: `tools/ladder.py`
   is his), `glassdrive.py`. Nothing may need a hand action after the overnight charge.
 - **Before any flashing conversation:** read the patch source; state the way back (none to stock 2.2.2; the CFW is
-  revertible to any archived version); follow `FORK.md` §7, one lens at a time. `--stop-before flash` is not a dry
+  revertible to any archived version); follow `FORK.md` §7, one lens at a time, that lens's heap figures read first. `--stop-before flash` is not a dry
   run: it writes on the glasses, and a flash once begun is finished in the same sitting.
 - **Verify before execute:** never guess a mode byte, rect encoding, wire format or address; flags from `--help`.
   The wire-format sources in their order, `CompressMode = 0` and the capability tokens: `DAILY.md`.
@@ -191,7 +193,7 @@ IDs.
 
 ## Communication
 
-Measured vs modeled, always and unasked; links, APK paths and key actions last; sizes in percent of his week; a time
+Status messages short (Adam, 2026-12-08). Measured vs modeled, always and unasked; links, APK paths and key actions last; sizes in percent of his week; a time
 written into a record is read from the clock, never estimated.
 
 ### Plain engineering wording — this costs Adam real time
