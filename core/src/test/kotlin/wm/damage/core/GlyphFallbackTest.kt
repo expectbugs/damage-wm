@@ -36,7 +36,7 @@ import wm.damage.core.windows.reader.Epub
  * The 2026-09-03 whole-codebase review — one pin per verified finding.
  * Each test FAILED before its fix; the comment names what it caught.
  */
-class Review20260903Test {
+class GlyphFallbackTest {
 
     // ------------------------------------------------------------------ F1
     private fun shellPlanes(d: Int = 8): List<Compositor.PlaneRegion> {

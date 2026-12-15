@@ -31,7 +31,7 @@ import wm.damage.core.windows.music.MediaServer
  * for are the bytes you get" is worth pinning under whichever implementation
  * sits beneath it.
  */
-class Round9Test {
+class NoticeBoxTest {
 
     /** Everything but the source held identical, so any pixel difference in
      *  the badge/clock cell is the source overprinting it. */

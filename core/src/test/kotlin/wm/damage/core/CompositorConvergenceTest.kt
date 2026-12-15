@@ -25,7 +25,7 @@ import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
 
 /** Review round 6 regressions: convergence, rect economy, payload caps. */
-class Round6Test {
+class CompositorConvergenceTest {
 
     private class Rig(scope: CoroutineScope) {
         val sim = GlassFirmwareSim()

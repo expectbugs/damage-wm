@@ -37,7 +37,7 @@ import wm.damage.core.windows.games.GamesWindow
  * The fifth whole-codebase review (`HANDOFF.md` §30) — one pin per verified
  * defect, each failing against the unfixed tree.
  */
-class Review30Test {
+class InkLayoutTest {
 
     /**
      * A rasterizer with Clear Sans's MEASURED numbers (the real AWT

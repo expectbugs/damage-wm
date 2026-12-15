@@ -39,7 +39,7 @@ import wm.damage.core.wire.EvenHubMsg
  *  - the Global `Link` row pushes its choice to the transport at start and
  *    on change.
  */
-class Review47Test {
+class SettingsWriteAndLinkRegimeTest {
 
     private class Rig(scope: CoroutineScope, val sim: GlassFirmwareSim = GlassFirmwareSim()) {
         val tmp = Files.createTempDirectory("damage-r47")

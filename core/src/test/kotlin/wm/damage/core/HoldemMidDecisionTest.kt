@@ -23,7 +23,7 @@ import wm.damage.core.wire.EvenHubMsg
  * The 2026-09-04 whole-codebase review (`HANDOFF.md` §28) — pins for the
  * verified defects.
  */
-class Review28Test {
+class HoldemMidDecisionTest {
 
     private class Rig(tmp: Path) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

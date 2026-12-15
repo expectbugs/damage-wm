@@ -41,7 +41,7 @@ import wm.damage.core.wire.EvenHubMsg
  * was found by reading or by `--games-check`, and fails without its fix — the
  * project's standing discipline (`Review20260903Test` is the precedent).
  */
-class GamesReview20260904Test {
+class HoldemTableTest {
 
     private object Svc : ShellServices {
         override fun requestRender(window: DamageWindow) {}

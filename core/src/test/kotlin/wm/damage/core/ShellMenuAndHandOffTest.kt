@@ -36,7 +36,7 @@ import wm.damage.core.wire.EvenHubMsg
  * the §16.2 back-to-caller hand-off, menu-over-menu hygiene and the removal
  * sweep's everReported guard.
  */
-class ReviewRound1Test {
+class ShellMenuAndHandOffTest {
     /** Stage OP: the "Open on PC" of every real provider here — a test opens nothing on the PC. */
     @get:Rule val pc = NoPcOpen()
 

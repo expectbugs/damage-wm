@@ -31,7 +31,7 @@ import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
 
 /** Review round 3 regressions: each test is a defect a reviewer traced. */
-class Round3Test {
+class FidSequenceTest {
 
     private fun fidCount(ops: List<DisplayOp>) =
         ops.count { it is DisplayOp.Delta || it is DisplayOp.StereoPair }

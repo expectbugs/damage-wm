@@ -47,7 +47,7 @@ import wm.damage.core.wire.EvenHubMsg
  * The fourth whole-codebase review (`HANDOFF.md` §29) — pins for the
  * verified defects.
  */
-class Review29Test {
+class FontScaleTest {
 
     /** A rasterizer whose ink FOLLOWS THE SIZE the way the real faces do —
      *  the chrome sizes carry Clear Sans's MEASURED ascent and descent
