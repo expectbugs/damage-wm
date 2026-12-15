@@ -587,7 +587,7 @@ class MainLocalShellTest {
     /** Decisions AF.3: an adopted notch does a gesture's bookkeeping — Main's cursor reaches the stored record; and the
      *  `hold` probe is refused while BIND is in force. */
     @Test
-    fun anAdoptedNotchIsAGestureAndHoldIsRefusedAtStage4_AF3(): Unit = virtualTest {
+    fun anAdoptedNotchIsAGestureAndHoldIsRefusedAtStage4_AF3(): Unit = runBlocking {   // real time: the stored record is written on Persistence's own writer thread, which a stepped clock does not wait for
         val r = Rig(Taps.REPORT)
         try {
             r.up()
