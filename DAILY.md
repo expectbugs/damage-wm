@@ -198,7 +198,9 @@ without writing a row.
   jar under a running instance. **When the lane protocol or the record changes, the PC deploy and the APK install
   are ONE sitting** — the section "Deploying APK 0.70" below.
 - **Deploying a new APK:** bump versionCode/Name, `./gradlew :phone:stageApk` (it builds and stages the `release`
-  variant; the debug type stays buildable), download from the setup page
+  variant; the debug type stays buildable) **in a tree that holds the gitignored `damage-secrets.properties`** — a
+  worktree does not, and an APK built without it holds no token and cannot reach the PC (2026-12-14); check that the
+  APK holds the PC's token before he is told it is staged, download from the setup page
   (`http://beardos:7300/setup` on the tailnet, `SetupServer.kt`), install over; `MY_PACKAGE_REPLACED` restarts
   the phone service by itself. Before any uninstall, pull the archives first (`python3 tools/journal_pull.py
   --live`).
@@ -448,7 +450,8 @@ only reads.
 
 On 2026-11-16 a build stage's test process allocated without bound and the PC stopped responding for five hours.
 These rules followed. (Agents are Claude Opus at xhigh effort only: `CLAUDE.md`.)
-- **Memory:** sessions run inside the cgroup `claude-work` (16 GiB, no swap); `cat /proc/self/cgroup` must say so
+- **Memory:** sessions run inside the cgroup `claude-work` (no swap; 16 GiB is a soft cap since 2026-12-02 — nothing
+  new starts over it, what runs may finish — and the kernel's ceiling is 20 GiB); `cat /proc/self/cgroup` must say so
   before anything heavy starts (`/usr/local/bin/claude-cg-session` enters it). The cap is the backstop, not the rule.
 - **A run with a guard disabled** (a pin watch, a mutation sweep, a fuzz case) goes ONE variant at a time, under
   `ulimit -v` in the command itself and an external bound; one ended by the limit, the bound or a signal is reported
@@ -457,7 +460,7 @@ These rules followed. (Agents are Claude Opus at xhigh effort only: `CLAUDE.md`.
   ended with no reason): read `/var/log/kern.log` for `oom` before ruling anything.
 - **Scratch, worktrees and briefs live under `private/`** (gitignored), never `/tmp` (wiped at boot); work in
   progress is committed at every stage boundary. One heavy JVM job at a time (`private/tools/jvm`); the build lock
-  has three light slots.
+  has four light slots (2026-12-02, on measured memory; raised only on a measured figure).
 - **Working ahead:** building and reviewing ahead on branches is wanted (Adam, 2026-11-19: "you should be working on
   whatever future work is safe to start working on regardless of C2"): while a build waits on him, the next planned
   work that does not depend on it starts. What goes onto his devices stays at most one build ahead of what he has
@@ -502,11 +505,14 @@ These rules followed. (Agents are Claude Opus at xhigh effort only: `CLAUDE.md`.
   same ruling: "context matters, I don't want to risk poorer results"): its fixed prompt stays whole, and a stage is
   not cut smaller for the meter's sake.
 - **A review pass has a second reader only where a count says it finds things** (Adam, 2026-11-29): each reader's
-  accepted findings over the last ten reviewed stages are counted first (`REMINDER.md`).
+  accepted findings over the last ten reviewed stages are counted first (counted 2026-12-01: in the two-reader passes
+  the second reader alone raised 33 of 51 accepted findings — it stays).
 
 ## Rule detail (the long form of `CLAUDE.md`'s rules)
 
-`CLAUDE.md` states each rule; this section holds the detail it points to. Where they differ, `CLAUDE.md` wins.
+`CLAUDE.md` states each rule in short; this section holds each rule's full text, scope and reason, and binds as
+written. Which gate a change gets (the lean path, the full path, the whole suite at a merge) is `CLAUDE.md`'s; the
+notes below say what each step must show.
 
 **Reading notes.** `FORK.md` holds the fork's protocol, decisions and the design of each firmware piece; its §5 phase
 order no longer governs. `final_form.md` §0.3 sets the scope of the glasses' rulings. `IMPLEMENTATION.md`'s "Review
@@ -523,7 +529,7 @@ every load-bearing claim V/M/C/I/S/U.
   settle, both contracts; more than once, twenty times for a rate) · `desktop --snapshot DIR` (look at the renders;
   run it, and any harness you suspect, more than once) · `--epub-check ~/books` · `--music-check` · `--games-check` ·
   `--feed-check` (`live` fetches the real sites once, read-only) · `--motion-check DIR` and `--local-check DIR` (ALL
-  HOLD) · `--popover-check DIR` (its FAILED lines exactly the open set `REMINDER.md` names) · `tools/lint.py` ·
+  HOLD) · `--popover-check DIR` (its FAILED lines exactly the open set of stage P7d: `REPLAN.md`, The order from here) · `tools/lint.py` ·
   `./gradlew :phone:assembleRelease` in its own gradle invocation, then `python3 tools/check_apk_wiring.py` (exit 0) ·
   `node --test 'core/src/test/js/*.test.mjs'` · the `--selftest` of `research/mutate_core.py`,
   `tools/journal_report.py`, `tools/journal_pull.py`, `tools/check_apk_wiring.py` and `tools/snapdiff.py` · after a
@@ -687,7 +693,7 @@ archive.
 containers where hardware holds 4; no BLE bottleneck). Never cite a performance number without knowing whether it
 came from hardware; keep `overview.md` §5's measured-vs-modeled labels. Its §5.2 `ms ≈ 60 + bytes/50` is PC-direct
 and four hours of one session; the daily path is the phone's (the latency standards below). Price with
-`REMINDER.md`'s table. The model's agreement with the firmware's C on the conformance vectors is about bytes and
+`CLAIMS.md`'s table (Measured on glass). The model's agreement with the firmware's C on the conformance vectors is about bytes and
 pixels, never time: a step's time on the glasses is what RIGHT reports; the simulator's is modeled.
 
 **Testing safety.** Anything touching the wire needs real glasses; mocks catch state-machine bugs only. Never trigger
@@ -763,7 +769,7 @@ what you actually sent. Disposable directories only; never pollute `/home/user/G
   sequences, not single plays; a tier's options live in that tier's sub menu.
 
 **Latency standards** (`WINDOWS.md` §6 binds every window and surface). The daily path is the phone's radio: ~70 ms
-per flush plus ~120 ms per KB on 1M, the per-KB term about halved on LE 2M (`REMINDER.md`, measured).
+per flush plus ~120 ms per KB on 1M, the per-KB term about halved on LE 2M (`CLAIMS.md`, Measured on glass).
 - A gesture is priced by its FIRST flush: its bytes plus one floor. Make it small (a mode-9 translation ~40 B, or a
   strip); the heavy fill follows. Measure with `tools/journal_report.py` and price against its WAIT column, not the
   ack; a list notch at 0.8 s is a defect.
@@ -799,7 +805,8 @@ into a record is read from the clock, never estimated.
 
 ## Standing rules and traps (moved from `REMINDER.md`, 2026-12-14)
 
-Copied unchanged from `REMINDER.md` at 3a67f734 ("Standing rules (pointers)"); § numbers are `archive/HANDOFF.md`'s.
+Moved from `REMINDER.md` at 3a67f734 ("Standing rules (pointers)"), unchanged but for its lead-in ("The rules are
+`CLAUDE.md`'s. Not there:"); § numbers are `archive/HANDOFF.md`'s.
 
 `handleMs` in the journal INCLUDES the assemble (§35.1); in a live walk never
 scroll in Music's root, and the tmux pane's SECOND tap is the keys list (a third sends a key); the report's per-gesture
