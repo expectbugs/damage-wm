@@ -254,7 +254,7 @@ class ParkedRenderTest {
      * judged a parked window's request and composed nothing; a notch back to X inside the spin, and `settlePreview`
      * found its key unchanged and returned — X's preview stayed stale until the wheel closed. Fixed: the preview is
      * resolved from `previewPainted`. The three messages are posted from the loop itself so they are queued in order
-     * behind one another and no settle can run between them (the spin holds it; `Review30Test`'s shape). Unfixed:
+     * behind one another and no settle can run between them (the spin holds it; `WheelSpinCancelTest`'s shape). Unfixed:
      * the band of X's old state stands outside the wheel's panel.
      */
     @Test

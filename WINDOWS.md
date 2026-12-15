@@ -265,7 +265,7 @@ backlog: the curated font-library expansion (§16.6; B612 never a default).
   the window (`Draw.lineBelow`); floors, never constants.
 - 🔴 **A pitch constant in a CHROME surface is the same defect** (§28.2) — the menu, the notification box and the
   wheel each put ink outside their damage rect at the top of the font ladder. Keep the design number as the
-  FLOOR and test with a rasterizer whose ink FOLLOWS the size (`ScalingText` in `Review28Test`) — `FakeText`'s
+  FLOOR and test with a rasterizer whose ink FOLLOWS the size (`ScalingText`, a test helper in `core/src/test`) — `FakeText`'s
   constant 12+4 metrics cannot see this class.
 - **A generation bump and its in-flight flag go together** (§28.1) — `pacerGen++` without `thinking = false` left
   nobody able to re-arm the pacer. One `cancelPacer()`.

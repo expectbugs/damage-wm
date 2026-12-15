@@ -835,7 +835,7 @@ duplicated `onActivate`'s four assignments (factored); the decided-table guard u
 ### 17.2d The 2026-09-05 whole-codebase review
 
 `HANDOFF.md` §27.1 and §27.6 are the record. Adam's lifetime net from a table is `prize + cashedOut − stake − fee`;
-`myCashedOut` and `myFee` persist with the table (`Review20260905Test.cashingOutCreditsTheChipsItTookOffTheTable`:
+`myCashedOut` and `myFee` persist with the table (`HoldemTableTest.cashingOutCreditsTheChipsItTookOffTheTable`:
 −$200 on the unfixed tree where the truth is −$10). The class, for the third time in this file: **an accounting
 line exercised on only one path.** `--snapshot`'s showdown scene acts every time it is his turn, choosing the
 contextual row BY NAME, and both harnesses pin the world seed.
@@ -849,7 +849,7 @@ contextual row BY NAME, and both harnesses pin the world seed.
 - 🔴 **The status band and your line come from MEASURED ink** (30 and 24 at 100 %: Clear Sans 17 bold inks 25 rows;
   the seat strip gives up the six rows), so no line runs into the hole-card plane under a per-app scale; seat row
   pitches follow the ink, a seat line that would run past its cell is dropped, the holding mark sits under the name's
-  ink. `Review28PaintTest` paints at 130 % on a rasterizer whose ink follows the size.
+  ink. `ScaledPaintTest` paints at 130 % on a rasterizer whose ink follows the size.
 - Counts take `HoldemView.plural` ("1 hand", never "1 hands").
 
 ### 17.2f The fifth whole-codebase review and the third live walk (2026-09-05)

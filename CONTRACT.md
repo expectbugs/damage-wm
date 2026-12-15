@@ -809,11 +809,13 @@ fonts, wraps, heights, planes, styles and the texture cache stay in `XGlasses` a
 today's renders, in two arrangements: the PC's, as today, and the phone's (the phone-side `WindowSource` over a loopback
 PC core, the way `TorrentsTest` drives a remote provider through a loopback host); a difference is fixed or named in
 the window's record (`REPLAN.md` §4, S1). With it `--selfcheck` (more than once), `OracleWalkTest`, the `--*-check`
-harnesses, `tools/lint.py`, `tools/check_apk_wiring.py`, and the window tests, whose window constructors change (47
-sites in 20 files under `core/src/test`: `ActivationTest`, `FeedWindowTest`, `FilesCacheTest`, `FilesTest`,
-`GamesReview20260904Test`, `GamesWindowTest`, `MusicModeTest`, `MusicWindowTest`, `OracleWalkTest`,
-`QueueWhileDownApiTest`, `QueueWhileDownTest`, `Review20260903Test`, `Review20260905Test`, `Review28Test`,
-`Review29Test`, `Review30Test`, `ReviewRound1Test`, `SubstrateTest`, `TmuxTest`, `TorrentsTest`; and `D/Main.kt`,
+harnesses, `tools/lint.py`, `tools/check_apk_wiring.py`, and the window tests, whose window constructors change (these
+files under `core/src/test`: `ActivationTest`, `FeedWindowTest`, `FilesCacheTest`, `FilesTest`, `HoldemTableTest`,
+`HoldemAmountKeyboardTest`, `GamesWindowTest`, `MusicModeTest`, `MusicWindowTest`, `OracleWalkTest`,
+`QueueWhileDownApiTest`, `QueueWhileDownTest`, `GlyphFallbackTest`, `MusicRestoreAndVolumeTest`,
+`HoldemMidDecisionTest`, `ScaleLadderTest`, `MainSummaryBeforeOpenTest`, `ScaledSwitcherTest`, `FontScaleTest`,
+`ShellLoopErrorTest`, `InkLayoutTest`, `StateWordingTest`, `WheelSpinCancelTest`, `CanvasShiftTest`,
+`ShellMenuAndHandOffTest`, `SubstrateTest`, `TmuxTest`, `TorrentsTest`; and `D/Main.kt`,
 `D/SelfCheck.kt`, `D/Snapshot.kt`). **Listed for Adam, not a gate the lead can run:** one live pass per converted
 window through `tools/glassdrive.py` when he is there (`CLAUDE.md`, His calls: every glassdrive line is his).
 
