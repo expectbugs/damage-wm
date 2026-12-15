@@ -3775,7 +3775,7 @@ abstract class CfwTransportBase(
      *
      * The allocator is NOT restarted: after the clear the firmware's baseline is 0 and the session's first image is a
      * keyframe, which rebaselines, so a delta with any fid is taken without a flag; within one instance the fids keep
-     * running (and `Round3Test`'s wrap pin keeps reaching the wrap). Awaited in the warmup's shape — one deferred on
+     * running (and `FidSequenceTest`'s wrap pin keeps reaching the wrap). Awaited in the warmup's shape — one deferred on
      * every copy, re-sent on the warmup's pacing, ended by the ack or the session's sweep — because the next image is
      * the session's keyframe, whose drain would wait on an un-awaited clear's lost ack. Any end of the wait other than
      * the session's own lets the start go on, with one `control` note: a refusal, a first copy released by the

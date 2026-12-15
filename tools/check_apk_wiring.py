@@ -9,6 +9,8 @@ with a class nothing calls and no record of an uncaught error. No Kotlin test an
 
     ./gradlew :phone:assembleRelease      # its own gradle invocation
     python3 tools/check_apk_wiring.py
+    python3 tools/check_apk_wiring.py --for-staging   # also: the APK carries the PC's token (before any staging)
+    python3 tools/check_apk_wiring.py --for-staging --config PATH   # the PC's config from PATH, not ~/.damage/config.json
     python3 tools/check_apk_wiring.py --selftest      # the gate's own checks, on a scratch root; no gradle
 
 It checks, and prints one line each:
@@ -60,6 +62,11 @@ It checks, and prints one line each:
   10. (build C1-P R1 §1) `ShellService.onCreate` reads whether the last run's uncaught-error record is pending
      (`UncaughtRecord.isPending`) before the pickup (in 4's order: the pickup returns null on its "the same again"
      path, which a start loop is) and hands that to its first stack, which steps a stored C1 ladder stage down to 0.
+  11. the token: `phone/build.gradle.kts` puts the PC's token into the APK at build time (`BuildConfig.DAMAGE_TOKEN`,
+     from the gitignored `damage-secrets.properties`), read here from the APK's dex. Without --for-staging an APK
+     without one is said (`no token: not for his phone`) and passes: a gate's build in a worktree has no secrets file.
+     With --for-staging the APK must hold a token and it must equal the `token` of the PC's config, read when the tool
+     runs; the two are compared as SHA-256 hashes and the line says only `present, matches`, `absent` or `differs`.
 Checks 3-10 read the sources as text: they catch a line removed or moved, not a wrong meaning. The
 text is read with its comments blanked by one pass that knows a string from a comment (`blank_comments`).
 
@@ -75,7 +82,7 @@ Exit status: 0 every check holds; 1 a check failed; 2 not judged — no build ou
 read, or one older than the source manifest that does not agree with it (assemble first;
 `--rerun-tasks` if that rewrites nothing).
 """
-import glob, os, re, sys, zipfile
+import glob, hashlib, json, os, re, struct, sys, zipfile
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -98,6 +105,112 @@ _IN_STRING = re.compile(r'\\.|\$\{|"|\n')
 _IN_RAW_STRING = re.compile(r'\$\{|"""+')
 _IN_COMMENT = re.compile(r'/\*|\*/')
 _blanked = {}                   # by the text itself — never by a file's time and size, which two texts can share
+
+
+BUILD_CONFIG = 'Lwm/damage/phone/BuildConfig;'
+FIXTURES = os.path.join(ROOT, 'tools', 'fixtures', 'apk_wiring')
+# the PC's config, read only when --for-staging asks (never shown): its `token` is what the APK must carry
+PC_CONFIG = os.path.join(os.path.expanduser('~'), '.damage', 'config.json')
+
+
+def uleb(b, i):
+    """(value, next offset) of the unsigned LEB128 at `b[i]`."""
+    v = shift = 0
+    while True:
+        x = b[i]
+        i += 1
+        v |= (x & 0x7f) << shift
+        shift += 7
+        if x < 0x80:
+            return v, i
+
+
+def build_config(dex):
+    """{name: value} of the static fields of `wm.damage.phone.BuildConfig` in one dex file's bytes, or None when the
+    file does not define the class. A string's value is its text, a number or a boolean its value; a field past the
+    static-values array has its default (None). The layout is the Dalvik executable format (source.android.com,
+    "Dalvik executable format": header_item offsets 0x38-0x64, string_data_item, field_id_item, class_def_item,
+    class_data_item, encoded_array_item); `phone/build.gradle.kts` puts the token and the server's host in with
+    `buildConfigField`, and the release build is not minified, so the class and its constants are in the APK."""
+    if dex[:4] != b'dex\n':
+        return None
+    u32 = lambda o: struct.unpack_from('<I', dex, o)[0]
+    n_str, str_off, n_type, type_off = u32(0x38), u32(0x3C), u32(0x40), u32(0x44)
+    field_off, n_class, class_off = u32(0x54), u32(0x60), u32(0x64)
+
+    def string(k):
+        o = u32(str_off + 4 * k)
+        _, o = uleb(dex, o)
+        return dex[o:dex.index(b'\0', o)].decode('utf-8', 'surrogatepass')
+    want = None
+    for t in range(n_type):
+        if string(u32(type_off + 4 * t)) == BUILD_CONFIG:
+            want = t
+            break
+    if want is None:
+        return None
+    for c in range(n_class):
+        d = class_off + 32 * c
+        if u32(d) != want:
+            continue
+        data, values = u32(d + 24), u32(d + 28)
+        if not data:
+            return {}
+        n_static, o = uleb(dex, data)
+        for _ in range(3):
+            _, o = uleb(dex, o)
+        names, idx = [], 0
+        for _ in range(n_static):
+            diff, o = uleb(dex, o)
+            _, o = uleb(dex, o)
+            idx += diff
+            names.append(string(u32(field_off + 8 * idx + 4)))
+        out = dict.fromkeys(names)
+        if values:
+            n, o = uleb(dex, values)
+            for name in names[:n]:
+                head = dex[o]
+                kind, arg = head & 0x1f, head >> 5
+                o += 1
+                if kind == 0x1e:                            # VALUE_NULL
+                    continue
+                if kind == 0x1f:                            # VALUE_BOOLEAN: the value is the argument
+                    out[name] = bool(arg)
+                    continue
+                if kind > 0x1a:                             # an array or an annotation: not a BuildConfig constant
+                    return out
+                raw = int.from_bytes(dex[o:o + arg + 1], 'little')
+                o += arg + 1
+                out[name] = string(raw) if kind == 0x17 else raw   # VALUE_STRING: an index into string_ids
+        return out
+    return None
+
+
+def apk_build_config(z):
+    """BuildConfig's static fields from the first of an open APK's dex files that defines the class, or None."""
+    for n in sorted(z.namelist()):
+        if re.fullmatch(r'classes\d*\.dex', n):
+            got = build_config(z.read(n))
+            if got is not None:
+                return got
+    return None
+
+
+def token_line(fields, for_staging, config):
+    """(passes, the line) for the APK's token. Only hashes are compared and nothing of either value is said."""
+    token = (fields or {}).get('DAMAGE_TOKEN') or ''
+    if not for_staging:
+        return True, ('token: present (compared with the PC\'s only under --for-staging)' if token else 'no token: not for his phone')
+    if not token:
+        return False, 'token: absent'
+    try:
+        pc = json.load(open(config, encoding='utf-8')).get('token') or ''
+    except (OSError, ValueError, AttributeError) as e:
+        return False, 'token: the PC\'s cannot be read from %s (%s)' % (config, type(e).__name__)
+    if not pc:
+        return False, 'token: the PC\'s config %s holds none' % config
+    same = hashlib.sha256(token.encode()).digest() == hashlib.sha256(pc.encode()).digest()
+    return same, 'token: present, ' + ('matches' if same else 'differs')
 
 
 def blank_comments(s):
@@ -294,8 +407,9 @@ def listener_constructions(root):
     return out
 
 
-def check(root=ROOT, say=print):
-    """Runs every check on the tree at `root`. Returns the exit status."""
+def check(root=ROOT, say=print, for_staging=False, config=PC_CONFIG):
+    """Runs every check on the tree at `root`; with `for_staging`, the APK's token against the PC's in `config`.
+    Returns the exit status."""
     failed, unjudged, notes = [], [], []
 
     def line(ok, what, why=''):
@@ -379,6 +493,7 @@ def check(root=ROOT, say=print):
                 descriptor = ('L' + APP.replace('.', '/') + ';').encode()
                 in_dex = any(descriptor in z.read(n) for n in z.namelist() if re.fullmatch(r'classes\d*\.dex', n))
                 man = z.read('AndroidManifest.xml') if 'AndroidManifest.xml' in z.namelist() else None
+                fields = apk_build_config(z)
         except zipfile.BadZipFile as e:
             # a build output that cannot be read is not judged (R2: it ended as a Python fault)
             unjudged.append('%s is not a zip (%s): run %s' % (APK_PATH, e, BUILD_TASK))
@@ -390,6 +505,9 @@ def check(root=ROOT, say=print):
                 line(in_dex, 'the APK holds the class %s' % APP, 'no dex file holds its descriptor')
                 line(in_manifest, 'the APK\'s manifest holds the name %s' % APP,
                      'the APK holds no AndroidManifest.xml' if man is None else 'the binary manifest does not hold the string')
+                # 11. the token the phone reaches the PC with (`phone/build.gradle.kts`, from the gitignored
+                #     damage-secrets.properties): an APK staged without it, or with another, cannot reach the PC
+                line(*token_line(fields, for_staging, config))
 
     # 3. DamageApp installs the record
     app_kt = os.path.join(root, 'phone/src/main/kotlin/wm/damage/phone/DamageApp.kt')
@@ -543,11 +661,12 @@ def check(root=ROOT, say=print):
             ('LocalSecret', 'ensure'): [('core/src/main/kotlin/wm/damage/core/web/WebAccess.kt', 'atProcessStart')],
             ('LocalSecret', 'read'): [('core/src/main/kotlin/wm/damage/core/app/DeviceCli.kt', 'run'),
                                       ('core/src/main/kotlin/wm/damage/core/web/WebAccess.kt', 'localSecret')],
-            ('DeviceCli', 'run'): [('desktop/src/main/kotlin/wm/damage/desktop/Main.kt', 'main')]}
+            # the command line's entry: `main` hands its arguments to `desktopMain`, which returns the exit status
+            ('DeviceCli', 'run'): [('desktop/src/main/kotlin/wm/damage/desktop/Main.kt', 'desktopMain')]}
     said_as = {'InstanceLock': 'two PC starts (runShell, hostOnly)', 'AppHost': 'two PC starts (runShell, hostOnly)',
                'WebAccess': 'two PC starts (runShell, hostOnly)', 'Main': 'two PC starts (runShell, hostOnly)',
                'NoticeCore': 'two PC starts (runShell, hostOnly)',
-               'LocalSecret': 'start\'s access state (and the device commands\' client)', 'DeviceCli': 'command line\'s main'}
+               'LocalSecret': 'start\'s access state (and the device commands\' client)', 'DeviceCli': 'command line\'s entry (desktopMain)'}
     for (owner, name), expect in want.items():
         got = callers(root, owner, name)
         line(got == sorted(expect), '%s.%s is called from the %s only' % (owner, name, said_as.get(owner, 'two process starts')),
@@ -793,7 +912,7 @@ def selftest():
     scrap = os.path.join(root, 'Snippet.kt')
     missed, cases = 0, 0
 
-    def outputs(named=True, at=T, net=True, loc=True):
+    def outputs(named=True, at=T, net=True, loc=True, dex2=None):
         """The stand-in build outputs, with or without the application's name in them (and the network and location
         permissions in the merged manifest), last written at `at`."""
         for f in (merged, apk):
@@ -805,6 +924,8 @@ def selftest():
         with zipfile.ZipFile(apk, 'w') as z:
             z.writestr('classes.dex', b'..' + (('L' + APP.replace('.', '/') + ';').encode() if named else b'') + b'..')
             z.writestr('AndroidManifest.xml', (APP if named else 'wm.damage.phone.MainActivity').encode('utf-16-le'))
+            if dex2:
+                z.writestr('classes2.dex', open(os.path.join(FIXTURES, dex2), 'rb').read())
         for f in (merged, apk):
             os.utime(f, (at, at))
 
@@ -819,9 +940,9 @@ def selftest():
         assert n == 1, 'the source manifest\'s <application> has no android:name to stand in for'
         return text
 
-    def run():
+    def run(**kw):
         out = []
-        return check(root=root, say=out.append), out
+        return check(root=root, say=out.append, **kw), out
 
     def case(title, notes):
         nonlocal missed, cases
@@ -1070,6 +1191,45 @@ def selftest():
                           '(Prefs(this).target, c1StepDown = lastRun != null)'] else ''] if n])
         open(svc_path, 'w', encoding='utf-8').write(svc_kept)
 
+        # 11. the token. The two dex files are D8's output for a stand-in BuildConfig (tools/fixtures/apk_wiring/: its
+        #     source, a made-up token; one with the token empty); the PC's config is written here, never read from ~/.damage
+        source(real, T - 3600)
+        fixture = open(os.path.join(FIXTURES, 'BuildConfig.java'), encoding='utf-8').read()
+        known = re.search(r'DAMAGE_TOKEN = "([^"]+)"', fixture).group(1)
+        same, other, empty = (os.path.join(root, n) for n in ('same.json', 'other.json', 'empty.json'))
+        json.dump({'token': known, 'contentPort': 7401}, open(same, 'w'))
+        json.dump({'token': known[::-1]}, open(other, 'w'))
+        json.dump({'contentPort': 7401}, open(empty, 'w'))
+        for title, dex2, kw, want, code_want in (
+                ('no BuildConfig in the APK, no flag: said, and it passes', None, {}, 'ok    no token: not for his phone', 0),
+                ('an empty token, no flag: said, and it passes', 'BuildConfig-empty.dex', {}, 'ok    no token: not for his phone', 0),
+                ('a token, no flag: present, not compared', 'BuildConfig-token.dex', {}, 'ok    token: present (compared', 0),
+                ('--for-staging, the PC\'s token: present, matches', 'BuildConfig-token.dex', {'for_staging': True, 'config': same},
+                 'ok    token: present, matches', 0),
+                ('--for-staging, another token: differs, FAIL', 'BuildConfig-token.dex', {'for_staging': True, 'config': other},
+                 'FAIL  token: present, differs', 1),
+                ('--for-staging, an empty token: absent, FAIL', 'BuildConfig-empty.dex', {'for_staging': True, 'config': same},
+                 'FAIL  token: absent', 1),
+                ('--for-staging, no BuildConfig at all: absent, FAIL', None, {'for_staging': True, 'config': same}, 'FAIL  token: absent', 1),
+                ('--for-staging, a PC config with no token: FAIL', 'BuildConfig-token.dex', {'for_staging': True, 'config': empty},
+                 'FAIL  token: the PC\'s config', 1),
+                ('--for-staging, no PC config: FAIL', 'BuildConfig-token.dex', {'for_staging': True, 'config': os.path.join(root, 'none.json')},
+                 'FAIL  token: the PC\'s cannot be read', 1)):
+            outputs(dex2=dex2)
+            code, out = run(**kw)
+            shown = [l for l in out if known in l or known[::-1] in l]
+            case('token: ' + title,
+                 [n for n in ['exit %d, not %d' % (code, code_want) if code != code_want else '',
+                              'said %r' % [l for l in out if 'token' in l] if not said(out, want) else '',
+                              'a token\'s value is in the output: %r' % shown if shown else ''] if n]
+                 + ['said: ' + l for l in said(out, 'FAIL', 'NOT JUDGED') if 'token' not in l])
+        with open(os.path.join(FIXTURES, 'BuildConfig-token.dex'), 'rb') as f:
+            fields = build_config(f.read())
+        case('token: D8\'s BuildConfig is read whole (the token, the server\'s host, a port, a boolean)',
+             [] if fields and fields.get('DAMAGE_TOKEN') == known and fields.get('SERVER_HOST') == '192.0.2.1'
+             and fields.get('CONTENT_PORT') == 7401 and fields.get('DEBUG') is False else ['read %r' % sorted(fields or {})])
+        outputs()
+
         # the reader of Kotlin text itself: what must stay, what must be blanked, and nothing may move
         q3 = '"' * 3
         for title, text, kept, blanked in (
@@ -1111,8 +1271,14 @@ def selftest():
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--selftest']:
+    a = sys.argv[1:]
+    if a == ['--selftest']:
         sys.exit(selftest())
-    if sys.argv[1:]:
+    staging = '--for-staging' in a
+    a = [x for x in a if x != '--for-staging']
+    config = PC_CONFIG
+    if a[:1] == ['--config'] and len(a) == 2 and staging:
+        config, a = a[1], []
+    if a:
         sys.exit(__doc__)
-    sys.exit(check())
+    sys.exit(check(for_staging=staging, config=config))

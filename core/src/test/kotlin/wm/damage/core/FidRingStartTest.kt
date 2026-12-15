@@ -35,7 +35,7 @@ import wm.damage.core.wire.Pb
  * 1. Its first delta then hits the fid the last instance put there and is skipped in silence (`cfw_diag`'s exact-hit
  * rule, `DESIGN.md` §8.2), and nothing on the host sees it: belief and the mirror both hold the whole picture. Fixed: one
  * awaited start gate after the warmup's ack sends mode 7 sub 0, which clears the ring on both lenses; the allocator is
- * not restarted (`Round3Test`'s wrap pin keeps reaching the wrap). A refusal, or a first copy released by the second's
+ * not restarted (`FidSequenceTest`'s wrap pin keeps reaching the wrap). A refusal, or a first copy released by the second's
  * ack, is one `control` note and the start goes on; not sent when this session's READ says Silent Mode. Each pin is
  * watched to fail as the build report's pins table says.
  */

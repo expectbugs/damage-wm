@@ -25,7 +25,7 @@ import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
 
 /** Review round 7 regressions: rollback cost after many copies, batch bytes. */
-class Round7Test {
+class RollbackAndBatchCapTest {
 
     private class Rig(scope: CoroutineScope) {
         val sim = GlassFirmwareSim()

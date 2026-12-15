@@ -266,7 +266,7 @@ contracts, Cached text on and off, priced against §3.9; `PopoverCheckTest`: two
 exactly the open list) · `tools/damage-show --selftest` (the CLI's exit codes 0–3 and its words against a stand-in
 service on a loopback port it binds itself, in a temp data directory) · `python3 tools/lint.py` exits 0 · the
 batteries per `CLAUDE.md`. None reads a refused
-flush's rollback over a notch's pending copy in a box's body (`Round7Test.rollbackAfterManyCopiesStaysBounded` reads
+flush's rollback over a notch's pending copy in a box's body (`RollbackAndBatchCapTest.rollbackAfterManyCopiesStaysBounded` reads
 a lost flush's rollback under slide copies) — P8's.
 
 ## 8. Build order (as built)

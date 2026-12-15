@@ -27,9 +27,9 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 - The popover stages P5–P7c (asks answered on the glasses, cards and asks from Claude Code through
   `tools/damage-show`, charts and pictures in a card, `Popover width`, `desktop --popover-check`) and Music's Bars,
   Mirror bars (V1a), Meter (V1b) and Pulse (V1c), played by the glasses.
-- In work: P7n, a notice keeps three body lines at the 100 % face (his ruling of 2026-12-12: "3 is good"), on
-  `wip/087-pop7n` (`588e02d4`, pushed). Its gate is red on one ship act of `ConformanceVectorTest` (20 of 20 on the
-  branch, 0 of 20 on `main`); its fix lands before the code cleanup starts.
+- P7n (his ruling of 2026-12-12: "3 is good"): a notice shows three body lines again at Clear Sans 85/100 % and Fira
+  Sans 115 % (6 px less room around its text there; the box still 104 px), and an ask there three body lines with one
+  row line fewer in sight before its rows scroll (at 352: 3 + 6, was 2 + 7).
 - The firmware candidate is the fork's `anim1` (`4ddb8eb5`, features `0x11fdff`), `c4` (`0bfb369f`, `0x3dff`)
   beside it. The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` were pushed to his own fork repository on
   2026-12-14 on his word. Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
@@ -55,8 +55,8 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 ## Next
 
-0. The cleanup (his word of 2026-12-14: "Land P7n, then freeze"): this documents pass, P7n's fix, then the code
-   cleanup (`CLEANUP.md`): the gate's selector; virtual time for the shell's tests, after a spike; `Shell.kt` and
+0. The cleanup (his word of 2026-12-14: "Land P7n, then freeze"): P7n has landed; the code cleanup
+   (`CLEANUP.md`) runs: the gate's selector; virtual time for the shell's tests, after a spike; `Shell.kt` and
    `CfwTransportBase.kt` cut by a script; the tests' names; the comments, last. No feature work while its code steps run.
 1. The C4 flash sitting (0.87 is on his devices).
 2. K5S (Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed), then P7d (the popover
