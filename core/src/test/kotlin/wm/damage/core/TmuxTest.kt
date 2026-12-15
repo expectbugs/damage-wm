@@ -487,6 +487,28 @@ class TmuxProviderTest {
     }
 }
 
+/** The provider starts its status and capture loops while it is constructed. On a dispatcher that runs a launched
+ *  coroutine at once, each loop's first pass runs before the constructor returns: a field that pass reads and that is
+ *  not yet set ends the loop, and the provider then makes no capture again. */
+class TmuxProviderStartTest {
+
+    @Test
+    fun theLoopsFirstPassesRunInsideTheConstructorAndFindEveryFieldSet() {
+        val failed = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> failed.add(e) })
+        val p = LocalTmuxProvider(listOf(TmuxHostCfg("local")), TmuxConfig(), scope, FakeExec(),
+            statusPacingMs = 60_000, capturePacingMs = 60_000)
+        try {
+            assertEquals(emptyList(), failed.map { it.stackTraceToString().lines().take(3).joinToString(" | ") },
+                "what failed in a loop started by the constructor")
+        } finally {
+            p.close()
+            scope.cancel()
+        }
+    }
+}
+
 // ------------------------------------------------------------------ the wire
 class TmuxNetTest {
 
