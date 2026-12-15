@@ -12,8 +12,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import wm.damage.core.comp.CachedText
 import wm.damage.core.geom.Rect
@@ -314,7 +316,12 @@ class TmuxScrollTest {
             p.status()
             svc.on { (w.view() as WindowView.ListView).onCommit(0) }
             body(w, p, svc)
-        } finally { scope.cancel(); svc.loop.shutdownNow() }
+        } finally {
+            // the window's wraps post their result to the loop: they end first, then the loop (a wrap still on its way
+            // posted to an executor already ended, and its failure was nobody's)
+            runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
+            svc.loop.shutdownNow()
+        }
     }
 
     private fun up(w: TmuxWindow, svc: LoopServices) = svc.on { (w.view() as WindowView.CanvasView).onScroll!!(-1) }
