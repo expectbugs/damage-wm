@@ -159,7 +159,7 @@ class MenuSurface(private val text: TextRasterizer) {
      * #7). The design numbers — an 18 px title band and a 24 px row pitch —
      * are the floors, kept exactly on a face that inks 24 or less; above them
      * the band and the pitch follow the measured ink (Clear Sans 17 inks 25:
-     * a 26 pitch at 100 %, POP P7c), since under the global font scale the
+     * a 26 pitch at 100 %), since under the global font scale the
      * title's baseline fell below its own rule and the rows' descenders ran
      * into the next row's caps. Even values only (the box is a damage rect).
      */
@@ -488,7 +488,7 @@ class NoticeSurface(private val text: TextRasterizer) {
      * The box's vertical rhythm, MEASURED from the chrome face (review §28
      * #10, the menu's rule applied here): a 16 px source band and a 24 px
      * body pitch are the floors, kept exactly on a face that inks 24 or less;
-     * above them both follow the ink (Clear Sans 17 inks 25: a 26 pitch at
+     * above them both follow the ink (Clear Sans 17 inks 25, measured on the PC's rasterizer: a 26 pitch at
      * 100 %), since under the global font scale the source line's baseline
      * fell below its rule and the body lines ran into each other. Even values
      * only (the box is a damage rect). The line count follows from the room
@@ -517,12 +517,12 @@ class NoticeSurface(private val text: TextRasterizer) {
     private fun roomFor(l: Layout, pad: Int): Int = ((l.notificationMax.h - srcH() - RULES - pad) / pitch()).coerceIn(1, 3)
 
     /**
-     * POP P7n (his ruling 2026-12-12, "3 is good"): the room between a notice's rules and its body, a function of the face alone as
-     * [pitch] is — [PAD] where that already gives the most body lines the bound allows, [PAD_TIGHT] where the smaller padding buys a
-     * line. Clear Sans 17 inks 25: three pitches of 26 make a 110 px box at [PAD], 104 at [PAD_TIGHT], so it shows three lines
-     * again; a face that inks 24 or less, 115 % and 130 % keep [PAD] and their pictures. The same for every notice of the face,
-     * whatever its line count and form, an ask's too (P7nF, `decisions.md` D269 item 2: one rule for every notice-style box of a
-     * face, so an ask's box is the box its program was laid out for and the glasses play its timer).
+     * The room between a notice's rules and its body, a function of the face alone as [pitch] is — [PAD] where that already gives
+     * the most body lines the bound allows, [PAD_TIGHT] where the smaller padding buys a line. Clear Sans 17 inks 25 (measured, the
+     * PC's rasterizer): three pitches of 26 make a 110 px box at [PAD], 104 at [PAD_TIGHT], so it shows three lines; a face that
+     * inks 24 or less, 115 % and 130 % keep [PAD] and their pictures. The same for every notice of the face, whatever its line
+     * count and form, an ask's too: one rule for every notice-style box of a face, so a box is the box the program of its line
+     * count was laid out for (the glasses play a timer only for a count that has a program).
      */
     fun bodyPad(l: Layout): Int = if (roomFor(l, PAD_TIGHT) > roomFor(l, PAD)) PAD_TIGHT else PAD
     /** The part of [pad] above the body: half, on the row grid (6 of 12, 2 of 6); the rest is below it. */
@@ -545,7 +545,7 @@ class NoticeSurface(private val text: TextRasterizer) {
         }
         if (silent) {
             val cx = l.safe.x + l.safe.w / 2
-            val h = srcH() + RULES + bodyPad(l) + pitch()        // 56 on a face that inks 24 or less, 52 at Clear Sans 17 (P7n)
+            val h = srcH() + RULES + bodyPad(l) + pitch()        // 56 on a face that inks 24 or less, 52 at Clear Sans 17 (measured, the PC's rasterizer)
             return Rect(Geometry.snapX(cx - SILENT_W / 2), Geometry.snapY(l.content.y + l.content.h / 2 - h / 2), SILENT_W, h)
         }
         return windowBox(linesFor(n, l, w ?: wrapped(n, l)), l)
@@ -856,7 +856,7 @@ class NoticeSurface(private val text: TextRasterizer) {
          * the box's strings as draws and sent its text as pixels (437 B for a one-line box where a step is 80).
          */
         const val BAR_INSET = 8
-        /** POP P7n ([bodyPad]): a notice's two rules (the top one under the source band, the bottom one), 2 px each. */
+        /** A notice's two rules (the top one under the source band, the bottom one), 2 px each; [bodyPad] reads them. */
         const val RULES = 4
         /** The design's padding between the rules and the body: 6 above, 6 below. */
         const val PAD = 12

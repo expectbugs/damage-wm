@@ -3420,9 +3420,9 @@ class Shell(
     private fun noticeLayoutKey(st: LinkState): List<Any>? {
         if (st.flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE == 0) return null
         val region = CfwModes.noticeRegion(st.cacheSize, st.bind) ?: return null
-        // POP P7n: the boxes themselves (their line counts, pitch and padding follow the face), not their count alone — two faces of
-        // one count and one source band lay out different boxes (Fira Sans and Clear Sans at 100 %: three lines each, pitches 24 and
-        // 26; a Font change between them re-lays nothing else: NoticeEngineTest's P7nF pin)
+        // The boxes themselves (their line counts, pitch and padding follow the face), not their count alone — two faces of one
+        // count and one source band lay out different boxes (Fira Sans and Clear Sans at 100 %: three lines each, pitches 24 and
+        // 26, measured on the PC's rasterizer); a Font change between them re-lays nothing else
         return listOf(region.first, layout.notificationMax, layout.content, notifications.surface.ruleOffset(),
             (1..notifications.surface.maxLines(layout)).map { notifications.surface.windowBox(it, layout) }, settings.depth, settings.popupFade, settings.popupSlide, settings.popupLength, settings.popupFrames)
     }
@@ -3443,7 +3443,7 @@ class Shell(
             noticeProgsFor != noticeLayoutKey(st) -> "its programs are not laid out for this layout yet"
             else -> null
         }
-        // P7nF: every box of the face, an ask's too, has the face's padding ([NoticeSurface.bodyPad]), so a box of [lines] lines is
+        // Every box of the face, an ask's too, has the face's padding ([NoticeSurface.bodyPad]), so a box of [lines] lines is
         // the box the program of that count was laid out for
         val lines = notifications.surface.linesFor(n, layout)
         val p = if (why == null) noticeProgs.firstOrNull { it.style == style && it.lines == lines } else null
