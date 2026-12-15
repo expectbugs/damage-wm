@@ -2990,7 +2990,7 @@ class MainLocalShellTest {
      *  only at the wake) — Main is staged again behind the clock for the height the wake brings, and the wake keeps that
      *  staging: nothing dropped, the first flush binds the list. */
     @Test
-    fun aHeightSetBehindTheClockIsStagedForAndKeptAtTheWake_BP(): Unit = virtualTest {
+    fun aHeightSetBehindTheClockIsStagedForAndKeptAtTheWake_BP(): Unit = runBlocking {   // real time: a shell that stages and drops without pause must run into this test's waits, and on a stepped clock no time passes while it spins
         val r = Rig(Taps.REPORT)
         try {
             r.upOn("SILENT")
