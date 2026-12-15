@@ -99,6 +99,8 @@ class LensLinesTest {
         cut to third
     }
 
+    // real time: its windows' acts run on the memory record's executor, Torrents' listing and Music's library calls on
+    // Dispatchers.IO and Games' bot on Dispatchers.Default — threads the stepped clock does not see
     @Test
     fun theLastLineOfAThreeLineLensIsTextOnTextRows_K4d(): Unit = runBlocking {
         for (which in listOf("tables", "standings", "queue", "listing")) withList(which, 6) { r, win ->

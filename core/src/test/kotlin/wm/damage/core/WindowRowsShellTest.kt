@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import wm.damage.core.gfx.IconKind
 import wm.damage.core.motion.ScrollEffect
@@ -39,7 +38,7 @@ class WindowRowsShellTest {
      *  across the wrap is local, its END the window's own paint (belief equals both lenses with no held band flush); Main's
      *  staging stands; another list in front is staged beside it, and the list that left says nothing (K4c). */
     @Test
-    fun aWindowsListIsStagedOnTextRowsAndItsNotchesAreLocal_K4b(): Unit = runBlocking {
+    fun aWindowsListIsStagedOnTextRowsAndItsNotchesAreLocal_K4b(): Unit = virtualTest {
         val win = TextWin(12)
         val r = rig(win)
         try {
@@ -71,7 +70,7 @@ class WindowRowsShellTest {
      *  written, the entries SET again; the staging and its mark kept, and the notches after it draw the new paint. A change
      *  under the band alone is found by the compose compare. */
     @Test
-    fun aChangedRowIsWrittenInPlaceByTheShell_K4b(): Unit = runBlocking {
+    fun aChangedRowIsWrittenInPlaceByTheShell_K4b(): Unit = virtualTest {
         val win = TextWin(12)
         val r = rig(win)
         win.rows.lens[0] = "lens 12"
@@ -108,7 +107,7 @@ class WindowRowsShellTest {
     /** K4b item 4: a row past its record's room stages the list whole, once while it stays in front; the next such row keeps its
      *  staged record, said once, and the phone paints it after the notch. */
     @Test
-    fun aRowPastItsRoomStagesTheListWholeOnce_K4b(): Unit = runBlocking {
+    fun aRowPastItsRoomStagesTheListWholeOnce_K4b(): Unit = virtualTest {
         val win = TextWin(12)
         val r = rig(win)
         try {
@@ -139,7 +138,7 @@ class WindowRowsShellTest {
     /** K4b item 2 (D103 item 7), K4d (D134 item 1): Scramble and Matrix on a window's list at stage 6, by the app's own row, the
      *  pans re-made alone; what text rows do not play plays Slide or Depth, said. At stage 5 the row and the strip form are as today. */
     @Test
-    fun anAppsScrollEffectOffersScrambleOnTextRows_K4b(): Unit = runBlocking {
+    fun anAppsScrollEffectOffersScrambleOnTextRows_K4b(): Unit = virtualTest {
         val win = TextWin(12)
         val r = rig(win)
         try {
