@@ -285,7 +285,7 @@ def selftest():
     full = 'compile shell vec fuzz fuzzreal walk desk coreall deskall lint apk battery'
     # 1. paths, no git (a `.py` is read from this tree for its --selftest)
     T, D = 'core/src/test/kotlin/wm/damage/core/', 'desktop/src/test/kotlin/wm/damage/desktop/'
-    tmux = 'SgrTest,TermRenderTest,FlowRenderTest,TmuxProviderTest,TmuxNetTest,TmuxWindowTest,TmuxScrollbackTapTest'
+    tmux = 'SgrTest,TermRenderTest,FlowRenderTest,TmuxProviderTest,TmuxProviderStartTest,TmuxNetTest,TmuxWindowTest,TmuxScrollbackTapTest'
     for paths, want in (
             (['REMINDER.md', '.claude/agents/damage-builder.md', 'archive/HANDOFF.md'], ''),
             (['DESIGN.md', 'README.md'], 'lint'),
