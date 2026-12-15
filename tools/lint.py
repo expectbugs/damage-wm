@@ -665,6 +665,8 @@ IMP_KNOWN = {    # (file under IMP_DIR, the other side's package it names), read
     # the glasses side naming the kernel: 5 files, 5 pairs
     ("shell/Notifications.kt", "app"), ("shell/SettingsCore.kt", "app"), ("shell/SettingsMigration.kt", "app"),
     ("shell/Shell.kt", "app"), ("shell/WindowContract.kt", "app"),
+    # Shell.kt's functions that name the kernel, in the files they were cut into
+    ("shell/ShellInput.kt", "app"), ("shell/ShellNotices.kt", "app"), ("shell/ShellTypography.kt", "app"),
 }
 
 

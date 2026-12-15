@@ -148,7 +148,7 @@ class LoopWatch(
         try {
             val what = t.what()
             val frames = t.thread.stackTrace
-            val inShell = frames.any { it.className == SHELL_CLASS || it.className.startsWith("$SHELL_CLASS\$") }
+            val inShell = frames.any { isShellFrame(it) }
             val text = "the shell's loop has not finished one turn for ${credited / 1000} s of running time " +
                 "(${(now - t.since) / 1000} s on the clock): it is handling $what on thread ${t.thread.name} (${t.thread.state}); " +
                 (if (inShell) "the frames are that thread's" else "that thread is not in the shell's code now (the turn " +
@@ -185,7 +185,18 @@ class LoopWatch(
         const val MAX_CREDIT_PERIODS = 2L
         /** The status the PC's hook ends the JVM with (any status is restarted; supervise-daemon only logs it). */
         const val EXIT_STATUS = 70
-        /** The loop's class: a frame of it or of one of its inner classes (its coroutine bodies) is the shell's. */
-        private const val SHELL_CLASS = "wm.damage.core.shell.Shell"
+        /**
+         * The shell's code on the JVM: the class `Shell`, and the class of each file its functions were cut into
+         * (an extension `fun Shell.x` in `ShellPump.kt` runs in `ShellPumpKt`). A list, not a `Shell…Kt` pattern: the
+         * package holds other `Shell…` classes (the keeper, the settings, the state, the stall's own exception) whose
+         * frames are not the loop's, and a pattern would take any file of theirs that gained a top-level function.
+         */
+        private val SHELL_CODE = listOf("Shell", "ShellAtlasKt", "ShellComposeKt", "ShellInputKt", "ShellLedgerKt", "ShellLinkKt",
+            "ShellMotionKt", "ShellNoticesKt", "ShellPowerKt", "ShellProbeKt", "ShellPumpKt", "ShellTransitionsKt",
+            "ShellTypographyKt", "ShellWheelKt").mapTo(HashSet()) { "wm.damage.core.shell.$it" }
+
+        /** A frame is the shell's when its class, up to the first `$` (an inner class, a coroutine body such as
+         *  `ShellPumpKt$pumpTurn$1`), is one of [SHELL_CODE]. */
+        internal fun isShellFrame(f: StackTraceElement): Boolean = f.className.substringBefore('$') in SHELL_CODE
     }
 }

@@ -16,7 +16,8 @@ The rules (CLEANUP.md, step 1a; CLAUDE.md, Gates):
     `bastion/`, `windows/files/`, `windows/torrents/`; `firmware/`; the files in FULL_FILES, each with its reason;
   - `shell/Shell.kt` by section (`git diff -U0` hunks against its `// ----` markers): a hunk in a section LEAN_SECTIONS
     names is the lean path plus `walk fuzz`; every other hunk is the full path — text above the first marker, every
-    section the table does not name, and any marker added later;
+    section the table does not name, and any marker added later; the files Shell.kt's lean sections were cut into
+    (LEAN_WALK_FILES) take what those sections took: the lean path, `apk` and `walk fuzz`;
   - everything else: LEAN, with `apk` when `:core`'s main code or build, `:phone`, the build's own files or the APK's
     wiring check changed (tests alone do not change the APK).
 The line is the union of what each path asks; `coreall` runs every class `fast` runs, so a line with `coreall` drops
@@ -28,7 +29,7 @@ one; `--lane` merges its words, one `classes=` (and `dclasses=`, `selftest=`) ho
 for the caller (`stagegate`); the gate itself skips a word it does not know.
 Before a line is printed, the tables are checked against this tree: each lean section's marker present once and its
 section ending at the marker its row names, a marker for each part CLAUDE.md puts on the full path, each FULL_FILES
-path present. A failed check prints one line saying which on stderr and no step line.
+and LEAN_WALK_FILES path present. A failed check prints one line saying which on stderr and no step line.
 Exit status: 0 a line was printed; 1 the selftest failed; 2 git could not answer (no such BASE); 3 the tables do not
 match this tree."""
 import os, re, subprocess, sys
@@ -64,6 +65,19 @@ FULL_FILES = {
     CORE + 'shell/ShellKeeper.kt': "the session keeper: starts, stops and starts again the shell's transport",
     CORE + 'shell/MainLocalCheck.kt': "`--local-check`'s core: Main's bound-list messages to the firmware model",
     CORE + 'shell/WindowListCheck.kt': "`--local-check`'s window lists: DISCARD, LIST and COMMIT to the firmware model",
+    # Shell.kt's functions, cut into files of its package by section; the sections' markers stay in Shell.kt (below).
+    # The two files of lean sections only are in LEAN_WALK_FILES.
+    CORE + 'shell/ShellPump.kt': "the flush pump: one mode-8 flush per frame, its lease and its rects; the shell's submits",
+    CORE + 'shell/ShellAtlas.kt': 'the cached text: the glyph atlas the glasses hold, its writes and its growth',
+    CORE + 'shell/ShellLedger.kt': "page staging and the cache count's reader: cache writes and what the cache holds",
+    CORE + 'shell/ShellWheel.kt': "the wheel's block resident in Main's region: its cache writes and bound list",
+    CORE + 'shell/ShellTransitions.kt': "the transitions: motion programs and PLAYs on the glasses",
+    CORE + 'shell/ShellMotion.kt': 'the emblem block, the held lanes, Global Pulse and local input: motion programs and cache writes',
+    CORE + 'shell/ShellNotices.kt': "the notices' lanes, the ticks and the notice's timer on the engine: PLAY programs",
+    CORE + 'shell/ShellLink.kt': "the shell's side of the transport: link states, events, the session's start",
+    CORE + 'shell/ShellPower.kt': "the queue while the link is down, the low-battery latch, the power notes, the shell asleep",
+    CORE + 'shell/ShellTypography.kt': "typography: the faces and styles every cached glyph is drawn with",
+    CORE + 'shell/ShellProbe.kt': "the probe `txbench`: its PLAYs on the glasses, one at a time",
     CORE + 'gfx/Codec.kt': "the firmware's codec chain: RLE, Pack, `Zl.encodeCfw` (the bytes of modes 3, 6 and 8)",
     CORE + 'geom/FidTracker.kt': 'the fid rule: never a fid on the wire twice',
     CORE + 'geom/Geometry.kt': "the compositor's gate on every emit: panel bounds, the 4x2 grid, the fid budget, frame sizes",
@@ -78,6 +92,12 @@ FULL_FILES = {
     DESK + 'PopoverCheck.kt': "`--popover-check`: each op's wire bytes priced, a spy over the transport",
     'phone/src/main/kotlin/wm/damage/phone/BleTransport.kt': "the phone's transport",
     'gradle/libs.versions.toml': "the versions of the BLE library the phone's transport runs on, and of coroutines",
+}
+# The files of Shell.kt's cut that hold only its lean sections: a change there asks for what a hunk in those sections
+# of Shell.kt asks (the lean path, `apk`, `walk fuzz`).
+LEAN_WALK_FILES = {
+    CORE + 'shell/ShellInput.kt': 'input, exclusive, menu, keyboard, modes, switcher (the lean sections of the same names)',
+    CORE + 'shell/ShellCompose.kt': 'compose, slides (the lean sections of the same names)',
 }
 APK_FILES = ('build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'tools/check_apk_wiring.py')
 # Shell.kt's LEAN sections: (the marker's words, the words of the marker that ends the section, what it holds). Each was
@@ -109,6 +129,8 @@ def path_steps(path):
         return ({'lint'} if path == 'DESIGN.md' else set()), 'document'
     if path.startswith(FULL_DIRS) or path in FULL_FILES:
         return set(FULL), 'full'
+    if path in LEAN_WALK_FILES:
+        return LEAN | {'apk', 'walk', 'fuzz'}, 'lean + apk + walk fuzz'
     apk = path.startswith('phone/') or path.startswith('gradle/') or path in APK_FILES or (
         path.startswith('core/') and not path.startswith('core/src/test/'))
     return LEAN | ({'apk'} if apk else set()), 'lean' + (' + apk' if apk else '')
@@ -224,6 +246,7 @@ def tree_problems():
         out += ['Shell.kt has no marker for %s' % part for part, pat in FULL_PARTS.items()
                 if not any(re.search(pat, t, re.I) for t in titles)]
     out += ['%s is in FULL_FILES and gone' % f for f in FULL_FILES if not os.path.isfile(os.path.join(ROOT, f))]
+    out += ['%s is in LEAN_WALK_FILES and gone' % f for f in LEAN_WALK_FILES if not os.path.isfile(os.path.join(ROOT, f))]
     return out
 
 
@@ -260,6 +283,8 @@ def listing():
         print('full  %-62s %4d files' % (d, n))
     for f, why in FULL_FILES.items():
         print('full  %-62s %s%s' % (f, '' if os.path.isfile(os.path.join(ROOT, f)) else 'MISSING  ', why))
+    for f, why in LEAN_WALK_FILES.items():
+        print('walk  %-62s %s%s' % (f, '' if os.path.isfile(os.path.join(ROOT, f)) else 'MISSING  ', why))
     lean = {t for t in [t for _, t in markers(open(os.path.join(ROOT, SHELL), encoding='utf-8').read())] if not is_full(t)}
     for at, t in markers(open(os.path.join(ROOT, SHELL), encoding='utf-8').read()):
         why = next((w for p, _, w in LEAN_SECTIONS.values() if re.search(p, t, re.I)), '') if t in lean else ''
@@ -282,6 +307,7 @@ def selftest():
         if got != want:
             bad.append(what)
     lean, lean_apk = 'compile vec fast deskall lint', 'compile vec fast deskall lint apk'
+    lean_walk = 'compile vec fuzz walk fast deskall lint apk'      # lean + apk with `walk fuzz`, in the gate's order
     full = 'compile shell vec fuzz fuzzreal walk desk coreall deskall lint apk battery'
     # 1. paths, no git (a `.py` is read from this tree for its --selftest)
     T, D = 'core/src/test/kotlin/wm/damage/core/', 'desktop/src/test/kotlin/wm/damage/desktop/'
@@ -300,6 +326,10 @@ def selftest():
             (['tools/check_apk_wiring.py'], lean_apk + ' selftest=tools/check_apk_wiring.py'),
             (['tools/gate_steps.py', 'tools/lint.py'], lean + ' selftest=tools/gate_steps.py,tools/lint.py'),
             ([DESK + 'Main.kt'], lean), (['design/render_shots.py'], lean),
+            # Shell.kt's cut: a file of its lean sections takes what those sections took in Shell.kt (lean + `walk
+            # fuzz`), one of a full section the full path
+            ([CORE + 'shell/ShellInput.kt'], lean_walk), ([CORE + 'shell/ShellCompose.kt'], lean_walk),
+            ([CORE + 'shell/ShellPump.kt'], full),
             (['phone/src/main/kotlin/wm/damage/phone/BleTransport.kt'], full),
             ([DESK + 'BlueZTransport.kt', T + 'X.kt'], full),
             (['firmware/make_vectors.py'], full), (['DESIGN.md', CORE + 'wire/Frames.kt'], full),
@@ -330,7 +360,6 @@ def selftest():
             ('a hunk across a marker', [(5, 2, 6, 2)], [('old', 5, 'menu'), ('old', 6, 'pump'), ('new', 6, 'menu'), ('new', 7, 'pump')])):
         case('hunks: ' + what, hunk_sections(old, new, hunks), want)
     sh = [SHELL, T + 'MainLocalShellTest.kt']
-    lean_walk = 'compile vec fuzz walk fast deskall lint apk'      # lean + apk with `walk fuzz`, in the gate's order
     lean_sh = lean_walk + ' classes=MainLocalShellTest'
     full_sh = full + ' classes=MainLocalShellTest'
     case('Shell.kt changed under lean sections only', steps_for(sh, ['menu', 'switcher', 'chrome']), lean_sh)

@@ -1,0 +1,54 @@
+# The table for tools/move_functions.py: Shell.kt cut by its section markers (CLEANUP.md, step 3). No line numbers:
+# a row names a marker's exact title, so the cut can be made again on a changed Shell.kt. A marker opens a section of
+# the class's own functions, also the one inside the nested WindowListBind (K4c), as tools/gate_steps.py reads them.
+# The sections not listed stay in Shell.kt: state, set-up, loop, Encode's cells, chrome, misc, sync, and K4c (the
+# lead's groups do not name it). Main's bound list and a window's list, bound, are not listed either: their functions
+# that could move come to 26 lines, under the 100 the lead set for a file of their own, so they stay.
+section	§72: the queue while down	ShellPower.kt
+section	0.64: the low-battery latch	ShellPower.kt
+section	0.64: the `power` notes	ShellPower.kt
+section	input	ShellInput.kt
+section	exclusive (§4.9)	ShellInput.kt
+section	menu	ShellInput.kt
+section	keyboard (§4.8)	ShellInput.kt
+section	modes	ShellInput.kt
+section	switcher	ShellInput.kt
+section	notices	ShellNotices.kt
+section	ticks	ShellNotices.kt
+section	build K1-4a: the notice's timer on the engine	ShellNotices.kt
+section	stage A1: the emblem block	ShellMotion.kt
+section	Music's motion update, stage L: the held lanes	ShellMotion.kt
+section	C3 stage TXB: the probe `txbench`	ShellProbe.kt
+section	build C4 K5: Global Pulse (`FIRMWARE.md` §8.6, §8.9; D84)	ShellMotion.kt
+section	build C2: local input (`FIRMWARE.md` §6.7)	ShellMotion.kt
+section	transport	ShellLink.kt
+section	cached text (§40)	ShellAtlas.kt
+section	page staging (§66)	ShellLedger.kt
+section	the count's one reader (0.64). The envelope, `FORK.md` §3.8: (a) [ledgerReset] at a session	ShellLedger.kt
+section	the cache count's one reader (0.64)	ShellLedger.kt
+section	the shell asleep (§36, §37.0; 0.64: the reason)	ShellPower.kt
+section	C3 DW-1a: the wheel's block resident in Main's region	ShellWheel.kt
+section	compose	ShellCompose.kt
+section	typography (Style.kt)	ShellTypography.kt
+section	slides	ShellCompose.kt
+section	pump	ShellPump.kt
+section	build C3, stage DP2: transitions	ShellTransitions.kt
+file	ShellInput.kt	The shell's input: gestures and typed text, exclusive mode, the menu, the keyboard, the modes and the switcher
+file	ShellPower.kt	The power side of the shell: the queue while the link is down, the low-battery latch, the power notes and the shell asleep
+file	ShellNotices.kt	The shell's notices: their lanes, the ticks, and the notice's timer on the engine
+file	ShellMotion.kt	The shell's motion on the glasses: the emblem block, the held lanes, Global Pulse and local input
+file	ShellLink.kt	The shell's side of the transport: link states, events and the session's start
+file	ShellAtlas.kt	The shell's cached text: the glyph atlas on the glasses and its growth
+file	ShellLedger.kt	Page staging and the cache count's reader: what the glasses' cache holds, read and kept by the shell
+file	ShellWheel.kt	The wheel's block, resident in Main's region
+file	ShellCompose.kt	The shell's layout from the settings, and the host's scroll slides
+file	ShellTypography.kt	The shell's typography: the styles and faces it draws with (Style.kt)
+file	ShellPump.kt	The shell's flush pump, and the shell's four doors to the transport: a flush, a notice's PLAY alone, a cache write and local input alone
+file	ShellTransitions.kt	The shell's transitions: a window's opening and closing as motion on the glasses
+file	ShellProbe.kt	The probe `txbench`: its runs, one at a time
+# The shell's doors to the transport sit in the emblem's and local input's sections; a reader of the flush path
+# looks for them beside the pump.
+function	submitFlush	ShellPump.kt	the one door of the shell's flushes (transport.submit)
+function	submitNoticeOnly	ShellPump.kt	a notice's PLAY alone, as a flush
+function	submitCacheWrite	ShellPump.kt	a cache write as a flush of its own, booked on the count's ledger
+function	submitLocalOnly	ShellPump.kt	local input's tail alone, as a flush

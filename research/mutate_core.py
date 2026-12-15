@@ -9,7 +9,9 @@ classes the mutation names, report which tests fail, restore the file.
     python3 research/mutate_core.py --selftest                                # the runner's own checks; no gradle
 
 A list entry: {"id", "file" (under core/src/main/kotlin/wm/damage/core/), "edits": [[old, new], …] (each `old`
-must occur exactly once), "tests": gradle --tests patterns, "expect": the test names that must fail}.
+must occur exactly once), "tests": gradle --tests patterns, "expect": the test names that must fail}. An edit may
+name its own file as a third item, `[old, new, file]` (under the same directory): an entry whose guard sits in two
+files mutates both, each file kept and put back as one source is below.
 CAUGHT = every expected test failed under the mutation. NOT CAUGHT BY = an expected test ran and passed.
 NOT RUN = an expected test has no result in the run (renamed since, or outside the entry's `tests` patterns):
 nothing is known about the guard and the entry is not judged. NO PIN (declared) = the entry's `expect` is a
@@ -218,25 +220,32 @@ def run_one(root, m, check_only=False, why=False):
     """The report lines of one list entry on the tree at `root`: apply its edits, run its tests through
     `root`'s `./gradlew`, judge, put the file back (the module docstring says how, and what an end by a signal
     leaves). Every write is inside the `try`, and its `finally` puts back only a backup this call made."""
-    path = os.path.join(root, SRC, m['file'])
-    orig = open(path).read()
-    s = orig
-    for old, new in m['edits']:
+    mutant, order = {}, []                  # each file the entry edits: its mutant text, in the order first named
+    for edit in m['edits']:
+        old, new = edit[0], edit[1]
+        rel = edit[2] if len(edit) > 2 else m['file']
+        if rel not in mutant:
+            mutant[rel] = open(os.path.join(root, SRC, rel)).read()
+            order.append(rel)
+        s = mutant[rel]
         if s.count(old) != 1:
-            return ['EDIT DID NOT APPLY (%d matches): %s' % (s.count(old), old[:70])]
-        s = s.replace(old, new)
+            return ['EDIT DID NOT APPLY (%d matches)%s: %s' % (s.count(old), '' if rel == m['file'] else ' in ' + rel, old[:70])]
+        mutant[rel] = s.replace(old, new)
     if check_only:
         return ['applies']
     if not m['expect']:
         # with nothing expected, nothing is missing: every run would read CAUGHT
         return ['ERROR (the entry names no expected test)']
-    backup, temp = path + BACKUP, path + TEMP
-    theirs = os.path.lexists(backup)        # not this call's: `os.link` below refuses it, the `finally` leaves it
+    paths = [os.path.join(root, SRC, rel) for rel in order]
+    made = []                               # the sources whose backup this call made: only those are put back
     try:
-        os.link(path, backup)               # the original, under a name of its own BEFORE a mutant exists
-        with open(temp, 'w') as f:
-            f.write(s)
-        os.replace(temp, path)              # one rename: the source is the original or the mutant, never part of one
+        for path in paths:
+            os.link(path, path + BACKUP)    # the original, under a name of its own BEFORE a mutant exists; a backup
+            made.append(path)               # already there is not this call's: `os.link` refuses it, nothing runs
+        for rel, path in zip(order, paths):
+            with open(path + TEMP, 'w') as f:
+                f.write(mutant[rel])
+            os.replace(path + TEMP, path)   # one rename: the source is the original or the mutant, never part of one
         clear_results(root)
         args = ['./gradlew', ':core:cleanTest', ':core:test', '--no-build-cache', '--console=plain',
                 '-Pkotlin.compiler.execution.strategy=in-process']
@@ -258,11 +267,13 @@ def run_one(root, m, check_only=False, why=False):
         return lines
     finally:
         try:
-            if not theirs and os.path.lexists(backup):
-                put_back(path)
+            for path in made:
+                if os.path.lexists(path + BACKUP):
+                    put_back(path)
         finally:
-            if os.path.lexists(temp):
-                os.remove(temp)
+            for path in paths:
+                if os.path.lexists(path + TEMP):
+                    os.remove(path + TEMP)
 
 
 def selftest():
@@ -297,6 +308,7 @@ def selftest():
             'echo "$@" >> stub-calls\n'
             'ls core/build/test-results/test | wc -l >> stub-stale      # result files still there at its start\n'
             'grep -c MUTATED core/src/main/kotlin/wm/damage/core/x/Guard.kt >> stub-mutated\n'
+            'grep -s -c MUTATED core/src/main/kotlin/wm/damage/core/x/Second.kt >> stub-second\n'
             '# a case that needs a gradle still running: one process, which ends by itself after ten minutes\n'
             'n="$(cat stub-block)"       # the call from which it stays (empty: never)\n'
             'if [ -n "$n" ] && [ "$(wc -l < stub-calls)" -ge "$n" ]; then echo blocked >> stub-blocked; exec sleep 600; fi\n'
@@ -860,6 +872,38 @@ def selftest():
             notes.append('gradle ran')
         return notes + left(kept=['Guard.kt.mutate-orig'])
 
+    second = os.path.join(os.path.dirname(src), 'Second.kt')
+    second_text = 'fun second(x: Int) = x + 1   // SECOND\n'
+
+    def an_edit_in_a_second_file():
+        stage({}, {'TEST-A.xml': xml(A, [('pin', gone)])}, 1, '')
+        open(second, 'w').write(second_text)
+        ino = (os.stat(second).st_ino, os.stat(second).st_mtime_ns)
+        open(os.path.join(root, 'stub-second'), 'w').close()
+        got = run_one(root, {'id': 'case', 'file': 'x/Guard.kt', 'tests': ['*ATest'], 'expect': ['pin'],
+                             'edits': [['// GUARD', '// MUTATED'], ['// SECOND', '// MUTATED', 'x/Second.kt']]})
+        notes = [] if got == ['CAUGHT | failed: ATest.pin | ran 1'] else ['said %r' % got]
+        if open(os.path.join(root, 'stub-second')).read().strip() != '1':
+            notes.append('the second file did not hold its edit while gradle ran')
+        if open(second).read() != second_text or (os.stat(second).st_ino, os.stat(second).st_mtime_ns) != ino:
+            notes.append('the second file was not put back as the same file')
+        notes += [n for n in after(True) if not n.startswith('left beside')]
+        extra = sorted(set(os.listdir(os.path.dirname(src))) - {'Guard.kt', 'Second.kt'})
+        os.remove(second)
+        return notes + (['left beside the sources: ' + ', '.join(extra)] if extra else [])
+
+    def a_second_file_edit_not_applying():
+        stage({}, {'TEST-A.xml': xml(A, [('pin', gone)])}, 1, '')
+        open(second, 'w').write(second_text)
+        got = run_one(root, {'id': 'case', 'file': 'x/Guard.kt', 'tests': ['*ATest'], 'expect': ['pin'],
+                             'edits': [['// GUARD', '// MUTATED'], ['// NOT THERE', '// MUTATED', 'x/Second.kt']]})
+        notes = [] if got == ['EDIT DID NOT APPLY (0 matches) in x/Second.kt: // NOT THERE'] else ['said %r' % got]
+        if open(second).read() != second_text:
+            notes.append('the second file changed')
+        notes += [n for n in after(False) if not n.startswith('left beside')]
+        os.remove(second)
+        return notes
+
     # (what the case shows, the case: it returns what was wrong)
     own_runner_cases = [
         ("RE-1: SIGTERM to a runner whose gradle is running: the source is put back and the runner says so",
@@ -899,6 +943,8 @@ def selftest():
         ("a root that holds no source directory is refused with a line and status 2", not_a_tree),
         ("a mutant that cannot be placed leaves the source, and nothing beside it", a_write_that_fails),
         ("a backup that was there before is not this run's: nothing runs and nothing is put back", a_backup_of_another_run),
+        ("an entry with an edit in a second file: both are mutated while gradle runs, both put back", an_edit_in_a_second_file),
+        ("...an edit in the second file that does not apply runs nothing and says which file", a_second_file_edit_not_applying),
     ]
     missed = 0
 
