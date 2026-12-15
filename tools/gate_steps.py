@@ -20,8 +20,8 @@ The rules (CLEANUP.md, step 1a; CLAUDE.md, Gates):
   - everything else: LEAN, with `apk` when `:core`'s main code or build, `:phone`, the build's own files or the APK's
     wiring check changed (tests alone do not change the APK).
 The line is the union of what each path asks; `coreall` runs every class `fast` runs, so a line with `coreall` drops
-`fast`. Three words name things for a run: `classes=` the changed `core/src/test/…Test.kt` classes, `dclasses=` the
-changed `desktop/src/test/…Test.kt` classes (the gate's own words), `selftest=` each changed `.py` that takes
+`fast`. Three words name things for a run: `classes=` the test classes the changed `core/src/test/…kt` files declare,
+`dclasses=` those of the changed `desktop/src/test/…kt` files (the gate's own words), `selftest=` each changed `.py` that takes
 `--selftest`, for the caller to run (`selftest=tools/a.py,tools/b.py`). A lane may add steps to the line, never remove
 one; `--lane` merges its words, one `classes=` (and `dclasses=`, `selftest=`) holding both sides' names. `apk`
 (`:phone:assembleRelease` in its own invocation, then `tools/check_apk_wiring.py`), `battery` and `selftest=` are words
@@ -39,7 +39,8 @@ DESK = 'desktop/src/main/kotlin/wm/damage/desktop/'
 SHELL = CORE + 'shell/Shell.kt'
 ORDER = 'compile shell wheel vec desktest fuzz fuzzreal fuzzgate walk desk coreall fast slow deskall lint apk battery'.split()
 LISTS = ('classes', 'dclasses', 'selftest')            # the words that carry names, in the order they are printed
-TESTS = {'classes': 'core/src/test/kotlin/wm/damage/core/', 'dclasses': 'desktop/src/test/kotlin/wm/damage/desktop/'}
+# where each list word's tests live, and the package the gate puts before a name (`--tests wm.damage.core.NAME`)
+TESTS = {'classes': ('core/src/test/kotlin/', 'wm.damage.core'), 'dclasses': ('desktop/src/test/kotlin/', 'wm.damage.desktop')}
 LEAN = {'compile', 'fast', 'vec', 'deskall', 'lint'}
 # the gate's default chain (`private/tools/gate`, `land`), the battery's other two fuzz timings and the desktop suite
 # (CLAUDE.md, Gates: the full path), the APK and the battery's own steps
@@ -121,9 +122,24 @@ def has_selftest(path):
         return False
 
 
+def test_classes(path, base):
+    """The runnable test classes a Kotlin test file in this tree declares, named after `base` (a file may hold several,
+    none named for the file: `TmuxTest.kt` holds `SgrTest` … `TmuxScrollbackTapTest`): each top-level class that is not
+    private or abstract and has a `@Test` before the next top-level class."""
+    try:
+        text = open(os.path.join(ROOT, path), encoding='utf-8').read()
+    except OSError:
+        return []
+    pkg = (re.search(r'^package ([\w.]+)', text, re.M) or [None, ''])[1]
+    rel = pkg[len(base) + 1:] + '.' if pkg.startswith(base + '.') else ''
+    tops = list(re.finditer(r'^((?:\w+ )*)class (\w+)', text, re.M))
+    return [rel + m.group(2) for i, m in enumerate(tops) if not re.search(r'\b(private|abstract)\b', m.group(1))
+            and '@Test' in text[m.end():tops[i + 1].start() if i + 1 < len(tops) else len(text)]]
+
+
 def path_words(path):
-    """[(list word, name)] a path that still exists adds: its test class, or itself as a tool with a selftest."""
-    out = [(k, path[len(d):-3].replace('/', '.')) for k, d in TESTS.items() if path.startswith(d) and path.endswith('Test.kt')]
+    """[(list word, name)] a path that still exists adds: its test classes, or itself as a tool with a selftest."""
+    out = [(k, c) for k, (d, base) in TESTS.items() if path.startswith(d) and path.endswith('.kt') for c in test_classes(path, base)]
     return out + ([('selftest', path)] if has_selftest(path) else [])
 
 
@@ -248,8 +264,8 @@ def listing():
     for at, t in markers(open(os.path.join(ROOT, SHELL), encoding='utf-8').read()):
         why = next((w for p, _, w in LEAN_SECTIONS.values() if re.search(p, t, re.I)), '') if t in lean else ''
         print('%s  Shell.kt:%-6d %s%s' % ('lean' if t in lean else 'full', at, t, ('\n        ' + why) if why else ''))
-    print('word  classes=A,B    each changed %s…Test.kt' % TESTS['classes'])
-    print('word  dclasses=A,B   each changed %s…Test.kt' % TESTS['dclasses'])
+    print('word  classes=A,B    the test classes each changed %s…kt declares' % TESTS['classes'][0])
+    print('word  dclasses=A,B   the test classes each changed %s…kt declares' % TESTS['dclasses'][0])
     print('word  selftest=P,Q   each changed .py that takes --selftest, for the caller to run; in this tree: %s'
           % ','.join(sorted(p for p in git('ls-files', '*.py').split('\n') if p and has_selftest(p))))
     for p in tree_problems():
@@ -268,12 +284,14 @@ def selftest():
     lean, lean_apk = 'compile vec fast deskall lint', 'compile vec fast deskall lint apk'
     full = 'compile shell vec fuzz fuzzreal walk desk coreall deskall lint apk battery'
     # 1. paths, no git (a `.py` is read from this tree for its --selftest)
-    T, D = TESTS['classes'], TESTS['dclasses']
+    T, D = 'core/src/test/kotlin/wm/damage/core/', 'desktop/src/test/kotlin/wm/damage/desktop/'
+    tmux = 'SgrTest,TermRenderTest,FlowRenderTest,TmuxProviderTest,TmuxNetTest,TmuxWindowTest,TmuxScrollbackTapTest'
     for paths, want in (
             (['REMINDER.md', '.claude/agents/damage-builder.md', 'archive/HANDOFF.md'], ''),
             (['DESIGN.md', 'README.md'], 'lint'),
-            ([T + 'FooTest.kt'], lean + ' classes=FooTest'),
-            ([T + 'FooTest.kt', T + 'ScalingText.kt', D + 'music/BarTest.kt'], lean + ' classes=FooTest dclasses=music.BarTest'),
+            ([T + 'FontScaleTest.kt'], lean + ' classes=FontScaleTest'),
+            # a file of several classes, none named for it; a helper file (no @Test); a desktop test in a sub-package
+            ([T + 'TmuxTest.kt', T + 'ScalingText.kt', D + 'music/MpvProcessTest.kt'], lean + ' classes=%s dclasses=music.MpvProcessTest' % tmux),
             ([CORE + 'windows/music/MusicCore.kt'], lean_apk),
             ([CORE + 'shell/SettingsWindow.kt', 'IMPLEMENTATION.md'], lean_apk),
             (['phone/src/main/kotlin/wm/damage/phone/ShellService.kt'], lean_apk),
@@ -291,11 +309,11 @@ def selftest():
     for p in FULL_DIRS + tuple(FULL_FILES):
         case('full path: %s' % p, steps_for([p + ('X.kt' if p.endswith('/') else '')], []), full)
     # a deleted test file names no class (the gate would not find it); a deleted tool runs no selftest
-    case('a deleted test and a deleted tool', steps_for([T + 'GoneTest.kt', 'tools/lint.py'], [], gone={T + 'GoneTest.kt', 'tools/lint.py'}), lean)
+    case('a deleted test and a deleted tool', steps_for([T + 'FontScaleTest.kt', 'tools/lint.py'], [], gone={T + 'FontScaleTest.kt', 'tools/lint.py'}), lean)
     # a lane's own words: merged, one list word a kind, a word this tool does not know kept after the steps
     for what, paths, lane, want in (
-            ("the lane's classes merged with the change's", [T + 'FooTest.kt'], 'compile fast lint classes=BarTest,FooTest',
-             lean + ' classes=BarTest,FooTest'),
+            ("the lane's classes merged with the change's", [T + 'FontScaleTest.kt'], 'compile fast lint classes=BarTest,FontScaleTest',
+             lean + ' classes=BarTest,FontScaleTest'),
             ('a documents change: the lane\'s line alone', ['README.md'], 'compile fast lint dclasses=ZTest', 'compile fast lint dclasses=ZTest'),
             ('the lane adds steps to a full line; fast goes with coreall', [CORE + 'wire/Frames.kt'], 'fast wheel mystep classes=A',
              'compile shell wheel vec fuzz fuzzreal walk desk coreall deskall lint apk battery classes=A mystep')):
