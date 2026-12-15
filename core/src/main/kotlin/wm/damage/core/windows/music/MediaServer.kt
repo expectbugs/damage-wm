@@ -166,7 +166,7 @@ class MediaServer(
                     // error. LATENT under the old code, not live
                     // (ChannelInputStream.skip seeks fully for a regular file):
                     // this removes the class rather than relying on that.
-                    // Round9Test pins the contract (review 2 2026-09-02).
+                    // MediaServerRangeTest pins the contract.
                     Files.newByteChannel(file).use { ch ->
                         ch.position(first)
                         val bb = java.nio.ByteBuffer.allocate(64 * 1024)

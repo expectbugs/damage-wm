@@ -1585,7 +1585,7 @@ the sections cited):
 - **The list rhythm is measured, with the design as the floor** (§29): `Layout.rowH` / `lensH` (defaults 32 /
   64), `Shell.listRhythm()` derives them from the row face's measured ink through the transform on screen on
   every `syncLayout`; `ContentKit` hangs the rows above from the lens; every window's second lens line is placed
-  by `Draw.lineBelow`. `Review29Test`. Do not put `Layout.ROW_H` back into a paint path or `+34` into a lens.
+  by `Draw.lineBelow`. `FontScaleTest`. Do not put `Layout.ROW_H` back into a paint path or `+34` into a lens.
 - **The shell's own surfaces measure their rhythm from the chrome face** (§28.2): `MenuSurface.titleH()/rowH()`,
   `NoticeSurface.srcH()/pitch()/roomFor()` (the rows' pitch `BodyText.pitch()`), `Switcher.paint`'s `bandH`,
   `TableLayout(statusH, lineH)` + `HoldemView.paintSeat`. The design numbers are the FLOOR, so 100 % is
@@ -1616,7 +1616,7 @@ the sections cited):
   is repaired in the same flush; what the 16-fid ring or the batch byte cap cannot carry stays dirty for the next
   flush; a lost flush marks the cells it touched UNKNOWN, transmitted again from the truth. `LensOracleTest`
   (belief = the firmware model's panels after every flush; at rest each lens = an independently written truth,
-  depth 8/12/16, every transition); `Round5Test`–`Round7Test` (lost flushes, cell noise under a box, oversize
+  depth 8/12/16, every transition); `FidSequenceTest`, `CompositorConvergenceTest`, `RollbackAndBatchCapTest` (lost flushes, cell noise under a box, oversize
   payloads, rollback after many copies, the batch byte cap). Three failed keyframes halt the pump with one notice.
 - **Transport session lifecycle.** Queued work carries a session epoch; `stop()` and `onLinkDown()` bump it and
   SWEEP (a failed `start()` sweeps without bumping): pending acks fail, window permits return, both queues drain
@@ -1686,20 +1686,22 @@ Every review's pins were run against the unfixed tree and watched to fail before
 
 - `./gradlew :core:test` — RLE parity against the Python reference, CRC vectors, the runtime geometry and fid rules
   each pinned to a fixture that must fire (`GeometryTest`; the emit's refusals `EmitRulesTest`), pipeline round
-  trips through the sim, `Round3Test`;
+  trips through the sim, `FidSequenceTest`, `PlaneDamageSplitTest`, `StartStopTest`;
   `MirrorTeeTest`, `PreludeTest`, `DivergenceTest`, `ShellKeeperTest`, `WheelAndHostSettingsTest`,
   `SeamMirrorTest`, `SeamSessionTest`, `ReplicaServerTest`, `LongPressTest`;
-  `LensOracleTest`, `Round5Test`–`Round7Test`, `L2ProbeTest`; `SeamLivenessTest`, `HandoverTest`,
+  `LensOracleTest`, `CompositorConvergenceTest`, `RollbackAndBatchCapTest`, `L2ProbeTest`; `SeamLivenessTest`, `HandoverTest`,
   `StyleTest`, `BatteryBrightnessTest`, `EpubChaptersImagesTest`; `TmuxTest`; `SubstrateTest`,
   `ReaderArrangementsTest`, `ReaderPositionTest`, `ReaderCoreTest`, the record's, the lane's, the working copy's and
   the web's tests; the health view's (`HealthCoreTest`, `HealthLaneTest`, `HealthNoticeGateTest`,
   `HostTagFlushTest`); `FilesTest`, `FilesTrashTest`, `FilesMoveTest`, `FilesJobsTest`,
-  `UploadTest`, `ReviewRound1Test`; `TorrentsTest`, `KeyboardTest`; the Music set;
-  `Round9Test`; `Review20260903Test`; `ActivationTest`, `GamesKitTest`, `HoldemEngineTest` (the 3,000-scenario
+  `UploadTest`, `ShellMenuAndHandOffTest`, `SaveRemovalSweepTest`, `ReadTextUtf8Test`; `TorrentsTest`, `KeyboardTest`; the Music set;
+  `NoticeBoxTest`, `MediaServerRangeTest`; `GlyphFallbackTest`, `MusicRestoreAndVolumeTest`; `ActivationTest`, `GamesKitTest`, `HoldemEngineTest` (the 3,000-scenario
   side-pot oracle, the 2,000-hand ranking corpus), `HoldemBotTest`, `GamesWindowTest`,
-  `GamesReview20260904Test`, `GamesLive20260904Test`; `Review20260905Test`; `OracleWalkTest` (a seeded random
+  `HoldemTableTest`, `HoldemAmountKeyboardTest`, `GamesLive20260904Test`; `OracleWalkTest` (a seeded random
   walk of the §1 grammar at all four heights, belief = glass = per-lens TRUTH after every settle);
-  `Review28Test`, `Review29Test`, `Review30Test`; `WrapEstimateTest` and the §40 pins; `SilentGlassesTest` and
+  `HoldemMidDecisionTest`, `MainSummaryBeforeOpenTest`, `ScaledPaintTest`,
+  `ScaledSwitcherTest`, `FontScaleTest`, `BrightnessAutoTest`, `ShellLoopErrorTest`, `InkLayoutTest`, `StateWordingTest`,
+  `WheelSpinCancelTest`, `CanvasShiftTest`, `SettingsWriteAndLinkRegimeTest`; `WrapEstimateTest` and the §40 pins; `SilentGlassesTest` and
   the §42 pins; `TextureCacheTest`, `AckStatusTest`; `FeedTest`, `FeedWindowTest`, `FeedNetTest`; `DevProbeTest`,
   `ConformanceVectorTest`, `DamageMsgTest` (§49); C1–C4's and §12's sets (the section "The phone's halves of C1–C4").
   ⚠ `FeedWindowTest.deepLinksResolveEveryForm` misses in some

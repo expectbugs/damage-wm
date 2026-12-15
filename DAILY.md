@@ -616,7 +616,7 @@ on a hidden field.
   ended page, no release into a link that is gone). A lost ack is released by a later ack, never held for a msgId
   cycle.
 - Never re-introduce nominal-only seam guessing in the compositor: a pixel simulation against the firmware model is
-  the only judge of stereo output (`LensOracleTest`, `Round6Test`, `Round7Test`, `Review20260903Test`).
+  the only judge of stereo output (`LensOracleTest`, `CompositorConvergenceTest`, `RollbackAndBatchCapTest`, `PlaneDamageSplitTest`).
 
 **Topology** (`CONTRACT.md` §2). The PC owns every window's state and every interface connects to it; the phone keeps
 a working copy, draws the glasses and carries on when the PC is out of reach. The phone APK drives (radio and shell);
