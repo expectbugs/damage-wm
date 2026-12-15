@@ -88,8 +88,19 @@ android {
 // download filename from this file's mtime, so restaging is all a new build needs.
 // The staged APK is the `release` variant (Adam, 2026-11-30; measured that day: the mirror's scan 23.1 → 7.8 µs a row);
 // the debug type stays buildable. `tools/check_apk_wiring.py` reads the same variant's outputs.
+// Before the copy, the APK is checked to carry the PC's token (`check_apk_wiring.py --for-staging`, which reads
+// ~/.damage/config.json when it runs): an APK built without damage-secrets.properties, or with another token, is
+// refused and nothing is copied. It runs when the task executes, never at configuration; its lines name no value.
+val repoRoot: File = rootProject.projectDir
 tasks.register<Copy>("stageApk") {
     dependsOn("assembleRelease")
+    doFirst {
+        val check = ProcessBuilder("python3", "tools/check_apk_wiring.py", "--for-staging")
+            .directory(repoRoot).redirectErrorStream(true).start()
+        check.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
+        val rc = check.waitFor()
+        if (rc != 0) throw GradleException("tools/check_apk_wiring.py --for-staging exited $rc: the APK was not staged")
+    }
     from(layout.buildDirectory.file("outputs/apk/release/phone-release.apk"))
     into(File(System.getProperty("user.home"), ".damage"))
     rename { "damage-wm.apk" }

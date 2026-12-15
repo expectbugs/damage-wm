@@ -82,7 +82,7 @@ Exit status: 0 every check holds; 1 a check failed; 2 not judged — no build ou
 read, or one older than the source manifest that does not agree with it (assemble first;
 `--rerun-tasks` if that rewrites nothing).
 """
-import glob, hashlib, hmac, json, os, re, struct, sys, zipfile
+import glob, hashlib, json, os, re, struct, sys, zipfile
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -209,7 +209,7 @@ def token_line(fields, for_staging, config):
         return False, 'token: the PC\'s cannot be read from %s (%s)' % (config, type(e).__name__)
     if not pc:
         return False, 'token: the PC\'s config %s holds none' % config
-    same = hmac.compare_digest(hashlib.sha256(token.encode()).digest(), hashlib.sha256(pc.encode()).digest())
+    same = hashlib.sha256(token.encode()).digest() == hashlib.sha256(pc.encode()).digest()
     return same, 'token: present, ' + ('matches' if same else 'differs')
 
 
