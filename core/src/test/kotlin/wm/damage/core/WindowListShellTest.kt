@@ -23,7 +23,6 @@ import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ListBinding
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.WindowListCheck
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowView
@@ -100,7 +99,7 @@ class WindowListShellTest {
         val t = StartRig(sim, scope, clock = vt::millis, c1StageFile = tmp.resolve("c1-stage").also {
             Files.writeString(it, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) }).also { it.eventClock = vt::millis }
         val journal = tmp.resolve("journal.jsonl")
-        val persistence = Persistence(tmp.resolve("state.json")).also { p ->
+        val persistence = vt.persistence(tmp.resolve("state.json")).also { p ->
             p.put("shell.settings", tweak(ShellSettings().copy(heightMode = 352, cachedText = "on", taps = Taps.REPORT)).toJson())
             if (startOn != null) p.put("shell.state", JsonObject(mapOf("mode" to kotlinx.serialization.json.JsonPrimitive("WINDOW"),
                 "current" to kotlinx.serialization.json.JsonPrimitive(startOn))))

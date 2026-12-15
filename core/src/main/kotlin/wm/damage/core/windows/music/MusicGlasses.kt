@@ -76,10 +76,12 @@ import wm.damage.core.util.Log
  * (Feed's and Tmux's precedent): the tests, `--selfcheck` and the snapshot judge's first arrangement.
  */
 fun MusicWindow(text: TextRasterizer, library: MusicLibrary, player: MusicPlayer, bg: CoroutineScope,
-                clock: () -> Long = { System.currentTimeMillis() }, io: CoroutineDispatcher = Dispatchers.IO): MusicGlasses {
+                clock: () -> Long = { System.currentTimeMillis() }, io: CoroutineDispatcher = Dispatchers.IO,
+                /** Where the record's ops run: the process's one in-memory record thread on the hosts, a test rig's own. */
+                recordExecutor: wm.damage.core.app.CoreExecutor = wm.damage.core.app.MemoryRecord.SHARED): MusicGlasses {
     val core = MusicCore()
     return MusicGlasses(text, library, player, bg, core,
-        wm.damage.core.app.LocalWindowSource(core, wm.damage.core.app.MemoryRecord(MusicCore.ACTIONS)), clock, io)
+        wm.damage.core.app.LocalWindowSource(core, wm.damage.core.app.MemoryRecord(MusicCore.ACTIONS, executor = recordExecutor)), clock, io)
 }
 
 /**

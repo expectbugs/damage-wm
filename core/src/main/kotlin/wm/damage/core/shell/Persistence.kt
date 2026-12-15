@@ -3,6 +3,8 @@ package wm.damage.core.shell
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.Executor
+import java.util.concurrent.FutureTask
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -24,7 +26,16 @@ import wm.damage.core.util.Log
  * disk `{"__v":2,"records":{key:{"v":…,"t":…}}}`, the shape every build since 2026-08-31 writes; `t` is when the value
  * last changed on this device, written and read by nothing.
  */
-class Persistence(private val file: Path) {
+class Persistence(
+    private val file: Path,
+    /** Every write goes through ONE thread in submission order, so an asynchronous save and a later synchronous one
+     *  land in order per submitting thread; every submitter today is the loop. Daemon: the synchronous shutdown save
+     *  is what guarantees the last state reaches disk, and it waits its turn. A stepped test rig supplies one that runs
+     *  each write in the step that hands it in, so the rig's reads see it. */
+    private val writer: Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "damage-persist").apply { isDaemon = true }
+    },
+) {
     private val json = Json { prettyPrint = false; ignoreUnknownKeys = true }
 
     private class Rec(val value: JsonObject, val t: Long)
@@ -90,15 +101,6 @@ class Persistence(private val file: Path) {
         synchronized(lock) { loaded.remove(key) }
     }
 
-    /** Every write goes through ONE thread in submission order, so an
-     *  asynchronous save and a later synchronous one land in order per
-     *  submitting thread; every submitter today is the loop (2026-09-05,
-     *  `HANDOFF.md` §32). Daemon: the synchronous shutdown save is
-     *  what guarantees the last state reaches disk, and it waits its turn. */
-    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "damage-persist").apply { isDaemon = true }
-    }
-
     /** P6 item 3 (the loop-cost sweep's LC-6, step 2): every record as it stands — the key, the value (immutable) and
      *  its time — taken under the lock in one pass. */
     private fun copyRecords(): List<Triple<String, JsonObject, Long>> = synchronized(lock) {
@@ -141,7 +143,7 @@ class Persistence(private val file: Path) {
     fun save(): Boolean = try {
         val encoded = encode()
         try {
-            writer.submit<Boolean> { writeNow(encoded) }.get()
+            FutureTask { writeNow(encoded) }.also(writer::execute).get()
         } catch (e: Exception) {
             Log.e("persist", "state save FAILED — the writer refused", e)
             false

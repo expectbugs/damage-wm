@@ -25,7 +25,6 @@ import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ListStaging
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.WindowView
 import wm.damage.core.sim.GlassFirmwareSim
@@ -92,7 +91,7 @@ class MainLocalShellTest {
             else -> StartRig(sim, scope, clock = vt::millis, c1StageFile = c1())
         }.also { it.eventClock = vt::millis }
         val journal = tmp.resolve("journal.jsonl")
-        val persistence = Persistence(tmp.resolve("state.json"))
+        val persistence = vt.persistence(tmp.resolve("state.json"))
         /** The shell's wall clock: a test moves it. */
         @Volatile var clock = Shell.LocalClock(12, 0, "12:00", "PM")
         val shell = Shell(CachedText(text), t, persistence, journal, scope, vt) { clock }
@@ -587,7 +586,7 @@ class MainLocalShellTest {
     /** Decisions AF.3: an adopted notch does a gesture's bookkeeping — Main's cursor reaches the stored record; and the
      *  `hold` probe is refused while BIND is in force. */
     @Test
-    fun anAdoptedNotchIsAGestureAndHoldIsRefusedAtStage4_AF3(): Unit = runBlocking {   // real time: the stored record is written on Persistence's own writer thread, which a stepped clock does not wait for
+    fun anAdoptedNotchIsAGestureAndHoldIsRefusedAtStage4_AF3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()

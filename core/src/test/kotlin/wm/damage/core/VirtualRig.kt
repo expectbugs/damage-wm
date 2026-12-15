@@ -20,7 +20,9 @@ package wm.damage.core
  * fails a coroutine on purpose takes its own out (`UncaughtRecordTest`).
  */
 
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,6 +34,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import wm.damage.core.app.CoreExecutor
+import wm.damage.core.app.MemoryRecord
+import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.util.TimeBase
 
@@ -41,6 +46,10 @@ internal sealed class RigTime : TimeBase {
     abstract fun newScope(): CoroutineScope
     /** A window core's blocking work (Music's library calls). */
     abstract val io: CoroutineDispatcher
+    /** The shell's store at [file], its writes where this clock's rig sees them. */
+    abstract fun persistence(file: Path): Persistence
+    /** Where a window's in-memory record runs its ops ([MemoryRecord]). */
+    abstract val recordExecutor: CoreExecutor
 
     /** [cond] until it holds, deciding on the evaluation that ended the wait (`WaitTest.kt`); [message] is built when the
      *  wait gives up after [maxMs] of this clock. */
@@ -153,6 +162,14 @@ internal class VirtualTime(test: TestScope) : RigTime() {
         if (!ok) throw AssertionError(message())
     }
 
+    /** Persistence's writes and a record's ops run in the step that hands them in. Not as a task of their own on the
+     *  scheduler: it runs every step on the test's one thread, and the shutdown's save and a record's first read wait
+     *  on their task from that thread. A task handed in by a running task runs inside it; the real single thread
+     *  runs it after. */
+    private val inStep = Executor { it.run() }
+    override fun persistence(file: Path): Persistence = Persistence(file, inStep)
+    override val recordExecutor: CoreExecutor = CoreExecutor("damage-core-rig", inStep)
+
     companion object {
         /** 2023-11-14 22:13:20 UTC: any fixed time far from 0. */
         const val BASE_MS = 1_700_000_000_000L
@@ -173,6 +190,9 @@ internal object RealTime : RigTime() {
     override fun nanos(): Long = System.nanoTime()
     override fun newScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     override val io: CoroutineDispatcher get() = Dispatchers.IO
+    /** The store's own writer thread, as on the hosts. */
+    override fun persistence(file: Path): Persistence = Persistence(file)
+    override val recordExecutor: CoreExecutor get() = MemoryRecord.SHARED
 
     override suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) = waitUntil(maxMs, 5, message, cond)
 
