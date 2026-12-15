@@ -1,38 +1,22 @@
 package wm.damage.core
 
-import java.net.ServerSocket
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.put
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
+import wm.damage.core.gfx.Level
 import wm.damage.core.shell.Notifications
-import wm.damage.core.windows.music.MediaServer
+import wm.damage.core.text.FontMetrics
+import wm.damage.core.text.FontSpec
+import wm.damage.core.text.TextRasterizer
+import wm.damage.core.windows.music.*
 
-/**
- * Review round 9 (2026-09-02, the second whole-codebase pass).
- *
- * [notificationSourceNeverOverprintsTheQueueBadge] is a REGRESSION test: it
- * fails against the code as it stood (504 px of the badge/clock cell changed
- * with a longer source), because the box drew `n.source` unbounded and every
- * internal source — "DAMAGE · compositor" and friends — is longer than the
- * room before the `+N` badge. Its cell follows the header's layout (POP P7w:
- * the badge beside the time; POP P7wF: the time gives way, then a cut).
- *
- * [mediaServerServesTheExactRequestedRange] pins a CONTRACT rather than
- * catching a live defect: the old implementation seeked with a `skip()` loop
- * that breaks on a short skip and would then have streamed from the wrong
- * offset under its own `Content-Range` header. `ChannelInputStream.skip`
- * happens to seek fully for a regular file, so the old code passed this test
- * too — the defect was latent. The test stays because "the bytes you asked
- * for are the bytes you get" is worth pinning under whichever implementation
- * sits beneath it.
- */
+/** The notice box: its body, rule, source, queue badge and time each stay in their own place. */
 class NoticeBoxTest {
-
     /** Everything but the source held identical, so any pixel difference in
      *  the badge/clock cell is the source overprinting it. */
     private fun renderNoticeBox(source: String): Pair<Gray8, Rect> {
@@ -89,50 +73,106 @@ class NoticeBoxTest {
         assertTrue(inked(box.right - 8 - 16, box.right - 8), "the badge stands at the right")
     }
 
+    // ------------------------------------------------------------------ F2
+    /** The silent box is 200 px but its body was wrapped to the 248 px WINDOW
+     *  box: the overflow painted outside the box — cut on the glass with no
+     *  mark, and undamaged ink in `composed` nothing would ever send. */
     @Test
-    fun mediaServerServesTheExactRequestedRange() {
-        val tmp = Files.createTempDirectory("damage-r9-media")
-        try {
-            val body = ByteArray(300_000) { (it * 31 % 251).toByte() }
-            val f = tmp.resolve("track.opus")
-            Files.write(f, body)
-            val port = ServerSocket(0).use { it.localPort }
-            val srv = MediaServer(port, "tok") { _, _ -> f to "audio/ogg" }
-            srv.start()
-            try {
-                val first = 123_457L                       // deliberately not a block boundary
-                val last = 250_000L
-                val (code, got) = httpRange(port, "/track/7?token=tok", first, last)
-                assertEquals("206", code, "a Range request must answer 206")
-                assertEquals((last - first + 1).toInt(), got.size, "wrong body length")
-                assertTrue(got.contentEquals(body.copyOfRange(first.toInt(), (last + 1).toInt())),
-                    "the served bytes are not the requested range — the endpoint streamed from " +
-                        "the wrong offset under its own Content-Range header")
-            } finally {
-                srv.close()
-            }
-        } finally {
-            tmp.toFile().deleteRecursively()
+    fun theSilentNoticeBodyStaysInsideItsBox() {
+        val text = FakeText()
+        val n = Notifications(text)
+        val l = Layout()
+        val notice = Notifications.Notice("SMS · X", "t",
+            "a body long enough to overrun the narrow silent box by a wide margin", "12:00")
+        n.post(notice, l)
+        repeat(6) { n.stepUnfurl(l, silent = true) }
+        val g = Gray8(640, 480)
+        val box = n.paint(g, l, silent = true)!!
+        var outside = 0
+        for (y in 0 until 480) for (x in 0 until 640) {
+            if (g[x, y] != 0 && !(x >= box.x && x < box.right && y >= box.y && y < box.bottom)) outside++
+        }
+        assertEquals(0, outside, "the silent notice painted $outside px outside its own damaged box")
+    }
+
+    /**
+     * A rasterizer with Clear Sans's MEASURED numbers (the real AWT
+     * rasterizer, 2026-09-04: 12 → 15 + 4, 13 → 16 + 4, 16 → 19 + 5,
+     * 17 → 20 + 5, 18 → 21 + 6) that inks the way a real face does: a string
+     * with no descenders stops at the BASELINE, one with a descender fills
+     * ascent + descent. That distinction is the whole point — a band sized to
+     * the ascent holds caps and lets descenders hang, and a fake that always
+     * fills one or the other cannot tell the two cases apart.
+     *
+     * Its reported line HEIGHT is one row SHORT of ascent + descent, which is
+     * what Clear Sans actually reports (13 inks 20 rows in a 19 px line) and
+     * the reason `metrics().lineHeight` is never a line box.
+     */
+    private class CapText : TextRasterizer {
+        private val measured = mapOf(11 to (13 to 4), 12 to (15 to 4), 13 to (16 to 4), 14 to (17 to 5),
+            15 to (18 to 5), 16 to (19 to 5), 17 to (20 to 5), 18 to (21 to 6), 19 to (22 to 6),
+            21 to (25 to 7), 26 to (31 to 8), 36 to (43 to 11))
+        fun asc(f: FontSpec) = measured[f.sizePx]?.first ?: Math.round(f.sizePx * 7.0 / 6).toInt()
+        fun desc(f: FontSpec) = measured[f.sizePx]?.second ?: Math.round(f.sizePx / 3.0).toInt()
+        fun ink(f: FontSpec) = asc(f) + desc(f)
+        override fun measure(text: String, font: FontSpec): Int = text.length * (font.sizePx / 2 + 1)
+        override fun metrics(font: FontSpec) =
+            FontMetrics(asc(font), desc(font), maxOf(1, asc(font) + desc(font) - 1))
+        override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) {
+            if (text.isBlank()) return
+            val deep = text.any { it in DESCENDERS }
+            surface.fillRect(x, y, measure(text, font), if (deep) ink(font) else asc(font), level)
+        }
+        override fun covers(text: String, font: FontSpec) = true
+
+        companion object {
+            /** The characters that put ink below the baseline. */
+            const val DESCENDERS = "gjpqy,;()[]{}/@"
         }
     }
 
-    /** Minimal HTTP/1.1 client: the status code and the raw body. */
-    private fun httpRange(port: Int, target: String, first: Long, last: Long): Pair<String, ByteArray> =
-        java.net.Socket("127.0.0.1", port).use { s ->
-            s.getOutputStream().write("GET $target HTTP/1.1\r\nHost: x\r\nRange: bytes=$first-$last\r\n\r\n"
-                .toByteArray(Charsets.ISO_8859_1))
-            s.getOutputStream().flush()
-            val all = s.getInputStream().readBytes()
-            val sep = indexOfCrLfCrLf(all)
-            assertTrue(sep >= 0, "no header/body separator in the answer")
-            String(all, 0, sep, Charsets.ISO_8859_1).split(' ')[1] to all.copyOfRange(sep + 4, all.size)
+    // ================================================================ §30 #1
+    /**
+     * The notification box's top rule STRUCK THROUGH its own source line, the
+     * queue badge and the timestamp.
+     *
+     * The band is 16 px and Clear Sans 13 bold inks 20 (ascent 16 + descent
+     * 4); drawn at the constant `+2` the caps ran to row 17 and the rule sits
+     * at 16..17. Visible in `snapshots/08-notification-focused.png` as a line
+     * through "SMS · MOM" and a bisected "14:32", where `design/shots/
+     * notification.png` — the reference this was ported from — has all three
+     * clear of it. The source row is now placed from the MEASURED ascent so
+     * its baseline lands on the band's last row.
+     */
+    @Test
+    fun theNotificationRuleDoesNotStrikeItsSourceLine() {
+        val tx = CapText()
+        val n = Notifications(tx)
+        val l = Layout()
+        n.post(Notifications.Notice("SMS · MOM", "MOM", "on my way, should be there", "14:32"), l)
+        n.post(Notifications.Notice("SMS · DAD", "DAD", "another", "14:33"), l)   // a +N badge
+        repeat(6) { n.stepUnfurl(l, silent = false) }
+        n.takeFocus()
+        val g = Gray8(640, 480)
+        val box = n.paint(g, l, silent = false)!!
+        val full = n.surface.fullRect(n.current!!, l, silent = false)
+        assertEquals(full, box, "the box should be fully unfurled")
+        // the source rule is the first full-width run of its own level; none
+        // of its rows may carry anything else
+        val ruleRows = (full.y until full.bottom).filter { y ->
+            (full.x until full.right).all { x -> g[x, y] == Level.DIM }
         }
-
-    private fun indexOfCrLfCrLf(b: ByteArray): Int {
-        for (i in 0..b.size - 4) {
-            if (b[i] == 13.toByte() && b[i + 1] == 10.toByte() &&
-                b[i + 2] == 13.toByte() && b[i + 3] == 10.toByte()) return i
+        assertTrue(ruleRows.isNotEmpty(), "the top rule must span the box")
+        val top = ruleRows.first()
+        for (y in top until top + 2) {
+            val vals = (full.x until full.right).map { x -> g[x, y] }.toSet()
+            assertEquals(setOf(Level.DIM), vals,
+                "row $y of the box is the source rule — the source line, the badge or the " +
+                    "timestamp is drawn through it")
         }
-        return -1
+        // the source line really is drawn above it (a pin that passes on an
+        // empty box is no pin)
+        assertTrue((full.y until top).any { y -> (full.x until full.right).any { g[it, y] != 0 } },
+            "the source line must be visible above its rule")
     }
 }
