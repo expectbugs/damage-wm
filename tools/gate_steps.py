@@ -142,7 +142,7 @@ def listing():
     for f in FULL_FILES:
         print('full  %-55s %s' % (f, 'present' if os.path.isfile(os.path.join(ROOT, f)) else 'MISSING'))
     for at, t in markers(open(os.path.join(ROOT, SHELL), encoding='utf-8').read()):
-        print('%s  Shell.kt:%-6d %s' % ('full' if is_full(t) else 'lean', at, t[:100]))
+        print('%s  Shell.kt:%-6d %s' % ('full' if is_full(t) else 'lean', at, t))
 
 
 def selftest():
@@ -192,11 +192,11 @@ def selftest():
               "Main's bound list (build C2, stage DM2)", "K1-2 stage 3: a window's list, bound (glasses list 1)",
               'C4 K4c (§8.9 "Resident lists"; the envelope', "C3 DW-1a: the wheel's block resident in Main's region",
               'transport', 'build C3, stage DP2: transitions'):
-        case('Shell.kt changed under %r: full' % t[:40], steps_for(sh, ['menu', t]), norm(full))
+        case('Shell.kt changed under %r: full' % t, steps_for(sh, ['menu', t]), norm(full))
     for t in ('state', 'set-up', 'loop', 'notices', 'the shell asleep (§36, §37.0; 0.64: the reason)', 'compose', 'slides',
               "Music's motion update, stage L: the held lanes", 'build C4 K5: Global Pulse', 'build C2: local input',
               "C3 stage TXB: the probe `txbench`", "build C3, stage DM-T: Encode's cells", 'chrome', 'sync'):
-        case('Shell.kt changed under %r: lean + walk fuzz' % t[:40], steps_for(sh, [t]), norm(lean_apk + ' walk fuzz'))
+        case('Shell.kt changed under %r: lean + walk fuzz' % t, steps_for(sh, [t]), norm(lean_apk + ' walk fuzz'))
     # 3. the real Shell.kt: every full-path part is named by at least one of its markers
     real = markers(open(os.path.join(ROOT, SHELL), encoding='utf-8').read())
     for part, pat in FULL_SECTIONS.items():
@@ -231,9 +231,9 @@ if __name__ == '__main__':
     except RuntimeError as e:
         print(e, file=sys.stderr)
         sys.exit(2)
-    print(steps_for(paths, [t for _, _, t in secs]))
+    print(steps_for(paths, [t for _, _, t in secs]), flush=True)
     if a[1:] == ['--why']:
         for p in paths:
             print('  %-70s %s' % (p, 'by its hunks' if p == SHELL else path_steps(p)[1]), file=sys.stderr)
         for side, n, t in secs:
-            print('  Shell.kt %s:%-6d %s  %s' % (side, n, 'full' if is_full(t) else 'lean', t[:80]), file=sys.stderr)
+            print('  Shell.kt %s:%-6d %s  %s' % (side, n, 'full' if is_full(t) else 'lean', t), file=sys.stderr)
