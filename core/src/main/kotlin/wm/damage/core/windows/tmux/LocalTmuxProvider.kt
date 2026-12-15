@@ -26,16 +26,16 @@ import wm.damage.core.util.Log
  * keepalive ([sshArgv]), so a link that drops after the connect ends the exec
  * instead of leaving its poll or capture in flight until a restart.
  */
-class LocalTmuxProvider(
+class LocalTmuxProvider private constructor(
     hosts: List<TmuxHostCfg>,
     private val cfg: TmuxConfig,
     private val scope: CoroutineScope,
-    private val exec: TmuxExec = ProcessExec(),
-    private val statusPacingMs: Long = 2_500,
+    private val exec: TmuxExec,
+    private val statusPacingMs: Long,
     /** Default 1 s since the flow rework (2026-08-31): the terminal is text,
      *  it just needs to be current — pushes still happen only on change.
      *  Settings → Tmux → Update adjusts it live via [setCapturePacing]. */
-    private val capturePacingMs: Long = 1_000,
+    private val capturePacingMs: Long,
     /** Context rows asked from a NORMAL pane's capture (`-S -n`); tmux clamps
      *  to what exists. SCR S1a L: 100 — the first notches into the scrollback
      *  have their lines on the phone already (about 10 KB of JSON a changed
@@ -44,8 +44,26 @@ class LocalTmuxProvider(
      *  scrollback lines too (measured, tmux 3.5a), the first notch takes none
      *  of them, and the grid draws only what fits its spare height. At most
      *  255 each: `TermRender.fitFor` keys on it in 8 bits. */
-    private val contextRows: Int = 100,
+    private val contextRows: Int,
+    /** Tells this constructor apart from the public one, which is the only caller. */
+    @Suppress("UNUSED_PARAMETER") fromTheStartingConstructor: Unit,
 ) : TmuxProvider {
+
+    /** The constructor every caller uses. It starts the two loops in its body, which Kotlin runs after every property
+     *  initialiser and `init` block of the class, wherever they are declared: a loop's first pass can run before this
+     *  returns, and it then finds every field it reads already set. */
+    constructor(
+        hosts: List<TmuxHostCfg>,
+        cfg: TmuxConfig,
+        scope: CoroutineScope,
+        exec: TmuxExec = ProcessExec(),
+        statusPacingMs: Long = 2_500,
+        capturePacingMs: Long = 1_000,
+        contextRows: Int = 100,
+    ) : this(hosts, cfg, scope, exec, statusPacingMs, capturePacingMs, contextRows, Unit) {
+        jobs += scope.launch { statusLoop() }
+        jobs += scope.launch { captureLoop() }
+    }
 
     /** Build S1-3 B13: one run of a terminal's bytes — [literal] printable text, else control characters (C0 and
      *  DEL) sent by their byte values. */
@@ -80,10 +98,8 @@ class LocalTmuxProvider(
     private val alertsDue = java.util.concurrent.ConcurrentLinkedQueue<TmuxSessionInfo>()
 
     /** Hosts with a poll already in flight — a slow host is SKIPPED next tick
-     *  rather than piling execs behind itself. Declared BEFORE the init block
-     *  that launches the loops: the coroutine can run before the constructor
-     *  finishes, and a later-declared field would still be null there (found
-     *  by the headless smoke run, 2026-08-31). */
+     *  rather than piling execs behind itself. Set before the loops start, as
+     *  every field is: they start in the public constructor's body. */
     private val polling = ConcurrentHashMap.newKeySet<String>()
 
     private val waitRegexes = cfg.waitPatterns.mapNotNull {
@@ -92,8 +108,6 @@ class LocalTmuxProvider(
 
     init {
         for (h in this.hosts) hostStates[h.name] = HostState()
-        jobs += scope.launch { statusLoop() }
-        jobs += scope.launch { captureLoop() }
     }
 
     override fun addListener(l: TmuxProvider.Listener) {
