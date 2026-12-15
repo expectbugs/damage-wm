@@ -225,7 +225,7 @@ arguments — instruction-level reads decide.
 | Opt bit 3 has no meaning on any segment verb in either version, so `box` takes it | **V** (the fork's C) | `damage_motion.c` 178–179, 533, 539–542, 670–672 |
 | The walk at each fire of a bound ROWS pan costs ≈ 1.5–4 ms, which the notch's first step waits for | **I** (60–100 (font, code) pairs × M0's 19.23 µs) | telemetry 37 measures it after the flash |
 | The copy hook draws the framebuffer copy, then the engine's steps, then the overlay on the direct path, and the steps alone over the kept framebuffer on the preserve path | **V** (the fork's C) | `zlib_glue.c` 1075–1133 |
-| A transition's tracks start at row 0 and cover the title bar | **V** (Damage's code) | `Shell.kt` 9495 |
+| A transition's tracks start at row 0 and cover the title bar | **V** (Damage's code) | `Shell.kt` 9495 at the reading; now `ShellTransitions.kt`, `transitionAct` |
 
 ### §12: reshaping, fire and shards (written 2026-12-01 for `FIRMWARE.md` §12; the fork's C at `c4` `958075f`; not built)
 

@@ -487,9 +487,9 @@ The notice policy (gating, coalescing, read state) moves from `Notifications.kt`
 2. Every interface reflects it (§7.3). **Read** comes only from input (§2.6); read and dismissed stay two states (seen
    versus dismissed is usage data the later agents need). **Dismissed** on one interface is gone on all — except a
    dismiss on the TV, which hides it on the TV only (§10.4). **Read and dismiss come only from input:** Silent Mode's
-   5 s drop (`S/Shell.kt:2400-2404`, `S/Notifications.kt:298-303`) sends nothing.
+   5 s drop (`S/ShellNotices.kt`, `handleSilentTick`; `S/Notifications.kt:298-303`) sends nothing.
 3. Actions on a notice. **As built (read):** a bus alert's `Acknowledge` is the host's action, not a window's op — a
-   tap on its row starts it through the host's one door, `Shell.noticeActions` (`S/Shell.kt:399`, `actOnRow` :1927);
+   tap on its row starts it through the host's one door, `Shell.noticeActions` (`S/Shell.kt:448`, `actOnRow` `S/ShellInput.kt:324`);
    on the phone that door is `AlertAckDoor` (`C/bastion/AlertDelivery.kt:259`), which sends the bus channel's `ack
    {id, episode}` through `RemoteBastion.ack`, the same request as the Android notification's button. The PC's shell
    has no door: there the row says so and nothing is sent. `Open` is no action of its own: it is the first row's label

@@ -44,9 +44,8 @@ green: `:core:test`, `:desktop:test`, the `desktop` checks one flag a run (`--se
 `--popover-check DIR`; what each must say: `DAILY.md`), `lint.py`, `:phone:assembleRelease` then
 `check_apk_wiring.py`, `node --test`, the `--selftest`s, `--card-render` after card art, `LocalSequenceFuzzTest` at
 three timings after the local rules or a list's holder. Also before a release and before merging firmware or wire
-work into the integration branch. A whole battery on `main` between releases, run as a machine job at the close of
-a session that landed code, is planned (`CLEANUP.md`, step 1); until then a release's battery is the only whole one
-a lean change gets.
+work into the integration branch. A whole battery on `main` between releases is one machine job of the lead's, run
+at the close of a session that landed code on the full path (`CLEANUP.md`, step 1).
 
 - Tests of 5 s or more are the slow set; every merge and the battery run the whole suite. The slow list comes from
   a whole run's result files, never by hand, remade after each whole run.

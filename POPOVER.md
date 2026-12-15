@@ -43,7 +43,8 @@ Standing constraint behind 3 and 4: *less latency, not more.*
   full on focus; a queue with `+N`; coalescing by `thread`; persisted and re-enqueued at start; tap
   = commit + activate + `open(target)`; double-tap = dismiss + read; silent-mode variant display-only
   5 s (a display duration, not a wait — `DESIGN.md` §4.5); emergency: tap dismisses, cancels menus.
-- `Shell`: an open overlay suspends the window's paint (`Shell.kt` ≈2973); about thirty
+- `Shell`: an open overlay suspends the window's paint (`Shell.kt` ≈2973; since the cut, `ShellCompose.kt`,
+  `paintOptimisticLens`, on `stack.open`); about thirty
   `menu.open || keyboard.open || switcher.open` gates. `CanvasShift.detect` works on a region.
 - `ClaudeOneShot` (Music): a `claude -p` one-shot with the env scrub. `SetupServer` (:7300):
   loopback or Tailscale plus token. The window channel's push slice (`WinService.Push`, `wpush`).

@@ -3532,7 +3532,7 @@ call site, thread, allocation or kept state. Grades as §7: **V-src** read in th
 | SHRINK writes a width-scaled row a pixel at a time (`damage_put_nibble`), each column tested against two drop marks rebuilt once a present; layer old and SHRINK fill every vacated pixel with `src`'s one level; their paint is called with the live shadow pointer in hand and passes it only to layer new | V-src | `damage_effects.c` 185–240, 242–250, 270–315, 317–335 |
 | §7.2's later-track refusal is decided from the two tracks' boxes over both lenses, with no regard to their steps | V-src | `damage_effects.c` 395–424 (`damage_effects_track_ok`) |
 | The call-scoped scratch (`eng_marks` 160 B on a build with §12 — 320 B at `958075f` —, `eng_rowbuf` 320 B, `eng_piece` 384 B) is used under the engine word by one draw at a time and outlives no call | V-src; the 160 B M (the target object, `ANIM-AF1X-built.md` §3) | `cfw_context.h` 495–530 |
-| A transition's tracks start at column 0 and row 0 of the panel | V (Damage's code) | `Shell.kt` 9495 (`CLAIMS.md`, C4) |
+| A transition's tracks start at column 0 and row 0 of the panel | V (Damage's code) | `Shell.kt` 9495 at the reading; now `ShellTransitions.kt`, `transitionAct` (`CLAIMS.md`, C4) |
 
 ### 12.2 The vacated part: `src` on the in-place verbs and on BURN
 
@@ -3999,7 +3999,7 @@ site, thread or allocation. Grades as §7: **V-src** read in the fork's C (`priv
 | No copy of the old screen exists beside the shadow and the framebuffer, so a speck drawn over a standing old tile could never be erased: specks and lines pass behind what is left of the old text (D28) | V-src (§7.1's row) | `zlib_glue.c` 223, 779–799 |
 | PLAY-AFTER empties the out half at the in half's first drawn step, so state the in half reads of the out half's cannot live in the out half's instance: the mask is a lens's | the contract's text | §7.7 |
 | The engine's call-scoped scratch today: `eng_marks` 4 × 80 B, `eng_rowbuf` 320 B, `eng_piece` (C3's 1,024 B in all) and §12's 1,280 B, each used under the engine word by one draw at a time | V-src (C3's); §12.15 (§12's) | `cfw_context.h` 512–522 |
-| A transition's tracks start at column 0 and row 0 of the panel, so every TILES area's left edge is even | V (Damage's code) | `Shell.kt` 9495 (`CLAIMS.md`, C4) |
+| A transition's tracks start at column 0 and row 0 of the panel, so every TILES area's left edge is even | V (Damage's code) | `Shell.kt` 9495 at the reading; now `ShellTransitions.kt`, `transitionAct` (`CLAIMS.md`, C4) |
 
 ### 13.2 The arithmetic, the sine table and the line
 

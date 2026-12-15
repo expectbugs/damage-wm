@@ -151,13 +151,13 @@ Reminders; §17.2 item 4; §17.3 items 8 and 9. Their full text is at the end of
 Until a step below reaches them: no new windows, no Feed polish, no popover build outside this plan. Window conversion
 resumes after the video.
 
-0. **The cleanup** (his word of 2026-12-14: "Land P7n, then freeze"): this documents pass; P7n's fix (a notice keeps
-   three body lines at the 100 % face, his "3 is good" of 2026-12-12; `REMINDER.md`) lands; then the code cleanup, whose
-   plan is `CLEANUP.md` — the gate's selector and a whole battery between releases; virtual time for the shell's tests,
-   after a spike (the rigs mostly wait, measured on the PC 2026-12-14: `MainLocalShellTest` 608 s wall against 102 s
-   CPU, `WindowListShellTest` 256 / 65 s, `ConformanceVectorTest` 235 / 174 s); `Shell.kt` cut into files by a
-   script (the transport file stays whole: `CLEANUP.md`, Declined); the tests' names; the comments (the init
-   script's old-standby comment with them), last. No feature work while its code steps run: K5S and P7d wait.
+0. **The cleanup** (his word of 2026-12-14: "Land P7n, then freeze"; the plan is `CLEANUP.md`): P7n's fix (a notice
+   keeps three body lines at the 100 % face, his "3 is good" of 2026-12-12) and the code cleanup's steps 1–3 have
+   landed (2026-12-15: the gate's selector, a whole battery between releases and the tests' names; three shell test
+   classes on a stepped clock; `Shell.kt` cut into fourteen files by a script, the transport file whole). Next, step
+   4: the rest of the tests on the stepped clock, from a guard in the rig; then the comments (the init script's
+   old-standby comment with them), last, after a pilot he sees. No feature work while its code steps run: K5S and P7d
+   wait.
 1. **The C4 flash sitting.** 0.87, C4's phone side, is on his PC and phone since 2026-12-14 (`REMINDER.md`, with the
    candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`) and the lists for
    the image after C4. Then the flash: his in-the-moment go, one lens at a time (`FORK.md` §7); stages 6 and 7 armed
@@ -165,10 +165,11 @@ resumes after the video.
 2. **K5S:** Global `Pulse` (stage 7) can place two swells 263–291 ms apart at a hand-over between stretches of beats
    (measured on the simulator, `private/build087/MUS-V1cH-built.md`); cured before stage 7 is armed. Pack written.
 3. **P7d** (the popover family, §18.3 step 3)**:** the popover check's open set (simulator, contract 2): a card closed
-   over the ask it came from 4,188 / 5,890 / 6,132 / 6,362 B at 288 / 352 / 416 / 480 (bound 3,072; its open at 416
+   over the ask it came from 3,903 / 5,188 / 5,351 / 5,498 B at 288 / 352 / 416 / 480 (bound 3,072; its open at 416
    and 480 over too, 1,040 / 1,070), a text card's open 1,040 / 1,070 B and a long deck's 1,068 / 1,145 at 416 / 480
-   (bound 1,024), Files' card's own first flush 1,035 B at 480 — 9 cases. Pack written; the root: the check's proof
-   refuses a cached rect whose lens box runs under a nearer plane.
+   (bound 1,024), Files' card's own first flush 1,035 B at 480 — 9 cases, 11 lines over (measured on the simulator,
+   the battery's popover check of 2026-12-15). Pack written; the root: the check's proof refuses a cached rect whose
+   lens box runs under a nearer plane.
 4. **After the flash:** P8 (`POPOVER.md` §8).
 5. **The remaining animation families** (`MOTION.md` §7; each ends in a simulator clip he sees before its engine code
    is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse.

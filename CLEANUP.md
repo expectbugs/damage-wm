@@ -54,7 +54,7 @@ a lane finds a place by its section marker or function name, never by a line num
 
 P7n landed on 2026-12-15 (`8d1afded`). The staging check came with step 1.
 
-## Step 1. The gate's selector, and the tests' names: landed, the battery job open
+## Step 1. The gate's selector, and the tests' names: landed; the battery job has run
 
 Landed 2026-12-15 (`2ca66871`; `main` `c659b1e3`).
 - `tools/gate_steps.py BASE` prints one line of steps for `private/tools/gate` from what a branch changed (`--why`,
@@ -65,25 +65,40 @@ Landed 2026-12-15 (`2ca66871`; `main` `c659b1e3`).
 - `tools/check_apk_wiring.py --for-staging`: the APK holds the PC's token (compared, never printed).
   `:phone:stageApk` runs it first and stops on anything but a match.
 - The thirteen test files named after review rounds are classes named by feature; 2,905 tests before and after.
-- **Open: the battery between releases.** `private/tools/battery` (the lead's, from 0.87's battery job) runs the
-  whole battery on `main` inside the capped group and writes one result file; it does not start when under 8 GiB is
-  available. The lead starts it as a machine job at the close of a session that landed code. A schedule on his PC is
-  his call and is not asked for here. `stagegate` taking its line from the selector is the lead's too.
+- **The battery between releases.** `private/tools/battery` (the lead's, from 0.87's battery job) runs the whole
+  battery on `main` inside the capped group and writes one result file; it does not start when under 8 GiB is
+  available. The lead starts it as one machine job at the close of a session that landed code on the full path. Its
+  first run, over steps 2 and 3 on 2026-12-15, was green (measured on the PC; `REMINDER.md`, Counts). A schedule on
+  his PC is his call and is not asked for here. `stagegate` taking its line from the selector is the lead's too.
 
-## Step 2. Virtual time for the shell's tests: the spike is built and reviewed; its proof is running
+## Step 2. Virtual time for the shell's tests: landed
 
-`cleanup/2-spike`, not landed. `Shell` reads one clock, `util/TimeBase` (`millis()`, `nanos()`, default the system's),
-at its 100 reads; the journal and the transport's event stamps take the same clock; `MusicGlasses` takes its `io`
-dispatcher. `MainLocalShellTest`, `WindowListShellTest` and `MusicLaneShellTest` run on `runTest` with a stepped
-scheduler (`VirtualRig.kt`: `settle` and `until` make one evaluation a step; `advanceUntilIdle()` is not used, because
-with the shell's periodic jobs it returns at once or never).
+Landed 2026-12-15 (`be02451b`, with two tests put back on real time after it). `Shell` reads one clock,
+`util/TimeBase` (`millis()`, `nanos()`, default the system's), at its 100 reads; the journal and the transport's event
+stamps take the same clock; `MusicGlasses` takes its `io` dispatcher. `MainLocalShellTest`, `WindowListShellTest` and
+`MusicLaneShellTest` run on `runTest` with a stepped scheduler (`VirtualRig.kt`: `settle` and `until` make one
+evaluation a step; `advanceUntilIdle()` is not used, because with the shell's periodic jobs it returns at once or
+never). Of their 159 tests, 151 run on the stepped clock. Eight stay on real time, each with a one-line comment
+saying why: two time the loop or a handler (`MainLocalShellTest` BI, DI); one reads a file Persistence's thread
+writes (AF3); two bound a loop that a defect could make spin (AL1, BP: the first finding below); two wait for a state
+lasting no virtual time (`WindowListShellTest`'s two D6); one takes a run's start from the first poll that sees it
+(K12S3a).
 
-Measured on the PC, each class alone: 608 s to 20–22 s, 256 to 14.6, 257 to 8.2; each green 20 of 20. The review (one
+**The proof** (measured on the PC): each class alone 608 s to 20–22 s, 256 to 14.6, 257 to 8.2, each green 20 of 20;
+the 181 mutation rows naming the three classes 164 caught, 15 with no pin, 2 not caught, the same verdict row for row
+as the last whole sweep; the scenes (127 on the PC, 127 on the phone side) from the landed tree and from an
+export of `main` before it, 0 pixels apart outside the mask; the whole core suite 2,790 tests in 306 classes in 58.7
+minutes, 0 failed (on step 1's tree: 2,788 tests, 76.7 minutes); the slow list from 186 tests to 132. The review (one
 reader): on the default clock every swapped read gives what it gave (checked line for line by a script), and no
-assertion was removed or weakened. Five tests stay on real time: two that measure the loop's own time, one that reads
-a file another thread writes, two that wait for a state lasting no virtual time.
+assertion was removed or weakened.
 
-What the spike found, and step 4 inherits:
+**The go:** the plan's three conditions (those rows caught as before, the scenes identical, the stage's gate green)
+were met, and the lead took it as a go on 2026-12-15, with the stepped clock's limit below. The clock change is on the
+flush path, so the landing took the whole battery (step 1). `OracleWalkTest` is still to measure
+(`private/build087/probe-cpu.sh`): at 1,002 s it is over a quarter of the suite now (measured, the whole run of
+2026-12-15), and if it computes rather than waits it will not shrink.
+
+What the trial found, and step 4 inherits:
 - Three green runs had hidden a test that was red 9 of 20 (it read `state.json`, which Persistence writes on a thread
   of its own). A moved class is counted twenty times.
 - `kotlinx-coroutines-test` keeps every uncaught coroutine exception of the JVM from the first test scope on, and
@@ -91,77 +106,74 @@ What the spike found, and step 4 inherits:
   out (`UncaughtRecordTest`). A red of this kind names the wrong test and its suppressed trace names the origin; it
   shows only in a whole run, so a moved batch's gate is a whole run.
 - Threads the scheduler cannot see: Persistence's writer and the memory record's shared executor.
+- **The stepped clock's limit.** A defect that makes the shell loop without pause does not fail a stepped test, it
+  stalls it: no virtual time passes while the shell spins, so a wait never gives up (two mutation rows ran to their
+  2,400 s bound). Until the rig has a guard (step 4, item 0), a test whose job is to bound or time a loop stays on
+  real time (AL1, BP).
+- A stepped wait looks once a step. A test that takes the start of a window from the first poll that sees a state
+  misses what was written at that state's start (K12S3a caught its row on real time and not on the stepped clock).
+- With the collector on, a whole run found two leftovers of other classes, each counted twenty times on both trees
+  before it was read: a product defect (`LocalTmuxProvider` started its two loops before three of its fields were
+  set; cured, pinned by `TmuxProviderStartTest`) and `TmuxScrollTest`'s rig, which ended its loop's executor before
+  the window's coroutines (test code, cured). Main's 18 earlier whole runs showed one such trace. The whole run after
+  both cures: 0 failed.
 
-**Go** still needs: the 181 mutation rows naming the three classes caught as before, the scenes byte-identical, the
-stage's gate green. A clean result is a go; a borderline one is Adam's call. `Shell`'s clock change is on the flush
-path, so its landing takes the whole battery. `OracleWalkTest` is still to measure
-(`private/build087/probe-cpu.sh`): at 1,003 s it is a fifth of the suite, and if it computes rather than waits it
-will not shrink.
+## Step 3. Cut `Shell.kt`: landed
 
-## Step 3. Cut `Shell.kt` (one quiet window for its landing; nothing else lands on it meanwhile)
+Landed 2026-12-15 (`ccf95797`; figures measured on the PC). `tools/move_functions.py` (table `tools/move_shell.tsv`)
+moved 312 private functions (6,746 lines) of `Shell.kt`, by section, into thirteen files of the package as extensions
+on `Shell`: `ShellAtlas`, `ShellCompose`, `ShellInput`, `ShellLedger`, `ShellLink`, `ShellMotion`, `ShellNotices`,
+`ShellPower`, `ShellProbe`, `ShellPump`, `ShellTransitions`, `ShellTypography`, `ShellWheel` (`.kt`; each file's
+header says what it holds). `Shell.kt` went from 11,643 lines to 4,630 and keeps the state, the set-up, the loop, the
+nested types, the companion, every non-private function, and every section marker with a line saying where its
+functions went. This cuts the file, not the class: 203 moved functions are `internal`, 109 stay `private`, and 312
+declarations of `Shell.kt` were widened (236 of them properties). `tools/move_only_diff.py` proved the commit
+move-only, and the lead ran the cut again from the commit before it and got the same commit. The step selector knows
+the new files; `LoopWatch` counts their classes as the shell's (pinned in `LoopWatchTest`); `.git-blame-ignore-revs`
+names the cut; 232 mutation rows were re-pointed by script, and 1,442 of 1,442 apply.
 
-**What it is.** The private functions of `Shell.kt`'s sections move, by section, into new files of the same package
-as extension functions on `Shell`. The state stays where it is. This cuts the FILE, not the class: about 500 of
-`Shell`'s 673 private declarations become `internal`, because code in another file now names them. That is the
-price, and it is said here so nobody reads the result as a new design. Classes that own their state are not in this
-plan (see Declined).
+Not done, on purpose: `CfwTransportBase.kt` (its moved code would need 12 `protected` names at 146 places: Declined);
+`ShellLists.kt` (K4c's marker sits inside a nested type, so its functions stay, and the rest of the list's movable
+code is under 100 lines); the log-repeat flags (Declined).
 
-**Zero changed tokens inside a body.** The script changes a moved function's head (`private` goes or becomes
-`internal`; `Shell.` before the name), visibility words in `Shell.kt`, and each new file's `package` line and imports
-(nested types and companion members are imported, not qualified). A function that would need anything else stays a
-member: every non-private function (72: no caller and no test changes), every function of a nested type, the 18 that
-already have a receiver, anything referenced as `::name`, and any function whose name a member that stays or a
-top-level function also has. Members win over extensions, so such a move could bind differently and still compile;
-the script refuses it.
+The cut's own sweep, the 349 rows that were on `Shell.kt`, runs after the landing as a machine job; its result is
+recorded here when it is in.
 
-**By script, with a checker.** `tools/move_functions.py` takes a table by section (`tools/move_shell.tsv`) and writes
-the cut. `tools/move_only_diff.py` proves it: with blank space set aside, the old file's tokens are the new files',
-each function once, but for the changes above, and every comment is still there once; its `--selftest` shows a
-one-token change failing. The cut is one command's output and is made again on whatever `main` holds when it lands.
-Both tools are removed with this file.
+## Step 4. Move the tests to virtual time (step 2's go given 2026-12-15)
 
-**The files:** `ShellInput.kt` (input, exclusive, menu, keyboard, modes, switcher) · `ShellPower.kt` (the queue while
-down, the low-battery latch, the power notes, the shell asleep) · `ShellNotices.kt` (with the notice's timer) ·
-`ShellMotion.kt` (Music's held lanes, Global Pulse, local input, the emblem block) · `ShellLink.kt` · `ShellAtlas.kt`
-(the cached text) · `ShellLedger.kt` (page staging, the count's reader) · `ShellWheel.kt` · `ShellCompose.kt`
-(compose, slides) · `ShellTypography.kt` · `ShellPump.kt` · `ShellTransitions.kt` · `ShellProbe.kt`. `Shell.kt` keeps
-the state, the set-up, the loop, the nested types (the resident lists' code sits inside one), the companion and the
-members above. Every section marker stays in it, with a line saying where its functions went: the gate's selector
-reads them there. About half of the file's 11,639 lines move (modeled from the function index).
-
-**Gate:** compile; `move_only_diff.py`; the 349 mutation rows on the file re-pointed by script, `mutate_core.py
---check` at 1,442; the scenes byte-identical; `ConformanceVectorTest`; then, as one machine job, the sweep of those
-rows: every row caught before is caught after. The pump, the cached text and the lists are full-path code: the whole
-battery at the landing. One reader, looking for a call that could bind differently.
-
-## Step 4. Move the tests to virtual time (only on step 2's go)
-
-0. First, the two executors: Persistence's writer (`shell/Persistence.kt`) and the memory record's shared executor
+0. First, before any class moves, a guard in the rig: the tasks run within one step are counted, and past a limit the
+   wait fails and names the test (step 2, the stepped clock's limit). With it AL1 and BP may return to the stepped
+   clock; their two mutation rows are the proof.
+1. The two executors: Persistence's writer (`shell/Persistence.kt`) and the memory record's shared executor
    (`app/MemoryRecord.kt`) take one the rig supplies. Until then a test that reads what they write stays on real time.
-1. The same `TimeBase` reaches everything a shell rig builds (the compositor, the transports, the window cores'
+2. The same `TimeBase` reaches everything a shell rig builds (the compositor, the transports, the window cores'
    clocks: 144 wall reads remain in core main after the spike). One clock per rig: a rig with two clocks measures
    nonsense. A window core whose shell classes move needs what Music got in the spike, its dispatcher and its clock
    passed in (dispatcher sites: Feed 22, Files 11, Reader 8, Torrents 7, Tmux 5, Games 1); else its classes stay on
-   real time.
-2. One shared rig, grown from the spike's `VirtualRig.kt` and the rigs that exist (`LaneRig`, `LocalHarness`: read
+   real time. A batch that passes a dispatcher or a clock into `RemoteBastion`, `FeedNet`, `TorrentsNet`, `MusicNet`
+   or `LocalTorrentsProvider` checks that each starts its loops after every field they read is set: today a comment
+   alone holds that order (the Tmux provider's defect, step 2).
+3. One shared rig, grown from the spike's `VirtualRig.kt` and the rigs that exist (`LaneRig`, `LocalHarness`: read
    first), with `settle` and `advance`. The 60 files' own `settle` copies go.
-3. The files move in batches by the rig they use (`AppLaneRig`, `FilesRig`, `LaneRig`, `LocalHarness`, `ReaderRig`,
+4. The files move in batches by the rig they use (`AppLaneRig`, `FilesRig`, `LaneRig`, `LocalHarness`, `ReaderRig`,
    `RecordRig`, `StartRig`, `WebRig`, the fakes, the plain shell tests), one lane a batch. A test that turns red is a
    finding and is triaged; an expected value is never changed to make it pass. Each batch's proof is step 2's: the
    mutation rows naming its classes, before and after, each moved class green twenty times of twenty, and a whole
    run of the suite.
-4. **A set stays on real threads on purpose**, because the shipped shell runs on a thread pool and a race shows only
+5. **A set stays on real threads on purpose**, because the shipped shell runs on a thread pool and a race shows only
    there: `LocalSequenceFuzzTest` at its three timings, the stress classes, anything with a socket or a real server,
-   and any test that measures the loop's or a handler's own time. A test that waits for a state lasting no virtual
-   time gets a line or a hook it awaits, or stays. The spike's report names the set.
-5. The desktop tools' rigs (`Snapshot.kt`, `SceneWorld.kt`, `PopoverCheck.kt`) are the same kind of rig. They move
+   and any test that measures the loop's or a handler's own time; until the guard (item 0), a test whose job is to
+   bound a loop. A test that waits for a state lasting no virtual time, or that takes the start of a window from the
+   first poll that sees a state, gets a line or a hook it awaits, or stays. Step 2's eight name the kinds.
+6. The desktop tools' rigs (`Snapshot.kt`, `SceneWorld.kt`, `PopoverCheck.kt`) are the same kind of rig. They move
    only if a measurement says their runs mostly wait; their gate is byte-identical output.
-6. Then, measured: the suite's new time; `maxParallelForks = 2` tried inside the capped group and kept only if faster
+7. Then, measured: the suite's new time; `maxParallelForks = 2` tried inside the capped group and kept only if faster
    and under the cap.
 
 ## Step 5. Take the history out of the comments (last, and piloted)
 
-Last, so `Shell.kt`'s code is done once, in its new places (the file alone holds 3,755 comment lines).
+Last, so the shell's code is done once, in its new places (`Shell.kt` held 3,755 comment lines before the cut, which
+moved each once).
 - **Keep:** what the code does where that is not plain, why it is this way, the constraint it protects, every source
   citation on wire code, the label on a number (measured or modeled, glass or simulator) with its figure, and a
   pointer to a record where the reason is not restated beside it.
@@ -172,7 +184,7 @@ Last, so `Shell.kt`'s code is done once, in its new places (the file alone holds
   --check` (a row's text may span a comment) and `tools/lint.py` (its markers are comments).
 - **A pilot first:** one window core and one of the shell's new files, read by one reader against the rubric and
   shown to Adam as a before and after. The other packages follow only after it; one lane a package.
-- `.git-blame-ignore-revs` lists these commits and step 3's moves.
+- `.git-blame-ignore-revs` lists these commits beside step 3's cut.
 
 ## Step 6. Close
 
@@ -184,15 +196,16 @@ tools are removed. Then features: K5S, P7d, the flash sitting's work.
 
 - After step 4: whether the fast/slow split and the count of twenty for a red class still earn their place for tests
   that run on virtual time (his rulings of 2026-11-29; a test on a controlled clock gives the same result every run).
-- A borderline result of the spike.
 - A schedule for the battery on his PC, if he wants one.
 
 ## Sizes (modeled, coarse; about $20 of lane work is 1 % of his week)
 
 Step 1 about 1 %; the spike 1–2 %; the cut 2–3 %; the tests' move 12–15 %; the comments 8–10 %. In all about a
-third of a week, most of it steps 4 and 5; roughly two weeks without feature work. Spent (measured, lanes): step 1
-$15, the spike $17 before its fixes. What he gets: a merge's gate
-shorter by about 50 minutes (modeled), files a lane can read whole, and comments that say why.
+third of a week, most of it steps 4 and 5; roughly two weeks without feature work. Spent (measured, lanes; the lead's
+own share not counted): step 1 $15; step 2 about $20 (pack 2.2, build 11.3, review 3.8, fixes 2.9); step 3 about $27
+(pack 7.8, build 10.6, review 4.3, fixes 3.9); the Tmux provider's cure $3. What he gets: a merge's gate shorter by
+about 50 minutes (modeled; measured so far, 18 minutes from step 2's three classes: 1,121 s alone before, 46 s in the
+whole run of 2026-12-15), files a lane can read whole, and comments that say why.
 
 ## Declined, and what changed from the outside plan
 
