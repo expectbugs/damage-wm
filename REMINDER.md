@@ -56,8 +56,8 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 ## Next
 
 0. The cleanup (his word of 2026-12-14: "Land P7n, then freeze"): this documents pass, P7n's fix, then the code
-   cleanup — a gate script; virtual time for the shell's tests, after a spike; `Shell.kt` and `CfwTransportBase.kt`
-   split by a script; the comments; the tests' names. No feature work while its code steps run.
+   cleanup (`CLEANUP.md`): the gate's selector; virtual time for the shell's tests, after a spike; `Shell.kt` and
+   `CfwTransportBase.kt` cut by a script; the tests' names; the comments, last. No feature work while its code steps run.
 1. The C4 flash sitting (0.87 is on his devices).
 2. K5S (Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed), then P7d (the popover
    check's nine over-budget cases); both packs are written.

@@ -24,7 +24,8 @@ Precedence: `overview.md` FACTS; `CLAIMS.md` grades; `DESIGN.md` SHELL DESIGN; t
 OF WORK; `CONTRACT.md` APP CONTRACT; `FIRMWARE.md` FIRMWARE CONTRACT; `MOTION.md` §7 as amended MOTION;
 `final_form.md` WHERE IT IS GOING. Where two statements clash, the later one wins; a living document says what is
 true now; a ruling's, a quote's and a dated record's own text is never rewritten (Adam, 2026-11-23). History is
-git's and `archive/`'s, not read at start. Until `REPLAN.md` reaches them: no new windows, no Feed polish, no
+git's and `archive/`'s, not read at start; a citation `HANDOFF.md` §N, in a document or a comment, means
+`archive/HANDOFF.md`. Until `REPLAN.md` reaches them: no new windows, no Feed polish, no
 popover build outside the plan.
 
 ## Gates, in proportion
@@ -42,9 +43,9 @@ green: `:core:test`, `:desktop:test`, the `desktop` checks one flag a run (`--se
 `--popover-check DIR`; what each must say: `DAILY.md`), `lint.py`, `:phone:assembleRelease` then
 `check_apk_wiring.py`, `node --test`, the `--selftest`s, `--card-render` after card art, `LocalSequenceFuzzTest` at
 three timings after the local rules or a list's holder. Also before a release and before merging firmware or wire
-work into the integration branch. A whole battery on `main` between releases, run as a
-machine job at the close of a session that landed code, is planned (`CLEANUP.md`, step 1); until then a release's
-battery is the only whole one a lean change gets.
+work into the integration branch. A whole battery on `main` between releases, run as a machine job at the close of
+a session that landed code, is planned (`CLEANUP.md`, step 1); until then a release's battery is the only whole one
+a lean change gets.
 
 - Tests of 5 s or more are the slow set; every merge and the battery run the whole suite. The slow list comes from
   a whole run's result files, never by hand, remade after each whole run.
@@ -169,8 +170,9 @@ got into the world).
   staging, deploying, any probe that changes the phone's or the glasses' state (the ladder's stage: `tools/ladder.py`
   is his), `glassdrive.py`. Nothing may need a hand action after the overnight charge.
 - **Before any flashing conversation:** read the patch source; state the way back (none to stock 2.2.2; the CFW is
-  revertible to any archived version); follow `FORK.md` §7, one lens at a time, that lens's heap figures read first. `--stop-before flash` is not a dry
-  run: it writes on the glasses, and a flash once begun is finished in the same sitting.
+  revertible to any archived version); follow `FORK.md` §7, one lens at a time, that lens's heap figures read first.
+  `--stop-before flash` is not a dry run: it writes on the glasses, and a flash once begun is finished in the same
+  sitting.
 - **Verify before execute:** never guess a mode byte, rect encoding, wire format or address; flags from `--help`.
   The wire-format sources in their order, `CompressMode = 0` and the capability tokens: `DAILY.md`.
 - The simulator lies: "sim or glass?" before any number. Tests: no real outbound side effects; verify bytes, not
@@ -193,8 +195,8 @@ IDs.
 
 ## Communication
 
-Status messages short (Adam, 2026-12-08). Measured vs modeled, always and unasked; links, APK paths and key actions last; sizes in percent of his week; a time
-written into a record is read from the clock, never estimated.
+Status messages short (Adam, 2026-12-08). Measured vs modeled, always and unasked; links, APK paths and key actions
+last; sizes in percent of his week; a time written into a record is read from the clock, never estimated.
 
 ### Plain engineering wording — this costs Adam real time
 

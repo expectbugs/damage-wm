@@ -395,7 +395,7 @@ Everything here backs a decision in [`DESIGN.md`](DESIGN.md).
 4b. ~~**Per-notch scroll**~~ — **resolved 2026-08-30/31: works, in daily use** (the fixed-cursor
    design is live). Only the fast-spin coalescing question remains.
 5. **"No firmware read-back path"** — the vendor's service enum contains a file-export service never probed. If it works, the one irreversible thing about this project stops being irreversible.
-6. **The rect budget of 5** (`DESIGN.md` §8.2) — graded **I**, derived from reading `cfw_diag()`, never observed. Being wrong is *silent*: a retransmitted batch whose fids have aged out is re-applied instead of skipped. The mitigation independent of the number is **never putting the same fid on the wire twice**; the budget still wants a deliberate probe (`REMINDER.md` item 4).
+6. **The rect budget of 5** (`DESIGN.md` §8.2) — graded **I**, derived from reading `cfw_diag()`, never observed. Being wrong is *silent*: a retransmitted batch whose fids have aged out is re-applied instead of skipped. The mitigation independent of the number is **never putting the same fid on the wire twice**; the budget still wants a deliberate probe (still unmeasured #4, below).
 
 ## What could not be resolved before flashing *(historical — the flash happened 2026-08-30: ack latency is measured, the cross-version flash took, the arm split runs daily but unproven-optimal; msgId-255 / the batch ceilings / stale-base remain unprobed by design)*
 

@@ -131,7 +131,8 @@ Word for word from this file at 3a67f734, or `REMINDER.md` where named (`HANDOFF
   families, Music's visualizers and Pulse → the scrolled bodies' stages S2–S5 (Reader and Tmux scrolling: "essential,
   they must be smooth and responsive") → the consistency pass → his video → the lyrics upgrade and the remaining
   windows.
-- **2026-12-14, on the two cleanup plans:** "I read the document for your suggested unbloating/fixes, and I agree."
+- **2026-12-14, on the two cleanup plans** (said to the outside reviewer and recorded by its pull request; qualified
+  the same day, below): "I read the document for your suggested unbloating/fixes, and I agree."
 - **2026-12-14, three choices** among options the lead put to him, in his words:
   - On feature work and the cleanup: "Land P7n, then freeze" — P7n's fix lands first; after it no feature work until
     the code cleanup's steps are done; K5S and P7d wait.
@@ -151,11 +152,11 @@ Until a step below reaches them: no new windows, no Feed polish, no popover buil
 resumes after the video.
 
 0. **The cleanup** (his word of 2026-12-14: "Land P7n, then freeze"): this documents pass; P7n's fix (a notice keeps
-   three body lines at the 100 % face, his "3 is good" of 2026-12-12; `REMINDER.md`) lands; then the code cleanup —
-   a gate script, with it the nightly battery on `main` (`CLAUDE.md`, Gates); virtual time for the shell's tests,
+   three body lines at the 100 % face, his "3 is good" of 2026-12-12; `REMINDER.md`) lands; then the code cleanup, whose
+   plan is `CLEANUP.md` — the gate's selector and a whole battery between releases; virtual time for the shell's tests,
    after a spike (the rigs mostly wait, measured on the PC 2026-12-14: `MainLocalShellTest` 608 s wall against 102 s
    CPU, `WindowListShellTest` 256 / 65 s, `ConformanceVectorTest` 235 / 174 s); `Shell.kt` and `CfwTransportBase.kt`
-   split by a script; the comments (the init script's old-standby comment with them); the tests' names. No feature
+   cut by a script; the tests' names; the comments (the init script's old-standby comment with them), last. No feature
    work while its code steps run: K5S and P7d wait.
 1. **The C4 flash sitting.** 0.87, C4's phone side, is on his PC and phone since 2026-12-14 (`REMINDER.md`, with the
    candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`) and the lists for
