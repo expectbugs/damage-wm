@@ -288,6 +288,8 @@ class MusicLaneShellTest {
         suspend fun settledWithin(maxMs: Long, cond: () -> Boolean): Boolean {
             val end = vt.millis() + maxMs
             while (true) {
+                // a loop the rig's guard ended answers no sample: ask the guard first
+                vt.checkRunning { "a sample of the idle shell — ${shell.quiescenceReport()}" }
                 if (shell.sampleIdle { cond() } == true) return true
                 if (vt.millis() > end) return false
                 delay(5)

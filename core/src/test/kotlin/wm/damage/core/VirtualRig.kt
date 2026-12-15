@@ -9,6 +9,10 @@ package wm.damage.core
  * the shell's coroutines and the transport's run on it, its time moves only when the rig moves it, and a wait of 30 s
  * costs what the work in it costs. [RealTime] is the system's clock and real threads, as every rig had before — kept for
  * a test that needs real elapsed time or a second real thread (a hook that sleeps on the loop).
+ * A wait on the stepped clock looks once a step ([VirtualTime.STEP_MS]): a state that begins and ends inside one step is
+ * never seen by it. A shell that runs without pause holds the stepped clock at one instant, so its wait would never give
+ * up: past [VirtualTime.SPIN_READS] reads of the clock at one instant every further read there throws, which ends the
+ * spinning task, and the wait that is running fails with its own message and the count (the guard).
  *
  * From the first `runTest` in a JVM on, the library keeps every coroutine failure no handler took, from any test, and
  * fails the `runTest` running then or, if none is, the next one to start (`UncaughtExceptionsBeforeTest`). Such a red
@@ -49,6 +53,10 @@ internal sealed class RigTime : TimeBase {
     /** [Shell.waitIdle] on this clock: ONE evaluation of [cond] on the loop while the shell is idle apart from it. */
     abstract suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean = { true }, cond: () -> Boolean)
 
+    /** Fails with [message] once the stepped clock's guard has failed the rig; nothing on real time. For a helper that
+     *  waits by a `delay` of its own, before it reads the loop again: a loop the guard ended answers no read. */
+    open fun checkRunning(message: () -> String) {}
+
     companion object {
         /** An [onLoop] read that is not answered in this long fails (a failure's bound, never a decision). */
         const val ONLOOP_MS = 10_000L
@@ -66,9 +74,39 @@ internal sealed class RigTime : TimeBase {
  */
 internal class VirtualTime(test: TestScope) : RigTime() {
     private val s = test.testScheduler
-    override fun millis(): Long = BASE_MS + s.currentTime
-    override fun nanos(): Long = BASE_NS + s.currentTime * 1_000_000
+    override fun millis(): Long = BASE_MS + now()
+    override fun nanos(): Long = BASE_NS + now() * 1_000_000
     private val bg = test.backgroundScope
+    /** The guard: the reads of this clock at [instant]; [spin] once they passed [SPIN_READS]. */
+    @Volatile private var instant = Long.MIN_VALUE
+    private val reads = java.util.concurrent.atomic.AtomicLong()
+    @Volatile private var spin: String? = null
+
+    /** The scheduler's time. Every turn of the shell's loop reads it, so a shell that runs without pause — inside one task
+     *  that never yields (the loop draining a channel its own pump keeps filling) or across tasks of the scheduler —
+     *  reads it without end at one instant. Past [SPIN_READS] reads there every further read at that instant throws: the
+     *  spinning task ends (the loop catches an error in a handler, and its next read throws again), the scheduler gives
+     *  the step back, and the wait reports. A count of dispatches would not see the loop's own spin: it dispatches
+     *  nothing. */
+    private fun now(): Long {
+        val t = s.currentTime
+        if (t != instant) { instant = t; reads.set(0) }
+        val n = reads.incrementAndGet()
+        if (n > SPIN_READS) {
+            val why = spin ?: ("the shell is running without pause: $n reads of the rig's clock at virtual ms $t, no time " +
+                "passing (the guard's limit $SPIN_READS)").also { spin = it }
+            throw AssertionError(why)
+        }
+        return t
+    }
+
+    /** The guard has failed the rig: the wait that is running fails with its own [message], then the guard's. */
+    private fun spun(message: () -> String) {
+        val why = spin ?: return
+        reads.set(0)                      // the message's own reads of the clock are not the shell's
+        throw AssertionError("${message()} — $why")
+    }
+    override fun checkRunning(message: () -> String) = spun(message)
     /** A child of the test's background scope: the shell's ticks, the transport's maintenance and the wake loop never end;
      *  the rig's close ends them, and the test's end at the latest. Its dispatcher is the test's; an uncaught failure in
      *  it fails the test. */
@@ -85,17 +123,19 @@ internal class VirtualTime(test: TestScope) : RigTime() {
 
     override suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) {
         val end = s.currentTime + maxMs
+        spun(message)
         var ok = cond()
-        while (!ok && s.currentTime < end) { advance(STEP_MS); ok = cond() }
+        while (!ok && s.currentTime < end) { advance(STEP_MS); spun(message); ok = cond() }
         if (!ok) throw AssertionError(message())
     }
 
     override fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T {
         val out = CompletableFuture<T>()
         shell.services.runOnShell { out.complete(block()) }
-        advance(0)
+        val read = { "a read on the shell's loop — ${report()}" }
+        advance(0); spun(read)
         val end = s.currentTime + ONLOOP_MS
-        while (!out.isDone && s.currentTime < end) advance(STEP_MS)
+        while (!out.isDone && s.currentTime < end) { advance(STEP_MS); spun(read) }
         if (!out.isDone) throw AssertionError("a read on the shell's loop was not answered in $ONLOOP_MS virtual ms — ${report()}")
         return out.get()
     }
@@ -107,8 +147,9 @@ internal class VirtualTime(test: TestScope) : RigTime() {
             return got.getOrThrow()
         }
         val end = s.currentTime + maxMs
+        spun(message)
         var ok = once()
-        while (!ok && s.currentTime < end) { advance(STEP_MS); ok = once() }
+        while (!ok && s.currentTime < end) { advance(STEP_MS); spun(message); ok = once() }
         if (!ok) throw AssertionError(message())
     }
 
@@ -118,6 +159,11 @@ internal class VirtualTime(test: TestScope) : RigTime() {
         const val BASE_NS = 1_000_000_000_000_000L
         /** A wait's step on the clock, in ms. */
         const val STEP_MS = 4L
+        /** The guard's limit: reads of the clock at one instant. Measured: the most a green test of the three stepped classes
+         *  reaches is 10,399 (WindowListShellTest's room table; 7,320 the next; the K12S3a select test not counted); this is
+         *  about 96 times that. A spin passes it in seconds (measured: 3.5 s and 14.6 s of a test's run, the two spins of
+         *  record). */
+        const val SPIN_READS = 1_000_000L
     }
 }
 
