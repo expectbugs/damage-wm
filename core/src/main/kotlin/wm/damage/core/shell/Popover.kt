@@ -521,10 +521,10 @@ class NoticeSurface(private val text: TextRasterizer) {
      * [pitch] is — [PAD] where that already gives the most body lines the bound allows, [PAD_TIGHT] where the smaller padding buys a
      * line. Clear Sans 17 inks 25: three pitches of 26 make a 110 px box at [PAD], 104 at [PAD_TIGHT], so it shows three lines
      * again; a face that inks 24 or less, 115 % and 130 % keep [PAD] and their pictures. The same for every notice of the face,
-     * whatever its line count and form; an ask keeps [PAD] ([padOf]: its look does not change).
+     * whatever its line count and form, an ask's too (P7nF, `decisions.md` D269 item 2: one rule for every notice-style box of a
+     * face, so an ask's box is the box its program was laid out for and the glasses play its timer).
      */
     fun bodyPad(l: Layout): Int = if (roomFor(l, PAD_TIGHT) > roomFor(l, PAD)) PAD_TIGHT else PAD
-    private fun padOf(n: Notifications.Notice, l: Layout): Int = if (isAsk(n)) PAD else bodyPad(l)
     /** The part of [pad] above the body: half, on the row grid (6 of 12, 2 of 6); the rest is below it. */
     private fun above(pad: Int): Int = pad / 2 / Geometry.Y_STEP * Geometry.Y_STEP
 
@@ -545,20 +545,20 @@ class NoticeSurface(private val text: TextRasterizer) {
         }
         if (silent) {
             val cx = l.safe.x + l.safe.w / 2
-            val h = srcH() + RULES + padOf(n, l) + pitch()        // 56 on a face that inks 24 or less, 52 at Clear Sans 17 (P7n)
+            val h = srcH() + RULES + bodyPad(l) + pitch()        // 56 on a face that inks 24 or less, 52 at Clear Sans 17 (P7n)
             return Rect(Geometry.snapX(cx - SILENT_W / 2), Geometry.snapY(l.content.y + l.content.h / 2 - h / 2), SILENT_W, h)
         }
-        return windowBox(linesFor(n, l, w ?: wrapped(n, l)), l, padOf(n, l))
+        return windowBox(linesFor(n, l, w ?: wrapped(n, l)), l)
     }
 
     /** Build K1-4a: the window form's box rect for a body of [lines] visible lines at [l] (the engine's programs are
      *  laid out per line count), the visible lines of [n], the most a box holds, and its top rule's row offset. */
     fun linesFor(n: Notifications.Notice, l: Layout, w: Wrapped = wrapped(n, l)): Int =
-        bodyIn(w, l, padOf(n, l)) + if (isAsk(n)) minOf(w.rows.sumOf { it.size }, rowsCap(w, l)) else rowsOf(n)   // D80 item 3: the body keeps its room, the rows go under it
-    /** The most body lines a notice's box shows at [l] (an ask's aside, [padOf]): the line counts the engine's programs are laid out for. */
+        bodyIn(w, l) + if (isAsk(n)) minOf(w.rows.sumOf { it.size }, rowsCap(w, l)) else rowsOf(n)   // D80 item 3: the body keeps its room, the rows go under it
+    /** The most body lines a notice's box shows at [l], an ask's too: the line counts the engine's programs are laid out for. */
     fun maxLines(l: Layout): Int = roomFor(l, bodyPad(l))
     /** The body's lines in sight in the window form. */
-    private fun bodyIn(w: Wrapped, l: Layout, pad: Int): Int = w.body.size.coerceIn(1, roomFor(l, pad))
+    private fun bodyIn(w: Wrapped, l: Layout): Int = w.body.size.coerceIn(1, maxLines(l))
 
     /** POP P5F (review item 8: "never wrap … what did not change"): a box's words wrapped ONCE — its body at its form's width
      *  ([bodyLines]) and an ask's rows ([askLines]; none in the silent form, which draws no rows) — and passed on to every
@@ -571,10 +571,10 @@ class NoticeSurface(private val text: TextRasterizer) {
     private fun isAsk(n: Notifications.Notice) = n.ask != null && !n.emergency
 
     /** The most lines a box holds inside the content at [l], 4 px clear of each edge (an ask's rows are the one thing that grows it). */
-    private fun boxLinesMax(l: Layout): Int = (l.content.h - 8 - srcH() - RULES - PAD) / pitch()
+    private fun boxLinesMax(l: Layout): Int = (l.content.h - 8 - srcH() - RULES - bodyPad(l)) / pitch()
 
     /** An ask's row lines in sight under its body (the pan): what the content leaves, at least one; the rest pan ([askTop]). */
-    fun rowsCap(w: Wrapped, l: Layout): Int = maxOf(1, boxLinesMax(l) - bodyIn(w, l, PAD))
+    fun rowsCap(w: Wrapped, l: Layout): Int = maxOf(1, boxLinesMax(l) - bodyIn(w, l))
 
     /**
      * POP P5 (ruling 5: the notice box's own width; nothing is cut): an ask's rows' words, each row wrapped to its room — its
@@ -617,10 +617,10 @@ class NoticeSurface(private val text: TextRasterizer) {
     fun askRowAt(w: Wrapped, i: Int): Pair<Int, Int> = (0 until i).sumOf { w.rows[it].size } to w.rows[i].size
     fun ruleOffset(): Int = srcH()
 
-    /** The window form's box of [lines] body lines and rows at [l], [pad] between its rules and the body: a plain notice's
-     *  ([bodyPad]) unless told — the boxes the engine's programs are laid out for. */
-    fun windowBox(lines: Int, l: Layout, pad: Int = bodyPad(l)): Rect {
-        val h = srcH() + RULES + pad + lines * pitch()
+    /** The window form's box of [lines] body lines and rows at [l], the face's padding ([bodyPad]) between its rules and the
+     *  body: every notice's and ask's, and the boxes the engine's programs are laid out for. */
+    fun windowBox(lines: Int, l: Layout): Rect {
+        val h = srcH() + RULES + bodyPad(l) + lines * pitch()
         val m = l.notificationMax
         // CENTRED on its own height, the way the silent box two lines above
         // already is (review §30): the tallest box the bound holds is 104 —
@@ -635,7 +635,7 @@ class NoticeSurface(private val text: TextRasterizer) {
     /** The body lines in sight: the band's one, or the room's. With rows under them (D80 item 3) a box of more lines than the
      *  room is taller than [Layout.notificationMax] — inside the content at every height and font (`NoticeActionsTest`) —
      *  and its timer is the phone's steps (no program is laid out for its line count). */
-    internal fun maxLinesFor(n: Notifications.Notice, l: Layout) = if (n.emergency) 1 else roomFor(l, padOf(n, l))
+    internal fun maxLinesFor(n: Notifications.Notice, l: Layout) = if (n.emergency) 1 else maxLines(l)
 
     /** P3b: what a row's words may take on the box at [l], and what [label] takes as [paint] draws it: the paint raises
      *  where the second passes the first, and `NoticeActionsTest` reads both on the real rasterizer. */
@@ -700,7 +700,7 @@ class NoticeSurface(private val text: TextRasterizer) {
         }
         val srcH = srcH()
         val pitch = pitch()
-        val pad = padOf(n, l)
+        val pad = bodyPad(l)
         val bodyY = full.y + srcH + 2 + above(pad)           // the body's first line, under the top rule and the padding above it
         // top rule + source line. In the window form before focus the rule is the timer's bar (2026-11-19): level 1,
         // and lit at [BAR_LIT] under the text column to the timer's share — one run a row more, no new mark; at focus

@@ -3421,7 +3421,8 @@ class Shell(
         if (st.flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE == 0) return null
         val region = CfwModes.noticeRegion(st.cacheSize, st.bind) ?: return null
         // POP P7n: the boxes themselves (their line counts, pitch and padding follow the face), not their count alone — two faces of
-        // one count and one source band lay out different boxes
+        // one count and one source band lay out different boxes (Fira Sans and Clear Sans at 100 %: three lines each, pitches 24 and
+        // 26; a Font change between them re-lays nothing else: NoticeEngineTest's P7nF pin)
         return listOf(region.first, layout.notificationMax, layout.content, notifications.surface.ruleOffset(),
             (1..notifications.surface.maxLines(layout)).map { notifications.surface.windowBox(it, layout) }, settings.depth, settings.popupFade, settings.popupSlide, settings.popupLength, settings.popupFrames)
     }
@@ -3442,18 +3443,12 @@ class Shell(
             noticeProgsFor != noticeLayoutKey(st) -> "its programs are not laid out for this layout yet"
             else -> null
         }
-        val w = notifications.surface.wrapped(n, layout)
-        val lines = notifications.surface.linesFor(n, layout, w)
-        // POP P7n: the programs are laid out for a plain notice's boxes ([NoticeSurface.windowBox] at the face's padding); an ask keeps
-        // the design's padding, so on a face whose padding buys a line its box of the same line count is not theirs
-        val theirs = notifications.surface.fullRect(n, layout, false, w) == notifications.surface.windowBox(lines, layout)
-        val p = if (why == null && theirs) noticeProgs.firstOrNull { it.style == style && it.lines == lines } else null
+        // P7nF: every box of the face, an ask's too, has the face's padding ([NoticeSurface.bodyPad]), so a box of [lines] lines is
+        // the box the program of that count was laid out for
+        val lines = notifications.surface.linesFor(n, layout)
+        val p = if (why == null) noticeProgs.firstOrNull { it.style == style && it.lines == lines } else null
         if (p != null && p.rec.state == StagedRecord.State.PROVEN) return p
-        if (style == PopupPrograms.Style.TIMER) noticeStepsSay(why ?: when {
-            !theirs -> "its box is not the one its programs are laid out for (an ask keeps the design's padding)"
-            p == null -> "no program is laid out for a box of $lines lines"
-            else -> "its program is not counted on the glasses yet"
-        })
+        if (style == PopupPrograms.Style.TIMER) noticeStepsSay(why ?: if (p == null) "no program is laid out for a box of $lines lines" else "its program is not counted on the glasses yet")
         return null
     }
 

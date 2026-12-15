@@ -104,9 +104,10 @@ class PopoverBlocksTest {
     /**
      * POP P7n (his ruling 2026-12-12, "3 is good"): a face whose body inks 25 (Clear Sans 17's, measured on the PC: a 26 pitch)
      * shows a notice's three body lines again — 6 px less padding between the rules and the body (2 above, 4 below) — in a box
-     * of 104, the bound of the glasses' capture region; the silent box has the same padding; an ask keeps the design's 12 (its
-     * look does not change); a face inking 21 keeps 12 and its three lines. Watched red on main's rule (the padding fixed at 12):
-     * two lines in a box of 84.
+     * of 104, the bound of the glasses' capture region; the silent box has the same padding, and so has an ask (P7nF, D269 item 2:
+     * its body's three lines too, its rows under them inside the content 4 px clear, its box the one its program is laid out for); a
+     * face inking 21 keeps 12 and its three lines. Watched red on main's rule (the padding fixed at 12): two lines in a box of 84;
+     * the ask's lines watched red on P7n's head (an ask at 12: two body lines).
      */
     @Test
     fun aNoticeOnAnOddInkShowsThreeBodyLinesInsideTheBound_P7n() {
@@ -129,8 +130,11 @@ class PopoverBlocksTest {
                 "three lines, from 2 px under the top rule, the last 4 px over the bottom one, height $h")
             assertEquals(16 + 4 + NoticeSurface.PAD_TIGHT + 26, s.fullRect(n, l, true).h, "the silent box: the same padding, height $h")
             val ask = n.copy(ask = NoticeAsk(listOf(NoticeChoice("y", "Yes"), NoticeChoice("n", "No"))))
-            assertEquals(5, s.linesFor(ask, l), "an ask: its body's two lines at the design's padding and its three rows, height $h")
-            assertEquals(s.windowBox(5, l, NoticeSurface.PAD), s.fullRect(ask, l, false), "an ask's box keeps the design's padding, height $h")
+            val aw = s.wrapped(ask, l)
+            assertEquals(3 + minOf(aw.rows.sumOf { it.size }, s.rowsCap(aw, l)), s.linesFor(ask, l), "an ask: its body's three lines at the face's padding and its rows in sight, height $h")
+            val askBox = s.fullRect(ask, l, false)
+            assertEquals(s.windowBox(s.linesFor(ask, l), l), askBox, "an ask's box has the face's padding: the box its program is laid out for, height $h")
+            assertTrue(askBox.y >= l.content.y + 4 && askBox.bottom <= l.content.bottom - 4, "an ask's box $askBox inside the content ${l.content} 4 px clear, height $h")
             val even = NoticeSurface(Ink)
             assertEquals(NoticeSurface.PAD to 3, even.bodyPad(l) to even.maxLines(l), "a face inking 21: the design's padding, height $h")
             assertEquals(104, even.fullRect(n, l, false).h, "16 + 2 + 6 + 3 × 24 + 6 + 2, height $h")

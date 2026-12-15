@@ -473,6 +473,47 @@ class NoticeEngineTest {
         } finally { r.close() }
     }
 
+    /**
+     * POP P7nF (brief B): the programs are laid out for the BOXES, not their count. Two faces of one source band and one line count
+     * lay out different boxes where their pitch and padding differ — on the PC Fira Sans and Clear Sans at 100 % (both three lines
+     * under a 16 px band; pitches 24 and 26, paddings 12 and 6: P7n's table, measured), here [TwoInks] — so across a Font change
+     * between them the old key (the count and the band) is equal. The programs are laid out again, byte for byte those a session
+     * started in the new face lays out, and a notice then plays the timer with the box it draws. Watched red on the old key.
+     */
+    @Test
+    fun aFontChangeLaysTheProgramsOutForTheNewFacesBoxes_P7nF(): Unit = runBlocking {
+        fun Rig.parts() = shell.notifications.surface.let { s -> listOf(s.ruleOffset(), s.maxLines(shell.layout)) }
+        fun Rig.boxes() = shell.notifications.surface.let { s -> (1..s.maxLines(shell.layout)).map { s.windowBox(it, shell.layout) } }
+        fun Rig.records() = shell.noticeProgramRecordsForTest().map { (off, b, st) -> "$off ${b.joinToString("") { "%02x".format(it) }} $st" }
+        val fresh = Rig(ShellSettings(cachedText = "on", fontFace = "Clear Sans"), face = TwoInks())
+        val want = try { fresh.up(); fresh.sample("a session started in Clear Sans") { fresh.records() } } finally { fresh.close() }
+        val r = Rig(ShellSettings(cachedText = "on", fontFace = "Fira Sans"), face = TwoInks())
+        try {
+            r.up()
+            val (parts0, boxes0) = r.sample("Fira Sans") { r.parts() to r.boxes() }
+            r.shell.updateSettings { it.copy(fontFace = "Clear Sans") }
+            r.settle("the Font change")
+            r.until("the notice lane done after the Font change") { r.shell.noticeLaneDoneForTest() }
+            val (parts1, boxes1) = r.sample("Clear Sans") { r.parts() to r.boxes() }
+            assertEquals(parts0, parts1, "the case: one source band and one line count across the change (the old key's parts)")
+            assertTrue(boxes0 != boxes1, "the case: the boxes differ ($boxes0, $boxes1)")
+            assertEquals(want, r.sample("the programs after the Font change") { r.records() },
+                "the programs on the books after the Font change are those a session started in Clear Sans lays out, each counted")
+            r.shell.postNotice(Notifications.Notice("SMS · TEST", "t1", "one line of body", "12:00"))
+            r.settle("the box")
+            assertTrue(r.snap("the box").engine, "the box's timer runs on the glasses")
+            r.assertShadowIsBelief("the box in Clear Sans")
+        } finally { r.close() }
+    }
+
+    /** P7nF: [FakeText] with the body face of Clear Sans inking 25 (19 + 6, as Clear Sans 17 does on the PC: a 26 pitch, padding 6)
+     *  and every other face and size FakeText's 16 (Fira Sans: a 24 pitch, padding 12), under one 16 px source band. */
+    private class TwoInks : wm.damage.core.text.TextRasterizer by FakeText() {
+        override fun metrics(font: wm.damage.core.text.FontSpec) =
+            if (font.face == wm.damage.core.text.Face.SYSTEM && font.sizePx >= 17) wm.damage.core.text.FontMetrics(19, 6, 27)
+            else wm.damage.core.text.FontMetrics(12, 4, 16)
+    }
+
     private class Rows(id: String, private val height: Int? = null, private val tx: wm.damage.core.text.TextRasterizer = FakeText()) :
         wm.damage.core.shell.DamageWindow(id, id.replaceFirstChar { it.uppercase() }, wm.damage.core.gfx.IconKind.FILES) {
         private val model = wm.damage.core.shell.ListModel()
@@ -513,7 +554,8 @@ class NoticeEngineTest {
     private class Snap(val engine: Boolean, val focused: Boolean, val animating: Boolean, val open: Pair<Int, Int>?,
         val capture: ByteArray, val shadowR: ByteArray, val sourceLevel: Int)
 
-    private class Rig(settings: ShellSettings = ShellSettings(cachedText = "on"), stage: String = "4", byHand: Boolean = true) {
+    private class Rig(settings: ShellSettings = ShellSettings(cachedText = "on"), stage: String = "4", byHand: Boolean = true,
+                      face: wm.damage.core.text.TextRasterizer = FakeText()) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val tmp: java.nio.file.Path = Files.createTempDirectory("damage-nengine")
         val store = Persistence(tmp.resolve("state.json"))
@@ -527,7 +569,7 @@ class NoticeEngineTest {
         /** The shell's journal (a diagnostic of the test: the stage lane's and the count's notes for a failure's message). */
         val journal: java.nio.file.Path = tmp.resolve("journal.jsonl")
         /** The shell's text, which a window may draw with too (as the hosts hand their windows the one rasterizer). */
-        val text = wm.damage.core.comp.CachedText(FakeText())
+        val text = wm.damage.core.comp.CachedText(face)
         val shell = Shell(text, flaky, store, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val flushes = AtomicInteger(0)
         private val failures = ArrayList<String>()

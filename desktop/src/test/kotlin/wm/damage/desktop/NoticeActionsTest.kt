@@ -16,6 +16,8 @@ import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.shell.NoticeSurface
+import wm.damage.core.app.NoticeAsk
+import wm.damage.core.app.NoticeChoice
 import wm.damage.core.shell.Notifications
 import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
@@ -253,6 +255,44 @@ class NoticeActionsTest {
             }
         }
         table.forEach { (k, v) -> println("NoticeActionsTest P7n: $k: ${v.joinToString("; ")}") }
+        assertTrue(bad.isEmpty(), "${bad.size}: ${bad.distinct().take(12).joinToString("; ")}")
+    }
+
+    /**
+     * POP P7nF (`decisions.md` D269 item 2): an ask follows the notice's padding ([NoticeSurface.bodyPad]) — one rule for every
+     * notice-style box of a face — so in every face, Font size and Font style Global offers, at the four heights, an ask with a long
+     * body shows the body lines a plain notice shows, its rows go under them inside the content 4 px clear ([NoticeSurface.rowsCap]:
+     * the bound), and its box is the box of its line count the engine's programs are laid out for. Printed per face and size: the
+     * body lines after and before (P7n's head: an ask at the design's 12, computed from the same measured band and pitch) and the
+     * row lines the box can show under them ([NoticeSurface.rowsCap]) per height, after and before. Watched red on P7n's head: two body lines at Clear Sans 100 %.
+     */
+    @Test
+    fun anAskShowsTheNoticesBodyLinesInEveryFont_P7nF() {
+        val n = Notifications.Notice("SMS · MOM", "t", "one\ntwo\nthree\nfour", "12:34",
+            ask = NoticeAsk(listOf(NoticeChoice("y", "Yes"), NoticeChoice("n", "No"), NoticeChoice("l", "Later"))))
+        val table = sortedMapOf<String, MutableSet<String>>()
+        val bad = ArrayList<String>()
+        everyFont { what, face, scale, _, s ->
+            val rows = ArrayList<String>()
+            for (l in heights) {
+                val h = l.safe.h
+                val w = s.wrapped(n, l)
+                val inSight = minOf(w.rows.sumOf { it.size }, s.rowsCap(w, l))
+                val body = s.linesFor(n, l, w) - inSight
+                val pitch = s.windowBox(2, l).h - s.windowBox(1, l).h
+                val before = ((l.notificationMax.h - s.ruleOffset() - 4 - NoticeSurface.PAD) / pitch).coerceIn(1, 3)
+                val rowsBefore = maxOf(1, (l.content.h - 8 - s.ruleOffset() - 4 - NoticeSurface.PAD) / pitch - before)
+                val box = s.fullRect(n, l, false)
+                table.getOrPut("$face ${Math.round(scale * 100)} %") { sortedSetOf() } += "$body (before $before)"
+                rows += "$h: ${s.rowsCap(w, l)} (before $rowsBefore)"
+                if (body != s.maxLines(l)) bad += "$what, height $h: an ask shows $body body lines, a notice ${s.maxLines(l)}"
+                if (body < before) bad += "$what, height $h: $body body lines, $before before"
+                if (box != s.windowBox(s.linesFor(n, l, w), l)) bad += "$what, height $h: the ask's box $box is not the program's box"
+                if (box.y < l.content.y + 4 || box.bottom > l.content.bottom - 4) bad += "$what, height $h: the box $box is not inside the content ${l.content} 4 px clear"
+            }
+            table.getOrPut("$face ${Math.round(scale * 100)} % row cap") { sortedSetOf() } += rows.joinToString(", ")
+        }
+        table.forEach { (k, v) -> println("NoticeActionsTest P7nF ask: $k: ${v.joinToString("; ")}") }
         assertTrue(bad.isEmpty(), "${bad.size}: ${bad.distinct().take(12).joinToString("; ")}")
     }
 
