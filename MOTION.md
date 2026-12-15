@@ -1,9 +1,10 @@
 # MOTION.md — the motion explosion and its refinery
 
 **Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
-running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
-device interoperability. This file is the explosion step (`FORK.md` §5, Phase 0): every animation idea, per surface and
-per window, listed so Adam could cut it to the verb set the firmware implements.
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file is the explosion step (`FORK.md` §5, Phase 0): every
+animation idea, per surface and per window, listed so Adam could cut it to the verb set the firmware implements.
 Read this when: designing or building any motion on the glasses.
 
 **Status: §1–§5 are the explosion (2026-09-13) — the wide list on purpose. No candidate in them is a proposal,
@@ -43,7 +44,7 @@ phone round trip — Phase 4, the second flash C2; needs the content staged on t
 candidate is P4 only where the trigger is a ring gesture and the content it moves can be staged ahead.
 
 **Cost.** Measured numbers cite their section; everything else is "modeled" or blank. The daily path
-is the phone's radio (`REMINDER.md`: ~70 ms/flush + ~120 ms/KB); the point of the motion engine is to
+is the phone's radio (`CLAIMS.md`, Measured on glass: ~70 ms/flush + ~120 ms/KB); the point of the motion engine is to
 take the per-frame flushes off that path, so a candidate's cost after Phase 3 is one play message plus
 whatever content had to be staged, not N frames on the wire.
 

@@ -1,18 +1,21 @@
 # REPLAN.md — the order of work
 
-Rewritten 2026-12-14 as one current plan; section numbers cited elsewhere (§1–§18) refer to the version at commit 3a67f734.
+Rewritten 2026-12-14 as one current plan. A section number other files cite (§1–§18, of the version at commit
+3a67f734) is found by searching this file for it: it is a tag on the heading or paragraph that now holds that content,
+or a line of the index at the end ("Old § → where it is now").
 
 **Context for the reader.** Planning for display-rendering and user-interface work on Adam's own G2 glasses (firmware
-he installed with the published patch method), phone, PC and home network. State today: `REMINDER.md`.
+he installed with the published patch method), phone, PC and home network. Plain wording throughout (`CLAUDE.md`).
+State today: `REMINDER.md`.
 
-## Where it is going
+## Where it is going (§1)
 
 The PC is the system: it owns every window's state and serves every surface; the phone keeps a working copy and
 bridges to the glasses away from home. First the glasses interface, to the state of his showoff video; then the
 remaining glasses windows; then the system entire (the other interfaces, the Log, the world model, the agents, the bus
 system, the voice) on one description of every window and action. The end state: `final_form.md`.
 
-## Adam's rulings in force
+## Adam's rulings in force (§11's R rows, §14.1, §14.3, §14.4, §15.1, §17.2, §17.3, §17.6, §18.2)
 
 Word for word from this file at 3a67f734, or `REMINDER.md` where named (`HANDOFF.md` in a ruling is now
 `archive/HANDOFF.md`). Rulings replaced or carried out are left out; git keeps them.
@@ -30,10 +33,11 @@ Word for word from this file at 3a67f734, or `REMINDER.md` where named (`HANDOFF
   action
 - **R8 (§11's row; his answer "yes", §14.1):** "The offline home moves last and is decided again with the bus system
   in view".
-- **§14.3:** Reach: his tailnet and the bus network only. Never the public internet. · R9 agreed: one web interface
-  for the browser, the TV and the phone app; XFCE as a panel item, notifications, shortcuts and that interface in a
-  window. · (amended by rulings 2 and 3 of 2026-11-29) R13: "For now, yes" — new windows after, in his recorded order.
-  · The PC is always on. A nightly copy of its state goes to `/mnt/lilhomie`.
+- **§14.3 (items 3, 6, 7 and 8; 1, 2 and 4 at the end):** Reach: his tailnet and the bus network only. Never the
+  public internet. · R9 agreed: one web interface for the browser, the TV and the phone app; XFCE as a panel item,
+  notifications, shortcuts and that interface in a window. · (amended by rulings 2 and 3 of 2026-11-29) R13: "For now,
+  yes" — new windows after, in his recorded order. · The PC is always on. A nightly copy of its state goes to
+  `/mnt/lilhomie`.
 - **§14.4, Home Assistant's own configuration:** guarded actions need their time limits there. The lead writes those
   scripts as files; he reviews and applies them. Nothing in this project writes to Home Assistant.
 
@@ -45,7 +49,9 @@ Word for word from this file at 3a67f734, or `REMINDER.md` where named (`HANDOFF
   Decisions sections.)
 - **The hub's token:** "Just use the tokens in the credentials file in the van/bus directory, no need for a new one"
 - **Proportion:** "Again this system is just me. Nobody else has access to my network or PC" — the access rules of
-  rows A1 to A3 are built in their leanest form.
+  rows A1 to A3 are built in their leanest form; nothing is added to protect read-only, low-value content; what the
+  rules are for is keeping a stray request (a web page open in his own browser needs nobody else on his network) from
+  typing into Tmux, writing a file or running a bus action.
 - **(~11:05)** Music stays at low effort: "it won't need deep thought the way the bus systems might. If it makes a
   mistake on the music, no big deal. A mistake on bus control stuff can really matter though." So: never Haiku; how
   much thought a Claude path gets follows what a mistake would cost — low for Music, medium at least for the helper,
@@ -67,7 +73,11 @@ Word for word from this file at 3a67f734, or `REMINDER.md` where named (`HANDOFF
   on whatever future work is safe to start working on regardless of C2. Let's waste no time. ABC, always be coding".
   So 17.2's item 6 reads: what goes ONTO his phone and PC still goes one build at a time, in order (the lead's
   reading, so that a fault is attributable); the next planned work that does not depend on the waiting build is built
-  and reviewed ahead on its own branch.
+  and reviewed ahead on its own branch. **Music's five questions are answered the same day: "All recommendations"**
+  (S1-4's spec §10 items 1–5: the output stays the phone until he chooses the PC's, which plays to one device he
+  names; away with the output on the PC, Play on the phone takes the output and says on return until when the PC
+  played; a service restart stops the PC's output; earbud taps go to the PC's output while it is chosen; lossless,
+  stereo, the player at 100 %, boost dim). [Kept on 2026-12-14: "Keep my 11-19 ruling", below.]
 - **2026-11-19 and 11-22 (§17.3 items 8 and 9):** the animation plan: Polish by his word ("none of it is super
   critical"): it does not jump the order. Music's motion update: It does not jump the order.
 - **2026-11-23 (§17.3 item 10):** "All your recommendations above are good." Hold'em's page in the browser waits until
@@ -116,54 +126,73 @@ Word for word from this file at 3a67f734, or `REMINDER.md` where named (`HANDOFF
   firmware chrome are left out of this build … and are decided with the offline home. The staged APK is the `release`
   variant from now on (his word of 11-30; the change rides with the next release). No release for small changes (his
   word of 11-30): what lands between releases is staged with the next larger one, which is C4's APK (0.87, on `main`).
+  [0.87 is on his PC and phone since 2026-12-14: `REMINDER.md`.]
 - **2026-12-02 (`REMINDER.md`, Next):** After the flash, by his ruling of 2026-12-02: the remaining animation
   families, Music's visualizers and Pulse → the scrolled bodies' stages S2–S5 (Reader and Tmux scrolling: "essential,
   they must be smooth and responsive") → the consistency pass → his video → the lyrics upgrade and the remaining
   windows.
 - **2026-12-14, on the two cleanup plans:** "I read the document for your suggested unbloating/fixes, and I agree."
+- **2026-12-14, three choices** among options the lead put to him, in his words:
+  - On feature work and the cleanup: "Land P7n, then freeze" — P7n's fix lands first; after it no feature work until
+    the code cleanup's steps are done; K5S and P7d wait.
+  - On building ahead: "Keep my 11-19 ruling" — building ahead is wanted and lands on `main`; only one build goes onto
+    his devices ahead of what he has used (§17.3 item 7 above).
+  - On the gate: "Lean, plus vectors and desktop tests" — the lean path with `ConformanceVectorTest` and
+    `:desktop:test` (`CLAUDE.md`, Gates).
+- **2026-12-14, on the outside review of the documents' pull request** (his own sentence): "treat all that as
+  suggestions by an outside observer and go with your own recommendations and experience whereever you disagree."
 
 Also in force: R7, R10, R12; §14.3 items 1, 2 and 4; §14.4's PC-direct Bluetooth, one user, the kitchen TV and
 Reminders; §17.2 item 4; §17.3 items 8 and 9. Their full text is at the end of this file.
 
-## The order from here
+## The order from here (§18.3; before it §18, §17.3 and §4)
 
 Until a step below reaches them: no new windows, no Feed polish, no popover build outside this plan. Window conversion
 resumes after the video.
 
-0. **The cleanup** (2026-12-14): this documents pass, then the code cleanup — a gate script, flags for repeated log
-   lines, simulated time in tests, the comment cleanup (the init script's old-standby comment with it), and the splits
-   of `Shell.kt` and the transport. No new features while it runs.
-1. **C4 to his devices.** On his word: stage 0.87 (the `release` APK) and deploy the PC; whether the popover stages
-   since 0.87 ride along is his (`POPOVER.md` §8, his verdict 7). Before the flash: the feature word no host build on
-   hand runs (`0x3fdff`) and the lists for the image after C4. Then the flash: his in-the-moment go, one lens at a
-   time (`FORK.md` §7); stages 6 and 7 armed only on his word.
+0. **The cleanup** (his word of 2026-12-14: "Land P7n, then freeze"): this documents pass; P7n's fix (a notice keeps
+   three body lines at the 100 % face, his "3 is good" of 2026-12-12; `REMINDER.md`) lands; then the code cleanup —
+   a gate script, with it the nightly battery on `main` (`CLAUDE.md`, Gates); virtual time for the shell's tests,
+   after a spike (the rigs mostly wait, measured on the PC 2026-12-14: `MainLocalShellTest` 608 s wall against 102 s
+   CPU, `WindowListShellTest` 256 / 65 s, `ConformanceVectorTest` 235 / 174 s); `Shell.kt` and `CfwTransportBase.kt`
+   split by a script; the comments (the init script's old-standby comment with them); the tests' names. No feature
+   work while its code steps run: K5S and P7d wait.
+1. **The C4 flash sitting.** 0.87, C4's phone side, is on his PC and phone since 2026-12-14 (`REMINDER.md`, with the
+   candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`) and the lists for
+   the image after C4. Then the flash: his in-the-moment go, one lens at a time (`FORK.md` §7); stages 6 and 7 armed
+   only on his word.
 2. **K5S:** Global `Pulse` (stage 7) can place two swells 263–291 ms apart at a hand-over between stretches of beats
-   (measured on the simulator, `private/build087/MUS-V1cH-built.md`); cured before stage 7 is armed.
-3. **P7d:** the popover check's open set (simulator, contract 2): a card closed over the ask it came from 4,188 /
-   5,890 / 6,132 / 6,362 B at 288 / 352 / 416 / 480 (bound 3,072; its open at 416 and 480 over too, 1,040 / 1,070), a
-   text card's open 1,040 / 1,070 B and a long deck's 1,068 / 1,145 at 416 / 480 (bound 1,024), Files' card's own
-   first flush 1,035 B at 480 — 9 cases. Design pass first.
+   (measured on the simulator, `private/build087/MUS-V1cH-built.md`); cured before stage 7 is armed. Pack written.
+3. **P7d** (the popover family, §18.3 step 3)**:** the popover check's open set (simulator, contract 2): a card closed
+   over the ask it came from 4,188 / 5,890 / 6,132 / 6,362 B at 288 / 352 / 416 / 480 (bound 3,072; its open at 416
+   and 480 over too, 1,040 / 1,070), a text card's open 1,040 / 1,070 B and a long deck's 1,068 / 1,145 at 416 / 480
+   (bound 1,024), Files' card's own first flush 1,035 B at 480 — 9 cases. Pack written; the root: the check's proof
+   refuses a cached rect whose lens box runs under a nearer plane.
 4. **After the flash:** P8 (`POPOVER.md` §8).
 5. **The remaining animation families** (`MOTION.md` §7; each ends in a simulator clip he sees before its engine code
    is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse.
 6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`).
-7. **The windows' verdict stops** (§16.1's K2–K4: Files, Torrents; Music, Tmux, Feed with its polish; Games), then
-   **the consistency pass** (`FORK.md` Phase 8).
+7. **The windows' verdict stops** (§18.3 step 4; §16.1's K2–K4, each verdict taken once on glass: K2 Files, Torrents
+   with the keyboard; K3 Music with the grants (`DAILY.md`), Tmux, Feed with its polish; K4 Games, `HOLDEM.md` §17.4),
+   then **the consistency pass** (`FORK.md` Phase 8).
 8. **His video** (`desktop --film`; the choreography is his).
-9. **The lyrics upgrade** (`MUSIC.md` §14 B) and **the remaining glasses windows**, his verdicts first: Lists (its
-   helper the first station on a general runner), Messages, Notices, Info; FF1 first if he says so; the kernel's
-   general pieces cut where a window needs them (`final_form.md` §13).
-10. **The system entire** (`final_form.md` §14): S2's interfaces, the Log, the world model, the crew in ghost, S3's
-    bus pages and actions, the Voice, the offline home. Each its own spec, size first, his go.
+9. **The lyrics upgrade** (`MUSIC.md` §14 B) and **the remaining glasses windows** (§18.3 step 5), his verdicts first:
+   Lists (its helper the first station on a general runner), Messages, Notices, Info; FF1 first if he says so; the
+   kernel's general pieces cut where a window needs them (`final_form.md` §13).
+10. **The system entire** (§18.3 step 6; `final_form.md` §14): S2's interfaces, the Log, the world model, the crew in
+    ghost, S3's bus pages and actions, the Voice, the offline home (its purpose, §14.2: what the glasses still do when
+    the phone is not there; R8). Each its own spec, size first, his go.
 
 ## Suspended work, and what keeps its place
 
 - **Reddit in Feed:** stale since 11-17 (Reddit ended its public RSS feeds 2026-11-13; HTTP 404, measured). His word
   on a replacement, then the change.
 - **Music's second half (S1-4 half B)** after his sitting on the first.
-- **Owed with other changes:** the rate job for `WindowListShellTest`'s K12S3a.
+- **Owed with other changes:** the rate job for `WindowListShellTest`'s K12S3a; the whole sweep's 46 open rows
+  (2026-12-12, `REMINDER.md`, Counts), sorted with the flake list as one batch.
 - **Held:** DM-W (`wip/085-dmw`); the one-form rebuild (`OF-spec.md`) shelved.
-- **Feed polish** at its verdict stop (`FEED.md` §8.3); `FEED.md` §1's verdicts are never reopened.
+- **Feed polish** at its verdict stop (`FEED.md` §8.3); `FEED.md` §1's verdicts are never reopened (verdict 15 amended
+  by `CONTRACT.md` §14 (a) row 1).
 - **Unplaced:** the Reader legacy-offsets dual-write; the icon-quality pass. **Watched:** the left-lens seam residue
   after a handover; the ~20 s seam silent-loss window; the media endpoint logging nothing on success; `slappy`
   offline.
@@ -177,32 +206,74 @@ resumes after the video.
   keys not dimmed while the PC is away (`CONTRACT.md` §12); `CONTRACT.md` §3.1's vocabulary; the moved-book alias; the
   switcher's centre title and 56 px icon; the notice's source icon.
 - **Robustness** (§17.4): R-c, a hardware watchdog for the PC (his call); R-e, a usage record for the later agents.
+  (R-a, R-b and R-d: the index at the end.)
 - **His calls, besides `CLAUDE.md`'s:** location "Allow all the time"; the wear-detection switch; a phone-side Silent
   Mode write; rotating the token; the three firmware calls at their flashes (`FIRMWARE.md`, above §5); the lead's
   calls at §84.2, §80, §79 and S1-3's four at §89.5; the private claude.ai page (§79.8); the TV check; the helper's
   token; the appliances back on the hub; §77.10 items 2–10, §76.10; the Feed tapper; the fork's records to `c1`; which
   alerts are urgent; the phone's old `feed/` folder. (§ = `archive/HANDOFF.md`.)
-- **Reads owed on glass**, and the open reads by their old item numbers (1, 2, 3, 10, 12, 13, and those without him):
-  listed in `REMINDER.md` at 3a67f734 (Where we are; Next).
 
-## Sizes
+### Owed on glass, and the open reads
 
-Units are weighted usage (per million tokens: cache reads 0.1, cache writes 1.25, output 5); about 17 Opus units are
-1 % of his week. The old rows (K1–K4 165–440, S3 110–290 …) are §16.2 at 3a67f734. Each run's size is said first, in
-percent of his week with what he will see for it (§17.6 above); the last two steps are sized at their own specs, each
-with his go.
+Copied from `REMINDER.md` at 3a67f734, text unchanged (§ = `archive/HANDOFF.md`; "item N" of the unmeasured table =
+`CLAIMS.md`, last section).
+
+- **Owed on glass from his earlier looks:** his answer to §97.1's question (in very fast scrolling, are the lenses
+  a whole row apart, or the same row at different positions); at his next fast-scroll session the phone's `/log`
+  pulled early (the late echoes' cause, §98.6, is inferred until a stock message's arrival is read there); C2's
+  trial reads (§94–§97): the feel of Main's scroll and tap, fields 16, 33, 34, 37, 38, `tapdrop`, `snapback`, the
+  114 and 115 gaps, LEFT's first step on 240 fps video; C1's numbers as he uses the glasses (the 114 gap counts,
+  field 33 under a working shell, the round trip's p90) for C2's constants (`FIRMWARE.md` §6.9); of `FORK.md` §7's
+  stage-5 checks, a page rebuild and a both-temple long press during a transition are in no record yet (§101.1
+  read telemetry 40 and 41; no reset).
+- **For his eye on 0.84** (each modeled): Warp and Flip play 3 even steps a half at his Select (they were about 4
+  uneven ones); Matrix's drops gather for a few frames, hold one, then fall; in his fastest bursts (about 120 ms
+  between notches) Crush's far rows jump about 23 px at each notch — the installed firmware starts every notch
+  from the rest before it; at stage 5 the switcher's panel has a black margin of its depth. **Said at 0.83's
+  staging for stage 5** (each modeled, none seen on glass): LEFT may lag RIGHT by more than a step; with `Popup ·
+  Fade` or `Slide` checked a notice arriving right at a transition's end may cut LEFT's last step or two; Encode's
+  boxes are black on light backgrounds, text in a face the glasses do not hold and the default clock's bars do not
+  scramble, an Encode Select's first image comes about 69 ms later on a dense page; the period clamp (600 or 800 ms
+  at 4 frames plays 500; 800 at 6 plays 750; 225 at 16 plays 250) and the Frames row showing the set count where a
+  dense page plays fewer; Slide and Fall at 5 frames against Depth's 6, Fall's overshoot, the band travelling 64 px
+  while rows travel 32; Warp, Flip and Explode centred on the larger height; a notice arriving within about 2 s
+  after a fast burst can still double-move Main.
+
+**Open reads, by the old item numbers** (cited elsewhere). **1** the status cell (§69): his eye on legibility at 140 px;
+the first real notice. **2** page staging's second read (§66.1): arm PRESENTED (`probe:flags=0x8005`, his word; in
+force 0x4), open a book, read `stage`, `count`, `page staging:`, the notch WAIT by shape, the worker µs of a staged notch,
+the atlas churn; his eye: a notch that lands whole, no stale rows, no lens disagreement. **3** T2 (§79.5 read part of
+it): the ack curve on 2M over a painted workday; cacheMiss (exit `proof` at zero); battery %/h on 2M against 7.4–7.8
+(0.64: 8.0); in-case reboots against §65 (none in 25.3 days); **the §62.7 retention check** (into the case a minute and
+out: is the first frame whole?). **10** rest mode (§75.4; read §74 first): build 2 waits on build 1's reads and **the
+timed rest hour** (his; `DAILY.md`); `DESIGN.md` §0's "wear / unwear not wanted" carries the rest-mode exception of his
+09-21 ruling — his to confirm. **12** the estimator's edges (65 / 35 ms/KB) held for days of regime notes; his eye on a
+Reader page. **13** a Silent Mode the phone was never told of (§73 addendum, `CLAIMS.md`): on this build it can go
+unreported (I); open: (a) the first press after the case at home; (b) why the push was missing (§74 A2; a probe, his
+word); (c) a second cue — not built (§79.7); 0.66's `cue` notes read field 14 in unasked blocks and every sid-0x0d frame
+while silent. (d) The slow link outside is CLOSED (§75.1). Closed: 4, 5–7, 9 (→ C1's and W's riders), 11. **Without
+him:** the seam race (`SeamSessionTest.kt:82`); the RTC getter; the TinyFrame role byte; a capture with the ring asleep.
+Parked: temple bursts (§54.8).
+
+## Sizes (§16.2, §17.5, §18.4)
+
+Units are weighted usage (per million tokens: cache reads 0.1, cache writes 1.25, output 5); measured 2026-12-01:
+about $20 of Opus lane work is 1 % of his week (6.4–6.7 units a point, all models; `archive/HANDOFF.md`). [It replaces
+the figure of 11-29, about 17 Opus units a point.] The old rows (K1–K4 165–440, S3 110–290 …) are §16.2 at 3a67f734.
+Each run's size is said first, in percent of his week with what he will see for it (§17.6 above); the last two steps
+are sized at their own specs, each with his go.
 
 ## Also in force, word for word
 
 Copied unchanged from `REPLAN.md` at 3a67f734 (2026-12-14), because they are rulings still in force. Section
-numbers and file pointers inside them are as they stood then.
+numbers and file pointers inside them are as they stood then. A bracketed note marks a sentence replaced since, or
+an as-built sentence left out, with what replaced it and when.
 
 **R7, R10, R12** (§11 and §14.1, 2026-11-12):
 
 | ruling | text |
 |---|---|
-| R7 | Phase 5 (firmware-drawn cells, the silent clock): measure first — a day's chrome-only flushes from 0.65's journal, a silent hour without minute flushes — and build only what pays | yes |
-| R6, R7, R8 | yes |
+| R7 | Phase 5 (firmware-drawn cells, the silent clock): measure first — a day's chrome-only flushes from 0.65's journal, a silent hour without minute flushes — and build only what pays [his answer: yes. Measured since: a firmware clock would save one small flush a minute on the silent page and nothing else; the chrome is out of C4 and decided with the offline home, his go of 2026-11-30] |
 | R10 | Music is wanted on any or all outputs: the PC's own (a TV and a soundbar), a pair of Bluetooth speakers, the phone and whatever it is connected to (earbuds, other devices). The kitchen TV is mounted portrait and has no audio of its own. A voice device comes back later, only once he has customized it |
 | R12 | the battery: **no limit.** "By default the system should be as nice as possible, but have various settings for power saving in case the default uses too much to get through a day." The usage figure was not answered; each step is still sized and put to him first |
 
@@ -227,24 +298,25 @@ numbers and file pointers inside them are as they stood then.
 
 - **PC-direct BLE is a manual choice, never automatic.** The PC's Bluetooth is switched off on purpose: it kept
   connecting to the glasses again and again, and he almost never drives them from the PC. "I want the option to
-  drive glasses from PC directly, but I don't want it automatic." This replaces `HANDOFF.md` §19.1's rule 4. As
-  built, the service's standby still takes the glasses by itself when the phone looks absent for six probes
-  (30 s) and both arms are seen (`desktop/Main.kt`, `StandbyPolicy.kt`; no setting turns it off — the count
-  corrected on 11-12 from a read of the code) — the adapter being off is what holds it today.
+  drive glasses from PC directly, but I don't want it automatic." This replaces `HANDOFF.md` §19.1's rule 4.
+  [An as-built sentence on the service's standby is left out: since build W the PC never takes the glasses on its
+  own (`StandbyPolicy.kt`; `IMPLEMENTATION.md`).]
 - **One user.** Only Adam uses any interface or the bus network. A new device on the bus network is still
   approved once from a trusted interface (the lead's recommendation, not objected to).
 - **The kitchen TV's job:** "a big infodump" — a dashboard of every bus system, the four camera feeds, graphs
   (energy use; the PC's load, usage and temperatures), and **reminders front and centre**: things to buy,
   things to do, calendar events.
-- **(~22:10) Reminders — things to buy, things to do, calendar events — do not exist anywhere yet and are
-  created in Damage:** designed in step A so the TV keeps their place front and centre, **built as the first
-  new window**, once for every interface. He wants an always-on Claude Code session on the PC (stream-json)
-  that keeps the lists populated and current, connected later to the voice system, which will run on the PC's
-  own speech-to-text and text-to-speech stack (two earlier projects of his hold it; read in step A, read-only).
-  The lead's design notes, for step A's sheet and not yet ruled: the lists live in Damage's state on the PC and
-  the session edits them through a narrow set of operations, so the window works whenever the session is not
-  available; the session wakes on his input and on a schedule rather than running in a loop; anything it asks
-  of the bus goes through the same guarded path as a tap. `POPOVER.md`'s Claude path is the precedent to read.
+- **(~22:10) Reminders — things to buy, things to do, calendar events — do not exist anywhere yet and are created in
+  Damage:** designed in step A so the TV keeps their place front and centre, **built as the first new window**, once
+  for every interface. [Replaced 2026-11-29 by rulings 2 and 3: the window is Lists, built glasses-first after the
+  video, its helper the first station on a general runner — The order from here, step 9.] He wants an always-on Claude
+  Code session on the PC (stream-json) that keeps the lists populated and current, connected later to the voice
+  system, which will run on the PC's own speech-to-text and text-to-speech stack (two earlier projects of his hold it;
+  read in step A, read-only). The lead's design notes, for step A's sheet and not yet ruled: the lists live in
+  Damage's state on the PC and the session edits them through a narrow set of operations, so the window works whenever
+  the session is not available; the session wakes on his input and on a schedule rather than running in a loop;
+  anything it asks of the bus goes through the same guarded path as a tap. `POPOVER.md`'s Claude path is the precedent
+  to read.
 
 **§17.2 item 4** (2026-11-17):
 
@@ -259,7 +331,8 @@ numbers and file pointers inside them are as they stood then.
    per app, no randomness; checkbox-random elsewhere; a transition always plays in full; Select is a full-screen
    transition; the switcher a wheel or gear. It is built with the motion kit's shell part (item 6's K1): first what
    today's engine draws, then ONE firmware build and flash for Scramble/Encode, Matrix, Explode, Warp, sideways
-   scaling and the list's ring cursor. Polish by his word ("none of it is super critical"): it does not jump the order.
+   scaling and the list's ring cursor [carried out: C3, on his glasses since 2026-11-20]. Polish by his word ("none of
+   it is super critical"): it does not jump the order.
 
 9. **Music's motion update, asked by Adam on 2026-11-22** (`MUSIC.md` §14): the progress bar and timer, the
    visualizers and the lyrics become programs the glasses play on their own clock, sent ahead of the playhead; new
@@ -267,6 +340,42 @@ numbers and file pointers inside them are as they stood then.
    (§16.1's K3), after S1-4's first half is merged; on his word of 2026-11-24 the bar with its timer and Scope
    (stages L and S) were built ahead of it. The PC's precompute (strips, the beat schedule, word times) depends on
    no device and may be built ahead (item 7). Its one firmware item, the pulse's brightness schedule, rides the next
-   firmware build beside `FIRMWARE.md` §8.1's chrome, with that build's design pass and his go for the flash; the
+   firmware build beside `FIRMWARE.md` §8.1's chrome [the chrome is out of C4 (his go of 2026-11-30); the pulse is in
+   it as Global `Pulse`, stage 7], with that build's design pass and his go for the flash; the
    timer's digits need none. It does not jump the order.
 
+## Old § → where it is now
+
+For the sections other files cite whose content has left this file; the text of each is at 3a67f734.
+
+- §1 Where Damage is going: Where it is going, above; `final_form.md`.
+- §2 (F1–F3) and §3, the findings that led to the re-plan: at 3a67f734 only; `CONTRACT.md` is what was built on them.
+- §4 The re-plan (steps A–G): The order from here; step A's sheet is §15 (below); step G is steps 7 and 10.
+- §5 Flashes: the fork's builds C1–C4 (`FORK.md`; the installed one: `REMINDER.md`).
+- §6 The interfaces: `INTERFACES.md`; `final_form.md` §14.
+- §7 The bus system: `BASTION.md`; `final_form.md`.
+- §11 Rulings asked (R1–R13): Adam's rulings in force; R7, R10, R12 under Also in force.
+- §14.3 item 5 (the priority of 11-12): carried out; item 9 (the alert watcher, "yes to all"): built in W
+  (`IMPLEMENTATION.md`; its design `BASTION.md`).
+- §14.2 What the rulings changed in the documents: each document carries it (Music's state on the PC: `MUSIC.md`,
+  `CONTRACT.md` §2.7); the offline home's purpose: step 10.
+- §15 The first refinery sheet (ruled 2026-11-13, §15.1 above), row by row:
+  - A1 listener reach: `CONTRACT.md` §10 item 9; `BASTION.md` F9.
+  - A2 device levels: `INTERFACES.md` §4, §5; `CONTRACT.md` §10.
+  - A3 the TV's level: `final_form.md` §8.1; `BASTION.md` §3.
+  - B1 side by side: `INTERFACES.md` W-03. B2 "send to": W-10; `BASTION.md` T-32. B3 a notice dismissed once:
+    `CONTRACT.md` §7.2. B4 Tmux in a browser: `INTERFACES.md` W-32; `TMUX.md`. B5 Feed's link, no video: W-48;
+    `FEED.md` §1 verdict 14.
+  - C1 the TV check: `BASTION.md` §2, §11. C2 the TV with the bus step: `BASTION.md` §3 (T-16). C3 takeovers:
+    `BASTION.md` T-25, T-26.
+  - D1 action tiers: `BASTION.md` B-24, B-25. D2 cameras: B-16. D3 graph history: B-08. D4 alert severity:
+    `CONTRACT.md` §7.3.
+  - E1 lists: `REMINDERS.md` L-02. E2 what the helper does without asking: `REMINDERS.md` §2.3, §2.5. E3 its wakes and
+    model: H-05, H-15 (Opus at medium, never Haiku: §15.1 above). E4 its login: H-14.
+- §16 The sized build plan: carried out or replaced; what is left is The order from here, steps 5–10.
+- §16.1 The builds in order: K1 and S1-1 to S1-5 are built (`IMPLEMENTATION.md`); K2–K4's verdict stops are step 7.
+- §17.4 R-a, a supervisor for every "until a restart" state: the shell loop's (`LoopWatch`) and the Files job slot's
+  (`FilesJobs.supervise`) are built (`IMPLEMENTATION.md`); R-b, the health view: `IMPLEMENTATION.md`, "The health
+  view"; R-d, the core kept apart from heavy work: the `claude-work` group for build work (`DAILY.md`), the agents in
+  `final_form.md`. R-c and R-e: Open, not ordered.
+- §18.2 ruling 4 (the next firmware build): replaced by his go for C4, 2026-11-30 (rulings in force).

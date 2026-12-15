@@ -190,7 +190,7 @@ A conversion consumes these; it does not build them:
    header that always fits. Every box is priced on the simulator against
    `POPOVER.md` §3.9 by `desktop --popover-check DIR` and walked in the selfcheck's popover leg.
 
-Icons: theme icons resolve automatically; the drawn-set quality pass is queued (`REMINDER.md`). Independent
+Icons: theme icons resolve automatically; the drawn-set quality pass is queued (`REPLAN.md`, Suspended work). Independent
 backlog: the curated font-library expansion (§16.6; B612 never a default).
 
 ## 5. Traps already paid for (do not re-learn)

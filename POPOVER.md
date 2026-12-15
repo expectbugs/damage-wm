@@ -180,7 +180,7 @@ The replica shows every popover (it mirrors the frame); input arrives through `i
 
 Measured on the simulator (POP P6e and P6eF, 352 and 480): a notch inside a box's body 100–173 B (a text card 140 / 165 B,
 a chart card 143 / 142, a deck 161 / 147, a confirm's body 118 / 118, a card over a picture 100–173 B; over a box beneath
-it 107–162 B at the four heights); scrolling past a 304×192 picture, nine notches, 973–1,093 / 950 B. Modeled with `REMINDER.md`'s table (LE 2M medians): under 500 B is ~71 ms a
+it 107–162 B at the four heights); scrolling past a 304×192 picture, nine notches, 973–1,093 / 950 B. Modeled with `CLAIMS.md`'s table (Measured on glass) (LE 2M medians): under 500 B is ~71 ms a
 flush.
 
 Measured on the simulator by `desktop --popover-check` (POP P7, P7G, P7c: the four heights; each flush whole as the

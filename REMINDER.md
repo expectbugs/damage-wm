@@ -12,46 +12,69 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 ## On the PC and the phone
 
-- The PC runs 0.86 (deployed 2026-11-28 from `main` `8edbfb1d`). His phone runs 0.86, the `release` variant since
-  2026-11-30.
-- Backups: `~/.damage/backup/` (0.85's jar and APK, the record files in `pre-0.86/`, the 0.86 debug APK). The way
-  back: `DAILY.md`.
+- 0.87 (C4's phone side) on both. The PC since 2026-12-14 13:22, staged from tree `665a873c` and deployed on his
+  word. His phone runs its `release` variant since 2026-12-14 (read from the PC's log: the APK was fetched and the
+  PC's refusals ended). The APK staged at 13:22 held no token (built in a worktree without the gitignored
+  `damage-secrets.properties`), so the glasses showed "PC unreachable"; one built with the file and checked to hold
+  the token was staged at 14:22 and installed.
+- In 0.87: every list on text rows (stage 6) and Global Pulse (stage 7), built and not armed; Music L2, animation
+  family A1, the lyric Wipe, popover P1–P4b, AK1.
+- Backups in `~/.damage/backup/`: 0.86's jar (`damage-0.86-8edbfb1d.jar`) and APK (`damage-wm-0.86.apk`), the record
+  files in `pre-0.87/`, the first 0.87 APK (`damage-wm-0.87-no-token.apk`). The way back: `DAILY.md`.
 
-## On `main`, not staged
+## On `main`, not on his devices
 
-- 0.87 (`ea9a92b5`, 2026-12-08; the tree to stage is `665a873c`): C4's phone side. Every list on text rows (stage
-  6) and Global Pulse (stage 7), built and not armed; Music L2, animation family A1, the lyric Wipe, popover P1–P4b,
-  AK1.
-- Since 0.87, the popover stages P5–P7c: asks answered on the glasses, cards and asks from Claude Code
-  (`tools/damage-show`), charts and pictures in a card, `Popover width`, `desktop --popover-check`.
-- Since 0.87, Music's Bars and Mirror bars (V1a), Meter (V1b) and Pulse (V1c), played by the glasses.
-- The firmware candidate is the fork's local branch `anim1` (`4ddb8eb`, features `0x11fdff`), `c4` beside it;
-  neither pushed, not in `fws/`, nothing prepared for flashing.
+- The popover stages P5–P7c (asks answered on the glasses, cards and asks from Claude Code through
+  `tools/damage-show`, charts and pictures in a card, `Popover width`, `desktop --popover-check`) and Music's Bars,
+  Mirror bars (V1a), Meter (V1b) and Pulse (V1c), played by the glasses.
+- In work: P7n, a notice keeps three body lines at the 100 % face (his ruling of 2026-12-12: "3 is good"), on
+  `wip/087-pop7n` (`588e02d4`, pushed). Its gate is red on one ship act of `ConformanceVectorTest` (20 of 20 on the
+  branch, 0 of 20 on `main`); its fix lands before the code cleanup starts.
+- The firmware candidate is the fork's `anim1` (`4ddb8eb5`, features `0x11fdff`), `c4` (`0bfb369f`, `0x3dff`)
+  beside it. The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` were pushed to his own fork repository on
+  2026-12-14 on his word. Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
+  - its image (sha256 `7c856db8…01b5`, 4,448,875 B) builds to the same bytes (12-01, twice on 12-08);
+    `tools/verify.py` 46 of 46, its `--selftest` 120 of 120; the fork's three host runners exit 0 over `main`'s vectors;
+  - the last comparison: 337 of the 342 vector files run on `0x11fdff` (303 name it; the 34 of contracts 1 and 2 carry
+    no list), five keep older lists by design (`FIRMWARE.md` §12.13); the simulator and the candidate's host build
+    answered the 329 of 12-08 alike (VW); since then 8 lane files and 24 re-recorded ship acts, filled by the fork's
+    runner;
+  - the seven fuzz files the simulator and the C disagreed on: three causes, none a case the shell sends, nothing holds
+    the flash. The reading of Crush, Flip, Matrix, Scramble, the wheel and OM is closed: only an instrument or the
+    glass reopens it. None of it is measured on the glasses.
 
 ## Waiting on Adam
 
-- His word to stage 0.87 (the `release` APK) and deploy the PC; whether the popover stages since 0.87 ride along.
 - The C4 flash: his in-the-moment go, one lens at a time; any change of the ladder's stage.
-- Whether a notice at the 100 % face keeps three body lines (two since P7c; not built).
 - His look at the first notches after a window opens, and `final_form.md` §15's open points.
-- From 0.85: a row that differs between the eyes and stays; Matrix and Scramble judged from sequences; whether a
-  repeated scramble reads as repetition; Scramble's noise after a row's text changes.
+- From 0.85: a row that differs between the eyes and stays (the sign that a cache write was lost on one lens: LEFT
+  reports nothing, `FIRMWARE.md` §5.7); Matrix and Scramble judged from sequences; whether a row that scrambles or
+  rains the same way each time reads as repetition; Scramble's noise after a row's text changes.
 - His looks owed on built items: S1-5 and the health view (0.85); Feed's and Tmux's pages; no browser approved yet.
 - His other calls and the reads owed on glass: `REPLAN.md`, Open, not ordered.
 
 ## Next
 
-0. The cleanup (his word of 2026-12-14): this documents pass, then the code cleanup. No new features while it runs.
-1. C4 to his devices: 0.87 staged and the PC deployed on his word, then the flash sitting.
-2. K5S: Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed.
+0. The cleanup (his word of 2026-12-14: "Land P7n, then freeze"): this documents pass, P7n's fix, then the code
+   cleanup — a gate script; virtual time for the shell's tests, after a spike; `Shell.kt` and `CfwTransportBase.kt`
+   split by a script; the comments; the tests' names. No feature work while its code steps run.
+1. The C4 flash sitting (0.87 is on his devices).
+2. K5S (Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed), then P7d (the popover
+   check's nine over-budget cases); both packs are written.
 
 The rest: `REPLAN.md`, The order from here.
 
 ## Counts
 
-At P7c's landing (2026-12-12, measured on the PC): core 2,786 / 0, desktop 119 / 0, the shell's set 201 / 0,
-conformance 300 / 0, the sequence fuzz 61 / 0, the oracle walk 9 and 9, `--local-check` and `--motion-check` ALL
-HOLD, lint 0; 342 vector files; the mutation list 1,440 rows; the slow set 187 of 2,786 tests.
+- 0.87's battery (2026-12-08, measured on the PC; `private/build087/work-B087/`) on tree `59f806f2`, the product code
+  of the staged `665a873c`: core 2,672 tests in 80 min, desktop 100 / 0, node 219 / 219, the five selftests 46 / 34 /
+  31 / 40 / 22 cases; the snapshot judge twice against 0.86: 17 scenes a side differ, each intended (D190 names
+  them). Its two reds were the rigs', cured in test code only (`8c6a13f5`, FLK3B): the result on the product tree stands.
+- At P7c's landing (2026-12-12, measured on the PC): core 2,786 / 0 in 76.6 min (the slow set: 187 tests, 61.5 min),
+  desktop 119 / 0, the shell's set 201 / 0, conformance 300 / 0, the sequence fuzz 61 / 0, the oracle walk 9 and 9,
+  `--local-check` and `--motion-check` ALL HOLD, lint 0; 342 vector files.
+- The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
+  pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch.
 
 ## Pointers
 

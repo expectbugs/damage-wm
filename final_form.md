@@ -1,9 +1,10 @@
 # final_form.md — Bastion OS: the end state this project is built towards
 
 **Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
-running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
-device interoperability. This file is design only, for hardware and accounts he owns (his home-automation hub, his mail,
-messages and calls); it builds nothing and touches no device.
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file is design only, for hardware and accounts he owns (his
+home-automation hub, his mail, messages and calls); it builds nothing and touches no device.
 Read this when: designing a new window, module, helper or automation, or deciding anything that depends on where the
 whole system is going.
 
