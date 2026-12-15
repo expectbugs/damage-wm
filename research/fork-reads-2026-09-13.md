@@ -361,7 +361,7 @@ reports (HCI event 0x13) against the outbound ACL records. **Measured (grade M):
 So during a flush the phone's controller gets **two full 247-byte packets across per served
 connection event, and LEFT is served every 60 ms (four 15 ms intervals) in the two busy sessions,
 every ~25–30 ms in the quiet one** — 2 × 247 B / 60 ms = 8.2 KB/s, the daily-path figure the journal
-measures (`REMINDER.md`: ~120 ms per KB). The host had more queued than the link took in 95 % of the
+measures (`CLAIMS.md`: ~120 ms per KB). The host had more queued than the link took in 95 % of the
 busy reports: the link paces, not the phone. The packets are full (779,833 B in 3,523 packets on LEFT
 = 221 B average against the 247-byte DLE), so **a bigger ATT write cannot help; only more served events,
 or more packets per served event, can** (`FORK.md` F1.8 rewritten). Why LEFT is served every fourth

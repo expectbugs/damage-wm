@@ -1,14 +1,16 @@
 # FORK.md — the Damage CFW fork and the Damage rebuild
 
 **Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
-running on his own phone, PC and home network; working with the glasses' firmware and Bluetooth format is ordinary
-device interoperability. This file plans a fork of the community `g2flash` firmware (published with its build method and
-sources), built the way g2flash is — an appended code block and a short list of redirected call sites, compiled with
-clang, applied by a reviewed patch list — so that the glasses can draw, animate and answer the ring themselves.
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file plans a fork of the community `g2flash` firmware
+(published with its build method and sources), built the way g2flash is — an appended code block and a short list of
+redirected call sites, compiled with clang, applied by a reviewed patch list — so that the glasses can draw, animate
+and answer the ring themselves.
 Read this when: working on the firmware fork — its decisions, principles, flash ritual and phase history.
 
 **What is live in this file.** State today: `REMINDER.md`.
-1. **The order of work is `REPLAN.md`** (its §4 as amended by §14, §17 and §18), not §5; the suspension of 2026-09-12 (no new
+1. **The order of work is `REPLAN.md`, The order from here**, not §5; the suspension of 2026-09-12 (no new
    windows, no Feed polish, no popover build outside the plan) carries over under it (`CLAUDE.md`).
 2. **Binding:** §2's decisions (with the amendments its status line names), §3's principles — §3.8 is the protocol
    every build follows —, §7's flash ritual, §8's assumptions, §9 and §10.
@@ -45,8 +47,8 @@ waits longer than the journal says.
 
 Proposed 2026-09-12 and treated as in force; Adam's confirmation, owed at Phase 0's close, moved with Phase 0's
 decisions to step A (`REPLAN.md` §4) and is given only where this line says so. Since: D1 stands after the 2026-11-10 survey (`HANDOFF.md` §74); D3's popover
-family is built in step K and D5's new windows wait for `REPLAN.md`'s order (Reminders first, its §14.4; then Mail ·
-SMS · Info · Notices); D6 and D7's phone-started target are confirmed (`MOTION.md` §6 C1, C2, 2026-11-13); D7's battery
+family is built in step K and D5's new windows wait for `REPLAN.md`'s order (after the video: Lists, Messages,
+Notices, Info — The order from here, step 9); D6 and D7's phone-started target are confirmed (`MOTION.md` §6 C1, C2, 2026-11-13); D7's battery
 margin is answered — no limit, with power-saving settings (`REPLAN.md` §14.1 R12); D7's local target is not ruled yet; D4's offline home moves last and is decided again (step G; R8, ruled yes in `REPLAN.md` §14.1; §4).
 
 | # | decision | choice | why |
@@ -135,7 +137,7 @@ programs before flushing their region); lint rules for programs and budgets;
 
 ## 5. Phases
 
-**The ORDER below no longer governs (Adam, 2026-11-12): `REPLAN.md` as he ruled it (its §4 and §14) is the order
+**The ORDER below no longer governs (Adam, 2026-11-12): `REPLAN.md`, The order from here, is the order
 of work.** Phases 0–2 are history as recorded. Phases 3–8 are kept as the design of each piece — their gates,
 stops and failure envelopes are reused by the steps that replace them (Phase 3's flash is C1's, Phase 4's is
 C2's, their Damage halves and Phase 6 are K's, Phase 5 is measured first, Phase 7 is G's and decided again,
@@ -156,7 +158,7 @@ gate) — which is the record a review starts from (`CLAUDE.md`).
 | id | what | outcome |
 |---|---|---|
 | M0.1 | the diagnostic overlay for one probe session (`glassdrive.py probe:diag=show`, then `diag=hide`; never the shell): free KiB of arenas 13/20/27, worker and copy µs — not the panel transfer, which F1.3 times | read on glass 2026-09-15 (`HANDOFF.md` §54.8); the probe blanked the a5d1c31 build until a rebuild and is not run on the fork's build without Adam |
-| M0.2 | 240 fps phone video through a lens: a stock dashboard scroll and a Damage notch (ring press → first visible change) — the user-perceived numbers | open (`REMINDER.md`); the telemetry is the fallback |
+| M0.2 | 240 fps phone video through a lens: a stock dashboard scroll and a Damage notch (ring press → first visible change) — the user-perceived numbers | open (`CLAIMS.md`, still unmeasured #28); the telemetry is the fallback |
 | M0.3 | BTSnoop with the APK driving (the bug-report path) plus a Wi-Fi-off session: packets per connection event, PHY, the arm split, an arm drop from the radio's side | four two-arm captures (§50.8); the per-event read (§54.4, `research/perevent.py`): two full packets per served event on LEFT, served every 60 ms in two of three sessions, the host not the limit — F1.8 dropped; a capture spanning a drop still owed |
 | M0.4 | the 2M PHY request (`probe:phy=2m`; `probe:phy=1m` returns) | the missing 2M was the host's disabled feature bit (§58), enabled by Phase 2's link edits; both arms on LE 2M since (§65); the probe stays as a check |
 | M0.5 | the sid-0x0F log stream across an arm rebuild (`probe:logger=on`: RAM-only on the glasses, re-sent after each session start; `glasslog` notes) — reset vs stall, the hold-back rule's N | dropped as a pre-test (§50.9): F1.2's uptime answers reset vs stall; the probe stays available |
@@ -284,7 +286,7 @@ thousands of steps, belief = glass at every settle) · Adam's feel sessions · a
 use · the local-latency metric from telemetry. **Exit:** D7's local target met on Main and lists;
 zero divergence in a week; hold-back never fired.
 
-### Phase 5 — Firmware-owned chrome and the silent clock (size M; 1 flash) — **in the next firmware build, with Global `Pulse` and, if the probe picks it, the text stage (`REPLAN.md` §18.2 ruling 4; `FIRMWARE.md` §8.1)**
+### Phase 5 — Firmware-owned chrome and the silent clock (size M; 1 flash) — **left out of C4 and decided with the offline home (his go for C4, 2026-11-30; `FIRMWARE.md` §8.1)**
 
 **Firmware:** the clock/battery/link cells drawn after the frame copy at Global depth from cached
 fonts; RTC and fuel-gauge reads; the silent clock as a firmware minute program (no radio while silent).
@@ -408,7 +410,7 @@ flash (fonts live there; a later idea at most); Faceclaw compatibility; a rebase
 
 | what | where |
 |---|---|
-| the order of work | `damagewm/REPLAN.md` (its §4 as amended by §14, §17 and §18) |
+| the order of work | `damagewm/REPLAN.md`, The order from here |
 | this plan | `damagewm/FORK.md` |
 | the firmware contract (v1 facts by pointer, v2 as built and designed) | `damagewm/FIRMWARE.md` |
 | conformance vectors | `damagewm/firmware/vectors/` (data) — inputs written by `damagewm/firmware/make_vectors.py`; expectations by the fork's `host/run_vectors.py --write`; checked by `ConformanceVectorTest` and `host/run_vectors.py` |

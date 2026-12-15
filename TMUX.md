@@ -190,7 +190,7 @@ LIVE GRID ── tap ──▶ KEYS (ListView): Enter · y · n · 1 · 2 · 3 �
 - **History** is the flow itself on the WM's endless scroll (mode 9 shift + fill), 5 lines/notch +
   accel, NO TRUNCATION.
 
-### 3.4 Costs, against the measured curve (⚠ the `ms ≈ 60 + bytes/50` below is PC-direct only — the daily path is the phone's, ~70 ms + ~120 ms/KB, `REMINDER.md`; a history notch measured 352–645 ms on it, `HANDOFF.md` §37)
+### 3.4 Costs, against the measured curve (⚠ the `ms ≈ 60 + bytes/50` below is PC-direct only — the daily path is the phone's, ~70 ms + ~120 ms/KB, `CLAIMS.md`; a history notch measured 352–645 ms on it, `HANDOFF.md` §37)
 
 **Both halves of this arithmetic moved on 2026-09-05** (`HANDOFF.md` §31): the curve covers four
 hours of one session — a 6–12 KB flush measures a **1,193 ms** median across the journal (§31.6),
