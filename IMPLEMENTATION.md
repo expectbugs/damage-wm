@@ -924,7 +924,7 @@ exact targeting, no `-C` attach); the desk's terminal attaches one `tmux -C` cli
 - **Harnesses**: `ScriptedTmux` (the tmux selfcheck checks, snapshot scenes 09b–09e); `TmuxTest.kt` (with
   `TmuxScrollbackTapTest`).
 
-On-glass verdicts still owed (`REMINDER.md` → Suspended work): the flow view's default size/wrap feel,
+On-glass verdicts still owed (`REPLAN.md`, The order from here, step 7): the flow view's default size/wrap feel,
 quick-key order, alert-pattern tuning against real Claude sessions, ssh-host latency feel.
 
 ## User typography + per-app depth (2026-08-31 evening, Adam's ask — a §Type reversal)

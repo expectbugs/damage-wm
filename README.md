@@ -35,41 +35,43 @@ instead of one per region is the whole thesis: the round-trip cost is per messag
   old phone–PC sync is removed), a Settings page and a health view, and at ladder stage 5 a window's own list, the
   switcher's wheel, Matrix and Scramble as Main's scroll effects and Music's progress bar and Scope played by the
   glasses.
+- **Since APK 0.87 (2026-12-14, the PC and the phone):** the popover family's modal stack, its dim, the one confirm
+  and decks; The Batman and CRT off/on transitions; Music's lyric Wipe; Tmux's scrollback on the kernel's slide; the
+  simulator's side of the next firmware's effects (`FIRMWARE.md` §12); and the phone's side of the fork's C4 build,
+  text rows drawn by the glasses on every list (ladder stage 6) and a Global beat pulse (stage 7), which wait for C4's
+  flash and his word to arm them.
 
-**Built, not yet on the author's devices** (C4's APK and its flash; [`REMINDER.md`](REMINDER.md)): for the fork's C4
-build, text rows drawn by the glasses on every list (ladder stage 6) and a Global beat pulse (stage 7); the popover
-family's modal stack, its dim, the one confirm and decks; The Batman and CRT off/on transitions; Music's lyric Wipe;
-Tmux's scrollback on the kernel's slide; the simulator's side of the next firmware's effects (`FIRMWARE.md` §12).
-On `main` past that build: an ask answered on the glasses (the popover family's stage P5); a card or an ask from a
-Claude Code session on the PC, the card opened from its notice on the glasses and drawing a chart and pictures, the
-`Claude` Settings category and Files' `Claude` location, and a notch inside such a box sent as one copy and a fill,
-a picture's landed lines kept through it (stage P6); the `Popover width` rows and a notice header that always fits
-(stage P7w); every popover box priced on the simulator against `POPOVER.md` §3.9 (`desktop --popover-check`, stage
-P7); Music's Bars, Mirror bars, Meter and Pulse visualizers as programs the glasses play.
+**Built, not yet on the author's devices** (on `main` past 0.87; [`REMINDER.md`](REMINDER.md)): an ask answered on the
+glasses (the popover family's stage P5); a card or an ask from a Claude Code session on the PC, the card opened from
+its notice on the glasses and drawing a chart and pictures, the `Claude` Settings category and Files' `Claude`
+location, and a notch inside such a box sent as one copy and a fill, a picture's landed lines kept through it (stage
+P6); the `Popover width` rows and a notice header that always fits (stage P7w); every popover box priced on the
+simulator against `POPOVER.md` §3.9 (`desktop --popover-check`, stage P7); Music's Bars, Mirror bars, Meter and Pulse
+visualizers as programs the glasses play.
 
-**Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md) §18 (2026-11-29): first the glasses kit
-redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses windows (lists
-and reminders — `REMINDERS.md` —, messages, notices, info); then the system [`final_form.md`](final_form.md)
-describes: four more interfaces presenting the same windows (the desktop, the phone app's own screen, a TV, any
-browser — `INTERFACES.md`), a dashboard and control system (`BASTION.md`), and language models that work inside
-limits he sets. [`CONTRACT.md`](CONTRACT.md) is the app contract they share.
+**Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first
+the glasses kit redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses
+windows (lists and reminders — `REMINDERS.md` —, messages, notices, info); then the system
+[`final_form.md`](final_form.md) describes: four more interfaces presenting the same windows (the desktop, the phone
+app's own screen, a TV, any browser — `INTERFACES.md`), a dashboard and control system (`BASTION.md`), and language
+models that work inside limits he sets. [`CONTRACT.md`](CONTRACT.md) is the app contract they share.
 
-[`HANDOFF.md`](HANDOFF.md) holds the dated records (§10–§26 install, first light and the app wave; §27–§47
-reviews and latency; §48 onward the firmware fork; §78 the re-plan; §79 onward the builds since).
+[`archive/HANDOFF.md`](archive/HANDOFF.md) holds the dated records (§10–§26 install, first light and the app wave;
+§27–§47 reviews and latency; §48 onward the firmware fork; §78 the re-plan; §79 onward the builds since).
 
 ## Start here
 
 | | |
 |---|---|
-| **[`REMINDER.md`](REMINDER.md)** | orientation — project state, what is next, what is still unmeasured |
-| **[`REPLAN.md`](REPLAN.md)** | the order of work as the author ruled it (2026-11-12), and his rulings since |
+| **[`REMINDER.md`](REMINDER.md)** | orientation — project state and what is next (what is still unmeasured: `CLAIMS.md`, last section) |
+| **[`REPLAN.md`](REPLAN.md)** | the order of work, and the author's rulings in force |
 | **[`final_form.md`](final_form.md)** | where the whole system is going: the end state designed 2026-11-29 ("Bastion OS"), one home system with Damage as its glasses interface |
 | **[`CONTRACT.md`](CONTRACT.md)** | the app contract: one description per window, every interface a presenter of it |
 | [`FORK.md`](FORK.md) | the firmware fork: its protocol (§3), decisions, the design of each firmware piece, the flash ritual (§7) |
 | [`FIRMWARE.md`](FIRMWARE.md) | the firmware contract both the fork (C) and Damage's simulator (Kotlin) implement; the conformance vectors (§9) |
 | [`MOTION.md`](MOTION.md) | the motion explosion (every animation candidate per surface and window) and its refinery, ruled 2026-11-13 (§6); the animation plan, ruled 2026-11-19 (§7) |
 | `INTERFACES.md`, `BASTION.md`, `REMINDERS.md` | the explosions of the new interfaces, the dashboard and control system, and the reminders window (ruled in `REPLAN.md` §15) |
-| [`HANDOFF.md`](HANDOFF.md) | the dated session records (`REMINDER.md` is the entry point) |
+| [`archive/HANDOFF.md`](archive/HANDOFF.md) | the dated session records, archived (`REMINDER.md` is the entry point) |
 | [`WINDOWS.md`](WINDOWS.md) | how a G2CC app becomes a DamageWM window — the checklist new windows are built with, after `REPLAN.md`'s steps |
 | [`EXPLOSION.md`](EXPLOSION.md) | the graded app backlog, the §16 contract record, the refinery verdicts |
 | [`TORRENTS.md`](TORRENTS.md) | Torrents: verdicts, the verified qBittorrent and TorrentLeech facts, design, plan |

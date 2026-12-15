@@ -1,11 +1,14 @@
 # INTERFACES.md — the web interface, the phone app's own screen and the XFCE4 piece: the explosion
 
 **Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
-on firmware he installed with the published patch method. It runs on his own phone, PC and home networks. This
-file is design work for user interfaces (documents only) for three of the interfaces he ruled beside the glasses:
-the web interface (a desk browser and a phone browser; the kitchen TV uses the same pages, and its design is in
-`BASTION.md`), the phone app's own screen, and the XFCE4 desktop piece. It lists what they could do so he can cut
-the list. Plain wording throughout (`CLAUDE.md`).
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file is design work for user interfaces (documents only) for
+three of the interfaces he ruled beside the glasses: the web interface (a desk browser and a phone browser; the
+kitchen TV uses the same pages, and its design is in `BASTION.md`), the phone app's own screen, and the XFCE4 desktop
+piece. It lists what they could do so he can cut the list.
+Read this when: working on the web pages (a desk browser or a phone browser), the phone app's own screen, the XFCE4
+piece, or the access and device rules every interface shares (§4).
 
 **Status: an EXPLOSION written 2026-11-12/13 for Adam's refinery. The decisions put to him are in `REPLAN.md` §15;
 his rulings are recorded there.** `REPLAN.md` §14 wins wherever this differs. What is not built of it (S2: the phone
@@ -24,10 +27,10 @@ every interface shares; `BASTION.md` and `REMINDERS.md` refer to it.
 
 | fact | grade | source |
 |---|---|---|
-| Every window paints pixels for 640×480; no route serves a window's structure, so today another screen can only show the glasses picture | read | `REPLAN.md:34-37` (F1) |
-| Already independent of the glasses: summary, settings rows, menu and keyboard specs, notice, deep links, sync records, the PC's content services, the engines; `POPOVER.md` has a block vocabulary (heading, text, bullets, kv, table, chart, image, rule, page) and row types | read | `REPLAN.md:51-54`; `POPOVER.md:84-85` |
+| Every window paints pixels for 640×480; no route serves a window's structure, so today another screen can only show the glasses picture | read | `REPLAN.md` §2 F1 (at 3a67f734) |
+| Already independent of the glasses: summary, settings rows, menu and keyboard specs, notice, deep links, sync records, the PC's content services, the engines; `POPOVER.md` has a block vocabulary (heading, text, bullets, kv, table, chart, image, rule, page) and row types | read | `REPLAN.md` §2, "What is already head-independent" (at 3a67f734); `POPOVER.md:84-85` |
 | Deep-link targets exist per window: `t:<hash>`, `tl:<fid>`, `session:<host>:<name>`, `path:…`, `cat:<Name>` (opaque strings today) | read | `TORRENTS.md:182`; `TMUX.md:186-187`; `WINDOWS.md` §5 ("A row's DETAIL is a promise") |
-| Positions: Reader keeps a character offset; Files, Torrents, Feed, Music and Games keep indices into lines wrapped at the glasses' width | read | `REPLAN.md:45-49` (F3) |
+| Positions: Reader keeps a character offset; Files, Torrents, Feed, Music and Games keep indices into lines wrapped at the glasses' width | read | `REPLAN.md` §2 F3 (at 3a67f734) |
 | Summaries reach other screens for the converted windows only (`desc/main`, one card each with its summary); the rest move at S1-5 | read | `core/…/app/PcScopes.kt` 14–29; `WINDOWS.md` §4 item 2 |
 | The PC already runs a dependency-free HTTP/1.1 + WebSocket server (the replica), gated today by one shared token that §4.1 replaces; which addresses today's servers answer on, and how they check the token, is in the private annex ("Today's listeners") | read | R1 §0; R2 §C |
 | One of today's servers (the setup page) already gates by network interface: the pattern §4.2's rule reuses per listener | read | R2 §C (`SetupServer.kt:21-33`) |

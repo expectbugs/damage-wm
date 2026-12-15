@@ -1,20 +1,18 @@
 # MOTION.md — the motion explosion and its refinery
 
-**Context for the reader.** Damage is a personal window manager for Adam's own Even Realities G2
-glasses. The glasses run a community custom firmware (`g2flash`, published with its build method and
-its sources) that lets an app draw whole scenes; Damage composes on the phone or PC and sends pixels
-over Bluetooth. `FORK.md` plans a fork of that firmware that can draw, animate and answer the ring on
-the glasses themselves. This file is the "explosion" step of that plan (`FORK.md` §5, Phase 0
-"Design work"): every animation idea, per surface and per window, listed so Adam can cut the list
-down to a verb set the firmware will implement. It is display-rendering and UI work on hardware Adam
-owns, on his own home network. Plain wording throughout (`CLAUDE.md`).
+**Context for the reader.** Damage is a personal window manager Adam wrote for his own Even Realities G2 glasses,
+running on his own phone, PC and home network: display-rendering and interface work, on firmware he installed with the
+published patch method. Working with the glasses' firmware and Bluetooth format is ordinary device interoperability,
+and the wording is plain throughout (`CLAUDE.md`). This file is the explosion step (`FORK.md` §5, Phase 0): every
+animation idea, per surface and per window, listed so Adam could cut it to the verb set the firmware implements.
+Read this when: designing or building any motion on the glasses.
 
 **Status: §1–§5 are the explosion (2026-09-13) — the wide list on purpose. No candidate in them is a proposal,
 a default, or a winner** — each is a thing that *could* move, priced where a doc gives a number and marked
 "modeled" otherwise. **§6 is the refinery, RULED by Adam on 2026-11-13**; it fixes the first flash's verb set and
 `FIRMWARE.md` §5 is written on it. Read `DESIGN.md` §6 (the motion contract) and §0 (what is excluded) first;
-this file does not restate them. **§7, the animation plan, ruled on 2026-11-19 and amended on 11-21 and 11-30, wins over
-§6 where they differ**; what is built of it is its "As built" note.
+this file does not restate them. **§7, the animation plan (ruled 2026-11-19, amended 11-21 and 11-30), is the motion
+plan in force; §6 holds only where §7 does not change it**; what is built of it is its "As built" note.
 
 ---
 
@@ -46,7 +44,7 @@ phone round trip — Phase 4, the second flash C2; needs the content staged on t
 candidate is P4 only where the trigger is a ring gesture and the content it moves can be staged ahead.
 
 **Cost.** Measured numbers cite their section; everything else is "modeled" or blank. The daily path
-is the phone's radio (`REMINDER.md`: ~70 ms/flush + ~120 ms/KB); the point of the motion engine is to
+is the phone's radio (`CLAIMS.md`, Measured on glass: ~70 ms/flush + ~120 ms/KB); the point of the motion engine is to
 take the per-frame flushes off that path, so a candidate's cost after Phase 3 is one play message plus
 whatever content had to be staged, not N frames on the wire.
 

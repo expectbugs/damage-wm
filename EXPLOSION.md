@@ -11,8 +11,7 @@ and the rejected-ideas guard; the remaining per-window tables await their own re
 
 Inputs: `archive/CAPABILITIES.md`, `DESIGN.md` §0 and §4.6, `core/…/shell/WindowContract.kt`, the measured
 latency curve (`overview.md` §5.2), `/home/user/G2CC/server/src/windows/` (facts and lessons, no
-code). This file proposes; `overview.md` wins on facts, `CLAUDE.md` on rules, `DESIGN.md` on shell
-design.
+code). This file proposes.
 
 ---
 
@@ -40,7 +39,7 @@ grown with Files: `open(target)` (§16.1), `saveSubState()/restoreSubState()` (�
 ### 0.3 The price list every idea is graded against
 
 **Measured** (`overview.md` §5.2, n=1,488 flushes, PC-direct): `ms ≈ 60 + bytes/50` — superseded
-for the daily path by the phone's ~70 ms + ~120 ms/KB (`REMINDER.md`, 2026-09-05). **Byte counts
+for the daily path by the phone's ~70 ms + ~120 ms/KB (`CLAIMS.md`, Measured on glass; 2026-09-05). **Byte counts
 below are modeled** (`DESIGN.md` §4.6/§8.4); say which is which when quoting.
 
 | interaction | bytes (modeled) | latency on the measured curve |
@@ -505,7 +504,7 @@ In rough order of value per effort; none requires new firmware.
 |---|---|---|
 | ~~Ring relay watch~~ | ✅ ANSWERED negative (glasses never send `RingRawData`); ring biometrics need the ring's own link + protocol RE — §13.1, `CLAIMS.md` | done |
 | **WEA/CMAS visibility on the Pixel 10a** | the §4.5 emergency promise rides this probe ALONE (14.4 went with Weather) | an afternoon with the phone |
-| **Logger service, sid 0x0F** | live on-glass log stream — makes silent decompress trouble visible; `archive/CAPABILITIES.md`'s highest-value untested lead | built (`probe:logger=on`, `wire/LoggerMsg.kt`); not yet run on glass (`REMINDER.md`) |
+| **Logger service, sid 0x0F** | live on-glass log stream — makes silent decompress trouble visible; `archive/CAPABILITIES.md`'s highest-value untested lead | built (`probe:logger=on`, `wire/LoggerMsg.kt`); not yet run on glass (`CLAIMS.md`, still unmeasured) |
 | **Compass feed** (mode 10 + sid 0x08) | the status-bar tape placeholder; Navigation | small; V-graded wire, never run by us |
 | **IMU enable** (EvenHub Cmd 19/20) | any opt-in head feature, someday | small; default-off per §7.1 |
 | **File export** (sid 198/199, NOT_SUPPORT-safe) | the "no firmware read-back" claim | small; read-only probe |

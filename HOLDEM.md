@@ -5,9 +5,8 @@
 **§17: what the build did and where it departed from this design. Where §17 and an earlier section disagree,
 §17 is what runs.**
 
-This file wins on Hold'em; `DESIGN.md` on shell design; `overview.md` on hardware facts;
-`WINDOWS.md` §1 on what every window owes. Read `CLAUDE.md` → `REMINDER.md` → `HANDOFF.md`
-§19–§25 → `WINDOWS.md` → `DESIGN.md` §1, §2, §4.6, §6, §9.1 first.
+This file is the Hold'em record and wins on Hold'em; what every window owes is `WINDOWS.md` §1.
+Read `CLAUDE.md` → `REMINDER.md` → `HANDOFF.md` §19–§25 → `WINDOWS.md` → `DESIGN.md` §1, §2, §4.6, §6, §9.1 first.
 
 **Scope.** The **Games** window (hub, shared bankroll, standings) plus **Hold'em** built whole
 (Adam's no-staging rule, 2026-09-01: *"completely built to its best state before we move on"*).
@@ -98,7 +97,7 @@ Numbered so later work can cite them.
 
   Width is never the constraint; height always is (five 72-wide cards with 16 px gaps = 424 px).
 - **Latency** (`overview.md` §5.2, n=1,488 flushes): `ms ≈ 60 + bytes/50` — PC-direct only;
-  the daily path is the phone's, ~70 ms + ~120 ms/KB (`REMINDER.md`, 2026-09-05).
+  the daily path is the phone's, ~70 ms + ~120 ms/KB (`CLAIMS.md`, Measured on glass; 2026-09-05).
 - **Rect budget** 5 mode-3 rects at the 3-deep pipeline (`Geometry.rectBudget`).
 - **`CanvasView` exists** (Tmux's live grid was its first user): a `Gray8` and a `Rect`, damage
   tracking taken back from the WM (`DESIGN.md` §4.6: *"a full-frame 608×416 canvas repaint is

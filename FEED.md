@@ -388,7 +388,7 @@ M1 engine · M2 window · M3 channel + switch with M4 phone · M5 the record; wh
 
 ## 7. Kickoff for the POLISH session (the build is done; this replaces the build kickoff)
 
-Its place in the order of work: `REMINDER.md` → Suspended work. When it resumes: read `REMINDER.md`,
+Its place in the order of work: `REPLAN.md` → Suspended work. When it resumes: read `REMINDER.md`,
 `HANDOFF.md` §43 (§43.6 is the resume protocol), this file's §1, §3 and §8, `WINDOWS.md` §5–§6, `IMPLEMENTATION.md` → "Feed". Then: the measured
 walk (§8.4) before any change, Adam's verdicts on what he sees, §8.3's list by number, the
 battery green after each change.

@@ -4,9 +4,6 @@
 frame costs.** Locked with Adam 2026-08-17/18. Successor to G2CC's `docs/DE_DESIGN.md`, rewritten
 for the CFW direct-framebuffer path.
 
-**Precedence.** `overview.md` wins on *facts*; `CLAUDE.md` wins on *rules*; **this file wins on
-shell design.**
-
 **Measured vs modeled.** Ink coverage, per-face compression, glyph coverage and full-screen
 keyframe cost are **measured** from real 1× renders (`design/render_shots.py` → `design/shots/`).
 The per-interaction *delta* costs in §8 are **modeled** from the 576×288 capture measurements —
@@ -286,7 +283,7 @@ Every number in this file is written against a full 640×480. **That is the assu
 
 **So it is a calibration, like disparity (§3.4):** a ramp draws a border and shrinks it until it is
 fully visible, and that safe rect is stored as a setting; `640×480` and Faceclaw's `640×288` become
-two values of one parameter. The border ramp has not been run (`REMINDER.md` → still
+two values of one parameter. The border ramp has not been run (`CLAIMS.md` → still
 unmeasured, #1); wearing it settled the *direction* — Adam's fit always
 shows the top and loses the bottom (§2.5) — so the working parameter today is the Size setting's
 four TOP-aligned heights (§4.2), global with per-app overrides. *(A vertical-position setting was
@@ -1337,7 +1334,7 @@ rendered at 56 px (switcher centre, Main's lens) and 20 px (rows). **Re-scoped t
 the theme-icons ruling (§4.7): the desktop theme supplies icons at render time wherever it can; the
 drawn set is the FALLBACK and the release path** — the quality pass targets the drawn set. The
 band-height lens icon is 56 px (`MainSurface`; §4.2's ink table is measured with it). Each new window's icon is drawn once, at both scales, as it is built
-(`REMINDER.md` → the icon-quality pass).
+(`REPLAN.md` → Suspended work, the icon-quality pass).
 
 **Drawing rules** (§2.4 rule 9, also the compression rules): thick strokes, closed forms, no
 hairlines, few levels, solid fills. Measured cost of icons on all eleven Main rows plus the lens:
@@ -1952,7 +1949,7 @@ that cell alone**, each a 70 ms floor and a window slot; in a first flush it was
 ⚠ **All modeled**, area-scaled from the 576×288 measurements via `ms ≈ bytes/11000 × 1000 + 176`.
 🆕 **The real CFW path is measured (2026-08-31, `overview.md` §5.2): `ms ≈ 60 + bytes/50`** (⚠
 PC-direct only — the daily path is the phone's: ~70 ms + ~120 ms/KB on 1M, the per-KB term about halved on the Phase 2
-build's LE 2M, measured, `REMINDER.md`'s "To price with", `HANDOFF.md` §65) — every row below is conservative by
+build's LE 2M, measured, `CLAIMS.md`'s "To price with", `HANDOFF.md` §65) — every row below is conservative by
 roughly 3–5× on hardware. Kept as the modeled baseline the design was proven against; quote §5.2 for anything current.
 
 | | bytes | ms |
@@ -2052,7 +2049,7 @@ come back to the live tail and lose my place, i fuckin HATE that."*
 - **The logger service (sid 0x0F)** — `logStr` streamed to host would surface the CFW's own
   `evenhub_ui: decompress failed, mode=%u raw_len=%u`. Our worst failure mode is silent garbage on
   the lens; this makes it loud. Untested lead (**V** schema, **U** on our firmware) — unprobed
-  (`REMINDER.md` → cheap probes).
+  (`CLAIMS.md` → cheap probes).
 
 ### 9.2b Build-time gates and runtime guards
 
@@ -2510,13 +2507,13 @@ primary driver. The bridge appliance remains unbuilt (§10.6).
 |---|---|---|---|
 | 1 | ✅ **Per-notch scroll** — **works, daily use since 2026-08-30** (was C ⚠); only fast-spin coalescing unprobed | **M** | done |
 | 2 | **Comfortable disparity `d`** (stock FAR spends none of the budget, §3.3) | **U** | calibration ramp |
-| 3 | **Frame-id discipline** (§8.2) — derived from reading the decoder; exercised daily at the 5-rect cap with no divergence, the BOUND itself never probed | **I** | a deliberate probe (`REMINDER.md` → still unmeasured, #4) |
+| 3 | **Frame-id discipline** (§8.2) — derived from reading the decoder; exercised daily at the 5-rect cap with no divergence, the BOUND itself never probed | **I** | a deliberate probe (`CLAIMS.md` → still unmeasured, #4) |
 | 4 | **Link signal** — source, which link, dBm vs % | **U** | the phone reads RSSI on the RIGHT arm every 10 s; BlueZ exposes RSSI only while a device advertises, so the PC-direct cell shows bars without a numeral. Values unmeasured |
 | 5 | **Where system-state detail lives** — orphaned when the info popup was removed | design | app-layer phase |
 | 6 | **Can a normal Android app see WEA/CMAS emergency alerts?** Must be tested before it is promised (§4.5) | **U** | Pixel 10a test |
 | 7 | ✅ **Transport** — the phone shell is the PRIMARY driver; the PC owns every window's state and drives PC-direct BLE by hand only (Adam, 2026-08-31 and 2026-11-12; §10.1's note, `HANDOFF.md` §19) | decided | §19 build |
 | 8 | **Type legibility ON GLASS** — content faces are answered by daily reading (Reader, Tmux); the open half is CHROME at 32/28 px bar sizes | measured / chrome unproven | eyes on glass |
-| 9 | **The safe area** (§2.2b) — how many rows of the panel are actually visible on Adam's face | **U** — the direction is known (the bottom goes, never the top — §2.5) | the border ramp (`REMINDER.md` → still unmeasured, #1); the layout is written relative to the safe rect so only the value changes; the top-aligned Size heights are the working parameter meanwhile |
+| 9 | **The safe area** (§2.2b) — how many rows of the panel are actually visible on Adam's face | **U** — the direction is known (the bottom goes, never the top — §2.5) | the border ramp (`CLAIMS.md` → still unmeasured, #1); the layout is written relative to the safe rect so only the value changes; the top-aligned Size heights are the working parameter meanwhile |
 | 10 | **Per-window typefaces for windows not yet designed** — SMS, Notices inherit Clear Sans until their app earns an override (Files and Music shipped on Clear Sans, Torrents on Fira Sans — the list face, Feed on Fira Sans for lists and Alegreya for reading, `FEED.md` §3; Calendar/Timers axed; `EXPLOSION.md` §16.6's recorded per-window defaults refine this per window) | design | app-layer phase |
 | 11 | ✅ **The shell runtime** (§10.2) — **RESOLVED 2026-08-24: Kotlin/JVM**, one `:core` library shared by the desktop program and the Android APK (`IMPLEMENTATION.md`) | decided | built |
 | 12 | ✅ **The transport ↔ shell protocol** — **RESOLVED 2026-08-24:** `wm.damage.core.transport.Transport` (`FlushRequest` of nominal ops → `TransportEvent`), also serialized over TCP with single-driver takeover (`IMPLEMENTATION.md`) | decided | built |
@@ -2528,8 +2525,8 @@ primary driver. The bridge appliance remains unbuilt (§10.6).
 *(Retired 2026-08-17 by the switcher redesign: "is hold-plus-scroll comfortable?" and "what is the
 long-press hold threshold?" — nothing is held any more, and no interaction is timing-dependent.)*
 
-📍 **`REMINDER.md` carries the list of what is still unmeasured on glass** — these items plus the
-ones in `overview.md` §11 — and what comes next. Start a fresh session there.
+📍 **`CLAIMS.md`'s last section carries the list of what is still unmeasured on glass** — these items plus the
+ones in `overview.md` §11. What comes next is `REMINDER.md`; start a fresh session there.
 
 **On #7.** Beardos is at *home* and the glasses are at *work*, so PC-direct only works at his desk.
 The daily path is **phone composes → BLE → glasses, with the PC providing content over Tailscale**

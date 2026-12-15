@@ -16,7 +16,7 @@ runs the CFW** (g2flash `a5d1c31` from 2026-08-30, reporting `2.2.6.10`; since 2
 What closed the phase: both BTSnoop captures recovered and re-decoded against Even's own 27
 protobuf schemas; the CFW image verified reproducible offline; Faceclaw read for prior art;
 every load-bearing claim graded in `CLAIMS.md`; the image-retention probe run on hardware (§1).
-What is still unmeasured on hardware is the table in `REMINDER.md` ("Still unmeasured on glass").
+What is still unmeasured on hardware is the table in `CLAIMS.md` ("Still unmeasured on glass", its last section).
 
 This document is the complete carry-over from the research that produced the decision (2026-08-15).
 
@@ -27,9 +27,8 @@ This document is the complete carry-over from the research that produced the dec
 > 🎨 **The shell is specified in [`DESIGN.md`](DESIGN.md)** (locked 2026-08-17/18, grown with the
 > shipped revisions): input grammar, 640×480 cell geometry on the mode-3 grid, depth order,
 > motion/persistence/failure policy, the shell surfaces, the locked typefaces, per-frame costs
-> **measured from real renders**. Successor to G2CC's `docs/DE_DESIGN.md`; **wins on shell
-> design**; this file wins on facts. Alongside it: **`tools/lint.py`** (the `DESIGN.md` §9.2b build
-> gate — SYM over every string literal, GEO over the declared cells, BUD over the renders; the runtime
+> **measured from real renders**. Successor to G2CC's `docs/DE_DESIGN.md`. Alongside it: **`tools/lint.py`**
+> (the `DESIGN.md` §9.2b build gate — SYM over every string literal, GEO over the declared cells, BUD over the renders; the runtime
 > rules are `core`'s `geom` package; `--selftest` names what it covers; the repo run exits 0; run after
 > any geometry or layout change) and **`design/render_shots.py`**
 > (every surface at **true 1× 640×480**, 4bpp, priced through the firmware's RLE, output in
@@ -217,7 +216,7 @@ propagates cross-lens, so **either** arm may receive.
 
 **Grade: the split WORKS (M — daily since 2026-08-30); its optimality is still inferred** from
 Babcock's code, not from a capture of our own. **The two-arm capture is still owed**
-(`REMINDER.md` item 5; start BTSnoop before connecting). Unchanged: **subscribe to RIGHT for async
+(`CLAIMS.md` unmeasured item 5; start BTSnoop before connecting). Unchanged: **subscribe to RIGHT for async
 events**; Left is silent — by the firmware's own rule, read at instruction level 2026-09-14: the stock response and notify senders (`FUN_00475B14`, `FUN_00475C1A`) refuse on the left lens (`FUN_0046F258` = lens 2), so nothing LEFT computes reaches the phone over its own link and the acks for images written to LEFT come from RIGHT (`CLAIMS.md`).
 
 ---
@@ -424,7 +423,7 @@ only the byte-exact simulator reports flags to it; on hardware they live in the 
 which Damage never switches on (no mode-7 sub-2 is sent). Hardware divergence is guarded by the
 per-lens shadow/truth model, `LensOracleTest` and a keyframe at every session start
 (`IMPLEMENTATION.md` → "Review hardening"); the only on-glass anomaly on record is the one-shot
-left-lens seam residue after a handover (`REMINDER.md` watch-items). Switching the overlay on is a
+left-lens seam residue after a handover (`REPLAN.md`, Suspended work). Switching the overlay on is a
 one-line probe if divergence is ever suspected.
 
 **Keepalive is handled for us** (old unknown #4): `image_worker()` calls `FW_KEEPALIVE_RESET()` on
@@ -869,7 +868,7 @@ velocity is available.
 battery/firmware/sensors only."* Faceclaw demonstrably decodes gestures from it; the claim is
 wrong or incomplete. (G2CC is read-only — the correction lives here and in `CLAIMS.md`.)
 
-**Still open (`REMINDER.md` item 2):** whether the ring coalesces very fast spins, and its
+**Still open (`CLAIMS.md` unmeasured item 2):** whether the ring coalesces very fast spins, and its
 event-rate ceiling. Damage holds no ring link of its own (the 2026-08-31 ring-battery probe was
 reverted — `HANDOFF.md` §19.3); §5.1 shows the ring nearly silent during transfers anyway.
 
@@ -926,7 +925,7 @@ modals come FORWARD toward the screen plane.** FAR stays his baseline for ignora
 
 Built and in daily use: the `DESIGN.md` §3 ladder, chrome on the back plane (`archive/REFINEMENT.md` §1),
 per-app content depth (`HANDOFF.md` §17); Adam on glass: *"Depth reads well."* Still
-uncalibrated: the comfortable-disparity ramp (`REMINDER.md` item 3). Depth was never a reason to
+uncalibrated: the comfortable-disparity ramp (`CLAIMS.md` unmeasured item 3). Depth was never a reason to
 choose this architecture.
 
 ---
@@ -1413,7 +1412,7 @@ decision changes if the answer flips. If none does, it is not a blocker.**
   (§6.1)** — under G2CC's containers scroll was a *boundary* event, so this list could not have
   been driven. ✅ **M** since 2026-08-30: every ring notch arrives as its own SCROLL event in
   daily use; the page-flip fallback was never needed. Open: coalescing under very fast spins
-  (`REMINDER.md` item 2).
+  (`CLAIMS.md` unmeasured item 2).
 - ~~**Save-under for overlays** via mode 9 (pending unknown #2)~~ — **retired 2026-08-17**; its
   premise (off-panel scratch) does not exist (§2). **The fallback is the build:** overlays repaint
   the covered region with mode 3 (~215 ms stock-priced, ~65–100 ms on the CFW curve for a 300×80
@@ -1463,7 +1462,7 @@ the closest existing analogue). Results, not preferences:
 - **Hold the direct-framebuffer lease** — sid 0x09 field 101 op 5, **both arms, renew every 45 s**
   against a 90 s expiry. Fail-open: forgetting it silently loses the screen.
 - **Arm split: bulk pixels → LEFT, control + events → RIGHT.** Subscribe on Right regardless.
-  Runs daily; optimality unproven — the two-arm capture is owed (§2, `REMINDER.md` item 5).
+  Runs daily; optimality unproven — the two-arm capture is owed (§2, `CLAIMS.md` unmeasured item 5).
 - **≈6 rects per mode-8 batch**, not 16; `fid` in `[1,0xFFFE]`, +1 per delta (§4).
 - **Window 3 in-flight image messages.** Pipelining is proven on CFW; do not ship strictly serial.
 - **Treat any sticky mode-7 flag** (`f_reorder`/`f_skip`/`f_dup`/`f_snap_of`) **as a hard
@@ -1529,7 +1528,7 @@ unconditionally.**
 
 **Why it is kept:** Damage is for himself, not for sale and not for release, no money involved; the repository is
 public so that others can fork it and so that he can show what he built (Adam, 2026-11-23). The rule and its reason
-are in `CLAUDE.md` ("Who it is for", "Clean-room").
+are in `CLAUDE.md`.
 
 ## 15. Collaboration — the Babcock thread (opened 2026-08-16)
 
