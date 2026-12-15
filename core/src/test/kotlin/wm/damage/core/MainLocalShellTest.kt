@@ -1694,7 +1694,7 @@ class MainLocalShellTest {
      *  read, as `MusicWindow.summary` gives it) Main is staged and bound within seconds, and the loop rests between the
      *  bar's block changes (here one per 22.5 s). V2 reader B's probe, inverted. */
     @Test
-    fun aPlayingTracksProgressLetsMainBeStagedAndTheLoopRest_AL1(): Unit = virtualTest {
+    fun aPlayingTracksProgressLetsMainBeStagedAndTheLoopRest_AL1(): Unit = runBlocking {   // real time: the progress has to move between two reads of one pass, and a stepped clock's instant does not
         val r = Rig(Taps.REPORT)
         try {
             val t0 = r.vt.nanos()
