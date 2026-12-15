@@ -7,8 +7,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -2729,7 +2727,7 @@ class MainLocalShellTest {
      *  lane at once however busy the loop is after it — a 300 ms load on the loop right after the submit — measured by the
      *  transport's own times in the `done` row (`took`, `wrote`), not by the row's `t`, which is when the loop got to it. */
     @Test
-    fun theWrapsFlushLeavesWhileTheLoopIsBusy_BI(): Unit = runBlocking {
+    fun theWrapsFlushLeavesWhileTheLoopIsBusy_BI(): Unit = runBlocking {   // real time: the hook holds the loop's thread 300 ms, which the journal's times must show
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()

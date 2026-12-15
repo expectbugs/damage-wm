@@ -5,9 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -498,7 +495,7 @@ class WindowListShellTest {
      *  both messages pay them — two notches, two rows. With the owes dropped at the withdrawal, as a leaving drops a
      *  joined carry, each message moved the cursor a second row. */
     @Test
-    fun aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6(): Unit = virtualTest {
+    fun aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6(): Unit = runBlocking {   // real time: see [twoNotchesThenWithdraw]
         val win = Win("lw", "Listy", n = 6, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -515,7 +512,7 @@ class WindowListShellTest {
      *  it (`Shell.localPlace`) — a notice over it ends them as a leaving does: the joined carry's two owes go at once,
      *  inside the second notch's burst (kept, they would last to that burst's SETTLE and its carry). */
     @Test
-    fun aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6(): Unit = virtualTest {
+    fun aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6(): Unit = runBlocking {   // real time: see [twoNotchesThenWithdraw]
         val win = Win("lw", "Listy", n = 6, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -536,7 +533,9 @@ class WindowListShellTest {
      *  — the list withdrawn under its window, the rules told in the pump that drops the staging. Returns the first row.
      *  Decisions D12 item 5: each timed step is taken on the loop in the one evaluation that sees its premise — the second
      *  notch where the first burst is seen closed, [atWithdrawal] where the rules are seen told the withdrawal — so no
-     *  wait of the test's own thread falls inside the carry's 250 ms or the burst's Q. */
+     *  wait of the test's own thread falls inside the carry's 250 ms or the burst's Q. Its two tests stay on real time: the
+     *  withdrawal is seen only while the shell re-stages and offers the list again, which takes no time on a stepped clock
+     *  (the instant transport answers within the step), so a wait that evaluates once a step never sees `localFront` -1. */
     private suspend fun twoNotchesThenWithdraw(r: Rig, win: Win, atWithdrawal: () -> Unit): Int {
         r.up(); r.open("lw"); r.windowBound("Listy")
         val row0 = r.row()
