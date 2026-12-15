@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import wm.damage.core.gfx.IconKind
@@ -85,7 +86,7 @@ class ResidentListsShellTest {
     /** Item 2: two lists resident; a return binds the list with no write into the cache, its first notch local, through Main and
      *  straight from the other list. Red on one list at a time: the return staged the list whole. */
     @Test
-    fun aReturnToAResidentListWritesNothing_K4c(): Unit = runBlocking {
+    fun aReturnToAResidentListWritesNothing_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 12); val b = TextWin("tb", 14)
         val r = rig(a, b)
         try {
@@ -116,7 +117,7 @@ class ResidentListsShellTest {
 
     /** Item 2, what a row does while its list is away: the return finds it and writes it in place. */
     @Test
-    fun aRowChangedWhileItsListWasAwayIsWrittenInPlaceAtTheReturn_K4c(): Unit = runBlocking {
+    fun aRowChangedWhileItsListWasAwayIsWrittenInPlaceAtTheReturn_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 12); val b = TextWin("tb", 12)
         val r = rig(a, b)
         try {
@@ -138,7 +139,7 @@ class ResidentListsShellTest {
      *  only next to it does the place alone keep ta's cursor from being adopted onto tb (the focused read of 2026-12-09: with
      *  tb at row 0 the row `K4c-a-resident-judged-by-the-number` was not caught). */
     @Test
-    fun aLateReportOfTheListLeftMovesNoRowOfTheOther_K4c(): Unit = runBlocking {
+    fun aLateReportOfTheListLeftMovesNoRowOfTheOther_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 12); val b = TextWin("tb", 12)
         val r = rig(a, b, plain = true)
         try {
@@ -163,7 +164,7 @@ class ResidentListsShellTest {
     /** AW.3's cut for two lists of one number: a list opened straight from another whose adopted motion may still draw — the slot
      *  is closed ahead of the arriving frame. */
     @Test
-    fun anAdoptedMotionIsClosedAheadOfAnotherResidentsFrame_K4c(): Unit = runBlocking {
+    fun anAdoptedMotionIsClosedAheadOfAnotherResidentsFrame_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 12); val b = TextWin("tb", 12)
         val r = rig(a, b, plain = true)
         try {
@@ -183,7 +184,7 @@ class ResidentListsShellTest {
      *  and the large one — and of the list last in front only where no other choice makes the room: two others go before it. Red on
      *  the least recently used, as many as it takes. */
     @Test
-    fun aListThatDoesNotFitEvictsTheFewestNeverTheLastUsed_K4F(): Unit = runBlocking {
+    fun aListThatDoesNotFitEvictsTheFewestNeverTheLastUsed_K4F(): Unit = virtualTest {
         val a = TextWin("ta", 12); val b = TextWin("tb", 48); val c = TextWin("tc", 48); val d = TextWin("td", 44)
         val r = rig(a, b, c, d, plain = true)
         try {
@@ -210,7 +211,7 @@ class ResidentListsShellTest {
      *  not costs a compare and no write; one that changed while the list was in front is no other title. Red on `622e42be`: the
      *  first list's records were offered for the second's rows. */
     @Test
-    fun aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F(): Unit = runBlocking {
+    fun aReturnUnderAnotherTitleIsNeverTheListThatWas_K4F(): Unit = virtualTest {
         lateinit var r: WindowListShellTest.Rig
         val w = WindowRowsTest.SwapWindow("sw", 20, { r.ct })
         r = bare(listOf(w), plain = true)
@@ -259,7 +260,7 @@ class ResidentListsShellTest {
     /** C4 K4F item 1 (a-1): `allChangedFor` does not outlive the list's time in front — a list wholly changed once in front (its staging
      *  anew), then replaced whole while another list was in front, is staged anew again, never a row at a time. */
     @Test
-    fun theOnceOfAWhollyChangedListIsOfItsTimeInFront_K4F(): Unit = runBlocking {
+    fun theOnceOfAWhollyChangedListIsOfItsTimeInFront_K4F(): Unit = virtualTest {
         val a = TextWin("ta", 12); val b = TextWin("tb", 12)
         val r = rig(a, b, plain = true)
         try {
@@ -284,7 +285,7 @@ class ResidentListsShellTest {
     /** C4 K4F item 2 (a-4; §8.9 "After a session's start"): a list opened since the wake is never evicted by the staging behind Main: what
      *  finds no room stays out, said, and is staged when it is opened. Red on `622e42be`: the list lost with the session took a newer one's room. */
     @Test
-    fun aStagingBehindMainEvictsNothing_K4F(): Unit = runBlocking {
+    fun aStagingBehindMainEvictsNothing_K4F(): Unit = virtualTest {
         val a = TextWin("ta", 48); val b = TextWin("tb", 48); val c = TextWin("tc", 12); val d = TextWin("td", 48)
         val r = rig(a, b, c, d, plain = true)
         try {
@@ -310,7 +311,7 @@ class ResidentListsShellTest {
     /** C4 K4F item 4 (D131): a list of 33 to 64 rows that does not fit whole is a window of 48 or 32 of its rows, its notches local, its
      *  window moving; nothing of it on the strip. Red on `622e42be`: 64 rows or fewer had no window. */
     @Test
-    fun aListOf60RowsThatDoesNotFitIsAWindow_K4F(): Unit = runBlocking {
+    fun aListOf60RowsThatDoesNotFitIsAWindow_K4F(): Unit = virtualTest {
         val w0 = AnyWin("pics") { tx -> WindowRowsTest.Pictured(60, tx).view }
         val r = bare(listOf(w0), plain = true)
         w0.with(r.ct)
@@ -331,7 +332,7 @@ class ResidentListsShellTest {
     /** C4 K4F (a-5): only the space makes a window smaller: a list refused for anything else (§7.12's budget here) is painted and refused
      *  once. Red on the retry at every refusal. */
     @Test
-    fun aRefusalThatIsNotTheSpacesIsSaidOnce_K4F(): Unit = runBlocking {
+    fun aRefusalThatIsNotTheSpacesIsSaidOnce_K4F(): Unit = virtualTest {
         val painted = java.util.concurrent.atomic.AtomicInteger()
         val w = AnyWin("hv") { tx -> WindowRowsTest.Heavy(150, tx) { if (it == 75) painted.incrementAndGet(); true }.view }
         val r = bare(listOf(w), plain = true)
@@ -351,7 +352,7 @@ class ResidentListsShellTest {
     /** Item 4: a list that needs the room of a list whose motion may draw waits for the motion's end as RIGHT reports it; a notch
      *  of the evicted list reported after that ends in a snap-back, not in a wrong row. */
     @Test
-    fun aListWhoseMotionMayDrawIsNotEvictedUntilItEnds_K4c(): Unit = runBlocking {
+    fun aListWhoseMotionMayDrawIsNotEvictedUntilItEnds_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 24, thin = false); val b = TextWin("tb", 24, thin = false)
         val r = rig(a, b, plain = true)
         try {
@@ -364,7 +365,9 @@ class ResidentListsShellTest {
                 if (arm == Arm.RIGHT && motionIn(p)?.let { it.slot == ListStaging.SLOT } == true) { held += p; null } else p
             }
             s.set(r.fire(CfwModes.EV_UPROLL))
-            r.until("ta's notch reported") { rep != null }
+            // the report heard by the transport AND adopted by the shell with ta in front: one handled after tb's opening is
+            // applied as today's notch on tb (`LocalRules` "focus"), which is not this test's case
+            r.until("ta's notch reported and adopted") { rep != null && r.onLoop { a.rows.view.model.cursor } != 0 }
             r.onLoop { r.shell.services.openWindow("tb", null) }
             // the bodies are held back and the burst's SETTLE is far: the glasses may still draw from ta
             r.until("tb waits", 20_000) { r.notes("liststage").any { it.startsWith("waits") } || r.onLoop { r.shell.windowListBinding.staging != null && "tb" in r.shell.residentListsForTest() } }
@@ -388,7 +391,7 @@ class ResidentListsShellTest {
     /** Item 3, `stageSubmit`: the bytes of a list whose motion may draw are written again (its row count changed) only once RIGHT's
      *  114 said the end. Red with the first site's guard removed: the write's first piece went at once. */
     @Test
-    fun aRecordsFirstPieceWaitsForTheMotionsEnd_K4c(): Unit = runBlocking {
+    fun aRecordsFirstPieceWaitsForTheMotionsEnd_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 12)
         val r = rig(a, plain = true)
         try {
@@ -412,7 +415,7 @@ class ResidentListsShellTest {
     /** Item 3, `pumpStagePiece`: a report heard between two pieces says a motion of the list written over may draw — the next piece
      *  waits, here for the ack of the burst's lone SETTLE (its 114 bodies never come). Red with the second site's guard removed. */
     @Test
-    fun aLaterPieceWaitsToo_AndALostBodyIsReleasedByALaterAck_K4c(): Unit = runBlocking {
+    fun aLaterPieceWaitsToo_AndALostBodyIsReleasedByALaterAck_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 26, thin = false)
         val r = rig(a, plain = true)
         try {
@@ -438,7 +441,7 @@ class ResidentListsShellTest {
 
     /** Item 3: the session restarts inside a hold, and nothing is left of it — the list in front is staged, bound and local again. */
     @Test
-    fun aSessionRestartInsideAHoldLeavesNothing_K4c(): Unit = runBlocking {
+    fun aSessionRestartInsideAHoldLeavesNothing_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 12)
         val r = rig(a, plain = true)
         try {
@@ -460,7 +463,7 @@ class ResidentListsShellTest {
     /** C4 K4F (b-6): Silent Mode inside a hold — the lease goes, so no motion draws any more: the map holds nothing while the glasses
      *  sleep, and after the wake's session the list in front is staged, bound and local again. Red without the clear at the sleep. */
     @Test
-    fun silentModeInsideAHoldLeavesNothing_K4F(): Unit = runBlocking {
+    fun silentModeInsideAHoldLeavesNothing_K4F(): Unit = virtualTest {
         val a = TextWin("ta", 12)
         val r = rig(a, plain = true)
         try {
@@ -496,7 +499,7 @@ class ResidentListsShellTest {
     /** C4 K4F (b-6): a move of a long list's window whose write failed — the glasses may hold some of its bytes, belief holds none:
      *  the list is dropped, said, and staged whole at the row it stands on. */
     @Test
-    fun aMoveWhoseWriteIsLostStagesTheListWhole_K4F(): Unit = runBlocking {
+    fun aMoveWhoseWriteIsLostStagesTheListWhole_K4F(): Unit = virtualTest {
         val a = TextWin("ta", 200)
         lateinit var spy: StagePiecesTest.Spy
         val r = rig(a, plain = true, through = { t -> StagePiecesTest.Spy(t).also { spy = it } })
@@ -516,7 +519,7 @@ class ResidentListsShellTest {
     /** Item 5 (§8.9 "A long list"): 200 rows as a window of 64; every notch local while the window moves by LIST under the cursor — none
      *  is a snap-back, the pixels the window's own; a jump stages nothing whole; a list of 64 rows is bound whole. */
     @Test
-    fun aListOf200RowsIsAWindowThatMovesByList_K4c(): Unit = runBlocking {
+    fun aListOf200RowsIsAWindowThatMovesByList_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 200); val b = TextWin("tb", 64)
         val r = rig(a, b, plain = true)
         try {
@@ -559,14 +562,15 @@ class ResidentListsShellTest {
 
     /** Item 5: a notch while the window's move is under way is the phone's, said; nothing fires on the glasses, no row is wrong. */
     @Test
-    fun aNotchDuringARebaseIsThePhones_K4c(): Unit = runBlocking {
+    fun aNotchDuringARebaseIsThePhones_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 200)
         val r = rig(a, plain = true)
         try {
             r.up(); val ms = openBound(r, "ta")
             val told = java.util.concurrent.atomic.AtomicBoolean(); val notched = java.util.concurrent.atomic.AtomicBoolean()
+            // the notch goes on the rig's scope once this image's task is done: on the rig's clock, which a thread of its own is not
             r.onImage = { img -> if (r.cacheWrite(img) && told.compareAndSet(false, true)) {
-                kotlin.concurrent.thread { r.fire(CfwModes.EV_UPROLL); notched.set(true) } } }
+                r.scope.launch { r.fire(CfwModes.EV_UPROLL); notched.set(true) } } }
             val applied0 = r.notes("applied").size
             val from = ms.window!!.let { w -> w.rowAt(w.count - 5) }
             r.onLoop { a.rows.view.model.cursor = from; r.shell.services.requestRender(a) }
@@ -585,7 +589,7 @@ class ResidentListsShellTest {
     /** §8.9 "After a session's start": the list in front is staged first, whatever was used before it; the others only with Main
      *  in front, the most recently used first, and one whose window shows no list any more is left out. Red on the order by age. */
     @Test
-    fun afterASessionStartTheListInFrontIsStagedFirstAndTheOthersBehindMain_K4c(): Unit = runBlocking {
+    fun afterASessionStartTheListInFrontIsStagedFirstAndTheOthersBehindMain_K4c(): Unit = virtualTest {
         val a = TextWin("ta", 8); val b = TextWin("tb", 8); val c = TextWin("tc", 8)
         val r = rig(a, b, c, plain = true)
         try {
@@ -616,6 +620,7 @@ class ResidentListsShellTest {
 
     /** C4 K4d (K4's second review pass, finding 2): a paint begun for one list is never finished for another under its key — left with rows
      *  still to paint, its sibling is painted from its own first row. Red on `9b102406`: a's rows were bound as b's. */
+    // real time: a paint left begun lasts no time on the stepped clock (a look each step never sees one), so the act inside it needs the loop's own pace
     @Test
     fun aPaintLeftBegunIsNeverItsSiblings_K4d(): Unit = runBlocking {
         lateinit var r: WindowListShellTest.Rig
@@ -649,7 +654,7 @@ class ResidentListsShellTest {
     /** C4 K4d (finding 3): a return under another title with no row to compare — the cursor stands outside the resident's window of a long list —
      *  is another list until shown otherwise: staged anew. Red on `9b102406`: the window moved with the other list's records in it. */
     @Test
-    fun aReturnWithNothingToCompareIsStagedAnew_K4d(): Unit = runBlocking {
+    fun aReturnWithNothingToCompareIsStagedAnew_K4d(): Unit = virtualTest {
         lateinit var r: WindowListShellTest.Rig
         val w = WindowRowsTest.SwapWindow("sw", 200, { r.ct })
         r = bare(listOf(w), plain = true)
@@ -674,7 +679,7 @@ class ResidentListsShellTest {
     /** C4 K4d (note 6): a list refused in front after a wake leaves the views owed, so the others are staged behind Main. Red on `9b102406`:
      *  it stayed first there, and nothing else was staged until it was opened. */
     @Test
-    fun aListRefusedInFrontAfterAWakeHoldsNoOtherBack_K4d(): Unit = runBlocking {
+    fun aListRefusedInFrontAfterAWakeHoldsNoOtherBack_K4d(): Unit = virtualTest {
         val heavy = java.util.concurrent.atomic.AtomicBoolean()
         val a = TextWin("ta", 8)
         val h = AnyWin("hv") { tx -> WindowRowsTest.Heavy(150, tx) { heavy.get() }.view }        // more rows than the strip takes: refused whole
