@@ -554,7 +554,7 @@ class WindowListShellTest {
     /** Pin 11 (the half that is not stage 4's): a Select from the bound categories — the window list's entries CLEARed on
      *  the out half, no SET of list 1 while the transition runs, and the new level staged and bound after the run. */
     @Test
-    fun aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a(): Unit = runBlocking {   // real time: the run's start is the first poll that sees a transition in hand, and a stepped clock's wait looks once a step — after a SET written at the run's start
+    fun aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -562,10 +562,15 @@ class WindowListShellTest {
             r.windowBound("Settings")
             val staged = r.notes("liststage").count { it.startsWith("staged") }
             val at = r.right.size
+            // The run's start: the first image RIGHT takes with the run in hand. A wait looks once a step, after an image
+            // written at the run's start; the rig's image hook runs on the scheduler's thread, as the loop does.
+            var runFrom = -1
+            r.onImage = { _ -> if (runFrom < 0 && r.shell.transitionPhaseForTest() != null) runFrom = r.right.size }
             r.fire(CfwModes.EV_TAP)
             r.until("a transition in hand") { r.onLoop { r.shell.transitionPhaseForTest() } != null }
-            val runFrom = r.right.size
             r.until("the run ended") { r.onLoop { r.shell.transitionPhaseForTest() } == null }
+            r.onImage = null
+            assertTrue(runFrom >= 0, "an image taken with the run in hand")
             val runTo = runEnd(r, at)                                       // K1-2 stage 4a: the run's end as the wire has it
             assertTrue((3..5).all { e -> r.since(at).take(runTo - at).any { ss -> ss.any { r.isClearOf(it, e) } } }, "the CLEARs of 3–5 by the run's end")
             fun words(ss: List<ByteArray>) = ss.filter { (it[0].toInt() and 0x7F) in setOf(26, 27) }.joinToString(" ") { "${it[0].toInt() and 0x7F}/${it[1]}:" + it.drop(2).take(6).joinToString(",") { b -> "${b.toInt() and 0xFF}" } }

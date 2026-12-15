@@ -1694,11 +1694,14 @@ class MainLocalShellTest {
      *  read, as `MusicWindow.summary` gives it) Main is staged and bound within seconds, and the loop rests between the
      *  bar's block changes (here one per 22.5 s). V2 reader B's probe, inverted. */
     @Test
-    fun aPlayingTracksProgressLetsMainBeStagedAndTheLoopRest_AL1(): Unit = runBlocking {   // real time: the progress has to move between two reads of one pass, and a stepped clock's instant does not
+    fun aPlayingTracksProgressLetsMainBeStagedAndTheLoopRest_AL1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             val t0 = r.vt.nanos()
-            r.rows[3].progress = { ((r.vt.nanos() - t0) / 1e6 % 180_000) / 180_000.0 }
+            // A playing track's progress has moved at every read. On the stepped clock two reads inside one step see the
+            // same instant, so each read also moves it on by a millisecond of the track.
+            val reads = java.util.concurrent.atomic.AtomicLong()
+            r.rows[3].progress = { (((r.vt.nanos() - t0) / 1e6 + reads.getAndIncrement()) % 180_000) / 180_000.0 }
             r.up()                                                    // bound, within up()'s wait
             var samples = 0; var quiet = 0
             val start = r.vt.millis()
@@ -2990,7 +2993,7 @@ class MainLocalShellTest {
      *  only at the wake) — Main is staged again behind the clock for the height the wake brings, and the wake keeps that
      *  staging: nothing dropped, the first flush binds the list. */
     @Test
-    fun aHeightSetBehindTheClockIsStagedForAndKeptAtTheWake_BP(): Unit = runBlocking {   // real time: a shell that stages and drops without pause must run into this test's waits, and on a stepped clock no time passes while it spins
+    fun aHeightSetBehindTheClockIsStagedForAndKeptAtTheWake_BP(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.upOn("SILENT")
