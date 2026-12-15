@@ -220,7 +220,7 @@ class TmuxGlasses(
     }
 
     /** Every provider push hops to the shell loop before touching state the
-     *  view reads — the Reader threading rule. */
+     *  view reads — a push on the provider's thread would race the loop's reads. */
     private fun onShell(action: () -> Unit) {
         services?.runOnShell(action) ?: action()
     }
@@ -536,8 +536,8 @@ class TmuxGlasses(
         if (provState.isNotEmpty()) {
             // the staleness surface (§10.5): the view stays, the trouble is SAID.
             // Placed from the face's MEASURED ink, never a constant: JetBrains
-            // Mono 14 inks exactly 20 rows at 100 %, and `rect.bottom - 20`
-            // runs 2 rows past the content rect at 115 % and 5 at 130 % —
+            // Mono 14 inks exactly 20 rows at 100 %, and a fixed `rect.bottom - 20`
+            // would run 2 rows past the content rect at 115 % and 5 at 130 % —
             // ink outside the damaged rect
             val ink = tx.metrics(fSmall).let { it.ascent + it.descent }
             drawFit(g, rect.x + 16, rect.bottom - ink, provState, Level.HOT, fSmall, rect.w - 32)
@@ -670,7 +670,7 @@ class TmuxGlasses(
         when {
             i < qk.size -> {
                 val key = qk[i]
-                level = Level_.LIVE       // watch it run
+                level = Level_.LIVE       // watch it run (G2CC)
                 busy("sending ${prettyKey(key)}") { provider.sendKeys(t, listOf(key)) }
             }
             i == qk.size -> { level = Level_.SNIPPETS; snipModel.cursor = 0 }
@@ -849,7 +849,7 @@ class TmuxGlasses(
             leaveHistory()          // he may have typed it there; what that history had to say goes with it
             busy("typing into ${t.label}") {
                 provider.sendLiteral(t, line)
-                provider.sendKeys(t, listOf("Enter"))   // always-run on confirm
+                provider.sendKeys(t, listOf("Enter"))   // always-run on confirm (G2CC)
             }
         }
     }

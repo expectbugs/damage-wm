@@ -26,7 +26,8 @@ What it proves for each such file (`.kt`, `.kts`), lexed by tools/move_functions
         pass): the same lines before the same tokens, and the same strings covered;
       what desktop's NoticeActionsTest.sources() matches in main sources (its regexes over the whole text, comments
         included, read from the test itself): the same matches;
-      in a test file, the class heads and their `@Test` that tools/gate_steps.py reads to name a change's classes.
+      in a test file, the class heads and their `@Test`, and the first column-0 `package` line, comments included,
+        that tools/gate_steps.py reads to name a change's classes.
 A file added or deleted is a finding. A path that is not Kotlin is named, not checked. A mutation row's text can span
 a comment: `python3 research/mutate_core.py research/mutations-c2.json --check` says whether each row still applies.
 Exit status: 0 proven; 1 a finding (each printed) or a selftest case failed; 2 the command line or git could not be
@@ -45,10 +46,12 @@ NOTICE_TEST = 'desktop/src/test/kotlin/wm/damage/desktop/NoticeActionsTest.kt'
 NOTICE_DIRS = ('core/src/main/kotlin/', 'desktop/src/main/kotlin/', 'phone/src/main/kotlin/')
 NOTICE_NAMES = ('calls', 'named', 'handle', 'tags', 'tagConst')
 CLASS_HEAD = re.compile(r'^((?:\w+ )*)class (\w+)', re.M)     # tools/gate_steps.py's test_classes
+PACKAGE = re.compile(r'^package ([\w.]+)', re.M)               # the same, its package
 # The lines of the mirrored tools that say what they read: a tool that no longer holds its line is read again by hand.
 MIRRORED = (
     ('tools/lint.py', ('PRAGMA = "lint:allow-symbols"', 'for n in (lineno, lineno - 1):', 'PRAGMA in lines[n - 1]')),
-    ('tools/gate_steps.py', ("re.finditer(r'^((?:\\w+ )*)class (\\w+)', text, re.M)", "'@Test' in text[m.end():")),
+    ('tools/gate_steps.py', ("re.finditer(r'^((?:\\w+ )*)class (\\w+)', text, re.M)", "'@Test' in text[m.end():",
+                             "re.search(r'^package ([\\w.]+)', text, re.M)")),
     (NOTICE_TEST, ('for (dir in listOf("core/src/main/kotlin", "desktop/src/main/kotlin", "phone/src/main/kotlin"))',
                    'if (!dir.startsWith("desktop")) for (re in listOf(tags, tagConst))',
                    'for (re in listOf(calls, named, handle))')),
@@ -141,6 +144,8 @@ def read_by_tools(path, lx, read=None):
         out['a test class head or its `@Test` (tools/gate_steps.py)'] = [
             (m.group(0), '@Test' in lx.text[m.end():tops[i + 1].start() if i + 1 < len(tops) else len(lx.text)])
             for i, m in enumerate(tops)]
+        pkg = PACKAGE.search(lx.text)
+        out['a test file\'s first `package` line (tools/gate_steps.py)'] = pkg and pkg.group(1)
     return out
 
 
@@ -316,6 +321,8 @@ def selftest():
     case('a test file: a comment naming @Test in a helper class', T, tt, tt.replace('fun h() = 1', 'fun h() = 1   // not a @Test'),
          False, 'test class')
     case('a test file: a comment changed', T, tt, tt.replace('    @Test', '    // the one test\n    @Test'), True)
+    case('a test file: a column-0 `package` line in a comment above the real one', T, tt,
+         '/*\npackage q is not this file\'s\n */\n' + tt, False, 'package')
     case('a new file', K, None, SAMPLE, False, 'a new file')
     case('a deleted file', K, SAMPLE, None, False, 'deleted')
     n += 1
