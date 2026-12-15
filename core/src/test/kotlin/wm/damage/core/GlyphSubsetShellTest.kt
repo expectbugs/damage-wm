@@ -8,8 +8,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -26,7 +24,6 @@ import wm.damage.core.gfx.IconKind
 import wm.damage.core.gfx.Level
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListModel
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.ShellKeeper
 import wm.damage.core.shell.WindowView
@@ -230,8 +227,6 @@ class GlyphSubsetShellTest {
          *  submitted, [nullCounts] is set to the number (then cleared) — the readings that follow that
          *  message's ack are the ones not answered, with no race against the test. */
         @Volatile var nullCountsOnSubmitCarrying: Pair<List<Pair<Int, Int>>, Int>? = null
-        /** When each count reading was asked for, on this JVM's clock, in order. */
-        val countAskedAtMs = java.util.concurrent.CopyOnWriteArrayList<Long>()
         /** While set, the shell's request for a session rebuild is refused (`restartSession` answers false):
          *  the shell journals the refusal and stays in the session it has. */
         @Volatile var refuseRestart = false
@@ -249,7 +244,6 @@ class GlyphSubsetShellTest {
 
         override suspend fun telemetry(label: String): DamageMsg.Telemetry? {
             countsAsked.incrementAndGet()
-            countAskedAtMs.add(System.currentTimeMillis())
             holdCounts?.await()
             if (nullCounts.getAndUpdate { maxOf(0, it - 1) } > 0) { traceLog += "count-null"; return null }
             val t = lagged(inner.telemetry(label))
@@ -379,20 +373,24 @@ class GlyphSubsetShellTest {
         companion object { const val PROBE = "abcd\u00e9afghi" }
     }
 
-    private class Rig(val scope: CoroutineScope, contract: Int, base: TextRasterizer = NoisyText(), cached: Boolean = true,
-        val font: FontSpec = FontSpec(Face.MONO, 22), blindMirror: Boolean = false) {
+    /** [vt] is the rig's one clock — the test's scheduler inside [virtualTest], else the system's: the shell, its scope,
+     *  the store's writer, the transport's event stamps and the rig's waits read it. The model and the lab transport run
+     *  on [clock], which the test holds and moves by hand. */
+    private class Rig(contract: Int, base: TextRasterizer = NoisyText(), cached: Boolean = true,
+        val font: FontSpec = FontSpec(Face.MONO, 22), blindMirror: Boolean = false, val vt: RigTime = RigTime.current()) {
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-subset")
         var clock = 1_000_000L
         val sim = GlassFirmwareSim().also { if (contract > 0) it.damageContract = contract }
-        val lab = LabTransport(sim, scope) { clock }
+        val lab = LabTransport(sim, scope) { clock }.also { it.eventClock = vt::millis }
         val spy = Hooks(lab, scope)
         val text = CachedText(base)
         val journalPath = tmp.resolve("journal.jsonl")
-        val store = Persistence(tmp.resolve("state.json"))
+        val store = vt.persistence(tmp.resolve("state.json"))
         // 0.64: a minute digit new to the chrome's face cues a grow and puts a second message in the interval under
         // test (the §73 lesson: a pin that waits lets an unrelated cue in) — the count's pins held the clock; C3 AH2:
         // every test of the class holds it ([HELD_CLOCK])
-        val shell = Shell(text, spy, store, journalPath, scope, wallClock = HELD_CLOCK)
+        val shell = Shell(text, spy, store, journalPath, scope, vt, wallClock = HELD_CLOCK)
         val keeper = ShellKeeper(shell, spy, scope, retryPauseMs = 100)
         init { if (blindMirror) spy.blindMirror = true }      // the count's pins: the mirror cannot see on glass what it sees here
         val win = Lines(text, font)
@@ -404,22 +402,15 @@ class GlyphSubsetShellTest {
         fun notes(kind: String): List<String> = lines().filter { it.contains("\"kind\":\"$kind\"") }
         fun driving() = keeper.state == ShellKeeper.State.RUNNING && lab.state.value.started
 
-        suspend fun settle(what: String) {
-            val t0 = System.currentTimeMillis()
-            while (System.currentTimeMillis() - t0 < 10_000) {
-                if (shell.isQuiescent()) return
-                delay(5)
-            }
-            throw AssertionError("$what: did not settle — ${shell.quiescenceReport()}")
-        }
+        suspend fun settle(what: String) = vt.until(10_000, { "$what: did not settle — ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
 
-        /** C3 AH1F: [block] evaluated once, on the shell's loop (C3 AH3: the shared door, `OnLoop.kt`). */
-        fun <T> onLoop(block: () -> T): T = shell.onLoop(block)
+        /** [block] evaluated once on the shell's loop, read from the test's thread ([RigTime.onLoop]). */
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
 
-        /** Decided on the answer that ended the wait ([waitUntil]; 0.64 R1, review 1a RD-7). */
+        /** Decided on the answer that ended the wait ([RigTime.until]). */
         suspend fun until(what: String, cond: () -> Boolean) = until({ what }, cond)
         /** The same, with a text that holds a live value: [what] is read when the wait gives up. */
-        suspend fun until(what: () -> String, cond: () -> Boolean) = waitUntil(15_000, 5, {
+        suspend fun until(what: () -> String, cond: () -> Boolean) = vt.until(15_000, {
             "${what()} — live=${shell.cachedFontsLive} queued=${shell.atlasExtensionsQueued} promoted=${shell.atlasExtensionsLive} " +
                 "atlas notes=${notes("atlas").takeLast(6)} faults=${notes("fault").takeLast(3)}" }, cond)
 
@@ -432,12 +423,12 @@ class GlyphSubsetShellTest {
          *  the next assertion read the lenses' caches before RIGHT held the re-send (B1 under a kept atlas, 5 red in
          *  160 runs alone) or the keyframes before the counted re-send's (L14, 2 in 80). */
         suspend fun atlasIdle(what: String) {
-            val t0 = System.currentTimeMillis()
+            val t0 = vt.millis()
             while (true) {
                 settle(what)
                 if (shell.sampleIdle { font in shell.cachedFontsLive && shell.atlasLaneIdleForTest() && !shell.cacheWorkInFlight &&
                         shell.cacheCountUnjudged == 0L } == true) return
-                if (System.currentTimeMillis() - t0 > 15_000) throw AssertionError("$what: the atlas never sat idle — " + onLoop {
+                if (vt.millis() - t0 > 15_000) throw AssertionError("$what: the atlas never sat idle — " + onLoop {
                     "face live ${font in shell.cachedFontsLive}, lane idle ${shell.atlasLaneIdleForTest()}, cache work ${shell.cacheWorkInFlight}, " +
                         "${shell.cacheCountUnjudged} unread" } + "; ${shell.quiescenceReport()}; atlas notes=${notes("atlas").takeLast(6)}")
                 delay(5)
@@ -447,8 +438,10 @@ class GlyphSubsetShellTest {
         /** The journal's count notes (kind `atlas`): J1 `count ok`, J2 `count short —`, J3 `count short again`,
          *  J5 `re-send counted`, J6 `re-send landed late`, J7 `count re-based`. */
         fun count(head: String): List<String> = notes("atlas").filter { "\"detail\":\"$head" in it }
-        fun cacheNotices(): List<wm.damage.core.shell.Notifications.Notice> =
-            shell.noticesNow().filter { it.source == "DAMAGE · cache" }     // C3 AH3: on the loop (`OnLoop.kt`)
+        /** The notices the shell holds — the shown box first, then the queue — read in one turn of its loop. */
+        fun noticesNow(): List<wm.damage.core.shell.Notifications.Notice> =
+            onLoop { listOfNotNull(shell.notifications.current) + shell.notifications.queued() }
+        fun cacheNotices(): List<wm.damage.core.shell.Notifications.Notice> = noticesNow().filter { it.source == "DAMAGE · cache" }
         /**
          * Both lenses as the shell believes them and as the model's panels hold them — copies, taken
          * in ONE turn of the loop with nothing queued behind it (0.64 R1; review 1a, RD-5).
@@ -482,10 +475,10 @@ class GlyphSubsetShellTest {
         }
         /** Dismiss whatever box is up (a tap on a focused box), and the ones queued behind it. */
         suspend fun dismissNotices() {
-            val t0 = System.currentTimeMillis()
+            val t0 = vt.millis()
             // decided on the read that ended the loop (RD-7's class): a box raised after it is not this wait's
             var up = shell.notifications.current
-            while (up != null && System.currentTimeMillis() - t0 < 20_000) {
+            while (up != null && vt.millis() - t0 < 20_000) {
                 if (shell.notifications.focused && !shell.notifications.animating) shell.postGesture(EvenHubMsg.EV_CLICK)
                 delay(60)
                 up = shell.notifications.current
@@ -538,7 +531,7 @@ class GlyphSubsetShellTest {
     }
 
     private fun rig(contract: Int, base: TextRasterizer = NoisyText(), cached: Boolean = true, blindMirror: Boolean = false) =
-        Rig(CoroutineScope(SupervisorJob() + Dispatchers.Default), contract, base, cached, blindMirror = blindMirror)
+        Rig(contract, base, cached, blindMirror = blindMirror)
 
     /**
      * The whole path, on both contracts, against a shell that never touches the cache.
@@ -555,7 +548,7 @@ class GlyphSubsetShellTest {
      * spans left out of `takeUpload` (belief != glass after the promotion).
      */
     @Test
-    fun aFirstSeenCharacterIsTheHostsPixelsThenACachedDraw(): Unit = runBlocking {
+    fun aFirstSeenCharacterIsTheHostsPixelsThenACachedDraw(): Unit = virtualTest {
         for (contract in intArrayOf(0, 2)) {
             val r = rig(contract); val ref = rig(contract, cached = false)
             try {
@@ -608,7 +601,7 @@ class GlyphSubsetShellTest {
      *  the entries still go live only after their own read-back. Mutation watched: the gate keyed
      *  on `ackedBytes` alone (no read-back is asked; the count below stands still). */
     @Test
-    fun aPatchOnlyExtensionIsReadBackBeforeItIsLive(): Unit = runBlocking {
+    fun aPatchOnlyExtensionIsReadBackBeforeItIsLive(): Unit = virtualTest {
         val r = rig(2, base = FakeText())
         try {
             r.up()
@@ -631,7 +624,7 @@ class GlyphSubsetShellTest {
      *  case where the queue is empty and nothing is in flight. Mutation watched: the held path's
      *  direct `atlasLive` (the fonts are live while the answer is still held). */
     @Test
-    fun noFontGoesLiveWhileItsReadBackIsOnItsWay(): Unit = runBlocking {
+    fun noFontGoesLiveWhileItsReadBackIsOnItsWay(): Unit = virtualTest {
         val r = rig(2, base = NoisyText(uncovered = setOf('é')))
         try {
             r.up(enable = false)
@@ -663,7 +656,7 @@ class GlyphSubsetShellTest {
      *  watched: no promotion in `goLive`; a rewind that leaves the extension marked handed out.
      *  (The rewind that empties the queue under ACKED fonts is the next pin's.) */
     @Test
-    fun anUndeliveredMessageIsSentAgainAndNothingIsLiveUnread(): Unit = runBlocking {
+    fun anUndeliveredMessageIsSentAgainAndNothingIsLiveUnread(): Unit = virtualTest {
         val r = rig(2)
         try {
             r.up()
@@ -689,7 +682,7 @@ class GlyphSubsetShellTest {
      *  fonts the glasses held stay live. Mutation watched: a rewind that leaves the extension
      *  marked as handed out (it is never sent again and `Q` never ships in a draw). */
     @Test
-    fun anExtensionOwedAtALinkEndGoesAgainUnderTheKeptAtlas(): Unit = runBlocking {
+    fun anExtensionOwedAtALinkEndGoesAgainUnderTheKeptAtlas(): Unit = virtualTest {
         val r = rig(2)
         try {
             r.up()
@@ -724,7 +717,7 @@ class GlyphSubsetShellTest {
      *  Mutations watched: the lapse gate removed from `pumpAtlas` (a cache write leaves under the
      *  lapse); the fold removed from `forgetUpload` (`Q` never ships in a draw). */
     @Test
-    fun aLapseHoldsEveryCacheWriteAndFoldsTheExtension(): Unit = runBlocking {
+    fun aLapseHoldsEveryCacheWriteAndFoldsTheExtension(): Unit = virtualTest {
         val r = rig(0)
         try {
             r.up()
@@ -766,7 +759,7 @@ class GlyphSubsetShellTest {
      *  later acks move the acked mark over them. Mutation watched: `atlasDisable` without the
      *  rewind (the face never goes live again). */
     @Test
-    fun theSettingOffAndOnWithMessagesQueuedSendsThemAgain(): Unit = runBlocking {
+    fun theSettingOffAndOnWithMessagesQueuedSendsThemAgain(): Unit = virtualTest {
         // a face that takes several messages: every code at a size whose glyphs do not compress
         val everyCode = AtlasRepackTest.EVERY_CODE
         val r = rig(0)
@@ -799,7 +792,7 @@ class GlyphSubsetShellTest {
      *  and without the gate, which is what it did when it ran before the queue was refilled (the
      *  direct `atlasLive` ALONE does not fail this pin: the queue is no longer empty there). */
     @Test
-    fun aRewindThatEmptiesTheQueueLightsNothingWithoutARead(): Unit = runBlocking {
+    fun aRewindThatEmptiesTheQueueLightsNothingWithoutARead(): Unit = virtualTest {
         val r = rig(2)
         try {
             r.up(enable = false)
@@ -833,7 +826,7 @@ class GlyphSubsetShellTest {
      *  face by then, so nothing else would). Mutation watched: the promotion not resetting the
      *  want version (`Z` is never packed). */
     @Test
-    fun aCharacterThatWaitedBehindAnExtensionFollowsItsPromotion(): Unit = runBlocking {
+    fun aCharacterThatWaitedBehindAnExtensionFollowsItsPromotion(): Unit = virtualTest {
         val r = rig(2)
         try {
             r.up()
@@ -867,7 +860,7 @@ class GlyphSubsetShellTest {
      * order (the key removed) — the records and the table patches go out in each map's order and the messages differ.
      */
     @Test
-    fun theFacesOneAtlasMessageExtendsGoInTheFacesOwnOrder_K12S4d(): Unit = runBlocking {
+    fun theFacesOneAtlasMessageExtendsGoInTheFacesOwnOrder_K12S4d(): Unit = virtualTest {
         val second = FontSpec(Face.READER, 24)              // NoisyText's glyphs differ by size: the two faces' records differ
         val byFace = compareBy<FontSpec>({ it.face.ordinal }, { it.sizePx }, { it.bold }, { it.italic }, { it.raw })
         val messages = ArrayList<List<String>>()
@@ -937,7 +930,7 @@ class GlyphSubsetShellTest {
      *  (`GlyphSubsetTest.theRecorderSplitsOnTheEntryAndNotesWhatTheFaceDrew`) and where it is read
      *  (`BaseMaskTest.aRunBesideAHostDrawnCharacterIsNotPriced`). */
     @Test
-    fun aHostDrawnCharactersOverhangDoesNotCostTheRowItsDraws(): Unit = runBlocking {
+    fun aHostDrawnCharactersOverhangDoesNotCostTheRowItsDraws(): Unit = virtualTest {
         for (contract in intArrayOf(0, 2)) {
             val r = rig(contract, base = NoisyText(overhang = setOf('Q')))
             try {
@@ -965,7 +958,7 @@ class GlyphSubsetShellTest {
      *  what was in use (12:06:36 on 2026-11-09: a repack 0.57 s after "kept … 0 B to go again").
      *  Mutation watched: `atlasKeep` clearing the stamps (the face reads as never drawn). */
     @Test
-    fun aKeptAtlasKeepsWhatItsFacesWereLastDrawnAt(): Unit = runBlocking {
+    fun aKeptAtlasKeepsWhatItsFacesWereLastDrawnAt(): Unit = virtualTest {
         val r = rig(2)
         try {
             val other = FontSpec(Face.READER, 24)
@@ -1008,7 +1001,7 @@ class GlyphSubsetShellTest {
      * Mutations watched: the count left out of the timing; `in` from `pumpPriority` alone.
      */
     @Test
-    fun theSubmitLineSaysWhatTheHostDrewAndWhetherARingEventStartedTheFlush(): Unit = runBlocking {
+    fun theSubmitLineSaysWhatTheHostDrewAndWhetherARingEventStartedTheFlush(): Unit = virtualTest {
         val r = rig(2)
         try {
             r.up()
@@ -1063,7 +1056,7 @@ class GlyphSubsetShellTest {
      * Mutations watched: the row change that leaves the metric alone; the session start that does.
      */
     @Test
-    fun theCachedTextRowSetsTheLayoutMetricBeforeAnythingIsLaidOut(): Unit = runBlocking {
+    fun theCachedTextRowSetsTheLayoutMetricBeforeAnythingIsLaidOut(): Unit = virtualTest {
         val r = rig(2, base = FractionalText())
         try {
             r.up(enable = false)
@@ -1109,7 +1102,7 @@ class GlyphSubsetShellTest {
      * echo in the status cell — and that flush's submit consumes the flag first.)
      */
     @Test
-    fun theInputFlagIsNotCarriedIntoTheNextSession(): Unit = runBlocking {
+    fun theInputFlagIsNotCarriedIntoTheNextSession(): Unit = virtualTest {
         val r = rig(2)
         try {
             r.up()
@@ -1148,7 +1141,7 @@ class GlyphSubsetShellTest {
      * "measured" line removed.
      */
     @Test
-    fun theRegimeStartsOverWithASessionAndStandsOnAnAdoptedOne(): Unit = runBlocking {
+    fun theRegimeStartsOverWithASessionAndStandsOnAnAdoptedOne(): Unit = virtualTest {
         val r = rig(0, cached = false)
         try {
             r.up(enable = false)
@@ -1209,7 +1202,7 @@ class GlyphSubsetShellTest {
      * session's. Mutation watched: the keyed call removed (no relayout is recorded).
      */
     @Test
-    fun aLayoutSettingChangedWhileDownIsReDerivedAtTheNextStart(): Unit = runBlocking {
+    fun aLayoutSettingChangedWhileDownIsReDerivedAtTheNextStart(): Unit = virtualTest {
         val r = rig(2, base = FractionalText())
         try {
             r.up(enable = false)
@@ -1244,7 +1237,7 @@ class GlyphSubsetShellTest {
      * Mutations watched: the contract not handed to the metric; the re-derive at the change removed.
      */
     @Test
-    fun onAContractOneSessionTheMetricFollowsTheAtlasAndTheLayoutsAreReDerived(): Unit = runBlocking {
+    fun onAContractOneSessionTheMetricFollowsTheAtlasAndTheLayoutsAreReDerived(): Unit = virtualTest {
         val r = rig(0, base = KernedText())
         try {
             r.up(enable = false)
@@ -1311,7 +1304,7 @@ class GlyphSubsetShellTest {
      * the reader launching with a reading already out (one per pump, and the atlas's lane never runs).
      */
     @Test
-    fun aCacheWriteOutsideTheReaderIsCountedByItsOwnReading(): Unit = runBlocking {
+    fun aCacheWriteOutsideTheReaderIsCountedByItsOwnReading(): Unit = virtualTest {
         for (contract in intArrayOf(1, 2)) {
             val r = rig(contract, blindMirror = true)
             try {
@@ -1362,7 +1355,7 @@ class GlyphSubsetShellTest {
      * "a batch is read at its end" line removed from `pumpLedger` (a reading after every message).
      */
     @Test
-    fun theCountsBaseIsReadBeforeTheFirstCacheWriteAndNothingIsWrittenUnderAReading(): Unit = runBlocking {
+    fun theCountsBaseIsReadBeforeTheFirstCacheWriteAndNothingIsWrittenUnderAReading(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             r.up(enable = false)
@@ -1402,7 +1395,7 @@ class GlyphSubsetShellTest {
      * counted re-send removed (no keyframe; belief != glass stands); the shortfall switching cached text off.
      */
     @Test
-    fun aWriteTheGlassesDidNotCountIsSaidAndSentOnceMore(): Unit = runBlocking {
+    fun aWriteTheGlassesDidNotCountIsSaidAndSentOnceMore(): Unit = virtualTest {
         for (contract in intArrayOf(1, 2)) {
             val r = rig(contract, blindMirror = true); val ref = rig(contract, cached = false, blindMirror = true)
             try {
@@ -1456,7 +1449,7 @@ class GlyphSubsetShellTest {
      * beside the re-send, or as the count with none).
      */
     @Test
-    fun aReSendTheGlassesDidNotCountEitherIsSaidAndNothingMoreIsSent(): Unit = runBlocking {
+    fun aReSendTheGlassesDidNotCountEitherIsSaidAndNothingMoreIsSent(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1505,7 +1498,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the over-count after a re-send handled as a counted re-send (a keyframe, and the wrong note).
      */
     @Test
-    fun aBumpThatLandsAfterTheReSendIsSaidAsLateNotAsLost(): Unit = runBlocking {
+    fun aBumpThatLandsAfterTheReSendIsSaidAsLateNotAsLost(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1531,7 +1524,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: a rewind that leaves a re-send marked handed out (it never goes again).
      */
     @Test
-    fun aReSendOwedAtALinkEndGoesAgainUnderTheKeptAtlas(): Unit = runBlocking {
+    fun aReSendOwedAtALinkEndGoesAgainUnderTheKeptAtlas(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1565,7 +1558,7 @@ class GlyphSubsetShellTest {
      * reading is launched under the first).
      */
     @Test
-    fun aCountsReadingFromTheLastSessionIsDropped(): Unit = runBlocking {
+    fun aCountsReadingFromTheLastSessionIsDropped(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1619,7 +1612,7 @@ class GlyphSubsetShellTest {
      * read, and resets the same state — the lapse's own reset has no pin of its own.
      */
     @Test
-    fun silentModeAndALapseEndTheQuestion(): Unit = runBlocking {
+    fun silentModeAndALapseEndTheQuestion(): Unit = virtualTest {
         for (variant in listOf("asleep between readings", "asleep under the deciding reading", "a lapse")) {
             val r = rig(2, blindMirror = true)
             try {
@@ -1683,7 +1676,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the row's term removed from the reader (readings go on while it is off).
      */
     @Test
-    fun withTheRowOffNothingIsReadAndTheQuestionIsAnsweredWhenItIsBack(): Unit = runBlocking {
+    fun withTheRowOffNothingIsReadAndTheQuestionIsAnsweredWhenItIsBack(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1716,7 +1709,7 @@ class GlyphSubsetShellTest {
      * clear and the re-base removed (a shortfall is said for the dropped atlas).
      */
     @Test
-    fun aMidSessionResetDropsTheUnjudgedMessagesAndKeyframes(): Unit = runBlocking {
+    fun aMidSessionResetDropsTheUnjudgedMessagesAndKeyframes(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1753,7 +1746,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the notice raised without the link check.
      */
     @Test
-    fun aShortfallOnALinkThatIsEndingIsJournaledAndNotANotice(): Unit = runBlocking {
+    fun aShortfallOnALinkThatIsEndingIsJournaledAndNotANotice(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1784,7 +1777,7 @@ class GlyphSubsetShellTest {
      * reading voided (fails at "the shortfall is in the journal") and with every answer voided (fails at the start).
      */
     @Test
-    fun theMiscountProbeDrivesTheWholePathOnTheSimulator(): Unit = runBlocking {
+    fun theMiscountProbeDrivesTheWholePathOnTheSimulator(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1830,7 +1823,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the re-send at the re-base removed (`FX-B1-base-no-resend`).
      */
     @Test
-    fun anAtlasMessageRightNeverTookGoesAgainAfterAReBase_B1(): Unit = runBlocking {
+    fun anAtlasMessageRightNeverTookGoesAgainAfterAReBase_B1(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1857,7 +1850,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the re-send at the kept rebuild removed (`FX-B1-kept-no-resend`).
      */
     @Test
-    fun anAtlasMessageRightNeverTookGoesAgainUnderAKeptAtlas_B1(): Unit = runBlocking {
+    fun anAtlasMessageRightNeverTookGoesAgainUnderAKeptAtlas_B1(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1886,7 +1879,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: any over-count after a re-send read as "landed late" (no keyframe; belief != glass).
      */
     @Test
-    fun aLateBumpThatDoesNotCoverTheShortfallStillKeyframes(): Unit = runBlocking {
+    fun aLateBumpThatDoesNotCoverTheShortfallStillKeyframes(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1921,7 +1914,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the keyframe removed from the re-base that swallowed a re-send.
      */
     @Test
-    fun aReBaseThatSwallowsAReSendKeyframes(): Unit = runBlocking {
+    fun aReBaseThatSwallowsAReSendKeyframes(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -1978,7 +1971,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the over-count always written as staging's note.
      */
     @Test
-    fun anExtraBumpWithNoStripInvolvedIsTheCountsOwnNote(): Unit = runBlocking {
+    fun anExtraBumpWithNoStripInvolvedIsTheCountsOwnNote(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             r.spy.lagThroughAtlas = 0                          // the base alone reads one short; every reading after the first cache write is true
@@ -2005,7 +1998,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the second notice never stated as fact.
      */
     @Test
-    fun aReSendAloneInItsIntervalAndNotCountedIsStatedAsFact(): Unit = runBlocking {
+    fun aReSendAloneInItsIntervalAndNotCountedIsStatedAsFact(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val n = warm(r)
@@ -2070,7 +2063,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the re-send's term removed from `atlasCheckOwed` (no keyframe follows).
      */
     @Test
-    fun aReSendOwedAtAMidSessionResetIsSaidAndKeyframes(): Unit = runBlocking {
+    fun aReSendOwedAtAMidSessionResetIsSaidAndKeyframes(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val (_, kf) = aRowDrawnFromAnEntryTheGlassesDoNotHold(r) { r.spy.dropDoneCarrying = it }   // L6's hook: only the re-send's completion is lost
@@ -2101,7 +2094,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the keyframe removed from `atlasDisable`.
      */
     @Test
-    fun aReSendTheGlassesRefuseSwitchesCachedTextOffAndKeyframes(): Unit = runBlocking {
+    fun aReSendTheGlassesRefuseSwitchesCachedTextOffAndKeyframes(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val (_, kf) = aRowDrawnFromAnEntryTheGlassesDoNotHold(r) { r.spy.refuseDoneCarrying = it }
@@ -2132,7 +2125,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the keyframe removed from the re-send's ack in `atlasDone`.
      */
     @Test
-    fun aReSendAckedAfterTheCountWentOffKeyframesAtItsAck(): Unit = runBlocking {
+    fun aReSendAckedAfterTheCountWentOffKeyframesAtItsAck(): Unit = runBlocking {   // real time: the count going off and the keyframe at the re-send's ack fall in one instant of the stepped clock, and the pin reads between them
         val r = rig(2, blindMirror = true)
         try {
             val (msg, kf) = aRowDrawnFromAnEntryTheGlassesDoNotHold(r) {
@@ -2169,7 +2162,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the count-off branch clears the re-send owed while its messages are still queued.
      */
     @Test
-    fun aReSendAfterTheCountWentOffThatTheGlassesRefuseKeyframes(): Unit = runBlocking {
+    fun aReSendAfterTheCountWentOffThatTheGlassesRefuseKeyframes(): Unit = runBlocking {   // real time: the count going off and the keyframe at the re-send's refusal fall in one instant of the stepped clock, and the pin reads between them
         val r = rig(2, blindMirror = true)
         try {
             val (msg, kf) = aRowDrawnFromAnEntryTheGlassesDoNotHold(r) {
@@ -2207,7 +2200,7 @@ class GlyphSubsetShellTest {
      * interval through `pumpStage`'s hold — is not reached by this rig.)
      */
     @Test
-    fun aReSendStillQueuedAtARebaseThatTheGlassesThenRefuseKeyframes(): Unit = runBlocking {
+    fun aReSendStillQueuedAtARebaseThatTheGlassesThenRefuseKeyframes(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val (msg, kf) = aRowDrawnFromAnEntryTheGlassesDoNotHold(r) {
@@ -2236,7 +2229,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the keyframe removed from the count-off branch.
      */
     @Test
-    fun aReSendAckedAndUnjudgedWhenTheCountGoesOffKeyframes(): Unit = runBlocking {
+    fun aReSendAckedAndUnjudgedWhenTheCountGoesOffKeyframes(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             val (_, kf) = aRowDrawnFromAnEntryTheGlassesDoNotHold(r) { r.spy.nullCountsOnSubmitCarrying = it to 3 }
@@ -2266,7 +2259,7 @@ class GlyphSubsetShellTest {
      * Mutations watched: no notice; the notice without the link's test; without the capability's.
      */
     @Test
-    fun aCountThatGoesOffIsANoticeOnASteadyLinkOfABuildThatHasOne(): Unit = runBlocking {
+    fun aCountThatGoesOffIsANoticeOnASteadyLinkOfABuildThatHasOne(): Unit = virtualTest {
         for (variant in listOf("a steady link", "a link that is ending", "a build without the telemetry bit")) {
             val r = rig(2, blindMirror = true)
             try {
@@ -2338,7 +2331,7 @@ class GlyphSubsetShellTest {
      * Watched on d10f612 (no bound): the wait for the notice gives up.
      */
     @Test
-    fun aCountTheGlassesNeverAnswerEndsInTheNoticeAndTheCacheGoesOnUnchecked(): Unit = runBlocking {
+    fun aCountTheGlassesNeverAnswerEndsInTheNoticeAndTheCacheGoesOnUnchecked(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             r.up(enable = false)
@@ -2350,7 +2343,7 @@ class GlyphSubsetShellTest {
             // between them, so the notice can be up before the note is journaled. ONE evaluation reads both, and the
             // asserts read the list that evaluation took (it read the notes a second time and missed, 2 of 3).
             var ended: List<String> = emptyList()
-            waitUntil(40_000, 5, { "the count goes off and says so — count notes=${r.notes("atlas").filter { "count" in it }.takeLast(4)} " +
+            r.vt.until(40_000, { "the count goes off and says so — count notes=${r.notes("atlas").filter { "count" in it }.takeLast(4)} " +
                 "glass=${r.notes("glass").filter { "cache count" in it }.takeLast(3)} notices=${r.cacheNotices()}" }) {
                 ended = r.notes("glass").filter { "not answered after 3 asks" in it }
                 ended.size >= 3 && r.cacheNotices().any { it.thread == "cache/off" } }
@@ -2378,7 +2371,7 @@ class GlyphSubsetShellTest {
      * removed (the body named Page staging with its row off).
      */
     @Test
-    fun theCacheOffNoticeSaysItsCauseAndNamesPageStagingOnlyWhereItsRowIsOn(): Unit = runBlocking {
+    fun theCacheOffNoticeSaysItsCauseAndNamesPageStagingOnlyWhereItsRowIsOn(): Unit = virtualTest {
         for (variant in listOf("the asks cannot be written", "the Page staging row is off")) {
             val r = rig(2, blindMirror = true)
             try {
@@ -2409,7 +2402,7 @@ class GlyphSubsetShellTest {
      * out, the second reading took it (one reading answered, and the atlas went up under that base).
      */
     @Test
-    fun anAnswerThatArrivesAfterTheBoundIsNotTakenByTheNextReading(): Unit = runBlocking {
+    fun anAnswerThatArrivesAfterTheBoundIsNotTakenByTheNextReading(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             r.up(enable = false)
@@ -2448,7 +2441,7 @@ class GlyphSubsetShellTest {
      * Mutation watched: the flag cleared before the epoch test (a cache write leaves under the new read-back).
      */
     @Test
-    fun aReadBackFromTheLastSessionClearsNoFlagButItsOwn(): Unit = runBlocking {
+    fun aReadBackFromTheLastSessionClearsNoFlagButItsOwn(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             warm(r)
@@ -2514,7 +2507,7 @@ class GlyphSubsetShellTest {
      * from `atlasCheckThenLive`.
      */
     @Test
-    fun aReadBackIsNeitherAppliedNorAskedWhileTheGlassesSleep(): Unit = runBlocking {
+    fun aReadBackIsNeitherAppliedNorAskedWhileTheGlassesSleep(): Unit = virtualTest {
         for (variant in listOf("a read-back out at the sleep", "the row off and on during a rest")) {
             val held = variant == "a read-back out at the sleep"
             val r = rig(2, blindMirror = true)
@@ -2554,7 +2547,7 @@ class GlyphSubsetShellTest {
                 barrier(r); delay(300); barrier(r)
                 if (!held) assertEquals(asked, r.spy.checksAsked.get(), "$variant: no read-back is asked of a sleeping pair — ${r.notes("atlas").takeLast(3)}")
                 assertTrue(r.notes("atlas").none { "cached text off — the glasses" in it }, "$variant: nothing is judged against the freed cache: ${r.notes("atlas").takeLast(4)}")
-                val boxes = r.shell.noticesNow()
+                val boxes = r.noticesNow()
                 assertTrue(boxes.none { it.thread == "atlas" }, "$variant: and no notice waits for the wake: $boxes")
                 // the wake: a new session, the atlas up again, cached text as it was asked for
                 val attempts = r.keeper.attempts
@@ -2581,7 +2574,7 @@ class GlyphSubsetShellTest {
      * Passes on the tree as built; mutation watched: the epoch term removed from the answer's test.
      */
     @Test
-    fun aReadBackHeldAcrossALapseIsDroppedByItsEpoch(): Unit = runBlocking {
+    fun aReadBackHeldAcrossALapseIsDroppedByItsEpoch(): Unit = virtualTest {
         val r = rig(2, blindMirror = true)
         try {
             warm(r)
@@ -2605,7 +2598,7 @@ class GlyphSubsetShellTest {
             barrier(r); barrier(r)
             assertEquals(1, r.keeper.attempts, "the same session: nothing but the epoch stands between this answer and the atlas")
             assertTrue(r.notes("atlas").none { "cached text off" in it }, "the stale answer is not applied: ${r.notes("atlas").takeLast(4)}")
-            val boxes = r.shell.noticesNow()
+            val boxes = r.noticesNow()
             assertTrue(boxes.none { it.thread == "atlas" }, "and raises no notice: $boxes")
         } finally { r.close() }
     }
