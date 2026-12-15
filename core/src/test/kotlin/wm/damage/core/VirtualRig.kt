@@ -1,0 +1,149 @@
+package wm.damage.core
+
+/*
+ * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC; these are the test rigs'
+ * clocks, nothing here contacts a device.
+ *
+ * A shell rig reads ONE clock: the shell (its `TimeBase`), the transport's `clock` and event stamps, the model's wake loop,
+ * a window core's clock and the rig's own waits. [VirtualTime] is a scheduler the test steps (`kotlinx-coroutines-test`):
+ * the shell's coroutines and the transport's run on it, its time moves only when the rig moves it, and a wait of 30 s
+ * costs what the work in it costs. [RealTime] is the system's clock and real threads, as every rig had before — kept for
+ * a test that needs real elapsed time or a second real thread (a hook that sleeps on the loop).
+ */
+
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestResult
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import wm.damage.core.shell.Shell
+import wm.damage.core.util.TimeBase
+
+/** A shell rig's one clock, the scopes its shell and model run on, and its waits on that clock. */
+internal sealed class RigTime : TimeBase {
+    /** The shell's and the transport's scope. */
+    abstract val scope: CoroutineScope
+    /** Loops that never end (the model's wake loop). */
+    abstract val background: CoroutineScope
+    /** A window core's blocking work (Music's library calls). */
+    abstract val io: CoroutineDispatcher
+
+    /** [cond] until it holds, deciding on the evaluation that ended the wait (`WaitTest.kt`); [message] is built when the
+     *  wait gives up after [maxMs] of this clock. */
+    abstract suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean)
+
+    /** [block] evaluated once on [shell]'s loop, posted as `runOnShell`; not answered within [ONLOOP_MS] of this clock, it
+     *  fails with [report]. Called on the test's own thread, never from the loop. */
+    abstract fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T
+
+    /** [Shell.waitIdle] on this clock: ONE evaluation of [cond] on the loop while the shell is idle apart from it. */
+    abstract suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean = { true }, cond: () -> Boolean)
+
+    companion object {
+        /** An [onLoop] read that is not answered in this long fails (a failure's bound, never a decision). */
+        const val ONLOOP_MS = 10_000L
+        internal val running = ThreadLocal<VirtualTime?>()
+
+        /** The clock of the [virtualTest] running on this thread; a real one outside it. */
+        fun current(): RigTime = running.get() ?: RealTime()
+    }
+}
+
+/**
+ * The test's scheduler as the rig's clock. Time starts at [BASE_MS] (a fixed epoch time, so a shell's "never" of 0 is
+ * as far back as on a host) and moves only by [advance] or by a `delay` the test body suspends in (runTest then runs
+ * every task due before the body's own, in time order). A wait evaluates its condition once a step and steps [STEP_MS].
+ */
+internal class VirtualTime(test: TestScope) : RigTime() {
+    private val s = test.testScheduler
+    override fun millis(): Long = BASE_MS + s.currentTime
+    override fun nanos(): Long = BASE_NS + s.currentTime * 1_000_000
+    override val background: CoroutineScope = test.backgroundScope
+    /** A child of the test's background scope: the shell's ticks and the transport's maintenance never end, and the test's
+     *  end cancels them with it. Its dispatcher is the test's; an uncaught failure in it fails the test. */
+    override val scope: CoroutineScope = CoroutineScope(test.backgroundScope.coroutineContext + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
+    override val io: CoroutineDispatcher = StandardTestDispatcher(s)
+    private var stepping = false
+
+    /** Every task due before [ms] from now runs, in time order, then every task due at that time. */
+    fun advance(ms: Long) {
+        check(!stepping) { "the rig's clock stepped from inside a step (a wait or a loop read from a task the scheduler runs)" }
+        stepping = true
+        try { s.advanceTimeBy(ms); s.runCurrent() } finally { stepping = false }
+    }
+
+    override suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) {
+        val end = s.currentTime + maxMs
+        var ok = cond()
+        while (!ok && s.currentTime < end) { advance(STEP_MS); ok = cond() }
+        if (!ok) throw AssertionError(message())
+    }
+
+    override fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T {
+        val out = CompletableFuture<T>()
+        shell.services.runOnShell { out.complete(block()) }
+        advance(0)
+        val end = s.currentTime + ONLOOP_MS
+        while (!out.isDone && s.currentTime < end) advance(STEP_MS)
+        if (!out.isDone) throw AssertionError("a read on the shell's loop was not answered in $ONLOOP_MS virtual ms — ${report()}")
+        return out.get()
+    }
+
+    override suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean, cond: () -> Boolean) {
+        suspend fun once(): Boolean {
+            if (!beside()) return false
+            val got = shell.sampleIdle { runCatching(cond) } ?: return false
+            return got.getOrThrow()
+        }
+        val end = s.currentTime + maxMs
+        var ok = once()
+        while (!ok && s.currentTime < end) { advance(STEP_MS); ok = once() }
+        if (!ok) throw AssertionError(message())
+    }
+
+    companion object {
+        /** 2023-11-14 22:13:20 UTC: any fixed time far from 0. */
+        const val BASE_MS = 1_700_000_000_000L
+        const val BASE_NS = 1_000_000_000_000_000L
+        /** A wait's step on the clock, in ms. */
+        const val STEP_MS = 4L
+    }
+}
+
+/** The system's clock and real threads: the shell on `Dispatchers.Default`, the waits polling every 5 ms of the wall. */
+internal class RealTime : RigTime() {
+    override fun millis(): Long = System.currentTimeMillis()
+    override fun nanos(): Long = System.nanoTime()
+    override val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    override val background: CoroutineScope get() = scope
+    override val io: CoroutineDispatcher get() = Dispatchers.IO
+
+    override suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) = waitUntil(maxMs, 5, message, cond)
+
+    override fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T {
+        val out = CompletableFuture<T>()
+        shell.services.runOnShell { out.complete(block()) }
+        return out.get(ONLOOP_MS, TimeUnit.MILLISECONDS)
+    }
+
+    override suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean, cond: () -> Boolean) =
+        shell.waitIdle(maxMs, 5, message, beside, cond)
+}
+
+/** A test on [VirtualTime]: a rig built inside [body] reads the test's scheduler (`RigTime.current()`). The bound is real
+ *  time, a harness bound only (the gate's outer bound supervises the run); no wait inside decides on it. */
+internal fun virtualTest(body: suspend TestScope.() -> Unit): TestResult = runTest(timeout = 30.minutes) {
+    RigTime.running.set(VirtualTime(this))
+    try { body() } finally { RigTime.running.remove() }
+}
+
+/** The scheduler of the [virtualTest] running on this thread (a rig's own form of a fixed wait). */
+internal fun virtualTimeNow(): VirtualTime? = RigTime.running.get()

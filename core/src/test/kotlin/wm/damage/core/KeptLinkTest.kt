@@ -43,7 +43,7 @@ class KeptLinkTest {
         val sim = GlassFirmwareSim()
         val st = SimTransport(sim, scope, SimTransport.Timing(instant = true))
         val transport = st
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state.json")), null, scope, HELD_CLOCK)
+        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state.json")), null, scope, wallClock = HELD_CLOCK)
         val statuses = java.util.concurrent.CopyOnWriteArrayList<String>()
         val keeper = ShellKeeper(shell, transport, scope, onStatus = { statuses.add(it) }, retryPauseMs = retryPauseMs)
         /** Stage BWF: the start's one `link` note each — kept or fresh first, each gate's answer, where it fell back. */

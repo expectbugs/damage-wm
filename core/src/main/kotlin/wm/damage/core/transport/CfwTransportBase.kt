@@ -1509,7 +1509,7 @@ abstract class CfwTransportBase(
         }
         val repair = e as? wm.damage.core.local.EngineRefusals.Repair
         if (!_events.tryEmit(TransportEvent.LocalRead(t.boundIds, repair?.takeIf { mode == CfwModes.BIND_MODE }?.ref, batch14 = if (batch14) ref else null,
-                fields = t.fields, flagsInForce = t.flags?.toInt(), refusal26 = repair?.takeIf { mode == CfwModes.MOTION_MODE })))
+                fields = t.fields, flagsInForce = t.flags?.toInt(), refusal26 = repair?.takeIf { mode == CfwModes.MOTION_MODE }, atMs = eventClock())))
             Log.e(name, "LocalRead event DROPPED (buffer full)")
     }
 
@@ -1519,7 +1519,7 @@ abstract class CfwTransportBase(
         if (arm != Arm.RIGHT) { emitNote("applied", "a 115 report arrived on LEFT, which cannot send — ignored: ${a.describe()}"); return }
         emitNote("applied", a.describe())
         a.s?.let { s -> if (wm.damage.core.local.LocalRules.after(s, bindSHeard)) bindSHeard = s and 0xFFFF }
-        if (!_events.tryEmit(TransportEvent.Applied(a))) {
+        if (!_events.tryEmit(TransportEvent.Applied(a, atMs = eventClock()))) {
             Log.e(name, "Applied event DROPPED (buffer full): S ${a.s}")
             emitFault("applied", "a 115 report was not handed to the shell (the event buffer is full): S ${a.s}")
         }
@@ -2210,6 +2210,11 @@ abstract class CfwTransportBase(
 
     protected open fun nowMs(): Long = System.currentTimeMillis()
 
+    /** When an event this transport emits was built (its `atMs`, which the journal writes as the line's `t` and the local
+     *  rules read as the report's time): the system clock, which the shell's journal reads too. A test rig whose shell
+     *  reads a stepped clock sets this to that clock, so one rig has one clock; [nowMs] stays the transport's own. */
+    @Volatile internal var eventClock: () -> Long = System::currentTimeMillis
+
     /** When the glasses last said anything at all (any packet, either arm)
      *  — the watchdog's liveness signal (§40). */
     @Volatile private var lastInboundAtMs = 0L
@@ -2301,7 +2306,7 @@ abstract class CfwTransportBase(
                 // FIRMWARE.md §3: a Damage build's presented notify (field 113, F1.3) — one
                 // per panel transfer while the flag is armed: a journal record, never a note
                 DamageMsg.parsePresented(frame.payload)?.let { p ->
-                    if (!_events.tryEmit(TransportEvent.Presented(p.seq, p.workerUs, p.copyUs, p.transferUs, p.path)))
+                    if (!_events.tryEmit(TransportEvent.Presented(p.seq, p.workerUs, p.copyUs, p.transferUs, p.path, atMs = eventClock())))
                         Log.w(name, "presented event dropped (buffer full): seq ${p.seq}")
                     return
                 }
@@ -2732,7 +2737,7 @@ abstract class CfwTransportBase(
             lastLoggedRingPct = ringPct
             Log.i(name, "battery: ring $ringPct% (sid-0x91 relay)")
         }
-        if (!_events.tryEmit(TransportEvent.Battery(glassesPct, glassesCharging, ringPct))) {
+        if (!_events.tryEmit(TransportEvent.Battery(glassesPct, glassesCharging, ringPct, atMs = eventClock()))) {
             Log.w(name, "battery event dropped (buffer full): g=$glassesPct r=$ringPct")
         }
     }
@@ -2789,7 +2794,7 @@ abstract class CfwTransportBase(
     }
 
     protected fun emitFault(what: String, detail: String) {
-        if (!_events.tryEmit(TransportEvent.Fault(what, detail))) {
+        if (!_events.tryEmit(TransportEvent.Fault(what, detail, atMs = eventClock()))) {
             Log.e(name, "FAULT DROPPED (buffer full): $what: $detail")
         }
     }
@@ -2976,7 +2981,7 @@ abstract class CfwTransportBase(
     protected open suspend fun adoptLink(): String? = "this transport does not keep its link"
 
     protected fun emitNote(kind: String, detail: String) {
-        if (!_events.tryEmit(TransportEvent.Note(kind, detail))) Log.w(name, "note dropped (buffer full): $kind: $detail")
+        if (!_events.tryEmit(TransportEvent.Note(kind, detail, atMs = eventClock()))) Log.w(name, "note dropped (buffer full): $kind: $detail")
     }
 
     protected fun emitFlags(flags: Map<String, Boolean>) {
@@ -3086,7 +3091,7 @@ abstract class CfwTransportBase(
             // still being scanned for, each a loud fault and a stale pending
             running = true
             updateState { it.copy(connected = true) }
-            _events.emit(TransportEvent.Link(true, if (adopted) "$name link up (the link kept from the last session, adopted: no scan, no connect)" else "$name link up"))
+            _events.emit(TransportEvent.Link(true, if (adopted) "$name link up (the link kept from the last session, adopted: no scan, no connect)" else "$name link up", atMs = eventClock()))
 
             if (!workersLaunched) {
                 workersLaunched = true
@@ -3203,7 +3208,7 @@ abstract class CfwTransportBase(
                 val msg = if (cap.isEmpty())
                     "capability gate FAILED: no EVENCFW string — this is NOT the CFW; refusing to paint"
                 else "capability gate FAILED: '$cap' missing $missing — refusing to paint"
-                _events.emit(TransportEvent.Fault("capability", msg))
+                _events.emit(TransportEvent.Fault("capability", msg, atMs = eventClock()))
                 throw CapabilityRefused(msg)
             }
             updateState { it.copy(capability = cap, damageContract = damageCaps?.contract ?: 0, damageFeatures = damageCaps?.features ?: 0, flagsInForce = 0, rowsStage = false) }
@@ -3861,7 +3866,7 @@ abstract class CfwTransportBase(
         sayStaleTees("at the stop")
         // stage BW: a stop in the gap after a kept restart ended the kept link just above — the mark goes with it
         updateState { it.copy(started = false, leaseHeld = false, connected = false, carrierUp = false, detail = "", linkKept = false) }
-        if (!_events.tryEmit(TransportEvent.Link(false, "$name stopped")))
+        if (!_events.tryEmit(TransportEvent.Link(false, "$name stopped", atMs = eventClock())))
             Log.e(name, "Link(false) after stop DROPPED (buffer full)")
         }
     }
@@ -3982,7 +3987,7 @@ abstract class CfwTransportBase(
         // P5 item 16: under the mirror's monitor, after the epoch moved above — a packet of the message in progress
         // that is written after this is not applied (writePacket); the next stop or start says how many
         if (teeMirror) synchronized(mirrorSim) { mirrorSim.linkReset() }
-        if (!_events.tryEmit(TransportEvent.Link(false, reason))) {
+        if (!_events.tryEmit(TransportEvent.Link(false, reason, atMs = eventClock()))) {
             Log.e(name, "Link-down event DROPPED (buffer full)")
         }
     }

@@ -115,7 +115,7 @@ class Review29Test {
         try {
             val text = ScaledFake()
             val transport = SimTransport(GlassFirmwareSim(), scope, SimTransport.Timing(instant = true))
-            val shell = Shell(text, transport, Persistence(tmp.resolve("state.json")), null, scope, HELD_CLOCK)
+            val shell = Shell(text, transport, Persistence(tmp.resolve("state.json")), null, scope, wallClock = HELD_CLOCK)
             // the settings through a record in memory (the phone's arrangement): the scale is set there, as a page sets it
             val settingsRecord = wm.damage.core.app.MemoryRecord(wm.damage.core.shell.SettingsCore.ACTIONS)
             shell.settingsSource = wm.damage.core.app.LocalWindowSource(wm.damage.core.shell.SettingsCore(), settingsRecord)

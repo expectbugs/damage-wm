@@ -1,6 +1,7 @@
 package wm.damage.core.windows.music
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,10 +76,10 @@ import wm.damage.core.util.Log
  * (Feed's and Tmux's precedent): the tests, `--selfcheck` and the snapshot judge's first arrangement.
  */
 fun MusicWindow(text: TextRasterizer, library: MusicLibrary, player: MusicPlayer, bg: CoroutineScope,
-                clock: () -> Long = { System.currentTimeMillis() }): MusicGlasses {
+                clock: () -> Long = { System.currentTimeMillis() }, io: CoroutineDispatcher = Dispatchers.IO): MusicGlasses {
     val core = MusicCore()
     return MusicGlasses(text, library, player, bg, core,
-        wm.damage.core.app.LocalWindowSource(core, wm.damage.core.app.MemoryRecord(MusicCore.ACTIONS)), clock)
+        wm.damage.core.app.LocalWindowSource(core, wm.damage.core.app.MemoryRecord(MusicCore.ACTIONS)), clock, io)
 }
 
 /**
@@ -95,6 +96,8 @@ class MusicGlasses(
     val core: MusicCore,
     private val source: wm.damage.core.app.WindowSource,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    /** Where the library's and the fetches' blocking work runs (on [bg]): the IO pool on the hosts, a test's scheduler in a rig. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : DamageWindow("music", "Music", IconKind.MUSIC) {
 
     /** The record's rows as they stand: read at the start and at each change (on this shell's loop). */
@@ -457,7 +460,7 @@ class MusicGlasses(
     /** The sources choice reaches the host off-loop (a Remote sends an op). */
     private fun pushLyricsSources() {
         val v = lyricsSources
-        bg.launch(Dispatchers.IO) { try { library.setLyricsSources(v) } catch (e: Exception) { Log.w("music", "lyric sources: ${e.message}") } }
+        bg.launch(io) { try { library.setLyricsSources(v) } catch (e: Exception) { Log.w("music", "lyric sources: ${e.message}") } }
     }
 
     override fun onActivate(ctx: ShellServices, from: ActivationSource) {
@@ -473,7 +476,7 @@ class MusicGlasses(
         st = player.state
         invalidateRows()
         queueFrame?.let { q -> if (top.kind == Kind.QUEUE) setQueueCursor(q.pendingCursor ?: currentRowIndex(rows(q))) }
-        bg.launch(Dispatchers.IO) { try { library.refreshCatalog() } catch (e: Exception) { Log.w("music", "catalog refresh: ${e.message}") } }
+        bg.launch(io) { try { library.refreshCatalog() } catch (e: Exception) { Log.w("music", "catalog refresh: ${e.message}") } }
         if (needsReload) { needsReload = false; reloadTop() }
         if (top.kind == Kind.LYRICS) loadLyrics()
         offerGrabbed()
@@ -812,7 +815,7 @@ class MusicGlasses(
         f.error = ""
         f.rowsCache = null
         services?.setOperation(when (f.kind) { Kind.YT -> "youtube"; Kind.RESULTS -> "searching"; else -> "playlist" })
-        bg.launch(Dispatchers.IO) {
+        bg.launch(io) {
             val res: Result<Any> = try {
                 Result.success(when (f.kind) {
                     Kind.PLAYLIST -> library.playlistTracks(f.key.toInt())
@@ -1316,7 +1319,7 @@ class MusicGlasses(
         if (opBusy) { setNotice("busy — one operation at a time"); return }
         opBusy = true
         services?.setOperation("asking")
-        bg.launch(Dispatchers.IO) {
+        bg.launch(io) {
             val r = try { Result.success(library.ask(q)) } catch (e: Exception) { Log.e("music", "ask '$q' failed", e); Result.failure(e) }
             onShell {
                 opBusy = false
@@ -1365,7 +1368,7 @@ class MusicGlasses(
         if (opBusy) { setNotice("busy — one operation at a time"); return }
         opBusy = true
         services?.setOperation(verb)
-        bg.launch(Dispatchers.IO) {
+        bg.launch(io) {
             val r = try { Result.success(op()) } catch (e: Exception) { Log.e("music", "$verb failed", e); Result.failure(e) }
             onShell {
                 opBusy = false
@@ -1407,7 +1410,7 @@ class MusicGlasses(
         lyricsFor = t.id
         lyricsState = "loading"
         lyricsParsed = null; lyricsPlain = null; lyricsPlainPage = 0; lyricsLineShown = -2
-        bg.launch(Dispatchers.IO) {
+        bg.launch(io) {
             val r = try { Result.success(library.lyrics(t.id)) } catch (e: Exception) { Log.w("music", "lyrics for ${t.id}: ${e.message}"); Result.failure(e) }
             onShell {
                 if (seq != lyricsSeq) return@onShell
@@ -1557,7 +1560,7 @@ class MusicGlasses(
                 if (opBusy) { setNotice("busy"); return@Spec }
                 opBusy = true
                 services?.setOperation("lyrics")
-                bg.launch(Dispatchers.IO) {
+                bg.launch(io) {
                     val r = try { Result.success(library.searchLyrics(t.id, q.trim())) } catch (e: Exception) { Result.failure(e) }
                     onShell {
                         opBusy = false
@@ -1841,7 +1844,7 @@ class MusicGlasses(
         val id = st.track?.id ?: return
         if (vizCache.containsKey(id) || id in vizPending) return
         vizPending.add(id)
-        bg.launch(Dispatchers.IO) {
+        bg.launch(io) {
             val v = try { library.viz(id) } catch (e: Exception) { Log.w("music", "viz for $id: ${e.message}"); null }
             onShell {
                 vizPending.remove(id)
@@ -2219,7 +2222,7 @@ class MusicGlasses(
         val key = id * 1000 + px
         if (artCache.containsKey(key) || key in artPending) return
         artPending.add(key)
-        bg.launch(Dispatchers.IO) {
+        bg.launch(io) {
             val a = try { library.art(id, px) } catch (e: Exception) { Log.w("music", "art for $id@$px: ${e.message}"); null }
             onShell {
                 artPending.remove(key)

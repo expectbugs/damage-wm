@@ -284,7 +284,7 @@ class ReaderFiguresTest {
         val sim = GlassFirmwareSim().also { it.damageContract = 2 }
         val spy = Spy(SimTransport(sim, scope, SimTransport.Timing(instant = true)))
         val text = CachedText(GlyphyText())
-        val shell = Shell(text, spy, Persistence(dir.resolve("state.json")), dir.resolve("journal.jsonl"), scope, HELD_CLOCK)
+        val shell = Shell(text, spy, Persistence(dir.resolve("state.json")), dir.resolve("journal.jsonl"), scope, wallClock = HELD_CLOCK)
         val reader = ReaderWindow(text, LocalContent(books), scope, pics)
 
         suspend fun settle(what: String) = waitUntil(10_000, 5, { "$what: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }

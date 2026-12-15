@@ -54,6 +54,8 @@ import wm.damage.core.transport.transitionRegion
 import wm.damage.core.transport.emblemBlock
 import wm.damage.core.transport.TransportEvent
 import wm.damage.core.util.Log
+import wm.damage.core.util.SystemTime
+import wm.damage.core.util.TimeBase
 import wm.damage.core.wire.EvenHubMsg
 
 /**
@@ -75,6 +77,8 @@ class Shell(
     private val persistence: Persistence,
     journalPath: Path?,
     private val scope: CoroutineScope,
+    /** Every time the shell reads (one clock a shell): the system's on the hosts, a stepped one in a test rig. */
+    private val time: TimeBase = SystemTime,
     private val wallClock: () -> LocalClock = { systemClock() },
 ) {
     data class LocalClock(val hh: Int, val mm: Int, val hhmm: String, val amPm: String)
@@ -222,7 +226,7 @@ class Shell(
      *  is the title bar clock's own text at its own cell, drawn by chrome. */
     private fun silentSmallPainter(c: LocalClock): (wm.damage.core.gfx.Gray8, wm.damage.core.geom.Rect) -> Unit =
         { g, r -> chrome.paintClockText(g, r, c.hhmm, c.amPm) }
-    private val journal = Journal(journalPath)
+    private val journal = Journal(journalPath, time::millis)
 
     /** A fact for this host's journal from outside the loop — the keeper's
      *  transitions (§42: a start that fails before its `build` note, a link
@@ -328,7 +332,7 @@ class Shell(
     /** The notice's next timer step, while one is owed ([armGraceStep]); null when none is — cleared by the step's
      *  handling and by every stop ([stopGrace]). Loop-confined. */
     private var graceJob: kotlinx.coroutines.Job? = null
-    /** When the running grace started (`System.nanoTime`): step k is due k × 250 ms after it, so a loop that is late
+    /** When the running grace started (`time.nanos()`): step k is due k × 250 ms after it, so a loop that is late
      *  for one step does not push the rest back. */
     private var graceT0Ns = 0L
     private var silentDismissGen = 0
@@ -577,7 +581,7 @@ class Shell(
         if (ask && ending == null && (state == wm.damage.core.app.Notices.RAISED || state == wm.damage.core.app.Notices.READ)) {
             // POP P6cF (ruling 2): an ask Quiet hours hold is popped by no mirror until they end — its card says so instead
             val held = (desc["heldUntil"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
-                ?.takeIf { it > System.currentTimeMillis() }
+                ?.takeIf { it > time.millis() }
             val input = noticeInput
             if (held != null) last = "Asked; Quiet hours hold it until ${recordWhen(held)}"
             else if (input != null) { input.reshowAsks(); return }
@@ -1182,7 +1186,7 @@ class Shell(
         val w = ShellState.of(
             connected = st.connected, silent = glassesSilent, rebuilding = restartRequested,
             leaseHeld = st.leaseHeld, halted = haltedEpoch != null,
-            faultOpen = faults.anyOpen(System.currentTimeMillis()) || lastDivergence != null,
+            faultOpen = faults.anyOpen(time.millis()) || lastDivergence != null,
             linkSlow = linkParamsSlowShown).word
         if (w != statusWord) { statusWord = w; chromeDirty = true }
     }
@@ -1201,7 +1205,7 @@ class Shell(
      */
     private fun raiseFault(cls: String, body: String, urgent: Boolean = false, source: String = cls) {
         try {
-            val v = faults.raise(cls, urgent, System.currentTimeMillis())
+            val v = faults.raise(cls, urgent, time.millis())
             if (v.ring) onUrgent?.invoke(source, body)
             val src = "DAMAGE · $source"
             val text = when (v.action) {
@@ -1229,8 +1233,8 @@ class Shell(
         val at = faults.nextCloseAt() ?: return
         val gen = ++faultCloseGen
         scope.launch {
-            delay(maxOf(50L, at - System.currentTimeMillis() + 50L))
-            if (running) post(Msg.Run { if (gen == faultCloseGen && faults.anyOpen(System.currentTimeMillis())) scheduleFaultClose() })
+            delay(maxOf(50L, at - time.millis() + 50L))
+            if (running) post(Msg.Run { if (gen == faultCloseGen && faults.anyOpen(time.millis())) scheduleFaultClose() })
         }
     }
 
@@ -1751,7 +1755,7 @@ class Shell(
         for (m in msgs) {
             turns.begin(m)                 // RA-1: a turn begins (the liveness watcher's measure)
             loopHandling = m::class.simpleName
-            loopSince = System.currentTimeMillis()
+            loopSince = time.millis()
             // a ring event (or a typed line) is the one message whose flush
             // may take the window's last slot — see pump()
             pumpPriority = m is Msg.In || (m is Msg.Trans && marksInput(m.ev))
@@ -1759,7 +1763,7 @@ class Shell(
             mirrorNsThisMsg = 0L
             textNsAtMsgStart = wm.damage.core.text.TextProfile.drawNs.get()
             val slowFrom = SlowFrom(loopClock, current?.id, mode)       // package G (E4): read only if the handler is slow
-            val handlerT0 = System.nanoTime()
+            val handlerT0 = time.nanos()
             if (!running && m !is Msg.Shutdown) {
                 // R2 (RE-4's class): an answer that throws must not end the loop with this message counted
                 if (m is Msg.Run && m.dropped != null)
@@ -1835,11 +1839,11 @@ class Shell(
                 journal.note("error", e.toString())
                 raiseFault("loop", "ERROR handling ${m::class.simpleName}: ${e.message ?: e::class.simpleName} — restart when convenient", urgent = true, source = "shell")
             }
-            handlerNsThisMsg = System.nanoTime() - handlerT0
+            handlerNsThisMsg = time.nanos() - handlerT0
             if (handlerNsThisMsg >= SLOW_HANDLER_NS) noteSlow(m, handlerNsThisMsg, slowFrom)
             // P6 item 1 (LC-7): every handled message's time, whether or not its turn submits
             loopCost.getOrPut(if (m is Msg.Trans) m.ev.javaClass else m.javaClass) { LoopCost() }.add(handlerNsThisMsg)
-            val pumpT0 = System.nanoTime()
+            val pumpT0 = time.nanos()
             val pumped = running
             try {
                 if (pumped) pump()
@@ -1852,7 +1856,7 @@ class Shell(
                 journal.note("pump-error", e.toString())
                 raiseFault("pump", "pump ERROR: ${e.message ?: e::class.simpleName} — restart when convenient", urgent = true, source = "shell")
             }
-            if (pumped) pumpCost.add(System.nanoTime() - pumpT0)
+            if (pumped) pumpCost.add(time.nanos() - pumpT0)
             notePower()                   // 0.64: a state change this message made (a string compare, no layout)
             queued.decrementAndGet()
             loopHandling = null
@@ -2021,17 +2025,17 @@ class Shell(
         if (settings.longPress == ShellSettings.LongPress.OFF && !switcher.open) {
             when (type) {
                 EvenHubMsg.EV_RING_LONG_PRESS -> {
-                    chordArmedAtMs = System.currentTimeMillis()
+                    chordArmedAtMs = time.millis()
                     return
                 }
                 EvenHubMsg.EV_RING_LONG_PRESS_RELEASE -> {
                     // the window runs from letting go, when the release arrives
-                    if (chordArmedAtMs != 0L) chordArmedAtMs = System.currentTimeMillis()
+                    if (chordArmedAtMs != 0L) chordArmedAtMs = time.millis()
                     return
                 }
                 EvenHubMsg.EV_DOUBLE_CLICK -> {
                     val armed = chordArmedAtMs != 0L &&
-                        System.currentTimeMillis() - chordArmedAtMs <= chordWindowMs
+                        time.millis() - chordArmedAtMs <= chordWindowMs
                     chordArmedAtMs = 0L
                     if (armed) {
                         openSwitcher()
@@ -2330,7 +2334,7 @@ class Shell(
             return
         }
         input.answer(ref, wm.damage.core.app.NoticeAnswer(ask.choices.map { it.id }.filter { it in n.picked },
-            n.typed.takeIf { ask.text != null && it.isNotBlank() }), System.currentTimeMillis())
+            n.typed.takeIf { ask.text != null && it.isNotBlank() }), time.millis())
         dismissNotice(markRead = true, op = null)
     }
 
@@ -2405,7 +2409,7 @@ class Shell(
     private var docNotchMult = 1
     private fun docAccelFactor(v: WindowView.DocView, dir: Int): Int {
         if (!v.accel()) return 1
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         val gap = now - docNotchMs
         docNotchMult = when {
             dir != docNotchDir -> 1
@@ -3316,7 +3320,7 @@ class Shell(
     private fun scheduleMinuteTick(gen: Int) {
         scope.launch {
             while (isActive && running && gen == tickGen) {
-                delay(60_000 - (System.currentTimeMillis() % 60_000))
+                delay(60_000 - (time.millis() % 60_000))
                 if (running && gen == tickGen) post(Msg.MinuteTick)
                 delay(1_000)
             }
@@ -3351,14 +3355,14 @@ class Shell(
             // act (a window with its own height, a depth change moves the box; the programs are the layout's)
             noticeOwed = prog.style
             noticeArrivalMs = prog.periodMs * prog.f
-            graceT0Ns = System.nanoTime()
+            graceT0Ns = time.nanos()
             armGraceStep()
             return
         }
         // the programs went (a new layout, the slice yielded): the phone's steps — one chain, armed below (fix B3)
         if (notifications.engine) { notifications.engine = false; noticeOwed = null; paintNotification() }
         if (notifications.resetGrace()) paintNotification()
-        graceT0Ns = System.nanoTime()
+        graceT0Ns = time.nanos()
         armGraceStep()
     }
 
@@ -3373,7 +3377,7 @@ class Shell(
         }
         val due = graceT0Ns + dueMs * 1_000_000L
         graceJob = scope.launch {
-            delay(maxOf(0L, (due - System.nanoTime()) / 1_000_000L))
+            delay(maxOf(0L, (due - time.nanos()) / 1_000_000L))
             if (running) post(Msg.GraceTick(gen))
         }
     }
@@ -3468,7 +3472,7 @@ class Shell(
         val p = noticeProg(PopupPrograms.Style.TIMER, n) ?: run { noticeFallback("its timer program left the glasses during the arrival"); return }
         noticePhase = NoticePhase.TIMER
         noticeOwed = PopupPrograms.Style.TIMER
-        graceT0Ns = System.nanoTime()
+        graceT0Ns = time.nanos()
         armGraceStep()
     }
 
@@ -3484,7 +3488,7 @@ class Shell(
         stopGrace()
         notifications.resetGrace()
         paintNotification()
-        graceT0Ns = System.nanoTime()
+        graceT0Ns = time.nanos()
         armGraceStep()
     }
 
@@ -3503,7 +3507,7 @@ class Shell(
         if (p == null) { noticeFallback("its program for the box as it is now is not on the glasses"); return null }
         if (p.style != owed) {                              // the arrival cannot play: the timer at once, its tick for 2.0 s
             noticePhase = NoticePhase.TIMER; noticeOwed = PopupPrograms.Style.TIMER
-            stopGrace(); graceT0Ns = System.nanoTime(); armGraceStep()
+            stopGrace(); graceT0Ns = time.nanos(); armGraceStep()
         }
         return p
     }
@@ -3526,10 +3530,10 @@ class Shell(
         // phone's steps take the rest of the grace from the step the timer had reached, on the same grid: focus at the
         // same 2.0 s. (A restart's own PLAY closes an older tag; the focus CLOSE comes after the grace.)
         if (n.outcome == "closed" && notifications.engine && graceRuns() && noticeOwed == null) {
-            val elapsedMs = (System.nanoTime() - graceT0Ns) / 1_000_000
+            val elapsedMs = (time.nanos() - graceT0Ns) / 1_000_000
             stopGrace()
             notifications.engine = false
-            if (noticePhase == NoticePhase.ARRIVAL) { graceT0Ns = System.nanoTime(); notifications.graceStepAt(0) }
+            if (noticePhase == NoticePhase.ARRIVAL) { graceT0Ns = time.nanos(); notifications.graceStepAt(0) }
             else notifications.graceStepAt((elapsedMs / Notifications.GRACE_STEP_MS).toInt())
             paintNotification()
             armGraceStep()
@@ -3935,7 +3939,7 @@ class Shell(
         if (spec != null && region != null) stagePagesDropUnder(region, "the held lanes take the stage reserve's lower 16 KiB (his answer 6); " +
             "Reader stages them again when it is next in front")
         val d = spec?.let { comp.laneDisparity(it.rects[0]) } ?: 0
-        lanes.pump(WindowLanes.Env(System.currentTimeMillis(), spec, why, d, if (inForce) region else null, if (inForce) effectsToken(st) else null,
+        lanes.pump(WindowLanes.Env(time.millis(), spec, why, d, if (inForce) region else null, if (inForce) effectsToken(st) else null,
             written = { (l, r) -> comp.laneWritten(l, r) }) { slot ->
             transport.mirror.motionTagIn(Arm.RIGHT, slot)
         })
@@ -3956,7 +3960,7 @@ class Shell(
             catch (e: Exception) { lanes.notSent(e.message ?: e::class.simpleName ?: "the submit failed") }
         }
         val at = lanes.wakeAt
-        if (at != null && at != laneWakeAt) { laneWakeAt = at; pumpAfter(maxOf(0L, at - System.currentTimeMillis())) }
+        if (at != null && at != laneWakeAt) { laneWakeAt = at; pumpAfter(maxOf(0L, at - time.millis())) }
     }
 
     // ------------------------------------------------------------------ build C4 K5: Global Pulse (`FIRMWARE.md` §8.6, §8.9; D84)
@@ -3988,7 +3992,7 @@ class Shell(
     private suspend fun pulseAfter(st: LinkState) {
         val s = settings
         if (s.pulse == PulseLook.OFF && !pulseChain.running && pulseChain.why == null) return
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         val held = pulseHeld(st)
         val play = if (s.pulse == PulseLook.OFF || held != null) null else beatsOffer?.invoke()
         // the expected way to the glasses: half the link's floor, the midpoint the lanes read an answer by (D84 item 5)
@@ -4191,7 +4195,7 @@ class Shell(
         localVerdictsForTest?.add("$mode $v")
         when (v) {
             wm.damage.core.local.LocalRules.Verdict.Nothing -> {}
-            is wm.damage.core.local.LocalRules.Verdict.Apply -> { asInput(); edgeAssembleMark = assembleCalls; edgeAtMs = System.currentTimeMillis(); handleInput(v.type, EvenHubMsg.SRC_RING) }
+            is wm.damage.core.local.LocalRules.Verdict.Apply -> { asInput(); edgeAssembleMark = assembleCalls; edgeAtMs = time.millis(); handleInput(v.type, EvenHubMsg.SRC_RING) }
             is wm.damage.core.local.LocalRules.Verdict.Adopt -> {
                 // an adopted notch is a gesture as any other (decisions AF.3): the same bookkeeping as `handleInput`'s, the
                 // cursor saved to the record; its picture is the lens's own, so no slide and no input slot (its COMMIT
@@ -4309,9 +4313,9 @@ class Shell(
     /** The lone SETTLE's moment (P7): one pump posted for it, on the loop's clock. */
     private fun scheduleLocalSettle() {
         val at = local.settleAt() ?: return
-        if (at >= localSettleAt && localSettleAt > System.currentTimeMillis()) return
+        if (at >= localSettleAt && localSettleAt > time.millis()) return
         localSettleAt = at
-        scope.launch { delay(maxOf(1L, at - System.currentTimeMillis())); if (running) post(Msg.Pump) }
+        scope.launch { delay(maxOf(1L, at - time.millis())); if (running) post(Msg.Pump) }
     }
 
     // ------------------------------------------------------------------ transport
@@ -4331,9 +4335,9 @@ class Shell(
         when (ev) {
             // build C2 (§6.7 P2, P5): a stock scroll message or click is read against the echo owes BEFORE it is handled
             is TransportEvent.Input -> {
-                lastInputAtMs = System.currentTimeMillis()
+                lastInputAtMs = time.millis()
                 if (!localReads(ev)) handleInput(ev.type, ev.source)
-                else localVerdict(local.stock(wm.damage.core.local.LocalRules.Stock.of(ev.type)!!, localRow(), System.currentTimeMillis()))
+                else localVerdict(local.stock(wm.damage.core.local.LocalRules.Stock.of(ev.type)!!, localRow(), time.millis()))
             }
             is TransportEvent.Text -> handleTypedText(ev.line)
             is TransportEvent.FlushDone -> completeFlush(ev)
@@ -4364,7 +4368,7 @@ class Shell(
             // build C2 (stage DP2): the 115 reports in the same ordered flow as the stock messages (P2), the telemetry
             // reads (P1's refusal record, `tapsLive`), RIGHT's 114 bodies while BIND is in force (the counting)
             is TransportEvent.Applied -> {
-                lastInputAtMs = System.currentTimeMillis()
+                lastInputAtMs = time.millis()
                 // K1-2 stage 3 (the spec §6's BF row): the list each fire's instance (tag S, `FIRMWARE.md` §6.4) belongs to, by
                 // its report's field 7 — its 114 bodies are that list's period samples ([localBodyRead])
                 ev.report.s?.let { s -> ev.report.list?.let { reportListByTag[s] = it } }
@@ -4501,12 +4505,12 @@ class Shell(
     private fun completeFlush(ev: TransportEvent.FlushDone) {
         completionsSeen++                             // P5 item 5: a completion of any kind (content, atlas, stage)
         flushesOut -= ev.id
-        cacheLedger.writeDone(ev.id, ev.ok, System.currentTimeMillis())   // X6T: a booked cache write counted (or lost) here, whoever wrote it
+        cacheLedger.writeDone(ev.id, ev.ok, time.millis())   // X6T: a booked cache write counted (or lost) here, whoever wrote it
         if (ev.id == atlasInFlight) { atlasDone(ev); return }
         if (ev.id == stageInFlight) { stageDone(ev); return }
         // build K1-4a: the flush that carried the notice's PLAY failed — the phone's steps for that box
         if (ev.id == noticePlayFlush) { noticePlayFlush = null; if (!ev.ok && !glassesSilent) noticeFallback("the flush carrying its PLAY failed (${ev.error})") }
-        if (lanes.flushDone(ev.id, ev.ok, System.currentTimeMillis(), ev.wroteAtMs, ev.ackAtMs)) post(Msg.Pump)   // stage L: a lane's PLAY landed
+        if (lanes.flushDone(ev.id, ev.ok, time.millis(), ev.wroteAtMs, ev.ackAtMs)) post(Msg.Pump)   // stage L: a lane's PLAY landed
         pulseFlushDone(ev)                             // C4 K5: a PULSE or a count 0 answered
         txb.flushDone(ev.id, ev.ok, ev.error)          // C3 stage TXB: the probe's PLAY landed (its tag named) or failed
         transitionFlushDone(ev)                       // build C3 (DP2): the records' write, the out half, the PLAY-AFTER, a frame's
@@ -5144,8 +5148,8 @@ class Shell(
         val ct = cachedText ?: return
         val a = atlas ?: return
         if (atlasFailed || settings.cachedText != "on") return
-        val growT0 = System.nanoTime()
-        val growNow = System.currentTimeMillis()
+        val growT0 = time.nanos()
+        val growNow = time.millis()
         atlasSeenVersion = ct.seenVersion
         atlasWantVersion = ct.wantVersion
         var added = 0
@@ -5288,7 +5292,7 @@ class Shell(
         if (chunks.isEmpty()) return
         journal.note("atlas", "$added font(s) and $icons icon(s) packed, ${a.used} B in the atlas (${a.imageBytes} B icons), ${chunks.size} chunk(s) queued" +
             (if (extended > 0) "; $extended face(s) gaining glyphs" else "") +
-            " — ${(System.nanoTime() - growT0) / 1_000_000} ms" +
+            " — ${(time.nanos() - growT0) / 1_000_000} ms" +
             (if (addedNames.isEmpty() && extendedNames.isEmpty()) "" else " [" + (addedNames + extendedNames).joinToString(", ") + "]"))
         post(Msg.Pump)
     }
@@ -5317,7 +5321,7 @@ class Shell(
      * on the new-face path, once per full-cache repack.
      */
     private fun atlasEvictFor(spec: FontSpec, a: GlyphAtlas, ct: CachedText, need: Int? = null): Boolean {
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         val clock = ct.useClock
         // every "not now" answer books a retry a window of frames ahead
         // (pumpAtlas honours it): by then a chunk has landed, the pacing is
@@ -5366,7 +5370,7 @@ class Shell(
         // the new layout's watermark (2026-09-15, the second review)
         atlasQueue.clear()
         val evictedNames = evict.joinToString(", ") { "${specName(it)} ${a.bytesOf(it)} B" }
-        val repackT0 = System.nanoTime()
+        val repackT0 = time.nanos()
         val used = a.repack(keep, keepImages)
         // the SAME GlyphAtlas, every record at a new offset and `ackedBytes` back at the guard:
         // the mark the last answer left covered a byte axis that no longer exists, so keying the
@@ -5374,7 +5378,7 @@ class Shell(
         atlasCheckOwed("the layout was replaced")
         lastAtlasRepackMs = now
         journal.note("atlas", "repacked: ${keep.size} font(s) and ${keepImages.size} icon(s) kept, $used B in use, ${a.free} B free for $spec (needs $need B)" +
-            " — ${(System.nanoTime() - repackT0) / 1_000_000} ms; evicted [$evictedNames]")
+            " — ${(time.nanos() - repackT0) / 1_000_000} ms; evicted [$evictedNames]")
         return true
     }
 
@@ -6090,7 +6094,7 @@ class Shell(
         // 0.64 R1 (review 1a, RC-2): an unanswered reading is asked again one pace later, not on the
         // next pump — the loop pumps after every message, the unanswered reading's own included, and
         // three in a row (the bound that ends the asking for the session) were then one event
-        if (System.currentTimeMillis() < ledgerRetryNotBeforeMs) return false
+        if (time.millis() < ledgerRetryNotBeforeMs) return false
         if (atlasInFlight != null || stageInFlight != null || st.inFlight != 0) return false
         // X6T (decisions AW): and by the count's own books — every cache write sent has completed, whoever sent it (the
         // transport's in-flight count falls at the ack, before the shell has counted it)
@@ -6117,7 +6121,7 @@ class Shell(
         if (based && lists.any { it.baseRecordsOpen(st) }) return false
         if (comp.hasPending || comp.needsKeyframe) return false               // yields to content, as a chunk does
         // the pace; a base counts nothing short and ignores it
-        if (based && System.currentTimeMillis() < ledgerReadNotBeforeMs) return false
+        if (based && time.millis() < ledgerReadNotBeforeMs) return false
         return tryLedgerRead(st)
     }
 
@@ -6174,7 +6178,7 @@ class Shell(
         val epoch = ledgerEpoch
         val sendAcked = cacheLedger.acked
         val sendAtlasAcked = cacheLedger.atlasAcked
-        val settled = cacheLedger.settled(System.currentTimeMillis())
+        val settled = cacheLedger.settled(time.millis())
         cacheLedger.readingSent()                  // X6T: a cache write sent from here to the answer voids it
         // the journal's subject is true to what the reading is for: a strip acked and unproven
         // makes it the stage check (its notes are kind `stage`); otherwise it is the cache count's
@@ -6247,7 +6251,7 @@ class Shell(
                         // order, so the pace is never read before the note's own stamp (RD-4's order)
                         journal.note(if (staged) "stage" else "atlas",
                             (if (staged) "" else "count unread — ") + "the cache generation read did not answer$because — asked again in ${CacheLedger.UNANSWERED_PACE_MS} ms")
-                        ledgerRetryNotBeforeMs = System.currentTimeMillis() + CacheLedger.UNANSWERED_PACE_MS
+                        ledgerRetryNotBeforeMs = time.millis() + CacheLedger.UNANSWERED_PACE_MS
                         pumpAfter(CacheLedger.UNANSWERED_PACE_MS)
                     }
                     countStateChanged(st)
@@ -6326,7 +6330,7 @@ class Shell(
                 // one fact a journal reader (and `StagingTest`'s bound) has. (The clock read before the note
                 // only sizes the pace the note gives.) The pump stays last: launched before the pace it would
                 // arrive early after a stall, and the re-read would wait for the idle tick.
-                val now = System.currentTimeMillis()
+                val now = time.millis()
                 val ack = cacheLedger.lastAckMs
                 val early = staged && ledgerEarlyFor != ack
                 if (early) { ledgerEarlyFor = ack; ledgerFirstPendingMs = now }
@@ -6334,7 +6338,7 @@ class Shell(
                     else CacheLedger.REREAD_PACE_MS - (now - ledgerFirstPendingMs) % CacheLedger.REREAD_PACE_MS
                 if (staged) journal.note("stage", "$from read the generation ${v.missing} short inside the settle window — pending, asked again in $pace ms")
                 else journal.note("atlas", "count pending — $from read the generation ${v.missing} short inside the settle window, asked again in $pace ms")
-                ledgerReadNotBeforeMs = System.currentTimeMillis() + pace
+                ledgerReadNotBeforeMs = time.millis() + pace
                 pumpAfter(pace)
             }
             is CacheLedger.Verdict.Short -> {
@@ -6344,7 +6348,7 @@ class Shell(
                 // The note, then the clock, then the pump — the order of the branch above, for its reason.
                 if (staged) journal.note("stage", "$from read the generation ${v.missing} short after the settle window (settled reading ${v.reads}) — asked again in ${CacheLedger.SETTLE_MS} ms")
                 else journal.note("atlas", "count short (settled reading ${v.reads}) — $from read the generation ${v.missing} short after the settle window, asked again in ${CacheLedger.SETTLE_MS} ms")
-                ledgerReadNotBeforeMs = System.currentTimeMillis() + CacheLedger.SETTLE_MS
+                ledgerReadNotBeforeMs = time.millis() + CacheLedger.SETTLE_MS
                 pumpAfter(CacheLedger.SETTLE_MS)
             }
             is CacheLedger.Verdict.Shortfall -> {
@@ -6521,7 +6525,7 @@ class Shell(
             else -> null
         }
         if (why != null || last == null) { journal.note("probe", "cache=miscount not run — $why"); return }
-        cacheLedger.writeAcked(1, atlas = true, nowMs = System.currentTimeMillis())   // as a real ack would: the settle window runs from here
+        cacheLedger.writeAcked(1, atlas = true, nowMs = time.millis())   // as a real ack would: the settle window runs from here
         atlasUnproven.addLast(AtlasWrite(cacheLedger.acked, GlyphAtlas.Acked(last.n, last.writes, resend = false)))
         countStateChanged(st)
         journal.note("probe", "cache=miscount — one atlas ack the glasses never saw is on the ledger (the last acked message, ${last.bytes} B): the count reads one short from here")
@@ -6762,7 +6766,7 @@ class Shell(
                 journal.note("silent", "still silent per the glasses ($why, check $silentChecks) — waiting for the push or the READ")
             return
         }
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         if (now - lastRebuildAskMs < silentPacingMs) return
         lastRebuildAskMs = now
         // stage BWF (`BL-decisions.md` Part G item 1): this rebuild ends the link — kept, frames refused after an
@@ -6776,7 +6780,7 @@ class Shell(
     private fun restCheck() {
         silentChecks++
         if (restWakeWanted) {
-            val now = System.currentTimeMillis()
+            val now = time.millis()
             if (now - lastRebuildAskMs >= silentPacingMs) { lastRebuildAskMs = now; requestRebuild("the rest's wake, asked again") }
             return
         }
@@ -6790,7 +6794,7 @@ class Shell(
         if (sleep != SleepReason.SILENT || restartRequested) return
         journal.note("silent", "glasses awake after $silentChecks check(s) — $why; rebuilding the session (leaving Silent Mode ends the firmware's page)")
         Log.i("shell", "the glasses are awake ($why): session rebuild")
-        lastRebuildAskMs = System.currentTimeMillis()
+        lastRebuildAskMs = time.millis()
         requestRebuild(why)
     }
 
@@ -6802,7 +6806,7 @@ class Shell(
      *  notes are bounded by the asks, not by the ring. */
     private fun wakeFromRest(why: String, probe: Boolean = false) {
         if (sleep != SleepReason.REST) return
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         val notTaken = when {
             restartRequested -> "the wake is on its way already — not asked again"
             restWakeWanted && now - lastRebuildAskMs < silentPacingMs ->
@@ -6986,7 +6990,7 @@ class Shell(
         // Pacing on a report; a lost body leaves the allowance's end, as before
         if (ev.slot == ListStaging.WRAP_SLOT && ev.tag == wrapTagOut && ev.outcome == wm.damage.core.wire.DamageMsg.OUTCOME_DREW &&
             comp.deferring && comp.deferUntilMs <= wrapHeldUntil) {
-            val early = comp.deferUntilMs - System.currentTimeMillis()
+            val early = comp.deferUntilMs - time.millis()
             if (comp.releaseDeferred(Long.MAX_VALUE)) {
                 journal.note("local", "the wrap's last step came: the cells held behind it go now, $early ms before its allowance ended")
                 post(Msg.Pump)
@@ -7054,7 +7058,7 @@ class Shell(
             // a lowering waits for quiet: no motion that may still draw (the burst is held above; the mirror's open slots
             // keep an instance at its end too, so they are not read), and PERIOD_QUIET_MS since the last input (a re-check)
             val quietAt = lastInputAtMs + PERIOD_QUIET_MS
-            val now = System.currentTimeMillis()
+            val now = time.millis()
             if (listMotionMayDraw() || now < quietAt) { periodRecheck(maxOf(quietAt, now + 250) - now); return }
         }
         ms.periodInForce = want
@@ -7415,7 +7419,7 @@ class Shell(
                 return true
             }
             if (listBindPumps <= b.withdrawnAtPump) return false
-            val t0 = System.nanoTime()
+            val t0 = time.nanos()
             val r = when (val x = ms.rebase(rb.to, rb.slots, rb.paint, ct)) {
                 is ListStaging.Restage.Changed -> x
                 is ListStaging.Restage.Outgrown -> { listBindDrop("a full staging is owed, round the cursor: ${x.why}"); return true }
@@ -7428,11 +7432,11 @@ class Shell(
             val mine = cur
             stageSubmit(rec, st, r.writes.map { it.off to it.bytes }, mayGo = { !listBindBurstOpen() && !listMotionMayDraw() }) {
                 if (b.staging !== ms) return@stageSubmit
-                b.rebased(r, rec, System.currentTimeMillis())
+                b.rebased(r, rec, time.millis())
                 mine.rebase = null
                 stageRecount()
                 note("window moved — ${rb.slots.size} row(s) written, ${r.bytes} B with the two tables: rows ${w.rowOf(w.slotAt(0))}.. of ${w.total}, the cursor's in the middle; " +
-                    "offered under a new mark once counted; ${b.rebases} move(s); made in ${"%.0f".format((System.nanoTime() - t0) / 1e6)} ms to the booking")
+                    "offered under a new mark once counted; ${b.rebases} move(s); made in ${"%.0f".format((time.nanos() - t0) / 1e6)} ms to the booking")
                 post(Msg.Pump)
             }
             return true
@@ -7825,7 +7829,7 @@ class Shell(
      *  wanted. True when a row was painted. */
     private fun ListBind.listBindPaintUnderRun(st: LinkState): Boolean =
         listBind.staging == null && listBindBlocked(st) == null && atlasInFlight == null && atlasQueue.isEmpty() && !atlasLapsedOwed &&
-            !atlasCheckInFlight && listBindStage(st, System.currentTimeMillis(), paintOnly = true)
+            !atlasCheckInFlight && listBindStage(st, time.millis(), paintOnly = true)
 
     /** Test introspection, LOOP-ONLY (read inside [sampleIdle]): Main's staging and its counts; what Main offers and its row. */
     internal val mainBinding: ListBinding get() = mainList.listBind
@@ -7851,7 +7855,7 @@ class Shell(
     internal fun localBodyForTest(ev: TransportEvent.LocalBody) = localBodyRead(ev)
     /** C4 K4c, tests (on the loop): a 115 read as the transport hands one; the windows whose lists are resident, the latest used
      *  first; those still to be staged again behind Main. */
-    internal fun reportForTest(r: wm.damage.core.wire.DamageMsg.Applied) = handleTransport(TransportEvent.Applied(r, System.currentTimeMillis()))
+    internal fun reportForTest(r: wm.damage.core.wire.DamageMsg.Applied) = handleTransport(TransportEvent.Applied(r, time.millis()))
     internal fun residentListsForTest(): List<String> = residents.holders.sortedByDescending { it.used }.mapNotNull { h -> (windowList.parked + windowList.cur).firstOrNull { it === h.key }?.view()?.window }
     internal fun residentCountsForTest(): Pair<Int, Int> = residents.returns to residents.evictions
     /** C4 K4F: the S of the motion the map holds writes for (§8.9 "When a write waits"), or null. */
@@ -7918,7 +7922,7 @@ class Shell(
         val st = transport.state.value
         val key = noticeLayoutKey(st)
         val region = CfwModes.noticeRegion(st.cacheSize, st.bind)
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         return "key ${when { key == null -> "none"; key == noticeProgsFor -> "laid out"; else -> "$key, laid out for $noticeProgsFor" }}, " +
             "programs ${noticeProgs.map { "${it.style} ${it.lines} ${it.rec.state}" }}; gates: paging in front ${pagingInFront()}, " +
             "slice held ${region?.let { sliceHeld(it) }}, writes held ${cacheWritesHeld()} (glyph hold ${glyphHoldUntilMs - now} ms), " +
@@ -7989,7 +7993,7 @@ class Shell(
     /** B082 (the split on 0.81): a motion of Main's list may still draw on the glasses — the cells held behind an adopted
      *  motion or the wrap's PLAY wait until its end (AF.7, AZ.4: the wrap's wait runs past Q by its start allowance), and
      *  a re-stage's next piece waits with them: a cache write meeting the instance's read range closes it (§5.6). */
-    private fun listMotionMayDraw(): Boolean = comp.deferring && comp.deferUntilMs > System.currentTimeMillis()
+    private fun listMotionMayDraw(): Boolean = comp.deferring && comp.deferUntilMs > time.millis()
 
     /** Each pump, before anything asks: the staging checked against Main as it is now, the re-stages the count has
      *  judged, and what `MainSurface` offers. */
@@ -8108,7 +8112,7 @@ class Shell(
         if (ledgerBaseOwed(st)) return tryLedgerRead(st)
         if (atlasResendMissing > 0L) return false
         val b = listBind
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         if (covered) return b.staging?.takeIf { b.counted }?.let { listBindReprogram(st, it) } ?: false
         val ms = b.staging ?: return listBindStage(st, now)
         // the base records, back to back (one reading counts them all; the reading is [pumpLedger]'s)
@@ -8202,13 +8206,13 @@ class Shell(
                 rowsPaint = rowsTok != null).also { listBindPaint = it }
         }
         if (!pt.done) {
-            val t0 = System.nanoTime()
+            val t0 = time.nanos()
             try { pt.step(listBindRelay()) } catch (e: wm.damage.core.geom.LintError) {
                 listBindPaint = null
                 listBindRefused(what, "$who's row ${pt.next} cannot be painted for staging: ${e.message} — the list stays unbound (its scrolls and taps go as today) until $who's layout, planes or rows change")
                 return false
             }
-            pt.ns += System.nanoTime() - t0
+            pt.ns += time.nanos() - t0
             if (transition != null) pt.underRun++
             post(Msg.Pump)
             return true
@@ -8237,7 +8241,7 @@ class Shell(
         val room = listBind.roomFor(List(pt.n) { rowIdentity(it) })
         val bandRoom = listBind.bandRoomFor(List(pt.n) { rowIdentity(it) })
         // C3 DM-2bG (decisions FH): the assembly's time on the loop, for the "staged" note (Scramble's measured 34–55 ms on the PC)
-        val assembleT0 = System.nanoTime()
+        val assembleT0 = time.nanos()
         val ms = try {
             // K1-2 stage 3: a window's list in the window form, laid out down from the region's end (the wheel's block's base)
             // and refused below its start (Main's end) — its strip and two pan slots, the spare given up first
@@ -8275,7 +8279,7 @@ class Shell(
             return false
         }
         mainWaitsForWheel = null
-        val assembleMs = (System.nanoTime() - assembleT0) / 1_000_000.0
+        val assembleMs = (time.nanos() - assembleT0) / 1_000_000.0
         val recs = ms.blobs.mapIndexed { i, blob -> StagedRecord(ListStageKey(ms, i, blob.name, "$who's"), blob.raw ?: Gray8(1, 1), blob.bytes) }
         val shared = region.last + 1 == st.cacheSize
         if (shared) {
@@ -8489,7 +8493,7 @@ class Shell(
                 val b = listBind                                         // C4 K4c: another list may be spoken for at the booking
                 stageSubmit(rec, st, r.writes.map { it.off to it.bytes }, namesLast = r.band != null, mayGo = { !listBindBurstOpen() && !listMotionMayDraw() }) {
                     if (b.staging !== ms) return@stageSubmit              // the staging went meanwhile (its drop said so)
-                    b.submitted(r, rec, System.currentTimeMillis())
+                    b.submitted(r, rec, time.millis())
                     stageRecount()
                     note("row $row re-staged — ${r.bytes} B in $pieces piece(s) (${r.writes.joinToString { "${it.what} ${it.bytes.size} B" }})" +
                         (r.band?.let { m -> "; its band form moved to off4 ${m.off / 4}, the item table switched by one write after the rest was acknowledged, the old slot free once acknowledged" } ?: "") +
@@ -8580,7 +8584,7 @@ class Shell(
     /** Each poll, after the block's: the offer ([wheelNotOffered]) while the switcher is open, none while it is closed; and the
      *  open's `wheel` note, said once at its close (bound after how long, or why not; its notches by who drew them). */
     private fun wheelOfferPoll(st: LinkState) {
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         if (switcher.open && wheelOpenAtMs == 0L) { wheelOpenAtMs = now; wheelBoundAtMs = -1L; wheelOpenWhy = null; wheelLocalNotches = 0; wheelPhoneNotches = 0 }
         val why = if (switcher.open) wheelNotOffered(st) else null
         val offer = if (switcher.open && why == null) wheelBind.listFor(wheel.block!!) else null
@@ -9184,7 +9188,7 @@ class Shell(
     private val loopCost = LinkedHashMap<Class<*>, LoopCost>()
     private var pumpCost = LoopCost()
     private var mirrorCost = LoopCost()
-    private var loopCostSince = System.currentTimeMillis()
+    private var loopCostSince = time.millis()
     /** Set by [checkMirrorAgreementInner] when it reached the compare — the early returns are not scans. */
     private var mirrorCompared = false
     /** P6 item 5: rows the scans compared since the last `loop` note, both lenses summed (a whole pair is 960). */
@@ -9200,10 +9204,10 @@ class Shell(
     private var mirrorWholeAtNs = 0L
 
     private fun checkMirrorAgreement() {
-        val t0 = System.nanoTime()
+        val t0 = time.nanos()
         mirrorCompared = false
         try { checkMirrorAgreementInner() } finally {
-            val ns = System.nanoTime() - t0
+            val ns = time.nanos() - t0
             mirrorNsThisMsg += ns
             if (mirrorCompared) mirrorCost.add(ns)
         }
@@ -9213,7 +9217,7 @@ class Shell(
      *  traffic. The `done` line is not moved behind the scan: the report's WAIT column is `done.t − submit.t`. */
     private fun noteLoopCost() {
         if (loopCost.isEmpty() && pumpCost.n == 0) return
-        val now = System.currentTimeMillis()
+        val now = time.millis()
         val parts = loopCost.entries.sortedByDescending { it.value.totalNs }.joinToString("; ") { (k, c) ->
             (if (TransportEvent::class.java.isAssignableFrom(k)) "Trans." else "") + k.simpleName + " " + c
         }
@@ -9238,7 +9242,7 @@ class Shell(
         // our completed flushes touched can differ; those are compared, read in place under the model's monitor. Every
         // row: the session's first check, after a failed or rolled-back flush, while a disagreement stands, and once
         // a minute. Each arm's span is taken at every compare, so the next starts from here.
-        val now = System.nanoTime()
+        val now = time.nanos()
         val whole = mirrorWhole || lastDivergence != null || now - mirrorWholeAtNs >= MIRROR_WHOLE_EVERY_NS
         for (arm in Arm.entries) {
             val belief = comp.expectedLens(arm == Arm.LEFT)
@@ -10290,7 +10294,7 @@ class Shell(
 
     private suspend fun pumpTurn() {
         // C3 X4T item 4: the first pump after a glyph hold's period is the one that lets its writes go
-        if (glyphHoldPumpOwed && System.currentTimeMillis() >= glyphHoldUntilMs) glyphHoldPumpOwed = false
+        if (glyphHoldPumpOwed && time.millis() >= glyphHoldUntilMs) glyphHoldPumpOwed = false
         val yieldReserve = reserveYield                 // P5 item 5: decided by this message's idle tick only
         reserveYield = false
         // ONE read (2026-09-16 review — the §62.3 item 9 / §63.3 item 8 class, in the hottest
@@ -10326,7 +10330,7 @@ class Shell(
         wheelPoll(st)                                 // C3 DW-1a: the wheel's block against the registry and Main's staging; DW-1b-1: the offer
         // G4 item 1: the wrap's PLAY goes now, alone and small, ahead of this pump's frame (whose assemble behind the held
         // cells took 100–170 ms on his phone) and whatever the window holds — the transport queues it in stream order
-        mainWrapFirst(st, System.currentTimeMillis())
+        mainWrapFirst(st, time.millis())
         // One slot is RESERVED for the response to input (2026-09-05,
         // `HANDOFF.md` §32): animation frames, poll-driven repaints and the
         // visualizer may keep at most window-1 flushes in flight, so a
@@ -10347,7 +10351,7 @@ class Shell(
 
         var animated = false
         slidesNs = 0L; chromeNs = 0L; overlaysNs = 0L
-        var phaseT0 = System.nanoTime()
+        var phaseT0 = time.nanos()
 
         // 1. slides move the content UNDER everything — lifting a floating
         //    notification box out of the band first (#A4; step 3 repaints it)
@@ -10359,7 +10363,7 @@ class Shell(
             if (s.offsetPx != 0) s.step(comp.composed)
             animated = true
         }
-        slidesNs = System.nanoTime() - phaseT0; phaseT0 = System.nanoTime()
+        slidesNs = time.nanos() - phaseT0; phaseT0 = time.nanos()
 
         // 2. switcher spin, painted OVER the slid content
         if (switcher.open) {
@@ -10424,7 +10428,7 @@ class Shell(
             boxLifted = false
         }
 
-        overlaysNs = System.nanoTime() - phaseT0; phaseT0 = System.nanoTime()
+        overlaysNs = time.nanos() - phaseT0; phaseT0 = time.nanos()
 
         // POP P6d (D217 ruling 4): an open card's picture lands a line a flush, once the flush before it has gone — the card's own
         // flush, and a notch's, carry its text alone; P6e: the first owed line in sight first, a line kept by a notch stays drawn
@@ -10463,7 +10467,7 @@ class Shell(
             chromeDirty = false
             chromeIdleFlush = false
         }
-        chromeNs = System.nanoTime() - phaseT0
+        chromeNs = time.nanos() - phaseT0
 
         // 5. the one atomic flush per frame — the project's thesis.
         //    §36: while the glasses are silent the surface above stays
@@ -10485,7 +10489,7 @@ class Shell(
         syncLocalFront()
         val localOn = local.active && st.bind && st.leaseHeld
         if (local.active && !st.bind) local.bindInForce(false)
-        val localNow = System.currentTimeMillis()
+        val localNow = time.millis()
         // decisions AW.3: a window over the list cuts the adopted motion — the list left the front because another window's
         // frame (which repaints the whole content area: every cell of the slot's areas) is about to go, while a COMMITted
         // instance still draws there. A CLOSE of the slot goes first, alone, in stream order ahead of that frame (§5.6: it
@@ -10534,7 +10538,7 @@ class Shell(
             comp.motionOpen = st.flagsInForce and wm.damage.core.wire.DamageMsg.FLAG_ENGINE != 0 && transport.mirror.motionOpen()
             // build C2, stage DI: no delta is merged across the bound list's areas (chrome's ink beside Main's rail thumb)
             comp.keepOut = (if (localOn) local.front?.areas else null) ?: lanes.hold     // stage L: or a held lane's (no list in front)
-            val assembleT0 = System.nanoTime()
+            val assembleT0 = time.nanos()
             // build C2 (P3, P10): each planned COMMIT's END applied to the model before the diff; denied when a drawing
             // sub then meets its slot's areas
             val plans = if (localOn) local.plan(localRow()) else emptyList()
@@ -10578,10 +10582,10 @@ class Shell(
             } else if (assembled == null && noticeTail != null) submitNoticeOnly(noticeTail)
             if (assembled == null) transitionAlone()
             if (assembled != null) {
-                val assembleMs = (System.nanoTime() - assembleT0) / 1_000_000
+                val assembleMs = (time.nanos() - assembleT0) / 1_000_000
                 // the loop stamped loopSince when it took the message this
                 // pump follows: everything between is the paints it caused
-                val handleMs = System.currentTimeMillis() - loopSince
+                val handleMs = time.millis() - loopSince
                 val label = "$mode${if (switcher.open) "+switcher" else ""}"
                 try {
                     // build C3 (DP2): the arriving frame is held by the out half's owner; the flush that leaves nothing
@@ -10611,7 +10615,7 @@ class Shell(
                         unpacked = (cachedText?.unpackedDrawn ?: 0L).let { now -> (now - unpackedAtLastFlush).also { unpackedAtLastFlush = now } },
                         input = (if (pumpPriority || inputAwaitsSlot) 1 else 0).also { inputAwaitsSlot = false },
                         // package G (E3, E4): the gesture's wait in the shell for a slot, and what was on screen
-                        inWaitMs = (if (pumpPriority || inputWaitSince >= 0) (if (inputWaitSince >= 0) System.currentTimeMillis() - inputWaitSince else 0L)
+                        inWaitMs = (if (pumpPriority || inputWaitSince >= 0) (if (inputWaitSince >= 0) time.millis() - inputWaitSince else 0L)
                             else -1L).also { inputWaitSince = -1L },
                         win = current?.id ?: "", mode = mode.name,
                         slidesMs = slidesNs / 1_000_000, chromeMs = chromeNs / 1_000_000, overlaysMs = overlaysNs / 1_000_000,
@@ -10898,7 +10902,7 @@ class Shell(
         val inWrite = b.inLists?.let { CfwModes.CacheWrite2(it.at4, it.bytes) }
         val together = inWrite?.let { CfwModes.cacheUpdate2(outAndRecords + it, st.cacheSize) }
             ?.takeIf { it.size - 1 <= CfwModes.ZWRITE_MAX && transport.nextListDeflates() }
-        return TransitionRun(tier, b, together ?: CfwModes.cacheUpdate2(outAndRecords, st.cacheSize), out, inn, tagOut, tagIn, System.currentTimeMillis(),
+        return TransitionRun(tier, b, together ?: CfwModes.cacheUpdate2(outAndRecords, st.cacheSize), out, inn, tagOut, tagIn, time.millis(),
             listWrite = if (together != null) null else inWrite?.let { CfwModes.cacheUpdate2(listOf(it), st.cacheSize) })
     }
 
@@ -10924,7 +10928,7 @@ class Shell(
      *  C3 X2T item 1 (the review's 1, decisions AQ (1)): and for one in-half period past RIGHT's in-half body of such a run
      *  ([glyphHoldUntilMs]) — LEFT reports nothing, and a write released in the pump that sends the CLOSE could reach LEFT
      *  before its in half has landed there (a close by a cache write, §7.3); the period's end posts a pump. */
-    private fun cacheWritesHeld(): Boolean = transition?.holdsCache == true || System.currentTimeMillis() < glyphHoldUntilMs
+    private fun cacheWritesHeld(): Boolean = transition?.holdsCache == true || time.millis() < glyphHoldUntilMs
 
     /** X2T item 1: the end of the hold's one period after a glyph run's in-half body (0: none); set by [transitionEnd] at
      *  that body, cleared at a session start (its keyframe ends every instance on both lenses). */
@@ -11010,7 +11014,7 @@ class Shell(
             // `tools/journal_report.py`'s WAIT column prices it; the frame under it no longer counts as the first
             journal.flushSubmitted(id, comp.epoch, emptyList(), "TRANSITION+${tr.tier.word.lowercase()}", st.transportName, Journal.Timing(
                 input = (if (pumpPriority || inputAwaitsSlot) 1 else 0).also { inputAwaitsSlot = false },
-                inWaitMs = (if (pumpPriority || inputWaitSince >= 0) (if (inputWaitSince >= 0) System.currentTimeMillis() - inputWaitSince else 0L)
+                inWaitMs = (if (pumpPriority || inputWaitSince >= 0) (if (inputWaitSince >= 0) time.millis() - inputWaitSince else 0L)
                     else -1L).also { inputWaitSince = -1L },
                 win = current?.id ?: "", mode = mode.name))
             if (pumpPriority) inputFlushPending = false
@@ -11027,7 +11031,7 @@ class Shell(
         val tr = transition ?: return
         when {
             keyframe && tr.phase != TransitionRun.Phase.OWED -> transitionEnd("a keyframe went: it ends every instance, the frame shows whole")
-            carried -> { tr.phase = TransitionRun.Phase.IN; tr.inId = id; tr.inSentAtMs = System.currentTimeMillis()
+            carried -> { tr.phase = TransitionRun.Phase.IN; tr.inId = id; tr.inSentAtMs = time.millis()
                 journal.note("transition", "in half's PLAY-AFTER rides flush $id, ${tr.inSentAtMs - tr.outSentAtMs} ms after the out half's") }
         }
     }
@@ -11055,9 +11059,9 @@ class Shell(
             // the deadline is armed at whichever of the two acks comes second (the review's finding 4: from the out PLAY's
             // ack, not its submit, so a busy link cannot make it fall inside the in half)
             tr.outId -> if (!ev.ok) transitionEnd("its out half's flush failed (${ev.error})", close = true)
-                else { tr.outDoneAtMs = System.currentTimeMillis(); transitionDeadlineArm(tr) }
+                else { tr.outDoneAtMs = time.millis(); transitionDeadlineArm(tr) }
             tr.inId -> if (!ev.ok) transitionEnd("the flush carrying its PLAY-AFTER failed (${ev.error})", close = true)
-                else { tr.inDoneAtMs = System.currentTimeMillis(); transitionDeadlineArm(tr) }
+                else { tr.inDoneAtMs = time.millis(); transitionDeadlineArm(tr) }
             else -> if (!ev.ok && inFrame && ev.id in inflightFlushes) transitionEnd("a flush written under it failed (${ev.error}) — its repaint goes now", close = true)
         }
     }
@@ -11072,7 +11076,7 @@ class Shell(
         val from = if (tr.outBodyAtMs != 0L) "RIGHT's out-half body plus ${tr.steps} periods and ${TransitionRun.BODY_ALLOWANCE_MS} ms"
             else "its acks plus one period and ${TransitionRun.ACKS_ALLOWANCE_MS} ms (no out-half body yet)"
         scope.launch {
-            delay(maxOf(1L, at - System.currentTimeMillis()))
+            delay(maxOf(1L, at - time.millis()))
             if (running) post(Msg.Run(dropped = {}) {
                 if (transition === tr && gen == transitionDeadlineGen)
                     transitionEnd("no in-half body by its nominal end from $from — both slots are CLOSEd, the frame shows whole", close = true)
@@ -11088,7 +11092,7 @@ class Shell(
         // C3 TR1: RIGHT's out half drew its last step — the in half's nominal end is measured from here (the backstop moves)
         if (ev.slot == TransitionRun.OUT_SLOT && ev.tag == tr.tagOut && ev.outcome == wm.damage.core.wire.DamageMsg.OUTCOME_DREW &&
             tr.outBodyAtMs == 0L) {
-            tr.outBodyAtMs = System.currentTimeMillis()
+            tr.outBodyAtMs = time.millis()
             transitionDeadlineArm(tr)
             return
         }
@@ -11096,7 +11100,7 @@ class Shell(
         when (ev.outcome) {
             wm.damage.core.wire.DamageMsg.OUTCOME_DREW -> {
                 journal.note("transition", "in half's last step drawn on RIGHT (${ev.drawn ?: "?"} drawn, ${ev.folded ?: "?"} folded), " +
-                    "${System.currentTimeMillis() - tr.actAtMs} ms after the act")
+                    "${time.millis() - tr.actAtMs} ms after the act")
                 transitionsWhole++
                 transitionsWholeBy.merge(tr.built.effect.id, 1, Int::plus)
                 transitionEnd(null, closeOut = true)
@@ -11121,7 +11125,7 @@ class Shell(
         // (a period an earlier body set lapses by itself, its pump already asked).
         if (why == null && tr.holdsCache) {
             val p = Math.ceil(tr.built.timing.period * 1000.0 / 1024).toLong()
-            glyphHoldUntilMs = maxOf(glyphHoldUntilMs, System.currentTimeMillis() + p)
+            glyphHoldUntilMs = maxOf(glyphHoldUntilMs, time.millis() + p)
             glyphHoldPumpOwed = true
             pumpAfter(p)
         }
@@ -11262,7 +11266,7 @@ class Shell(
             compass = null,
             linkBars = if (st.connected) (if (st.leaseHeld) 4 else 2) else 0,
             linkDbm = st.rssiDbm,
-            hostState = hostTag.text(System.currentTimeMillis()),
+            hostState = hostTag.text(time.millis()),
         )
     }
 
@@ -11292,7 +11296,7 @@ class Shell(
     fun quiescenceReport(): String = buildString {
         if (queued.get() != 0) append("queued=${queued.get()} ")
         if (!loopAlive) append("LOOP-ENDED ")
-        loopHandling?.let { append("in=$it/${System.currentTimeMillis() - loopSince}ms ") }
+        loopHandling?.let { append("in=$it/${time.millis() - loopSince}ms ") }
         if (comp.hasPending) append("pending ")
         if (comp.needsKeyframe) append("keyframe ")
         if (inflightFlushes.isNotEmpty()) append("inflight=${inflightFlushes.size} ")
@@ -11325,7 +11329,7 @@ class Shell(
 
     /** C3 X4T item 4: a glyph run's hold still keeps cache writes back, or what it let go is still on its way. */
     private fun glyphHoldKeepsWritesBack(): Boolean = glyphHoldUntilMs != 0L &&
-        (System.currentTimeMillis() < glyphHoldUntilMs || glyphHoldPumpOwed || atlasQueue.isNotEmpty() || cacheWorkInFlight)
+        (time.millis() < glyphHoldUntilMs || glyphHoldPumpOwed || atlasQueue.isNotEmpty() || cacheWorkInFlight)
 
     /**
      * 🔴 An ATOMIC settled sample, for a harness that compares the shell's

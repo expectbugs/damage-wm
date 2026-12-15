@@ -94,12 +94,14 @@ class WindowListShellTest {
 
     internal class Rig(val stage: Int = 5, features: Int = 0xdff, nRows: Int = 4, text: wm.damage.core.text.TextRasterizer = FakeText(),
                       startOn: String? = null, val extra: List<DamageWindow> = emptyList(), names: List<String>? = null,
-                      tweak: (ShellSettings) -> ShellSettings = { it }, /** C4 K4F: what the shell's transport is seen through. */ through: (wm.damage.core.transport.Transport) -> wm.damage.core.transport.Transport = { it }) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                      tweak: (ShellSettings) -> ShellSettings = { it }, /** C4 K4F: what the shell's transport is seen through. */ through: (wm.damage.core.transport.Transport) -> wm.damage.core.transport.Transport = { it },
+                      /** The rig's one clock: the test's scheduler inside [virtualTest], else the system's. */
+                      val vt: RigTime = RigTime.current()) {
+        val scope = vt.scope
         val tmp = Files.createTempDirectory("damage-windowlist")
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features }
-        val t = StartRig(sim, scope, c1StageFile = tmp.resolve("c1-stage").also {
-            Files.writeString(it, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) })
+        val t = StartRig(sim, scope, clock = vt::millis, c1StageFile = tmp.resolve("c1-stage").also {
+            Files.writeString(it, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) }).also { it.eventClock = vt::millis }
         val journal = tmp.resolve("journal.jsonl")
         val persistence = Persistence(tmp.resolve("state.json")).also { p ->
             p.put("shell.settings", tweak(ShellSettings().copy(heightMode = 352, cachedText = "on", taps = Taps.REPORT)).toJson())
@@ -108,7 +110,7 @@ class WindowListShellTest {
         }
         /** C4 K4b: the cached text the shell draws through, for a window that draws text. */
         val ct = CachedText(text)
-        val shell = Shell(ct, through(t), persistence, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        val shell = Shell(ct, through(t), persistence, journal, scope, vt) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val rows = names?.mapIndexed { i, n -> Win("w$i", n) } ?: (0 until nRows).map { Win("w$it", "W$it") }
         val right = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
         /** C4 K4F (b-4): and what LEFT takes. */
@@ -119,14 +121,14 @@ class WindowListShellTest {
         init {
             for (r in rows + extra) shell.register(r)
             sim.imageObserver = { a, img -> if (a == Arm.RIGHT) { onImage?.invoke(img); right += img } else left += img }
-            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
+            vt.background.launch { while (true) { synchronized(sim) { val now = vt.millis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)
             .filter { "\"ev\":\"note\",\"kind\":\"$kind\"" in it }.map { it.substringAfter("\"detail\":\"").substringBefore("\"") }
 
         suspend fun until(what: String, maxMs: Long = 60_000, cond: () -> Boolean) =
-            waitUntil(maxMs, 5, { "$what — liststage ${notes("liststage").takeLast(4)}; mainstage ${notes("mainstage").takeLast(2)}; " +
+            vt.until(maxMs, { "$what — liststage ${notes("liststage").takeLast(4)}; mainstage ${notes("mainstage").takeLast(2)}; " +
                 "errors ${(notes("pump-error") + notes("error")).takeLast(2)}; " +
                 "local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, cond)
 
@@ -135,13 +137,9 @@ class WindowListShellTest {
         /** Stage FLK3B: [until] deciding on ONE evaluation ON the loop while the shell is idle apart from it
          *  ([Shell.waitIdle]): [cond] runs on the loop and reads the shell directly (never [onLoop]). */
         suspend fun untilIdle(what: String, maxMs: Long = 60_000, cond: () -> Boolean) =
-            shell.waitIdle(maxMs, 5, { "$what — liststage ${notes("liststage").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, cond = cond)
+            vt.waitIdle(shell, maxMs, { "$what — liststage ${notes("liststage").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, cond = cond)
 
-        fun <T> onLoop(block: () -> T): T {
-            val out = java.util.concurrent.CompletableFuture<T>()
-            shell.services.runOnShell { out.complete(block()) }
-            return out.get(10, java.util.concurrent.TimeUnit.SECONDS)
-        }
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
 
         /** Every lane done (one evaluation on the loop), then quiescent. */
         suspend fun done(what: String) {
@@ -175,7 +173,7 @@ class WindowListShellTest {
         fun motionMs(): Long = onLoop { shell.windowListBinding.staging?.let { it.t * it.periodInForce * 1000L / 1024 } ?: 0L }
 
         fun fire(eventId: Int): Int {
-            val now = System.currentTimeMillis()
+            val now = vt.millis()
             for (a in Arm.entries) sim.conformanceInput(a, CfwModes.DEV_RING, eventId.toLong(), 0, now)
             t.ringStockForTest(BoundList.stockEvent(eventId)!!)
             return sim.bindForTest(Arm.RIGHT).seq
@@ -197,8 +195,8 @@ class WindowListShellTest {
         suspend fun assertOracle(what: String) {
             var diff: String? = null
             var read = false
-            val deadline = System.currentTimeMillis() + 30_000
-            while (!read && System.currentTimeMillis() < deadline) {
+            val deadline = vt.millis() + 30_000
+            while (!read && vt.millis() < deadline) {
                 if (!shell.isQuiescent()) { delay(5); continue }
                 val r = shell.sampleIdle {
                     if (synchronized(sim) { listOf(sim.left, sim.right).any { it.motion.slots[wm.damage.core.motion.PopupPrograms.SLOT]?.drawing == true } })
@@ -299,7 +297,7 @@ class WindowListShellTest {
      *  SET on both lenses, the `liststage` notes; a notch down and up fire on both lenses, adopted and COMMITted; END is the
      *  window's own paint with the held band landing after the motion (belief equals both lenses). */
     @Test
-    fun settingsCategoriesBindAsList1AndANotchIsLocal_K12S3a(): Unit = runBlocking {
+    fun settingsCategoriesBindAsList1AndANotchIsLocal_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -325,7 +323,7 @@ class WindowListShellTest {
     /** Pin 2: Settings' adjust is a cover — entering it CLEARs entries 3–5 in the act's batch and a notch changes the value,
      *  not the list; leaving it SETs them again with the slot's DISCARD naming the row. */
     @Test
-    fun adjustUnbindsAndLeavingBindsAgain_K12S3a(): Unit = runBlocking {
+    fun adjustUnbindsAndLeavingBindsAgain_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -361,7 +359,7 @@ class WindowListShellTest {
      *  the first notch is local; each change of the list in front CLEARs the old list's entries and SETs the new one's with
      *  the slot's DISCARD naming the new list's row (it stops the other list's locals in slot 0). */
     @Test
-    fun keptAcrossMainAndSlot0IsSharedByTheLists_K12S3a(): Unit = runBlocking {
+    fun keptAcrossMainAndSlot0IsSharedByTheLists_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -404,7 +402,7 @@ class WindowListShellTest {
      *  reverse: Main's staging stands, and the list is staged again only from Main's end); a list that does not fit there
      *  stays unbound with one note however many pumps follow, and is tried again when its space changes. */
     @Test
-    fun mainWinsTheSpaceAndAListThatDoesNotFitStaysUnbound_K12S3a(): Unit = runBlocking {
+    fun mainWinsTheSpaceAndAListThatDoesNotFitStaysUnbound_K12S3a(): Unit = virtualTest {
         val r = Rig(nRows = 8, text = NoisyText(), startOn = "settings")
         try {
             r.up()
@@ -474,7 +472,7 @@ class WindowListShellTest {
     /** Pin 7 (its first half): a row count change of the list in front makes a new staging with a new mark — the old one
      *  dropped ("rows changed"), the list unbound meanwhile, then a LIST of the new count and its SETs. */
     @Test
-    fun aCountChangeMakesANewStagingWithANewMark_K12S3a(): Unit = runBlocking {
+    fun aCountChangeMakesANewStagingWithANewMark_K12S3a(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 6, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -500,7 +498,7 @@ class WindowListShellTest {
      *  both messages pay them — two notches, two rows. With the owes dropped at the withdrawal, as a leaving drops a
      *  joined carry, each message moved the cursor a second row. */
     @Test
-    fun aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6(): Unit = runBlocking {
+    fun aNotchsLateEchoAfterItsListIsWithdrawnUnderItsWindowMovesNoSecondRow_D6(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 6, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -517,7 +515,7 @@ class WindowListShellTest {
      *  it (`Shell.localPlace`) — a notice over it ends them as a leaving does: the joined carry's two owes go at once,
      *  inside the second notch's burst (kept, they would last to that burst's SETTLE and its carry). */
     @Test
-    fun aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6(): Unit = runBlocking {
+    fun aNoticeOverTheWithdrawnListsWindowEndsItsKeptOwes_D6(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 6, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -542,7 +540,7 @@ class WindowListShellTest {
     private suspend fun twoNotchesThenWithdraw(r: Rig, win: Win, atWithdrawal: () -> Unit): Int {
         r.up(); r.open("lw"); r.windowBound("Listy")
         val row0 = r.row()
-        fun hook() { val now = System.currentTimeMillis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now) }
+        fun hook() { val now = r.vt.millis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now) }
         hook()
         r.until("the first notch adopted") { r.row() == row0 + 1 }
         // inside the 250 ms the SETTLE carries its owe
@@ -557,7 +555,7 @@ class WindowListShellTest {
     /** Pin 11 (the half that is not stage 4's): a Select from the bound categories — the window list's entries CLEARed on
      *  the out half, no SET of list 1 while the transition runs, and the new level staged and bound after the run. */
     @Test
-    fun aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a(): Unit = runBlocking {
+    fun aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -584,7 +582,7 @@ class WindowListShellTest {
     /** Pin 12: a wrap notch on a ring list 1 (Global's rows at 352): RIGHT's report carries field 18, it is adopted modulo
      *  the count, and the list was bound with LIST-RING naming list 1. */
     @Test
-    fun aWrapNotchOnARingList1_K12S3a(): Unit = runBlocking {
+    fun aWrapNotchOnARingList1_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -607,7 +605,7 @@ class WindowListShellTest {
 
     /** Pin 14 (BF per list): steps measured on the window list raise its period and never Main's. */
     @Test
-    fun theWindowListsStepsNeverMoveMainsPeriod_K12S3a(): Unit = runBlocking {
+    fun theWindowListsStepsNeverMoveMainsPeriod_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -632,7 +630,7 @@ class WindowListShellTest {
      *  covered re-make) and the window list's inside its own — no new staging of either — and a notch on the window list
      *  after both plays its whole motion (no instance closed short). */
     @Test
-    fun anEffectChangeKeepsTheStagingsAndMainsReMakeMeetsNoList1Instance_K12S3a(): Unit = runBlocking {
+    fun anEffectChangeKeepsTheStagingsAndMainsReMakeMeetsNoList1Instance_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -660,7 +658,7 @@ class WindowListShellTest {
      *  (decisions DE, §4 of the second review): the order is read from RIGHT's recording — the batch CLEARing entries 3–5
      *  comes before the first cache write into the block's new bytes. */
     @Test
-    fun theWheelsBlockPlacedOverTheListMakesItYield_K12S3a(): Unit = runBlocking {
+    fun theWheelsBlockPlacedOverTheListMakesItYield_K12S3a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -696,7 +694,7 @@ class WindowListShellTest {
      * re-make alone, the staging and its mark kept. Without the per-app effect: one effect everywhere.
      */
     @Test
-    fun filesPlaysSlideWhileMainPlaysDepth_K12S3c(): Unit = runBlocking {
+    fun filesPlaysSlideWhileMainPlaysDepth_K12S3c(): Unit = virtualTest {
         val r = Rig(extra = listOf(Win("files", "Files", n = 6, list = true)))
         try {
             r.up()
@@ -745,7 +743,7 @@ class WindowListShellTest {
     /** Below stage 5 nothing of the window list is sent: Settings at stage 4 on 256 KiB stages nothing, no SET names list 1,
      *  and no `liststage` note is written. */
     @Test
-    fun belowStage5NothingOfTheWindowListIsSent_K12S3a(): Unit = runBlocking {
+    fun belowStage5NothingOfTheWindowListIsSent_K12S3a(): Unit = virtualTest {
         val r = Rig(stage = 4, features = 0x5ff)
         try {
             r.up()
@@ -772,7 +770,7 @@ class WindowListShellTest {
      * is printed (`K12S3a room`).
      */
     @Test
-    fun eachSettingsListAgainstTheRoomForList1_K12S3a(): Unit = runBlocking {
+    fun eachSettingsListAgainstTheRoomForList1_K12S3a(): Unit = virtualTest {
         val r = Rig(names = HIS_APPS.map { it.first })
         try {
             r.up()
@@ -834,7 +832,7 @@ class WindowListShellTest {
      *  one per 5 s, with no new staging and the mark kept, and a notch after is local with belief equal to both lenses.
      *  Without the compare only the round-robin finds them: row 11 a minute after the staging. */
     @Test
-    fun aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b(): Unit = runBlocking {
+    fun aReorderOnScreenIsReStagedRowByRowWithTheMarkKept_K12S3b(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 12, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -849,11 +847,11 @@ class WindowListShellTest {
             assertTrue(1 in shown && 11 in shown, "rows 1 and 11 both on screen at row 0: $shown")
             val (bytes0, marks0) = r.onLoop { r.shell.windowListBinding.restagedBytes to r.shell.windowListBinding.composeMarks }
             val at = r.right.size
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             win.order = IntArray(12) { it }.also { it[1] = 11; it[11] = 1 }
             r.onLoop { r.shell.services.requestRender(win) }
             r.until("rows 1 and 11 re-staged", 12_000) { r.notes("liststage").count { it.startsWith("row 1 re-staged") || it.startsWith("row 11 re-staged") } == 2 }
-            val took = System.currentTimeMillis() - t0
+            val took = r.vt.millis() - t0
             r.windowBound("offered again")
             val (bytes1, marks1) = r.onLoop { r.shell.windowListBinding.restagedBytes to r.shell.windowListBinding.composeMarks }
             println("K12S3b reorder: rows 1 and 11 re-staged ${bytes1 - bytes0} B in ${took} ms on the rig (one per 5 s); compose marks ${marks1 - marks0}; " +
@@ -885,7 +883,7 @@ class WindowListShellTest {
      *  motion's end, showing that row above the band as the window paints it. Without: the old value at that notch's END and
      *  every one after, until the round-robin reaches the row. */
     @Test
-    fun anAdjustedValueIsReStagedWithin5sAndTheNextNotchsEndShowsIt_K12S3b(): Unit = runBlocking {
+    fun anAdjustedValueIsReStagedWithin5sAndTheNextNotchsEndShowsIt_K12S3b(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -910,9 +908,9 @@ class WindowListShellTest {
             r.until("Presence changed") { r.onLoop { r.shell.settings.presence } == 0 }
             r.settle("the value moved")
             r.fire(CfwModes.EV_TAP)                                        // kept: the adjust level left
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             r.until("row $p re-staged", 8_000) { r.notes("liststage").count { it.startsWith("row $p re-staged") } > restaged0 }
-            val took = System.currentTimeMillis() - t0
+            val took = r.vt.millis() - t0
             r.windowBound("offered again")
             println("K12S3b adjusted value: row $p re-staged $took ms after the adjust level was left (on the rig); " +
                 "${r.notes("liststage").lastOrNull { it.startsWith("row $p re-staged") }}")
@@ -954,7 +952,7 @@ class WindowListShellTest {
      *  planes or space change. (A list refused for its row count is never tried again on a content change:
      *  [aListRefusedForItsRowCountPaintsNoRow_K12S4a].) */
     @Test
-    fun aListThatDoesNotFitIsTriedAgainOnAContentChange_K12S3b(): Unit = runBlocking {
+    fun aListThatDoesNotFitIsTriedAgainOnAContentChange_K12S3b(): Unit = virtualTest {
         val win = Win("nw", "Long", n = 40, list = true).also { it.ink = true }
         val r = Rig(extra = listOf(win))
         try {
@@ -988,7 +986,7 @@ class WindowListShellTest {
      *  idle): Settings' categories and Global's rows at the four heights, FakeText and NoisyText faces — after each staging,
      *  notches and their composes mark no row. */
     @Test
-    fun aComposeOfRowsUnchangedMarksNone_K12S3b(): Unit = runBlocking {
+    fun aComposeOfRowsUnchangedMarksNone_K12S3b(): Unit = virtualTest {
         for ((name, text) in listOf<Pair<String, wm.damage.core.text.TextRasterizer>>("FakeText" to FakeText(), "NoisyText" to NoisyText())) {
             val r = Rig(text = text)
             try {
@@ -1017,7 +1015,7 @@ class WindowListShellTest {
      *  → Main writes no staging of Main's and binds the same staging and mark again (the riding LIST, shift 0). Without:
      *  Main's staging dropped while the window is in front ("Main's layout changed") and staged whole on the way back. */
     @Test
-    fun mainsStagingIsKeptAcrossAWindowOfAnotherHeight_K12S3b(): Unit = runBlocking {
+    fun mainsStagingIsKeptAcrossAWindowOfAnotherHeight_K12S3b(): Unit = virtualTest {
         val tall = Win("tw", "Tall").also { it.height = 480 }
         val r = Rig(extra = listOf(tall))
         try {
@@ -1055,7 +1053,7 @@ class WindowListShellTest {
      *  own layout and not the shell's — Main's staging is dropped then, and staged again for the new height on the way
      *  back. */
     @Test
-    fun aGlobalHeightChangeUnderAWindowStillReStagesMain_K12S3b(): Unit = runBlocking {
+    fun aGlobalHeightChangeUnderAWindowStillReStagesMain_K12S3b(): Unit = virtualTest {
         val tall = Win("tw", "Tall").also { it.height = 480 }
         val r = Rig(extra = listOf(tall))
         try {
@@ -1082,7 +1080,7 @@ class WindowListShellTest {
     /** Finding A: a window's title is no part of its list's key — a notice in the title, and its end, drop nothing: the list
      *  stays bound with the same staging and mark. Without: unbound, dropped and staged again at each title change. */
     @Test
-    fun aTitleNoticeKeepsTheListBound_K12S3b(): Unit = runBlocking {
+    fun aTitleNoticeKeepsTheListBound_K12S3b(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 12, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -1112,7 +1110,7 @@ class WindowListShellTest {
      *  dropped the staging for a new one). P4aF (b 6): so does a confirm that asks twice — open, its second step, the act —
      *  green on `9fba16df` (no pin of the stage had a list bound under its box). */
     @Test
-    fun aMenuOverTheBoundWindowListKeepsItsStaging_P2F(): Unit = runBlocking {
+    fun aMenuOverTheBoundWindowListKeepsItsStaging_P2F(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 12, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -1158,7 +1156,7 @@ class WindowListShellTest {
     /** Finding A's other side: a different list under the same key — every row on screen drawing otherwise (Files' sibling
      *  folder of one size) — is a new staging with a new mark, not a re-stage of each row 5 s apart. */
     @Test
-    fun everyRowOnScreenChangedIsANewStaging_K12S3b(): Unit = runBlocking {
+    fun everyRowOnScreenChangedIsANewStaging_K12S3b(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 12, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -1183,7 +1181,7 @@ class WindowListShellTest {
      *  same key looks the same), and the second time, the same view with no other staged between, keeps its staging and
      *  its mark: the rows go one at a time. Without: a whole new staging (and a new mark) at every refresh. */
     @Test
-    fun aLiveListIsStagedAnewOnceThenKeptRowByRow_K12S4a(): Unit = runBlocking {
+    fun aLiveListIsStagedAnewOnceThenKeptRowByRow_K12S4a(): Unit = virtualTest {
         val win = Win("lw", "Listy", n = 12, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -1215,7 +1213,7 @@ class WindowListShellTest {
      *  for the motion's end and the shell sends no CLOSE of its own, as over Main (AW.3). `Scroll length` 600 ms, so the
      *  notice comes up inside the motion. Without: a CLOSE ahead of the notice's frame, the motion cut short. */
     @Test
-    fun aNoticeOverABoundWindowListInsideTheWaitCutsNothing_K12S3b(): Unit = runBlocking {
+    fun aNoticeOverABoundWindowListInsideTheWaitCutsNothing_K12S3b(): Unit = virtualTest {
         val r = Rig(tweak = { it.copy(scrollLength = 600, frames = 0) })
         try {
             r.up()
@@ -1237,7 +1235,7 @@ class WindowListShellTest {
      *  never to Main's measured window (pin 14's class through the lost-report door). Without: its step joins Main's window
      *  and raises Main's period. */
     @Test
-    fun aSlot0BodyWithNoReportHeardMovesNoPeriod_K12S3b(): Unit = runBlocking {
+    fun aSlot0BodyWithNoReportHeardMovesNoPeriod_K12S3b(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -1275,7 +1273,7 @@ class WindowListShellTest {
      * by stage 4a's lift) before the count refuses them, and painted whole again at each change of its visible rows.
      */
     @Test
-    fun aListRefusedForItsRowCountPaintsNoRow_K12S4a(): Unit = runBlocking {
+    fun aListRefusedForItsRowCountPaintsNoRow_K12S4a(): Unit = virtualTest {
         val win = Win("nw", "Long", n = 70, list = true)
         val r = Rig(extra = listOf(win))
         try {
@@ -1403,7 +1401,7 @@ class WindowListShellTest {
      * under the run (the wait for Global's staging counted under it runs out).
      */
     @Test
-    fun theArrivingLevelIsWrittenUnderAHeldRunAndBoundOnlyAfterIt_LO1(): Unit = runBlocking {
+    fun theArrivingLevelIsWrittenUnderAHeldRunAndBoundOnlyAfterIt_LO1(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -1456,7 +1454,7 @@ class WindowListShellTest {
      * half's drawn and folded steps (modeled; compared with the unfixed tree's in the report).
      */
     @Test
-    fun aNewLevelIsOfferedAtTheFirstPumpAfterTheRun_LO1(): Unit = runBlocking {
+    fun aNewLevelIsOfferedAtTheFirstPumpAfterTheRun_LO1(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -1494,7 +1492,7 @@ class WindowListShellTest {
      * of one record each), the strip's ack being the first idle turn with no record in pieces.
      */
     @Test
-    fun aListsBaseRecordsAreCountedByOneReadingAtTheLastAck_LO1(): Unit = runBlocking {
+    fun aListsBaseRecordsAreCountedByOneReadingAtTheLastAck_LO1(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -1523,7 +1521,7 @@ class WindowListShellTest {
      * in-half period after it (`cacheWritesHeld`, which every writer reads); it is staged and bound after.
      */
     @Test
-    fun aGlyphRunHoldsTheArrivingListToItsEnd_LO1(): Unit = runBlocking {
+    fun aGlyphRunHoldsTheArrivingListToItsEnd_LO1(): Unit = virtualTest {
         val r = Rig(tweak = { s -> wm.damage.core.motion.Transitions.Tier.entries.fold(s) { a, t -> a.withTier(t, effects = listOf("encode")) } })
         try {
             r.up()
@@ -1559,7 +1557,7 @@ class WindowListShellTest {
      * paint advanced by the run's end), bound at the moved row, and the next notch is local.
      */
     @Test
-    fun aNotchInTheInHalfOfASelectIntoANewLevelGoesAsToday_K12S4a(): Unit = runBlocking {
+    fun aNotchInTheInHalfOfASelectIntoANewLevelGoesAsToday_K12S4a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -1600,7 +1598,7 @@ class WindowListShellTest {
      * as today; both halves land whole; the staging and its mark are kept; the next notch is local.
      */
     @Test
-    fun aNotchInTheInHalfOfAnArrivalAtAKeptStagingIsRefused19AndAppliedAsToday_K12S4a(): Unit = runBlocking {
+    fun aNotchInTheInHalfOfAnArrivalAtAKeptStagingIsRefused19AndAppliedAsToday_K12S4a(): Unit = virtualTest {
         val r = Rig()
         try {
             r.up()
@@ -1658,7 +1656,7 @@ class WindowListShellTest {
      *  record's write until the wheel is open. The window list's lane writes nothing under the open wheel, so the count is
      *  read with the wheel open: a record proved while the next is still WANTED. With the switcher clause cut no reading goes. */
     @Test
-    fun aReadingGoesWhenTheSwitcherOpensBetweenTwoBaseRecords_LO1V2(): Unit = runBlocking {
+    fun aReadingGoesWhenTheSwitcherOpensBetweenTwoBaseRecords_LO1V2(): Unit = virtualTest {
         val r = Rig(tweak = { s -> wm.damage.core.motion.Transitions.Tier.entries.fold(s) { a, t -> a.withTier(t, effects = emptyList()) } })
         val hold = java.util.concurrent.atomic.AtomicBoolean(false)
         val held = java.util.concurrent.CopyOnWriteArrayList<Pair<Arm, ByteArray>>()
@@ -1694,7 +1692,7 @@ class WindowListShellTest {
      *  block from the open until the window list's first LIST (its offer's flush): the first notch after an open waits for
      *  no wheel write. */
     @Test
-    fun theWheelWaitsForTheWindowListAfterAnOpen_LO1V2(): Unit = runBlocking {
+    fun theWheelWaitsForTheWindowListAfterAnOpen_LO1V2(): Unit = virtualTest {
         val r = Rig(tweak = { s -> wm.damage.core.motion.Transitions.Tier.entries.fold(s) { a, t -> a.withTier(t, effects = emptyList()) } })
         try {
             r.up(); r.open("w1")
@@ -1726,7 +1724,7 @@ class WindowListShellTest {
      * written, counted and SET inside the run.
      */
     @Test
-    fun mainArrivingWithNoStagingUnderABackIsPaintedUnderTheRunAndWrittenOnlyAfterIt_K12S4i(): Unit = runBlocking {
+    fun mainArrivingWithNoStagingUnderABackIsPaintedUnderTheRunAndWrittenOnlyAfterIt_K12S4i(): Unit = virtualTest {
         val r = Rig(startOn = "w0")
         val answers = java.util.concurrent.ConcurrentHashMap<Int, MutableList<String>>()
         val refBefore = java.util.concurrent.ConcurrentHashMap<Int, String>()
@@ -1805,7 +1803,7 @@ class WindowListShellTest {
      * change again. Without: a NullPointerException in the pump at every layout, the list painted whole between them.
      */
     @Test
-    fun aStripRowThatCannotBePaddedIsRefusedWithItsNote_K12S4i(): Unit = runBlocking {
+    fun aStripRowThatCannotBePaddedIsRefusedWithItsNote_K12S4i(): Unit = virtualTest {
         val win = Win("nw", "Noise", n = 20, list = true).also { it.ink1 = 10 until 20 }
         val r = Rig(extra = listOf(win))
         try {
@@ -1839,7 +1837,7 @@ class WindowListShellTest {
      *  reason, and the next is refused at its layout with the padding's note — no `pump-error`; the list drawn by the phone
      *  as today. Without: a NullPointerException in the pump at every turn, the row marked again each time. */
     @Test
-    fun aRowThatTurnsToOnePixelNoiseIsDroppedAndRefusedWithItsNote_K12S4i(): Unit = runBlocking {
+    fun aRowThatTurnsToOnePixelNoiseIsDroppedAndRefusedWithItsNote_K12S4i(): Unit = virtualTest {
         val win = Win("nw", "Noise", n = 20, list = true)
         val r = Rig(extra = listOf(win))
         try {

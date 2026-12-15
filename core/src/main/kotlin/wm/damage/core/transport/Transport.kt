@@ -362,7 +362,7 @@ sealed class TransportEvent {
     /** Link up/down. Down fails all outstanding flushes. */
     data class Link(val connected: Boolean, val detail: String,
         /** Build W, package G (E2): when the event was built, on the emitting thread — the journal's clock
-         *  (`System.currentTimeMillis`), not the transport's `nowMs()`, which tests fake. The journal writes it as
+         *  (the transport's `eventClock`, the system's on the hosts), not the transport's `nowMs()`, which tests fake. The journal writes it as
          *  the record's `t`, and `late` when the line is written a second or more after it. */
         val atMs: Long = System.currentTimeMillis()) : TransportEvent()
 
