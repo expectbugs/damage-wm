@@ -458,8 +458,8 @@ class MainLocalShellTest {
      * stock message applied as today). Each rig warms up first; the minute tick writes and clears the note.
      */
     @Test
-    fun loopTimePerNotch_DI(): Unit = virtualTest {
-        val n = System.getenv("DI_LOOP")?.toInt() ?: return@virtualTest
+    fun loopTimePerNotch_DI(): Unit = runBlocking {   // real time: it measures handler and assemble time, which a stepped clock never passes
+        val n = System.getenv("DI_LOOP")?.toInt() ?: return@runBlocking
         for (stage in listOf(4, 3)) {
             val r = Rig(Taps.REPORT, stage)
             try {
@@ -1764,7 +1764,7 @@ class MainLocalShellTest {
             val bytes = Regex("""re-staged — (\d+) B in (\d+) piece""").find(restaged)!!.groupValues
             println("O1 FACT: a row form's change at 256 KiB: RIGHT's images from the CLEAR to the SETs ${setAt - clearAt + 1} " +
                 "(the CLEAR's ${clearAt - 0}, the write's ${writeAt}, the SETs' ${setAt} after the change), the re-stage ${bytes[1]} B in ${bytes[2]} piece(s), " +
-                "${r.vt.millis() - t0} ms on the rig to the re-offer; the notch in between drawn by the phone; $restaged")
+                "${r.vt.millis() - t0} ms of the rig's stepped clock to the re-offer; the notch in between drawn by the phone; $restaged")
             r.assertOracle("bound again")
             notch(r, CfwModes.EV_UPROLL, "a notch after the re-bind")
         } finally { r.close() }

@@ -853,7 +853,7 @@ class WindowListShellTest {
             val took = r.vt.millis() - t0
             r.windowBound("offered again")
             val (bytes1, marks1) = r.onLoop { r.shell.windowListBinding.restagedBytes to r.shell.windowListBinding.composeMarks }
-            println("K12S3b reorder: rows 1 and 11 re-staged ${bytes1 - bytes0} B in ${took} ms on the rig (one per 5 s); compose marks ${marks1 - marks0}; " +
+            println("K12S3b reorder: rows 1 and 11 re-staged ${bytes1 - bytes0} B in ${took} ms of the rig's stepped clock (one per 5 s); compose marks ${marks1 - marks0}; " +
                 "${r.notes("liststage").filter { it.startsWith("withdrawn") || "re-staged" in it }.takeLast(4)}")
             assertTrue(marks1 - marks0 >= 2, "the compose compare marked the two rows")
             assertTrue(r.notes("liststage").count { it.startsWith("withdrawn — row 1 changed: its strip segment(s)") || it.startsWith("withdrawn — row 11 changed: its strip segment(s)") } == 2, "each withdrawn for its strip write")
@@ -911,7 +911,7 @@ class WindowListShellTest {
             r.until("row $p re-staged", 8_000) { r.notes("liststage").count { it.startsWith("row $p re-staged") } > restaged0 }
             val took = r.vt.millis() - t0
             r.windowBound("offered again")
-            println("K12S3b adjusted value: row $p re-staged $took ms after the adjust level was left (on the rig); " +
+            println("K12S3b adjusted value: row $p re-staged $took ms of the rig's stepped clock after the adjust level was left; " +
                 "${r.notes("liststage").lastOrNull { it.startsWith("row $p re-staged") }}")
             assertTrue(took < ListBinding.RESTAGE_PACE_MS, "within 5 s: $took ms")
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging (a row re-staged keeps it)")
