@@ -43,6 +43,12 @@ file	ShellLedger.kt	Page staging and the cache count's reader: what the glasses'
 file	ShellWheel.kt	The wheel's block, resident in Main's region
 file	ShellCompose.kt	The shell's layout from the settings, and the host's scroll slides
 file	ShellTypography.kt	The shell's typography: the styles and faces it draws with (Style.kt)
-file	ShellPump.kt	The shell's flush pump
+file	ShellPump.kt	The shell's flush pump, and the shell's four doors to the transport: a flush, a notice's PLAY alone, a cache write and local input alone
 file	ShellTransitions.kt	The shell's transitions: a window's opening and closing as motion on the glasses
 file	ShellProbe.kt	The probe `txbench`: its runs, one at a time
+# The shell's doors to the transport sit in the emblem's and local input's sections; a reader of the flush path
+# looks for them beside the pump.
+function	submitFlush	ShellPump.kt	the one door of the shell's flushes (transport.submit)
+function	submitNoticeOnly	ShellPump.kt	a notice's PLAY alone, as a flush
+function	submitCacheWrite	ShellPump.kt	a cache write as a flush of its own, booked on the count's ledger
+function	submitLocalOnly	ShellPump.kt	local input's tail alone, as a flush

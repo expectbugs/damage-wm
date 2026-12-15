@@ -8,7 +8,9 @@ interface work on a personal device). This tool reads git and the work tree and 
     python3 tools/move_only_diff.py BASE_REV FILE CLASS TABLE    # the work tree's cut against FILE at BASE_REV
     python3 tools/move_only_diff.py --selftest                   # a small cut in memory, then one defect at a time
 
-What it proves, with comments and blank space set aside (a token is compared whole, so a string's own spaces count):
+What it proves, with comments and blank space set aside (a token is compared whole, so a string's own spaces count) but
+not line breaks (each token carries whether one comes before it, a member's first token excepted: Kotlin ends a
+statement at a line break, so `return a` and `+ b` on two lines are not `return a + b`):
   - each function of the new files (the table's) is one member of CLASS in the old FILE, token for token, but for its
     head: `CLASS.` before its name, and `internal` where the old one said `private`, allowed only where code outside
     that new file names it; each old member is found once at most;
@@ -18,7 +20,9 @@ What it proves, with comments and blank space set aside (a token is compared who
     (Kotlin refuses an internal declaration that exposes a private type), and `private set` → `internal set` on a
     property a new file's code assigns; what is outside the class body is the same, but for those constructor words;
   - a new file holds FILE's package line, imports that are FILE's own or of a nested type or a companion member of
-    CLASS, and functions only, in the old order;
+    CLASS, and functions only, in the old order; and it holds each of FILE's imports whose name its code holds, and
+    the import of each nested type and companion member of CLASS its code names (not after a dot), as the cut makes
+    them (a dropped import lets another declaration of the name answer);
   - the old FILE's comments are all there, each once (each line's indent set aside), beside the new files' headers
     (the comment lines above their package line), their copies of FILE's markers and FILE's `// Its functions:` lines;
   - nothing else in the tree changed since BASE_REV but FILE, the new files, tools/gate_steps.py (the selector),
@@ -49,6 +53,18 @@ def all_members(s, ms, depth=0, out=None):
 
 def texts(s, a, b):
     return [s.toks[k].text for k in range(a, b)]
+
+
+def toks(s, a, b):
+    """The tokens of [a, b) as (text, whether a line break comes before it); the first token's break is set aside."""
+    T = s.toks
+    return [(T[k].text, k > a and T[k].line > T[k - 1].eline) for k in range(a, b)]
+
+
+def import_name(line):
+    """The name an import line (tokens joined by spaces) brings in: its alias or its last part; None for a `*`."""
+    w = line.split(' ')
+    return None if w[-1] == '*' else w[-1]
 
 
 def comments(s):
@@ -85,6 +101,7 @@ def verify(old_text, new_text, new_files, cls):
     new_all = all_members(sn, new_direct)
     old_pkg = top_members(so)[0]
     old_imports = set(top_members(so)[1])
+    member_names = {m['name'] for m in old_direct if m['kind'] in ('fun', 'val', 'var')}
     pkg_name = old_pkg.replace('package', '').replace(' ', '')
     nested = {m['name'] for m in old_direct if m['kind'] not in ('fun', 'val', 'var', 'other', 'init', 'constructor',
                                                                    'companion object')}
@@ -110,6 +127,20 @@ def verify(old_text, new_text, new_files, cls):
                                                        else mm.group(1) in comp_names)):
                 out.append('%s: an import the old file does not hold and that is not a nested type or a companion '
                            'member of %s: %s' % (f, cls, imp))
+        ids, plain_f = set(), set()
+        for m in ms:
+            if m['kind'] == 'fun':
+                ids |= s.ids(*m['range'])
+                plain_f |= plain_names(s, m)
+        held = set(imps)
+        want = {imp for imp in old_imports if import_name(imp) in ids}
+        dot_pkg = ' . '.join(pkg_name.split('.'))
+        want |= {'import %s . %s . %s' % (dot_pkg, cls, n) for n in nested if n in plain_f and n not in member_names}
+        want |= {'import %s . %s . Companion . %s' % (dot_pkg, cls, n) for n in comp_names
+                 if n in plain_f and n not in member_names and n not in nested}
+        for imp in sorted(want - held):
+            out.append('%s: its code names %s and it does not hold the import of it: %s'
+                       % (f, import_name(imp), imp.replace(' . ', '.')))
         for m in ms:
             if m['kind'] != 'fun' or m['recv'] != cls:
                 out.append('%s: %s %s at line %d is not a function with the receiver %s'
@@ -118,15 +149,14 @@ def verify(old_text, new_text, new_files, cls):
             a, b = m['range']
             T = s.toks
             nt = m['name_tok']
-            toks = texts(s, a, b)
+            tk = toks(s, a, b)
             cut = [nt - 2 - a, nt - 1 - a]
             if not (T[nt - 2].text == cls and T[nt - 1].text == '.'):
                 out.append('%s: %s has no `%s.` right before its name' % (f, m['name'], cls))
                 continue
             vis = m['vis']
-            norm = [x for i, x in enumerate(toks) if i not in cut]
-            norm = ['private' if (a + i < nt and x == 'internal' and a + i in m['mod_toks']) else x
-                    for i, x in enumerate(toks) if i not in cut]
+            norm = [('private', br) if (a + i < nt and x == 'internal' and a + i in m['mod_toks']) else (x, br)
+                    for i, (x, br) in enumerate(tk) if i not in cut]
             moved.append((f, m, tuple(norm), vis))
             for k in range(a + 1, b):
                 if T[k].kind == 'id' and T[k - 1].text in ('.', '?.'):
@@ -141,13 +171,14 @@ def verify(old_text, new_text, new_files, cls):
     by_key = collections.defaultdict(list)
     for m in old_direct:
         a, b = m['range']
-        by_key[tuple(texts(so, a, b))].append(m)
+        by_key[tuple(toks(so, a, b))].append(m)
     found, order = {}, collections.defaultdict(list)
     for f, m, key, vis in moved:
         cands = by_key.get(key, [])
         free = [c for c in cands if id(c) not in found]
         if not cands:
-            out.append('%s: %s (line %d) is not a member of the old %s, token for token, but for its head'
+            out.append('%s: %s (line %d) is not a member of the old %s, token for token and line break for line break, '
+                       'but for its head'
                        % (f, m['name'], m['decl_line'], cls))
             continue
         if not free:
@@ -177,14 +208,18 @@ def verify(old_text, new_text, new_files, cls):
     for om, nm in zip(rest, new_direct):
         a, b = om['range']
         c, d = nm['range']
-        ot, nt = texts(so, a, b), texts(sn, c, d)
+        ot, nt = toks(so, a, b), toks(sn, c, d)
         if len(ot) != len(nt):
             out.append('%s.%s (old line %d): a token was added or removed' % (cls, om['name'], om['decl_line']))
             continue
-        for i, (x, y) in enumerate(zip(ot, nt)):
-            if x == y:
+        for i, ((x, bx), (y, by)) in enumerate(zip(ot, nt)):
+            if (x, bx) == (y, by):
                 continue
             k = c + i
+            if bx != by:
+                out.append('%s.%s (new line %d): a line break %s before %r' % (cls, om['name'], sn.toks[k].line,
+                                                                              'put' if by else 'taken out', y))
+                continue
             why = None
             if x == 'private' and y == 'internal':
                 why = _widen_ok(sn, nm, k, named, assigned, dotted, plain, nested, comp_names, exposure_text, cls)
@@ -194,12 +229,15 @@ def verify(old_text, new_text, new_files, cls):
     # ---- outside the class body
     for (a, b), (c, d), what in (((0, oo + 1), (0, on + 1), 'above the class body'),
                                  ((co, len(so.toks)), (cn, len(sn.toks)), 'below the class body')):
-        ot, nt = texts(so, a, b), texts(sn, c, d)
+        ot, nt = toks(so, a, b), toks(sn, c, d)
         if len(ot) != len(nt):
             out.append('%s: a token was added or removed %s' % (cls, what))
             continue
-        for i, (x, y) in enumerate(zip(ot, nt)):
-            if x != y:
+        for i, ((x, bx), (y, by)) in enumerate(zip(ot, nt)):
+            if bx != by:
+                out.append('%s: a line break %s before %r %s (new line %d)' % (cls, 'put' if by else 'taken out', y, what,
+                                                                             sn.toks[c + i].line))
+            elif x != y:
                 k = c + i
                 ok = (x == 'private' and y == 'internal' and sn.toks[k + 1].text in ('val', 'var')
                       and sn.toks[k + 2].text in named and kn < k < on)
@@ -256,12 +294,15 @@ def _widen_ok(s, m, k, named, assigned, dotted, plain, nested, comp_names, expos
     return 'no other file names %s, and no non-private declaration holds it' % decl['name']
 
 
-def tree_findings(base, rel, table_path, files):
+def tree_findings(base, rel, table_path, files, changed=None):
+    """A finding for each path changed since BASE that the cut may not touch (`changed`: the paths, else git's)."""
     d = os.path.dirname(rel)
     allowed = {rel, os.path.relpath(os.path.abspath(table_path), ROOT)} | {d + '/' + f for f in files} | set(STAGE_FILES)
-    changed = subprocess.run(['git', '-C', ROOT, 'diff', '--name-only', base], capture_output=True, text=True, check=True).stdout.split()
-    changed += subprocess.run(['git', '-C', ROOT, 'ls-files', '--others', '--exclude-standard'], capture_output=True,
-                              text=True, check=True).stdout.split()
+    if changed is None:
+        changed = subprocess.run(['git', '-C', ROOT, 'diff', '--name-only', base], capture_output=True, text=True,
+                                 check=True).stdout.split()
+        changed += subprocess.run(['git', '-C', ROOT, 'ls-files', '--others', '--exclude-standard'], capture_output=True,
+                                  text=True, check=True).stdout.split()
     return ['changed since %s and not a file this cut may touch: %s' % (base, p) for p in sorted(set(changed) - allowed)]
 
 
@@ -327,7 +368,8 @@ def selftest():
     case('a dropped function', verify(SAMPLE, main_text, fs, 'Shell'), False, 'members stay')
     fs = dict(files)
     a1 = files['Alpha.kt'][files['Alpha.kt'].index('/** Moves'):files['Alpha.kt'].index('// moves: named')]
-    fs['Beta.kt'] = fs['Beta.kt'] + '\n' + a1
+    fs['Beta.kt'] = fs['Beta.kt'].replace('import a.b.Imported\n', 'import a.b.Imported\nimport p.q.Shell.Msg\n'
+                                          'import p.q.Shell.Companion.LIMIT\n') + '\n' + a1     # its imports with it
     case('a function twice', verify(SAMPLE, main_text, fs, 'Shell'), False, 'twice')
     case('a changed comment', verify(SAMPLE, main_text, with_file('Alpha.kt', 'named only in its new file', 'named once'),
                                      'Shell'), False, 'comment')
@@ -353,6 +395,44 @@ def selftest():
                                                           files, 'Shell'), False)
     case('a changed constructor word', verify(SAMPLE, main_text.replace('private val unused', 'internal val unused'),
                                               files, 'Shell'), False, 'above the class body')
+    # a line break: Kotlin reads it (a line that starts with `+` or `-` is an expression of its own)
+    case('a line break put inside a moved body',
+         verify(SAMPLE, main_text, with_file('Alpha.kt', 'return count + s.length', 'return count\n        + s.length'),
+                'Shell'), False, 'not a member of the old')
+    old3 = SAMPLE.replace('    fun pub() = a2()\n', '    fun pub() = a2()\n\n    fun sub(): Int {\n        return a2() - 1\n    }\n')
+    main3, files3, _ = Cut(old3, 'Shell', read_table(SAMPLE_TABLE, True), 'p.q', {'inPackage'}).build()
+    case('a third sample, as cut: proven', verify(old3, main3, files3, 'Shell'), True)
+    case('a line break put inside a member that stays',
+         verify(old3, main3.replace('return a2() - 1', 'return a2()\n            - 1'), files3, 'Shell'), False, 'line break')
+    # an import dropped from a new file whose code names it: another declaration of the name could answer
+    case('an import of the old file dropped', verify(SAMPLE, main_text, with_file('Beta.kt', 'import a.b.Imported\n', ''),
+                                                     'Shell'), False, 'does not hold')
+    case('the import of a nested type dropped', verify(SAMPLE, main_text, with_file('Alpha.kt', 'import p.q.Shell.Msg\n', ''),
+                                                       'Shell'), False, 'does not hold')
+    case('the import of a companion member dropped',
+         verify(SAMPLE, main_text, with_file('Alpha.kt', 'import p.q.Shell.Companion.LIMIT\n', ''), 'Shell'), False,
+         'does not hold')
+    # the checks without a case so far
+    assert '    fun pub() = a2()\n\n' in main_text
+    fs = with_file('Beta.kt', 'private fun <T>', 'fun Shell.pub() = a2()\n\nprivate fun <T>')
+    case('a non-private function moved', verify(SAMPLE, main_text.replace('    fun pub() = a2()\n\n', ''), fs, 'Shell'),
+         False, 'only private functions move')
+    A = files['Alpha.kt']
+    i1, i2 = A.index('/** Moves'), A.index('// moves: named')
+    fs = dict(files)
+    fs['Alpha.kt'] = A[:i1] + A[i2:].rstrip('\n') + '\n\n' + A[i1:i2]
+    case('functions out of the old order', verify(SAMPLE, main_text, fs, 'Shell'), False, 'old order')
+    case('a package line changed', verify(SAMPLE, main_text, with_file('Beta.kt', 'package p.q\n', 'package p.r\n'), 'Shell'),
+         False, 'package line')
+    fs = dict(files)
+    fs['Beta.kt'] = files['Beta.kt'] + '\nfun stray() = 1\n'
+    case('a top-level declaration that is not a Shell extension', verify(SAMPLE, main_text, fs, 'Shell'), False,
+         'not a function with the receiver')
+    tbl = os.path.join(ROOT, 'tools/move_shell.tsv')
+    cut_paths = ['p/Shell.kt', 'p/Alpha.kt', 'p/Beta.kt', 'tools/lint.py', 'tools/move_shell.tsv']
+    case('the tree: the cut\'s own paths', tree_findings('B', 'p/Shell.kt', tbl, ['Alpha.kt', 'Beta.kt'], cut_paths), True)
+    case('the tree: a file outside the cut changed',
+         tree_findings('B', 'p/Shell.kt', tbl, ['Alpha.kt', 'Beta.kt'], cut_paths + ['p/Other.kt']), False, 'p/Other.kt')
     print('selftest: %d of %d' % (n - len(bad), n))
     return 1 if bad else 0
 
