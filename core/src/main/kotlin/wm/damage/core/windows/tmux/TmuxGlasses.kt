@@ -80,9 +80,12 @@ typealias TmuxWindow = TmuxGlasses
 
 /** The compatibility factory (build S1-3 B14): Tmux over a record of its own in memory — the test sites, `--selfcheck`
  *  and the tools build it this way; the hosts build the presenter over their own record. It raises no alert. */
-fun TmuxWindow(text: TextRasterizer, provider: TmuxProvider, bg: CoroutineScope): TmuxGlasses {
+fun TmuxWindow(text: TextRasterizer, provider: TmuxProvider, bg: CoroutineScope,
+               clock: () -> Long = { System.currentTimeMillis() },
+               /** Where the record's ops run: the process's one in-memory record thread on the hosts, a test rig's own. */
+               recordExecutor: wm.damage.core.app.CoreExecutor = MemoryRecord.SHARED): TmuxGlasses {
     val core = TmuxCore()
-    return TmuxGlasses(text, provider, bg, core, LocalWindowSource(core, MemoryRecord(TmuxCore.ACTIONS)))
+    return TmuxGlasses(text, provider, bg, core, LocalWindowSource(core, MemoryRecord(TmuxCore.ACTIONS, executor = recordExecutor, clock = clock)), clock)
 }
 
 class TmuxGlasses(
@@ -91,6 +94,8 @@ class TmuxGlasses(
     private val bg: CoroutineScope,
     val core: TmuxCore,
     val source: WindowSource,
+    /** The clock a session's age is read on: the system's on the hosts, a test rig's own. */
+    private val clock: () -> Long = { System.currentTimeMillis() },
 ) : DamageWindow("tmux", "Tmux", IconKind.TERMINAL) {
 
     private enum class Level_ { SESSIONS, LIVE, HISTORY, KEYS, SNIPPETS, WINDOWS, SESSION_ACTIONS }
@@ -1034,7 +1039,7 @@ class TmuxGlasses(
 
     private fun age(activityUnix: Long): String {
         if (activityUnix <= 0) return ""
-        val s = maxOf(0, System.currentTimeMillis() / 1000 - activityUnix)
+        val s = maxOf(0, clock() / 1000 - activityUnix)
         return when {
             s < 60 -> "${s}s"
             s < 3600 -> "${s / 60}m"
