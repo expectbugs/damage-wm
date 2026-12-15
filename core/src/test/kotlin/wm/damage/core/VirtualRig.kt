@@ -9,6 +9,11 @@ package wm.damage.core
  * the shell's coroutines and the transport's run on it, its time moves only when the rig moves it, and a wait of 30 s
  * costs what the work in it costs. [RealTime] is the system's clock and real threads, as every rig had before — kept for
  * a test that needs real elapsed time or a second real thread (a hook that sleeps on the loop).
+ *
+ * From the first `runTest` in a JVM on, the library keeps every coroutine failure no handler took, from any test, and
+ * fails the `runTest` running then or, if none is, the next one to start (`UncaughtExceptionsBeforeTest`). Such a red
+ * names the test that was running, not the one that left the failure: its suppressed trace names the origin. A test that
+ * fails a coroutine on purpose takes its own out (`UncaughtRecordTest`).
  */
 
 import java.util.concurrent.CompletableFuture
