@@ -14,9 +14,8 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 - 0.87 (C4's phone side) on both. The PC since 2026-12-14 13:22, staged from tree `665a873c` and deployed on his
   word. His phone runs its `release` variant since 2026-12-14 (read from the PC's log: the APK was fetched and the
-  PC's refusals ended). The APK staged at 13:22 held no token (built in a worktree without the gitignored
-  `damage-secrets.properties`), so the glasses showed "PC unreachable"; one built with the file and checked to hold
-  the token was staged at 14:22 and installed.
+  PC's refusals ended). The APK staged at 13:22 held no token, so the glasses showed "PC unreachable"; one checked
+  to hold it was staged at 14:22 and installed.
 - In 0.87: every list on text rows (stage 6) and Global Pulse (stage 7), built and not armed; Music L2, animation
   family A1, the lyric Wipe, popover P1–P4b, AK1.
 - Backups in `~/.damage/backup/`: 0.86's jar (`damage-0.86-8edbfb1d.jar`) and APK (`damage-wm-0.86.apk`), the record
@@ -28,8 +27,10 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
   `tools/damage-show`, charts and pictures in a card, `Popover width`, `desktop --popover-check`) and Music's Bars,
   Mirror bars (V1a), Meter (V1b) and Pulse (V1c), played by the glasses.
 - P7n (his ruling of 2026-12-12: "3 is good"): a notice shows three body lines again at Clear Sans 85/100 % and Fira
-  Sans 115 % (6 px less room around its text there; the box still 104 px), and an ask there three body lines with one
-  row line fewer in sight before its rows scroll (at 352: 3 + 6, was 2 + 7).
+  Sans 115 % (the box still 104 px: `DESIGN.md`), and an ask there three body lines with one row line fewer in sight
+  before its rows scroll (at 352: 3 + 6, was 2 + 7).
+- The cleanup's step 1 (2026-12-15): `tools/gate_steps.py` prints a branch's gate steps from what it changed;
+  `:phone:stageApk` stops unless the APK holds the PC's token; the review-round tests are named by feature.
 - The firmware candidate is the fork's `anim1` (`4ddb8eb5`, features `0x11fdff`), `c4` (`0bfb369f`, `0x3dff`)
   beside it. The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` were pushed to his own fork repository on
   2026-12-14 on his word. Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
@@ -55,9 +56,9 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 ## Next
 
-0. The cleanup (his word of 2026-12-14: "Land P7n, then freeze"): P7n has landed; the code cleanup
-   (`CLEANUP.md`) runs: the gate's selector; virtual time for the shell's tests, after a spike; `Shell.kt` and
-   `CfwTransportBase.kt` cut by a script; the tests' names; the comments, last. No feature work while its code steps run.
+0. The cleanup (his word of 2026-12-14: "Land P7n, then freeze"; `CLEANUP.md`): P7n and step 1 have landed. In
+   work: the shell's tests on a clock the test steps (the trial is built and reviewed) and `Shell.kt` cut into files
+   by a script; then the tests' rig; the comments, last. No feature work while its code steps run.
 1. The C4 flash sitting (0.87 is on his devices).
 2. K5S (Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed), then P7d (the popover
    check's nine over-budget cases); both packs are written.
@@ -69,12 +70,13 @@ The rest: `REPLAN.md`, The order from here.
 - 0.87's battery (2026-12-08, measured on the PC; `private/build087/work-B087/`) on tree `59f806f2`, the product code
   of the staged `665a873c`: core 2,672 tests in 80 min, desktop 100 / 0, node 219 / 219, the five selftests 46 / 34 /
   31 / 40 / 22 cases; the snapshot judge twice against 0.86: 17 scenes a side differ, each intended (D190 names
-  them). Its two reds were the rigs', cured in test code only (`8c6a13f5`, FLK3B): the result on the product tree stands.
-- At P7c's landing (2026-12-12, measured on the PC): core 2,786 / 0 in 76.6 min (the slow set: 187 tests, 61.5 min),
-  desktop 119 / 0, the shell's set 201 / 0, conformance 300 / 0, the sequence fuzz 61 / 0, the oracle walk 9 and 9,
-  `--local-check` and `--motion-check` ALL HOLD, lint 0; 342 vector files.
+  them). Its two reds were the rigs', cured in test code only (`8c6a13f5`).
+- At step 1's landing (2026-12-15, measured on the PC): core 2,788 / 0 in 76.7 min (the slow set: 186 tests, 61.5
+  min), desktop 121 / 0, the shell's set 201 / 0, conformance 300 / 0, the sequence fuzz 61 / 0, the oracle walk 9 and
+  9, `--local-check` and `--motion-check` ALL HOLD, lint 0, the phone's release build and its wiring check pass; 342
+  vector files.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
-  pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch.
+  pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch. The list holds 1,442 rows now.
 
 ## Pointers
 
