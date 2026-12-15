@@ -7,13 +7,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -24,7 +20,6 @@ import wm.damage.core.gfx.IconKind
 import wm.damage.core.shell.CacheLedger
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.DocModel
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.StageKey
 import wm.damage.core.shell.StageRing
@@ -62,7 +57,7 @@ class StagingTest {
     /** Records every flush; optionally rewrites a STAGE write's offset past the cache, so the model
      *  acks it (the ack precedes the decode) and refuses it (reason 5) — the silent failure the
      *  generation count exists to catch. */
-    private class SpyTransport(private val inner: Transport) : Transport by inner {
+    private class SpyTransport(private val inner: Transport, private val clock: () -> Long) : Transport by inner {
         val flushes = ArrayList<FlushRequest>()
         @Volatile var breakStageWrites = false
         @Volatile var refuseStageSubmits = false
@@ -113,7 +108,7 @@ class StagingTest {
         override suspend fun telemetry(label: String): wm.damage.core.wire.DamageMsg.Telemetry? {
             if (label == "stage check") { stageChecksAsked.incrementAndGet(); holdStageChecks?.await(); if (stageCheckDelayMs > 0) delay(stageCheckDelayMs) }
             if (label == "cache count") {
-                countAskedAtMs.add(System.currentTimeMillis())
+                countAskedAtMs.add(clock())
                 if (nullCountReads.getAndUpdate { maxOf(0, it - 1) } > 0) return null
             }
             val t = inner.telemetry(label)
@@ -169,14 +164,17 @@ class StagingTest {
         override fun restoreState(state: JsonObject) {}
     }
 
-    /** [zwrite]: a C1 build at the ladder's stage 1 (ZWRITE in force, so cache writes may go as mode 25). */
-    private class Rig(scope: CoroutineScope, timing: SimTransport.Timing = SimTransport.Timing(instant = true), zwrite: Boolean = false) {
+    /** [zwrite]: a C1 build at the ladder's stage 1 (ZWRITE in force, so cache writes may go as mode 25).
+     *  [vt]: the rig's one clock, the test's scheduler inside [virtualTest]. */
+    private class Rig(timing: SimTransport.Timing = SimTransport.Timing(instant = true), zwrite: Boolean = false,
+                      val vt: RigTime = RigTime.current()) {
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-staging")
         val sim = GlassFirmwareSim().also { it.damageContract = 2; if (zwrite) it.damageFeatures = 0x1ff }
         val text = CachedText(GlyphyText())
-        val simT = SimTransport(sim, scope, timing)
-        val spy = SpyTransport(simT)
-        val shell = Shell(text, spy, Persistence(tmp.resolve("state.json")), tmp.resolve("journal.jsonl"), scope, wallClock = HELD_CLOCK)
+        val simT = SimTransport(sim, scope, timing, clock = vt::millis).also { it.eventClock = vt::millis }
+        val spy = SpyTransport(simT, vt::millis)
+        val shell = Shell(text, spy, vt.persistence(tmp.resolve("state.json")), tmp.resolve("journal.jsonl"), scope, vt, wallClock = HELD_CLOCK)
         val doc = Doc(text)
 
         init { shell.register(doc); if (zwrite) simT.devProbe("c1", "1") }
@@ -186,17 +184,10 @@ class StagingTest {
             if (!Files.exists(tmp.resolve("journal.jsonl"))) emptyList()
             else Files.readAllLines(tmp.resolve("journal.jsonl")).filter { it.contains("\"kind\":\"$kind\"") }
 
-        suspend fun settle(what: String) {
-            val t0 = System.currentTimeMillis()
-            while (System.currentTimeMillis() - t0 < 10_000) {
-                if (shell.isQuiescent()) return
-                delay(5)
-            }
-            throw AssertionError("$what: did not settle — ${shell.quiescenceReport()}")
-        }
+        suspend fun settle(what: String) = vt.until(10_000, { "$what: did not settle — ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
 
-        /** Decided on the answer that ended the wait ([waitUntil]; 0.64 R1, review 1a RD-7). */
-        suspend fun until(what: String, maxMs: Long = 10_000, cond: () -> Boolean) = waitUntil(maxMs, 5, {
+        /** Decided on the answer that ended the wait ([RigTime.until]). */
+        suspend fun until(what: String, maxMs: Long = 10_000, cond: () -> Boolean) = vt.until(maxMs, {
             "$what — proven=${shell.stagedProvenCount} resident=${shell.stagedResidentCount} " +
                 "lines=${shell.stagedProvenLines} live=${shell.cachedFontsLive.size} stage notes=${notes("stage").takeLast(4)} " +
                 "atlas notes=${notes("atlas").takeLast(3)}" }, cond)
@@ -219,14 +210,16 @@ class StagingTest {
             shell.services.runOnShell { d.complete(Unit) }
             d.await()
         }
+        /** The cache's notices, the shown box first, read in one turn of the shell's loop. */
         fun cacheNotices(): List<wm.damage.core.shell.Notifications.Notice> =
-            shell.noticesNow().filter { it.source == "DAMAGE · cache" }     // C3 AH3: on the loop (`OnLoop.kt`)
+            vt.onLoop(shell, { shell.quiescenceReport() }) { listOfNotNull(shell.notifications.current) + shell.notifications.queued() }
+                .filter { it.source == "DAMAGE · cache" }
         /** Dismiss whatever box is up (a tap on a focused box), and the ones queued behind it. */
         suspend fun dismissNotices() {
-            val t0 = System.currentTimeMillis()
+            val t0 = vt.millis()
             // decided on the read that ended the loop (RD-7's class): a box raised after it is not this wait's
             var up = shell.notifications.current
-            while (up != null && System.currentTimeMillis() - t0 < 20_000) {
+            while (up != null && vt.millis() - t0 < 20_000) {
                 if (shell.notifications.focused && !shell.notifications.animating) shell.postGesture(EvenHubMsg.EV_CLICK)
                 delay(60)
                 up = shell.notifications.current
@@ -320,9 +313,8 @@ class StagingTest {
     }
 
     @Test
-    fun aNotchWithAStagedStripShipsOneDrawUnderAClipAndNoPixelsOverTheBand(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun aNotchWithAStagedStripShipsOneDrawUnderAClipAndNoPixelsOverTheBand(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.upWithTheDocStaged()
             rig.assertGlassMatchesBelief("staged, before the notch")
@@ -359,7 +351,7 @@ class StagingTest {
             assertTrue(rig.notes("stage").any { "proved" in it }, "the journal says what was proven: ${rig.notes("stage").take(5)}")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -372,9 +364,8 @@ class StagingTest {
      * piece's flush fails — and the strip goes again whole, from its first piece (a failed piece fails its record).
      */
     @Test
-    fun aStagedStripWhoseAcksAreLostDoesNotHoldTheOtherFrames(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
+    fun aStagedStripWhoseAcksAreLostDoesNotHoldTheOtherFrames(): Unit = virtualTest {
+        val rig = Rig(SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
         try {
             rig.doc.step = 4                     // a strip of four lines: one record of two writes (3,064 B each at most)
             val drop = java.util.concurrent.atomic.AtomicInteger(0)
@@ -407,7 +398,7 @@ class StagingTest {
             rig.settle("after the repair")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -419,9 +410,8 @@ class StagingTest {
      *  not reproduce the `--selfcheck` stall of 2026-09-16 at `cache-book-depth-0` (a rate, cause read
      *  from the self-check's own log). */
     @Test
-    fun aNotchAtDepthZeroShipsTheStagedBandAndTheRestAsPixelsAndSettles(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun aNotchAtDepthZeroShipsTheStagedBandAndTheRestAsPixelsAndSettles(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.upWithTheDocStaged()
             rig.shell.updateSettings { it.copy(depth = 0) }
@@ -444,15 +434,14 @@ class StagingTest {
             }
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun withTheRowOffANotchShipsAsBeforeAndNothingIsStaged(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun withTheRowOffANotchShipsAsBeforeAndNothingIsStaged(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.shell.start(); rig.settle("start")
             rig.shell.updateSettings { it.copy(pageStaging = "off") }
@@ -470,15 +459,14 @@ class StagingTest {
             rig.assertGlassMatchesBelief("after the notches")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun theClearsEmptyTheRegistryAndStagingResumesAfterEach(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun theClearsEmptyTheRegistryAndStagingResumesAfterEach(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.upWithTheDocStaged()
             // (1) cached text off: the reserve is the atlas path's
@@ -517,7 +505,7 @@ class StagingTest {
             rig.assertGlassMatchesBelief("after the new session's notch")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -536,9 +524,8 @@ class StagingTest {
      * with the pump removed until the rig's link was given real pacing).
      */
     @Test
-    fun aPendingReadingIsAskedAgainOnItsOwnPumpNotTheIdleTick(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
+    fun aPendingReadingIsAskedAgainOnItsOwnPumpNotTheIdleTick(): Unit = virtualTest {
+        val rig = Rig(SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
         try {
             rig.spy.shortStageChecks = 2
             rig.upWithTheDocStaged()
@@ -555,7 +542,7 @@ class StagingTest {
             assertTrue(rig.notes("stage").none { "shortfall" in it || "never landed" in it }, "a pending reading counts for nothing")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -567,13 +554,12 @@ class StagingTest {
      * says 150, every later one a figure under 500 (today's form and the form "500 from the early answer" both say
      * exactly 500), then the strip is proven; and each note's figure is a lower bound on the gap to the next note (the
      * note first, then the clock: 0.64 R1, RD-4). Every stage check is held 3 ms, so no answer lands on the grid's own
-     * millisecond. The decode lags every STAGE write until the third pending note. No upper bound by wall clock.
-     * On the paced link (the pins above say why).
+     * millisecond. The decode lags every STAGE write until the third pending note. No upper bound; the gaps are the
+     * journal's stamps, on the rig's clock. On the paced link (the pins above say why).
      */
     @Test
-    fun theFirstPendingReadingIsAskedAgainEarlyThenOnItsOwnGrid_LO1F(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
+    fun theFirstPendingReadingIsAskedAgainEarlyThenOnItsOwnGrid_LO1F(): Unit = virtualTest {
+        val rig = Rig(SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
         try {
             rig.spy.lagEveryStageWrite = true
             rig.spy.stageCheckDelayMs = 3
@@ -599,7 +585,7 @@ class StagingTest {
             for ((a, b) in run.zipWithNext()) assertTrue(t(b) - t(a) >= pace(a), "nothing is read sooner than the pace the note gives: $a → $b")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -617,9 +603,8 @@ class StagingTest {
      * of it, then the count is right. On a paced link (see the pin above).
      */
     @Test
-    fun aShortReadingIsAskedAgainASettleWindowLaterOnItsOwnPump(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
+    fun aShortReadingIsAskedAgainASettleWindowLaterOnItsOwnPump(): Unit = virtualTest {
+        val rig = Rig(SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
         try {
             rig.spy.lagEveryStageWrite = true
             rig.shell.start(); rig.settle("start")
@@ -630,17 +615,17 @@ class StagingTest {
             fun shorts() = rig.notes("stage").filter { "short after the settle window" in it }
             var handled = 0
             var pokes = 0
-            val t0 = System.currentTimeMillis()
-            while (handled < 2 && System.currentTimeMillis() - t0 < 40_000) {
+            val t0 = rig.vt.millis()
+            while (handled < 2 && rig.vt.millis() - t0 < 40_000) {
                 val s = shorts()
                 if (s.size > handled) {
                     val at = t(s[handled])
                     // pump the shell inside the paced window, the decode still lagging
-                    while (System.currentTimeMillis() < at + 1_700) {
-                        if (System.currentTimeMillis() >= at + 700) { rig.shell.services.runOnShell { }; pokes++ }
+                    while (rig.vt.millis() < at + 1_700) {
+                        if (rig.vt.millis() >= at + 700) { rig.shell.services.runOnShell { }; pokes++ }
                         delay(100)
                     }
-                    while (System.currentTimeMillis() < at + 1_800) delay(5)
+                    while (rig.vt.millis() < at + 1_800) delay(5)
                     rig.spy.lagging = false                  // the decode landed: the count is right from here
                     handled++
                     rig.until("the record is proven after its settled short reading", maxMs = 15_000) {
@@ -663,7 +648,7 @@ class StagingTest {
             assertTrue(stage.none { "shortfall" in it || "never landed" in it || "dropped" in it }, "a decode 3.9 s behind its ack loses nothing: $stage")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -680,9 +665,8 @@ class StagingTest {
      * Mutation watched: the deferral removed (the strip is submitted before the gain).
      */
     @Test
-    fun aStripThatShowsAFaceNewCharactersIsWrittenAfterTheFaceGainsThem(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun aStripThatShowsAFaceNewCharactersIsWrittenAfterTheFaceGainsThem(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.doc.extra = mapOf(23 to " QXZ")          // first shown by the strip of lines 22..24, two strips ahead of the page
             rig.upWithTheDocStaged()
@@ -707,7 +691,7 @@ class StagingTest {
             assertTrue(Files.readAllLines(rig.tmp.resolve("journal.jsonl")).none { "stage-proof" in it }, "no staged record failed its proof")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -717,9 +701,8 @@ class StagingTest {
      *  busy to every wait that asks (`isQuiescent`) until some later session drains it.
      *  Mutation watched: the pump posted whatever the shell's state. */
     @Test
-    fun aPacedReReadPostsNothingToAStoppedShell(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
+    fun aPacedReReadPostsNothingToAStoppedShell(): Unit = virtualTest {
+        val rig = Rig(SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
         try {
             rig.spy.lagEveryStageWrite = true
             rig.shell.start(); rig.settle("start")
@@ -732,15 +715,14 @@ class StagingTest {
             delay(CacheLedger.REREAD_PACE_MS + 400)          // the pace ends here, with the shell stopped
             assertTrue("queued=" !in rig.shell.quiescenceReport(), "nothing was posted to the stopped shell: ${rig.shell.quiescenceReport()}")
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun aWriteTheGlassesRefusedIsNeverDrawnAndStagingGivesUpBounded(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun aWriteTheGlassesRefusedIsNeverDrawnAndStagingGivesUpBounded(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.spy.breakStageWrites = true
             rig.shell.start(); rig.settle("start")
@@ -777,7 +759,7 @@ class StagingTest {
             rig.assertGlassMatchesBelief("after the notches (pixels and text draws)")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -798,9 +780,8 @@ class StagingTest {
      * Mutation watched: the hold removed from `pumpStage`.
      */
     @Test
-    fun noStripIsStagedWhileAReSendIsUnjudgedSoNoCountedWriteIsCalledLost(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun noStripIsStagedWhileAReSendIsUnjudgedSoNoCountedWriteIsCalledLost(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.spy.breakStageWrites = true
             rig.spy.shortCountAfterEveryAtlas = true
@@ -818,7 +799,7 @@ class StagingTest {
             assertEquals(1, rig.cacheNotices().count { it.thread == "cache/staging" }, "staging went off, said once: ${rig.cacheNotices()}")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -839,10 +820,10 @@ class StagingTest {
      * Mutation watched: the shortfall's records left in the registry (`OM1P-shortfall-keeps`: nothing is written again).
      */
     @Test
-    fun aMissingPieceOfAStagedRecordIsFoundByTheCountAndWrittenAgainOnce(): Unit = runBlocking { missingPieceHealed(zwrite = false) }
+    fun aMissingPieceOfAStagedRecordIsFoundByTheCountAndWrittenAgainOnce(): Unit = virtualTest { missingPieceHealed(zwrite = false) }
 
     @Test
-    fun aRefusedMode25PieceOfAStagedRecordGoesAgainAsMode19_OMP(): Unit = runBlocking { missingPieceHealed(zwrite = true) }
+    fun aRefusedMode25PieceOfAStagedRecordGoesAgainAsMode19_OMP(): Unit = virtualTest { missingPieceHealed(zwrite = true) }
 
     /** Up on the document with strips of eight lines (a record of three pieces or more), a notice shown and dismissed, and
      *  a notch down and back — so nothing of the scene's own brings a face live or gains the chrome a glyph later: the
@@ -879,9 +860,8 @@ class StagingTest {
     private fun details(r: Rig, kind: String) = r.notes(kind).map { it.substringAfter("\"detail\":\"").substringBefore("\"") }
 
     private suspend fun missingPieceHealed(zwrite: Boolean) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val ref = Rig(scope, zwrite = zwrite)
-        val rig = Rig(scope, zwrite = zwrite)
+        val ref = Rig(zwrite = zwrite)
+        val rig = Rig(zwrite = zwrite)
         val key = "lines 16..23"                  // the first strip a relayout at the top stages: the next notch's
         val down = EvenHubMsg.EV_SCROLL_BOTTOM; val up = EvenHubMsg.EV_SCROLL_TOP
         try {
@@ -1004,16 +984,15 @@ class StagingTest {
             }
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            ref.scope.cancel(); rig.scope.cancel()
             ref.tmp.toFile().deleteRecursively()
             rig.tmp.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun aWriteTheLaneRefusesGoesAgainThenStagingGivesUpBounded(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun aWriteTheLaneRefusesGoesAgainThenStagingGivesUpBounded(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.spy.refuseStageSubmits = true
             rig.shell.start(); rig.settle("start")
@@ -1028,15 +1007,14 @@ class StagingTest {
             rig.assertGlassMatchesBelief("after the notches")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
 
     @Test
-    fun theAtlasLaysOutBelowTheReserveAndTheRecordsLandAboveIt(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun theAtlasLaysOutBelowTheReserveAndTheRecordsLandAboveIt(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.upWithTheDocStaged()
             assertTrue(rig.notes("atlas").any { "built for contract 2 (per-lens draws, 96 KiB)" in it },
@@ -1049,7 +1027,7 @@ class StagingTest {
             assertTrue(stageWrites.all { (_, len) -> len <= Shell.STAGE_CHUNK }, "record writes are chunked")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -1058,9 +1036,8 @@ class StagingTest {
      *  bytes on the wire (the journal's `done`) below its list's bytes (`submit`; a list of 64 B or less may not shrink).
      *  Until OM-1 only a batch's first did: a batch is read at its end, and the one compressed slot stayed taken until then. */
     @Test
-    fun everyMessageOfAnAtlasBatchGoesDeflated_OM(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, zwrite = true)
+    fun everyMessageOfAnAtlasBatchGoesDeflated_OM(): Unit = virtualTest {
+        val rig = Rig(zwrite = true)
         try {
             rig.upWithTheDocStaged()
             assertEquals(0x24, rig.spy.state.value.flagsInForce and 0x24, "DRAW2 and ZWRITE in force")
@@ -1068,7 +1045,7 @@ class StagingTest {
             assertTrue(atlas.size >= 2 && atlas.filter { it.first > 64 }.all { (raw, wire) -> wire != null && wire < raw }, "every ATLAS flush over 64 B deflated (list B to wire B): $atlas")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -1084,9 +1061,8 @@ class StagingTest {
      * Mutation watched: the pump removed from the pending verdict (the re-read waits for the idle tick).
      */
     @Test
-    fun aPendingReadingAtMainIsAskedAgainOnItsOwnPump(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
+    fun aPendingReadingAtMainIsAskedAgainOnItsOwnPump(): Unit = virtualTest {
+        val rig = Rig(SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
         try {
             rig.spy.shortCountReads = 2
             rig.shell.start(); rig.settle("start")
@@ -1106,7 +1082,7 @@ class StagingTest {
             assertTrue(counts.none { "count short" in it }, "a pending reading counts for nothing: $counts")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -1118,7 +1094,7 @@ class StagingTest {
      * question was asked again within milliseconds, and three unanswered readings — the bound that
      * switches the count and Page staging off for the session — were one event, not three.
      * The observable is the gap between the unanswered ask and the next one: no sooner than the pace
-     * (a lower bound: a slow machine can only widen it), and well before anything else pumps the
+     * (a lower bound; both asks are stamped on the rig's clock), and well before anything else pumps the
      * shell (so the pump at the pace's end exists). On a paced link, where a missing pump shows, and in a SECOND
      * session — started with the row already on, so no settings save lands near the pace's end to
      * pump the shell by accident (the save tick is 2 s after a row change: the pending pin above read
@@ -1127,9 +1103,8 @@ class StagingTest {
      * pump removed from the unanswered branch (the re-ask came 3,168 ms on, with the session's next message).
      */
     @Test
-    fun anUnansweredReadingIsAskedAgainAPaceLaterOnItsOwnPump(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope, SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
+    fun anUnansweredReadingIsAskedAgainAPaceLaterOnItsOwnPump(): Unit = virtualTest {
+        val rig = Rig(SimTransport.Timing(ackMs = 5, bytesPerSec = 5_000_000.0, instant = false))
         try {
             fun oks() = rig.notes("atlas").count { "\"detail\":\"count ok" in it }
             rig.shell.start(); rig.settle("start")
@@ -1158,7 +1133,7 @@ class StagingTest {
                 "one unanswered reading switches nothing off: ${rig.notes("atlas").takeLast(3)}")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -1171,9 +1146,8 @@ class StagingTest {
      * Mutation watched: `stageClear` clearing the reading's flag again (a STAGE write leaves under it).
      */
     @Test
-    fun aStageClearDoesNotReleaseTheLanesUnderAReading(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun aStageClearDoesNotReleaseTheLanesUnderAReading(): Unit = virtualTest {
+        val rig = Rig()
         try {
             val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
             rig.spy.holdStageChecks = gate
@@ -1195,7 +1169,7 @@ class StagingTest {
             rig.until("staging resumes after the reading and a strip is proven") { rig.shell.stagedProvenCount > 0 }
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -1208,9 +1182,8 @@ class StagingTest {
      * Mutation watched: the base backstop removed from `pumpStage` (no reading between the lost write and the next).
      */
     @Test
-    fun aLostStageWriteIsReBasedBeforeTheNextStrip(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun aLostStageWriteIsReBasedBeforeTheNextStrip(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.spy.failStageDone = setOf(1)
             rig.upWithTheDocStaged()
@@ -1222,7 +1195,7 @@ class StagingTest {
             assertTrue(rig.notes("stage").none { "re-based the generation count" in it }, "so no acked strip had to go again at a late re-base: ${rig.notes("stage")}")
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
@@ -1237,9 +1210,8 @@ class StagingTest {
      * Mutation watched: the lane test removed from the count (staging is off before the document opens).
      */
     @Test
-    fun threeAtlasOnlyShortfallsDoNotSwitchPageStagingOff(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val rig = Rig(scope)
+    fun threeAtlasOnlyShortfallsDoNotSwitchPageStagingOff(): Unit = virtualTest {
+        val rig = Rig()
         try {
             rig.shell.start(); rig.settle("start")
             rig.shell.updateSettings { it.copy(cachedText = "on") }
@@ -1258,7 +1230,7 @@ class StagingTest {
             assertTrue(rig.notes("stage").none { "off for the session" in it })
             rig.shell.stop()
         } finally {
-            scope.cancel()
+            rig.scope.cancel()
             rig.tmp.toFile().deleteRecursively()
         }
     }
