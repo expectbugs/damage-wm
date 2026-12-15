@@ -8,8 +8,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -95,9 +93,10 @@ class OverlayCachedPaintTest {
 
     /** The CFW choreography over the firmware model, with no link timing; what the glasses answer
      *  can be held back, so the flushes sent meanwhile stay in flight. */
-    private class HeldTransport(private val glass: GlassFirmwareSim, scope: CoroutineScope) :
+    private class HeldTransport(private val glass: GlassFirmwareSim, scope: CoroutineScope, private val clock: () -> Long) :
         CfwTransportBase(scope, "held", mirrorSim = glass) {
         override val instant: Boolean get() = true
+        override fun nowMs(): Long = clock()
         /** True while the glasses' answers are kept back. Read and written under [held]'s lock only. */
         private var holding = false
         private val held = ArrayList<Pair<Arm, ByteArray>>()
@@ -403,27 +402,42 @@ class OverlayCachedPaintTest {
         fun say(what: String) = println("OverlayCachedPaintTest: $what: ${shapes()} misses $misses")
     }
 
-    private class Rig(val scope: CoroutineScope, contract: Int, base: TextRasterizer) {
+    private class Rig(contract: Int, base: TextRasterizer,
+                      /** The rig's one clock: the test's scheduler inside [virtualTest], else the system's. */
+                      val vt: RigTime = RigTime.current()) {
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-overlay")
         val sim = GlassFirmwareSim().also { if (contract > 0) it.damageContract = contract }
-        val link = HeldTransport(sim, scope)
+        val link = HeldTransport(sim, scope, vt::millis).also { it.eventClock = vt::millis }
         val spy = Spy(link, scope)
         val text = CachedText(base)
         val journalPath = tmp.resolve("journal.jsonl")
-        val shell = Shell(text, spy, Persistence(tmp.resolve("state.json")), journalPath, scope, wallClock = HELD_CLOCK)
+        val shell = Shell(text, spy, vt.persistence(tmp.resolve("state.json")), journalPath, scope, vt, wallClock = HELD_CLOCK)
+
+        /** [cond] until it holds, on the rig's clock, deciding on the evaluation that ended the wait. */
+        suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) = vt.until(maxMs, message, cond)
+
+        /** [block] evaluated once on the shell's loop (`OnLoop.kt`), on the rig's clock. */
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
+
+        /** The notices the shell holds — the shown box first, then the queue — read in one turn of its loop. */
+        fun noticesNow(): List<Notifications.Notice> = onLoop { listOfNotNull(shell.notifications.current) + shell.notifications.queued() }
+
+        /** A bus alert's delivery to this shell, as `AlertDelivery(shell, null) { false }` builds it, its quiet hours read on
+         *  the rig's clock. */
+        fun delivery() = AlertDelivery({ s, b, t, g, a -> shell.notifyFromHost(s, b, t, g, a) }, { shell.settings }, null, { false }, clock = vt::millis)
+
+        /** A card fetch over [describe] (`DeckFetch.local`): on the stepped clock its lane's calls run in the step that hands
+         *  them in, as the rig's store and record do (`VirtualTime`); on real time on the fetch's own thread. */
+        fun deckFetch(describe: (String) -> JsonObject?): wm.damage.core.app.DeckFetch =
+            if (vt is VirtualTime) wm.damage.core.app.DeckFetch.local(java.util.concurrent.Executor { it.run() }, describe)
+            else wm.damage.core.app.DeckFetch.local(describe)
 
         fun all() = spy.all()
         fun submits(): List<String> = if (!Files.exists(journalPath)) emptyList()
             else Files.readAllLines(journalPath).filter { "\"ev\":\"submit\"" in it }
 
-        suspend fun settle(what: String) {
-            val t0 = System.currentTimeMillis()
-            while (System.currentTimeMillis() - t0 < 15_000) {
-                if (shell.isQuiescent()) return
-                delay(5)
-            }
-            throw AssertionError("$what: did not settle — ${shell.quiescenceReport()}")
-        }
+        suspend fun settle(what: String) = until(15_000, { "$what: did not settle — ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
 
         /** A value read ON the loop with nothing queued behind it. */
         suspend fun <T : Any> sample(what: String, block: () -> T): T {
@@ -477,8 +491,8 @@ class OverlayCachedPaintTest {
             shell.start(); settle("start")
             if (open != null) { shell.services.runOnShell { shell.services.openWindow(open, null) }; settle("open $open") }
             shell.updateSettings { it.copy(cachedText = "on") }
-            // decided on the answer that ended the wait ([waitUntil]; 0.64 R1, review 1a RD-7) — as every wait below
-            waitUntil(15_000, 5, { "the atlas uploads and the fonts go live" }) { shell.cachedTextActive && shell.cachedFontsLive.isNotEmpty() }
+            // decided on the evaluation that ended the wait, as every wait below
+            until(15_000, { "the atlas uploads and the fonts go live" }) { shell.cachedTextActive && shell.cachedFontsLive.isNotEmpty() }
             calm("atlas up")
         }
 
@@ -594,8 +608,7 @@ class OverlayCachedPaintTest {
         }
     }
 
-    private fun rig(contract: Int = 2, base: TextRasterizer = Contract2Test.KernText()) =
-        Rig(CoroutineScope(SupervisorJob() + Dispatchers.Default), contract, base)
+    private fun rig(contract: Int = 2, base: TextRasterizer = Contract2Test.KernText()) = Rig(contract, base)
 
     private fun menuSpec(title: String) = MenuSurface.Spec(title, listOf(
         MenuSurface.Item("Play now"), MenuSurface.Item("Queue next", "3 queued"), MenuSurface.Item("Add to list"),
@@ -618,10 +631,10 @@ class OverlayCachedPaintTest {
      * 0.63 on the simulator: the box as one 301 B delta, no draw, `proof=2`.
      */
     @Test
-    fun aMenuOpenedByATapShipsAsOneBaseAndItsDrawsOnce(): Unit = runBlocking { tapOpenedMenu(contract = 2) }
+    fun aMenuOpenedByATapShipsAsOneBaseAndItsDrawsOnce(): Unit = virtualTest { tapOpenedMenu(contract = 2) }
 
     @Test
-    fun aMenuOpenedByATapShipsAsOneBaseAndItsDrawsOnceOnContractOne(): Unit = runBlocking { tapOpenedMenu(contract = 0) }
+    fun aMenuOpenedByATapShipsAsOneBaseAndItsDrawsOnceOnContractOne(): Unit = virtualTest { tapOpenedMenu(contract = 0) }
 
     private suspend fun tapOpenedMenu(contract: Int) {
         val r = rig(contract)
@@ -703,7 +716,7 @@ class OverlayCachedPaintTest {
      * past a commit no box follows (the after-picture).
      */
     @Test
-    fun aConfirmOpenedFromAMenuRowOpensOverTheSameDim(): Unit = runBlocking {
+    fun aConfirmOpenedFromAMenuRowOpensOverTheSameDim(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -736,7 +749,7 @@ class OverlayCachedPaintTest {
      * close repainting the content undimmed (the unfixed tree: a second LUT and the content as pixels).
      */
     @Test
-    fun aMenuThatLandsOverAnOpenMenuOpensOverTheSameDim(): Unit = runBlocking {
+    fun aMenuThatLandsOverAnOpenMenuOpensOverTheSameDim(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
@@ -766,7 +779,7 @@ class OverlayCachedPaintTest {
      * there, and only `dimAgain`'s `menu.open` read kept the picture undimmed).
      */
     @Test
-    fun aMenuClosedByTheWholePanelModeLeavesNoDimBehind(): Unit = runBlocking {
+    fun aMenuClosedByTheWholePanelModeLeavesNoDimBehind(): Unit = virtualTest {
         val r = rig()
         try {
             val stage = Stage(r.text)
@@ -815,7 +828,7 @@ class OverlayCachedPaintTest {
      * not replaying the table is `PopoverDimTest`'s: on this rig's rows the diff repairs the dimmed content under 1 KB.
      */
     @Test
-    fun aMenuDimsTheContentInItsOwnFlushAndTheDismissBringsItBack(): Unit = runBlocking {
+    fun aMenuDimsTheContentInItsOwnFlushAndTheDismissBringsItBack(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
@@ -852,7 +865,7 @@ class OverlayCachedPaintTest {
      * start's compose (the R2#19 class: a leftover crossing the gap).
      */
     @Test
-    fun aSessionStartUnderAnOpenMenuComesBackUndimmed(): Unit = runBlocking {
+    fun aSessionStartUnderAnOpenMenuComesBackUndimmed(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
@@ -877,7 +890,7 @@ class OverlayCachedPaintTest {
     /** The title's rule alone (part a's rule, read at the shell): a menu opened off a gesture —
      *  one paint, no content repaint — whose title sits on its rule. 0.63: 301 B, `proof=1`. */
     @Test
-    fun aMenuOpenedOffAGestureShipsAsDraws(): Unit = runBlocking {
+    fun aMenuOpenedOffAGestureShipsAsDraws(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -896,7 +909,7 @@ class OverlayCachedPaintTest {
     /** The records under the box alone: no title (so no rule in a string's box), a tap, rows of
      *  text under the box. Holds `paintMenu`'s retire by itself. 0.63: 278 B, `proof=2`. */
     @Test
-    fun aTapOpenedMenuWithNoTitleOverRowsOfTextShipsAsDraws(): Unit = runBlocking {
+    fun aTapOpenedMenuWithNoTitleOverRowsOfTextShipsAsDraws(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec(""), w) } }
@@ -916,7 +929,7 @@ class OverlayCachedPaintTest {
      *  neither alone: `paintMenu`'s is held by the test above, `paintContentOf`'s by
      *  [aWindowOpenedFromMainDrawsEachStringOnce]. */
     @Test
-    fun aTapOpenedMenuOverShortRowsDrawsEachStringOnce(): Unit = runBlocking {
+    fun aTapOpenedMenuOverShortRowsDrawsEachStringOnce(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = false).also { w -> w.onTap = { it.openMenu(menuSpec(""), w) } }
@@ -938,7 +951,7 @@ class OverlayCachedPaintTest {
      * disagreement that is not the cache's.
      */
     @Test
-    fun aMenuScrolledAndCancelledInOneFrameLeavesNoFailedProof(): Unit = runBlocking {
+    fun aMenuScrolledAndCancelledInOneFrameLeavesNoFailedProof(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
@@ -965,7 +978,7 @@ class OverlayCachedPaintTest {
     /** The keyboard opened by a tap over rows of text (`paintKeyboard`'s retire): its labels ship
      *  as draws, each once in its group. On 0.63 the rows' records lay under the box. */
     @Test
-    fun aKeyboardOpenedByATapShipsItsLabelsAsDrawsOnce(): Unit = runBlocking {
+    fun aKeyboardOpenedByATapShipsItsLabelsAsDrawsOnce(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openKeyboard(keyboardSpec(), w) } }
@@ -987,7 +1000,7 @@ class OverlayCachedPaintTest {
 
     /** `closeKeyboardSurface`'s retire: a row move and a cancel in one frame. */
     @Test
-    fun aKeyboardMovedAndCancelledInOneFrameLeavesNoFailedProof(): Unit = runBlocking {
+    fun aKeyboardMovedAndCancelledInOneFrameLeavesNoFailedProof(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openKeyboard(keyboardSpec(), w) } }
@@ -1014,7 +1027,7 @@ class OverlayCachedPaintTest {
      * box. Rows of text DO lie under it here — without them the box proves by part a's rule alone.
      */
     @Test
-    fun aReplacedNoticeRepaintsItsBoxAsDraws(): Unit = runBlocking {
+    fun aReplacedNoticeRepaintsItsBoxAsDraws(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.register(Rows(r.text, wide = true))
@@ -1023,7 +1036,7 @@ class OverlayCachedPaintTest {
             var k = 0
             fun notice() = Notifications.Notice("SMS · TEST", "t1", bodies[k++ % 2], "12:00")
             r.shell.postNotice(notice())
-            waitUntil(15_000, 10, { "the box took focus after its grace" }) { r.shell.notifications.focused }
+            r.until(15_000, { "the box took focus after its grace" }) { r.shell.notifications.focused }
             r.calm("the box, focused")
             val replaced = r.read("a notice of the same thread", close = {}) { r.shell.postNotice(notice()); r.calm("replaced") }
             val body = bodies[(k - 1) % 2]
@@ -1045,7 +1058,7 @@ class OverlayCachedPaintTest {
      * line stayed recorded over the content the lift put back.
      */
     @Test
-    fun aNoticeRepaintedAndDisplacedByAMenuInOneFrameLeavesNoFailedProof(): Unit = runBlocking {
+    fun aNoticeRepaintedAndDisplacedByAMenuInOneFrameLeavesNoFailedProof(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.register(Rows(r.text, wide = false))
@@ -1058,7 +1071,7 @@ class OverlayCachedPaintTest {
             // nine lines of body, three in sight: a notch of the focused box moves them
             fun notice() = Notifications.Notice("SMS · TEST", "t1", (1..9).joinToString(" ") { "part $it of a long message body" }, "12:00")
             r.shell.postNotice(notice())
-            waitUntil(15_000, 10, { "the box took focus after its grace" }) { r.shell.notifications.focused }
+            r.until(15_000, { "the box took focus after its grace" }) { r.shell.notifications.focused }
             r.calm("the box, focused")
             repeat(4) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "warm") }
             r.shell.postNotice(notice()); r.calm("warm: replaced")
@@ -1106,13 +1119,13 @@ class OverlayCachedPaintTest {
     private suspend fun wordsOf(r: Rig) = r.sample("the row's words") { r.shell.notifications.rowWords[AlertDelivery.ACK] ?: "" }
     /** The row's words as they come, each read one turn of the loop (`OnLoop.kt`). */
     private suspend fun awaitWords(r: Rig, what: String, words: String) =
-        waitUntil(10_000, 5, { what }) { r.shell.onLoop { r.shell.notifications.rowWords[AlertDelivery.ACK] == words } }
+        r.until(10_000, { what }) { r.onLoop { r.shell.notifications.rowWords[AlertDelivery.ACK] == words } }
     private fun textsOf(x: Read) = x.groups.flatMap { it.texts }
     private suspend fun rowsUp(r: Rig) = r.sample("the rows") { r.shell.notifications.current?.let(r.shell.notifications::rowsOf) ?: -1 }
 
     /** A bus alert's box up with Dismiss and Acknowledge (said while the PC answers), through the real delivery. */
     private suspend fun alertBox(r: Rig, rec: AlertRecord = greyAlert()) {
-        AlertDelivery(r.shell, null) { false }.alert(rec, AlertDelivery.Kind.RAISED, offered = true)
+        r.delivery().alert(rec, AlertDelivery.Kind.RAISED, offered = true)
         r.calm("the alert's box")
         assertEquals(2, rowsUp(r), "the alert's box shows Dismiss and Acknowledge")
     }
@@ -1127,7 +1140,7 @@ class OverlayCachedPaintTest {
      * the first flushes the report quotes: a notch, the tap, the answer.
      */
     @Test
-    fun anAcknowledgeOnTheBoxSendsOneAckForItsAlert_P3b(): Unit = runBlocking {
+    fun anAcknowledgeOnTheBoxSendsOneAckForItsAlert_P3b(): Unit = runBlocking {   // real time: the ack door sends on Dispatchers.IO, a second real thread, and the held ack blocks it
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1135,7 +1148,7 @@ class OverlayCachedPaintTest {
             r.shell.noticeActions = AlertAckDoor(stub::ack, r.scope)
             r.shell.register(Rows(r.text, wide = true))
             r.up()
-            val delivery = AlertDelivery(r.shell, null) { false }
+            val delivery = r.delivery()
             r.step("the alert's box, said from the copy alone") { delivery.alert(longAlert(), AlertDelivery.Kind.RAISED, offered = false) }
             assertEquals(0, rowsUp(r), "said from the copy alone: no action on the box (CONTRACT.md §7.4)")
             graceToFocus(r, "the box without rows"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismiss it")
@@ -1159,7 +1172,7 @@ class OverlayCachedPaintTest {
             val onAck = contentCrc(r, "on Acknowledge")
             assertTrue(onAck != atRest, "the notch is seen: the cursor's mark moved on the glass")
             val tap = r.step("the tap") { r.shell.postGesture(EvenHubMsg.EV_CLICK) }
-            waitUntil(10_000, 5, { "the ack sent (${stub.calls})" }) { stub.calls.size == 1 }
+            r.until(10_000, { "the ack sent (${stub.calls})" }) { stub.calls.size == 1 }
             assertTrue(r.sample("in flight") { AlertDelivery.ACK in r.shell.notifications.rowInert }, "the row is dim while its ack is in flight")
             val inFlight = contentCrc(r, "in flight")
             assertTrue(inFlight != onAck, "the tap is seen while its answer is held back: the row's level changed on the glass")
@@ -1183,7 +1196,7 @@ class OverlayCachedPaintTest {
      *  bus alert names no window, so it dismisses the box, read — and sends nothing. Watched to fail with the cursor
      *  resting on Acknowledge. */
     @Test
-    fun aBoxWithActionsRestsOnOpenAndItsTapIsTodaysTap_P3b(): Unit = runBlocking {
+    fun aBoxWithActionsRestsOnOpenAndItsTapIsTodaysTap_P3b(): Unit = runBlocking {   // real time: the ack door sends on Dispatchers.IO, a second real thread
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1209,7 +1222,7 @@ class OverlayCachedPaintTest {
      * that has rows taking gestures before its focus.
      */
     @Test
-    fun aTapInTheGraceOrBeneathAMenuActsOnNoRow_P3b(): Unit = runBlocking {
+    fun aTapInTheGraceOrBeneathAMenuActsOnNoRow_P3b(): Unit = runBlocking {   // real time: the ack door sends on Dispatchers.IO, a second real thread
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1239,7 +1252,7 @@ class OverlayCachedPaintTest {
             assertEquals(0, rowOf(r), "focus finds the cursor at rest on Dismiss")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch at focus")
             r.gesture(EvenHubMsg.EV_CLICK, "the tap at focus")
-            waitUntil(10_000, 5, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
+            r.until(10_000, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
             r.calm("answered")
             assertEquals(listOf("grey_full" to 3L), stub.calls.toList())
         } finally { r.close() }
@@ -1253,7 +1266,7 @@ class OverlayCachedPaintTest {
      * glass; and the second tap shows the first one's picture in flight, not the last failure's words (D80 item 4).
      */
     @Test
-    fun aRefusedOrUnreachedAckIsShownOnItsRow_P3b(): Unit = runBlocking {
+    fun aRefusedOrUnreachedAckIsShownOnItsRow_P3b(): Unit = runBlocking {   // real time: the ack door sends on Dispatchers.IO, a second real thread, and the held ack blocks it
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1291,7 +1304,7 @@ class OverlayCachedPaintTest {
      *  link's return) brings the alert's box back with Dismiss and Acknowledge, at rest. Watched to fail with the actions
      *  left out of the restore. */
     @Test
-    fun aSessionStartBringsTheBoxBackWithItsActions_P3b(): Unit = runBlocking {
+    fun aSessionStartBringsTheBoxBackWithItsActions_P3b(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1318,14 +1331,14 @@ class OverlayCachedPaintTest {
      * (the rows took the body's lines: one line in sight). Prints each fresh arrival's bytes, the faces warm.
      */
     @Test
-    fun theBodyKeepsItsRoomAndTheRowsGoUnderIt_P3bF(): Unit = runBlocking {
+    fun theBodyKeepsItsRoomAndTheRowsGoUnderIt_P3bF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
             r.shell.noticeActions = Shell.NoticeActionDoor { _, _, _ -> fail("no row acts in this pin") }
             r.shell.register(Rows(r.text, wide = true))
             r.up()
-            val delivery = AlertDelivery(r.shell, null) { false }
+            val delivery = r.delivery()
             for ((want, text) in listOf(1 to "Grey tank full", 3 to "Grey tank nearly full, empty it at the next dump station")) {
                 val rec = greyAlert(text = text)
                 for (offered in listOf(false, true)) {
@@ -1365,7 +1378,7 @@ class OverlayCachedPaintTest {
      * acts. The door answers on the loop, so what it heard is decided there. Watched on `eb7c477b` (the tap sent an ack).
      */
     @Test
-    fun noRowActsWhileTheBoxFurls_P3bF(): Unit = runBlocking {
+    fun noRowActsWhileTheBoxFurls_P3bF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1397,7 +1410,7 @@ class OverlayCachedPaintTest {
      * cursor where his finger is. Watched on `eb7c477b` (the cursor stayed on Acknowledge and the tap sent episode 4).
      */
     @Test
-    fun aNewEpisodePutsTheCursorBack_P3bF(): Unit = runBlocking {
+    fun aNewEpisodePutsTheCursorBack_P3bF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1426,7 +1439,7 @@ class OverlayCachedPaintTest {
      * resets at a show and at a coalesce hold this (a row each).
      */
     @Test
-    fun nothingOfOneBoxReachesTheNext_P3bF(): Unit = runBlocking {
+    fun nothingOfOneBoxReachesTheNext_P3bF(): Unit = runBlocking {   // real time: the ack door sends on Dispatchers.IO, a second real thread
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1435,7 +1448,7 @@ class OverlayCachedPaintTest {
             r.shell.register(Rows(r.text, wide = true))
             r.up()
             alertBox(r)
-            AlertDelivery(r.shell, null) { false }.alert(greyAlert(7, "Fresh tank nearly full", "fresh_full"), AlertDelivery.Kind.RAISED, offered = true)
+            r.delivery().alert(greyAlert(7, "Fresh tank nearly full", "fresh_full"), AlertDelivery.Kind.RAISED, offered = true)
             graceToFocus(r, "the first alert")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge the first")
             awaitWords(r, "the first acknowledged", AlertDelivery.ACKED_WORDS); r.calm("acknowledged")
@@ -1445,7 +1458,7 @@ class OverlayCachedPaintTest {
             assertEquals(Triple(0, "", false), r.sample("its rows") { r.shell.notifications.let { n -> Triple(n.row, n.rowWords[AlertDelivery.ACK] ?: "", AlertDelivery.ACK in n.rowInert) } },
                 "the second box: at rest, its row unanswered and able to act")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge the second")
-            waitUntil(10_000, 5, { "the second ack (${stub.calls})" }) { stub.calls.size == 2 }
+            r.until(10_000, { "the second ack (${stub.calls})" }) { stub.calls.size == 2 }
             awaitWords(r, "the second acknowledged", AlertDelivery.ACKED_WORDS); r.calm("acknowledged")
             assertEquals(listOf("grey_full" to 3L, "fresh_full" to 7L), stub.calls.toList(), "each alert's own id and episode")
             alertBox(r, greyAlert(8, "Fresh tank nearly full", "fresh_full"))
@@ -1453,7 +1466,7 @@ class OverlayCachedPaintTest {
                 "a new episode over an acknowledged box: unanswered, able to act")
             if (rowOf(r) == 0) r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge")
             r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge episode 8")
-            waitUntil(10_000, 5, { "episode 8's ack (${stub.calls})" }) { stub.calls.size == 3 }
+            r.until(10_000, { "episode 8's ack (${stub.calls})" }) { stub.calls.size == 3 }
             r.calm("answered")
             assertEquals("fresh_full" to 8L, stub.calls.last())
             r.assertGlassMatchesBelief("episode 8 acknowledged")
@@ -1462,7 +1475,7 @@ class OverlayCachedPaintTest {
 
     /** P3bF (finding b 5): the box dismissed while its ack is in flight, then refused: said as an answer notice, not lost. */
     @Test
-    fun anAnswerForABoxNoLongerUpIsSaid_P3bF(): Unit = runBlocking {
+    fun anAnswerForABoxNoLongerUpIsSaid_P3bF(): Unit = runBlocking {   // real time: the ack door sends on Dispatchers.IO, a second real thread, and the held ack blocks it
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1473,12 +1486,12 @@ class OverlayCachedPaintTest {
             alertBox(r)
             graceToFocus(r, "the alert's box")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge")
-            waitUntil(10_000, 5, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
+            r.until(10_000, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
             r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "dismissed while in flight"); r.calm("gone")
             assertTrue(!r.sample("gone") { r.shell.notifications.active }, "the box is gone")
             stub.release()
-            waitUntil(10_000, 5, { "the refusal as a notice of its own (${r.shell.noticesNow()})" }) {
-                r.shell.noticesNow().any { it.body == "${AlertDelivery.ENDED_WORDS} · Acknowledge" && it.answer } }
+            r.until(10_000, { "the refusal as a notice of its own (${r.noticesNow()})" }) {
+                r.noticesNow().any { it.body == "${AlertDelivery.ENDED_WORDS} · Acknowledge" && it.answer } }
             r.calm("said")
             r.assertGlassMatchesBelief("the answer notice")
         } finally { r.close() }
@@ -1490,7 +1503,7 @@ class OverlayCachedPaintTest {
      * to a row nobody draws).
      */
     @Test
-    fun aFailedAckInTheQuietFormIsSaid_P3bF(): Unit = runBlocking {
+    fun aFailedAckInTheQuietFormIsSaid_P3bF(): Unit = runBlocking {   // real time: the ack door sends on Dispatchers.IO, a second real thread, and the held ack blocks it
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1502,7 +1515,7 @@ class OverlayCachedPaintTest {
             alertBox(r)
             graceToFocus(r, "the alert's box")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Acknowledge"); r.gesture(EvenHubMsg.EV_CLICK, "Acknowledge")
-            waitUntil(10_000, 5, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
+            r.until(10_000, { "the ack (${stub.calls})" }) { stub.calls.size == 1 }
             // entered and answered in one turn of the test: the small form is up for 5 s
             val small = java.util.concurrent.atomic.AtomicReference<Pair<Boolean, String>>()
             r.shell.services.runOnShell {
@@ -1510,8 +1523,8 @@ class OverlayCachedPaintTest {
                 small.set(r.shell.exclusiveMode to (r.shell.notifications.current?.thread ?: ""))
                 stub.release()
             }
-            waitUntil(4_000, 5, { "the failure as a notice of its own (${small.get()}, ${r.shell.noticesNow()})" }) {
-                r.shell.noticesNow().any { it.body == "${AlertDelivery.HOME_DOWN_WORDS} · Acknowledge" && it.answer } }
+            r.until(4_000, { "the failure as a notice of its own (${small.get()}, ${r.noticesNow()})" }) {
+                r.noticesNow().any { it.body == "${AlertDelivery.HOME_DOWN_WORDS} · Acknowledge" && it.answer } }
             assertEquals(true to "grey_full", small.get(), "the alert's small form was up in the whole-panel mode")
         } finally { r.close() }
     }
@@ -1522,7 +1535,7 @@ class OverlayCachedPaintTest {
      * marked: the next notch skipped Dismiss).
      */
     @Test
-    fun aShorterRepeatPutsTheCursorOnTheFirstRow_P4a(): Unit = runBlocking {
+    fun aShorterRepeatPutsTheCursorOnTheFirstRow_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1546,7 +1559,7 @@ class OverlayCachedPaintTest {
      * §3.9's 500 B for a step inside a popover.
      */
     @Test
-    fun theEightStepsOfAFiveLineBoxStayUnderANotchsLimit_P4a(): Unit = runBlocking {
+    fun theEightStepsOfAFiveLineBoxStayUnderANotchsLimit_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -1586,7 +1599,7 @@ class OverlayCachedPaintTest {
      * rest, the act one notch away.
      */
     @Test
-    fun aConfirmsLongBodyIsReachedLineByLineAndATapOnItDoesNothing_P4a(): Unit = runBlocking {
+    fun aConfirmsLongBodyIsReachedLineByLineAndATapOnItDoesNothing_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             var acts = 0
@@ -1630,7 +1643,7 @@ class OverlayCachedPaintTest {
      * sleep alone (the box stayed up). P4bF: and a deck, which says nothing in the journal, ended the same ways and by a tap.
      */
     @Test
-    fun everyOtherEndOfAConfirmRunsNothingAndTheJournalSaysWhich_P4a(): Unit = runBlocking {
+    fun everyOtherEndOfAConfirmRunsNothingAndTheJournalSaysWhich_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             var acts = 0
@@ -1647,7 +1660,7 @@ class OverlayCachedPaintTest {
                 "a window opened" to { open("stage"); open("rows") },
                 "a new height" to { r.shell.updateSettings { it.copy(heightMode = if (it.heightMode == 352) 416 else 352) }; r.calm("a height") },
                 "a whole-panel mode" to { r.shell.services.runOnShell { r.shell.services.enterExclusive(stage) }; r.calm("the stage") },
-                "the glasses sleep" to { r.sim.setSilent(true); waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }; r.settle("asleep") },
+                "the glasses sleep" to { r.sim.setSilent(true); r.until(10_000, { "never asleep" }) { r.shell.glassesAsleep }; r.settle("asleep") },
                 "a new session" to { r.shell.stop(); r.shell.start(); r.calm("again") },
             )
             val tap = "his tap" to suspend { r.gesture(EvenHubMsg.EV_CLICK, "a tap") }
@@ -1669,7 +1682,7 @@ class OverlayCachedPaintTest {
                 assertEquals(false, r.shell.menuIsOpen, "$why: the box is gone")
                 assertEquals(if (deck) listOf() else listOf("'Delete it?'${if (second) ", second step" else ""}: closed — $why: nothing done"), confirmLines(r).drop(n), "$why: the journal's own line")
                 if (why == "an emergency alert") {
-                    waitUntil(10_000, 5, { "the alert takes focus" }) { r.shell.notifications.focused }
+                    r.until(10_000, { "the alert takes focus" }) { r.shell.notifications.focused }
                     r.gesture(EvenHubMsg.EV_CLICK, "dismissed"); r.calm("gone")
                 }
                 if (why == "the glasses sleep") { r.sim.setSilent(false, push = false); r.shell.stop(); r.shell.start(); r.calm("awake, a new session") }
@@ -1689,7 +1702,7 @@ class OverlayCachedPaintTest {
      * no frame goes out for the close. Red on `9fba16df`: the tap ran the act.
      */
     @Test
-    fun theGlassesSleepClosesAConfirm_P4aF(): Unit = runBlocking {
+    fun theGlassesSleepClosesAConfirm_P4aF(): Unit = virtualTest {
         val r = rig()
         try {
             var acts = 0; var taps = 0
@@ -1702,7 +1715,7 @@ class OverlayCachedPaintTest {
             assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, r.sample("the act") { r.shell.menuCursor })
             val n = r.all().size
             r.sim.setSilent(true)
-            waitUntil(10_000, 5, { "never asleep" }) { r.shell.glassesAsleep }
+            r.until(10_000, { "never asleep" }) { r.shell.glassesAsleep }
             r.settle("asleep")
             assertEquals(listOf<FlushRequest>(), r.all().drop(n), "no frame for the close")
             r.shell.postGesture(EvenHubMsg.EV_CLICK); r.settle("a tap on the dark panel")
@@ -1717,7 +1730,7 @@ class OverlayCachedPaintTest {
      * commit — a tap on Cancel asks for nothing else. Red on `e181161c`: the old height stayed until the window's next render.
      */
     @Test
-    fun aHeightChangedUnderAConfirmIsLaidOutAtItsCommit_P4b(): Unit = runBlocking {
+    fun aHeightChangedUnderAConfirmIsLaidOutAtItsCommit_P4b(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -1735,7 +1748,7 @@ class OverlayCachedPaintTest {
     /** P4a ("nothing is cut", and no work before the refusal): a title or an act wider than the widest box raises at the call,
      *  and the box that was up is still up. One that fits only past the least width gets the wider box. */
     @Test
-    fun aConfirmThatCannotBeDrawnWholeRaisesBeforeAnythingIsTouched_P4a(): Unit = runBlocking {
+    fun aConfirmThatCannotBeDrawnWholeRaisesBeforeAnythingIsTouched_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openMenu(menuSpec("actions"), w) } }
@@ -1789,7 +1802,7 @@ class OverlayCachedPaintTest {
     /** Tmux in front, the session `claude` open with its pane drawn. */
     private suspend fun tmuxUp(r: Rig, vararg names: String = arrayOf("claude", "spare")): Pair<wm.damage.core.windows.tmux.TmuxGlasses, TapedTmux> {
         val p = TapedTmux()
-        val w = wm.damage.core.windows.tmux.TmuxWindow(r.text, p, r.scope)
+        val w = wm.damage.core.windows.tmux.TmuxWindow(r.text, p, r.scope, r.vt::millis, r.vt.recordExecutor)
         r.shell.register(w)
         r.up("tmux")
         p.push(*names); r.calm("the sessions")
@@ -1813,7 +1826,7 @@ class OverlayCachedPaintTest {
      * (the cursor rested on Run: the tap ran it).
      */
     @Test
-    fun aTypedLineRestsOnCancelAndATapAtRestRunsNothing_P4a(): Unit = runBlocking {
+    fun aTypedLineRestsOnCancelAndATapAtRestRunsNothing_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
@@ -1825,7 +1838,7 @@ class OverlayCachedPaintTest {
             r.spy.injectText("Git status --short"); r.calm("the confirm again")
             assertEquals("Cancel" to 0, r.sample("at rest") { (r.shell.menuLabels.firstOrNull() ?: "") to r.shell.menuCursor })
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
-            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
+            r.until(10_000, { "the line run (${p.sent})" }) { p.sent.size == 2 }
             assertEquals(listOf("lit:claude:Git status --short", "keys:claude:Enter"), p.sent.toList(), "the line whole, then Enter")
             assertEquals("claude", w.title(), "watching it run")
             r.assertGlassMatchesBelief("the line run")
@@ -1838,7 +1851,7 @@ class OverlayCachedPaintTest {
      * first act ended it).
      */
     @Test
-    fun endingASessionAsksTwiceAndACloseForgetsTheFirst_P4a(): Unit = runBlocking {
+    fun endingASessionAsksTwiceAndACloseForgetsTheFirst_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
@@ -1862,7 +1875,7 @@ class OverlayCachedPaintTest {
             assertTrue(!r.shell.menuIsOpen && w.title().endsWith("· session"), "back in Session… (${w.title()})")
             firstAct()
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the second act")
-            waitUntil(10_000, 5, { "the session ended (${p.sent})" }) { p.sent.isNotEmpty() }
+            r.until(10_000, { "the session ended (${p.sent})" }) { p.sent.isNotEmpty() }
             r.calm("after the act")
             assertEquals(listOf("kill:claude"), p.sent.toList(), "the session the box named, once")
             assertEquals("sessions", w.title())
@@ -1882,7 +1895,7 @@ class OverlayCachedPaintTest {
      * view: "Nothing sent").
      */
     @Test
-    fun aTypedLineGoesWhereTheBoxSays_P4a(): Unit = runBlocking {
+    fun aTypedLineGoesWhereTheBoxSays_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
@@ -1897,7 +1910,7 @@ class OverlayCachedPaintTest {
                 swap(r, w, liveOn("claude", 1))
                 p.sent.clear()
                 stageAndMove(to)
-                waitUntil(10_000, 5, { "$what: the line run (${p.sent})" }) { p.sent.size == 2 }
+                r.until(10_000, { "$what: the line run (${p.sent})" }) { p.sent.size == 2 }
                 assertEquals(listOf("lit:claude:1:make", "keys:claude:1:Enter"), p.sent.toList(), "$what is in view: the line goes to the one the box named")
                 r.calm("$what: run")
             }
@@ -1907,7 +1920,7 @@ class OverlayCachedPaintTest {
     /** P4a: the same for ending a session — the one the box named, whichever is in view; one that has gone by then is tmux's own
      *  refusal, in words (P4aF, D110 item 4). Watched on the list level (the session in view was ended) and on `9fba16df`. */
     @Test
-    fun endingASessionEndsTheOneTheBoxNamed_P4a(): Unit = runBlocking {
+    fun endingASessionEndsTheOneTheBoxNamed_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
@@ -1921,7 +1934,7 @@ class OverlayCachedPaintTest {
                 r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the first act")
                 move()
                 r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "the second act")
-                waitUntil(10_000, 5, { "$what: the kill (${p.sent})" }) { p.sent.isNotEmpty() }
+                r.until(10_000, { "$what: the kill (${p.sent})" }) { p.sent.isNotEmpty() }
                 r.calm("$what: killed")
                 assertEquals(listOf("kill:claude"), p.sent.toList(), "$what: the one the box named, once")
             }
@@ -1932,7 +1945,7 @@ class OverlayCachedPaintTest {
     /** P4a (what K4 waits for): no Tmux confirm is a list — the level under the box stays Session…'s, and the box covers
      *  whatever list is in front, so slot 0 is nobody's. Watched on the list levels (a two-row list at depth 5). */
     @Test
-    fun noTmuxConfirmIsAList_P4a(): Unit = runBlocking {
+    fun noTmuxConfirmIsAList_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (w, _) = tmuxUp(r)
@@ -1968,7 +1981,7 @@ class OverlayCachedPaintTest {
     @Test
     fun thePaneBehindADeckComesUpFreshWithNoDim_P4bF() = paneBehindAConfirm(1, deck = true)
 
-    private fun paneBehindAConfirm(contract: Int, deck: Boolean = false): Unit = runBlocking {
+    private fun paneBehindAConfirm(contract: Int, deck: Boolean = false): Unit = virtualTest {
         val box = if (deck) "deck" else "confirm"
         val r = rig(contract)
         try {
@@ -1994,24 +2007,24 @@ class OverlayCachedPaintTest {
 
     /** P4a (D96 item 4): one typed line at a time — a second while the confirm is up is refused in words, the first kept. */
     @Test
-    fun aSecondTypedLineWhileTheFirstIsAskedIsRefusedInWords_P4a(): Unit = runBlocking {
+    fun aSecondTypedLineWhileTheFirstIsAskedIsRefusedInWords_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (_, p) = tmuxUp(r)
             r.spy.injectText("first"); r.calm("the confirm")
             r.spy.injectText("second")
-            waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow()})" }) { r.shell.noticesNow().any { "a confirm is open — answer it first" in it.body } }
+            r.until(10_000, { "the refusal (${r.noticesNow()})" }) { r.noticesNow().any { "a confirm is open — answer it first" in it.body } }
             r.calm("refused")
             assertEquals("in claude:\nfirst", r.sample("the box") { r.shell.menuConfirm!!.confirm.body }, "the first line is the one asked")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "run it")
-            waitUntil(10_000, 5, { "the line run (${p.sent})" }) { p.sent.size == 2 }
+            r.until(10_000, { "the line run (${p.sent})" }) { p.sent.size == 2 }
             assertEquals(listOf("lit:claude:first", "keys:claude:Enter"), p.sent.toList())
         } finally { r.close() }
     }
 
     /** P4a (D96 item 4, a rename): the new name is a typed line, asked the same way; the arming is spent by the line. */
     @Test
-    fun aRenameIsAskedInTheSameConfirm_P4a(): Unit = runBlocking {
+    fun aRenameIsAskedInTheSameConfirm_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
@@ -2021,7 +2034,7 @@ class OverlayCachedPaintTest {
             assertEquals(listOf("Rename the session?", "'claude' becomes:\nbuild two", "Rename", "false"),
                 r.sample("the box") { r.shell.menuConfirm!!.confirm.let { listOf(it.title, it.body, it.act, "${it.double}") } })
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the act"); r.gesture(EvenHubMsg.EV_CLICK, "rename")
-            waitUntil(10_000, 5, { "the rename (${p.sent})" }) { p.sent.isNotEmpty() }
+            r.until(10_000, { "the rename (${p.sent})" }) { p.sent.isNotEmpty() }
             assertEquals(listOf("ren:claude:build two"), p.sent.toList())
             r.spy.injectText("ls"); r.calm("the next line")
             assertEquals("Run this line?", r.sample("the next box") { r.shell.menuTitle!! }, "the arming was for one line")
@@ -2034,7 +2047,7 @@ class OverlayCachedPaintTest {
      * notch [110, 316, 166, 75] B, cancel 440 B, the act 312 B; a typed line open 247 B, run 1,235 B.
      */
     @Test
-    fun aTmuxConfirmsPricesAsAPopover_P4a(): Unit = runBlocking {
+    fun aTmuxConfirmsPricesAsAPopover_P4a(): Unit = virtualTest {
         val r = rig()
         try {
             val (w, p) = tmuxUp(r)
@@ -2099,19 +2112,19 @@ class OverlayCachedPaintTest {
      * (the menu's commit keeps the dim; the box lands from the async answer), one notch, the close. Simulator, contract 2.
      */
     @Test
-    fun theStatsBoxesPrices_P4b(): Unit = runBlocking {
+    fun theStatsBoxesPrices_P4b(): Unit = runBlocking {   // real time: Files and Torrents work on Dispatchers.IO and keep their records on the shared record thread
         val r = rig()
         try {
             val (f, t) = statsWindows(r)
             fun bytes(x: Read) = x.flushes.map(::batchBytes)
-            waitUntil(10_000, 5, { "files: ${f.title()}" }) { "1 locations" in f.summary().line }; r.calm("the locations")
+            r.until(10_000, { "files: ${f.title()}" }) { "1 locations" in f.summary().line }; r.calm("the locations")
             r.gesture(EvenHubMsg.EV_CLICK, "the folder")
-            waitUntil(10_000, 5, { "the folder: ${f.title()}" }) { "1 files" in f.summary().detail }; r.calm("the folder")
+            r.until(10_000, { "the folder: ${f.title()}" }) { "1 files" in f.summary().detail }; r.calm("the folder")
             r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "onto a.txt")
             suspend fun walk(what: String, words: List<String>, menu: suspend () -> Unit) {
                 suspend fun stats() {
                     r.gesture(EvenHubMsg.EV_CLICK, "Stats")
-                    waitUntil(10_000, 5, { "$what: the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }
+                    r.until(10_000, { "$what: the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }
                     r.calm("$what: the Stats deck")
                 }
                 repeat(2) { menu(); stats(); r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a notch"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away") }
@@ -2130,7 +2143,7 @@ class OverlayCachedPaintTest {
             }
             walk("Files", listOf("a.txt", "Size", "Modified", "Mode", "Owner", "Kind")) { r.gesture(EvenHubMsg.EV_CLICK, "a.txt's menu"); toRow(r, "Stats") }
             r.shell.services.runOnShell { r.shell.services.openWindow("torrents", null) }
-            waitUntil(10_000, 5, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
+            r.until(10_000, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
             r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to the menu row")
             walk("Torrents", listOf("qBittorrent", "Down", "Up", "Session", "All", "Ratio", "Peers", "Seeding", "Version", "", "TorrentLeech", "Uploaded", "Downloaded", "Ratio", "Points", "Class")) { r.gesture(EvenHubMsg.EV_CLICK, "the Torrents menu"); toRow(r, "Stats") }
         } finally { r.close() }
@@ -2142,19 +2155,19 @@ class OverlayCachedPaintTest {
      * brings the list up as the last poll left it. Red on `16f23699`; the figures of both are in the stage's report.
      */
     @Test
-    fun torrentsPollsSendNothingBehindItsStats_P4bF(): Unit = runBlocking {
+    fun torrentsPollsSendNothingBehindItsStats_P4bF(): Unit = runBlocking {   // real time: Files and Torrents work on Dispatchers.IO and keep their records on the shared record thread
         val r = rig()
         try {
             val c = TorrentsTest.FakeTorrents()
             val (_, t) = statsWindows(r, c)
             r.shell.services.runOnShell { r.shell.services.openWindow("torrents", null) }
-            waitUntil(10_000, 5, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
+            r.until(10_000, { "torrents: ${t.title()}" }) { t.title() == "transfers" }; r.calm("the transfers")
             var polls = 0
             fun poll() { polls++; c.push(c.transfers.map { if (it.hash == "aa01") it.copy(progress = 0.47 + polls * 0.01, downloaded = it.downloaded + 64_000_000, dlSpeed = 1_250_000L + polls * 110_000, eta = 2_700L - polls * 60) else it }) }
             repeat(6) { poll(); r.calm("warm") }
             val bare = (1..3).map { r.step("a poll, nothing over the list") { poll() } }
             r.gesture(EvenHubMsg.EV_SCROLL_TOP, "wrap to the menu row"); r.gesture(EvenHubMsg.EV_CLICK, "the Torrents menu"); toRow(r, "Stats"); r.gesture(EvenHubMsg.EV_CLICK, "Stats")
-            waitUntil(10_000, 5, { "the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }; r.calm("the Stats deck")
+            r.until(10_000, { "the Stats deck (${r.shell.menuTitle})" }) { r.shell.deckWords.isNotEmpty() }; r.calm("the Stats deck")
             val behind = (1..3).map { r.step("a poll behind the deck") { poll() } }
             println("OverlayCachedPaintTest: P4bF, three Torrents polls (measured, simulator): nothing over the list ${bare.map(::price)}; behind its Stats ${behind.map(::price)} — ${behind.map { it.shapes() }}")
             val sent = behind.sumOf { it.flushes.size }
@@ -2170,7 +2183,7 @@ class OverlayCachedPaintTest {
      * stays at either end; a notice that arrives sits beneath it and a typed line is refused in words, as over a menu; a tap closes it.
      */
     @Test
-    fun aDeckIsReadToItsLastLineAndATapClosesIt_P4b(): Unit = runBlocking {
+    fun aDeckIsReadToItsLastLineAndATapClosesIt_P4b(): Unit = virtualTest {
         val r = rig()
         try {
             var taps = 0
@@ -2189,7 +2202,7 @@ class OverlayCachedPaintTest {
             repeat(b.hidden + 1) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "down the body") }
             assertEquals(b.hidden, r.sample("the last lines") { m.scroll }, "the last line is in sight, and a notch past it stays")
             r.assertGlassMatchesBelief("the deck's end")
-            r.spy.injectText("a line"); waitUntil(10_000, 5, { "the refusal (${r.shell.noticesNow().map { it.body }})" }) { r.shell.noticesNow().any { "Stats is open — close it first" in it.body } }
+            r.spy.injectText("a line"); r.until(10_000, { "the refusal (${r.noticesNow().map { it.body }})" }) { r.noticesNow().any { "Stats is open — close it first" in it.body } }
             r.calm("the refusal, beneath the deck")
             assertEquals(true to true, r.sample("beneath") { r.shell.deckWords.isNotEmpty() to r.shell.notifications.active }, "the notice is shown beneath; the deck keeps the gestures")
             r.gesture(EvenHubMsg.EV_CLICK, "a tap")
@@ -2204,18 +2217,18 @@ class OverlayCachedPaintTest {
      * a notch at most 500 B, and the long card wrapped once, not at the notch.
      */
     @Test
-    fun aDecksCardOpensFromItsNoticeAndANotchInsideALongOneIsSmall_P6b(): Unit = runBlocking {
+    fun aDecksCardOpensFromItsNoticeAndANotchInsideALongOneIsSmall_P6b(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
             r.shell.register(rows)
             r.up()
             val cards = mapOf("decks/h1" to CARD_08H, "decks/i1" to longCard("i1"))
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             suspend fun open(thread: String, what: String): Read {
                 r.shell.noticeFromRecord(deckNotice(thread))
-                waitUntil(10_000, 5, { "$what: the box with its card" }) { r.shell.onLoop { r.shell.notifications.focused && r.shell.notifications.current?.deck != null } }
+                r.until(10_000, { "$what: the box with its card" }) { r.onLoop { r.shell.notifications.focused && r.shell.notifications.current?.deck != null } }
                 r.calm("$what: the box")
                 return r.step(what) { r.gesture(EvenHubMsg.EV_CLICK, "$what: the tap") }
             }
@@ -2247,7 +2260,7 @@ class OverlayCachedPaintTest {
      * notch through a line chart's plot, its slices moved a line as text is.
      */
     @Test
-    fun aChartCardOpensFromItsNoticeAndANotchMovesItsPlotByALine_P6d(): Unit = runBlocking {
+    fun aChartCardOpensFromItsNoticeAndANotchMovesItsPlotByALine_P6d(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -2259,11 +2272,11 @@ class OverlayCachedPaintTest {
                 val more = (1..6).map { kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"k$it","kind":"kv","key":"Gate $it","value":"$it min"}""") }
                 JsonObject(c + ("document" to JsonObject(doc + ("blocks" to kotlinx.serialization.json.JsonArray((doc["blocks"] as kotlinx.serialization.json.JsonArray) + more)))))
             })
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             suspend fun open(thread: String, what: String): Read {
                 r.shell.noticeFromRecord(deckNotice(thread))
-                waitUntil(10_000, 5, { "$what: the box with its card" }) { r.shell.onLoop { r.shell.notifications.focused && r.shell.notifications.current?.deck != null } }
+                r.until(10_000, { "$what: the box with its card" }) { r.onLoop { r.shell.notifications.focused && r.shell.notifications.current?.deck != null } }
                 r.calm("$what: the box")
                 return r.step(what) { r.gesture(EvenHubMsg.EV_CLICK, "$what: the tap") }
             }
@@ -2299,7 +2312,7 @@ class OverlayCachedPaintTest {
      * that pumped the next dark line — so the pin reads the shell's own pump (without it each dark line waits for the 5 s tick).
      */
     @Test
-    fun anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d(): Unit = runBlocking {
+    fun anImageCardOpensOnItsTextAndItsPictureLandsALineAFlush_P6d(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -2309,14 +2322,14 @@ class OverlayCachedPaintTest {
                 "decks/tall" to imageCard("tall", 6), "decks/tall/0" to wm.damage.core.app.Decks.describePicture("tall", 0, IMAGE_STRIP),
                 "decks/gone" to imageCard("gone", 0),
                 "decks/dark" to imageCard("dark", 0, h = DARK_BAND_STRIP.h), "decks/dark/0" to wm.damage.core.app.Decks.describePicture("dark", 0, DARK_BAND_STRIP))
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             fun pictureLines() = m.bodyOf(m.current()!!, r.shell.layout)!!.let { b ->
                 b.lines.subList(m.scroll, m.scroll + b.visible).count { it.art?.image != null } }
             suspend fun open(thread: String, what: String, landed: Boolean = true): Read {
                 r.shell.noticeFromRecord(deckNotice(thread))
-                waitUntil(10_000, 5, { "$what: the box with its card${if (landed) " and its picture" else ""}" }) { r.shell.onLoop {
+                r.until(10_000, { "$what: the box with its card${if (landed) " and its picture" else ""}" }) { r.onLoop {
                     val d = r.shell.notifications.current?.deck
                     r.shell.notifications.focused && d != null && (!landed || d.blocks.any { it is Block.Image && it.pixels != null }) } }
                 r.calm("$what: the box")
@@ -2346,22 +2359,21 @@ class OverlayCachedPaintTest {
             // before the idle tick, 5 s, and each such line would wait for one. Read off the loop: a sample posts a message.
             r.sim.batteryPct = 200
             r.shell.noticeFromRecord(deckNotice("dark"))
-            waitUntil(10_000, 5, { "the dark card's box with its card and its picture" }) { r.shell.onLoop {
+            r.until(10_000, { "the dark card's box with its card and its picture" }) { r.onLoop {
                 val d = r.shell.notifications.current?.deck
                 r.shell.notifications.focused && d != null && d.blocks.any { it is Block.Image && it.pixels != null } } }
             r.calm("the dark card's box")
             val n0 = r.all().size
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             r.shell.postGesture(EvenHubMsg.EV_CLICK)
-            var landedAll = false                            // POP P6eF (the review's b5a): decided on the answer that ended the wait
-            while (!landedAll && System.currentTimeMillis() - t0 < 3_000) { landedAll = r.shell.isQuiescent(); if (!landedAll) delay(5) }
-            val darkMs = System.currentTimeMillis() - t0
-            assertTrue(landedAll, "the dark picture's lines waited for another message: not landed ${darkMs} ms after the tap " +
-                "(${r.shell.quiescenceReport()})")
+            // decided on the evaluation that ended the wait
+            r.until(3_000, { "the dark picture's lines waited for another message: not landed ${r.vt.millis() - t0} ms after the tap " +
+                "(${r.shell.quiescenceReport()})" }) { r.shell.isQuiescent() }
+            val darkMs = r.vt.millis() - t0
             r.calm("the card of a picture dark between its edges")
             val dark = Read(r.all().drop(n0), emptyList())
             r.sim.batteryPct = 87
-            println("OverlayCachedPaintTest: P6dF, a card whose picture is dark between its edges at 480 (measured, simulator): landed " +
+            println("OverlayCachedPaintTest: P6dF, a card whose picture is dark between its edges at 480 (simulator, the rig's clock — stepped): landed " +
                 "$darkMs ms after the tap, flushes ${dark.flushes.map { batchBytes(it) }} — ${dark.shapes()}")
             assertEquals(r.sample("in sight") { pictureLines() }, r.sample("landed") { m.landed.size }, "every line of the dark picture landed")
             r.assertGlassMatchesBelief("the card of a picture dark between its edges (its last line's ink with it)")
@@ -2381,7 +2393,7 @@ class OverlayCachedPaintTest {
             assertTrue(n1 >= 0, "the hold: cache work was on its way at every try — ${r.shell.quiescenceReport()}")
             r.shell.services.runOnShell { held.pixels = wm.damage.core.windows.feed.Strips.unpack(DARK_BAND_STRIP) }
             delay(400)
-            val landedHeld = r.shell.onLoop { m.landed }              // read before this message's own pump
+            val landedHeld = r.onLoop { m.landed }              // read before this message's own pump
             val heldSent = r.all().drop(n1)
             r.link.release()
             r.calm("the held card, its answers released")
@@ -2435,7 +2447,7 @@ class OverlayCachedPaintTest {
      *  as the step that opened it. */
     private suspend fun openFromNotice(r: Rig, thread: String, what: String, pictures: Boolean = false): Read {
         r.shell.noticeFromRecord(deckNotice(thread))
-        waitUntil(10_000, 5, { "$what: the box with its card" }) { r.shell.onLoop {
+        r.until(10_000, { "$what: the box with its card" }) { r.onLoop {
             val d = r.shell.notifications.current?.deck
             r.shell.notifications.focused && d != null && (!pictures || d.blocks.filterIsInstance<Block.Image>().all { it.pixels != null }) } }
         r.calm("$what: the box")
@@ -2528,14 +2540,14 @@ class OverlayCachedPaintTest {
      * and no draw twice. At 352 and 480 the same pins for a confirm's body, a deck and a chart card.
      */
     @Test
-    fun aNotchInsideABoxIsACopyAndAFillAtEveryHeight_P6e(): Unit = runBlocking {
+    fun aNotchInsideABoxIsACopyAndAFillAtEveryHeight_P6e(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true).also { w -> w.onTap = { it.openConfirm(confirm(longBody), w) {} } }
             r.shell.register(rows)
             r.up()
             val cards = p6eCards(listOf(288, 352, 416, 480))
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             suspend fun at(what: String) = bodyAt(r, what)
@@ -2611,20 +2623,20 @@ class OverlayCachedPaintTest {
      * entering line as draws. None grows, each first flush is under its bound, the glass is the truth.
      */
     @Test
-    fun aRowsRecordStaysInsideItsPitchSoANotchGoesAsDraws_P7c(): Unit = runBlocking {
+    fun aRowsRecordStaysInsideItsPitchSoANotchGoesAsDraws_P7c(): Unit = virtualTest {
         val r = rig(base = OddInk())
         try {
             val rows = Rows(r.text, wide = true)
             r.shell.register(rows)
             r.up()
             val cards = p6eCards(listOf(288, 480)) + listOf(288, 480).associate { "decks/t$it" to variedCard("t$it") }
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             fun grew(x: Read) = x.misses.filter { "growing" in it }
             r.shell.postNotice(Notifications.Notice("DAMAGE · bastion", "rows", "Grey tank nearly full, empty it at the next dump station on the road north before the weekend", "14:32",
                 gatedBy = "Bastion", actions = listOf(Notifications.HostAction("ack", "Acknowledge", "grey_full/3"))))
-            waitUntil(10_000, 5, { "the box with rows takes focus" }) { r.shell.onLoop { r.shell.notifications.focused } }
+            r.until(10_000, { "the box with rows takes focus" }) { r.onLoop { r.shell.notifications.focused } }
             r.calm("the box with rows")
             val row = r.step("a notice's cursor") { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "a row down") }
             println("OverlayCachedPaintTest: P7c, a notice's cursor over its rows, a face inking 25 (measured, simulator): ${price(row)} misses ${row.misses}")
@@ -2632,7 +2644,7 @@ class OverlayCachedPaintTest {
             assertTrue(batchBytes(row.flushes.first()) <= P7C_NOTCH, "a notice's cursor: its first flush at most $P7C_NOTCH B: ${price(row)}")
             r.assertGlassIsTruth("a notice's cursor")
             r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the box dismissed")
-            waitUntil(10_000, 5, { "the box with rows dismissed" }) { r.shell.onLoop { !r.shell.notifications.active } }
+            r.until(10_000, { "the box with rows dismissed" }) { r.onLoop { !r.shell.notifications.active } }
             r.calm("no box")
             for (h in listOf(288, 480)) {
                 r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
@@ -2684,14 +2696,14 @@ class OverlayCachedPaintTest {
      * frame — leave the glass the truth, every picture line in sight drawn and no draw twice.
      */
     @Test
-    fun aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e(): Unit = runBlocking {
+    fun aNotchOverAPictureKeepsItsLinesAndOnlyTheLineThatEntersLands_P6e(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
             r.shell.register(rows)
             r.up()
             val cards = p6eCards(listOf(352, 480))
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             class At(val body: Rect, val scroll: Int, val visible: Int, val pitch: Int, val pic: IntRange, val landed: Set<Int>)
@@ -2755,7 +2767,7 @@ class OverlayCachedPaintTest {
      * of the second); every picture line in sight drawn, the second unchanged on the glass, the glass the truth.
      */
     @Test
-    fun twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e(): Unit = runBlocking {
+    fun twoPicturesWhosePixelsComeSecondFirstLandEachLineOnce_P6e(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -2804,7 +2816,7 @@ class OverlayCachedPaintTest {
      * pins are read, so the tree without the cure prints all eight.
      */
     @Test
-    fun aNotchInACardOverABoxBeneathItIsACopyAtEveryHeight_P6eF(): Unit = runBlocking {
+    fun aNotchInACardOverABoxBeneathItIsACopyAtEveryHeight_P6eF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -2815,7 +2827,7 @@ class OverlayCachedPaintTest {
             val heights = listOf(288, 352, 416, 480)
             val cards = heights.flatMap { h -> listOf("a$h", "f$h").flatMap { id -> listOf("decks/$id" to photoCard(id),
                 "decks/$id/0" to wm.damage.core.app.Decks.describePicture(id, 0, PHOTO_STRIP)) } }.toMap()
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             class At(val body: Rect, val pitch: Int, val scroll: Int, val visible: Int, val pic: List<Int>, val plane: Int, val beneath: Compositor.PlaneRegion?, val landed: Set<Int>)
@@ -2852,7 +2864,7 @@ class OverlayCachedPaintTest {
                 // the ask's card row: the card at the Claude Depth's default, 0, the ask beneath it one step back, 4
                 r.shell.updateSettings { it.copy(appStyles = emptyMap()) }
                 r.shell.noticeFromRecord(askNotice("a$h"))
-                waitUntil(10_000, 5, { "the ask at $h with its card and its picture" }) { r.shell.onLoop {
+                r.until(10_000, { "the ask at $h with its card and its picture" }) { r.onLoop {
                     val d = r.shell.notifications.current?.deck
                     d != null && d.blocks.filterIsInstance<Block.Image>().all { it.pixels != null } } }
                 graceToFocus(r, "the ask at $h")
@@ -2867,7 +2879,7 @@ class OverlayCachedPaintTest {
                 r.step("a notice at $h") { r.shell.postNotice(longNotice("n$h")) }
                 assertTrue(r.sample("the notice") { r.shell.notifications.active && !r.shell.notifications.focused }, "a notice on screen, in its grace, at $h")
                 r.shell.services.runOnShell { r.shell.services.openCard("decks/f$h", rows) { error("a card is no text") } }
-                waitUntil(10_000, 5, { "the card from Files at $h" }) { r.shell.onLoop { r.shell.menuIsOpen && m.current() is DeckSpec } }
+                r.until(10_000, { "the card from Files at $h" }) { r.onLoop { r.shell.menuIsOpen && m.current() is DeckSpec } }
                 r.calm("the card from Files at $h")
                 notch("a notch in the card from Files over a notice at $h")
                 r.gesture(EvenHubMsg.EV_CLICK, "the card closed, the notice up again at $h")
@@ -2939,7 +2951,7 @@ class OverlayCachedPaintTest {
      * surface's own default cap, 480, at every value).
      */
     @Test
-    fun aDeckMeasuresToThePopoverWidthRowAndACardToTheClaudeRow_P7w(): Unit = runBlocking {
+    fun aDeckMeasuresToThePopoverWidthRowAndACardToTheClaudeRow_P7w(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -2947,7 +2959,7 @@ class OverlayCachedPaintTest {
             r.up()
             r.shell.updateSettings { it.copy(depth = 0) }
             val cards = (1..3).associate { "decks/w$it" to wideCard("w$it") }
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             suspend fun boxW(what: String): Int = r.sample(what) { m.rect(r.shell.layout)!!.w }
@@ -2982,7 +2994,7 @@ class OverlayCachedPaintTest {
      * with the edge taken out of the width (the card 608 wide at plane 12 reaches x 4).
      */
     @Test
-    fun theWidestBoxStaysInsideTheEdgeAtItsDepthAndTheGlassIsTruth_P7w(): Unit = runBlocking {
+    fun theWidestBoxStaysInsideTheEdgeAtItsDepthAndTheGlassIsTruth_P7w(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -2992,7 +3004,7 @@ class OverlayCachedPaintTest {
             r.shell.updateSettings { it.copy(depth = 16, popoverWidth = 608) }
             val heights = listOf(288, 352, 416, 480)
             val cards = heights.flatMap { h -> listOf("decks/c$h" to wideCard("c$h"), "decks/a$h" to wideCard("a$h")) }.toMap()
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             suspend fun inside(what: String, plane: Int) {
@@ -3013,11 +3025,11 @@ class OverlayCachedPaintTest {
                 r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "away at $h")
                 r.shell.updateSettings { it.withAppStyle(wm.damage.core.shell.SettingsCore.CLAUDE) { a -> a.copy(depth = 12) } }
                 r.shell.services.runOnShell { r.shell.services.openCard("decks/c$h", rows) { error("a card is no text") } }
-                waitUntil(10_000, 5, { "the card at $h" }) { r.shell.onLoop { r.shell.menuIsOpen && m.current() is DeckSpec } }
+                r.until(10_000, { "the card at $h" }) { r.onLoop { r.shell.menuIsOpen && m.current() is DeckSpec } }
                 inside("a card at its Depth 12, Global 16, at $h", 12)
                 r.gesture(EvenHubMsg.EV_CLICK, "closed at $h")
                 r.shell.noticeFromRecord(askNotice("a$h"))
-                waitUntil(10_000, 5, { "the ask at $h with its card" }) { r.shell.onLoop { r.shell.notifications.current?.deck != null } }
+                r.until(10_000, { "the ask at $h with its card" }) { r.onLoop { r.shell.notifications.current?.deck != null } }
                 graceToFocus(r, "the ask at $h")
                 r.gesture(EvenHubMsg.EV_CLICK, "its card row at $h")
                 assertTrue(r.sample("the card") { r.shell.menuIsOpen && m.current() is DeckSpec }, "the card opened over its ask at $h")
@@ -3039,7 +3051,7 @@ class OverlayCachedPaintTest {
      * right 72 columns not drawn).
      */
     @Test
-    fun aBoxThatHoldsAPictureIsNeverNarrowerThanItsPicture_P7G(): Unit = runBlocking {
+    fun aBoxThatHoldsAPictureIsNeverNarrowerThanItsPicture_P7G(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -3049,7 +3061,7 @@ class OverlayCachedPaintTest {
             val ids = heights.flatMap { h -> listOf(480, 248).map { w -> "q$w-$h" } }
             val cards = ids.flatMap { id -> listOf("decks/$id" to photoCard(id),
                 "decks/$id/0" to wm.damage.core.app.Decks.describePicture(id, 0, PHOTO_STRIP)) }.toMap()
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             class Seen(val box: Rect, val body: Rect, val zone: Rect, val glass: List<IntArray>)
@@ -3094,14 +3106,14 @@ class OverlayCachedPaintTest {
      * [TEXT_NOTCH] — and the glass the truth on both lenses.
      */
     @Test
-    fun aNotchInsideTheNarrowestAndTheWidestCardIsACopyAndAFill_P7w(): Unit = runBlocking {
+    fun aNotchInsideTheNarrowestAndTheWidestCardIsACopyAndAFill_P7w(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
             r.shell.register(rows)
             r.up()
             val cards = listOf(352, 480).flatMap { h -> listOf(248, 608).map { w -> "decks/n$h-$w" to wideCard("n$h-$w", 40) } }.toMap()
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             for (h in listOf(352, 480)) for (w in listOf(248, 608)) {
                 r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
@@ -3124,7 +3136,7 @@ class OverlayCachedPaintTest {
      * fails at 480 is the lead's finding: it is said, never loosened.
      */
     @Test
-    fun theBoxesPricesAtTheTwoWidths_P7w(): Unit = runBlocking {
+    fun theBoxesPricesAtTheTwoWidths_P7w(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
@@ -3132,7 +3144,7 @@ class OverlayCachedPaintTest {
             r.up()
             r.shell.updateSettings { it.copy(depth = 0) }
             val cards = (1..4).associate { "decks/p$it" to wideCard("p$it", 40) }
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             fun bytes(x: Read) = x.flushes.map(::batchBytes)
             val over = ArrayList<String>()
@@ -3173,14 +3185,14 @@ class OverlayCachedPaintTest {
      * `Claude` row changed under an open card the same. Watched red with the width out of the wrap's key (the old wrap kept: 480 wide).
      */
     @Test
-    fun aWidthChangedUnderAnOpenBoxWrapsItAgainAtTheNextPaint_P7w(): Unit = runBlocking {
+    fun aWidthChangedUnderAnOpenBoxWrapsItAgainAtTheNextPaint_P7w(): Unit = virtualTest {
         val r = rig()
         try {
             val rows = Rows(r.text, wide = true)
             r.shell.register(rows)
             r.up()
             val cards = mapOf("decks/r1" to wideCard("r1"))
-            val f = wm.damage.core.app.DeckFetch.local { s -> cards[s] }
+            val f = r.deckFetch { s -> cards[s] }
             r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
             val m = r.shell.menu
             suspend fun box(what: String) = r.sample(what) { m.rect(r.shell.layout)!!.w to m.bodyOf(m.current()!!, r.shell.layout)!!.lines }
@@ -3211,7 +3223,7 @@ class OverlayCachedPaintTest {
      *  Open where it does. Read on the glass: the rig's face gives every character its own width, so where the row's ink
      *  ends names the word. Watched on `eb7c477b` (Open on both). */
     @Test
-    fun theFirstRowSaysWhatItDoes_P3bF(): Unit = runBlocking {
+    fun theFirstRowSaysWhatItDoes_P3bF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3255,7 +3267,7 @@ class OverlayCachedPaintTest {
      * report (bytes, not pinned: the chrome's readouts ride some flushes). Watched to fail with rows drawn on every box.
      */
     @Test
-    fun aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b(): Unit = runBlocking {
+    fun aNoticeWithoutActionsIsTodaysBoxPixelForPixel_P3b(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3358,7 +3370,7 @@ class OverlayCachedPaintTest {
      * queued unshown behind the menu (`handleNotice`'s `show = false`). Prints the first flushes the report quotes.
      */
     @Test
-    fun aNoticeArrivingOverAMenuShowsBeneathItAndComesUpAtItsClose_P3a(): Unit = runBlocking {
+    fun aNoticeArrivingOverAMenuShowsBeneathItAndComesUpAtItsClose_P3a(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3414,7 +3426,7 @@ class OverlayCachedPaintTest {
      * the unfixed tree: the box lifted and queued ("decision-6"). Prints the open's and the close's flushes.
      */
     @Test
-    fun aMenuOpenedOverAShownNoticeKeepsItBeneathOneStepBack_P3a(): Unit = runBlocking {
+    fun aMenuOpenedOverAShownNoticeKeepsItBeneathOneStepBack_P3a(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3461,7 +3473,7 @@ class OverlayCachedPaintTest {
      * (the tap would have opened the notice and the double dismissed it read). Prints the commit's flushes.
      */
     @Test
-    fun aCommitThatChangesTheWindowGivesTheBoxBeneathItsGraceAndTheNextGesturesToTheWindow_P3aF(): Unit = runBlocking {
+    fun aCommitThatChangesTheWindowGivesTheBoxBeneathItsGraceAndTheNextGesturesToTheWindow_P3aF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3503,7 +3515,7 @@ class OverlayCachedPaintTest {
      * Main); the box takes focus only at the grace's end. Watched on the unfixed tree: focus in the closing flush.
      */
     @Test
-    fun aCancelGivesTheBoxBeneathItsGraceAndTheNextGesturesToTheWindow_P3aF(): Unit = runBlocking {
+    fun aCancelGivesTheBoxBeneathItsGraceAndTheNextGesturesToTheWindow_P3aF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3535,7 +3547,7 @@ class OverlayCachedPaintTest {
      * `P3a-keepdim-close-grace` and `P3a-kept-dim-repaint`.
      */
     @Test
-    fun aCommitThatOpensAConfirmKeepsTheBoxBeneathIt_P3aF(): Unit = runBlocking {
+    fun aCommitThatOpensAConfirmKeepsTheBoxBeneathIt_P3aF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3564,7 +3576,7 @@ class OverlayCachedPaintTest {
      * `P3a-kept-dim-repaint`.
      */
     @Test
-    fun aMenuOverAMenuKeepsTheBoxBeneathDimmed_P3aF(): Unit = runBlocking {
+    fun aMenuOverAMenuKeepsTheBoxBeneathDimmed_P3aF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3587,7 +3599,7 @@ class OverlayCachedPaintTest {
      * content's plane 0 — never behind the content. Watched by the row `P3a-recede-behind-content`.
      */
     @Test
-    fun aBoxBeneathAMenuNeverSitsBehindTheContentAtAWindowsDepthZero_P3aF(): Unit = runBlocking {
+    fun aBoxBeneathAMenuNeverSitsBehindTheContentAtAWindowsDepthZero_P3aF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3611,7 +3623,7 @@ class OverlayCachedPaintTest {
      * Watched by the row `P3a-withdraw-next-unfurls`.
      */
     @Test
-    fun aWithdrawBeneathAMenuShowsTheNextBoxBeneathWhole_P3aF(): Unit = runBlocking {
+    fun aWithdrawBeneathAMenuShowsTheNextBoxBeneathWhole_P3aF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3641,7 +3653,7 @@ class OverlayCachedPaintTest {
      * unfixed tree: the box left without a timer until his next input.
      */
     @Test
-    fun aRelayoutUnderAMenuGivesTheBoxBeneathItsGrace_P3aF(): Unit = runBlocking {
+    fun aRelayoutUnderAMenuGivesTheBoxBeneathItsGrace_P3aF(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3665,7 +3677,7 @@ class OverlayCachedPaintTest {
      * back. Watched: the withdraw folding the box beneath like a shown one (`silent = quiet` alone).
      */
     @Test
-    fun aWithdrawOfTheBoxBeneathAMenuDropsItAndLeavesTheMenuWhole_P3a(): Unit = runBlocking {
+    fun aWithdrawOfTheBoxBeneathAMenuDropsItAndLeavesTheMenuWhole_P3a(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3698,7 +3710,7 @@ class OverlayCachedPaintTest {
      * window with its grace (the start is no dismiss: no focus), no dim left behind.
      */
     @Test
-    fun aSessionStartWithABoxBeneathAMenuBringsTheBoxBackWithItsGrace_P3a(): Unit = runBlocking {
+    fun aSessionStartWithABoxBeneathAMenuBringsTheBoxBackWithItsGrace_P3a(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3722,7 +3734,7 @@ class OverlayCachedPaintTest {
     /** P3a: an emergency over a menu with a box beneath it cancels the menu, parks the box in the queue and shows first
      *  (`handleNotice`, as built before P3a: kept green on the new paths). */
     @Test
-    fun anEmergencyOverAMenuWithABoxBeneathShowsFirst_P3a(): Unit = runBlocking {
+    fun anEmergencyOverAMenuWithABoxBeneathShowsFirst_P3a(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.graceByHand = true
@@ -3748,7 +3760,7 @@ class OverlayCachedPaintTest {
      * ships as a draw; no proof is refused for a stale record.
      */
     @Test
-    fun aPreviewBehindTheWheelLeavesNoProofMiss(): Unit = runBlocking {
+    fun aPreviewBehindTheWheelLeavesNoProofMiss(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.register(Rows(r.text, wide = true, id = "rows", tag = "Ra"))
@@ -3781,7 +3793,7 @@ class OverlayCachedPaintTest {
      * A list, a document and a canvas.
      */
     @Test
-    fun aWindowOpenedFromMainDrawsEachStringOnce(): Unit = runBlocking {
+    fun aWindowOpenedFromMainDrawsEachStringOnce(): Unit = virtualTest {
         for (kind in listOf("rows", "doc", "canvas")) {
             val r = rig()
             try {
@@ -3805,7 +3817,7 @@ class OverlayCachedPaintTest {
      * strings.
      */
     @Test
-    fun notchesInOneFrameLeaveOneLens(): Unit = runBlocking {
+    fun notchesInOneFrameLeaveOneLens(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.register(Rows(r.text, wide = true))
@@ -3831,7 +3843,7 @@ class OverlayCachedPaintTest {
      * 0.63 the entry shipped each string twice.
      */
     @Test
-    fun anExclusiveEntryFromAMenuCommitDrawsEachStringOnce(): Unit = runBlocking {
+    fun anExclusiveEntryFromAMenuCommitDrawsEachStringOnce(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.register(Stage(r.text))
@@ -3856,7 +3868,7 @@ class OverlayCachedPaintTest {
      * of it would be tried against the strings Main had just recorded there.
      */
     @Test
-    fun silentEnteredInTheFrameThatPaintedMainLeavesNoFailedProof(): Unit = runBlocking {
+    fun silentEnteredInTheFrameThatPaintedMainLeavesNoFailedProof(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.register(Rows(r.text, wide = true))
@@ -3889,7 +3901,7 @@ class OverlayCachedPaintTest {
      * accident. Mutation watched: the drop removed.
      */
     @Test
-    fun twoRepaintsOfAWholePanelModesBandInOneFrameLeaveOneSetOfRecords(): Unit = runBlocking {
+    fun twoRepaintsOfAWholePanelModesBandInOneFrameLeaveOneSetOfRecords(): Unit = virtualTest {
         val r = rig(base = SoftText())
         try {
             val w = Ticker(r.text)
@@ -3932,7 +3944,7 @@ class OverlayCachedPaintTest {
      * Mutation watched: the repaint removed from the arm.
      */
     @Test
-    fun aSettingThatRepaintsTheSilentSurfaceLeavesItsShownNoticeUp(): Unit = runBlocking {
+    fun aSettingThatRepaintsTheSilentSurfaceLeavesItsShownNoticeUp(): Unit = virtualTest {
         val r = rig()
         try {
             r.shell.register(Rows(r.text, wide = true))
@@ -3993,7 +4005,7 @@ class OverlayCachedPaintTest {
      * cached path would be tried against the strip's records and refused. Both contracts.
      */
     @Test
-    fun aCanvasNotchUnderSplitFillLeavesNoFailedProof(): Unit = runBlocking {
+    fun aCanvasNotchUnderSplitFillLeavesNoFailedProof(): Unit = virtualTest {
         for (contract in intArrayOf(0, 2)) {
             val (r, c) = canvasRig(contract)
             try {
@@ -4015,7 +4027,7 @@ class OverlayCachedPaintTest {
      * by any region was damage).
      */
     @Test
-    fun aCanvasMovedUnderANoticeInItsGraceIsOneCopyAndTheGlassIsTruth_P7(): Unit = runBlocking {
+    fun aCanvasMovedUnderANoticeInItsGraceIsOneCopyAndTheGlassIsTruth_P7(): Unit = virtualTest {
         val (r, c) = canvasRig(contract = 2)
         try {
             r.shell.graceByHand = true
@@ -4040,7 +4052,7 @@ class OverlayCachedPaintTest {
      *  `paintCanvasOf`): the second notch first lands the strip the first one owes — a whole
      *  canvas paint — and then paints the canvas again. */
     @Test
-    fun twoCanvasNotchesUnderSplitFillDrawEachStringOnce(): Unit = runBlocking {
+    fun twoCanvasNotchesUnderSplitFillDrawEachStringOnce(): Unit = virtualTest {
         val (r, c) = canvasRig(contract = 2)
         try {
             val top = c.top
@@ -4063,7 +4075,7 @@ class OverlayCachedPaintTest {
      * the third notch and the third's fill then wait in one frame.
      */
     @Test
-    fun aCanvasNotchAndItsOwedFillInOneFrameDrawEachStringOnce(): Unit = runBlocking {
+    fun aCanvasNotchAndItsOwedFillInOneFrameDrawEachStringOnce(): Unit = virtualTest {
         val (r, c) = canvasRig(contract = 2)
         try {
             val top = c.top
@@ -4146,7 +4158,7 @@ class OverlayCachedPaintTest {
      * split composes and puts the frame right a flush later).
      */
     @Test
-    fun aCanvasThatMovesUnderAnOpenMenuLeavesTheMenuOnTheGlass(): Unit = runBlocking {
+    fun aCanvasThatMovesUnderAnOpenMenuLeavesTheMenuOnTheGlass(): Unit = virtualTest {
         val (r, c) = canvasRig(contract = 2)
         try {
             r.shell.services.runOnShell { r.shell.services.openMenu(oneRow, null) }; r.calm("the menu")
@@ -4187,7 +4199,7 @@ class OverlayCachedPaintTest {
      * surface.
      */
     @Test
-    fun aMenuOpenedBetweenACanvasMoveAndItsOwedFillStaysOnTheGlass(): Unit = runBlocking {
+    fun aMenuOpenedBetweenACanvasMoveAndItsOwedFillStaysOnTheGlass(): Unit = virtualTest {
         val (r, c) = canvasRig(contract = 2)
         try {
             repeat(2) {                                               // the menu's face has drawn its label
@@ -4238,12 +4250,12 @@ class OverlayCachedPaintTest {
      * Mutation watched: a furling notice not counted as a floating surface.
      */
     @Test
-    fun aCanvasThatMovesUnderAFurlingNoticeIsNotLeftWithABlackPatch(): Unit = runBlocking {
+    fun aCanvasThatMovesUnderAFurlingNoticeIsNotLeftWithABlackPatch(): Unit = virtualTest {
         val (r, c) = canvasRig(contract = 2)
         try {
             fun notice() = Notifications.Notice("SMS · TEST", "t1", (1..9).joinToString(" ") { "part $it of a long message body" }, "12:00")
             r.shell.postNotice(notice())
-            waitUntil(15_000, 10, { "the box took focus after its grace" }) { r.shell.notifications.focused }
+            r.until(15_000, { "the box took focus after its grace" }) { r.shell.notifications.focused }
             r.calm("the box, focused")
             repeat(4) { r.gesture(EvenHubMsg.EV_SCROLL_BOTTOM, "warm") }
             repeat(4) { r.gesture(EvenHubMsg.EV_SCROLL_TOP, "warm back") }
@@ -4279,7 +4291,7 @@ class OverlayCachedPaintTest {
      * Mutation watched: the wheel not counted as a floating surface (the panel's pixels are the canvas's).
      */
     @Test
-    fun aCanvasThatMovesUnderTheWheelLeavesTheWheelOnTheGlass(): Unit = runBlocking {
+    fun aCanvasThatMovesUnderTheWheelLeavesTheWheelOnTheGlass(): Unit = virtualTest {
         val (r, c) = canvasRig(contract = 2, varied = true)
         try {
             r.shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS)       // the chord opens the wheel (§1.3)
@@ -4327,7 +4339,7 @@ class OverlayCachedPaintTest {
      * the fix is given to return (it did, inside them).
      */
     @Test
-    fun theRigIsNotAtRestWhileACountReadingIsOut(): Unit = runBlocking {
+    fun theRigIsNotAtRestWhileACountReadingIsOut(): Unit = runBlocking {   // real time: the rig's wait runs in a second coroutine; a stepped wait may not run inside a scheduled task
         val r = rig()
         try {
             val one = Odd(r.text, "odd", FontSpec(Face.MONO, 20)); val two = Odd(r.text, "odder", FontSpec(Face.MONO, 24))
@@ -4337,7 +4349,7 @@ class OverlayCachedPaintTest {
             r.spy.holdCounts = gate
             r.shell.services.runOnShell { r.shell.services.openWindow("odd", null) }
             // the first face's cache write is acked and its reading is asked: held, so this stands once seen
-            waitUntil(15_000, 5, { "a count reading is asked after the first face's cache write and has not answered — ${r.shell.quiescenceReport()}" }) {
+            r.until(15_000, { "a count reading is asked after the first face's cache write and has not answered — ${r.shell.quiescenceReport()}" }) {
                 r.spy.countsAsked.get() > r.spy.countsAnswered.get() }
             val writes = r.all().count { it.label == "ATLAS" }
             r.shell.services.runOnShell { r.shell.services.openWindow("odder", null) }
@@ -4370,7 +4382,7 @@ class OverlayCachedPaintTest {
      * false, and its read-back term removed.
      */
     @Test
-    fun theRigIsNotAtRestWhileAReadBackIsNotYetApplied(): Unit = runBlocking {
+    fun theRigIsNotAtRestWhileAReadBackIsNotYetApplied(): Unit = runBlocking {   // real time: the rig's wait runs in a second coroutine; a stepped wait may not run inside a scheduled task
         val r = rig()
         try {
             val one = Odd(r.text, "odd", FontSpec(Face.MONO, 20))
@@ -4381,7 +4393,7 @@ class OverlayCachedPaintTest {
             r.spy.stallChecks = gate
             r.shell.services.runOnShell { r.shell.services.openWindow("odd", null) }
             // the face's cache write is acked and its read-back answered by the transport: stalled, so this stands once seen
-            waitUntil(15_000, 5, { "the read-back of the new face's cache write was answered by the transport — ${r.shell.quiescenceReport()}" }) {
+            r.until(15_000, { "the read-back of the new face's cache write was answered by the transport — ${r.shell.quiescenceReport()}" }) {
                 r.spy.checksAnswered.get() > answered }
             assertTrue(one.font !in r.shell.cachedFontsLive, "its answer is not applied: the face is not live yet")
             val rested = CompletableDeferred<Unit>()
@@ -4413,7 +4425,7 @@ class OverlayCachedPaintTest {
      * inside the band and is still there after a full repaint.
      */
     @Test
-    fun mainsLensWithALongDetailShipsAsDrawsAndKeepsItsMarkInSight(): Unit = runBlocking {
+    fun mainsLensWithALongDetailShipsAsDrawsAndKeepsItsMarkInSight(): Unit = virtualTest {
         val r = rig(base = SoftText())
         try {
             val detail = "Blackstar - remastered edition with the long subtitle that keeps going - q 3/14 - shuffle"

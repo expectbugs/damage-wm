@@ -171,7 +171,11 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
         }
 
         /** The PC's own shell: the store read in this process ([describe]: `Decks.describe`), on the fetch's thread. */
-        fun local(describe: (String) -> JsonObject?): DeckFetch {
+        fun local(describe: (String) -> JsonObject?): DeckFetch = local(single(), describe)
+
+        /** [local] with the lane's calls on [ex]: a test rig's own (the stepped rig runs them in its step). A second form,
+         *  not a last parameter, because the callers pass [describe] as a trailing lambda. */
+        fun local(ex: Executor, describe: (String) -> JsonObject?): DeckFetch {
             lateinit var f: DeckFetch
             f = DeckFetch(object : Lane {
                 override fun up() = true
@@ -186,7 +190,7 @@ class DeckFetch(private val lane: Lane, private val ex: Executor = single()) : A
                     return true
                 }
                 override fun release(scope: String) {}
-            })
+            }, ex)
             return f
         }
     }
