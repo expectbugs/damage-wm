@@ -155,9 +155,9 @@ resumes after the video.
    three body lines at the 100 % face, his "3 is good" of 2026-12-12; `REMINDER.md`) lands; then the code cleanup, whose
    plan is `CLEANUP.md` — the gate's selector and a whole battery between releases; virtual time for the shell's tests,
    after a spike (the rigs mostly wait, measured on the PC 2026-12-14: `MainLocalShellTest` 608 s wall against 102 s
-   CPU, `WindowListShellTest` 256 / 65 s, `ConformanceVectorTest` 235 / 174 s); `Shell.kt` and `CfwTransportBase.kt`
-   cut by a script; the tests' names; the comments (the init script's old-standby comment with them), last. No feature
-   work while its code steps run: K5S and P7d wait.
+   CPU, `WindowListShellTest` 256 / 65 s, `ConformanceVectorTest` 235 / 174 s); `Shell.kt` cut into files by a
+   script (the transport file stays whole: `CLEANUP.md`, Declined); the tests' names; the comments (the init
+   script's old-standby comment with them), last. No feature work while its code steps run: K5S and P7d wait.
 1. **The C4 flash sitting.** 0.87, C4's phone side, is on his PC and phone since 2026-12-14 (`REMINDER.md`, with the
    candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`) and the lists for
    the image after C4. Then the flash: his in-the-moment go, one lens at a time (`FORK.md` §7); stages 6 and 7 armed

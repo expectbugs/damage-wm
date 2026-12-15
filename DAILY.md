@@ -199,8 +199,8 @@ without writing a row.
   are ONE sitting** — the section "Deploying APK 0.70" below.
 - **Deploying a new APK:** bump versionCode/Name, `./gradlew :phone:stageApk` (it builds and stages the `release`
   variant; the debug type stays buildable) **in a tree that holds the gitignored `damage-secrets.properties`** — a
-  worktree does not, and an APK built without it holds no token and cannot reach the PC (2026-12-14); check that the
-  APK holds the PC's token before he is told it is staged, download from the setup page
+  worktree does not, and an APK built without it holds no token and cannot reach the PC (2026-12-14); `stageApk` runs
+  `tools/check_apk_wiring.py --for-staging` first and stops unless the APK holds the PC's token; download from the setup page
   (`http://beardos:7300/setup` on the tailnet, `SetupServer.kt`), install over; `MY_PACKAGE_REPLACED` restarts
   the phone service by itself. Before any uninstall, pull the archives first (`python3 tools/journal_pull.py
   --live`).
@@ -488,7 +488,9 @@ These rules followed. (Agents are Claude Opus at xhigh effort only: `CLAUDE.md`.
 - **No session is woken, and none is left open** (Adam, 2026-11-29; measured that day: most whole-context re-writes
   after a session's start were sessions woken after their turn had ended, and foreground commands past five
   minutes). A lane is one turn: it waits inside it (`waitdone`), runs nothing in the foreground that can pass five
-  minutes, and where it must stop it leaves a state file beside its report. What follows — a fix stage, a re-run,
+  minutes, and where it must stop it leaves a state file beside its report. The lead starts each lane as a background
+  task of its own, never chained in front of a gate inside one job: a lane's last message must reach the lead when
+  the lane ends (2026-12-14: a lane's "needs your ruling" sat unread for four hours behind a chained gate). What follows — a fix stage, a re-run,
   the result of a long job — goes to a FRESH lane with that file, never to the old session resumed. No lane leaves a
   background wait behind, and at its start and before a long wait the lead lists the other open sessions and says
   which are open (a session left open for twelve days once woke eight sub-sessions and used the rest of his credits
@@ -821,7 +823,7 @@ sim` instance is NOT isolated** (the service's ports, the real qBittorrent, musi
 live service only by §73's recipe. §79.8's: a wait on a side effect written under a lock does not order a value decided
 after it. §80.9's: a judge's base carries the command behind its shelf hash; a clock-relative age is a declared live
 cell. §89.6's: a judge's world is pinned whole — a scene that reaches a real provider reads the machine. **The repository is public:** nothing of his home (the hub's address, entity ids, rules, devices, positions) or
-his shelf's titles in a tracked file; tests use made-up ids such as `sensor.fresh_tank`. **Upstream** (§58, §67–§68, §74): **D1 stands, the fork stays on 2.2.6.10**;
+his shelf's titles in a tracked file (a Tailscale address is not such a detail — Adam, 2026-12-15: "it being public risks nothing"); tests use made-up ids such as `sensor.fresh_tank`. **Upstream** (§58, §67–§68, §74): **D1 stands, the fork stays on 2.2.6.10**;
 **never update the R1 ring past 2.2.x while the glasses are on 2.2.6.10; never move `reference/g2flash` (a pull breaks
 `verify_cfw.py`).**
 

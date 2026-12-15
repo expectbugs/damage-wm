@@ -1045,6 +1045,9 @@ horizontal rules**, the shell's motif already (§4.1, §4.6).
 ```
 
 `16 + 2 + 6 + n×24 + 6 + 2` → **56 / 80 / 104** for 1 / 2 / 3 body lines. Every value even ✅.
+On a face whose 17 px body inks 25 or 26 (Clear Sans at 85 and 100 %, Fira Sans at 115 %; measured, the PC's
+rasterizer) the row pitch is 26 and the padding around the body is 6 in all, not 12: `16 + 2 + n×26 + 6 + 2` →
+**52 / 78 / 104**, so three lines still fit the 104.
 (The 16 and the 24 are the FLOORS: both follow the chrome face's measured ink up the ladder, and
 the source line is placed from its measured ascent so the rule below the band clears every cap,
 `HANDOFF.md` §30.)

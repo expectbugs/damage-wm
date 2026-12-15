@@ -30,7 +30,8 @@ popover build outside the plan.
 
 ## Gates, in proportion
 
-**Lean path** (the default): compile; the fast set and the slow tests the change touches; `ConformanceVectorTest`
+**Lean path** (the default; `python3 tools/gate_steps.py BASE` prints a branch's steps): compile; the fast set and
+the slow tests the change touches; `ConformanceVectorTest`
 (both forms) and `./gradlew :desktop:test` (Adam, 2026-12-14); `python3 tools/lint.py` after geometry, layout,
 drawn-string or `core/…/bastion/` changes; `python3 design/render_shots.py` after design changes, at true 1× 640×480;
 `./gradlew :phone:assembleRelease` in its own invocation then `python3 tools/check_apk_wiring.py` when `:core` or
