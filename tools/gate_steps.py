@@ -325,6 +325,8 @@ def selftest():
             (['gradle/libs.versions.toml'], full),
             (['tools/check_apk_wiring.py'], lean_apk + ' selftest=tools/check_apk_wiring.py'),
             (['tools/gate_steps.py', 'tools/lint.py'], lean + ' selftest=tools/gate_steps.py,tools/lint.py'),
+            # the comments' proof (CLEANUP.md, step 5): its selftest for a change to it
+            (['tools/comment_only_diff.py'], lean + ' selftest=tools/comment_only_diff.py'),
             ([DESK + 'Main.kt'], lean), (['design/render_shots.py'], lean),
             # Shell.kt's cut: a file of its lean sections takes what those sections took in Shell.kt (lean + `walk
             # fuzz`), one of a full section the full path
