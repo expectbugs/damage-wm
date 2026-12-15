@@ -23,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.UncaughtExceptionsBeforeTest
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -60,10 +59,11 @@ class UncaughtRecordTest {
      *  fails the next `runTest` to start with it (`UncaughtExceptionsBeforeTest`), whichever test that is. [fault], failed
      *  here on purpose, is taken out by an empty `runTest` whose one allowed failure is that report carrying exactly
      *  [fault]; any other report, or anything else kept, is thrown on. With no `runTest` before it in the JVM nothing was
-     *  kept, and the empty one passes. */
+     *  kept, and the empty one passes. The report's class is internal to the library: it is told by its name. */
     private fun takeOutOfTheTestLibrary(fault: Throwable) {
-        val kept = try { runTest { }; return } catch (e: UncaughtExceptionsBeforeTest) { e }
-        if (kept.suppressed.size != 1 || kept.suppressed[0] !== fault) throw kept
+        val kept = try { runTest { }; return } catch (e: IllegalStateException) { e }
+        if (kept.javaClass.name != "kotlinx.coroutines.test.UncaughtExceptionsBeforeTest" ||
+            kept.suppressed.size != 1 || kept.suppressed[0] !== fault) throw kept
     }
 
     private fun <T> capturingErr(body: () -> T): Pair<T, String> {
