@@ -2,8 +2,10 @@ package wm.damage.core.app
 
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 import wm.damage.core.util.Log
 
 /*
@@ -13,14 +15,20 @@ import wm.damage.core.util.Log
  * loop only") carried over to the cores: ops, saves and snapshots for the record all run here, one at a time, in the
  * order they were handed in.
  */
-class CoreExecutor(name: String = "damage-core") {
+class CoreExecutor(
+    name: String = "damage-core",
+    /** Where the tasks run, one at a time in the order handed in: null is a daemon thread of this executor's own, named
+     *  [name]. A stepped test rig supplies one that runs each task in the step that hands it in; over a supplied one
+     *  [isCurrent] is never true, and [call] hands its task in and waits for it as from any other thread. */
+    runner: Executor? = null,
+) {
     @Volatile private var thread: Thread? = null
 
-    private val ex: ExecutorService = Executors.newSingleThreadExecutor { r ->
+    private val ex: Executor = runner ?: Executors.newSingleThreadExecutor { r ->
         Thread(r, name).apply { isDaemon = true; thread = this }
     }
 
-    /** True on the executor's thread. */
+    /** True on the executor's own thread. */
     fun isCurrent(): Boolean = Thread.currentThread() === thread
 
     /** Runs [task] on the executor after everything handed in before it. A task that throws is said (`Log.e`, with
@@ -45,14 +53,14 @@ class CoreExecutor(name: String = "damage-core") {
     fun <T> call(task: () -> T): T {
         if (isCurrent()) return task()
         try {
-            return ex.submit(Callable { task() }).get()
+            return FutureTask(Callable { task() }).also(ex::execute).get()
         } catch (e: ExecutionException) {
             throw e.cause ?: e
         }
     }
 
     fun shutdown() {
-        ex.shutdown()
+        (ex as? ExecutorService)?.shutdown()
     }
 
     private companion object {

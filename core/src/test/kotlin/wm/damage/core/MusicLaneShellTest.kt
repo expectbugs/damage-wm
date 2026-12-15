@@ -15,7 +15,6 @@ import kotlinx.coroutines.launch
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Pack
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.PopoverDim
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.WindowLanes
@@ -175,12 +174,12 @@ class MusicLaneShellTest {
             Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) }).also { it.eventClock = clock }
         val journal = tmp.resolve("journal.jsonl")
         val ct = wm.damage.core.comp.CachedText(DigitText())
-        val shell = Shell(ct, t, Persistence(tmp.resolve("state.json")), journal, scope, vt) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        val shell = Shell(ct, t, vt.persistence(tmp.resolve("state.json")), journal, scope, vt) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val lib = Lib()
         val player = SimMusicPlayer(lib, clock)
         /** Music draws with the shell's text, as the hosts hand it (cached glyph runs while Cached text is on — the time
          *  digits beside the bar go as such, which the transport reads as reaching the panel's edges). */
-        val win = MusicWindow(ct, lib, player, scope, clock = clock, io = vt.io)
+        val win = MusicWindow(ct, lib, player, scope, clock = clock, io = vt.io, recordExecutor = vt.recordExecutor)
 
         init {
             shell.register(win)
