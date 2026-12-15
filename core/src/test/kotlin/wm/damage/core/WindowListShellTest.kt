@@ -554,7 +554,7 @@ class WindowListShellTest {
     /** Pin 11 (the half that is not stage 4's): a Select from the bound categories — the window list's entries CLEARed on
      *  the out half, no SET of list 1 while the transition runs, and the new level staged and bound after the run. */
     @Test
-    fun aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a(): Unit = virtualTest {
+    fun aSelectFromABoundListStagesTheNewLevelAfterTheRun_K12S3a(): Unit = runBlocking {   // real time: the run's start is the first poll that sees a transition in hand, and a stepped clock's wait looks once a step — after a SET written at the run's start
         val r = Rig()
         try {
             r.up()
