@@ -86,7 +86,16 @@ core/       wm.damage.core.geom       panel constants, Rect, the runtime lint ga
                                       MenuSurface, KeyboardSurface (§4.8), ShellKeeper, Staging, Status,
                                       BatteryLatch, WindowContract (`DamageWindow`), AnchorCursor,
                                       QuietHours, LoopWatch, MainSurface + ListStaging + ListBinding +
-                                      MainLocalCheck (C2), TransitionRun (C3)
+                                      MainLocalCheck (C2), TransitionRun (C3); Shell's own code in fourteen
+                                      files: Shell.kt (state, set-up, loop, nested types, companion) and its
+                                      extensions — ShellInput (input, exclusive, menu, keyboard, modes, switcher),
+                                      ShellPower (queue while down, low-battery latch, power notes, asleep),
+                                      ShellNotices (notices, ticks, the notice's timer), ShellMotion (emblem
+                                      block, held lanes, Global Pulse, local input), ShellLink (the transport's
+                                      side), ShellAtlas (cached text), ShellLedger (page staging, the count's
+                                      reader), ShellWheel (the wheel's block), ShellCompose (layout, slides),
+                                      ShellTypography, ShellPump (the flush pump, the four doors to the
+                                      transport), ShellTransitions, ShellProbe (`txbench`)
             wm.damage.core.app        the PC record, operation log, core executor, the merge rule
                                       (Merge: the latest input wins); + the `app` lane (AppWire, AppNet, AppClient,
                                       Contracts), served on the content port by both PC builders; the record opens at

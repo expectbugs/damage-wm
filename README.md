@@ -13,7 +13,7 @@ own interface on it.
 last frame (the X11 DAMAGE extension). Batching a frame's damage into one Bluetooth message
 instead of one per region is the whole thesis: the round-trip cost is per message, not per region.
 
-## Status (2026-12-08)
+## Status (2026-12-15)
 
 **Built and in daily use since 2026-08-31** (on the author's glasses since first light, 2026-08-30):
 - **The phone APK** drives the glasses: the radio and the shell.
@@ -47,7 +47,8 @@ its notice on the glasses and drawing a chart and pictures, the `Claude` Setting
 location, and a notch inside such a box sent as one copy and a fill, a picture's landed lines kept through it (stage
 P6); the `Popover width` rows and a notice header that always fits (stage P7w); every popover box priced on the
 simulator against `POPOVER.md` §3.9 (`desktop --popover-check`, stage P7); Music's Bars, Mirror bars, Meter and Pulse
-visualizers as programs the glasses play.
+visualizers as programs the glasses play; a cure for the Tmux provider's start order. The code cleanup
+([`CLEANUP.md`](CLEANUP.md), under way) changes nothing the glasses show.
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first
 the glasses kit redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses
