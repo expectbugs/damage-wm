@@ -9,13 +9,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.transport.Arm
@@ -38,14 +35,17 @@ import wm.damage.core.wire.EvenHubMsg
  */
 class SessionBoundaryTest {
     private val tmp: Path = Files.createTempDirectory("session-boundary")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** The rig's one clock, read when a test first builds on it: the test's scheduler inside [virtualTest]. */
+    private val vt: RigTime by lazy { RigTime.current() }
+    private val scope by lazy { vt.newScope() }
 
     @AfterTest fun clean() { scope.cancel(); tmp.toFile().deleteRecursively() }
 
     /** The base choreography over the model, with modeled acks ([ackMs] per image message) and image writes the
      *  test can fail on script: while [failImages] is above zero, the first packet of the next image message
-     *  throws, as a write that never left does (the lane fails that flush with the link up). */
-    private class Scripted(val glass: GlassFirmwareSim, scope: CoroutineScope, private val ackMs: Long) :
+     *  throws, as a write that never left does (the lane fails that flush with the link up). [clock] is the rig's: the
+     *  transport's own time and its events' stamps. */
+    private class Scripted(val glass: GlassFirmwareSim, scope: CoroutineScope, private val ackMs: Long, private val clock: () -> Long) :
         CfwTransportBase(scope, "scripted") {
         val failImages = AtomicInteger()
         /** While set, `connectLink()` waits on it: a start stays in progress until the test opens it. */
@@ -59,6 +59,7 @@ class SessionBoundaryTest {
         @Volatile var writeParked = false
 
         init {
+            eventClock = clock
             glass.attachListener(object : GlassFirmwareSim.SimDiag {
                 override fun event(kind: String, detail: String) {}
                 override fun notify(arm: Arm, packet: ByteArray) { if (!(dropImageAcks && isImageAck(packet))) onNotifyPacket(arm, packet) }
@@ -95,6 +96,7 @@ class SessionBoundaryTest {
         }
         override suspend fun onImageDelivered() { delay(ackMs) }
         override fun onMaintenanceTick() { glass.tick(nowMs()) }
+        override fun nowMs(): Long = clock()
         fun endLink(reason: String) = onLinkDown(reason)
     }
 
@@ -114,13 +116,10 @@ class SessionBoundaryTest {
     }
 
     /** The shown and queued notices, sampled ON the loop; a session must be running. */
-    private fun noticeThreads(shell: Shell): List<String> {
-        val out = java.util.concurrent.CompletableFuture<List<String>>()
-        shell.services.runOnShell { out.complete((listOfNotNull(shell.notifications.current) + shell.notifications.queued()).map { it.thread }) }
-        return try { out.get(10, java.util.concurrent.TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) {
-            throw AssertionError("the notices were not sampled: the loop did not answer in 10 s — ${shell.quiescenceReport()}")
+    private fun noticeThreads(shell: Shell): List<String> =
+        vt.onLoop(shell, { "the notices were not sampled — ${shell.quiescenceReport()}" }) {
+            (listOfNotNull(shell.notifications.current) + shell.notifications.queued()).map { it.thread }
         }
-    }
 
     /**
      * P5 item 2 (boundary-clear F1, the corrected pin "holds (2)"): the failures a link end's own sweep makes are
@@ -137,26 +136,26 @@ class SessionBoundaryTest {
      * flush the drain holds behind the un-acked one is in the lane at the end and is swept with the other.
      */
     @Test
-    fun aLinkEndsSweepRaisesNoResyncAndNoHalt(): Unit = runBlocking {
+    fun aLinkEndsSweepRaisesNoResyncAndNoHalt(): Unit = virtualTest {
         val journal = tmp.resolve("journal-sweep.jsonl")
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-sweep.json")), journal, scope, wallClock = HELD_CLOCK)
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-sweep.json")), journal, scope, vt, wallClock = HELD_CLOCK)
         val rings = AtomicInteger()
         shell.onUrgent = { _, _ -> rings.incrementAndGet() }
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         transport.dropImageAcks = true                                  // the image acks are lost; everything else answers
         transport.failImages.set(1)                                     // ...and the next image write fails with the link up
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
-        waitUntil(10_000, message = { "one failure with the link up and its re-send on the wire: failed=${failedDone(journal)} owed=${unanswered(journal)}" }) {
+        vt.until(10_000, { "one failure with the link up and its re-send on the wire: failed=${failedDone(journal)} owed=${unanswered(journal)}" }) {
             failedDone(journal).size == 1 && unanswered(journal).isNotEmpty()
         }
         shell.postGesture(EvenHubMsg.EV_SCROLL_TOP)
-        waitUntil(10_000, message = { "a second flush on its way: ${unanswered(journal)} ${shell.quiescenceReport()}" }) { unanswered(journal).size >= 2 }
+        vt.until(10_000, { "a second flush on its way: ${unanswered(journal)} ${shell.quiescenceReport()}" }) { unanswered(journal).size >= 2 }
         val before = failedDone(journal)
         val owed = unanswered(journal)
         transport.endLink("test: the link ends with two flushes on their way")
-        waitUntil(10_000, message = { "the sweep's failures are handled: owed=$owed failed=${failedDone(journal)}" }) {
+        vt.until(10_000, { "the sweep's failures are handled: owed=$owed failed=${failedDone(journal)}" }) {
             failedDone(journal).containsAll(owed)
         }
         assertEquals(1, before.size, "exactly one failure with the link up before the end: $before")
@@ -178,18 +177,18 @@ class SessionBoundaryTest {
      * at the stop is answered while down; since item 1 that answer resets nothing in the next session.
      */
     @Test
-    fun aFailureCountDoesNotCrossASessionStart(): Unit = runBlocking {
+    fun aFailureCountDoesNotCrossASessionStart(): Unit = virtualTest {
         val journal = tmp.resolve("journal-carry.jsonl")
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 1_000)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-carry.json")), journal, scope, wallClock = HELD_CLOCK)
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 1_000, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-carry.json")), journal, scope, vt, wallClock = HELD_CLOCK)
         val rings = AtomicInteger()
         shell.onUrgent = { _, _ -> rings.incrementAndGet() }
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         transport.failImages.set(2)
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
         // two failures with the link up, and the re-send after them on the wire (its ack is a second away)
-        waitUntil(10_000, message = { "two write failures and a third flush on the wire: failed=${failedDone(journal)} owed=${unanswered(journal)}" }) {
+        vt.until(10_000, { "two write failures and a third flush on the wire: failed=${failedDone(journal)} owed=${unanswered(journal)}" }) {
             failedDone(journal).size >= 2 && unanswered(journal).isNotEmpty()
         }
         assertTrue(notes(journal, "panic").isEmpty(), "two failures make no streak: ${notes(journal, "panic")}")
@@ -197,8 +196,8 @@ class SessionBoundaryTest {
         assertEquals(2, failedDone(journal).size, "no success and no third failure before the stop: ${failedDone(journal)}")
         transport.failImages.set(1)
         shell.start()                                                   // adopts the session: one keyframe, whose write fails
-        waitUntil(10_000, message = { "the new session's first flush failed: ${failedDone(journal)}" }) { failedDone(journal).size >= 3 }
-        waitUntil(30_000, message = { "the new session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(10_000, { "the new session's first flush failed: ${failedDone(journal)}" }) { failedDone(journal).size >= 3 }
+        vt.until(30_000, { "the new session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         assertTrue(notes(journal, "panic").isEmpty() && notes(journal, "halt").isEmpty(),
             "one failure in a new session was the third of a streak the last session began: ${notes(journal, "panic") + notes(journal, "halt")}")
         assertEquals(0, rings.get(), "the phone was rung for a streak carried across the start")
@@ -210,27 +209,27 @@ class SessionBoundaryTest {
      * yield stop; one failure at the next start made the third of a streak (a `panic` or a `halt`, and its ring).
      */
     @Test
-    fun aStartsFailuresDoNotCarryIntoTheNextStart(): Unit = runBlocking {
+    fun aStartsFailuresDoNotCarryIntoTheNextStart(): Unit = virtualTest {
         val journal = tmp.resolve("journal-halt.jsonl")
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 1_000)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-halt.json")), journal, scope, wallClock = HELD_CLOCK)
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 1_000, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-halt.json")), journal, scope, vt, wallClock = HELD_CLOCK)
         val rings = AtomicInteger()
         shell.onUrgent = { _, _ -> rings.incrementAndGet() }
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         // the start's first flush fails twice; the third is on the wire at the stop
         shell.stop(stopTransport = false)
         transport.failImages.set(2)
         shell.start()
-        waitUntil(10_000, message = { "two keyframe failures and a third on the wire: failed=${failedDone(journal)} owed=${unanswered(journal)}" }) {
+        vt.until(10_000, { "two keyframe failures and a third on the wire: failed=${failedDone(journal)} owed=${unanswered(journal)}" }) {
             failedDone(journal).size >= 2 && unanswered(journal).isNotEmpty()
         }
         shell.stop(stopTransport = false)
         assertEquals(2, failedDone(journal).size, "no third failure before the stop: ${failedDone(journal)}")
         transport.failImages.set(1)
         shell.start()
-        waitUntil(10_000, message = { "the next start's keyframe failed: ${failedDone(journal)}" }) { failedDone(journal).size >= 3 }
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(10_000, { "the next start's keyframe failed: ${failedDone(journal)}" }) { failedDone(journal).size >= 3 }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         assertTrue(notes(journal, "halt").isEmpty() && notes(journal, "panic").isEmpty(),
             "one keyframe failure at a start was the third of a streak begun before it: ${notes(journal, "halt") + notes(journal, "panic")}")
         assertEquals(0, rings.get(), "the phone was rung for a keyframe streak carried across the start")
@@ -246,8 +245,8 @@ class SessionBoundaryTest {
      * flush's record is `true` (the sweep emits it before the state flips).
      */
     @Test
-    fun aLinkEndSaysEndedBeforeItsSweepFailsTheWork(): Unit = runBlocking {
-        val t = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
+    fun aLinkEndSaysEndedBeforeItsSweepFailsTheWork(): Unit = virtualTest {
+        val t = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
         val seen = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, Boolean>>()
         scope.launch(Dispatchers.Unconfined, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             t.events.collect { if (it is TransportEvent.FlushDone && !it.ok) seen.add(it.id to t.state.value.started) }
@@ -259,11 +258,11 @@ class SessionBoundaryTest {
         t.writeGate = kotlinx.coroutines.CompletableDeferred()
         val gate = t.writeGate!!
         val first = t.submit(FlushRequest(a.ops, a.epoch, "parked", wide = a.wide))
-        waitUntil(10_000, message = { "the first flush is parked inside its write" }) { t.writeParked }
+        vt.until(10_000, { "the first flush is parked inside its write" }) { t.writeParked }
         val second = t.submit(FlushRequest(a.ops, a.epoch, "queued", wide = a.wide))
         t.endLink("test: the link ends with one flush in its write and one queued")
         gate.complete(Unit)
-        waitUntil(10_000, message = { "both flushes failed: $seen (first $first, second $second)" }) {
+        vt.until(10_000, { "both flushes failed: $seen (first $first, second $second)" }) {
             seen.map { it.first }.containsAll(listOf(first, second))
         }
         assertTrue(seen.none { it.second }, "a swept failure was emitted while the state still said started: $seen")
@@ -282,15 +281,15 @@ class SessionBoundaryTest {
      * 11 s apart, with the start parked at a gated connect. Unfixed: +2 (an idle tick every 5 s).
      */
     @Test
-    fun aStartInProgressTakesNoTicksFromTheSessionBefore(): Unit = runBlocking {
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-ticks.json")), null, scope)
+    fun aStartInProgressTakesNoTicksFromTheSessionBefore(): Unit = virtualTest {
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-ticks.json")), null, scope, vt)
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         shell.stop()
         transport.connectGate = kotlinx.coroutines.CompletableDeferred()
         val starting = scope.launch { shell.start() }
-        waitUntil(10_000, message = { "the next start is in progress, parked in its connect" }) { transport.connecting }
+        vt.until(10_000, { "the next start is in progress, parked in its connect" }) { transport.connecting }
         delay(13_000)                                                   // the last session's one-shot timers have fired
         val q1 = queued(shell)
         delay(11_000)                                                   // two periods of the old idle loop
@@ -311,31 +310,31 @@ class SessionBoundaryTest {
      * lowered when the start has its session — left raised, every ring event of the session was dropped).
      */
     @Test
-    fun inputDuringAStartInProgressIsNotReplayedIntoTheSession(): Unit = runBlocking {
+    fun inputDuringAStartInProgressIsNotReplayedIntoTheSession(): Unit = virtualTest {
         val journal = tmp.resolve("journal-input.jsonl")
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-input.json")), journal, scope)
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-input.json")), journal, scope, vt)
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         assertEquals(null, shell.currentWindowId(), "the session is on Main")
         shell.stop()
         transport.connectGate = kotlinx.coroutines.CompletableDeferred()
         val starting = scope.launch { shell.start() }
-        waitUntil(10_000, message = { "the next start is in progress, parked in its connect" }) { transport.connecting }
+        vt.until(10_000, { "the next start is in progress, parked in its connect" }) { transport.connecting }
         repeat(3) { transport.injectInput(EvenHubMsg.EV_CLICK) }       // a touch on the lens view while the phone scans
         // the three are decided once the shell's collector has queued a line typed after them (the event flow keeps
         // order per collector): a typed line is kept whatever the state, so it is the sync point, not a sleep
         transport.injectText("mark")
-        waitUntil(10_000, message = { "the three clicks have reached the shell: queued=${queued(shell)}" }) { queued(shell) >= 1 }
+        vt.until(10_000, { "the three clicks have reached the shell: queued=${queued(shell)}" }) { queued(shell) >= 1 }
         transport.connectGate!!.complete(Unit)
         starting.join()
-        waitUntil(30_000, message = { "the new session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the new session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         assertEquals(null, shell.currentWindowId(), "a click made during the start in progress acted on the new session")
         assertTrue(notes(journal, "queue").any { "3 ring event(s) that came during the start dropped" in it },
             "the start's queue note says the three were dropped: ${notes(journal, "queue")}")
         // ...and the start in progress ends with the start: a click now is this session's
         transport.injectInput(EvenHubMsg.EV_CLICK)
-        waitUntil(10_000, message = { "a click after the start acts on the session: ${shell.currentWindowId()} ${shell.quiescenceReport()}" }) {
+        vt.until(10_000, { "a click after the start acts on the session: ${shell.currentWindowId()} ${shell.quiescenceReport()}" }) {
             shell.currentWindowId() != null
         }
         shell.stop()
@@ -351,20 +350,20 @@ class SessionBoundaryTest {
      * `link` note and a rollback and no completion comes back. Decided on one evaluation: a failed `done` or that note.
      */
     @Test
-    fun aRestartsDisconnectWindowFailsNoFlush(): Unit = runBlocking {
+    fun aRestartsDisconnectWindowFailsNoFlush(): Unit = virtualTest {
         val journal = tmp.resolve("journal-restart.jsonl")
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-restart.json")), journal, scope, wallClock = HELD_CLOCK)
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-restart.json")), journal, scope, vt, wallClock = HELD_CLOCK)
         val rings = java.util.concurrent.CopyOnWriteArrayList<String>()
         shell.onUrgent = { source, body -> rings.add("$source: $body") }
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         val before = failedDone(journal)
         transport.disconnectGate = kotlinx.coroutines.CompletableDeferred()
         val restarting = scope.async { transport.restartSession("test: the watchdog's rebuild") }
-        waitUntil(10_000, message = { "the restart is inside its disconnect" }) { transport.disconnectParked }
+        vt.until(10_000, { "the restart is inside its disconnect" }) { transport.disconnectParked }
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)                  // content pending inside the window
-        waitUntil(10_000, message = { "the gesture's flush met the window: failed=${failedDone(journal) - before} ${shell.quiescenceReport()}" }) {
+        vt.until(10_000, { "the gesture's flush met the window: failed=${failedDone(journal) - before} ${shell.quiescenceReport()}" }) {
             (failedDone(journal) - before).isNotEmpty() || notes(journal, "link").any { "flush dropped" in it }
         }
         val failed = lines(journal).filter { "\"ev\":\"done\"" in it && "transport not running" in it }
@@ -386,8 +385,8 @@ class SessionBoundaryTest {
      * that reached an arm after the restart began, or the lane's drop line.
      */
     @Test
-    fun nothingReachesAnArmOnceARestartHasBegun(): Unit = runBlocking {
-        val t = StartRig(GlassFirmwareSim(), scope)
+    fun nothingReachesAnArmOnceARestartHasBegun(): Unit = virtualTest {
+        val t = StartRig(GlassFirmwareSim(), scope, clock = vt::millis).also { it.eventClock = vt::millis }
         val drops = java.util.concurrent.CopyOnWriteArrayList<String>()
         val sink = wm.damage.core.util.Log.Sink { _, tag, msg -> if (tag == "start-rig" && "transport not running" in msg) drops.add(msg) }
         wm.damage.core.util.Log.addSink(sink)
@@ -395,9 +394,9 @@ class SessionBoundaryTest {
             t.start(Zl.encodeCfw(Pack.rect(Gray8(640, 480), Rect(0, 0, 640, 480))))
             t.disconnectGate = kotlinx.coroutines.CompletableDeferred()
             val restarting = scope.async { t.restartSession("test: a rebuild") }
-            waitUntil(10_000, message = { "the restart is inside its disconnect" }) { t.disconnectParked }
+            vt.until(10_000, { "the restart is inside its disconnect" }) { t.disconnectParked }
             t.counting = true
-            waitUntil(10_000, message = { "a write or a drop inside the window" }) { t.counted.get() > 0 || drops.isNotEmpty() }
+            vt.until(10_000, { "a write or a drop inside the window" }) { t.counted.get() > 0 || drops.isNotEmpty() }
             val written = t.counted.get()
             t.disconnectGate!!.complete(Unit)
             assertTrue(restarting.await(), "the restart ran")
@@ -414,26 +413,26 @@ class SessionBoundaryTest {
      * Decided on one evaluation: six failed completions in the window, a `halt` note, or the pump's `flush dropped`.
      */
     @Test
-    fun aLapseRebuildsDisconnectWindowRaisesNoResyncAndNoHalt(): Unit = runBlocking {
+    fun aLapseRebuildsDisconnectWindowRaisesNoResyncAndNoHalt(): Unit = virtualTest {
         val journal = tmp.resolve("journal-lapse.jsonl")
-        val transport = Scripted(GlassFirmwareSim().also { it.damageContract = 1 }, scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-lapse.json")), journal, scope)
+        val transport = Scripted(GlassFirmwareSim().also { it.damageContract = 1 }, scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-lapse.json")), journal, scope, vt)
         val rings = java.util.concurrent.CopyOnWriteArrayList<String>()
         shell.onUrgent = { source, body -> rings.add("$source: $body") }
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         val before = failedDone(journal)
         transport.disconnectGate = kotlinx.coroutines.CompletableDeferred()
         transport.lapse()
-        waitUntil(10_000, message = { "the shell's rebuild is inside its disconnect: ${notes(journal, "keeper")}" }) { transport.disconnectParked }
-        waitUntil(10_000, message = { "the window: failed=${failedDone(journal) - before} ${shell.quiescenceReport()}" }) {
+        vt.until(10_000, { "the shell's rebuild is inside its disconnect: ${notes(journal, "keeper")}" }) { transport.disconnectParked }
+        vt.until(10_000, { "the window: failed=${failedDone(journal) - before} ${shell.quiescenceReport()}" }) {
             (failedDone(journal) - before).size >= 6 || notes(journal, "halt").isNotEmpty() || notes(journal, "link").any { "flush dropped" in it }
         }
         val failedInWindow = (failedDone(journal) - before).size
         val threads = noticeThreads(shell)
         val panics = notes(journal, "panic") + notes(journal, "halt")
         transport.disconnectGate!!.complete(Unit)
-        waitUntil(10_000, message = { "the link end reached the shell" }) { notes(journal, "link").any { "DOWN: restart:" in it } }
+        vt.until(10_000, { "the link end reached the shell" }) { notes(journal, "link").any { "DOWN: restart:" in it } }
         println("RC-N1 rig: $failedInWindow failed completion(s) in the window; notices $threads; rings $rings")
         assertTrue(panics.isEmpty(), "a streak in the rebuild's window: $panics")
         assertTrue("resync" !in threads && "halt" !in threads, "a resync or halt notice about a session the shell ended: $threads")
@@ -462,17 +461,17 @@ class SessionBoundaryTest {
      * done.complete }` — the throw still reaches the catch and its fault. Unfixed: the stop is not back in 10 s.
      */
     @Test
-    fun anErrorInTheFinalSaveStillEndsTheLoopAndTheStopReturns(): Unit = runBlocking {
+    fun anErrorInTheFinalSaveStillEndsTheLoopAndTheStopReturns(): Unit = virtualTest {
         val journal = tmp.resolve("journal-shutdown-throw.jsonl")
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-shutdown-throw.json")), journal, scope)
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-shutdown-throw.json")), journal, scope, vt)
         val win = ThrowsOnSave()
         shell.register(win)
         shell.start()
-        waitUntil(30_000, message = { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         win.armed = true
         val stopping = scope.async { shell.stop() }
-        waitUntil(10_000, message = { "the stop returns: ${shell.quiescenceReport()}" }) { stopping.isCompleted }
+        vt.until(10_000, { "the stop returns: ${shell.quiescenceReport()}" }) { stopping.isCompleted }
         stopping.await()
         assertTrue("LOOP-ENDED" in shell.quiescenceReport(), "the loop has ended: ${shell.quiescenceReport()}")
         assertTrue(lines(journal).any { "\"ev\":\"note\",\"kind\":\"error\"" in it && "saveState fails" in it },
@@ -499,14 +498,14 @@ class SessionBoundaryTest {
      * the second start throws "shell already started".
      */
     @Test
-    fun aStartWhosePreludeThrowsLeavesTheShellStartable(): Unit = runBlocking {
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-prelude.json")), null, scope)
+    fun aStartWhosePreludeThrowsLeavesTheShellStartable(): Unit = virtualTest {
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-prelude.json")), null, scope, vt)
         shell.register(ThrowsOnRegister(1))
         val first = runCatching { shell.start() }.exceptionOrNull()
         assertEquals("onRegistered fails on start 1", first?.message, "the first start throws the prelude's throw")
         shell.start()
-        waitUntil(30_000, message = { "the second start's session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the second start's session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         shell.stop()
     }
 
@@ -514,17 +513,17 @@ class SessionBoundaryTest {
      *  `running` stays set and `loopLaunched` (never reset) is true, so the stop posts a Shutdown no loop reads and
      *  does not return. Fixed: the failed start leaves `running` false and the stop returns at once. */
     @Test
-    fun aStopAfterAFailedStartThatFollowsASessionReturns(): Unit = runBlocking {
-        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-prelude2.json")), null, scope)
+    fun aStopAfterAFailedStartThatFollowsASessionReturns(): Unit = virtualTest {
+        val transport = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-prelude2.json")), null, scope, vt)
         shell.register(ThrowsOnRegister(2))
         shell.start()
-        waitUntil(30_000, message = { "the first session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the first session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         shell.stop()
         val second = runCatching { shell.start() }.exceptionOrNull()
         assertEquals("onRegistered fails on start 2", second?.message, "the second start throws the prelude's throw")
         val stopping = scope.async { shell.stop() }
-        waitUntil(10_000, message = { "the stop after the failed start returns: ${shell.quiescenceReport()}" }) { stopping.isCompleted }
+        vt.until(10_000, { "the stop after the failed start returns: ${shell.quiescenceReport()}" }) { stopping.isCompleted }
         stopping.await()
     }
 
@@ -533,8 +532,8 @@ class SessionBoundaryTest {
      *  up, and the second start throws "shell already started". Fixed: the rollback runs — the transport is stopped
      *  as the existing rollback stops it — and the second start succeeds. */
     @Test
-    fun aStartThatThrowsAfterTheTransportStartedStopsItAndLeavesTheShellStartable(): Unit = runBlocking {
-        val inner = Scripted(GlassFirmwareSim(), scope, ackMs = 50)
+    fun aStartThatThrowsAfterTheTransportStartedStopsItAndLeavesTheShellStartable(): Unit = virtualTest {
+        val inner = Scripted(GlassFirmwareSim(), scope, ackMs = 50, clock = vt::millis)
         val pushes = AtomicInteger()
         val transport = object : wm.damage.core.transport.Transport by inner {
             override fun setBrightness(auto: Boolean, level: Int) {
@@ -542,12 +541,12 @@ class SessionBoundaryTest {
                 inner.setBrightness(auto, level)
             }
         }
-        val shell = Shell(FakeText(), transport, Persistence(tmp.resolve("state-gap.json")), null, scope)
+        val shell = Shell(FakeText(), transport, vt.persistence(tmp.resolve("state-gap.json")), null, scope, vt)
         val first = runCatching { shell.start() }.exceptionOrNull()
         assertEquals("the brightness push fails on start 1", first?.message, "the first start throws the stretch's throw")
         assertEquals(false, inner.state.value.started, "the transport this start started is stopped by the rollback")
         shell.start()
-        waitUntil(30_000, message = { "the second start's session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(30_000, { "the second start's session settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
         shell.stop()
     }
 }

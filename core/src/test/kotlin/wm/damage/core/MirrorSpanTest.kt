@@ -7,13 +7,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.transport.FlushRequest
@@ -32,7 +27,9 @@ import wm.damage.core.transport.Transport
  */
 class MirrorSpanTest {
     private val tmp: Path = Files.createTempDirectory("mirror-span")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** The rig's one clock, read when a test first builds on it: the test's scheduler inside [virtualTest]. */
+    private val vt: RigTime by lazy { RigTime.current() }
+    private val scope by lazy { vt.newScope() }
 
     @AfterTest fun clean() { scope.cancel(); tmp.toFile().deleteRecursively() }
 
@@ -41,15 +38,15 @@ class MirrorSpanTest {
     private fun loopNotes() = lines().filter { "\"kind\":\"loop\"" in it }
 
     private suspend fun started(sim: GlassFirmwareSim, wrap: (SimTransport) -> Transport = { it }): Shell {
-        val shell = Shell(FakeText(), wrap(SimTransport(sim, scope, SimTransport.Timing(instant = true))),
-            Persistence(tmp.resolve("state.json")), journal, scope, wallClock = HELD_CLOCK)
+        val shell = Shell(FakeText(), wrap(SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = vt::millis).also { it.eventClock = vt::millis }),
+            vt.persistence(tmp.resolve("state.json")), journal, scope, vt, wallClock = HELD_CLOCK)
         shell.start()
         settle(shell, "the start")
         return shell
     }
 
     private suspend fun settle(shell: Shell, what: String) =
-        waitUntil(15_000, message = { "$what: the shell settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
+        vt.until(15_000, { "$what: the shell settles: ${shell.quiescenceReport()}" }) { shell.isQuiescent() }
 
     /** One byte of [arm]'s buffer set to two white pixels at (x, y), under the model's monitor. */
     private fun poke(sim: GlassFirmwareSim, buffer: ByteArray, x: Int, y: Int) =
@@ -59,7 +56,7 @@ class MirrorSpanTest {
      *  their rows — at most one whole pair (960 rows) beside ten small spans. Unfixed: ten whole pairs, 9,600 rows.
      *  The minute's whole compare is not due: the session's first check, a whole one, ran seconds before. */
     @Test
-    fun tenSmallFlushesAtRestCompareTheirRowsNotTheWholeLenses(): Unit = runBlocking {
+    fun tenSmallFlushesAtRestCompareTheirRowsNotTheWholeLenses(): Unit = virtualTest {
         val shell = started(GlassFirmwareSim().also { it.damageContract = 2 })
         for (n in 11..12) { nonInputRepaint(shell, n); settle(shell, "warm repaint $n") }    // the start's chrome rides the first
         shell.postMinuteTick(); settle(shell, "the baseline note")
@@ -67,8 +64,9 @@ class MirrorSpanTest {
         val hintsBefore = lines().count { "\"ev\":\"submit\"" in it && "\"op\":\"hint\"" in it }
         for (n in 1..10) { nonInputRepaint(shell, n); settle(shell, "repaint $n") }
         assertTrue(lines().count { "\"ev\":\"submit\"" in it && "\"op\":\"hint\"" in it } - hintsBefore >= 10, "the ten flushes carried a hint")
+        val posted = loopNotes().size                // a minute-boundary note of the shell's own may already be here
         shell.postMinuteTick()
-        waitUntil(10_000, message = { "the loop note after the ten: ${loopNotes().drop(before)}" }) { loopNotes().size > before }
+        vt.until(10_000, { "the loop note after the ten: ${loopNotes().drop(before)}" }) { loopNotes().size > posted }
         val after = loopNotes().drop(before)
         val scans = after.sumOf { Regex("""mirror n=(\d+)""").find(it)!!.groupValues[1].toInt() }
         val rows = after.sumOf { Regex("""rows=(\d+)""").find(it)!!.groupValues[1].toLong() }
@@ -81,7 +79,7 @@ class MirrorSpanTest {
      *  model writes one pixel OUTSIDE the flush's declared rect but inside the rows its hint presents — reported at
      *  that flush's ack, because the rows are compared whole across. */
     @Test
-    fun aPixelOutsideTheDeclaredRectInsideTheHintedRowsIsReportedAtItsAck(): Unit = runBlocking {
+    fun aPixelOutsideTheDeclaredRectInsideTheHintedRowsIsReportedAtItsAck(): Unit = virtualTest {
         val sim = GlassFirmwareSim().also { it.damageContract = 2 }
         val shell = started(sim)
         assertEquals(0, shell.divergencesReported)
@@ -102,7 +100,7 @@ class MirrorSpanTest {
      *  not presented), and the check at its ack compares whole and reports the byte. The rows the window compared
      *  say the same. Unfixed every check is whole; with the rollback's condition absent the check reads the spans. */
     @Test
-    fun aPanelByteAlteredWithNoPresentIsFoundByTheWholeCompareAfterARolledBackFlush(): Unit = runBlocking {
+    fun aPanelByteAlteredWithNoPresentIsFoundByTheWholeCompareAfterARolledBackFlush(): Unit = virtualTest {
         val sim = GlassFirmwareSim().also { it.damageContract = 2 }
         val failNext = AtomicBoolean(false)
         val shell = started(sim) { inner ->
@@ -126,12 +124,13 @@ class MirrorSpanTest {
         }
         done.await()
         shell.services.runOnShell { }                                // its pump sends the rolled-back repaint
-        waitUntil(15_000, message = { "the rolled-back flush's whole compare reports the byte: ${shell.quiescenceReport()}" }) {
+        vt.until(15_000, { "the rolled-back flush's whole compare reports the byte: ${shell.quiescenceReport()}" }) {
             shell.divergencesReported == 1
         }
         settle(shell, "the repair")
+        val posted = loopNotes().size                // a minute-boundary note of the shell's own may already be here
         shell.postMinuteTick()
-        waitUntil(10_000, message = { "the loop note: ${loopNotes().drop(before)}" }) { loopNotes().size > before }
+        vt.until(10_000, { "the loop note: ${loopNotes().drop(before)}" }) { loopNotes().size > posted }
         val rows = loopNotes().drop(before).sumOf { Regex("""rows=(\d+)""").find(it)!!.groupValues[1].toLong() }
         assertTrue(rows >= 960, "a whole pair was compared after the rollback: $rows rows")
         shell.stop()
@@ -141,7 +140,7 @@ class MirrorSpanTest {
      *  flush of ours touched is presented and compared. With the model's mark of an unhinted present absent, the
      *  shell's span (the repaint's rows) misses it. */
     @Test
-    fun anUnhintedPresentMarksEveryRowOfTheLens(): Unit = runBlocking {
+    fun anUnhintedPresentMarksEveryRowOfTheLens(): Unit = virtualTest {
         val sim = GlassFirmwareSim()
         val shell = started(sim)
         val c = shell.layout.content
@@ -161,7 +160,7 @@ class MirrorSpanTest {
      *  are compared and the stale panel is reported. With the shell's span taking no rows (P6-20), `lo > hi` and the
      *  check reads agreement (0). */
     @Test
-    fun aFlushTheModelDoesNotPresentIsComparedOverTheShellsOwnRows(): Unit = runBlocking {
+    fun aFlushTheModelDoesNotPresentIsComparedOverTheShellsOwnRows(): Unit = virtualTest {
         val sim = GlassFirmwareSim().also { it.damageContract = 2 }
         val shell = started(sim)
         assertEquals(0, shell.divergencesReported)
@@ -173,18 +172,19 @@ class MirrorSpanTest {
     }
 
     /** The minute's whole compare, kept beside the spans (the one check that does not depend on the new
-     *  bookkeeping): a minute after the session's first (whole) check, a check compares whole again. Real time, no
-     *  knob: the window opens after the start and runs 61 s, then one repaint's ack. */
+     *  bookkeeping): a minute after the session's first (whole) check, a check compares whole again. On the rig's
+     *  clock, no knob: the window opens after the start and runs 61 s, then one repaint's ack. */
     @Test
-    fun aWholeCompareRunsAMinuteAfterTheLast(): Unit = runBlocking {
+    fun aWholeCompareRunsAMinuteAfterTheLast(): Unit = virtualTest {
         val shell = started(GlassFirmwareSim().also { it.damageContract = 2 })
         shell.postMinuteTick(); settle(shell, "the baseline note")
         val before = loopNotes().size
-        val t0 = System.currentTimeMillis()
-        delay(61_000 - (System.currentTimeMillis() - t0))
+        delay(61_000)
         nonInputRepaint(shell, 4); settle(shell, "a repaint after the minute")
+        // the window holds the shell's own minute-boundary note: the wait is for the note of the tick posted here
+        val posted = loopNotes().size
         shell.postMinuteTick()
-        waitUntil(10_000, message = { "the loop note: ${loopNotes().drop(before)}" }) { loopNotes().size > before }
+        vt.until(10_000, { "the loop note: ${loopNotes().drop(before)}" }) { loopNotes().size > posted }
         val rows = loopNotes().drop(before).sumOf { Regex("""rows=(\d+)""").find(it)!!.groupValues[1].toLong() }
         assertTrue(rows >= 960, "a whole pair was compared within the minute's window: $rows rows ${loopNotes().drop(before)}")
         shell.stop()
