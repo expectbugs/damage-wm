@@ -21554,8 +21554,8 @@
   "file": "shell/Popover.kt",
   "edits": [
    [
-    "if (n.emergency) 1 else roomFor(l)\n",
-    "if (n.emergency) 1 else maxOf(1, roomFor(l) - rowsOf(n))\n"
+    "if (n.emergency) 1 else maxLines(l)\n",
+    "if (n.emergency) 1 else maxOf(1, maxLines(l) - rowsOf(n))\n"
    ]
   ],
   "tests": [
@@ -21564,7 +21564,7 @@
   "expect": [
    "theBodyKeepsItsRoomAndTheRowsGoUnderIt_P3bF"
   ],
-  "note": "P3bF (D80 item 3): the rows take the body's lines again",
+  "note": "P3bF (D80 item 3): the rows take the body's lines again (re-pointed at POP P7n: roomFor takes the padding; at P7nF: maxLinesFor reads maxLines, one padding for every box)",
   "from": "POP-P3bF"
  },
  {
@@ -26562,5 +26562,41 @@
   ],
   "note": "POP P7c (item 1): a box's row pitch rounds an odd ink DOWN (the tree before P7c): on a face inking 25 a row's record reaches a px into the next row's, the cached rect grows a row a pass and the rows go as pixels",
   "from": "POP-P7c"
+ },
+ {
+  "id": "P7N-pad-fixed",
+  "file": "shell/Popover.kt",
+  "edits": [
+   [
+    "    fun bodyPad(l: Layout): Int = if (roomFor(l, PAD_TIGHT) > roomFor(l, PAD)) PAD_TIGHT else PAD",
+    "    fun bodyPad(l: Layout): Int = PAD"
+   ]
+  ],
+  "tests": [
+   "*PopoverBlocksTest.aNoticeOnAnOddInkShowsThreeBodyLinesInsideTheBound_P7n"
+  ],
+  "expect": [
+   "aNoticeOnAnOddInkShowsThreeBodyLinesInsideTheBound_P7n"
+  ],
+  "note": "POP P7n: a notice's body padding fixed at the design's 12 (main's rule): on a face inking 25 (Clear Sans 17, a 26 pitch) the box shows two body lines, not three",
+  "from": "POP-P7n"
+ },
+ {
+  "id": "P7NF-key-the-count",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "(1..notifications.surface.maxLines(layout)).map { notifications.surface.windowBox(it, layout) }",
+    "notifications.surface.maxLines(layout)"
+   ]
+  ],
+  "tests": [
+   "*NoticeEngineTest.aFontChangeLaysTheProgramsOutForTheNewFacesBoxes_P7nF"
+  ],
+  "expect": [
+   "aFontChangeLaysTheProgramsOutForTheNewFacesBoxes_P7nF"
+  ],
+  "note": "POP P7nF (brief B): the notice's layout key back to the line count (P7n's base): across a Font change between two faces of one source band and one count (Fira Sans and Clear Sans at 100 %) the programs laid out for the old face's boxes stay on the books",
+  "from": "POP-P7nF"
  }
 ]
