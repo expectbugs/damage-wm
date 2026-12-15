@@ -392,7 +392,7 @@ class GlyphSubsetShellTest {
         // 0.64: a minute digit new to the chrome's face cues a grow and puts a second message in the interval under
         // test (the §73 lesson: a pin that waits lets an unrelated cue in) — the count's pins held the clock; C3 AH2:
         // every test of the class holds it ([HELD_CLOCK])
-        val shell = Shell(text, spy, store, journalPath, scope, HELD_CLOCK)
+        val shell = Shell(text, spy, store, journalPath, scope, wallClock = HELD_CLOCK)
         val keeper = ShellKeeper(shell, spy, scope, retryPauseMs = 100)
         init { if (blindMirror) spy.blindMirror = true }      // the count's pins: the mirror cannot see on glass what it sees here
         val win = Lines(text, font)

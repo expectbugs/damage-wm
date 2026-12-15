@@ -7,8 +7,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,22 +78,24 @@ class MainLocalShellTest {
     private class Rig(val taps: Taps, val stage: Int = 4, nRows: Int = 7, val kib256: Boolean = false, val link: Pair<Long, Long>? = null,
                       val linkLatency: Long = 0, /** C3 DM-0: 0xdff for a bit-11 build (stage 5 arms EFFECTS). */ features: Int = 0x5ff,
                       /** C3 DM-2aF: the rig's face ([FakeText] unless a pin needs one that lacks a glyph). */
-                      text: wm.damage.core.text.TextRasterizer = FakeText(), ownMirror: Boolean = false) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                      text: wm.damage.core.text.TextRasterizer = FakeText(), ownMirror: Boolean = false,
+                      /** The rig's one clock: the test's scheduler inside [virtualTest], else the system's. */
+                      val vt: RigTime = RigTime.current()) {
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-mainlocal")
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features }
         private fun c1(): java.nio.file.Path = tmp.resolve("c1-stage").also { f ->
             Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) }
         val t: wm.damage.core.transport.CfwTransportBase = when {
-            link != null -> LinkRig(sim, scope, c1(), link.first, link.second, linkLatency)
-            !kib256 -> SimTransport(sim, scope, SimTransport.Timing(instant = true), ownMirror = ownMirror)
-            else -> StartRig(sim, scope, c1StageFile = c1())
-        }
+            link != null -> LinkRig(sim, scope, c1(), link.first, link.second, linkLatency, vt::millis)
+            !kib256 -> SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = vt::millis, ownMirror = ownMirror)
+            else -> StartRig(sim, scope, clock = vt::millis, c1StageFile = c1())
+        }.also { it.eventClock = vt::millis }
         val journal = tmp.resolve("journal.jsonl")
         val persistence = Persistence(tmp.resolve("state.json"))
         /** The shell's wall clock: a test moves it. */
         @Volatile var clock = Shell.LocalClock(12, 0, "12:00", "PM")
-        val shell = Shell(CachedText(text), t, persistence, journal, scope) { clock }
+        val shell = Shell(CachedText(text), t, persistence, journal, scope, vt) { clock }
         val rows = (0 until nRows).map { Row("w$it", "Win $it", DamageWindow.Summary("summary $it", detail = "detail of $it", progress = if (it == 3) 0.25 else null)) }
         /** RIGHT's top-level images, in order. */
         val right = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
@@ -109,7 +109,7 @@ class MainLocalShellTest {
             if (!kib256 && link == null) t.devProbe("c1", "$stage")
             sim.imageObserver = { a, img -> onAnyImage?.invoke(a, img); if (a == Arm.RIGHT) { right += img; onImage?.invoke(img) } }
             // the glasses' engine thread: a step due is drawn
-            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
+            scope.launch { while (true) { synchronized(sim) { val now = vt.millis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
         fun allNotes(): List<Pair<String, String>> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)
@@ -124,7 +124,7 @@ class MainLocalShellTest {
             ?.substringAfter("{\"t\":")?.substringBefore(",")?.toLong()
 
         suspend fun until(what: String, maxMs: Long = 30_000, cond: () -> Boolean) =
-            waitUntil(maxMs, 5, { "$what — mainstage ${notes("mainstage").takeLast(4)}; local ${notes("local").takeLast(4)}; ${shell.quiescenceReport()}" }, cond)
+            vt.until(maxMs, { "$what — mainstage ${notes("mainstage").takeLast(4)}; local ${notes("local").takeLast(4)}; ${shell.quiescenceReport()}" }, cond)
 
         suspend fun settle(what: String) = until("$what: settled") { shell.isQuiescent() }
 
@@ -133,21 +133,17 @@ class MainLocalShellTest {
          *  [settle] alone passed with a re-stage's last piece submitted and not yet handed to the lens (its note is written
          *  at the item word's submission): `right` was read one piece short (the SPLIT pin, 1 red in 10 whole suites). */
         suspend fun settleWithCache(what: String) {
-            val t0 = System.currentTimeMillis()
+            val t0 = vt.millis()
             while (true) {
                 settle(what)
                 if (shell.sampleIdle { !shell.cacheWorkInFlight } == true) return
-                if (System.currentTimeMillis() - t0 > 30_000)
+                if (vt.millis() - t0 > 30_000)
                     throw AssertionError("$what: cache work never ended — ${shell.quiescenceReport()}; mainstage ${notes("mainstage").takeLast(4)}")
                 delay(5)
             }
         }
 
-        fun <T> onLoop(block: () -> T): T {
-            val out = java.util.concurrent.CompletableFuture<T>()
-            shell.services.runOnShell { out.complete(block()) }
-            return out.get(10, java.util.concurrent.TimeUnit.SECONDS)
-        }
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
 
         /** Field 39 with Main's entries live on RIGHT: ids 4 and 5, and the tap (id 0) unless `phone`. */
         val bound39: Int get() = 0x30 or (if (taps == Taps.PHONE) 0 else 1)
@@ -207,7 +203,7 @@ class MainLocalShellTest {
 
         /** Nothing pending and nothing submitted for [quietMs]. */
         suspend fun idle(what: String, quietMs: Long = 1_000, maxMs: Long = 60_000) =
-            until("$what: idle for $quietMs ms", maxMs) { shell.isQuiescent() && (flushes().lastOrNull()?.t ?: 0L) < System.currentTimeMillis() - quietMs }
+            until("$what: idle for $quietMs ms", maxMs) { shell.isQuiescent() && (flushes().lastOrNull()?.t ?: 0L) < vt.millis() - quietMs }
 
         fun list(): BoundList = assertNotNull(onLoop { shell.mainBoundForTest().first })
         fun row(): Int = onLoop { shell.mainBoundForTest().second }
@@ -215,7 +211,7 @@ class MainLocalShellTest {
         /** One gesture on the ring: the hook on both lenses, then its stock message through the transport (after the 115,
          *  which the hook sent synchronously). RIGHT's S after the fire. */
         fun fire(eventId: Int): Int {
-            val now = System.currentTimeMillis()
+            val now = vt.millis()
             for (a in Arm.entries) sim.conformanceInput(a, CfwModes.DEV_RING, eventId.toLong(), 0, now)
             val stock = BoundList.stockEvent(eventId)!!
             // a link that takes time: the stock message rides the uplink behind the 115 the hook just sent (§6.1)
@@ -239,8 +235,8 @@ class MainLocalShellTest {
         suspend fun assertOracle(what: String) {
             var diff: String? = null
             var read = false
-            val deadline = System.currentTimeMillis() + 30_000
-            while (!read && System.currentTimeMillis() < deadline) {
+            val deadline = vt.millis() + 30_000
+            while (!read && vt.millis() < deadline) {
                 if (!shell.isQuiescent()) { delay(5); continue }
                 val r = shell.sampleIdle {
                     // build K1-4a: the notice's timer still drawing on the glasses (a fault's box: the L1 throw raises one)
@@ -297,12 +293,12 @@ class MainLocalShellTest {
         val before = r.panel(false)
         val at = r.right.size
         val snaps = r.notes("snapback").size
-        val t0 = System.nanoTime()
+        val t0 = r.vt.nanos()
         val s = r.fire(eventId)
         val ks = steps(e.program!!)
         val mids = ks.map { k ->
             val due = t0 / 1_000_000 + (e.period * k * 1000L) / 1024 + 10    // about k steps in
-            delay(maxOf(0L, due - System.nanoTime() / 1_000_000))
+            delay(maxOf(0L, due - r.vt.nanos() / 1_000_000))
             r.panel(false)
         }
         val diffs = e.program.tracks.map { track ->
@@ -358,7 +354,7 @@ class MainLocalShellTest {
         r.bound("back on Main")
     }
 
-    private fun perTaps(taps: Taps) = runBlocking {
+    private fun perTaps(taps: Taps) = virtualTest {
         val r = Rig(taps)
         try {
             r.up()
@@ -389,7 +385,7 @@ class MainLocalShellTest {
      * closes no earlier than Q after B's report, so every STAGE flush since the change is submitted at tB + Q or later.
      */
     @Test
-    fun aBandFormChangedInABurstWaitsForItsSettleAndItsNotchIsStillCommitted_DI(): Unit = runBlocking {
+    fun aBandFormChangedInABurstWaitsForItsSettleAndItsNotchIsStillCommitted_DI(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -398,11 +394,11 @@ class MainLocalShellTest {
             val snaps = r.notes("snapback").size
             r.fire(CfwModes.EV_UPROLL)                              // A: row 1, the burst opens
             delay(20)
-            val changedAt = System.currentTimeMillis()
+            val changedAt = r.vt.millis()
             r.rows[2].s = r.rows[2].s.copy(detail = "detail of 2, changed")
             r.shell.services.requestRender(r.rows[2])
             delay(r.motionMs() + 30)                               // B after A's motion (AW.4), still inside its burst (Q)
-            val tB = System.currentTimeMillis()
+            val tB = r.vt.millis()
             val sB = r.fire(CfwModes.EV_UPROLL)                     // B: onto row 2, whose staged band form is the old one
             r.until("row 2 re-staged", 10_000) { r.notes("mainstage").any { it.startsWith("row 2 re-staged") } }
             // the re-stage waited for the burst's end: Q after B's report (the lone SETTLE), not between A and B — its
@@ -438,7 +434,7 @@ class MainLocalShellTest {
      *  lens drew the active rows it holds staged, so the phone's truth is the active list too, and the answer's END is
      *  what Main shows. (Found by reading at the join: the adoption moved the row and left Main resting.) */
     @Test
-    fun aNotchAdoptedWhileMainRestsWakesMain_DI(): Unit = runBlocking {
+    fun aNotchAdoptedWhileMainRestsWakesMain_DI(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -462,7 +458,7 @@ class MainLocalShellTest {
      * stock message applied as today). Each rig warms up first; the minute tick writes and clears the note.
      */
     @Test
-    fun loopTimePerNotch_DI(): Unit = runBlocking {
+    fun loopTimePerNotch_DI(): Unit = runBlocking {   // real time: it measures handler and assemble time, which a stepped clock never passes
         val n = System.getenv("DI_LOOP")?.toInt() ?: return@runBlocking
         for (stage in listOf(4, 3)) {
             val r = Rig(Taps.REPORT, stage)
@@ -504,7 +500,7 @@ class MainLocalShellTest {
      * lens (each at its own plane's disparity).
      */
     @Test
-    fun theProgramsAreasLieInsideMainsContentAndMeetNoChrome_DI(): Unit = runBlocking {
+    fun theProgramsAreasLieInsideMainsContentAndMeetNoChrome_DI(): Unit = virtualTest {
         for (h in listOf(288, 352, 416, 480)) {
             val r = Rig(Taps.GLASSES)
             try {
@@ -538,7 +534,7 @@ class MainLocalShellTest {
      *  flush (no merge across the areas), so the series takes about one flush per notch; merged with the areas they
      *  would be held whole until the motion's end and go in a flush of their own. No snap-back; the oracle holds. */
     @Test
-    fun aFastSeriesOfNotchesTakesAboutOneFlushEach_AQ2(): Unit = runBlocking {
+    fun aFastSeriesOfNotchesTakesAboutOneFlushEach_AQ2(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -562,7 +558,7 @@ class MainLocalShellTest {
      *  (which clears the stage registry and so withdraws the list by itself) and is dismissed; the second one, with
      *  nothing new to draw, is the cover alone. */
     @Test
-    fun aNoticeUpIsACover_AF1(): Unit = runBlocking {
+    fun aNoticeUpIsACover_AF1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -573,11 +569,11 @@ class MainLocalShellTest {
             r.until("the first notice gone", 10_000) { !r.onLoop { r.shell.notificationsUpForTest() } }
             r.bound("after the first notice")
             val staged = r.notes("mainstage").count { it.startsWith("staged") }
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             notice()
             // while it floats, unfocused: well inside its 2.0 s grace (a focused notice was a cover before AF.1 too)
             r.until("the entries CLEARed while the notice floats", 1_500) { r.sim.bindForTest(Arm.RIGHT).field39() == 0 }
-            assertTrue(!r.onLoop { r.shell.notificationsFocusedForTest() } && System.currentTimeMillis() - t0 < 2_400, "CLEARed before the notice took focus")
+            assertTrue(!r.onLoop { r.shell.notificationsFocusedForTest() } && r.vt.millis() - t0 < 2_400, "CLEARed before the notice took focus")
             assertEquals(staged, r.notes("mainstage").count { it.startsWith("staged") }, "no staging went: the cover, not a withdrawal, cleared the entries")
             val s0 = r.sim.bindForTest(Arm.RIGHT).seq
             val s = r.fire(CfwModes.EV_UPROLL)
@@ -591,7 +587,7 @@ class MainLocalShellTest {
     /** Decisions AF.3: an adopted notch does a gesture's bookkeeping — Main's cursor reaches the stored record; and the
      *  `hold` probe is refused while BIND is in force. */
     @Test
-    fun anAdoptedNotchIsAGestureAndHoldIsRefusedAtStage4_AF3(): Unit = runBlocking {
+    fun anAdoptedNotchIsAGestureAndHoldIsRefusedAtStage4_AF3(): Unit = runBlocking {   // real time: the stored record is written on Persistence's own writer thread, which a stepped clock does not wait for
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -611,7 +607,7 @@ class MainLocalShellTest {
 
     /** Decisions AF.8: a tap acted on from its 115 is input — the window's first flush is journaled as the gesture's. */
     @Test
-    fun anActFromAReportIsInput_AF8(): Unit = runBlocking {
+    fun anActFromAReportIsInput_AF8(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -628,7 +624,7 @@ class MainLocalShellTest {
      *  staged" while one strip fits (since K1-2 stage 1 one strip at every size, decisions BC O1) — the list bound; a row
      *  form's change then withdraws and returns, as at 160 KiB. */
     @Test
-    fun fullerRowsStageWithOneStripAt256KiB_AU1(): Unit = runBlocking {
+    fun fullerRowsStageWithOneStripAt256KiB_AU1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, nRows = 18, kib256 = true)
         try {
             for (w in r.rows) w.s = w.s.copy(line = "W".repeat(80), detail = "W".repeat(80))
@@ -647,7 +643,7 @@ class MainLocalShellTest {
      *  region intact — no record dropped, no staging byte sent there — and back on Main the list is bound with no staging
      *  again (rows whose live paint did not change are not re-staged). */
     @Test
-    fun aFontSetChangeInAnotherWindowLeavesMainsRegionIntact_AU2(): Unit = runBlocking {
+    fun aFontSetChangeInAnotherWindowLeavesMainsRegionIntact_AU2(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -674,7 +670,7 @@ class MainLocalShellTest {
     /** Decisions AU.4: the `local` counters' note is written when a value changes (and once after a session start), not
      *  at every telemetry read — no two in a row the same. */
     @Test
-    fun theCountersNoteIsWrittenOnlyWhenAValueChanges_AU4(): Unit = runBlocking {
+    fun theCountersNoteIsWrittenOnlyWhenAValueChanges_AU4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -690,7 +686,7 @@ class MainLocalShellTest {
      *  the free slot, then SETs — once no burst is open; the list is offered again with the new motion (the same staging,
      *  no strip written), and a notch after it is COMMITted with it (its entry's T and P on RIGHT). */
     @Test
-    fun anAnimationsChangeMakesThePansAgainAndANotchUsesThem_ANIM(): Unit = runBlocking {
+    fun anAnimationsChangeMakesThePansAgainAndANotchUsesThem_ANIM(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -749,7 +745,7 @@ class MainLocalShellTest {
      * equal to both lenses. On both caches (160 KiB: the shared reserve, one strip; 256: Main's own region, two).
      */
     @Test
-    fun aScrollRowChangeWritesThePansAloneNeverAStrip_K11(): Unit = runBlocking {
+    fun aScrollRowChangeWritesThePansAloneNeverAStrip_K11(): Unit = virtualTest {
         for (big in listOf(false, true)) {
             val r = Rig(Taps.REPORT, kib256 = big)
             try {
@@ -794,7 +790,7 @@ class MainLocalShellTest {
      * the first one byte for byte.
      */
     @Test
-    fun aChangeIntoOrOutOfMatrixIsAFullStagingEachWay_DM2a(): Unit = runBlocking {
+    fun aChangeIntoOrOutOfMatrixIsAFullStagingEachWay_DM2a(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -834,7 +830,7 @@ class MainLocalShellTest {
      * equal to both lenses; Depth's staging after it is the first one byte for byte.
      */
     @Test
-    fun aChangeIntoOrOutOfScrambleIsAFullStagingEachWay_DM2b(): Unit = runBlocking {
+    fun aChangeIntoOrOutOfScrambleIsAFullStagingEachWay_DM2b(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -876,7 +872,7 @@ class MainLocalShellTest {
      * this rig on the PC) while T stayed at the raised period.
      */
     @Test
-    fun aSlowGlassFloorsScramblesAutoStepsAtItsNoisePlusOne_DM2bF(): Unit = runBlocking {
+    fun aSlowGlassFloorsScramblesAutoStepsAtItsNoisePlusOne_DM2bF(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -930,7 +926,7 @@ class MainLocalShellTest {
      * over N 4: the same settings showed two looks until the next full staging).
      */
     @Test
-    fun hisLengthChangeThatChangesScramblesNoiseStagesItAgainWhole_DM2bG(): Unit = runBlocking {
+    fun hisLengthChangeThatChangesScramblesNoiseStagesItAgainWhole_DM2bG(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             val ms = scrambleStagedAt450(r)
@@ -963,10 +959,10 @@ class MainLocalShellTest {
      * Auto → 4 → Auto: no drop and no staging at all. Before the cure 4 dropped the staging at once, under the cover.
      */
     @Test
-    fun framesThroughFourOnToSixUnderACoverStagesOnceOnHisReturn_DM2bG(): Unit = runBlocking { framesUnderACover(listOf(4, 6)) }
+    fun framesThroughFourOnToSixUnderACoverStagesOnceOnHisReturn_DM2bG(): Unit = virtualTest { framesUnderACover(listOf(4, 6)) }
 
     @Test
-    fun framesThroughFourBackToAutoUnderACoverStagesNothing_DM2bG(): Unit = runBlocking { framesUnderACover(listOf(4, 0)) }
+    fun framesThroughFourBackToAutoUnderACoverStagesNothing_DM2bG(): Unit = virtualTest { framesUnderACover(listOf(4, 0)) }
 
     private suspend fun framesUnderACover(steps: List<Int>) {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
@@ -1018,7 +1014,7 @@ class MainLocalShellTest {
      * re-make with no staging: no drop, Scramble's own pans at T F switched over the same records.
      */
     @Test
-    fun hisChangeThatKeepsScramblesNoiseReMakesThePansAlone_DM2bG(): Unit = runBlocking {
+    fun hisChangeThatKeepsScramblesNoiseReMakesThePansAlone_DM2bG(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             val ms = scrambleStagedAt450(r)
@@ -1045,7 +1041,7 @@ class MainLocalShellTest {
     /** K1-1, the brief's pin "no change in a burst": a change of the scroll rows inside a burst writes nothing and SETs
      *  nothing until the burst's lone SETTLE has gone; then the pans are re-made. */
     @Test
-    fun aScrollRowChangeInABurstWaitsForItsSettle_K11(): Unit = runBlocking {
+    fun aScrollRowChangeInABurstWaitsForItsSettle_K11(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -1078,7 +1074,7 @@ class MainLocalShellTest {
      *  Main is covered (the spare slot is read by nothing), so back on Main the FIRST notch plays the new effect's
      *  program on both lenses — the return batch SETs the new pans directly. */
     @Test
-    fun aChangeMadeInSettingsPlaysOnTheFirstNotchBackOnMain_K11(): Unit = runBlocking {
+    fun aChangeMadeInSettingsPlaysOnTheFirstNotchBackOnMain_K11(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -1088,8 +1084,8 @@ class MainLocalShellTest {
             r.shell.updateSettings { it.copy(scrollEffect = "slide") }
             // a while in Settings, as he would spend there (not asserted here: the notch below says it) — C3 X3: until the
             // re-made pans are counted (switched there before X3, on the return since)
-            val until = System.currentTimeMillis() + 5_000
-            while (System.currentTimeMillis() < until && r.notes("mainstage").count { it.startsWith("pans switched") } == m.switched &&
+            val until = r.vt.millis() + 5_000
+            while (r.vt.millis() < until && r.notes("mainstage").count { it.startsWith("pans switched") } == m.switched &&
                 r.onLoop { r.shell.mainBinding.reprogram?.record?.state } != wm.damage.core.shell.StagedRecord.State.PROVEN) delay(20)
             r.settle("in Settings")
             assertEquals("settings", r.onLoop { r.shell.currentWindowId() }, "still in Settings")
@@ -1183,9 +1179,9 @@ class MainLocalShellTest {
         } finally { r.close() }
     }
 
-    @Test fun stepsUnderACoverSwitchOnceToTheLastOnTheReturn_X3(): Unit = runBlocking { stepsUnderACover(listOf("slide", "crush", "flip", "crush"), 300) }
-    @Test fun stepsUnderACoverAtOnceSwitchOnceToTheLastOnTheReturn_X3(): Unit = runBlocking { stepsUnderACover(listOf("slide", "crush", "flip", "crush"), 0) }
-    @Test fun oneStepUnderACoverStillSwitchesOnTheReturn_X3(): Unit = runBlocking { stepsUnderACover(listOf("crush"), 300) }
+    @Test fun stepsUnderACoverSwitchOnceToTheLastOnTheReturn_X3(): Unit = virtualTest { stepsUnderACover(listOf("slide", "crush", "flip", "crush"), 300) }
+    @Test fun stepsUnderACoverAtOnceSwitchOnceToTheLastOnTheReturn_X3(): Unit = virtualTest { stepsUnderACover(listOf("slide", "crush", "flip", "crush"), 0) }
+    @Test fun oneStepUnderACoverStillSwitchesOnTheReturn_X3(): Unit = virtualTest { stepsUnderACover(listOf("crush"), 300) }
 
     /**
      * C3 DM-2aF (decisions EV 2; `C3-DM2a-V1-a.md` F2, `C3-DM2a-V1-b.md` finding 1 — its probe's shape): `Scroll effect` set
@@ -1273,9 +1269,9 @@ class MainLocalShellTest {
         } finally { r.close() }
     }
 
-    @Test fun throughMatrixOnToNoneUnderACoverKeepsTheStaging_DM2aF(): Unit = runBlocking { throughMatrixUnderACover(listOf("crush", "matrix", "none")) }
-    @Test fun throughMatrixOnToCrushUnderACoverKeepsTheStaging_DM2aF(): Unit = runBlocking { throughMatrixUnderACover(listOf("none", "matrix", "crush")) }
-    @Test fun matrixKeptUnderACoverIsOneFullStagingOnTheReturn_DM2aF(): Unit = runBlocking { throughMatrixUnderACover(listOf("matrix")) }
+    @Test fun throughMatrixOnToNoneUnderACoverKeepsTheStaging_DM2aF(): Unit = virtualTest { throughMatrixUnderACover(listOf("crush", "matrix", "none")) }
+    @Test fun throughMatrixOnToCrushUnderACoverKeepsTheStaging_DM2aF(): Unit = virtualTest { throughMatrixUnderACover(listOf("none", "matrix", "crush")) }
+    @Test fun matrixKeptUnderACoverIsOneFullStagingOnTheReturn_DM2aF(): Unit = virtualTest { throughMatrixUnderACover(listOf("matrix")) }
 
     /**
      * C3 DM-2aF (`C3-DM2b-V1-a.md` §3, decisions EP 2): a staging that gave Matrix's records up stays on its fallback's
@@ -1289,7 +1285,7 @@ class MainLocalShellTest {
      * three slow notches and quiet after it stage nothing more ([givenUpStaysOnItsFallback]).
      */
     @Test
-    fun aStagingThatGaveMatrixsRecordsUpStaysOnItsFallbackThroughAutosRemakes_DM2aF(): Unit = runBlocking {
+    fun aStagingThatGaveMatrixsRecordsUpStaysOnItsFallbackThroughAutosRemakes_DM2aF(): Unit = virtualTest {
         givenUpStaysOnItsFallback("matrix", wm.damage.core.motion.ScrollEffect.MATRIX)
     }
 
@@ -1297,7 +1293,7 @@ class MainLocalShellTest {
      *  — the face that cannot draw 'F' cannot draw Scramble's noise set either, so its records are given up (Depth, said),
      *  and the same predicate keeps the staging through Auto's re-makes and tries the records again on his length change. */
     @Test
-    fun aStagingThatGaveScramblesRecordsUpStaysOnItsFallbackThroughAutosRemakes_DM2bF(): Unit = runBlocking {
+    fun aStagingThatGaveScramblesRecordsUpStaysOnItsFallbackThroughAutosRemakes_DM2bF(): Unit = virtualTest {
         givenUpStaysOnItsFallback("scramble", wm.damage.core.motion.ScrollEffect.SCRAMBLE)
     }
 
@@ -1366,12 +1362,12 @@ class MainLocalShellTest {
      * at least one is asserted there.
      */
     @Test
-    fun notchesWhileMatrixIsStagedOnALinkThatTakesTimeAreEachCounted_DM2aF(): Unit = runBlocking {
+    fun notchesWhileMatrixIsStagedOnALinkThatTakesTimeAreEachCounted_DM2aF(): Unit = virtualTest {
         notchesDuringTheReStaging(ScrollEffect.DEPTH, ScrollEffect.MATRIX, glassesAtLeast = 0)
     }
 
     @Test
-    fun notchesWhileMatrixIsLeftOnALinkThatTakesTimeAreEachCounted_DM2aV(): Unit = runBlocking {
+    fun notchesWhileMatrixIsLeftOnALinkThatTakesTimeAreEachCounted_DM2aV(): Unit = virtualTest {
         notchesDuringTheReStaging(ScrollEffect.MATRIX, ScrollEffect.DEPTH, glassesAtLeast = 1)
     }
 
@@ -1429,7 +1425,7 @@ class MainLocalShellTest {
      * re-made and SET only after them — the same end state a little later, which only the return's own batch shows.
      */
     @Test
-    fun aSwitchWhoseSetsACoverOvertookLetsTheNextChangePlayOnTheReturn_CM1(): Unit = runBlocking {
+    fun aSwitchWhoseSetsACoverOvertookLetsTheNextChangePlayOnTheReturn_CM1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -1483,7 +1479,7 @@ class MainLocalShellTest {
      *  BF), and the pans are then re-made alone with T 5 (300 ms at 55 ticks), in idle; the staging's own period stays the
      *  floor, and five seconds with no input at fast steps bring both back (46, T 6). */
     @Test
-    fun autosStepsFollowThePeriodInForce_K11(): Unit = runBlocking {
+    fun autosStepsFollowThePeriodInForce_K11(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -1518,7 +1514,7 @@ class MainLocalShellTest {
      *  CLOSE of the slot goes ahead of the window's first frame, the held cells are not held — the window's cells inside
      *  the list's areas go with that frame — the lens's instance is closed, and belief equals both lenses after. */
     @Test
-    fun aWindowOpenedInsideTheWaitCutsTheMotion_AW3(): Unit = runBlocking {
+    fun aWindowOpenedInsideTheWaitCutsTheMotion_AW3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -1543,7 +1539,7 @@ class MainLocalShellTest {
      *  end, the shell sends no CLOSE of its own, and belief equals both lenses after. (The simulator's transport, whose
      *  mirror is the lens itself, still closes an instance a flush meets — on glass the mirror holds no local instance.) */
     @Test
-    fun aNoticeInsideTheWaitStillWaits_AW3(): Unit = runBlocking {
+    fun aNoticeInsideTheWaitStillWaits_AW3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -1564,7 +1560,7 @@ class MainLocalShellTest {
      *  the phone's bytes, so no CLOSE leads the batch and the play draws to its end — on [SimTransport] too with a mirror of
      *  its own, as the film makes it. Without one the lens is the mirror: the CLOSE goes and the play stops short. */
     @Test
-    fun theClocksMinuteInsideAPlayCutsNothingWithAMirrorOfItsOwn_F2G(): Unit = runBlocking {
+    fun theClocksMinuteInsideAPlayCutsNothingWithAMirrorOfItsOwn_F2G(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, ownMirror = true)
         try {
             r.up()
@@ -1607,7 +1603,7 @@ class MainLocalShellTest {
     /** Decisions AL.5: a ring Input the rules read is no gesture of its own pump (its echo consumed marks nothing; a verdict
      *  that applies or acts on it marks its own); one they do not read (the temples, a typed line) is. */
     @Test
-    fun anInputTheRulesReadDoesNotMarkItsPump_AL5(): Unit = runBlocking {
+    fun anInputTheRulesReadDoesNotMarkItsPump_AL5(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -1621,7 +1617,7 @@ class MainLocalShellTest {
 
     /** Decisions AF.10: the bound staging holds the whole list's pans only (the probe's test widths are the probe's). */
     @Test
-    fun theBoundStagingHoldsOnlyTheWholeListsPans_AF10(): Unit = runBlocking {
+    fun theBoundStagingHoldsOnlyTheWholeListsPans_AF10(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -1633,7 +1629,7 @@ class MainLocalShellTest {
     /** Decisions AF.6: a staging that did not fit (fourteen dense rows past the 64 KiB reserve) is tried again when the
      *  content it was sized for changes — the rows short again: staged and bound, with no restart. */
     @Test
-    fun aStagingThatDidNotFitIsTriedAgainWhenItsContentChanges_AF6(): Unit = runBlocking {
+    fun aStagingThatDidNotFitIsTriedAgainWhenItsContentChanges_AF6(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, nRows = 14)
         try {
             r.up()
@@ -1655,7 +1651,7 @@ class MainLocalShellTest {
      *  window: one whose first view is not a list (the band plane goes) and one with its own Depth (12). The shell stays
      *  live (the loop answers), the window paints, no assemble error, and the oracle holds once the wait is over. */
     @Test
-    fun aTapInsideTheWaitOpensAWindowAndTheShellStaysLive_AQ1(): Unit = runBlocking {
+    fun aTapInsideTheWaitOpensAWindowAndTheShellStaysLive_AQ1(): Unit = virtualTest {
         for (kind in listOf("canvas", "depth 12")) {
             val r = Rig(Taps.REPORT)
             try {
@@ -1680,15 +1676,15 @@ class MainLocalShellTest {
     /** Decisions AL.6 (R1): the shell is not quiescent while the held cells wait for an adopted motion's end ((T + 1) × P
      *  after the report, ≈ 250 ms here): a harness settles after the release, with the repaint sent. */
     @Test
-    fun theShellIsNotQuiescentWhileHeldCellsWait_AL6(): Unit = runBlocking {
+    fun theShellIsNotQuiescentWhileHeldCellsWait_AL6(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
             r.fire(CfwModes.EV_UPROLL)
             r.until("adopted") { r.row() == 1 }
             val samples = ArrayList<Boolean>()
-            val t0 = System.currentTimeMillis()
-            while (System.currentTimeMillis() - t0 < 100) { samples += r.shell.isQuiescent(); delay(5) }
+            val t0 = r.vt.millis()
+            while (r.vt.millis() - t0 < 100) { samples += r.shell.isQuiescent(); delay(5) }
             r.settle("the motion ended")
             assertTrue(samples.none { it }, "not quiescent during the wait: ${samples.count { it }} of ${samples.size} samples quiescent")
         } finally { r.close() }
@@ -1698,15 +1694,15 @@ class MainLocalShellTest {
      *  read, as `MusicWindow.summary` gives it) Main is staged and bound within seconds, and the loop rests between the
      *  bar's block changes (here one per 22.5 s). V2 reader B's probe, inverted. */
     @Test
-    fun aPlayingTracksProgressLetsMainBeStagedAndTheLoopRest_AL1(): Unit = runBlocking {
+    fun aPlayingTracksProgressLetsMainBeStagedAndTheLoopRest_AL1(): Unit = runBlocking {   // real time: the progress has to move between two reads of one pass, and a stepped clock's instant does not
         val r = Rig(Taps.REPORT)
         try {
-            val t0 = System.nanoTime()
-            r.rows[3].progress = { ((System.nanoTime() - t0) / 1e6 % 180_000) / 180_000.0 }
+            val t0 = r.vt.nanos()
+            r.rows[3].progress = { ((r.vt.nanos() - t0) / 1e6 % 180_000) / 180_000.0 }
             r.up()                                                    // bound, within up()'s wait
             var samples = 0; var quiet = 0
-            val start = System.currentTimeMillis()
-            while (System.currentTimeMillis() - start < 2_000) { samples++; if (r.shell.isQuiescent()) quiet++; delay(40) }
+            val start = r.vt.millis()
+            while (r.vt.millis() - start < 2_000) { samples++; if (r.shell.isQuiescent()) quiet++; delay(40) }
             assertTrue(quiet > samples / 2, "the loop rests while the track plays: quiescent in $quiet of $samples samples")
         } finally { r.close() }
     }
@@ -1720,7 +1716,7 @@ class MainLocalShellTest {
      * report's count; the rig's link is the start rig's, so the times are the model's).
      */
     @Test
-    fun aRowFormChangeAt256KiBWithdrawsTheListAndReturnsOnItsRow_O1(): Unit = runBlocking {
+    fun aRowFormChangeAt256KiBWithdrawsTheListAndReturnsOnItsRow_O1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -1736,7 +1732,7 @@ class MainLocalShellTest {
             val list0 = r.list()
             val progs0 = list0.entries.filter { !it.isTap }.map { it.prog4 }.toSet()
             val at = r.right.size
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             var between: Pair<Int, Int>? = null                 // RIGHT's S before and after the notch in between
             r.onImage = { img ->
                 if (between == null && r.cacheWrite(img) && r.sim.bindForTest(Arm.RIGHT).field39() == 0) {
@@ -1768,7 +1764,7 @@ class MainLocalShellTest {
             val bytes = Regex("""re-staged — (\d+) B in (\d+) piece""").find(restaged)!!.groupValues
             println("O1 FACT: a row form's change at 256 KiB: RIGHT's images from the CLEAR to the SETs ${setAt - clearAt + 1} " +
                 "(the CLEAR's ${clearAt - 0}, the write's ${writeAt}, the SETs' ${setAt} after the change), the re-stage ${bytes[1]} B in ${bytes[2]} piece(s), " +
-                "${System.currentTimeMillis() - t0} ms on the rig to the re-offer; the notch in between drawn by the phone; $restaged")
+                "${r.vt.millis() - t0} ms of the rig's stepped clock to the re-offer; the notch in between drawn by the phone; $restaged")
             r.assertOracle("bound again")
             notch(r, CfwModes.EV_UPROLL, "a notch after the re-bind")
         } finally { r.close() }
@@ -1778,8 +1774,8 @@ class MainLocalShellTest {
      *  Main paints, the rail, the dividers and the chrome cells, the planes, each program's tracks per lens; then one
      *  adopted notch — which pixels changed in the nominal frame, by element, and the flushes that carried them. */
     @Test
-    fun chromeOverlapFacts_DI(): Unit = runBlocking {
-        System.getenv("DI_FACTS") ?: return@runBlocking
+    fun chromeOverlapFacts_DI(): Unit = virtualTest {
+        System.getenv("DI_FACTS") ?: return@virtualTest
         for (h in listOf(288, 352, 416, 480)) {
             val r = Rig(Taps.REPORT)
             try {
@@ -1822,7 +1818,7 @@ class MainLocalShellTest {
      * row moves by one); once bound again, a notch is adopted and committed.
      */
     @Test
-    fun aRowFormChangeWithdrawsTheListAndANotchInBetweenGoesAsToday_DI(): Unit = runBlocking {
+    fun aRowFormChangeWithdrawsTheListAndANotchInBetweenGoesAsToday_DI(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -1859,12 +1855,12 @@ class MainLocalShellTest {
      *  withdrawal (the strip's write, the CLEARs, two pieces, offered again) could fall wholly between two of the wait's
      *  evaluations, so the echoes were never given; here it lasts several round trips. */
     @Test
-    fun aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12(): Unit = runBlocking {
+    fun aLateEchoAfterMainIsWithdrawnUnderMainMovesNoSecondRow_D12(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, link = 20L to 30L)
         try {
             r.up()
             val row0 = r.row()
-            fun hook() { val now = System.currentTimeMillis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now) }
+            fun hook() { val now = r.vt.millis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now) }
             hook()
             r.until("the first notch adopted") { r.row() == row0 + 1 }
             hook()
@@ -1885,7 +1881,7 @@ class MainLocalShellTest {
      *  and 6 ms later a notch past the edge (the wrap) — the as-on-glass mirror (the start rig's own model) must agree
      *  with belief throughout: no `divergence` note, belief equal to both lenses after. */
     @Test
-    fun aWrapSixMsAfterANotchToTheLastRowKeepsBeliefAndMirrorInAgreement_G1_5(): Unit = runBlocking {
+    fun aWrapSixMsAfterANotchToTheLastRowKeepsBeliefAndMirrorInAgreement_G1_5(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -1988,7 +1984,7 @@ class MainLocalShellTest {
     /** Decisions AZ.4: Main wraps at 352 with its rows (the strip's margins hold one more row of the other end each): a
      *  notch past the last row slides one row to the first, started by the phone; and back up past row 0 to the last. */
     @Test
-    fun theWrapSlidesOneRowBothWays_AZ4(): Unit = runBlocking {
+    fun theWrapSlidesOneRowBothWays_AZ4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2002,7 +1998,7 @@ class MainLocalShellTest {
 
     /** Decisions AZ.4: a list that does not wrap (its rows all fit: blanks past the ends) keeps today's edge — no PLAY. */
     @Test
-    fun aListThatDoesNotWrapKeepsTodaysEdge_AZ4(): Unit = runBlocking {
+    fun aListThatDoesNotWrapKeepsTodaysEdge_AZ4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, nRows = 3, kib256 = true)
         try {
             r.up()
@@ -2023,7 +2019,7 @@ class MainLocalShellTest {
      *  row the other end, both lenses' lists still ringing after the answers, every LIST LIST-RING; and back up past row 0.
      *  Belief equals both lenses at rest. */
     @Test
-    fun aWrapNotchOnARingListFiresOnTheGlassesAndIsCommitted_DM0(): Unit = runBlocking {
+    fun aWrapNotchOnARingListFiresOnTheGlassesAndIsCommitted_DM0(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -2066,7 +2062,7 @@ class MainLocalShellTest {
      *   belief equal to both lenses.
      */
     @Test
-    fun aPitchSwitchGoesAsOneBatchOnTheShellPath_DM1(): Unit = runBlocking {
+    fun aPitchSwitchGoesAsOneBatchOnTheShellPath_DM1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -2084,7 +2080,7 @@ class MainLocalShellTest {
                 val held = java.util.concurrent.CopyOnWriteArrayList<Pair<Arm, ByteArray>>()
                 val holding = java.util.concurrent.atomic.AtomicBoolean(true)
                 rig.onNotify = { a, p -> if (holding.get()) { held += a to p; null } else p }
-                val now = System.currentTimeMillis()
+                val now = r.vt.millis()
                 for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, CfwModes.EV_UPROLL.toLong(), 0, now)
                 holding.set(false)
                 val s = r.sim.bindForTest(Arm.RIGHT).seq
@@ -2137,7 +2133,7 @@ class MainLocalShellTest {
      *  and Main is staged again in today's form — its wrap record, a plain LIST, never a LIST-RING after it — so no ring
      *  list is ever bound without EFFECTS (a LIST-RING would be refused 15, and so would every fire on a ring list). */
     @Test
-    fun aHandDisarmOfEffectsStagesMainAgainInTodaysForm_DM0(): Unit = runBlocking {
+    fun aHandDisarmOfEffectsStagesMainAgainInTodaysForm_DM0(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -2164,7 +2160,7 @@ class MainLocalShellTest {
      *  notch on each lands with belief equal to both lenses. (A bit armed by hand is believed only when a start arms it,
      *  decisions AG.2: a hand re-arm changes nothing on the phone until the next start, which stages the fast fit.) */
     @Test
-    fun aHandDisarmOfEffectsAt480RestagesOnC2sFit_FF(): Unit = runBlocking {
+    fun aHandDisarmOfEffectsAt480RestagesOnC2sFit_FF(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -2193,7 +2189,7 @@ class MainLocalShellTest {
      * period is the floor) and T 19. Belief equals both lenses after.
      */
     @Test
-    fun theMeasuredPeriodRaisesAndLowersTheFastFitAndAutosStepsFollow_FF(): Unit = runBlocking {
+    fun theMeasuredPeriodRaisesAndLowersTheFastFitAndAutosStepsFollow_FF(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, stage = 5, kib256 = true, features = 0xdff)
         try {
             r.up()
@@ -2233,7 +2229,7 @@ class MainLocalShellTest {
      *  slot 1 (their areas meet) and draws from the wrapped row; adopted, COMMITted; belief equal to both lenses. And the
      *  same with the wrap at the end of a quick burst (the notches inside Q). */
     @Test
-    fun aNotchDuringTheWrapClosesItAndIsAnOrdinaryFire_AZ4(): Unit = runBlocking {
+    fun aNotchDuringTheWrapClosesItAndIsAnOrdinaryFire_AZ4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2263,7 +2259,7 @@ class MainLocalShellTest {
      *  meets the instance, so the transport CLOSEs it first); and a window opened over the list during the motion closes it
      *  the same way. Belief equals both lenses after each. */
     @Test
-    fun aTapOrAWindowDuringTheWrapClosesIt_AZ4(): Unit = runBlocking {
+    fun aTapOrAWindowDuringTheWrapClosesIt_AZ4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2298,7 +2294,7 @@ class MainLocalShellTest {
     /** Decisions AZ.4 with the Animations rows: at Scroll length 600 the wrap's instance on RIGHT has the bound pan's T (13
      *  at P 46), and the lone SETTLE comes Q after the edge's report, once the wrap's motion has ended. */
     @Test
-    fun theWrapTakesTheAnimationsRowsAndTheSettleComesAfterIt_AZ4(): Unit = runBlocking {
+    fun theWrapTakesTheAnimationsRowsAndTheSettleComesAfterIt_AZ4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2307,13 +2303,13 @@ class MainLocalShellTest {
             remade(r, "600 ms", m)
             walkTo(r, r.list().count - 1)
             val at = r.right.size
-            val firedAt = System.currentTimeMillis()
+            val firedAt = r.vt.millis()
             r.fire(CfwModes.EV_UPROLL)
             r.until("the wrap's PLAY on RIGHT") { wrapBatch(r, at) != null }
             val inst = assertNotNull(r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.WRAP_SLOT])
             assertEquals(46 to 13, inst.period to inst.T, "the wrap's instance: the bound pan's period and T at 600 ms")
             var settleAt: Long? = null
-            r.onImage = { img -> if (settleAt == null && r.subs(img).any { r.isSub(it, 26, 5) }) settleAt = System.currentTimeMillis() }
+            r.onImage = { img -> if (settleAt == null && r.subs(img).any { r.isSub(it, 26, 5) }) settleAt = r.vt.millis() }
             r.until("the lone SETTLE", 10_000) { settleAt != null }
             r.onImage = null
             assertTrue(settleAt!! - firedAt >= r.q(), "the SETTLE came ${settleAt!! - firedAt} ms after the edge, Q ${r.q()}")
@@ -2328,7 +2324,7 @@ class MainLocalShellTest {
     private fun lensKept(r: Rig, s: Int, leaseMs: Long) {
         for (a in Arm.entries) {
             r.sim.bindForTest(a).seqForTest(s)
-            if (leaseMs > 0) r.sim.forceLease(a, System.currentTimeMillis() + leaseMs)
+            if (leaseMs > 0) r.sim.forceLease(a, r.vt.millis() + leaseMs)
         }
     }
 
@@ -2351,7 +2347,7 @@ class MainLocalShellTest {
     /** Decisions AZ.3, the update case of 14:40:56: the lens kept S 37 and its lease (40 s left); the phone's lease record
      *  is empty. S_heard is seeded 37 from RIGHT's read, and the first report, S 38, shows no gap. */
     @Test
-    fun aStartWhoseLensKeptItsLeaseSeedsSHeardFromRightsRead_AZ3(): Unit = runBlocking {
+    fun aStartWhoseLensKeptItsLeaseSeedsSHeardFromRightsRead_AZ3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             lensKept(r, 37, 40_000)
@@ -2363,7 +2359,7 @@ class MainLocalShellTest {
 
     /** Decisions AZ.3: a lens that restarted holds no lease and S 0 — S_heard 0, the first report S 1 with no gap. */
     @Test
-    fun aStartAfterALensRestartSeedsZero_AZ3(): Unit = runBlocking {
+    fun aStartAfterALensRestartSeedsZero_AZ3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             lensKept(r, 0, 0)
@@ -2378,14 +2374,14 @@ class MainLocalShellTest {
      *  of 37 would make the phone drop the next 37 reports as stale, P8). The rig's session after a lapse is a 64 KiB one
      *  (the cache-size rule), so no notch follows here; the fuzz's invariant (4) reads the same order at every start. */
     @Test
-    fun aLeaseThatLapsesBeforeTheAcquireIsNotSeededFrom_AZ3(): Unit = runBlocking {
+    fun aLeaseThatLapsesBeforeTheAcquireIsNotSeededFrom_AZ3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             lensKept(r, 37, 1_500)
             val lapsed = java.util.concurrent.ConcurrentHashMap.newKeySet<Arm>()
             (r.t as StartRig).onWrite = { arm, p ->
                 if (StartRig.damageOp(p) == wm.damage.core.wire.SettingsMsg.OP_FB_ACQUIRE && lapsed.add(arm))
-                    r.sim.forceLease(arm, System.currentTimeMillis() - 1)       // this arm's first acquire: lapsed on its way
+                    r.sim.forceLease(arm, r.vt.millis() - 1)       // this arm's first acquire: lapsed on its way
                 p
             }
             r.shell.start(); r.settle("start")
@@ -2399,7 +2395,7 @@ class MainLocalShellTest {
     /** Decisions AZ.3: the read shows 1.5 s left, under the spare, and the lease does NOT lapse (the lens renews and keeps
      *  S 37): the seed is still not used — the spare is the rule, the old wide gap the cost on this side. */
     @Test
-    fun aLeaseUnderTheSpareIsNotSeededFrom_AZ3(): Unit = runBlocking {
+    fun aLeaseUnderTheSpareIsNotSeededFrom_AZ3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             lensKept(r, 37, 1_500)
@@ -2412,7 +2408,7 @@ class MainLocalShellTest {
      *  before the shell assembles the wrap's frame — no assemble between the edge's verdict and the PLAY — in a flush of
      *  its own with the rules' answer and no drawing sub; the wrap still lands whole (belief equal to both lenses). */
     @Test
-    fun theWrapsPlayGoesBeforeItsFramesAssemble_G4(): Unit = runBlocking {
+    fun theWrapsPlayGoesBeforeItsFramesAssemble_G4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2443,7 +2439,7 @@ class MainLocalShellTest {
      *  the re-stage is a band form's move (a row form's change withdraws the list at 256 KiB too, so no notch is local
      *  while its write goes); a spare band slot lies inside the pan's read range. */
     @Test
-    fun aLocalClosedBeforeItsCommitLandsIsNoDivergence_G4(): Unit = runBlocking {
+    fun aLocalClosedBeforeItsCommitLandsIsNoDivergence_G4(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2481,7 +2477,7 @@ class MainLocalShellTest {
      *  period within a few motions — SETs alone, with no burst open — and the folds stop; a run of fast steps (30 ms) brings
      *  it down only after a whole window of eight motions since the change. */
     @Test
-    fun thePeriodFollowsTheMeasuredSteps_BF(): Unit = runBlocking {
+    fun thePeriodFollowsTheMeasuredSteps_BF(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -2537,7 +2533,7 @@ class MainLocalShellTest {
      *  strip and the spare band slots (§5.6) — so the notch is adopted, COMMITted and drawn whole, with no snap-back,
      *  and the oracle holds. */
     @Test
-    fun aNotchBetweenARestagesPiecesHoldsTheRestUntilItsBurstEnds_SPLIT(): Unit = runBlocking {
+    fun aNotchBetweenARestagesPiecesHoldsTheRestUntilItsBurstEnds_SPLIT(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2596,7 +2592,7 @@ class MainLocalShellTest {
      *  256 KiB too, so no wrap fires while its pieces go); its pieces — a spare band slot and the item word — lie inside
      *  the wrap's read range (from the wrap's record to its program), as every band move's do. */
     @Test
-    fun aWrapBetweenARestagesPiecesDrawsTheWholeStrip_SPLIT2(): Unit = runBlocking {
+    fun aWrapBetweenARestagesPiecesDrawsTheWholeStrip_SPLIT2(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2625,7 +2621,7 @@ class MainLocalShellTest {
      *  half-applied END on LEFT is re-grounded — and the batch path answers with the DISCARD: no PLAY, no repeat at every
      *  pump, the row at the first, belief equal to both lenses. */
     @Test
-    fun aThrowFromTheWrapsEndPaintKeyframesOnce_L1(): Unit = runBlocking {
+    fun aThrowFromTheWrapsEndPaintKeyframesOnce_L1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2647,7 +2643,7 @@ class MainLocalShellTest {
     /** The focused read's W2: a cover over Main (a notice) asks the rules nothing before they know the front — no
      *  `snapback` record, no DISCARD in the cover's frame. */
     @Test
-    fun aCoverOverMainWritesNoSnapbackRecord_W2(): Unit = runBlocking {
+    fun aCoverOverMainWritesNoSnapbackRecord_W2(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2666,7 +2662,7 @@ class MainLocalShellTest {
     /** The focused read's W1 (ruled): with `Frames` fixed, the measured period never goes below the staging's own — 600 ms
      *  over 10 frames is P 62 — however fast the steps measure. */
     @Test
-    fun aFixedFramesPeriodIsNeverLoweredBelowItsOwn_W1(): Unit = runBlocking {
+    fun aFixedFramesPeriodIsNeverLoweredBelowItsOwn_W1(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -2692,7 +2688,7 @@ class MainLocalShellTest {
      *  after the burst's SETTLE; a band-only row change is owed meanwhile. The first piece must reach RIGHT with the wrap's
      *  instance no longer drawing; without the gate it goes at the SETTLE, once the PLAY is acknowledged, and meets it. */
     @Test
-    fun aRestageWaitsForTheWrapsMotionNotJustItsBurst_B082(): Unit = runBlocking {
+    fun aRestageWaitsForTheWrapsMotionNotJustItsBurst_B082(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, link = 20L to 30L)
         val stall = 400L
         try {
@@ -2704,13 +2700,13 @@ class MainLocalShellTest {
                 25 -> java.util.zip.Inflater().run { setInput(img, 1, img.size - 1); val out = ByteArray(4); inflate(out); end(); r.u16(out, 0) * 4 }
                 else -> -1
             }
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             var playAt = 0L; var pieceAt = 0L; var pieceBytes = 0
             var wrapDrawing: String? = null
             r.onAnyImage = { a, img -> if (a == Arm.RIGHT) {
-                if (playAt == 0L && r.subs(img).any { isWrapPlay(it) }) playAt = System.currentTimeMillis()
+                if (playAt == 0L && r.subs(img).any { isWrapPlay(it) }) playAt = r.vt.millis()
                 if (pieceAt == 0L && r.cacheWrite(img) && firstOff(img) >= regionStart) {
-                    pieceAt = System.currentTimeMillis(); pieceBytes = img.size
+                    pieceAt = r.vt.millis(); pieceBytes = img.size
                     r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.WRAP_SLOT]?.takeIf { it.drawing && it.d < it.T }?.let { wrapDrawing = "step ${it.d} of ${it.T}" } } } }
             (r.t as LinkRig).stallNextMs = stall
             r.fire(CfwModes.EV_UPROLL)                                       // the wrap
@@ -2731,7 +2727,7 @@ class MainLocalShellTest {
      *  lane at once however busy the loop is after it — a 300 ms load on the loop right after the submit — measured by the
      *  transport's own times in the `done` row (`took`, `wrote`), not by the row's `t`, which is when the loop got to it. */
     @Test
-    fun theWrapsFlushLeavesWhileTheLoopIsBusy_BI(): Unit = runBlocking {
+    fun theWrapsFlushLeavesWhileTheLoopIsBusy_BI(): Unit = runBlocking {   // real time: the hook holds the loop's thread 300 ms, which the journal's times must show
         val r = Rig(Taps.REPORT, kib256 = true)
         try {
             r.up()
@@ -2763,17 +2759,17 @@ class MainLocalShellTest {
      *  wrap's row 0 and was adopted at the burst's row: k = 2 ended on row 1, k = 3 on row 1 (a forward notch moved the
      *  row back). */
     @Test
-    fun aNotchInsideTheWrapsWaitAfterAnEdgeBurst_B083F2(): Unit = runBlocking {
+    fun aNotchInsideTheWrapsWaitAfterAnEdgeBurst_B083F2(): Unit = virtualTest {
         for (k in listOf(2, 3)) {
             val r = Rig(Taps.REPORT, link = 20L to 30L, linkLatency = 250)
             try {
                 r.up()
                 walkTo(r, r.list().count - 1)
                 val img0 = r.right.size
-                val t0 = System.currentTimeMillis()
+                val t0 = r.vt.millis()
                 repeat(k) { r.fire(CfwModes.EV_UPROLL); delay(60) }
-                while (System.currentTimeMillis() < t0 + 740 && r.sim.bindForTest(Arm.RIGHT).lists[0].cursor != k - 1) delay(4)
-                val firedAt = System.currentTimeMillis() - t0
+                while (r.vt.millis() < t0 + 740 && r.sim.bindForTest(Arm.RIGHT).lists[0].cursor != k - 1) delay(4)
+                val firedAt = r.vt.millis() - t0
                 val lensCursor = r.sim.bindForTest(Arm.RIGHT).lists[0].cursor
                 val rowBefore = r.row()
                 val wrapDrawing = r.sim.motionForTest(Arm.RIGHT).slots[ListStaging.WRAP_SLOT]?.drawing == true
@@ -2794,7 +2790,7 @@ class MainLocalShellTest {
      *  table repair goes. Read as the ring's, each was an unreported scroll message — counted in u with a `lost-report`
      *  snap-back — and the table repair re-sent the scroll SETs. */
     @Test
-    fun aDragOnTheMirrorIsHandledAtOnce_B083F3(): Unit = runBlocking {
+    fun aDragOnTheMirrorIsHandledAtOnce_B083F3(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.up()
@@ -2814,7 +2810,7 @@ class MainLocalShellTest {
     /** B083 fix stage (item 3): under `Taps · glasses`, with RIGHT known to hold the tap entry (a ring tap first), a tap on
      *  the phone's screen acts — before, it was read as a click whose 115 was lost and dropped (`tapdrop no-report`). */
     @Test
-    fun aScreenTapActsUnderTapsGlasses_B083F3(): Unit = runBlocking {
+    fun aScreenTapActsUnderTapsGlasses_B083F3(): Unit = virtualTest {
         val r = Rig(Taps.GLASSES)
         try {
             r.up()
@@ -2831,7 +2827,7 @@ class MainLocalShellTest {
      *  Main went for 42 s): after a start on the clock, with no input, Main's atlas and its records are written and counted
      *  while the clock shows — and the list is NOT bound: no SET on RIGHT, no entry held there. */
     @Test
-    fun aStartOnTheClockStagesMainBehindItAndBindsNothing_BP(): Unit = runBlocking {
+    fun aStartOnTheClockStagesMainBehindItAndBindsNothing_BP(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.upOn("SILENT")
@@ -2856,14 +2852,14 @@ class MainLocalShellTest {
      *  local fire, adopted and committed — no notch drawn by the phone first, nothing staged again. Before decisions BP the
      *  same sequence starts Main's staging at the wake (the message says when the first STAGE flush went). */
     @Test
-    fun theWakeBindsMainInItsFirstFlushAndTheFirstNotchIsLocal_BP(): Unit = runBlocking {
+    fun theWakeBindsMainInItsFirstFlushAndTheFirstNotchIsLocal_BP(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.upOn("SILENT")
             r.idle("behind the clock")                       // BP: Main staged and counted; before it: the clock's atlas only
             assertTrue(r.onClock(), "on the clock: ${r.notes("power")}")
             val n0 = r.flushes().size
-            val tap = System.currentTimeMillis()
+            val tap = r.vt.millis()
             r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
             r.until("Main's first flush after the wake acknowledged") { r.flushes().drop(n0).firstOrNull { it.label == "MAIN" }?.let { it.doneT > 0 } == true }
             val held = r.sim.bindForTest(Arm.RIGHT).field39()
@@ -2882,14 +2878,14 @@ class MainLocalShellTest {
      *  pieces is in flight behind the clock. Its frame is submitted with no piece between, and waits in the lane at most
      *  that piece's write; the staging then carries on (the rest of its pieces go after the wake) and is not started again. */
     @Test
-    fun aWakeDuringAPieceWaitsAtMostThatPieceAndTheStagingCarriesOn_BP(): Unit = runBlocking {
+    fun aWakeDuringAPieceWaitsAtMostThatPieceAndTheStagingCarriesOn_BP(): Unit = virtualTest {
         val r = Rig(Taps.REPORT, link = 20L to 30L)
         try {
             r.upOn("SILENT")
             // the strip's first piece (a whole STAGE_CHUNK) in flight behind the clock
             r.until("Main's first piece submitted behind the clock", 60_000) { r.flushes().count { it.label == "STAGE" } >= 1 }
             val n0 = r.flushes().size
-            val tap = System.currentTimeMillis()
+            val tap = r.vt.millis()
             r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
             r.bound("after the wake")
             val fl = r.flushes()
@@ -2913,7 +2909,7 @@ class MainLocalShellTest {
     /** Decisions BP, pin 4: where the wake returns to another window — a window's exclusive screen, whose double tap goes
      *  back to that window (`DESIGN.md` §4.9) — nothing of Main is staged, there or back in the window. */
     @Test
-    fun aWakeThatReturnsToAWindowStagesNothingOfMain_BP(): Unit = runBlocking {
+    fun aWakeThatReturnsToAWindowStagesNothingOfMain_BP(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.upOn("EXCLUSIVE", current = "w1")
@@ -2932,7 +2928,7 @@ class MainLocalShellTest {
     /** Decisions BP, pin 5: the firmware's Silent Mode, or a rest, begun while Main is staged behind the clock — no piece
      *  (and no atlas chunk) is submitted after the sleep began. */
     @Test
-    fun aSleepBegunWhileStagingBehindTheClockSendsNoFurtherPiece_BP(): Unit = runBlocking {
+    fun aSleepBegunWhileStagingBehindTheClockSendsNoFurtherPiece_BP(): Unit = virtualTest {
         for (how in listOf("silent", "rest")) {
             val r = Rig(Taps.REPORT, link = 20L to 30L)
             try {
@@ -2960,7 +2956,7 @@ class MainLocalShellTest {
      *  after the staging); after the wake the row is re-staged ONCE (its latest text; P9's pace) and Main is not staged
      *  again. */
     @Test
-    fun aRowChangedBehindTheClockIsRestagedOnceAfterTheWake_BP(): Unit = runBlocking {
+    fun aRowChangedBehindTheClockIsRestagedOnceAfterTheWake_BP(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.upOn("SILENT")
@@ -2973,7 +2969,7 @@ class MainLocalShellTest {
                 r.shell.services.requestRender(r.rows[0])
                 r.settle("change $k"); delay(300)
             }
-            val turn = stagedAt + wm.damage.core.shell.ListBinding.VERIFY_PACE_MS + 1_500 - System.currentTimeMillis()
+            val turn = stagedAt + wm.damage.core.shell.ListBinding.VERIFY_PACE_MS + 1_500 - r.vt.millis()
             if (turn > 0) delay(turn)                         // past row 0's round-robin turn
             r.settle("past row 0's turn")
             assertTrue(r.onClock(), "still on the clock: ${r.notes("power")}")
@@ -2994,7 +2990,7 @@ class MainLocalShellTest {
      *  only at the wake) — Main is staged again behind the clock for the height the wake brings, and the wake keeps that
      *  staging: nothing dropped, the first flush binds the list. */
     @Test
-    fun aHeightSetBehindTheClockIsStagedForAndKeptAtTheWake_BP(): Unit = runBlocking {
+    fun aHeightSetBehindTheClockIsStagedForAndKeptAtTheWake_BP(): Unit = virtualTest {
         val r = Rig(Taps.REPORT)
         try {
             r.upOn("SILENT")
@@ -3021,8 +3017,8 @@ class MainLocalShellTest {
      *  (c) the drawing images of a start on the clock at stage 4 (the clock's own picture). Written to `B083MS_DUMP` when it
      *  is set (run on two trees and compared); passes when unset. */
     @Test
-    fun theBytesBPMustNotChange_dump(): Unit = runBlocking {
-        val out = System.getenv("B083MS_DUMP")?.let { java.nio.file.Paths.get(it) } ?: return@runBlocking
+    fun theBytesBPMustNotChange_dump(): Unit = virtualTest {
+        val out = System.getenv("B083MS_DUMP")?.let { java.nio.file.Paths.get(it) } ?: return@virtualTest
         fun sha(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b).take(6).joinToString("") { "%02x".format(it) }
         val lines = ArrayList<String>()
         suspend fun take(name: String, stage: Int, block: suspend (Rig) -> Unit, keep: (ByteArray) -> Boolean = { true }) {
@@ -3044,14 +3040,14 @@ class MainLocalShellTest {
      *  does, as on his glasses. Recorded per k (printed `2c-k`; strips of RIGHT's frames under `B083_RENDERS` when set):
      *  the wrap instance's outcome, what closed it, the cursors the lens was told, when the burst's row was first shown. */
     @Test
-    fun edgesInABurstPastTheEndOverALink_2c(): Unit = runBlocking { edgeBursts(0, "fast") }
+    fun edgesInABurstPastTheEndOverALink_2c(): Unit = virtualTest { edgeBursts(0, "fast") }
 
     /** 2c over a slow link (250 ms one-way down besides each packet's 20 ms, his measured wrap start of about 330 ms after
      *  the edge): every later notch of the burst meets the lens before the wrap's PLAY, so all are edges — the wrap draws
      *  whole (the later edges' DISCARDs stop nothing in its slot, their frames wait behind it, AF.7) and the cells held
      *  behind it — the burst's row — go at its last-step report, not at the end of its start allowance. */
     @Test
-    fun edgesInABurstPastTheEndOverASlowLink_2c(): Unit = runBlocking { edgeBursts(250, "slow") }
+    fun edgesInABurstPastTheEndOverASlowLink_2c(): Unit = virtualTest { edgeBursts(250, "slow") }
 
     private suspend fun edgeBursts(latency: Long, name: String) {
         val out = System.getenv("B083_RENDERS")?.let { java.nio.file.Paths.get(it) }
@@ -3062,12 +3058,12 @@ class MainLocalShellTest {
                 walkTo(r, r.list().count - 1)
                 val m0 = r.notes("motion").size; val s0 = r.notes("snapback").size; val img0 = r.right.size; val l0 = r.notes("local").size
                 val frames = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, Gray8>>()
-                val t0 = System.currentTimeMillis()
+                val t0 = r.vt.millis()
                 val sampler = r.scope.launch {
                     var last: Gray8? = null
                     while (true) {
                         val g = r.panel(false)
-                        if (last == null || !g.pix.contentEquals(last.pix)) { frames += (System.currentTimeMillis() - t0) to g; last = g }
+                        if (last == null || !g.pix.contentEquals(last.pix)) { frames += (r.vt.millis() - t0) to g; last = g }
                         delay(8)
                     }
                 }
@@ -3116,15 +3112,15 @@ class MainLocalShellTest {
  *  in order (one queue). The glasses' clock and the engine are the rig's wall clock, as `StartRig`'s. */
 private class LinkRig(glass: GlassFirmwareSim, scope: CoroutineScope, c1: java.nio.file.Path, val downMs: Long, val upMs: Long,
                       /** A one-way latency on the way down besides each packet's air time (a pipe: packets in flight together). */
-                      val latencyMs: Long = 0) :
-    StartRig(glass, scope, instantPacing = false, c1StageFile = c1) {
+                      val latencyMs: Long = 0, private val clock: () -> Long = System::currentTimeMillis) :
+    StartRig(glass, scope, clock = clock, instantPacing = false, c1StageFile = c1) {
     private val up = kotlinx.coroutines.channels.Channel<Pair<Long, () -> Unit>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val down = kotlinx.coroutines.channels.Channel<Pair<Long, () -> Unit>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     init {
         onNotify = { arm, p -> later { deliver(arm, p) }; null }
-        for (ch in listOf(up, down)) scope.launch { for ((due, f) in ch) { val w = due - System.currentTimeMillis(); if (w > 0) delay(w); f() } }
+        for (ch in listOf(up, down)) scope.launch { for ((due, f) in ch) { val w = due - clock(); if (w > 0) delay(w); f() } }
     }
-    fun later(f: () -> Unit) { up.trySend(System.currentTimeMillis() + upMs to f) }
+    fun later(f: () -> Unit) { up.trySend(clock() + upMs to f) }
     /** B083 fix stage (item 7): the next packet written to LEFT (the image lane) waits this long first, and every later one
      *  behind it (a frame of several KB in flight ahead of it, in one ordered lane). */
     @Volatile var stallNextMs = 0L
@@ -3133,6 +3129,6 @@ private class LinkRig(glass: GlassFirmwareSim, scope: CoroutineScope, c1: java.n
         if (arm == Arm.LEFT && stall > 0) { stallNextMs = 0; delay(stall) }
         delay(downMs)
         if (latencyMs <= 0) { glass.write(arm, packet, nowMs()); return }
-        down.trySend(System.currentTimeMillis() + latencyMs to { glass.write(arm, packet, nowMs()) })
+        down.trySend(clock() + latencyMs to { glass.write(arm, packet, nowMs()) })
     }
 }

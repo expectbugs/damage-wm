@@ -125,7 +125,7 @@ class TmuxScrollTest {
         val spy = SpyTransport(SimTransport(sim, scope, SimTransport.Timing(instant = true)))
         val journal = tmp.resolve("journal.jsonl")
         val text = CachedText(GlyphyText())              // ink 12 + 4 = 16 and line height 16: even
-        val shell = Shell(text, spy, Persistence(tmp.resolve("state.json")), journal, scope, HELD_CLOCK)
+        val shell = Shell(text, spy, Persistence(tmp.resolve("state.json")), journal, scope, wallClock = HELD_CLOCK)
         val tmux = ScrollTmux()
         val win = TmuxWindow(text, tmux, scope)
 

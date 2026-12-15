@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -52,6 +53,17 @@ class UncaughtRecordTest {
     private class Handed : Thread.UncaughtExceptionHandler {
         val got = LinkedBlockingQueue<Pair<String, Throwable>>()
         override fun uncaughtException(t: Thread, e: Throwable) { got.put(t.name to e) }
+    }
+
+    /** From the first `runTest` in the JVM on, kotlinx-coroutines-test keeps every coroutine failure no handler took and
+     *  fails the next `runTest` to start with it (`UncaughtExceptionsBeforeTest`), whichever test that is. [fault], failed
+     *  here on purpose, is taken out by an empty `runTest` whose one allowed failure is that report carrying exactly
+     *  [fault]; any other report, or anything else kept, is thrown on. With no `runTest` before it in the JVM nothing was
+     *  kept, and the empty one passes. The report's class is internal to the library: it is told by its name. */
+    private fun takeOutOfTheTestLibrary(fault: Throwable) {
+        val kept = try { runTest { }; return } catch (e: IllegalStateException) { e }
+        if (kept.javaClass.name != "kotlinx.coroutines.test.UncaughtExceptionsBeforeTest" ||
+            kept.suppressed.size != 1 || kept.suppressed[0] !== fault) throw kept
     }
 
     private fun <T> capturingErr(body: () -> T): Pair<T, String> {
@@ -98,10 +110,10 @@ class UncaughtRecordTest {
         val there = Handed()                                   // "the handler that was there"
         val other = Files.createTempDirectory("uncaught-record-other")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        fun awaitHanded(marker: String) {
+        fun awaitHanded(marker: String): Throwable {
             while (true) {      // a leftover thread of another test may fail meanwhile: only ours counts
                 val e = assertNotNull(there.got.poll(20, TimeUnit.SECONDS), "the handler that was there never got '$marker'")
-                if (e.second.message == marker) return
+                if (e.second.message == marker) return e.second
             }
         }
         try {
@@ -112,7 +124,7 @@ class UncaughtRecordTest {
             Thread({ throw fault("from-a-plain-thread") }, "plain-thread").start()
             awaitHanded("from-a-plain-thread")
             scope.launch { throw fault("from-a-coroutine") }
-            awaitHanded("from-a-coroutine")
+            takeOutOfTheTestLibrary(awaitHanded("from-a-coroutine"))   // the library saw it before the record did
             val text = Files.readString(pending)
             assertTrue("thread \"plain-thread\"" in text && "IllegalStateException: from-a-plain-thread" in text, text)
             assertTrue("IllegalStateException: from-a-coroutine" in text, "a coroutine in a scope with no handler reaches it too: $text")

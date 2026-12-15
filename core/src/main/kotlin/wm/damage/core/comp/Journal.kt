@@ -15,7 +15,8 @@ import wm.damage.core.util.Log
  * bytes, fids and ack latency, one JSON object per line — replayable into the
  * simulator, and how you debug something you cannot attach a debugger to.
  */
-class Journal(private val path: Path?) : AutoCloseable {
+/** [clock]: the time of a line whose event has no time of its own — the shell's clock. */
+class Journal(private val path: Path?, private val clock: () -> Long = System::currentTimeMillis) : AutoCloseable {
     private var out: Writer? = open()
     private var dead = false
 
@@ -103,7 +104,7 @@ class Journal(private val path: Path?) : AutoCloseable {
             }
         }
         val tm = timing
-        write("""{"t":${System.currentTimeMillis()},"ev":"submit","id":$id,"epoch":$epoch,"label":${json(label)},""" +
+        write("""{"t":${clock()},"ev":"submit","id":$id,"epoch":$epoch,"label":${json(label)},""" +
             """"via":${json(via)},"handleMs":${tm.handleMs},"handlerMs":${tm.handlerMs},"mirrorMs":${tm.mirrorMs},""" +
             """"assembleMs":${tm.assembleMs},"truthMs":${tm.truthMs},"compressMs":${tm.compressMs},"compressN":${tm.compressN},""" +
             """"slidesMs":${tm.slidesMs},"chromeMs":${tm.chromeMs},"overlaysMs":${tm.overlaysMs},"textMs":${tm.textMs},""" +
@@ -115,7 +116,7 @@ class Journal(private val path: Path?) : AutoCloseable {
     /** [took], [wrote], [ack] (B082): the transport's own times for the flush — its lane took it, its last byte went
      *  to the radio, its answer came — written when said (> 0). `t` is when the shell handled the completion. */
     fun flushDone(id: Long, ok: Boolean, ackMs: Long, bytes: Int, error: String?, took: Long = 0, wrote: Long = 0, ack: Long = 0) {
-        write("""{"t":${System.currentTimeMillis()},"ev":"done","id":$id,"ok":$ok,"ackMs":$ackMs,"bytes":$bytes""" +
+        write("""{"t":${clock()},"ev":"done","id":$id,"ok":$ok,"ackMs":$ackMs,"bytes":$bytes""" +
             (if (took > 0) ""","took":$took,"wrote":$wrote,"ack":$ack""" else "") +
             (error?.let { ""","error":${json(it)}""" } ?: "") + "}")
     }
@@ -125,7 +126,7 @@ class Journal(private val path: Path?) : AutoCloseable {
      *  never carried (the ack precedes the transfer). One line per present; the feature is
      *  armed for measurement sessions, not all day, so the journal stays small. */
     fun present(seq: Long, workerUs: Long, copyUs: Long, transferUs: Long, path: Long = 0, atMs: Long = 0) {
-        val (t, late) = stamp(atMs)
+        val (t, late) = stamp(atMs, clock())
         write("""{"t":$t,"ev":"present","seq":$seq,"workerUs":$workerUs,"copyUs":$copyUs,"transferUs":$transferUs,"path":$path$late}""")
     }
 
@@ -133,7 +134,7 @@ class Journal(private val path: Path?) : AutoCloseable {
      *  event's own time); 0 = now. Written as the record's `t`, and as `"late":<ms>` when the line is written
      *  [LATE_MS] or more after it — a reader sorts by `t` (`tools/journal_report.py` does at load). */
     fun note(kind: String, detail: String, atMs: Long = 0) {
-        write(noteLine(kind, detail, atMs))
+        write(noteLine(kind, detail, atMs, clock()))
     }
 
     @Synchronized
@@ -192,17 +193,16 @@ class Journal(private val path: Path?) : AutoCloseable {
         /** Package G (E2): a line written this long or more after the event it records says so (`late`). */
         const val LATE_MS = 1_000L
 
-        /** The record's `t` and its `,"late":N` tail (empty when on time) for an event at [atMs]; 0 = now. */
-        private fun stamp(atMs: Long): Pair<Long, String> {
-            val now = System.currentTimeMillis()
+        /** The record's `t` and its `,"late":N` tail (empty when on time) for an event at [atMs], written at [now]; 0 = [now]. */
+        private fun stamp(atMs: Long, now: Long): Pair<Long, String> {
             if (atMs <= 0L) return now to ""
             val late = now - atMs
             return atMs to (if (late >= LATE_MS) ""","late":$late""" else "")
         }
 
         /** One `note` line (no newline) — the one definition of its form, for [note] and [appendNote]. */
-        private fun noteLine(kind: String, detail: String, atMs: Long = 0): String {
-            val (t, late) = stamp(atMs)
+        private fun noteLine(kind: String, detail: String, atMs: Long = 0, now: Long = System.currentTimeMillis()): String {
+            val (t, late) = stamp(atMs, now)
             return """{"t":$t,"ev":"note","kind":${json(kind)},"detail":${json(detail)}$late}"""
         }
 

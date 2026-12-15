@@ -9,12 +9,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import wm.damage.core.geom.Geometry
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Pack
@@ -59,12 +56,12 @@ private fun cut(packed: ByteArray, box: Rect): ByteArray {
 /** Stage SF2 (`MM-S-V2-review.md` 1): RIGHT's [strip] at every panel change from [watch] to [stop] — a picture only when it
  *  differs from the last — each with whether an instance of the chain that was open at the watch's start ([watch]'s tags,
  *  taken on the loop together with the change that ends it) was still open on RIGHT at that present. */
-private class StripRec(val sim: GlassFirmwareSim, val strip: Rect) : GlassFirmwareSim.SimDiag {
+private class StripRec(val sim: GlassFirmwareSim, val strip: Rect, private val clock: () -> Long) : GlassFirmwareSim.SimDiag {
     class Pic(val atMs: Long, val bytes: ByteArray, val oldOpen: Boolean)
     @Volatile private var old: Set<Int>? = null
     @Volatile var t0 = 0L
     val pics = java.util.concurrent.CopyOnWriteArrayList<Pic>()
-    fun watch(oldTags: Set<Int>) { t0 = System.currentTimeMillis(); old = oldTags }
+    fun watch(oldTags: Set<Int>) { t0 = clock(); old = oldTags }
     fun stop() { old = null }
     override fun event(kind: String, detail: String) {}
     override fun notify(arm: Arm, packet: ByteArray) {}
@@ -73,7 +70,7 @@ private class StripRec(val sim: GlassFirmwareSim, val strip: Rect) : GlassFirmwa
         if (arm != Arm.RIGHT) return
         val c = cut(sim.right.panel.copyOf(), strip)
         if (pics.isNotEmpty() && pics.last().bytes.contentEquals(c)) return
-        pics += Pic(System.currentTimeMillis(), c, (0 until 4).any { s -> sim.motionTagIn(Arm.RIGHT, s)?.let { it in o } == true })
+        pics += Pic(clock(), c, (0 until 4).any { s -> sim.motionTagIn(Arm.RIGHT, s)?.let { it in o } == true })
     }
     /** The pictures from the first with nothing of the old chain open on RIGHT: what the panel showed after its close. */
     fun afterClose(): List<Pic> = pics.dropWhile { it.oldOpen }
@@ -167,22 +164,23 @@ class MusicLaneShellTest {
         override fun setFocused(focused: Boolean, paceMs: Long) {}
     }
 
-    private class Rig(stage: Int) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** [vt]: the rig's one clock — the test's scheduler inside [virtualTest], else the system's. */
+    private class Rig(stage: Int, val vt: RigTime = RigTime.current()) {
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-mml")
         /** The one clock the player, the window and the engine read. */
-        val clock: () -> Long = { System.currentTimeMillis() }
+        val clock: () -> Long = vt::millis
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xdff }
         val t = RefusingStartRig(sim, scope, clock = clock, c1StageFile = tmp.resolve("c1-stage").also { f ->
-            Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) })
+            Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) }).also { it.eventClock = clock }
         val journal = tmp.resolve("journal.jsonl")
         val ct = wm.damage.core.comp.CachedText(DigitText())
-        val shell = Shell(ct, t, Persistence(tmp.resolve("state.json")), journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        val shell = Shell(ct, t, Persistence(tmp.resolve("state.json")), journal, scope, vt) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val lib = Lib()
         val player = SimMusicPlayer(lib, clock)
         /** Music draws with the shell's text, as the hosts hand it (cached glyph runs while Cached text is on — the time
          *  digits beside the bar go as such, which the transport reads as reaching the panel's edges). */
-        val win = MusicWindow(ct, lib, player, scope, clock = clock)
+        val win = MusicWindow(ct, lib, player, scope, clock = clock, io = vt.io)
 
         init {
             shell.register(win)
@@ -194,13 +192,9 @@ class MusicLaneShellTest {
             .filter { "\"ev\":\"note\",\"kind\":\"$kind\"" in it }.map { it.substringAfter("\"detail\":\"").substringBefore("\"") }
 
         suspend fun until(what: String, maxMs: Long = 30_000, cond: () -> Boolean) =
-            waitUntil(maxMs, 5, { "$what — lane ${notes("lane").takeLast(5)}; ${onLoop { shell.lanesForTest() }}; ${shell.quiescenceReport()}" }, cond)
+            vt.until(maxMs, { "$what — lane ${notes("lane").takeLast(5)}; ${onLoop { shell.lanesForTest() }}; ${shell.quiescenceReport()}" }, cond)
 
-        fun <T> onLoop(block: () -> T): T {
-            val out = java.util.concurrent.CompletableFuture<T>()
-            shell.services.runOnShell { out.complete(block()) }
-            return out.get(10, java.util.concurrent.TimeUnit.SECONDS)
-        }
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
 
         /** Up at 480 with Cached text on, Music open at Now Playing, a track playing. [mainOffered] (stage SBF): Music opens
          *  only once Main's list has been offered on the glasses (the list's rules then hold a record for slot 0). */
@@ -261,8 +255,8 @@ class MusicLaneShellTest {
             fun cut(): ByteArray { val p = sim.right.panel.copyOf(); val o = java.io.ByteArrayOutputStream()
                 for (y in box.y until box.bottom) o.write(p, y * stride + box.x / 2, (box.w + 1) / 2); return o.toByteArray() }
             var last = cut(); var n = 0
-            val end = System.currentTimeMillis() + ms
-            while (System.currentTimeMillis() < end) {
+            val end = vt.millis() + ms
+            while (vt.millis() < end) {
                 delay(10)
                 val c = cut()
                 if (!c.contentEquals(last)) { n++; last = c; if (first) return n }
@@ -292,10 +286,10 @@ class MusicLaneShellTest {
          *  the loop won that race — measured 2026-12-07, one poll in 3 to 281 after a Size step, and a 3-s wait that saw
          *  none (`aPartOfMusicMode…`, 1 of 40 runs of the class). */
         suspend fun settledWithin(maxMs: Long, cond: () -> Boolean): Boolean {
-            val end = System.currentTimeMillis() + maxMs
+            val end = vt.millis() + maxMs
             while (true) {
                 if (shell.sampleIdle { cond() } == true) return true
-                if (System.currentTimeMillis() > end) return false
+                if (vt.millis() > end) return false
                 delay(5)
             }
         }
@@ -303,8 +297,8 @@ class MusicLaneShellTest {
         /** How many times RIGHT's panel inside [box] changed in [ms]. */
         suspend fun changes(box: Rect, ms: Long): Int {
             var last = cut(sim.right.panel.copyOf(), box); var n = 0
-            val end = System.currentTimeMillis() + ms
-            while (System.currentTimeMillis() < end) { delay(10); val c = cut(sim.right.panel.copyOf(), box); if (!c.contentEquals(last)) { n++; last = c } }
+            val end = vt.millis() + ms
+            while (vt.millis() < end) { delay(10); val c = cut(sim.right.panel.copyOf(), box); if (!c.contentEquals(last)) { n++; last = c } }
             return n
         }
 
@@ -334,7 +328,7 @@ class MusicLaneShellTest {
         suspend fun pauseShowsTheTruth(data: wm.damage.core.windows.music.VizData, strip: Rect, what: String, wait: Boolean = true,
                                        viz: wm.damage.core.windows.music.VizRenderer = wm.damage.core.windows.music.ScopeViz) {
             if (wait) until("$what: half a second past a whole second", 3_000) { onLoop { player.positionMs() } % 1000 in 450..600 }
-            val rec = StripRec(sim, strip)
+            val rec = StripRec(sim, strip, clock)
             sim.attachListener(rec)
             val j0 = lines().size
             onLoop { rec.watch(laneTags(Arm.RIGHT)); player.pause() }
@@ -394,7 +388,7 @@ class MusicLaneShellTest {
     private fun litRun(packed: ByteArray, x0: Int, w: Int, y: Int, lit: Int): Int = (0 until w).takeWhile { lv(packed, x0 + it, y) == lit }.count()
 
     @Test
-    fun theBarIsAHeldLaneTheGlassesGrowWhileThePhoneWritesNothingIntoIt(): Unit = runBlocking {
+    fun theBarIsAHeldLaneTheGlassesGrowWhileThePhoneWritesNothingIntoIt(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -455,7 +449,7 @@ class MusicLaneShellTest {
      *  `MM-decisions.md` "Stage L, review pass 1" item 2): the push ended the time text's run (its next tick found another
      *  level on top) and the lanes' hook starts it again — RIGHT's panel changes at the digits twice in 2.5 s. */
     @Test
-    fun theElapsedTimeTicksEachSecondAfterALevelIsPushedAndPopped(): Unit = runBlocking {
+    fun theElapsedTimeTicksEachSecondAfterALevelIsPushedAndPopped(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -481,7 +475,7 @@ class MusicLaneShellTest {
      *  release's write removed too (row `MML-release-cells` not caught) — something else in that path writes the bar;
      *  it is the menu path's outcome, not a pin of the release. */
     @Test
-    fun theMenuOverNowPlayingEndsTheChainAndTheBarIsWrittenFromTheTruth(): Unit = runBlocking {
+    fun theMenuOverNowPlayingEndsTheChainAndTheBarIsWrittenFromTheTruth(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -491,12 +485,12 @@ class MusicLaneShellTest {
             val lit0 = litRun(r.sim.right.shadow.copyOf(), bar.x, bar.w, y, 8)
             delay(3_000)                                         // ≈ 10 px a second: the window's bar moves on
             r.digitChanges(bar, 1_500, first = true)             // a time-text repaint has just landed
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             r.shell.postGesture(EvenHubMsg.EV_CLICK)
             r.until("the menu up and settled") { r.shell.menuIsOpen && r.shell.isQuiescent() }
             val panel = r.sim.right.panel.copyOf()
             val tag = r.laneTagIn(Arm.RIGHT)
-            val took = System.currentTimeMillis() - t0
+            val took = r.vt.millis() - t0
             assertTrue(took < 900, "the menu settled ${took} ms after the tap — past the next time-text repaint, the check cannot tell")
             assertEquals(null, tag, "nothing of the chain open on RIGHT as the menu settles")
             // the content behind the menu is dimmed (stage P2, contract 2): the bar's lit level 8 reads TABLE[8] on the glass
@@ -515,7 +509,7 @@ class MusicLaneShellTest {
      *  message). Once the new chain is open, RIGHT's shadow under the bar — what the chain's end wrote, which the new chain
      *  plays over — holds the seek's place, not the card's paint at the song's start nor the place before the seek. */
     @Test
-    fun aChainRestartInMusicModeWritesTheCurrentPlaceUnderTheLane(): Unit = runBlocking {
+    fun aChainRestartInMusicModeWritesTheCurrentPlaceUnderTheLane(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -549,7 +543,7 @@ class MusicLaneShellTest {
      *  PC stops giving the stream data, so the place stands while the state stays PLAYING. The chain ends once and none
      *  starts over 5 s of it (each start is a release frame and a PLAY); when the place moves again the chain starts. */
     @Test
-    fun aStallWhilePlayingStartsNoChainUntilThePlaceMoves(): Unit = runBlocking {
+    fun aStallWhilePlayingStartsNoChainUntilThePlaceMoves(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -582,7 +576,7 @@ class MusicLaneShellTest {
      *  under the bar is belief; without it the instance keeps drawing the bar on past the place that stands (measured in
      *  the focused read: 1.5 s on, the chain open on both lenses and RIGHT's bar 20 px past belief). */
     @Test
-    fun aStallAtASeekIsClosedOnBothLensesByTheReleasesWrite(): Unit = runBlocking {
+    fun aStallAtASeekIsClosedOnBothLensesByTheReleasesWrite(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -635,7 +629,7 @@ class MusicLaneShellTest {
      *  the content's middle, meets that box ends the chain (the gate tests the box, MUS-spec §4). Each finding is
      *  collected, so the unfixed tree names every one. */
     @Test
-    fun scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn(): Unit = runBlocking {
+    fun scopeIsMusicModesHeldLaneTheGlassesPanItAndTheLyricsMoveOn(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { SCOPE_DATA }; r.lib.lyricsFor = { LYRICS }
@@ -698,7 +692,7 @@ class MusicLaneShellTest {
      *  lens, the panel under the strip the truth), the play again, and a stall (none while the place stands; one when it
      *  moves). */
     @Test
-    fun scopesChainEndsAtASeekAPauseAndAStallAndStartsAgain(): Unit = runBlocking {
+    fun scopesChainEndsAtASeekAPauseAndAStallAndStartsAgain(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { SCOPE_DATA }
@@ -743,7 +737,7 @@ class MusicLaneShellTest {
      *  back and Scope the strip again; with the card off the strip stays the lane and runs, and on again; leaving Music Mode
      *  ends Scope's chain (nothing of it open on either lens) and Now Playing's bar is the lane again. */
     @Test
-    fun scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode(): Unit = runBlocking {
+    fun scopesLaneFollowsItsDataTheVisualizerTheCardAndMusicMode(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -802,7 +796,7 @@ class MusicLaneShellTest {
      *  for the mode's end (the exclusive repaint did not re-lay the shell); a visualizer chosen while the mode was up had
      *  no frame loop. Every observation is taken, and the list of what was wrong asserted at the end. */
     @Test
-    fun aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain(): Unit = runBlocking {
+    fun aPartOfMusicModeSetWhileTheModeIsUpIsPaintedAgain(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { BARS_DATA }
@@ -815,13 +809,13 @@ class MusicLaneShellTest {
             fun shadow(box: Rect) = cut(r.sim.right.shadow.copyOf(), box)
             fun level7(box: Rect) = shadow(box).sumOf { b -> (if ((b.toInt() shr 4) and 0xF == 7) 1 else 0) + (if ((b.toInt() and 0xF) == 7) 1 else 0) }
             suspend fun within(ms: Long, cond: () -> Boolean): Boolean {
-                val end = System.currentTimeMillis() + ms
-                while (true) { if (cond()) return true; if (System.currentTimeMillis() > end) return false; delay(5) }
+                val end = r.vt.millis() + ms
+                while (true) { if (cond()) return true; if (r.vt.millis() > end) return false; delay(5) }
             }
             suspend fun shadowChanges(box: Rect, ms: Long): Int {
                 var last = shadow(box); var n = 0
-                val end = System.currentTimeMillis() + ms
-                while (System.currentTimeMillis() < end) { delay(10); val c = shadow(box); if (!c.contentEquals(last)) { n++; last = c } }
+                val end = r.vt.millis() + ms
+                while (r.vt.millis() < end) { delay(10); val c = shadow(box); if (!c.contentEquals(last)) { n++; last = c } }
                 return n
             }
             // the card at 480 (`paintMmCard`): its art (the rig's, level 7 throughout) 152 px left of the bar, 120 px square,
@@ -862,7 +856,7 @@ class MusicLaneShellTest {
      *  truth and the strip is Scope's own paint at the paused place — at every height the lane runs (its strip the
      *  rehearsal's, finding 4). Before the cure the strip stayed its last once-a-second paint, up to ≈ 190 px back. */
     @Test
-    fun aPauseShowsScopesStripAtThePausedPlaceAtEveryHeight(): Unit = runBlocking {
+    fun aPauseShowsScopesStripAtThePausedPlaceAtEveryHeight(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { SCOPE_DATA }
@@ -888,7 +882,7 @@ class MusicLaneShellTest {
      *  render) — shows no picture of Scope on RIGHT's strip after its close: the strip's first write after the close is
      *  the new visualizer's, not Scope's last once-a-second paint. */
     @Test
-    fun aVisualizerChangedAwayFromScopeShowsNoScopePictureAfterTheChainCloses(): Unit = runBlocking {
+    fun aVisualizerChangedAwayFromScopeShowsNoScopePictureAfterTheChainCloses(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { SCOPE_DATA }
@@ -898,7 +892,7 @@ class MusicLaneShellTest {
             val strip = r.held()!!.second
             delay(1_200)
             r.until("half a second past a whole second", 3_000) { r.onLoop { r.player.positionMs() } % 1000 in 450..600 }
-            val rec = StripRec(r.sim, strip)
+            val rec = StripRec(r.sim, strip, r.clock)
             r.sim.attachListener(rec)
             val pos = r.onLoop { rec.watch(r.laneTags(Arm.RIGHT)); r.win.appSettings().first { it.name == "Visualizer" }.apply("Bars"); r.player.positionMs() }
             r.until("the bar's chain") { r.shell.isQuiescent() && r.held()?.second?.h == 6 && r.laneTagIn(Arm.RIGHT) != null }
@@ -921,7 +915,7 @@ class MusicLaneShellTest {
      *  and nothing in the product is bounded there), and the writes are ONE chain's, link after link (`MUS-L2-V1-b.md` 4: a
      *  chain that restarts writes an area at each start too). */
     @Test
-    fun scopesAreaGoesAsOneDeflatedMessageWhileItsChainRuns(): Unit = runBlocking {
+    fun scopesAreaGoesAsOneDeflatedMessageWhileItsChainRuns(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { SCOPE_DATA }
@@ -963,7 +957,7 @@ class MusicLaneShellTest {
      *  which track it came from; at a track change while Scope's chain runs, no picture of RIGHT's strip after the ended
      *  chain's close is the old track's. Each picture's places on both tracks are printed for the report. */
     @Test
-    fun aTrackChangeShowsNoPictureOfTheOldTrackAfterTheChainCloses(): Unit = runBlocking {
+    fun aTrackChangeShowsNoPictureOfTheOldTrackAfterTheChainCloses(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { id -> if (id == 2) SCOPE_DATA_2 else SCOPE_DATA }
@@ -972,7 +966,7 @@ class MusicLaneShellTest {
             r.until("Scope's chain open") { r.shell.isQuiescent() && r.held()?.second?.h == 64 && r.laneTagIn(Arm.RIGHT) != null }
             val strip = r.held()!!.second
             r.until("past 2 s, half a second past a whole second", 20_000) { r.onLoop { r.player.positionMs() }.let { it > 2_000 && it % 1000 in 450..600 } }
-            val rec = StripRec(r.sim, strip)
+            val rec = StripRec(r.sim, strip, r.clock)
             r.sim.attachListener(rec)
             val (old, tags) = r.onLoop { val p = r.player.positionMs(); val t = r.laneTags(Arm.RIGHT); rec.watch(t); r.player.next(); p to t }
             r.until("the second track's chain on the strip", maxMs = 8_000) {
@@ -1003,7 +997,7 @@ class MusicLaneShellTest {
      *  and 3 enter at the transport's event seam in the model's own form ([Rig.body]). Every check's failure is collected,
      *  so that one run on the unfixed tree shows each case. */
     @Test
-    fun aLanesReportIsNotTheListsNoSnapBackNoPeriodSampleNoNote(): Unit = runBlocking {
+    fun aLanesReportIsNotTheListsNoSnapBackNoPeriodSampleNoNote(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up(mainOffered = true)
@@ -1040,7 +1034,7 @@ class MusicLaneShellTest {
 
     /** Stage S below stage 5: Scope in Music Mode paints as today — no lane, its frames at the visualizer's rate. */
     @Test
-    fun belowStage5ScopePaintsItsOwnFrames(): Unit = runBlocking {
+    fun belowStage5ScopePaintsItsOwnFrames(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.lib.vizFor = { SCOPE_DATA }
@@ -1056,7 +1050,7 @@ class MusicLaneShellTest {
 
     /** Stage 4 (no EFFECTS): nothing of the lanes — not in force, no lane tag ever, Music's blocks as before. */
     @Test
-    fun belowStage5NothingOfTheLanesRuns(): Unit = runBlocking {
+    fun belowStage5NothingOfTheLanesRuns(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.up()
@@ -1081,8 +1075,8 @@ class MusicLaneShellTest {
     /** RIGHT's panel inside [row] sampled each ≈ 10 ms for [ms]: [full] is the level the line has once sung. */
     private suspend fun wiped(r: Rig, row: Rect, full: Int, ms: Long, look: (Long) -> Unit = {}): List<Wiped> {
         val out = ArrayList<Wiped>()
-        val end = System.currentTimeMillis() + ms
-        while (System.currentTimeMillis() < end) {
+        val end = r.vt.millis() + ms
+        while (r.vt.millis() < end) {
             val place = r.player.positionMs(); val p = r.sim.right.panel.copyOf()
             look(place)
             val col = IntArray(row.w) { x -> (row.y until row.bottom).maxOf { y -> lv(p, row.x + x, y) } }
@@ -1137,7 +1131,7 @@ class MusicLaneShellTest {
      *  grows in the same chain. A pause writes the window's own picture of the line; `Lyrics effect` None leaves the bar
      *  alone held. Every finding is collected, so the unfixed tree names each. */
     @Test
-    fun nowPlayingsLyricLineIsWipedByTheGlassesWhileThePhoneWritesNothingIntoIt(): Unit = runBlocking {
+    fun nowPlayingsLyricLineIsWipedByTheGlassesWhileThePhoneWritesNothingIntoIt(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.lyricsFor = { WIPE_LYRICS }
@@ -1197,7 +1191,7 @@ class MusicLaneShellTest {
      *  move on as the phone's frames beside it; with the card off the line is the set alone, and a seek inside one line
      *  starts its chain again (the zero the line was painted at: D54 item 8); with Scope chosen the set is L2's. */
     @Test
-    fun musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames(): Unit = runBlocking {
+    fun musicModesCurrentLineIsWipedAndTheOtherLinesMoveOnAsThePhonesFrames(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.lyricsFor = { WIPE_LYRICS }; r.lib.vizFor = { SCOPE_DATA }
@@ -1263,7 +1257,7 @@ class MusicLaneShellTest {
     /** Stage WF (review a F6): a line whose record fits no area is the phone's frames and the journal says so — the line's number, its
      *  bytes and the room — once, not at every pump; the bar goes on alone. */
     @Test
-    fun aLineThatFitsNoAreaIsNamedOnceInTheJournal(): Unit = runBlocking {
+    fun aLineThatFitsNoAreaIsNamedOnceInTheJournal(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.lyricsFor = { wm.damage.core.windows.music.Lyrics("test", "[00:00.00]${"1".repeat(60)}\n[00:07.00]${"#".repeat(70)}\n[00:14.00]${"2".repeat(60)}") }
@@ -1280,7 +1274,7 @@ class MusicLaneShellTest {
     /** Stage W (MUS-spec §1 point 8): below stage 5 Now Playing loads its lyrics itself and moves its line on at each stamp —
      *  neither the Lyrics level nor Music Mode was opened. */
     @Test
-    fun belowStage5NowPlayingLoadsItsLyricsAndMovesItsLineOn(): Unit = runBlocking {
+    fun belowStage5NowPlayingLoadsItsLyricsAndMovesItsLineOn(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.lib.lyricsFor = { WIPE_LYRICS }
@@ -1303,7 +1297,7 @@ class MusicLaneShellTest {
      *  play arms it again, so the line heard next moves on at its stamp — before, nothing armed it until the player's next tick
      *  (none in this rig: never). Now Playing below stage 5, where nothing else repaints the row. */
     @Test
-    fun aLongPauseThenPlayMovesTheLyricLineOnAtItsStamp(): Unit = runBlocking {
+    fun aLongPauseThenPlayMovesTheLyricLineOnAtItsStamp(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.lib.lyricsFor = { WIPE_LYRICS }
@@ -1325,7 +1319,7 @@ class MusicLaneShellTest {
     /** MUS-V1aF (b7): the same with a queue level open under the Lyrics level — the state change's other path (the queue
      *  cursor's) arms the line too. */
     @Test
-    fun aLongPauseThenPlayMovesTheLyricLineOnOverAnOpenQueueLevel(): Unit = runBlocking {
+    fun aLongPauseThenPlayMovesTheLyricLineOnOverAnOpenQueueLevel(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.lib.lyricsFor = { WIPE_LYRICS }
@@ -1354,7 +1348,7 @@ class MusicLaneShellTest {
      *  pixel beside the held rects the truth; Mirror bars the same, mirrored about the strip's centre row; a pause ends the chain
      *  and the strip is the window's own paint. */
     @Test
-    fun barsAndMirrorBarsAreTheGlassesOwnInMusicMode(): Unit = runBlocking {
+    fun barsAndMirrorBarsAreTheGlassesOwnInMusicMode(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -1427,7 +1421,7 @@ class MusicLaneShellTest {
      *  the strip moves on RIGHT's panel as the phone's frames in the six-bar form; at the third line the strip is held again
      *  beside the row. */
     @Test
-    fun aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt(): Unit = runBlocking {
+    fun aLineThatMissesTheSetBesideTheBarsKeepsItsWipeAndTheStripIsThePhonesFramesForIt(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             fun stamp(ms: Long) = "[%02d:%02d.%02d]".format(ms / 60_000, ms / 1000 % 60, ms % 1000 / 10)
@@ -1462,8 +1456,8 @@ class MusicLaneShellTest {
             r.player.playQueue(r.lib.tracks.map { it.ref() }, 0, Mode.QUEUE, "test")
             val miss = ArrayList<String>()
             suspend fun within(ms: Long, cond: () -> Boolean): Boolean {
-                val end = System.currentTimeMillis() + ms
-                while (System.currentTimeMillis() < end) { if (cond()) return true; delay(10) }
+                val end = r.vt.millis() + ms
+                while (r.vt.millis() < end) { if (cond()) return true; delay(10) }
                 return cond()
             }
             fun held() = r.onLoop { r.shell.comp.laneHold.map { it.second } }
@@ -1482,8 +1476,8 @@ class MusicLaneShellTest {
                 // MUS-V1bF (review b 7): the strip is then the phone's, in the truth — every pixel beside the row held is what was composed
                 miss += besideTheLanes(r, "line 2")
                 var writes = 0; var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
-                val end = System.currentTimeMillis() + 1_500
-                while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }; if (!c.contentEquals(last)) { writes++; last = c } }
+                val end = r.vt.millis() + 1_500
+                while (r.vt.millis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }; if (!c.contentEquals(last)) { writes++; last = c } }
                 if (writes < 3) miss += "line 2: the phone wrote the strip $writes time(s) in 1.5 s"
                 val bars = (0 until 8).maxOf { val p = synchronized(r.sim) { r.sim.right.panel.copyOf() }; delay(60); var n = 0; var on = false
                     for (x in a.x until a.right) { val lit = (a.y until a.bottom).any { y -> lv(p, x, y) > 0 }; if (lit && !on) n++; on = lit }; n }
@@ -1506,7 +1500,7 @@ class MusicLaneShellTest {
      *  are not in force — no area is laid again for a set laid ahead, no chain opens — and Music Mode's strip is the window's own
      *  frames. Bars alone (8), its band data; the refusals start at a seek, whose new chain writes a new area. */
     @Test
-    fun aStageOffForTheSessionTurnsTheLanesOffAndTheWindowsFramesShow(): Unit = runBlocking {
+    fun aStageOffForTheSessionTurnsTheLanesOffAndTheWindowsFramesShow(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { BARS_DATA }
@@ -1522,8 +1516,8 @@ class MusicLaneShellTest {
             val miss = ArrayList<String>()
             val strip = r.onLoop { r.win.mmStrip }!!
             var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
-            val end = System.currentTimeMillis() + 1_500
-            while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+            val end = r.vt.millis() + 1_500
+            while (r.vt.millis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
             if (n < 4) miss += "the strip changed $n time(s) in 1.5 s in the phone's shadow after staging went off"
             delay(4_500)
             val again = r.notes("lane").count { "written for its programs" in it } - laid
@@ -1541,7 +1535,7 @@ class MusicLaneShellTest {
      *  is the meter's own paint at the paused place, a stall starts none while the place stands, and a notice over the set's box
      *  ends it. */
     @Test
-    fun meterIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo(): Unit = runBlocking {
+    fun meterIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { SCOPE_DATA }
@@ -1597,7 +1591,7 @@ class MusicLaneShellTest {
      *  moving in the phone's shadow, and each of eight pictures of it the meter's one paint (fixed seams, the fill at its true
      *  width, the ticks: [wm.damage.core.windows.music.MeterViz.paintMeter]) at a place up to 1.5 s before the song's. */
     @Test
-    fun belowStage5MeterIsThePhonesFramesInTheLanesPicture(): Unit = runBlocking {
+    fun belowStage5MeterIsThePhonesFramesInTheLanesPicture(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.lib.vizFor = { SCOPE_DATA }
@@ -1609,8 +1603,8 @@ class MusicLaneShellTest {
             val strip = r.onLoop { r.win.mmStrip }!!
             assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
             var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
-            val end = System.currentTimeMillis() + 1_500
-            while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+            val end = r.vt.millis() + 1_500
+            while (r.vt.millis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
             assertTrue(n >= 4, "Meter below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
             val miss = ArrayList<String>()
             repeat(8) { k ->
@@ -1631,7 +1625,7 @@ class MusicLaneShellTest {
      *  stands, and a notice over the set's box ends it (in Music Mode no menu opens — every gesture but the double tap is
      *  swallowed — so the notice is the one box that can come over the lane). */
     @Test
-    fun pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo(): Unit = runBlocking {
+    fun pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { PULSE_DATA }
@@ -1702,7 +1696,7 @@ class MusicLaneShellTest {
      *  the rest and the peak are both seen on both lenses. Red with the shift tied to 0, with the lenses swapped and with the rest
      *  and the peak exchanged. */
     @Test
-    fun pulseRestsBehindThePlaneAndPeaksAtItOnBothLenses(): Unit = runBlocking {
+    fun pulseRestsBehindThePlaneAndPeaksAtItOnBothLenses(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.lib.vizFor = { PULSE_DEPTH }
@@ -1723,9 +1717,9 @@ class MusicLaneShellTest {
             val want = (0..n).map { q -> dx.map { f -> wm.damage.core.gfx.Gray8(640, 480).also { viz.paintPose(it, m, q, f(q)) } } }
             val rec = LensRec(r.sim, a)
             r.sim.attachListener(rec)
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             fun seen(k: Int) = rec.pics[k].map { pose(it) }.toSet()
-            while (System.currentTimeMillis() - t0 < 12_000 && !(System.currentTimeMillis() - t0 > 3_000 && (0..1).all { k -> seen(k).let { 0 in it && n in it } })) delay(200)
+            while (r.vt.millis() - t0 < 12_000 && !(r.vt.millis() - t0 > 3_000 && (0..1).all { k -> seen(k).let { 0 in it && n in it } })) delay(200)
             r.sim.detachListener(rec)
             val miss = ArrayList<String>()
             for (k in 0..1) for (c in rec.pics[k]) {
@@ -1747,7 +1741,7 @@ class MusicLaneShellTest {
      *  one paint ([wm.damage.core.windows.music.PulseViz.paintPulse]: the pose of the one function) at a place up to 1.5 s before the
      *  song's. */
     @Test
-    fun belowStage5PulseIsThePhonesFramesInTheLanesPicture(): Unit = runBlocking {
+    fun belowStage5PulseIsThePhonesFramesInTheLanesPicture(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.lib.vizFor = { PULSE_DATA }
@@ -1759,8 +1753,8 @@ class MusicLaneShellTest {
             val strip = r.onLoop { r.win.mmStrip }!!
             assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
             var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
-            val end = System.currentTimeMillis() + 1_500
-            while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+            val end = r.vt.millis() + 1_500
+            while (r.vt.millis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
             assertTrue(n >= 4, "Pulse below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
             val miss = ArrayList<String>()
             repeat(8) { k ->
@@ -1776,7 +1770,7 @@ class MusicLaneShellTest {
     /** MUS-V1a (D204 ruling 5): below stage 5 Bars and Mirror bars are the phone's frames — no lanes, the strip moving in the
      *  phone's own shadow. */
     @Test
-    fun belowStage5BarsAndMirrorBarsAreThePhonesFrames(): Unit = runBlocking {
+    fun belowStage5BarsAndMirrorBarsAreThePhonesFrames(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.lib.vizFor = { BARS_DATA }
@@ -1790,8 +1784,8 @@ class MusicLaneShellTest {
                 r.setRow("Visualizer", look)
                 delay(500)
                 var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
-                val end = System.currentTimeMillis() + 1_500
-                while (System.currentTimeMillis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+                val end = r.vt.millis() + 1_500
+                while (r.vt.millis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
                 assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
                 assertTrue(n >= 4, "$look below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
                 // MUS-V1aF (b6): the phone's own form, 24 bars — never the glasses' 8/6/5 (the most runs of lit pixels on one

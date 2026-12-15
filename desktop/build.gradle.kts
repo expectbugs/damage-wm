@@ -27,6 +27,8 @@ dependencies {
     runtimeOnly(libs.xterm)
     testImplementation(kotlin("test"))
     testImplementation(libs.junit)
+    // a scheduler a shell rig steps: its clock and its coroutines run on the test's virtual time
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 application {

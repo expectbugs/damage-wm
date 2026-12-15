@@ -933,7 +933,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "if (!_events.tryEmit(TransportEvent.Applied(a))) {",
+    "if (!_events.tryEmit(TransportEvent.Applied(a, atMs = eventClock()))) {",
     "if (false) {"
    ]
   ],
@@ -943,7 +943,7 @@
   "expect": [
    "aReportReachesTheShellAheadOfItsStockEvent_P2"
   ],
-  "note": "the 115 not handed to the shell",
+  "note": "the 115 not handed to the shell [re-pointed at CLN-2: the read goes through the shell's clock]",
   "from": "DP1"
  },
  {
@@ -6093,8 +6093,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                else { tr.inDoneAtMs = System.currentTimeMillis(); transitionDeadlineArm(tr) }",
-    "                else { tr.inDoneAtMs = System.currentTimeMillis() }"
+    "                else { tr.inDoneAtMs = time.millis(); transitionDeadlineArm(tr) }",
+    "                else { tr.inDoneAtMs = time.millis() }"
    ]
   ],
   "tests": [
@@ -6103,7 +6103,7 @@
   "expect": [
    "onALinkLikeHisBothBodiesLostEndAtTheAcksRuleAndTheAllowance_TR1"
   ],
-  "note": "C3-DP2: 7.11: the PLAY-AFTER's ack does not arm the backstop — since C3 TR1 seen with both bodies lost: no CLOSE of both slots, a waiter that never ends (lane row `deadline`)",
+  "note": "C3-DP2: 7.11: the PLAY-AFTER's ack does not arm the backstop — since C3 TR1 seen with both bodies lost: no CLOSE of both slots, a waiter that never ends (lane row `deadline`) [re-pointed at CLN-2: the read goes through the shell's clock]",
   "from": "C3-DP2"
  },
  {
@@ -6402,7 +6402,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                else { tr.outDoneAtMs = System.currentTimeMillis(); transitionDeadlineArm(tr) }",
+    "                else { tr.outDoneAtMs = time.millis(); transitionDeadlineArm(tr) }",
     "                else { }"
    ]
   ],
@@ -6412,7 +6412,7 @@
   "expect": [
    "onALinkLikeHisBothBodiesLostEndAtTheAcksRuleAndTheAllowance_TR1"
   ],
-  "note": "C3-X2P2: item 4: the out PLAY's ack not recorded: the acks' rule is never armed — since C3 TR1 seen with both bodies lost (lane row `out-ack-armed`)",
+  "note": "C3-X2P2: item 4: the out PLAY's ack not recorded: the acks' rule is never armed — since C3 TR1 seen with both bodies lost (lane row `out-ack-armed`) [re-pointed at CLN-2: the read goes through the shell's clock]",
   "from": "C3-X2P2"
  },
  {
@@ -6620,7 +6620,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            glyphHoldUntilMs = maxOf(glyphHoldUntilMs, System.currentTimeMillis() + p)\n",
+    "            glyphHoldUntilMs = maxOf(glyphHoldUntilMs, time.millis() + p)\n",
     ""
    ]
   ],
@@ -6630,7 +6630,7 @@
   "expect": [
    "anAtlasChunkQueuedDuringAGlyphRunGoesOnePeriodAfterTheInHalfsBody_X2T"
   ],
-  "note": "C3-X2T: item 1: the hold released at RIGHT's body (no period) (lane row `x2t-hold-period`)",
+  "note": "C3-X2T: item 1: the hold released at RIGHT's body (no period) (lane row `x2t-hold-period`) [re-pointed at CLN-2: the read goes through the shell's clock]",
   "from": "C3-X2T"
  },
  {
@@ -9174,8 +9174,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            tr.outBodyAtMs = System.currentTimeMillis()\n            transitionDeadlineArm(tr)\n",
-    "            tr.outBodyAtMs = System.currentTimeMillis()\n"
+    "            tr.outBodyAtMs = time.millis()\n            transitionDeadlineArm(tr)\n",
+    "            tr.outBodyAtMs = time.millis()\n"
    ]
   ],
   "tests": [
@@ -9184,7 +9184,7 @@
   "expect": [
    "onALinkLikeHisALostInHalfBodyEndsBothSlotsAfterTheAllowance_TR1"
   ],
-  "note": "C3 TR1 item 3: the out-half body recorded but the backstop not armed again — the timer the PLAY-AFTER's ack armed on the acks' rule stands",
+  "note": "C3 TR1 item 3: the out-half body recorded but the backstop not armed again — the timer the PLAY-AFTER's ack armed on the acks' rule stands [re-pointed at CLN-2: the read goes through the shell's clock]",
   "from": "C3-TR1"
  },
  {

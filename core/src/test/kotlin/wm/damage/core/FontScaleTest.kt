@@ -101,7 +101,7 @@ class FontScaleTest {
         try {
             val text = ScaledFake()
             val transport = SimTransport(GlassFirmwareSim(), scope, SimTransport.Timing(instant = true))
-            val shell = Shell(text, transport, Persistence(tmp.resolve("state.json")), null, scope, HELD_CLOCK)
+            val shell = Shell(text, transport, Persistence(tmp.resolve("state.json")), null, scope, wallClock = HELD_CLOCK)
             // the settings through a record in memory (the phone's arrangement): the scale is set there, as a page sets it
             val settingsRecord = wm.damage.core.app.MemoryRecord(wm.damage.core.shell.SettingsCore.ACTIONS)
             shell.settingsSource = wm.damage.core.app.LocalWindowSource(wm.damage.core.shell.SettingsCore(), settingsRecord)
@@ -248,7 +248,7 @@ class FontScaleTest {
         store.put("shell.settings", wm.damage.core.shell.ShellSettings(fontScale = 1.3).toJson())
         val text = ScalingText()
         val transport = SimTransport(GlassFirmwareSim(), scope, SimTransport.Timing(instant = true))
-        val shell = Shell(text, transport, store, null, scope, HELD_CLOCK)
+        val shell = Shell(text, transport, store, null, scope, wallClock = HELD_CLOCK)
         val reader = wm.damage.core.windows.reader.ReaderWindow(text, wm.damage.core.content.LocalContent(books), scope)
         shell.register(reader)
         try {
@@ -294,7 +294,7 @@ class FontScaleTest {
         store.put("shell.settings", wm.damage.core.shell.ShellSettings(fontScale = 1.3).toJson())
         val text = ScalingText()
         val transport = SimTransport(GlassFirmwareSim(), scope, SimTransport.Timing(instant = true))
-        val shell = Shell(text, transport, store, null, scope, HELD_CLOCK)
+        val shell = Shell(text, transport, store, null, scope, wallClock = HELD_CLOCK)
         val listeners = java.util.concurrent.CopyOnWriteArrayList<wm.damage.core.windows.tmux.TmuxProvider.Listener>()
         val provider = object : wm.damage.core.windows.tmux.TmuxProvider {
             override fun addListener(l: wm.damage.core.windows.tmux.TmuxProvider.Listener) { listeners.add(l) }
