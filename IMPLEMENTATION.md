@@ -1694,12 +1694,12 @@ Every review's pins were run against the unfixed tree and watched to fail before
   `ReaderArrangementsTest`, `ReaderPositionTest`, `ReaderCoreTest`, the record's, the lane's, the working copy's and
   the web's tests; the health view's (`HealthCoreTest`, `HealthLaneTest`, `HealthNoticeGateTest`,
   `HostTagFlushTest`); `FilesTest`, `FilesTrashTest`, `FilesMoveTest`, `FilesJobsTest`,
-  `UploadTest`, `ShellMenuAndHandOffTest`, `ReadTextUtf8Test`; `TorrentsTest`, `KeyboardTest`; the Music set;
+  `UploadTest`, `ShellMenuAndHandOffTest`, `SaveRemovalSweepTest`, `ReadTextUtf8Test`; `TorrentsTest`, `KeyboardTest`; the Music set;
   `NoticeBoxTest`, `MediaServerRangeTest`; `GlyphFallbackTest`, `MusicRestoreAndVolumeTest`; `ActivationTest`, `GamesKitTest`, `HoldemEngineTest` (the 3,000-scenario
   side-pot oracle, the 2,000-hand ranking corpus), `HoldemBotTest`, `GamesWindowTest`,
   `HoldemTableTest`, `HoldemAmountKeyboardTest`, `GamesLive20260904Test`; `OracleWalkTest` (a seeded random
   walk of the §1 grammar at all four heights, belief = glass = per-lens TRUTH after every settle);
-  `HoldemMidDecisionTest`, `ScaleLadderTest`, `MainSummaryBeforeOpenTest`, `ScaledPaintTest`,
+  `HoldemMidDecisionTest`, `MainSummaryBeforeOpenTest`, `ScaledPaintTest`,
   `ScaledSwitcherTest`, `FontScaleTest`, `BrightnessAutoTest`, `ShellLoopErrorTest`, `InkLayoutTest`, `StateWordingTest`,
   `WheelSpinCancelTest`, `CanvasShiftTest`, `SettingsWriteAndLinkRegimeTest`; `WrapEstimateTest` and the §40 pins; `SilentGlassesTest` and
   the §42 pins; `TextureCacheTest`, `AckStatusTest`; `FeedTest`, `FeedWindowTest`, `FeedNetTest`; `DevProbeTest`,

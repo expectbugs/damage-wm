@@ -2,7 +2,6 @@ package wm.damage.core
 
 import java.nio.file.Files
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,9 +9,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import org.junit.Rule
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
@@ -28,7 +24,7 @@ import wm.damage.core.sim.GlassFirmwareSim
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.wire.EvenHubMsg
 
-/** Menus over menus, the hand-off back to the caller, and the removal sweep. */
+/** Menus over menus and the hand-off back to the caller. */
 class ShellMenuAndHandOffTest {
     /** Stage OP: the "Open on PC" of every real provider here — a test opens nothing on the PC. */
     @get:Rule val pc = NoPcOpen()
@@ -137,35 +133,6 @@ class ShellMenuAndHandOffTest {
             r.shell.stop()
         } finally {
             r.scope.cancel()
-            tmp.toFile().deleteRecursively()
-        }
-    }
-
-    // --------------------------------- Sub#F2c/d: the removal sweep's reported guard
-
-    @Test
-    fun removalSweepSkipsKeysTheWindowNeverReported(): Unit = runBlocking {
-        val tmp = Files.createTempDirectory("damage-tomb")
-        try {
-            // a stored sub-record exists for a window whose build reports NO
-            // sub-state (an older build, or a failed restore): saving must NOT
-            // remove it — "did not load it" is never a removal
-            val seed = Persistence(tmp.resolve("state.json"))
-            seed.put("window.mw.book.x", buildJsonObject { put("off", 42) })
-            seed.save()
-
-            val w = MenuWindow("mw")                              // saveSubState = empty
-            val r = Rig(tmp, w)
-            r.shell.start()
-            awaitTrue("running") { r.shell.isQuiescent() }
-            r.shell.stop()                                        // saveAll runs
-
-            val check = Persistence(tmp.resolve("state.json"))
-            check.load()
-            assertEquals(42, check.get("window.mw.book.x")?.get("off")?.jsonPrimitive?.intOrNull,
-                "an unreported sub-record was removed")
-            r.scope.cancel()
-        } finally {
             tmp.toFile().deleteRecursively()
         }
     }

@@ -813,9 +813,9 @@ harnesses, `tools/lint.py`, `tools/check_apk_wiring.py`, and the window tests, w
 files under `core/src/test`: `ActivationTest`, `FeedWindowTest`, `FilesCacheTest`, `FilesTest`, `HoldemTableTest`,
 `HoldemAmountKeyboardTest`, `GamesWindowTest`, `MusicModeTest`, `MusicWindowTest`, `OracleWalkTest`,
 `QueueWhileDownApiTest`, `QueueWhileDownTest`, `GlyphFallbackTest`, `MusicRestoreAndVolumeTest`,
-`HoldemMidDecisionTest`, `ScaleLadderTest`, `MainSummaryBeforeOpenTest`, `ScaledSwitcherTest`, `FontScaleTest`,
+`HoldemMidDecisionTest`, `MainSummaryBeforeOpenTest`, `ScaledSwitcherTest`, `FontScaleTest`,
 `ShellLoopErrorTest`, `InkLayoutTest`, `StateWordingTest`, `WheelSpinCancelTest`, `CanvasShiftTest`,
-`ShellMenuAndHandOffTest`, `SubstrateTest`, `TmuxTest`, `TorrentsTest`; and `D/Main.kt`,
+`ShellMenuAndHandOffTest`, `SaveRemovalSweepTest`, `SubstrateTest`, `TmuxTest`, `TorrentsTest`; and `D/Main.kt`,
 `D/SelfCheck.kt`, `D/Snapshot.kt`). **Listed for Adam, not a gate the lead can run:** one live pass per converted
 window through `tools/glassdrive.py` when he is there (`CLAUDE.md`, His calls: every glassdrive line is his).
 

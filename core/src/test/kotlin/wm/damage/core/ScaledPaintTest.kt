@@ -86,14 +86,4 @@ class ScaledPaintTest {
         assertTrue(v100.layout!!.status.h >= 24 && v100.layout!!.yourLine.h >= 24,
             "the 100 % bands must be at least the design's 24 px")
     }
-
-    /** §28 #8 — the tmux status script's tail must drop blank rows first
-     *  (see LocalTmuxProvider.STATUS_SCRIPT): `capture-pane -p` prints the
-     *  whole visible pane, trailing empties included. */
-    @Test
-    fun theTmuxStatusTailSkipsBlankRows() {
-        val script = wm.damage.core.windows.tmux.LocalTmuxProvider.STATUS_SCRIPT
-        assertTrue(script.contains("grep -v '^[[:space:]]*\$' | tail -5"),
-            "the per-session tail must filter blank rows before taking the last five:\n$script")
-    }
 }
