@@ -60,6 +60,21 @@ class LoopWatchTest {
 
     /** One turn open 30 s of running time: acted on at the look that reaches it, not before, once — the record holds
      *  the turn's thread, its frames and the message's type, and the hook is handed the same. */
+    /** The record says whether the stalled thread is in the shell's code. Most of the shell's functions are extensions
+     *  in files of its package: on the JVM they run in the file's class (`ShellPumpKt`) and its coroutine bodies
+     *  (`ShellPumpKt$pumpTurn$1`); the package's other `Shell…` classes are not the shell's code. */
+    @Test
+    fun aFrameOfAFileTheShellsFunctionsLiveInIsTheShellsAndTheKeepersIsNot() {
+        fun frame(cls: String) = StackTraceElement(cls, "invokeSuspend", null, -1)
+        val p = "wm.damage.core.shell."
+        for (c in listOf("Shell", "Shell\$loop\$1", "ShellPumpKt", "ShellPumpKt\$pumpTurn\$1", "ShellAtlasKt", "ShellInputKt"))
+            assertTrue(LoopWatch.isShellFrame(frame(p + c)), c)
+        for (c in listOf("ShellKeeper", "ShellKeeper\$start\$1", "ShellSettings", "ShellState", "ShellLoopStalled", "LoopWatch",
+                         "ShellPumpKtX", "ShellsKt"))
+            assertFalse(LoopWatch.isShellFrame(frame(p + c)), c)
+        assertFalse(LoopWatch.isShellFrame(frame("wm.damage.core.ShellPumpKt")), "another package's class of the same name")
+    }
+
     @Test
     fun aTurnPastTheThresholdIsRecordedAndEndedOnce() {
         val c = Clock()
