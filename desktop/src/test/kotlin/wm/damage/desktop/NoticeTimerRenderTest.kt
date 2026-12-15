@@ -30,11 +30,11 @@ import wm.damage.core.wire.EvenHubMsg
 
 /**
  * Build NT's look and price (`DESIGN.md` §4.5, Adam 2026-11-19): the notice box's focus timer through the REAL
- * rasterizer, the shell and the glasses' model (contract 2), its steps on the harness's clock. For a one-, two- and
- * three-line box, with Cached text on and off: the bytes of the arrival, of each of the eight steps (the eighth is the
+ * rasterizer, the shell and the glasses' model (contract 2), its steps on the harness's clock. For a one-, two-,
+ * three- and four-line body (the last scrolls: three lines in sight, POP P7n), with Cached text on and off: the bytes of the arrival, of each of the eight steps (the eighth is the
  * focus step with the box's step forward in depth) and of an input's reset. With `NT_RENDERS=<dir>` in the environment
- * the left lens is written at true 1× for the arrival, steps 1–7 and the focused box of the one- and three-line boxes
- * (Cached text on), the snapshot judge's colours; without it the pictures go to a temporary directory that is removed.
+ * the left lens is written at true 1× for the arrival, steps 1–7 and the focused box of the one-, three- and four-line
+ * bodies (Cached text on), the snapshot judge's colours; without it the pictures go to a temporary directory that is removed.
  *
  *     NT_RENDERS=<dir> ./gradlew :desktop:test --tests wm.damage.desktop.NoticeTimerRenderTest
  */
@@ -72,6 +72,8 @@ class NoticeTimerRenderTest {
             1 to "on my way",
             2 to "on my way, be there in twenty minutes",
             3 to "running late, the bridge is closed so I am taking the long way round",
+            // POP P7n: three lines show at Clear Sans 100 % again, so the bottom rule's scroll mark (P7cF's case) is a four-line body's
+            4 to "running late, the bridge is closed so I am taking the long way round\nback by six",
         )
         val report = StringBuilder()
         try {
@@ -202,7 +204,8 @@ class NoticeTimerRenderTest {
                     // POP P7cF: and NO rect of the box as pixels — a step's fills go as a delta of 12–23 B, a body line as pixels
                     // is hundreds. P7c's pitch left the three-line body two lines and the bottom rule's scroll mark (Clear Sans 17
                     // inks 25: two pitches of 26 in the 104-px box), and that mark, faded with the timer from the box's edge
-                    // column, took the body to pixels at every step (883–986 B) while the header's draws passed the line above
+                    // column, took the body to pixels at every step (883–986 B) while the header's draws passed the line above.
+                    // Since POP P7n the mark is the four-line body's (three in sight)
                     assertTrue(p.all { it.deltaMax < 100 }, "$tag, $what: a rect of the box went as pixels (${p.joinToString { it.shape }})")
                 }
             }

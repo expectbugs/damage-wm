@@ -5,6 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import wm.damage.core.app.Confirm
+import wm.damage.core.app.NoticeAsk
+import wm.damage.core.app.NoticeChoice
 import wm.damage.core.geom.Layout
 import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
@@ -97,6 +99,46 @@ class PopoverBlocksTest {
             drawn += Triple(text, x, y); surface.fillRect(x, y, measure(text, font), ink, level)
         }
         override fun covers(text: String, font: FontSpec) = Ink.covers(text, font)
+    }
+
+    /**
+     * POP P7n (his ruling 2026-12-12, "3 is good"): a face whose body inks 25 (Clear Sans 17's, measured on the PC: a 26 pitch)
+     * shows a notice's three body lines again — 6 px less padding between the rules and the body (2 above, 4 below) — in a box
+     * of 104, the bound of the glasses' capture region; the silent box has the same padding, and so has an ask (P7nF, D269 item 2:
+     * its body's three lines too, its rows under them inside the content 4 px clear, its box the one its program is laid out for); a
+     * face inking 21 keeps 12 and its three lines. Watched red on main's rule (the padding fixed at 12): two lines in a box of 84;
+     * the ask's lines watched red on P7n's head (an ask at 12: two body lines).
+     */
+    @Test
+    fun aNoticeOnAnOddInkShowsThreeBodyLinesInsideTheBound_P7n() {
+        val drawn = ArrayList<Pair<String, Int>>()
+        val odd = object : TextRasterizer by Ink {
+            override fun metrics(font: FontSpec) = if (font.sizePx >= 17) FontMetrics(20, 5, 27) else Ink.metrics(font)
+            override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) { drawn += text to y; Ink.draw(surface, x, y, text, font, level) }
+        }
+        val words = listOf("one", "two", "three", "four")
+        val n = Notifications.Notice("SMS · MOM", "t", words.joinToString("\n"), "12:34")
+        for (h in listOf(480, 288)) {
+            val l = layout(h)
+            val s = NoticeSurface(odd)
+            assertEquals(NoticeSurface.PAD_TIGHT to 3, s.bodyPad(l) to s.maxLines(l), "the padding and the body lines at a 26 pitch, height $h")
+            val box = s.fullRect(n, l, false)
+            assertEquals(104, box.h, "16 + 2 + 2 + 3 × 26 + 4 + 2, height $h")
+            drawn.clear()
+            s.paint(Gray8(640, 480), l, false, n, box, true, false, Notifications.GRACE_STEPS, 0, 0)
+            assertEquals(listOf("one", "two", "three").mapIndexed { i, w -> w to box.y + 20 + i * 26 }, drawn.filter { it.first in words },
+                "three lines, from 2 px under the top rule, the last 4 px over the bottom one, height $h")
+            assertEquals(16 + 4 + NoticeSurface.PAD_TIGHT + 26, s.fullRect(n, l, true).h, "the silent box: the same padding, height $h")
+            val ask = n.copy(ask = NoticeAsk(listOf(NoticeChoice("y", "Yes"), NoticeChoice("n", "No"))))
+            val aw = s.wrapped(ask, l)
+            assertEquals(3 + minOf(aw.rows.sumOf { it.size }, s.rowsCap(aw, l)), s.linesFor(ask, l), "an ask: its body's three lines at the face's padding and its rows in sight, height $h")
+            val askBox = s.fullRect(ask, l, false)
+            assertEquals(s.windowBox(s.linesFor(ask, l), l), askBox, "an ask's box has the face's padding: the box its program is laid out for, height $h")
+            assertTrue(askBox.y >= l.content.y + 4 && askBox.bottom <= l.content.bottom - 4, "an ask's box $askBox inside the content ${l.content} 4 px clear, height $h")
+            val even = NoticeSurface(Ink)
+            assertEquals(NoticeSurface.PAD to 3, even.bodyPad(l) to even.maxLines(l), "a face inking 21: the design's padding, height $h")
+            assertEquals(104, even.fullRect(n, l, false).h, "16 + 2 + 6 + 3 × 24 + 6 + 2, height $h")
+        }
     }
 
     private val blocks = listOf(Block.Heading("A name that is long enough to take more than the one line of the box it is in.txt"), Block.Kv("Size", "12.5 MB"),
