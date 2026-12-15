@@ -97,7 +97,7 @@ class WindowListShellTest {
                       tweak: (ShellSettings) -> ShellSettings = { it }, /** C4 K4F: what the shell's transport is seen through. */ through: (wm.damage.core.transport.Transport) -> wm.damage.core.transport.Transport = { it },
                       /** The rig's one clock: the test's scheduler inside [virtualTest], else the system's. */
                       val vt: RigTime = RigTime.current()) {
-        val scope = vt.scope
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-windowlist")
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features }
         val t = StartRig(sim, scope, clock = vt::millis, c1StageFile = tmp.resolve("c1-stage").also {
@@ -121,7 +121,7 @@ class WindowListShellTest {
         init {
             for (r in rows + extra) shell.register(r)
             sim.imageObserver = { a, img -> if (a == Arm.RIGHT) { onImage?.invoke(img); right += img } else left += img }
-            vt.background.launch { while (true) { synchronized(sim) { val now = vt.millis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
+            scope.launch { while (true) { synchronized(sim) { val now = vt.millis(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)

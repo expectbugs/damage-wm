@@ -169,7 +169,7 @@ class MusicLaneShellTest {
 
     /** [vt]: the rig's one clock — the test's scheduler inside [virtualTest], else the system's. */
     private class Rig(stage: Int, val vt: RigTime = RigTime.current()) {
-        val scope = vt.scope
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-mml")
         /** The one clock the player, the window and the engine read. */
         val clock: () -> Long = vt::millis
@@ -188,7 +188,7 @@ class MusicLaneShellTest {
         init {
             shell.register(win)
             t.devProbe("c1", "$stage")
-            vt.background.launch { while (true) { synchronized(sim) { val now = clock(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
+            scope.launch { while (true) { synchronized(sim) { val now = clock(); for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
         }
 
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)

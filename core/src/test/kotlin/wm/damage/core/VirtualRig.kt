@@ -19,7 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
@@ -29,10 +28,8 @@ import wm.damage.core.util.TimeBase
 
 /** A shell rig's one clock, the scopes its shell and model run on, and its waits on that clock. */
 internal sealed class RigTime : TimeBase {
-    /** The shell's and the transport's scope. */
-    abstract val scope: CoroutineScope
-    /** Loops that never end (the model's wake loop). */
-    abstract val background: CoroutineScope
+    /** A scope of one rig's own — its shell, its transport and its model's wake loop — that the rig's close ends. */
+    abstract fun newScope(): CoroutineScope
     /** A window core's blocking work (Music's library calls). */
     abstract val io: CoroutineDispatcher
 
@@ -53,7 +50,7 @@ internal sealed class RigTime : TimeBase {
         internal val running = ThreadLocal<VirtualTime?>()
 
         /** The clock of the [virtualTest] running on this thread; a real one outside it. */
-        fun current(): RigTime = running.get() ?: RealTime()
+        fun current(): RigTime = running.get() ?: RealTime
     }
 }
 
@@ -66,10 +63,11 @@ internal class VirtualTime(test: TestScope) : RigTime() {
     private val s = test.testScheduler
     override fun millis(): Long = BASE_MS + s.currentTime
     override fun nanos(): Long = BASE_NS + s.currentTime * 1_000_000
-    override val background: CoroutineScope = test.backgroundScope
-    /** A child of the test's background scope: the shell's ticks and the transport's maintenance never end, and the test's
-     *  end cancels them with it. Its dispatcher is the test's; an uncaught failure in it fails the test. */
-    override val scope: CoroutineScope = CoroutineScope(test.backgroundScope.coroutineContext + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
+    private val bg = test.backgroundScope
+    /** A child of the test's background scope: the shell's ticks, the transport's maintenance and the wake loop never end;
+     *  the rig's close ends them, and the test's end at the latest. Its dispatcher is the test's; an uncaught failure in
+     *  it fails the test. */
+    override fun newScope(): CoroutineScope = CoroutineScope(bg.coroutineContext + SupervisorJob(bg.coroutineContext[Job]))
     override val io: CoroutineDispatcher = StandardTestDispatcher(s)
     private var stepping = false
 
@@ -119,11 +117,10 @@ internal class VirtualTime(test: TestScope) : RigTime() {
 }
 
 /** The system's clock and real threads: the shell on `Dispatchers.Default`, the waits polling every 5 ms of the wall. */
-internal class RealTime : RigTime() {
+internal object RealTime : RigTime() {
     override fun millis(): Long = System.currentTimeMillis()
     override fun nanos(): Long = System.nanoTime()
-    override val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    override val background: CoroutineScope get() = scope
+    override fun newScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     override val io: CoroutineDispatcher get() = Dispatchers.IO
 
     override suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) = waitUntil(maxMs, 5, message, cond)
@@ -144,6 +141,3 @@ internal fun virtualTest(body: suspend TestScope.() -> Unit): TestResult = runTe
     RigTime.running.set(VirtualTime(this))
     try { body() } finally { RigTime.running.remove() }
 }
-
-/** The scheduler of the [virtualTest] running on this thread (a rig's own form of a fixed wait). */
-internal fun virtualTimeNow(): VirtualTime? = RigTime.running.get()
