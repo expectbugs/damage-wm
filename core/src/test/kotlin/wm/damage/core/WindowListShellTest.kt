@@ -124,8 +124,9 @@ class WindowListShellTest {
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)
             .filter { "\"ev\":\"note\",\"kind\":\"$kind\"" in it }.map { it.substringAfter("\"detail\":\"").substringBefore("\"") }
 
-        suspend fun until(what: String, maxMs: Long = 60_000, cond: () -> Boolean) =
-            vt.until(maxMs, { "$what — liststage ${notes("liststage").takeLast(4)}; mainstage ${notes("mainstage").takeLast(2)}; " +
+        suspend fun until(what: String, maxMs: Long = 60_000, cond: () -> Boolean) = until({ what }, maxMs, cond)
+        suspend fun until(what: () -> String, maxMs: Long = 60_000, cond: () -> Boolean) =
+            vt.until(maxMs, { "${what()} — liststage ${notes("liststage").takeLast(4)}; mainstage ${notes("mainstage").takeLast(2)}; " +
                 "errors ${(notes("pump-error") + notes("error")).takeLast(2)}; " +
                 "local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, cond)
 
@@ -194,7 +195,7 @@ class WindowListShellTest {
             var read = false
             val deadline = vt.millis() + 30_000
             while (!read && vt.millis() < deadline) {
-                vt.checkRunning { "$what: sampling the shell — ${shell.quiescenceReport()}" }
+                vt.checkRunning()
                 if (!shell.isQuiescent()) { delay(5); continue }
                 val r = shell.sampleIdle {
                     if (synchronized(sim) { listOf(sim.left, sim.right).any { it.motion.slots[wm.damage.core.motion.PopupPrograms.SLOT]?.drawing == true } })
@@ -1682,13 +1683,10 @@ class WindowListShellTest {
             synchronized(held) { hold.set(false); for ((a, p) in held) r.t.deliver(a, p) }   // atomic with the hold: no late answer is left out
             // the wait decides on the asserted predicate in one on-loop evaluation, and its failure carries the state (C3-LO1FR §3)
             var s: Triple<Boolean, List<String>, Boolean>? = null
-            try {
-                r.until("the reading went with the wheel open, between Global's base records", maxMs = 10_000) {
-                    s = r.onLoop { Triple(r.shell.switcherIsOpen, r.shell.windowListBinding.records.map { it.state.name }, r.shell.wheelBoundForTest().first != null) }
-                    s!!.first && "WANTED" in s!!.second && "PROVEN" in s!!.second }
-            } catch (e: AssertionError) {
-                throw AssertionError("${e.message}; last (switcher open, Global's records, wheel offered) $s; held ${held.size}; stage ${r.notes("stage").takeLast(4)}", e)
-            }
+            r.until({ "the reading went with the wheel open, between Global's base records; last (switcher open, Global's records, wheel offered) $s; " +
+                    "held ${held.size}; stage ${r.notes("stage").takeLast(4)}" }, maxMs = 10_000) {
+                s = r.onLoop { Triple(r.shell.switcherIsOpen, r.shell.windowListBinding.records.map { it.state.name }, r.shell.wheelBoundForTest().first != null) }
+                s!!.first && "WANTED" in s!!.second && "PROVEN" in s!!.second }
             println("LO1V2 E3 pin (the rig; modeled): held ${held.size} answers; Global's records before the release $before, at the reading ${s!!.second}; " +
                 "wheel offered ${s!!.third}; stage notes ${r.notes("stage").takeLast(3)}")
         } finally { r.close() }

@@ -19,9 +19,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
 /** [VirtualTime]'s guards: work that runs without pause at one instant of the stepped clock fails the wait that is running,
- *  with the wait's message and the guard's, where the wait's own bound would never come; a test body suspended on
- *  something that never comes, while the clock runs on from one periodic task to the next, fails at the second guard's
- *  bound. */
+ *  with the guard's message and without building the wait's own, where the wait's own bound would never come; a test body
+ *  suspended on something that never comes, while the clock runs on from one periodic task to the next, fails at the
+ *  second guard's bound. */
 class VirtualRigGuardTest {
 
     /** Work on a rig's scope that re-posts itself without pause, reading the rig's clock at each turn as the shell's loop
@@ -36,6 +36,22 @@ class VirtualRigGuardTest {
     @Test
     fun aTaskThatNeverYieldsFailsTheWait() = assertTheGuardFails { vt, scope ->
         scope.launch { while (true) vt.nanos() }
+    }
+
+    /** A wait the first guard fails does not build its own message: after a spin, what a test's message reads (a
+     *  journal, a log, a record list) may have grown without bound. */
+    @Test
+    fun aWaitTheGuardFailsDoesNotBuildItsOwnMessage() {
+        var built = 0
+        val e = assertFailsWith<AssertionError> {
+            virtualTest {
+                val vt = RigTime.current()
+                vt.newScope().launch { while (true) vt.nanos() }
+                vt.until(60_000, { built++; "the pin's wait, whose message reads what the spin grew" }) { false }
+            }
+        }
+        assertEquals(0, built, "the wait's message was built after the spin: ${e.message}")
+        assertTrue(GUARD.matches(e.message.orEmpty()), "${e.message}")
     }
 
     /** The body suspended outside the rig's waits on something that never comes, with a periodic task on a rig's scope
@@ -77,6 +93,12 @@ class VirtualRigGuardTest {
                 vt.until(60_000, { "the pin's wait" }) { false }
             }
         }
-        assertTrue(e.message?.startsWith("the pin's wait — the shell is running without pause") == true, "${e.message}")
+        assertTrue(GUARD.matches(e.message.orEmpty()), "${e.message}")
+    }
+
+    private companion object {
+        /** The first guard's failure, whole. */
+        val GUARD = Regex("the shell is running without pause: \\d+ reads of the rig's clock at virtual ms \\d+, no time passing " +
+            "\\(the guard's limit 1000000\\) — the wait's own message is not built after a spin; the stack trace names the wait")
     }
 }

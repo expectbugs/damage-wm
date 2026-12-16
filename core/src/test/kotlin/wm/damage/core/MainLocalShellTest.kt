@@ -236,7 +236,7 @@ class MainLocalShellTest {
             var read = false
             val deadline = vt.millis() + 30_000
             while (!read && vt.millis() < deadline) {
-                vt.checkRunning { "$what: sampling the shell — ${shell.quiescenceReport()}" }
+                vt.checkRunning()
                 if (!shell.isQuiescent()) { delay(5); continue }
                 val r = shell.sampleIdle {
                     // build K1-4a: the notice's timer still drawing on the glasses (a fault's box: the L1 throw raises one)
