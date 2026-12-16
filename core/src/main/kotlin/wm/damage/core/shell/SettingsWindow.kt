@@ -49,6 +49,8 @@ class SettingsWindow(
     /** Ladder stage 5 is in force (DamageCaps bit 11, EFFECTS armed) — the transition tiers' rows
      *  are shown only then (anywhere else a Select, a Back and the clock are cuts, and the rows would do nothing). */
     private val effectsInForce: () -> Boolean = { false },
+    /** The session's DamageCaps features: a transition tier's rows are the effects it offers there (§12.11). */
+    private val effectFeatures: () -> Int = { 0 },
     /** What plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
      *  Crush below stage 5, "plays its height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
     private val scrollPlays: () -> String = { "" },
@@ -218,8 +220,9 @@ class SettingsWindow(
      *  its default as Scroll's rows do; `Frames` says what plays, T steps × P a half (the frames give where the
      *  setting's would need a period outside 16..128 ticks, so the length always plays and `Length` says it alone). Each
      *  tier is one row of the page (between Scroll and Popups) and these rows are its sub menu. */
-    private val transitionTiers: List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
-        Entry(t.title, { checked(wm.damage.core.motion.Transitions.effectsOf(t).filter { it.id in get().effectsOf(t) }.map { it.label }) }, null, sub = listOf(
+    private fun transitionTiers(): List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
+        val offered = wm.damage.core.motion.Transitions.offered(t, effectFeatures())
+        Entry(t.title, { checked(offered.filter { it.id in get().effectsOf(t) }.map { it.label }) }, null, sub = listOf(
             Entry("${t.title} length", {
                 val l = get().lengthOf(t)
                 "$l ms" + if (l == ShellSettings().lengthOf(t)) " (default)" else ""
@@ -237,7 +240,7 @@ class SettingsWindow(
                 val fs = ShellSettings.TIER_FRAME_COUNTS
                 s.withTier(t, frames = fs[(fs.indexOf(s.framesOf(t)).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
             }),
-        ) + wm.damage.core.motion.Transitions.effectsOf(t).map { e ->
+        ) + offered.map { e ->
             Entry("${t.title} · ${e.label}", {
                 val on = e.id in get().effectsOf(t)
                 onOff(on) + if (on == (e.id in ShellSettings().effectsOf(t))) " (default)" else ""
@@ -319,7 +322,7 @@ class SettingsWindow(
     private fun cats(): List<Cat> {
         val out = ArrayList<Cat>()
         out.add(Cat("Global", entries.filter { (bindBuild() || it.name !in BIND_ROWS) && (pulseBuild() || it.name != "Pulse") } + host().map(::hostEntry)))
-        if (bindBuild()) out.add(Cat("Animations", listOf(scrollTier) + (if (effectsInForce()) transitionTiers else emptyList()) + popupTier +
+        if (bindBuild()) out.add(Cat("Animations", listOf(scrollTier) + (if (effectsInForce()) transitionTiers() else emptyList()) + popupTier +
             (if (effectsInForce()) listOf(switcherEntry) else emptyList())))
         for ((app, rows) in apps()) out.add(Cat(app, rows.map(::hostEntry)))
         return out

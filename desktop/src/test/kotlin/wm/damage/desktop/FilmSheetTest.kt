@@ -344,4 +344,39 @@ class FilmSheetTest {
             assertEquals(0L, Files.list(Film.takeBooks(null, take)).use { it.count() }, "no books=: an empty folder")
         } finally { root.toFile().deleteRecursively() }
     }
+
+    /** The header `features 0xHEX` names the model's DamageCaps features for a take (a §12 effect's clip needs the
+     *  candidate image's bits); without it the run keeps the installed build's ([Film.FEATURES]). It comes once, before
+     *  every cue, as one hex word. */
+    @Test
+    fun theFeaturesHeaderNamesTheModelsBuild() {
+        assertNull(parse("""
+            height 352
+            1 tap
+            2 end
+        """).features)
+        val s = parse("""
+            height 352
+            features 0x11fdff
+            1 set selectEffects=["melt"] backEffects=["melt"] lockEffects=["melt"] selectFrames=0
+            2 tap
+            3 end
+        """)
+        assertEquals(0x11fdff, s.features)
+        assertEquals(352, s.height)
+        assertTrue("once" in refused("""
+            features 0x11fdff
+            features 0xdff
+            1 end
+        """))
+        assertTrue("once" in refused("""
+            1 tap
+            features 0x11fdff
+            2 end
+        """))
+        assertTrue("hex" in refused("""
+            features 1179135
+            1 end
+        """))
+    }
 }

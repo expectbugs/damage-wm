@@ -47,6 +47,7 @@ private fun Shell.transitionPick(tier: wm.damage.core.motion.Transitions.Tier, k
     val st = transport.state.value
     if (st.transitionRegion == null) return                          // below stage 5: no pick, no recording
     val pool = settings.effectsOf(tier).mapNotNull { wm.damage.core.motion.Transitions.Effect.of(it) }.toMutableList()
+    pool.removeAll { e -> unoffered(st, e)?.let { why -> k.leftOut += e to why; true } ?: false }
     while (pool.isNotEmpty()) {
         val e = pool[transitionRandom.nextInt(pool.size)]
         if (e == wm.damage.core.motion.Transitions.Effect.ENCODE) {
@@ -60,6 +61,13 @@ private fun Shell.transitionPick(tier: wm.damage.core.motion.Transitions.Tier, k
         return
     }
 }
+
+/** §12.11's offer gate: why [e] is not offered on this session (null: it is) — a checked effect whose DamageCaps bits
+ *  the glasses do not report leaves the pick, said with its reason; the stored check is kept. */
+private fun unoffered(st: LinkState, e: wm.damage.core.motion.Transitions.Effect): String? =
+    if (wm.damage.core.motion.Transitions.offers(e, st.damageFeatures)) null
+    else "not offered: it needs DamageCaps bit${if (Integer.bitCount(e.needs) > 1) "s" else ""} " +
+        (0 until 32).filter { e.needs shr it and 1 != 0 }.joinToString(" and ") + ", this session reports 0x%x".format(st.damageFeatures)
 
 /** Why this session cannot play Encode now (null: it can): a 256 KiB cache with BIND (the stage reserve holds its
  *  lists), cached text on, no atlas chunk queued or in flight (the fonts it reads could move). Read at
@@ -103,6 +111,8 @@ internal fun Shell.transitionAct(before: ScreenKey, tier: wm.damage.core.motion.
     val pool = ids.mapNotNull { wm.damage.core.motion.Transitions.Effect.of(it) }.toMutableList()
     val leftOut = ArrayList<String>()
     for ((e, why) in before.leftOut) if (pool.remove(e)) leftOut += "${e.label} ($why)"
+    // the act's own read: an effect the pick before the handler did not judge (or a session that changed since)
+    pool.removeAll { e -> unoffered(st, e)?.let { why -> leftOut += "${e.label} ($why)"; true } ?: false }
     var next = before.pick
     var run: TransitionRun? = null
     var what = ""

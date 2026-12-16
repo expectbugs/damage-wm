@@ -133,7 +133,8 @@ class MirrorLoopsReplayTest {
             r.shell.transitionRandom = java.util.Random(0x4D4C_3100L + height)
             suspend fun ends(what: String) = r.until(what) { r.onLoop { r.shell.transitionPhaseForTest() } == null }
             suspend fun bound(what: String) = r.until(what) { r.onLoop { r.shell.mainBoundForTest().first } != null }
-            for (e in Transitions.Effect.entries) {
+            // what the rig's session offers (its features 0xdff: the §12 effects need bits 14–16)
+            for (e in Transitions.Effect.entries.filter { Transitions.offers(it, 0xdff) }) {
                 r.shell.updateSettings { only(e.id)(it) }
                 r.settle("${e.id}: set")
                 r.tap(); r.until("${e.id}: w0 opens") { r.onLoop { r.shell.currentWindowId() } == "w0" }; ends("${e.id}: Select ends"); r.settle("${e.id}: Select")

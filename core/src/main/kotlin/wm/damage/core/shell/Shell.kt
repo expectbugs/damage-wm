@@ -1117,6 +1117,7 @@ class Shell(
                 motionHint = { motionHint() },
                 scrollPlays = { scrollPlaysWords() },
                 effectsInForce = { transport.state.value.effects },
+                effectFeatures = { transport.state.value.damageFeatures },
                 pulseBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 },
                 pulseWhy = { pulseHeld(transport.state.value) ?: pulseChain.why ?: "" })
             register(settingsWindow)

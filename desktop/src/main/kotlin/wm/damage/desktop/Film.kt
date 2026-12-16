@@ -373,7 +373,7 @@ internal object Film {
         Files.createDirectories(dir)
         val books = takeBooks(src, dir)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = FEATURES }
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = job.sheet.features ?: FEATURES }
         val c1 = dir.resolve("c1-stage")
         Files.writeString(c1, LadderRecord(stage = STAGE, sessionKib = SESSION_KIB).encode())
         // the shell believes what the phone's does: a mirror of its own. The picture is [sim]'s, read by the recorder itself
@@ -779,7 +779,8 @@ internal object Film {
         line()
         line("link (modeled): Timing(ackMs ${TIMING.ackMs}, bytesPerSec ${TIMING.bytesPerSec.toInt()}, downMs ${TIMING.downMs}, upMs ${TIMING.upMs}) — the fit")
         line("  60 ms + 50 ms/KB through the four Phase 2 medians measured on his glasses (REMINDER.md); the fit and the 30/30 split are modeled")
-        line("model: contract 2, features 0x%x, stored ladder record stage $STAGE, $SESSION_KIB KiB; height ${sheet.height ?: "the default"}, cachedText on".format(FEATURES))
+        line("model: contract 2, features 0x%x, stored ladder record stage $STAGE, $SESSION_KIB KiB; height ${sheet.height ?: "the default"}, cachedText on".format(sheet.features ?: FEATURES) +
+            if (sheet.features == null) " (the installed build's)" else " (the sheet's)")
         line("steps (modeled): each program's period is the one the shell sent (ListStaging.timingOf: the fit's step time x margin,")
         line("  16..128 ticks); the model draws every step at its due tick. Field 9 of notify 114 on his glasses is the measured period.")
         line()

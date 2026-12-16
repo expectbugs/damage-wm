@@ -3,6 +3,7 @@ package wm.damage.core.motion
 import wm.damage.core.geom.LintError
 import wm.damage.core.geom.Rect
 import wm.damage.core.wire.CfwModes
+import wm.damage.core.wire.DamageMsg
 
 /**
  * The full-screen transitions of `MOTION.md` §7 as version-2 programs (`FIRMWARE.md` §7.2–§7.5,
@@ -35,27 +36,44 @@ object Transitions {
     enum class Tier(val word: String, val title: String) { SELECT("Select", "Select"), BACK("Back", "Close / Back"), LOCK("Lock", "Lock Screen") }
 
     /** `MOTION.md` §7's effects that this build draws. [glyphs]: Encode and Matrix, drawn from the atlas. */
-    enum class Effect(val id: String, val label: String) {
+    enum class Effect(val id: String, val label: String,
+                      /** The DamageCaps bits the glasses must report for it to be offered (§12.11; 0: C3's engine). */
+                      val needs: Int = 0) {
         DEPTH("depth", "Depth"), WARP("warp", "Warp"), FLIP("flip", "Flip"), FALL("fall", "Fall"),
         GLITCH("glitch", "Glitch"), EXPLODE("explode", "Explode"), FADE("fade", "Fade"), BUILD("build", "Build"),
         ENCODE("encode", "Encode"), MATRIX("matrix", "Matrix"),
         /** Two that play on the installed engine — his logo in a burst outline growing over the
          *  dimmed screen and shrinking away from the new one, and the old screen squashed to a line and a dot and the new
          *  one powered on from them. */
-        BATMAN("batman", "The Batman"), CRT("crt", "CRT");
+        BATMAN("batman", "The Batman"), CRT("crt", "CRT"),
+        /** `FIRMWARE.md` §12.12's, on the bit-14 and bit-16 engines: the picture sags and runs off in drips; the screen
+         *  drops and the new one lands on it like jelly; the screen burns away from the bottom up. */
+        MELT("melt", "Melt", DamageMsg.FEATURE_FLOW), WOBBLE("wobble", "Wobble", DamageMsg.FEATURE_FLOW),
+        FIRE("fire", "Fire", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_BURN);
         val glyphs: Boolean get() = this == ENCODE || this == MATRIX
         /** Draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]) — the shell leaves it out of an act's
          *  pick until the block's write is counted. */
         val resident: Boolean get() = this == BATMAN
+        /** A §12 effect: Back and leaving the silent clock play its forward form (§12.11), and its halves take their own
+         *  steps ([Timing.outSteps]). */
+        val forwardOnly: Boolean get() = needs != 0
         companion object { fun of(id: String): Effect? = entries.firstOrNull { it.id == id } }
     }
 
     /** The effects each tier offers, in its rows' order — `MOTION.md` §7's (Close/Back: Select's, each reversed in time). */
     fun effectsOf(tier: Tier): List<Effect> = when (tier) {
         Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE,
-            Effect.BATMAN, Effect.CRT)
-        Tier.LOCK -> listOf(Effect.FADE, Effect.BUILD, Effect.MATRIX, Effect.ENCODE, Effect.GLITCH, Effect.EXPLODE, Effect.BATMAN, Effect.CRT)
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE)
+        Tier.LOCK -> listOf(Effect.FADE, Effect.BUILD, Effect.MATRIX, Effect.ENCODE, Effect.GLITCH, Effect.EXPLODE, Effect.BATMAN, Effect.CRT,
+            Effect.MELT, Effect.WOBBLE, Effect.FIRE)
     }
+
+    /** §12.11's offer gate: [effect] is offered on a session whose DamageCaps [features] hold every bit it needs. */
+    fun offers(effect: Effect, features: Int): Boolean = features and effect.needs == effect.needs
+
+    /** The effects a tier offers on a session with [features] — its rows, and what its pick draws from. The stored checks
+     *  are not filtered by it: a check made on a session with the bits is kept on one without them. */
+    fun offered(tier: Tier, features: Int): List<Effect> = effectsOf(tier).filter { offers(it, features) }
 
     /** The tier's effects as first stored — what a stored value that names nothing this build draws reads as. */
     fun defaultsOf(tier: Tier): List<Effect> = if (tier == Tier.LOCK) listOf(Effect.FADE) else listOf(Effect.DEPTH)
@@ -63,7 +81,10 @@ object Transitions {
     /** Steps a half and the period (OS ticks) for a tier's `length` (ms) and `frames` (0 = Auto: about one frame per
      *  45 ms, the measured step of the scroll pans — `MOTION.md` §7's "450 ms at 10 frames"). Each half is half the length;
      *  an in-place or `new` step costs ≈ 1–3 ms (§7.12, I), so the period is set by the length and frames. */
-    data class Timing(val steps: Int, val period: Int) {
+    data class Timing(val steps: Int, val period: Int,
+                      /** The out half's steps where they differ from the in half's [steps] (the §12 effects' share,
+                       *  [timingFor]); every other effect plays [steps] in both halves. */
+                      val outSteps: Int = steps) {
         /** The half's nominal length in ms (T steps at P ticks; a tick is 1/1024 s). */
         val halfMs: Long get() = steps.toLong() * period * 1000L / 1024
     }
@@ -111,6 +132,7 @@ object Transitions {
      * frames at 450 ms; an explicit `Frames` plays as [timing] gives it, as for every effect. Every other effect: [timing].
      */
     fun timingFor(effect: Effect, lengthMs: Int, frames: Int, area: Rect, cells: Int = 0): Timing {
+        if (effect.forwardOnly) return halves(effect, lengthMs, frames, area)
         val base = timing(lengthMs, frames)
         // `Auto`'s lift for the effects he has seen ([OWN_FIT_UNDER_AUTO]), the Batman and CRT
         val auto = frames <= 0 && (effect in OWN_FIT_UNDER_AUTO || effect == Effect.BATMAN || effect == Effect.CRT)
@@ -137,6 +159,39 @@ object Transitions {
         // half already past the length keeps it), and at the period's limit, 128, the half plays T × 128
         return Timing(f / 2, maxOf(fit, Math.floor(lengthMs * 1.024 / f).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last))
     }
+
+    /**
+     * A §12 effect's timing (§12.11 "the fit"): its step from §12.4 / §12.6's figures on the phone's fit form (I,
+     * `ANIM-B1-spec.md` §2.1, §2.4: Melt and Wobble 8.8 / 11.7 ms, Fire 11.3 / 14.3 ms at 640 × 352 / 480, carried to
+     * the area linearly through both), the period ⌈⌈ms·1.024⌉·1.10⌉ ticks in 16..128 as every fit's. The frames, both
+     * halves together: under `Auto` as many as the length holds at that period, not rounded to even (19 at 300 ms and 28
+     * at 450 ms at 352 — his bar is 19 frames); an explicit `Frames` value is honoured, giving only where the period would
+     * pass 128 ticks or fall under the fit. The out half takes the effect's [outShare] of them (§12.12's at 450 ms and
+     * 352, the same fraction at every other length and height: modeled), each half at least [LEAST_STEPS]; the period is
+     * the whole tick that fills the length with them, never under the fit.
+     */
+    private fun halves(e: Effect, lengthMs: Int, frames: Int, area: Rect): Timing {
+        val ticks = lengthMs * 1.024
+        val px = area.w.toDouble() * area.h
+        val (at352, at480) = if (e == Effect.FIRE) FIRE_STEP_MS else FLOW_STEP_MS
+        val ms = at352 + (at480 - at352) * (px - PX_352) / (PX_480 - PX_352)
+        val fit = Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt().coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
+        val held = Math.floor(ticks / fit).toInt()
+        val fewest = Math.ceil(ticks / CfwModes.MOTION_PERIODS.last).toInt()
+        val f = (if (frames <= 0) held else minOf(frames, held)).coerceAtMost(Motion.MAX_STEPS).coerceAtLeast(maxOf(fewest, 2 * LEAST_STEPS))
+        val out = maxOf(LEAST_STEPS, Math.round(f * outShare(e)).toInt())
+        return Timing(maxOf(LEAST_STEPS, f - out), maxOf(fit, Math.floor(ticks / f).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last), outSteps = out)
+    }
+
+    /** §12.12's out half's share of the frames at 450 ms and 352 (Melt 7 of 28, Wobble 6 of 28, Fire 7 of 28). */
+    fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; else -> 7.0 / 28 }
+    /** The fewest steps a §12 half plays (modeled: under `Auto` it never binds; at `Frames` 4 it gives 2 + 2). */
+    const val LEAST_STEPS = 2
+    /** The step (ms) at 640 × 352 and 640 × 480 on the phone's fit form, modeled (`ANIM-B1-spec.md` §2.1, §2.4). */
+    private val FLOW_STEP_MS = 8.8 to 11.7
+    private val FIRE_STEP_MS = 11.3 to 14.3
+    private const val PX_352 = 640.0 * 352
+    private const val PX_480 = 640.0 * 480
 
     /** Warp's step on his glasses, measured (his glasses at stage 5, height 352,
      *  5 steps a half at P 46): the largest step-drawing time RIGHT reported for its out half, 58.5–58.8 ms over 5 Selects,
@@ -197,7 +252,7 @@ object Transitions {
             // its out half Explode's; its in half the pieces arriving one after another
             Effect.BUILD -> Path(spread = SPREAD, level = 0, ease = EaseKind.OUT) to Path(spread = SPREAD, level = 0, stagger = true)
             Effect.ENCODE, Effect.MATRIX -> throw LintError("${e.label} is not a path (C3 DM-T: [build] draws it from the atlas)")
-            Effect.BATMAN, Effect.CRT -> throw LintError("${e.label} is not a path (stage A1: [build] has a builder of its own for it)")
+            Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE -> throw LintError("${e.label} is not a path ([build] has a builder of its own for it)")
         }
     }
 
@@ -214,7 +269,8 @@ object Transitions {
          *  the share check, the PLAY, the PLAY-AFTER and the `owed:` line read these. */
         val outCost: Long by lazy { out.cost() }
         val inCost: Long by lazy { inn.cost() }
-        fun describe(): String = "${effect.label}${if (reversed) " reversed" else ""} over $area, ${timing.steps} steps a half at P ${timing.period}, " +
+        fun describe(): String = "${effect.label}${if (reversed) " reversed" else ""} over $area, " +
+            (if (timing.outSteps == timing.steps) "${timing.steps} steps a half" else "${timing.outSteps} + ${timing.steps} steps (out + in)") + " at P ${timing.period}, " +
             "records ${blob.size} B at off4 $at4 (out ${out.bytes.size} B, in ${inn.bytes.size} B), C out ${outCost} / in ${inCost} u" +
             (outLists?.let { o -> ", cell lists ${o.bytes.size} B at off4 ${o.at4} (out) and ${inLists?.bytes?.size} B at off4 ${inLists?.at4} (in)" } ?: "") +
             (if (effect.glyphs) ", glyph walk ${maxOf(out.walkBytes(), inn.walkBytes())} B" else "")
@@ -244,6 +300,10 @@ object Transitions {
         if (effect == Effect.BATMAN) return batman(effects, reversed, area, timing, at4, room, plane,
             emblem ?: throw LintError("The Batman: the emblem block is not on the glasses"))
         if (effect == Effect.CRT) return crt(effects, reversed, area, timing, at4, room, plane)
+        // §12.11: Back and leaving the clock play the forward form; the act's seed makes the profiles
+        if (effect == Effect.MELT) return melt(effects, reversed, area, timing, at4, room, seed)
+        if (effect == Effect.WOBBLE) return wobble(effects, reversed, area, timing, at4, room)
+        if (effect == Effect.FIRE) return fire(effects, reversed, area, timing, at4, room, seed)
         if (effect == Effect.MATRIX) return matrix(effects, reversed, area, timing, at4, room, seed, glyphs, plane, start)
         if (effect == Effect.ENCODE) return encode(effects, reversed, area, timing, at4, room, seed,
             glyphs ?: throw LintError("Encode: no cells were recorded for it"))
@@ -566,6 +626,176 @@ object Transitions {
         dot.copyInto(blob, (dotAt - at4) * 4)
         return Built(Effect.CRT, reversed, area, timing, out, inn, at4, blob)
     }
+
+    // ------------------------------------------------------------------- the §12 effects (DamageCaps bits 14 and 16)
+    /**
+     * Melt (`FIRMWARE.md` §12.12; `MOTION.md` §7: "runny and curvy … deforming as it runs down"). One gravity curve over
+     * both halves' f frames, F(s) = 2H·(s/f)² for an area H rows tall — at its end the sag (profile 2,048) has moved H,
+     * so it leaves exactly then — and one drip profile per act from [seed] ([meltProfile]). Out half (OWN): FLOW kind 0,
+     * axis V, f 0 → F(T₀) on the curve's first part, the vacated part level 0 — the picture starts to sag and its drips
+     * to run. In half (OWN + LAND): the same profile, f F(T₀) → 2H on the curve's other part, the vacated part the new
+     * screen at rest coming up from black over [RAMP_STEPS] steps (0x10) while the picture runs off. Each column pair
+     * moves rigidly (no stretch, §12.16). Back and leaving the clock play this forward form.
+     */
+    private fun melt(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
+        val n0 = timing.outSteps; val n1 = timing.steps
+        val end = 2 * area.h
+        val curve = power(end.toDouble(), n0 + n1, 2.0)
+        val mid = Math.round(curve(n0)).toInt()
+        var off = at4
+        val profile = Motion.Profile(off, meltProfile(seed)).also { off += words(it.bytes.size) }
+        val outE = Motion.Ease.Table(off, split(curve, 0, n0, 0, mid)).also { off += words(it.record.size) }
+        val inE = Motion.Ease.Table(off, split(curve, n0, n1, mid, end)).also { off += words(it.record.size) }
+        val out = half("out") { Motion.program2(off, effects, own = true) {
+            track(area, Motion.Backdrop.None) { flow(Motion.LAYER_OLD, n0, profile, outE, f0 = 0, f1 = mid) }
+        } }
+        off += words(out.bytes.size)
+        val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
+            track(area, Motion.Backdrop.None) {
+                flow(Motion.LAYER_OLD, n1, profile, inE, f0 = mid, f1 = end, vacate = Motion.VACATE_NEW, ramp = minOf(RAMP_STEPS, n1))
+            }
+        } }
+        off += words(inn.bytes.size)
+        return Built(Effect.MELT, reversed, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+    }
+
+    /**
+     * Wobble (§12.12; `MOTION.md` §7, the drop). One ease-in drop over the out half and the in half's move, F(s) =
+     * (H + 1)·(s/S)^[WOBBLE_DROP_POW] (S their steps; a flat profile 4,095, so at F = H + 1 every line has moved H).
+     * Out half (OWN): FLOW kind 0, axis V, f 0 → F(T₀), the vacated part level 0 — the screen starts to drop. In half
+     * (OWN + LAND), its steps split [WOBBLE_MOVE_SHARE] / the rest: track 0, FLOW kind 0, f F(T₀) → H + 1 on the drop's
+     * other part, the vacated part the new screen attached to the old one's top edge (0x11) coming up from black over
+     * [WOBBLE_RAMP_STEPS] steps, then a WAIT — the new screen comes down and pushes the old one off the bottom; track 1
+     * (it waits out the move, §12.8), backdrop level 0, FLOW kind 4, axis H, a profile 4,095 at the top row and 0 at the
+     * bottom, f [WOBBLE_SWAY_PX] → 0 through [wobbleTable] — the landed screen sways like jelly, its base still, and
+     * settles. Back and leaving the clock play this forward form.
+     */
+    private fun wobble(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int): Built {
+        val n0 = timing.outSteps; val n1 = timing.steps
+        val move = Math.round(n1 * WOBBLE_MOVE_SHARE).toInt().coerceIn(1, maxOf(1, n1 - 1))
+        val sway = n1 - move
+        val drop = area.h + 1
+        val curve = power(drop.toDouble(), n0 + move, WOBBLE_DROP_POW)
+        val mid = Math.round(curve(n0)).toInt()
+        var off = at4
+        val flat = Motion.Profile(off, intArrayOf(4095)).also { off += words(it.bytes.size) }
+        val outE = Motion.Ease.Table(off, split(curve, 0, n0, 0, mid)).also { off += words(it.record.size) }
+        val inE = Motion.Ease.Table(off, split(curve, n0, move, mid, drop)).also { off += words(it.record.size) }
+        val swayP = if (sway == 0) null else Motion.Profile(off, intArrayOf(4095, 0)).also { off += words(it.bytes.size) }
+        val swayE = if (sway == 0) null else Motion.Ease.Table(off, wobbleTable(sway)).also { off += words(it.record.size) }
+        val out = half("out") { Motion.program2(off, effects, own = true) {
+            track(area, Motion.Backdrop.None) { flow(Motion.LAYER_OLD, n0, flat, outE, f0 = 0, f1 = mid) }
+        } }
+        off += words(out.bytes.size)
+        val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
+            track(area, Motion.Backdrop.None) {
+                flow(Motion.LAYER_OLD, move, flat, inE, f0 = mid, f1 = drop, vacate = Motion.VACATE_ATTACHED, ramp = minOf(WOBBLE_RAMP_STEPS, move))
+                if (sway > 0) wait(sway)
+            }
+            if (swayP != null && swayE != null) track(area, Motion.Backdrop.Level(0)) {
+                wait(move)
+                flow(Motion.LAYER_NEW, sway, swayP, swayE, f0 = WOBBLE_SWAY_PX, f1 = 0, axis = Motion.AXIS_H)
+            }
+        } }
+        off += words(inn.bytes.size)
+        return Built(Effect.WOBBLE, reversed, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+    }
+
+    /**
+     * Fire (§12.12; `MOTION.md` §7: "burns away from the bottom up"). One ease-in rise over both halves' f frames, h(s) =
+     * (H + [FIRE_SCORCH])·(s/f)², so at the end every line's below part reaches the top; one ragged edge per act from
+     * [seed] ([fireEdge]) and the seed for the tongues and embers in both halves (opt bit 7 never set). Out half (OWN):
+     * BURN, y 0, dy h(T₀), below level 0 — the fire catches along the bottom and starts up. In half (OWN + LAND): BURN,
+     * y = the out half's h(T₀) (the carry), dy the rest, below the new screen at rest coming up from black over
+     * [RAMP_STEPS] steps (0x10) — the front with its tongues and char burns up through the old screen and off the top.
+     * Above the char each half leaves the panel's picture. Back and leaving the clock play this forward form.
+     */
+    private fun fire(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
+        val n0 = timing.outSteps; val n1 = timing.steps
+        val top = area.h + FIRE_SCORCH
+        val curve = power(top.toDouble(), n0 + n1, 2.0)
+        val mid = Math.round(curve(n0)).toInt()
+        var off = at4
+        val edge = Motion.Profile(off, fireEdge(seed)).also { off += words(it.bytes.size) }
+        val outE = Motion.Ease.Table(off, split(curve, 0, n0, 0, mid)).also { off += words(it.record.size) }
+        val inE = Motion.Ease.Table(off, split(curve, n0, n1, mid, top)).also { off += words(it.record.size) }
+        val s = seed and 0xFFFF
+        fun Motion.TrackBuilder.flame(n: Int, ease: Motion.Ease, y: Int, dy: Int, below: Int, ramp: Int) =
+            burn(n, edge, dy, ease, y = y, tongue = FIRE_TONGUE, knot = FIRE_KNOT, scorch = FIRE_SCORCH, flicker = FIRE_FLICKER, hot = 15, tip = 5,
+                scorchLvl = 3, ember = 11, density = FIRE_EMBERS, char = 0, below = below, ramp = ramp, seed = s)
+        val out = half("out") { Motion.program2(off, effects, own = true) {
+            track(area, Motion.Backdrop.None) { flame(n0, outE, 0, mid, 0, 0) }
+        } }
+        off += words(out.bytes.size)
+        val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
+            track(area, Motion.Backdrop.None) { flame(n1, inE, mid, top - mid, Motion.VACATE_NEW, minOf(RAMP_STEPS, n1)) }
+        } }
+        off += words(inn.bytes.size)
+        return Built(Effect.FIRE, reversed, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+    }
+
+    /** One curve over [steps] steps, F(s) = [end]·(s / steps)^[pow]. */
+    private fun power(end: Double, steps: Int, pow: Double): (Int) -> Double = { s -> end * Math.pow(s.toDouble() / steps, pow) }
+
+    /** The table of [n] steps that plays [curve] from step [s0] on, between the factors [from] and [to] (the phone splits
+     *  one curve between the two halves' tables, §12.11): E[i] = 4096·(F(s0 + i) − from) / (to − from), never falling,
+     *  E[n] = 4096. */
+    private fun split(curve: (Int) -> Double, s0: Int, n: Int, from: Int, to: Int): IntArray {
+        var last = 0
+        return IntArray(n) { i ->
+            if (i == n - 1 || to == from) 4096
+            else Math.round(4096.0 * (curve(s0 + i + 1) - from) / (to - from)).toInt().coerceIn(last, 4096)
+        }.also { e -> for (i in e.indices) { e[i] = maxOf(e[i], last); last = e[i] } }
+    }
+
+    /** Melt's drips for an act's [seed]: 64 entries over the column pairs, the sag 2,048 with a slow ripple of up to
+     *  ≈ 280 on it and 5 to 8 narrow drips (1 to 3 entries each side) reaching 3,000..4,095 — the deepest move twice the
+     *  sag's distance, so they leave the area at about 0.71 of the curve (frame ≈ 20 of 28). */
+    fun meltProfile(seed: Int): IntArray {
+        val r = kotlin.random.Random(seed)
+        val a = r.nextDouble(0.0, 2 * Math.PI); val b = r.nextDouble(0.0, 2 * Math.PI)
+        val p = IntArray(MELT_PROFILE_N) { i ->
+            val u = 2 * Math.PI * i / MELT_PROFILE_N
+            2048 + (80 * (1 + Math.sin(1.5 * u + a)) + 60 * (1 + Math.sin(3.5 * u + b))).toInt()
+        }
+        repeat(r.nextInt(5, 9)) {
+            val c = r.nextInt(MELT_PROFILE_N); val w = r.nextInt(1, 4); val peak = r.nextInt(3000, 4096)
+            for (d in -w..w) (c + d).takeIf { it in p.indices }?.let { i -> p[i] = maxOf(p[i], peak - (peak - p[i]) * kotlin.math.abs(d) / (w + 1)) }
+        }
+        return p
+    }
+
+    /** Fire's ragged edge for an act's [seed]: 32 entries of 0..16 rows over the column pairs (§12.12). */
+    fun fireEdge(seed: Int): IntArray = kotlin.random.Random(seed).let { r -> IntArray(FIRE_EDGE_N) { r.nextInt(0, FIRE_EDGE_ROWS + 1) } }
+
+    /** Wobble's sway, [n] entries: the top row's offset F (px) per step — 10, then 24 damped by [WOBBLE_DAMP] a step
+     *  (24, −14, 8, −5, 3, …), 0 at the last — as E = 4096·(1 − F / [WOBBLE_SWAY_PX]) for f 24 → 0 (§12.12's "a
+     *  damped-oscillation table"; E leaves 0..4096, as a layer-new table may, §5.4). */
+    fun wobbleTable(n: Int): IntArray = IntArray(n) { i ->
+        val j = i + 1
+        val f = when { j == n -> 0.0; j == 1 -> 10.0; else -> WOBBLE_SWAY_PX * Math.pow(WOBBLE_DAMP, (j - 2).toDouble()) }
+        Math.round(4096.0 * (1 - f / WOBBLE_SWAY_PX)).toInt()
+    }
+
+    /** The in halves' ramp: the new screen comes up from black over this many steps (§12.12, Melt and Fire). */
+    const val RAMP_STEPS = 4
+    const val MELT_PROFILE_N = 64
+    /** Wobble (§12.12 at 450 ms and 352: out 6, the in half's move 8 and sway 14 frames, the drop 36 rows at the out
+     *  half's end — the exponent puts 36 of 353 at 6 of 14 steps). */
+    const val WOBBLE_MOVE_SHARE = 8.0 / 22
+    val WOBBLE_DROP_POW = Math.log(36.0 / 353) / Math.log(6.0 / 14)
+    const val WOBBLE_RAMP_STEPS = 3
+    const val WOBBLE_SWAY_PX = 24
+    const val WOBBLE_DAMP = -0.58
+    /** Fire (§12.12): the tongues' bound Tmax, a knot every 8 column pairs, 8 scorch rows, a flicker every 2 steps, embers
+     *  24 in 256 (≈ 9 %), the edge's 32 entries of 0..16 rows. */
+    const val FIRE_TONGUE = 40
+    const val FIRE_KNOT = 8
+    const val FIRE_SCORCH = 8
+    const val FIRE_FLICKER = 2
+    const val FIRE_EMBERS = 24
+    const val FIRE_EDGE_N = 32
+    const val FIRE_EDGE_ROWS = 16
 
     /** CRT's in-half phases for [n] steps a half: k1 ≈ 0.3n (the line shrinks to a dot), k2 ≈ 0.2n (the dot widens to a
      *  line), the rest the power-on; (0, 0) below 3 steps (no dot phase). */

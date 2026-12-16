@@ -116,7 +116,7 @@ class OracleWalkTest {
             // DP2: every tier's every effect checked, at the shortest length, so the walk meets them all quickly
             store.put("shell.settings", ShellSettings(heightMode = height, cachedText = if (cached) "on" else "off", taps = taps, scrollEffect = scrollEffect).let { s ->
                 if (!stage5) s else wm.damage.core.motion.Transitions.Tier.entries.fold(s) { a, t ->
-                    a.withTier(t, length = 225, frames = 6, effects = wm.damage.core.motion.Transitions.effectsOf(t).map { it.id }) } }.toJson())
+                    a.withTier(t, length = 225, frames = 6, effects = wm.damage.core.motion.Transitions.offered(t, 0xdff).map { it.id }) } }.toJson())
             // Games is the one real window core can build with no host at all; built as `GamesWindow` builds it, its record's
             // ops, their stamps and the bots' decisions on the rig's executor, clock and dispatcher
             shell.register(GamesCore().let { core -> GamesGlasses(FakeText(), scope, core, LocalWindowSource(core, MemoryRecord(GamesCore.ACTIONS, executor = vt.recordExecutor, clock = vt::millis)),
