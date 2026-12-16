@@ -31,6 +31,9 @@ dependencies {
 
 tasks.test {
     useJUnit()
+    // a test JVM whose heap runs out exits at once, rather than staying up with its GC threads busy until the run's outer
+    // bound ends it (measured on a stepped test whose clock ran away with its second guard off: 512 MiB full in 34 s)
+    jvmArgs("-XX:+ExitOnOutOfMemoryError")
     testLogging {
         events("failed", "skipped")
         showStandardStreams = false
