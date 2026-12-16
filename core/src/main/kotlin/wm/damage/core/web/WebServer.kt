@@ -27,7 +27,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §9.2, §9.4, §9.5, §10; the spec's §6; dec. B.3, A.5): the PC's web interface
+ * `CONTRACT.md` §9.2, §9.4, §9.5, §10: the PC's web interface
  * listener — HTTP/1.1 and WebSocket on `webPort`, one request per connection, built on the replica's codec
  * ([HttpWs]). On every accepted socket, in order:
  *  1. the reach gate ([ReachGate], the PC's, shared with every listener) BEFORE a byte is read; a refusal is closed
@@ -43,19 +43,19 @@ import wm.damage.core.util.Log
  *  - `POST /pair/claim`: the claim, redeemed once ([Devices.redeem]); the answer sets the cookie, `HttpOnly;
  *    SameSite=Strict`, no `Secure` (plain HTTP on his networks, accepted on his word).
  *  - `GET /blob/<id>`: a device's blob within its level ([Blobs]).
- *  - P7: `GET /w/…` (an address, `CONTRACT.md` §5) answers the bundle's page, so a reload or a link lands on the
+ *  - `GET /w/…` (an address, `CONTRACT.md` §5) answers the bundle's page, so a reload or a link lands on the
  *    client, which reads the address; `GET /font/<name>`: one of the glasses' faces (the glass theme), for an approved
  *    device ([FontSource]).
- *  - S1-3 B12: `GET /vendor/xterm/{xterm.mjs, xterm.css, LICENSE}`: the terminal library ([VendorSource]), as a
+ *  - `GET /vendor/xterm/{xterm.mjs, xterm.css, LICENSE}`: the terminal library ([VendorSource]), as a
  *    bundle file is served.
- * With no approved device it therefore serves only the bundle, the library and the pairing socket. Security in proportion (dec.
- * B.3): no captcha, no rate limiter beyond the code's own, no second factor.
+ * With no approved device it therefore serves only the bundle, the library and the pairing socket. Security in proportion:
+ * no captcha, no rate limiter beyond the code's own, no second factor.
  *
- * Build S1-2, package Q2 (the spec's §2.4): `GET /blob/<id>` through the blob registry ([BlobSources]), `?r=` a
+ * `GET /blob/<id>` through the blob registry ([BlobSources]), `?r=` a
  * rendition its source makes, `?dl=1` a download whatever the type; `PUT /blob/upload/<id>` an upload's body, for the
  * device the id was minted for ([Uploads]).
  */
-/** P7: the file of one of the glasses' faces by its name in [WebServer.FONTS], or null when this host has none. */
+/** The file of one of the glasses' faces by its name in [WebServer.FONTS], or null when this host has none. */
 fun interface FontSource {
     fun file(name: String): java.nio.file.Path?
 }
@@ -70,14 +70,14 @@ class WebServer(
     private val blobs: BlobSource,
     /** The tailnet's name for an arriving address (the status `PhonePresence` reads), or null; never a condition. */
     private val tailnetName: (InetAddress) -> String? = { null },
-    /** P7: the glasses' faces by name ([FONTS]); none on a host without them. */
+    /** The glasses' faces by name ([FONTS]); none on a host without them. */
     private val fonts: FontSource = FontSource { null },
     /** The address to bind; null = every address (the reach gate judges each arrival). Tests bind loopback. */
     private val bindAddress: InetAddress? = null,
     private val clock: () -> Long = { System.currentTimeMillis() },
-    /** S1-2 Q2: the uploads a window's `upload` op minted; null = no upload route. */
+    /** The uploads a window's `upload` op minted; null = no upload route. */
     private val uploads: Uploads? = null,
-    /** S1-3 B12: the terminal library ([VENDOR_FILES]); none on a host without it. */
+    /** The terminal library ([VENDOR_FILES]); none on a host without it. */
     private val vendor: VendorSource = VendorSource { null },
 ) : AutoCloseable {
     @Volatile private var server: ServerSocket? = null
@@ -105,7 +105,7 @@ class WebServer(
                 }
                 // C§10.9: the reach gate on the accepted socket, before a byte is read; a refusal is closed unread
                 if (!reach.admit(sock, "web interface")) { close(sock); continue }
-                // fix round 1, ruling 2.3 (4): TCP keepalive on every socket the listener holds — a plain request,
+                // TCP keepalive on every socket the listener holds — a plain request,
                 // the pairing socket and the lane alike — so a peer gone without a FIN is found by the kernel and its
                 // thread (and a waiting page's row) goes; TCP liveness, not a timeout on any radio, render or input path
                 try { sock.keepAlive = true } catch (e: Exception) {
@@ -147,7 +147,7 @@ class WebServer(
                 req.method == "GET" && path.startsWith(BLOB_PREFIX) -> blob(sock, out, req, device, path.removePrefix(BLOB_PREFIX))
                 req.method == "GET" && path.startsWith(FONT_PREFIX) -> font(sock, out, device, path.removePrefix(FONT_PREFIX))
                 req.method == "GET" && path.startsWith(VENDOR_PREFIX) -> vendorFile(out, req, path.removePrefix(VENDOR_PREFIX))
-                // P7: an address is the client's to read; the server answers its page
+                // an address is the client's to read; the server answers its page
                 req.method == "GET" && (path == ADDRESS_ROOT || path.startsWith("$ADDRESS_ROOT/")) ->
                     page(out, req, "/", device?.let { secret })
                 req.method == "GET" -> page(out, req, path, device?.let { secret })
@@ -158,7 +158,7 @@ class WebServer(
         } catch (e: Exception) {
             Log.w(TAG, "request from ${sock.inetAddress?.hostAddress} ended: ${e::class.simpleName}: ${e.message}")
         } catch (e: Throwable) {
-            // as the replica (§71): an Error here drops this request, never the process
+            // as the replica: an Error here drops this request, never the process
             Log.e(TAG, "request from ${sock.inetAddress?.hostAddress} failed", e)
         }
     }
@@ -191,10 +191,10 @@ class WebServer(
             HttpWs.reply(out, 403, "text/plain", "this device is not approved")
             return
         }
-        // S1-2 Q2: `?r=` a rendition the blob's source makes; `?dl=1` a download whatever the type
+        // `?r=` a rendition the blob's source makes; `?dl=1` a download whatever the type
         val q = HttpWs.queryOf(req.target)
         val r = q["r"]
-        // fix round 1, ruling 2.3 (8): a blob that cannot be served is answered with its status and said, never an
+        // a blob that cannot be served is answered with its status and said, never an
         // ended request with no answer
         val b = try {
             if (r == null) blobs.resolve(id) else blobs.rendition(id, r)
@@ -220,7 +220,7 @@ class WebServer(
         Blobs.serve(out, req, b, download = q["dl"] == "1")
     }
 
-    /** S1-2 Q2: an upload's body, for the device its id was minted for; answered with the reason whatever happens. */
+    /** An upload's body, for the device its id was minted for; answered with the reason whatever happens. */
     private fun upload(sock: Socket, inp: DataInputStream, out: OutputStream, req: HttpRequest, device: Devices.Row?, raw: String) {
         if (device == null) {
             refused(sock, "an upload without an approved device")
@@ -234,7 +234,7 @@ class WebServer(
         }
         val id = try { java.net.URLDecoder.decode(raw, "UTF-8") } catch (e: IllegalArgumentException) { raw }
         val len = req.headers["content-length"]?.let { it.trim().toLongOrNull() ?: -1L }
-        // L1 R1 B5: a peer gone from the network mid-body is found in about 2 min (60 s idle, then 4 probes 15 s apart):
+        // a peer gone from the network mid-body is found in about 2 min (60 s idle, then 4 probes 15 s apart):
         // the read fails, the upload ends by its failure path and frees the Files slot — TCP liveness on this socket only
         try {
             sock.setOption(ExtendedSocketOptions.TCP_KEEPIDLE, 60)
@@ -255,7 +255,7 @@ class WebServer(
         }
     }
 
-    /** S1-3 B12: one of the terminal library's three files, served as the bundle's files are (public MIT code, nothing
+    /** One of the terminal library's three files, served as the bundle's files are (public MIT code, nothing
      *  of his: no device needed), with the bundle's headers; any other name, or a host without it, 404 with the reason. */
     private fun vendorFile(out: OutputStream, req: HttpRequest, name: String) {
         val type = VENDOR_FILES[name]
@@ -272,7 +272,7 @@ class WebServer(
             "Cache-Control" to "no-cache"))
     }
 
-    /** P7: one of the glasses' faces, by its fixed name, for an approved device (a data path wants the secret). */
+    /** One of the glasses' faces, by its fixed name, for an approved device (a data path wants the secret). */
     private fun font(sock: Socket, out: OutputStream, device: Devices.Row?, name: String) {
         if (device == null) {
             refused(sock, "a font without an approved device")
@@ -344,7 +344,7 @@ class WebServer(
         }
     }
 
-    /** The pairing socket (dec. A.5): the waiting page's row lives exactly as long as this socket. [own] (L1 A1): the
+    /** The pairing socket: the waiting page's row lives exactly as long as this socket. [own]: the
      *  PC's own browser, approved at once at full; its claim follows its code. */
     private fun pair(sock: Socket, ws: WsIo, hello: JsonObject, own: Boolean) {
         val addr = sock.inetAddress
@@ -361,7 +361,7 @@ class WebServer(
             outbox.offer(AppWire.encode(AppWire.pending(p.code)))
             if (own) devices.approve(p.code, Levels.FULL, Access.OWN_BROWSER).let { why ->
                 why?.let { Log.w(TAG, "${Access.OWN_BROWSER} not approved: $it") }
-                // noted as a device action is (L1 R1, stage X's open item): who, what, when
+                // noted as a device action is: who, what, when
                 app.note("devices", "${Access.OWN_BROWSER} devices approve []",
                     why?.let { Answer.Refused(it, Answer.INVALID) } ?: Answer.Seen)
             }
@@ -424,12 +424,12 @@ class WebServer(
         const val WS_PATH = "/ws"
         const val CLAIM_PATH = "/pair/claim"
         const val BLOB_PREFIX = "/blob/"
-        /** S1-2 Q2: an upload's body (`Uploads`). */
+        /** An upload's body (`Uploads`). */
         const val UPLOAD_PREFIX = "/blob/upload/"
-        /** P7: the faces' route and the addresses' root (`/w/<window>/<target>`, `CONTRACT.md` §5). */
+        /** The faces' route and the addresses' root (`/w/<window>/<target>`, `CONTRACT.md` §5). */
         const val FONT_PREFIX = "/font/"
         const val ADDRESS_ROOT = "/w"
-        /** S1-3 B12: the terminal library's route and its files, exactly these, with their types (LICENSE has no
+        /** The terminal library's route and its files, exactly these, with their types (LICENSE has no
          *  extension, so `Bundle.typeOf` alone would call it octet-stream). */
         const val VENDOR_PREFIX = "/vendor/xterm/"
         val VENDOR_FILES: Map<String, String> = mapOf("xterm.mjs" to "text/javascript; charset=utf-8",

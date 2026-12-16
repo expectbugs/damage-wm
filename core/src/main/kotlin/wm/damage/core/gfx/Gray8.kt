@@ -2,13 +2,13 @@ package wm.damage.core.gfx
 
 import wm.damage.core.geom.Rect
 
-/** C4 K3a: a surface's paint, item by item — what a row's ROWS record is made of (`RowRecords.describe`). */
+/** A surface's paint, item by item — what a row's ROWS record is made of (`RowRecords.describe`). */
 interface PaintLog {
     /** [Gray8.fillRect] wrote [v] over [w]×[h] from ([x], [y]), clipped to the surface (never empty). */
     fun fill(x: Int, y: Int, w: Int, h: Int, v: Int)
     /** `IconPaint.blit` drew [bm] with its corner at ([x], [y]); told after the blit, so the surface holds what it left. */
     fun icon(bm: Gray8, x: Int, y: Int)
-    /** C4 K4b: a polygon, an ellipse or a [Gray8.blit] writes inside [w]×[h] from ([x], [y]) — [draw] draws it (called once,
+    /** A polygon, an ellipse or a [Gray8.blit] writes inside [w]×[h] from ([x], [y]) — [draw] draws it (called once,
      *  the surface's own log off), so the box can be read before and after. */
     fun ink(x: Int, y: Int, w: Int, h: Int, draw: () -> Unit)
 }
@@ -25,13 +25,13 @@ interface PaintLog {
 class Gray8(val w: Int, val h: Int) {
     val pix = ByteArray(w * h)
 
-    /** C4 K3a: told of every [fillRect] and every `IconPaint.blit` on this surface while a survey keeps a row's paint
-     *  (`CachedText.survey`'s paint list, set by `CachedText.via` on its relay temp); null otherwise. Loop only. C4 K4b: and
+    /** Told of every [fillRect] and every `IconPaint.blit` on this surface while a survey keeps a row's paint
+     *  (`CachedText.survey`'s paint list, set by `CachedText.via` on its relay temp); null otherwise. Loop only. And
      *  of [fillPolygon], [fillEllipse], [outlineEllipse] and [blit] ([PaintLog.ink]) — a bare [set] and [blend] stay past
      *  it: a call a pixel. */
     @JvmField var paintLog: PaintLog? = null
 
-    /** C4 K4b: [draw] — told to [log] as one drawing inside the box. */
+    /** [draw] — told to [log] as one drawing inside the box. */
     private inline fun inked(log: PaintLog, x: Int, y: Int, rw: Int, rh: Int, crossinline draw: () -> Unit) {
         paintLog = null
         try { log.ink(x, y, rw, rh) { draw() } } finally { paintLog = log }
@@ -53,7 +53,7 @@ class Gray8(val w: Int, val h: Int) {
         // an EMPTY span paints nothing — the same as every other out-of-range
         // case here. Without the guard a negative width reaches Arrays.fill
         // with from > to, which THROWS: a fault inside a paint leaves the
-        // content half-drawn with no damage hint (the L1 class), where a
+        // content half-drawn with no damage hint, where a
         // no-op is what the clipping contract already promises everywhere else
         if (x1 <= x0 || y1 <= y0) return
         paintLog?.fill(x0, y0, x1 - x0, y1 - y0, v)
@@ -147,7 +147,7 @@ class Gray8(val w: Int, val h: Int) {
         // the per-pixel path below — which still runs for anything that hangs
         // off an edge — and this is the shell's hottest copy: the slides, the
         // menu's under-snapshot and the canvas shift detector's previous frame
-        // all move full-width bands every frame (review §31).
+        // all move full-width bands every frame.
         val whole = srcRect.x >= 0 && dx >= 0 &&
             srcRect.x + srcRect.w <= src.w && dx + srcRect.w <= w
         if (whole && srcRect.w > 0) {

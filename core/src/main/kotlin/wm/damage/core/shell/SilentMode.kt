@@ -8,22 +8,22 @@ import wm.damage.core.gfx.Icons
 
 /**
  * Silent mode — everything hidden but a digital clock flush to the top-right
- * (DESIGN.md §1.5, revised 2026-08-31): drawn LED-style digits, 12-hour,
+ * (DESIGN.md §1.5): drawn LED-style digits, 12-hour,
  * minutes only — it repaints once a minute, 60 flushes/hour, the cheapest
  * possible "alive". All input is swallowed except double-tap (back to Main).
  * This completes the gloves fix: a stray ring long-press lands here and does
  * nothing.
  *
- * Sizes (2026-09-01, Adam — `ShellSettings.silentClock`): **large** = the
- * original 144×48 seven-segment box; **medium** = a 112×34 seven-segment box,
+ * Sizes (`ShellSettings.silentClock`): **large** = a 144×48 seven-segment
+ * box; **medium** = a 112×34 seven-segment box,
  * same top-right corner; **small** = the title bar clock's EXACT size and
  * position (the layout's clock cell, drawn through the same chrome text
  * painter the caller supplies).
  */
 object SilentMode {
     /** The clock's box for [size], safe-rect relative. Large/medium: flush to
-     *  the TOP-RIGHT (Adam, 2026-08-31 — "all the way up and all the way
-     *  right, and forget analog"). Small: the chrome clock cell itself. */
+     *  the TOP-RIGHT, all the way up and all the way right (no analog
+     *  face). Small: the chrome clock cell itself. */
     fun clockRect(l: Layout, size: String): Rect = when (size) {
         "small" -> l.clockCell
         "medium" -> Rect(Geometry.snapX(l.safe.right - 112), Geometry.snapY(l.safe.y), 112, 34)

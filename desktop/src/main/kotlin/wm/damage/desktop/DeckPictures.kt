@@ -13,10 +13,10 @@ import wm.damage.core.windows.feed.Strips
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * POP P6d (D217 ruling 4): a card's picture as the PC's deck door makes it — the file an `image` block names, read ONCE at the
+ * A card's picture as the PC's deck door makes it — the file an `image` block names, read ONCE at the
  * show (bounded, [MAX_BYTES]: over it, said in words and not read), decoded with ImageIO (read at a subsampling that keeps its
  * longer side under [MAX_SIDE], so a picture of a huge size never takes the PC's memory), its luminance as `AwtImages` reads
- * a book's pictures ([grayOf]) but a transparent ground read as white (P6dF: a diagram's black lines are not black on
+ * a book's pictures ([grayOf]) but a transparent ground read as white (so a diagram's black lines are not black on
  * black), and fitted inside the card's [Deck.PICTURE_W] by [Deck.PICTURE_H] in 16 grays with no dithering —
  * `Strips.prepare`, Feed's (a page that is mostly white drawn light on dark, as Feed draws one). Never made larger.
  * What the asker can fix is a [DeckRefused] in words (a file the PC may not read among them); anything else is the PC's

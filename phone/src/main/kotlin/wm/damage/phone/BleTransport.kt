@@ -40,16 +40,15 @@ import wm.damage.core.util.Log
 /**
  * The CFW BLE transport on Android — the GATT glue under [CfwTransportBase],
  * which is the protocol brain the simulator exercises on every selfcheck.
- * Rebuilt for the finishing build (HANDOFF.md §8.2 "Phone") on two working
- * sources: G2CC's driver, which runs on real glasses daily (stock firmware),
- * and the CFW reference's connect sequence:
+ * Built on two working sources: G2CC's driver, proven on real glasses
+ * (stock firmware), and the CFW reference's connect sequence:
  *
  *   scan — FILTERED on the remembered pair (address and advertised name)
  *     whenever a pair is remembered, because Android suspends unfiltered
  *     scans while the screen is off (a pocket-time link loss would otherwise
  *     wait for the screen); unfiltered by name only for a pair never seen.
  *     A remembered lens the scan has not seen and the phone holds a link to
- *     does not advertise: it is taken by its address ([PairWatch], stage BL)
+ *     does not advertise: it is taken by its address ([PairWatch])
  *   → connect RIGHT then LEFT (retry(10, 500), no autoConnect — the session
  *     keeper owns reconnects)
  *   → per arm in initialize(): MTU 512 requested and the negotiated value
@@ -58,9 +57,7 @@ import wm.damage.core.util.Log
  *   → the base settles ~800 ms and runs the sid-0x01 prelude, capability
  *     gate, carrier CREATE, FB lease on both arms, warmup
  *
- * LIVE on hardware since 2026-08-31 (HANDOFF.md §13.3b/DAILY.md: phone first
- * light passed on the first try; this glue owns the radio all day now). The
- * guard that still matters: the base's capability gate refuses any firmware
+ * The guard that matters: the base's capability gate refuses any firmware
  * that does not answer with an EVENCFW string, so a mistaken switch against
  * stock glasses reads settings and refuses to paint.
  *
@@ -77,13 +74,13 @@ class BleTransport(
      *  name match. */
     private val remembered: () -> Remembered = { Remembered() },
     private val remember: (Remembered) -> Unit = { },
-    /** Build C1-P: where the C1 ladder's stage is kept across a restart of the process (the app's data directory) —
+    /** Where the C1 ladder's stage is kept across a restart of the process (the app's data directory) —
      *  no default, so the one construction cannot leave it out. */
     c1StageFile: java.nio.file.Path,
-    /** Build C1-P R1 §1: the last run ended on an uncaught error — a stored stage steps down to 0 (the first stack
+    /** The last run ended on an uncaught error — a stored stage steps down to 0 (the first stack
      *  only; no default, as above). */
     c1StageStepDown: Boolean,
-    /** Stage BW (Part E item 1): the link notices' record and the scan's count, for the process's life
+    /** The link notices' record and the scan's count, for the process's life
      *  ([LinkNotices.watch]); no default, as above. */
     private val watch: PairWatch,
 ) : CfwTransportBase(scope, "ble", c1StageFile = c1StageFile, c1StageStepDown = c1StageStepDown) {
@@ -116,15 +113,14 @@ class BleTransport(
         @Volatile var negotiatedMtu = -1
         @Volatile var initFailure: String? = null
 
-        /** Stage BLF: the PHY (tx to rx) this connection last reported — the read at its initialize, the answer to a
-         *  PHY request on it, and (stage BWF) the read at a kept link's adoption; null until a read answers. The
+        /** The PHY (tx to rx) this connection last reported — the read at its initialize, the answer to a
+         *  PHY request on it, and the read at a kept link's adoption; null until a read answers. The
          *  library passes a PHY change nobody asked for to no field (Nordic 2.7.5 hands an update only to a pending
          *  request), so a kept link is read again at each adoption ([readPhyNow]). */
         @Volatile var phyReported: Pair<Int, Int>? = null
 
         init {
-            // EVERY parameter update on this link, ours or the peripheral's
-            // (2026-09-05, `HANDOFF.md` §32): the priority request below has
+            // EVERY parameter update on this link, ours or the peripheral's: the priority request below has
             // no result API, and the production journal's slow regime is this
             // radio path — whether HIGH was granted, and what the glasses
             // renegotiate later (the captures show a 30 → 90 ms move on the
@@ -135,7 +131,7 @@ class BleTransport(
             }
         }
 
-        /** Ask the platform for the configured priority (§47). The request is
+        /** Ask the platform for the configured priority. The request is
          *  best-effort and stands ALONE in the queue: inside an atomic queue a
          *  failed child ends the queue (Nordic 2.7.5) and would drop the MTU
          *  and notification requests behind it. */
@@ -149,13 +145,13 @@ class BleTransport(
                 .enqueue()
         }
 
-        /** §49 probe (FORK.md M0.4): ask for a PHY on this arm. The controllers
+        /** The PHY probe (FORK.md M0.4): ask for a PHY on this arm. The controllers
          *  settle it between themselves; the answer, whatever it is, is logged and
          *  journaled — a refusal leaves the link on the PHY it had. */
         fun requestPhy(mask: Int, label: String) {
             setPreferredPhy(mask, mask, PhyRequest.PHY_OPTION_NO_PREFERRED)
                 .with(PhyCallback { _, tx, rx ->
-                    phyReported = tx to rx           // stage BW: the link's PHY now
+                    phyReported = tx to rx           // the link's PHY now
                     notePhy(arm, tx, rx)
                     emitNote("link", "$arm PHY after the $label request: ${phyName(tx)}/${phyName(rx)}")
                 })
@@ -192,7 +188,7 @@ class BleTransport(
                     linkUp = false
                     // the record first, running or not: the other arm's end has already stopped the
                     // session, and THIS arm's reason may be the one that names a lens reboot — the
-                    // atlas carry decision reads it (2026-09-15, second review)
+                    // atlas carry decision reads it
                     noteArmLinkEnd("$arm disconnected: ${reasonName(reason)}")
                     if (!running) return
                     // an unexpected end of the link: the base clears the session
@@ -247,9 +243,9 @@ class BleTransport(
         }
 
         /** Read the PHY this link is on — a read of the phone's own controller, no radio exchange — into
-         *  [phyReported] and the link cell; best-effort, alone in the queue. At the connect, and (stage BWF, Part G
-         *  item 5) at a kept link's adoption, where [phyReported] is cleared first: until the read answers, the 2M
-         *  skip has nothing to read and asks, as on a link connected afresh. */
+         *  [phyReported] and the link cell; best-effort, alone in the queue. At the connect, and at a kept link's
+         *  adoption, where [phyReported] is cleared first: until the read answers, the 2M skip has nothing to read
+         *  and asks, as on a link connected afresh. */
         fun readPhyNow(label: String) {
             readPhy()
                 .with(PhyCallback { _, tx, rx -> phyReported = tx to rx; notePhy(arm, tx, rx) })
@@ -286,13 +282,13 @@ class BleTransport(
             val p = linkParamsByArm[a] ?: return@mapNotNull null
             "${a.name.first()} $p${phyByArm[a]?.let { " $it" } ?: ""}"
         }.joinToString(" · ")
-        // §47: the worst arm as numbers, so the shell's regime reads them at once
+        // the worst arm as numbers, so the shell's regime reads them at once
         val interval = intervalUnitsByArm.values.maxOrNull()?.let { it * 1.25 } ?: 0.0
         val latency = latencyByArm.values.maxOrNull() ?: 0
         updateState { it.copy(linkParams = s, linkIntervalMs = interval, linkLatency = latency) }
     }
 
-    // ------------------------------------------------------------ §47: the priority
+    // ------------------------------------------------------------ the priority
     /** The configured priority (Global `Link`): HIGH by default. */
     @Volatile private var priorityTarget = BluetoothGatt.CONNECTION_PRIORITY_HIGH
     @Volatile private var priorityName = "high"
@@ -302,7 +298,7 @@ class BleTransport(
     private val lastReaskMs = java.util.concurrent.ConcurrentHashMap<Arm, Long>()
     private val reasks = java.util.concurrent.atomic.AtomicInteger(0)
 
-    /** The Global `Link` row (§47): "high" or "balanced". A change while the
+    /** The Global `Link` row: "high" or "balanced". A change while the
      *  arms are up is asked for at once; the next connect asks for it in
      *  its initialize. */
     override fun setLinkPriority(name: String) {
@@ -326,9 +322,9 @@ class BleTransport(
         if (priorityTarget == BluetoothGatt.CONNECTION_PRIORITY_BALANCED) 60.0 else 30.0
 
     /**
-     * §47 (2026-09-12): a parameter update on a live arm. The glasses move
-     * the link to their idle set themselves (105 ms / latency 4 at 12:00:02
-     * that day, after a stock-UI excursion; the captures show the same
+     * A parameter update on a live arm. The glasses move
+     * the link to their idle set themselves (105 ms / latency 4 measured
+     * on glass, after a stock-UI excursion; the captures show the same
      * 30 → 90 ms move under the official app) and the platform applies a
      * peripheral's request without asking the app — the only answer is to
      * ask for OUR priority again. Paced per arm ([PRIORITY_REASK_MS], a
@@ -390,19 +386,19 @@ class BleTransport(
      *  the PHY callback journals the answer as a `link` note ("PHY after the link request"). */
     override fun onDamageBuild(caps: wm.damage.core.wire.DamageMsg.Caps) {
         if (!caps.has(wm.damage.core.wire.DamageMsg.FEATURE_LINK)) return
-        // a `phy=1m` probe is an A/B the rebuilds must not undo (2026-09-15 review)
+        // a `phy=1m` probe is an A/B the rebuilds must not undo
         if (phyProbe == "1m") { emitNote("link", "the build offers LE 2M (DamageCaps bit 6), but phy=1m was probed — not requested"); return }
         // name the arms that were actually asked: an arm whose link was not up at this moment is
         // not asked, and saying "both arms" then is a record that is not true — on a surface whose
-        // whole theme is the two arms holding different state (2026-09-15, the third review)
+        // whole theme is the two arms holding different state
         val asked = ArrayList<String>()
         val skipped = ArrayList<String>()
         val onTwoM = ArrayList<String>()
         for ((arm, m) in managers) {
             if (!m.linkUp) { skipped.add(arm.name); continue }
-            // stage BLF: a link already on 2M both ways (a link the phone held from the session before) is not asked —
+            // a link already on 2M both ways (a link the phone held from the session before) is not asked —
             // the request would change nothing and the arm's queue would wait on the radio to answer a no-change
-            // request. The PHY is the one this link last reported: its connect's read, or (stage BWF) the read at a kept
+            // request. The PHY is the one this link last reported: its connect's read, or the read at a kept
             // link's adoption, or the answer to a request since.
             val p = m.phyReported
             if (p != null && p.first == PhyCallback.PHY_LE_2M && p.second == PhyCallback.PHY_LE_2M) { onTwoM.add(arm.name); continue }
@@ -418,7 +414,7 @@ class BleTransport(
     /** The last `phy=` probe's choice, kept across rebuilds (null until one is probed). */
     @Volatile private var phyProbe: String? = null
 
-    /** §49: the phone's radio adds the PHY probe; diag and logger are the base's. */
+    /** The phone's radio adds the PHY probe; diag and logger are the base's. */
     override fun devProbe(name: String, value: String) {
         if (name != "phy") return super.devProbe(name, value)
         Log.i("ble", "probe: $name=$value")
@@ -452,12 +448,12 @@ class BleTransport(
     /** Stage BW: a deliberate restart keeps the link when both arms are up right now. */
     override fun linkKeepable(): Boolean = managers.values.all { it.linkUp && it.isConnected }
 
-    /** Stage BW: adopt the link kept through the restart — both arms demonstrably up (the session's mark, the
-     *  platform's connection and the write and notify characteristics), else the words why not and today's
+    /** Adopt the link kept through the restart — both arms demonstrably up (the session's mark, the
+     *  platform's connection and the write and notify characteristics), else the words why not and a fresh
      *  [connectLink] runs (it ends what is left first). The link's properties are not asked for again where they
      *  are in force: the paced priority re-ask's test once per arm (asked only where the arm's last interval is
      *  above the configured priority's bound), and the 2M request is skipped by [onDamageBuild]'s own rule on a
-     *  link that reads 2M — the PHY read again here, once per arm (stage BWF). Nothing else is reset that describes
+     *  link that reads 2M — the PHY read again here, once per arm. Nothing else is reset that describes
      *  the live connection (MTU, intervals); the re-ask count is the session's and starts again. */
     override suspend fun adoptLink(): String? {
         val down = managers.entries.filter { (_, m) -> !(m.linkUp && m.isConnected && m.write != null && m.notify != null) }
@@ -467,7 +463,7 @@ class BleTransport(
                 else -> "its characteristics are gone" } }
         if (down.isNotEmpty()) return down.joinToString("; ")
         reasks.set(0)
-        // stage BWF (Part G item 5): the PHY read again, once per arm — before this session's 2M decision reads it
+        // the PHY read again, once per arm — before this session's 2M decision reads it
         for ((_, m) in managers) { m.phyReported = null; m.readPhyNow("at the kept link's adoption") }
         val asked = ArrayList<String>()
         for ((arm, m) in managers) {
@@ -483,7 +479,7 @@ class BleTransport(
     }
 
     override suspend fun connectLink() {
-        resetPriorityBookkeeping()          // §47: per session, like the counters
+        resetPriorityBookkeeping()          // per session, like the counters
         // a previous session that ended in a link loss may have left the
         // surviving arm's linkUp standing: this session counts only the
         // connections it makes itself. A GATT connection left up by an
@@ -502,7 +498,7 @@ class BleTransport(
         val left = found.left
         val right = found.right
         Log.i("ble", "connecting R=${right.address} then L=${left.address}")
-        // stage BL: the arm whose connect or check failed — a lens taken by its
+        // the arm whose connect or check failed — a lens taken by its
         // address that does not answer gets the hand recovery's words
         var step: Arm? = null
         try {
@@ -558,7 +554,7 @@ class BleTransport(
     /** Runs even from a cancelled coroutine (the base's rollback after a lost
      *  arbitration or a keeper pause): the GATT links must not outlive the
      *  attempt — a cancelled continuation would otherwise drop the disconnect
-     *  request before it was enqueued (review round 1, b2). */
+     *  request before it was enqueued. */
     override suspend fun disconnectLink(): Unit = withContext(NonCancellable) {
         for (m in managers.values) {
             m.linkUp = false
@@ -587,14 +583,14 @@ class BleTransport(
         managers.getValue(arm).writePacket(packet)
     }
 
-    /** Stage BL: the lenses taken by their address whose connect then failed —
+    /** The lenses taken by their address whose connect then failed —
      *  words in the status detail only (the hand recovery), until a connect
      *  completes, the scan sees that lens advertise or Bluetooth goes off. */
     private val heldFailed = java.util.concurrent.ConcurrentHashMap.newKeySet<Arm>()
 
-    /** Stage BLF: the hand recovery's words end with the Bluetooth toggle they asked for — this transport's own
+    /** The hand recovery's words end with the Bluetooth toggle they asked for — this transport's own
      *  receiver, registered and unregistered in the `init` at the end of this class. The link notices themselves are
-     *  recorded for the process ([LinkNotices], stage BW) and reach the scan through [watch]. */
+     *  recorded for the process ([LinkNotices]) and reach the scan through [watch]. */
     private val linkReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             if (i?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
@@ -614,7 +610,7 @@ class BleTransport(
         else -> "state $s"
     }
 
-    /** Stage BLF: what the phone showed for one remembered lens, in the words of what was read. */
+    /** What the phone showed for one remembered lens, in the words of what was read. */
     private fun signalWords(listed: Boolean?, n: PairWatch.Notice?): String =
         (when (listed) { true -> "the phone lists it as connected"; false -> "the phone does not list it as connected"; null -> "the phone's list could not be read" }) +
             "; " + when {
@@ -640,7 +636,7 @@ class BleTransport(
     /** Find both lenses: by advertised name — "Even G2_XX_L_YYYY" / "_R_"
      *  (G2CC G2Constants: the pair advertises as two devices) — or by a
      *  remembered address when the advertisement carries no name. No timeout:
-     *  scanning continues until both arms are found. Stage BL: with a pair
+     *  scanning continues until both arms are found. With a pair
      *  remembered, the phone is asked on a pacing tick whether it holds a link
      *  to each lens (its GATT list, and the link notices' record); a lens with
      *  a link up does not advertise and is taken by its address
@@ -665,7 +661,7 @@ class BleTransport(
             }
             for (n in listOfNotNull(known.leftName, known.rightName)) filters += ScanFilter.Builder().setDeviceName(n).build()
         }
-        // stage BL: a lens taken by its address that did not answer — the hand recovery, named while it holds
+        // a lens taken by its address that did not answer — the hand recovery, named while it holds
         val failedWords = heldFailed.sortedBy { it.ordinal }.joinToString(" and ") { it.name }
             .let { if (it.isEmpty()) "" else " — $it: the phone holds a link to it that did not answer: turn Bluetooth off and on" }
         updateState { it.copy(detail = (if (filters.isEmpty()) "scanning for the pair (first time: needs the screen on)" else "scanning for the remembered pair") + failedWords) }
@@ -759,10 +755,10 @@ class BleTransport(
                 }
             }
         }
-        // Stage BL/BLF: with a pair remembered, ask on a pacing tick whether the
+        // With a pair remembered, ask on a pacing tick whether the
         // phone holds a link to each lens — a lens with a link up does not
-        // advertise, and the scan would wait for it without end (2026-11-25
-        // 15:02). Two signals: the phone's GATT list (read here) and its link
+        // advertise, and the scan would wait for it without end. Two signals:
+        // the phone's GATT list (read here) and its link
         // notices (the receiver's record); [PairWatch] counts and decides. Each
         // lens's line is said once per change; a read that cannot be made is
         // said once per kind and decides nothing. Pacing between asks, not a
@@ -824,7 +820,7 @@ class BleTransport(
 
         const val RSSI_EVERY_TICKS = 10
 
-        /** §47: pacing between two priority re-asks on one arm. A ping-pong
+        /** Pacing between two priority re-asks on one arm. A ping-pong
          *  with a firmware that keeps asking for its idle set costs one
          *  small request per pacing, each journaled with its count. */
         const val PRIORITY_REASK_MS = 5_000L
@@ -834,17 +830,17 @@ class BleTransport(
          *  the 5-starts-per-30-s throttle. */
         const val SCAN_REISSUE_MS = 20L * 60 * 1000
 
-        /** Stage BL: the pacing of the asks while the scan waits with a pair
+        /** The pacing of the asks while the scan waits with a pair
          *  remembered. After a rebuild the scan found each lens in 0.2–1.4 s
-         *  (his log, 2026-11-24 and 11-25), so a lens about to advertise is
+         *  (measured, his phone's log), so a lens about to advertise is
          *  normally seen before the first ask; with [PairFind.HELD_ASKS] asks in
-         *  a row a held lens is taken about 10 s into the scan, where it waited
-         *  for a hand toggle before. An ask is one list call and two bond reads
+         *  a row a held lens is taken about 10 s into the scan, not left to wait
+         *  for a hand toggle. An ask is one list call and two bond reads
          *  (reads in the phone's Bluetooth service), nothing on air. */
         const val HELD_ASK_MS = 5_000L
     }
 
-    // Stage BLF: the Bluetooth-off receiver for the transport's life — last in the class, so every field it reaches is
+    // The Bluetooth-off receiver for the transport's life — last in the class, so every field it reaches is
     // set before a notice can arrive. Unregistered when the stack's scope ends (`ShellService.stopStack` cancels the
     // scope the transport was built with). A register that fails leaves the hand recovery's words until a connect.
     init {

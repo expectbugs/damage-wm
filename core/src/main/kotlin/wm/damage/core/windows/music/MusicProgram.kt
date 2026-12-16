@@ -5,8 +5,8 @@ import kotlinx.serialization.json.JsonObject
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-4, package K (the lean spec's §3.2, §3.5): the one door on the PC for every act on Music's playback — the
- * phone's `request("player", …)` now, the page's program ops in half B. A transport or queue verb goes to the host that
+ * The one door on the PC for every act on Music's playback — the
+ * phone's `request("player", …)`. A transport or queue verb goes to the host that
  * plays: the PC's own player in this process, or the phone's through the relay. A move goes to its target. Each act is
  * one `program` journal note, with who asked. Playlists, Ask, YouTube and lyrics stay the library's requests.
  */

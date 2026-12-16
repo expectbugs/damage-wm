@@ -3,7 +3,7 @@ package wm.damage.core.bastion
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
  * his own network. This decides, for one rule and one reading of his own home hub, whether its
- * alert raises, clears or holds (build W, R6 §2 "Kinds", P3). Pure: the clock is a parameter, so a
+ * alert raises, clears or holds. Pure: the clock is a parameter, so a
  * table of cases pins it (`RuleEvalTest`), the `StandbyPolicy` shape.
  *
  * - ABOVE raises at v ≥ `at` held `forMin`, clears at v ≤ `clearAt`; BELOW mirrors it. Between the
@@ -17,12 +17,12 @@ package wm.damage.core.bastion
  * - A numeric rule's non-numeric state, or no answer this tick ([Reading.None]), is NO READING: the
  *   decision holds and nothing is reset ([EvalState.noReadingSince]: the watcher's state line says
  *   "no usable reading since HH:MM" once it is older than `haSilentMin`).
- * - CHANGE (package E, dec. F.2) raises when the value differs from a baseline by `at` or more in the
+ * - CHANGE raises when the value differs from a baseline by `at` or more in the
  *   rule's direction, held `forMin`, and clears when it no longer does (no band: the rule has no `clearAt`). The
  *   baseline is the first usable reading with none held (at arming: the guard turning true, or the
  *   first reading of a rule that has none), and it is re-taken at the first reading after the alert
  *   is acknowledged — so the alert clears, and the next change raises a new episode.
- * - A guard ([AlertRule.guard], dec. F.1) is judged first ([GuardRead]): ENDED resets every clock and
+ * - A guard ([AlertRule.guard]) is judged first ([GuardRead]): ENDED resets every clock and
  *   the baseline and clears a raised alert whatever the reading; NO_READING holds everything (nothing
  *   arms, nothing clears); HOLDS judges the rule as above.
  */
@@ -39,8 +39,8 @@ sealed class Reading {
 /** The guard of a rule this tick (dec. F.1); an unguarded rule is always [HOLDS]. */
 enum class GuardRead { HOLDS, ENDED, NO_READING }
 
-/** One rule's evaluation state between ticks (the per-rule clocks, R6 §7). In memory, except a CHANGE rule's
- *  baseline, which the watcher keeps in `alerts.json` (dec. F.2): a restart starts the clocks from zero with
+/** One rule's evaluation state between ticks (the per-rule clocks). In memory, except a CHANGE rule's
+ *  baseline, which the watcher keeps in `alerts.json`: a restart starts the clocks from zero with
  *  [seeded], the baseline as it was saved. */
 data class EvalState(
     /** The alert is up (RAISED or ACKED in the store). */

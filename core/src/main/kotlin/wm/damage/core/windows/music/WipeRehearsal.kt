@@ -11,7 +11,7 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 
 /**
- * Music's motion update, stage W: the lyric Wipe played on the simulator's model of a C3 build at 1×, for the lead's look
+ * Music's motion update: the lyric Wipe played on the simulator's model of a C3 build at 1×, for a look
  * before the glasses (`desktop --motion-check`, `music-wipe-*`) and for the Wipe's tests. Context for the reader: Adam's own
  * glasses on his own firmware fork; nothing here contacts a device, and the lines are made up ([LINES]: never a file of his).
  *

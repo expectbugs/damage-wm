@@ -27,7 +27,7 @@ class Art(private val dir: Path, private val ffmpeg: String = "ffmpeg") {
     }
 
     /** The keys with a cached extract — listed ONCE per catalog build (a
-     *  directory listing per track was O(n²) over a 3 k library). */
+     *  directory listing per track would be O(n²) over a 3 k library). */
     @Volatile private var cachedKeys: Set<String>? = null
 
     fun beginCatalog() {

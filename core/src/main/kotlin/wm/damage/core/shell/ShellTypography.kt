@@ -1,6 +1,5 @@
 // The shell's typography: the styles and faces it draws with (Style.kt).
-// Extensions of `Shell`, cut from Shell.kt by tools/move_functions.py: the state they read and write, the nested
-// types and the companion stay in Shell.kt.
+// Extensions of `Shell`: the state they read and write, the nested types and the companion are in Shell.kt.
 package wm.damage.core.shell
 
 import kotlinx.serialization.json.add
@@ -45,12 +44,12 @@ internal fun Shell.styleKeyOf(s: ShellSettings): String =
         s.appStyles.entries.sortedBy { it.key }.joinToString(";") { "${it.key}:${it.value.face}:${it.value.scale}:${it.value.style}" }
 
 /** Re-derive every layout and repaint whole: a typography change, or the layout metric's
- *  (the Cached text row, the contract the metric follows). Styles first (review §29): the
+ *  (the Cached text row, the contract the metric follows). Styles first: the
  *  list rhythm is measured through them, so a face or scale change re-derives the row pitch
  *  and the lens band in `syncLayout` — which re-lays out and repaints whole by itself when
  *  the height or the rhythm moved, and is a no-op otherwise, in which case the restyle
- *  repaints whole here. A settings change from the record can change typography AND height in one apply
- *  (R3s#6): the layout is re-derived BEFORE the full repaint. */
+ *  repaints whole here. A settings change from the record can change typography AND height in one apply:
+ *  the layout is re-derived BEFORE the full repaint. */
 internal fun Shell.relayoutEverything() {
     refreshStyles()
     for (w in windows) w.onFontScaleChanged(effScale(w.id))
@@ -65,9 +64,8 @@ internal fun Shell.relayoutEverything() {
 internal fun Shell.effScale(id: String): Double =
     settings.appStyle(id).scale.takeIf { it != 0.0 } ?: settings.fontScale
 
-/** Content depth for the FOCUSED app (default 8 — in front of the
- *  global-depth chrome); Main and the bars stay on the global setting
- *  (Adam, 2026-08-31). */
+/** Content depth for the FOCUSED app: its own `Depth` row's, else the
+ *  Global row's (the default; [ShellSettings.appDepthOf]). */
 internal fun Shell.appDepth(w: DamageWindow): Int = settings.appDepthOf(w.id)
 
 internal fun Shell.styleRowsFor(id: String): List<HostSetting> = appStyleRows.getOrPut(id) {
@@ -90,13 +88,13 @@ internal fun Shell.styleRowsFor(id: String): List<HostSetting> = appStyleRows.ge
             optionFont = { opt -> wm.damage.core.text.FontSpec(
                 wm.damage.core.text.Face.SYSTEM, 18,
                 bold = opt == "bold", italic = opt == "italic", raw = true) }),
-        // §3.1 (2026-09-06): "global" follows the Global row (the default);
+        // §3.1: "global" follows the Global row (the default);
         // a value moves only this app's content — the bars stay global
         HostSetting("Depth", { listOf("global") + ShellSettings.DEPTHS.map { "$it" } },
             { settings.appStyle(id).depth.let { if (it < 0) "global" else "$it" } },
             { v -> applySettings(settings.withAppStyle(id) {
                 it.copy(depth = v.toIntOrNull() ?: ShellSettings.GLOBAL_DEPTH) }) }),
-        // K1-2 stage 3c (the K1-2 spec §4; decisions BC O8, CV; MOTION.md §7: one Scroll effect per app, in its own
+        // MOTION.md §7: one Scroll effect per app, in its own
         // category): what this app's list plays on the glasses — "default" is `Animations`' choice, and where that is
         // Crush or Flip (Scramble and Matrix too below ladder stage 6) the row says what a window's list plays instead, as Main's row says its fallback. Shown only at
         // ladder stage 5 ([settingsApps]): below it no window list is bound, so the row would do nothing
@@ -107,14 +105,14 @@ internal fun Shell.styleRowsFor(id: String): List<HostSetting> = appStyleRows.ge
     )
 }
 
-/** K1-2 stage 3c: the per-app `Scroll effect` row's name, its options (the "default" option first, then what a window's
+/** The per-app `Scroll effect` row's name, its options (the "default" option first, then what a window's
  *  list plays itself) and its "default" option's words — "default", or "default (plays …)" where `Animations`' effect
  *  is not one of [wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS] and a window's list plays its fallback
- *  ([wm.damage.core.motion.ScrollEffects.playsFor]; decisions CV). */
+ *  ([wm.damage.core.motion.ScrollEffects.playsFor]). */
 private fun Shell.appScrollOptions(): List<String> = listOf(appScrollDefault()) +
     (if (windowRowsInForce()) wm.damage.core.motion.ScrollEffects.APP_EFFECTS else wm.damage.core.motion.ScrollEffects.WINDOW_EFFECTS).map { it.word }
 
-/** C4 K4b: a window's list goes on text rows this session (§8.9): there it plays Scramble and Matrix too. */
+/** A window's list goes on text rows this session (§8.9): there it plays Scramble and Matrix too. */
 internal fun Shell.windowRowsInForce() = ResidentRows.notInForce(transport.state.value, cachedText != null) == null
 
 private fun Shell.appScrollDefault(): String {
@@ -141,7 +139,7 @@ internal fun Shell.applySettings(s: ShellSettings, input: Boolean = true) {
             a.face != o.face || a.scale != o.scale || a.style != o.style
         }
     val redepth = s.appStyles.any { (id, a) -> a.depth != settings.appStyle(id).depth }
-    // §4.2's live preview, made real for Brightness (2026-08-31): every
+    // §4.2's live preview, made real for Brightness: every
     // step pushes the sid-0x09 write, so the panel changes as you scroll
     val rebright = s.brightness != settings.brightness || s.brightnessAuto != settings.brightnessAuto
     val reclock = s.silentClock != settings.silentClock
@@ -151,20 +149,20 @@ internal fun Shell.applySettings(s: ShellSettings, input: Boolean = true) {
     val retaps = s.taps != settings.taps
     settings = s
     if (input) settingsSource?.let { src -> sendSettings(src, old, s) }
-    if (retaps) { local.taps(s.taps); post(Msg.Pump) }     // build C2 (§6.7 Switching): the tap entry's SET or CLEAR only
-    if (restage && s.pageStaging != "on") stagePagesClear("the Page staging row is off")     // AU.2: not Main's region
-    if (rebright && s.brightnessAuto) pulseStopNow("Brightness becomes auto")     // C4 K5 (§8.9; D84 item 9): before the write below
+    if (retaps) { local.taps(s.taps); post(Msg.Pump) }     // §6.7 Switching: the tap entry's SET or CLEAR only
+    if (restage && s.pageStaging != "on") stagePagesClear("the Page staging row is off")     // not Main's region
+    if (rebright && s.brightnessAuto) pulseStopNow("Brightness becomes auto")     // §8.9: before the write below
     if (rebright) transport.setBrightness(s.brightnessAuto, s.brightness)
     if (relink) transport.setLinkPriority(s.linkPriority)
     if (recache) {
-        // §73: the row decides the layout metric as well as the upload — set first, so the
+        // the row decides the layout metric as well as the upload — set first, so the
         // re-derive below (every wrap, the chrome's measured cells) measures by the new one
         cachedText?.cacheMetric = s.cachedText == "on"
         clockWKey = null; statusWKey = null
         if (s.cachedText == "on") atlasEnable(rederive = false) else atlasDisable("the setting is off")
     }
     persistence.put("shell.settings", s.toJson())
-    // the Cached text row moves every string's measure (§73), so it re-derives what a
+    // the Cached text row moves every string's measure, so it re-derives what a
     // typography change does: every wrap, the row pitch, the chrome's cells, a whole repaint
     if (restyle || (recache && cachedText != null)) {
         relayoutEverything()
@@ -186,7 +184,7 @@ internal fun Shell.applySettings(s: ShellSettings, input: Boolean = true) {
     scheduleSave()
 }
 
-/** S1-5 S: one `set` per item [new] changes from [old], stamped with the input's time; each value kept until it
+/** One `set` per item [new] changes from [old], stamped with the input's time; each value kept until it
  *  comes back ([settingsEcho]). */
 private fun Shell.sendSettings(src: wm.damage.core.app.WindowSource, old: ShellSettings, new: ShellSettings) {
     val at = src.now()
@@ -196,7 +194,7 @@ private fun Shell.sendSettings(src: wm.damage.core.app.WindowSource, old: ShellS
     }
 }
 
-/** S1-5 S (§4.2's (3)), on the loop: every record item that is not this shell's own write coming back and differs
+/** On the loop (§4.2's (3)): every record item that is not this shell's own write coming back and differs
  *  from what is shown is applied — the local copy written, no op sent back. Nothing until the source has heard
  *  Settings: the local copy shows meanwhile. */
 internal fun Shell.settingsFromRecord() {
@@ -246,8 +244,8 @@ internal fun Shell.composeFullSurface() {
         SilentMode.paintAll(comp.composed, layout, c.hh, c.mm, settings.silentClock, silentSmallPainter(c))
         comp.planes = emptyList()
         comp.damageAll()
-        // 0.64 R1: the clear took a shown notice with it, and the pump repaints a box only while
-        // it animates or after a lift — a shown one is neither, so it was gone from the glass
+        // the clear takes a shown notice with it, and the pump repaints a box only while
+        // it animates or after a lift — a shown one is neither, so it would be gone from the glass
         // up to its 5 s early (a silent-clock size from the record, a restyle or the Cached text row
         // landing inside them). As every sibling of this arm does after its clear
         // ([enterSilent], [handleSilentTick], the quiet furl's end, [paintExclusiveFull]).
@@ -270,18 +268,17 @@ internal fun Shell.composeContent() {
     notifications.surface.invalidateUnder()   // the content beneath is repainting
     // while the wheel is open the backdrop belongs to the PREVIEWED entry
     // (§4.3) — an async repaint (an icon resolve, an invalidate) must not
-    // swap it back to the current window under a settled preview
-    // (review 2026-09-01 F7). Render-only, never an activation.
+    // swap it back to the current window under a settled preview; render-only, never an activation.
     paintContentOf(contentWindow())
-    // P2F (the first review of P2, finding 1): no reader of the rows while the dim is in force — a dimmed row never
-    // matches its staged copy, so every first menu over a bound list dropped its staging; the dismiss's compose reads
+    // no reader of the rows while the dim is in force — a dimmed row never
+    // matches its staged copy, so every first menu over a bound list would drop its staging; the dismiss's compose reads
     // them undimmed, so a row changed under the menu is still found
     if (menu.dim == null) {
-        if (mode == Mode.MAIN) mainList.mainBindKeys()             // build C2, stage DM2: a row whose key changed is re-staged
-        else if (mode == Mode.WINDOW) windowList.composeCompare()  // K1-2 stage 3b: a window list's row drawing otherwise, likewise
+        if (mode == Mode.MAIN) mainList.mainBindKeys()             // a row whose key changed is re-staged
+        else if (mode == Mode.WINDOW) windowList.composeCompare()  // a window list's row drawing otherwise, likewise
     }
     if (switcher.open) paintSwitcherFrame()
-    if (stack.noticeBeneath) paintNoticeBox()     // P3a: beneath the menu, painted (and dimmed) before it
+    if (stack.noticeBeneath) paintNoticeBox()     // beneath the menu, painted (and dimmed) before it
     if (menu.open) {
         menu.invalidateUnder()        // recapture over the fresh content
         paintMenu()
@@ -296,18 +293,18 @@ internal fun Shell.composeContent() {
 }
 
 /** The window whose content [composeContent] paints — null for Main's rows. One definition for the compose and
- *  for [showsRequestOf], so the two cannot disagree. R4 item 4 (review 3A-2): while the wheel is open it is the
+ *  for [showsRequestOf], so the two cannot disagree. While the wheel is open it is the
  *  window the area SHOWS ([previewPainted], set by [settlePreview] before its paint), not the cursor's — a notch
- *  moves the cursor at once, and a push from the window still shown was judged parked and dropped; a notch back
- *  inside the spin then met an unchanged key and the preview stayed stale until the wheel closed. */
+ *  moves the cursor at once, and a push from the window still shown would be judged parked and dropped; a notch back
+ *  inside the spin would then meet an unchanged key and the preview stay stale until the wheel closed. */
 internal fun Shell.contentWindow(): DamageWindow? =
     if (switcher.open && previewPainted != null) windows.firstOrNull { it.id == previewPainted }   // "@main": null
     else if (mode == Mode.WINDOW) current else null
 
-/** P6 item 2 (the loop-cost sweep's LC-1): whether a render request from window [id] is for what the content
- *  area shows. Tmux at its session list asks on every status push (2.8 s from the PC), and the arm composed
- *  whatever was on screen for it — Now Playing recomposed and flushed about 1,550 times in four hours (APK
- *  0.63's journal), a running slide ended, an open menu repainted. `CLAUDE.md`: a live window may keep the link
+/** Whether a render request from window [id] is for what the content
+ *  area shows. Tmux at its session list asks on every status push (2.8 s from the PC), and an arm that composed
+ *  whatever was on screen for it recomposed and flushed Now Playing about 1,550 times in four hours (measured,
+ *  the phone's journal), ended a running slide, repainted an open menu. `CLAUDE.md`: a live window may keep the link
  *  busy only while ACTIVE. True: no id; in EXCLUSIVE the current window; Main's rows (every window's summary);
  *  the window shown (the wheel's previewed entry while one is painted); Settings (it reads every window's
  *  `appSettings()` on each render). A parked window is composed whole when it is next focused. */
@@ -336,7 +333,7 @@ internal fun Shell.paintContentOf(w: DamageWindow?) {
     dimAgain()
 }
 
-/** Stage P2: content painted again under an open menu (a compose, an invalidate, a canvas that moves by itself) is
+/** Content painted again under an open menu (a compose, an invalidate, a canvas that moves by itself) is
  *  mapped through the dim's table at once, so the picture under the box stays dimmed and a canvas's move is read
  *  dimmed against dimmed; its strings' records are retired (their pixels changed). Nothing with no dim in force
  *  (every close drops the record, but a commit's for the box that follows it: `MenuSurface.dim`). */
@@ -351,9 +348,9 @@ private fun Shell.dimAgain() {
  * translation (`CLAUDE.md`'s endless-scroll rule: mode 8 { mode 9 rect-copy
  * + mode 3 fill }), not as the whole content area.
  *
- * A `CanvasView` owns its damage, and this arm used to be `paint();
- * damage(content)`. Every row moves in a scroll, so the truth diff
- * correctly found the whole area changed and shipped it: MEASURED, a tmux
+ * A `CanvasView` owns its damage, and a plain `paint();
+ * damage(content)` would ship it whole: every row moves in a scroll, so the truth diff
+ * correctly finds the whole area changed: MEASURED, a tmux
  * scroll cost 7.4–10.8 KB, and 6–12 KB measures a **median 1193 ms** on the
  * glasses against 65 ms under 500 B (the production journal, isolated
  * flushes; ~6.9 KB/s on the wire). Lists and documents never paid it —
@@ -380,17 +377,17 @@ private fun Shell.paintCanvasOf(v: WindowView.CanvasView) {
     // the floor is a block worth one copy op; below it the diff is cheaper
     // than the copy plus the repairs behind it
     val exposed = declareTranslation(prev, Rect(0, 0, r.w, r.h), r) ?: return
-    // 0.64 R1: nothing splits while a surface floats on the content that the owed fill's run
+    // nothing splits while a surface floats on the content that the owed fill's run
     // cannot repaint. A canvas that moves by itself under an open menu, the keyboard or the
     // wheel (a lyric line, a terminal's output; the box in `prev` breaks the moved block, so
-    // the exposed strip holds rows of the box) sent that strip blank, the surface captured the
-    // blank rows as what it covers, and the fill then painted the whole canvas over the surface
+    // the exposed strip holds rows of the box) would send that strip blank, the surface capture the
+    // blank rows as what it covers, and the fill then paint the whole canvas over the surface
     // with nothing to paint it again: a menu that takes input and is not on the glass. Under a
-    // FURLING notice the fill left the box's snapshot standing (a furl is not lifted) and the
+    // FURLING notice the fill would leave the box's snapshot standing (a furl is not lifted) and the
     // furl put the blank rows back over the fresh canvas. The strip lands whole instead, in the
     // flush that carries the surface.
     if (!surfaceFloats() && splitFills() && exposed.w * exposed.h >= Slide.SPLIT_FILL_PX) {
-        // §40: copy first, fill second. The strip goes out BLANK with the
+        // copy first, fill second. The strip goes out BLANK with the
         // translation (a uniform run, a few bytes — the glass moves ~70 ms
         // after the notch) and its content one message on. A tmux history
         // notch measured 352–645 ms to its first visible change as one
@@ -422,7 +419,7 @@ private fun Shell.paintCanvasOf(v: WindowView.CanvasView) {
  *  strip). Read on the loop, once per decision. */
 internal fun Shell.surfaceFloats(): Boolean = stack.open || notifications.furlingOut
 
-/** The `Slide fill` row's answer for the next strip (§41.9): split only
+/** The `Slide fill` row's answer for the next strip: split only
  *  while the cache is not serving — a cached strip is ~200 B of draws
  *  and rides the translation's flush; a pixel strip is 1–4 KB and the
  *  glass would wait for it. */
@@ -449,7 +446,7 @@ private fun Shell.applyCanvasFill() {
 /**
  * Declare the translation between [prev] (read at [was]) and the freshly
  * repainted `composed` (read at [now]), when this repaint was one, and
- * return the strip it EXPOSED (§40), or null when the repaint was not a
+ * return the strip it EXPOSED, or null when the repaint was not a
  * translation.
  *
  * The floor is a block worth one copy op — below it the diff is cheaper
@@ -460,7 +457,7 @@ internal fun Shell.declareTranslation(prev: Gray8, was: Rect, now: Rect): Rect? 
         ?: return null
     comp.declareShift(src, dst, movePending = false)
     // the strip the block does not cover — the larger one when it sits
-    // mid-region; the rest is diffed as before
+    // mid-region; the rest is diffed
     val top = if (dst.y > now.y) Rect(now.x, now.y, now.w, dst.y - now.y) else null
     val bottom = if (dst.bottom < now.bottom) Rect(now.x, dst.bottom, now.w, now.bottom - dst.bottom) else null
     return listOfNotNull(top, bottom).maxByOrNull { it.h }
@@ -474,14 +471,11 @@ internal fun Shell.updatePlanes() {
     // Global row; Main is always the Global row
     val contentD = contentDepth()
     if ((d != 0 || contentD != 0) && !quiet) {
-        // §3.1 revised 2026-09-06 (Adam, on glass): the Global `Depth`
+        // §3.1: the Global `Depth`
         // moves EVERYTHING — both bars with their dividers, Main, and every
         // app's content unless the app's own row says otherwise — and the
         // selection bar (the lens) sits ONE notch nearer than the plane it
-        // selects on, never nearer than the screen plane. Before, the bars
-        // rode one step behind content capped at 16 and app content parked
-        // at 8 whatever the row said, so 8/12/16 moved only the bars and 16
-        // changed nothing at all. Both bands carry bar + divider as one
+        // selects on, never nearer than the screen plane. Both bands carry bar + divider as one
         // region; a plane at 0 is the remainder and needs no region.
         if (d != 0) {
             planes.add(Compositor.PlaneRegion(
@@ -492,11 +486,10 @@ internal fun Shell.updatePlanes() {
                     Layout.DIV_H + Layout.STATUS_H), d))
         }
         if (contentD != 0) planes.add(Compositor.PlaneRegion(layout.content, contentD))
-        // The wheel owns the depth story while it is open (§4.3, corrected
-        // 2026-08-31): the window behind it is a PREVIEW, so its lens row
+        // The wheel owns the depth story while it is open (§4.3): the
+        // window behind it is a PREVIEW, so its lens row
         // is not the focus — and this full-content-width band runs
-        // through the wheel's rows, which dragged the whole width forward,
-        // background included (Adam's report).
+        // through the wheel's rows and would drag the whole width forward, background included.
         val lensD = maxOf(0, contentD - 4)
         if (lensD != contentD && !stack.open && focusedView() is WindowView.ListView) {
             planes.add(Compositor.PlaneRegion(layout.lens, lensD))      // the selection, one notch nearer
@@ -516,7 +509,7 @@ internal fun Shell.updatePlanes() {
                     if (errs.isNotEmpty() || !layout.content.contains(r)) {
                         // LOUD, but not once per frame: updatePlanes runs on
                         // every compose, and an unbounded repeat of the same
-                        // line is its own failure mode (review pass 3)
+                        // line is its own failure mode
                         if (badPlaneSaid.add("${w.id}@$r")) {
                             Log.e("shell", "window ${w.id} asked for an illegal depth region $r " +
                                 "(content ${layout.content}): ${errs.joinToString("; ")}")
@@ -529,20 +522,20 @@ internal fun Shell.updatePlanes() {
         }
         val n = notifications.current
         val beneath = stack.noticeBeneath
-        // P3a (D54 items 3 and 6, `POPOVER.md` §3.4): a box beneath the menu recedes one step behind the menu's plane 0
+        // `POPOVER.md` §3.4: a box beneath the menu recedes one step behind the menu's plane 0
         // — never behind the content — and its region goes first: the menu's, after it, wins where the two overlap
         if (n != null && beneath) planes.add(Compositor.PlaneRegion(notifications.surface.fullRect(n, layout, silent = false),
-            minOf(menuPlane(contentD) + PopoverStack.STEP, contentD)).also { noticePlane = it })     // POP P6cF: behind a card's own plane
+            minOf(menuPlane(contentD) + PopoverStack.STEP, contentD)).also { noticePlane = it })     // behind a card's own plane
         if (menu.open) {
             // the menu owns the depth story while open (the §4.3 wheel
             // lesson applied): its box is the only plane-0 region
-            menu.rect(layout)?.let { planes.add(Compositor.PlaneRegion(it, menuPlane(contentD))) }     // POP P6c: a card from Claude, its Depth
+            menu.rect(layout)?.let { planes.add(Compositor.PlaneRegion(it, menuPlane(contentD))) }     // a card from Claude, its Depth
         }
         if (keyboard.open) {
             // the keyboard owns the depth story while open (§4.8): plane 0
             keyboard.rect(layout)?.let { planes.add(Compositor.PlaneRegion(it, 0)) }
         }
-        // the panel with the neighbours at content depth, the centre band forward (C3 DW-0: at stage 5 the panel's
+        // the panel with the neighbours at content depth, the centre band forward (at stage 5 the panel's
         // margins and the band as painted, `Switcher.planes`)
         if (switcher.open) planes.addAll(switcher.planes(layout, d, switcherMargin()))
         if (n != null && !beneath) {

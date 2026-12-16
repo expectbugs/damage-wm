@@ -40,11 +40,11 @@ import wm.damage.core.text.TextRasterizer
 import wm.damage.core.text.Wrap
 import wm.damage.core.util.Log
 
-/** The name the window had before its conversion, kept for the sites that name its type (the test sites, `--selfcheck`). */
+/** A second name for the window, used by the sites that name its type (the test sites, `--selfcheck`). */
 typealias FilesWindow = FilesGlasses
 
 /**
- * The compatibility factory (build S1-2 Q5, the spec's §4.2): Files as it was built before its conversion — a
+ * The compatibility factory: Files standing alone — a
  * [FilesCore], a source over a record of its own in memory, the provider behind a job slot of its own (so a cut's
  * paste clears the clipboard through the core, as on the PC), and the glasses' presenter over those. The test sites,
  * `--selfcheck` and the snapshot judge's first arrangement build Files this way; the hosts build it on their own record.
@@ -64,8 +64,8 @@ fun FilesWindow(
 }
 
 /**
- * FILES — the file manager, Adam's chosen first conversion (2026-09-01).
- * Design settled in-session: G2CC's shape with the graphical wave — a
+ * FILES — the file manager.
+ * The design: G2CC's shape with the graphical wave — a
  * LOCATIONS root list (with capacity bars), a browser where **tap = context
  * menu with Open first** (uniform for every entry — two taps into a folder,
  * misfire-safe by §1.7), theme icons on every row, a thumbnail lens, in-app
@@ -79,14 +79,14 @@ fun FilesWindow(
  * applies through [ShellServices.runOnShell]; [navSeq] guards stale
  * completions; [opBusy] enforces one filesystem op at a time, loudly.
  *
- * Build S1-2 Q5 (`CONTRACT.md` §11.1, §12; the spec's §4.2): the glasses' presenter of Files' [core]. The clipboard,
+ * The glasses' presenter of Files' [core] (`CONTRACT.md` §11.1, §12). The clipboard,
  * the sort and hidden rows and the Size row are Files' records, read through [source] (the PC's record, or the phone's
- * working copy) and written as ops where they change today (Copy, Cut, the Sort and Hidden rows, the Size row) —
- * the field first, the op after, so the first flush is today's. A cut's clipboard is cleared in the record by the core
- * when the paste's move lands (S1-2 R0 §3), and here in the field. When the shared sort or hidden moves from another
- * device the browse cursor stays on the same entry NAME (the wrong-file class, §5 F5). The filesystem calls stay today's (A.4), behind
- * the PC's one job slot (`SlottedFiles`; the phone's through the window channel). Level, cursors, location, folder
- * and the viewer stay this interface's own, in the local `window.files` keys, unsynced.
+ * working copy) and written as ops where they change (Copy, Cut, the Sort and Hidden rows, the Size row) —
+ * the field first, the op after, so the first flush shows it. A cut's clipboard is cleared in the record by the core
+ * when the paste's move lands, and here in the field. When the shared sort or hidden moves from another
+ * device the browse cursor stays on the same entry NAME, never on an index that names another file. The filesystem
+ * calls go through the PC's one job slot (`SlottedFiles`; the phone's through the window channel). Level, cursors,
+ * location, folder and the viewer stay this interface's own, in the local `window.files` keys, unsynced.
  */
 class FilesGlasses(
     private val text: TextRasterizer,
@@ -124,7 +124,7 @@ class FilesGlasses(
     private var cwd: String = ""
     private var entries: List<FEntry> = emptyList()
     private var listState = ""                       // "" ok · "listing…" · error text
-    /** FILES (ruled 2026-11-20): the folder whose last listing failed — listed again when the window channel comes up
+    /** The folder whose last listing failed — listed again when the window channel comes up
      *  ([channelUp]) — and whether no cached rows stand in for it (its summary then says [NOT_LISTED]). */
     private var failedListing: String? = null
     private var failedUncached = false
@@ -144,22 +144,22 @@ class FilesGlasses(
     private var opBusy = false
     private var navSeq = 0
     /** Stats/PDF probes guard themselves WITHOUT bumping [navSeq] — bumping it
-     *  stranded in-flight listings (review 2026-09-01 Fi#5). */
+     *  would strand in-flight listings. */
     private var sideSeq = 0
     private var statSeq = 0
-    /** Ascend's restored cursor, re-applied when the listing lands (R2#20d). */
+    /** Ascend's restored cursor, re-applied when the listing lands. */
     private var pendingBrowseCursor: Int? = null
     /** A `path:` deep link's file name: the cursor lands on it when the
-     *  listing arrives (Torrents → "Open in Files", 2026-09-01). */
+     *  listing arrives (Torrents → "Open in Files"). */
     private var pendingSelectName: String? = null
 
     /** The Reader hand-off prefix and the title's ~-shortening both come from
-     *  the HOST's own home (review Fi#15: the phone's local user.home mangled
+     *  the HOST's own home (the phone's local user.home would mangle
      *  PC paths). Learned from the locations listing. */
     private var hostHome = ""
 
-    /** A short-lived title notice (review Fi#11: consuming it on first read
-     *  made every success message vanish within one chrome sync — the shell
+    /** A short-lived title notice (consuming it on first read would make
+     *  every success message vanish within one chrome sync — the shell
      *  reads title() every frame). A scheduled UI display window, the §4.5
      *  grace's class — nothing waits on it. */
     private var notice: String? = null
@@ -178,8 +178,8 @@ class FilesGlasses(
 
     override val needs = setOf(Need.HOST)
 
-    /** §2's per-app height (2026-09-06, Adam: Files had no Size row): null =
-     *  the Global row, else one of the four sizes. S1-2 Q5: Files' `glasses.size` record row. */
+    /** §2's per-app height: null =
+     *  the Global row, else one of the four sizes; Files' `glasses.size` record row. */
     private var heightPref: Int? = null
     override val preferredHeight: Int? get() = heightPref
     private val settingsRows: List<HostSetting> by lazy {
@@ -194,19 +194,19 @@ class FilesGlasses(
         )
     }
 
-    // ---- S1-2 Q5: Files' records through [source] ----
+    // ---- Files' records through [source] ----
 
-    /** The rows this presenter wrote since it started (L1 R1 RS FIX 1). */
+    /** The rows this presenter wrote since it started. */
     private val wrote = HashSet<String>()
 
-    /** L1 F6 (Torrents' rule, in place of a count of ops in flight that one lost answer could hold for good): a row
+    /** Torrents' rule, in place of a count of ops in flight that one lost answer could hold for good: a row
      *  this presenter wrote is its own echo — the view holds it already, or newer — and is not taken from the record.
      *  A row this device wrote before this presenter started (a restart) is taken: Files keeps no local copy of it. */
     private fun theirs(st: wm.damage.core.app.WindowState, row: String): Boolean =
         st.itemNamed(row).let { it != null && (it.by != device || row !in wrote) }
 
     /** Another device's values of the rows onto this view's fields (on the shell loop). A sort or hidden that moved
-     *  re-seats the browse cursor on the same entry name (§5 F5); hidden relists. True when anything moved. */
+     *  re-seats the browse cursor on the same entry name; hidden relists. True when anything moved. */
     private fun fromSource(st: wm.damage.core.app.WindowState): Boolean {
         var moved = false
         if (theirs(st, FilesCore.CLIP)) {
@@ -277,7 +277,7 @@ class FilesGlasses(
         }
     }
 
-    /** An answer to one of this view's ops, on the shell loop (C§4.4): a refusal for good is said (L1 C1: nothing is
+    /** An answer to one of this view's ops, on the shell loop (C§4.4): a refusal for good is said (nothing is
      *  said of an input a later one outlived). */
     private fun onAnswer(op: wm.damage.core.app.Op, a: wm.damage.core.app.Answer) {
         if (op.window != FilesCore.WINDOW) return
@@ -353,14 +353,14 @@ class FilesGlasses(
     }
 
     override fun back(): Boolean {
-        pendingOpenView = null            // user navigation supersedes a pending restore (R4#1)
+        pendingOpenView = null            // user navigation supersedes a pending restore
         return when (level) {
         Level_.VIEW -> {
             viewer = null
             level = Level_.BROWSE
             // a restored viewer's cwd may never have been listed
-            // (safe-empty rows + a "listing" note with nothing in flight —
-            // R7#1): list it now
+            // (safe-empty rows + a "listing" note with nothing in flight):
+            // list it now
             if (entries.isEmpty()) refreshList()
             true
         }
@@ -371,24 +371,24 @@ class FilesGlasses(
                 val (parent, cursor) = browseStack.removeAt(browseStack.size - 1)
                 cwd = parent
                 browseModel.cursor = cursor
-                // survive the listing gap (R2#20d): a scroll while rows() is
+                // survive the listing gap: a scroll while rows() is
                 // the lone placeholder wraps the cursor to 0 via mod(1) — the
                 // restore re-applies when the listing lands
                 pendingBrowseCursor = cursor
-                pendingSelectName = null  // an ascend during a deep link's listing gap (R2-K5)
-                entries = emptyList()     // Fi#4
+                pendingSelectName = null  // an ascend during a deep link's listing gap
+                entries = emptyList()
                 listState = "listing"
-                nameArmed = null          // Fi#16
+                nameArmed = null
                 refreshList()
                 true
             } else if (loc != null && cwd != loc.path) {
                 // stack lost (a restore): ascend by path
                 cwd = cwd.substringBeforeLast('/').ifEmpty { "/" }
                 browseModel.cursor = 0
-                pendingSelectName = null  // (R2-K5)
-                entries = emptyList()     // Fi#4
+                pendingSelectName = null
+                entries = emptyList()
                 listState = "listing"
-                nameArmed = null          // Fi#16
+                nameArmed = null
                 refreshList()
                 true
             } else {
@@ -403,18 +403,17 @@ class FilesGlasses(
 
     override fun onRegistered(ctx: ShellServices) {
         services = ctx
-        // the Main lens read "0 locations" from boot until the window was
-        // first opened — a count of a list nobody had asked for (review §28
-        // #5). A QUIET listing at registration: no op-cell narration, no
-        // notice, no navSeq bump (a restore's own open must not be cancelled
-        // by it), and its result yields to anything newer. §72: the keeper registers again on
-        // EVERY start attempt — one quiet listing at a time, its result held (latest) while down
-        // stage SBF (`C3-SB1-read.md` E): while the PC channel has not connected (its state line is not empty) the ask
+        // without a listing here the Main lens would read "0 locations" from boot until the
+        // window is first opened — a count of a list nobody had asked for. A QUIET listing at registration: no op-cell
+        // narration, no notice, no navSeq bump (a restore's own open must not be cancelled
+        // by it), and its result yields to anything newer. The keeper registers again on
+        // EVERY start attempt — one quiet listing at a time, its result held (latest) while down.
+        // While the PC channel has not connected (its state line is not empty) the ask
         // would fail with an error line that becomes a notice; the channel's hook asks when it comes up ([channelUp])
         if (quietListing?.isActive != true && provider.stateLine().isEmpty()) refreshLocations(quiet = true)
     }
 
-    /** §72: the quiet registration listing in flight, if any. */
+    /** The quiet registration listing in flight, if any. */
     @Volatile private var quietListing: kotlinx.coroutines.Job? = null
 
     /** §16.1 deep link: `path:<absolute>` opens the browser at that folder,
@@ -426,17 +425,17 @@ class FilesGlasses(
         val given = target.removePrefix("path:")
         if (!given.startsWith("/")) return false
         // a trailing slash says "a folder" outright (a dotted folder name
-        // would otherwise read as a file); "/" itself is the root (R2-K6)
+        // would otherwise read as a file); "/" itself is the root
         val isDir = given.endsWith("/")
         val raw = given.trimEnd('/').ifEmpty { "/" }
         val hasExt = !isDir && raw != "/" && raw.substringAfterLast('/').contains('.')
         val dir = if (hasExt) raw.substringBeforeLast('/').ifEmpty { "/" } else raw
         pendingOpenView = null
-        pendingBrowseCursor = null        // an abandoned ascend must not steer the linked folder (R3-K4)
+        pendingBrowseCursor = null        // an abandoned ascend must not steer the linked folder
         viewer = null
         nameArmed = null
         location = locations.firstOrNull { l ->
-            l.kind != "trash" && (dir == l.path || dir.startsWith(l.path.trimEnd('/') + "/"))   // a real ancestor, not a prefix (review K9)
+            l.kind != "trash" && (dir == l.path || dir.startsWith(l.path.trimEnd('/') + "/"))   // a real ancestor, not a prefix
         } ?: FLocation("Path", dir, "path", 0, 0)
         browseStack.clear()
         cwd = dir
@@ -451,14 +450,14 @@ class FilesGlasses(
 
     override fun onActivate(ctx: ShellServices, from: ActivationSource) {
         services = ctx
-        // Adam's rule, 2026-09-04 (HOLDEM.md §3): from MAIN, the LOCATIONS
-        // list — the window's chooser — rather than whatever folder was open.
+        // from MAIN, the LOCATIONS list — the window's chooser — rather than
+        // whatever folder was open (HOLDEM.md §3)
         if (from == ActivationSource.MAIN) goRoot()
         when (level) {
             Level_.LOCATIONS -> refreshLocations()
             // while a restore's pdf open is in flight, hold the refresh: its
-            // ++navSeq cancelled the open it was restoring (R4#1) — but the
-            // stale rows still clear (R6#2, the boot door of the same class)
+            // ++navSeq would cancel the open it is restoring — but the
+            // stale rows still clear
             Level_.BROWSE -> if (pendingOpenView == null) refreshList()
             else { entries = emptyList(); listState = "listing" }
             Level_.TRASH -> refreshTrash()
@@ -485,7 +484,7 @@ class FilesGlasses(
 
     override fun onLayoutChanged() {
         // a style change swaps the face behind tx: cached glyph coverage is
-        // for the OLD face (R2#17) — stale entries pass tofu or '?' real glyphs
+        // for the OLD face — stale entries pass tofu or '?' real glyphs
         coverCache.clear()
         viewer?.relayout()
     }
@@ -501,13 +500,13 @@ class FilesGlasses(
         val name = line.trim()
         if (name.isEmpty()) {
             // consuming the arm on a blank line and then reporting "does not
-            // accept typed text" mis-blamed the window (review Fi#16)
+            // accept typed text" would blame the window
             setNotice("empty name — ${if (armed.first == NameFor.RENAME) "rename" else "new folder"} cancelled")
             return true
         }
         val (what, target) = armed
         // a typed name always asks, the keyboard's own Enter included; the core's list marks neither action, so the words and
-        // the question are both here (D96 items 3 and 8). The provider refuses a name that is taken or a path that is gone
+        // the question are both here. The provider refuses a name that is taken or a path that is gone
         if (what == NameFor.RENAME) ask(Confirm("Rename?", "'${target.substringAfterLast('/')}' becomes:\n$name", "Rename")) {
             runOp("renaming") { provider.rename(target, name); null }
         } else ask(Confirm("New folder?", "in ${shortPath(target)}:\n$name", "Create")) {
@@ -524,7 +523,7 @@ class FilesGlasses(
             services?.setOperation("listing locations")
         }
         val job = bg.launch(Dispatchers.IO) {
-            // §47: the provider's own copy first, so the list is up at once
+            // the provider's own copy first, so the list is up at once
             // over a slow channel; the live answer replaces it below
             val cached = if (quiet) null else try { provider.cachedLocations() } catch (e: Exception) {
                 Log.w("files", "cached locations unreadable: ${e.message}"); null
@@ -552,7 +551,7 @@ class FilesGlasses(
                 if (err == null && cached != null && cached == locs) return@apply   // nothing changed: no second paint
                 services?.requestRender(this@FilesGlasses)
             }
-            // §72: the quiet listing supersedes its predecessors (keyed: the latest is held while
+            // the quiet listing supersedes its predecessors (keyed: the latest is held while
             // no session is live); a listing the user asked for stays a plain completion
             if (quiet) services?.runOnShell("files.locations.quiet", apply) else services?.runOnShell(apply)
         }
@@ -600,8 +599,8 @@ class FilesGlasses(
         // ONLY by the lens: the slots above and below resolve to no index, so
         // the row painter never runs and its "no locations" placeholder is
         // unreachable. Without this the content band is simply BLANK while a
-        // failed or unanswered listing sits behind it (review §30). The
-        // Torrents transfers list has always said it here; Files did not.
+        // failed or unanswered listing sits behind it (the Torrents
+        // transfers list says it the same way).
         val l = locations.getOrNull(i) ?: run {
             IconPaint.draw(g, services?.icons(), IconNames.HOME, r.x + 8, r.y + 4, 56, IconKind.FILES, Level.HEAD)
             Draw.fit(g, tx, r.x + 72, r.y + 6, "No locations", Level.HEAD, fB, r.w - 88)
@@ -618,19 +617,19 @@ class FilesGlasses(
         val y2 = Draw.lineBelow(tx, fB, r.y + 6, r.y + 32)
         Draw.fit(g, tx, r.x + 72, y2, det, Level.BODY, fBody, r.w - 88)
         if (l.totalBytes > 0) {
-            // below the detail line's descenders (the first render crowded
-            // them) — its MEASURED descenders, at any scale (review §29)
+            // below the detail line's descenders — its MEASURED descenders,
+            // at any scale
             val used = 1.0 - l.freeBytes.toDouble() / l.totalBytes
             Icons.blocks(g, r.x + 72, maxOf(r.y + 56, y2 + Draw.ink(tx, fBody) - 2), 240, 4, used, n = 12, level = Level.of(6))
         }
     }
 
     private fun commitLocation(i: Int) {
-        pendingBrowseCursor = null   // an abandoned ascend must not steer this folder (R3d#7)
-        pendingSelectName = null     // nor a deep link's file steer another folder (review K9)
-        pendingOpenView = null       // user navigation supersedes a pending restore (R5#1)
+        pendingBrowseCursor = null   // an abandoned ascend must not steer this folder
+        pendingSelectName = null     // nor a deep link's file steer another folder
+        pendingOpenView = null       // user navigation supersedes a pending restore
         // the placeholder row: a tap on it asks again rather than doing
-        // nothing at all (review §30 — no silent no-ops)
+        // nothing at all (no silent no-ops)
         val l = locations.getOrNull(i) ?: run {
             setNotice("asking the host for the locations again")
             refreshLocations()
@@ -646,9 +645,9 @@ class FilesGlasses(
         cwd = l.path
         browseStack.clear()
         browseModel.cursor = 0            // cursor rest (§1.7)
-        entries = emptyList()             // never show the OLD folder's rows (Fi#4)
+        entries = emptyList()             // never show the OLD folder's rows
         listState = "listing"
-        nameArmed = null                  // navigation disarms a pending name (Fi#16)
+        nameArmed = null                  // navigation disarms a pending name
         level = Level_.BROWSE
         refreshList()
     }
@@ -658,7 +657,7 @@ class FilesGlasses(
      *  "This folder" pseudo-row (§4.6's wrap-to-end idiom). */
     /** Cached by (entries identity, sort) — rows() is called per row PAINT,
      *  and re-sorting a few-thousand-entry directory dozens of times per
-     *  repaint on the shell loop was real work (R3s#8). [entries] is only
+     *  repaint on the shell loop is real work. [entries] is only
      *  ever replaced wholesale, so identity is the right key. */
     private var rowsKeyEntries: List<FEntry>? = null
     private var rowsKeySort: Sort? = null
@@ -679,10 +678,10 @@ class FilesGlasses(
         return rowsCache
     }
 
-    /** The window channel is up (the provider's state hook, from its own thread; FILES, ruled 2026-11-20): the folder on
+    /** The window channel is up (the provider's state hook, from its own thread): the folder on
      *  screen whose last listing failed is listed again, on the loop, through [refreshList] (its seq/cwd guard). A
-     *  folder whose listing succeeded is not; one call per time the channel comes up, so no loop of its own. Stage SBF:
-     *  and the locations, quietly, while none are listed (the registration's ask waits for this hook). */
+     *  folder whose listing succeeded is not; one call per time the channel comes up, so no loop of its own. And
+     *  the locations, quietly, while none are listed (the registration's ask waits for this hook). */
     fun channelUp() {
         services?.runOnShell("files.channel") {
             if (level == Level_.BROWSE && failedListing == cwd) refreshList()
@@ -693,7 +692,7 @@ class FilesGlasses(
     private fun refreshList() {
         val seq = ++navSeq
         val dir = cwd
-        // S1-2 Q5 (§5 F5): a relist of the folder on screen keeps the cursor on its entry's NAME — never on an index
+        // a relist of the folder on screen keeps the cursor on its entry's NAME — never on an index
         // that now names another file (a hidden or sort change, a paste or a trash landing). A fresh folder has no
         // rows yet and keeps its own steer (rest, an ascend's cursor, a deep link's file); a cursor the user moved
         // while the listing was on its way stays where the user put it.
@@ -706,8 +705,8 @@ class FilesGlasses(
         listState = "listing"
         services?.setOperation("listing")
         bg.launch(Dispatchers.IO) {
-            // §47: this folder as the provider last saw it, at once; the live
-            // listing follows. A folder never listed shows "listing" as before.
+            // this folder as the provider last saw it, at once; the live
+            // listing follows. A folder never listed shows "listing".
             val cached = try { provider.cachedList(dir, showHidden) } catch (e: Exception) {
                 Log.w("files", "cached listing of $dir unreadable: ${e.message}"); null
             }
@@ -728,8 +727,8 @@ class FilesGlasses(
             services?.runOnShell {
                 if (seq != navSeq || cwd != dir) return@runOnShell
                 // an error must not leave the PREVIOUS folder's rows live and
-                // commit-able under the new title (review Fi#4) — THIS
-                // folder's cached rows may stay, under the error line (§47)
+                // commit-able under the new title — THIS
+                // folder's cached rows may stay, under the error line
                 entries = if (err == null) list else (cached ?: emptyList())
                 listState = err ?: ""
                 failedListing = if (err != null) dir else null
@@ -745,7 +744,7 @@ class FilesGlasses(
                 pendingSelectName?.let { name ->
                     val idx = rows().indexOfFirst { it?.name == name }
                     if (idx >= 0) browseModel.cursor = idx
-                    else setNotice("$name is not in this folder")   // said, never a silent miss (review K9)
+                    else setNotice("$name is not in this folder")   // said, never a silent miss
                     pendingSelectName = null
                 }
                 if (browseModel.cursor >= n) browseModel.cursor = 0
@@ -764,12 +763,12 @@ class FilesGlasses(
             g.fillRect(r.x + 24, r.y + 14, 4, 4, Level.DIM)
             Draw.fit(g, tx, r.x + 40, r.y + 5, "This folder", Level.DIM, fRow, r.w - 200)
             if (listState.isNotEmpty()) {
-                // BOUNDED, like the menu's detail column (review 2026-09-01 F2)
+                // BOUNDED, like the menu's detail column
                 // and Main's first line. LATENT, not live, and said so
-                // honestly (review 2 2026-09-02): listState holds a provider's
+                // honestly: listState holds a provider's
                 // exception message as well as "listing", but every path that
                 // stores an error also clears `entries`, which leaves ONE row
-                // and the shell then draws only the lens — so today the row
+                // and the shell then draws only the lens — so the row
                 // painter only ever sees "listing". The bound is here because
                 // an unbounded right-align of a variable string walks LEFT out
                 // of the row the moment that stops being true, and that is
@@ -802,7 +801,7 @@ class FilesGlasses(
     private fun isImageName(n: String) = n.substringAfterLast('.', "").lowercase() in
         setOf("png", "jpg", "jpeg", "gif", "bmp", "webp")
 
-    /** C4 K4c (K4b's report): the thumbnail of the row under the cursor alone is asked for, from [view] — as Music's art
+    /** The thumbnail of the row under the cursor alone is asked for, from [view] — as Music's art
      *  ([MusicGlasses]); a lens paint asks for none, as a staging paints every row's lens form. */
     private fun demandThumb() {
         val e = rows().getOrNull(browseModel.cursor) ?: return
@@ -823,10 +822,10 @@ class FilesGlasses(
                 services?.runOnShell {
                     thumbsInFlight.remove(path)
                     if (failed) {
-                        // a link blip is not a property of the file (review
-                        // Fi#10) — pace a retry instead of caching "no thumb".
-                        // And REPAINT when the pacing expires (the R2#10
-                        // class): a parked cursor otherwise never retries.
+                        // a link blip is not a property of the file — pace a
+                        // retry instead of caching "no thumb".
+                        // And REPAINT when the pacing expires: a parked
+                        // cursor otherwise never retries.
                         thumbRetryAt[path] = System.currentTimeMillis() + 10_000
                         bg.launch {
                             kotlinx.coroutines.delay(10_000)
@@ -877,7 +876,7 @@ class FilesGlasses(
         openEntryMenu(e)
     }
 
-    /** Tap = context menu, Open first (Adam's design): uniform for every
+    /** Tap = context menu, Open first: uniform for every
      *  entry, misfire-safe — a stray tap opens a cancellable menu. Destructive
      *  rows sit last (§1.7: never at rest, never index 0/1). */
     private fun openEntryMenu(e: FEntry) {
@@ -896,7 +895,7 @@ class FilesGlasses(
             }
         }
         add("Open on PC") { runOp("opening on PC") { provider.openOnPc(path); "opened on the PC" } }
-        // S1-2 Q5: the clipboard is Files' shared record — the field first (the title's cell, today's first flush),
+        // the clipboard is Files' shared record — the field first (the title's cell, so the first flush shows it),
         // the op after
         add("Copy") { setClip(ClipVerb.COPY, path) }
         add("Cut") { setClip(ClipVerb.CUT, path) }
@@ -907,7 +906,7 @@ class FilesGlasses(
         services?.openMenu(MenuSurface.Spec(dn(e.name), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
-    /** S1-2 Q5: Copy or Cut — the field first, then the op on Files' clipboard row. */
+    /** Copy or Cut — the field first, then the op on Files' clipboard row. */
     private fun setClip(verb: ClipVerb, path: String) {
         clip = verb to path
         wrote += FilesCore.CLIP
@@ -927,13 +926,13 @@ class FilesGlasses(
         add("Sort", sort.name.lowercase()) {
             sort = Sort.entries[(sort.ordinal + 1) % Sort.entries.size]
             wrote += FilesCore.SORT
-            source.act(FilesCore.sortDraft(sort.name.lowercase()))   // S1-2 Q5: shared
+            source.act(FilesCore.sortDraft(sort.name.lowercase()))   // shared
             services?.requestRender(this)
         }
         add("Hidden files", if (showHidden) "on" else "off") {
             showHidden = !showHidden
             wrote += FilesCore.HIDDEN
-            source.act(FilesCore.hiddenDraft(showHidden))            // S1-2 Q5: shared
+            source.act(FilesCore.hiddenDraft(showHidden))            // shared
             refreshList()
         }
         add("Refresh") { refreshList() }
@@ -942,7 +941,7 @@ class FilesGlasses(
             onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
-    /** Rename / new folder through the §4.8 keyboard (2026-09-01), pre-filled
+    /** Rename / new folder through the §4.8 keyboard, pre-filled
      *  with the current name; the commit runs the SAME confirm path a replica
      *  line takes ([onTypedText]), and a cancel keeps the draft for the next
      *  ask. The arm stays set either way, so a replica line still works. */
@@ -964,20 +963,20 @@ class FilesGlasses(
     }
 
     private fun openEntry(e: FEntry) {
-        pendingOpenView = null            // user navigation supersedes a pending restore (R4#1)
+        pendingOpenView = null            // user navigation supersedes a pending restore
         pendingSelectName = null
         val path = pathOf(e)
         if (e.dir) {
             browseStack.add(cwd to browseModel.cursor)
             cwd = path
             browseModel.cursor = 0        // cursor rest (§1.7)
-            entries = emptyList()         // Fi#4
+            entries = emptyList()
             listState = "listing"
-            nameArmed = null              // Fi#16
+            nameArmed = null
             refreshList()
             return
         }
-        nameArmed = null                  // Fi#16, viewer entries too (R3s note)
+        nameArmed = null                  // disarms a pending name, viewer entries too
         val ext = e.name.substringAfterLast('.', "").lowercase()
         when {
             isImageName(e.name) -> openImage(path, e.name)
@@ -994,7 +993,7 @@ class FilesGlasses(
     }
 
 
-    /** POP P6c (ruling 4): a deck's file opens as its card (the shell fetches it by its address and opens it over Files); a file the PC
+    /** A deck's file opens as its card (the shell fetches it by its address and opens it over Files); a file the PC
      *  reads as no card opens as text, with no refusal box. */
     private fun openDeck(path: String, name: String, id: String) {
         val s = services ?: return openText(path, name)
@@ -1008,7 +1007,7 @@ class FilesGlasses(
         return LocalContent.idForPathString(path)
     }
 
-    /** POP P4s: this window's confirms (D96). What each acts on is captured here; the provider reads the source itself at the act
+    /** This window's confirms. What each acts on is captured here; the provider reads the source itself at the act
      *  and refuses in words ([runOp]) where it is gone. */
     private fun ask(c: Confirm?, act: () -> Unit) {
         if (services.ask(this, c, act)) return
@@ -1033,9 +1032,9 @@ class FilesGlasses(
     private fun paste(destDir: String) {
         val took = clip ?: return
         val (verb, src) = took
-        // S1-2 R0 §3: a cut's clipboard is cleared in the record by the core when the move lands (`SlottedFiles`'s
-        // clear of the clip it took: a clip re-armed during a multi-second move survives, as R4#9 had it), and this
-        // view clears its own field the same way (WINDOWS F5: the record's clear is this device's own write where the
+        // a cut's clipboard is cleared in the record by the core when the move lands (`SlottedFiles`'s
+        // clear of the clip it took: a clip re-armed during a multi-second move survives), and this
+        // view clears its own field the same way (the record's clear is this device's own write where the
         // core writes as it, so this view does not take it)
         runOp(if (verb == ClipVerb.COPY) "copying" else "moving", onSuccess = { if (verb == ClipVerb.CUT && clip == took) clip = null }) {
             val dest = if (verb == ClipVerb.COPY) provider.copy(src, destDir) else provider.move(src, destDir)
@@ -1048,10 +1047,10 @@ class FilesGlasses(
             setNotice("busy — one operation at a time")
             return
         }
-        opBusy = true                     // du can walk a cold HDD (Fi#6)
-        // its OWN counter (R2#8): sharing sideSeq with openPdf let a Stats tap
-        // silently discard an in-flight pdfInfo (a restore that never happened)
-        val seq = ++statSeq               // NOT navSeq: listings stay live (Fi#5)
+        opBusy = true                     // du can walk a cold HDD
+        // its OWN counter: sharing sideSeq with openPdf would let a Stats tap
+        // silently discard an in-flight pdfInfo (a restore that never happens)
+        val seq = ++statSeq               // NOT navSeq: listings stay live
         val fromLevel = level
         services?.setOperation("stat")
         bg.launch(Dispatchers.IO) {
@@ -1083,9 +1082,9 @@ class FilesGlasses(
                 // the deck shows only when Files still owns the screen at the
                 // SAME level; every other case — level changed, user on Main
                 // or another window, wheel open — delivers the answer as a
-                // notice instead of losing it (Fi#6 + R2#8: the level check
-                // alone opened the stats over other windows, and a
-                // refused openMenu vanished with a log line)
+                // notice instead of losing it (the level check
+                // alone would open the stats over other windows, and a
+                // refused openMenu would vanish with a log line)
                 val shown = level == fromLevel && services?.openMenu(DeckSpec("Stats", blocks), owner = this@FilesGlasses) == true
                 if (!shown) services?.notifyInternal("files", blocks.said(), answer = true)
             }
@@ -1094,8 +1093,8 @@ class FilesGlasses(
 
     /** One provider op at a time, narrated, loud on failure; a non-null
      *  return becomes the title notice. Refreshes whatever level shows.
-     *  [onSuccess] applies view-facing follow-up state ON THE LOOP (R3s#9 —
-     *  mutating it inside [op] runs on IO, the round-1 reader-race class). */
+     *  [onSuccess] applies view-facing follow-up state ON THE LOOP —
+     *  mutating it inside [op] would run on IO, racing the loop. */
     private fun runOp(verb: String, onSuccess: (() -> Unit)? = null, op: () -> String?) {
         if (opBusy) {
             setNotice("busy — one operation at a time")
@@ -1134,7 +1133,7 @@ class FilesGlasses(
     // ================================================================== trash
     private fun refreshTrash() {
         val seq = ++navSeq
-        // S1-2 Q5, the wrong-file class swept into the trash: a relist keeps the cursor on the same trash entry (newest
+        // as in a folder: a relist keeps the cursor on the same trash entry (newest
         // first, so an entry trashed elsewhere meanwhile shifts every index); one gone keeps the index, clamped; a
         // cursor the user moved while the listing was on its way stays where the user put it
         val keepId = trashEntries.getOrNull(trashModel.cursor)?.id
@@ -1171,7 +1170,7 @@ class FilesGlasses(
     private fun paintTrashLens(g: Gray8, r: Rect, i: Int) {
         val fB = FontSpec(Face.SYSTEM, 18, bold = true)
         // the same one-row rule as the locations lens above: with the trash
-        // empty this IS the only painted row (review §30)
+        // empty this IS the only painted row
         val e = trashEntries.getOrNull(i) ?: run {
             IconPaint.draw(g, services?.icons(), IconNames.TRASH, r.x + 8, r.y + 4, 56, IconKind.FILES, Level.HEAD)
             Draw.fit(g, tx, r.x + 72, r.y + 6, "Trash is empty", Level.HEAD, fB, r.w - 88)
@@ -1230,12 +1229,12 @@ class FilesGlasses(
         val stripH = 32
 
         var lineH = 24
-        /** Paced retry after a transient chunk/page failure (Fi#3) — never a
+        /** Paced retry after a transient chunk/page failure — never a
          *  silent end-of-file, never an unpaced retry loop. */
         var retryAtMs = 0L
 
         /** The retry is DEMAND-driven from paint, so something must repaint
-         *  when the pacing expires (R2#10): a parked viewer otherwise showed
+         *  when the pacing expires: a parked viewer would otherwise show
          *  "retrying" forever without retrying. One delayed render per
          *  failure; paint re-evaluates demand as usual. */
         fun scheduleRetryPaint() {
@@ -1380,7 +1379,7 @@ class FilesGlasses(
                     if (viewer !== this@Viewer) return@runOnShell
                     if (chunk == null) {
                         // a transient read failure must not read as the END
-                        // of the file (review Fi#3): keep [more], pace the
+                        // of the file: keep [more], pace the
                         // retry, and say it — a 2 s PC blip must not silently
                         // half-show a log for the rest of the session
                         Log.e("files", "text chunk of $path failed: $err")
@@ -1388,7 +1387,7 @@ class FilesGlasses(
                         retryAtMs = System.currentTimeMillis() + RETRY_PACING_MS
                         scheduleRetryPaint()
                     } else {
-                        // advance by what the provider actually READ (R2#2):
+                        // advance by what the provider actually READ:
                         // re-encoding the decoded text inflates every invalid
                         // byte to a 3-byte U+FFFD, drifting the offset past
                         // reality and eventually past EOF on mixed binary logs
@@ -1405,8 +1404,8 @@ class FilesGlasses(
                         val add = usable + (if (!chunk.more && carry.isNotEmpty()) "\n$carry" else "")
                         if (rawText == null) {
                             // a first chunk with no newline yet contributes
-                            // nothing — laying out "" fabricated a blank first
-                            // line the file does not contain (review Fi#13)
+                            // nothing — laying out "" would fabricate a blank first
+                            // line the file does not contain
                             if (add.isNotEmpty() || !chunk.more) {
                                 layoutText(add)
                                 applyRestoreTop(done = !more)
@@ -1435,8 +1434,8 @@ class FilesGlasses(
                     loading = false
                     if (viewer !== this@Viewer) return@runOnShell
                     if (g == null) {
-                        // keep our place and retry after pacing (Fi#3) — the
-                        // old skip-to-end silently dropped every later page
+                        // keep our place and retry after pacing — a
+                        // skip-to-end would silently drop every later page
                         Log.e("files", "pdf page $page of $path failed: $err")
                         setNotice(err ?: "page $page failed — retrying")
                         retryAtMs = System.currentTimeMillis() + RETRY_PACING_MS
@@ -1468,20 +1467,20 @@ class FilesGlasses(
     }
 
     private var viewer: Viewer? = null
-    /** A restored reading position waiting for its viewer (Fi#7) — consumed
+    /** A restored reading position waiting for its viewer — consumed
      *  at Viewer creation by every open path, async ones included; bound to
      *  [pendingViewFor]'s file so an unrelated open cannot inherit it. */
     private var pendingViewTop = 0
     private var pendingViewFor: String? = null
-    /** A RESTORE's async pdf open in flight (path, name, mode) — R4#1: while
+    /** A RESTORE's async pdf open in flight (path, name, mode): while
      *  set, (a) saveState reports the VIEW being restored, not the transient
      *  BROWSE, and (b) the automatic refresh (onActivate) holds off — its
-     *  ++navSeq deterministically cancelled the very open the restore
+     *  ++navSeq would deterministically cancel the very open the restore
      *  launched. */
     private var pendingOpenView: Triple<String, String, String>? = null
 
     private fun consumePendingTop(v: Viewer) {
-        if (pendingViewFor != null && pendingViewFor != v.path) return   // not this file (R3d#8)
+        if (pendingViewFor != null && pendingViewFor != v.path) return   // not this file
         v.restoreTop = pendingViewTop
         pendingViewTop = 0
         pendingViewFor = null
@@ -1550,7 +1549,7 @@ class FilesGlasses(
                     setNotice(err ?: "not a decodable image")
                     level = Level_.BROWSE
                     viewer = null
-                    if (entries.isEmpty()) refreshList()   // R7#2b: never land on fake-empty rows
+                    if (entries.isEmpty()) refreshList()   // never land on fake-empty rows
                 } else {
                     v.appendStrips(scaled)
                     v.applyRestoreTop(done = true)
@@ -1598,13 +1597,13 @@ class FilesGlasses(
             }
             services?.runOnShell {
                 if (seq != sideSeq) return@runOnShell
-                if (pendingOpenView?.first == path) pendingOpenView = null   // resolved either way (R4#1)
+                if (pendingOpenView?.first == path) pendingOpenView = null   // resolved either way
                 services?.setOperation("idle")
-                // apply-only-if-undisturbed (R3s#1, the Reader #B8 shape): a
+                // apply-only-if-undisturbed, as Reader's restore: a
                 // slow pdfInfo over a stalled link must not yank the user out
                 // of a file or folder they went to meanwhile — every other
-                // async open got this guard; the one that CREATES the viewer
-                // had none
+                // async open has this guard, and so does the one that CREATES
+                // the viewer
                 if (nav != navSeq || level != fromLevel || viewer !== fromViewer) {
                     Log.i("files", "pdf open of $name superseded by user activity — dropped")
                     setNotice("opening $name cancelled — you moved on")
@@ -1617,8 +1616,8 @@ class FilesGlasses(
                     Log.e("files", "pdfinfo of $path failed: $err")
                     setNotice(err ?: "could not read the PDF")
                     // a restore that ends here must not leave its position
-                    // armed for the NEXT unrelated open (R2#9); and the held
-                    // refresh must run NOW (R5#1c) — the gate skipped it while
+                    // armed for the NEXT unrelated open; and the held
+                    // refresh must run NOW — the gate skipped it while
                     // the intent was armed, so the browse rows may be stale
                     pendingViewTop = 0
                     pendingViewFor = null
@@ -1626,7 +1625,7 @@ class FilesGlasses(
                     services?.requestRender(this@FilesGlasses)
                     return@runOnShell
                 }
-                // dual mode, auto-defaulted (settled 2026-09-01): text-heavy
+                // dual mode, auto-defaulted: text-heavy
                 // PDFs read as real typography; scans go to page rasters
                 if (info.textChars > 500) openPdfText(path, name) else openPdfPages(path, name, info.pages)
             }
@@ -1656,7 +1655,7 @@ class FilesGlasses(
                     setNotice(err ?: "text extraction failed")
                     level = Level_.BROWSE
                     viewer = null
-                    if (entries.isEmpty()) refreshList()   // R7#2b
+                    if (entries.isEmpty()) refreshList()
                 } else {
                     v.layoutText(raw)
                     v.applyRestoreTop(done = true)
@@ -1685,12 +1684,12 @@ class FilesGlasses(
         put("locationPath", location?.path ?: "")
         put("locationKind", location?.kind ?: "")
         put("cwd", cwd)
-        // S1-2 Q5: the clipboard, sort, hidden and Size rows are Files' records now (the source), not this view's keys
+        // the clipboard, sort, hidden and Size rows are Files' records (the source), not this view's keys
         val v = viewer
         val pending = pendingOpenView
         if (v == null && pending != null) {
-            // a restore's pdf open is in flight (R4#1): report the VIEW being
-            // restored — saving the transient BROWSE re-stamped it over the
+            // a restore's pdf open is in flight: report the VIEW being
+            // restored — saving the transient BROWSE would re-stamp it over the
             // peer's real state
             put("level", Level_.VIEW.name)
             put("viewPath", pending.first)
@@ -1706,22 +1705,22 @@ class FilesGlasses(
     }
 
     override fun restoreState(state: JsonObject) {
-        // any incoming record supersedes a pending pdf-restore intent (R5#1):
-        // without this, a live-applied BROWSE/TRASH record left the stale
-        // intent armed — the gate then skipped the refresh (no navSeq bump),
-        // the in-flight completion applied "undisturbed", and saveState
-        // re-stamped the OLD view over the peer's newer record (the R4#1
-        // ping-pong, direction reversed). The pdfpage branch re-arms below.
+        // any incoming record supersedes a pending pdf-restore intent:
+        // without this, a live-applied BROWSE/TRASH record would leave the stale
+        // intent armed — the gate would then skip the refresh (no navSeq bump),
+        // the in-flight completion would apply "undisturbed", and saveState
+        // would re-stamp the OLD view over the peer's newer record (the
+        // restore's ping-pong, direction reversed). The pdfpage branch re-arms below.
         pendingOpenView = null
-        pendingBrowseCursor = null        // a record's listing must not apply a stale ascend's steer (R4-K2)
+        pendingBrowseCursor = null        // a record's listing must not apply a stale ascend's steer
         pendingSelectName = null
-        // P4aF (D110 item 7): an op's answer that a session's end dropped leaves the window busy no longer than this
+        // an op's answer that a session's end dropped leaves the window busy no longer than this
         if (opBusy) services?.setOperation("idle")
         opBusy = false
         locModel.cursor = state["locCursor"]?.jsonPrimitive?.intOrNull ?: 0
         browseModel.cursor = state["browseCursor"]?.jsonPrimitive?.intOrNull ?: 0
         trashModel.cursor = state["trashCursor"]?.jsonPrimitive?.intOrNull ?: 0
-        // S1-2 Q5: sort, hidden, the clipboard and the height come from Files' records, never from this view's local
+        // sort, hidden, the clipboard and the height come from Files' records, never from this view's local
         // keys
         val lvl = state["level"]?.jsonPrimitive?.contentOrNull
         val locPath = state["locationPath"]?.jsonPrimitive?.contentOrNull ?: ""
@@ -1745,8 +1744,8 @@ class FilesGlasses(
                     level = Level_.BROWSE
                     // consumed by whichever open path CREATES the viewer —
                     // pdfpage creates it inside an async completion, so a
-                    // direct write here hit null and lost the page (Fi#7).
-                    // Bound to ITS file (R3d#8): a different file the user
+                    // direct write here would hit null and lose the page.
+                    // Bound to ITS file: a different file the user
                     // opens meanwhile must not inherit the position.
                     pendingViewTop = vTop
                     pendingViewFor = vPath
@@ -1769,19 +1768,19 @@ class FilesGlasses(
     // ================================================================ helpers
     private fun shortPath(p: String): String {
         // the HOST's home, learned from the locations listing — the phone's
-        // local user.home ("/" under ART) mangled every PC path (Fi#15)
+        // local user.home ("/" under ART) would mangle every PC path
         val home = hostHome.ifEmpty { System.getProperty("user.home") ?: "" }
         return if (home.length > 1 && p.startsWith(home)) "~" + p.removePrefix(home) else p
     }
 
     /** Display form of an untrusted file name: glyphs the face cannot draw
-     *  become a visible '?' — never tofu, never a refused draw (Fi#12). */
+     *  become a visible '?' — never tofu, never a refused draw. */
     private fun dn(s: String) = sanitize(s, false)
 
     override fun appSettings(): List<HostSetting> = settingsRows
 
     companion object {
-        /** POP P6c (ruling 4): the id of the deck whose file [path] is — `<id>.json` directly in a `claude` location of
+        /** The id of the deck whose file [path] is — `<id>.json` directly in a `claude` location of
          *  [locations] — or null (an `.answer.json`, any other file there, anything elsewhere opens as Files opens it). */
         internal fun deckIdIn(path: String, locations: List<FLocation>): String? {
             val dir = path.substringBeforeLast('/')
@@ -1791,7 +1790,7 @@ class FilesGlasses(
 
         /** The browse cursor's name for the This-folder row (no entry holds a name with a NUL). */
         private const val THIS_FOLDER = "\u0000this folder"
-        /** The summary's detail for a folder whose listing failed with no cached rows (FILES, ruled 2026-11-20). */
+        /** The summary's detail for a folder whose listing failed with no cached rows. */
         internal const val NOT_LISTED = "not listed"
         private const val CHUNK = 128 * 1024
         private const val RETRY_PACING_MS = 5_000L

@@ -21,7 +21,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * R-b stage H2 (`private/build085/RB-lean-spec.md` §4.4, §4.5, §4.8): the phone's half of the health view. At its pace
+ * The phone's half of the health view. At its pace
  * (the app lane's ping's), and whenever the lane brings a `welcome`, the PC's `desc/health` or a change of reach, it
  * reads the phone's four lines — the PC's reach as the lane's paced ping judges it (with the waiting changes, the
  * contract match and this APK's build), the glasses' link word, their battery and the ladder's stage — from volatile
@@ -56,7 +56,7 @@ class PhoneHealth(
     private val connection: () -> Any? = { wc.client?.welcome },
 ) : WorkingCopy.LaneWatcher {
 
-    /** The PC's health record, asked at every welcome (R-b H2). */
+    /** The PC's health record, asked at every welcome. */
     override fun subs(): List<String> = listOf(HealthCore.SCOPE)
 
     /** The glasses' side as one pass reads it: the shell's status word (null: no stack runs), whether the stack draws
@@ -189,7 +189,7 @@ class PhoneHealth(
         val p = g.batteryPct
         return when {
             p == null -> Raw(HealthCore.GLASSES_BATTERY, "not read yet", HealthBand.NORMAL, BATTERY_READ)
-            // strict "less than", the latch's own threshold (Adam, 2026-09-21: "below 20 %")
+            // strict "less than", the latch's own threshold (below 20 %)
             p < BatteryLatch.LOW_PCT -> Raw(HealthCore.GLASSES_BATTERY, "$p %", HealthBand.ATTENTION,
                 "the phone's Glasses battery notification says it")
             else -> Raw(HealthCore.GLASSES_BATTERY, "$p %", HealthBand.NORMAL, BATTERY_READ)

@@ -10,12 +10,12 @@ import kotlinx.serialization.json.put
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P5 (the spec's §2 P5; `CONTRACT.md` §3.2 "document", §12 Reader, §14 (a) row 2; decision A.8):
- * Reader's document for the web — blocks and spans over today's text, exactly. The glasses' path does not read it.
+ * `CONTRACT.md` §3.2 "document", §12 Reader, §14 (a) row 2:
+ * Reader's document for the web — blocks and spans over the extracted text, exactly. The glasses' path does not read it.
  */
 
 /**
- * One book as a document: [text] is today's text exactly (`Epub.load(path).text`, extractor [ReaderAnchor.EXTRACTOR]),
+ * One book as a document: [text] is the extracted text exactly (`Epub.load(path).text`, extractor [ReaderAnchor.EXTRACTOR]),
  * so a place is one offset on every screen. [blocks] are its paragraphs in order (each `[charStart, charEnd)` one
  * paragraph of [text], the separators between them `"\n\n"`), typed by a second, markup-aware walk over each spine
  * document aligned onto the text; [spans] mark emphasis, strong, code and links inside a block. [images] are the zip
@@ -225,7 +225,7 @@ class EpubDoc private constructor(
                 val walk = p.markup?.let { m ->
                     Walk { href -> classify(href, p.path.substringBeforeLast('/', ""), p.path, targets, counts) }.also { it.run(m) }
                 }
-                // the blocks are cut from today's text, never from the walk's: the walk only types and marks them
+                // the blocks are cut from the extracted text, never from the walk's: the walk only types and marks them
                 val partText = text.substring(p.offset, p.offset + p.length)
                 blocks += partBlocks(i, partText, p.offset, walk, images, counts)
             }
@@ -257,7 +257,7 @@ class EpubDoc private constructor(
             return Link(jump = off)
         }
 
-        /** The blocks of one part: [t] its text (today's), [base] its offset in the book's text. */
+        /** The blocks of one part: [t] its text (from the extracted text), [base] its offset in the book's text. */
         private fun partBlocks(part: Int, t: String, base: Int, walk: Walk?, images: List<String>, counts: Counts): List<Block> {
             val map = walk?.let { align(it.chars, t, counts) }
             // the text's position -> the walk's character there (or -1)
@@ -498,8 +498,8 @@ class EpubDoc private constructor(
 }
 
 /**
- * The documents the PC serves (the spec's §2 P5): one book parsed at a time, the last [keep] kept (the PC's heap history,
- * `HANDOFF.md` §72), each kept while its file's size and modification time stand. [pathOf] names a book's file from
+ * The documents the PC serves: one book parsed at a time, the last [keep] kept to bound the PC's heap,
+ * each kept while its file's size and modification time stand. [pathOf] names a book's file from
  * the shelf the core holds (null when the shelf has no such book).
  */
 class ReaderDocs(private val pathOf: (String) -> Path?, private val keep: Int = KEEP) {

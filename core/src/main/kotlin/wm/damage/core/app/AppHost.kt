@@ -19,10 +19,10 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P1 (the spec's §2 P1 and §3; `CONTRACT.md` §2.2–§2.4, §9.3, §9.7 item 1, §13 (b); dec. A.12,
- * B.1): the PC side of the record. Every op runs on the one core executor in arrival order: judge (L1 C1: the latest
+ * `CONTRACT.md` §2.2–§2.4, §9.3, §9.7 item 1, §13 (b): the PC side of the record. Every op runs on the one core
+ * executor in arrival order: judge (the latest
  * input wins, `Merge`) → its log line lands → the record takes the effect → the answer → the change is published. The `app` lane hands it ops and
- * carries its changes; L1 C2: every subscription takes a snapshot, so no change is held for a resume.
+ * carries its changes; every subscription takes a snapshot, so no change is held for a resume.
  */
 
 /** One published change: the record's [seq] in [epoch] and the entries it wrote (each item names its writer). */
@@ -35,11 +35,11 @@ interface RecordAlerts {
 
     companion object {
         /** The log could not take an op's line: ops are refused "retry" until it can. Under the alert store's
-         *  reserved `record.` prefix (dec. D.2): no rule takes the id and a watcher start keeps the alert. */
+         *  reserved `record.` prefix: no rule takes the id and a watcher start keeps the alert. */
         const val LOG = AlertRule.RECORD_PREFIX + "log"
         /** `record.json` could not be saved: the log keeps what it does not cover; retried each tick. */
         const val SAVE = AlertRule.RECORD_PREFIX + "save"
-        /** Fix round 2, ruling 1.5: a start found no readable `record.json` beside logs an earlier start set aside. Raised
+        /** A start found no readable `record.json` beside logs an earlier start set aside. Raised
          *  by that start and left for him to read (no start clears it): the record was rebuilt from the logs. */
         const val REPLAY = AlertRule.RECORD_PREFIX + "replay"
 
@@ -64,7 +64,7 @@ class AppHost(
     val dir: Path,
     private val actions: ActionTable,
     val executor: CoreExecutor,
-    /** The PC's clock: an op's input time is bounded by it (L1 C1), and the PC's own sources stamp their ops with it. */
+    /** The PC's clock: an op's input time is bounded by it, and the PC's own sources stamp their ops with it. */
     val clock: () -> Long = { System.currentTimeMillis() },
     private val alerts: RecordAlerts = RecordAlerts.NONE,
     private val journal: Path? = null,
@@ -72,7 +72,7 @@ class AppHost(
     storeWrite: ((Path, String) -> Unit)? = null,
     storeWriter: Executor? = null,
     private val setAsideBytes: Long = LOG_SET_ASIDE_BYTES,
-    /** S1-2 Q3: each converted window's own apply-time rule ([Windows.RULES]; the notice record's). */
+    /** Each converted window's own apply-time rule ([Windows.RULES]; the notice record's). */
     private val rules: ApplyRule = Windows.RULES,
 ) {
     val log = OpLog(dir.resolve(LOG_FILE), logSync)
@@ -81,10 +81,10 @@ class AppHost(
 
     private val record = Record()
     private val listeners = CopyOnWriteArrayList<(Change) -> Unit>()
-    /** S1-2 Q2: told on the executor at every pacing tick, before the record's own work (the lane's viewer sweep). */
+    /** Told on the executor at every pacing tick, before the record's own work (the lane's viewer sweep). */
     private val tickListeners = CopyOnWriteArrayList<() -> Unit>()
 
-    /** The record store's epoch (C§9.3): minted at its creation or when `record.json` was unreadable (L1 C2); never
+    /** The record store's epoch (C§9.3): minted at its creation or when `record.json` was unreadable; never
      *  at a process start. */
     @Volatile var epoch = 0L
         private set
@@ -97,20 +97,19 @@ class AppHost(
     private var savedThrough = 0L
     private var saving = false
     @Volatile private var opened = false
-    /** The log opened and replayed whole (fix round 1, ruling 1.7): at this process's start, or on a later tick (L1
-     *  R-a); the executor's. */
+    /** The log opened and replayed whole: at this process's start, or on a later tick; the executor's. */
     private var logReady = false
     /** The `seq` `record.json` covered at this start: where the log's replay begins, at the start and on a retry. */
     private var covered = 0L
 
     /** True once [open] has run (the `app` lane refuses its hello before). */
     val isOpen: Boolean get() = opened
-    /** Fix round 2, ruling 1.6: the log opened and replayed whole ([logReady]); read on the executor. */
+    /** The log opened and replayed whole ([logReady]); read on the executor. */
     val logOpen: Boolean get() = logReady
 
     private val logFailures = Streak(RecordAlerts.LOG, "the operation log",
         "changes from other devices are refused until it can be written; a phone keeps them and sends them again, a " +
-            "page says so and keeps none")    // S1-2 Q1, N3's class: a page keeps no queue
+            "page says so and keeps none")    // a page keeps no queue
     private val saveFailures = Streak(RecordAlerts.SAVE, "record.json",
         "the log keeps every change it does not cover; the save is tried again on the next tick")
 
@@ -129,7 +128,7 @@ class AppHost(
         listeners.add(l)
     }
 
-    /** S1-2 Q2: [l] runs on the executor at each pacing tick ([TICK_MS]), whether or not the record is open. */
+    /** [l] runs on the executor at each pacing tick ([TICK_MS]), whether or not the record is open. */
     fun addTickListener(l: () -> Unit) {
         tickListeners += l
     }
@@ -138,7 +137,7 @@ class AppHost(
         tickListeners -= l
     }
 
-    /** S1-2 Q2: one note of [kind] in the shell journal (none in host-only): a program op's `program` note. Any
+    /** One note of [kind] in the shell journal (none in host-only): a program op's `program` note. Any
      *  thread; file I/O, so never from the executor on a gesture's path. */
     fun noteAs(kind: String, detail: String) {
         journal?.let { Journal.appendNote(it, kind, detail) }
@@ -162,7 +161,7 @@ class AppHost(
     }
 
     /** Hands [op] to the executor; [reply] gets its answer there, after its line has landed and before its change is
-     *  published. Every op gets exactly one answer. [gate] (S1-1 P6: the device's level, a revoked device) is read on
+     *  published. Every op gets exactly one answer. [gate] (the device's level, a revoked device) is read on
      *  the executor at apply time: a refusal it returns is for good and changes nothing. */
     fun act(op: Op, gate: () -> Answer.Refused? = { null }, reply: (Answer) -> Unit) {
         executor.execute("op ${op.window}/${op.action}") { actNow(op, gate, reply) }
@@ -198,7 +197,7 @@ class AppHost(
             replayedTo = line.seq
             replayed++
         }
-        // fix round 2, ruling 1.5: no readable record beside logs an earlier start set aside (lines no save holds now):
+        // no readable record beside logs an earlier start set aside (lines no save holds now):
         // those are replayed first, oldest first, and the start says what it replayed and what it could not
         val aside = if (saved != null || !Files.isDirectory(dir)) emptyList() else try {
             Files.list(dir).use { s -> s.map { it.fileName.toString() }.filter { Journal.isArchiveOf(log.file, it) }.sorted().toList() }
@@ -222,7 +221,7 @@ class AppHost(
             if (logState.incomplete) problems += "the log's incomplete last line was cut (it was never answered)"
             problems += logState.bad
         } else problems += "the operation log could not be opened; it is tried again on each tick"
-        // L1 C2: every subscription takes a snapshot, so the epoch names the store and moves only with a new one
+        // every subscription takes a snapshot, so the epoch names the store and moves only with a new one
         val why = when {
             saved == null && loaded.problem != null -> "record.json was unreadable"
             saved == null -> "a new store"
@@ -232,7 +231,7 @@ class AppHost(
         seq = replayedTo
         opened = true
         logReady = logState != null
-        // fix round 1, ruling 1.7: a log that did not open or replay is never covered by a save (its `covered` would pass
+        // a log that did not open or replay is never covered by a save (its `covered` would pass
         // over the lines this start did not replay, for good); the next good start replays it whole
         val err = if (logReady) store.saveNow(snapshot()) else null
         var setAside: java.nio.file.Path? = null
@@ -277,7 +276,7 @@ class AppHost(
             return
         }
         if (!logReady) {
-            // fix round 1, ruling 1.7: the log did not open or replay at this start (the `record.log` alert is up): no
+            // the log did not open or replay at this start (the `record.log` alert is up): no
             // line goes into it and nothing is judged against a record that lacks its lines
             reply(Answer.Refused("the PC could not open its operation log at its start; it is kept and sent again", Answer.RETRY))
             return
@@ -289,10 +288,10 @@ class AppHost(
         val refused = gate()
         val spec = if (refused == null) actions.spec(op.window, op.action) else null
         val bad = spec?.let { Merge.check(it, op) }
-        // L1 C1: the input's time, never past the PC's own clock (a device whose clock runs ahead would otherwise hold
+        // the input's time, never past the PC's own clock (a device whose clock runs ahead would otherwise hold
         // its items against every later input until its clock is reached)
         val at = minOf(op.at, clock())
-        // S1-2 Q3: the window's own rule, asked once the shape passed; it stands in for the merge rule (the notice
+        // the window's own rule, asked once the shape passed; it stands in for the merge rule (the notice
         // record: ordered by its occurrence; raise and clear are the PC's own)
         val ruled = if (spec != null && bad == null) rules.admit(record, op) else null
         val effect = when {
@@ -339,7 +338,7 @@ class AppHost(
                 Log.e(TAG, "a tick listener failed", e)
             }
         }
-        // L1 R-a: a log that did not open at the start is opened again here until it opens (no op was applied
+        // a log that did not open at the start is opened again here until it opens (no op was applied
         // meanwhile, so its replay is the one the start would have made); the save below then covers it
         if (opened && !logReady) {
             val o = openLog { record.apply(it.effect); seq = it.seq } ?: return
@@ -418,17 +417,17 @@ class AppHost(
         const val LOG_FILE = "oplog.jsonl"
         /** Dec. A.12: the log is set aside past the journal's size at a process start (64 MiB), never deleted. */
         const val LOG_SET_ASIDE_BYTES = Journal.ROTATE_BYTES
-        /** Fix round 2, ruling 1.6: why the lane serves no record while the log is closed. Build S1-2 Q1 (N3): the PC's
-         *  words only, for every interface — a page shows them as given and keeps no copy; the phone logs them. */
+        /** Why the lane serves no record while the log is closed: the PC's words only, for every interface — a page
+         *  shows them as given and keeps no copy; the phone logs them. */
         const val LOG_CLOSED = "the PC could not open its operation log: its record is not served until it opens " +
             "(tried again every 2 s)"
-        /** The record's pacing tick (the spec's P1: 2 s). */
+        /** The record's pacing tick. */
         const val TICK_MS = 2_000L
 
-        /** The actions of this build's converted windows, by window (S1-1 P4; S1-2 Q2: read from [Windows]). */
+        /** The actions of this build's converted windows, by window (read from [Windows]). */
         val WINDOWS: ActionTable = Windows.ACTIONS
 
-        /** The level each of those actions needs (S1-1 P6, C§10.4; S1-2 Q2: [Windows]): Reader's `place` and `open`
+        /** The level each of those actions needs (C§10.4; [Windows]): Reader's `place` and `open`
          *  view; `bookmark`, `set` and `reset` control. */
         val LEVELS: ActionLevels = Windows.LEVELS
 
@@ -438,8 +437,8 @@ class AppHost(
 
         /**
          * A record of a tool's or a test's own in [dir], opened: the snapshot judge's phone arrangement serves one over
-         * loopback (S1-1 P4). Refuses a directory that holds anything — the data directory always does — so a tool
-         * can never open the service's record this way (dec. D.3: that is [atProcessStart]'s, at a process start).
+         * loopback. Refuses a directory that holds anything — the data directory always does — so a tool
+         * can never open the service's record this way (that is [atProcessStart]'s, at a process start).
          */
         fun inScratchDir(dir: Path, actions: ActionTable = WINDOWS): AppHost {
             require(java.nio.file.Files.isDirectory(dir)) { "$dir is not a directory" }

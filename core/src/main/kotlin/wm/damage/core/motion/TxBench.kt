@@ -7,15 +7,15 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.wire.TextureCache
 
 /**
- * C3 stage TXB (`private/c3-design/TX-spec.md` §1.2): the probe `txbench`'s six test programs — what drawing a row's text
+ * The probe `txbench`'s six test programs (`private/c3-design/TX-spec.md` §1.2) — what drawing a row's text
  * costs on the glasses, read from field 9 of RIGHT's notify 114 (the instance's longest step, µs; the transport's `motion`
  * note says it as `stepUs`). Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work.
  * Every program is drawn at level 0 over an area the mirror holds at level 0, so nothing on the lens changes.
  *
  * The records come in two phases laid from the same offset, each part 4-byte aligned, so the room holds the larger of
- * the two, not their sum (his room is about 38 KB, `C3-TXB-built.md`). Phase A, for B0–B3: per face its private glyph
+ * the two, not their sum (his room is about 38 KB, measured on glass). Phase A, for B0–B3: per face its private glyph
  * copies (the atlas's images, a code the cells use naming its own copy, every other entry the face's first copy, never
- * read) and its 224-entry table — C3 DM-2b's private faces, so every read stays inside the probe's own bytes; one
+ * read) and its 224-entry table — as Scramble's private faces, so every read stays inside the probe's own bytes; one
  * alphabet (32: noise 0 draws none); the three cell lists — the cells inside [AREA] (fill none), the same cells with
  * fill 0, one cell of code 32 — and their table; B0–B3. Phase B, for B4, written over phase A once B3 has played: the
  * cells' ink as one v2 image record, and B4.
@@ -29,10 +29,10 @@ import wm.damage.core.wire.TextureCache
 object TxBench {
     /** §1.2's programs, in the order they play. */
     val NAMES: List<String> = listOf("B0", "B1", "B1a", "B2", "B3", "B4")
-    /** Build C4 stage K1 (`private/build087/C4-spec.md` §3, K1: "txbench gains B5 (the same cells as ROWS)"): where the
+    /** B5 and B5b: where the
      *  glasses report DamageCaps bit 12, B5 — B2's cells as text rows (`FIRMWARE.md` §8.4 ROWS: one row record a line of
      *  cells, one RUN a run of cells of one face and level, each pen advanced by its glyph's width) — plays in phase A
-     *  after B3 (its RUNs read phase A's faces), then B4. Build C4 stage K1b (§8.9: "a boxed play beside B5"): B5b, B5's
+     *  after B3 (its RUNs read phase A's faces), then B4. B5b (§8.9: "a boxed play beside B5"), B5's
      *  table as the leaving half (role 1, N 0) with `box` (§8.5, opt bit 3), level 0, after B5 in phase A — its boxes fill
      *  level 0 over level 0, so the area stays level 0 and RIGHT's stepUs prices the boxes. Without bit 12 the run is
      *  [NAMES] and its bytes are unchanged. */
@@ -44,7 +44,7 @@ object TxBench {
     const val PERIOD = 128
     /** The notice's and a transition's out half's slot (`CLAUDE.md`'s four slots): neither may be up while it plays. */
     const val SLOT = 2
-    /** A cell list's most (§7.6): the cells stop here if the area is not full first (C3 TXBF: one layer). */
+    /** A cell list's most (§7.6): the cells stop here if the area is not full first (one layer). */
     const val CELLS = 512
     /** The track's area: the rows below 352, full width (§1.2). */
     val AREA = Rect(0, 352, Geometry.PANEL_W, Geometry.PANEL_H - 352)
@@ -67,7 +67,7 @@ object TxBench {
                 val names: List<String> = NAMES) {
         /** The index of the first program of phase B (B4). */
         val phaseB: Int get() = names.indexOf("B4")
-        /** C3 TXBF (GI 4): what the cells came from — the faces used, of how many the list draws, the characters skipped
+        /** What the cells came from — the faces used, of how many the list draws, the characters skipped
          *  for a face the atlas has no entry for — set by the survey's caller ([wm.damage.core.shell.TxBenchRun.bench]),
          *  said in the start note; empty where no list was surveyed. */
         var source = ""
@@ -86,7 +86,7 @@ object TxBench {
      * The probe's faces and cells from a list's packed glyphs in paint order ([glyphs]: `CellLists.glyphs` of its rows'
      * runs; [images] each face's atlas images by code − 32): taken in turn, again from the first once all are used, each at
      * its own size, set like text across [AREA] (a line one tallest glyph high) until the next glyph would not fit below
-     * the last line, or [CELLS]. One layer (C3 TXBF, reader a's finding 1): no two boxes meet, so B2 draws exactly the ink
+     * the last line, or [CELLS]. One layer: no two boxes meet, so B2 draws exactly the ink
      * of B4's one opaque area and R_pic = (B2 − B0)/(B4 − B0) compares like with like; X_off and X_text divide by the
      * run's own N (the start note says it). Refused: no glyph, or one larger than the area.
      */

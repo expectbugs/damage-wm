@@ -18,20 +18,20 @@ class SimTransport(
     scope: CoroutineScope,
     private val timing: Timing = Timing(),
     private val clock: () -> Long = System::currentTimeMillis,
-    /** FILM F1: the stored ladder record (`LadderRecord`) the base reads at creation and writes with every change, as the
+    /** The stored ladder record (`LadderRecord`) the base reads at creation and writes with every change, as the
      *  phone's and the PC's data directory hold it — the film's run starts from a stage-5, 256 KiB record. Null (the
-     *  default) keeps the record in memory only, as before. */
+     *  default) keeps the record in memory only. */
     c1StageFile: java.nio.file.Path? = null,
-    /** FILM F2G (`decisions.md` D121): the mirror is the base's own model, fed each packet this transport wrote, as the
+    /** True: the mirror is the base's own model, fed each packet this transport wrote, as the
      *  phone's and the PC's radio transports have it: a play the glasses fire themselves ([ringFire]) is never in it, so no
-     *  CLOSE is sent for one (`FIRMWARE.md` §5.6, §6.4). False (the default): the glasses' model is the mirror, as before. */
+     *  CLOSE is sent for one (`FIRMWARE.md` §5.6, §6.4). False (the default): the glasses' model is the mirror. */
     ownMirror: Boolean = false,
 ) : CfwTransportBase(scope, "sim", mirrorSim = if (ownMirror) null else sim, c1StageFile = c1StageFile) {
 
-    /** [downMs] and [upMs] (FILM F1): a one-way pipe each way — a packet reaches the model [downMs] after its air time
+    /** [downMs] and [upMs]: a one-way pipe each way — a packet reaches the model [downMs] after its air time
      *  ends, a notify from the model and the ring's stock message reach the transport [upMs] after they are sent, each
      *  way in order and in flight together (the shell rigs' `LinkRig`). 0, the default, applies a packet at its write and
-     *  hands a notify on at once, as before. */
+     *  hands a notify on at once. */
     data class Timing(
         val ackMs: Long = 176,
         val bytesPerSec: Double = 11_000.0,
@@ -40,7 +40,7 @@ class SimTransport(
         val upMs: Long = 0,
     )
 
-    /** FILM F1: the pipes of [Timing.downMs] and [Timing.upMs] (null: none). One queue each way, each item with the time it
+    /** The pipes of [Timing.downMs] and [Timing.upMs] (null: none). One queue each way, each item with the time it
      *  arrives; one consumer each, so the order is kept. */
     private val down = if (timing.downMs > 0) Channel<Pair<Long, () -> Unit>>(Channel.UNLIMITED) else null
     private val up = if (timing.upMs > 0) Channel<Pair<Long, () -> Unit>>(Channel.UNLIMITED) else null
@@ -49,7 +49,7 @@ class SimTransport(
         for (ch in listOfNotNull(down, up)) scope.launch { for ((due, f) in ch) { val w = due - clock(); if (w > 0) delay(w); f() } }
     }
 
-    /** FILM F1: one ring gesture as the glasses take it (the shell rigs' `fire`): the record through the input hook on
+    /** One ring gesture as the glasses take it (the shell rigs' `fire`): the record through the input hook on
      *  both lenses in one hold of the model's lock, the clock read inside it, then the ring's own stock message [stockType]
      *  behind the 115 the hook sent (`FIRMWARE.md` §6.1: the hook runs before the stock dispatcher). Returns the fire's
      *  time on [clock]. */
@@ -91,14 +91,14 @@ class SimTransport(
     override fun linkKeepable(): Boolean = linkUp
     override suspend fun adoptLink(): String? = if (linkUp) null else "the sim's link ended in the gap"
 
-    /** 0.64: `sim = …` moves the firmware MODEL's knobs — it exists so the low-battery notice and every
+    /** `sim = …` moves the firmware MODEL's knobs — it exists so the low-battery notice and every
      *  new wear / case note can be driven on the SIM target (the phone's included) with nothing on a
      *  radio. Every other probe is the base's.
      *
      *    sim = battery=N (0..100) | charging=on|off | worn=yes|no | wearswitch=on|off | case=docked|out
      *
-     *  A knob the device-info READ reports (battery, charging, wearswitch) queues ONE READ at once (the
-     *  P4 review's finding 17): on the modeled-timing simulator the next one is the poll's, up to a
+     *  A knob the device-info READ reports (battery, charging, wearswitch) queues ONE READ at once:
+     *  on the modeled-timing simulator the next one is the poll's, up to a
      *  minute away. `worn` and `case` are pushes of the model's own, when it has one to send. */
     override fun devProbe(name: String, value: String) {
         if (name != "sim") return super.devProbe(name, value)
@@ -137,15 +137,15 @@ class SimTransport(
         sim.attachListener(object : GlassFirmwareSim.SimDiag {
             override fun event(kind: String, detail: String) {
                 Log.w("sim/$kind", detail)
-                // the mirror tee's seven kinds (CfwTransportBase's listener); `image` (P5 item 18, the one-sibling
-                // sweep's OS-7) is the model's word for interleaved fragments and an image with no layout
+                // the mirror tee's seven kinds (CfwTransportBase's listener); `image` is the model's word for
+                // interleaved fragments and an image with no layout
                 if (kind in setOf("decode", "fid", "session", "msgid", "compressmode", "abort", "image"))
                     emitFault(kind, detail)
             }
 
             override fun notify(arm: Arm, packet: ByteArray) {
                 // a test may LOSE a packet on the way back (an ack that never
-                // arrives is the phone path's commonest fault, §33.4)
+                // arrives is the phone path's commonest fault)
                 if (notifyFilter?.invoke(arm, packet) == false) return
                 val u = up
                 if (u == null) onNotifyPacket(arm, packet) else u.trySend(clock() + timing.upMs to { onNotifyPacket(arm, packet) })

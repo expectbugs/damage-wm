@@ -3,12 +3,12 @@ package wm.damage.core.shell
 import wm.damage.core.util.Log
 
 /**
- * Build RA-1 (`REPLAN.md` §17.4 item R-a; `HANDOFF.md` §92.9): the liveness supervisor of the shell's loop.
+ * The liveness supervisor of the shell's loop (`REPLAN.md` §17.4 item R-a).
  *
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC. The shell's loop is
  * one coroutine that takes one message at a time ([Shell]'s `loop`). A handler that never returns stops input and
- * drawing for good — the glasses keep their last frame — and before this build only a restart by hand cleared it
- * (§92.9: an unbounded loop of that kind was found in the compositor's hold loop; fixed, but the class had no net).
+ * drawing for good — the glasses keep their last frame — and without a supervisor only a restart by hand clears it
+ * (an unbounded loop of that kind is a real class: one was found in the compositor's hold loop).
  *
  * [LoopTurns] is the measure: the loop marks the start and the end of each turn (one message: its handler and the
  * pump after it). [LoopWatch] is the supervisor on a thread of its own: when ONE turn has been open past [STUCK_MS]
@@ -142,8 +142,8 @@ class LoopWatch(
         return true
     }
 
-    /** The record first, then the log lines; [end] in a `finally` (the review's finding 1: a log sink that threw
-     *  skipped it, and the watcher stopped with the loop still stuck). */
+    /** The record first, then the log lines; [end] in a `finally` (a log sink that throws would otherwise
+     *  skip it, and the watcher would stop with the loop still stuck). */
     private fun act(t: LoopTurns.Turn, now: Long) {
         try {
             val what = t.what()
@@ -170,13 +170,13 @@ class LoopWatch(
     companion object {
         /**
          * One turn open this long, in running time, is stuck. The evidence (phone, measured): over 12,952 `loop`
-         * notes of 2026-11-12 to 11-18 the longest handler held the loop 1,241.5 ms and the longest pump 323.6 ms;
-         * the `slow` notes of the pulled journals reach 720 ms, and the cited 484 ms (§92.1) and 365 ms (§91.7). A
+         * notes of one week the longest handler held the loop 1,241.5 ms and the longest pump 323.6 ms;
+         * the `slow` notes of the pulled journals reach 720 ms, and earlier records 484 ms and 365 ms. A
          * session start is not a turn (it runs on the keeper's coroutine), nor is a staging (it is paced across
          * pumps). The one bounded wait known inside a turn is the PC's `--transport remote` dev path: a flush's
          * write parks the pump until the seam-quiet decision, `SEAM_QUIET_MS` (20 s) plus its 2 s pacing. 30 s is
          * above that and about 19 times the longest turn measured; what it costs is up to 30 s (plus one period)
-         * of a frozen picture before the restart, against a stall that lasted until he restarted the app by hand.
+         * of a frozen picture before the restart, against a stall that would last until he restarts the app by hand.
          */
         const val STUCK_MS = 30_000L
         /** How often the watcher looks: a stall is acted on between [STUCK_MS] and one period after it. */
@@ -186,7 +186,7 @@ class LoopWatch(
         /** The status the PC's hook ends the JVM with (any status is restarted; supervise-daemon only logs it). */
         const val EXIT_STATUS = 70
         /**
-         * The shell's code on the JVM: the class `Shell`, and the class of each file its functions were cut into
+         * The shell's code on the JVM: the class `Shell`, and the class of each file that holds its functions
          * (an extension `fun Shell.x` in `ShellPump.kt` runs in `ShellPumpKt`). A list, not a `Shell…Kt` pattern: the
          * package holds other `Shell…` classes (the keeper, the settings, the state, the stall's own exception) whose
          * frames are not the loop's, and a pattern would take any file of theirs that gained a top-level function.

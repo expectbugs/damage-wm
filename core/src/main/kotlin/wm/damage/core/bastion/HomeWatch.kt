@@ -9,8 +9,8 @@ import kotlinx.coroutines.launch
 import wm.damage.core.util.Log
 
 /**
- * The phone's own network, as the "home unreachable" judge needs it (R6 §4, P10). Implemented by the APK
- * (`NetState`, package D: a validated non-VPN network, its blocked status, when it came up, a VPN present); a
+ * The phone's own network, as the "home unreachable" judge needs it. Implemented by the APK
+ * (`NetState`: a validated non-VPN network, its blocked status, when it came up, a VPN present); a
  * stand-in in the tests. Read once per tick; written by the platform's callback thread.
  */
 interface NetFacts {
@@ -26,7 +26,7 @@ interface NetFacts {
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * "Home unreachable" (build W, R6 §4, P9; the lead's decisions A.5, B.2): the phone says so when the PC at home has
+ * "Home unreachable": the phone says so when the PC at home has
  * sent nothing on the bus watcher's channel for the phone-owned `Home unreachable` row's minutes WHILE the phone
  * itself has internet. It names no cause — an inverter stop, the uplink, the PC off or stalled, the service stopped,
  * either tailnet end — because it cannot tell them apart.

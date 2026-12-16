@@ -17,7 +17,7 @@ import wm.damage.core.wire.EvenHubMsg
 
 /**
  * The on-phone lens replica + touch ring. Renders one lens of the transport's
- * MIRROR (HANDOFF.md §8.2) with the green micro-LED mapping — the firmware
+ * MIRROR with the green micro-LED mapping — the firmware
  * model fed the exact bytes the transport wrote, whether the driver is the
  * phone's own shell or a PC shell over the seam. The phone screen is
  * high-DPI, so the 640x480 frame scales by an INTEGER factor to fit — labeled
@@ -47,8 +47,8 @@ class LensView(
 
     private var accumulatedDrag = 0f
     /** A long-press was reported and the finger is still down: the lift sends
-     *  the release event, so the §1.3 chord window runs from letting go on
-     *  this replica too (2026-08-30). */
+     *  the release event, so the `DESIGN.md` §1.3 chord window runs from
+     *  letting go on this replica too. */
     private var longPressHeld = false
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {

@@ -14,10 +14,10 @@ import wm.damage.core.text.TextRasterizer
 import wm.damage.core.text.Wrap
 
 /*
- * The popover family's block renderer (`POPOVER.md` §3.2, §3.6; stage P4b, D96 items 10–12). A box's body is a list of [Block]s laid
+ * The popover family's block renderer (`POPOVER.md` §3.2, §3.6). A box's body is a list of [Block]s laid
  * out as lines of one pitch, its rows stand under it, and [BodyText] is the one paint of both: a menu's rows, a notice's body and
- * rows, a confirm's body and rows, a deck. POP P6b (D209 ruling 3): a deck from Claude adds list items, quotes, code (`mono`)
- * and tables reflowed as cards ([DeckDoc] reads them from the deck's scope). POP P6d (D217): a chart from the deck's own numbers,
+ * rows, a confirm's body and rows, a deck. A deck from Claude adds list items, quotes, code (`mono`)
+ * and tables reflowed as cards ([DeckDoc] reads them from the deck's scope). A chart from the deck's own numbers,
  * a line kind with its own height — the body still counts lines of one pitch, a tall block is several of them ([Art]), so a
  * notch moves it by a line as it moves text and nothing is cut.
  */
@@ -32,18 +32,18 @@ sealed class Block {
     class Kv(val key: String, val value: String) : Block()
     /** A thin line across the body, one pitch high. */
     data object Rule : Block()
-    /** POP P6b: a list item at [depth] (1 = the top level): a drawn bullet before its words, or — an ordered item, whose marker
-     *  is its first words ("1. Build", P6aF) — that marker; its other lines hang under its words. */
+    /** A list item at [depth] (1 = the top level): a drawn bullet before its words, or — an ordered item, whose marker
+     *  is its first words ("1. Build") — that marker; its other lines hang under its words. */
     class Item(val text: String, val depth: Int = 1) : Block()
-    /** POP P6b: words quoted from elsewhere, set in from a rule at their left. */
+    /** Words quoted from elsewhere, set in from a rule at their left. */
     class Quote(val text: String) : Block()
-    /** POP P6b: code and other column-set text, in the mono face: '\n' and leading spaces kept, wrapped at the box's width —
+    /** Code and other column-set text, in the mono face: '\n' and leading spaces kept, wrapped at the box's width —
      *  nothing cut, no sideways scroll. */
     class Mono(val text: String) : Block()
-    /** POP P6b: a table reflowed as cards ("tables reflow", `POPOVER.md` §5.1) — one card a row, each cell by its header's name
+    /** A table reflowed as cards ("tables reflow", `POPOVER.md` §5.1) — one card a row, each cell by its header's name
      *  as a [Kv] line (the cell under the name where the two do not fit on one line), a rule between two cards. */
     class Table(val header: List<String>, val rows: List<List<String>>) : Block()
-    /** POP P6d: a chart from the deck's own numbers — [form] `bars` (a bar a line, its label and value beside it), `line` (a
+    /** A chart from the deck's own numbers — [form] `bars` (a bar a line, its label and value beside it), `line` (a
      *  plot of [values] in order, the highest and lowest above and below it, the first and last named) or `gauge` (one value on
      *  its scale [min]..[max]). [labels] and [values] as the deck wrote them: a value's digits are its own, never rounded; [unit]
      *  follows each. */
@@ -72,7 +72,7 @@ sealed class Block {
         }
     }
 
-    /** POP P6d (D217 ruling 4): a picture the PC made for the card, at [ref] (`decks/<id>/<k>`), [w] by [h] px — 0 by 0: the PC
+    /** A picture the PC made for the card, at [ref] (`decks/<id>/<k>`), [w] by [h] px — 0 by 0: the PC
      *  holds none for its place. Its [pixels] come by address after the card, set on the shell's loop; until they are here its
      *  place, held at its height, says [say] (one of [WORDS]). */
     class Image(val ref: String, val w: Int, val h: Int) : Block() {
@@ -106,7 +106,7 @@ sealed class Block {
 }
 
 /**
- * POP P6b (D209 rulings 2, 3): a deck's card as the glasses draw it — its title and blocks, read from the deck's scope
+ * A deck's card as the glasses draw it — its title and blocks, read from the deck's scope
  * (`decks/<id>`: `title` and `document.blocks`, `CONTRACT.md` §3.2) that the presenter fetched. A block of a kind this build does
  * not draw (the PC refuses those at the raise: a deck kept by a newer PC) is said in words where it stands, never left out.
  */
@@ -138,7 +138,7 @@ class DeckDoc(val title: String, val blocks: List<Block>) {
             }
         }
 
-        /** POP P6d: `{chart, unit?, rows [[label, number]], min?, max?}` as the PC describes it — a number kept as the deck wrote
+        /** `{chart, unit?, rows [[label, number]], min?, max?}` as the PC describes it — a number kept as the deck wrote
          *  it (its literal); null where it does not read (said where it stands). */
         private fun chart(b: JsonObject): Block.Chart? = try {
             val rows = (b["rows"] as? JsonArray).orEmpty().map { r ->
@@ -153,7 +153,7 @@ class DeckDoc(val title: String, val blocks: List<Block>) {
         private fun number(e: kotlinx.serialization.json.JsonElement?): String? =
             (e as? JsonPrimitive)?.takeIf { !it.isString && it.content.toDoubleOrNull()?.isFinite() == true }?.content
 
-        /** POP P6d: a picture's place — its address, and its size where the PC holds one (both or neither). */
+        /** A picture's place — its address, and its size where the PC holds one (both or neither). */
         private fun image(b: JsonObject): Block.Image? {
             val ref = str(b, "ref") ?: return null
             val w = (b["w"] as? JsonPrimitive)?.intOrNull ?: 0
@@ -167,21 +167,21 @@ class DeckDoc(val title: String, val blocks: List<Block>) {
 }
 
 /**
- * POP P6a (D201 L5, L6): what a deck from outside the WM may hold — ONE list of the document kinds (`CONTRACT.md` §3.2, by
- * their names on the wire) this presenter draws today, and the faces a deck's words are drawn in. The PC refuses a deck
+ * What a deck from outside the WM may hold — ONE list of the document kinds (`CONTRACT.md` §3.2, by
+ * their names on the wire) this presenter draws, and the faces a deck's words are drawn in. The PC refuses a deck
  * holding a kind outside [KINDS], or a character its face cannot draw, at the raise and in words (the asker is a program
- * and can rewrite). P6b and P6d extend [KINDS] as [Block] grows.
+ * and can rewrite). A new [Block] kind extends [KINDS].
  */
 object DeckVocabulary {
     val KINDS: Set<String> = setOf("heading", "para", "kv", "rule", "item", "quote", "mono", "table", "chart", "image")
-    /** POP P6d: the most rows a chart holds — a pixel each across the card's body at 100 % ([BodyText.CHART_W]). */
+    /** The most rows a chart holds — a pixel each across the card's body at 100 % ([BodyText.CHART_W]). */
     const val MAX_CHART_ROWS = BodyText.CHART_W
     /** The box's title band. */
     val TITLE_FACE = FontSpec(Face.SYSTEM, 13, bold = true)
     /** The body's lines and the rows. */
     val BODY_FACE = FontSpec(Face.SYSTEM, 17)
 
-    /** POP P6aF (D206 point 3): every face the glasses may draw a deck's words in — each of [Face.entries], plain and bold.
+    /** Every face the glasses may draw a deck's words in — each of [Face.entries], plain and bold.
      *  The chrome follows his Global `Font`, which he may change after the PC took a deck (decks are kept), so a deck is
      *  held against all of them at the PC, once. */
     val FACES: List<FontSpec> = Face.entries.flatMap { f -> listOf(false, true).map { b -> FontSpec(f, BODY_FACE.sizePx, bold = b) } }
@@ -212,21 +212,21 @@ object DeckVocabulary {
 /** A body's words in one line: what a notice says where the deck could not open. */
 fun List<Block>.said(): String = map { it.words() }.filter { it.isNotEmpty() }.joinToString(" · ")
 
-/** POP P5: what an ask's choice row draws before its words ([BodyText.row]) — a check (several may be ticked) or a radio (one). */
+/** What an ask's choice row draws before its words ([BodyText.row]) — a check (several may be ticked) or a radio (one). */
 enum class RowMark { NONE, CHECK, CHECKED, RADIO, RADIOED }
 
 /** One line of a laid-out body ([BodyText.lines]): [text] from the left — [indent] px in at [level] — and [value] at the right end.
- *  POP P6b: [mark] draws a list item's bullet before it, [bar] a quote's rule at the body's left; [face] is the line's own face
+ *  [mark] draws a list item's bullet before it, [bar] a quote's rule at the body's left; [face] is the line's own face
  *  (a code line's mono), null the body's. */
 class BodyLine(val text: String, val level: Int, val indent: Int = 0, val value: String = "", val rule: Boolean = false,
                val mark: Boolean = false, val bar: Boolean = false, val face: FontSpec? = null,
-               /** POP P6d: [value]'s level; flat [fills] inside the line (a chart's bar, a gauge's track); [art]'s [slice]. */
+               /** [value]'s level; flat [fills] inside the line (a chart's bar, a gauge's track); [art]'s [slice]. */
                val valueLevel: Int = Level.BODY, val fills: List<Fill> = emptyList(), val art: Art? = null, val slice: Int = 0)
 
-/** POP P6d: a flat fill inside a body line, [x] from the body's left and [y] from the line's top. */
+/** A flat fill inside a body line, [x] from the body's left and [y] from the line's top. */
 class Fill(val x: Int, val y: Int, val w: Int, val h: Int, val level: Int)
 
-/** POP P6d (D217 ruling 2): pixels laid over [lines] lines of the body, each line drawing its own pitch-tall slice — a block with
+/** Pixels laid over [lines] lines of the body, each line drawing its own pitch-tall slice — a block with
  *  its own height, scrolled by the same notch as text: a line chart's [plot], drawn with the card, or a picture's [image], whose
  *  pixels come after it (until then its place says its words, [said] each wrapped at the card's width). */
 class Art(val lines: Int, private val plot: Gray8? = null, val image: Block.Image? = null, val said: Map<String, List<String>> = emptyMap()) {
@@ -234,7 +234,7 @@ class Art(val lines: Int, private val plot: Gray8? = null, val image: Block.Imag
 }
 
 /**
- * A popover's body and rows (D96 item 10). The body: whole, its case kept, one pitch; lines past those in sight are reached by the
+ * A popover's body and rows. The body: whole, its case kept, one pitch; lines past those in sight are reached by the
  * cursor's walk ([walk]), and the box's bottom rule says where in them it is ([scrollRule]). [ink] maps a level to what the surface
  * draws it at (a notice's before its focus).
  */
@@ -246,22 +246,21 @@ class BodyText(private val text: TextRasterizer) {
     private fun ink(): Int = text.metrics(font).let { it.ascent + it.descent }
 
     /** MEASURED from the chrome face, even (the box is a damage rect) and never under its ink: 24 at the design's floor, the ink rounded
-     *  UP above it. POP P7c: rounded down, an odd ink (Clear Sans 17 inks 25, measured) left each row's record one px inside the next
-     *  row's, and a cached rect's growth climbed the box a row a pass and gave up — the rows went as pixels (`CLAUDE.md`: a band is
+     *  UP above it: rounded down, an odd ink (Clear Sans 17 inks 25, measured) would leave each row's record one px inside the
+     *  next row's, and a cached rect's growth would climb the box a row a pass and give up — the rows as pixels (`CLAUDE.md`: a band is
      *  sized from the face's measured ink). */
     fun pitch(): Int = maxOf(24, (ink() + 1) / 2 * 2)
 
-    /** POP P7c: what a box's width grows by with the face (review §29, [MenuSurface]'s width): the ink on the grid rounded DOWN, as the
-     *  width has read it since — the row of gap the pitch adds over an odd ink is not a larger face. */
+    /** What a box's width grows by with the face ([MenuSurface]'s width): the ink on the grid rounded DOWN —
+     *  the row of gap the pitch adds over an odd ink is not a larger face. */
     fun faceH(): Int = maxOf(24, ink() / 2 * 2)
 
     /** [s] as it is drawn: each paragraph substituted (a character the face lacks, a control code, becomes its `?`), '\n' kept. */
     private fun drawn(s: String): String = s.split('\n').joinToString("\n") { Draw.dynamic(text, it, font) }
 
     /**
-     * [blocks] at the width [w], wrapped on the string [paint] DRAWS (R3, review 2 2A-1), '\n' kept for the wrap. A raw wrap
-     * measured a joiner as 0 px; drawn as an 8 px `?`, a line that filled the width came back wider and `Draw.fit` cut its tail, on
-     * no other line.
+     * [blocks] at the width [w], wrapped on the string [paint] DRAWS, '\n' kept for the wrap. A raw wrap would measure
+     * a joiner as 0 px; drawn as an 8 px `?`, a line that filled the width would come back wider and `Draw.fit` cut its tail.
      */
     fun lines(blocks: List<Block>, w: Int): List<BodyLine> {
         val mono by lazy { monoFace() }
@@ -291,7 +290,7 @@ class BodyText(private val text: TextRasterizer) {
     }
 
     /**
-     * POP P6d (D217 ruling 3): a chart's lines at the width [w], its words and digits the deck's own, drawn as text (the cached
+     * A chart's lines at the width [w], its words and digits the deck's own, drawn as text (the cached
      * path where `Cached text` is on), its marks flat fills of the 16 grays. `bars`: a bar a line — its label, the bar and its
      * value beside each other where the widest label takes at most two fifths of the width and a bar keeps [MIN_BAR] px; else
      * each label and value as a figure beside its name ([kv]) with the bar on a line under it, the whole width. A bar runs from
@@ -300,7 +299,7 @@ class BodyText(private val text: TextRasterizer) {
      * marked), the lowest value, then the first and the last value beside their labels. `gauge`: the value beside its label,
      * the track with the value's share filled, the scale's two ends.
      */
-    /** POP P6d (D217 ruling 4): a picture's place — as many lines as its height takes (or as its longest words wrap to, where
+    /** A picture's place — as many lines as its height takes (or as its longest words wrap to, where
      *  more), held from the first paint, so its pixels landing move no line. */
     private fun picture(b: Block.Image, wrapped: (String) -> List<String>): List<BodyLine> {
         val said = Block.Image.WORDS.associateWith(wrapped)
@@ -355,7 +354,7 @@ class BodyText(private val text: TextRasterizer) {
         }
     }
 
-    /** POP P6d: a line chart's plot, [w] by [h]: [v] in order across the width (the first at the left edge, the last at the right),
+    /** A line chart's plot, [w] by [h]: [v] in order across the width (the first at the left edge, the last at the right),
      *  the highest at the top and the lowest at the bottom ([PLOT_PAD] in from each), joined by a 2 px line, the last marked. */
     private fun plot(v: List<Double>, w: Int, h: Int): Gray8 {
         val g = Gray8(w, h)
@@ -370,7 +369,7 @@ class BodyText(private val text: TextRasterizer) {
         return g
     }
 
-    /** POP P6b: a list item's lines — the bullet's room (or an ordered item's marker) [ITEM_MARK] in from its depth's indent, its
+    /** A list item's lines — the bullet's room (or an ordered item's marker) [ITEM_MARK] in from its depth's indent, its
      *  words wrapped beside it and every further line hung under the words. */
     private fun item(b: Block.Item, w: Int): List<BodyLine> {
         val base = (b.depth - 1).coerceIn(0, MAX_DEPTH) * ITEM_STEP
@@ -384,7 +383,7 @@ class BodyText(private val text: TextRasterizer) {
             .mapIndexed { i, s -> if (i == 0) BodyLine(marker + s, Level.BODY, base) else BodyLine(s, Level.BODY, base + mw) }
     }
 
-    /** POP P6b: the mono face at the largest size up to the body's whose MEASURED ink fits the body's pitch — the body's lines are
+    /** The mono face at the largest size up to the body's whose MEASURED ink fits the body's pitch — the body's lines are
      *  one pitch, so a code line stands in it like any other. */
     fun monoFace(): FontSpec {
         val p = pitch()
@@ -393,7 +392,7 @@ class BodyText(private val text: TextRasterizer) {
         return FontSpec(Face.MONO, s)
     }
 
-    /** POP P6b: [s]'s lines in [f], each wrapped at [w] (nothing cut): a line wider than [w] breaks after its last space that leaves
+    /** [s]'s lines in [f], each wrapped at [w] (nothing cut): a line wider than [w] breaks after its last space that leaves
      *  more than its indent on the line, else at the last character that fits; its spaces are kept. */
     internal fun monoLines(s: String, w: Int, f: FontSpec): List<String> {
         val out = ArrayList<String>()
@@ -403,11 +402,11 @@ class BodyText(private val text: TextRasterizer) {
             var left = line.codePointCount(0, line.length)   // the rest's code points: the rest is line[p, end)
             var p = 0
             while (p < line.length) {
-                // POP P6bF (review item 7): the longest head of the rest that fits, by the search as it was over every code point of
+                // the longest head of the rest that fits, as a search over every code point of
                 // the rest — but a head is measured only inside a window that grows until it measures past TWICE the width: no
                 // longer head comes back from there (a head is not always narrower than a longer one: AWT kerns a string holding a
-                // combining mark), so one past the window is answered "does not fit" unmeasured. It measured its whole rest a line
-                // at a time; the same lines now (`WrapWindowTest`)
+                // combining mark), so one past the window is answered "does not fit" unmeasured; the lines
+                // are those a measure of the whole rest gives (`WrapWindowTest`)
                 val bounds = ArrayList<Int>()            // the rest's code point ends, as far as the window reaches
                 var e = p
                 var whole = false
@@ -455,7 +454,7 @@ class BodyText(private val text: TextRasterizer) {
 
     /** The lines from [scroll] on, [visible] of them, the first's top at [y]; none that passes [bottom] (an unfurl's step).
      *  FITTED, not drawn raw: the wrap already fits the width, and the fit is what makes a residue impossible rather than a
-     *  matter of the two widths agreeing (review 2026-09-03). Returns how many were drawn. POP P6e: [landed], the picture lines
+     *  matter of the two widths agreeing. Returns how many were drawn. [landed]: the picture lines
      *  drawn by their index in [lines] (null: all). */
     fun paint(g: Gray8, x: Int, y: Int, w: Int, lines: List<BodyLine>, scroll: Int, visible: Int, bottom: Int, ink: (Int) -> Int = { it },
               landed: Set<Int>? = null): Int {
@@ -468,8 +467,8 @@ class BodyText(private val text: TextRasterizer) {
             val art = l.art
             if (l.rule) g.fillRect(x, top + pitch / 4 * 2, w, 2, ink(l.level))
             else if (art != null) {
-                // POP P6d: the line's own slice of the block's pixels, centred in the body
-                // POP P6d: a picture's line before its pixels came says its words; one whose pixels have not landed is held blank
+                // the line's own slice of the block's pixels, centred in the body
+                // a picture's line before its pixels came says its words; one whose pixels have not landed is held blank
                 val px = art.pixels()
                 val y0 = l.slice * pitch
                 if (px == null) art.said[art.image?.say]?.getOrNull(l.slice)?.let { t ->
@@ -479,7 +478,7 @@ class BodyText(private val text: TextRasterizer) {
             } else Draw.fit(g, text, x + l.indent, top, Draw.dynamic(text, l.text, f), ink(l.level), f, w - l.indent, ink(Level.DIM))
             for (r in l.fills) g.fillRect(x + r.x, top + r.y, r.w, r.h, ink(r.level))
             if (l.value.isNotEmpty()) Draw.right(g, text, x + w, top, l.value, ink(l.valueLevel), font)
-            // POP P6b: drawn, never a glyph (SYM002): a bullet at the middle of the words' ink, a quote's rule down its line
+            // drawn, never a glyph (SYM002): a bullet at the middle of the words' ink, a quote's rule down its line
             if (l.mark) g.fillRect(x + l.indent - ITEM_MARK + 4, top + text.metrics(font).ascent * 2 / 3 - 2, 4, 4, ink(Level.MID))
             if (l.bar) g.fillRect(x + 2, top, 2, minOf(pitch, bottom - top), ink(Level.DIM))
             n++
@@ -490,21 +489,21 @@ class BodyText(private val text: TextRasterizer) {
     /**
      * One row of a box at [x], [w] wide, its words' top at [y]: the cursor's lead mark and bright label ([selected]), a row that does
      * not act at the rest level, the [detail] at the right. Every string is DYNAMIC (file names, torrent names, tracker text):
-     * sanitized against THIS surface's rasterizer and the exact spec it draws with (review 2026-09-01 R2-W6). POP P5: an ask's
+     * sanitized against THIS surface's rasterizer and the exact spec it draws with. An ask's
      * choice draws its [mark] before its words ([MARK_W] of the row's room); [cont] is a wrapped row's next line — its words only,
-     * at the first line's level and indent; [lead] the cursor's mark (POP P5F: also on a tall row's first line in sight).
+     * at the first line's level and indent; [lead] the cursor's mark (also on a tall row's first line in sight).
      */
     fun row(g: Gray8, x: Int, y: Int, w: Int, label: String, detail: String, selected: Boolean, enabled: Boolean, ink: (Int) -> Int = { it },
             mark: RowMark = RowMark.NONE, cont: Boolean = false, lead: Boolean = selected && !cont) {
         if (lead) Icons.tri(g, x + 6, y + 4, 11, ink(Level.MID))      // focus as brightness plus a small drawn lead mark
         val markW = if (mark == RowMark.NONE) 0 else MARK_W
-        // the detail is CAPPED to half the box (review 2026-09-01 F2): an unbounded right-align walked left past the box,
+        // the detail is CAPPED to half the box: an unbounded right-align would walk left past the box,
         // painting outside the damage rect and the plane-0 region — undamaged composed ink the mirror check cannot see,
         // shipped as garbage later
         val full = if (detail.isEmpty()) "" else Draw.dynamic(text, detail, fDetail)
         val shown = if (full.isEmpty()) "" else fitEnd(full, fDetail, (w / 2 - 12).coerceAtLeast(0))
-        // a detail cut at its HEAD gets the drawn continuation mark on that edge (review §29, the live walk: "nothing queued"
-        // read "othing queued" at 130 % with nothing to say it was cut — the §2.4 r3 rule applies to the tail-keeping fit too)
+        // a detail cut at its HEAD gets the drawn continuation mark on that edge (without it "nothing queued"
+        // reads "othing queued" at 130 % with nothing to say it was cut — the §2.4 r3 rule applies to the tail-keeping fit too)
         val cut = shown.length < full.length
         val taken = if (shown.isEmpty()) 0 else text.measure(shown, fDetail) + 8 + (if (cut) 12 else 0)
         val lv = when { !enabled -> Level.REST; selected -> Level.HEAD; else -> Level.BODY }
@@ -524,9 +523,9 @@ class BodyText(private val text: TextRasterizer) {
 
     /** Fit [s] into [maxW] keeping its END (a path/name's tail is the
      *  distinctive part); the caller's row label carries the mark. Cuts on
-     *  CODE-POINT boundaries — takeLast on a char index split surrogate
-     *  pairs — and binary-searches the fit (log-n measures per paint, was
-     *  n² for a long path detail) (R2#20a). */
+     *  CODE-POINT boundaries — takeLast on a char index splits surrogate
+     *  pairs — and binary-searches the fit (log-n measures per paint, not
+     *  n² for a long path detail). */
     private fun fitEnd(s: String, f: FontSpec, maxW: Int): String {
         if (maxW <= 0) return ""
         if (text.measure(s, f) <= maxW) return s
@@ -550,16 +549,16 @@ class BodyText(private val text: TextRasterizer) {
         /** Between a key and its value on one line, at least; how far in a value that has its own lines stands. */
         private const val KV_GAP = 12
         private const val KV_INDENT = 16
-        /** POP P6b: a list item's bullet room, each level of depth's step (the deepest drawn as [MAX_DEPTH] + 1), a quote's indent
+        /** A list item's bullet room, each level of depth's step (the deepest drawn as [MAX_DEPTH] + 1), a quote's indent
          *  from its rule, and the least mono size before the box's width is the code's only bound. */
         const val ITEM_MARK = 16
         const val ITEM_STEP = 16
         const val MAX_DEPTH = 3
         const val QUOTE_INDENT = 12
         private const val MONO_MIN = 10
-        /** POP P6bF: [monoLines]' first window, in code points; it doubles until it measures past twice the width. */
+        /** [monoLines]' first window, in code points; it doubles until it measures past twice the width. */
         private const val MONO_HEAD = 32
-        /** POP P6d: a chart asks the card's width at 100 % (the confirm's 320 less its margins); a bar keeps [MIN_BAR] px beside
+        /** A chart asks the card's width at 100 % (the confirm's 320 less its margins); a bar keeps [MIN_BAR] px beside
          *  its label and value, [CHART_GAP] apart; a line chart's plot is [PLOT_LINES] lines tall, its values [PLOT_PAD] in from
          *  its top and bottom. */
         const val CHART_W = 304
@@ -567,7 +566,7 @@ class BodyText(private val text: TextRasterizer) {
         const val CHART_GAP = 8
         const val PLOT_LINES = 4
         private const val PLOT_PAD = 3
-        /** An ordered item's marker, kept as its first words by the PC's parse (P6aF): "1. ", "2) ". */
+        /** An ordered item's marker, kept as its first words by the PC's parse: "1. ", "2) ". */
         private val ORDERED = Regex("^(\\d{1,9}[.)]) (.*)$", RegexOption.DOT_MATCHES_ALL)
 
         /** The box's bottom rule carries the scroll position within the message (§4.5): nothing where every line is in sight. */
@@ -580,12 +579,12 @@ class BodyText(private val text: TextRasterizer) {
         /** The cursor's row while it walks the body's hidden lines: on the body, no row marked. */
         const val ON_BODY = -1
 
-        /** POP P5: a marked row's words stand this far right of an unmarked row's; the mark is [MARK_D] square. */
+        /** A marked row's words stand this far right of an unmarked row's; the mark is [MARK_D] square. */
         const val MARK_W = 20
         const val MARK_D = 12
 
         /**
-         * R4 (`POPOVER.md` §3.5: "Scroll moves the row cursor … or scrolls the body"): one walk over the body's [hidden]
+         * `POPOVER.md` §3.5 ("Scroll moves the row cursor … or scrolls the body"): one walk over the body's [hidden]
          * lines — each a scroll position, top first — and then the [rows], wrapping at both ends. A body that fits adds no
          * stop; one with no rows (a deck) stops at its ends. Takes and returns (row, scroll).
          */
@@ -599,12 +598,12 @@ class BodyText(private val text: TextRasterizer) {
 }
 
 /**
- * DECK (`POPOVER.md` §3.1; D96 item 11): blocks to read and nothing to choose — no row, so nothing in it looks selectable. A spec of
+ * DECK (`POPOVER.md` §3.1): blocks to read and nothing to choose — no row, so nothing in it looks selectable. A spec of
  * the menu's surface, so it opens, dims and closes as a menu does ([ShellServices.openMenu]); [PopoverKind.DECK] on the stack. A
  * notch moves its body by a line, a tap closes it as a double-tap does. [title] and the keys are our own words: one the face
  * cannot draw refuses the spawn ([MenuSurface.requireFits]); the rest is data, and a character the face lacks shows as `?`.
  *
- * POP P6b: [data] — a card from an agent (`DeckDoc`): its title and keys are its words, not ours, so a character the face lacks
+ * [data] — a card from an agent (`DeckDoc`): its title and keys are its words, not ours, so a character the face lacks
  * shows as `?` there too, and nothing refuses the card for it (a title wider than the widest box is the shell's to move:
  * `Shell.cardSpec`).
  */

@@ -92,7 +92,7 @@ object Pb {
                     i += ln
                     // `i <= data.size` holds here, so the subtraction cannot go below 0. A ten-byte varint with
                     // bit 63 set is a negative Long, which `i + len > data.size` let through to `copyOfRange`
-                    // as an IndexOutOfBoundsException that no parser catches (0.64 R2, the review's RG-2).
+                    // as an IndexOutOfBoundsException that no parser catches.
                     if (len < 0 || len > data.size - i)
                         throw IllegalArgumentException("field $field length $len overruns buffer")
                     out += Field(field, null, data.copyOfRange(i, i + len.toInt()), 2)
@@ -125,6 +125,6 @@ object Pb {
         fields(data).firstOrNull { it.field == field && it.bytes != null }?.bytes
 
     /** [wireType] distinguishes fixed32/fixed64 (5/1) from true varints (0) —
-     *  both land in [varint]; re-encoders must not conflate them (L8). */
+     *  both land in [varint]; re-encoders must not conflate them. */
     data class Field(val field: Int, val varint: Long?, val bytes: ByteArray?, val wireType: Int = 0)
 }

@@ -13,10 +13,10 @@ import wm.damage.core.util.Exec
 import wm.damage.core.util.Log
 
 /**
- * Theme icons from the user's OWN desktop theme (2026-09-01, Adam: "use the
- * same icon set I currently use on my xfce4 desktop … converted to greyscale
- * for the G2" — Papirus-Dark on beardos, the DARK variant being exactly right
- * for an additive black-transparent panel). PERSONAL LANE like the FF1 assets:
+ * Theme icons from the user's OWN desktop theme (the icon set of his xfce4
+ * desktop, converted to greyscale for the G2 — Papirus-Dark on beardos, the
+ * DARK variant being exactly right for an additive black-transparent
+ * panel). PERSONAL LANE like the FF1 assets:
  * nothing is baked into the repo or APK — this reads the installed theme at
  * runtime, converts, caches, and serves the phone over the content port; the
  * drawn set stays the fallback and the release path.
@@ -25,13 +25,13 @@ import wm.damage.core.util.Log
  * theme from xfconf, its `Inherits` chain (Papirus-Dark → breeze-dark →
  * hicolor), sized directories in BOTH layouts — Papirus-style
  * `64x64/mimetypes` and breeze-style `mimetypes/64` (sizes discovered per
- * layout — review 2026-09-01: root-only discovery made category-first themes
+ * layout — root-only discovery would leave category-first themes
  * unreachable) — plus `scalable`. SVGs rasterize through `rsvg-convert`
  * (ImageMagick as fallback) via the deadlock-proof [Exec]; PNGs decode
  * directly. Results are 8-bit luminance composited toward black, box-sampled
  * square, cached in memory and on disk (`~/.damage/icons/<theme>/<size>/`).
  *
- * Failure discipline (review 2026-09-01): a CLEAN miss (the theme has no such
+ * Failure discipline: a CLEAN miss (the theme has no such
  * icon) caches as [missing] permanently; a FAILURE (tool refused, IO hiccup)
  * only pauses that key for [RETRY_PACING_MS] — an emerge replacing theme
  * files or one bad moment must not latch drawn icons for an all-day service.
@@ -46,7 +46,7 @@ class ThemeIcons(
     private val cacheDir: Path,
     themeOverride: String? = null,
     private val onLoaded: () -> Unit = {},
-    /** Where themes are looked for (C3 X1W: `--wheel-icons` reads the system's directory only). */
+    /** Where themes are looked for (`--wheel-icons` reads the system's directory only). */
     roots: List<Path> = ICON_ROOTS,
 ) : IconSource, IconResolver {
 
@@ -73,9 +73,9 @@ class ThemeIcons(
     fun pending(): Int = inFlight.size
 
     /** Resolves that ended in a repaint ([onLoaded]), counted AFTER the repaint is asked — the snapshot harness
-     *  reads it on both sides of its look at [pending] and the shell's rest (0.65 P7 item 11): a chain's next name
+     *  reads it on both sides of its look at [pending] and the shell's rest: a chain's next name
      *  is asked only by the repaint a miss triggers, so "nothing in flight" alone can be read between two steps.
-     *  R4 item 7 (review 3B-2): counted before it, one evaluation could see the new count, then a shell at rest with
+     *  Counted before it, one evaluation could see the new count, then a shell at rest with
      *  the repaint not yet posted, and end the wait with the chain's repaint still to come. */
     fun completions(): Long = completed.get()
     private val completed = java.util.concurrent.atomic.AtomicLong(0)
@@ -99,12 +99,12 @@ class ThemeIcons(
                             mem[key] = g
                             diskWrite(name, sizePx, g)
                             onLoaded()
-                            completed.incrementAndGet()     // after the repaint is asked (R4 item 7)
+                            completed.incrementAndGet()     // after the repaint is asked
                         }
                         cleanMiss -> {
                             missingKeys.add(key)
                             onLoaded()   // the chain's next name gets its turn
-                            completed.incrementAndGet()     // after the repaint is asked (R4 item 7)
+                            completed.incrementAndGet()     // after the repaint is asked
                         }
                         else -> {
                             retryAt[key] = System.currentTimeMillis() + RETRY_PACING_MS
@@ -143,11 +143,11 @@ class ThemeIcons(
     /** (bitmap, cleanMiss): (g, _) success · (null, true) the theme has no
      *  USABLE icon of this name · (null, false) or a THROW = transient. A
      *  file a tool ran on and refused, or one that will not decode, is a
-     *  CLEAN MISS (R2#13): deterministically unreachable for this theme session —
-     *  calling it transient re-ran the tool every 30 s all day while the
-     *  paint chain never advanced past it. TOOL-level trouble (nothing
+     *  CLEAN MISS: deterministically unreachable for this theme session —
+     *  calling it transient would re-run the tool every 30 s all day while
+     *  the paint chain never advances past it. TOOL-level trouble (nothing
      *  installed, signal-class exits, IO read failures) stays transient
-     *  (R3d#4 — rasterizeSvg throws for those). */
+     *  (rasterizeSvg throws for those). */
     private fun resolveUncached(name: String, size: Int): Pair<Gray8?, Boolean> {
         val f = findFile(name, size) ?: return null to true
         val png: ByteArray = when {
@@ -224,7 +224,7 @@ class ThemeIcons(
     /** null = a tool RAN and refused the file (deterministic — the caller may
      *  latch a clean miss). Tool-level trouble — no rasterizer installed,
      *  interrupted, a signal-class exit (an OOM-stopped rsvg-convert during a
-     *  -j12 emerge) — THROWS instead (R3d#4): those are transient and must
+     *  -j12 emerge) — THROWS instead: those are transient and must
      *  keep the paced-retry lane, never latch drawn icons for an all-day
      *  service. */
     private fun rasterizeSvg(f: Path, size: Int): ByteArray? {
@@ -239,7 +239,7 @@ class ThemeIcons(
                 if (r.code == 0 && r.stdout.isNotEmpty()) return r.stdout
                 Log.w("icons", "${cmd[0]} on ${f.fileName} exit ${r.code}: ${r.stderr.take(200)}")
                 // a normal-exit refusal — including exit 0 with NO output
-                // (R4 note: some tools "succeed" emptily on a bad file) —
+                // (some tools "succeed" emptily on a bad file) —
                 // is deterministic; signal-class exits stay transient
                 if (r.code in 0..127) refusals++
             } catch (e: java.io.IOException) {

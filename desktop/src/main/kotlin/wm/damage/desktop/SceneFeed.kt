@@ -6,7 +6,7 @@ import wm.damage.core.windows.feed.LineArt
 import wm.damage.core.windows.feed.SourceKind
 
 /**
- * The snapshot judge's Feed provider (build S1-3 stage J): [real] (the scripted feed) passed through unchanged, with a
+ * The snapshot judge's Feed provider: [real] (the scripted feed) passed through unchanged, with a
  * count of the calls in flight. The window makes those calls off its loop and applies each answer on the loop
  * afterwards, so a scene that waits only for the shell to be at rest can be saved in the instant between a request
  * (an episode's strip, an article's image, a list page) and its answer — with "loading page 3" in the status bar in one

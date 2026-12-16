@@ -31,7 +31,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-5, stage S (the lean spec's §4.2): Settings' values on the PC's record. One item per stored field of
+ * Settings' values on the PC's record. One item per stored field of
  * [ShellSettings] (`rec.settings.<field>`, its value the field's JSON) and one per app's style (`rec.settings.app.<id>`,
  * the [ShellSettings.AppStyle]'s JSON); absent = the default. Actions `set` (one op per changed item) and `migrate`; no
  * apply rule: the merge rule by input time decides. [ROWS] is the one description of every row (its words are the
@@ -196,7 +196,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
         private const val GLOBAL = "Global"
         private fun anim(tier: String) = "Animations · $tier"
 
-        /** Stored fields with no row on any surface (his word, 2026-11-23): `Battery alert` until its pulse exists. */
+        /** Stored fields with no row on any surface: `Battery alert` until its pulse exists. */
         val HIDDEN: Set<String> = setOf("batteryAlert")
 
         /** The rows of every stored field but the styles and [HIDDEN], in the glasses' order. */
@@ -241,17 +241,17 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             out += Row("popupUnfurl", "Popup · Unfurl", anim("Popups"), "glasses", ON_OFF)
             out += Row("popupFade", "Popup · Fade", anim("Popups"), "glasses", ON_OFF)
             out += Row("popupSlide", "Popup · Slide", anim("Popups"), "glasses", ON_OFF)
-            // C3 DW-1b-2 (decisions DA (d) 4): the main `Animations` page's own row — the switcher is no tier
+            // the main `Animations` page's own row — the switcher is no tier
             out += Row("switcher", "Switcher", "Animations", "glasses", ShellSettings.SWITCHERS.map { p(it) to ShellSettings.switcherWord(it) })
             // the bus watcher's two shared rows (`bastion/BastionRows.kt`)
             out += Row("notifyAlerts", "Notify · alerts", "Bastion", "shared", ON_OFF)
             out += Row("notifyCleared", "Notify · cleared", "Bastion", "shared", ON_OFF)
-            // POP P6c: the shell's `Claude` category (`Shell.claudeCategory`): `Notify · deck` (its style rows: [claudeStyleRows])
+            // the shell's `Claude` category (`Shell.claudeCategory`): `Notify · deck` (its style rows: [claudeStyleRows])
             out += Row("notifyDeck", "Notify · deck", NoticeCore.CLAUDE_CATEGORY, "shared", ON_OFF)
             out
         }
 
-        /** POP P6c (no `Ask on glass`), P7w: the `Claude` category's style rows — a card's Font, Font size, Font style, Depth and
+        /** The `Claude` category's style rows (no `Ask on glass`) — a card's Font, Font size, Font style, Depth and
          *  `Popover width` (item `app.claude`, an app's style; Depth's "default" is the focused box's own plane, the width's "global"
          *  Global's row) — described before its `Notify · deck`, as the glasses order them. */
         fun claudeStyleRows(): List<Row> = styleRows(CLAUDE, NoticeCore.CLAUDE_CATEGORY).filter { it.field != "scrollEffect" }.map { r ->
@@ -259,11 +259,11 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
         } + Row("${APP + CLAUDE}.popoverWidth", "Popover width", NoticeCore.CLAUDE_CATEGORY, "glasses",
             listOf(p(ShellSettings.GLOBAL_WIDTH) to "global") + ShellSettings.POPOVER_WIDTHS.map { p(it) to "$it" }, item = APP + CLAUDE, field = "popoverWidth")
 
-        /** POP P6c: the `Claude` category's style id in `appStyles` (`app.claude`); its name is [NoticeCore.CLAUDE_CATEGORY], the one the
+        /** The `Claude` category's style id in `appStyles` (`app.claude`); its name is [NoticeCore.CLAUDE_CATEGORY], the one the
          *  raise's `gatedBy` names. */
         const val CLAUDE = "claude"
 
-        /** POP P6cF (P6c-V1 finding 4): `Notify · deck` as Settings' record [items] (full keys) hold it — absent or removed: on. The
+        /** `Notify · deck` as Settings' record [items] (full keys) hold it — absent or removed: on. The
          *  PC's deck door reads it, through the codec every other reader of the record folds with. */
         fun notifyDeckIn(items: Map<String, Item>): Boolean = fold(items).notifyDeck
 

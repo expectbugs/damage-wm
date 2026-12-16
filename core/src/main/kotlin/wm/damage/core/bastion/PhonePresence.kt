@@ -27,15 +27,14 @@ import wm.damage.core.util.Log
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
- * his own network. This is the built-in value `damage.phone` (build W, package E; the lead's
- * decision F.3): whether his phone is at the bus — `home`, `away` or `unknown` — usable only in a
+ * his own network. This is the built-in value `damage.phone`:
+ * whether his phone is at the bus — `home`, `away` or `unknown` — usable only in a
  * rule's `when` (a check that runs "while I'm away from the bus").
  *
  * Once a minute ([PERIOD_MS]) the PC reads its own Tailscale daemon's status (`tailscale status
  * --json`: a local read over the daemon's own socket; no request leaves the PC) and finds the peer
  * whose tailnet address is the configured phone's (`phoneHost`; a MagicDNS short name is matched to
- * the peer's DNS name). The connection path decides ([read]; ruling R3.1 of 2026-11-13 replaces dec.
- * F.3's home rule):
+ * the peer's DNS name). The connection path decides ([read]; the home rule):
  * - `home`: the peer is online and active and its current path is DIRECT to (a) an address inside the
  *   network of one of the PC's interfaces that is up, not loopback and not point-to-point ("direct,
  *   on the network of <iface>"), or (b) any other private address — IPv4 10/8, 172.16/12, 192.168/16;
@@ -48,13 +47,13 @@ import wm.damage.core.util.Log
  *   offline or idle (an idle peer has no current path: the CLI itself names a path only for an active
  *   one), a private address inside a point-to-point interface's network (a tunnel with a private range
  *   is not the bus), an IPv4 link-local or old IPv6 site-local address on no network of the PC's (not
- *   in R3.1's list), an address in the tailnet's own ranges (100.64/10 is not private here), a path
+ *   in the home rule's list), an address in the tailnet's own ranges (100.64/10 is not private here), a path
  *   that just changed, or a read still running. `unknown` never arms a guard (it is no reading,
  *   [RuleEval]).
  *
- * Measured (R3, 2026-11-13, grade M): at the bus the phone's direct path alternates, minute to minute,
+ * Measured (grade M): at the bus the phone's direct path alternates, minute to minute,
  * between a private address on the PC's own network and one on a second private network that routes to
- * the PC (two networks at the bus, one behind the other); under dec. F.3 the second read `unknown`, so
+ * the PC (two networks at the bus, one behind the other); with (a) alone the second would read `unknown`, so
  * (b) counts it. That (b) opens no false `home` is REASONED, not measured: a direct path needs the PC's
  * packets to reach the phone's own address with no address translation toward the phone, and the PC
  * never leaves the bus, so a private address answers from the PC only on a network routed from the bus's
@@ -68,11 +67,11 @@ import wm.damage.core.util.Log
  * finds a read still running skips, says so, and counts as no reading (the value goes `unknown`);
  * never two reads at once; nothing waits on one.
  *
- * **Package F (W-decisions G.3) adds the phone's own report** ([phoneReport]: `home` / `away` / `unknown` and the
- * age of the fix behind it, carried by the phone's `table` asks on the bastion channel — never a position) and joins
- * it at [combineSignals]: `home` if either signal says home; `away` if the phone reports away, or, with no report,
- * the path has been far for [AWAY_HOLD_MS]; else `unknown`. [onBusNetwork] is package E's signal alone, told back to
- * the phone in every `table` answer so that it learns where the bus is (G.1).
+ * **The phone's own report is the second signal** ([phoneReport]: `home` / `away` / `unknown` and the
+ * age of the fix behind it, carried by the phone's `table` asks on the bastion channel — never a position), joined
+ * with the path at [combineSignals]: `home` if either signal says home; `away` if the phone reports away, or, with no report,
+ * the path has been far for [AWAY_HOLD_MS]; else `unknown`. [onBusNetwork] is the path signal alone, told back to
+ * the phone in every `table` answer so that it learns where the bus is.
  */
 class PhonePresence(
     /** The configured phone: its tailnet address (the service pins `phoneHost` to it), or a MagicDNS short name. */
@@ -81,7 +80,7 @@ class PhonePresence(
      *  on the PC; a stand-in returning fixture JSON in tests — the real command is never run by a test). */
     private val status: () -> String,
     /** The PC's networks ([interfaceNets]): those of its up, non-loopback interfaces, a point-to-point one marked
-     *  (R3.1: the networks that can be the bus's, and the tunnels' networks that are excluded from it). */
+     *  (the home rule: the networks that can be the bus's, and the tunnels' networks that are excluded from it). */
     private val localNets: () -> List<LocalNet>,
     private val scope: CoroutineScope,
     private val clock: () -> Long = { System.currentTimeMillis() },
@@ -89,13 +88,13 @@ class PhonePresence(
     private val say: (String) -> Unit = {},
 ) {
     /** One network of the PC: an interface that is up and not loopback, an address on it and its prefix;
-     *  [pointToPoint] marks a tunnel's network, which is never the bus (R3.1's exclusion list). */
+     *  [pointToPoint] marks a tunnel's network, which is never the bus (the home rule's exclusion list). */
     class LocalNet(val iface: String, val addr: ByteArray, val prefix: Int, val pointToPoint: Boolean = false)
 
     enum class PathKind { HOME, FAR, NONE }
 
     /** One read of the connection path: its kind, words for the state line, and the detail for the log and the
-     *  journal's change line. Neither carries an address or a port (fix round 2, R2.3: away, a direct path is the
+     *  journal's change line. Neither carries an address or a port (away, a direct path is the
      *  public address of the network he is on — a coarse position by lookup; at home, the phone's address on the bus
      *  network): every read of a path address says its `why` words only. */
     class PathRead(val kind: PathKind, val why: String, val detail: String = why)
@@ -122,7 +121,7 @@ class PhonePresence(
     @Volatile private var runningSince = 0L
     private var loop: Job? = null
 
-    /** Build S1-1 P6 (C§10.1): tailnet address → the peer's short name, from the last status read; the web
+    /** C§10.1: tailnet address → the peer's short name, from the last status read; the web
      *  listener's approval row shows it. Empty before a read; a miss refuses nothing. */
     @Volatile private var names: Map<String, String> = emptyMap()
 
@@ -196,7 +195,7 @@ class PhonePresence(
     }
 
     /**
-     * The phone's own report (package F, W-decisions G.2/G.3), from its `table` ask at [now]: [word] is `home`,
+     * The phone's own report, from its `table` ask at [now]: [word] is `home`,
      * `away` or `unknown` ([BastionService] refuses anything else before this), [fixAgeMs] the age of the fix behind
      * it. The value is decided again at once; a change of it is one log line and one [say] line, as for the path.
      */
@@ -215,8 +214,8 @@ class PhonePresence(
         }
     }
 
-    /** Package E's signal alone, for the phone's learning (G.1): the last read found a direct path that reads `home`
-     *  (R3.1: a private address on one of this PC's networks, or routed from it outside its tunnels' networks). Never
+    /** The path signal alone, for the phone's learning: the last read found a direct path that reads `home`
+     *  (the home rule: a private address on one of this PC's networks, or routed from it outside its tunnels' networks). Never
      *  the combined value: the phone's own report must not teach it. */
     fun onBusNetwork(): Boolean = synchronized(lock) { path.kind == PathKind.HOME }
 
@@ -300,7 +299,7 @@ class PhonePresence(
 
         /** The PC's networks: every address of every interface that is up and not loopback, each marked with
          *  whether its interface is point-to-point. A non-point-to-point one can be the bus network; a
-         *  point-to-point one (a tunnel with a private address is not the bus; dec. B.4's rule) is R3.1's
+         *  point-to-point one (a tunnel with a private address is not the bus) is the home rule's
          *  exclusion list. Read from the JVM's interface list at every read; no config key. */
         fun interfaceNets(): List<LocalNet> {
             val out = ArrayList<LocalNet>()
@@ -317,7 +316,7 @@ class PhonePresence(
         }
 
         /**
-         * One status read (pure): the phone's peer and its path (the home rule: R3.1, the class KDoc). [json] is
+         * One status read (pure): the phone's peer and its path (the home rule: the class KDoc). [json] is
          * the daemon's status; [phone] the configured phone; [nets] the PC's networks, the point-to-point ones
          * marked ([interfaceNets]). Field names as `tailscale status --json`
          * writes them (read on the PC, tailscale 1.104): `BackendState`; `Peer` → `{TailscaleIPs, DNSName, Online,
@@ -346,7 +345,7 @@ class PhonePresence(
                 val v = Reach.classify(a, false, Side.PC)
                 return when (v.cls) {
                     "public" -> PathRead(PathKind.FAR, "direct to a public address")
-                    "bus" -> {                                   // R3.1, in its order: the PC's own network first
+                    "bus" -> {                                   // the home rule, in its order: the PC's own network first
                         val net = nets.firstOrNull { !it.pointToPoint && inNet(a, it) }
                         val tunnel = nets.firstOrNull { it.pointToPoint && inNet(a, it) }
                         when {
@@ -361,7 +360,7 @@ class PhonePresence(
                 }
             }
             val peerRelay = str(peer, "PeerRelay")
-            if (peerRelay.isNotEmpty()) return PathRead(PathKind.FAR, "through a peer relay")      // the relay's address: not said (R2.3)
+            if (peerRelay.isNotEmpty()) return PathRead(PathKind.FAR, "through a peer relay")      // the relay's address: not said
             val relay = str(peer, "Relay")
             if (relay.isNotEmpty()) return PathRead(PathKind.FAR, "relayed", "relayed through DERP $relay")
             return none("the phone's peer reports no path")
@@ -387,11 +386,11 @@ class PhonePresence(
             return out
         }
 
-        /** R3.1's private ranges, the only ones a path off the PC's networks may read `home` on: IPv4 10/8, 172.16/12,
+        /** The home rule's private ranges, the only ones a path off the PC's networks may read `home` on: IPv4 10/8, 172.16/12,
          *  192.168/16; IPv6 unique-local fc00::/7 and link-local fe80::/10. Asked only of an address [Reach] put in its
          *  `bus` class, so the tailnet's own ranges (100.64/10, and its fd7a:115c:a1e0::/48 inside fc00::/7) never
          *  reach it; an IPv4 link-local (169.254/16) or old IPv6 site-local (fec0::/10) address, which that class
-         *  also holds, is not in R3.1's list. An IPv4-mapped literal already arrives as four bytes ([literal]: the
+         *  also holds, is not in the home rule's list. An IPv4-mapped literal already arrives as four bytes ([literal]: the
          *  JDK returns it as IPv4). */
         private fun routedPrivate(a: ByteArray): Boolean {
             fun u(i: Int) = a[i].toInt() and 0xFF

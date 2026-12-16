@@ -12,14 +12,13 @@ import wm.damage.core.text.TextRasterizer
  *
  * 🔴 **Verdict 7: the colour is carried at CARD scale, not pip scale.** A
  * black-suit card is an unfilled OUTLINE card; a red-suit card is a FILLED
- * mid-grey card. Adam: *"A wireframe-esque card vs a filled mid-grey-level card
- * is easy to tell the difference in colour regardless of what is behind the
- * transparency in real life."* That split is also what makes the look
+ * mid-grey card: the two are easy to tell apart whatever is behind the
+ * transparent display. That split is also what makes the look
  * affordable — a bright-filled body for ALL cards modelled at ≈29 % ink where
  * this scheme is ≈8–10 % (§2).
  *
  * Two facts carried forward verbatim from the G2CC card research
- * (`/home/user/G2CC/games/gamelist.md`, 2026-06-28):
+ * (`/home/user/G2CC/games/gamelist.md`):
  *
  *  - **Suits must read by SHAPE as well as level** — red and black both go
  *    dark in 16-gray, so the pip silhouettes have to be unmistakable.
@@ -35,9 +34,9 @@ object CardArt {
      *  near the real 0.714 card aspect. */
     data class Size(val w: Int, val h: Int) {
         val indexPx: Int get() = (h * 0.22).toInt()          // rank glyph size
-        // 0.21 left the corner pip 10 px at the 288 rung, where a spade and a
+        // 0.21 leaves the corner pip 10 px at the 288 rung, where a spade and a
         // diamond are the same little lozenge; 0.25 is the smallest that
-        // separates the four shapes there (first live session, 2026-09-04)
+        // separates the four shapes there
         val pipPx: Int get() = (w * 0.25).toInt()            // the corner pip
         val bigPip: Int get() = (w * 0.42).toInt()           // the big suit pip
         val pad: Int get() = maxOf(3, w / 12)
@@ -80,7 +79,7 @@ object CardArt {
         // the big pip sits BOTTOM-RIGHT, diagonally opposite the index. A
         // centred pip is the classic placement and it is wrong here: at
         // 48x66 the corner block reaches the middle of the card and the two
-        // shapes merged into one blob (the first render, 2026-09-04).
+        // shapes merge into one blob.
         val bp = s.bigPip
         pip(g, x + s.w - s.pad - bp, y + s.h - s.pad - bp, bp, bp, c.suit, ink)
     }
@@ -169,9 +168,8 @@ object CardArt {
             Suit.SPADES -> {
                 heart(g, x, y, w, (h * 0.82).toInt(), lv, up = true)
                 // the stem STARTS INSIDE the leaf: at 0.82h the two shapes
-                // met at a single row and integer truncation opened a gap, so
-                // the stem read as a separate blob under the pip (first live
-                // session, 2026-09-04)
+                // meet at a single row and integer truncation opens a gap, so
+                // the stem reads as a separate blob under the pip
                 stem(g, x, y + (h * 0.56).toInt(), w, h - (h * 0.56).toInt(), lv)
             }
             Suit.CLUBS -> {

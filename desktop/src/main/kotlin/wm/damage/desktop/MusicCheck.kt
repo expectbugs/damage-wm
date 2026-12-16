@@ -43,9 +43,9 @@ object MusicCheck {
             val t1 = System.currentTimeMillis()
             // through the LIBRARY, not the bare db: `MusicDb.catalog`'s default
             // art predicate answers false for every track, so a catalog built
-            // here reported "0 likely have art" whatever the shelf held, and
-            // the art extraction below always fell back to track 0 (review
-            // 2026-09-05). The library wires `Art.likelyHas`, which is what the
+            // from it would report "0 likely have art" whatever the shelf held,
+            // and the art extraction below would always fall back to track 0.
+            // The library wires `Art.likelyHas`, which is what the
             // service and the phone actually see.
             lib.refreshCatalog(force = true)
             val cat = lib.catalog()

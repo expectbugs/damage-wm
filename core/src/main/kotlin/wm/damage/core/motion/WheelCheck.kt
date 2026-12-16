@@ -24,10 +24,10 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 
 /**
- * C3 stage DW-0: the wheel ([Wheel]) on the simulator's model — the rig `WheelTest` pins it on and the strips `desktop
- * --motion-check` writes for the lead's look before Adam's. Context for the reader: Adam's own glasses on his own firmware
+ * The wheel ([Wheel]) on the simulator's model — the rig `WheelTest` pins it on and the strips `desktop
+ * --motion-check` writes for a look by eye. Context for the reader: Adam's own glasses on his own firmware
  * fork; nothing here contacts a device or binds anything — a notch is the phone's PLAY of the program into slot 0, as a
- * fire would draw it (a later notch closes the earlier instance and draws from its own start, the DW spec F3).
+ * fire would draw it (a later notch closes the earlier instance and draws from its own start).
  */
 object WheelCheck {
     /** His windows as the switcher lists them (the built windows' names and icons; Main is the switcher's own first entry),
@@ -199,7 +199,7 @@ object WheelCheck {
     }
 
     /**
-     * The strips the lead looks at before Adam (the DW spec §7.2): at height 352 with the [text] given, for d in [ds] and n in
+     * The strips for a look at the wheel: at height 352 with the [text] given, for d in [ds] and n in
      * [ns], one notch down and one up from the middle of the list and the two across the wrap (`wheel-d<D>-n<N>-<notch>`), and
      * at d 8 and n 9 his sequence: six notches down at the ring's pace, a pause, six up (`wheel-d8-n9-burst`). Also the block's
      * bytes and timing per (d, n), and his nine windows' cells.
@@ -228,7 +228,7 @@ object WheelCheck {
 
     // ------------------------------------------------------------------------------- `--local-check`'s bound cases
     /**
-     * C3 DW-1b-2 (the DW spec §7.2; decisions DA (d) 1, (d) 2): the wheel BOUND on the firmware model as the shell binds it —
+     * The wheel BOUND on the firmware model as the shell binds it —
      * `desktop --local-check`'s wheel cases, at [heights], d in [ds], n in [ns], on a bit-11 build at stage 5 with his 256
      * KiB cache. The block ([Rig.block]) written, then list [Shell.WHEEL_LIST] in the contract's order (its LIST-RING, then
      * its SETs: [Wheel.Block.boundList]'s entries 6 and 7 and the report-only tap at the number the rules give it,
@@ -240,7 +240,7 @@ object WheelCheck {
      *   the area changed; nothing is sent at HOLD;
      * - the answer (the riding LIST-RING and the COMMIT of the report's own parameters) writes END into the shadow — what
      *   belief takes from [BoundList.paintEnd] — and the lens shows its shadow.
-     * And a report-only tap at both ends (under `Taps · report` and `glasses` alike, S-W2): a report with no fields 10–14,
+     * And a report-only tap at both ends (under `Taps · report` and `glasses` alike): a report with no fields 10–14,
      * nothing drawn. The table line per case: the block's bytes and place. Then "not offered" with its reason, the shell's
      * own words: two entries ([Wheel.refusal]) and a 160 KiB session (`WheelResident.sessionRefusal`).
      */
@@ -379,7 +379,7 @@ object WheelCheck {
      *  a cell, `ListStaging.slack`), [blockEighth] with an eighth's (`ListStaging.segSlack`), the rest as built. */
     class CellBytes(val cells: List<Wheel.Cell>, val block: Int, val blockEighth: Int)
 
-    /** C3 X1W (decisions BK (2)): the wheel of his nine windows (Main and the first eight of [WINDOWS]) at [height], d 8, its
+    /** The wheel of his nine windows (Main and the first eight of [WINDOWS]) at [height], d 8, its
      *  cells painted with the icons [icons] gives (null: the drawn set) — what `desktop --wheel-icons` measures. */
     fun cellBytes(text: TextRasterizer, icons: IconSource?, height: Int = 352): CellBytes {
         val rig = Rig(text, height, 9, 8, icons = icons)

@@ -148,13 +148,13 @@ object TextureCache {
         /** The guard's size: the first record starts here. */
         val guard: Int get() = if (v2) GUARD2 else GUARD
         /** The packed image, [size] bytes of it in use (the guard's zeros first). An array rather
-         *  than a stream since `HANDOFF.md` §73: a table entry is rewritten in place when a face
+         *  than a stream: a table entry is rewritten in place when a face
          *  gains a glyph ([extendFont]). */
         private var buf = ByteArray(4096)
         private var size = if (v2) GUARD2 else GUARD
         /** Record bytes -> offset, by CONTENT (`ByteBuffer`'s equals and hash walk the bytes).
-         *  Until §73 the key was every byte formatted through `String.format`, twice per glyph —
-         *  a repack of 64–87 KB held the phone's loop 505 and 762 ms (journal, 2026-11-09).
+         *  A key of every byte formatted through `String.format`, twice per glyph, held the
+         *  phone's loop 505 and 762 ms in a repack of 64–87 KB (measured, his journal).
          *  A key wraps a private copy: nothing the map holds can change under it. */
         private val seen = HashMap<java.nio.ByteBuffer, Int>()
 
@@ -181,7 +181,7 @@ object TextureCache {
          *  and the cache), returning the offset in bytes. On a v2 cache the record is padded
          *  on both sides, so the packed content always ends on a 4-byte boundary: an upload
          *  resumes from that end, and a mode-19 offset in 4-byte units cannot name an odd one
-         *  (2026-09-15 review: an icon left the end at 1–3 mod 4 and the next upload landed early). */
+         *  (an icon that left the end at 1–3 mod 4 would land the next upload early). */
         fun addEncoded(enc: ByteArray): Int {
             seen[java.nio.ByteBuffer.wrap(enc)]?.let { return it }
             // sized BEFORE the alignment pad is written: a record that does not fit leaves nothing behind
@@ -208,7 +208,7 @@ object TextureCache {
         fun priceFont(glyphs: Map<Char, Image>, tofu: Image): Int = priceEncoded(glyphs, tofu).first
 
         /** The bytes these records would take as the cache stands, with no table: what a face
-         *  that is already resident needs to gain them (`HANDOFF.md` §73) — records already in
+         *  that is already resident needs to gain them — records already in
          *  the cache cost nothing, identical ones count once, a v2 record's pad at its worst. */
         fun priceRecords(records: Collection<Image>): Int {
             val fresh = HashSet<java.nio.ByteBuffer>()
@@ -245,10 +245,9 @@ object TextureCache {
          * points at [tofu], which is added to the cache if it is not already there.
          */
         fun addFont(glyphs: Map<Char, Image>, tofu: Image): Font {
-            // Size the WHOLE font before a byte is written (`HANDOFF.md` §41):
-            // a font that did not fit used to leave the glyphs that did behind
-            // it — 7 KB of orphan images went up the link on glass (2026-09-06,
-            // 18:05:46) and the cache was full for good. Dedup counts as the
+            // Size the WHOLE font before a byte is written: a font that does not fit
+            // would leave the glyphs that did behind it (7 KB of orphan images up the
+            // link on glass, measured) and the cache full for good. Dedup counts as the
             // writes below will: identical bytes cost once.
             val tofuEnc = tofu.encode()
             val (need, encs) = priceEncoded(glyphs, tofu)
@@ -283,7 +282,7 @@ object TextureCache {
         }
 
         /**
-         * `HANDOFF.md` §73: give [font]'s table real entries for [glyphs] — a face that drew a
+         * Give [font]'s table real entries for [glyphs] — a face that drew a
          * character it was not packed with. The new records go at the END of the packed bytes
          * (identical bytes reuse an offset, as ever) and the table's entries for those codes are
          * rewritten IN PLACE; nothing else moves, so every offset a live draw can name stays what
@@ -380,7 +379,7 @@ object TextureCache {
             var n = minOf(room, total - pos)
             if (v2 && pos + n < total) n -= n % 4
             // a caller that walked the upload with this would never reach the end: say so here
-            // rather than spin (2026-09-15, second review)
+            // rather than spin
             if (n <= 0) throw LintError("a $maxMessage B message carries no cache bytes${if (v2) " on a v2 cache (4-byte units)" else ""}")
             return n
         }

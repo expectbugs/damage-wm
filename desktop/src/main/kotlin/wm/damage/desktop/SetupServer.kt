@@ -19,17 +19,15 @@ import java.time.format.DateTimeFormatter
 import wm.damage.core.util.Log
 
 /**
- * The setup page (2026-09-10, `HANDOFF.md` §44): `GET /setup` and
- * `GET /damage-apk` on the port and under the token G2CC's server served
- * them on until it was retired — the URL Adam's phone has and the token
- * its link carries stay exactly the same. The gate is the one G2CC applied:
+ * The setup page: `GET /setup` and `GET /damage-apk` on the port and under
+ * the token G2CC's server served them on, so the URL Adam's phone has and
+ * the token its link carries stay exactly the same. The gate is the one G2CC applied:
  * the page and the APK answer only on the Tailscale interface or loopback
  * (a LAN or other arrival gets a loud 403), and the APK also wants the
  * token (`?token=` as the page's link carries it, or `Authorization:
  * Bearer`). The download filename carries the staged file's mtime stamp so
  * a stale copy in the phone's Downloads can never pass for the fresh one.
- * The G2CC boxes (its QR codes, its own APK, the PC page, the identity
- * review, the endpoint list) are gone; the DamageWM box is the page.
+ * The DamageWM box is the page.
  *
  * Plain HTTP/1.1 over ServerSocket, one thread per connection (the
  * MediaServer shape); `HEAD` answers the headers alone. NO TIMEOUTS.

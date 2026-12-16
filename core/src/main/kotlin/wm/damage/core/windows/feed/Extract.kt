@@ -145,7 +145,7 @@ object Extract {
     }
 
     /**
-     * Build S1-3 B3 (`CONTRACT.md` §3.2, §3.5): the inline walk — em/i, strong/b, code/kbd/samp, and `a[href]` kept only
+     * `CONTRACT.md` §3.2, §3.5: the inline walk — em/i, strong/b, code/kbd/samp, and `a[href]` kept only
      * when it resolves to http or https — as runs with jsoup's own whitespace rule. Kept only when the runs' joined
      * text equals [text] (the block's text, which never changes, so saved offsets and the glasses' picture keep their
      * meaning) and something is marked; otherwise empty: the block is one plain span.

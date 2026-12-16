@@ -2,7 +2,7 @@ package wm.damage.core.app
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §4.2, §10.4; the spec's §6 "Levels"): a device's level, and the level each
+ * `CONTRACT.md` §4.2, §10.4: a device's level, and the level each
  * window and action needs. `view` reads, with the reading effects (open, the place, `recent`); `control` adds the
  * reversible and irreversible actions inside Damage (a bookmark, reset progress, the glasses rows); `full` adds the
  * device table and anything that reaches outside. The PC checks every op, subscription and blob against the device's

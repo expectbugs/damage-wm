@@ -21,7 +21,7 @@ import wm.damage.core.transport.effects
 import wm.damage.core.windows.music.TrackMeta
 import wm.damage.core.windows.music.VizData
 
-/** FILM F2: the film's song in the scripted Music scene — its one [track] (the file's length and tags), its visualizer
+/** The film's song in the scripted Music scene — its one [track] (the file's length and tags), its visualizer
  *  data and its lyrics (an `.lrc`'s text), and the player's clock: the place stands until film t = 0 ([t0Ms]) and runs
  *  with the run's clock from there, so Music and the cues read one clock. */
 class FilmSong(val track: TrackMeta, val viz: VizData?, val lrc: String?) {
@@ -31,10 +31,10 @@ class FilmSong(val track: TrackMeta, val viz: VizData?, val lrc: String?) {
 }
 
 /**
- * FILM F1, F2 (`FILM-spec.md` §1, §3): `desktop --film SHEET OUT` runs the real shell on the simulator in real
+ * `desktop --film SHEET OUT` runs the real shell on the simulator in real
  * time from a cue sheet ([FilmSheet]) and writes what LEFT's lens shows: `OUT/film.mkv` (640×480, 60 fps, FFV1,
  * lossless), `OUT/final.mp4` (1920×1080, the film at 2× with each label in the band above it, the song — or, without
- * one, a click on each cue), and `OUT/times.txt` (every source of time in the film, measured or modeled). F2: a logo clip
+ * one, a click on each cue), and `OUT/times.txt` (every source of time in the film, measured or modeled). Its parts: a logo clip
  * ahead of the film (film t = 0 is song time L, its length), clips from outside over it (`cut`), the song as Music's one
  * track with its visualizer data and lyrics ([FilmSong]). Scratch under `OUT/work/`, where each take's scene gets its own
  * copy of `books=` ([takeBooks]); nothing under `~/.damage` is read, no port is bound, no window opens, nothing is started
@@ -57,9 +57,9 @@ internal object Film {
     const val FPS = 60
     /** A step later than this (a quarter frame) is a late step: counted, with the worst, on `times.txt`'s first line. */
     const val LATE_NOTE_MS = 4.0
-    /** A step later than this (one output frame) fails the take (`decisions.md` D24, D29): it can show a frame late. */
+    /** A step later than this (one output frame) fails the take: it can show a frame late. */
     const val LATE_LIMIT_MS = 1000.0 / FPS
-    /** D42: an up or down cue opens a play on LEFT's model within this of its fired time — the ring's hook opens it inside
+    /** An up or down cue opens a play on LEFT's model within this of its fired time — the ring's hook opens it inside
      *  the fire's hold of the model's lock and the engine notes it at its next poll; a program the shell sends in answer
      *  takes the 30 ms down pipe ([TIMING]) at least, so it cannot count. */
     const val NOTCH_PLAY_MS = 20L
@@ -101,7 +101,7 @@ internal object Film {
         val wakeUs = Array(2) { ArrayList<Long>() }
         val plays = ArrayList<Play>()
         val fired = ArrayList<Pair<FilmSheet.Cue, Long>>()     // each acting cue and its time on the film's clock
-        /** The up and down cues fired with Main in front: D42's rule is theirs (a menu's or a window's notch may be the
+        /** The up and down cues fired with Main in front: the notch rule ([notchMisses]) is theirs (a menu's or a window's notch may be the
          *  shell's own to draw); [otherNotches] counts the rest. */
         val mainNotches = ArrayList<Pair<FilmSheet.Cue, Long>>()
         var otherNotches = 0
@@ -136,7 +136,7 @@ internal object Film {
         }
     }
 
-    /** The recorded take's rule (D24, D29): no step dropped, and none later than one output frame. */
+    /** The recorded take's rule: no step dropped, and none later than one output frame. */
     fun lateFailure(lateMs: List<Double>, dropped: Long): String? {
         val over = lateMs.count { it > LATE_LIMIT_MS }
         val why = listOfNotNull(
@@ -147,7 +147,7 @@ internal object Film {
 
     private fun isNotch(c: FilmSheet.Cue): Boolean = (c.act as? FilmSheet.Gesture)?.word.let { it == "up" || it == "down" }
 
-    /** D42: the up and down cues of [fired] (each with its fired time on the film's clock) that opened no play on LEFT
+    /** The up and down cues of [fired] (each with its fired time on the film's clock) that opened no play on LEFT
      *  within [NOTCH_PLAY_MS]; [playsAt] is each play's film ms as the engine noted it. Such a notch the shell drew as a
      *  plain shift (an effect re-staging after a `set`), and the take held with no word of it. */
     fun notchMisses(fired: List<Pair<FilmSheet.Cue, Long>>, playsAt: List<Long>): List<FilmSheet.Cue> =
@@ -159,7 +159,7 @@ internal object Film {
         override fun toString() = "${line(cue)} (${play.drawn + play.folded} of ${play.steps} steps" + (by?.let { ", by ${line(it)}" } ?: "") + ")"
     }
 
-    /** D119: the [notches] on Main whose play stopped short — a step neither drawn nor folded when it left its slot — with no
+    /** The [notches] on Main whose play stopped short — a step neither drawn nor folded when it left its slot — with no
      *  later notch inside it and not under the film's end [endMs]; [fired] is every cue of the take. */
     fun cutShort(notches: List<Pair<FilmSheet.Cue, Long>>, fired: List<Pair<FilmSheet.Cue, Long>>, plays: List<Play>, endMs: Long): List<Short> =
         notches.mapNotNull { (c, at) ->
@@ -181,7 +181,7 @@ internal object Film {
     fun lines(cues: List<FilmSheet.Cue>): String = cues.joinToString(", ") { line(it) }
 
     /** The `@` cues of [t] whose picture came over one output frame off the sheet's time, or not at all: said, no failure
-     *  (D119: the clip is judged by eye). */
+     *  (the clip is judged by eye). */
     fun offTime(t: Take): List<String> = t.fired.withIndex().filter { it.value.first.land }.mapNotNull { (i, f) ->
         val off = t.landed(i)?.let { it - f.first.atMs } ?: return@mapNotNull "${line(f.first)} (no change)"
         if (kotlin.math.abs(off) > LATE_LIMIT_MS) "${line(f.first)} (%+d ms)".format(off) else null
@@ -196,16 +196,16 @@ internal object Film {
             .map { "warm-up take ${t.n}: $it" }
     }
 
-    /** D42's part of the rule: every notch opened a play. */
+    /** The notch part of the rule: every notch opened a play. */
     fun notchFailure(misses: List<FilmSheet.Cue>, notches: Int): String? = if (misses.isEmpty()) null else
         "${misses.size} of $notches up/down cue(s) opened no play on the glasses' model within $NOTCH_PLAY_MS ms: ${lines(misses)}"
 
-    /** D119's part: no play on Main stopped short, but by the sheet's own next input ([firstLine] names those). */
+    /** The short-play part: no play on Main stopped short, but by the sheet's own next input ([firstLine] names those). */
     fun shortFailure(short: List<Short>): String? = short.filter { it.by == null }.let { s ->
         if (s.isEmpty()) null else "${s.size} play(s) on Main stopped short: ${s.joinToString(", ")}"
     }
 
-    /** The recorded take's whole rule (D24, D29, D42, D119): empty when it holds. */
+    /** The recorded take's whole rule: empty when it holds. */
     fun rule(t: Take): List<String> = listOfNotNull(lateFailure(t.late.flatMap { it }, t.dropped), notchFailure(t.misses, t.notches()), shortFailure(t.short))
 
     fun run(a: Args): Int {
@@ -312,7 +312,7 @@ internal object Film {
         }
     }
 
-    /** D42: the books a take's scene sees — a copy of [src] (`books=`) in the take's own scratch [dir], made before the
+    /** The books a take's scene sees — a copy of [src] (`books=`) in the take's own scratch [dir], made before the
      *  scene exists, or an empty folder without one. Files' Trash in a scene and the take's cleanup then reach only the
      *  copy; each take copies afresh, so the recorded take sees what the warm-up saw. Links are followed, so the copy
      *  holds plain files and folders only and no delete under [dir] reaches through one. */
@@ -330,7 +330,7 @@ internal object Film {
 
     /** One `set`: each key of [kv] is one write of its own, and the next waits until the shell and its settings record both
      *  read it back — one change that moves two keys can put one of them back when the record's word of the first arrives
-     *  before the second's (`ANIM-A1X-built.md` §0). A `music.` key ([FilmSheet.musicRow]) is written through [music]'s own
+     *  before the second's. A `music.` key ([FilmSheet.musicRow]) is written through [music]'s own
      *  Settings row and read back from that row and from Music's record. Null when every key holds; else the first that
      *  does not. The bound is the harness's backstop, never a policy. */
     suspend fun setKeys(shell: wm.damage.core.shell.Shell, kv: List<Pair<String, JsonElement>>, music: Snapshot.MusicScene? = null): String? {
@@ -419,7 +419,7 @@ internal object Film {
             recorder()?.thread?.start()
             // the player's own ticks, once a second as the phone's player gives them while it is in front
             if (song != null) scope.launch { while (true) { delay(1_000); world.music.player.advance() } }
-            /** One ring gesture now, noted as [cue]'s; a notch is D42's where Main is in front. */
+            /** One ring gesture now, noted as [cue]'s; a notch is the notch rule's where Main is in front. */
             fun fire(cue: FilmSheet.Cue, g: FilmSheet.Gesture) {
                 val onMain = shell.currentWindowId() == null && !shell.menuIsOpen
                 val f = cue to (transport.ringFire(g.eventId, g.stock) - t0)
@@ -500,7 +500,7 @@ internal object Film {
     }
 
     /** Setup is done when one evaluation reads: the shell at rest, no cache work in flight, RIGHT's table holding Main's
-     *  scroll entries (ids 4 and 5 in field 39), stage 5's EFFECTS in force, and no flush for a second (§1.3). The bound
+     *  scroll entries (ids 4 and 5 in field 39), stage 5's EFFECTS in force, and no flush for a second. The bound
      *  is the harness's backstop (Snapshot's `waitFor`), never a policy. */
     private suspend fun ready(w: SceneWorld, sim: GlassFirmwareSim, transport: SimTransport, t: Take): Boolean {
         val start = clock()
@@ -676,7 +676,7 @@ internal object Film {
         }
     }
 
-    /** `OUT/final.mp4` (§1.6): the film 2× nearest-neighbour at (320, 120) on 1920×1080, each label in the 120 px band
+    /** `OUT/final.mp4`: the film 2× nearest-neighbour at (320, 120) on 1920×1080, each label in the 120 px band
      *  above it in the lens's level-15 green; each of [clips] full-frame over it for its length; the [logo] clip ahead of
      *  it all; the song from 0 — or, with no song, ffmpeg's own tone for 30 ms at each cue. A clip's own sound is dropped.
      *  Null when it was written; else why not. */

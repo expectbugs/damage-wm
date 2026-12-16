@@ -24,12 +24,11 @@ import wm.damage.core.transport.Arm
 import wm.damage.core.transport.LensPanels
 
 /**
- * The lens replica window. Draws the transport's MIRROR (HANDOFF.md §8.2),
+ * The lens replica window. Draws the transport's MIRROR,
  * whichever transport: sim, BLE, or the seam-fed mirror in remote mode. Green
  * micro-LED mapping as design/render_shots.py green().
  *
- * INTEGER-SCALED, default 4x (Adam, 2026-08-31: the window "should be way
- * bigger, like four times its current size at least"). Scaling is strictly
+ * INTEGER-SCALED, default 4x (he wants the replica large). Scaling is strictly
  * nearest-neighbour — every device pixel is a crisp NxN block, never smoothed —
  * so the view stays honest about pixel structure. The design-judgment rule
  * ("only render at true 1x"; DESIGN.md §Type) still governs design/render_shots.py
@@ -151,8 +150,7 @@ class Preview(
                 if (strip.text != s) strip.text = s
             }
             // the wrapped text's height is known once the strip is laid out at
-            // the panel's width: grow the frame to fit it — the closing text
-            // included (round 3, a3-6)
+            // the panel's width: grow the frame to fit it — the closing text included
             if (strip.preferredSize.height != strip.height) topFrame()?.pack()
         }.start()
         attach()

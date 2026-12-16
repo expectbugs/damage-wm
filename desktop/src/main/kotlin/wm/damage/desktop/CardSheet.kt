@@ -21,8 +21,8 @@ import wm.damage.core.windows.games.kit.Suit
  * `--card-render DIR` — the render Adam judges the look on before any layout is
  * built around it (`HOLDEM.md` §13.5, M2).
  *
- * 🔴 **True 1× only.** A 2× view flatters delicate type and has misled this
- * project for several passes (`CLAUDE.md`). Everything here is written at the
+ * 🔴 **True 1× only.** A 2× view flatters delicate type, so a judgment made on
+ * it does not hold on the glass (`CLAUDE.md`). Everything here is written at the
  * panel's own scale, through the same green mapping the snapshots use, so a
  * card on this sheet is the size it will be on the glass.
  *

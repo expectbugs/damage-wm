@@ -5,14 +5,14 @@ import wm.damage.core.shell.Shell
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * The Settings category "Bastion" (build W, R6 P11 option A; the lead's decision B.3; the spec's §2(d)): the bus
+ * The Settings category "Bastion": the bus
  * watcher has rows before it has a window, so the phone supplies them as a HOST category (`Shell.hostCategories`),
  * and a Bastion window built later returns the same rows (the window wins by name; nothing migrates).
  *
  * Rows, in order: `Watcher` — display-only, the PC watcher's state line ([watcherRow]); `Notify · alerts` and
  * `Notify · cleared` — SHARED ([Shell.sharedRow], in `ShellSettings`, Settings' record items); then the phone's own
  * rows ([category]'s `phoneRows`: `Phone · alerts`, `Home unreachable`, kept in the phone's preferences only).
- * Acknowledge is an action on the alert's notice box (POP P3b: [AlertAckDoor]) and on the phone's notification, not a row.
+ * Acknowledge is an action on the alert's notice box ([AlertAckDoor]) and on the phone's notification, not a row.
  */
 object BastionRows {
 
@@ -33,7 +33,7 @@ object BastionRows {
     }
 
     /**
-     * Display-only (fix round 1, R1.2(b)): the PC watcher's state line ([RemoteBastion.watcherLine]: "home not
+     * Display-only: the PC watcher's state line ([RemoteBastion.watcherLine]: "home not
      * answering" while the channel is down), so the watcher's state — an entity that cannot be read, the hub not
      * answering, the watcher off and why — is visible on the glasses. At rest the whole line (fitted to the value
      * cell like every host row's answer); while adjusting, scroll walks it part by part (its " · " parts) so each

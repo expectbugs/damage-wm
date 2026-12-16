@@ -23,8 +23,8 @@ import kotlinx.serialization.json.put
 import wm.damage.core.util.Log
 
 /**
- * The PC player's JSON IPC client (S1-4 lane P; `man mpv` 0.41, "JSON IPC"; the forms seen in the hand run of
- * 2026-11-19, `private/build078/S1-4-P-built.md`): one UNIX socket connection, one line of JSON per message.
+ * The PC player's JSON IPC client (`man mpv` 0.41, "JSON IPC"; the forms seen in the hand run,
+ * `private/build078/S1-4-P-built.md`): one UNIX socket connection, one line of JSON per message.
  * A command carries a `request_id` and is answered in order (`{"request_id":n,"error":"success","data":…}`);
  * events (`{"event":"end-file",…}`) and observed property changes (`{"event":"property-change","name":…,
  * "data":…}`, no `data` = unavailable) arrive between answers. Nothing here waits for an answer: a command takes a

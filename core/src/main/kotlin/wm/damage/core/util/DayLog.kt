@@ -14,8 +14,8 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * The log kept on disk for [KEEP_DAYS] days (build Q, Adam 2026-11-17: "let's make the phone log hold a lot more
- * than a day … since it's just text"). Installed as a [Log.Sink], so every line that passes the log's level gate
+ * The log kept on disk for [KEEP_DAYS] days (far more than a day: it is
+ * only text). Installed as a [Log.Sink], so every line that passes the log's level gate
  * is also appended to the file of its day in [dir], `log-YYYYMMDD.txt`, with its date and time on the line.
  *
  * The caller never touches the disk: [log] stamps the line and hands it to a queue, and returns. One writer thread

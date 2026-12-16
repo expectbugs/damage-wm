@@ -23,7 +23,7 @@ import wm.damage.core.text.TextRasterizer
  */
 class Chrome(
     private val text: TextRasterizer,
-    /** Theme icons (2026-09-01); null/miss falls back to the drawn set. */
+    /** Theme icons; null/miss falls back to the drawn set. */
     private val icons: () -> wm.damage.core.gfx.IconSource? = { null },
 ) {
 
@@ -76,8 +76,8 @@ class Chrome(
      * idle tick). Any other sync keeps their last painted text, so a
      * content-neutral repaint (a poll re-composing identical pixels, a shelf
      * rescan, an invalidate) never ships the changed digits alone: 149 of
-     * the 320 flushes of the 2026-09-05 walk were exactly that, each a 70 ms
-     * floor and a window slot (`HANDOFF.md` §37.1, built in §40).
+     * the 320 flushes of one measured walk were exactly that, each a 70 ms
+     * floor and a window slot.
      */
     fun sync(g: Gray8, l: Layout, s0: State, allowTelemetry: Boolean = true): List<Rect> {
         val out = ArrayList<Rect>()
@@ -135,11 +135,10 @@ class Chrome(
      *
      * 🔴 A chrome cell is the ONLY rect its paint damages. Ink past it is
      * never sent — at full height the status bar's 24 px ink at a 6 px inset
-     * ran 2 px past its 28 px bar (clipped by the panel edge, so only the
-     * descenders were lost), and at a reduced height those rows land outside
+     * would run 2 px past its 28 px bar (clipped by the panel edge, so only the
+     * descenders would be lost), and at a reduced height those rows land outside
      * the safe rect where nothing ever damages them again. At the top of the
-     * font ladder the title ran into the divider. Found by the truth oracle's
-     * 130 % walk, 2026-09-05.
+     * font ladder the title would run into the divider.
      */
     private fun fitY(cell: Rect, f: FontSpec, want: Int): Int {
         val m = text.metrics(f)
@@ -156,7 +155,7 @@ class Chrome(
      *  with every uncoverable character replaced by '?' rather than refused:
      *  the SYM001 check throwing INSIDE chrome.sync would abort the pump
      *  before any flush, and the error status that reports it is itself
-     *  chrome — a display that cannot paint its own error (round 4). The
+     *  chrome — a display that cannot paint its own error. The
      *  substitution is visible on the glass and logged once per string. */
     private fun dynamic(str: String, f: FontSpec): String {
         if (str.isEmpty() || text.covers(str, f)) return str
@@ -173,7 +172,7 @@ class Chrome(
         }
         // dedupe on the OFFENDING characters, not the formatted string — a
         // book title with one such glyph would otherwise log (and grow the
-        // set) on every page turn (round 5)
+        // set) on every page turn
         if (warned.add(bad.joinToString(""))) {
             wm.damage.core.util.Log.w("chrome", "glyphs the ${f.face} face cannot draw: $bad — " +
                 "shown as '?' (first seen in '$str')")
@@ -204,7 +203,7 @@ class Chrome(
             return
         }
         // the shared code-point-boundary binary search (Draw.prefix): a status
-        // cell carries exception text, and the old walk-from-the-end measured
+        // cell carries exception text, and a walk from the end would measure
         // O(n²) substrings on the shell loop
         draw(g, x, y, Draw.prefix(text, s, f, maxW), lv, f)
         Icons.tri(g, triX, y + 5, 9, Level.REST)
@@ -245,7 +244,7 @@ class Chrome(
         g.fillRect(l.batteryCell, Level.BG)
         // G (glasses, from the wire) and P (phone). No R: ring battery has no
         // open-source source (CLAIMS.md) — a blank cell for a value that can
-        // never arrive is empty chrome, removed 2026-08-31.
+        // never arrive is empty chrome.
         val devs = listOf("G" to s.glasses, "P" to s.phone)
         val by = fitY(l.batteryCell, fBattL, 6)
         for ((i, dev) in devs.withIndex()) {
@@ -268,16 +267,16 @@ class Chrome(
 
     /** The clock TEXT alone, no background — shared with silent mode's
      *  "small" size, which draws the same readout at the same cell on black
-     *  (§1.5 sizes, 2026-09-01). */
+     *  (`DESIGN.md` §1.5 sizes). */
     fun paintClockText(g: Gray8, cell: Rect, clock: String, amPm: String) {
         val y = fitY(cell, fChromeB, 6)
         draw(g, cell.x + CLOCK_PAD, y, clock, Level.HEAD, fChromeB)
         if (amPm.isNotEmpty()) {
             // 🔴 A FIXED x, MEASURED from the widest `h:mm` this face can
-            // print. The old constant 52 is exactly `4 + 48` at 100 %, i.e. a
+            // print. A constant 52 is exactly `4 + 48` at 100 %, i.e. a
             // ZERO gap for a five-character time — "10:20PM" on the glass —
-            // and at 115 % the time is 53 px wide, so the marker landed
-            // INSIDE the last digit (review §30). Measured rather than
+            // and at 115 % the time is 53 px wide, so the marker would land
+            // INSIDE the last digit. Measured rather than
             // per-minute so the marker cannot jitter as the time changes.
             val x = cell.x + CLOCK_PAD + clockWidths()[0] + CLOCK_GAP
             draw(g, x, fitY(cell, fTiny, y - cell.y + 2), amPm, Level.DIM, fTiny)
@@ -340,7 +339,7 @@ class Chrome(
 
     /** The state word at the cell's left, the input echo at its right — two
      *  draws at fixed places, so the echo never moves when the state changes
-     *  and neither can cover the other (Adam, 2026-09-16: a long status hid
+     *  and neither can cover the other (a long status would hide
      *  the echo). Both come from fixed vocabularies and [statusCellWidth]
      *  sized the cell for the widest of each, so this never fits or cuts; a
      *  word from outside the vocabulary is a defect, said loudly, and drawn
@@ -371,7 +370,7 @@ class Chrome(
     /** The width [Layout] must give the status cell for this face: the pad,
      *  the widest state word, the gap, the widest input echo and the pad, on
      *  the damage grid and never below the design's [Layout.STATUS_W] — the
-     *  clock cell's rule (review §30) applied to the one other chrome cell
+     *  clock cell's rule applied to the one other chrome cell
      *  whose text grows with the face. */
     fun statusCellWidth(): Int {
         val state = ShellState.WORDS.maxOf { text.measure(it, fChrome) }
@@ -458,7 +457,7 @@ class Chrome(
         }
     }
 
-    /** R-b H2: how often the link cell's tag took the fit path (zero for [HostTag]'s vocabulary at every chrome size and
+    /** How often the link cell's tag took the fit path (zero for [HostTag]'s vocabulary at every chrome size and
      *  signal; `HostTagFitTest` reads it). */
     var hostFitRuns = 0
         private set

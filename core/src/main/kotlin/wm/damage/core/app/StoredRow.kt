@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-5 (stage G for Games, stage F for Music): a window's settings row that is one record item, described once —
+ * A window's settings row that is one record item, described once —
  * the glasses' words and options, and the rows `desc/settings` carries to the Settings page (C§6).
  */
 

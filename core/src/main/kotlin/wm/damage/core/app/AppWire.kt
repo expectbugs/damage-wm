@@ -15,16 +15,16 @@ import kotlinx.serialization.json.put
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P2 (`CONTRACT.md` §9.1–§9.3; the spec's §2 P2 and §4 "Versioning"; dec. A.4): the messages of
+ * `CONTRACT.md` §9.1–§9.3: the messages of
  * the `app` lane on the content port, in its framing (a 4-byte length, then one JSON object). The lane's own hello is
  * the frame that asks for the lane, `{"t":"app","proto":4,"stream":…,"contracts":{…}}` — ONE frame, so an old PC
  * answers it with its one in-band "unknown request" and the stream stays aligned (`Content.kt`'s cross-version law);
  * the content port's own hello before it stays `proto: 1`.
  *
- * Client → PC: `sub {scope, epoch?, seq?}` · `unsub {scope}` · `op {op}` · `ping {k}` · `end {reason}` · R-b H2: the
+ * Client → PC: `sub {scope, epoch?, seq?}` · `unsub {scope}` · `op {op}` · `ping {k}` · `end {reason}` · the
  * phone's `health {lines}`.
  * PC → client: `welcome` · `snap {scope, epoch, seq, items}` · `chg {scope, epoch, seq, patches}` ·
- * `ans {stream, n | conn, k | scope, answer}` · `pong {k}` · `end {reason}` · S1-3: `live {src, init | frame | data | end}`.
+ * `ans {stream, n | conn, k | scope, answer}` · `pong {k}` · `end {reason}` · `live {src, init | frame | data | end}`.
  * A patch is `{addr, set}` (an item's whole entry): entries are absolute, never removed (a removal is the entry's
  * `gone`), so a patch applied twice changes nothing.
  */
@@ -67,22 +67,22 @@ data class Snap(val scope: String, val epoch: Long, val seq: Long, val state: Ef
 data class Chg(val scope: String, val epoch: Long, val seq: Long, val patches: Effect)
 
 /** `ans`: an op's answer ([id]), or a subscription's refusal ([scope]); [id] and [scope] null = an op that did not
- *  decode far enough to name itself. [at] (P3): the record's place once the op is in it — the op's own line, or later
+ *  decode far enough to name itself. [at]: the record's place once the op is in it — the op's own line, or later
  *  — so a client knows which state already holds the op's effect: any `snap` or `chg` at or past it (one epoch). */
 data class Ans(
     val id: OpId?,
     val scope: String?,
     val answer: Answer,
     val at: Cursor? = null,
-    /** S1-2 Q2 (the spec's §2.4): what a program op's call made (an added torrent's name, an upload id, a job id),
+    /** What a program op's call made (an added torrent's name, an upload id, a job id),
      *  carried in the answer object as `result`; only beside [Answer.Sent]. */
     val result: JsonElement? = null,
 )
 
 object AppWire {
-    /** The lane's protocol (dec. A.4): carried in the lane's hello, never in the content port's. 3 since build L1
-     *  (APK 0.68): ops carry their input time and no expectation, every subscription is a snapshot, the welcome has
-     *  no high-water marks. 4 since build S1-3 (B11): the `live` message of a live source. A phone on an older build
+    /** The lane's protocol: carried in the lane's hello, never in the content port's. From 3, ops carry their input
+     *  time and no expectation, every subscription is a snapshot, the welcome has no high-water marks; from 4, the
+     *  `live` message of a live source. A phone on an older build
      *  is ended with [END_PROTO] at its hello: it says the builds differ, asks again at its slow pacing, and reads on
      *  from its own copy until the matching APK is installed. */
     const val PROTO = 4
@@ -97,7 +97,7 @@ object AppWire {
     const val END_PROTO = "proto"
     const val END_NOT_OPEN = "not open"
     const val END_SHUTTING_DOWN = "shutting down"
-    /** Build S1-1 P6 (C§10.3, C§10.8). */
+    /** C§10.3, C§10.8. */
     const val END_REVOKED = "revoked"
     const val END_REPLACED = "replaced"
     const val END_DENIED = "denied"
@@ -206,7 +206,7 @@ object AppWire {
         bundle = f["bundle"] as? JsonObject,
     )
 
-    /** A PC-served scope's description (P6: the device table, C§9.2's `snap` of "the description or level"); no
+    /** A PC-served scope's description (the device table, C§9.2's `snap` of "the description or level"); no
      *  `seq`, as it is outside the record's order. */
     fun desc(scope: String, desc: JsonObject): JsonObject = buildJsonObject {
         put("t", "snap")
@@ -214,7 +214,7 @@ object AppWire {
         put("desc", desc)
     }
 
-    /** S1-3 B11 (C§9.2): one message of the live source [src] — [body] holds one of `init`, `frame`, `data` (stream
+    /** C§9.2: one message of the live source [src] — [body] holds one of `init`, `frame`, `data` (stream
      *  bytes as base64) or `end` (`{reason, to?}`). No numbering: one socket is ordered, and a new connection subscribes
      *  again and is answered with a fresh `init`. */
     fun live(src: String, body: JsonObject): JsonObject = buildJsonObject {
@@ -226,7 +226,7 @@ object AppWire {
     /** The prefix of a live source's scope: `live/<window>/<src>`. */
     const val LIVE = "live/"
 
-    /** R-b H2 (`RB-lean-spec.md` §4.4): phone → PC, the phone's own health lines, whole, when one changed and at every
+    /** Phone → PC, the phone's own health lines, whole, when one changed and at every
      *  `welcome`. Additive: a PC without it says the unknown message once and goes on. */
     const val HEALTH = "health"
 
@@ -235,10 +235,10 @@ object AppWire {
         put("lines", buildJsonArray { for (l in lines) add(l.json()) })
     }
 
-    /** C§9.2 `pending`: the waiting state of an unapproved page (P6). */
+    /** C§9.2 `pending`: the waiting state of an unapproved page. */
     fun pending(code: String): JsonObject = buildJsonObject { put("t", "pending"); put("code", code) }
 
-    /** C§9.2 `approved`: the single-use claim the waiting page redeems with one request (P6). */
+    /** C§9.2 `approved`: the single-use claim the waiting page redeems with one request. */
     fun approved(claim: String): JsonObject = buildJsonObject { put("t", "approved"); put("claim", claim) }
 
     fun snap(s: Snap): JsonObject = buildJsonObject {
@@ -298,7 +298,7 @@ object AppWire {
         )
     }
 
-    /** S1-2 Q2 (the spec's §2.3): a `sub`'s viewer need, `{kind: focus | glance | none, paceMs?}`; null = none given. */
+    /** A `sub`'s viewer need, `{kind: focus | glance | none, paceMs?}`; null = none given. */
     fun needOf(f: JsonObject): Viewers.Need? = (f["need"] as? JsonObject)?.let { Viewers.Need.parse(it) }
 
     /** The op id an object names (`stream` + `n`, or `conn` + `k`), or null. Never throws. */

@@ -3,8 +3,8 @@ package wm.damage.core.windows.torrents
 import kotlinx.serialization.Serializable
 
 /**
- * TORRENTS — the model shared by the window, the providers and the wire
- * (`TORRENTS.md`, design settled with Adam 2026-09-01). Field names follow
+ * TORRENTS (`TORRENTS.md`) — the model shared by the window, the
+ * providers and the wire. Field names follow
  * qBittorrent's Web API 2.11 `torrents/info` rows (read from the 5.1.4
  * source, `src/webui/api/serialize/serialize_torrent.cpp`) so the mapping
  * is one-to-one and nothing is guessed.
@@ -46,7 +46,7 @@ data class Transfer(
     val stopped: Boolean get() = state == "stoppedDL" || state == "stoppedUP"
     val error: Boolean get() = state == "error" || state == "missingFiles"
     val checking: Boolean get() = state.startsWith("checking") || state == "moving"
-    /** Finished but seeded for under a week — TorrentLeech's hit-and-run window (Adam). */
+    /** Finished but seeded for under a week — TorrentLeech's hit-and-run window. */
     val underAWeek: Boolean get() = finished && seedingTime < WEEK_S
 
     companion object {
@@ -218,7 +218,7 @@ interface TorrentsProvider : AutoCloseable {
 
 /** Display formatting shared by the window's rows, lens and documents. */
 object Fmt {
-    /** Locale-fixed (review 2026-09-01 C9): the phone's locale must not turn
+    /** Locale-fixed: the phone's locale must not turn
      *  1.5 MB into 1,5 MB on glass. */
     private val L = java.util.Locale.ROOT
 

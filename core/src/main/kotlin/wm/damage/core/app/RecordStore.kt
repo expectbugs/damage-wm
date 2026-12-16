@@ -15,7 +15,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P1 (`CONTRACT.md` §9.7 item 1, §13 (b) "PC record and seq"; dec. A.12): `record.json` in the
+ * `CONTRACT.md` §9.7 item 1, §13 (b) "PC record and seq": `record.json` in the
  * data directory — the whole record and the `seq` it covers, saved on pacing by temp-and-move
  * through `Persistence`'s atomic write (forced to disk first). Never `state.json`: that file is also written by the
  * shell's `saveAll` from other threads. Written by this saver only, from a snapshot the core executor takes in
@@ -57,7 +57,7 @@ class RecordStore(
     }
 
     private fun setAside(what: String, e: Exception): String {
-        // fix round 2, ruling 1.5: one kept aside before is never replaced (`.bad`, then `.bad.2`, `.bad.3` ...)
+        // one kept aside before is never replaced (`.bad`, then `.bad.2`, `.bad.3` ...)
         var bad = file.resolveSibling(file.fileName.toString() + ".bad")
         var k = 1
         while (Files.exists(bad)) bad = file.resolveSibling(file.fileName.toString() + ".bad." + ++k)
@@ -98,7 +98,7 @@ class RecordStore(
         private const val TAG = "record"
         const val VERSION = 1L
 
-        /** The file's one form: the entries first, the covered `seq` last (dec. A.12; the spec's P1). */
+        /** The file's one form: the entries first, the covered `seq` last. */
         fun encode(s: Saved): String = buildJsonObject {
             put("v", VERSION)
             put("epoch", s.epoch)
@@ -113,7 +113,7 @@ class RecordStore(
             val s = Saved(
                 epoch = OpJson.num(j, "epoch"),
                 covered = OpJson.num(j, "covered"),
-                // L1 C4, C1: a 0.67 file's `colls` (always empty) and `streams` are not read
+                // a 0.67 file's `colls` (always empty) and `streams` are not read
                 items = RecordJson.items(j["items"] as? JsonObject ?: throw IllegalArgumentException("no items")),
             )
             require(s.epoch > 0 && s.covered >= 0) { "epoch ${s.epoch}, covered ${s.covered}" }

@@ -35,7 +35,7 @@ class QbtClient(baseUrl: String, private val user: String = "", private val pass
     private val base = baseUrl.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true }
     @Volatile private var sid: String? = null
-    /** A refused login latches for the process (review 2026-09-01 C7): the
+    /** A refused login latches for the process: the
      *  server bans an address after five failures for an hour, and a 2 s poll
      *  loop would get there in ten seconds. A fixed config means a restart. */
     @Volatile private var loginRefused: String? = null
@@ -90,7 +90,7 @@ class QbtClient(baseUrl: String, private val user: String = "", private val pass
         val md = parseObject(call("sync/maindata?rid=0").text(), "sync/maindata")
         // rid=0 always answers a FULL update (synccontroller.cpp): anything
         // else is a server this client does not know — refuse, never read a
-        // partial answer as "no torrents" (review 2026-09-01 C12)
+        // partial answer as "no torrents"
         if (md["full_update"]?.let { (it as? JsonPrimitive)?.booleanOrNull } != true) {
             throw QbtException("qBittorrent sync/maindata: not a full update (keys ${md.keys.take(8)})")
         }
@@ -177,7 +177,7 @@ class QbtClient(baseUrl: String, private val user: String = "", private val pass
             }
         } catch (e: Exception) {
             // trackers are decoration on the detail page; their absence is not
-            // a failure of the detail — but it is said (review 2026-09-01 C11)
+            // a failure of the detail — but it is said
             wm.damage.core.util.Log.w("torrents", "torrents/trackers for $hash: ${e.message}")
         }
         return TransferDetail(hash, files, comment = props.str("comment"),

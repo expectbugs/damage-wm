@@ -29,16 +29,16 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P4 (`CONTRACT.md` §11.1, §12; the spec's §2 P4): Reader's core — the shelf and its scan, the
+ * Reader's core (`CONTRACT.md` §11.1, §12) — the shelf and its scan, the
  * record items (each book's place and bookmark, the book read most recently, the glasses' Reader rows), the actions
  * and the description. The glasses' presenter (`ReaderGlasses`) reads it through its `WindowSource`; the web
- * presenter (P7) reads the same description. No pixels here.
+ * presenter reads the same description. No pixels here.
  */
 
 /**
  * Reader's core over [content] (`LocalContent` on the PC, `RemoteContent` on the phone). The shelf scan runs on [bg];
  * its result goes to every shelf listener (a presenter hands it to its own loop). The record items are read from a
- * [WindowState]; the ops that write them are built by the companion's drafts. [index] is the PC's reader index (P5):
+ * [WindowState]; the ops that write them are built by the companion's drafts. [index] is the PC's reader index:
  * each scan's shelf is handed to it, and the description takes each book's fraction, cover and chapters from it; null
  * (the phone, a tool) leaves them absent.
  */
@@ -55,7 +55,7 @@ class ReaderCore(
     @Volatile var libraryState: String = "loading"
         private set
 
-    /** §72: the scan in flight, if any. "In flight" is the scan's own job, not a flag its completion clears: a
+    /** The scan in flight, if any. "In flight" is the scan's own job, not a flag its completion clears: a
      *  completion lost at a session's end must not stop every later scan. */
     @Volatile private var scanJob: Job? = null
     private val shelfListeners = CopyOnWriteArrayList<(List<BookMeta>, String) -> Unit>()
@@ -71,7 +71,7 @@ class ReaderCore(
         shelfListeners -= l
     }
 
-    /** Scan the shelf on [bg] (moved from `ReaderWindow.refreshLibrary`). A failed scan keeps the shelf it had. */
+    /** Scan the shelf on [bg]. A failed scan keeps the shelf it had. */
     @Synchronized
     fun refreshLibrary() {
         val keep = library
@@ -87,7 +87,7 @@ class ReaderCore(
             }
             library = lib
             libraryState = state
-            // P5: the index walks the shelf this scan found (one book at a time, its own job); a failed scan keeps it
+            // the index walks the shelf this scan found (one book at a time, its own job); a failed scan keeps it
             if (state == "ok") index?.update(lib)
             for (l in shelfListeners) {
                 try {
@@ -99,13 +99,13 @@ class ReaderCore(
         }
     }
 
-    /** §72: the content source found a changed listing (a book added on the PC): scan again, unless a scan is
+    /** The content source found a changed listing (a book added on the PC): scan again, unless a scan is
      *  already on its way. Any thread. */
     fun libraryChanged() {
         if (!scanRunning()) refreshLibrary()
     }
 
-    /** What `book:<id>` names (the lookup half of the old `ReaderWindow.open`). */
+    /** What `book:<id>` names. */
     sealed class Resolved {
         data class Book(val meta: BookMeta) : Resolved()
         object Gone : Resolved() {
@@ -115,7 +115,7 @@ class ReaderCore(
 
     /**
      * Resolve [target] (`book:<id>`), or null when it is not a Reader address. Blocking (a listing, maybe fresh from
-     * the source): call it off the shell loop. §72: a cached listing may predate a book just added on the PC, so a
+     * the source): call it off the shell loop. A cached listing may predate a book just added on the PC, so a
      * miss asks the source itself before answering [Resolved.Gone]. A failed listing throws (the caller says it).
      */
     fun resolve(target: String): Resolved? {
@@ -195,11 +195,11 @@ class ReaderCore(
         put("author", b.author)
         put("bytes", b.bytes)
         put("folder", b.folder)
-        // the fraction is the place over the book's text length, which only the PC's reader index holds (P5)
+        // the fraction is the place over the book's text length, which only the PC's reader index holds
         val e = index?.entry(b.file, b.bytes)
         val place = placeOf(state, b.id)
         put("fraction", e?.fraction(place)?.let { JsonPrimitive(it) } ?: JsonNull)
-        // P7: the text length, so a page computes the progress from the record's place as it moves
+        // the text length, so a page computes the progress from the record's place as it moves
         e?.takeIf { it.error == null && it.textLength > 0 }?.let { put("length", it.textLength) }
         e?.coverRef?.let { put("cover", EpubDoc.blobId(b.id, it)) }
         e?.error?.let { put("unreadable", it) }
@@ -236,7 +236,7 @@ class ReaderCore(
         fun placeItem(book: String) = "place.$book"
         fun bookmarkItem(book: String) = "bookmark.$book"
 
-        /** The level [action] needs (S1-1 P6, C§10.4; the spec's §6): open and the place are reading effects (view);
+        /** The level [action] needs (C§10.4): open and the place are reading effects (view);
          *  a bookmark, a glasses row and reset progress are control. Null: no such action. */
         fun levelOf(action: String): String? = when (action) {
             OPEN, PLACE -> wm.damage.core.app.Levels.VIEW
@@ -265,7 +265,7 @@ class ReaderCore(
             ActionDesc(RESET, "i", "control", "Reset progress", confirm = true),
         )
 
-        /** The one source of whether an action asks (D96 item 8): null where it does not. The words are the presenter's. */
+        /** The one source of whether an action asks: null where it does not. The words are the presenter's. */
         fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
             ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act) else null }
 
@@ -299,7 +299,7 @@ class ReaderCore(
 
         fun size(state: WindowState): Int? = (live(state, SIZE)?.value as? JsonPrimitive)?.intOrNull
 
-        /** The glasses' rows (C§6) with their options in the glasses' words (`ReaderGlasses`' rows; S1-5 W: the Settings
+        /** The glasses' rows (C§6) with their options in the glasses' words (`ReaderGlasses`' rows; the Settings
          *  page draws them as a form, so each carries its type and options). */
         fun settings(state: WindowState): kotlinx.serialization.json.JsonArray = buildJsonArray {
             fun row(id: String, label: String, type: String, value: JsonPrimitive, options: List<Pair<JsonPrimitive, String>>) =
@@ -317,7 +317,7 @@ class ReaderCore(
                 listOf(JsonPrimitive(0) to "global") + wm.damage.core.shell.ShellSettings.HEIGHTS.map { JsonPrimitive(it) to "$it" })
         }
 
-        // ---- the drafts a presenter sends (C§2.4: the result; L1 C1: its input time when the presenter knows it) ----
+        // ---- the drafts a presenter sends (C§2.4: the result; its input time when the presenter knows it) ----
 
         /** [book]'s place [place], from the input at [inputAt] (null: the source stamps its clock). */
         fun placeDraft(book: String, place: ReaderAnchor, inputAt: Long? = null) =

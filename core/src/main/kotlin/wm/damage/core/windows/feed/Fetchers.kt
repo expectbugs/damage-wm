@@ -14,7 +14,7 @@ import org.w3c.dom.Element
 import wm.damage.core.util.Log
 
 /**
- * The per-kind fetchers (FEED.md §2, probed live 2026-09-09). Each turns one
+ * The per-kind fetchers (FEED.md §2, probed live). Each turns one
  * source's feed into [Item]s and NOTHING else — images, article text,
  * comments and archives are fetched on demand by the engine. Every parse
  * refuses what it does not recognise and says so: a format change is a loud
@@ -162,10 +162,10 @@ object RedditAtom : Fetcher {
  * `https://rss.slashdot.org/Slashdot/slashdot<Section>` — RDF (FEED.md §2.2):
  * `<item rdf:about>` with `title`, `link`, `description` (the summary,
  * HTML), `dc:creator`, `dc:date`, `slash:section`, `slash:comments` (the
- * count), `slash:department`. The section table was probed 2026-09-09.
+ * count), `slash:department`. The section table was probed live.
  */
 object SlashdotRss : Fetcher {
-    /** The feeds that exist (200 on 2026-09-09); the others answer 404. */
+    /** The feeds that exist (measured: 200); the others answer 404. */
     val SECTIONS = listOf("Main", "Apple", "AskSlashdot", "Developers", "Games", "Hardware", "IT",
         "Linux", "Mobile", "Politics", "Science", "Search")
 
@@ -202,7 +202,7 @@ object SlashdotRss : Fetcher {
     private val NOT_A_SOURCE = listOf("slashdot.org", "fsdn.com", "slashdotmedia.com", "twitter.com", "facebook.com", "x.com")
 
     /** The story's source: the first link in the story body that leaves Slashdot
-     *  (measured 2026-09-09: the RSS description carries only share links; the
+     *  (measured: the RSS description carries only share links; the
      *  page's `div.body` links the source in its prose). "" when there is none. */
     fun sourceFrom(html: String, pageUrl: String): String {
         val doc = Jsoup.parse(html, pageUrl)
@@ -221,7 +221,7 @@ object SlashdotRss : Fetcher {
      *  of the thread by score, with their depth from the `commtree` nesting) and
      *  the ids of the ones it did not — hidden below the threshold or listed in
      *  `D2.noshow_comments` — which [fetchComments] asks `ajax.pl` for. Also
-     *  the discussion id that call needs. Measured 2026-09-09 (FEED.md §8.2). */
+     *  the discussion id that call needs. Measured (FEED.md §8.2). */
     class Thread(val comments: List<Comment>, val missing: List<String>, val discussionId: String, val host: String)
 
     fun parseThread(html: String, pageUrl: String): Thread {

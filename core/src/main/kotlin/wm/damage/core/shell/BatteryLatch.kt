@@ -1,8 +1,8 @@
 package wm.damage.core.shell
 
 /**
- * Low glasses battery, said once per discharge (`DESIGN.md` §9.3; `HANDOFF.md` §75.4 calls 1-3; Adam's
- * ruling of 2026-09-21: below 20 %, armed again by a charging reading or one of 25 % or more).
+ * Low glasses battery, said once per discharge (`DESIGN.md` §9.3, his ruling: below 20 %, armed again by a charging
+ * reading or one of 25 % or more).
  *
  * In memory only: not cleared at a session boundary, a lease lapse or a rebuild, and not persisted — a new
  * `Shell` (a process start, the phone's stack rebuilt on a target switch) starts open and says it once more
@@ -34,7 +34,7 @@ class BatteryLatch {
     }
 
     companion object {
-        /** Adam's ruling, 2026-09-21: "below 20 %". */
+        /** His ruling (`DESIGN.md` §9.3): below 20 %. */
         const val LOW_PCT = 20
         /** The same ruling: armed again by a reading of 25 % or more (or any charging reading). */
         const val REARM_PCT = 25

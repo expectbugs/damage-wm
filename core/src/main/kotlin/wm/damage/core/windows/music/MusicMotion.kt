@@ -15,7 +15,7 @@ import wm.damage.core.shell.WindowLanes
 import wm.damage.core.wire.TextureCache
 
 /**
- * Music's motion update, stage L (`private/build085/MM-lean-spec.md` §4.3–§4.5; his answer 2): the progress bar as a
+ * Music's motion update (`MUSIC.md` §14.2 A): the progress bar as a
  * continuous fill the glasses grow a pixel at a time on their own clock, and THE one place the song's place a step shows
  * is worked out.
  *
@@ -23,7 +23,7 @@ import wm.damage.core.wire.TextureCache
  * `heard(x) = position(x) − offset(output)` (`LyricsSync.heardPos`, the per-output `Lyrics offset` row, the one timing
  * knob) and `dDisp` the present's transfer ([DISPLAY_MS]). position(x) is the player's place now carried forward to x
  * while it plays (`MusicPlayer.positionMs` — the sink's own on the playing host; the record's `now` extrapolated on the
- * phone's clock when the PC plays, which carries the two wall clocks' difference uncorrected: the S1 link's journal line
+ * phone's clock when the PC plays, which carries the two wall clocks' difference uncorrected: the link's journal line
  * measures it). The phone time of a step comes from the chain ([LaneAt.stepOneMs], [LaneAt.stepMs]); the lens's own clock
  * is placed by its PLAY's landing (`WindowLanes.flushDone`), and each later stretch is exactly one stretch on.
  *
@@ -46,7 +46,7 @@ object MusicMotion {
         LyricsSync.heardPos(if (playing) posNow + (t + DISPLAY_MS - now) else posNow, offsetMs)
 
     /**
-     * The song's place standing still while it plays (the second review's finding 3): the phone's stream waiting for data,
+     * The song's place standing still while it plays: the phone's stream waiting for data,
      * or the PC's player buffering (`PlayerCore.follow` maps its BUFFERING to PLAYING). [stalled] is true once the place
      * has not moved for more than [slackMs], counted from where it stopped: a sample that finds it moved by less than the
      * clock since the last one puts the stop there — the song's zero grows by the same amount, so the pump that would see
@@ -95,7 +95,7 @@ object MusicMotion {
     fun barProgram(at4: Int, fx: Motion.Effects, rec: Motion.Source.Record, area: Rect, d: Int, unlit: Int, grow: Int, steps: Int): MotionProgram =
         Motion.program2(at4, fx, own = true, records = listOf(rec)) { barTrack(this, rec, area, d, unlit, grow, steps, 0) }
 
-    /** The bar's one track (its programs': [barProgram]'s, and Scope's with the bar, stage L2): [area] at disparity [d] on
+    /** The bar's one track (its programs': [barProgram]'s, and Scope's with the bar): [area] at disparity [d] on
      *  backdrop [unlit], the lit record [rec] drawn [grow] px over [steps] steps from P[[p]] / P[[p] + 1] (its x on the left
      *  / right lens at step 0). */
     fun barTrack(b: Motion.ProgramBuilder, rec: Motion.Source.Record, area: Rect, d: Int, unlit: Int, grow: Int, steps: Int, p: Int) =
@@ -130,21 +130,21 @@ object MusicMotion {
     /** The bar's own tracks' segments: one track, one DRAW. */
     val BAR_TRACKS = listOf(1)
 
-    /** Stage L2: the card's bar in Scope's chain (MUS-spec §1 point 2) — [rect] as the window painted it (nominal, on the
+    /** The card's bar in Scope's chain — [rect] as the window painted it (nominal, on the
      *  grid), its [lit] / [unlit] levels (0..15), the song of [durMs]. */
     class BarLane(val rect: Rect, val lit: Int, val unlit: Int, val durMs: Long) {
         val key: List<Any> get() = listOf(rect, lit, unlit, durMs)
     }
 
-    // ------------------------------------------------------------------------------------------- stage S: Scope
-    /** Scope's period: A4's 30 Hz (spec §4.4, P = 34). */
+    // ------------------------------------------------------------------------------------------- Scope
+    /** Scope's period: A4's 30 Hz (`MOTION.md` §6, P = 34). */
     const val SCOPE_PERIOD = Motion.PERIOD_30HZ
-    /** How far a stretch's place at step 0 may lie past the anchor its cells were laid for and still use them (ruling 6;
-     *  `MM-S-built.md` §1): a chain's first stretch is planned again at every pump while its area is written and proven
+    /** How far a stretch's place at step 0 may lie past the anchor its cells were laid for and still use them:
+     *  a chain's first stretch is planned again at every pump while its area is written and proven
      *  (its step 1 is "now + 70"), and within this slack its bytes stay the same, so the area is not written again. It
      *  costs [SCOPE_SLACK_MS] / 40 cells a stretch. */
     const val SCOPE_SLACK_MS = 1_000L
-    /** Today's look (`ScopeViz`): a 4-px column every 8 px, one a 40-ms column of the song — the field moves 1 px each 5 ms. */
+    /** `ScopeViz`'s look: a 4-px column every 8 px, one a 40-ms column of the song — the field moves 1 px each 5 ms. */
     private const val MS_PER_PX = ScopeViz.MS_PER_COL / ScopeViz.COL_PITCH
     /** A column's code: 32 + its RMS level (1..15); a level of 0 draws no column and names no cell. */
     private const val CODE0 = 32
@@ -196,7 +196,7 @@ object MusicMotion {
      *  [d] — first track its background (level 0) and the zero line ([line], a static), the second inside it the columns:
      *  a GLYPHS CELLS list of [cells], offset by P0 / P1 (x on the left / right lens at step 0) and moved by [dx] over the
      *  stretch. With no column (silence, before the track) the list holds one cell of code 32, which draws nothing, so
-     *  every stretch has the same shape. Stage L2: with [bar] (the card's, its record [barRec] grown [grow] px) the
+     *  every stretch has the same shape. With [bar] (the card's, its record [barRec] grown [grow] px) the
      *  program plays first the pass-through over [box] (the two lanes' box on each lens, [WindowLanes.passThrough]) and
      *  last the bar's track ([barTrack], from P2 / P3). */
     fun scopeProgram(at4: Int, tables4: Int, fx: Motion.Effects, line: Motion.Source.Record, font: Motion.Font, g: ScopeGeo, d: Int,
@@ -221,15 +221,15 @@ object MusicMotion {
     }
 
     /**
-     * Scope's lane set (stage S; spec §4.5, rulings A, 4, 6, 7): Music Mode's strip [strip] (nominal, on the grid) playing
-     * the RMS envelope of [data] — today's look (`ScopeViz`: 4-px columns on an 8-px pitch, the zero line under them)
+     * Scope's lane set: Music Mode's strip [strip] (nominal, on the grid) playing
+     * the RMS envelope of [data] — `ScopeViz`'s look (4-px columns on an 8-px pitch, the zero line under them)
      * panned left at 200 px/s on the glasses' clock, P 34 and T from the room. Song column k (its 20-ms slots 2k and 2k + 1)
-     * stands at the strip's right edge (x = right − 4) when the song is at its **anchor** 40k + 20 — where today's paint
+     * stands at the strip's right edge (x = right − 4) when the song is at its **anchor** 40k + 20 — where `ScopeViz`
      * puts the same column — and 1 px further left each 5 ms. A stretch's cells are laid for an anchor on that 40-ms grid at
      * or before its place at step 0, kept while later plans stay within [SCOPE_SLACK_MS] of it (the planner's one state);
      * the place past the anchor rides in P0 / P1. [heard] is the song as heard at a phone time ([heardAt]).
      *
-     * Stage L2 (MUS-spec §1 points 1–2, §5 points 5 and 9): with [bar] the card's bar is the set's second lane — its track
+     * With [bar] the card's bar is the set's second lane — its track
      * in the same programs at P 34 (it still moves at most a pixel a step), placed by P2 / P3 — under the pass-through over
      * the two lanes' box, so the lyrics and the peek between them reach the panel at the next step.
      */
@@ -262,8 +262,8 @@ object MusicMotion {
     /** Scope's own tracks' segments: its strip's background and zero line, then its columns. */
     val SCOPE_TRACKS = listOf(1, 1)
 
-    // ------------------------------------------------------------------------------------------- stage W: the Wipe
-    /** Stage W (MUS-spec §3, D54): a line is sung from its stamp to the next, at most this long (D11 (6)); after that it
+    // ------------------------------------------------------------------------------------------- the Wipe
+    /** A line is sung from its stamp to the next, at most this long; after that it
      *  stands whole, as it does when no line follows. */
     const val WIPE_MAX_MS = 8_000L
     /** The not yet sung part's level, of 15: the record is drawn through it (Music Mode's 12 shows as 6, Now Playing's 6 as 3). */
@@ -297,8 +297,8 @@ object MusicMotion {
             Pic(wm.damage.core.shell.TextureCacheImage.encode(g), (right + 1) * 4096 / g.w)
         }
         /** The line heard at [pos] (its place in [lines]), the bytes it needs in an area and the room an area has for them, as the
-         *  planner counts a stretch that starts with it ([wipePieces]) and once a line (MUS-V1aF, D208): its record, its easing
-         *  table and stage V1's strip's tables ([bars]: the bars' or the meter's), each over the most steps a piece of it can have
+         *  planner counts a stretch that starts with it ([wipePieces]) and once a line: its record, its easing
+         *  table and the visualizer strip's tables ([bars]: the bars' or the meter's), each over the most steps a piece of it can have
          *  — from [WIPE_SNAP_MS] before its stamp to its sung end — so the answer is the same at every place in the line. Before the
          *  first line nothing is wiped: no table, and the strip's for the shortest a standing piece is cut to. */
         fun needs(pos: Long, bar: BarLane?, bars: StripSet? = null): Triple<Int, Int, Int> {
@@ -309,7 +309,7 @@ object MusicMotion {
             val tables = bars?.tableBytes(if (n > 0) n else WIPE_MIN_STEPS) ?: 0
             return Triple(i, pad(pic(i).record.size) + (if (n > 0) pad(2 + 2 * n) else 0) + tables, wipeRoom(bar, bars))
         }
-        /** Whether a stretch can show that line; else it is the phone's frames (D54 item 1) and stage V1's strip goes on without it. */
+        /** Whether a stretch can show that line; else it is the phone's frames and the visualizer's strip goes on without it. */
         fun fits(pos: Long, bar: BarLane?, bars: StripSet? = null): Boolean = needs(pos, bar, bars).let { (_, bytes, room) -> bytes <= room }
     }
 
@@ -317,8 +317,8 @@ object MusicMotion {
     /** A step at P 34, in ms. */
     private const val STEP_MS = SCOPE_PERIOD * 1000.0 / 1024.0
     private fun wipeStatics(bar: BarLane?, bars: StripSet?) = listOfNotNull(bar?.let { barRecord(it.rect.w, it.rect.h, it.lit) }) + (bars?.statics ?: emptyList())
-    /** The Wipe's own tracks' segments: the line's bright track, the bar's and stage V1's strip's; alone, the dim track, then the
-     *  bright one (in a set of more than one rect the dim line is the pass-through track's: D54 item 2). */
+    /** The Wipe's own tracks' segments: the line's bright track, the bar's and the visualizer strip's; alone, the dim track, then the
+     *  bright one (in a set of more than one rect the dim line is the pass-through track's). */
     private fun wipeTracks(bar: BarLane?, bars: StripSet?) = (if (bar != null || bars != null) listOf(WIPE_PIECES) else listOf(WIPE_PIECES, WIPE_PIECES)) +
         (if (bar != null) BAR_TRACKS else emptyList()) + (bars?.tracks ?: emptyList())
     private fun wipeRoom(bar: BarLane?, bars: StripSet?) = WindowLanes.tableRoom(wipeStatics(bar, bars), emptyMap(),
@@ -326,7 +326,7 @@ object MusicMotion {
 
     /**
      * The lines a stretch shows from the song's place [h] (as heard) at its step 1: the line heard then, then each next one
-     * whole while [room] holds them, at most [WIPE_PIECES] and 255 steps (D54 items 1, 3, 4, 7). Each change falls on the
+     * whole while [room] holds them, at most [WIPE_PIECES] and 255 steps. Each change falls on the
      * step nearest its stamp, counted from step 1 (no error adds up). A line is wiped until the next stamp or its cap; past the
      * cap, and before the first line, it stands — that part alone is cut where 255 steps end, never leaving less than
      * [WIPE_MIN_STEPS] for the stretch after. Empty: not even the first one has room.
@@ -353,7 +353,7 @@ object MusicMotion {
                 val rest = if (next == null) Int.MAX_VALUE else until(next)
                 if (rest <= 0) { i++; continue }
                 val n0 = if (rest <= left) rest else if (rest - left >= WIPE_MIN_STEPS) left else rest - WIPE_MIN_STEPS
-                // stage V1 (D204 ruling 2): where the bars' tables leave no room for all of it, a line that stands is cut shorter
+                // where the bars' tables leave no room for all of it, a line that stands is cut shorter
                 // (to [WIPE_MIN_STEPS] at the least) and the stretch ends there
                 val n = if (n0 <= 0 || room(out + WipePiece(i, n0, 4096))) n0
                     else (n0 - 1 downTo minOf(n0, WIPE_MIN_STEPS)).firstOrNull { room(out + WipePiece(i, it, 4096)) } ?: n0
@@ -373,7 +373,7 @@ object MusicMotion {
      * with no bar on its own track over level 0 — and on the next track the same record REVEALed as stored from its left edge
      * over the time it is sung, by an easing table over its INK's width (a short line ends with its time, not before; what was
      * sung before step 1 is there from the start); a line that stands is DRAWn whole; then the bar, grown as in Scope's set;
-     * last, with [bars] (MUS-V1a, D204 ruling 2; MUS-V1b: the bars or the meter), the visualizer's strip as in [stripLanes] — one
+     * last, with [bars] (the bars, the meter or Pulse), the visualizer's strip as in [stripLanes] — one
      * set, its tables counted in the room, a standing piece shortened before the line is left to the phone ([LineLane.fits]).
      *
      * The planner's one state is the stretch laid last: its place at step 1 ([h0]) and its lines. A plan within half
@@ -436,7 +436,7 @@ object MusicMotion {
      * A chain's planned place, kept while later plans stay near it, so the same stretch asked again gives the same bytes (its area
      * is written once): a first stretch is laid [WIPE_LEAD_MS] ahead — doubled after one that was not in time, so a slow link
      * still gets one — and kept until it is [WIPE_KEEP_MS] late; a later one while within half [WIPE_SNAP_MS]. The planner's one
-     * state: stage W's, shared by stage V1's bars (their tables are the song at each step from that place).
+     * state: the Wipe's, shared by the visualizer's sets (their tables are the song at each step from that place).
      */
     class LaidPlace {
         /** The place, as heard, of the stretch laid last at its step 1. */
@@ -458,15 +458,15 @@ object MusicMotion {
         fun notBefore(first: Boolean, stepOne: Long, h: Long): Long = if (first) stepOne + (h0 - h) - WindowLanes.SEND_MS else 0L
     }
 
-    // ------------------------------------------------------------------------------------------- stage V1: Bars, Mirror bars
-    /** The bars a set holds (decisions D204 ruling 3; `MUSIC.md` §14.2 C): the strip alone 8 · with the card's bar 6 · with the
+    // ------------------------------------------------------------------------------------------- Bars, Mirror bars
+    /** The bars a set holds (`MUSIC.md` §14.2 C): the strip alone 8 · with the card's bar 6 · with the
      *  Wipe 6 · with both 5 — what the engine's 8 tracks leave beside the pass-through, the Wipe's reveal and the card's bar. */
     fun barsCount(cardBar: Boolean, wipe: Boolean): Int = when { cardBar && wipe -> 5; cardBar || wipe -> 6; else -> 8 }
     /** The most height steps a bar has: its level is 15 − U + u at step u, so 4..15 at the most. */
     const val BARS_STEPS_MAX = 12
 
     /**
-     * Stage V1's strip [a] (nominal, on the grid) as [n] solid bars ([mirror]: about the centre row). The bars' track areas tile
+     * The strip [a] (nominal, on the grid) as [n] solid bars ([mirror]: about the centre row). The bars' track areas tile
      * the strip — a pitch each, the first and the last reaching its edges — so the set's owned rect is the strip; a bar is half
      * its pitch wide, centred in it. Its height is a step u of [steps] (k px each, at most [BARS_STEPS_MAX]): Bars k·u rows from
      * the strip's bottom, Mirror 2k·u + 1 rows about its centre row; its level [level] (15 − U + u) rises with it. The scaled
@@ -519,7 +519,7 @@ object MusicMotion {
     fun barsRecord(g: BarsGeo): Gray8 = Gray8(g.barW, 1).also { it.fillRect(Rect(0, 0, g.barW, 1), Level.of(15)) }
 
     /**
-     * Stage V1's visualizer in a set (MUS-V1b: one shape for the bars and the meter, so the Wipe's set, the line's fit and the
+     * The visualizer in a set (one shape for the bars, the meter and Pulse, so the Wipe's set, the line's fit and the
      * strip's own set read it alike): Music Mode's [strip], its records ([statics], placed in the area after the set's others),
      * its tracks' segments ([tracks], one each), the bytes of its easing tables for a stretch of T steps ([tableBytes]), and its
      * tracks for a stretch whose step 1 shows the song at h0 ([draw]: [take] places a table of so many bytes and gives its off4,
@@ -535,7 +535,7 @@ object MusicMotion {
         fun draw(b: Motion.ProgramBuilder, recs: List<Motion.Source.Record>, h0: Long, steps: Int, stepMs: Double, d: Int, take: (Int) -> Int)
     }
 
-    /** Stage V1's bars in a set: Music Mode's [strip] as [n] bars ([mirror]), drawn from [data]. [steps] keeps each bar's
+    /** The bars in a set: Music Mode's [strip] as [n] bars ([mirror]), drawn from [data]. [steps] keeps each bar's
      *  steps for the stretch asked last (a plan is asked at every pump while its area is written). */
     class BarsSet(override val strip: Rect, val data: VizData, val n: Int, val mirror: Boolean) : StripSet {
         val geo = BarsGeo(strip, n, mirror)
@@ -551,13 +551,13 @@ object MusicMotion {
             ?: (0 until n).map { i -> IntArray(steps) { j -> geo.stepAt(data, i, h0 + Math.round(j * stepMs)) } }.also { last = Triple(h0, steps, it) }
     }
 
-    /** D208's choice for the line heard at a place, decided once a line (MUS-V1b ruling 1: the window, the rehearsal and the lane
+    /** The choice for the line heard at a place, decided once a line (the window, the rehearsal and the lane
      *  rig ask this one function): whether the lyric line and the visualizer's strip are in the set. */
     class SetChoice(val line: Boolean, val strip: Boolean)
 
     /** [line] (null: no Wipe) at the song's place [pos], beside the card's [bar] and the visualizer's [strip] (null: not the
      *  glasses'): both in one set where the line fits beside the strip; else the line alone where it fits the Wipe's own set (the
-     *  strip is then the phone's frames for that line); else the strip alone (the line the phone's, W's path, D54 item 1). */
+     *  strip is then the phone's frames for that line); else the strip alone (the line the phone's). */
     fun chooseSet(line: LineLane?, pos: Long, bar: BarLane?, strip: StripSet?): SetChoice = when {
         line == null -> SetChoice(false, strip != null)
         strip != null && line.fits(pos, bar, strip) -> SetChoice(true, true)
@@ -597,7 +597,7 @@ object MusicMotion {
     }
 
     /**
-     * Stage V1's lane set without the Wipe: Music Mode's strip as [set] (the bars or, MUS-V1b, the meter), with [bar] (the
+     * The visualizer's lane set without the Wipe: Music Mode's strip as [set] (the bars, the meter or Pulse), with [bar] (the
      * card's) under the pass-through over the two lanes' box, or alone. P 34, T from the room; each stretch's tables are the song
      * at each step from the place it is laid for ([LaidPlace]: a first stretch laid ahead and played at its moment, as the
      * Wipe's). [heard] is the song as heard at a phone time ([heardAt]).
@@ -622,8 +622,8 @@ object MusicMotion {
         }
     }
 
-    // ------------------------------------------------------------------------------------------- stage V1b: Meter
-    /** The meter's tracks (MUS-V1b ruling 2; MUS-V1bF ruling 1, the seams kept in the lit part): the two fills, the mask, the two
+    // ------------------------------------------------------------------------------------------- Meter
+    /** The meter's tracks (the seams kept in the lit part): the two fills, the mask, the two
      *  ticks — 5, so 7 beside the card's bar or the Wipe and 8 beside both. The seams need a DRAW of their own: a scaled record's
      *  columns follow its width (`FIRMWARE.md` §7.5), so seams inside a fill would move with it. */
     val METER_TRACKS = List(5) { 1 }
@@ -643,7 +643,7 @@ object MusicMotion {
     /** One pixel at level 15: the fills and the ticks, drawn through their levels (§5.4's LUT: ⌊15·lvl/15⌋ = lvl). */
     fun meterUnit(): Gray8 = Gray8(1, 1).also { it.fillRect(Rect(0, 0, 1, 1), Level.of(15)) }
 
-    /** Stage V1b's meter in a set: Music Mode's [strip] (on the grid) as [MeterViz] draws it, from [data]'s RMS envelope. [samples]
+    /** The meter in a set: Music Mode's [strip] (on the grid) as [MeterViz] draws it, from [data]'s RMS envelope. [samples]
      *  keeps each series' steps for the stretch asked last (a plan is asked at every pump while its area is written). */
     class MeterSet(override val strip: Rect, val data: VizData) : StripSet {
         init {
@@ -714,8 +714,8 @@ object MusicMotion {
         }
     }
 
-    // ------------------------------------------------------------------------------------------- stage V1c: Pulse
-    /** Px a side Pulse's rest pose sits behind its chain's plane (D248, which replaces D245 ruling 3). One px a side a pose, so
+    // ------------------------------------------------------------------------------------------- Pulse
+    /** Px a side Pulse's rest pose sits behind its chain's plane. One px a side a pose, so
      *  it is the poses' count and the peak pose is AT the plane — never nearer than it, at every disparity. */
     const val PULSE_REST_BACK = PulseViz.POSES
     /** Pulse's tracks: the rule, then the band inside it — 2, so 4 beside the card's bar or the Wipe and 5 beside both. */
@@ -725,7 +725,7 @@ object MusicMotion {
      *  falls): the left image left of the plane's by it, the right image right. */
     fun pulseBack(q: Int): Int = PULSE_REST_BACK - q
 
-    /** Stage V1c's Pulse in a set: Music Mode's [strip] (on the grid) as [PulseViz] draws it, its pose from [data] (the RMS envelope
+    /** Pulse in a set: Music Mode's [strip] (on the grid) as [PulseViz] draws it, its pose from [data] (the RMS envelope
      *  and the beats). [poses] keeps the stretch asked last (a plan is asked at every pump while its area is written). */
     class PulseSet(override val strip: Rect, val data: VizData) : StripSet {
         init {

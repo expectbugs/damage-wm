@@ -1,6 +1,5 @@
 // The power side of the shell: the queue while the link is down, the low-battery latch, the power notes and the shell asleep.
-// Extensions of `Shell`, cut from Shell.kt by tools/move_functions.py: the state they read and write, the nested
-// types and the companion stay in Shell.kt.
+// Extensions of `Shell`: the state they read and write, the nested types and the companion are in Shell.kt.
 package wm.damage.core.shell
 
 import kotlinx.coroutines.delay
@@ -21,11 +20,11 @@ import wm.damage.core.shell.Shell.Companion.SILENT_CHECKS_PER_NOTE
 import wm.damage.core.shell.Shell.Companion.WRAP_START_MS
 import wm.damage.core.shell.Shell.Companion.WRAP_TAG
 
-// ---------------------------------------------------------------- §72: the queue while down
+// ---------------------------------------------------------------- the queue while down
 /** The session is up: keyed pushes run as they come, and what was held while it was down is
  *  posted now — one action per key, in the order of their last update. Called on the start
  *  path just before the loop launches, so the loop runs them after the restore and the first
- *  compose, as it ran every queued push before §72. */
+ *  compose. */
 internal fun Shell.releaseHeldPushes(unanswered: List<Long> = emptyList()) {
     val n: Int
     val superseded: Int
@@ -43,10 +42,10 @@ internal fun Shell.releaseHeldPushes(unanswered: List<Long> = emptyList()) {
     if (superseded > 0 || trans > 0 || n > 0)
         journal.note("queue", "while down: $n held push(es) run now, $superseded superseded by a newer one, " +
             "$trans stale transport event(s) dropped")
-    // P5 item 4: counted until the start had its session ([starting] false); a failed start's are said here too
+    // counted until the start had its session ([starting] false); a failed start's are said here too
     val inputs = inputDroppedDuringStart.getAndSet(0)
     if (inputs > 0) journal.note("queue", "$inputs ring event(s) that came during the start dropped")
-    // P5 item 1: the flushes of the last session with no answer handled — an answer kept while down is one of
+    // the flushes of the last session with no answer handled — an answer kept while down is one of
     // them (it waits in the queue behind this start), a late one from a lane is another
     if (unanswered.isNotEmpty())
         journal.note("queue", "${unanswered.size} flush(es) of the last session not answered when this session started " +
@@ -59,23 +58,23 @@ internal fun Shell.holdLatestLocked(key: String, action: () -> Unit) {
     held[key] = action
 }
 
-/** §72: a transport event that arrives with no session running, by kind. True = queue it for
- *  the next session, as before. Everything else is handled here and NOT queued:
+/** A transport event that arrives with no session running, by kind. True = queue it for
+ *  the next session. Everything else is handled here and NOT queued:
  *  - FlushDone stays queued: it completes the in-flight, atlas and page-staging bookkeeping,
- *    which would otherwise never empty (the second review's finding).
+ *    which would otherwise never empty.
  *  - Text stays queued: a typed line must never vanish (handleTypedText).
- *  - Battery: the low-battery latch judges the reading NOW, at its arrival (0.64 — the phone's
+ *  - Battery: the low-battery latch judges the reading NOW, at its arrival (the phone's
  *    half needs no link and no session), and only the chrome's part is held, the latest only:
  *    the next session's chrome wants the newest level. The latch is not replayed: a held
  *    reading is posted BEHIND the readings the next start itself queues, so a replayed
  *    "19 %, not charging" could follow a live "19 %, charging" and say it a second time.
- *  - Note, Presented, Link and Fault are facts for the journal, journaled now. Package G (E2): each carries the
+ *  - Note, Presented, Link and Fault are facts for the journal, journaled now. Each carries the
  *    time the transport built it (`atMs`), which the line's `t` is — during a start the events wait for the
- *    loop or for a failure's drain, up to the whole start (500 s on 2026-11-12), so "now" was not their time.
+ *    loop or for a failure's drain, up to the whole start (one took 500 s), so "now" is not their time.
  *  - Input, Lease, SilentMode, DiagFlags and Wear describe a session that is gone. The
  *    next start re-reads the transport's state. Delivered late, a stale `Lease(held=false)`
- *    raised "lease lost" and requested a rebuild in the new session, and a stale
- *    `SilentMode(false)` woke it; a late "not worn" must not act on the next session either.
+ *    would raise "lease lost" and request a rebuild in the new session, and a stale
+ *    `SilentMode(false)` would wake it; a late "not worn" must not act on the next session either.
  *    Dropped, counted, said at the next start.
  *  Every kind is named: a new event kind does not compile until it is decided here. */
 internal fun Shell.keepWhileDown(m: Msg.Trans): Boolean {
@@ -93,7 +92,7 @@ internal fun Shell.keepWhileDown(m: Msg.Trans): Boolean {
                 holdLatestLocked("shell.battery") { if (!batterySeenThisSession) applyBatteryToChrome(ev) }
             }
         }
-        // package G (E2): each with the time the transport built it — the line is written now, and says `late`
+        // each with the time the transport built it — the line is written now, and says `late`
         is TransportEvent.Note -> journal.note(ev.kind, ev.detail, ev.atMs)
         is TransportEvent.Presented -> journal.present(ev.seq, ev.workerUs, ev.copyUs, ev.transferUs, ev.path, ev.atMs)
         is TransportEvent.Link -> journal.note("link", if (ev.connected) "up: ${ev.detail}" else "DOWN: ${ev.detail}", ev.atMs)
@@ -105,7 +104,7 @@ internal fun Shell.keepWhileDown(m: Msg.Trans): Boolean {
     return false
 }
 
-// ---------------------------------------------------------------- 0.64: the low-battery latch
+// ---------------------------------------------------------------- the low-battery latch
 /** One glasses battery reading through the latch (`BatteryLatch`), from any thread. The hook is read
  *  ONCE: that one read decides whether anybody can be told (`canTell`), whether the hook is called,
  *  and what the caller's note may say. On SAY the hook hears `(true, pct)`; on REOPENED `(false, pct)`
@@ -138,7 +137,7 @@ internal fun Shell.batteryReading(ev: TransportEvent.Battery, canPaint: Boolean)
 /** Who was told, for the `lowbatt` note of a SAY — from what the caller already read, nothing re-read. */
 internal fun Shell.lowbattWhere(said: BatterySaid, canPaint: Boolean, asleep: Boolean, down: Boolean): String {
     val why = when { down -> "no session running"; asleep -> "asleep"; else -> "the link is not steady" }
-    // R2 (RG-3): the phone is claimed only when the hook answered that it showed it
+    // the phone is claimed only when the hook answered that it showed it
     val wontShow = "the phone will not show it — notifications are off for Damage or for its Glasses battery channel"
     return when {
         said.hookRan && said.shown && canPaint -> "the phone and the glasses"
@@ -164,10 +163,10 @@ internal fun Shell.applyBatteryToChrome(ev: TransportEvent.Battery) {
 
 /** The session is over (or never started): keyed pushes are held from now on. Every place a
  *  session ends reaches this, each with `running` already false — so it is also where the `power`
- *  note says `down` (0.64), AFTER the lock: the journal takes its own. */
+ *  note says `down`, AFTER the lock: the journal takes its own. */
 internal fun Shell.holdPushes() {
     synchronized(heldLock) { windowsLive = false }
-    // P5 item 3 (review 1b RH-5, its fix 2 — the root): a sleep's release coroutine and its pacing loop are keyed
+    // a sleep's release coroutine and its pacing loop are keyed
     // on `silentGen`; bumped where every session ends, one that runs late fails its guard instead of turning the
     // lease off under the next start (or writing a real RELEASE into the next session). No pin from outside: it
     // needs a coroutine held between its launch and its first line.
@@ -175,9 +174,9 @@ internal fun Shell.holdPushes() {
     notePower()
 }
 
-// ---------------------------------------------------------------- 0.64: the `power` notes
+// ---------------------------------------------------------------- the `power` notes
 /**
- * 0.64 (`HANDOFF.md` §75.4): one `power` note whenever the shell's power state CHANGES, so
+ * One `power` note whenever the shell's power state CHANGES, so
  * `tools/journal_report.py` can charge each percent of the glasses' battery to the state it was
  * lost in: `lit` (painting), `shell-silent` (the shell's own silent clock screen), `rest`,
  * `fw-silent` (asleep for the firmware's Silent Mode, a refusal streak included) and `down` (no
@@ -212,9 +211,9 @@ internal fun Shell.notePower() {
     }
 }
 
-/** §72: a start that failed before this session's loop launched. Its transport events go
+/** A start that failed before this session's loop launched. Its transport events go
  *  through [keepWhileDown], the same decision as one arriving with no session; every other
- *  message stays queued, in its order, for the next session as before (a completion, a
+ *  message stays queued, in its order, for the next session (a completion, a
  *  notice). The loop is not running, so nothing else drains the channel meanwhile. A post
  *  from another thread during the drain can land ahead of the re-posted ones (accepted:
  *  each window's completions carry their own sequence guards). */
@@ -225,7 +224,7 @@ internal fun Shell.dropTransportEventsOfFailedStart() {
         queued.decrementAndGet()
         if (m !is Msg.Trans || keepWhileDown(m)) keep.add(m)
     }
-    for (m in keep) enqueue(m)   // decided above: a kept Trans is not judged a second time (R2, RH-N1)
+    for (m in keep) enqueue(m)   // decided above: a kept Trans is not judged a second time
 }
 
 /** The word the status cell shows, from the pump's ONE link-state snapshot; a change marks
@@ -240,8 +239,8 @@ internal fun Shell.refreshStatusWord(st: LinkState) {
 }
 
 /**
- * An EVENT — a fault of class [cls] — becomes a notice, never a status-bar line (Adam,
- * 2026-09-16; `HANDOFF.md` §66.2, §69). LOOP-ONLY. One notice per class per episode
+ * An EVENT — a fault of class [cls] — becomes a notice, never a status-bar line.
+ * LOOP-ONLY. One notice per class per episode
  * ([FaultEpisodes]): a repeat updates the one box's count at ×2, ×4, ×8 … — unless Adam
  * dismissed it ([dismissNotice] mutes the episode), and then it stays dismissed until the
  * class has been quiet for a minute; the phone hears an [urgent] class once per episode. A
@@ -249,7 +248,7 @@ internal fun Shell.refreshStatusWord(st: LinkState) {
  * an app's notices are gated by its own rows, `noticeAllowed`). It is POSTED,
  * never painted from here: this runs inside the loop's own catch blocks, and whatever the
  * box's paint does it does as an ordinary message, under the same catch — so it cannot
- * throw out of one either. The journal and the log are the caller's, as before.
+ * throw out of one either. The journal and the log are the caller's.
  */
 internal fun Shell.raiseFault(cls: String, body: String, urgent: Boolean = false, source: String = cls) {
     try {
@@ -286,7 +285,7 @@ private fun Shell.scheduleFaultClose() {
     }
 }
 
-// ------------------------------------------------------ the shell asleep (§36, §37.0; 0.64: the reason)
+// ------------------------------------------------------ the shell asleep
 /** The journal kind of a note about the sleep itself: `rest` under a rest, `silent` otherwise —
  *  `REMINDER.md` reads Adam's Silent Mode presses from the `silent` notes, so a rest writes none. */
 internal fun Shell.sleepKind(): String = if (sleep == SleepReason.REST) "rest" else "silent"
@@ -306,7 +305,7 @@ private fun Shell.saySilentOnce(why: String) {
  *  Silent Mode coming on during a rest: the SAME sleep under the stronger reason — nothing is
  *  released twice, this episode's pacing loop goes on under the Silent rule, the Silent notice is
  *  said; the rest is over as a rest (the push OFF wakes into a painting session).
- *  [notice] false: the Silent notice is not said (fix round 2, R2.2: a start that rested). */
+ *  [notice] false: the Silent notice is not said (a start that rested). */
 internal fun Shell.enterSleep(reason: SleepReason, why: String, notice: Boolean = true) {
     val was = sleep                                         // ONE read: every branch decides from it
     if (was == reason) return
@@ -315,9 +314,9 @@ internal fun Shell.enterSleep(reason: SleepReason, why: String, notice: Boolean 
         return
     }
     sleep = reason
-    residents.motionsForgotten()                                // C4 K4c: no motion outlives the lease
-    if (menu.open) cancelMenu("the glasses sleep")              // D110 item 2: no box takes a tap on a dark panel; no frame goes out
-    transitionEnd("the shell went to sleep ($why)")             // build C3 (DP2): the session's end or the wake re-grounds
+    residents.motionsForgotten()                                // no motion outlives the lease
+    if (menu.open) cancelMenu("the glasses sleep")              // no box takes a tap on a dark panel; no frame goes out
+    transitionEnd("the shell went to sleep ($why)")             // the session's end or the wake re-grounds
     if (was == SleepReason.REST) {
         restWakeWanted = false
         chromeDirty = true
@@ -329,16 +328,16 @@ internal fun Shell.enterSleep(reason: SleepReason, why: String, notice: Boolean 
     stageClear(if (reason == SleepReason.SILENT) "the glasses are silent — the lease goes, and the wake rebuilds the session"
         else "the shell rests — the lease goes, and the wake rebuilds the session")
     ledgerDropReading()            // a reading on its way is not applied while asleep (no verdict, no notice, no lane held)
-    // 0.64 (P4 Q7), as [atlasLapsed] does: the release frees the glasses' cache ON PURPOSE, so a
+    // As [atlasLapsed] does: the release frees the glasses' cache ON PURPOSE, so a
     // cache write still in flight and a read-back still on its way must not be judged against it —
-    // the write's ack read as "this layout's upload finished" and its read-back then found no
-    // cache ("the glasses hold no texture cache"), or the firmware's Silent Mode refused the
+    // the write's ack would read as "this layout's upload finished" and its read-back then find no
+    // cache ("the glasses hold no texture cache"), or the firmware's Silent Mode refuse the
     // chunk ("the glasses refused a cache write"): a fault notice and cached text off for a sleep
-    // that was asked for. The completion now takes the plain path ([completeFlush]: asleep, a
+    // that was asked for. The completion takes the plain path ([completeFlush]: asleep, a
     // refusal is rolled back and otherwise ignored), the read-back's answer is dropped by its
     // epoch, and the wake's session start resets everything this touches ([atlasAtSessionStart]).
     // NO keyframe is asked for here, unlike every other caller: nothing may be sent into a
-    // sleeping pair (§36 — a refused image is never answered with more images; a rest has no
+    // sleeping pair (a refused image is never answered with more images; a rest has no
     // lease to paint into), and every wake is a session rebuild whose start keyframes by itself.
     atlasInFlight = null
     atlasCheckOwed("the shell went to sleep", keyframe = false)
@@ -359,7 +358,7 @@ internal fun Shell.enterSleep(reason: SleepReason, why: String, notice: Boolean 
     scope.launch {
         // the wake may have rebuilt the session before this ran: a release written into the NEW
         // session frees the glasses' texture cache, clears DRAW2 and stops the renewal loop —
-        // one spurious rebuild and a whole atlas again (2026-09-15, the third review). The
+        // one spurious rebuild and a whole atlas again. The
         // generation this episode owns is the guard, as the pacing loop below uses it.
         if (gen != silentGen || sleep == null) return@launch
         try { transport.setLeaseWanted(false) } catch (e: Exception) { Log.e("shell", "lease release while asleep", e) }
@@ -379,24 +378,24 @@ internal fun Shell.enterSleep(reason: SleepReason, why: String, notice: Boolean 
  *  field-14 zero, and whether the glasses send one is unread
  *  (`SettingsMsg.parseSilentRestored`). When they say it is off and the
  *  shell sleeps all the same — a refusal streak: the page ended and no
- *  push came, §37.0's 22:04:28 — the session is rebuilt over a fresh
- *  connect, at most once per pacing (a ring spun twice must not ask twice). 0.64: the transport's
+ *  push came — the session is rebuilt over a fresh
+ *  connect, at most once per pacing (a ring spun twice must not ask twice). The transport's
  *  watchdog stands down for that sleep too (`pageTrafficWanted`), so this
  *  check — or an input event — is its one way back. A REST has its own
  *  check ([restCheck]). */
 internal fun Shell.silentTick(why: String) {
     val s = sleep                                           // one read
     if (s == null || restartRequested) return
-    // R2 (RG-6): a link that is down, or a session not started, says nothing about the glasses — the
+    // a link that is down, or a session not started, says nothing about the glasses — the
     // flags a link end clears read "awake" — and the keeper is already on its way (it polls `started`
-    // and stops and starts the shell; the new session starts awake). Asked here, the transport refused
-    // the rebuild ("no session is started") and a `rebuild` notice followed about the link being down.
+    // and stops and starts the shell; the new session starts awake). Asked here, the transport would refuse
+    // the rebuild ("no session is started") and a `rebuild` notice follow about the link being down.
     val st = transport.state.value                          // one snapshot for this check
     if (!st.connected || !st.started) return
     if (s == SleepReason.REST) { restCheck(); return }
     if (st.glassesSilent) {
-        // §42: the pacing tick is counted, not journaled — ten hours asleep
-        // wrote 600 identical lines. The first check, a ring event and
+        // the pacing tick is counted, not journaled — ten hours asleep
+        // would write 600 identical lines. The first check, a ring event and
         // every hour's worth still land; the wake note carries the count.
         silentChecks++
         if (why != "pacing" || silentChecks == 1 || silentChecks % SILENT_CHECKS_PER_NOTE == 0)
@@ -406,8 +405,8 @@ internal fun Shell.silentTick(why: String) {
     val now = time.millis()
     if (now - lastRebuildAskMs < silentPacingMs) return
     lastRebuildAskMs = now
-    // stage BWF (`BL-decisions.md` Part G item 1): this rebuild ends the link — kept, frames refused after an
-    // answered start would be kept again at every pacing, and only a hand action ended that
+    // this rebuild ends the link — kept, frames refused after an
+    // answered start would be kept again at every pacing, and only a hand action would end that
     requestRebuild("the glasses say they are awake and refused the last frames ($why)", endLink = true)
 }
 
@@ -438,7 +437,7 @@ internal fun Shell.wakeGlasses(why: String) {
 /** A rest ends: the same session rebuild the Silent Mode wake is (the release took the flags and the
  *  glasses' cache with it). A second ask while the first is on its way (a repeated `rest=off`, a ring
  *  spun twice), or inside the pacing after a refused one (a ring spun twice asks once: the paced check
- *  asks next), asks nothing more and SAYS so — the P4 review's finding 9. A [probe] is answered every
+ *  asks next), asks nothing more and SAYS so. A [probe] is answered every
  *  time; of the input events of one wake (a ring spun on a dark panel) only the first is, so the
  *  notes are bounded by the asks, not by the ring. */
 internal fun Shell.wakeFromRest(why: String, probe: Boolean = false) {
@@ -483,22 +482,23 @@ internal fun Shell.releaseHold(why: String) {
 }
 
 /**
- * G4 item 1 (his glasses, 0.80: the wrap's slide began a median 555 ms after the edge's report). Its PLAY rode the
- * batch of the pump that drew the wrap's frame, after that frame's assemble — Main's whole list repainted behind the
- * held cells, 100–170 ms of the phone's loop — and was sent after it. Now the PLAY and the rules' answer (the DISCARD
- * naming the wrapped row, the riding LIST, whatever table messages are owed) go first, in a flush of their own, before
- * the frame is assembled: the model takes END and holds the areas as the batch path did. Not when a COMMIT is planned
- * (the batch path applies its END first) or a keyframe is owed (it closes every instance; the row is drawn as today).
+ * The wrap's PLAY ahead of its frame. Riding the batch of the pump that draws the wrap's frame, after that frame's
+ * assemble — Main's whole list repainted behind the held cells, 100–170 ms of the phone's loop — it would be sent after
+ * it (his glasses: the wrap's slide began a median 555 ms after the edge's report). So the PLAY and the rules' answer (the
+ * DISCARD naming the wrapped row, the riding LIST, whatever table messages are owed) go first, in a flush of their own,
+ * before the frame is assembled: the model takes END and holds the areas as the batch path does. Not when a COMMIT is
+ * planned (the batch path applies its END first) or a keyframe is owed (it closes every instance; the row is drawn in the
+ * frame).
  */
 internal suspend fun Shell.mainWrapFirst(st: LinkState, nowMs: Long): Boolean {
     if (!(local.active && st.bind && st.leaseHeld) || comp.needsKeyframe) return false
-    // B082 (the focused read's W2): only once the rules know what is in front — this runs before the pump's
-    // `syncLocalFront`, and asking them earlier, in the pump where a cover appears, made a false DISCARD and a
+    // only once the rules know what is in front — this runs before the pump's
+    // `syncLocalFront`, and asking them earlier, in the pump where a cover appears, would make a false DISCARD and a
     // `snapback cause=moved` record (their `observe` saw the covered row −1 against the list still in front)
     if (localFront()?.second !== localFrontNow) return false
     if (local.plan(localRow()).isNotEmpty()) return false
     val wrap = mainWrapPlan(nowMs) ?: return false
-    // B082 (the focused read's L1): a throw from the END paint is said, keyframes (a half-applied END on the lens
+    // a throw from the END paint is said, keyframes (a half-applied END on the lens
     // painted first is re-grounded by it) and leaves the answer to the batch path, which denies the wrap under the
     // owed keyframe and answers with the DISCARD — so it cannot repeat at every pump
     try { comp.holdEnds(listOf(wrap.end), nowMs) }
@@ -512,7 +512,7 @@ internal suspend fun Shell.mainWrapFirst(st: LinkState, nowMs: Long): Boolean {
     val tail = listOf(wrap.play) + local.tail(localRow(), nowMs, emptySet(), frame = false, wrapped = true)
     lastWrapAssemblesBefore = assembleCalls - edgeAssembleMark
     val id = submitLocalOnly(tail, "WRAP")
-    // the focused read's N8: the note names the flush, so its `done` row prices the wrap's start against the report
+    // the note names the flush, so its `done` row prices the wrap's start against the report
     journal.note("local", "the wrap's PLAY went ahead of its frame as flush ${id ?: "(not submitted)"}: ${tail.size} message(s), " +
         "${tail.sumOf { it.size }} B, ${nowMs - edgeAtMs} ms after the edge's report reached the shell")
     wrapSent(wrap)
@@ -526,9 +526,9 @@ internal fun Shell.periodRecheck(inMs: Long) {
 }
 
 internal fun Shell.localBodyRead(ev: TransportEvent.LocalBody) {
-    // B083 (2c; his edge bursts): the wrap drew its last step — what Main holds behind it (the row a burst of edges
+    // the wrap drew its last step — what Main holds behind it (the row a burst of edges
     // reached) goes now, not at the end of the wrap's start allowance, unless a later motion holds those cells too.
-    // Pacing on a report; a lost body leaves the allowance's end, as before
+    // Pacing on a report; a lost body leaves the release to the allowance's end
     if (ev.slot == ListStaging.WRAP_SLOT && ev.tag == wrapTagOut && ev.outcome == wm.damage.core.wire.DamageMsg.OUTCOME_DREW &&
         comp.deferring && comp.deferUntilMs <= wrapHeldUntil) {
         val early = comp.deferUntilMs - time.millis()
@@ -537,25 +537,25 @@ internal fun Shell.localBodyRead(ev: TransportEvent.LocalBody) {
             post(Msg.Pump)
         }
     }
-    // K1-2 stage 3 (the spec §6's BF row, pin 14): a body is the list's whose report named its tag (field 7) — a late
+    // a body is the list's whose report named its tag (field 7) — a late
     // body of Main's fire after a window's list came in front moves Main's period, never the window list's; the wrap's
     // (slot 1) is Main's; a slot-0 body whose report did not arrive is Main's only while no window's list has been staged
-    // this process (below stage 5, as before) — else whose it was is not known, and it is used for nothing (decisions CY,
-    // the first review of 3a's finding C: credited to Main, a window list's step raised Main's period)
+    // this process (below stage 5: always) — else whose it was is not known, and it is used for nothing (credited to
+    // Main, a window list's step would raise Main's period)
     val known = reportListByTag[ev.tag]?.takeIf { ev.slot != ListStaging.WRAP_SLOT }
     val b = if (known == null) mainList.takeIf { ev.slot == ListStaging.WRAP_SLOT || windowList.listBind.stagings == 0 } ?: return
         else lists.firstOrNull { it.listNo == known } ?: return
     val ms = b.listBind.staging ?: return
     val list = b.listBind.list ?: return
     if (ev.slot != list.slot && ev.slot != ListStaging.WRAP_SLOT) return
-    // C4 K4c: of the list whose LIST the report named — a late body of one resident never moves another's period
+    // of the list whose LIST the report named — a late body of one resident never moves another's period
     if (residents.firedFrom(ev.tag)?.let { it.phoneMark != list.mark } == true) return
     val steps = (ev.drawn ?: 0L) + (ev.folded ?: 0L)
-    // G4 item 2: a local instance's own body (no END written) closed by RIGHT — counted, never a keyframe. Every step
+    // a local instance's own body (no END written) closed by RIGHT — counted, never a keyframe. Every step
     // drawn: at END. Short of them, the partial step on the panel goes at the next present, which the close makes
     // whole (the stale mark): the answer's — the COMMIT writes END and presents, the DISCARD presents — or, with the
-    // report lost, the frame of its stock message applied as today; a COMMIT that never lands is a failed flush whose
-    // rollback repaints, a session's end a keyframe (B082, the focused read's W3: the repaint here repaired nothing)
+    // report lost, the frame of its stock message; a COMMIT that never lands is a failed flush whose
+    // rollback repaints, a session's end a keyframe (a repaint here would repair nothing)
     if (ev.outcome == wm.damage.core.wire.DamageMsg.OUTCOME_CLOSED && ev.endCrc == 0L && ev.slot == list.slot) {
         if (steps >= ms.t) local.counts.merge("localClosedAtEnd", 1, Int::plus)
         else {
@@ -575,14 +575,14 @@ internal fun Shell.localBodyRead(ev: TransportEvent.LocalBody) {
 internal fun Shell.wrapSent(w: MainWrap) { wrapTagOut = w.tag; wrapHeldUntil = w.end.untilMs }
 
 /**
- * Decisions AZ.4: the pan across Main's wrap, when the rules found an edge at an end of the bound list with the row now
+ * The pan across Main's wrap, when the rules found an edge at an end of the bound list with the row now
  * the other end ([LocalRules.wrapPlan]) and the staging wraps. The same pan as a notch's (the bound entry's program,
  * period and T: the `Animations` rows), its parameters for the row just past the end ([ListStaging.wrapParams]), in
  * [ListStaging.WRAP_SLOT]: END is Main's paint at the wrapped row; the model takes it, and holds what Main repaints
  * inside the areas until the motion has ended — its start a flush after this one, so one allowance
  * ([WRAP_START_MS]) past the steps. The mirror holds the instance, so a later flush that meets it CLOSEs it first.
  * None on a ring staging (stage 5 where Main's paint wraps: no wrap record, [ListStaging.wrapPan] null), and no
- * other staging at stage 5 holds a wrap record, so no wrap PLAY meets a transition (C3 X2M0, decisions AZ (2)).
+ * other staging at stage 5 holds a wrap record, so no wrap PLAY meets a transition.
  */
 internal fun Shell.mainWrapPlan(nowMs: Long): MainWrap? {
     val w = local.wrapPlan(localRow()) ?: return null
@@ -590,9 +590,9 @@ internal fun Shell.mainWrapPlan(nowMs: Long): MainWrap? {
     if (w.list.list != ListStaging.LIST || mainList.listBind.list?.mark != w.list.mark) return null
     val pan = ms.wrapPan(w.step) ?: return null
     val p = ms.wrapParams(pan, w.cPrime) ?: return null
-    // B082: the wrap draws its own record, which a re-stage in pieces may be writing: no PLAY while a piece written or
-    // on its way meets its read range (§5.6) — until the re-stage is booked the edge goes as today (SPLIT2). K1-2 stage 2
-    // (decisions CP): a re-stage while the list is in front writes only inside that range (a band form's move: the
+    // the wrap draws its own record, which a re-stage in pieces may be writing: no PLAY while a piece written or
+    // on its way meets its read range (§5.6) — until the re-stage is booked the edge goes as its frames. A re-stage
+    // while the list is in front writes only inside that range (a band form's move: the
     // spare slots and the item table lie between the wrap's record and its program), and one that writes the strip goes
     // only withdrawn, when the rules hold no list in front and plan no wrap — so no wrap plays during any re-stage
     val c = stageCursor

@@ -12,17 +12,17 @@ import wm.damage.core.sim.MotionSim
 import wm.damage.core.wire.CfwModes
 
 /**
- * C3 package DW, stage DW-0 (`private/c3-design/C3-DW-spec.md` §2, §3.1; `C3-decisions.md` part BD): the switcher's wheel
+ * The switcher's wheel
  * as the glasses draw it — "a proper animated wheel or gear type thingy" (`MOTION.md` §7) — a drum that turns one detent
- * per notch between today's rest pictures (O1 (A)). Context for the reader: Adam's own glasses on his own firmware fork
- * (display-rendering work on a personal device); nothing here sends, binds or places anything (stages DW-1 to DW-3).
+ * per notch between the switcher's rest pictures. Context for the reader: Adam's own glasses on his own firmware fork
+ * (display-rendering work on a personal device); nothing here sends, binds or places anything.
  *
  * **The records** ([Block]): one cell per window — its centre form (rows `0 until hC`, `Switcher.paint`'s own drawing of
  * the centre band) stacked on its neighbour form (rows `hC until hC + hN`, the neighbour row's box), painted by the
  * switcher's own painters through the caller's relay ([cell]); the rule record (240 × 2, every pixel DIM); the two ease
  * tables of the swapping cells; the item table (one off4 per entry, the switcher's order); the two programs. The layout
- * runs up from a base the caller gives and assumes no region (BD: the block is Main's region's first tenant from its
- * end — the shell places it and keeps it current, C3 DW-1a: `shell/WheelResident.kt`).
+ * runs up from a base the caller gives and assumes no region (the block is Main's region's first tenant from its
+ * end — the shell places it and keeps it current, `shell/WheelResident.kt`).
  *
  * **The programs** ([Block.down], [Block.up]; `FIRMWARE.md` §7.2 version 2, bound, no OWN): seven per-lens tracks over one
  * area pair — the panel and the margin of its disparity d on the far side of each lens (left `[p.x − d, p.right)`, right
@@ -35,14 +35,14 @@ import wm.damage.core.wire.CfwModes
  * together); END is the switcher's paint at the new cursor on each lens, and the start pose its paint at the old one
  * (`WheelTest`). Parameters: four kind-1 rules ([rules]) on a ring list. `Switcher` = None: the same tracks in one step.
  *
- * **Timing** ([timing]): the fast DRAW path's fit (C3 FF, `ListStaging.fastStepMs`, modeled) on the pixels a step writes
- * and the bytes it decodes, then K1-1's rule (`ListStaging.timingOf`) at the Scroll tier's length and frames.
+ * **Timing** ([timing]): the fast DRAW path's fit (`ListStaging.fastStepMs`, modeled) on the pixels a step writes
+ * and the bytes it decodes, then the rule of `ListStaging.timingOf` at the Scroll tier's length and frames.
  */
 object Wheel {
     /** The level a swapping cell's CENTRE form is scaled to at the swap: the neighbour form's own level, so the picture
-     *  that takes over there is as bright as the one that leaves (decisions BK (3), from the lead's look at DW-0's strips:
-     *  O9's first value, 6 for both forms, showed a centre at about 6 beside a neighbour at about 1.6 — its level-4 pixels
-     *  scaled by 6/15 — so the leaving item dropped and the arriving one faded out and then jumped in one step). */
+     *  that takes over there is as bright as the one that leaves (one level,
+     *  6, for both forms would show a centre at about 6 beside a neighbour at about 1.6 — its level-4 pixels
+     *  scaled by 6/15 — so the leaving item would drop and the arriving one fade out and then jump in one step). */
     const val LEVEL_SWAP_CENTRE = Switcher.NEIGHBOUR_LEVEL
     /** The level a swapping cell's NEIGHBOUR form is scaled to at the swap: unscaled, its pixels are at their own level. */
     const val LEVEL_SWAP_NEIGHBOUR = 15
@@ -138,10 +138,10 @@ object Wheel {
         return if (none) ListStaging.timingOf(ms, motion.copy(frames = 0)).first to 1 else ListStaging.timingOf(ms, motion)
     }
 
-    /** The two ease tables of the swapping cells over [t] steps (the DW spec §2.1): the swap's step n1 — the first step
+    /** The two ease tables of the swapping cells over [t] steps: the swap's step n1 — the first step
      *  whose ease-out reaches 2048, at most t − 1 — then E1 the ease-out's first n1 steps rescaled to end at 4096 and E2 its
-     *  last t − n1 rescaled from 0, so a centre moved by E1 then E2 is where one ease-out over t puts it. C3 X2DM1a
-     *  (decisions CA (4)): the one copy of this arithmetic — Crush's phases pass their own [split]
+     *  last t − n1 rescaled from 0, so a centre moved by E1 then E2 is where one ease-out over t puts it. This is
+     *  the one copy of this arithmetic — Crush's phases pass their own [split]
      *  (`ScrollEffects.halfStep`, the step nearest half); the wheel keeps the first step past half. */
     fun swapTables(t: Int, split: Int? = null): Pair<IntArray, IntArray> {
         if (t < 2) throw LintError("the drum's swap needs two steps or more, not $t")
@@ -165,7 +165,7 @@ object Wheel {
      * drum's tables and two programs at this T, with slack, so `Switcher` = None ([none]: its one-step programs in the same
      * slot) or a cell rewritten in place keeps every offset. Its [Block.size] does not depend on [base].
      *
-     * C3 DW-1a (decisions CK A1): [cells] are one per REGISTERED window (Main's pseudo-entry and each window, in the order
+     * [cells] are one per REGISTERED window (Main's pseudo-entry and each window, in the order
      * the caller keeps them), so the block's size is constant for the process; [order] is the switcher's entries as indices
      * into [cells] — the item table, a permutation of [n] of them — so a window's first visit or a commit to another window
      * rewrites the item table alone ([Block.parts]), and the programs are re-made in place at another height ([rebuilt]).
@@ -190,7 +190,7 @@ object Wheel {
             return IntArray(4) { i -> items4[(v + rules(step)[i].arg).mod(n)].toShort().toInt() }
         }
 
-        /** C3 DW-1a: one record of the block as it is written in place — the rule, the item table, a cell (by its index),
+        /** One record of the block as it is written in place — the rule, the item table, a cell (by its index),
          *  the programs (their tables and both programs) — with its writes, (byte offset, bytes padded to 4 with zeros). */
         class Part(val name: String, val writes: List<Pair<Int, ByteArray>>) {
             val bytes: Int get() = writes.sumOf { it.second.size }
@@ -215,7 +215,7 @@ object Wheel {
         fun cache(cacheSize: Int): ByteArray = ByteArray(cacheSize).also { c -> for ((o, b) in writes()) b.copyInto(c, o) }
 
         /**
-         * C3 DW-1a (the amendment's §3.4): the block for [cells], [order] and the programs at [g] and [motion], on THIS block's
+         * The block for [cells], [order] and the programs at [g] and [motion], on THIS block's
          * offsets and slots — what an in-place write makes the glasses hold. Null when it does not fit them: another number
          * of cells, another cell size (the face), a cell or the programs past their slot — then the block is placed anew.
          */
@@ -226,7 +226,7 @@ object Wheel {
         }
 
         /**
-         * C3 DW-1b-1 (`C3-DW1-amendment.md` §4.1; decisions DA (d) 1): the block bound on the glasses as a ring list — list
+         * The block bound on the glasses as a ring list — list
          * [list] in slot [slot], the item table's [n] entries at [itemsOff], pitch 0 — with two scroll entries at the block's
          * period: [entryIds]`[0]` event 4 (UPROLL, step +1) [down], [entryIds]`[1]` event 5 (DOWNROLL, step −1) [up], each with
          * `rules(±1)`. It stages no tap: `LocalRules.tapEntry` numbers the report-only tap the first entry the list does not use
@@ -243,7 +243,7 @@ object Wheel {
                 paintEnd = { left, prog4, p, pic -> paintEnd(image(), prog4, p, left, pic) }, ring = true)
         }
 
-        /** C3 DW-1b-1: END of the program at [prog4] with [p] on one lens's model [pic] (8 bits a pixel, the compositor's
+        /** END of the program at [prog4] with [p] on one lens's model [pic] (8 bits a pixel, the compositor's
          *  shadow) inside the wheel's area, drawn by the simulator's renderers over [image] (a cache holding this block) as
          *  the lens writes it at the COMMIT (`Motion.endOnModel`): the first track's level-0 backdrop covers the area, so
          *  nothing under it is read. */
@@ -336,7 +336,7 @@ object Wheel {
     }
 
     /**
-     * One notch's program at off4 [at4] (the DW spec §2.2, track by track; [step] +1 down, −1 up — the mirror), over [t]
+     * One notch's program at off4 [at4] ([step] +1 down, −1 up — the mirror), over [t]
      * steps on [tables] (E1, E2), or with [none] every track in one step to its final pose. x per lens is "left / right":
      * the panel's plane at p.x ∓ d, the screen plane at p.x.
      */

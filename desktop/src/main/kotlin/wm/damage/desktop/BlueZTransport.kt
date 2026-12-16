@@ -15,7 +15,7 @@ import wm.damage.core.transport.CfwTransportBase
 import wm.damage.core.util.Log
 
 /**
- * PC-direct BLE (HANDOFF.md §8.2): the same protocol brain as the phone
+ * PC-direct BLE: the same protocol brain as the phone
  * ([CfwTransportBase]) over a [BlueZLink]. Sequence, from the CFW reference
  * and G2CC's driver: discover the pair by advertised name or cached address
  * (only devices the CURRENT scan sees — BlueZ keeps previously connected
@@ -30,16 +30,15 @@ import wm.damage.core.util.Log
  * call rather than after the whole sequence; an arm is registered the moment
  * its connect returns, so the rollback disconnects it whatever fails next.
  *
- * LIVE on hardware since first light 2026-08-30 (HANDOFF.md §11): this glue
- * drove the real pair PC-direct the first time it saw a radio and daily since.
- * The unit tests still verify it over a fake link (BlueZTransportTest).
+ * It has driven the real pair PC-direct; the unit tests verify it over a fake
+ * link (BlueZTransportTest).
  */
 class BlueZTransport(
     private val link: BlueZLink,
     scope: CoroutineScope,
     private val cachedAddresses: () -> Pair<String?, String?> = { null to null },
     private val rememberAddresses: (left: String, right: String) -> Unit = { _, _ -> },
-    /** Build C1-P: where the C1 ladder's stage is kept across a restart of the process (the data directory). */
+    /** Where the C1 ladder's stage is kept across a restart of the process (the data directory). */
     c1StageFile: java.nio.file.Path? = null,
 ) : CfwTransportBase(scope, "ble", c1StageFile = c1StageFile) {
 
@@ -57,8 +56,7 @@ class BlueZTransport(
     @Volatile private var listening = false
     private var ticks = 0
     /** One RSSI read at a time: a bus that stops answering must not park one
-     *  IO thread per tick until every other link call waits behind them
-     *  (round 3, a3-4). */
+     *  IO thread per tick until every other link call waits behind them. */
     private val rssiInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private suspend fun <T> io(block: () -> T): T = runInterruptible(Dispatchers.IO, block)
@@ -70,7 +68,7 @@ class BlueZTransport(
             is BlueZLink.Event.Connected -> if (!e.connected) {
                 val arm = synchronized(deviceToArm) { deviceToArm[e.devicePath] } ?: return
                 // the record first, running or not: the other arm's end may already have stopped the
-                // session, and this arm's end is what the atlas carry decision reads (2026-09-15)
+                // session, and this arm's end is what the atlas carry decision reads
                 noteArmLinkEnd("$arm disconnected (BlueZ Connected=false)")
                 if (running) onLinkDown("$arm disconnected (BlueZ Connected=false)")
                 else droppedDuringConnect.add(e.devicePath)

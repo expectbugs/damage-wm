@@ -9,12 +9,12 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q2, as L1 M1 made it: a converted window's rows from before its conversion become record items
+ * A converted window's rows from before its conversion become record items
  * once, on the PC only. The PC store's `window.<id>` blob holds them (the phone's old sync put it there). At the PC's
  * process start, before any presenter reads the record, each field whose record item the record holds none of is
- * written as a `migrate` op of [DEVICE], at the PC's clock (S1-5's close: the store keeps no stamps); an item the
+ * written as a `migrate` op of [DEVICE], at the PC's clock (the store keeps no stamps); an item the
  * record holds stands, so a second start writes nothing and no ledger is kept.
- * Build S1-3 B7: a field may become several items ([Many]), and the blob's sub-keys (`window.<id>.<sub>`) may become
+ * A field may become several items ([Many]), and the blob's sub-keys (`window.<id>.<sub>`) may become
  * items too ([Sub]: Games' world, bankroll, table and characters).
  */
 class Migrate(
@@ -23,14 +23,14 @@ class Migrate(
     val fields: List<Field>,
     /** The window's migrate action (declared with the position kind). */
     val action: String = ACTION,
-    /** S1-3 B15: items read from the whole blob rather than one field each (Tmux's `muted` list → one
+    /** Items read from the whole blob rather than one field each (Tmux's `muted` list → one
      *  `mute.<host>/<name>` per entry), as (record item, value); taken only where the record holds none. */
     val derived: (JsonObject) -> List<Pair<String, JsonElement>> = { emptyList() },
     /** Fields that become several items each. */
     val many: List<Many> = emptyList(),
     /** Sub-keys that become items. */
     val subs: List<Sub> = emptyList(),
-    /** S1-5 S: the store key the blob is read from (Settings': `shell.settings`). */
+    /** The store key the blob is read from (Settings': `shell.settings`). */
     val key: String = "window.$window",
 ) {
     /** One register field: [name] in the blob, [item] the record item it becomes, [read] its value as the record
@@ -88,7 +88,7 @@ class Migrate(
 
     companion object {
         private const val TAG = "migrate"
-        /** The PC's migration writes as this device, on this stream (the values S1-1's Reader migration used). */
+        /** The PC's migration writes as this device, on this stream (the values Reader's migration used). */
         const val DEVICE = "migration"
         const val STREAM = "migration"
         const val ACTION = "migrate"

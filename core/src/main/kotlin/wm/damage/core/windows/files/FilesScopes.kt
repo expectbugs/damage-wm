@@ -19,7 +19,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q5 (the spec's §4.1 "Description … Levels", §2.2, §5 V2; `CONTRACT.md` §3.2, §9.2, §10.4): Files'
+ * `CONTRACT.md` §3.2, §9.2, §10.4: Files'
  * PC-served scopes on the `app` lane, each at level full (Files is full as a whole: below it nothing is served):
  *  - `desc/files` — the description (locations, the job slot, actions, the Size row), described again on a job change
  *    (progress at most once a second, [FilesJobs]) and on a change of Files' records;
@@ -28,7 +28,7 @@ import wm.damage.core.util.Log
  *    read differs; at a job's end each folder held is read again (its version moves if the job changed it), and a sort
  *    or hidden change describes every page again;
  *  - `files/trash` — the trash's entries;
- *  - `files/text:<path>/at:<offset>` — today's 128 KB text chunk;
+ *  - `files/text:<path>/at:<offset>` — a 128 KB text chunk ([CHUNK]);
  *  - `files/pdf:<path>` — the PDF's facts.
  * The path is raw in the scope; its suffix is read from the LAST `/page:` or `/at:` (a name never holds `/`). Every
  * description runs on this provider's own describer, so a cold disk never holds Reader's part or Main's cards.
@@ -41,7 +41,7 @@ class FilesScopes(
     /** Files' records as the PC holds them now (the shared sort and hidden). */
     private val state: () -> WindowState,
     private val booksDir: () -> String,
-    /** The scopes some connection holds now (`AppNet.held`): a job's end reads again only their folders (L1 F10). */
+    /** The scopes some connection holds now (`AppNet.held`): a job's end reads again only their folders. */
     private val held: () -> Set<String> = { emptySet() },
     override val describeOn: Executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "files-describe").apply { isDaemon = true }
@@ -53,7 +53,7 @@ class FilesScopes(
     init {
         jobs.addListener { j ->
             if (j.running) fire() else describeOn.execute {
-                // a job's end: each folder a connection holds is read again (L1 F10: no other, so an idle disk sleeps
+                // a job's end: each folder a connection holds is read again (no other, so an idle disk sleeps
                 // on); one the job changed moves its version, and the lane describes every page of it a connection
                 // holds again (a folder that no longer lists moves too)
                 val dirs = try { held().mapNotNullTo(HashSet()) { folderOf(it) } } catch (e: Exception) {
@@ -163,7 +163,7 @@ class FilesScopes(
         const val TEXT = "files/text:"
         const val AT = "/at:"
         const val PDF = "files/pdf:"
-        /** Today's text chunk (the glasses' viewer reads the same size). */
+        /** A text chunk's size (the glasses' viewer reads the same size). */
         const val CHUNK = 128 * 1024
 
         private fun listing(dir: String) = "$FOLDER$dir"

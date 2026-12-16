@@ -19,16 +19,16 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P2 (`CONTRACT.md` §9.3, §13 (b) "paced ping", "cursors", "contract version per window"; the
- * spec's §2 P2 and §3 "`AppClient` connection"): the Kotlin peer of the `app` lane, in `RemoteWin`'s shape
- * (`net/WinNet.kt`): one connection, reconnected on pacing for ever; the content port's hello (`proto: 1`), then the
- * lane's own (`proto: 3`). Each `welcome` asks the listener what to subscribe, with its cursors.
+ * `CONTRACT.md` §9.3, §13 (b) "paced ping", "cursors", "contract version per window": the Kotlin peer of the `app`
+ * lane, in `RemoteWin`'s shape (`net/WinNet.kt`): one connection, reconnected on pacing for ever; the content
+ * port's hello (`proto: 1`), then the lane's own (`proto: 3`). Each `welcome` asks the listener what to subscribe,
+ * with its cursors.
  *
  * Reach is decided by the paced ping alone: at each ping tick, a ping still unanswered from the tick before means the
  * PC is out of reach (said once, the connection closed so the next one starts); any answer — a `pong`, or a fresh
  * `welcome` — means it is back. A failed write or a failed connect decides nothing: the ping it took with it goes
  * unanswered and the next tick judges it. A refusal (the credential, or no lane this build speaks: the PC and the
- * phone are deployed together, L1 C3) is said once per run of them and retried on a longer pacing. Every callback runs
+ * phone are deployed together) is said once per run of them and retried on a longer pacing. Every callback runs
  * on the reading thread: hand off, never block.
  */
 class AppClient(
@@ -92,14 +92,14 @@ class AppClient(
         fun reach(r: Reach) {}
         fun contracts(s: Contracts.State) {}
 
-        /** After each paced ping went out (or was counted as sent): the wire's pacing, for what waits on it (P3: the
+        /** After each paced ping went out (or was counted as sent): the wire's pacing, for what waits on it (the
          *  queue's head after a "retry" refusal, an append that failed). */
         fun pinged(k: Long) {}
 
         /** Stage L: a line on the PC–phone wall-clock difference ([ClockSkew]) for this device's journal. */
         fun clockSkew(line: String) {}
 
-        /** R-b H2: a PC-served scope's description (a `snap` that carries `desc`, outside the record's order). */
+        /** A PC-served scope's description (a `snap` that carries `desc`, outside the record's order). */
         fun described(scope: String, desc: JsonObject) {}
     }
 
@@ -117,7 +117,7 @@ class AppClient(
     @Volatile var stateLine: String = "connecting to $host…"
         private set
 
-    /** R-b H2: the PC answered but refused this device (its credential, no lane this build speaks, or its record not
+    /** The PC answered but refused this device (its credential, no lane this build speaks, or its record not
      *  open) — [stateLine] says which; cleared by the next `welcome`. */
     @Volatile var refused: Boolean = false
         private set
@@ -152,7 +152,7 @@ class AppClient(
 
     fun unsubscribe(scope: String): Boolean = write(AppWire.unsub(scope))
 
-    /** R-b H2: the phone's health lines to the PC; false (sent again at the next `welcome`) when there is no connection. */
+    /** The phone's health lines to the PC; false (sent again at the next `welcome`) when there is no connection. */
     fun health(lines: List<HealthLine>): Boolean = write(AppWire.health(lines))
 
     /**
@@ -228,7 +228,7 @@ class AppClient(
                                 for (s in say({ listener.subs(w) }) ?: emptyList()) write(AppWire.sub(s.scope, s.cursor))
                                 say { listener.welcome(w) }
                             }
-                            // R-b H2: a PC-served scope's description carries `desc` and no place in the record's order
+                            // a PC-served scope's description carries `desc` and no place in the record's order
                             "snap" -> {
                                 val d = f["desc"] as? JsonObject
                                 if (d != null) say { listener.described(AppWire.str(f, "scope"), d) }
@@ -239,8 +239,8 @@ class AppClient(
                             "pong" -> {
                                 // the ping is answered before anything else is done with its pong, and [lastPong] is
                                 // written last: a tick that falls between the two (a test's, right after it has seen
-                                // the number; a real one, rarely) found the ping still unanswered and took the PC for
-                                // out of reach (2026-11-25: `PingTest` red once in a gate, the clock sample between them)
+                                // the number; a real one, rarely) would find the ping still unanswered and take the PC
+                                // for out of reach
                                 val k = AppWire.num(f, "k")
                                 val got = clock()
                                 answered()
@@ -251,7 +251,7 @@ class AppClient(
                                 val reason = text(f, "reason") ?: "no reason"
                                 val detail = text(f, "detail")
                                 Log.w(TAG, "the PC ended the app lane: $reason${detail?.let { " ($it)" } ?: ""}")
-                                // R-b F: a PC whose record did not open refuses every lane until its next start —
+                                // a PC whose record did not open refuses every lane until its next start —
                                 // said as a refusal ("PC no" on the glasses), not as a PC out of reach
                                 if (reason == AppWire.END_PROTO || reason == AppWire.END_NOT_OPEN) {
                                     pacing = refusedPacingMs

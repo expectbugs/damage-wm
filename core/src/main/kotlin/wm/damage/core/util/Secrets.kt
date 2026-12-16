@@ -4,9 +4,9 @@ import java.security.MessageDigest
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §10.2): every credential compare in one place, in constant time — no early exit
- * on the first byte that differs. The class swept at P6: the content host's hello (P2), the replica's token, the media
- * endpoint's token, the transport seam's two hellos, the setup page (its own `same`, unchanged), the web listener's
+ * `CONTRACT.md` §10.2: every credential compare in one place, in constant time — no early exit
+ * on the first byte that differs. The credential compares: the content host's hello, the replica's token, the media
+ * endpoint's token, the transport seam's two hellos, the setup page (its own `same`), the web listener's
  * device secrets and claims (as hashes, `core/web/Devices.kt`), and the local secret.
  */
 object Secrets {

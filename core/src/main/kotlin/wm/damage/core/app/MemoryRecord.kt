@@ -2,9 +2,8 @@ package wm.damage.core.app
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P4 (the spec's §2 P4, "a top-level `fun ReaderWindow(…)` builds core + local source +
- * presenter"): a record held in memory, judged by the one merge rule, for a window built the way it was before its
- * conversion — the test sites, `--selfcheck`, the snapshot judge's first arrangement. Nothing is written to disk and
+ * A record held in memory, judged by the one merge rule, for a window built without the PC's record — the test
+ * sites, `--selfcheck`, the snapshot judge's first arrangement. Nothing is written to disk and
  * nothing outlives the process: the window's own local copy (`window.<id>` keys) is what a restart of such a window
  * reads.
  */

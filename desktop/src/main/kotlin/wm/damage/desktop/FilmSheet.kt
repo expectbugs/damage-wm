@@ -12,7 +12,7 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.EvenHubMsg
 
 /**
- * FILM F1, F2: the cue sheet (`FILM-spec.md` §1.5) — plain text, one cue a line, `#` comments (at a line's start or
+ * The cue sheet — plain text, one cue a line, `#` comments (at a line's start or
  * after a space). A cue is `TIME VERB …`; TIME is seconds from the song's start, or `bN`, the Nth beat of the beat list
  * (1-based; `b9.5` halfway between the 9th and the 10th). The film starts at song time L, the logo clip's length (0
  * without one; [Sheet.startMs]): a TIME under the logo is refused. A leading `@` ("land on it") on an input fires it early
@@ -224,7 +224,7 @@ internal object FilmSheet {
     }
 
     /** A `set` line's K=V words after the verb: a V in double quotes is one word with its spaces (`music.viz="Mirror bars"`,
-     *  `music.defaultMode="library random"`; MUS-V1a's "Mirror bars" was the first Visualizer word with a space). */
+     *  `music.defaultMode="library random"`). */
     private fun setArgs(rest: String): List<String> = Regex("""[^\s=]*="[^"]*"|\S+""").findAll(rest).map { it.value }.toList()
 
     /** A row's word as a `set` line writes it: quoted where it has a space. */

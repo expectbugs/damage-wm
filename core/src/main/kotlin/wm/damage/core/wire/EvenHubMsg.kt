@@ -135,11 +135,9 @@ object EvenHubMsg {
      * data**, 6 for a rebuild, 8 for text, 10 for shutdown, 12 for a heartbeat,
      * 13 for audio control. Only the odd-numbered members and 1/2/3/14 are
      * failures. Treating "non-zero" as an error refuses the glasses' own
-     * success ack — which is exactly what happened at first light on
-     * 2026-08-30: the pair acked our warmup image with 4 and the transport
-     * called it a failed start, over and over, while the link itself was
-     * perfect. The simulator had modeled success as an ABSENT field 8, so
-     * nothing offline could catch it.
+     * success ack: the pair acks a warmup image with 4, and the transport
+     * would call it a failed start, over and over, while the link itself is
+     * fine.
      */
     val STATUS_NAMES = mapOf(
         0L to "CREATE_PAGE_SUCCESS",
@@ -186,7 +184,7 @@ object EvenHubMsg {
         val t = f.firstOrNull { it.field == 1 && it.varint != null }?.varint ?: return null
         val id = f.firstOrNull { it.field == 2 && it.varint != null }?.varint ?: -1
         // Image acks carry ImgResCmd in the wrapper; the status is its field 8.
-        // Each sibling parses under its OWN try (review 2026-09-01 L6): one
+        // Each sibling parses under its OWN try: one
         // plain-string bytes field in a future firmware's wrapper must not
         // void the whole ack — that stalls the lane until the msgId cycle.
         var status: Long? = null

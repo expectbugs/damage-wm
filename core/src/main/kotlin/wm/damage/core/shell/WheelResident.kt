@@ -5,14 +5,14 @@ import wm.damage.core.gfx.IconKind
 import wm.damage.core.motion.Wheel
 
 /**
- * C3 stage DW-1a (`private/c3-design/C3-DW1-amendment.md` §3.1–§3.5, §5; decisions BD's O5, BQ (4), CK A1–A7): the books of
- * the switcher's wheel's block resident in Main's region — its first tenant from the region's end at ladder stage 5 on a
+ * The books of the switcher's wheel's block resident in Main's region (`private/c3-design/C3-DW1-amendment.md` §3.1–§3.5,
+ * §5) — its first tenant from the region's end at ladder stage 5 on a
  * 256 KiB session, staged ahead in idle and kept current in place while the wheel is closed. Context for the reader:
  * Adam's own glasses on his own firmware fork (display-rendering work on a personal device). Nothing here sends or binds;
  * the shell's lane (`Shell.pumpWheel`) paints, places and writes through the stage lane, and its poll (`Shell.wheelPoll`)
- * reads the registry. DW-1b binds the block as list 2.
+ * reads the registry. The shell binds the block as glasses list 2 while the switcher is open (`Shell.wheelBind`).
  *
- * The envelope (`FORK.md` §3.8; the amendment's §5, the rows that belong to DW-1a): (a) the block goes with its records —
+ * The envelope (`FORK.md` §3.8; the amendment's §5, the resident block's rows): (a) the block goes with its records —
  * every `stageClear` (a session start, an atlas reset, cached text off, a lapse, the glasses asleep), a write that fails
  * or a reading that drops it, Main's staging laid out over it ("Main wins"), and a re-place (a cell or the programs past
  * their slot, the face, the registered windows); (b) a write that never lands leaves the registry (the stage lane's own
@@ -40,7 +40,7 @@ class WheelResident {
     var face: String? = null
     /** The cells painted, by index into [regs], with the key each was painted for. */
     val painted = HashMap<Int, Pair<CellKey, Wheel.Cell>>()
-    /** The cell painted once more after the atlas took what its paint drew (§73's rule, as Page staging's: once). */
+    /** The cell painted once more after the atlas took what its paint drew (as Page staging's: once). */
     var paintedAgain: CellKey? = null
 
     /** The block placed this session (its layout, its pictures as last built) as the first tenant from Main's region's end;
@@ -64,7 +64,7 @@ class WheelResident {
     var refusedFor: Any? = null
     /** The block's size for a want's key (its programs built once for it). */
     var sized: Pair<Any, Int>? = null
-    /** C3 DW-1b-2 (decisions DF finding 2): the size of the block the lane would place, measured and inside the cap and
+    /** The size of the block the lane would place, measured and inside the cap and
      *  clear of Main's staging, its write held while a window's list in front is staged first — its place below the
      *  region's end is reserved ([baseIn]) so that list is laid out under it, never where the block goes. Kept across a
      *  drop and a session start (a block of that size goes back there), set again at each placement's measure, cleared
@@ -87,7 +87,7 @@ class WheelResident {
         return out
     }
 
-    /** The faces live on the glasses changed (`Shell.atlasLive`; V1-DW1a F2): a cell's live paint may now differ, so every
+    /** The faces live on the glasses changed (`Shell.atlasLive`): a cell's live paint may now differ, so every
      *  cell is painted again and the block built anew from the new paints — on a placed block compared part by part, only a
      *  part whose bytes differ written in place; unplaced, its size measured again and a refusal for the old paints tried
      *  once more. */
@@ -103,7 +103,7 @@ class WheelResident {
          *  stays phone-drawn) and the journal says its bytes. */
         const val CAP = 20 * 1024
 
-        /** C3 DW-1b-2: why a session of [cacheSize] B whose Main's region ends at [regionEnd] offers no wheel (null: it may) —
+        /** Why a session of [cacheSize] B whose Main's region ends at [regionEnd] offers no wheel (null: it may) —
          *  the offer's session condition (`Shell.wheelNotOffered`, and `--local-check`'s "not offered" case: one source). */
         fun sessionRefusal(cacheSize: Int, regionEnd: Int): String? =
             if (cacheSize != wm.damage.core.wire.CfwModes.CACHE2_MAX_RIDERS || regionEnd >= cacheSize) "no 256 KiB session with a region of Main's own" else null

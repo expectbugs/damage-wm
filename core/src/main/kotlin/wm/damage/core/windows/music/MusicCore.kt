@@ -28,7 +28,7 @@ import wm.damage.core.shell.ShellSettings
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-4, package K (the lean spec's §3.1, §3.2; decisions B.1–B.3): Music's core. The queue, the place and the
+ * Music's core. The queue, the place and the
  * output live in the PC record as `rec.music.q`, `now` and `out`; the shared rows (Notify, Default mode, Lyrics
  * sources), the lyric offsets per output and the glasses rows beside them. The queue and the place are written only
  * by the host that plays (`out` names it; absent = the phone), so the queue is one register with one writer and "play
@@ -232,7 +232,7 @@ class MusicCore : WindowCore {
 
         fun viz(rec: RecordView): String = text(live(rec, VIZ)) ?: "Off"
 
-        /** Stage W (D54 item 5): how the current lyric line is shown where held lanes run. */
+        /** How the current lyric line is shown where held lanes run. */
         fun lyricsEffect(rec: RecordView): String = text(live(rec, LYRICS_EFFECT))?.takeIf { it in LYRICS_EFFECTS } ?: "Wipe"
 
         fun vizRate(rec: RecordView): Int = int(live(rec, VIZ_RATE))?.takeIf { it in listOf(4, 8, 12) } ?: 8

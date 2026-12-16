@@ -9,24 +9,22 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 
 /**
- * The grid renderer (TMUX.md §3.3, revised 2026-08-31 after Adam's first
- * on-glass session): styled cells -> JetBrains Mono on the 16-gray panel.
+ * The grid renderer (TMUX.md §3.3): styled cells -> JetBrains Mono on the
+ * 16-gray panel.
  *
  * Columns sit on a FRACTIONAL pitch — pitchX = rect.w / cols — with every
  * cell edge rounded per column, so 80 columns genuinely span the full width
- * (the old integer cell width floored 7.6 px to 7 and left a 48 px gutter:
- * "narrow and centered", his words). Rounding drifts a glyph at most 1 px
+ * (an integer cell width would floor 7.6 px to 7 and leave a 48 px gutter:
+ * narrow and centered). Rounding drifts a glyph at most 1 px
  * against its neighbour, which mono at these sizes absorbs.
  *
  * HISTORY IS NOT DRAWN HERE. Scrollback is normal-screen text even when the
  * live pane runs a TUI, so it renders through [FlowRender.paintLine] —
- * the §18 grid retirement (2026-08-31) left this class with the ONE job of
- * an alternate-screen pane. A grid history path lived here until 2026-09-02
- * and was removed once a review found nothing could reach it.
+ * this class has the ONE job of an alternate-screen pane.
  *
  * Context rows (verdict 5: ON) draw dimmed above the live pane with a faint
  * seam; the cursor cell renders inverted, static — a blink would spend two
- * rects a second forever against §6's motion discipline.
+ * rects a second forever against the motion discipline.
  */
 class TermRender(private val text: TextRasterizer) {
 
@@ -65,7 +63,7 @@ class TermRender(private val text: TextRasterizer) {
         val ctx = minOf(contextRows, maxOf(0, (spare - 2) / cellH))
         val spec = FitSpec(size, pitchX, cellH,
             x0 = rect.x,
-            y0 = rect.y,                     // TOP-aligned: Adam's fit loses the BOTTOM (§12 sizes)
+            y0 = rect.y,                     // TOP-aligned: the fit loses the BOTTOM
             cols = cols, rowsShown = liveRows, contextShown = ctx)
         fitKey = key
         fitCols = cols
@@ -107,8 +105,8 @@ class TermRender(private val text: TextRasterizer) {
             val row = parsed.rows.getOrNull(r) ?: continue
             // HARD bottom guard: a glyph's AA can bleed a px or two past its
             // line box, and pixels past rect.bottom land on the DIVIDER and
-            // linger (nothing owns them) — Adam saw exactly that as garbage
-            // on the status bar (2026-08-31). Better a dropped bottom row.
+            // linger (nothing owns them) as garbage on the status bar.
+            // Better a dropped bottom row.
             if (y + spec.cellH + 2 > rect.bottom) break
             drawRow(g, spec, row, y, dim = isCtx)
             y += spec.cellH
@@ -122,7 +120,7 @@ class TermRender(private val text: TextRasterizer) {
         // guard carries the SAME +2 margin as the row loop above: with 0-1 px
         // of slack the bottom row is dropped, and a cursor drawn there anyway
         // would sit on a blank row and bleed its glyph's AA onto the divider —
-        // the exact defect the row guard exists for (2026-08-31).
+        // the exact defect the row guard exists for.
         if (frame.cursorVisible && frame.cursorY in 0 until frame.rows) {
             val cy = spec.y0 + (totalCtx * spec.cellH + if (totalCtx > 0) 2 else 0) +
                 frame.cursorY * spec.cellH

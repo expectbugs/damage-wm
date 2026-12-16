@@ -26,16 +26,15 @@ import wm.damage.core.windows.games.kit.Seats
 
 /**
  * The Hold'em engine (`HOLDEM.md` §5, §12) — a 6-max single-table sit-and-go.
- * No UI depends on it and it depends on no UI: M3 exists so the engine is
- * provably right before a pixel rests on it.
+ * No UI depends on it and it depends on no UI, so the engine is provably
+ * right before a pixel rests on it.
  *
  * 🔴 **The state is an ACTION LOG, not a snapshot** (§11.2). What persists is
  * the tournament seed, the hand number, the button, the stacks AT THE START of
  * the hand, who is busted, and the actions taken so far. Everything else — the
  * deck, who holds what, the board, the pot, whose turn it is — is REPLAYED,
- * exactly, every time. That gives the two properties the Tmux Focus-mode
- * failure taught this project to demand: a resumed hand is the same hand, and
- * a resumed bot is the same bot.
+ * exactly, every time. That gives two properties: a resumed hand is the
+ * same hand, and a resumed bot is the same bot.
  *
  * 🔴 **No rebuys, no top-ups, no re-entry** (verdict 11). Play until one player
  * holds every chip. Busted seats are cleared and the table shrinks 6→5→…→2.
@@ -388,17 +387,15 @@ class HoldemTable private constructor(
      * The showdown sentence. The BEST hand leads — the seat (or the tied
      * seats) whose hand it is, what it took, and the hand — and every other
      * seat that was paid follows as a side-pot clause. A hand with one pot
-     * reads as before ("You win $412 with a straight").
+     * reads "You win $412 with a straight".
      *
-     * 🔴 It used to name the seat that collected the MOST chips and describe
-     * the best hand at the table, which are the same player only when there
-     * is one pot. On 2026-09-05 (hand 8 of Adam's Regular table, replayed
-     * from the seed — `HANDOFF.md` §39) Bea L. was all-in short with 9s and
-     * 4s and took the main pot, Adam's 8s and 4s took the larger side pot a
-     * folded third seat had fed, and the glass read "You win … with 9s and
-     * 4s": his money, her hand. The side-pot winner's own hand is not
-     * spelled out — the seats' cards are shown at the showdown, and the
-     * status band is one line under `Draw.fit`.
+     * 🔴 The seat that collected the MOST chips and the best hand at the table
+     * are the same player only when there is one pot. With a short all-in's
+     * 9s and 4s taking the main pot and your 8s and 4s the larger side pot a
+     * folded third seat fed, a line naming the first with the second would
+     * read "You win … with 9s and 4s": your money, their hand. The side-pot
+     * winner's own hand is not spelled out — the seats' cards are shown at
+     * the showdown, and the status band is one line under `Draw.fit`.
      */
     private fun resultLine(s: Pots.Settlement, scores: Map<Int, Int>, live: List<Int>): String {
         if (live.size == 1) return says(live[0], "wins", "win") +
@@ -422,10 +419,9 @@ class HoldemTable private constructor(
     /**
      * A sentence about a seat, in the right PERSON. `Occupant.human` is on the
      * contract already, so the engine can say "You check" and "Roy G. checks"
-     * without knowing anything about the shell. The first live session read
-     * "You checks" and "You wins $412" straight off the glass (review pass 4,
-     * 2026-09-04); the seat cell keeps the terse verb (`lastAction`) — this is
-     * only for the sentences.
+     * without knowing anything about the shell (a third-person verb alone
+     * reads "You checks" and "You wins $412"); the seat cell keeps the terse
+     * verb (`lastAction`) — this is only for the sentences.
      */
     private fun says(seat: Int, third: String, second: String): String =
         "${occupants[seat].name} ${if (occupants[seat].human) second else third}"
@@ -610,9 +606,8 @@ class HoldemTable private constructor(
      * 🔴 Only from a SETTLED hand, and it settles that hand itself. A table
      * always has a hand dealt — the replay posts blinds the moment one seat
      * has chips — so "between hands" is a showdown waiting for a tap, not a
-     * gap. An earlier version required `contributed == 0`, which is never true
-     * after the blinds go in: the live test found the cash-out refusing itself
-     * on every path (2026-09-04).
+     * gap. A test of `contributed == 0` is never true after the blinds go in,
+     * so it would refuse the cash-out on every path.
      */
     fun cashOut(seat: Int): Int {
         val v = view()

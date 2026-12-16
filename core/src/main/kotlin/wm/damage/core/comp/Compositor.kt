@@ -24,7 +24,7 @@ import wm.damage.core.util.Log
  *   §5.13 backpressure coalescing — pending damage merges, never queues
  *   §5.14 damage epochs
  *
- * Stereo (review rounds 4–6): the compositor reasons PER LENS. It keeps an
+ * Stereo: the compositor reasons PER LENS. It keeps an
  * expected shadow of what each lens shows, renders the per-lens TRUTH of the
  * nominal frame under the plane map (the nominal frame is the transparent
  * base every shift may spill over — §3.3's insets; each region vacates its
@@ -34,7 +34,7 @@ import wm.damage.core.util.Log
  * different plane, so a merged delta cannot paint another region's pixels
  * at the wrong shift — and emits whatever closes the gap: nominal deltas at
  * their disparity, black stereo pairs for seam strips bounded to the
- * scanned area (the L2 clamp — L2ProbeTest). Each planned op
+ * scanned area (`L2ProbeTest`). Each planned op
  * is applied to the shadows as it is planned, so an op's effect on the OTHER
  * lens is seen and repaired in the same flush, in later-wins order. Whatever
  * the fid budget cannot carry stays dirty and goes out next flush. Plane
@@ -75,7 +75,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     private val pendingLuts = ArrayList<PlannedLut>()
     /** Dirt a budget-limited flush left behind (nominal-space bbox); the
      *  next flush continues at the WIDE aim rather than re-partitioning
-     *  from scratch (round 6: restarting at the pipelined aim re-created the
+     *  from scratch (restarting at the pipelined aim would re-create the
      *  same over-merged plan every flush). */
     private var residual: Rect? = null
 
@@ -88,10 +88,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     var epoch: Long = 0
         private set
 
-    /** Build C1's ruling B-N5: the mirror holds a motion instance open, so the transport may add one CLOSE of every
+    /** The mirror holds a motion instance open, so the transport may add one CLOSE of every
      *  instance at the batch's head (`FIRMWARE.md` §5.6) — [subsLeft] keeps one sub-message of the count back for it.
      *  Set by the shell before each assemble from the mirror ([wm.damage.core.transport.LensPanels.motionOpen]); false
-     *  on every build without the engine, so their batches are what they were. */
+     *  on every build without the engine, so no sub-message is kept back there. */
     @Volatile var motionOpen: Boolean = false
 
     /** The whole batch must fit the firmware's bmp_max (Geometry.MODE8_MAX)
@@ -118,11 +118,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         private set
 
     /** Reseed both lenses from black: on a v2 session a fill (18 B) plus the diff's draws, otherwise
-     *  the mode-6 keyframe as before. Back-to-Main and the height switch use it (`FORK.md` Phase 2).
-     *  Measured 2026-09-15 (the second review): on the content we have — a full list, a Reader-like
+     *  the mode-6 keyframe. Back-to-Main and the height switch use it (`FORK.md` Phase 2).
+     *  Measured: on the content we have — a full list, a Reader-like
      *  page, a dense pane — the fill and every draw fit ONE flush (736 B, 17 draws on the rows
-     *  window, against 741 B for the v1 keyframe there), so the follow-up path is the keyframe's own
-     *  and unchanged. */
+     *  window, against 741 B for the v1 keyframe there), so the follow-up path is the keyframe's own. */
     fun requestReseed(why: String) {
         if (!v2) { requestKeyframe(why); return }
         if (!needsKeyframe && !needsReseed) wholeWhy = why
@@ -130,16 +129,16 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         damageAll()
     }
 
-    /** B082 (`tools/journal_report.py`'s "whole repaints by cause"): why the keyframe or reseed owed was asked — the first
+    /** Why the keyframe or reseed owed was asked (`tools/journal_report.py`'s "whole repaints by cause") — the first
      *  ask since the last one went; the flush that carries it says it ([Assembled.why], the journal's `why`). */
     var wholeWhy: String = "session start"
         private set
 
     /** Rows a flush may hint (mode 24) — a taller change ships with the full refresh; the
      *  journal's `present` records and `tools/journal_report.py` price the two paths (F1.7).
-     *  Measured on glass 2026-09-16, the first hour on Phase 2 (`HANDOFF.md` §65): the JBD4010
+     *  Measured on glass, on the Phase 2 firmware: the JBD4010
      *  partial costs ≈1.6 ms + 66 µs per row against a 4.4 ms full transfer, so the partial pays
-     *  only below ≈40 rows — a 209-row hint cost 21 ms. Was 240 (Adam: 40, the break-even). */
+     *  only below ≈40 rows — a 209-row hint cost 21 ms. 40 is that break-even. */
     var hintMaxRows = 40
 
     data class PlannedCopy(val src: Rect, val dst: Rect)
@@ -159,7 +158,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                     errs += "GEO006 plane disparity ${p.disparity} off the 4 px ladder"
                 // both lenses render the region shifted by |d| — a region
                 // closer than that to a panel edge would emit boxes the
-                // firmware rejects in SILENCE, forever (round 5)
+                // firmware rejects in SILENCE, forever
                 val m = kotlin.math.abs(p.disparity)
                 if (p.rect.x - m < 0 || p.rect.right + m > width)
                     errs += "GEO002 plane region ${p.rect} at disparity ${p.disparity} shifts off the panel"
@@ -217,16 +216,15 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
 
     fun damageAll() = damage(Rect(0, 0, width, height))
     /** True while a reseed is owed (v2). [requestReseed] always damages the whole panel, so
-     *  [hasPending] is already true whenever this is — the pump's gate needs no second term
-     *  (2026-09-15, the third review: the KDoc claimed the pump read it and nothing did). */
+     *  [hasPending] is already true whenever this is — the pump's gate needs no second term. */
     val reseedPending: Boolean get() = needsReseed
 
     /**
      * Declare a translation (§5.2/§5.3): pixels now at [dst] came from [src]
      * (same size). The caller has ALREADY repainted `composed`; this records
      * the cheap transmission path. A shift whose pieces resolve to different
-     * disparities has no single per-lens copy (round 5): it is plain damage.
-     * POP P6eF: pieces at ONE disparity — a box over the region beneath it,
+     * disparities has no single per-lens copy: it is plain damage.
+     * Pieces at ONE disparity — a box over the region beneath it,
      * whose own region is added last and wins where the two overlap — go in
      * one copy at that disparity, the one the replay reads; the diff after
      * the replay repairs every lens pixel the copy moved that the truth
@@ -236,7 +234,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * BEFORE the move. The slide path records damage and then shifts, so its
      * pending rects have to travel with the content — otherwise the frame
      * transmits the wrong rows and loses the change entirely. A canvas repaint
-     * is the other order (§31): the window redraws, the damage recorded is
+     * is the other order: the window redraws, the damage recorded is
      * already the new frame's, and translating it would widen the scan into
      * rows that never moved — off the panel, at a large offset. Pass false
      * there.
@@ -269,7 +267,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     }
 
     /**
-     * Stage P2 (`FIRMWARE.md` §4, mode 22): every pixel of nominal [r] becomes [table]`[p]` on both lenses — the dim
+     * Mode 22 (`FIRMWARE.md` §4): every pixel of nominal [r] becomes [table]`[p]` on both lenses — the dim
      * behind a popover. The caller has ALREADY mapped `composed` the same way ([wm.damage.core.gfx.Pack.applyLut]); this
      * records the cheap transmission path, as [declareShift] does for a move: the next assembly replays the op on both
      * shadows (after the declared copies, before the diff) and sends it as one sub-message of 17 B, the nominal rect flat
@@ -305,7 +303,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * it; a flush that needs more runs WIDE (window drained, 16 fids), and
      * anything past even that stays dirty for the next flush.
      */
-    /** Where the last assemble's time went (2026-09-05, `HANDOFF.md` §34):
+    /** Where the last assemble's time went:
      *  the per-lens truth render, and the compressions that MISSED the memo
      *  (count and time). The rest of `assembleMs` is the diff and the plan.
      *  Read by the shell right after [assembleFlush], for the journal. */
@@ -313,7 +311,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     var lastCompressNs = 0L; private set
     var lastCompressN = 0; private set
 
-    /** Build C2 (`FIRMWARE.md` §6.7 P3, P10): a COMMIT the local rules plan for a bound slot, as this compositor applies
+    /** A COMMIT the local rules plan (`FIRMWARE.md` §6.7 P3, P10) for a bound slot, as this compositor applies
      *  it — the slot's [areas] per lens, and [paint] drawing the program's END into one lens's model (null: the list's
      *  owner gave no painter, so the model could not follow the END and the slot is answered with DISCARD). */
     class EndPlan(val slot: Int, val areas: List<Pair<Rect, Rect>>, val paint: ((left: Boolean, shadow: Gray8) -> Unit)?,
@@ -325,10 +323,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     private var endTouched: List<Touched> = emptyList()
 
     /**
-     * Build C2 (stage DI, the chrome overlap settled): the bound list's areas per lens while it is in front with BIND in
+     * The bound list's areas per lens while it is in front with BIND in
      * force — the shell sets them each pump, empty otherwise. No merge of two deltas may make a rect that meets one of
      * them where neither part did ([keepsOut]). Measured at the four heights: the top divider's position mark (chrome's
-     * ink, rows 32–33) and Main's rail thumb (x 616–619 from row 34), both at the Global depth, were unioned into one
+     * ink, rows 32–33) and Main's rail thumb (x 616–619 from row 34), both at the Global depth, would unite into one
      * delta across the pad and into the pan's top track ((244,32 376×22) at 352) — a write over the adopted instance for
      * the transport, a held repaint for [assembleWithEnds]. A rect already inside an area may grow inside it.
      */
@@ -346,7 +344,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     private var holdR: List<Rect> = emptyList()
 
     /**
-     * Build C2, P3's per-batch answer and P10's diff (`C2-decisions.md` X.1, AA.1): [assembleFlush] with each planned
+     * P3's per-batch answer and P10's diff (`FIRMWARE.md` §6.7): [assembleFlush] with each planned
      * COMMIT's END applied to the model first and the slots' areas HELD BACK — the batch carries the COMMIT and only the
      * drawing subs that do not meet the areas (by the rect each sub really writes on each lens, a cached glyph run's cell
      * included); the cells inside them that still differ from the truth once END is in the model (a row staged before
@@ -373,9 +371,9 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val a = assembleHolding(rectBudget, hl, hr, mine)
         val until = live.maxOf { it.untilMs }
         if (until > nowMs) {
-            // decisions AF.7: what was held waits for the adopted motion's end on the glasses — sent earlier, the
+            // what was held waits for the adopted motion's end on the glasses — sent earlier, the
             // instance's remaining steps paint over it and nothing presents it again; a new wait takes its own end
-            // (AL.6, R3: a clock stepped back is not carried into it), a burst's the latest
+            // (a clock stepped back is not carried into it), a burst's the latest
             deferUntilMs = if (deferL.isEmpty()) until else maxOf(deferUntilMs, until)
             deferL = hl.distinct(); deferR = hr.distinct()
         } else if (residual == null) {
@@ -386,7 +384,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         return a to denied
     }
 
-    /** The cells inside a bound list's areas that wait for an adopted motion's end (decisions AF.7: [assembleWithEnds]
+    /** The cells inside a bound list's areas that wait for an adopted motion's end ([assembleWithEnds]
      *  holds them; every assemble holds them until [deferUntilMs], then [releaseDeferred] makes them dirty). */
     private var deferL: List<Rect> = emptyList()
     private var deferR: List<Rect> = emptyList()
@@ -394,13 +392,13 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         private set
     val deferring: Boolean get() = deferL.isNotEmpty()
 
-    /** G1 item 5 (his glasses, 2026-11-19 14:46:57): the held cells on one lens. A sub the hold loop rolled back left its
+    /** The held cells on one lens. A sub the hold loop rolled back leaves its
      *  pixels in belief and its cells unknown inside them, never sent, and they stay so until the release — the agreement
      *  check leaves these rects out while they wait, as it leaves out a motion's areas on the mirror. The bound list's
-     *  deferral with its growth, and a held lane's growth (Music's stage L; the lane itself is the mirror's owned rect). */
+     *  deferral with its growth, and a held lane's growth (the lane itself is the mirror's owned rect). */
     fun heldRects(left: Boolean): List<Rect> = if (left) deferL + laneGrownL else deferR + laneGrownR
 
-    /** G4 item 1: [ends] taken by the model with no frame of their own — a phone PLAY sent ahead of the frame (the wrap's):
+    /** [ends] taken by the model with no frame of their own — a phone PLAY sent ahead of the frame (the wrap's):
      *  END painted into both shadows and the areas held until the latest [EndPlan.untilMs], as [assembleWithEnds] leaves
      *  them; the areas join the next scan, so what still differs from the truth goes once the wait ends. */
     fun holdEnds(ends: List<EndPlan>, nowMs: Long) {
@@ -415,7 +413,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         }
     }
 
-    /** Decisions AW.3: the held cells' wait cut — a window covering the list closed the adopted motion ahead of its frame:
+    /** The held cells' wait cut — a window covering the list closed the adopted motion ahead of its frame:
      *  the held cells are unknown and go into the next assemble's scan, repainted from the truth. True when there were any. */
     fun cutDeferral(): Boolean {
         if (deferL.isEmpty()) return false
@@ -436,7 +434,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     }
 
     /**
-     * [assembleFlushOnce] with the cells meeting [hl] / [hr] held back (AA.1): a sub that still meets [hl] / [hr] on either
+     * [assembleFlushOnce] with the cells meeting [hl] / [hr] held back: a sub that still meets [hl] / [hr] on either
      * lens — a delta spanning them, a cached box grown into them — is undone (what it touched is unknown, so the next
      * assemble paints it from the truth), held on BOTH lenses, and the flush taken again. Why it ends: a held cell is not
      * dirty (`dirtyCells` drops every cell meeting a held rect), so every sub a round draws was planned from dirty cells
@@ -445,16 +443,16 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * cells; it goes in the first round only — a rollback turns it into damage — so it can cost one round.) The held
      * cells only grow and are bounded by the panel's cells, so the loop ends. (A seam black's no-op box on the other lens
      * is not planned from dirty cells either; its pair's rect is, and both are held.) Held on the met lens alone, a
-     * sub planned from the OTHER lens's cells held nothing new and was planned again every round (decisions AQ.1).
+     * sub planned from the OTHER lens's cells held nothing new and was planned again every round.
      * [HOLD_ROUNDS_MAX] is the backstop: a frame that has not converged by then throws [LintError] — the shell's
      * assemble-error path, a keyframe and a notice — with the wait cleared and a keyframe owed here, never a stalled loop.
-     * The frame's text records serve every round and end with the last (decisions AF.8). [mine] are a riding COMMIT's
+     * The frame's text records serve every round and end with the last. [mine] are a riding COMMIT's
      * areas, in the flush's touched rects for its hint and a rollback.
      */
     private fun assembleHolding(rectBudget: Int, hl: ArrayList<Rect>, hr: ArrayList<Rect>, mine: List<Touched>): Assembled? {
-        // P2F (the first review of P2, finding 3): a declared dim waits with the held cells, its rect held on both lenses —
-        // taken by a round the loop then rolled back, it was lost (a rollback marks its rects unknown and never declares
-        // it again) and the dimmed content went as pixels at the release. It goes as one op once nothing is held
+        // a declared dim waits with the held cells, its rect held on both lenses — taken by a round the loop then
+        // rolled back, it would be lost (a rollback marks its rects unknown and never declares it again) and the dimmed
+        // content would go as pixels at the release. It goes as one op once nothing is held
         val luts = ArrayList(pendingLuts)
         pendingLuts.clear()
         for (lu in luts) { val w = widen(lu.rect); hl += w; hr += w }
@@ -491,7 +489,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val laneR = if (regrounds) emptyList() else laneHold.map { it.second } + laneGrownR
         if (deferL.isEmpty() && laneL.isEmpty()) return assembleFlushOnce(rectBudget, endFrame = true)
         // what the hold loop grew (a sub spanning the areas, held whole) waits with them and is made dirty at the
-        // release (decisions AL.2: dropped, its cells outside the areas were never sent) — a held lane's growth with the
+        // release (dropped instead, its cells outside the areas would never be sent) — a held lane's growth with the
         // lane ([laneRelease])
         val hl = ArrayList((deferL + laneL).distinct()); val hr = ArrayList((deferR + laneR).distinct())
         val a = assembleHolding(rectBudget, hl, hr, emptyList())
@@ -502,17 +500,17 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     }
 
     /**
-     * Music's motion update, stage L (`shell/WindowLanes.kt`, `MM-lean-spec.md` §4.1): a window's held lanes, per lens,
+     * Music's motion update (`shell/WindowLanes.kt`): a window's held lanes, per lens,
      * while their chain is open on the glasses — set by the shell at each pump (empty otherwise; never while a bound list
      * is in front, whose deferral this sits beside). Their cells are held as a bound list's deferred cells are: never
      * dirty, never sent, a sub that still meets them held whole and the frame planned again ([assembleHolding]) — so no
      * write meets an owning lane, and belief keeps there the picture the glasses' shadow holds under the owner, while
-     * the window's own paint goes on into [composed] as today. [laneRelease] makes them dirty again; a keyframe or a
+     * the window's own paint goes on into [composed]. [laneRelease] makes them dirty again; a keyframe or a
      * reseed writes everything (a keyframe closes every instance on the glasses; a reseed's closes are the transport's,
      * withheld for the slots the flush holds).
      */
     var laneHold: List<Pair<Rect, Rect>> = emptyList()
-    /** ... as this assemble holds them: none in a frame that regrounds the lenses (stage WF). */
+    /** ... as this assemble holds them: none in a frame that regrounds the lenses. */
     private var laneNow: List<Pair<Rect, Rect>> = emptyList()
     private var laneGrownL: List<Rect> = emptyList()
     private var laneGrownR: List<Rect> = emptyList()
@@ -558,7 +556,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         } finally {
             compressCache.clear()      // the ops hold their own payloads; nothing else may
             failedProofs.clear()
-            if (endFrame) cachedText?.endFrame()     // §40: the records were this frame's; the next paints anew
+            if (endFrame) cachedText?.endFrame()     // the records were this frame's; the next paints anew
         }
     }
 
@@ -570,7 +568,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val keyframe = needsKeyframe
         val why = if (keyframe || needsReseed) wholeWhy else null
         val ops = ArrayList<DisplayOp>()
-        val touched = ArrayList<Touched>(endTouched)       // build C2: a riding COMMIT's areas ([assembleWithEnds])
+        val touched = ArrayList<Touched>(endTouched)       // a riding COMMIT's areas ([assembleWithEnds])
         val full = Rect(0, 0, width, height)
 
         // a reseed paints the whole panel from black, as a keyframe does: declared copies have
@@ -578,7 +576,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // their replay below)
         val copies = if (needsReseed && !keyframe) ArrayList() else ArrayList(pendingCopies)
         pendingCopies.clear()
-        // Music stage W: a declared copy over a held lane (the lyric rows moving up past the line the glasses wipe) is damage
+        // a declared copy over a held lane (the lyric rows moving up past the line the glasses wipe) is damage
         // instead: its rects would be held whole, and all they cover, until the chain ends
         if (laneHold.isNotEmpty()) copies.removeAll { c ->
             val d = disparityAt(c.dst.alignOut())
@@ -586,7 +584,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             if (met) { pendingDamage.add(c.src); pendingDamage.add(c.dst) }
             met
         }
-        // stage P2: a keyframe or a reseed sends the panel whole from the (already mapped) truth — a declared LUT has
+        // a keyframe or a reseed sends the panel whole from the (already mapped) truth — a declared LUT has
         // nothing to do there
         val luts = if (needsReseed || keyframe) ArrayList() else ArrayList(pendingLuts)
         pendingLuts.clear()
@@ -611,11 +609,11 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         if (keyframe) {
             needsKeyframe = false
             needsReseed = false
-            // §41: the mode-6 seeds BOTH lenses with the SCREEN-PLANE pixels
+            // the mode-6 seeds BOTH lenses with the SCREEN-PLANE pixels
             // only — every depth plane's area goes up black, and the diff
-            // below paints each plane once, per lens, from the truth. It used
-            // to carry the whole nominal frame (4–9.7 KB on a window switch,
-            // measured 2026-09-06) and the same planes went AGAIN as stereo
+            // below paints each plane once, per lens, from the truth. Carrying
+            // the whole nominal frame instead (4–9.7 KB on a window switch,
+            // measured), the same planes would go AGAIN as stereo
             // deltas on top: 7.8–19 KB and 1.1–2.7 s per switch.
             val seed = seedFrame()
             System.arraycopy(seed.pix, 0, shadowL.pix, 0, seed.pix.size)
@@ -630,8 +628,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             // Inside a mode-8 batch every sub-message is length-prefixed with
             // 16 bits (zlib_glue.c: seglen = rd16); only a BARE mode-6 may
             // run to bmp_max. A keyframe past the batch cap ships alone and
-            // its follow-ups wait one flush (round 6: bundling it looped in
-            // failure forever).
+            // its follow-ups wait one flush (bundled with them, it would fail
+            // on every flush, repeating).
             if (payload.size + 1 > MAX_SUB) {      // + the mode byte the len16 counts
                 bareKeyframe = true
                 if (payload.size > Geometry.MODE8_MAX)
@@ -656,7 +654,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                 ops.add(DisplayOp.Copy(c.src, c.dst, d))
                 hints.add(c.src); hints.add(c.dst)
             }
-            // stage P2: each declared LUT replayed on both shadows (Pack.applyLut, the truth's own function), its rect
+            // each declared LUT replayed on both shadows (Pack.applyLut, the truth's own function), its rect
             // touched on both lenses (a refusal marks it unknown: [rollback]), then the op; DRAW2 gone since the
             // declaration leaves the hint alone, and the diff sends the mapped truth
             for (lu in luts) {
@@ -676,10 +674,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         else normalize(hints.map { widen(it) })
 
         var fids = 0
-        // the batch's byte budget (round 7): every sub-message counts toward
+        // the batch's byte budget: every sub-message counts toward
         // the firmware's bmp_max, not only against its own 16-bit length
         var bytes = ops.sumOf { sizeOf(it) } + BATCH_HEADER
-        // ...and the batch's COUNT of sub-messages is one byte ([MAX_BATCH_SUBS], 0.64 R1): it is
+        // ...and the batch's COUNT of sub-messages is one byte ([MAX_BATCH_SUBS]): it is
         // budgeted like the fids and the bytes, at every site that appends to `ops` from here on
         // ([subsLeft]). What is in `ops` already — the keyframe, the reseed's fill, the replayed
         // copies — is counted by `ops.size`, and those three sites carry no check of their own: a
@@ -711,20 +709,19 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                 if (planned.isEmpty()) break
                 var exhausted = false
                 for (p in planned) {
-                    // 0.64: an earlier op of this pass already brought this rect to the truth on
+                    // an earlier op of this pass already brought this rect to the truth on
                     // both lenses — a cached rect grows to its draws' boxes and its shadows take
                     // the truth over all of it, so a second planned rect inside the same string
-                    // grew to the same box and shipped the same base and draws again (228 of 3,538
-                    // flushes on glass, 2026-11-10). Nothing to send. BEFORE the fid check: a
+                    // would grow to the same box and ship the same base and draws again (228 of 3,538
+                    // flushes on glass). Nothing to send. BEFORE the fid check: a
                     // rect that needs nothing must not mark the pass exhausted.
                     if (p is Planned.Delta && settled(p.rect, p.d)) continue
                     // a contract-2 seam fill spends no fid, so the fid budget must not stop it:
                     // the blacks are planned LAST (later wins), and stopping them here would
                     // leave the seam strip showing the previous frame for another flush
                     // ...and skipping it must not skip the ones behind it: `planOps` orders the
-                    // deltas first, so breaking here dropped every free fill in the same list and
-                    // left the seam strip showing the previous frame for another flush — the
-                    // transient the third review's fix was aimed at (2026-09-16 review). The frame
+                    // deltas first, so breaking here would drop every free fill in the same list and
+                    // leave the seam strip showing the previous frame for another flush. The frame
                     // is still marked dirty, so the skipped delta is repaired next flush.
                     if (fids >= budget && !(v2 && p is Planned.Black)) { exhausted = true; continue }
                     val before = ops.size
@@ -770,7 +767,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     /**
      * The flush [a] was rejected or lost. Everything it touched on either
      * lens is now UNKNOWN — other flushes may have landed before or after,
-     * so no snapshot can be "restored" (round 5): the cells are marked and
+     * so no snapshot can be "restored": the cells are marked and
      * will be transmitted again from the truth, with fresh fids (§8.2 rule 1
      * — never retransmit bytes). Copies applied since move the marks along.
      */
@@ -780,7 +777,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             // Where are the pixels this flush failed to update NOW? In place
             // (a copy reads its source, it does not clear it) and wherever
             // every later copy carried them. The frontier is COALESCED after
-            // each copy (round 7: accumulating and re-walking it doubled per
+            // each copy (accumulated and re-walked, it would double per
             // copy — a scrolled band reached an OutOfMemoryError in ~20).
             var frontier: List<Rect> = listOf(t.rect)
             for (c in appliedCopies) {
@@ -810,11 +807,11 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             }
             // contract 2: a fill's rects; the draws' boxes ride the flush's touched rects above
             is DisplayOp.Fill -> { pendingDamage.add(widen(op.left)); pendingDamage.add(widen(op.right)) }
-            // stage P2: the dim's lens rects come back from the truth (still mapped while the popover is up)
+            // the dim's lens rects come back from the truth (still mapped while the popover is up)
             is DisplayOp.Lut -> { pendingDamage.add(widen(op.left)); pendingDamage.add(widen(op.right)) }
             is DisplayOp.DrawText2, is DisplayOp.DrawImage2, is DisplayOp.Clip, is DisplayOp.PresentHint, is DisplayOp.CacheWrite2 -> {}
             is DisplayOp.Keyframe -> {}
-            // §40: a cached draw's pixels lie inside the clear delta before it
+            // a cached draw's pixels lie inside the clear delta before it
             is DisplayOp.DrawText, is DisplayOp.DrawImage, is DisplayOp.CacheWrite -> {}
         }
         if (a.keyframe) {
@@ -828,7 +825,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      *  against the simulator's own panels. */
     internal fun expectedLens(left: Boolean): Gray8 = if (left) shadowL else shadowR
 
-    /** Build C1 (ruling R1.16): [paint] changes what the compositor believes each lens shows, with no flush — for
+    /** [paint] changes what the compositor believes each lens shows, with no flush — for
      *  pixels the glasses wrote into their own shadow (a motion program's END, written at its PLAY), so belief
      *  follows the glass. The truth is untouched: the next damage over those pixels repaints them from the truth. */
     internal fun paintBelief(paint: (left: Boolean, belief: Gray8) -> Unit) {
@@ -883,14 +880,14 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val owner = if (left) ownerL else ownerR
         val unknown = if (left) unknownL else unknownR
         val out = HashMap<Int, Short>()
-        // 2026-09-05 (`HANDOFF.md` §35): the scan used to visit every cell of
-        // the area and ask the result map whether it had seen it — a boxed
-        // hash lookup per cell, ~31k cells per lens per iteration for a
-        // content-sized hint, on the phone's loop; the split measured the diff
-        // and plan at half the phone's CPU per flush. The scan now runs the two
-        // pixel rows of each cell-row as ONE tight mismatch loop over the raw
-        // arrays and touches the map only for cells that differ. Same cells,
-        // same owners — `DirtyCellsTest` pins it against the old loop.
+        // a scan that visits every cell of the area and asks the result map
+        // whether it has seen it — a boxed hash lookup per cell, ~31k cells
+        // per lens per iteration for a content-sized hint, on the phone's
+        // loop — puts the diff and plan at half the phone's CPU per flush
+        // (measured). This scan runs the two pixel rows of each cell-row as
+        // ONE tight mismatch loop over the raw arrays and touches the map
+        // only for cells that differ. Same cells, same owners —
+        // `DirtyCellsTest` pins it against a per-cell reference loop.
         val sp = shadow.pix; val tp = truth.pix
         for (a in area) {
             val cx0 = a.x / CW; val cx1 = (a.right + CW - 1) / CW
@@ -918,7 +915,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                 }
             }
         }
-        // build C2 ([assembleWithEnds]): a cell meeting a riding COMMIT's areas is held back from this assemble
+        // [assembleWithEnds]: a cell meeting a riding COMMIT's areas is held back from this assemble
         val hold = if (left) holdL else holdR
         if (hold.isNotEmpty()) out.keys.removeIf { idx -> val c = Rect((idx % cellsW) * CW, (idx / cellsW) * CH, CW, CH); hold.any { it.overlaps(c) } }
         return out
@@ -969,7 +966,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
                     // region — and a d=0 delta over it paints that region's
                     // pixels un-shifted on both lenses, outside the scanned
                     // area, with belief and glass agreeing on the wrong thing
-                    // (review 2026-09-03). Keep only the plane-0 pieces.
+                    // Keep only the plane-0 pieces.
                     own == OWNER_REMAINDER -> for (r in coarsen(rectsOf(cells), COARSE_MAX, left)) {
                         for (piece in remainderPieces(r)) {
                             deltas.getOrPut(piece to 0) { Planned.Delta(piece, 0, own) }
@@ -991,8 +988,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // aim, but never less than two — one rect per plane-0 half beside a
         // box is the minimum that does not force a merge ACROSS the box.
         // On contract 2 a black box is a mode-21 fill: no fid, so it takes nothing from the aim
-        // (2026-09-15, the third review — charging it merged the content deltas of every
-        // seam-making gesture one rect harder and left a fid unspent: measured, five small spots
+        // (charging it would merge the content deltas of every
+        // seam-making gesture one rect harder and leave a fid unspent: measured, five small spots
         // plus a plane move went 60 B in five rects on a clean frame and 494 B in four with the
         // seam, the three bottom spots banded into one 620-wide strip)
         val merged = partition(deltas.values.toList(), maxOf(2, aim - (if (v2) 0 else blacks.size)))
@@ -1005,12 +1002,12 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     /** A dirty seam cell stands for its strip: the maximal rectangle of
      *  seam-owned cells around it WITHIN THE SCANNED AREA. Painting black over
      *  cells that are already black is a no-op on the glass, and the strip is
-     *  one pair instead of a dozen (round 6: cell-granular seams starved the
-     *  budget). The in-area bound is correctness, not economy (review
-     *  2026-09-01 L2, `L2ProbeTest`): pairBlacks' unpaired fallback paints the
+     *  one pair instead of a dozen (cell-granular seams starve the
+     *  budget). The in-area bound is correctness, not economy
+     *  (`L2ProbeTest`): pairBlacks' unpaired fallback paints the
      *  SAME rect on the OPPOSITE lens, where it may cover lit content — safe
      *  only because the same flush's repair loop rescans it, and that loop
-     *  sees `area` and nothing else. A strip that left the area put real
+     *  sees `area` and nothing else. A strip that left the area would put real
      *  black over the other lens's content with no repair path, forever. */
     private fun seamStrips(left: Boolean, cells: List<Int>, inArea: java.util.BitSet): List<Rect> {
         val owner = if (left) ownerL else ownerR
@@ -1045,7 +1042,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * §5.1/§8.2: merge planned deltas toward [target] rects — within an
      * owner piece first (a union inside the piece is always correct), then
      * across pieces of the same disparity, but NEVER across a pixel of a
-     * different plane (round 6: a merged delta spanning a nearer box painted
+     * different plane (a merged delta spanning a nearer box would paint
      * the box's pixels at the wrong shift on every flush, forever). Least area
      * growth first; a final priced pass merges neighbours whose compressed
      * union is cheaper than the sum.
@@ -1059,14 +1056,14 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         //    plane and every one of its rects lies inside piece.rect, so any
         //    union of them is safe. The REMAINDER is not a rectangle: two
         //    gutter rects on either side of a box merge into a full-width
-        //    delta that carries the box's pixels at d=0 (review 2026-09-03)
+        //    delta that carries the box's pixels at d=0
         //    — it gets the same predicate step 2 and price() already use.
-        //    🔴 Each owner used to get a PROPORTIONAL share of the target,
-        //    which starved a plane with few rects beside a plane with many:
+        //    🔴 A PROPORTIONAL share of the target for each owner would
+        //    starve a plane with few rects beside a plane with many:
         //    the status bar's input echo in eleven glyph-sized pieces left
         //    the content plane a share of ONE, and its scrollbar thumb was
         //    unioned with a scroll strip at the far end of the band into the
-        //    whole band — 1,590 B for 24 B of change (`HANDOFF.md` §40, the
+        //    whole band — 1,590 B for 24 B of change (the
         //    first document notch after a window opens). Picking the least
         //    area growth across every owner's pairs merges the echo's pieces
         //    long before it would ever pay that.
@@ -1166,8 +1163,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     }
 
     /** Cheap pre-merge for the O(n²)-per-step merger: union rects by
-     *  doubling row bands until at most [maxN] remain (round 6: hundreds of
-     *  text-run rects made assembly cubic — seconds on the shell loop). Music stage W: never over a held lane of this lens —
+     *  doubling row bands until at most [maxN] remain (hundreds of
+     *  text-run rects would make assembly cubic — seconds on the shell loop). Never over a held lane of this lens —
      *  a band's rects are united by the side of each lane they lie on. */
     private fun coarsen(rects: List<Rect>, maxN: Int, left: Boolean): List<Rect> {
         val lanes = laneNow.map { if (left) it.first else it.second }
@@ -1190,8 +1187,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      *  SAME batch, so the glass never shows the intermediate black. Under
      *  exact fid/byte exhaustion the repair can ride the NEXT flush instead
      *  (`residual` carries the area): one ~60 ms transient, never permanence
-     *  (review 2026-09-01 L2 + R3 honesty note — do not build on "always
-     *  same-batch"). */
+     *  (do not build on "always same-batch"). */
     private fun pairBlacks(l: List<Rect>, r: List<Rect>): List<Planned.Black> {
         val out = ArrayList<Planned.Black>()
         val restL = ArrayDeque(l)
@@ -1268,7 +1264,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     // ------------------------------------------------------------------ shadows
     /** Emit one planned op: compress now (only what actually ships is
      *  priced), split a delta whose payload would not fit a mode-8
-     *  sub-message (round 6), paint it into both shadows, clear the unknown
+     *  sub-message, paint it into both shadows, clear the unknown
      *  marks it covers. Returns the fids consumed (0 when [fidsLeft] is 0). */
     private fun emit(p: Planned, ops: ArrayList<DisplayOp>, touched: ArrayList<Touched>, fidsLeft: Int, bytesLeft: Int): Int = when (p) {
         is Planned.Delta -> emitDelta(p.rect, p.d, ops, touched, fidsLeft, bytesLeft)
@@ -1345,12 +1341,12 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     private fun pixelBytes(planned: Rect, d: Int): Int = deltaBytes(compress(planned).size, d)
 
     /** The recording rasterizer whose frame the next assemble may ship as
-     *  cached draws (§40); null = every rect is pixels. Set by the shell
+     *  cached draws; null = every rect is pixels. Set by the shell
      *  once the atlas is on the glasses, cleared when it is not. */
     @Volatile var cachedText: CachedText? = null
 
     /**
-     * §40/§41: ship [rect] as ONE clear plus cached draws when the frame's
+     * Ship [rect] as ONE clear plus cached draws when the frame's
      * recorded draws reproduce its pixels exactly — on ANY plane. A cached
      * draw is flat (modes 13/14 ignore the lens bit, `zlib_glue.c`), so a
      * rect on a depth plane goes out as: a flat clear of the rect widened by
@@ -1359,9 +1355,9 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * its own x — what a copy leaves behind is what the base delta put
      * there, and the firmware's copy is overlap-safe (`draw.c`
      * rect_copy_4bpp). The "clear" is the BASE: the composed pixels over the
-     * widened rect with every pixel a draw writes black (0.64; until 0.63
-     * every draw's whole box was black, so a rule under a title or a lit cell
-     * under a character failed the proof), so whatever in the rect is not a
+     * widened rect with every pixel a draw writes black (with every draw's
+     * whole box black, a rule under a title or a lit cell under a character
+     * would fail the proof), so whatever in the rect is not a
      * draw's own ink rides that one delta and only the text is drawn. A
      * TRANSPARENT draw skips source level 0 and overwrites otherwise, image
      * and string alike (`~/damage-cfw/patches/damage_draw.c`, modeled by
@@ -1374,7 +1370,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * something painted over the text after it was drawn, a neighbouring
      * plane's pixels, a font the glasses no longer hold, anything else, and
      * the caller ships pixels. A rect that proves and whose base carries lit
-     * pixels where 0.63 had black is PRICED against the pixels it replaces
+     * pixels where a whole-box base is black ([inked]) is PRICED against the pixels it replaces
      * and ships as draws only when that is no larger (`dearer`). Returns the
      * fids spent (the clear's one), or null when the pixel path applies.
      */
@@ -1385,8 +1381,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // not drawn from at all: its offsets and modes are the wrong ones for what answers
         val src0 = cachedText ?: return null
         // ONE read of the volatile, passed down: deciding `v2` on one read and drawing from
-        // another would put 4-byte-unit offsets on the wire against a v1 layout whose offsets are
-        // bytes (2026-09-15, the third review; `CachedText` was given the same in the second)
+        // another would put 4-byte-unit offsets on the wire against a v1 layout whose offsets are bytes
         val atlas = src0.atlas ?: return null
         if (atlas.v2 != v2) return miss("contract")
         if (atlas.v2) return emitCachedV2(rect, d, ops, touched, fidsLeft, bytesLeft, src0, atlas)
@@ -1395,11 +1390,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // leaves |d| columns on each far side that must already be right, so
         // the 2|d| columns beside the text have to be shift-invariant (black,
         // a rule), and at Depth 16 the Reader's rail 20 px past a line's end
-        // failed every page (0.38 on glass: fills of 2.4–4.2 KB where draws
+        // fails every page (measured on glass: fills of 2.4–4.2 KB where draws
         // would do). Retried once at the row's full width inside its region:
         // the rail rides the base delta, the margins are the black inset.
-        // Either word of a failed proof retries, as every failed proof did
-        // before the word was split ([proofMiss]). The retry is the same
+        // Either word of a failed proof ([proofMiss]) retries. The retry is the same
         // PLANNED rect's second attempt: it un-counts the first attempt's
         // word (when that attempt counted one — a box already known to fail
         // counts nothing, [failedProofs]) and is priced against the pixels of
@@ -1420,7 +1414,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      *  in [cacheMiss] — a box in [failedProofs] answers with its word and counts nothing. */
     private var lastMiss: String? = null
     private var lastMissCounted = false
-    /** Rects that shipped as draws only after the full-width retry (§41). */
+    /** Rects that shipped as draws only after the full-width retry. */
     var cacheHitsWidened = 0
         private set
 
@@ -1457,13 +1451,12 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // copy reads from and leaves behind on each side
         val w = Rect(r.x - ad, r.y, r.w + 2 * ad, r.h)
         if (w.x < 0 || w.y < 0 || w.right > width || w.bottom > height) return miss("edge")
-        // no plane pre-check (0.38 on glass: 280 "planes" refusals, every
-        // full-width rect at Depth 16 — the widened rect leaves the region's
+        // no plane pre-check (measured on glass: one refused every
+        // full-width rect at Depth 16, 280 rects — the widened rect leaves the region's
         // 16 px inset): the lens-space proof below is the judge, and a
         // neighbouring plane's pixels fail it exactly where they should.
-        // That retired word `planes` counted rects REFUSED BEFORE the proof.
-        // 0.64's `two-planes` is a different thing and not a pre-check: a
-        // label put on a proof that has already failed ([proofMiss]).
+        // `two-planes` is not a pre-check: a label put on a proof that has
+        // already failed ([proofMiss]).
         // the ops, or nothing: a font the glasses do not hold (a lapse
         // between the record and this assemble) makes the whole rect pixels
         val textOps = ArrayList<DisplayOp.DrawText>(draws.size)
@@ -1529,8 +1522,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         // the base rides a mode-8 batch, whose sub-message length is a u16: `emitDelta` checks this
         // before it will SPLIT a payload, and the cached path pre-empts that split, so a base that
         // compresses badly (a thumbnail wall, album art, an epub page image with a caption over it)
-        // would have been handed to `CfwModes.batch` to throw inside the assemble (2026-09-16
-        // review). A miss here is the ordinary fallback: pixels, through the splitting path.
+        // would be handed to `CfwModes.batch` to throw inside the assemble. A miss here is the
+        // ordinary fallback: pixels, through the splitting path.
         if (clear.size + 7 > MAX_SUB) return miss("over-sub")
         if (fidsLeft <= 0 || cost > bytesLeft) return miss("budget")
         // the shadows take the truth over w on each lens — proven equal to
@@ -1585,7 +1578,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             r = u
             if (pass == 3) return miss("growing")
         }
-        // Music stage W: a box grown into a held lane would be held whole with it, all it covers unsent until the chain ends
+        // a box grown into a held lane would be held whole with it, all it covers unsent until the chain ends
         // (the card's art, merged with a string's first cells, grew over the bar) — its planned rect goes as pixels instead
         if (laneNow.any { (hl, hr) -> r.translate(-d, 0).overlaps(hl) || r.translate(d, 0).overlaps(hr) }) return miss("lane")
         if (knownToFail(r, d)) return null
@@ -1596,8 +1589,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val rr = r.translate(d, 0)
         // Both lenses' boxes on the panel. `r` itself is always on-panel (`Rect.alignOut` clamps),
         // so the y half of this is belt and braces; what actually needs saying is the invariant
-        // BELOW — that `r` contains every draw's visible box (2026-09-16 review: the y bound added
-        // in the third review could not fire, and the hazard it named lives in the next check).
+        // BELOW — that `r` contains every draw's visible box (the y bound cannot fire; the hazard it
+        // names lives in the next check).
         if (l.x < 0 || rr.x < 0 || l.right > width || rr.right > width ||
             r.y < 0 || r.bottom > height) return miss("edge")
         // A rect a paint returns is a promise (`CLAUDE.md`). Nothing clips modes 17/18 on the wire
@@ -1624,7 +1617,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             val bytes = try { wm.damage.core.wire.TextureCache.layout(dr.text, e.font, kern) } catch (t: wm.damage.core.geom.LintError) { return miss("layout") }
             // the FAR lens: the op carries xL = x - d and xR = x + d and `CfwModes.checkTextXY`
             // refuses either at or past the panel's width, so the bound is on x + |d|, not x - |d|
-            // (2026-09-16 review: the near lens was bounded, and the far one threw inside `Emit`)
+            // (a bound on the near lens alone would let the far one throw inside `Emit`)
             if (dr.x + kotlin.math.abs(d) >= width || dr.y >= height || dr.y < 0) return miss("edge")
             textOps.add(DisplayOp.DrawText2(e.font.tableField, dr.x - d, dr.x + d, dr.y,
                 wm.damage.core.wire.CfwModes.options(top = wm.damage.core.gfx.Pack.level(dr.level), transparent = true), bytes))
@@ -1677,13 +1670,13 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     }
 
     /**
-     * The part of [dr]'s box the base of 0.63 blacked ([over] is the base's rect in panel
+     * The part of [dr]'s box a whole-box base blacks ([over] is the base's rect in panel
      * coordinates): the whole box, less the first [TextDraw.keep] columns from the pen of a run
      * that follows a host-drawn character and the last [TextDraw.keepEnd] columns of one that
-     * precedes one (`HANDOFF.md` §73 — that character's ink may reach into them, so 0.63 left
-     * them as composed). A run with ink LEFT of its pen (a kern past the first glyph) kept
-     * nothing. Null when 0.63 blacked nothing of it. Since 0.64 nothing is blacked by box (the
-     * base is black where a draw writes, [CachedText.blit]); this is read by [inked] only.
+     * precedes one (that character's ink may reach into them, so a whole-box base leaves
+     * them as composed). A run with ink LEFT of its pen (a kern past the first glyph) keeps
+     * none. Null when a whole-box base blacks nothing of it. The base shipped is never black by
+     * box (it is black where a draw writes, [CachedText.blit]); this is read by [inked] only.
      */
     private fun oldBox(dr: TextDraw, over: Rect): Rect? {
         var box = dr.rect
@@ -1700,20 +1693,21 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     }
 
     /**
-     * True when [base] (a cached rect's base, over [over]) holds a lit pixel where 0.63's base
-     * was black: inside a text draw's [oldBox] or an icon's box. This is the test for "this rect
-     * ships as draws only since 0.64", and it decides whether the rect is PRICED.
+     * True when [base] (a cached rect's base, over [over]) holds a lit pixel where a whole-box
+     * base is black: inside a text draw's [oldBox] or an icon's box. This is the test for "this
+     * rect ships as draws only because the base is black just where a draw writes", and it
+     * decides whether the rect is PRICED.
      *
-     * Not inked: the base equals 0.63's except that a draw's own ink in its kept columns is
-     * black now, and the proof's surface is identical — the verdict and the draws are 0.63's, and
-     * nothing is priced (a line with a host-drawn character ships exactly as it did).
-     * Inked: 0.63's proof failed on that pixel (its base had black there, no draw writes it, the
-     * truth is lit) and the rect went out as `compress(planned)`. The base now carries what lies
+     * Not inked: the base equals the whole-box base except that a draw's own ink in its kept
+     * columns is black, and the proof's surface is identical — the verdict and the draws are the
+     * whole-box rule's, and nothing is priced (a line with a host-drawn character ships as draws).
+     * Inked: under the whole-box rule the proof fails on that pixel (its base has black there, no
+     * draw writes it, the truth is lit) and the rect goes out as `compress(planned)`. The base carries what lies
      * under the draws — a rule, or a whole lit field with glyph-shaped holes, which costs about
      * what the pixels cost with every draw's bytes on top (a terminal's lit row is one draw per
      * character). So an inked rect, grown or not, ships as draws only when base + draws is no
      * larger than that delta; otherwise the miss is `dearer` and the pixel path sends exactly
-     * what 0.63 sent. Sizes are the wire's ([wireSize], [pixelBytes]), compared like for like.
+     * what the whole-box rule sends. Sizes are the wire's ([wireSize], [pixelBytes]), compared like for like.
      */
     private fun inked(base: Gray8, over: Rect, draws: List<TextDraw>, images: List<ImageDraw>): Boolean {
         fun lit(b: Rect?): Boolean {
@@ -1735,7 +1729,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * one record grows to the same box, and within an assemble the proof's verdict is a function
      * of that box and its disparity alone (the records, `composed` and the truth do not change),
      * so a second rect that grows to a box already refused built the base and the proof's surface
-     * again to hear the same answer — `proof=3` for one string on glass (2026-11-10 18:22:11).
+     * again to hear the same answer — `proof=3` for one string, measured on glass.
      * One attempt per box: a known box answers at once and counts nothing, so `proof=N` and
      * `two-planes=N` count boxes, not planned rects.
      */
@@ -1762,8 +1756,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * stale record, something painted over a string after it was drawn, (contract 1) a context
      * the copy cannot leave behind. The cache could have served this rect and did not.
      *
-     * (`planes` was a different word: the pre-check 0.38 ran BEFORE the proof and that was
-     * removed in §41. It is not brought back.) Runs only after a proof said no.
+     * Runs only after a proof said no; no word is counted before the proof.
      */
     private fun proofMiss(r: Rect, d: Int): Int? {
         val word = if (shiftedSame(truthL, r.translate(-d, 0), r) && shiftedSame(truthR, r.translate(d, 0), r)) "proof" else "two-planes"
@@ -1786,7 +1779,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * True when [rect] at disparity [d] needs nothing sent: on both lenses every cell of its box
      * is known and every pixel of it already equals the truth. Decided on the shadows as they are
      * NOW — not on which rect an earlier op declared — so an op in between that painted over the
-     * box (a depth-plane spill, a fill) leaves the rect dirty and it is sent as before. A rect is
+     * box (a depth-plane spill, a fill) leaves the rect dirty and it is sent. A rect is
      * planned from dirty cells inside its own lens boxes, so this is false for every rect until
      * an earlier op of the same pass has painted it.
      */
@@ -1844,7 +1837,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         for (y in w.y until w.bottom) System.arraycopy(truth.pix, y * width + w.x, dst.pix, y * width + w.x, w.w)
     }
 
-    /** The keyframe's seed (§41): the composed frame with every depth plane's
+    /** The keyframe's seed: the composed frame with every depth plane's
      *  area black — what both lenses hold after the mode-6, before the diff
      *  paints the planes per lens. */
     private fun seedFrame(): Gray8 {
@@ -1859,10 +1852,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     var cachedRectsThisAssemble = 0
         private set
 
-    // ------------------------------------------------------------------ page staging (§66)
+    // ------------------------------------------------------------------ page staging
     /**
-     * A nominal rect the focused document currently shows from a v2 image record the glasses hold
-     * (`HANDOFF.md` §66): the record at cache offset [off4] (4-byte units), [w]×[h], whose top-left
+     * A nominal rect the focused document currently shows from a v2 image record the glasses hold:
+     * the record at cache offset [off4] (4-byte units), [w]×[h], whose top-left
      * corner sits at nominal ([originX], [originY]) — possibly above the panel — and whose RAW pixels
      * are [pixels]. [rect] is the part of it on screen. The shell rebuilds the list before every
      * assemble from its staging registry and the document's current displacement; it is never
@@ -1879,7 +1872,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         private set
 
     /**
-     * §66: [rect] at disparity [d] from the staged records — for every placement it overlaps, the
+     * [rect] at disparity [d] from the staged records — for every placement it overlaps, the
      * overlap ships as a clip pair plus one mode-17 pair (the record drawn at its origin per lens, the
      * clip keeping it to the overlap) and a clip reset, provided each lens's TRUTH over its box equals
      * the record's pixels there, quantised as the wire quantises them. The shadows take the truth
@@ -1947,7 +1940,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         return true
     }
 
-    /** Why rects went to pixels in the last assemble, by reason (§41): the
+    /** Why rects went to pixels in the last assemble, by reason: the
      *  journal carries it, so "why isn't the cache serving this" is
      *  answered from the phone without a debugger. */
     private val cacheMiss = HashMap<String, Int>()
@@ -1955,7 +1948,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     fun cacheMissSummary(): String = cacheMiss.entries.sortedByDescending { it.value }.joinToString(",") { "${it.key}=${it.value}" }
 
     private fun emitDelta(rect: Rect, d: Int, ops: ArrayList<DisplayOp>, touched: ArrayList<Touched>, fidsLeft: Int, bytesLeft: Int): Int {
-        // §66: a staged draw spends no fid, so it is tried before the fid gate; whatever it does not
+        // a staged draw spends no fid, so it is tried before the fid gate; whatever it does not
         // cover goes on as pixels in this same pass — a rect served in part and returned as done would
         // leave the rest dirty for the planner to hand back inside the same bounding rect
         val staged = emitStaged(rect, d, ops, touched, bytesLeft)
@@ -1995,15 +1988,15 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         emitCached(rect, d, ops, touched, fidsLeft, bytesLeft)?.let { return it }
         val payload = compress(rect)
         // the 16-bit length covers the sub-message HEADER too: 7 B for a plain
-        // delta, 11 B for a stereo one (round 8)
+        // delta, 11 B for a stereo one
         val overSub = payload.size + (if (d == 0) 7 else 11) > MAX_SUB
         val overBatch = payload.size + SUB_HEADER > bytesLeft
         if (overSub || overBatch) {
             // too big for a sub-message, or for what is left of this batch:
             // halve along the longer side and ship what fits — the rest stays
             // dirty. A batch too full to hold even a quarter-sized part is
-            // simply full (round 7: refusing an intact op that fits nowhere in
-            // the remaining bytes would have starved it forever).
+            // simply full (refusing an intact op that fits nowhere in
+            // the remaining bytes would starve it forever).
             val splittable = rect.h >= 2 * CH || rect.w >= 2 * CW
             if (!splittable) {
                 if (overSub) throw LintError("BUD002 a ${rect.w}x${rect.h} delta compresses to ${payload.size} B, past the sub-message cap $MAX_SUB")
@@ -2034,14 +2027,14 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
 
     /** Sub-messages the batch being assembled can still take ([MAX_BATCH_SUBS], less the one kept
      *  for the mode-24 hint, which is appended last, and — while [motionOpen] — one more for the
-     *  CLOSE the transport puts at the batch's head when the flush meets an open motion instance,
-     *  build C1's ruling B-N5). Read at every site that appends to an
+     *  CLOSE the transport puts at the batch's head when the flush meets an open motion instance).
+     *  Read at every site that appends to an
      *  assemble's `ops`: a cached rect that needs more answers `batch-count` and goes out as one
      *  pixel delta in the same flush (its records end with this assemble, so waiting would send
      *  pixels anyway); a pixel delta and a black box wait for the next flush at none left; a staged
      *  placement takes three, and with one or two left its rect goes on in this same pass as pixels
-     *  or draws — it waits only at none (`R1-verify.md` §5.2 f). */
-    private fun subsLeft(ops: List<DisplayOp>): Int = MAX_BATCH_SUBS - 1 - (if (motionOpen) 1 else 0) - (if (keepOut.isNotEmpty()) wm.damage.core.wire.CfwModes.BIND_TAIL_SUBS else 0) - ops.size   // build C2-FA (AG.5): and room for the local rules' tail while a bound list is in front with BIND in force ([keepOut]'s areas set)
+     *  or draws — it waits only at none. */
+    private fun subsLeft(ops: List<DisplayOp>): Int = MAX_BATCH_SUBS - 1 - (if (motionOpen) 1 else 0) - (if (keepOut.isNotEmpty()) wm.damage.core.wire.CfwModes.BIND_TAIL_SUBS else 0) - ops.size   // and room for the local rules' tail while a bound list is in front with BIND in force ([keepOut]'s areas set)
 
     private fun markUnknown(unknown: BooleanArray, r: Rect) = setCells(unknown, r, true)
     private fun markKnown(unknown: BooleanArray, r: Rect) = setCells(unknown, r, false)
@@ -2105,7 +2098,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
 
     // ------------------------------------------------------------------ helpers
     /**
-     * Memoised for the length of ONE assemble (2026-09-05, `HANDOFF.md` §32):
+     * Memoised for the length of ONE assemble:
      * `price()` compresses each candidate rect once per pair it appears in and
      * `emitDelta` compresses the survivors again, all on the shell loop, and
      * the phone runs this loop too. `composed` does not change inside an
@@ -2170,7 +2163,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         /** Needs the window drained (depth 1): a keyframe, a budget-limited
          *  flush, or more rects than the pipelined budget — §8.2 #4. */
         val wide: Boolean = false,
-        /** B082: the cause of the keyframe or reseed this flush carries ([wholeWhy]); null when it carries neither. */
+        /** The cause of the keyframe or reseed this flush carries ([wholeWhy]); null when it carries neither. */
         val why: String? = null,
     )
 
@@ -2198,7 +2191,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         private const val SUB_HEADER = 15
         private const val COARSE_MAX = 24
         private const val PRICE_MAX = 8
-        /** §40/§41: more draws than this in one rect is beyond what a batch
+        /** More draws than this in one rect is beyond what a batch
          *  should carry as sub-messages — pixels. A Reader page is ~30 lines,
          *  a terminal pane ~40; each draw is 9 B plus its characters. */
         private const val MAX_CACHED_DRAWS = 96

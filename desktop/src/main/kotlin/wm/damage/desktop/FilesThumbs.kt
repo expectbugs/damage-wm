@@ -8,10 +8,10 @@ import javax.imageio.ImageIO
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q5 (the spec's §4.1 "Blobs"): the colour thumbnails the Files page's grid shows (`?r=thumb:<px>`),
+ * The colour thumbnails the Files page's grid shows (`?r=thumb:<px>`),
  * made on the PC by AWT and handed to the core's `FilesBlobs` (the core stays free of AWT). A picture is fitted inside
  * a square of the asked size, never cropped, and written as a JPEG; one that does not decode answers null (no
- * thumbnail: the page shows the file's icon). L1 B-S5: the picture's dimensions are read first and it is decoded
+ * thumbnail: the page shows the file's icon). The picture's dimensions are read first and it is decoded
  * subsampled to about twice the asked size, one at a time (a grid of large photos never holds many full rasters).
  */
 object FilesThumbs {

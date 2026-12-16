@@ -1,6 +1,5 @@
 // The wheel's block, resident in Main's region.
-// Extensions of `Shell`, cut from Shell.kt by tools/move_functions.py: the state they read and write, the nested
-// types and the companion stay in Shell.kt.
+// Extensions of `Shell`: the state they read and write, the nested types and the companion are in Shell.kt.
 package wm.damage.core.shell
 
 import kotlinx.coroutines.launch
@@ -34,13 +33,13 @@ import wm.damage.core.shell.Shell.Companion.REGIME_DWELL_FLUSHES
 import wm.damage.core.shell.Shell.Companion.SLOW_LINK_MS_PER_KB
 import wm.damage.core.shell.Shell.Companion.SLOW_PARAMS_MS
 
-// ------------------------------------------------------ C3 DW-1a: the wheel's block resident in Main's region
+// ------------------------------------------------------ the wheel's block resident in Main's region
 /**
- * Why the wheel is not offered now (null: it is) — the amendment's §3.3, read once a poll: stage 5 (EFFECTS in force), a
+ * Why the wheel is not offered now (null: it is), read once a poll: stage 5 (EFFECTS in force), a
  * 256 KiB session with Main's own region, Main's lane's conditions (BIND, the link, awake, DRAW2 and the lease, the count
  * readable); the block placed (Main's staging never over it: [wheelPoll]); n ≥ 3 and the programs' shape; every part the
  * lane last built sent and adopted as the block, its item table this open's order and its programs this open's geometry
- * and timing ([WheelKey]); every record counted. Not a cell's picture (CK A4).
+ * and timing ([WheelKey]); every record counted. Not a cell's picture.
  */
 private fun Shell.wheelNotOffered(st: LinkState): String? {
     if (!st.effects) return "below stage 5 (EFFECTS is not in force)"
@@ -76,16 +75,16 @@ private fun Shell.wheelOfferPoll(st: LinkState) {
     }
 }
 
-/** THE BLOCK'S BASE (decisions CK A10: K1-2 stage 3's window list is laid out from here down): the lowest byte of Main's
- *  region the wheel's block holds this session, else the place reserved for it (C3 DW-1b-2, decisions DF finding 2:
- *  [WheelResident.reserved]), else the region's end. */
+/** THE BLOCK'S BASE (a window's list is laid out from here down): the lowest byte of Main's
+ *  region the wheel's block holds this session, else the place reserved for it
+ *  ([WheelResident.reserved]), else the region's end. */
 internal fun Shell.wheelBase(st: LinkState): Int = wheel.baseIn(mainList.listBindRegion(st).last + 1)
 
-/** C3 DW-1b-2 (decisions DF finding 2, amending CK A3's order of lanes): a window's list in front whose lane has its
- *  staging still to lay out, write or count — the wheel's block's placement and its in-place writes wait behind it
- *  (LO-1F, decisions GJ 1), its place reserved above it. Not
- *  under an open switcher (the window list's lane writes nothing then, decisions DA (c) 4, and the wheel's lane writes
- *  what the offer needs, CK A5), nor for a list refused for space, a list covered or adjusting, or no list in front. */
+/** A window's list in front whose lane has its
+ *  staging still to lay out, write or count — the wheel's block's placement and its in-place writes wait behind it,
+ *  its place reserved above it. Not under an open switcher (the window list's lane writes nothing then, and the
+ *  wheel's lane writes what the offer needs), nor for a list refused for space, a list covered or adjusting, or no
+ *  list in front. */
 private fun Shell.windowListFirst(): Boolean {
     if (switcher.open || !windowList.inFront()) return false
     val b = windowList.listBind
@@ -95,7 +94,7 @@ private fun Shell.windowListFirst(): Boolean {
 }
 
 /** The disparity the wheel would open with next — [switcherMargin]'s; behind the shell's clock Main's, which its wake
- *  brings; on an exclusive screen (where the chord never arms) its window's, which the double tap returns to (V1-DW1a F3). */
+ *  brings; on an exclusive screen (where the chord never arms) its window's, which the double tap returns to. */
 private fun Shell.wheelOpenD(st: LinkState): Int = if (!st.effects) 0 else if (settings.depth != 0) settings.depth
     else (if (mode == Mode.WINDOW || mode == Mode.EXCLUSIVE) current?.let { appDepth(it) } else null) ?: settings.depth
 
@@ -167,14 +166,14 @@ private fun Shell.wheelNotPlaced(why: String, refusedFor: Any?) {
     if (note != wheel.notPlacedSaid) { wheel.notPlacedSaid = note; journal.note("wheel", note) }
 }
 
-/** The idle chain's step for the wheel's block (after Main's lane and the notice's, before Page staging — CK A3): one
+/** The idle chain's step for the wheel's block (after Main's lane and the notice's, before Page staging): one
  *  cell painted, the block placed with its write begun, or one record rewritten in place. Its placement and its in-place
- *  writes wait for a window's list in front still to be staged or counted ([windowListFirst]; LO-1F, decisions GJ 1: the
+ *  writes wait for a window's list in front still to be staged or counted ([windowListFirst]: the
  *  first notch after an open meets no wheel write). True when it did something. */
 internal suspend fun Shell.pumpWheel(st: LinkState): Boolean {
-    // DW-1b-1: nothing of the block goes while the wheel is bound (the open's entries are a snapshot, the amendment's §3.4);
-    // open and not bound, only what the offer needs (CK A5, below); below stage 5 no version-2 record is written, and a
-    // block already counted stays (§5)
+    // nothing of the block goes while the wheel is bound (the open's entries are a snapshot);
+    // open and not bound, only what the offer needs (below); below stage 5 no version-2 record is written, and a
+    // block already counted stays
     if (!st.effects || wheelBind.offered != null || transition != null) return false
     if (mainList.listBindBlocked(st, front = false) != null) return false
     if (mainList.listBindRegion(st).last + 1 >= st.cacheSize) return false     // no region of Main's own (160 KiB; an atlas over it)
@@ -184,25 +183,25 @@ internal suspend fun Shell.pumpWheel(st: LinkState): Boolean {
     if (st.inFlight != 0 || comp.hasPending || comp.needsKeyframe) return false
     if (ledgerBaseOwed(st)) return tryLedgerRead(st)
     if (atlasResendMissing > 0L) return false
-    // CK A3, Main's staging first where Main stages — the atlas, then its records, counted (P9): Main's lane runs before
+    // Main's staging first where Main stages — the atlas, then its records, counted (P9): Main's lane runs before
     // this one, shares every gate above and does something in every pump while it owes a write (a row painted, the
     // staging laid out, a base record written); and while a base record of Main's is written and not yet counted this
-    // lane holds (V1-DW1a F1: in the pace after a pending reading the block's pieces went first, and the next reading
-    // waited for all of them). A record Main cannot write (a window in front) holds nothing.
+    // lane holds (else, in the pace after a pending reading, the block's pieces would go first and the next reading
+    // wait for all of them). A record Main cannot write (a window in front) holds nothing.
     if (mainList.listBind.records.any { it.state == StagedRecord.State.SENT || it.state == StagedRecord.State.ACKED }) return false
     val w0 = wheelWant(st)
     if (w0.face != wheel.face || w0.regs != wheel.regs) {
         if (wheel.block != null) { wheelDrop(if (w0.face != wheel.face) "the cells' face changed (${wheel.face} → ${w0.face})" else "the registered windows changed", keepCells = false); return true }
         wheel.painted.clear(); wheel.paintedAgain = null; wheel.face = w0.face; wheel.regs = w0.regs
     }
-    // DW-1b-1 (CK A4, A5): with the switcher open and the wheel not bound the lane writes what the offer needs — the block
+    // with the switcher open and the wheel not bound the lane writes what the offer needs — the block
     // when none is placed, the item table for this open's order, the programs for its geometry — and a placed block keeps
     // the cells it was last built with (a cell merely older than the truth is written after the close)
     val built = (wheel.wantFor as? WheelKey)?.takeIf { switcher.open && wheel.block != null && wheel.want != null && it.cells.size == w0.keys.size }
     val w = if (built != null) w0.withKeys(built.cells) else w0
     if (wheel.refusedFor == w.key) return false
-    // one cell painted a pump (AF.8's pace), through the shell's cached-text relay, the atlas first when it drew
-    // characters the atlas does not hold (§73's rule, as Main's staging)
+    // one cell painted a pump, through the shell's cached-text relay, the atlas first when it drew
+    // characters the atlas does not hold (as Main's staging)
     if (built == null) w.keys.indices.firstOrNull { wheel.painted[it]?.first != w.keys[it] }?.let { i -> return wheelPaint(i, w) }
     val cells = if (built != null) wheel.want!!.cells else w.keys.indices.map { wheel.painted.getValue(it).second }
     val fx = effectsToken(st) ?: return false
@@ -272,18 +271,18 @@ private suspend fun Shell.wheelPlace(st: LinkState, w: WheelWant, cells: List<wm
         wheelNotPlaced(why, if (size > WheelResident.CAP) w.key else null)
         return false
     }
-    // C3 DW-1b-2 (decisions DF finding 2): the block's place reserved by its size; a window's list in front still to be
-    // staged goes first, laid out under that place ([wheelBase]), and the block's write follows its count. C3 DW-2
-    // (decisions DM 3): so does a document's first strip, which lies in the stage reserve above Main's region
+    // the block's place reserved by its size; a window's list in front still to be
+    // staged goes first, laid out under that place ([wheelBase]), and the block's write follows its count;
+    // so does a document's first strip, which lies in the stage reserve above Main's region
     wheel.reserved = size
     if (windowListFirst() || pageStagingFirst(st)) return false
     val base = WheelResident.baseFor(w.regionEnd, size)
-    // K1-2 stage 3 (decisions BD O5, CV): a window's list staged where the block goes yields — its staging drops (its
+    // a window's list staged where the block goes yields — its staging drops (its
     // entries are CLEARed in the flush that follows, before any write of the block's: the idle step never runs in a
     // pump that flushes) and it is staged again below the block; the block is placed in a later pump
     fun over(ms: ListStaging?) = ms != null && ms.end > base && ms.start < w.regionEnd
     fun yields(l: ListStaging) = "the wheel's block goes at $base..${w.regionEnd}, over its records at ${l.start}..${l.end}: the list yields, and is staged again below the block"
-    windowList.parked.filter { over(it.bind.staging) }.forEach { windowList.parkedDrop(it, yields(it.bind.staging!!)) }     // C4 K4c
+    windowList.parked.filter { over(it.bind.staging) }.forEach { windowList.parkedDrop(it, yields(it.bind.staging!!)) }
     windowList.listBind.staging?.takeIf { over(it) }?.let { l -> windowList.listBindDrop(yields(l)); return true }
     val b = wm.damage.core.motion.Wheel.block(base, w.g, cells, fx, w.motion.scroll, w.motion.none, w.order)
     val parts = b.parts()
@@ -318,7 +317,7 @@ internal fun Shell.restProbe(value: String) {
             s == SleepReason.REST -> journal.note("rest", "rest=on — already resting")
             s == SleepReason.SILENT -> journal.note("rest", "rest=on not taken — asleep for the firmware's Silent Mode")
             !linkUpAndSteady() -> journal.note("rest", "rest=on not taken — the link is down or the session is rebuilding")
-            // R2 (RH-7): a rest says "the lease is released" and its `power` note charges the hour to `rest`;
+            // a rest says "the lease is released" and its `power` note charges the hour to `rest`;
             // through the seam's client the release is a log line and the owner keeps the lease lit
             !transport.leaseOnDemand -> journal.note("rest",
                 "rest=on not taken — this host's transport cannot release the lease (the seam): rest from the host that owns the radio")
@@ -333,8 +332,8 @@ internal fun Shell.restProbe(value: String) {
     }
 }
 
-/** The one way out of the sleep (§37.0): the transport ends the session (keeping its radio link where it can,
- *  stage BW, unless [endLink]) and reports it, the keeper stops this shell (state saved) and starts it
+/** The one way out of the sleep: the transport ends the session (keeping its radio link where it can,
+ *  unless [endLink]) and reports it, the keeper stops this shell (state saved) and starts it
  *  again, and the new start adopts the glasses' state — asleep or
  *  painting — from the session's READ. A transport that cannot (nothing
  *  started, or a seam whose far end did not take it) leaves a loud status
@@ -343,8 +342,8 @@ internal fun Shell.restProbe(value: String) {
 internal fun Shell.requestRebuild(why: String, endLink: Boolean = false) {
     restartRequested = true
     chromeDirty = true
-    // P5 item 3, RH-5's second site: the coroutine ran with no guard of the session it was asked in — run after
-    // that session ended and the next had started, it ended the new one. Keyed on `tickGen`, which moves only at
+    // the coroutine is guarded by the session it was asked in — run after
+    // that session ended and the next had started, it would end the new one. Keyed on `tickGen`, which moves only at
     // a start's first lines; captured here, on the loop or on the start path after that bump.
     val gen = tickGen
     scope.launch {
@@ -356,10 +355,10 @@ internal fun Shell.requestRebuild(why: String, endLink: Boolean = false) {
         val ok = try { transport.restartSession(why, endLink) } catch (e: Exception) { Log.e("shell", "session restart", e); false }
         if (!ok) post(Msg.Run {
             restartRequested = false
-            // The kind follows the sleep's reason (the P4 review's finding 11): a rest writes no
+            // The kind follows the sleep's reason: a rest writes no
             // `silent` note. Awake — a lapse on a Damage build, an adopted session with no lease —
             // no paced check runs, so the words do not promise a second ask; and an awake shell
-            // writes no `silent` note either (the P4 verify pass, the same class: `REMINDER.md`
+            // writes no `silent` note either (`REMINDER.md`
             // reads the firmware's Silent Mode from that kind) — it is a `keeper` note, the kind
             // of the adopted-session note beside it and one `tools/journal_report.py` lists.
             val s = sleep                                   // one read for the kind and both texts
@@ -378,10 +377,10 @@ internal fun Shell.requestRebuild(why: String, endLink: Boolean = false) {
     }
 }
 
-/** [st] is the caller's ONE read of the link state (`HANDOFF.md` §73): the note that follows a
+/** [st] is the caller's ONE read of the link state: the note that follows a
  *  decision prints the numbers the decision used. */
 private fun Shell.linkSlow(st: LinkState = transport.state.value): Boolean {
-    // §47 (2026-09-12): the connection parameters decide AT ONCE, no dwell —
+    // the connection parameters decide AT ONCE, no dwell —
     // 105 ms / latency 4 is ~525 ms before a packet can even leave, and the
     // EMA took ten flushes to say so on glass
     if (paramsSlow(st)) return true
@@ -401,7 +400,7 @@ private fun Shell.paramsSlow(st: LinkState): Boolean =
 
 internal fun Shell.spinFrames(slow: Boolean = linkSlow()): Int = if (slow) 2 else 4
 
-/** §73: a session start measures its own link. The transport's estimator starts over there;
+/** A session start measures its own link. The transport's estimator starts over there;
  *  the regime decided on the last session's readings goes with them, and the dwell counts
  *  from here (the flush counter itself is the process's — harnesses read it). An ADOPTED
  *  start (a pause and resume, a takeover) is the exception: the transport did not start,
@@ -419,23 +418,23 @@ internal fun Shell.linkRegimeSessionStart(adopted: Boolean) {
 
 /** Journal the link regime when it flips and the connection parameters
  *  when the platform reports them — so the phone's journal carries the
- *  answer to "was the priority request granted" (no adb needed). Since
- *  §47 also the status cell and one notice per episode: slow parameters
+ *  answer to "was the priority request granted" (no adb needed). Also
+ *  the status cell and one notice per episode: slow parameters
  *  are a state the wearer should see, not a journal line to find later. */
 internal fun Shell.noteLinkRegime() {
     val st = transport.state.value
     val slow = linkSlow(st)
     if (slow != lastLinkSlow) {
         lastLinkSlow = slow
-        // §73: a term that is still its default says so — "fast" on a link nothing has timed
-        // yet is not a measurement, and a journal that cannot tell the two apart misled a read
+        // a term that is still its default says so — "fast" on a link nothing has timed
+        // yet is not a measurement, and a journal that cannot tell the two apart misleads a read
         fun n(samples: Int, measured: Boolean) = if (samples < 0) "" else if (measured) " (n=$samples)" else " (unmeasured, n=$samples)"
         journal.note("link", "transfer %.0f ms/KB%s, floor %.0f ms%s — %s regime (wheel spins in %d frames)%s"
             .format(st.transferMsPerKbEma, n(st.transferSamples, st.transferMeasured), st.floorMsEma, n(st.floorSamples, st.floorMeasured),
                 if (slow) "SLOW" else "fast", spinFrames(slow),
                 if (st.linkParams.isEmpty()) "" else " · ${st.linkParams}"))
     }
-    // §73: a session whose link is fast flips nothing, so its only regime line was the first
+    // a session whose link is fast flips nothing, so its only regime line would be the first
     // one, "unmeasured" — said once when the transfer term first stands on real readings
     if (!linkMeasuredSaid && st.transferSamples >= wm.damage.core.transport.LinkEstimator.MIN_SAMPLES) {
         linkMeasuredSaid = true
@@ -457,7 +456,7 @@ internal fun Shell.noteLinkRegime() {
     }
 }
 
-/** §47: the ack floor watched on the minute — two ticks above
+/** The ack floor watched on the minute — two ticks above
  *  [FLOOR_ALERT_MS] raise one notice, the fall below it another. The floor
  *  is the median of the last (up to nine) isolated small flushes, so it moves
  *  only with those: an idle link keeps its reading, and the notice clears
@@ -466,7 +465,7 @@ internal fun Shell.noteLinkRegime() {
 internal fun Shell.watchFloor() {
     val st = transport.state.value
     if (!st.started) { slowFloorMinutes = 0; return }
-    // §73: the floor starts over with each session and reads its 60 ms default until three
+    // the floor starts over with each session and reads its 60 ms default until three
     // small flushes have been timed — a default is neither "slow" nor "back"
     if (!st.floorMeasured) return
     if (st.floorMsEma > FLOOR_ALERT_MS) {
@@ -487,8 +486,8 @@ internal fun Shell.watchFloor() {
     }
 }
 
-/** E4 (2026-11-12 21:27:52: one ring event held the loop 1,140 ms, and ten handlers of 382-1,241 ms in a day; the
- *  journal named no window): one `slow` note for a message that held the loop [SLOW_HANDLER_NS] or more — what it
+/** One `slow` note for a message that held the loop [SLOW_HANDLER_NS] or more (measured in the journal: one ring
+ *  event held the loop 1,140 ms, ten handlers 382-1,241 ms in a day, and no window was named) — what it
  *  was (a transport event's kind, a `Run`'s tag), the window and mode before → after, the thread's CPU time
  *  against the wall (CPU close to wall = computation; far under = waiting), the collector's time during it, and
  *  the faces rendered. Journal only; no fix rides on it. LOOP-ONLY. */
@@ -527,7 +526,7 @@ internal fun Shell.checkMirrorAgreement() {
     }
 }
 
-/** P6 item 1 (LC-7): one `loop` note when anything ran since the last one. A local journal line, no page
+/** One `loop` note when anything ran since the last one. A local journal line, no page
  *  traffic. The `done` line is not moved behind the scan: the report's WAIT column is `done.t − submit.t`. */
 internal fun Shell.noteLoopCost() {
     if (loopCost.isEmpty() && pumpCost.n == 0) return
@@ -544,15 +543,15 @@ internal fun Shell.noteLoopCost() {
 private fun Shell.checkMirrorAgreementInner() {
     val m = transport.mirror
     if (!m.exact) return
-    // §37.0: with the lease released on purpose the mirror shows the
+    // with the lease released on purpose the mirror shows the
     // stock pattern — nothing of ours is on the glass to agree with, and
-    // the report it raised at 22:04:02 was a false alarm that stuck
+    // a report raised there is a false alarm that sticks
     if (glassesSilent) return
     if (inflightFlushes.isNotEmpty() || comp.hasPending || comp.needsKeyframe) return
-    mirrorCompared = true                  // P6 item 1: a scan the `loop` note counts
+    mirrorCompared = true                  // a scan the `loop` note counts
     val stride = m.stride
     var report: String? = null
-    // P6 item 5 (LC-2): since the last agreeing check only the rows the model's panel was written in and the rows
+    // since the last agreeing check only the rows the model's panel was written in and the rows
     // our completed flushes touched can differ; those are compared, read in place under the model's monitor. Every
     // row: the session's first check, after a failed or rolled-back flush, while a disagreement stands, and once
     // a minute. Each arm's span is taken at every compare, so the next starts from here.
@@ -566,9 +565,9 @@ private fun Shell.checkMirrorAgreementInner() {
         if (lo > hi) continue
         mirrorRowsCompared += hi - lo + 1
         val said = m.readPanel(arm) { panel ->
-            // build C1 (spec §6.5): a motion instance's areas, from its PLAY to the later of RIGHT's notify and its
-            // nominal end, are the lens's own to draw — not compared (none: every pixel, as before)
-            // ...nor the cells the compositor holds behind an adopted motion's end (G1 item 5: a rolled-back sub's
+            // a motion instance's areas, from its PLAY to the later of RIGHT's notify and its
+            // nominal end, are the lens's own to draw — not compared (none: every pixel)
+            // ...nor the cells the compositor holds behind an adopted motion's end (a rolled-back sub's
             // pixels sit in belief there, unknown and unsent, until the release repaints them from the truth)
             val skip = m.unknownAreas(arm) + comp.heldRects(arm == Arm.LEFT)
             val first = firstDisagreement(belief, panel, stride, lo, hi, skip) ?: return@readPanel null
@@ -602,7 +601,7 @@ private fun Shell.checkMirrorAgreementInner() {
         // as long as the two disagree ([refreshStatusWord] reads lastDivergence)
         return
     }
-    // the flood guard above IS this class's episode rule (Adam's ruling 3, §66.2): its
+    // the flood guard above IS this class's episode rule: its
     // notices coalesce on one thread and skip [FaultEpisodes]' quiet minute
     onUrgent?.invoke("mirror", "belief and mirror disagree — $report")
     post(Msg.Notice(Notifications.Notice("DAMAGE · mirror", "mirror",
@@ -623,10 +622,10 @@ private fun Shell.firstDisagreement(belief: Gray8, panel: ByteArray, stride: Int
                               skip: List<Rect> = emptyList()): Pair<Int, Int>? {
     val w = comp.width
     if (skip.isNotEmpty()) {
-        // build C2 (C2-decisions F, stage DP1): under an open motion the skipped areas are taken out of each row as
-        // spans, once per row, and the rest of the row is compared straight — the per-pixel area test made this scan
-        // about ten times the cost of the plain one on every FlushDone while a motion was open (365 ms seen on his
-        // phone, 2026-11-18 16:21:12)
+        // under an open motion the skipped areas are taken out of each row as
+        // spans, once per row, and the rest of the row is compared straight — a per-pixel area test makes
+        // this scan about ten times the cost of the plain one on every FlushDone while a motion is open
+        // (measured: 365 ms on his phone)
         for (y in lo..hi) {
             val n = openSpans(skip, y, w)
             val row = y * stride
@@ -655,7 +654,7 @@ private fun Shell.firstDisagreement(belief: Gray8, panel: ByteArray, stride: Int
     return null
 }
 
-/** Build C2 (stage DP1): the x-spans of row [y] in [0, w) that no rect of [skip] covers, merged and in order, into
+/** The x-spans of row [y] in [0, w) that no rect of [skip] covers, merged and in order, into
  *  [spanBuf] as (start, end) pairs; the count of spans. Loop thread only (the agreement check's own buffer). */
 private fun Shell.openSpans(skip: List<Rect>, y: Int, w: Int): Int {
     var m = 0
@@ -693,7 +692,7 @@ private fun Shell.countDisagreements(belief: Gray8, panel: ByteArray, stride: In
             for (x in 0 until w) if (LEVEL[belief[x, y]] != nibble(panel, stride, x, y)) diffs++
             continue
         }
-        val n = openSpans(skip, y, w)                     // build C2 (stage DP1): as [firstDisagreement]
+        val n = openSpans(skip, y, w)                     // as [firstDisagreement]
         for (k in 0 until n) for (x in spanBuf[2 * k] until spanBuf[2 * k + 1])
             if (LEVEL[belief[x, y]] != nibble(panel, stride, x, y)) diffs++
     }

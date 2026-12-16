@@ -5,14 +5,14 @@ import java.time.ZonedDateTime
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own
- * network. Quiet hours (build W, the lead's decision B.2; `CONTRACT.md` §7.3, §14 (b)): the ONE shared
+ * network. Quiet hours (`CONTRACT.md` §7.3, §14 (b)): the ONE shared
  * notice-policy row, in Global beside `Notify · Damage` ([ShellSettings.quietHours], Settings' record item `quietHours`).
  *
- * In this build it governs the bus alert watcher's notices and "home unreachable" only (`bastion/AlertDelivery.kt`):
+ * The bus alert watcher's notices and "home unreachable" (`bastion/AlertDelivery.kt`):
  * inside the window a NORMAL raise, repeat or clear is not delivered, and a raise still up at the end is delivered
- * once; URGENT passes. Step S1-2's notice record applies the same row to every notice — nothing about the row, its
- * ids or [inside] moved: the PC's raiser reads it once per raise and a NORMAL record raised inside the hours carries
- * their end ([endAfter]) as `heldUntil` (S1-2 Q3, `app/Notices.kt`).
+ * once; URGENT passes. The notice record applies the same row to every notice:
+ * the PC's raiser reads it once per raise and a NORMAL record raised inside the hours carries
+ * their end ([endAfter]) as `heldUntil` (`app/Notices.kt`).
  *
  * The hours are the device's local wall clock, read at each decision by the caller: pacing on a clock, never a
  * deadline (no timeout is stored anywhere).
@@ -54,7 +54,7 @@ object QuietHours {
         return if (from < to) s >= from && s < to else s >= from || s < to
     }
 
-    /** S1-2 Q3 (decisions A.2, R0 §2): the instant [preset]'s window ends when [at] is inside it — the next `end:00`
+    /** The instant [preset]'s window ends when [at] is inside it — the next `end:00`
      *  after [at], in [at]'s zone — else null (outside, or `off`). The notice record carries it as a held record's
      *  `heldUntil`, decided once on the PC at the raise. */
     fun endAfter(preset: String, at: ZonedDateTime): ZonedDateTime? {

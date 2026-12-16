@@ -5,7 +5,7 @@ import wm.damage.core.geom.Rect
 import wm.damage.core.wire.CfwModes
 
 /**
- * Build C3, stage DP2: the full-screen transitions of `MOTION.md` §7 as version-2 programs (`FIRMWARE.md` §7.2–§7.5,
+ * The full-screen transitions of `MOTION.md` §7 as version-2 programs (`FIRMWARE.md` §7.2–§7.5,
  * §7.7, §7.11). Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work. A
  * transition is two halves over one area — the leaving screen's picture moved, shrunk, sliced, spread or dimmed IN PLACE
  * by an OWN program (the out half, no LAND), then the arriving window's picture drawn from the shadow by an OWN + LAND
@@ -20,31 +20,31 @@ import wm.damage.core.wire.CfwModes
  * Every program is built through [Motion.program2] — the one gate, so nothing here is built below stage 5 — and so is
  * refused offline where the glasses would refuse it, the step budget at the PLAY and the PLAY-AFTER included.
  *
- * C3 stage DM-T: Encode and Matrix (GLYPHS, §7.6) are not paths. C3 MX2 (his word, 2026-11-21: "rain-like vertical lines
- * of characters … [that] wash away the screen we transition from and create the one we are transitioning to"): Matrix is
- * one fall of rain from the act — its heads come in over the held picture in the out half while the arriving frame lands
- * (R1, decisions BU), and in the in half its columns take the old screen away below their heads and leave the shadow
+ * Encode and Matrix (GLYPHS, §7.6) are not paths. Matrix (`MOTION.md` §7: rain-like vertical lines of characters that
+ * wash away the screen we leave and make the one we arrive at) is
+ * one fall of rain from the act — its heads come in over the held picture in the out half while the arriving frame lands,
+ * and in the in half its columns take the old screen away below their heads and leave the shadow
  * above their trails (reveal 1, in place, LAND);
  * Encode a dim with the leaving screen's letters turning to noise and gone over it, then the arriving screen with its
  * letters masked, turning to noise and revealed ([CellLists]). Both read the atlas's fonts, so the shell holds every other
- * cache write while one is in hand (the spec's D6), and Encode's cell lists live in the stage reserve.
+ * cache write while one is in hand, and Encode's cell lists live in the stage reserve.
  */
 object Transitions {
     /** The tiers that play a transition: [word] what the journal says, [title] what the Settings rows say — the tier's
-     *  name in `MOTION.md` §7 (C3 X2T item 7). */
+     *  name in `MOTION.md` §7. */
     enum class Tier(val word: String, val title: String) { SELECT("Select", "Select"), BACK("Back", "Close / Back"), LOCK("Lock", "Lock Screen") }
 
-    /** `MOTION.md` §7's effects that this build draws. [glyphs]: Encode and Matrix (C3 DM-T), drawn from the atlas. */
+    /** `MOTION.md` §7's effects that this build draws. [glyphs]: Encode and Matrix, drawn from the atlas. */
     enum class Effect(val id: String, val label: String) {
         DEPTH("depth", "Depth"), WARP("warp", "Warp"), FLIP("flip", "Flip"), FALL("fall", "Fall"),
         GLITCH("glitch", "Glitch"), EXPLODE("explode", "Explode"), FADE("fade", "Fade"), BUILD("build", "Build"),
         ENCODE("encode", "Encode"), MATRIX("matrix", "Matrix"),
-        /** Stage A1 (decisions D27): two that play on the installed engine — his logo in a burst outline growing over the
+        /** Two that play on the installed engine — his logo in a burst outline growing over the
          *  dimmed screen and shrinking away from the new one, and the old screen squashed to a line and a dot and the new
          *  one powered on from them. */
         BATMAN("batman", "The Batman"), CRT("crt", "CRT");
         val glyphs: Boolean get() = this == ENCODE || this == MATRIX
-        /** Stage A1: draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]) — the shell leaves it out of an act's
+        /** Draws from the resident emblem block ([CfwModes.EMBLEM_BLOCK]) — the shell leaves it out of an act's
          *  pick until the block's write is counted. */
         val resident: Boolean get() = this == BATMAN
         companion object { fun of(id: String): Effect? = entries.firstOrNull { it.id == id } }
@@ -61,14 +61,14 @@ object Transitions {
     fun defaultsOf(tier: Tier): List<Effect> = if (tier == Tier.LOCK) listOf(Effect.FADE) else listOf(Effect.DEPTH)
 
     /** Steps a half and the period (OS ticks) for a tier's `length` (ms) and `frames` (0 = Auto: about one frame per
-     *  45 ms, the measured step of today's pans — `MOTION.md` §7's "450 ms at 10 frames"). Each half is half the length;
+     *  45 ms, the measured step of the scroll pans — `MOTION.md` §7's "450 ms at 10 frames"). Each half is half the length;
      *  an in-place or `new` step costs ≈ 1–3 ms (§7.12, I), so the period is set by the length and frames. */
     data class Timing(val steps: Int, val period: Int) {
         /** The half's nominal length in ms (T steps at P ticks; a tick is 1/1024 s). */
         val halfMs: Long get() = steps.toLong() * period * 1000L / 1024
     }
 
-    /** Stage A1Y (decisions D74 item 1; `MOTION.md` §7, "a transition always plays in full at the tier's length — the
+    /** As `MOTION.md` §7 has it ("a transition always plays in full at the tier's length — the
      *  length holds, frames give"): where the setting's frames would need a period outside the engine's 16..128 ticks, the
      *  frames give — at most as many steps a half as keep the period at 16 ticks or more (225 and 300 ms at 16 frames and
      *  more: 14 and 18 frames), at least as many as keep it at 128 or less (600 ms at 4 frames: 6; 800 ms at 4 and 6: 8) —
@@ -85,11 +85,11 @@ object Transitions {
     private fun stepsOf(lengthMs: Int, frames: Int, autoMax: Int = 16): Int =
         maxOf(1, (if (frames > 0) frames else (Math.round(lengthMs / 45.0).toInt().coerceIn(4, autoMax) + 1) / 2 * 2) / 2)
 
-    /** Build C4 K3b (D46 item 7; decisions D27 (1)): the transitions he has played on glass — the installed build's seven
-     *  — play their own fit under `Auto`, not clamped at 16 frames: as many steps a half as the length holds at the fit's
+    /** The seven transitions he has played on glass
+     *  play their own fit under `Auto`, not clamped at 16 frames: as many steps a half as the length holds at the fit's
      *  period where the effect has a step fit (Warp, Flip, Encode, Matrix), and `Auto`'s one frame a 45 ms without the
-     *  cap where it has none (Fall, Glitch, Explode: their step is the in-place ≈ 1–3 ms, §7.12, I). The fit's terms are
-     *  unchanged; an explicit `Frames` is honoured as before, and the tiers' `Frames` default (10) is his. */
+     *  cap where it has none (Fall, Glitch, Explode: their step is the in-place ≈ 1–3 ms, §7.12, I). The lift changes no
+     *  term of the fit; an explicit `Frames` is honoured, and the tiers' `Frames` default (10) is his. */
     val OWN_FIT_UNDER_AUTO: Set<Effect> = setOf(Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE)
     private fun unclamped(lengthMs: Int, steps: Int): Int = Math.round(lengthMs / 2.0 / steps * 1.024).toInt()
 
@@ -98,21 +98,21 @@ object Transitions {
      * at short lengths and many frames, so their period is the larger of that one and the step's fit, and their frames the
      * fewer of the tier's and what the length holds at that period (even, at least 2). The step (I, the spec's model on
      * §7.12's fast-path figure): 0.5 ms + 0.036 µs a pixel of the area + 0.058 ms a cell (Encode, the larger half) or 0.065
-     * ms a lit rain cell (Matrix); the period ⌈⌈ms·1.024⌉·1.10⌉ ticks in 16..128. C3 X1MX2 item 3 (decisions BV): Warp and
+     * ms a lit rain cell (Matrix); the period ⌈⌈ms·1.024⌉·1.10⌉ ticks in 16..128. Warp and
      * Flip too, on the step his glasses measured ([WARP_STEP_MS_352], [FLIP_STEP_MS_352]: the larger half's, since both
      * halves share one period), carried to the area by the same form — 0.5 ms + a rate per pixel of the area, the rate
-     * his 640 × 352 gives (modeled at the other heights). C3 X2MX2 item 1 (decisions CJ (2); the lead extended it to all
-     * four): where the fit gave the frames, the period is then the whole tick that fills the half with them
+     * his 640 × 352 gives (modeled at the other heights). For all
+     * four: where the fit gave the frames, the period is then the whole tick that fills the half with them
      * (⌊length·1.024 / frames⌋, at least the fit, at most 128) — a half plays its length less under a tick a step, as the
-     * effects off the fit do. Stage A1 (decisions D27 (1), (2)): the Batman and CRT under `Auto` play their own fit, not
+     * effects off the fit do. The Batman and CRT under `Auto` play their own fit, not
      * clamped at 16 frames — as many steps a half as the length holds at 16 ticks, the floor (their period from the length;
      * the Batman's peak steps fold on the glasses — field 9 says by how much — and CRT's step, 0.5 ms + 0.036 µs a pixel of
-     * its in half's tracks, is 14 ticks at 640 × 480, under the floor at every height: A1Y item 2 took its model out), so 28
+     * its in half's tracks, is 14 ticks at 640 × 480, under the floor at every height, so its fit is the floor), so 28
      * frames at 450 ms; an explicit `Frames` plays as [timing] gives it, as for every effect. Every other effect: [timing].
      */
     fun timingFor(effect: Effect, lengthMs: Int, frames: Int, area: Rect, cells: Int = 0): Timing {
         val base = timing(lengthMs, frames)
-        // build C4 K3b (D46 item 7): `Auto`'s lift for the effects he has seen ([OWN_FIT_UNDER_AUTO]); stage A1: the Batman and CRT
+        // `Auto`'s lift for the effects he has seen ([OWN_FIT_UNDER_AUTO]), the Batman and CRT
         val auto = frames <= 0 && (effect in OWN_FIT_UNDER_AUTO || effect == Effect.BATMAN || effect == Effect.CRT)
         val px = area.w.toDouble() * area.h
         val ms = when (effect) {
@@ -125,30 +125,30 @@ object Transitions {
                 Timing(t, unclamped(lengthMs, t).coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)) } else base
         }
         val fit = Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt().coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
-        // C3 X1MX2 item 3's class: the frames give only to a longer period — at the setting's own period (rounded to whole
+        // the frames give only to a longer period — at the setting's own period (rounded to whole
         // ticks, so 2·T·P may pass the length by under a tick a step) the setting's frames play, as for every other effect;
-        // stage A1Y: that period is never the clamp's ([timing] holds the length at the floor and the ceiling)
+        // that period is never the clamp's ([timing] holds the length at the floor and the ceiling)
         if (!auto && fit <= base.period) return base
-        // under the lift, as many frames as the length holds at the fit (K3b's seven, the Batman's and CRT's: one form)
+        // under the lift, as many frames as the length holds at the fit ([OWN_FIT_UNDER_AUTO], the Batman's and CRT's: one form)
         val held = Math.floor(lengthMs * 1.024 / fit).toInt()
         val f = ((if (auto) held.coerceAtMost(2 * Motion.MAX_STEPS) else minOf(base.steps * 2, held)) / 2 * 2).coerceAtLeast(2)
-        // C3 X2MX2 item 1 (decisions CJ (2), the lead's ruling on Encode and Matrix): the length holds — once the fit has
+        // the length holds — once the fit has
         // given the frames, the period stretches to the whole tick that fills the half; never under the fit (one step a
         // half already past the length keeps it), and at the period's limit, 128, the half plays T × 128
         return Timing(f / 2, maxOf(fit, Math.floor(lengthMs * 1.024 / f).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last))
     }
 
-    /** C3 X1MX2 item 3: Warp's step on his glasses, measured (APK 0.83, 2026-11-21, his glasses at stage 5, height 352,
+    /** Warp's step on his glasses, measured (his glasses at stage 5, height 352,
      *  5 steps a half at P 46): the largest step-drawing time RIGHT reported for its out half, 58.5–58.8 ms over 5 Selects,
      *  each folding one step; its in half 11.5–48.5 ms. */
     const val WARP_STEP_MS_352 = 58.8
-    /** C3 X1MX2 item 3: Flip's step on his glasses, measured (as [WARP_STEP_MS_352]): its out half 60.3 ms over 2
+    /** Flip's step on his glasses, measured (as [WARP_STEP_MS_352]): its out half 60.3 ms over 2
      *  Selects, each folding one step; its in half 20.0–20.1 ms. */
     const val FLIP_STEP_MS_352 = 60.3
     /** The area those two were measured over: 640 × 352. */
     private const val MEASURED_PX = 640.0 * 352
 
-    /** What Encode and Matrix draw from (C3 DM-T): [rain] the atlas face the rain draws (Matrix); the leaving and the
+    /** What Encode and Matrix draw from: [rain] the atlas face the rain draws (Matrix); the leaving and the
      *  arriving screens' cells (Encode), whose lists are laid out from [reserveAt4] in at most [reserveRoom] bytes. */
     class Glyphs(val rain: CellLists.Face? = null, val leaving: CellLists.Screen? = null, val arriving: CellLists.Screen? = null,
                  val reserveAt4: Int = 0, val reserveRoom: Int = 0) {
@@ -180,9 +180,9 @@ object Transitions {
     private fun paths(e: Effect, area: Rect, depth: Int): Pair<Path, Path> {
         val d = DEPTH_PX.coerceAtMost(maxOf(4, 16 - depth))      // further back by up to 8 px, inside the 16-px budget
         return when (e) {
-            // the screen recedes and fades; the next comes forward out of the dark (K1 §5's Depth, both halves)
+            // the screen recedes and fades; the next comes forward out of the dark (both halves)
             Effect.DEPTH -> Path(dxL = -d, dxR = d, level = 0, ease = EaseKind.OUT) to Path(dxL = -d, dxR = d, level = 0, ease = EaseKind.OUT)
-            // shrinks into the distance, dimming; the next grows out of it (C3-design §2.3)
+            // shrinks into the distance, dimming; the next grows out of it
             Effect.WARP -> Path(w = maxOf(1, area.w / 8), h = maxOf(1, area.h / 8), level = 4, ease = EaseKind.IN) to
                 Path(w = maxOf(1, area.w / 8), h = maxOf(1, area.h / 8), level = 4, ease = EaseKind.OUT)
             // a card turned edge-on, then the other face turned back
@@ -210,7 +210,7 @@ object Transitions {
                                       *  out PLAY, where they meet no range the out half reads). */
                                      val outLists: Write? = null, val inLists: Write? = null) {
         /** The out half's and the in half's C (§7.12, u) and the sum the PLAY-AFTER is judged by (the in half waits on
-         *  the out half: the larger). C3 X3 (decisions CD (a)): each worked out once a plan, at its first read, and kept —
+         *  the out half: the larger). Each worked out once a plan, at its first read, and kept —
          *  the share check, the PLAY, the PLAY-AFTER and the `owed:` line read these. */
         val outCost: Long by lazy { out.cost() }
         val inCost: Long by lazy { inn.cost() }
@@ -218,7 +218,7 @@ object Transitions {
             "records ${blob.size} B at off4 $at4 (out ${out.bytes.size} B, in ${inn.bytes.size} B), C out ${outCost} / in ${inCost} u" +
             (outLists?.let { o -> ", cell lists ${o.bytes.size} B at off4 ${o.at4} (out) and ${inLists?.bytes?.size} B at off4 ${inLists?.at4} (in)" } ?: "") +
             (if (effect.glyphs) ", glyph walk ${maxOf(out.walkBytes(), inn.walkBytes())} B" else "")
-        /** C3 X2T item 3: the bytes Encode's lists take in the stage reserve, both halves' (null: none — every other
+        /** The bytes Encode's lists take in the stage reserve, both halves' (null: none — every other
          *  effect, or an Encode whose screens hold no cell). */
         val listsRange: IntRange? get() = listOfNotNull(outLists, inLists).takeIf { it.isNotEmpty() }
             ?.let { ws -> ws.minOf { it.at4 * 4 } until ws.maxOf { it.at4 * 4 + it.bytes.size } }
@@ -232,11 +232,11 @@ object Transitions {
      * tables first, then the out program, then the in program, 4-byte aligned. [seed] seeds the random slices.
      * Refused ([LintError], its message naming the half) where the glasses would refuse a program, or when the records
      * do not fit [room]. No out half is ever replaced: every effect's out program is taken at every height, length and
-     * frame count (pinned offline), so §7.11's one-step freeze is not built. C3 X1MX2 item 2 (decisions CB (2)): [plane]
+     * frame count (pinned offline), so §7.11's one-step freeze is not built. [plane]
      * is the transition's one plane — the nearer of the leaving and the arriving screen's content planes and Global `Depth`
-     * (C3 X2MX2 item 2), the shell's —
+     * (the shell's) —
      * and Matrix's rain grid sits at it in both halves; [depth] stays Global `Depth`, which only the Depth effect reads.
-     * [start]: the rain's out-half travel (C3 X1MX2 item 1; the built one unless a comparison names another).
+     * [start]: the rain's out-half travel (the built one unless a comparison names another).
      */
     fun build(effects: Motion.Effects, effect: Effect, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int,
               depth: Int = 8, seed: Int = 0x5EED, glyphs: Glyphs? = null, plane: Int = depth, start: RainStart = RAIN_START,
@@ -270,7 +270,7 @@ object Transitions {
     }
 
     /**
-     * Matrix's rain over an area for one face at one disparity (C3 MX2): cells [cw] × [ch] — a column 1.5 times the face's
+     * Matrix's rain over an area for one face at one disparity: cells [cw] × [ch] — a column 1.5 times the face's
      * widest letter (at least [RAIN_CW_MIN]) so its characters stand in separate vertical lines, a row the face's box
      * height (at least [RAIN_CH_MIN]) — [rows] = R, a trail of a third of them, the columns' start offsets spread over R
      * rows, [cols] columns from [xL] on the left lens and [xR] on the right: −d and +d (the content plane's offsets, so a
@@ -278,7 +278,7 @@ object Transitions {
      * until both grids start at or left of the area, and enough of them to reach its right edge on both.
      */
     class RainGrid(val cw: Int, val ch: Int, val rows: Int, val trail: Int, val spread: Int, val cols: Int, val xL: Int, val xR: Int,
-                   /** The area's width (C3 X1MX2: which columns lie whole inside it on both lenses). */
+                   /** The area's width (which columns lie whole inside it on both lenses). */
                    val areaW: Int) {
         val perLens: Boolean get() = xL != xR
         /** §7.6: the columns' start offsets o_c = H2(seed, c) mod (spread + 1) for the rain record's hash seed [s]. */
@@ -300,16 +300,16 @@ object Transitions {
     }
 
     /**
-     * Matrix's travel tables over [n] steps a half for [grid] and the rain's hash seed [s] (C3 MX2 R1, decisions BU): E[1..n]
+     * Matrix's travel tables over [n] steps a half for [grid] and the rain's hash seed [s]: E[1..n]
      * of the out half's drops and of the in half's rain. The out half's heads come in over the old screen no further than
      * one trail by step n − 1, so no head passes its trail (no cell above a trail: the out half has no new picture to leave
      * there); its last value is 4096 (§5.4's E[n]), where the rain lights nothing: its step n repeats step n − 1. How they
-     * come in is [start]'s ([RAIN_START], C3 X1MX2 item 1). The in half carries the same heads on from e1, the out half's
+     * come in is [start]'s ([RAIN_START]). The in half carries the same heads on from e1, the out half's
      * last drawn value, at its own constant step, so its first value lies one of its steps past it. [seed] is the hash seed
      * both halves' rain records take: [s], or for B and C the first after it whose columns give every drawn out step a
      * picture of its own (a narrow grid whose earliest column sits at an edge: 1 seed in 65,536 at 288 with 18-px columns
-     * at depth 8, modeled — `TransitionsTest`); refused ([LintError]) when none of [RAIN_SEED_TRIES] seeds does (C3 X2MX2
-     * item 3: never reached in 517,440 swept acts, modeled). Null for one step a half (no step n − 1: the hold, then the rain).
+     * at depth 8, modeled — `TransitionsTest`); refused ([LintError]) when none of [RAIN_SEED_TRIES] seeds does (never
+     * reached in 517,440 swept acts, modeled). Null for one step a half (no step n − 1: the hold, then the rain).
      */
     class RainTravel(val out: IntArray, val inn: IntArray, val e1: Int, val seed: Int)
 
@@ -323,7 +323,7 @@ object Transitions {
         var seed = s
         val out = if (shape == null) rainOutAsBuilt(grid, n)
             else (0 until RAIN_SEED_TRIES).firstNotNullOfOrNull { i -> rainOutShaped(grid, n, (s + i) and 0xFFFF, shape)?.also { seed = (s + i) and 0xFFFF } }
-                // C3 X2MX2 item 3 (decisions CJ (4)): no shared-picture fallback — Matrix leaves the act's pick with this reason
+                // no shared-picture fallback — Matrix leaves the act's pick with this reason
                 ?: throw LintError("Matrix: none of $RAIN_SEED_TRIES rain seeds from $s gives each of the out half's ${n - 1} drawn steps a picture of its own " +
                     "(${grid.cols} columns of ${grid.cw} px over ${grid.rows} rows of ${grid.ch} px)")
         val e1 = out[n - 2]
@@ -331,8 +331,8 @@ object Transitions {
     }
 
     /**
-     * C3 X1MX2 item 1 (decisions CB (1): "the start must answer the tap"): the out half's travel, three candidates for the
-     * lead's eye; [RAIN_START] is the one built. [AS_BUILT] (A, MX2 R1): from rest, gathering speed, e1·(t/(n − 1))² — at 8
+     * The out half's travel, whose start must answer the tap: three candidates to compare by
+     * eye; [RAIN_START] is the one built. [AS_BUILT] (A): from rest, gathering speed, e1·(t/(n − 1))² — at 8
      * steps its first three frames are one picture and on some seeds its first step lights nothing. [GATHERING] (B) and
      * [SETTLING] (C) read the act's own start offsets ([rainOutShaped]): their first step lights the earliest column whole
      * on both lenses on every seed, about a quarter of the way in, and every drawn step changes the picture; B then
@@ -345,7 +345,7 @@ object Transitions {
     /** B and C: the seeds tried after the act's own for one whose drawn out steps each show a picture of their own. */
     private const val RAIN_SEED_TRIES = 16
 
-    /** A (MX2 R1): E[t] = ⌊e1·t² / (n − 1)²⌋ to e1 = ⌊(trail − 1)·4096 / (R + trail)⌋, then 4096. */
+    /** A: E[t] = ⌊e1·t² / (n − 1)²⌋ to e1 = ⌊(trail − 1)·4096 / (R + trail)⌋, then 4096. */
     private fun rainOutAsBuilt(grid: RainGrid, n: Int): IntArray {
         val e1 = ((grid.trail - 1) * 4096) / (grid.rows + grid.trail)
         return IntArray(n) { j -> if (j == n - 1) 4096 else (e1 * (j + 1) * (j + 1)) / ((n - 1) * (n - 1)) }
@@ -359,7 +359,7 @@ object Transitions {
      * is moved inside the run between two such changes the fewest steps that give every drawn step a change of its own (a
      * forward pass, then a backward one inside eHi). On every seed step 1 lights at least one cell on both lenses. Where the
      * columns whole on both lenses enter fewer rows below eHi than there are drawn steps, null (the caller tries the next
-     * seed, and refuses Matrix after [RAIN_SEED_TRIES]: C3 X2MX2 item 3).
+     * seed, and refuses Matrix after [RAIN_SEED_TRIES]).
      */
     private fun rainOutShaped(grid: RainGrid, n: Int, s: Int, shape: (Double) -> Double): IntArray? {
         val o = grid.offsets(s)
@@ -392,18 +392,18 @@ object Transitions {
     }
 
     /**
-     * Matrix (C3 MX2; his word of 2026-11-21, decisions BS; R1, decisions BU). The out half holds the panel's picture —
+     * Matrix (`MOTION.md` §7). The out half holds the panel's picture —
      * PIECES layer old, uniform, no move, level 15 → 15 (§7.2: it moves no pixel; §7.4: G is the identity) — and over it
      * the rain's heads come in from the top edge ([rainTravel]: reveal 0, nothing above any trail, so the old picture stays
      * but for the lit cells), while the arriving frame lands behind it. A rain segment ends past the bottom at its last
      * step (its heads reach R + trail at E = 4096, §7.6), so the out half's step T paints nothing and repeats step T − 1:
      * the one step at which it does not repaint what the step before painted (§7.11's phone rule, bent there and only
-     * there, decisions BU: a lens that folds step T − 1 shows step T − 2's shorter trails for one period; the in half's
+     * there: a lens that folds step T − 1 shows step T − 2's shorter trails for one period; the in half's
      * first step covers every cell either drew). The in half is the same rain carried on — the same seed, grid and
      * characters — with reveal 1, in place: below each head the old picture, above each trail the shadow; LAND at step T,
      * where the rain would paint the shadow everywhere. Each column its own start and a constant speed in each half, the
      * late starters faster; fill 0 behind each character, the head at 15 fading to [RAIN_TAIL_LVL], each cell keeping one
-     * character ([RAIN_FLICKER]) through both halves. RAIN falls one way (the DM spec's S1, ruled): Back's records are
+     * character ([RAIN_FLICKER]) through both halves. RAIN falls one way: Back's records are
      * Select's.
      */
     private fun matrix(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int, g: Glyphs?,
@@ -440,7 +440,7 @@ object Transitions {
     }
 
     /**
-     * Encode (C3 DM-T; the DM spec §3). Out half: PIECES uniform layer old over the area — no move, its level 15 → 0 (the
+     * Encode. Out half: PIECES uniform layer old over the area — no move, its level 15 → 0 (the
      * dim; in place, the first track) — then one CELLS track per list of the leaving screen: each letter shown, then noise,
      * then gone (its box filled with 0 over the dim). In half: the shadow over the area (backdrop `new`), then one CELLS
      * track per list of the arriving screen: each letter masked, noise, then revealed (32: the box no longer filled), LAND.
@@ -449,7 +449,7 @@ object Transitions {
      * in half the out half backwards — the shadow brought up from black (DRAW `new`, level 0 → 15) with its letters
      * masked, noise, then revealed. Each list's track is offset by its plane's disparity (−d left, +d right). The out lists
      * go in the stage reserve with the records' write; the in lists above them — in that write too when the three fit one
-     * compressed message, else after the out PLAY (the shell's choice, C3 X2T item 2).
+     * compressed message, else after the out PLAY (the shell's choice).
      */
     private fun encode(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int, g: Glyphs): Built {
         val leaving = g.leaving as? CellLists.Screen.Cells ?: throw LintError("Encode: the leaving screen " + ((g.leaving as? CellLists.Screen.NoFit)?.why ?: "was not recorded"))
@@ -482,7 +482,7 @@ object Transitions {
     }
 
     /**
-     * The Batman (stage A1; `ANIM-A-spec.md` §2.1; decisions D21, D27 (2)–(5)). Out half (OWN): PIECES uniform layer old,
+     * The Batman. Out half (OWN): PIECES uniform layer old,
      * still (no move, f0 = f1 = 0), its level 15 → 0 — the old screen dims to black, in place, the first track — and over
      * it the emblem ([emblem], resident) drawn two-axis from [BATMAN_START_W] px wide to [BATMAN_PEAK_W] at its own aspect,
      * centred on the area at the act's [plane] (left −p, right +p) and coming forward by [BATMAN_FORWARD] px (left +F,
@@ -517,7 +517,7 @@ object Transitions {
     }
 
     /**
-     * CRT off/on (stage A1; `ANIM-A-spec.md` §2.2; decisions D27). Out half (OWN), one track in place: SHRINK of rows alone
+     * CRT off/on. Out half (OWN), one track in place: SHRINK of rows alone
      * to a 2-row band at the area's centre (width unscaled, vacated rows 0, an ease-in table) — the old screen squashes
      * into a bright line. In half (OWN + LAND), its n steps in three phases ([crtPhases]): track 0, backdrop 0, waits k1 + k2
      * steps (black on black) then draws the shadow from 2 rows to the area's height at the centre, level 0 → 15, ease-out —
@@ -591,9 +591,9 @@ object Transitions {
     }
 
     /** The step fit's count of Matrix's lit cells over [area]: [rainCols] × [RAIN_TRAIL] — §7.12's designed 12-px columns
-     *  and trail of 8, which bounds what [rainGrid] lights at every face and depth (C3 MX2: columns ≥ [RAIN_CW_MIN] px,
+     *  and trail of 8, which bounds what [rainGrid] lights at every face and depth (columns ≥ [RAIN_CW_MIN] px,
      *  rows ≥ [RAIN_CH_MIN] px, so at most ⌈(W + 16 + 28)/14⌉ columns and a trail of ⌈⌈H/20⌉/3⌉ ≤ 8), so the period rule
-     *  is DM-T's. */
+     *  of [timingFor] holds. */
     fun rainCols(area: Rect): Int = ((area.w + RAIN_CW - 1) / RAIN_CW).coerceIn(1, 128)
 
     /** [build]'s refusal of one half, said with its name ("the out half: …"), so the journal says which half it was. */
@@ -650,13 +650,13 @@ object Transitions {
 
     private fun words(bytes: Int) = (bytes + 3) / 4
 
-    /** Stage A1, the Batman's emblem: drawn from this width (the least that covers every step pair on the firmware's maps,
-     *  `ANIM-A-spec.md` §2.1, `contain24.py`) to this one at the peak (the logo across the screen), coming forward by this
-     *  many px per lens (decisions D27 (3)–(4); tunable here, nothing in the firmware). */
+    /** The Batman's emblem: drawn from this width (the least that covers every step pair on the firmware's maps,
+     *  `private/build087/work-ana87/contain24.py`) to this one at the peak (the logo across the screen), coming
+     *  forward by this many px per lens (tunable here, nothing in the firmware). */
     const val BATMAN_START_W = 24
     const val BATMAN_PEAK_W = 650
     const val BATMAN_FORWARD = 12
-    /** Stage A1, CRT: the line's band (rows) at the area's centre. */
+    /** CRT: the line's band (rows) at the area's centre. */
     const val CRT_BAND_H = 4
     /** DRAW's opt bit 4: a source 0 is not drawn (§7.4). */
     private const val OPT_TRANSPARENT = 0x10
@@ -670,11 +670,11 @@ object Transitions {
     /** §7.12's designed rain, 12-px columns and a trail of 8: what the step fit counts ([rainCols]). */
     const val RAIN_CW = 12
     const val RAIN_TRAIL = 8
-    /** C3 MX2: Matrix's cells are at least this wide and tall (and at most [RAIN_CELL_MAX]). */
+    /** Matrix's cells are at least this wide and tall (and at most [RAIN_CELL_MAX]). */
     const val RAIN_CW_MIN = 14
     const val RAIN_CH_MIN = 20
     const val RAIN_CELL_MAX = 64
-    /** C3 MX2: a trail's top character's level (its head's is 15), and a flicker past any half's steps (each cell keeps
+    /** A trail's top character's level (its head's is 15), and a flicker past any half's steps (each cell keeps
      *  one character while the light runs down its column). */
     const val RAIN_TAIL_LVL = 3
     const val RAIN_FLICKER = 255

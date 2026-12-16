@@ -13,27 +13,27 @@ import kotlinx.serialization.json.put
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P1 (the build's spec §2 P1; `CONTRACT.md` §2.4, §4.4, §9.2): the op every interface sends the
+ * `CONTRACT.md` §2.4, §4.4, §9.2: the op every interface sends the
  * PC and the answer it gets. The JSON forms here are the one definition the operation log (`OpLog`) writes and the
- * `app` lane (P2) carries. L1 C1 (the lead's ruling on L0, 2026-11-17): an op carries its result and [Op.at], the time
+ * `app` lane carries. An op carries its result and [Op.at], the time
  * of the input on the device that made it; the latest input wins (`Merge`), so no op expects anything.
  */
 
-/** How an op is named (C§2.4): a queued op carries its stream and `n`; a never-queued one its connection and `k`. L1 C1:
+/** How an op is named (C§2.4): a queued op carries its stream and `n`; a never-queued one its connection and `k`:
  *  the id only matches an answer to its op; the PC keeps no numbers (applying an op twice changes nothing). */
 sealed class OpId {
     /** [stream] is a random 64-bit value minted when a client store first exists, carried as text (a browser's
      *  numbers hold 53 bits); [n] counts the stream's ops. */
     data class Queued(val stream: String, val n: Long) : OpId()
 
-    /** Live, outbound and guarded ops, and every op into an outside program (S1-2 Q2, `Program.kt`): never queued. */
+    /** Live, outbound and guarded ops, and every op into an outside program (`Program.kt`): never queued. */
     data class Conn(val conn: Long, val k: Long) : OpId()
 }
 
 /**
  * One op (C§2.4): who sent it and its id, the window and action, the items it writes and what it made. [result] is
  * what the op made, never a recipe; [at] is the time of the input that made it, on the device's clock (ms since the
- * epoch). The contract's `iface` field arrives with the interface table (S1-5).
+ * epoch). The contract's `iface` field arrives with the interface table.
  */
 data class Op(
     val device: String,
@@ -51,14 +51,14 @@ data class Op(
 
 /** The answer to an op (C§4.4). */
 sealed class Answer {
-    /** The PC has the op in its order; for an op into an outside program (S1-2 Q2), the program's call returned —
+    /** The PC has the op in its order; for an op into an outside program, the program's call returned —
      *  what it made travels beside the answer (`Ans.result`). */
     object Sent : Answer() {
         override fun toString() = "Sent"
     }
 
     /** The op is in the record: the state shows the latest input for each target, which is this op's unless a later
-     *  input stands (L1 C1: nothing is said about it). */
+     *  input stands (nothing is said about it). */
     object Seen : Answer() {
         override fun toString() = "Seen"
     }
@@ -76,9 +76,9 @@ sealed class Answer {
         const val UNSUPPORTED = "unsupported"
         const val CONTRACT = "contract"
         const val ENDED = "ended"
-        /** Build S1-1 P6 (C§10.4): the device's level does not reach the op, subscription or blob (refused for good). */
+        /** C§10.4: the device's level does not reach the op, subscription or blob (refused for good). */
         const val LEVEL = "level"
-        /** Build S1-2 Q2 (decisions A.7): an op into an outside program that the program refused or that threw;
+        /** An op into an outside program that the program refused or that threw;
          *  the reason is the program's own words. Never queued, never resent. */
         const val PROGRAM = "program"
     }
@@ -102,7 +102,7 @@ object OpJson {
     }
 
     /**
-     * An op from its JSON form. L1 C1, tolerant of what 0.67 wrote (its `oplog.jsonl`, the phone's `queue.jsonl`, a
+     * An op from its JSON form, tolerant of what 0.67 wrote (its `oplog.jsonl`, the phone's `queue.jsonl`, a
      * page not yet reloaded): `expect` and `base` are not read; an op without `at` takes [defaultAt] — the load time of a queue,
      * the arrival time on the PC — except a migrated place (`expect: {pre: stamp}`), which keeps its old stamp.
      */
@@ -138,7 +138,7 @@ object OpJson {
         "sent" -> Answer.Sent
         "seen" -> Answer.Seen
         "refused" -> Answer.Refused(str(j, "reason"), str(j, "code"))
-        // L1 C1: a 0.67 log line's loss answer — the op was handled and the state showed the standing value
+        // a 0.67 log line's loss answer — the op was handled and the state showed the standing value
         "lost" -> Answer.Seen
         else -> throw IllegalArgumentException("answer: unknown kind ${j["a"]}")
     }

@@ -11,7 +11,7 @@ import wm.damage.core.util.Log
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * The phone's own network as "home unreachable" needs it (build W, package D; R6 §4, P10; the spec's D1): the judge
+ * The phone's own network as "home unreachable" needs it: the judge
  * (`HomeWatch`) says "home unreachable" only while THIS phone has internet, so a phone that is itself offline never
  * blames home.
  *

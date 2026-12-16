@@ -46,14 +46,13 @@ object Http {
             stream?.use { it.readBytes() } ?: ByteArray(0)
         } catch (e: java.io.IOException) {
             // a body that ends early is a transport failure, never an empty
-            // answer a parser would then call "format changed" (review
-            // 2026-09-01 C3)
+            // answer a parser would then call "format changed"
             conn.disconnect()
             throw java.io.IOException("$method $url: body read failed after HTTP $status: ${e.message}", e)
         }
         val hdrs = HashMap<String, List<String>>()
         for ((k, v) in conn.headerFields) if (k != null) hdrs[k] = v
-        // NOT disconnect()ed on the success path (2026-09-05, §32): a fully
+        // NOT disconnect()ed on the success path: a fully
         // read body returns the socket to the JDK's keep-alive pool, so the
         // next request to the same host reuses it — for TorrentLeech that is
         // a TLS handshake per page saved; qBittorrent over loopback does not

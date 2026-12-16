@@ -6,9 +6,9 @@ import wm.damage.core.gfx.Level
 import wm.damage.core.gfx.Pack
 
 /**
- * Music's motion update, stage MUS-V1a (D204): Bars and Mirror bars played on the simulator's model of a C3 build at 1×, for
- * the lead's look before the glasses (`desktop --motion-check`, `music-bars-*` and `music-mirror-*`) and for `MusicBarsTest`;
- * stage MUS-V1b (D218): Meter the same way (`music-meter-*`, made-up RMS envelopes; `MusicMeterTest`); stage MUS-V1c (D245): Pulse
+ * Music's motion update: Bars and Mirror bars played on the simulator's model of a C3 build at 1×, for
+ * a look before the glasses (`desktop --motion-check`, `music-bars-*` and `music-mirror-*`) and for `MusicBarsTest`;
+ * Meter the same way (`music-meter-*`, made-up RMS envelopes; `MusicMeterTest`); Pulse
  * (`music-pulse-*`, made-up envelopes and beats; `MusicPulseTest`), its whole picture panned by each step's own per-lens shift.
  * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device, and the band frames
  * are made up ([scenes]: never a file of his).
@@ -21,21 +21,21 @@ import wm.damage.core.gfx.Pack
  * the card's bar within 2 px ([ScopeRehearsal.barMiss]); beside the Wipe, the line as [WipeRehearsal.miss] reads it; every
  * stretch drew all its steps.
  *
- * Beside the Wipe (MUS-V1aF, D208) the rehearsal plays the window's own decision, a line at a time ([MusicMotion.chooseSet], the
+ * Beside the Wipe the rehearsal plays the window's own decision, a line at a time ([MusicMotion.chooseSet], the
  * one function `MusicGlasses.lanes` asks): a chain of the shared set while the line heard fits it; from a line that does not, a chain of
  * the Wipe's own set — the line still wiped and checked, the strip out of the set (the phone's frames in the window); a line no
  * set holds, the bars' own set and the line unchecked (the phone's); back to the shared set at the next line that fits. Each
  * switch ends one chain where the window's answer changes and starts the next from there, and is a note naming the line. A
  * stretch the planner does not give where the window offers its set is a failure; so is an answer of no set while the strip is
- * offered (MUS-V1bF: the choice's strip field is read, as the window reads it).
+ * offered (the choice's strip field is read, as the window reads it).
  */
 object BarsRehearsal {
-    /** [bar]: the card's bar beside the strip; [wipe]: the lyric line beside it (the scene's line, or [LINE]); [meter] (MUS-V1b):
+    /** [bar]: the card's bar beside the strip; [wipe]: the lyric line beside it (the scene's line, or [LINE]); [meter]:
      *  the strip is Meter's (its [data] an RMS envelope). */
     class Scene(val name: String, val data: VizData, val fromMs: Long, val height: Int, val bar: Boolean = false,
                 val mirror: Boolean = false, val wipe: Boolean = false, val meter: Boolean = false,
-                /** MUS-V1c: the strip is Pulse's (its [data] an RMS envelope with beats), played at the plane's disparity [d] (0: Music
-                 *  Mode's, MUS-V1cF). */
+                /** The strip is Pulse's (its [data] an RMS envelope with beats), played at the plane's disparity [d] (0: Music
+                 *  Mode's). */
                 val pulse: Boolean = false, val d: Int = ScopeRehearsal.D)
     class Result(val scene: Scene, val strip: Rect, val n: Int, val steps: Int, val frames: List<ScopeRehearsal.Frame>, val checked: Int,
                  /** Each area write: (stretch, raw mode-19 bytes, deflated mode-25 bytes). */
@@ -44,7 +44,7 @@ object BarsRehearsal {
         val crop: Rect get() = Rect(box.x - scene.d, box.y, box.w + 2 * scene.d, box.h)
     }
 
-    /** A step may show the song this far from its place (MUS-V1bF, review b 2: the lane places a step within 1–2 ms, Scope's
+    /** A step may show the song this far from its place (the lane places a step within 1–2 ms, Scope's
      *  check holds at ± 10 ms): the meter's 20-ms slots and the bars' 50-ms frames looked at 0 and ± this. */
     const val PLACE_TOL_MS = 10L
     /** Beside the Wipe a scene plays this much of the song, its chains as the window's decision gives them. */
@@ -79,9 +79,9 @@ object BarsRehearsal {
         val wave = bands(2_000) { fr, b -> Math.round(7.5 + 7.5 * kotlin.math.sin(2 * Math.PI * (fr / 40.0 + b / 24.0))).toInt() }
         val gap = bands(2_000) { fr, b -> if (fr in 60..119) 0 else 8 + ((fr * 7 + b * 5) % 8) }
         val loud = bands(2_000) { fr, b -> 9 + (((fr * 2654435761L + b * 40503L) ushr 9) % 7).toInt() }
-        // MUS-V1b: the meter's envelopes — a sweep up and down (every fill width, the ticks riding it), a loud passage cut by
+        // the meter's envelopes — a sweep up and down (every fill width, the ticks riding it), a loud passage cut by
         // three seconds of silence (the ticks hold, then fall), a loud passage at 0:30; in 20-ms slots, each as long as its scenes
-        // play (MUS-V1bF, review b 6: three stretches of 8.47 s from 0, 2 and 30 s)
+        // play (three stretches of 8.47 s from 0, 2 and 30 s)
         val mSweep = ScopeRehearsal.envelope(IntArray(1_500) { i -> val ph = i % 150; if (ph < 75) ph / 5 else 15 - (ph - 75) / 5 })
         val mGap = ScopeRehearsal.envelope(IntArray(1_500) { i -> if (i in 150..299) 0 else 6 + ((i * 7) % 10) })
         val mLoud = ScopeRehearsal.envelope(IntArray(3_000) { i -> 9 + (((i * 2654435761L) ushr 9) % 7).toInt() })
@@ -89,8 +89,8 @@ object BarsRehearsal {
             Scene("meter-loud", mLoud, 30_000, 480, meter = true), Scene("meter-h352", mSweep, 0, 352, meter = true),
             Scene("meter-bar", mLoud, 30_000, 480, bar = true, meter = true), Scene("meter-wipe", mSweep, 0, 480, wipe = true, meter = true),
             Scene("meter-wipe-bar", mLoud, 13_000, 480, bar = true, wipe = true, meter = true))
-        // MUS-V1c: Pulse's — a sweep of loudness under beats at 2 a second, at 4 a second (every other kept), with no beats, at 352,
-        // beside the card's bar, beside the Wipe and both, at the disparity every other scene here is played at; MUS-V1cF (D248): and
+        // Pulse's — a sweep of loudness under beats at 2 a second, at 4 a second (every other kept), with no beats, at 352,
+        // beside the card's bar, beside the Wipe and both, at the disparity every other scene here is played at; and
         // at disparity 0, where every Music Mode chain runs (no planes in Music Mode)
         val pSweep = ScopeRehearsal.envelope(IntArray(2_500) { i -> val ph = i % 200; if (ph < 100) ph * 15 / 99 else 15 - (ph - 100) * 15 / 99 })
         val pLoud = ScopeRehearsal.envelope(IntArray(3_000) { i -> 4 + (((i * 2654435761L) ushr 9) % 9).toInt() })
@@ -110,7 +110,7 @@ object BarsRehearsal {
             Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse
     }
 
-    /** [env] with the beats [beatsMs] (MUS-V1c's scenes). */
+    /** [env] with the beats [beatsMs] (Pulse's scenes). */
     fun withBeats(env: VizData, beatsMs: IntArray): VizData = VizData(env.fps, env.bands, env.frameCount, env.frames, env.rmsCount, env.rms, beatsMs)
 
     /** [scene] over [stretches] (beside the Wipe, [WIPE_SPAN_MS] of the song); [line] the Wipe's line (null: [LINE]). */
@@ -180,12 +180,12 @@ object BarsRehearsal {
     internal fun barsMiss(g: MusicMotion.BarsGeo, data: VizData, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D): String? =
         miss(g.a, { c, p -> MusicMotion.paintBars(c, g, data, p) }, place, got, d) { "the window's ${g.n} bars (steps there ${(0 until g.n).map { g.stepAt(data, it, place) }})" }
 
-    /** [barsMiss] for any strip in a set (MUS-V1b: the meter's truth is [MeterViz.paintMeter]). */
+    /** [barsMiss] for any strip in a set (the meter's truth is [MeterViz.paintMeter]). */
     internal fun stripMiss(set: MusicMotion.StripSet, place: Long, got: List<ByteArray>, d: Int = ScopeRehearsal.D): String? = when (set) {
         is MusicMotion.BarsSet -> barsMiss(set.geo, set.data, place, got, d)
-        // MUS-V1c (D245 ruling 9): the truth panned PER STEP and per lens — MUS-V1cF (D248): the plane's disparity and, behind it,
+        // the truth panned PER STEP and per lens: the plane's disparity and, behind it,
         // 8 px less one px a pose a side (the left image left, the right image right; at the peak the plane's), written here from
-        // the ruling as a literal 8, not read from the product's constant or [MusicMotion.pulseBack] (MUS-V1cG: a depth changed
+        // the rule as a literal 8, not read from the product's constant or [MusicMotion.pulseBack] (so a depth changed
         // through the constant is refused here too). The beat's swell decays continuously, so every place within the tolerance is
         // looked at (each pose there once), not three of them
         is MusicMotion.PulseSet -> {

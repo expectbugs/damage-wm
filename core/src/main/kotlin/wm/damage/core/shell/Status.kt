@@ -2,9 +2,8 @@ package wm.damage.core.shell
 
 /**
  * The status cell's vocabulary and the fault episodes behind its notices
- * (`DESIGN.md` §4.4, `HANDOFF.md` §66.2 and §69 — Adam's ruling, 2026-09-16:
- * "errors should come up as a notification, not a truncated status bar line
- * that hides inputs and can't be cleared").
+ * (`DESIGN.md` §4.4, his ruling: errors come up as a notification, never as a
+ * truncated status line that hides inputs and cannot be cleared).
  *
  * The cell shows a STATE: one word from a fixed list, DERIVED on every chrome
  * sync from conditions that each have their own lifecycle — never a stored
@@ -28,7 +27,7 @@ enum class ShellState(val word: String) {
         fun of(connected: Boolean, silent: Boolean, rebuilding: Boolean, leaseHeld: Boolean,
                halted: Boolean, faultOpen: Boolean, linkSlow: Boolean): ShellState = when {
             !connected -> NO_LINK
-            silent -> SILENT               // the lease is released on purpose (§36): never "no lease"
+            silent -> SILENT               // the lease is released on purpose: never "no lease"
             rebuilding -> REBUILDING
             !leaseHeld -> NO_LEASE
             halted -> HALTED
@@ -44,11 +43,11 @@ enum class ShellState(val word: String) {
 /** The input echo's vocabulary (§9.2). Fixed, so the status cell can be
  *  MEASURED for it (`Chrome.statusCellWidth`) and no echo is ever cut.
  *
- *  The words are SHORT on purpose (Adam, 2026-09-20, from the real rasterizer's
- *  numbers, `HANDOFF.md` §69): `rebuild`, `dbl` and `rel` keep the cell at 140 px
- *  in Clear Sans 16 (132 was the design's, the op cell gives the 8) and inside
+ *  The words are SHORT on purpose (from the real rasterizer's
+ *  numbers): `rebuild`, `dbl` and `rel` keep the cell at 140 px
+ *  in Clear Sans 16 (132 is the design's, the op cell gives the 8) and inside
  *  the bar in all four faces at every chrome size; `rebuilding`, `double` and
- *  `release` made it 164 and left JetBrains Mono at 120 % no room at all. */
+ *  `release` would make it 164 and leave JetBrains Mono at 120 % no room at all. */
 object InputEcho {
     const val TAP = "tap"
     const val DOUBLE = "dbl"
@@ -67,13 +66,13 @@ object InputEcho {
 }
 
 /**
- * R-b H2 (`private/build085/RB-lean-spec.md` §2, §4.5; his answer Q3: it stays in the link cell): the link cell's
+ * The link cell's
  * host half — empty while all is well (the cell's one dim mark), else the worst health line's tag. A fixed vocabulary,
  * so the cell is MEASURED for it (`HostTagFitTest`): a word of [AGED] followed by its age (`PC 4m`, `hub 6m`, `copy
  * 2d`), or a word that carries its own reading ([disk], at most two digits; [REFUSED]). The age is composed by the
  * shell at each chrome build ([text]) from whole minutes of the wall clock, so it moves at the same minute as the
  * clock cell and rides that cell's flush (`DESIGN.md` §8.3: chrome never justifies its own flush).
- * R-b F (`RB-decisions.md` Part F item 2): a tag is never cut. Where its whole form does not fit (above 100 % font
+ * A tag is never cut. Where its whole form does not fit (above 100 % font
  * size, or beside the poor-signal dBm figure) the cell draws its [short] form, the line's name alone; the phone and the
  * pages say the whole line.
  */

@@ -14,9 +14,9 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P3 (`CONTRACT.md` §2.3, §2.4, §2.5, §9.3, §9.6, §13 (b) "working copy" and "op queue"; the
- * spec's §2 P3 and §3): the phone's working copy of the PC's record. The view is the PC's state plus this device's ops
- * the PC has not answered, each folded by the PC's own rule (L1 C1: the latest input wins, so an op older than the
+ * `CONTRACT.md` §2.3, §2.4, §2.5, §9.3, §9.6, §13 (b) "working copy" and "op queue": the phone's working copy of the
+ * PC's record. The view is the PC's state plus this device's ops
+ * the PC has not answered, each folded by the PC's own rule (the latest input wins, so an op older than the
  * state's item does not show over it). An op applies to the view at once (the first flush may draw it; no disk and no
  * network on the caller's thread), its line lands on the queue's writer thread, and the wire sends it after that. The
  * PC's answer and change come back and the view is rebuilt: equal to what it showed, nothing repaints; different, the
@@ -26,7 +26,7 @@ import wm.damage.core.util.Log
  * place (`Ans.at`), and every `snap` after an answer holds it — so an answer never shows the old value for a moment.
  * The PC's state and its cursor are saved in `workcopy/copy.json` (temp and move, on the saver thread); an answered
  * op's queue line leaves only once a save holds its effect, so a phone that restarts in between still shows it. Every
- * connection takes a snapshot (L1 C2) and sends every op still waiting: one the PC took before is applied again to no
+ * connection takes a snapshot and sends every op still waiting: one the PC took before is applied again to no
  * effect.
  *
  * Every state field is the core executor's alone; the AppClient's callbacks hand off to it.
@@ -67,10 +67,10 @@ class WorkingCopy(
     private val settled = ArrayList<Settled>()
     private val unsaved = ArrayList<OpId.Queued>()
     /** The windows the live connection shares (its `welcome`'s contracts against this build's). Written on the
-     *  executor, read by [shares] from the shell loop (L1 A-N9). */
+     *  executor, read by [shares] from the shell loop. */
     @Volatile private var shared: Set<String> = emptySet()
-    /** S1-5 G: the windows this copy holds the PC's state of — had in a snapshot, or holding items in the saved copy.
-     *  A copy saved by a build without a window has none of it until a snapshot shares it (S1-4's R1.5 class: its
+    /** The windows this copy holds the PC's state of — had in a snapshot, or holding items in the saved copy.
+     *  A copy saved by a build without a window has none of it until a snapshot shares it (its
      *  cursor does not say so). Written on the executor before the views are told. */
     @Volatile private var heardOf: Set<String> = emptySet()
     private var saving = false
@@ -86,7 +86,7 @@ class WorkingCopy(
     @Volatile private var contractHeld = false
     @Volatile var client: AppClient? = null
         private set
-    /** The PC's reach as the lane last decided it: with the queue's waiting count, what a health view reads (L1 C6). */
+    /** The PC's reach as the lane last decided it: with the queue's waiting count, what a health view reads. */
     @Volatile var reach: AppClient.Reach = AppClient.Reach.Unknown
         private set
 
@@ -110,7 +110,7 @@ class WorkingCopy(
     fun open() = executor.call { openNow() }
 
     /** Ends the wire, saves what is not saved and returns once the copy's saves and the queue's lines handed to their
-     *  writers have landed — a clean close, bounded by the writes and never by a clock (WC, 2026-11-20) — then ends the
+     *  writers have landed — a clean close, bounded by the writes and never by a clock — then ends the
      *  writers. Called from a thread of its own, never the core executor (it waits on the executor's "copy saved"). */
     override fun close() {
         try {
@@ -143,11 +143,11 @@ class WorkingCopy(
         try {
             val o = json.parseToJsonElement(Files.readAllBytes(copyFile).toString(Charsets.UTF_8)) as? JsonObject
                 ?: throw IllegalArgumentException("not an object")
-            // L1 C4: a 0.67 copy's `colls` (always empty) is not read
+            // a 0.67 copy's `colls` (always empty) is not read
             val e = Effect(RecordJson.items(o["items"] as? JsonObject ?: JsonObject(emptyMap())))
             base.putAll(group(e))
             heardOf = base.keys.toSet()
-            cursor = AppWire.cursorOf(o)          // L1 C1: a 0.67 copy's `unheard` losses are not read
+            cursor = AppWire.cursorOf(o)          // a 0.67 copy's `unheard` losses are not read
         } catch (e: Exception) {
             base.clear()
             heardOf = emptySet()
@@ -190,19 +190,19 @@ class WorkingCopy(
 
     override fun now(): Long = clock()
 
-    /** S1-2 Q3: true when the live connection shares [window] (its last `welcome`); on the executor. */
+    /** True when the live connection shares [window] (its last `welcome`); on the executor. */
     fun shares(window: String): Boolean = window in shared
 
     override fun heard(window: String): Boolean = window in heardOf
 
     // ---- the wire (AppClient's reading thread: hand off) ----
 
-    /** L1 C2: every subscription takes a snapshot, so none names a cursor. R-b H2: and the PC-served scopes the
-     *  [laneWatchers] read (the PC's health record; POP P6b: the deck cards not fetched yet). */
+    /** Every subscription takes a snapshot, so none names a cursor; and the PC-served scopes the
+     *  [laneWatchers] read (the PC's health record; the deck cards not fetched yet). */
     override fun subs(w: Welcome): List<AppClient.Sub> = listOf(AppClient.Sub(AppWire.RECORD, null)) +
         laneWatchers.flatMap { it.subs() }.distinct().map { AppClient.Sub(it, null) }
 
-    /** R-b H2: told what the lane hands this copy beside the record — the phone's health view (`PhoneHealth`); POP P6b: the
+    /** Told what the lane hands this copy beside the record — the phone's health view (`PhoneHealth`); the
      *  deck cards ([DeckFetch.overCopy]). Called on the lane's reading thread (a refusal on the executor): hand off, never block. */
     interface LaneWatcher {
         /** The PC-served scopes it reads, asked at every welcome. */
@@ -210,7 +210,7 @@ class WorkingCopy(
         fun welcome() {}
         fun described(scope: String, desc: JsonObject) {}
         fun reach(r: AppClient.Reach) {}
-        /** POP P6b: a scope the PC refused (it names nothing, or its describing failed). */
+        /** A scope the PC refused (it names nothing, or its describing failed). */
         fun refused(scope: String, a: Answer.Refused) {}
     }
 
@@ -244,7 +244,7 @@ class WorkingCopy(
 
     override fun pinged(k: Long) = executor.execute("ping") { onPing() }
 
-    override fun clockSkew(line: String) = note(line)          // stage L: the PC–phone clocks, in this device's journal
+    override fun clockSkew(line: String) = note(line)          // the PC–phone clocks, in this device's journal
 
     private fun onWelcome(w: Welcome) {
         gen++
@@ -293,7 +293,7 @@ class WorkingCopy(
         val id = a.id as? OpId.Queued
         if (id == null) {
             Log.w(TAG, "an answer that names no queued op${a.scope?.let { " (scope $it)" } ?: ""}: ${a.answer}")
-            // POP P6b: a scope's refusal goes to the watchers that read scopes (a deck's card the PC has not)
+            // a scope's refusal goes to the watchers that read scopes (a deck's card the PC has not)
             val s = a.scope; val r = a.answer as? Answer.Refused
             if (s != null && r != null) for (l in laneWatchers) l.refused(s, r)
             return
@@ -319,7 +319,7 @@ class WorkingCopy(
         tell(op, ans)
     }
 
-    /** P2's codes: `retry` (and `ended`, never meant for a queued op) waits for the next ping; `contract` keeps it
+    /** The lane's codes: `retry` (and `ended`, never meant for a queued op) waits for the next ping; `contract` keeps it
      *  until the next welcome; any other refusal is for good. */
     private fun refused(id: OpId.Queued, r: Answer.Refused) {
         when (r.code) {
@@ -353,7 +353,7 @@ class WorkingCopy(
     }
 
     /** Settled ops the PC's state now holds leave the view's fold; their lines leave the queue after the next save. An
-     *  op the state already outranks or equals (L1 C1: an older input, a same value — the PC changed nothing, so no
+     *  op the state already outranks or equals (an older input, a same value — the PC changed nothing, so no
      *  change of its `seq` follows) leaves at once. */
     private fun settle(touched: MutableSet<String>) {
         val cur = cursor
@@ -380,7 +380,7 @@ class WorkingCopy(
             val op = queue.nextToSend(g) { o -> st.shared(o.window) } ?: return
             // A `retry` or `contract` answer handled on the executor while this loop runs has set its flag and THEN
             // marked its op unsent (`refused`): read here, after the take, or the loop sends that op again at once
-            // instead of at the next ping (the lead's ruling R3.1; the test missed 5 runs in 20 without this read).
+            // instead of at the next ping.
             if (retryHeld || contractHeld) {
                 queue.resendFrom((op.id as OpId.Queued).n)
                 return
@@ -440,14 +440,14 @@ class WorkingCopy(
     }
 
     /** [op]'s effect as `AppHost` makes it: the window's own rule first ([Windows.RULES]: the notice record is ordered
-     *  by its occurrence, L1 R1 RS NOTE 1), else the merge rule. */
+     *  by its occurrence), else the merge rule. */
     private fun judged(rec: RecordView, spec: ActionSpec, op: Op): Effect = when (val r = Windows.RULES.admit(rec, op)) {
         is Admit.Refuse, Admit.Keep -> Effect.NONE
         else -> Merge.judge(rec, spec, op, always = r == Admit.Apply)
     }
 
     /** An answer to one of this device's ops to its window's presenters; a refusal for good with none to hear it is
-     *  said here (fix round 2, ruling 1.7: never to no one). */
+     *  said here (never to no one). */
     private fun tell(op: Op, a: Answer) {
         if (a is Answer.Refused && watchers[op.window].isNullOrEmpty()) {
             say("${op.window} ${op.action} (op ${(op.id as? OpId.Queued)?.n}) was refused for good while no presenter listened: ${a.reason}")

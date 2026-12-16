@@ -76,9 +76,9 @@ class HoldemView(private val tx: TextRasterizer) {
 
     fun paint(g: Gray8, rect: Rect, m: Model) {
         // the status band and your line are sized from the MEASURED ink of
-        // the faces they carry (review §28 #9): under a per-app font scale
-        // the 24 px design band held a 33 px status line, whose lower third
-        // fell into the hole-card plane and was drawn shifted — a cut through
+        // the faces they carry: under a per-app font scale the 24 px design
+        // band would hold a 33 px status line, whose lower third would fall
+        // into the hole-card plane and be drawn shifted — a cut through
         // the text on every frame. MEASURED at 100 %: Clear Sans 17 bold inks
         // 25 rows, so the band is 30 there (the design's 24 held that line
         // only by lending its descent to the gap below; the seat strip gives
@@ -119,10 +119,10 @@ class HoldemView(private val tx: TextRasterizer) {
      * band a bigger face breaks first. MEASURED on the live table at the 288
      * rung with the global scale at 130 %: the status band grows to 38 and
      * leaves the strip a 120x34 cell, while the 15 px name and the 14 px
-     * stack want 2 + 23 + 27 = 52 rows there — so every opponent's stack was
-     * drawn straight through the top edge of the board's card slots, ink
-     * outside the rect its own allocator handed out, the standing §27 defect
-     * ("a rect a paint returns is a promise").
+     * stack want 2 + 23 + 27 = 52 rows there — so every opponent's stack would
+     * be drawn straight through the top edge of the board's card slots, ink
+     * outside the rect its own allocator handed out (`DAILY.md`: "a rect a
+     * paint returns is a promise").
      *
      * The card art does NOT scale with the face (verdict 9) and the 288 rung
      * is already the smallest, so there is no room to buy from the two card
@@ -144,9 +144,8 @@ class HoldemView(private val tx: TextRasterizer) {
         // Two rows do not fit at any face: the strip goes COMPACT, one row per
         // seat. The face is then bound by the cell's WIDTH, not its height —
         // measured against the names actually at the table and the money
-        // beside them. Picked by height alone the 15 px face fitted, and every
-        // name on the glass read "Ma ▸ $200": the money survived and the WHO
-        // did not (review §30, the live walk's own second look).
+        // beside them. Picked by height alone the 15 px face fits, and every
+        // name on the glass reads "Ma ▸ $200": the money survives, the WHO does not.
         val f = (0..SEAT_STEPS).map { seatFacesAt(it) }.firstOrNull { c ->
             ink(c.name) + 2 <= cell.h && seats.all { s -> compactWidth(c, s) <= cell.w - 12 }
         } ?: seatFacesAt(SEAT_STEPS)
@@ -184,10 +183,10 @@ class HoldemView(private val tx: TextRasterizer) {
 
     private fun paintSeats(g: Gray8, t: TableLayout, m: Model) {
         // read the strip the way you read a table: from the seat on YOUR LEFT,
-        // clockwise. Raw index order put the two blinds at opposite ends of
-        // the strip on half the hands (first live session, 2026-09-04). The
-        // rotation is by mySeat, which is fixed for the tournament, so every
-        // opponent keeps the same cell all the way through.
+        // clockwise. Raw index order puts the two blinds at opposite ends of
+        // the strip on half the hands. The rotation is by mySeat, which is
+        // fixed for the tournament, so every opponent keeps the same cell all
+        // the way through.
         val others = Seats.strip(m.v.seats, m.mySeat)
         if (others.isEmpty()) return
         val faces = seatFaces(t.seatCell(0, others.size), others)
@@ -248,9 +247,9 @@ class HoldemView(private val tx: TextRasterizer) {
         }
         if (compact) {
             // 🔴 ONE row: the name, and the money right-aligned beside it.
-            // Dropping the second row instead lost EVERY opponent's stack at
-            // the 288 rung under a 130 % face — the whole table's money gone
-            // from a poker screen (review §30, seen live). The money is placed
+            // Dropping the second row instead loses EVERY opponent's stack at
+            // the 288 rung under a 130 % face (seen live) — the whole table's
+            // money gone from a poker screen. The money is placed
             // FIRST and the name fitted into what is left, so the number can
             // never be the thing that is cut. What this row does NOT carry is
             // the holding mark and the amount in front: who is still in the
@@ -270,10 +269,10 @@ class HoldemView(private val tx: TextRasterizer) {
             return
         }
         Draw.fit(g, tx, x + markW, y, Draw.dynamic(tx, s.who.name, fName), nameLv, fName, w - markW)
-        // the row pitches follow the MEASURED ink (review §28 #9): 17/16/15
+        // the row pitches follow the MEASURED ink: 17/16/15
         // are what the design faces need at 100 % — ink 23/22/19 less the
         // leading a row can lend the next — and under a per-app scale the
-        // fixed pitches ran every descender into the caps of the row below
+        // fixed pitches run every descender into the caps of the row below
         y += maxOf(17, ink(fName) - 6)
 
         if (gone) {
@@ -281,9 +280,8 @@ class HoldemView(private val tx: TextRasterizer) {
             return
         }
         // stack + what is in front of them. Both sit in the LEFT column,
-        // beside the stack they came out of: right-aligned they landed in the
-        // same box as the holding mark and read as the NEXT seat's money
-        // (first live session, 2026-09-04).
+        // beside the stack they came out of: right-aligned they land in the
+        // same box as the holding mark and read as the NEXT seat's money.
         val stack = Money.compact(s.stack)
         // the same lens-ladder rule the third line already took, now on EVERY
         // line: a row that would run past the cell is DROPPED, never drawn
@@ -298,9 +296,9 @@ class HoldemView(private val tx: TextRasterizer) {
             val inFront = Money.compact(s.committed)
             Draw.fit(g, tx, cx, y + 2, inFront, if (dim) Level.DIM else Level.MID, fSmall, bound - cx)
             // §9.2's top rung: the drawn stack rides AFTER the amount. Set
-            // BETWEEN two numbers, a two-bar stack read as an equals sign
-            // (first live session, 2026-09-04). It grows upward from the row's
-            // base, so it caps at three bars or it climbs into the name.
+            // BETWEEN two numbers, a two-bar stack reads as an equals sign. It
+            // grows upward from the row's base, so it caps at three bars or it
+            // climbs into the name.
             if (t.showsChipStacks) {
                 val bx = cx + tx.measure(inFront, fSmall) + 6
                 if (bx + CHIP_W <= bound) {
@@ -318,8 +316,7 @@ class HoldemView(private val tx: TextRasterizer) {
             val shown = m.v.result?.shown ?: emptySet()
             if (inspected) {
                 // inspecting a seat is a question, so it gets an answer: what
-                // you have actually seen them do (§7.7). The brackets alone
-                // said nothing (the first live session, 2026-09-04).
+                // you have actually seen them do (§7.7); the brackets alone say nothing.
                 val c = m.cast[s.index]
                 val line = when {
                     c == null -> "you"
@@ -334,8 +331,7 @@ class HoldemView(private val tx: TextRasterizer) {
                     if (dim) Level.DIM else Level.HEAD, fSmall, w)
             } else {
                 // nothing to say is drawn as nothing: a dash under every seat
-                // that has not acted yet is five cells of noise (the first
-                // table render, 2026-09-04)
+                // that has not acted yet is five cells of noise
                 val act = if (s.folded) "folded" else s.lastAction
                 if (act.isNotEmpty()) Draw.fit(g, tx, x, y, act, if (dim) Level.REST else Level.DIM, fSmall, w)
             }
@@ -399,7 +395,7 @@ class HoldemView(private val tx: TextRasterizer) {
         if (result != null) {
             // the left fit is sized against the MEASURED right-hand string,
             // never a magic constant: a wrap width that differs from the draw
-            // bound is how text lands outside its own damage rect (§25 #3).
+            // bound is how text lands outside its own damage rect.
             // A pending cash-out changes what the tap DOES, so it changes what
             // the tail says — the confirm's notice is gone after four seconds
             // and nothing else on the table admits you are leaving.
@@ -422,9 +418,9 @@ class HoldemView(private val tx: TextRasterizer) {
         val bw = tx.measure(blinds, fSmall) + 12
         // 🔴 no drawn chip stack HERE. A short horizontal stack in front of a
         // word is punctuation, not chips — one bar read as a dash and two read
-        // as an equals sign (first live session, 2026-09-04). The status line
-        // already says the pot in figures; the drawn stacks live in the seat
-        // cells, where each one sits beside the amount it stands for.
+        // as an equals sign. The status line already says the pot in figures;
+        // the drawn stacks live in the seat cells, where each one sits beside
+        // the amount it stands for.
         val lx = r.x
         // the line carries a character NAME: sanitize it like any other
         // dynamic string, or a glyph the face lacks is silent tofu
@@ -468,12 +464,12 @@ class HoldemView(private val tx: TextRasterizer) {
     private fun paintHistory(g: Gray8, t: TableLayout, m: Model) {
         val r = t.history
         // the pitch is MEASURED, never guessed: at 14 px under a face whose
-        // ink is 17 the descenders of each line sat in the tops of the next
-        // (review pass 3, 2026-09-04). `lineHeight` alone is not the measure
-        // the §27 rule asks for — AWT ceils ascent and descent separately and
+        // ink is 17 the descenders of each line sit in the tops of the next.
+        // `lineHeight` alone is not the measure the measured-ink rule asks for
+        // (`DAILY.md`) — AWT ceils ascent and descent separately and
         // the height once, so at 0.85/1.15/1.3 the face's INK is a row TALLER
         // than its line height (measured: 11 px at 130 % inks 22 with a 21 px
-        // line) and the last line of the band would hang past it (review §30)
+        // line) and the last line of the band would hang past it
         val pitch = tx.metrics(fTiny).let { maxOf(it.lineHeight, it.ascent + it.descent) }
         val room = (r.h / pitch).coerceAtLeast(1)
         val lines = m.v.history.takeLast(room)
@@ -495,8 +491,8 @@ class HoldemView(private val tx: TextRasterizer) {
          *  the shortest rung. */
         const val SEAT_STEPS = 6
 
-        /** "1 hand", "12 hands" — the seat cell read "1 hands" on glass
-         *  (review §28 #6), the same class as "You checks". */
+        /** "1 hand", "12 hands" — never "1 hands" in the seat cell, the same
+         *  class as "You checks". */
         fun hands(n: Int): String = plural(n, "hand")
 
         fun plural(n: Int, noun: String): String = if (n == 1) "1 $noun" else "$n ${noun}s"

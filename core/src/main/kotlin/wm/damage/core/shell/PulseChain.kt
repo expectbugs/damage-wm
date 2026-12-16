@@ -4,13 +4,13 @@ import wm.damage.core.motion.Motion
 import kotlin.math.abs
 
 /**
- * Build C4 K5 (`FIRMWARE.md` §8.6, §8.9; decisions D84): the phone's side of Global Pulse — a small swell or dip of the
+ * The phone's side of Global Pulse (`FIRMWARE.md` §8.6, §8.9) — a small swell or dip of the
  * display's level on the beat of what Damage's own player plays, played by the glasses from one PULSE a stretch. Pure: no
  * clock, no shell, no link; [Shell] asks it at each pump, sends what it gives and journals what it says.
  */
 
 /** The Global row `Pulse`: what one beat does to the level. [depth] is §8.6's, in percent of the level. Starting values
- *  for his eye on the glasses (D84 item 8). */
+ *  for his eye on the glasses. */
 @kotlinx.serialization.Serializable
 enum class PulseLook(val word: String, val depth: Int) {
     OFF("Off", 0), SWELL10("Swell 10 %", 10), SWELL20("Swell 20 %", 20), DIP10("Dip 10 %", -10), DIP20("Dip 20 %", -20)
@@ -29,11 +29,11 @@ class BeatsNow(val key: Any, val beatsMs: IntArray?, val heardAt: (Long) -> Long
 /** One stretch's fit: `PULSE`'s fields, and when its last swell has ended, in ms after its handling. */
 data class PulseStretch(val t0: Int, val period: Long, val count: Int, val attack: Int, val decay: Int, val endsMs: Long)
 
-/** Beats to one period (D84 items 2, 6, 7, 8). The look's constants are here alone. */
+/** Beats to one period. The look's constants are here alone. */
 object PulseFit {
     /** A stretch's last swell has ended this long after its handling, at the latest: what a lost stop costs. */
     const val STRETCH_MS = 4_000L
-    /** How far ahead a stretch may name its first beat, where no schedule is running (D84 item 1). */
+    /** How far ahead a stretch may name its first beat, where no schedule is running. */
     const val LEAD_MS = 1_000L
     /** The glasses look at a schedule every 32 ticks (§8.6's grid): an error under it cannot show. */
     const val LOOK = 32
@@ -106,14 +106,14 @@ object PulseFit {
     fun again(s: PulseStretch): Long = s.endsMs + ms(LOOK.toLong())
     fun waitMs(n: Next, place: Long): Long? = n.askAt?.let { maxOf(1L, it - place) }
 
-    /** Music's visualizer Pulse (D254: one schedule, two users): the swells K5's chain has the glasses start over a track it
+    /** Music's visualizer Pulse (one schedule, two users): the swells Global Pulse's chain has the glasses start over a track it
      *  carries from the track's start — each stretch [next] names at the places the chain asks it ([again], [waitMs]; an idle
      *  link), from its handling on (§8.6: a beat before it is the stretch before's, ended or under way) — at their fitted times,
      *  as song time in ticks (1,024 a second; the handling's place in ticks plus the beat's ⌊t0 + k·period / 256⌋), rising.
-     *  Every other beat above three a second and none under 15 a minute, as K5's. Within a stretch two are a fitted period
-     *  apart, at least [MIN_TICKS]; across a seam K5 can start the next one nearer (each stretch's fit is anchored on a beat:
+     *  Every other beat above three a second and none under 15 a minute, as Global Pulse's. Within a stretch two are a fitted period
+     *  apart, at least [MIN_TICKS]; across a seam Global Pulse can start the next one nearer (each stretch's fit is anchored on a beat:
      *  on beats a frame off a steady 165–178 a minute, measured in `MusicPulseTest`), and Music does not swell that one — so
-     *  never faster than three a second (D254), and every swell one of K5's at K5's time. Pure in [beatsMs]: made once a
+     *  never faster than three a second, and every swell one of Global Pulse's at its time. Pure in [beatsMs]: made once a
      *  track, with its visualizer data (`VizData.pulseSwells`). */
     fun swells(beatsMs: IntArray): IntArray {
         val out = ArrayList<Int>()
@@ -132,7 +132,7 @@ object PulseFit {
         return out.toIntArray()
     }
 
-    /** [play]'s beats at [place] (D84 item 1): from the beat whose swell has ended last (t0 ≤ 0); where there is none, or
+    /** [play]'s beats at [place]: from the beat whose swell has ended last (t0 ≤ 0); where there is none, or
      *  none fits from it — before the first beat, in a gap — no schedule is running, and the stretch names its first beat
      *  ahead. */
     fun next(beatsMs: IntArray, place: Long): Next {
@@ -205,8 +205,8 @@ class PulseChain(private val say: (String) -> Unit) {
     /** One pump. [held]: why nothing may be sent now (null: it may); [canSend]: whether a count 0 may go out — PULSE in
      *  force, the lease held, the link up, frames accepted; [idle]: nothing is on its way to the glasses, this pump's own
      *  flushes included; [handlingMs] the expected way to the glasses. At most one message, answered by [submitted] or
-     *  [notSent]: a PULSE or a count 0; null: nothing. A new stretch goes only into an idle link (decisions D122 item 2:
-     *  behind a flush all of it is late by that flush, and a gesture would meet its slot taken); a count 0 does not wait. */
+     *  [notSent]: a PULSE or a count 0; null: nothing. A new stretch goes only into an idle link:
+     *  behind a flush all of it is late by that flush, and a gesture would meet its slot taken; a count 0 does not wait. */
     fun step(now: Long, look: PulseLook, held: String?, canSend: Boolean, idle: Boolean, play: BeatsNow?, handlingMs: Long): ByteArray? {
         wakeAt = null
         val waited = dueSince
@@ -262,8 +262,7 @@ class PulseChain(private val say: (String) -> Unit) {
     }
 
     /** The schedule is to end now for [reason]: the count 0; or null where none runs, or none may go ([canSend] false: the
-     *  flag, the lease or the link is gone — the glasses' schedule went with it, or runs to its count). Never sent again
-     *  (D84 item 11). */
+     *  flag, the lease or the link is gone — the glasses' schedule went with it, or runs to its count). Never sent again. */
     fun stop(reason: String, canSend: Boolean): ByteArray? {
         if (run == null) return null
         run = null; wait = null; wakeAt = null; dueSince = -1L
@@ -288,7 +287,7 @@ class PulseChain(private val say: (String) -> Unit) {
     }
 
     companion object {
-        // the row's words after its value (D84 item 8), each short enough for its line
+        // the row's words after its value, each short enough for its line
         const val NO_STAGE = "needs ladder stage 7"
         const val AUTO = "Brightness is auto"
         const val FULL = "Brightness is 100 %"

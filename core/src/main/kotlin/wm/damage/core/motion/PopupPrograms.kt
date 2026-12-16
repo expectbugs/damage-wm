@@ -3,7 +3,7 @@ package wm.damage.core.motion
 import wm.damage.core.geom.Rect
 
 /**
- * Build K1-4a: the notice box's engine programs (`FIRMWARE.md` §5; spec K1 §6; `DESIGN.md` §4.5's timer) — the focus
+ * The notice box's engine programs (`FIRMWARE.md` §5; `DESIGN.md` §4.5's timer) — the focus
  * timer as ONE program and the two arrivals the glasses draw, all from the box's own pixels (`self`).
  *
  * The box the phone draws while its timer runs is the programs' END (`E`): full ink, the top rule's bar whole at level 8

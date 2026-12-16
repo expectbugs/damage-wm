@@ -2,7 +2,7 @@ package wm.damage.core.windows.reader
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P4 (`CONTRACT.md` §5, §12; the spec's §2 P4): a place in a book as the PC record holds it.
+ * A place in a book as the PC record holds it (`CONTRACT.md` §5, §12).
  */
 
 /**
@@ -11,7 +11,7 @@ package wm.damage.core.windows.reader
  * `@c<offset>.<ver>~<quote>`; the quote runs to the end of the string, so it may hold any character.
  *
  * The quote exists for one case: a place written against another extractor version is found again by its quote
- * ([refind]). S1-1 has one extractor version, so the offset is used as it is.
+ * ([refind]). While there is one extractor version, the offset is used as it is.
  */
 data class ReaderAnchor(val offset: Int, val ver: Int = EXTRACTOR, val quote: String = "") {
     init {

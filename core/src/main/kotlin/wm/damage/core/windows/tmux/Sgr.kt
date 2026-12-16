@@ -17,9 +17,7 @@ package wm.damage.core.windows.tmux
  * skipped" on the status line would be noise, not signal; what NO SILENT
  * FAILURES buys here is that an unsupported sequence never reaches the screen
  * as garbage characters. [parseRuns] (the flow path) offers the same count
- * through its `onSkip` hook, unused for the same reason. (Corrected
- * 2026-09-02: this note used to claim the count reached the status line, which
- * no caller has ever done.)
+ * through its `onSkip` hook, unused for the same reason.
  *
  * Colour -> gray: luminance of the xterm palette value, quantized to the 16
  * levels, with a floor of 3 on non-default foregrounds so a saturated blue
@@ -113,8 +111,8 @@ object Sgr {
         return Parsed(rows, skipped, combining)
     }
 
-    /** One styled span of a logical line — the FLOW model (2026-08-31, the
-     *  grid retirement): [fg]/[bg] are already-mapped 0..15 levels, [flags]
+    /** One styled span of a logical line — the FLOW model:
+     *  [fg]/[bg] are already-mapped 0..15 levels, [flags]
      *  the BOLD/DIM/UNDERLINE/REVERSE set. Wide glyphs and combining marks
      *  stay in [text] — flow has no columns, the rasterizer lays them out. */
     class Run(val text: String, val fg: Int, val bg: Int, val flags: Int)
@@ -151,7 +149,7 @@ object Sgr {
         return out
     }
 
-    /** Build S1-3 B9: one span of a line in its own colours, for the web — [fg]/[bg] [DEFAULT_COLOUR], an xterm index
+    /** One span of a line in its own colours, for the web — [fg]/[bg] [DEFAULT_COLOUR], an xterm index
      *  0..255, or [RGB] or'd with a true colour; [flags] the BOLD/DIM/UNDERLINE/REVERSE set. */
     class ColourRun(val text: String, val fg: Int, val bg: Int, val flags: Int)
 

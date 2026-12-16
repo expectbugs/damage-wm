@@ -5,7 +5,7 @@ import wm.damage.core.gfx.ImageDecoder
 import wm.damage.core.util.Log
 
 /**
- * Phone ImageDecoder over BitmapFactory (2026-08-31, Reader ebook images):
+ * Phone ImageDecoder over BitmapFactory (Reader's ebook images):
  * bytes -> 8-bit luminance, alpha premultiplied toward black (transparent =
  * unlit on the additive panel). Failures return null — the Reader shows a
  * loud placeholder line.

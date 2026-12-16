@@ -26,16 +26,16 @@ class ScriptedTmux : TmuxProvider {
             lastLine = "BUILD SUCCESSFUL in 28s"),
     )
 
-    /** The sessions the last status carried: [sessions] until [restamp] (build S1-3 J). */
+    /** The sessions the last status carried: [sessions] until [restamp]. */
     @Volatile private var current: List<TmuxSessionInfo> = sessions
 
-    /** Build S1-3 J: [frame] is a full-screen program's (the grid, with its context rows) instead of a shell's. */
+    /** When set, [frame] is a full-screen program's (the grid, with its context rows) instead of a shell's. */
     @Volatile var alternate = false
 
     private val e = "\u001B"
 
     /**
-     * Build S1-3 J (the snapshot judge's Tmux scenes): a status again, as the real provider's poll sends when a session
+     * For the snapshot judge's Tmux scenes: a status again, as the real provider's poll sends when a session
      * starts or stops waiting — claude [waiting] or not, and both ages stamped from now (claude 90 s, build an hour), so
      * a list drawn in the next half minute reads "1m" and "1h" wherever in a run its scene falls.
      */
@@ -60,7 +60,7 @@ class ScriptedTmux : TmuxProvider {
         lines.add("$e[7m main  damage-wm  28s $e[0m")
         // The FIXTURE deliberately carries glyphs the locked faces lack: it
         // is what proves the flow renderer replaces a rule with a drawn one
-        // and sanitizes the rest (§25 #4).
+        // and sanitizes the rest.
         // lint:allow-symbols
         lines.add("─".repeat(64))
         for (i in 1..13) lines.add("row $i · mode-8 batches ride one flush per frame")
@@ -94,7 +94,7 @@ class ScriptedTmux : TmuxProvider {
         sent.add("lit:${target.label}:$text")
     }
 
-    /** Older lines and then the pane's own, as a real capture answers (SCR S1a L joins the two by the pane's top lines);
+    /** Older lines and then the pane's own, as a real capture answers (Tmux joins the two by the pane's top lines);
      *  under a full-screen program the older lines alone. */
     override fun history(target: TmuxTarget, lines: Int): List<String> =
         (1..120).map { "history $it · long content stays long, it wraps and never disappears" } +
@@ -108,7 +108,7 @@ class ScriptedTmux : TmuxProvider {
         return "g2-1"
     }
 
-    /** Build S1-3 B13: a terminal's bytes, recorded as sent (no tmux). */
+    /** A terminal's bytes, recorded as sent (no tmux). */
     override fun sendRaw(target: TmuxTarget, data: String) { sent.add("raw:${target.label}:$data") }
     override fun capture(target: TmuxTarget): PaneFrame = frame()
     override fun health(): List<wm.damage.core.windows.tmux.TmuxHostHealth> =

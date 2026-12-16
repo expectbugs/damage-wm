@@ -3,7 +3,7 @@ package wm.damage.core.shell
 import wm.damage.core.local.BoundList
 
 /**
- * Build C2, stage DM2 (`C2-spec.md` §6.4 "Where it lives", "Kept current"; `C2-decisions.md` B.4; `FIRMWARE.md` §6.7
+ * Main's bound list (`FIRMWARE.md` §6.7
  * P9): the state of Main's list as the glasses hold it — the staging, its records in the shell's stage registry, which
  * rows are stale and what their re-stage owes. Context for the reader: Adam's own glasses on his own firmware fork
  * (display-rendering work on a personal device). Nothing here sends or waits: the shell's pump writes ([Shell]'s
@@ -11,19 +11,19 @@ import wm.damage.core.local.BoundList
  *
  * **The six questions (`FORK.md` §3.8) for its state.**
  * - The staged records ([staging], [records]). (a) Written at a full staging — Main in front, BIND in force, the count
- *   readable; or behind the shell's clock screen, which wakes to Main (decisions BP: the base records only, no repaint or
+ *   readable; or behind the shell's clock screen, which wakes to Main (the base records only, no repaint or
  *   re-stage there, the list bound by the wake's first flush) — and a row's re-stage in place; gone with every registry clear (a session start, a lapse, a sleep, the
  *   atlas reset or its live set changed, cached text off, the Page staging row off), at 160 KiB when a document's strips
  *   take the shared reserve (`Staging.retain`), and at a full re-stage ([drop]: the layout, the planes, the rows or the
  *   region changed, a row outgrew its slot). (b) Each write's wait is the stage lane's — its FlushDone and the count's
  *   reading — and a failed one leaves the registry: a base record's loss drops the staging (it is staged again), and so
- *   does a re-stage's, booked or not (the focused read of B082, F1: an unbooked one may have left bytes the copy lacks). (c) Keyed on the staging object (`ListStageKey`) and the offsets it laid out;
+ *   does a re-stage's, booked or not (an unbooked one may have left bytes the copy lacks). (c) Keyed on the staging object (`ListStageKey`) and the offsets it laid out;
  *   the list's [BoundList.mark] is the staging's identity. (d) The shell's loop only. (e) One read of the link state per
  *   pump. (f) Its siblings: Page staging (the same registry and lane).
  * - A row's stale mark ([stale]: [dirty], [owed]). Set by a key change at a compose ([keysChanged]; a window's list: its
  *   compose compare, [differs]), the round-robin repaint ([verifyDue]) and a re-stage write that failed; cleared when its re-stage is submitted or a
  *   repaint shows nothing changed. It decides only what is re-staged: a row older than Main's truth is NOT a reason to
- *   discard (decisions X.1 — the phone's END is taken from its own copy of the staged records, so belief equals what
+ *   discard (the phone's END is taken from its own copy of the staged records, so belief equals what
  *   the lens drew; the ordinary repaint brings the changed cell). Never persisted: a staging is a session's.
  * - A band switch ([previous] on the list, the retired slot): set when its flush is submitted, released when that flush
  *   is acknowledged (no later report names the old slot; a later write into it follows the switch in stream order);
@@ -36,10 +36,10 @@ import wm.damage.core.local.BoundList
  *   (P9) and nothing else is in flight (the stage lane's own rule).
  */
 internal class ListBinding(
-    /** K1-2 stage 0: the list's number on the glasses and its entries' numbers (down, up, tap) — values its holder gives
-     *  (Main: [ListStaging.LIST], [ListStaging.ENTRIES]; decisions BD). */
+    /** The list's number on the glasses and its entries' numbers (down, up, tap) — values its holder gives
+     *  (Main: [ListStaging.LIST], [ListStaging.ENTRIES]). */
     private val listNo: Int = ListStaging.LIST, private val entryIds: IntArray = ListStaging.ENTRIES, private val books: Books = Books()) {
-    /** C4 K4c: what the stagings of one glasses list share — every resident window list's, beside each its own rows: the
+    /** What the stagings of one glasses list share — every resident window list's, beside each its own rows: the
      *  phone marks from one counter, one in use skipped (a LIST is sent where the mark differs), P9's pace (one row per 5 s in
      *  all) and the process's counts. Main's are its own. */
     class Books {
@@ -81,15 +81,15 @@ internal class ListBinding(
     val patches = ArrayList<Patch>()
 
     /**
-     * K1-1: a re-make of the pans alone (a change of the scroll rows, or Auto's steps following the period in force) — the
+     * A re-make of the pans alone (a change of the scroll rows, or Auto's steps following the period in force) — the
      * six questions (`FORK.md` §3.8): (a) begun in the idle pump with no burst open and no motion of the list that may
-     * still draw, no row's re-stage unreleased and the base records counted; gone at the staging's drop, and (C3 X3) when
+     * still draw, no row's re-stage unreleased and the base records counted; gone at the staging's drop, and when
      * it is counted for a motion the rows no longer ask (never switched; the next is made for the rows as they are); switched
      * only with the list uncovered, so a change made under a cover is SET by the return's batch. (b) [record] is
      * written into the free pan slot (nothing names it there); the entries are SET only once it is counted (field 17) —
      * a write that fails or is called short leaves the registry and the re-make is owed again from the start. (c) Keyed
-     * on the staging and the slot. (d) The shell's loop only. (e) One read of the record's state per poll. (f) Its
-     * sibling was AD.2's strip switch (removed, K1-2 stage 1): the old pans stay a staging a report may name ([BoundList.
+     * on the staging and the slot. (d) The shell's loop only. (e) One read of the record's state per poll. (f) No
+     * sibling. The old pans stay a staging a report may name ([BoundList.
      * previous], [ListStaging.programAt]) until the SETs naming the new ones landed with no burst open; their slot is
      * then the next re-make's (P9).
      */
@@ -154,12 +154,12 @@ internal class ListBinding(
     val restagedBytes: Long get() = books.restagedBytes
     val restageCount: Int get() = books.restageCount
 
-    /** B082 (row slack): the segment room each row's window has earned by changing — the largest picture it drew in the
-     *  last staging and a margin ([ListStaging.roomFor]) — carried into the next staging by window. B083 (the focused read
-     *  of 0.82, S3): from that staging alone, so it comes down — a row that keeps changing keeps room for what it drew
+    /** Row slack: the segment room each row's window has earned by changing — the largest picture it drew in the
+     *  last staging and a margin ([ListStaging.roomFor]) — carried into the next staging by window, from
+     *  that staging alone, so it comes down — a row that keeps changing keeps room for what it drew
      *  lately, one that stopped changing (a long title gone back) loses it, and every step walks less. */
     val roomById = HashMap<String, Int>()
-    /** K1-2 stage 1 (O12): the band form a row's window drew when its band form last changed — the largest in that
+    /** The band form a row's window drew when its band form last changed — the largest in that
      *  staging ([ListStaging.bandSeen]) — carried into the next staging by window, where that row's band slot is the
      *  largest one; from that staging alone, as [roomById] (a row whose band form stopped changing gets its own size). */
     val bandRoomById = HashMap<String, Int>()
@@ -177,10 +177,10 @@ internal class ListBinding(
         }
     }
 
-    /** B082: the room each row of a staging about to be made gets, by the windows its rows show. */
+    /** The room each row of a staging about to be made gets, by the windows its rows show. */
     fun roomFor(idsNow: List<String?>): IntArray { harvestRoom(); return IntArray(idsNow.size) { idsNow[it]?.let { id -> roomById[id] } ?: 0 } }
 
-    /** K1-2 stage 1 (O12): the band room each row of a staging about to be made gets (0: a slot of its own size). */
+    /** The band room each row of a staging about to be made gets (0: a slot of its own size). */
     fun bandRoomFor(idsNow: List<String?>): IntArray { harvestRoom(); return IntArray(idsNow.size) { idsNow[it]?.let { id -> bandRoomById[id] } ?: 0 } }
 
     /** A new staging and its base records (placed, WANTED): the list made now carries a fresh mark. */
@@ -242,7 +242,7 @@ internal class ListBinding(
         return true
     }
 
-    /** K1-2 stage 3b (the K1-2 spec's O5): a compose found row [row] drawing otherwise than its staged copy — painted again
+    /** A compose found row [row] drawing otherwise than its staged copy — painted again
      *  in idle and compared there, as a key change marks it; a row whose re-stage is owed already is not (its write paints
      *  it as it is then). */
     fun differs(row: Int) { if (row in dirty.indices && !owed[row] && !dirty[row]) { dirty[row] = true; books.composeMarks++ } }
@@ -261,7 +261,7 @@ internal class ListBinding(
     fun changed(row: Int, nowMs: Long = System.currentTimeMillis()) { dirty[row] = false; if (!owed[row]) owedSinceMs[row] = nowMs; owed[row] = true }
 
     /** The owed row to write at [nowMs], or null: ONE re-stage per [RESTAGE_PACE_MS] in all, the row owed longest first
-     *  (decisions AF.8; `FIRMWARE.md` §6.7 P9 "one row per 5 s"); [dueInMs] says when one is. */
+     *  (`FIRMWARE.md` §6.7 P9 "one row per 5 s"); [dueInMs] says when one is. */
     fun nextOwed(nowMs: Long): Int? = if (nowMs < lastAnyWriteMs + RESTAGE_PACE_MS || patches.any { p -> !p.released } || reprogram != null) null
         else owed.indices.filter { owed[it] }.minByOrNull { owedSinceMs[it] }
 
@@ -269,10 +269,7 @@ internal class ListBinding(
         else (lastAnyWriteMs + RESTAGE_PACE_MS - nowMs).coerceAtLeast(0L)
     fun verifyInMs(nowMs: Long): Long? = if (staging == null) null else (verifyAtMs - nowMs).coerceAtLeast(0L)
 
-    /** [r]'s writes were submitted as [rec]: the pictures and the item table become [r]'s, the row is current; a band
-     *  move makes a new list (same mark) whose [BoundList.previous] is the one before, until [switchAcked]; a withdrawal
-     *  ends (the list is offered again: its SETs ride a later flush, after these writes in stream order). */
-    /** Decisions BF (G4): the staging's period in force changed — the same list (mark, items, programs) with its entries at
+    /** The staging's period in force changed — the same list (mark, items, programs) with its entries at
      *  the new period, so the rules SET them again; a switch's [BoundList.previous] stays. */
     fun relisted(): BoundList? {
         val ms = staging ?: return null
@@ -281,6 +278,9 @@ internal class ListBinding(
         return list
     }
 
+    /** [r]'s writes were submitted as [rec]: the pictures and the item table become [r]'s, the row is current; a band
+     *  move makes a new list (same mark) whose [BoundList.previous] is the one before, until [switchAcked]; a withdrawal
+     *  ends (the list is offered again: its SETs ride a later flush, after these writes in stream order). */
     fun submitted(r: ListStaging.Restage.Changed, rec: StagedRecord, nowMs: Long) {
         val ms = staging!!
         ms.apply(r)
@@ -302,7 +302,7 @@ internal class ListBinding(
     /** A flush [id] carrying the rules' messages was submitted; [entriesHeld]: the rules now hold the offered list's scroll
      *  entries (their SETs were in it, or before it). A programs switch waiting for its SETs takes this flush as theirs. */
     fun tailSent(id: Long, entriesHeld: Boolean) {
-        // K1-1: a programs switch's SETs
+        // a programs switch's SETs
         reprogram?.let { r -> if (entriesHeld && r.switched && !r.setsLanded && r.setsFlush == null) r.setsFlush = id }
     }
 
@@ -324,7 +324,7 @@ internal class ListBinding(
         if (p.restage.band != null) list?.previous = null
     }
 
-    /** A re-stage's record was counted: it leaves the books (its bytes are the staging's now). C4 K4c: a rebase's — the moved
+    /** A re-stage's record was counted: it leaves the books (its bytes are the staging's now). A rebase's — the moved
      *  window is offered from here, under a new mark (the rules send its LIST). */
     fun patchCounted(p: Patch) {
         patches.remove(p)
@@ -336,7 +336,7 @@ internal class ListBinding(
         withdrawnFor = null
     }
 
-    /** C4 K4c: a rebase's writes were booked: the staging holds the moved window, and the list stays withdrawn until they are
+    /** A rebase's writes were booked: the staging holds the moved window, and the list stays withdrawn until they are
      *  counted ([patchCounted]). */
     fun rebased(r: ListStaging.Restage.Changed, rec: StagedRecord, nowMs: Long) {
         staging!!.apply(r)
@@ -355,7 +355,7 @@ internal class ListBinding(
     fun sameWhileWithdrawn(row: Int) { same(row); if (withdrawnFor == row) withdrawnFor = null }
 
     companion object {
-        /** One re-stage, of any row, at most this often (decisions AF.8, `FIRMWARE.md` §6.7 P9: one row per 5 s — a row
+        /** One re-stage, of any row, at most this often (`FIRMWARE.md` §6.7 P9: one row per 5 s — a row
          *  older than Main's truth costs nothing but its cell's repaint after the COMMIT); the trial reads the bytes. */
         const val RESTAGE_PACE_MS = 5_000L
         /** One row's pictures painted again this often while Main is in front and staged — what a row's key does not
@@ -365,10 +365,10 @@ internal class ListBinding(
         const val PAINTS_MAX = 3
         /** A re-stage's record's key index starts here (the base records take 0..n). */
         const val PATCH_KEY = 1_000
-        /** C4 K4c: withdrawn for a long list's rebase (no row), and its record's key index. */
+        /** Withdrawn for a long list's rebase (no row), and its record's key index. */
         const val REBASE = -2
         const val REBASE_KEY = 100_000
-        /** K1-1: a re-make's record's key index, plus its slot (below [PATCH_KEY]: no row re-stage's rules apply to it). */
+        /** A re-make's record's key index, plus its slot (below [PATCH_KEY]: no row re-stage's rules apply to it). */
         const val PROGS_KEY = 900
     }
 }

@@ -2,8 +2,8 @@ package wm.damage.core.app
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * POP P1 (`CONTRACT.md` §4.3; POP-spec O4; decisions D11, D15): the one shape of a confirm. Since P4a (D96 item 8) every
- * confirm on the glasses is one. Whether an action asks, and whether twice, has one source: the window core's action
+ * The one shape of a confirm (`CONTRACT.md` §4.3): every confirm on the glasses is one.
+ * Whether an action asks, and whether twice, has one source: the window core's action
  * list where it has one (`FilesCore`, `TorrentsCore`, `TmuxCore`, `ReaderCore`: their `confirmOf`), the presenter elsewhere.
  */
 

@@ -61,7 +61,7 @@ class AndroidMusicPlayer(
     private val onEngaged: () -> Unit = {},
 ) : PlayerCore(library, { System.currentTimeMillis() }) {
     private var engaged = false
-    /** S1-4 K: ExoPlayer reports playing later than its open (`onIsPlayingChanged`). */
+    /** ExoPlayer reports playing later than its open (`onIsPlayingChanged`). */
     override val startsAsync: Boolean = true
 
     private val main = Handler(Looper.getMainLooper())
@@ -87,7 +87,7 @@ class AndroidMusicPlayer(
     /** The open item streams from the PC (not the cache). */
     @Volatile private var streamedNow = false
     /** A streamed item is buffering while it should play: the ticks run then too, so the core's stream
-     *  supervision (M1) sees a stream that gets no data. */
+     *  supervision sees a stream that gets no data. */
     @Volatile private var watchFlag = false
 
     private fun onMain(): Boolean = Looper.myLooper() === Looper.getMainLooper()
@@ -99,7 +99,7 @@ class AndroidMusicPlayer(
     }
 
     override fun positionMs(): Long {
-        if (offHost()) return super.positionMs()          // S1-4 K: the PC plays; its place, extrapolated from the record
+        if (offHost()) return super.positionMs()          // the PC plays; its place, extrapolated from the record
         if (curBackend == Backend.SPOTIFY) return spotifyPos()
         if (onMain()) { val p = super.positionMs(); posSample = p; posSampleAt = clock(); return p }
         return if (playingFlag) posSample + (clock() - posSampleAt) else posSample
@@ -124,7 +124,7 @@ class AndroidMusicPlayer(
         }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { ensureTicks() }
         override fun onPlayerError(error: PlaybackException) {
-            // M1 (a): the I/O codes are media3 1.5.1 PlaybackException's ERROR_CODE_IO_* (2000–2008). A PC that does
+            // the I/O codes are media3 1.5.1 PlaybackException's ERROR_CODE_IO_* (2000–2008). A PC that does
             // not answer ends as 2002 (a SocketTimeoutException, HttpDataSourceException.createForIOException) or
             // 2001 (any other IOException) once DefaultHttpDataSource's 8 s connect and 8 s read waits and
             // DefaultLoadErrorHandlingPolicy's 3 retries (1 s, 2 s, 3 s apart) are spent.
@@ -134,7 +134,7 @@ class AndroidMusicPlayer(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             playingFlag = isPlaying
             samplePosition()
-            if (isPlaying) onStarted(true)               // S1-4 K (§3.5 step 2): a take-over writes `out` when sound comes
+            if (isPlaying) onStarted(true)               // a take-over writes `out` when sound comes
             // an audio-focus pause (another app, a call) shows honestly
             if (!isPlaying && play == PlayState.PLAYING && exo?.playbackState == Player.STATE_READY && exo?.playWhenReady == false) {
                 play = PlayState.PAUSED
@@ -165,7 +165,7 @@ class AndroidMusicPlayer(
             override fun seekToNextMediaItem() { this@AndroidMusicPlayer.next() }
             override fun seekToPrevious() { this@AndroidMusicPlayer.prev() }
             override fun seekToPreviousMediaItem() { this@AndroidMusicPlayer.prev() }
-            // S1-4 review 1, 1.3: with the PC as the output the idle ExoPlayer's playWhenReady says nothing of the PC,
+            // with the PC as the output the idle ExoPlayer's playWhenReady says nothing of the PC,
             // so both earbud keys are the core's toggle there
             override fun play() { if (isOutput) this@AndroidMusicPlayer.play() else this@AndroidMusicPlayer.toggle() }
             override fun pause() { if (isOutput) this@AndroidMusicPlayer.pause() else this@AndroidMusicPlayer.toggle() }
@@ -308,7 +308,7 @@ class AndroidMusicPlayer(
 
     private fun ticking(): Boolean = playingFlag || curBackend == Backend.SPOTIFY || watchFlag || following()
 
-    /** S1-4 K: the PC's playing, followed from the record, paces the card's ticks too. */
+    /** The PC's playing, followed from the record, paces the card's ticks too. */
     override fun recordMoved() = ensureTicks()
 
     private val volumeReceiver = object : BroadcastReceiver() {
@@ -323,8 +323,8 @@ class AndroidMusicPlayer(
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
             // only the ACTIVE route's loss is a route loss: the OS pauses the
             // player itself (becoming-noisy) when the route it played on went;
-            // a dongle unplugged elsewhere must not stop the music (review
-            // 2026-09-02). Look a moment later at whether playback stopped.
+            // a dongle unplugged elsewhere must not stop the music. Look a
+            // moment later at whether playback stopped.
             if (removed.any { isExternal(it) }) {
                 val wasPlaying = playingFlag
                 main.postDelayed({ if (wasPlaying && !playingFlag) onRouteLost("the output went away") else changed() }, 500)
@@ -360,12 +360,12 @@ class AndroidMusicPlayer(
         spotifyState = s
         main.post {
             spotifyNow = if (s.present && s.now != null) s.now else spotifyNow
-            onSpotifySession(s.present && s.playing)          // M4: a Spotify he starts himself is followed
+            onSpotifySession(s.present && s.playing)          // a Spotify he starts himself is followed
             if (curBackend == Backend.SPOTIFY) { play = if (s.playing) PlayState.PLAYING else PlayState.PAUSED; changed() }
         }
     }.also { spotify = it; it.start() }
 
-    /** M4: watch Spotify's media session from the player's start (and again when the grant arrives), so a Spotify
+    /** Watch Spotify's media session from the player's start (and again when the grant arrives), so a Spotify
      *  started on the phone is seen. Reading the sessions needs the notification-access grant. */
     private fun watchSpotify() {
         listenerGranted = MusicListener.granted(ctx)
@@ -374,7 +374,7 @@ class AndroidMusicPlayer(
         if (r == null) remote() else r.start()
     }
 
-    /** M5: the reason in the notice's words — without the grant, Damage cannot see Spotify's own session. */
+    /** The reason in the notice's words — without the grant, Damage cannot see Spotify's own session. */
     private fun startRefusal(detail: String): String {
         Log.w("music-android", "Spotify did not start: $detail")
         return if (!MusicListener.granted(ctx)) PlayerCore.SPOTIFY_NO_GRANT else PlayerCore.SPOTIFY_NOT_STARTED
@@ -404,9 +404,9 @@ class AndroidMusicPlayer(
         // touched (it is the phone's own). The output is matched on its STABLE
         // identity — product name + kind — because AudioDeviceInfo.getId() is a
         // per-connection handle that changes on every reconnect and gets reused
-        // for other devices. Matching on the id alone either silently selected
-        // nothing (the refusal was dropped on the floor) or pinned playback to
-        // whatever inherited the number (review 2026-09-02).
+        // for other devices. Matching on the id alone would either select
+        // nothing, with the refusal dropped unseen, or pin playback to
+        // whatever inherited the number.
         if (curOutput == Output.AUTO) return
         val devices = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         // exact identity first: the product name AND the kind
@@ -414,9 +414,8 @@ class AndroidMusicPlayer(
         if (matches.isEmpty() && curOutputName.isNotEmpty() && curOutputName == curOutputKind) {
             // the saved device had no product name, so its name IS the kind
             // label — accept a same-kind device only when there is exactly ONE.
-            // Matching "any bluetooth output" would re-create the very defect
-            // this replaced: with the earbud AND the glasses connected it is a
-            // coin flip which one the music goes to (review 2026-09-03).
+            // Matching "any bluetooth output" would be no better: with the earbud AND
+            // the glasses connected it is a coin flip which one the music goes to.
             matches = devices.filter { kindOf(it) == curOutputKind }
         }
         val d = matches.singleOrNull()
@@ -434,7 +433,7 @@ class AndroidMusicPlayer(
         Log.i("music-android", "output restored: ${d.productName} (${kindOf(d)}) as id ${d.id}")
     }
 
-    /** S1-4 review 1, 1.3: the media session (and the idle ExoPlayer it wraps) made at the service's start, so earbud
+    /** The media session (and the idle ExoPlayer it wraps) made at the service's start, so earbud
      *  taps reach the core before the phone's first local play; nothing is opened or played here. */
     fun prepareSession() = post { player() }
 

@@ -17,7 +17,7 @@ import wm.damage.core.text.TextRasterizer
  * Settings is the last entry so one scroll up from the top lands on it.
  *
  * Two appearances: ACTIVE (full dashboard) and RESTING (lens + dim names only —
- * icons drop at rest, the exact fix BUD005 forced when row icons pushed resting
+ * icons drop at rest, for BUD005's budget: row icons push resting
  * ink to 5.4 %).
  */
 class MainSurface(
@@ -26,7 +26,7 @@ class MainSurface(
     private val onCommit: (DamageWindow) -> Unit,
     /** §4.2 Settings "Presence": 0 = rows away entirely at rest, 1 = dim names. */
     private val presence: () -> Int = { 1 },
-    /** Theme icons (2026-09-01); null/miss falls back to the drawn set. */
+    /** Theme icons; null/miss falls back to the drawn set. */
     private val icons: () -> wm.damage.core.gfx.IconSource? = { null },
 ) : ListSurface {
     val model = ListModel()
@@ -39,7 +39,7 @@ class MainSurface(
     companion object {
         /** Main's three faces: a row's name (small bold), its summary and detail (the row face), the band's name (bold). */
         val FACES = listOf(FontSpec(Face.SYSTEM, 13, bold = true), FontSpec(Face.SYSTEM, 18), FontSpec(Face.SYSTEM, 18, bold = true))
-        /** C4 K3F (decisions D85 1 (d)): how far a row's words may reach — the widths (px) of the lines of text a form draws
+        /** How far a row's words may reach — the widths (px) of the lines of text a form draws
          *  in the line face ([FACES]`[1]`) and the rects its blocks (8) and a cut line's mark (11: [Icons.tri]) fill. */
         class Words(val widths: List<Int>, val fills: Int)
 
@@ -60,7 +60,7 @@ class MainSurface(
 
     fun focusedWindow(): DamageWindow? = windows().getOrNull(model.cursor)
 
-    // ------------------------------------------------------------------ build C2: Main's bound list (stage DM2)
+    // ------------------------------------------------------------------ Main's bound list
     /** Main's list as staged on the glasses, set by the shell ([ListBinding]) once every record is counted (field 17)
      *  and cleared when the staging goes; null while nothing staged is counted. Loop-confined, like the model. */
     override var offered: wm.damage.core.local.BoundList? = null
@@ -82,8 +82,8 @@ class MainSurface(
 
     /** What a row's staged picture is drawn from, compared at every compose: a change marks the row for its re-stage
      *  (`ListBinding`). The theme's icons and the faces are not in it: a round-robin repaint catches those. The progress
-     *  is the bar's lit blocks, as both forms draw it (decisions AL.1: a playing track's position moves at every read). */
-    /** B082: the window a row shows (its identity across stagings: a row that changed keeps its segment room). */
+     *  is the bar's lit blocks, as both forms draw it (a playing track's position moves at every read). */
+    /** The window a row shows (its identity across stagings: a row that changed keeps its segment room). */
     internal fun rowIdentity(index: Int): String? = windows().getOrNull(index)?.id
 
     internal fun rowKey(index: Int): Any? = windows().getOrNull(index)?.let { w ->
@@ -106,9 +106,9 @@ class MainSurface(
         val unavailable = w.needs.isNotEmpty() && s.line.isEmpty()
         val summaryX = r.x + 160
         val maxW = r.right - 24 - summaryX - (if (s.progress != null) 152 else 0)
-        // substituted ONCE, and that one string is measured, fitted and drawn (0.64 R1): the mark
-        // below was decided on the raw summary while the substituted one was drawn, and the two
-        // differ in width whenever the face lacks a character — a summary that fit raw was cut
+        // substituted ONCE, and that one string is measured, fitted and drawn: a mark
+        // decided on the raw summary while the substituted one is drawn is wrong, as the two
+        // differ in width whenever the face lacks a character — a summary that fit raw would be cut
         // with no mark. `Draw.dynamic` returns a covered string as it is, so the draw's own
         // substitution finds nothing left to do.
         val line = Draw.dynamic(text, if (unavailable) "unavailable offline" else s.line, fRow)
@@ -120,24 +120,24 @@ class MainSurface(
     private fun paintLens(g: Gray8, r: Rect, index: Int) {
         val w = windows().getOrNull(index) ?: return
         val s = w.summary()
-        // BAND-HEIGHT icon (Adam, 2026-09-01 — DESIGN §4.5b revised): the
+        // BAND-HEIGHT icon (DESIGN §4.5b): the
         // focused row's icon spans the 64 px lens at the switcher-class size,
-        // "so it can be a better more visually appealing icon"
+        // so it reads as the better, larger icon
         wm.damage.core.gfx.IconPaint.draw(g, icons(), wm.damage.core.gfx.IconNames.forKind(w.icon),
             r.x + 8, r.y + 4, 56, w.icon, Level.HEAD)
         val tx0 = r.x + 72
         // Each string of the band is substituted ONCE, here, and that one string is what is
-        // measured, fitted and drawn (0.64 R1). The three decisions below — where the name ends,
+        // measured, fitted and drawn. The three decisions below — where the name ends,
         // whether line one fits and where a right-aligned one starts, whether the detail is cut —
-        // were taken on the raw string while `draw` drew the substituted one. A character the
+        // are taken on that string, never the raw one `draw` would substitute. A character the
         // face lacks that measures nothing by itself (a joiner, a variation selector, a control
         // code) becomes a `?` with an advance, so the drawn string is the wider one: a line one
-        // placed by its raw width ran right of the band, into the rail's columns and past the
-        // rect that is damaged, and a detail that fit raw was cut with no mark.
+        // placed by its raw width would run right of the band, into the rail's columns and past the
+        // rect that is damaged, and a detail that fit raw would be cut with no mark.
         val name = Draw.dynamic(text, w.name.uppercase(), fRowB)
         draw(g, tx0, r.y + 8, name, Level.HEAD, fRowB)
         // right-aligned first line, bounded so it can never overrun the name
-        // (an unbounded draw was a silent-overlap finding); overflow gets the
+        // (an unbounded draw would overlap it silently); overflow gets the
         // drawn mark — the lens is the reveal, the mark says "more exists"
         val nameEnd = tx0 + text.measure(name, fRowB) + 16
         val l1Max = r.right - 16 - nameEnd
@@ -148,7 +148,7 @@ class MainSurface(
             drawFit(g, nameEnd, r.y + 8, l1, Level.BODY, fRow, l1Max - 16)
             Icons.tri(g, r.right - 14, r.y + 13, 11, Level.DIM)
         }
-        // line two sits below line one's MEASURED ink (review §29): 34 at
+        // line two sits below line one's MEASURED ink: 34 at
         // 100 %, lower as the chrome face grows
         val y2 = Draw.lineBelow(text, fRowB, r.y + 8, r.y + 34)
         if (s.detail.isNotEmpty()) {
@@ -156,14 +156,14 @@ class MainSurface(
             // room for its mark: the 4 px lead the mark is drawn at, the mark, and clear columns
             // after it. What stands to its right is the progress blocks' left edge when the row
             // has a progress, and the band's own right edge when it has none.
-            // Until 0.64 the detail ran 12 px INTO the first block (the blocks are filled after
-            // it) with its mark under that block, and with no progress it ran to the band's edge
-            // with its mark in the rail's columns, where the next full repaint cleared it: a cut
+            // A detail run 12 px INTO the first block (the blocks are filled after
+            // it) would have its mark under that block, and with no progress one run to the band's
+            // edge, its mark in the rail's columns, where the next full repaint clears it: a cut
             // with no mark either way (`CLAUDE.md`, No Truncation). Glyphs under a block also
             // keep the band out of the texture cache: measured on the simulator, 2.4 KB of
             // pixels where the same band ships as a 52 B base and three draws (`OverlayCachedPaintTest`);
-            // the two 2.2 KB paints of Main on glass on 2026-11-10 are read as this, inferred —
-            // the journal does not hold the string (`HANDOFF.md` §75.3).
+            // two 2.2 KB paints of Main seen on glass are read as this, inferred —
+            // the journal does not hold the string.
             val edge = if (s.progress != null) r.right - 212 else r.right
             val dMax = edge - 20 - tx0
             val detail = Draw.dynamic(text, s.detail, fRow)
@@ -175,8 +175,8 @@ class MainSurface(
 
     private fun draw(g: Gray8, x: Int, y: Int, str: String, lv: Int, f: FontSpec) {
         // Main's rows carry EXTERNAL text (summaries from tmux sessions, book
-        // titles): substitute-not-throw, like Chrome (review 2026-09-01 L1 —
-        // a CJK session name threw mid-repaint and left the content half
+        // titles): substitute-not-throw, like Chrome (a throw on, say, a CJK
+        // session name mid-repaint would leave the content half
         // painted). Our own symbol literals stay guarded by tools/lint.py.
         text.draw(g, (x / 4) * 4, (y / 2) * 2, Draw.dynamic(text, str, f), f, lv)
     }
@@ -188,9 +188,9 @@ class MainSurface(
      *  text is always REACHABLE (focus the row and the lens shows it) — that is
      *  what NO TRUNCATION requires; the mark advertises the rest (§4.2). */
     private fun drawFit(g: Gray8, x: Int, y: Int, str: String, lv: Int, f: FontSpec, maxW: Int) {
-        // SANITIZE FIRST, then fit: the old order measured the raw string and
-        // drew the substituted one, so the fit was computed against glyphs
-        // that were never drawn. The cut is the shared code-point-boundary
+        // SANITIZE FIRST, then fit: a fit measured on the raw string while
+        // the substituted one is drawn is computed against glyphs that are
+        // never drawn. The cut is the shared code-point-boundary
         // binary search (Draw.prefix) — a walk from the end measured O(n²)
         // substrings of a long summary on the shell loop.
         val s = Draw.dynamic(text, str, f)

@@ -8,19 +8,19 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q5 (the spec's §4.1, §5 F1 and F3; decisions A.4; S1-2 R0 §3): the PC's filesystem provider
+ * The PC's filesystem provider
  * behind the one job slot ([FilesJobs]). Every PC caller receives this, never the bare provider: the PC's glasses
- * presenter (today's calls, A.4), `FilesService` on the window channel (so the phone's glasses meet the same slot),
+ * presenter, `FilesService` on the window channel (so the phone's glasses meet the same slot),
  * and the web's program ops. Reads (locations, listings, viewers, the trash's listing) pass through untouched.
  *
- * The cut's clipboard is cleared in ONE place (R0 §3): when a move — the paste of a cut, from any caller — has landed,
+ * The cut's clipboard is cleared in ONE place: when a move — the paste of a cut, from any caller — has landed,
  * [onMoved] (the core's clear, expecting the clip it took) is told its source path. A clip changed meanwhile wins.
  */
 class SlottedFiles(
     /** The provider the slot is in front of (`LocalFilesProvider` on the PC). */
     val raw: FilesProvider,
     val jobs: FilesJobs,
-    /** S1-2 R0 §3: a move of [String] (the source path) has landed — the core clears a cut clip that names it. */
+    /** A move of [String] (the source path) has landed — the core clears a cut clip that names it. */
     private val onMoved: (String) -> Unit = {},
 ) : FilesProvider by raw {
 
@@ -51,7 +51,7 @@ class SlottedFiles(
 
     /** A folder's size for the glasses (the PC's own, and the phone's through the window channel). It writes nothing:
      *  the supervisor may end it, and the caller waits for the job's END, not the call's — so a stalled `du` frees the
-     *  surface that asked, with the supervisor's words, while the call stays in its own thread (L1 R1 B7). */
+     *  surface that asked, with the supervisor's words, while the call stays in its own thread. */
     override fun du(path: String): Long {
         val got = java.util.concurrent.CompletableFuture<Long>()
         start("Stats '${name(path)}'", "counting") { h ->
@@ -63,10 +63,10 @@ class SlottedFiles(
     }
 
     /**
-     * A job for a program op: the slot is taken now, on the caller's thread ([FilesJobs.Busy] with today's words while
+     * A job for a program op: the slot is taken now, on the caller's thread ([FilesJobs.Busy] with the slot's busy line while
      * another runs), and [work] runs on a thread of its own after the op is answered; its return is the job's answer,
      * a throw its failure. Returns the job's id. A thread per job (the slot keeps them one at a time): a read-only job
-     * the supervisor ended may stay stalled in its call without holding up the next (L1).
+     * the supervisor ended may stay stalled in its call without holding up the next.
      */
     fun start(label: String, phase: String, work: (FilesJobs.Handle) -> JsonElement?): String {
         val h = jobs.begin(label, phase)

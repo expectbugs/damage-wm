@@ -13,10 +13,10 @@ import wm.damage.core.web.Devices
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §10.3, §10.8; the spec's §6 "The first approval"): the device table as a
+ * `CONTRACT.md` §10.3, §10.8: the device table as a
  * PC-served scope of the `app` lane — its description (the approved devices and the waiting pages, never a hash) and
  * its actions at level full, never queued (`(conn, k)`): `approve {code, level}`, `deny {code}`, `revoke {id}`,
- * `rename {id, name}`. The command line ([DeviceCli]) and, from P7, the desk page's devices view are its clients; the
+ * `rename {id, name}`. The command line ([DeviceCli]) and the desk page's devices view are its clients; the
  * level is checked by [AppNet] at apply time, before [act].
  */
 class DevicesCore(val table: Devices) {

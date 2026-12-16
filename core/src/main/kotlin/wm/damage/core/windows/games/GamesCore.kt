@@ -31,10 +31,10 @@ import wm.damage.core.windows.games.kit.Money
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-5, stage G (the lean spec's §4.4): Games' core. Its world lives in the PC record as `rec.games.<item>`: the
+ * Games' core. Its world lives in the PC record as `rec.games.<item>`: the
  * tournament in play (`table`: the table's own record and his figures at it; removed between tournaments), the
  * `bankroll`, the `world` (its seed and counters) and one `char.<id>` per character, beside the eight rows. One engine
- * host writes them (the glasses' presenter, `GamesGlasses`, at the settle points of the spec's §3); no apply rule. No
+ * host writes them (the glasses' presenter, `GamesGlasses`, at its settle points); no apply rule. No
  * pixels here.
  */
 class GamesCore : WindowCore {
@@ -76,7 +76,7 @@ class GamesCore : WindowCore {
         put("summary", summaryJson(summary(state)))
     }
 
-    /** The table's record with his figures at it (what the window blob held beside the table before the conversion). */
+    /** The table's record with his figures at it. */
     class Tournament(val table: HoldemTable, val mySeat: Int, val myStake: Int, val myCashedOut: Int, val myFee: Int,
                      val castStake: Map<Int, Int>, val bgOwed: Int, val cashOutPending: Boolean)
 
@@ -178,8 +178,8 @@ class GamesCore : WindowCore {
             put("cashOutPending", t.cashOutPending)
         }
 
-        /** The table item read back; null when its table will not replay. The figures are read as tolerantly as the
-         *  window blob's were (one malformed entry drops that entry, not the table). */
+        /** The table item read back; null when its table will not replay. The figures are read
+         *  tolerantly (one malformed entry drops that entry, not the table). */
         fun tournamentOf(o: JsonObject): Tournament? {
             val t = (o["table"] as? JsonObject)?.let(HoldemTable::load) ?: return null
             return Tournament(t, (int(o["mySeat"]) ?: 0).coerceIn(0, t.occupants.size - 1), int(o["myStake"]) ?: 0,

@@ -7,14 +7,11 @@ import wm.damage.core.gfx.IconKind
 import wm.damage.core.geom.Rect
 
 /**
- * WHY the shell is focusing a window — Adam's general rule, 2026-09-04
- * (`HOLDEM.md` §3, verdict 35): *"Going to Games from the switcher should
- * auto-resume… Going to Games from Main should present the Games List…
- * Similarly, going to Tmux from Main should present a list of sessions, but
- * Switcher to Tmux should go directly into the last session where I left
- * off."*
+ * WHY the shell is focusing a window (`HOLDEM.md` §3, verdict 35): from the
+ * switcher a window resumes where he left it; from Main it presents its root
+ * list (Games: the Games List; Tmux: the list of sessions).
  *
- *  - [SWITCHER]  resume the level the window is on. The pre-2026-09-04 behaviour.
+ *  - [SWITCHER]  resume the level the window is on.
  *  - [MAIN]      go to the window's ROOT level (its chooser). Per-item state is
  *                KEPT — the entry point moves, the stored item state does not.
  *  - [DEEP_LINK] a hand-off or a notice tap: [DamageWindow.open] decides, and
@@ -47,7 +44,7 @@ abstract class DamageWindow(val id: String, val name: String, val icon: IconKind
     /** Wants attention: the top divider's ticks + switcher dirty tick (§4.1). */
     var dirty: Boolean = false
 
-    /** The per-app typography override (Style.kt, 2026-08-31), SET BY THE
+    /** The per-app typography override (Style.kt), SET BY THE
      *  SHELL from Settings → <app> → Font/Font size/Font style. Windows route
      *  EVERY FontSpec they measure or draw with through this — their local
      *  draw helpers are the natural chokepoint — so wrap and render always
@@ -63,14 +60,14 @@ abstract class DamageWindow(val id: String, val name: String, val icon: IconKind
      *  it unavailable/stale in Main when a need is unmet, and says so. */
     open val needs: Set<Need> = emptySet()
 
-    /** §2 per-app height (archive/REFINEMENT.md, 2026-08-31): the height mode this
+    /** §2 per-app height (archive/REFINEMENT.md): the height mode this
      *  window prefers (e.g. 480 for Reader), or null to follow the global
      *  Size setting. Applied when the window takes FOCUS — commit, never a
      *  switcher preview (§4.3 rule 1) — at the cost of one keyframe. */
     open val preferredHeight: Int? get() = null
 
     /** Rows this window contributes to the Settings window under its own
-     *  category (Adam, 2026-08-31: Settings organized by category — Global,
+     *  category (Settings is organized by category — Global,
      *  then one per app). Same contract as host rows: options cycle while
      *  adjusting, the choice is staged, [HostSetting.apply] runs on the tap
      *  that keeps it, on the shell loop. Return STABLE instances — the
@@ -83,7 +80,7 @@ abstract class DamageWindow(val id: String, val name: String, val icon: IconKind
     abstract fun restoreState(state: JsonObject)
 
     /**
-     * Per-ITEM state records (EXPLOSION §16.4a, agreed 2026-09-01): sub-key →
+     * Per-ITEM state records (EXPLOSION §16.4a): sub-key →
      * blob, saved individually as `window.<id>.<subKey>` in this device's
      * store. Sub-keys are stable item identifiers ("book.<id>"). The shell
      * removes any stored sub-key this map no longer contains (and that it
@@ -96,7 +93,7 @@ abstract class DamageWindow(val id: String, val name: String, val icon: IconKind
     open fun restoreSubState(subKey: String, state: JsonObject) {}
 
     /**
-     * §16.1 deep link (agreed 2026-09-01): open this window AT [target] — an
+     * Deep link: open this window AT [target] — an
      * OPAQUE per-window string (Mail: a message id · Reader: "book:<id>").
      * Called on the shell loop, AFTER activation, on the COMMIT path only —
      * never for a switcher preview (§4.3 rule 1). The window synthesizes its
@@ -114,7 +111,7 @@ abstract class DamageWindow(val id: String, val name: String, val icon: IconKind
      * Lifecycle. Preview is a RENDER, never an ACTIVATION (§4.3 rule 1):
      * activate() runs ONLY on commit — never while the switcher previews.
      *
-     * [from] is Adam's general rule of 2026-09-04 (`HOLDEM.md` §3):
+     * [from] carries the rule of `HOLDEM.md` §3:
      * **switcher = resume, Main = the window's root list.** A window with
      * more than one base function presents its chooser when entered from
      * MAIN and stays exactly where it was for every other source. The rule
@@ -141,11 +138,11 @@ abstract class DamageWindow(val id: String, val name: String, val icon: IconKind
     open fun contentPlanes(content: Rect): List<Pair<Rect, Int>> = emptyList()
 
     /**
-     * Music's motion update, stage L (`WindowLanes.kt`): the held lanes this window wants the glasses to animate now —
-     * rects inside [content] (the safe rect in the window's exclusive mode) it keeps painting as today while the glasses
+     * The held lanes this window wants the glasses to animate now (`WindowLanes.kt`) —
+     * rects inside [content] (the safe rect in the window's exclusive mode) it goes on painting while the glasses
      * draw them on their own clock, each inside one plane — or null. Called
      * on the loop at each pump while this window is in front (WINDOW mode focused, or exclusive), no overlay, list or
-     * transition over it, and [ShellServices.lanesInForce]. Only Music implements it in this update.
+     * transition over it, and [ShellServices.lanesInForce]. Only Music implements it.
      */
     open fun lanes(content: Rect): LaneSpec? = null
 
@@ -222,24 +219,24 @@ sealed interface WindowView {
         /** Tap descends to the window's actions level (§4.6). */
         val onTap: () -> Unit,
         /** Lines moved per ring notch — the window's setting (archive/REFINEMENT.md
-         *  §3b, 2026-08-31: one line per notch was far too little in a book;
+         *  §3b: one line per notch is far too little in a book;
          *  coarse steps are the design because cost is ack-dominated). */
         val stepLines: () -> Int = { 1 },
-        /** Firmware-style scroll acceleration (§0's reversal, 2026-08-30):
+        /** Firmware-style scroll acceleration:
          *  fast successive notches in one direction multiply the step. The
          *  ramp itself lives in the shell (Shell.docAccelFactor). */
         val accel: () -> Boolean = { false },
-        /** Page staging (`HANDOFF.md` §66, contract 2): the identity of the layout [paintLine]
+        /** Page staging (contract 2): the identity of the layout [paintLine]
          *  paints from — the same object for as long as every line's pixels stay the same, a new
          *  one after a relayout, a rescale or another document. With it the shell pre-renders the
          *  next and previous notch's lines as cached images and turns a notch into one draw; null
          *  (the default) stages nothing. */
         val contentKey: () -> Any? = { null },
-        /** SCR S1a (D114 C 4): the notch toward the end that reaches it, or would pass it, calls this instead of moving — a
+        /** The notch toward the end that reaches it, or would pass it, calls this instead of moving — a
          *  document that ends in another view (Tmux's scrollback ends in the live pane). It changes the window's state;
          *  the shell composes after it. Null (the default): the document stops at its end. */
         val onPastEnd: (() -> Unit)? = null,
-        /** SCR S1b (D114 C 7): [paintLine] paints this line as a picture — pixels no text or icon draw carries, so a strip of
+        /** [paintLine] paints this line as a picture — pixels no text or icon draw carries, so a strip of
          *  them is kilobytes. With `Slide fill` auto such a strip follows the translation that exposed it instead of riding in
          *  its flush, and the page moves at once. */
         val picture: (line: Int) -> Boolean = { false },
@@ -269,37 +266,36 @@ interface ShellServices {
     fun requestRender(window: DamageWindow)
     fun setOperation(op: String)
 
-    /** Music's motion update, stage L: true while this session can run held lanes ([DamageWindow.lanes]) — ladder stage 5
+    /** True while this session can run held lanes ([DamageWindow.lanes]) — ladder stage 5
      *  on a bit-11 build, the 256 KiB session's slice, the cache count readable, a mirror that models the engine, and the
      *  lanes not off for the session. A window paints the look its lanes draw while it is; otherwise as below stage 5. */
     fun lanesInForce(): Boolean = false
     /** Stage S: the window in front's lanes are open on the glasses now (their cells held): read at a paint, on the loop. */
     fun lanesHeld(): Boolean = false
-    /** Stage W (D54 item 6): how long a frame of [bytes] takes to show, by the transport's own running estimate (its floor and
+    /** How long a frame of [bytes] takes to show, by the transport's own running estimate (its floor and
      *  its time a KB) — what a repaint meant to land on a moment is sent ahead by. */
     fun flushMs(bytes: Int): Long = 70L
     /** Stage WF: a line of the journal about the window's lanes, said once a session. */
     fun laneSay(why: String) {}
 
-    /** Raise an internal notification (§4.5). The §16.5 signature (2026-09-01):
+    /** Raise an internal notification (§4.5):
      *  [thread] is the coalescing key (same source+thread replaces/merges),
      *  [appId] names the window a tap opens, [target] deep-links INTO it
-     *  (§16.1) — tap = commit + activate + open(target).
-     *  [answer] (P7 item 2, OS-2): the notice answers Adam's own gesture (a refused tap, a typed line
+     *  — tap = commit + activate + open(target).
+     *  [answer]: the notice answers Adam's own gesture (a refused tap, a typed line
      *  nothing took, an open that failed). It is shown whatever Global `Notify · Damage` says — that row
      *  gates the WM's own courtesy events — and, naming no app, a tap on it only dismisses it. */
     fun notifyInternal(source: String, body: String, urgent: Boolean = false,
         appId: String? = null, thread: String = "", target: String? = null, answer: Boolean = false)
 
     /**
-     * §16.11 floating context menu (Adam's Files design, 2026-09-01: "a tap
-     * should work like a right-click"). Opens [spec] at plane 0 over the
-     * focused window's content; scroll moves its cursor, tap commits (the
+     * Floating context menu (a tap works like a right-click). Opens [spec]
+     * at plane 0 over the focused window's content; scroll moves its cursor, tap commits (the
      * spec's onCommit runs after the menu closed), double-tap cancels. The
      * cursor opens on row 0 — put the primary action (Open) there and keep
      * irreversible rows off 0/1 (§1.7). LOOP-ONLY, WINDOW mode only.
      *
-     * Returns whether the menu actually SHOWED (R2#8): the shell refuses
+     * Returns whether the menu actually SHOWED: the shell refuses
      * outside WINDOW mode, under the switcher — and, when [owner] is given,
      * whenever [owner] is not the focused window (an ASYNC completion must
      * never open its menu over someone else's content). A false return is the
@@ -311,7 +307,7 @@ interface ShellServices {
     }
 
     /**
-     * POP P6c (ruling 4): open the card of the deck at [address] (`decks/<id>`) — fetched by its address as a notice's card is, and
+     * Open the card of the deck at [address] (`decks/<id>`) — fetched by its address as a notice's card is, and
      * opened through the one path a notice's tap takes, over [owner] while it is still in front; nothing is sent to the record. A
      * live ask opens its ask instead. [otherwise] runs (on the loop) where the PC reads no card there, or this host fetches none.
      * Returns words for the window to show while the card cannot come now (the PC out of reach, the panel dark), else null.
@@ -319,7 +315,7 @@ interface ShellServices {
     fun openCard(address: String, owner: DamageWindow? = null, otherwise: () -> Unit): String? { otherwise(); return null }
 
     /**
-     * CONFIRM (`POPOVER.md` §4.3; D96): ask [c] in the one confirm — its body whole, Cancel at rest, the act under it; asked
+     * CONFIRM (`POPOVER.md` §4.3): ask [c] in the one confirm — its body whole, Cancel at rest, the act under it; asked
      * twice where [Confirm.double] says so ([ConfirmSpec]). [onAct] runs on the loop, once, after the box closed;
      * it acts on what it CAPTURED at this call and re-reads no target; what has gone by then is refused by the act's own
      * door, in words. Any other end of the box runs nothing (the journal says which). [openMenu]'s refusals, and its answer:
@@ -329,7 +325,7 @@ interface ShellServices {
         ConfirmSpec(c, again = { check(openMenu(it, owner)) { "'${c.title}' could not ask again: nothing done" } }, onAct = onAct), owner)
 
     /**
-     * §4.8 the keyboard (Adam, 2026-09-01): open the ring-driven wireframe
+     * §4.8 the keyboard: open the ring-driven wireframe
      * keyboard over the focused window's content with [spec]'s prompt and
      * draft; `Enter` runs [KeyboardSurface.Spec.onCommit] AFTER the keyboard
      * closed, a cancel hands the draft back through `onCancel`. Same refusal
@@ -341,13 +337,13 @@ interface ShellServices {
         return false
     }
 
-    /** The host's theme-icon source (2026-09-01, Adam: use the desktop theme's
-     *  icons "for everything in DamageWM that uses icons"), or null — callers
+    /** The host's theme-icon source (the desktop theme's icons, for
+     *  everything in DamageWM that uses icons), or null — callers
      *  fall back to the drawn set. */
     fun icons(): wm.damage.core.gfx.IconSource? = null
 
     /**
-     * §4.9 EXCLUSIVE mode (MUSIC.md §8.3, 2026-09-02 — Music Mode is its
+     * §4.9 EXCLUSIVE mode (MUSIC.md §8.3 — Music Mode is its
      * first user): the shell hands the WHOLE panel to [window], which paints
      * it through [DamageWindow.paintExclusive]; every ring input is
      * swallowed except double-tap, which exits back to the window (the
@@ -364,7 +360,7 @@ interface ShellServices {
     fun exitExclusive() {}
 
     /**
-     * §16.2 window hand-off (agreed 2026-09-01): focus window [id] — a full
+     * Window hand-off: focus window [id] — a full
      * COMMIT (recency, activation, notices marked read) — and, when [target]
      * is given, open it there via [DamageWindow.open]; an unresolvable target
      * is reported loudly and the window stays at its root. Pushes the back
@@ -377,12 +373,12 @@ interface ShellServices {
     /** Run [action] ON THE SHELL LOOP. Background work (IO, layout) computes
      *  off-loop, then applies its state mutations here — windows' view-facing
      *  fields are read by the loop every frame, and mutating them from an IO
-     *  coroutine was review round 1's biggest reader race. */
+     *  coroutine is a reader race. */
     fun runOnShell(action: () -> Unit)
 
     /** [runOnShell] for a push whose newest instance SUPERSEDES the older ones (a provider's
-     *  snapshot, a state line, a playback tick, a restore's result) — 2026-11-08,
-     *  `HANDOFF.md` §72. While no session is live the shell keeps only the latest action per
+     *  snapshot, a state line, a playback tick, a restore's result).
+     *  While no session is live the shell keeps only the latest action per
      *  [key] and runs the held ones when the next session is up. So a listener that keeps
      *  pushing through hours without glasses holds one closure per key, not one per push.
      *  A live session runs it at once, like [runOnShell]. Discrete events (an announcement, an
@@ -390,12 +386,12 @@ interface ShellServices {
      *  the window's id as a prefix ("tmux.frame"). */
     fun runOnShell(key: String, action: () -> Unit) = runOnShell(action)
 
-    /** Build S1-2 Q3 (the spec's §2.1): a glasses presenter's formatter for the PC record's notices that name its
+    /** A glasses presenter's formatter for the PC record's notices that name its
      *  window [app] — what the box shows of a record's body (Torrents: the name fitted to its face, as its own raise
      *  did), run on the loop; null removes it. A host with no notice record ignores it. */
     fun noticeFormatter(app: String, format: ((wm.damage.core.app.NoticeRecord) -> String)?) {}
 
-    /** Build C4 K5 (`FIRMWARE.md` §8.9; decisions D84 item 4): the window whose player is Damage's own offers the beats of
+    /** `FIRMWARE.md` §8.9: the window whose player is Damage's own offers the beats of
      *  what plays — [offer] is asked on the loop once a pump, only while the Global row `Pulse` is on and may send (so what
      *  it asks for, it loads then alone), and answers null where nothing plays there (or the place stands still). null
      *  removes it. The shell owns the fit, the chain and the sending. */
@@ -412,7 +408,7 @@ interface ShellServices {
 }
 
 /**
- * POP P4s (D96; P4aF, D110): how a window of the glasses asks before an act, [w] in front (null: Settings is, over one of its
+ * How a window of the glasses asks before an act, [w] in front (null: Settings is, over one of its
  * rows): [c] (the core's `confirmOf` where there is one; null asks nothing and acts at once) in the one confirm. [act] holds
  * what it acts on from THIS call, so it means what the box said; nothing is asked again at the tap — what has gone by then the
  * provider refuses in its own words. False where the box did not open: the caller says so.
@@ -423,7 +419,7 @@ fun ShellServices?.ask(w: DamageWindow?, c: Confirm?, act: () -> Unit): Boolean 
 }
 
 /**
- * CONFIRM's box (stage P4a; `POPOVER.md` §4.3, D96): a form of MENU on the shell's one stack that carries the [confirm] it asks
+ * CONFIRM's box (`POPOVER.md` §4.3): a form of MENU on the shell's one stack that carries the [confirm] it asks
  * — its title, its body whole, Cancel at rest, the act one notch away. A tap on the act runs `onAct`, once, after the box
  * closed; where [confirm] asks twice ([Confirm.double]) the first tap opens the [second] step through `again`, and a close
  * between the two forgets the first. Any other end of the box runs nothing. Opened by [ShellServices.openConfirm].
@@ -434,7 +430,7 @@ class ConfirmSpec(val confirm: Confirm, val second: Boolean = false, again: (Con
     body = listOf(Block.Text(if (second) "$SECOND\n${confirm.body}" else confirm.body))) {
 
     companion object {
-        /** D96 item 1: Cancel at rest (row 0), the act under it. */
+        /** Cancel at rest (row 0), the act under it. */
         const val ACT = 1
         /** The line the second step opens its body with. */
         const val SECOND = "This cannot be undone."

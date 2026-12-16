@@ -15,9 +15,9 @@ import wm.damage.core.windows.reader.ReaderDocs
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P7 (the spec's §2 P7 "Kotlin side"; `CONTRACT.md` §3.1, §5, §9.2; `INTERFACES.md` W-01, W-21,
- * W-30): the PC-served scopes the web client reads beside the record —
- *  - `desc/main`: Main's cards (converted windows only: one card, Reader, P§16.3 item 11), each with its summary, and
+ * `CONTRACT.md` §3.1, §5, §9.2; `INTERFACES.md` W-01, W-21,
+ * W-30: the PC-served scopes the web client reads beside the record —
+ *  - `desc/main`: Main's cards (converted windows only), each with its summary, and
  *    the device names a page shows for a writer (`who`); described again when Reader's record moves;
  *  - `desc/reader`: Reader's description (the shelf's root, the actions with their levels);
  *  - `reader/<level>`: one of Reader's levels — `shelf`, `folder:<path>`, `book:<id>` (its chapters and text length),
@@ -28,11 +28,11 @@ import wm.damage.core.windows.reader.ReaderDocs
  * shelf is not described again at every save point; it is described again when the shelf scan or the reader index
  * moves. A part never changes while its file does not, so it is described once per ask.
  *
- * Build S1-2, package Q2 (the spec's §2.2, §2.5): `desc/main` carries one card per converted window — Reader's from
+ * `desc/main` carries one card per converted window — Reader's from
  * here, every other window's from the card its host builder handed the lane (`AppNet.serve`, [cards]), in the window
  * registry's order — each with its summary from that window's core.
  *
- * Build S1-5, stage W (the lean spec's §6 row W, §5 "The page"): `desc/settings`, every setting in one description —
+ * `desc/settings`, every setting in one description —
  * Settings' own rows ([SettingsCore.describe]: Global, Animations by tier, Bastion, each app's style rows) with each
  * converted window's own rows (its registry entry's `rows` hook) first in that app's category, as the glasses' Settings
  * lists an app's own rows before its style rows. Described again when a change touches an item one of its rows reads.
@@ -46,7 +46,7 @@ class PcScopes(
     /** The diagnosis' own lines (connections, the bundle); null = no diagnosis served. */
     private val diag: (() -> JsonObject)? = null,
     private val minLevel: (String) -> String = AppHost::minLevel,
-    /** S1-2 Q2: the other converted windows' cards (`AppNet.cards`), on this provider's describer. */
+    /** The other converted windows' cards (`AppNet.cards`), on this provider's describer. */
     private val cards: () -> List<JsonObject> = { emptyList() },
 ) : AppNet.Described {
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
@@ -65,7 +65,7 @@ class PcScopes(
     }
 
     override fun gate(scope: String): AppNet.Gate? = when {
-        // fix round 2, ruling 2.1: the service scans its shelf at its start only; a visit to the shelf, or to Main's
+        // the service scans its shelf at its start only; a visit to the shelf, or to Main's
         // card that counts it, asks for a scan (on the scan's own IO job, unless one is running; its listener describes
         // both again). Never from `describe`: the scan's listener calls it, so the scan would repeat without end
         scope == MAIN -> AppNet.Gate(null, Levels.VIEW).also { reader.libraryChanged() }
@@ -180,7 +180,7 @@ class PcScopes(
         const val MAIN = "desc/main"
         const val READER = "desc/reader"
         const val DIAG = "diag"
-        /** S1-5 W: every setting (the Settings page). */
+        /** Every setting (the Settings page). */
         const val SETTINGS = "desc/settings"
         /** A Reader level: `reader/` + the level's address. */
         const val LEVEL = "reader/"
@@ -189,7 +189,7 @@ class PcScopes(
 
         private val PART = Regex("^reader/book:([0-9a-f]{1,64})/part:(\\d{1,6})$")
 
-        /** Reader's card's availability from its library's state (R-b H1: the health record's `sources` line reads
+        /** Reader's card's availability from its library's state (the health record's `sources` line reads
          *  it too). */
         fun availability(state: String): String = when (state) {
             "ok" -> "live"

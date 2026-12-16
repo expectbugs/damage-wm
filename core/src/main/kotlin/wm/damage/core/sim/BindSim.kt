@@ -69,7 +69,7 @@ class BindSim(private val motion: MotionSim, private val effects: () -> Boolean 
      *  entries and lists stay in memory; the next accepted mode 27 empties them. */
     fun releasePoint() { live = false; seq = 0 }
 
-    /** Tests only (decisions AZ.3): a lens that took [s] matched events since its last release point — what an earlier
+    /** Tests only: a lens that took [s] matched events since its last release point — what an earlier
      *  process's session left on it. No wire semantics change. */
     internal fun seqForTest(s: Int) { seq = s and 0xFFFF; matched = s.toLong() }
 
@@ -129,12 +129,12 @@ class BindSim(private val motion: MotionSim, private val effects: () -> Boolean 
         val l = lists[e.list]
         fun body(outcome: Int, reason: Int = 0, p: IntArray? = null, wrapped: Boolean = false): ByteArray = Pb.cat(
             Pb.v(1, s), Pb.v(2, devType), Pb.v(3, id), Pb.v(4, ei), Pb.v(5, outcome),
-            Pb.v(6, reason),                                // §6.5: "1–9 and 15–17" — 0 unless refused (C2-decisions I.7)
+            Pb.v(6, reason),                                // §6.5: "1–9 and 15–17" — 0 unless refused
             Pb.v(7, e.list), Pb.v(8, l.cursor), Pb.v(9, e.slot),
             if (p != null) Pb.cat(Pb.v(10, p[0] and 0xFFFF), Pb.v(11, p[1] and 0xFFFF), Pb.v(12, p[2] and 0xFFFF),
                                   Pb.v(13, p[3] and 0xFFFF), Pb.v(14, e.prog)) else ByteArray(0),
             Pb.v(15, lens.uptime), Pb.v(16, 0), Pb.v(17, l.mark),
-            // §7.8 (C3): field 18 = 1 when the virtual row is not c' (a drawn ring fire). Ruled (C3, the seventeen): absent otherwise
+            // §7.8 (C3): field 18 = 1 when the virtual row is not c' (a drawn ring fire). Ruled: absent otherwise
             if (wrapped) Pb.v(18, 1) else ByteArray(0))
         // 7: each flag once under the word
         val f = lens.flags
@@ -149,8 +149,7 @@ class BindSim(private val motion: MotionSim, private val effects: () -> Boolean 
             if (motion.slots[e.slot]?.local == true) return body(OUTCOME_REFUSED, REF_LOCAL)
             return body(OUTCOME_DREW)
         }
-        // 9: the new cursor and the parameters, in index order: the first that gives an edge or 12 decides (ruled
-        // 2026-11-18, C2-decisions G.3)
+        // 9: the new cursor and the parameters, in index order: the first that gives an edge or 12 decides (as ruled)
         // §7.8 (C3): a RING list — count 1 with a step is the edge (a tap is not); else c' = (cursor + step) mod count
         // (Euclidean) and the virtual row v = cursor + step, unwrapped
         if (l.ring && l.count == 1 && e.step != 0) return body(OUTCOME_EDGE)
@@ -216,7 +215,7 @@ class BindSim(private val motion: MotionSim, private val effects: () -> Boolean 
      * → SET's program record, its own structure and no `self` (5) — then the write. Returns 0 or the reason; a refusal
      * changes nothing and sends no notify. Not gated: no present, no fid.
      *
-     * While `bind_live` is 0 the table is empty for every reader (C2-decisions I.1): SET's one-slot-per-list test reads
+     * While `bind_live` is 0 the table is empty for every reader: SET's one-slot-per-list test reads
      * no entry, so a re-staging that assigns slots differently after a release point is taken.
      */
     fun op27(lens: Lens, src: ByteArray, inStep: Boolean): Int {
@@ -231,7 +230,7 @@ class BindSim(private val motion: MotionSim, private val effects: () -> Boolean 
         try {
             val f = lens.flags
             if (f and FLAG_DRAW2 == 0) return REF_DRAW2
-            if (f and FLAG_ENGINE == 0) return REF_UNARMED         // ruled 2026-11-18 (C2-decisions G.2): ENGINE, then BIND
+            if (f and FLAG_ENGINE == 0) return REF_UNARMED         // as ruled: ENGINE, then BIND
             if (f and FLAG_BIND == 0) return REF_UNARMED
             // §6.3 (C3): LIST-RING needs EFFECTS (15), after BIND
             val armed = effects() && f and FLAG_EFFECTS != 0
@@ -303,7 +302,7 @@ class BindSim(private val motion: MotionSim, private val effects: () -> Boolean 
     fun setCursor(list: Int, cursor: Int) { if (list != ALL) lists[list].cursor = cursor }
 
     /** §6.5 values (12): a named list's cursor below its count — count 0 while `bind_live` is 0 (the table is empty for
-     *  every reader, C2-decisions I.1), so a COMMIT, DISCARD or SETTLE naming a list is then refused and writes no cursor. */
+     *  every reader), so a COMMIT, DISCARD or SETTLE naming a list is then refused and writes no cursor. */
     fun cursorOk(list: Int, cursor: Int): Boolean = list == ALL || (live && cursor < lists[list].count)
 
     companion object {

@@ -5,9 +5,9 @@ import wm.damage.core.util.Log
 
 /**
  * Every query the music system runs against Postgres `g2cc` (`MUSIC.md`
- * §9.1 — tables verified 2026-09-02: tracks · track_meta · playlists ·
+ * §9.1 — tables verified: tracks · track_meta · playlists ·
  * playlist_tracks · lyrics · play_history · player_state). Damage is the
- * only writer from now on; migrations are ADDITIVE only and recorded in
+ * only writer; migrations are ADDITIVE only and recorded in
  * `damage_schema`. The SQL here re-states the G2CC facts in our own words
  * (`music.ts`, `resolver.ts`, `playlists.ts`, `lyrics.ts` read for
  * semantics, never pasted).
@@ -40,7 +40,7 @@ class MusicDb(private val db: Db, private val libraryDirs: List<String>) {
     /** A cheap fingerprint of the catalog's SHAPE: the tracks, their
      *  profiles, the playlists, and the count of found lyrics (a new
      *  `hasLyrics` bit). Deliberately NOT lyric fetch stamps or play history
-     *  (review 2026-09-02: each lookup and each play forced a full rebuild
+     *  (each lookup and each play would force a full rebuild
      *  and a whole-catalog push) — `recent` is served live. */
     fun catalogVersion(): String {
         val r = db.query(
@@ -372,7 +372,7 @@ class MusicDb(private val db: Db, private val libraryDirs: List<String>) {
         val r = byId ?: db.query(
             // the legacy key: setLyrics writes an empty artist as "(unknown)" (the unique index
             // cannot hold NULL/empty usefully), so the read accepts BOTH forms — the raw one
-            // for G2CC-era rows, the normalized one for ours (ultrareview 2026-09-02)
+            // for G2CC-era rows, the normalized one for ours
             "SELECT synced, plain, found, coalesce(source,'') AS source FROM lyrics WHERE lower(artist) IN (lower(?), lower(?)) AND lower(track) = lower(?) AND duration_s = ?",
             t.artist, t.artist.ifEmpty { "(unknown)" }, t.title, durKey(t.durMs)).firstOrNull() ?: return null
         if (!r.bool("found")) return Lyrics(source = r.str("source").ifEmpty { "lrclib" }, synced = null, plain = null)

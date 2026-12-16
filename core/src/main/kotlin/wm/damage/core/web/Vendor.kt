@@ -5,7 +5,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, piece B12: the terminal emulator a desk browser's Tmux page loads — `@xterm/xterm` (MIT; read from the
+ * The terminal emulator a desk browser's Tmux page loads — `@xterm/xterm` (MIT; read from the
  * jar's own `LICENSE` and `package.json`), served from the build's dependency `org.webjars.npm:xterm__xterm` (one pin
  * in the version catalog, run time only, in the desktop module), never a copy in the tree. Core reads it through
  * [VendorSource] beside `FontSource`; the PC's two builders give [ClassPathVendor]; the phone gives none (404).

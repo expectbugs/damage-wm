@@ -22,7 +22,7 @@ import wm.damage.core.web.Uploads
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q5 (the spec's §4; `CONTRACT.md` §11.1, §12): Files on the PC, made once per process by both host
+ * Files on the PC (`CONTRACT.md` §11.1, §12), made once per process by both host
  * builders (`runShell` and `hostOnly`): the one job slot, the provider behind it that every PC caller receives
  * ([slotted]: the PC's glasses, `FilesService` for the phone, the web's ops), the core on the PC record (its own writes
  * — the cut's clear after a paste — as device [DEVICE]), the PC-served scopes, the program ops, the blobs and Main's
@@ -44,7 +44,7 @@ class FilesPc(
     /** The core's own source on the PC record: the shared rows the scopes sort by, and the clipboard's clear. */
     val coreSource: LocalWindowSource = LocalWindowSource(core, HostBackend(host, DEVICE, OpQueue.newStream()))
     val slotted: SlottedFiles = SlottedFiles(raw, jobs, onMoved = { src -> coreSource.act(FilesCore.clearCutDraft(src)) })
-    /** The lane Files is served on ([serveOn]): its held scopes say which folders a job's end reads again (L1 F10). */
+    /** The lane Files is served on ([serveOn]): its held scopes say which folders a job's end reads again. */
     @Volatile private var net: AppNet? = null
     val scopes: FilesScopes = FilesScopes(core, slotted, jobs, { coreSource.state() }, { booksDir },
         held = { net?.held() ?: emptySet() })
@@ -75,8 +75,8 @@ class FilesPc(
 }
 
 /**
- * Files' program ops from the `app` lane (the spec's §4.1 table; decisions A.7, A.15): each into the filesystem, never
- * queued. A slot action takes the PC's one slot now (refused with today's words while another runs) and runs as a job
+ * Files' program ops from the `app` lane: each into the filesystem, never
+ * queued. A slot action takes the PC's one slot now (refused with the slot's busy line while another runs) and runs as a job
  * after its answer, `Sent{job}`; the page reads its end from the slot. `upload` answers `Sent{upload, job}` and holds
  * the slot until its body ends. An upload never replaces a file: a name that exists is placed under the first free
  * numbered name (`Uploads`).
@@ -158,7 +158,7 @@ class FilesProgram(private val files: SlottedFiles, private val uploads: Uploads
         files.raw.refuseTrashStore(dest, "an upload")
         val h = files.jobs.begin("Upload '$name'", "waiting for the file")
         val id = try {
-            // L1 R1 B6: the body's bytes are the job's progress, so its busy line never says "no progress" while they arrive
+            // the body's bytes are the job's progress, so its busy line never says "no progress" while they arrive
             u.mint(peer.device, conn, Path.of(dest), name, size, onBytes = { h.progress(it, size, "receiving") }) { end ->
                 when (end) {
                     is Uploads.End.Done -> h.done(buildJsonObject {
@@ -172,7 +172,7 @@ class FilesProgram(private val files: SlottedFiles, private val uploads: Uploads
             h.failed(e.message ?: "the upload could not be begun")
             throw e
         }
-        // L1: a ticket whose body never begins (its page went before the PUT) is ended by the supervisor
+        // a ticket whose body never begins (its page went before the PUT) is ended by the supervisor
         h.endAfter(FilesJobs.UPLOAD_WAIT_MS) { u.cancel(id) }
         return ProgramResult.Sent(buildJsonObject { put("upload", id); put("job", h.id) })
     }

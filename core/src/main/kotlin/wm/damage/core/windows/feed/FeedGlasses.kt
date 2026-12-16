@@ -49,11 +49,11 @@ import wm.damage.core.text.Wrap
 import wm.damage.core.util.Log
 import wm.damage.core.windows.feed.FeedCore.Flag
 
-/** The name the window had before its conversion, kept for the sites that name its type (the test sites, the tools). */
+/** The window's other name, for the sites that name its type (the test sites, the tools). */
 typealias FeedWindow = FeedGlasses
 
 /**
- * The compatibility factory (build S1-3 B6): Feed as it was built before its conversion — a [FeedCore] over a record of
+ * The compatibility factory: Feed on its own — a [FeedCore] over a record of
  * its own in memory, and the glasses' presenter over that. The test sites, `--selfcheck` and the tools build Feed this
  * way; the hosts build the presenter over the PC's record or the phone's working copy, where the PC raises the notices.
  */
@@ -64,7 +64,7 @@ fun FeedWindow(text: TextRasterizer, provider: FeedProvider, bg: CoroutineScope,
 }
 
 /**
- * FEED — `FEED.md` (design settled with Adam 2026-09-09): Reddit popular,
+ * FEED — `FEED.md`: Reddit popular,
  * Slashdot, xkcd, SMBC and the 8-Bit Theater archive, on glass.
  *
  *   SOURCES (list, root) ─tap─▶ ITEMS (list) ─tap─▶ ARTICLE / COMIC (doc) ─tap─▶ ACTIONS (list) ─▶ COMMENTS (doc)
@@ -77,12 +77,12 @@ fun FeedWindow(text: TextRasterizer, provider: FeedProvider, bg: CoroutineScope,
  * every completion applies through [ShellServices.runOnShell] behind a
  * sequence, so a late answer never replaces what the user moved to.
  *
- * Build S1-3 B6 (`CONTRACT.md` §11.1, §2.6): the glasses' presenter of Feed's [core]. Read marks, flags, `seen`, pins,
+ * The glasses' presenter of Feed's [core] (`CONTRACT.md` §11.1, §2.6). Read marks, flags, `seen`, pins,
  * browse recents, the archive's and the open article's places and the shared and glasses rows are the core's record
  * items, read through [source] (the PC's record, or the phone's working copy); the fields below stay this presenter's
- * optimistic state, and what input changes goes to the source as ops where it changes today (an open, Flag, Mark
+ * optimistic state, and what input changes goes to the source as ops at the inputs that change it (an open, Flag, Mark
  * unread, Mark all read, Pin, a browse's recents, a Settings commit, a list load's `seen`) — the field first, the op
- * after, so the first flush is today's; the two places at the shell's save point. An entry takes the record's place
+ * after, so the first flush shows it; the two places at the shell's save point. An entry takes the record's place
  * when it is newer than this view's own input there; another device's move never moves an open view. The PC raises the
  * notices (`FeedCore`); this presenter draws the record's through its face. Its local `window.feed` keeps the view.
  */
@@ -107,7 +107,7 @@ class FeedGlasses(
         val strip: Gray8? = null, val stripW: Int = 0,
         /** The block this line came from (article relayouts keep the top by it). */
         val block: Int = -1, val sub: Int = 0,
-        /** B2 (FeedAnchor): where this line's text starts in its block's text (an image's strip: its index). */
+        /** For FeedAnchor: where this line's text starts in its block's text (an image's strip: its index). */
         val off: Int = 0,
     )
 
@@ -258,7 +258,7 @@ class FeedGlasses(
     }
 
     private fun onShell(action: () -> Unit) { services?.runOnShell(action) ?: action() }
-    /** §72: a push whose newest instance supersedes the older ones — held, the latest per key, while no session is live. */
+    /** A push whose newest instance supersedes the older ones — held, the latest per key, while no session is live. */
     private fun onShell(key: String, action: () -> Unit) { services?.runOnShell("feed.$key", action) ?: action() }
 
     private fun dn(s: String, f: FontSpec = fRow): String = Draw.dynamic(tx, s, f)
@@ -334,7 +334,7 @@ class FeedGlasses(
     }
 
     /** A source changed: refresh the cached statuses, count what is new and
-     *  reload the open list (B2: the PC raises the notices, `FeedCore`). */
+     *  reload the open list (the PC raises the notices, `FeedCore`). */
     private fun peek(sourceId: String) {
         val statuses = try { provider.sources() } catch (e: Exception) { Log.w("feed", "sources: ${e.message}"); return }
         val page = try { provider.items(sourceId, 0, PEEK) } catch (e: Exception) { null }
@@ -348,7 +348,7 @@ class FeedGlasses(
         }
     }
 
-    /** B2: the record's Feed notice, drawn as this window's own raise drew it — the body through this window's face,
+    /** The record's Feed notice, drawn as this window's own — the body through this window's face,
      *  the window marked dirty. On the shell loop. */
     private fun formatRecordNotice(rec: wm.damage.core.app.NoticeRecord): String {
         dirty = true
@@ -364,7 +364,7 @@ class FeedGlasses(
         sources = try { provider.sources() } catch (e: Exception) { emptyList() }
     }
 
-    /** The stack is going away while the provider lives on: stop listening (B6: and the source, which outlives this
+    /** The stack is going away while the provider lives on: stop listening (and the source, which outlives this
      *  presenter on the PC). */
     fun detach() {
         active = false
@@ -374,7 +374,7 @@ class FeedGlasses(
         services?.noticeFormatter(id, null)
     }
 
-    // ================================================================ the record (B6)
+    // ================================================================ the record
     /** Per record item (its name): the value this view last sent or took — its own echo is not taken again. */
     private val known = HashMap<String, JsonElement>()
 
@@ -491,11 +491,11 @@ class FeedGlasses(
         if (from == ActivationSource.MAIN) goRoot()
         refreshSources()
         provider.setFocused(openSource)
-        // a restored level below the top loads on the way back (§25 #7)
+        // a restored level below the top loads on the way back
         when (level) {
             Level_.ITEMS, Level_.ACTIONS, Level_.ARTICLE, Level_.COMIC, Level_.COMMENTS ->
                 if (items.isEmpty() && openSource != null && !itemsLoading) loadItems(0)
-                // P7 item 5 (OS-3), step 3: a record naming an item this instance does not hold, while its list is
+                // a record naming an item this instance does not hold, while its list is
                 // loaded — the re-open's one consumer is a list load, which the line above asks only of an empty list
                 else if (pendingOpenItemId != null && items.isNotEmpty()) reloadItems()
             Level_.BINGE, Level_.BINGE_ACTIONS -> if (loaded.isEmpty() && !bingeLoading) ensureBinge()
@@ -575,7 +575,7 @@ class FeedGlasses(
             Level_.BINGE_ACTIONS -> "8bt"
             Level_.FLAGGED -> "flagged"
         }
-        // the staleness surface reaches every level (§30): the source list
+        // the staleness surface reaches every level: the source list
         // says it in its lens; every other level carries it here
         if (level != Level_.SOURCES && stateLine.isNotEmpty()) return "$base · ! ${dn(stateLine, fSmall)}"
         return base
@@ -826,7 +826,7 @@ class FeedGlasses(
                 if (page == null) {
                     itemsState = err ?: "load failed"
                     itemsRetryAt = clock() + RETRY_MS
-                    if (stateLine.isEmpty()) setNotice(itemsState)   // S1-3 fix B2: away, the state line says it once
+                    if (stateLine.isEmpty()) setNotice(itemsState)   // away, the state line says it once
                     scheduleRetryPaint(seq)
                 } else {
                     itemsState = ""
@@ -1048,7 +1048,7 @@ class FeedGlasses(
         services?.openMenu(MenuSurface.Spec(src.name.lowercase(), items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
-    /** POP P4s (D96): the one confirm, over the items it counts: one that arrives while the box is up stays unread. */
+    /** The one confirm, over the items it counts: one that arrives while the box is up stays unread. */
     private fun confirmMarkAllRead(src: SourceStatus) {
         val ids = items.map { it.id }
         val ok = services.ask(this, Confirm("Mark all read?", "The ${ids.size} items of ${src.name} loaded here.", "Mark read")) {
@@ -1096,7 +1096,7 @@ class FeedGlasses(
         }
     }
 
-    /** S1-3 fix B4: the sources these glasses browsed; a source a page is reading is never theirs to forget. */
+    /** The sources these glasses browsed; a source a page is reading is never theirs to forget. */
     private val browsedHere = HashSet<String>()
 
     /** A browsed source that was not pinned goes when its list is left. */
@@ -1184,9 +1184,9 @@ class FeedGlasses(
             for (b in a.blocks) if (b.kind == "img" && b.url !in articleImages && b.url !in articleImageFailed) loadArticleImage(b.url, articleSeq)
         }
         docModel.topLine = docModel.topLine.coerceIn(0, maxOf(0, docLines.size - 1))
-        // B6, and S1-3 J §6 (1): the place an entry took is applied once the ARTICLE's lines exist — applied to the
-        // "loading" layout (title, byline, placeholder) it was clamped to its top and spent, so a restart brought the
-        // article back near its top; the place shown then is what this view knows (not an input: nothing is sent)
+        // the place an entry took is applied once the ARTICLE's lines exist — applied to the "loading" layout (title,
+        // byline, placeholder) it would be clamped to its top and spent, so a restart would bring the article back near
+        // its top; the place shown then is what this view knows (not an input: nothing is sent)
         if (level == Level_.ARTICLE && a != null && !placeSeated) {
             pendingPlace?.takeIf { it.item == openItem?.id }?.let { p -> seatPlace(p) }
             pendingPlace = null
@@ -1195,7 +1195,7 @@ class FeedGlasses(
         }
     }
 
-    // ---- the open article's place (B1 `place`, FeedAnchor) ----
+    // ---- the open article's place (the record's `place`, FeedAnchor) ----
 
     /** The place an entry took from the record, waiting for the article's lines. */
     private var pendingPlace: FeedCore.Place? = null
@@ -1385,9 +1385,8 @@ class FeedGlasses(
     // ================================================================ the comic canvas
     /** The bar's buttons, in traversal order: a notch down from the strip's end
      *  — or one notch UP from its top, the list grammar's wrap — lands on
-     *  `next`, the flip most taps want (Adam, 2026-09-09: "previous, first,
-     *  last, random, menu, and next buttons on the main screen … like the xkcd
-     *  homepage"). A strip that fits above the bar rests on it at once. */
+     *  `next`, the flip most taps want (the xkcd homepage's buttons, `FEED.md`
+     *  §8.2). A strip that fits above the bar rests on it at once. */
     private val BAR = listOf("next", "prev", "random", "first", "latest", "menu")
 
     /** The bar button under focus, or null while panning — for harnesses. */
@@ -1426,9 +1425,8 @@ class FeedGlasses(
     private fun firstEnabledButton(): Int = BAR.indices.firstOrNull { buttonEnabled(it) } ?: BAR.lastIndex
 
     private fun paintComic(g: Gray8, r: Rect) {
-        // a canvas owns EVERYTHING in its rect, the background included: the
-        // first build painted over the list it replaced (the snapshot showed
-        // the item rows through the strip, 2026-09-09 evening)
+        // a canvas owns EVERYTHING in its rect, the background included: painted
+        // over the list it replaces, the item rows would show through the strip
         g.fillRect(r, Level.BG)
         ensureDocLines()
         val barY = r.bottom - BAR_H
@@ -1690,9 +1688,9 @@ class FeedGlasses(
 
     // ================================================================ BINGE
     /**
-     * A new archive sequence: the load in flight with the old one is ended with it. S1-3 J §6 (2): `back()` and a
-     * relayout bumped the sequence and left `bingeLoading` set — the late answer returns early on the sequence, so the
-     * archive entered again never loaded another page until a restart. Every bump goes through here.
+     * A new archive sequence: the load in flight with the old one is ended with it. A bump (`back()`, a relayout) that
+     * left `bingeLoading` set would strand it — the late answer returns early on the sequence, so the archive entered
+     * again would never load another page until a restart. Every bump goes through here.
      */
     private fun newBingeSeq() {
         bingeSeq++
@@ -1728,7 +1726,7 @@ class FeedGlasses(
         }
     }
 
-    // ---- the archive's place (B1 `binge.<src>`) ----
+    // ---- the archive's place (the record's `binge.<src>`) ----
 
     /** Per source, the place this view last sent, took or showed at an entry: a save point sends only a move from it. */
     private val bingeKnown = HashMap<String, Pair<Int, Int>>()
@@ -1778,7 +1776,7 @@ class FeedGlasses(
         pendingBingeAnchor = pos
     }
 
-    /** At the save point: the open article's and the archive's places, each sent when input moved it (L1 C1: stamped
+    /** At the save point: the open article's and the archive's places, each sent when input moved it (stamped
      *  with that input's time — the save point follows the input within one save period). */
     private fun sendPositions() {
         val it = openItem
@@ -2047,7 +2045,7 @@ class FeedGlasses(
     private fun flagItemId(f: Flag): String = reading[f.source]?.flags?.entries?.firstOrNull { it.value === f }?.key ?: ""
 
     // ================================================================ settings
-    /** Settings → Feed (B6: `PC loss` gone with the phone's own engine, B5): every row but Images is a record row,
+    /** Settings → Feed: every row but Images is a record row,
      *  its field set first and its op after; Images is this device's. */
     private val settingsRows: List<HostSetting> by lazy {
         val arts = listOf("auto", "never", "always")
@@ -2083,7 +2081,7 @@ class FeedGlasses(
     override fun appSettings(): List<HostSetting> = settingsRows
 
     // ================================================================ persistence
-    /** The view (per interface: B1's "everything else"); the record's rows are not copied here. The save point sends
+    /** The view (per interface: what the record does not hold); the record's rows are not copied here. The save point sends
      *  the two places first ([sendPositions]). */
     override fun saveState(): JsonObject = buildJsonObject {
         sendPositions()
@@ -2108,9 +2106,9 @@ class FeedGlasses(
         fun s(k: String) = state[k]?.jsonPrimitive?.contentOrNull
         fun i(k: String, d: Int) = state[k]?.jsonPrimitive?.intOrNull ?: d
         fun b(k: String, d: Boolean) = state[k]?.jsonPrimitive?.booleanOrNull ?: d
-        // P7 item 5 (OS-3), step 1: a session start on the SAME instance (a link end, a Silent wake, a rebuild) whose
+        // a session start on the SAME instance (a link end, a Silent wake, a rebuild) whose
         // record names the item this instance holds open, with no re-open armed, keeps the level, the item and its
-        // content — the re-open path below demoted the article to its list and fetched it again. One read of each.
+        // content — the re-open path below would demote the article to its list and fetch it again. One read of each.
         val heldOpen = openItem
         val keepHeld = pendingOpenItemId == null && heldOpen != null &&
             heldOpen.id == s("openItemId") && heldOpen.source == s("openItemSource")
@@ -2135,7 +2133,7 @@ class FeedGlasses(
         if (restoredSrc != null) srcModel.cursor = srcRows().indexOfFirst { (it as? SRow.Src)?.s?.id == restoredSrc }.coerceAtLeast(0)
         if (b("srcMenu", false)) srcModel.cursor = maxOf(0, srcRows().size - 1)
         // an open item is re-resolved when its list loads (a restored level
-        // below the top loads on the way back — §25 #7)
+        // below the top loads on the way back)
         if (!keepHeld && itemId != null && itemSrc != null && (level == Level_.ARTICLE || level == Level_.COMIC || level == Level_.ACTIONS || level == Level_.COMMENTS)) {
             openSource = openSource ?: itemSrc
             openItem = Item(itemId, itemSrc, "", "", kind = if (level == Level_.COMIC) ItemKind.COMIC else ItemKind.LINK)
@@ -2149,8 +2147,8 @@ class FeedGlasses(
      *  loads first, the item re-opens, then this level is restored. */
     private var restoredLevel: Level_? = null
 
-    /** P7 item 5 (OS-3), step 2: every explicit navigation (`goRoot`, `back`, `openItems`, `openOne`) ends a re-open
-     *  the restore armed — its one consumer, a list load, otherwise opened the old article by itself later. */
+    /** Every explicit navigation (`goRoot`, `back`, `openItems`, `openOne`) ends a re-open
+     *  the restore armed — its one consumer, a list load, would otherwise open the old article by itself later. */
     private fun clearPendingOpen() { pendingOpenItemId = null; restoredLevel = null }
 
     // last in the class: every field `fromSource` reaches is initialised by now (a restart's record holds the places)

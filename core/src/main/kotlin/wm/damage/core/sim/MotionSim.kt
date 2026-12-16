@@ -8,7 +8,7 @@ import wm.damage.core.wire.Pb
  * `FIRMWARE.md` §5 (build C1): the motion engine of ONE lens as the simulator models it — mode 26's validator and its
  * three subs (§5.5), program records with their substitution and eases (§5.4), the per-step paint, END and its CRC
  * (§5.6), the `self` captures, close-on-meet, the thread's plan as a pure function (§5.2), the counters and notify
- * 114's bodies (§5.8; build C1's decisions A.2 and A.11). Written from §5's text and the lead's decisions on it alone,
+ * 114's bodies (§5.8). Written from §5's text and the lead's decisions on it alone,
  * never from the fork's C, so that the conformance vectors compare two readings of one contract.
  *
  * What the model leaves out, on purpose. It has one thread: the thread is a call ([GlassFirmwareSim.conformanceWake])
@@ -33,7 +33,7 @@ import wm.damage.core.wire.Pb
  * states as the present began, the deferred empty), the step budget (§7.12: [cost], [budgetOk]) and telemetry 40.
  * [EffectsSim] draws PIECES, SHRINK and GLYPHS. EFFECTS (flag bit 6) is read once by the caller per message or fire and
  * passed in as `armed`. The fast DRAW path is not modeled (its pixels are C2's, §7.12), nor the late step (§7.10: the
- * model has no thread; the pure plan, so `W`, is unchanged). C3's READINGs are marked "Ruled (C3, the seventeen)".
+ * model has no thread; the pure plan, so `W`, is unchanged). C3's READINGs, as ruled, are marked "Ruled".
  *
  * Build C4 (`FIRMWARE.md` §8.4–§8.5, from its text alone) on a build whose [rows] answers true (DamageCaps bit 12):
  * GLYPHS kind 2 ROWS — its segment fields, the row table's walk and its refusals, the cull, the two-stage LUT, the
@@ -143,7 +143,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         val T: Int = tracks.maxOf { t -> t.segs.sumOf { it.steps } }
         /** §7.3: the owned rect on a lens — the bounding box of the tracks' rects there. */
         fun owned(left: Boolean): Rect = tracks.map { it.rect(left) }.reduce { a, b -> a.union(b) }
-        /** §7.3 (as ruled, `C3-decisions.md` H): the MEETING BOX — the bounding box of all the tracks' pairs, over both
+        /** §7.3 (as ruled): the MEETING BOX — the bounding box of all the tracks' pairs, over both
          *  lenses — decides every meeting on both lenses alike; the held present and LAND use each lens's own [owned]. */
         val ownedBoth: Rect get() = owned(true).union(owned(false))
         /** §12.8 (bit 14): per track, s_e when it is a waiting track — it paints nothing at instance steps 1 .. s_e — else 0;
@@ -202,7 +202,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     /** §5.11 row 3, the engine's busy word, reduced to what one thread can observe: held or not. */
     var wordHeld = false
         private set
-    /** Build C1's rulings R1.1 and B-N13 (`C1-R2-decisions.md` §B): every close of an open instance (drawing or done)
+    /** Build C1's rulings: every close of an open instance (drawing or done)
      *  — a CLOSE, a PLAY's own closes, a live mode 6's, a cache write that meets it — sets the panel's stale mark, so
      *  the next present goes whole; [close] owes it here and the lens takes it when the engine word is let down
      *  ([takeStaleMark]). */
@@ -258,7 +258,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     /** §7.2's none-backdrop rule for a version-2 record: a track paints its whole area when its backdrop is a level,
      *  `self` or `new`, or it is in place — §12.8: and it is not a waiting track. The rule's subject is a track "whose
      *  backdrop is none" (§7.2): a waiting track with a level backdrop is not one, and only stops serving as the track
-     *  another lies inside (review AK1a-V1 a, finding 1). */
+     *  another lies inside. */
     private fun paintsWhole(prog: Prog, i: Int) = prog.tracks[i].let { t -> t.backdrop != BD_NONE || t.inPlace } && waitSe(prog, i) == 0
 
     /** §12.8 (bit 14): s_e when track [i] is a waiting track — a later track that meets, by the box, the in-place track
@@ -276,7 +276,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         return if (prog.tracks[i].segs.takeWhile { it.verb == WAIT }.sumOf { it.steps } >= se) se else 0
     }
 
-    /** §7.2 (as ruled, `C3-decisions.md` H): the exception in an OWN program — a track whose segments are WAITs and exactly
+    /** §7.2 (as ruled): the exception in an OWN program — a track whose segments are WAITs and exactly
      *  one REVEAL or, §12.6, one BURN, whose ease never falls (two such segments in one track are not excepted: 2). */
     private fun revealKeeps(t: Track) = t.segs.filter { it.verb != WAIT }.let { m ->
         m.size == 1 && (m[0].verb == REVEAL || m[0].verb == BURN) && nonDecreasing(m[0]) }
@@ -293,7 +293,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     private fun rectOk(r: Rect) = r.w > 0 && r.h > 0 && r.right <= Geometry.PANEL_W && r.bottom <= Geometry.PANEL_H
 
     /** §5.4's record walk with substitution: null for any fault of structure, of a named record or of a table (5).
-     *  Decision A.9: reserved bytes, `anchor` and opt bits a verb does not use must be 0; enumerations (version,
+     *  Reserved bytes, `anchor` and opt bits a verb does not use must be 0; enumerations (version,
      *  counts, backdrop, perLens, verb, ease, kind, a pref's field) are structure. Build C2: a bound [op] refuses a `self`
      *  backdrop or source (a fire, a COMMIT, a SET: §6.2 step 10, §6.3, §6.5); [ownOnly] stops after the record's own
      *  bytes — what §6.3's SET checks — and names no record or table (what the parameters name is checked at a fire). */
@@ -301,7 +301,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         val off = prog4 * 4
         if (cache == null || off + 4 > cache.size) return null
         // §7.2: a version-2 record is malformed (5) unless EFFECTS is armed (read once by the message or fire: [armed]);
-        // on a build without bit 11 it is an unknown version, as before
+        // on a build without bit 11 it is an unknown version
         val version = u8(cache, off)
         val v2 = version == 2 && effects() && armed
         if (version != 1 && !v2) return null
@@ -337,7 +337,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 val s = Seg(cache.copyOfRange(pos, pos + segBytes))
                 if (!structureOk(s)) return null
                 for (pr in intArrayOf(u8(s.raw, 30), u8(s.raw, 31))) if (pr and 0x80 != 0) substitute(s, (pr shr 2) and 0x1F, p[pr and 3])
-                // §7.2 as ruled at the meeting (`C3-decisions.md` R): on a track that is not per-lens no rule reads xR or
+                // §7.2 as ruled: on a track that is not per-lens no rule reads xR or
                 // dxR — the track uses xL and dxL on both lenses (§5.4) — so every check and painter after this sees those
                 // (the unused fields of SHRINK, the radial model, a rain in place, the moving test)
                 if (pl == 0) { s.xR = s.xL; s.dxR = s.dxL }
@@ -395,16 +395,16 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 }
                 lo = reads.lo; hi = reads.hi
             }
-            // build C1's ruling R1.3: ease 2 names a table whatever the verb — a FILL's or a WAIT's is walked (5) and
+            // build C1's ruling: ease 2 names a table whatever the verb — a FILL's or a WAIT's is walked (5) and
             // counted in the first read range too, though neither uses an eased value
             if (s.ease == EASE_TABLE) {
                 val tOff = s.table * 4
                 if (tOff + 2 > cache.size) return null
                 val n = u8(cache, tOff)
-                // decision A.9: n ≠ steps and E[n] ≠ 4096 are 5; the table's reserved byte is required 0. §7.4: under
+                // n ≠ steps and E[n] ≠ 4096 are 5; the table's reserved byte is required 0. §7.4: under
                 // a PIECES stagger the n compared is steps − stagger, and with stagger ≥ steps that comparison alone is
                 // skipped (the table is still walked); a stagger of 0 is none, so steps a parameter makes 0 match no table.
-                // Ruled (C3, the seventeen): "with stagger" reads aux1 >> 8 on either layer (layer old's stagger is 12 at
+                // Ruled: "with stagger" reads aux1 >> 8 on either layer (layer old's stagger is 12 at
                 // the values, after this)
                 val stagger = if (s.verb == PIECES) s.aux1 shr 8 else 0
                 val nWant = if (stagger > 0 && stagger >= s.steps) -1 else s.steps - stagger
@@ -424,7 +424,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 lo = minOf(lo, prof * 4); hi = maxOf(hi, prof * 4 + 2 + 2 * p.size)
             }
         }
-        // §7.2: an in-place track's backdrop is none and its ease never falls (5). Ruled (C3, the seventeen): every non-WAIT segment of
+        // §7.2: an in-place track's backdrop is none and its ease never falls (5). Ruled: every non-WAIT segment of
         // an in-place track is checked (the text names "its non-WAIT segment's" ease; two of them are 12 at the values)
         for (t in tracks) if (t.inPlace && (t.backdrop != BD_NONE || t.segs.any { it.verb != WAIT && !nonDecreasing(it) })) return null
         // §12.6: a BURN's ease never falls (5), whatever its track's backdrop
@@ -440,7 +440,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
 
     private fun structureOk(s: Seg): Boolean {
         // §6.6 (build C2): DRAW's anchor is 0 top · 1 centre · 2 bottom; another anchor is an enumeration outside the
-        // build's range (5, the decisions on the build spec B.2). READING: on every other verb the anchor stays one of
+        // build's range (5). READING: on every other verb the anchor stays one of
         // the zeros §5.5 requires (5), as in C1 — §6.6 gives it a meaning for DRAW only. §7.2 (C3): a version-2 DRAW's
         // and SHRINK's anchor has bits 0–1 vertical and 2–3 horizontal; 3 on either axis, or bits 4–7, is 5
         val a = u8(s.raw, 28)
@@ -452,7 +452,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         // §12.9: verb 7 is 5 without bit 14, verb 8 without bit 16
         if (s.verb > (if (s.v2 && burn()) BURN else if (!s.v2) REVEAL else if (flow()) FLOW else GLYPHS) || u8(s.raw, 21) != 0 || u8(s.raw, 29) != 0 || !anchorOk) return false
         for (pr in intArrayOf(u8(s.raw, 30), u8(s.raw, 31))) if (pr and 0x80 != 0 && ((pr shr 2) and 0x1F) > (if (s.v2) PREF_AUX1 else PREF_STEPS)) return false
-        // build C1's ruling R1.3: `ease` is checked on every segment (0..2, else 5), whatever the verb
+        // build C1's ruling: `ease` is checked on every segment (0..2, else 5), whatever the verb
         if (s.ease > EASE_TABLE) return false
         // decision A.9 lists what must be 0; a field a verb does not use and A.9 does not list is ignored (`kind` is
         // read only by the verbs that use it). §7.2: the kinds and opt bits of verbs 4–6, and `new` (4) on DRAW/REVEAL
@@ -480,9 +480,9 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
 
     /** §7.2's field rules for a version-2 segment, after substitution (5): a field verbs 4–6 do not list, and w0, w1,
      *  aux0, aux1 for every verb that does not list them, must be 0 (§5.4's "ignored" stands for verbs 0–3 otherwise).
-     *  PIECES' model 3 and aux1 bits 2–7 (§7.4); DRAW of `self` or `new` takes no source window (§7.5). Ruled (C3, the seventeen):
+     *  PIECES' model 3 and aux1 bits 2–7 (§7.4); DRAW of `self` or `new` takes no source window (§7.5). Ruled:
      *  RAIN's aux0 ("RAIN: 0" in the table) must be 0. On a track that is not per-lens [walk] has already set xR and dxR
-     *  to xL and dxL (the meeting's ruling R), so SHRINK's xR and dxR are tested only on a per-lens track. */
+     *  to xL and dxL (as ruled), so SHRINK's xR and dxR are tested only on a per-lens track. */
     private fun fieldsOk(s: Seg): Boolean = when (s.verb) {
         WAIT, FILL, REVEAL -> s.w0 == 0 && s.w1 == 0 && s.aux0 == 0 && s.aux1 == 0
         DRAW -> s.kind == KIND_RECORD || (s.aux0 == 0 && s.aux1 == 0)
@@ -548,8 +548,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             for (s in t.segs) {
                 if (s.steps < 1) return false
                 // §5.5 "h0/h1 = 0"; §6.6 on a bit-10 build, DRAW only: both 0, or both inside 1..2048 and every step's
-                // eased H inside 1..2048 (h0 = 0 with h1 ≠ 0, or the reverse, is 12: C2-decisions I.4). Another verb
-                // keeps C1's h0/h1 = 0 (§6.6 is DRAW's; I.7). §7.2 (C3): PIECES' and GLYPHS' h0 is a seed (their h1 is
+                // eased H inside 1..2048 (h0 = 0 with h1 ≠ 0, or the reverse, is 12). Another verb
+                // keeps C1's h0/h1 = 0 (§6.6 is DRAW's). §7.2 (C3): PIECES' and GLYPHS' h0 is a seed (their h1 is
                 // the walk's), SHRINK's h0 and h1 follow §7.5
                 if ((s.h0 != 0 || s.h1 != 0) && s.verb <= REVEAL && (s.verb != DRAW || !scaled())) return false
                 when (s.verb) {
@@ -558,7 +558,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                         s.e = easeE(s.ease, s.steps, s.tableE)
                         if (s.e.any { eased(s.lvl0, s.lvl1 - s.lvl0, it) !in 0..15 }) return false
                         // §6.6: "a scaled DRAW's source is a record — `self` with h0/h1 ≠ 0 is 12 … at a PLAY, a COMMIT
-                        // and a fire alike" (C2-decisions M.2); a RETARGET whose parameters scale it too. At a COMMIT and
+                        // and a fire alike"; a RETARGET whose parameters scale it too. At a COMMIT and
                         // a fire the walk's `self` 5 decides first, so the 12 is reached at a PLAY and a RETARGET. §7.5
                         // (C3): `self` only unscaled in both axes (12)
                         if ((s.isScaled || s.isWScaled) && s.kind == KIND_SELF) return false
@@ -581,7 +581,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     }
                     PIECES -> if (!piecesOk(t, s)) return false
                     SHRINK -> {
-                        // §7.5: w0 = w1 = 0 unscaled, else 0 ≤ w1 ≤ w0 ≤ Wa; h likewise against Ha; src 0..15. Ruled (C3, the seventeen):
+                        // §7.5: w0 = w1 = 0 unscaled, else 0 ≤ w1 ≤ w0 ≤ Wa; h likewise against Ha; src 0..15. Ruled:
                         // §5.5's "levels 0..15" binds SHRINK's eased level too (it feeds G, §7.4); §7.2 names DRAW, PIECES
                         // and GLYPHS only
                         val a = t.rectL
@@ -649,7 +649,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** §7.4's values (12) for a PIECES segment, and its eases: the grid, the model's rules, stagger, the layers' rules,
-     *  every eased level. Ruled (C3, the seventeen): under stagger with an uploaded table (n = steps − stagger), lvl(t) reads the
+     *  every eased level. Ruled: under stagger with an uploaded table (n = steps − stagger), lvl(t) reads the
      *  table at min(t, n') (E[n'] = 4096 holds past it); with ease 0 or 1 it is eased over the segment's steps as DRAW's
      *  (the other reading: the level eased over n' too). */
     private fun piecesOk(t: Track, s: Seg): Boolean {
@@ -847,15 +847,15 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
      * §7.12's sum: every slot of this lens in state drawing once the operation's [closed] slots are closed, each by the
      * C its walk kept, the instance opened or restarted in [slot] by [c] — except that an instance waiting on another
      * (a PLAY-AFTER whose `after` slot still holds its recorded triple; [newWaitsOn] for the one opened now) and that
-     * other count as the larger, and a chain as its largest member. True when the sum is at most the cap. Ruled (C3, the
-     * seventeen, item 5): f(i) = max(C_i, Σ f(waiters of i)) — two waiters on one instance draw together once it is done,
+     * other count as the larger, and a chain as its largest member. True when the sum is at most the cap. Ruled:
+     * f(i) = max(C_i, Σ f(waiters of i)) — two waiters on one instance draw together once it is done,
      * so they add; each root's f is summed.
      *
-     * "Still holds" is read against the table as it stands once the operation is done (decisions Y, C-1): slot [slot]
+     * "Still holds" is read against the table as it stands once the operation is done: slot [slot]
      * then holds the instance being opened or restarted — tag [tag], ordinal [ordinal] — so a waiter that recorded the
      * instance it replaced waits on none, and one whose recorded triple equals the new instance's (a reused tag) waits on
-     * it. Should the records form a cycle (only a reused tag can), it is cut before f is taken (§7.12 as ruled from both
-     * sides' answers, 2026-11-20; decisions AH): for i = 0..3 in order, when following the waits from slot i, with the
+     * it. Should the records form a cycle (only a reused tag can), it is cut before f is taken (§7.12 as ruled):
+     * for i = 0..3 in order, when following the waits from slot i, with the
      * cuts made so far, comes back to i, slot i's own wait is dropped — so only a cycle's lowest-numbered member is cut,
      * and the cycle with every instance waiting on it counts as one group by f.
      */
@@ -891,8 +891,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         prog.version == 1 || budgetOk(slot, c, s, 0, closeSet(slot, prog).toSet(), null)
 
     /** RETARGET (§5.5): an open instance only (16); the shape rule's 12 right after the empty-slot test, decided from
-     *  the instance's validated program (a parameter cannot change a verb or a segment count) — build C1's ruling
-     *  R1.9; then the walk with the new parameters and the checks after it, the new first range not meeting the
+     *  the instance's validated program (a parameter cannot change a verb or a segment count) — build C1's ruling;
+     *  then the walk with the new parameters and the checks after it, the new first range not meeting the
      *  capture range (5). Build C3 (§7.2): the shape rule also refuses an OWN program, a PIECES, SHRINK or GLYPHS
      *  segment, a `new` source or backdrop; the step budget after the values (12, the instance unchanged). */
     fun retarget(cache: ByteArray?, shadow: ByteArray, stride: Int, left: Boolean, slot: Int, p: IntArray, tick: Long, armed: Boolean = false): Int {
@@ -905,8 +905,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         if (effects() && prog.version == 2 && !budgetOk(slot, cost, inst.tag, inst.ordinal + 1, emptySet(), null)) return REF_VALUE
         if (inst.cap != null && prog.first.meets(inst.cap)) return REF_RECORD
         inst.cost = cost
-        // each moving segment from the state this lens last drew (the start state when nothing is drawn yet, A.13)
-        // to the new final state. Build C1's ruling R1.2: a track with a leading WAIT runs the WAIT's steps again
+        // each moving segment from the state this lens last drew (the start state when nothing is drawn yet)
+        // to the new final state. Build C1's ruling: a track with a leading WAIT runs the WAIT's steps again
         // holding that state, then moves from it ([vals] eases the track's one non-WAIT segment from `from`, and
         // [stateAt] holds that segment at j = 0 through the WAIT)
         val from = Array(prog.tracks.size) { i ->
@@ -923,7 +923,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** "at most one non-WAIT segment after an optional leading WAIT": the shapes [W], [X], [W, X] only — no trailing
-     *  WAIT (ruling R1.9). */
+     *  WAIT. */
     private fun retargetable(t: Track): Boolean = when (t.segs.size) {
         1 -> true
         2 -> t.segs[0].verb == WAIT && t.segs[1].verb != WAIT
@@ -931,8 +931,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** CLOSE (§5.5): empties the slot; a drawing instance's close is captured as outcome 1, a done one sends none.
-     *  True when it ended an open instance (drawing or done); every such close owes the panel its stale mark (R1.1,
-     *  B-N13) — the one site every close of the four kinds passes through. */
+     *  True when it ended an open instance (drawing or done); every such close owes the panel its stale mark —
+     *  the one site every close of the four kinds passes through. */
     fun close(slot: Int, uptime: Long): Boolean {
         val o = slots[slot] ?: return false
         if (o.drawing) uiCaptures[slot] = body(++sequence, slot, o.tag, OUTCOME_CLOSED, o, 0, uptime)
@@ -949,7 +949,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** §5.6: a cache write (12, 19, 25) whose entries meet an open instance's read ranges closes it first — entry by entry
-     *  in the message's order, an entry's closes lowest slot first, each sequence taken at its close (ruled 2026-12-02). The
+     *  in the message's order, an entry's closes lowest slot first, each sequence taken at its close (as ruled). The
      *  ranges are the instance's from its walk, so the closes of every entry may run before the first is written. */
     fun closeMeeting(writes: List<Span>, uptime: Long) {
         for (w in writes) for (i in 0 until SLOTS) {
@@ -964,15 +964,15 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         slots.fill(null)
     }
 
-    /** Decision A.2: a refusal's body, outcome 2: fields 1, 2 and 3 when the message holds them, 4, 10, 11. The slot
+    /** A refusal's body, outcome 2: fields 1, 2 and 3 when the message holds them, 4, 10, 11. The slot
      *  is the byte after a PLAY's, RETARGET's or CLOSE's sub; an unknown sub (3..255) defines no slot, so its body
-     *  carries none (build C1's ruling R1.8); the tag only a PLAY holds. */
+     *  carries none; the tag only a PLAY holds. */
     fun captureRefusal(msg: ByteArray, reason: Int, uptime: Long) {
         val sub = if (msg.size >= 2) msg[1].toInt() and 0xFF else -1
         // build C2 (§6.5): on a bit-10 build subs 3–5 are known — each names a slot after its sub (0xFF as sent); field 3
-        // for a COMMIT only, whose S names one instance's tag (a DISCARD's or SETTLE's S is a bound: C2-decisions I.3)
-        // build C3 (§5.5's table): sub 8 PLAY-AFTER is known on a bit-11 build and names its slot. Ruled (C3, the seventeen): its tag
-        // (bytes 6–7, as a PLAY's) is field 3 — "fields 1, 2 and 3 when the message holds them" (A.2); C1's "the tag only
+        // for a COMMIT only, whose S names one instance's tag (a DISCARD's or SETTLE's S is a bound)
+        // build C3 (§5.5's table): sub 8 PLAY-AFTER is known on a bit-11 build and names its slot. Ruled: its tag
+        // (bytes 6–7, as a PLAY's) is field 3 — "fields 1, 2 and 3 when the message holds them"; C1's "the tag only
         // a PLAY holds" was written when only a PLAY held one
         val after = effects() && sub == SUB_AFTER
         val known = sub in (if (scaled()) 0..5 else 0..2) || after
@@ -983,7 +983,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             Pb.v(4, OUTCOME_REFUSED), Pb.v(10, reason), Pb.v(11, uptime))
     }
 
-    /** The ui_task's sends at the end of the image worker (decision A.2): slot order, then (build C2) the COMMITs'
+    /** The ui_task's sends at the end of the image worker: slot order, then (build C2) the COMMITs'
      *  outcome-3 bodies in slot order, then the refusal. */
     fun takeUiSends(): List<ByteArray> {
         val out = uiCaptures.filterNotNull() + uiCommits.filterNotNull() + listOfNotNull(uiRefusal)
@@ -996,18 +996,18 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
 
     // ----------------------------------------------------------------------------------------- the copy hook
     /** What one run of the copy hook did: whether it drew a step (that present goes whole) and whether one was an
-     *  instance's last (the stale mark, decision A.12). [whole]: the present goes whole for the engine — an instance
-     *  was drawing and the hook drew a step, lost its claim (R1.13) or took the stock path; false when every drawing
+     *  instance's last (the stale mark). [whole]: the present goes whole for the engine — an instance
+     *  was drawing and the hook drew a step, lost its claim or took the stock path; false when every drawing
      *  instance was passed over (§7.3: an owner with k ≤ d; §7.7: a PLAY-AFTER not yet due), so a hint may stand. On a
-     *  build without owners or PLAY-AFTER, [whole] is "an instance was drawing", as before. */
+     *  build without owners or PLAY-AFTER, [whole] is "an instance was drawing". */
     data class Hook(val drew: Boolean, val lastStep: Boolean, val whole: Boolean = drew)
 
     /**
      * The copy hook's engine function (§5.2, §5.3): [draws] is false on the stock path, which draws no step and turns
      * every drawing instance done with no notify. It clears the outstanding mark on every run, claimed or not.
      */
-    /** Tests only (G4, decisions BF): a step's drawing time this lens reports in its bodies' field 9, which the model does
-     *  not otherwise know (0: none, as before). When it is longer than an instance's period, the step after step 1 is
+    /** Tests only: a step's drawing time this lens reports in its bodies' field 9, which the model does
+     *  not otherwise know (0: none). When it is longer than an instance's period, the step after step 1 is
      *  passed over once per instance — the one fold per motion measured on his glasses when the steps outgrew P. */
     @Volatile var stepUsForTest: Long = 0L
 
@@ -1019,7 +1019,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         val drawingAtEntry = anyDrawing
         // §7.3 (C3): the stock path ends every owns mark, a done owner's too — so a table of done owners still flips
         if (!drawingAtEntry && (draws || slots.none { it?.owns == true })) return Hook(false, false)
-        // a lost claim folds the step; never waits. Ruled (C3, the seventeen, item 4): the stock path ends done owners too,
+        // a lost claim folds the step; never waits. Ruled: the stock path ends done owners too,
         // and a claim lost there counts in field 33 like every lost claim of the hook
         if (wordHeld) { foldsSinceBoot++; return Hook(false, false, drawingAtEntry) }
         if (!draws) { for (o in slots) if (o != null) { o.drawing = false; o.owns = false }; return Hook(false, false, drawingAtEntry) }
@@ -1034,14 +1034,14 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             if (o.after >= 0 && waits(o, tick, began)) continue
             // tests only (stepUsForTest): a slow glass draws step 3 while step 2 is due (the one fold per motion); its chosen
             // step then never falls below the step it last drew, so a phone frame inside step 2's window redraws step 3 (what
-            // the panel holds) and d never goes back — step 3 is not counted twice (C3 DM-2bH)
+            // the panel holds) and d never goes back — step 3 is not counted twice
             val k = dueStep(o, tick).let { k0 -> if (slowFor(o) && o.d == 1 && k0 == 2 && o.T > 2) 3 else if (slowFor(o)) maxOf(k0, o.d) else k0 }
             // §5.3: the preserve path draws an instance only when k > d (its framebuffer still holds step d — a HOLD's
             // step T too, §6.4); the direct path redraws every drawing one over the shadow it has just copied. §7.3 (C3):
             // an owning instance draws only at k > d on every path (its owned rect was not copied)
             if ((preserve || o.owns) && k <= o.d) continue
             // §7.7: at its first drawn step a PLAY-AFTER empties the recorded instance, silently, when its slot still
-            // holds that triple and it was done when the present began. Ruled (C3, the seventeen): the emptying owes no stale mark
+            // holds that triple and it was done when the present began. Ruled: the emptying owes no stale mark
             // (this present draws a step and goes whole; the text calls it an emptying, not a close)
             o.rec?.let { r ->
                 val a = slots[r.first]
@@ -1103,7 +1103,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         return v
     }
 
-    /** §7.3 (as ruled, H): a rebuild of the container ends every owning instance — each closed as a close does (outcome 1
+    /** §7.3 (as ruled): a rebuild of the container ends every owning instance — each closed as a close does (outcome 1
      *  if it was drawing, a done owner sends none; the panel's stale mark owed). True when it ended one. */
     fun closeOwners(uptime: Long): Boolean {
         var ended = false
@@ -1133,7 +1133,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             val v = vals(o, i, s, j, left)
             when (s.verb) {
                 FILL -> fill(buf, stride, area, s.kind)
-                // the level is 0..15 here: [vals] clamps a RETARGET's overshoot (ruling R1.10)
+                // the level is 0..15 here: [vals] clamps a RETARGET's overshoot
                 DRAW -> {
                     val opts = (s.opt and 0x30) or v.lvl
                     val src = when (s.kind) { KIND_SELF -> o.caps[i]!!; KIND_NEW -> newSource(shadow!!, stride, area); else -> s.source!! }
@@ -1296,14 +1296,14 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         val x0 = if (left || !t.perLens) s.xL else s.xR
         val dx = if (left || !t.perLens) s.dxL else s.dxR
         val e = s.e[j]
-        // a RETARGET's restart eases the track's one non-WAIT segment (after an optional leading WAIT, ruling R1.2)
+        // a RETARGET's restart eases the track's one non-WAIT segment (after an optional leading WAIT)
         val f = o.from[i]?.takeIf { t.segs.firstOrNull { it.verb != WAIT } === s }
-        // build C1's ruling R1.10: a restart eased by an overshooting table can take a level or an extent out of its
+        // build C1's ruling: a restart eased by an overshooting table can take a level or an extent out of its
         // range between two in-range ends — it is clamped (0..15, 0..F); the validator holds a program's own path in
         // range, so the clamp changes nothing else. The clamped value is what this lens draws, and so what it last drew.
         // §6.6: a scaled DRAW's H eased from h0 to h1; on RETARGET's restart path from the H this lens last drew, clamped
-        // to 1..2048 as levels are (R1.10) — from an unscaled draw, the height of the source it DREW FROM (§7.5 as ruled
-        // from both sides' answers, 2026-11-20; decisions AJ), never of a record the RETARGET's parameters name
+        // to 1..2048 as levels are — from an unscaled draw, the height of the source it DREW FROM (§7.5 as ruled),
+        // never of a record the RETARGET's parameters name
         val h = if (s.verb != DRAW || !s.isScaled) 0
                 else if (f == null) eased(s.h0, s.h1 - s.h0, e)
                 else { val from = if (f.h > 0) f.h else f.sh
@@ -1346,7 +1346,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     private fun blit(buf: ByteArray, stride: Int, img: Img, x0: Int, y0: Int, clip: Rect, options: Int?) {
         val yA = maxOf(clip.y, y0); val yB = minOf(clip.bottom, y0 + img.h)
         val xA = maxOf(clip.x, x0); val xB = minOf(clip.right, x0 + img.w)
-        PixelLoops.current().blit(buf, stride, img.px, img.w, x0, y0, xA, xB, yA, yB, options)      // C3 ML1: by rows
+        PixelLoops.current().blit(buf, stride, img.px, img.w, x0, y0, xA, xB, yA, yB, options)      // by rows
     }
 
     /** §6.6: [img] drawn [hOut] rows tall at (x0, y0) — output row r takes source row [scaledRow] — columns as they
@@ -1459,7 +1459,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
 
     /** §7.3 (build C3): an open instance [o] meets a program being opened — an owning instance meets when its meeting
      *  box ([Prog.ownedBoth]) intersects any track pair's box of the other, two owners when their boxes intersect;
-     *  otherwise §5.5's. Ruled (C3, the seventeen): an OWN program being opened (a PLAY or PLAY-AFTER) meets by its box as the owner
+     *  otherwise §5.5's. Ruled: an OWN program being opened (a PLAY or PLAY-AFTER) meets by its box as the owner
      *  it becomes (the other reading: by its tracks until it is open). */
     private fun meets(o: Instance, prog: Prog): Boolean = when {
         o.owns && prog.own -> o.prog.ownedBoth.overlaps(prog.ownedBoth)
@@ -1603,7 +1603,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         /** §5.4: `v(j) = v0 + ((D · E[j] + 2048) >> 12)`, a signed 32-bit product, `>>` arithmetic. */
         fun eased(v0: Int, d: Int, e: Int): Int = v0 + ((d * e + 2048) shr 12)
 
-        /** §5.6: tight packed rows, (w+1)/2 bytes, high nibble first. C3 ML1: by rows ([PixelLoops]). */
+        /** §5.6: tight packed rows, (w+1)/2 bytes, high nibble first. By rows ([PixelLoops]). */
         fun tightPack(buf: ByteArray, stride: Int, r: Rect): ByteArray = PixelLoops.current().tightPack(buf, stride, r)
 
         /** §5.6: RIGHT's CRC-32 of its shadow over the instance's areas, each tight packed, in track order. */

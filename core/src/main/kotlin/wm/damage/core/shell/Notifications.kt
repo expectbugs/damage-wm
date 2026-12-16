@@ -27,52 +27,52 @@ class Notifications(text: TextRasterizer) {
         val timeHHMM: String,
         val emergency: Boolean = false,
         val appId: String? = null,    // tap opens this app when set
-        /** §16.1 deep link (2026-09-01): tap = commit + activate + open(target)
+        /** Deep link: tap = commit + activate + open(target)
          *  in [appId]'s window. Null = the window opens at wherever it was. */
         val target: String? = null,
         var read: Boolean = false,
-        /** A FAULT's notice (`Shell.raiseFault`, `HANDOFF.md` §69): shown whatever Global
+        /** A FAULT's notice (`Shell.raiseFault`): shown whatever Global
          *  `Notify · Damage` says — that row gates the WM's own courtesy notices, never a fault (and
          *  never a notice with an [appId]: an app's own rows gate those). Also set on
-         *  the low-battery notice (`HANDOFF.md` §75.4 call 3), for that one effect: it opens no
+         *  the low-battery notice, for that one effect: it opens no
          *  fault episode and the status cell does not say `fault` for it. */
         val fault: Boolean = false,
-        /** An ANSWER to Adam's own gesture (`ShellServices.notifyInternal`'s `answer`, P7 item 2): shown
+        /** An ANSWER to Adam's own gesture (`ShellServices.notifyInternal`'s `answer`): shown
          *  whatever Global `Notify · Damage` says. Not a fault: no episode, and a tap only dismisses it. Not
          *  saved — a restored notice does not pass the gate again. */
         val answer: Boolean = false,
-        /** Build W (R6 P11, option A): the HOST Settings category whose own rows already gated this notice
+        /** The HOST Settings category whose own rows already gated this notice
          *  (`"Bastion"`, the bus alert watcher, which has a category before it has a window — `Shell.hostCategories`,
          *  `Shell.notifyFromHost`). Shown whatever Global `Notify · Damage` says, like an app's notice — except
-         *  [GLOBAL] itself (R-b H2), which that row gates; it names no app, so a tap only dismisses it. Saved and
+         *  [GLOBAL] itself, which that row gates; it names no app, so a tap only dismisses it. Saved and
          *  restored with the notice. */
         val gatedBy: String? = null,
-        /** Build S1-2 Q3: the PC record's notice this box shows (its id and occurrence), or null for every notice
-         *  raised on this host as before. A gesture on it sends its reading effect (`Shell.dismissNotice`); a move
+        /** The PC record's notice this box shows (its id and occurrence), or null for every notice
+         *  raised on this host. A gesture on it sends its reading effect (`Shell.dismissNotice`); a move
          *  elsewhere takes it away ([withdraw]). Saved and restored with the notice. */
         val record: wm.damage.core.app.NoticeRef? = null,
-        /** POP P3b (D54 items 2 and 9): a HOST notice's actions — rows on its box ([rowsOf]); empty for every
-         *  other notice, whose box keeps today's grammar. Saved and restored with the notice. */
+        /** A HOST notice's actions — rows on its box ([rowsOf]); empty for every
+         *  other notice, whose box keeps the plain tap: open or dismiss. Saved and restored with the notice. */
         val actions: List<HostAction> = emptyList(),
-        /** POP P5: what the record's ask asks ([rowsOf]: its choices, its text row, Done); null for every other notice. Saved and
+        /** What the record's ask asks ([rowsOf]: its choices, its text row, Done); null for every other notice. Saved and
          *  restored with the notice. */
         val ask: wm.damage.core.app.NoticeAsk? = null,
-        /** POP P5: the ask's draft before Done — the choice ids ticked and the typed text: this interface's view state
-         *  (`POP-spec.md` §1 item 8), saved and restored with the notice, gone with the box. */
+        /** The ask's draft before Done — the choice ids ticked and the typed text: this interface's view state,
+         *  saved and restored with the notice, gone with the box. */
         var picked: Set<String> = emptySet(),
         var typed: String = "",
-        /** POP P6b (D209 rulings 1, 5): the card the record's `doc` names (`decks/<id>`) — a tap on a deck's notice opens it, an
+        /** The card the record's `doc` names (`decks/<id>`) — a tap on a deck's notice opens it, an
          *  ask's first row does; null for every other notice. Saved and restored with the notice. */
         val doc: String? = null,
-        /** POP P6b (ruling 2): the card as fetched for [doc] — kept with the box for its life, never saved (a restored box
+        /** The card as fetched for [doc] — kept with the box for its life, never saved (a restored box
          *  fetches it again). Null until it is here. */
         var deck: DeckDoc? = null,
-        /** POP P6b (ruling 2): why a tap opened no card, in words, drawn first on the box; null once the card is here. */
+        /** Why a tap opened no card, in words, drawn first on the box; null once the card is here. */
         var say: String? = null,
     )
 
     /**
-     * POP P3b: one action a HOST notice carries ([Notice.actions]) — data, so it is saved and restored with the notice,
+     * One action a HOST notice carries ([Notice.actions]) — data, so it is saved and restored with the notice,
      * and run by the host's one door (`Shell.noticeActions`). [id] names the act for the host category that posted the
      * notice ([Notice.gatedBy]); [arg] is its operand (a bus alert's Acknowledge: `ack`, `"<alert id>/<episode>"`).
      */
@@ -81,23 +81,23 @@ class Notifications(text: TextRasterizer) {
     private val queue = ArrayDeque<Notice>()
 
     /**
-     * POP P3b (`POPOVER.md` §3.5; D54 items 2 and 9): the box's row cursor — the selected row (0 = [firstRow], then the notice's
+     * (`POPOVER.md` §3.5): the box's row cursor — the selected row (0 = [firstRow], then the notice's
      * actions) or [BodyText.ON_BODY] while it walks the body's hidden lines ([moveCursor]). At rest on the first row with the body at
      * its top (every show, and a coalesce that brings other actions: a new episode); kept across one that brings the same.
      */
     var row = 0
         private set
-    /** POP P3b: an action row that does not act on a tap — its act in flight, or done — by action id; drawn dim. */
+    /** An action row that does not act on a tap — its act in flight, or done — by action id; drawn dim. */
     val rowInert = HashSet<String>()
-    /** POP P3b: the words an action row shows in place of its label — the last answer of its act — by action id. */
+    /** The words an action row shows in place of its label — the last answer of its act — by action id. */
     val rowWords = HashMap<String, String>()
 
     /** The rows a box shows under its body: the first ([firstRow]) and [n]'s actions, or none (no action; the emergency band). The quiet
      *  forms never take focus and draw none ([NoticeSurface.paint]). */
     fun rowsOf(n: Notice): Int = NoticeSurface.rowsOf(n)
 
-    /** POP P3b, R4: one notch of a box with rows ([BodyText.walk]); one without scrolls its body ([scrollBody]). POP P5F (review
-     *  item 1): an ask's row taller than its pan has a stop on each line it hides, the pan moving a line a notch, before the
+    /** One notch of a box with rows ([BodyText.walk]); one without scrolls its body ([scrollBody]).
+     *  An ask's row taller than its pan has a stop on each line it hides, the pan moving a line a notch, before the
      *  cursor leaves it — entered from above at its first lines, from below at its last. */
     fun moveCursor(delta: Int, l: Layout) {
         val n = current ?: return
@@ -118,11 +118,11 @@ class Notifications(text: TextRasterizer) {
         tall(r)?.let { (first, last) -> rowTop = if (delta > 0) first else last }
     }
 
-    /** POP P5: the pan's top — an ask's first row LINE in sight ([NoticeSurface.askTop]: its rows pan inside the box, POP P5F). */
+    /** The pan's top — an ask's first row LINE in sight ([NoticeSurface.askTop]: its rows pan inside the box). */
     var rowTop = 0
         private set
 
-    /** POP P3b: a new box's rows at rest, nothing in flight, nothing said. */
+    /** A new box's rows at rest, nothing in flight, nothing said. */
     private fun resetRows() { row = 0; rowTop = 0; rowInert.clear(); rowWords.clear() }
     var current: Notice? = null
         private set
@@ -132,7 +132,7 @@ class Notifications(text: TextRasterizer) {
         private set
 
     /**
-     * The focus timer made visible (§4.5, Adam 2026-11-19): 0 when the box arrives, one more every
+     * The focus timer made visible (§4.5): 0 when the box arrives, one more every
      * [GRACE_STEP_MS] with no input; at [GRACE_STEPS] the top rule is whole and the box takes focus. The paint
      * reads it (the bar's share, the ink's level); the shell paces it ([advanceGrace], [resetGrace]).
      */
@@ -147,7 +147,7 @@ class Notifications(text: TextRasterizer) {
         return was != 0
     }
 
-    /** K1-4a fix B1: the phone's steps take over a closed engine timer at the step it had reached (0..last before focus). */
+    /** The phone's steps take over a closed engine timer at the step it had reached (0..last before focus). */
     fun graceStepAt(k: Int) { graceStep = k.coerceIn(0, GRACE_STEPS - 1) }
 
     /** One step of the timer; true when the bar is whole (the caller gives the box focus). */
@@ -181,7 +181,7 @@ class Notifications(text: TextRasterizer) {
         current = null
         furling = false
         unfurl = 0
-        clearingRun = false   // a restart mid-clear must not skip the next box's grace (R4#8)
+        clearingRun = false   // a restart mid-clear must not skip the next box's grace
         queue.clear()
         surface.invalidateUnder()
     }
@@ -196,26 +196,26 @@ class Notifications(text: TextRasterizer) {
      *  replaces the body; in a queued thread it replaces that entry. Returns
      *  the box rect the replaced current occupied (for union damage) or null.
      *  A FURLING current is mid-dismissal: replacing it would silently drop the
-     *  notice when the furl completes (review round 1) — queue instead. */
+     *  notice when the furl completes — queue instead. */
     /** [show] = false queues only (a notice arriving while the switcher wheel
-     *  is open waits behind it — HANDOFF.md §8.1 decision 6). */
+     *  is open waits behind it — decision 6). */
     fun post(n: Notice, l: Layout, show: Boolean = true): Rect? {
         val cur = current
         if (cur != null && !furling && cur.source == n.source && cur.thread == n.thread) {
             val oldRect = surface.fullRect(cur, l, silent = false)
             current = n
             scroll = 0
-            // P3b: the same actions (a repeat) leave the cursor where his finger is; others (a new episode) are rows at rest
-            // — but one on the body is back on the first row: the body is at its top again and may have no stop (P3b-V2 finding 2)
+            // the same actions (a repeat) leave the cursor where his finger is; others (a new episode) are rows at rest
+            // — but one on the body is back on the first row: the body is at its top again and may have no stop
             if (n.actions != cur.actions || n.ask != cur.ask || n.doc != cur.doc) resetRows() else if (row == BodyText.ON_BODY) row = 0
             return oldRect
         }
         val i = queue.indexOfFirst { it.source == n.source && it.thread == n.thread }
         // an emergency jumps the queue (§4.5 — it must never wait behind an
-        // ordinary box; review 2026-09-01 R2#3: the menu-cancel path requeues
-        // the parked ordinary box at the head, and addLast seated it AHEAD of
+        // ordinary box: the menu-cancel path requeues
+        // the parked ordinary box at the head, and addLast would seat it AHEAD of
         // the alert, inverting "the emergency shows now"). One that COALESCES
-        // into an existing thread jumps too (R3d#6) — replacing in place kept
+        // into an existing thread jumps too — replacing in place would keep
         // it parked at the ordinary entry's position.
         when {
             i >= 0 && n.emergency -> { queue.removeAt(i); queue.addFirst(n) }
@@ -266,18 +266,18 @@ class Notifications(text: TextRasterizer) {
         focused = clearingRun          // an actively-cleared queue skips the grace: bar whole, full ink
         graceStep = if (focused) GRACE_STEPS else 0
         engine = false
-        // build K1-4a: how this box arrives — the phone's unfurl (as before), or at once (no style on, or the glasses
+        // how this box arrives — the phone's unfurl, or at once (no style on, or the glasses
         // draw its arrival: then the shell plays it, [arrival] says which)
         arrival = if (focused) Arrival.UNFURL else arrivalFor(n)
         unfurl = if (arrival == Arrival.UNFURL) 0 else 4
         return true
     }
 
-    /** Build K1-4a: a box's arrival (`MOTION.md` §7, the Popups tier) — the phone's frames, at once, or one the glasses
+    /** A box's arrival (`MOTION.md` §7, the Popups tier) — the phone's frames, at once, or one the glasses
      *  draw from the box's own pixels ([FADE], [SLIDE]: the shell sends the PLAY). */
     enum class Arrival { UNFURL, NONE, FADE, SLIDE }
 
-    /** The arrival the shell picks for a box about to show (its rows, the engine's state); today's unfurl by default. */
+    /** The arrival the shell picks for a box about to show (its rows, the engine's state); the phone's unfurl by default. */
     var arrivalFor: (Notice) -> Arrival = { Arrival.UNFURL }
 
     /** The current box's arrival, as picked at its show; the shell takes a FADE or SLIDE once ([takeArrival]). */
@@ -287,7 +287,7 @@ class Notifications(text: TextRasterizer) {
     fun takeArrival(): Arrival = arrival.also { if (it == Arrival.FADE || it == Arrival.SLIDE) arrival = Arrival.NONE }
 
     /**
-     * Build K1-4a: the current box's timer runs on the glasses (one engine program, `PopupPrograms`): while unfocused
+     * The current box's timer runs on the glasses (one engine program, `PopupPrograms`): while unfocused
      * the box is drawn as that program's END — full ink, the bar whole at [BAR_LIT] — which is what the glasses' shadow
      * holds (`FIRMWARE.md` §5.6) and what each PLAY captures; the fade and the filling bar are the program's steps.
      * Cleared at every show and by the shell's fallback to the phone's steps.
@@ -299,7 +299,7 @@ class Notifications(text: TextRasterizer) {
         if (current != null && unfurl >= 4) { focused = true; graceStep = GRACE_STEPS }
     }
 
-    /** P3a (D54 item 3): the box is beneath an open menu — there whole at once (no unfurl, no arrival of the glasses'),
+    /** The box is beneath an open menu — there whole at once (no unfurl, no arrival of the glasses'),
      *  without focus, its timer at its start: its grace runs when the menu closes. A box folding away is not touched. */
     fun beneath() {
         if (current == null || furling) return
@@ -388,9 +388,9 @@ class Notifications(text: TextRasterizer) {
     enum class Withdrawn { NOTHING, QUEUED, KEPT, FOLDING, DROPPED }
 
     /**
-     * Build S1-2 Q3 (the spec's §5 N5): the record notice [ref] moved on another interface. Its queued entries leave
+     * The record notice [ref] moved on another interface. Its queued entries leave
      * (QUEUED). The shown box: kept and marked read when [queuedOnly] (KEPT — the record turned READ elsewhere, as an
-     * activation leaves it); otherwise folded away as a dismissal does, mid-unfurl included (FOLDING: today's furl, no
+     * activation leaves it); otherwise folded away as a dismissal does, mid-unfurl included (FOLDING: the usual furl, no
      * new pixels), or in the quiet forms' small box dropped as the 5 s drop does ([silent]: DROPPED). A box already
      * furling is left to finish. Sends nothing: the move was another interface's op.
      */
@@ -414,13 +414,13 @@ class Notifications(text: TextRasterizer) {
     fun boxRect(l: Layout, silent: Boolean, w: NoticeSurface.Wrapped? = null): Rect? = current?.let { surface.boxRect(it, unfurl, l, silent, w) }
 
     /** Paint the current box (full or partially unfurled) over the content: the family's NOTICE surface draws it, from [w] — its
-     *  words wrapped once for this paint (POP P5F; [NoticeSurface.wrapped] when the caller has none). */
+     *  words wrapped once for this paint ([NoticeSurface.wrapped] when the caller has none). */
     fun paint(g: Gray8, l: Layout, silent: Boolean, w: NoticeSurface.Wrapped? = null): Rect? {
         val n = current ?: return null
         val wrap = w ?: surface.wrapped(n, l, silent)
         val rows = when {
             silent || rowsOf(n) == 0 -> null
-            n.ask != null -> { rowTop = surface.askTop(wrap, l, row, rowTop); surface.askRows(n, wrap, row, rowTop) }    // POP P5
+            n.ask != null -> { rowTop = surface.askTop(wrap, l, row, rowTop); surface.askRows(n, wrap, row, rowTop) }
             else -> NoticeSurface.Rows(listOf(firstRow(n)) + n.actions.map { rowWords[it.id] ?: it.label },
                 row, BooleanArray(rowsOf(n)) { it > 0 && n.actions[it - 1].id in rowInert })
         }
@@ -428,20 +428,20 @@ class Notifications(text: TextRasterizer) {
     }
 
     companion object {
-        /** R-b H2: the category a notice of Damage's own names (`Notice.gatedBy`; the health record's): gated by
+        /** The category a notice of Damage's own names (`Notice.gatedBy`; the health record's): gated by
          *  Global's `Notify · Damage`, unlike a host category's, whose own rows gated it. */
         const val GLOBAL = "Global"
-        /** POP P3b: the first row of a box with actions — what a tap does today (D54 item 2: the cursor rests on it), and its
-         *  word says which (D80 item 5): [OPEN] where the notice names a window, [DISMISS] where it names none. */
+        /** The first row of a box with actions — what a tap on a plain box does (the cursor rests on it), and its
+         *  word says which: [OPEN] where the notice names a window, [DISMISS] where it names none. */
         fun firstRow(n: Notice): String = if (n.appId == null) DISMISS else OPEN
         const val OPEN = "Open"
         const val DISMISS = "Dismiss"
-        /** POP P3b: an action row's words when no door runs it on this device, or its start failed (each fits a row in every
+        /** An action row's words when no door runs it on this device, or its start failed (each fits a row in every
          *  font: `NoticeActionsTest`, desktop). */
         const val NOT_HERE = "Not available"
         const val NOT_SENT = "Not sent"
 
-        /** The grace (§4.5, Adam 2026-11-19: "let's make that 2s flat"): [GRACE_STEPS] steps of [GRACE_STEP_MS]. */
+        /** The grace (§4.5: 2 s flat): [GRACE_STEPS] steps of [GRACE_STEP_MS]. */
         const val GRACE_STEPS = 8
         const val GRACE_STEP_MS = 250L
     }

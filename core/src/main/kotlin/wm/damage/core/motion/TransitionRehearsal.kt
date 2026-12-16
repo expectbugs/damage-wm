@@ -18,20 +18,20 @@ import wm.damage.core.wire.DamageMsg
 import wm.damage.core.wire.Pb
 
 /**
- * Build C3, stage DP2: one transition played on the simulator's model of a C3 build (DamageCaps 0xdff, EFFECTS armed),
+ * One transition played on the simulator's model of a C3 build (DamageCaps 0xdff, EFFECTS armed),
  * the way the shell sends it (`FIRMWARE.md` §7.11): the leaving picture on the panel, the records written, the out
  * half's PLAY in slot 2, the arriving frame in [Plan.batches] mode-3 batches held by the owner, PLAY-AFTER of the in half
  * in slot 3 naming slot 2 in the last of them (or [Plan.lateBy] periods after the out half's end, alone), then a wake at
  * every due time until nothing is planned. Context for the reader: Adam's own glasses on his own firmware fork; nothing
  * here contacts a device. `desktop --motion-check` draws its frames; the tests read its checks.
  *
- * C3 DM-T: Encode and Matrix draw from a font in the cache, so for them the rehearsal writes one (a face of its own, its
+ * Encode and Matrix draw from a font in the cache, so for them the rehearsal writes one (a face of its own, its
  * letters and digits as [face] draws them, packed as the atlas packs a face) and writes lines of text in it on both
  * pictures; Encode's cells are those lines' runs ([CellLists]), its out lists written with the records and its in lists
- * after the out PLAY. C3 X4T item 5 (`C3-V2T-review.md` 4, decisions AT (4)): that is the shell's NOT-compressed order —
+ * after the out PLAY. That is the shell's NOT-compressed order —
  * the one it takes when the transport would not deflate the combined message, or the three do not fit its inflate. When
- * they fit and the transport would deflate them, the shell sends the in lists inside the records' write instead (C3 X2T
- * item 2); the rehearsal does not play that form (no pixel differs: the out half never reads the in lists). Encode's
+ * they fit and the transport would deflate them, the shell sends the in lists inside the records' write instead; the
+ * rehearsal does not play that form (no pixel differs: the out half never reads the in lists). Encode's
  * conformance vectors come from the shell rig's own images (`ShipVectors`), so the C is compared on both forms.
  */
 object TransitionRehearsal {
@@ -42,15 +42,15 @@ object TransitionRehearsal {
 
     data class Plan(val effect: Transitions.Effect, val reversed: Boolean, val height: Int, val timing: Transitions.Timing,
                     val batches: Int = 2, val lateBy: Int = -1, val depth: Int = 8,
-                    /** C3 X1MX2 item 1: Matrix's out-half travel (the lead's comparison of the candidates). */
+                    /** Matrix's out-half travel (one of [Transitions.RainStart]'s candidates, for a comparison). */
                     val start: Transitions.RainStart = Transitions.RAIN_START,
-                    /** Stage A1: the Batman's emblem record (null: the committed one, [Emblem.record]; the clip tries 200 px). */
+                    /** The Batman's emblem record (null: the committed one, [Emblem.record]; the clip tries 200 px). */
                     val emblem: ByteArray? = null)
 
     const val OUT_SLOT = 2
     const val IN_SLOT = 3
     private const val AT4 = 1024
-    /** Stage A1: the emblem block, directly below the records' slot as on the glasses (`LinkState.emblemBlock`). */
+    /** The emblem block, directly below the records' slot as on the glasses (`LinkState.emblemBlock`). */
     private const val EMBLEM_AT4 = AT4 - CfwModes.EMBLEM_BLOCK / 4
     /** Encode and Matrix: the records above the rehearsal's font; Encode's lists in the stage reserve of a 256 KiB session
      *  with BIND (`CfwModes.stageReserve`). */
@@ -153,7 +153,7 @@ object TransitionRehearsal {
         val area = Rect(0, 0, Geometry.PANEL_W, plan.height)
         if (glyphs != null) send("the rehearsal's font", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(0, face.second)), CACHE_KIB * 1024))
         val at4 = if (glyphs != null) GLYPH_AT4 else AT4
-        // stage A1: the Batman's emblem block, written before the act as the shell's lane writes it at the session's start
+        // the Batman's emblem block, written before the act as the shell's lane writes it at the session's start
         val emblem = if (!plan.effect.resident) null else Emblem.check(plan.emblem ?: Emblem.record, CfwModes.EMBLEM_BLOCK).let { rec ->
             send("the emblem block", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(EMBLEM_AT4, rec)), CACHE_KIB * 1024))
             Motion.Source.record(EMBLEM_AT4, rec)
@@ -177,7 +177,7 @@ object TransitionRehearsal {
         send("the out PLAY", Motion.play(b.out, OUT_SLOT, p, TAG_OUT, 0, IntArray(4)))
         notes(); take("out 1")
         // Encode: the in half's lists after the out PLAY, above the out lists (they meet no range the out half reads) — the
-        // shell's not-compressed order (X4T item 5)
+        // shell's not-compressed order
         b.inLists?.let { send("the in half's lists", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(it.at4, it.bytes)), CACHE_KIB * 1024)) }
         val playAfter = Motion.playAfter(b.inn, IN_SLOT, p, TAG_IN, OUT_SLOT, IntArray(4), listOf(Motion.Drawing(b.outCost)), 0)
         // the arriving frame as horizontal bands, one mode-3 batch each (fid 1, 2, ...), the first right after the PLAY,

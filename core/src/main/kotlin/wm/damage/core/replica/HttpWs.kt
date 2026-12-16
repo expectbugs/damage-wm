@@ -9,8 +9,8 @@ import java.util.Base64
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * The dependency-free HTTP/1.1 request reader and RFC 6455 frame codec the browser replica has used since §8.2, moved
- * here unchanged from `ReplicaServer.kt` (build S1-1, package P6) so the PC's web interface listener (`core/web/`)
+ * The dependency-free HTTP/1.1 request reader and RFC 6455 frame codec of the browser replica (`ReplicaServer.kt`),
+ * kept here so the PC's web interface listener (`core/web/`)
  * shares them. One request per connection (`Connection: close`); fragmented client messages are refused.
  */
 
@@ -36,7 +36,7 @@ object HttpWs {
     fun readRequest(inp: DataInputStream): HttpRequest? {
         val first = readLine(inp) ?: return null
         val parts = first.split(' ')
-        // fix round 2, ruling 2.4: its length, never its text (the replica's target carries the config token, and this
+        // its length, never its text (the replica's target carries the config token, and this
         // message reaches the log tail the diagnosis serves)
         if (parts.size < 2) throw IOException("bad request line (${first.length} characters, no space)")
         val headers = HashMap<String, String>()
@@ -91,7 +91,7 @@ object HttpWs {
     fun reason(code: Int): String = when (code) {
         200 -> "OK"; 206 -> "Partial Content"; 400 -> "Bad Request"; 403 -> "Forbidden"; 404 -> "Not Found"
         405 -> "Method Not Allowed"; 413 -> "Content Too Large"; 416 -> "Range Not Satisfiable"
-        // S1-2 Q2: the upload route's answers (RFC 9110 §15)
+        // the upload route's answers (RFC 9110 §15)
         201 -> "Created"; 409 -> "Conflict"; 411 -> "Length Required"; 500 -> "Internal Server Error"
         507 -> "Insufficient Storage"; else -> "Error"
     }

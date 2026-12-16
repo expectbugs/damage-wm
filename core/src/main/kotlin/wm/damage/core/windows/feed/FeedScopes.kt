@@ -26,7 +26,7 @@ import wm.damage.core.app.WindowState
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, piece B2 (`CONTRACT.md` §3, §8, §9.3): Feed's PC-served parts on the `app` lane, made once per process
+ * Feed's PC-served parts (`CONTRACT.md` §3, §8, §9.3) on the `app` lane, made once per process
  * by the PC's two host builders over the PC's engine.
  * - [table] (its own describe executor): `desc/feed` — the sources with their counts and health, the actions, the
  *   rows — and `feed/src:<id>/page:<n>`, a source's items 50 at a time at the source's version. Read from the engine's
@@ -34,9 +34,9 @@ import wm.damage.core.app.WindowState
  * - [reading] (another executor, so a slow site never holds the source list, nor Reader's, Torrents' or Files'
  *   parts): an article (`feed/item:<src>:<id>`, Damage's own text with its spans), its comments, a comic (by item or
  *   by number) and the archive around an episode. Each fetches what it needs at view (one page fetch at a time for
- *   an archive picture not yet known); the fetch supervisor (B4) bounds a site that stops answering.
+ *   an archive picture not yet known); the fetch supervisor bounds a site that stops answering.
  * - [program]: refresh and browse (outbound, never queued).
- * Nothing here reaches the glasses: their presenter keeps today's provider calls.
+ * Nothing here reaches the glasses: their presenter makes its own provider calls.
  */
 class FeedScopes(
     private val host: AppHost,
@@ -157,7 +157,7 @@ class FeedScopes(
     }
 
     /** An article as `{item, document, extracted, note}`: the item's facts and the document in Damage's own text with
-     *  its spans (C§3.2). A flagged item the engine pruned is read from its page (today's glasses' path). */
+     *  its spans (C§3.2). A flagged item the engine pruned is read from its page (as the glasses' path does). */
     private fun article(src: String, id: String): JsonObject? {
         val it = provider.item(id)?.takeIf { it.source == src }
         val a: Article
@@ -239,7 +239,7 @@ class FeedScopes(
     }
 
     /** A comic (C§3.4): the item, its original picture, alt text, SMBC's bonus, its number and its neighbours — each a
-     *  target to open, xkcd's random a range, or dim with the reason (today's bar). */
+     *  target to open, xkcd's random a range, or dim with the reason (as the glasses' bar). */
     private fun comic(it: Item): JsonObject = buildJsonObject {
         put("item", row(it))
         put("image", if (it.image.isEmpty()) JsonNull else JsonPrimitive(blobs.idOf(it.image)))
@@ -304,7 +304,7 @@ class FeedScopes(
         }
     }
 
-    // ---- program ops (outbound, B2): refresh, browse ----
+    // ---- program ops (outbound): refresh, browse ----
 
     /** Refresh (the sources named, or every one) and browse (`{kind: reddit | slashdot, name}` → the source id), each
      *  Sent when the engine took it, Refused in its words. */
@@ -338,7 +338,7 @@ class FeedScopes(
 
     companion object {
         const val DESC = "desc/feed"
-        /** A page of a source's items (today's glasses' page). */
+        /** A page of a source's items (as the glasses' page). */
         const val PAGE = 50
         const val BEFORE = 3
         const val AFTER = 5

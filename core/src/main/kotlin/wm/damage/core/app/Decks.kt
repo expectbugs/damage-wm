@@ -17,7 +17,7 @@ import wm.damage.core.windows.feed.Strips
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * POP P6a (`POPOVER.md` §5.1–§5.4; POP-spec O3, O9; D201 L1–L4, L10–L12): the PC's half of the Claude path — the deck door,
+ * `POPOVER.md` §5.1–§5.4: the PC's half of the Claude path — the deck door,
  * the store `<dataDir>/decks/` and each deck's scope. Built by both PC host builders (`desktop`'s `deckParts`), which hand
  * in the parse (`deck.v1`, the glasses' kinds and faces: `desktop`'s `DeckParse`) and the writer (`Persistence.writeAtomic`).
  *  - The door ([show], on the core executor, one call at a time): the deck held to its bounds in words ([Deck.MAX_BYTES],
@@ -32,13 +32,13 @@ import wm.damage.core.windows.feed.Strips
  *    (log and journal) and tried again at the next start while the thread's record still shows that deck; the scope
  *    derives the ending from the record meanwhile.
  *  - The scope `decks/<id>` (level view): the deck's document, its ask, its state and ending, described again on every
- *    change to an agent's record. The tool's wait reads it; the glasses' presenter fetches the document there (P6b).
- *  - POP P6d (D217 ruling 4): a deck's pictures. The door reads each `image` block's file once ([picture]: bounded, refused
+ *    change to an agent's record. The tool's wait reads it; the glasses' presenter fetches the document there.
+ *  - A deck's pictures. The door reads each `image` block's file once ([picture]: bounded, refused
  *    in words when it is not one), and keeps the rendition for the card's width in the store's dot-named folder,
  *    `.strips/<id>.image<k>.strip` (Feed's 4-bit form, [Strips.encode]; hidden from Files' listing, its temporary files
  *    beside it there) — a new file, written only where none is, so the id's first rendition stands as its deck file does;
  *    the card's image blocks name it by address, `decks/<id>/<k>` ([DeckDoor.pictureOf]), with its size, and that scope
- *    serves its pixels ([describePicture]), fetched as the card's text is. POP P6dF: the renditions are read and decoded on
+ *    serves its pixels ([describePicture]), fetched as the card's text is. The renditions are read and decoded on
  *    a worker of their own ([making]), not on the executor, every one before any is kept: a refusal keeps nothing.
  * Nothing here moves or deletes a file; the only writes are new files under the store.
  */
@@ -63,7 +63,7 @@ class Deck(
         put("blocks", JsonArray(blocks))
     }
 
-    /** The record's body (D201 L3): the title, then the first block's words when it is a heading or a paragraph, whole. */
+    /** The record's body: the title, then the first block's words when it is a heading or a paragraph, whole. */
     fun body(): String {
         val first = blocks.firstOrNull()?.takeIf { kindOf(it) == "heading" || kindOf(it) == "para" }
         val words = first?.let { b -> (b["spans"] as? JsonArray).orEmpty().joinToString("") { s ->
@@ -77,12 +77,12 @@ class Deck(
         private val ID = Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
         /** How an id is written, in the refusal's words. */
         const val ID_RULE = "1–64 letters, digits, '-' or '_', starting with a letter or digit"
-        /** POP P6aF (D206 point 4): the bounds the door holds a deck to, said in words when met. The deck as sent (its JSON,
+        /** The bounds the door holds a deck to, said in words when met. The deck as sent (its JSON,
          *  UTF-8 bytes; `tools/damage-show` checks it before it sends, far under the lane's `AppWire.MAX_FRAME`) ... */
         const val MAX_BYTES = 64 * 1024
         /** ... and the notice's words ([body]: the title with the first heading or paragraph), in characters. */
         const val MAX_BODY = 600
-        /** POP P6d (D217 ruling 4): a card's pictures, at most (the skill's "two or three"), and the rendition's bounds — the
+        /** A card's pictures, at most (the skill's "two or three"), and the rendition's bounds — the
          *  card's body at 100 % (the confirm's 320 less its margins) and eight lines of it; a larger picture is fitted inside,
          *  never cut, and never made larger. */
         const val MAX_PICTURES = 3
@@ -95,7 +95,7 @@ class Deck(
         fun kindOf(b: JsonObject): String = (b["kind"] as? JsonPrimitive)?.content ?: ""
     }
 
-    /** POP P6d: the files the deck's image blocks name, in order (its [k]th is the picture `decks/<id>/<k>`). */
+    /** The files the deck's image blocks name, in order (its [k]th is the picture `decks/<id>/<k>`). */
     fun pictures(): List<String> = blocks.filter { kindOf(it) == "image" }.map { (it["path"] as? JsonPrimitive)?.content ?: "" }
 }
 
@@ -114,19 +114,19 @@ class Decks(
     private val write: (Path, String) -> Unit,
     /** True while the phone holds a connection (`AppNet.connected`; any thread). */
     private val phoneUp: () -> Boolean,
-    /** POP P6d: an `image` block's file read once and made the card's rendition (at most [Deck.PICTURE_W] by [Deck.PICTURE_H],
+    /** An `image` block's file read once and made the card's rendition (at most [Deck.PICTURE_W] by [Deck.PICTURE_H],
      *  16 grays, no dithering); throws [DeckRefused] for what the asker can fix (not a readable file, over the bound, not a
      *  picture), anything else for the PC's own failure. */
     private val picture: (String) -> Strip = { throw DeckRefused(listOf("this PC makes no pictures for a card")) },
-    /** POP P6d: writes a NEW file's bytes whole, synced; called only where no file is. */
+    /** Writes a NEW file's bytes whole, synced; called only where no file is. */
     private val writeBytes: (Path, ByteArray) -> Unit = { f, _ -> throw IOException("this PC keeps no pictures ($f)") },
     /** A line in the PC's journal. */
     private val note: (String) -> Unit = {},
-    /** POP P6c (L8): Settings → Claude's `Notify · deck` now (any thread): off, a deck's notice is not raised on the glasses. */
+    /** Settings → Claude's `Notify · deck` now (any thread): off, a deck's notice is not raised on the glasses. */
     private val notify: () -> Boolean = { true },
 ) : DeckDoor, AppNet.Described {
 
-    /** POP P6dF (the review's 4): where a deck's pictures are read and decoded — one at a time, off the executor, so every
+    /** Where a deck's pictures are read and decoded — one at a time, off the executor, so every
      *  window's ops go on while a large picture is made. Its thread is made at the first picture and kept. */
     private val making = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "damage-deck-pictures").apply { isDaemon = true } }
 
@@ -170,8 +170,8 @@ class Decks(
             "paragraph, or put a short heading first (the rest of the deck is not counted)", Answer.INVALID), null)
         if (op.targets != listOf(deck.id))
             return reply(Answer.Refused("the op's one target is the deck's id \"${deck.id}\"", Answer.INVALID), null)
-        // POP P6d: each picture's rendition, made once from its file and kept before the deck is: nothing is raised without them.
-        // POP P6dF (the review's 3, 4): those the id does not hold yet are read and decoded on [making], off the executor (they
+        // each picture's rendition, made once from its file and kept before the deck is: nothing is raised without them.
+        // those the id does not hold yet are read and decoded on [making], off the executor (they
         // read only the files the deck names), EVERY one before any is written — a refusal keeps nothing; the existence checks
         // and the writes stay the executor's ([keep]). A second show of the id while they are made makes its own and ends as
         // one deck sent twice does: [keep] finds the first's files and writes none over them. A stop meanwhile keeps nothing.
@@ -231,7 +231,7 @@ class Decks(
     }
 
     /** The door's answer: the deck's state now, whether this call raised it, whether the phone is connected, and (a deck) whether
-     *  `Notify · deck` lets its notice show (POP P6c: off, the tool says "accepted, not shown"). */
+     *  `Notify · deck` lets its notice show (off, the tool says "accepted, not shown"). */
     private fun made(deck: Deck, raised: Boolean): JsonObject = JsonObject(status(deck) + mapOf(
         "raised" to JsonPrimitive(raised), "phone" to JsonPrimitive(phoneUp())) +
         (if (deck.ask == null) mapOf("notify" to JsonPrimitive(notify())) else emptyMap()))
@@ -286,7 +286,7 @@ class Decks(
     private fun writeOnce(file: Path, o: JsonObject, what: String): Boolean =
         writeOnce(file, what) { write(file, PRETTY.encodeToString(JsonObject.serializer(), o) + "\n") }
 
-    /** POP P6d: the same for a picture's bytes. */
+    /** The same for a picture's bytes. */
     private fun writeOnce(file: Path, bytes: ByteArray, what: String): Boolean = writeOnce(file, what) { writeBytes(file, bytes) }
 
     private fun writeOnce(file: Path, what: String, put: () -> Unit): Boolean = try {
@@ -331,7 +331,7 @@ class Decks(
     override fun follows(scope: String, c: Change?): Boolean =
         c != null && scope.startsWith(DeckDoor.SCOPE) && pictureAt(scope) == null && c.effect.items.keys.any { it.startsWith(PREFIX) }
 
-    /** POP P6d: the card's document, each image block naming its picture by address with the rendition's size (none: the
+    /** The card's document, each image block naming its picture by address with the rendition's size (none: the
      *  PC holds no rendition for it, and its address names nothing). */
     private fun document(deck: Deck): JsonObject {
         var k = 0
@@ -402,8 +402,8 @@ class Decks(
         r.doc?.takeIf { r.source == Notices.CLAUDE && it.startsWith(DeckDoor.SCOPE) }?.removePrefix(DeckDoor.SCOPE)
 
     fun deckFile(id: String): Path = dir.resolve("$id.json")
-    /** POP P6d: deck [id]'s [k]th picture as the PC made it for the card (an id holds no '.', so no deck's file is another's),
-     *  under the store's dot-named [STRIPS] (P6dF: Files' rule hides it; made at the first write). */
+    /** Deck [id]'s [k]th picture as the PC made it for the card (an id holds no '.', so no deck's file is another's),
+     *  under the store's dot-named [STRIPS] (Files' rule hides it; made at the first write). */
     fun pictureFile(id: String, k: Int): Path = dir.resolve(STRIPS).resolve("$id.image$k.strip")
     fun endingFile(id: String): Path = dir.resolve("$id.answer.json")
 
@@ -420,10 +420,10 @@ class Decks(
         /** An agent's record keys. */
         private val PREFIX = WINDOW_PREFIX + Notices.CLAUDE + ":"
         private val PRETTY = Json { prettyPrint = true }
-        /** POP P6dF: the store's folder of renditions, dot-named so that a listing of the store (Files' `Claude`) hides it. */
+        /** The store's folder of renditions, dot-named so that a listing of the store (Files' `Claude`) hides it. */
         const val STRIPS = ".strips"
 
-        /** POP P6d: `decks/<id>/<k>` as (id, k), or null. */
+        /** `decks/<id>/<k>` as (id, k), or null. */
         fun pictureAt(scope: String): Pair<String, Int>? {
             if (!scope.startsWith(DeckDoor.SCOPE)) return null
             val rest = scope.removePrefix(DeckDoor.SCOPE)
@@ -432,7 +432,7 @@ class Decks(
             return if (Deck.validId(id) && k != null && k in 0 until Deck.MAX_PICTURES && rest == "$id/$k") id to k else null
         }
 
-        /** POP P6d: a picture's description, as the scope `decks/<id>/<k>` serves it: its size, its levels, whether it was
+        /** A picture's description, as the scope `decks/<id>/<k>` serves it: its size, its levels, whether it was
          *  inverted (a white page drawn light on dark, Feed's rule), and its 4-bit rows two pixels a byte, deflated, in Base64. */
         fun describePicture(id: String, k: Int, s: Strip): JsonObject = buildJsonObject {
             put("id", id)
@@ -451,7 +451,7 @@ class Decks(
             put("data", java.util.Base64.getEncoder().encodeToString(out.toByteArray()))
         }
 
-        /** POP P6d: the picture a description of `decks/<id>/<k>` carries ([describePicture]); throws where it does not read. */
+        /** The picture a description of `decks/<id>/<k>` carries ([describePicture]); throws where it does not read. */
         fun pictureOf(d: JsonObject): Strip {
             fun field(k: String) = (d[k] as? JsonPrimitive)?.content ?: throw IllegalArgumentException("a picture without '$k'")
             val w = field("w").toInt()

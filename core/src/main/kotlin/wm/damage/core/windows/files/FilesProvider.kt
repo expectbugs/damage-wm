@@ -20,7 +20,7 @@ data class FEntry(val name: String, val dir: Boolean, val size: Long, val mtimeM
 @Serializable
 data class FLocation(
     val label: String, val path: String,
-    /** For icon choice: home|root|downloads|books|project|mount|trash|claude (POP P6c: the PC's deck store, `<dataDir>/decks`). */
+    /** For icon choice: home|root|downloads|books|project|mount|trash|claude (claude: the PC's deck store, `<dataDir>/decks`). */
     val kind: String,
     val totalBytes: Long = 0, val freeBytes: Long = 0,
 )
@@ -35,7 +35,7 @@ data class FStat(
 data class FTrashEntry(
     val id: String, val name: String, val origPath: String,
     val dir: Boolean, val size: Long, val atMs: Long,
-    /** L1 R1 B1: its file is not in the trash (a trash cut off before the file arrived) — set by the listing only. */
+    /** Its file is not in the trash (a trash cut off before the file arrived) — set by the listing only. */
     val missing: Boolean = false,
 )
 
@@ -45,7 +45,7 @@ data class TextChunk(
     /** The bytes actually CONSUMED from the file for [text] — the caller's
      *  next offset is `offset + bytesRead`. Not the re-encoded string size:
      *  lossy decoding of a mid-character slice (or binary junk) makes those
-     *  differ and drifted the offset past EOF (review 2026-09-01 Fi#2). */
+     *  differ and would drift the offset past EOF. */
     val bytesRead: Long = 0,
 )
 
@@ -59,7 +59,7 @@ interface FilesProvider {
     fun locations(): List<FLocation>
     fun list(dir: String, showHidden: Boolean): List<FEntry>
 
-    /** §47: what this provider last answered for [locations] / [list], from
+    /** What this provider last answered for [locations] / [list], from
      *  its own store, without a round trip — the window shows it at once
      *  and the live answer follows. Null = nothing held (the PC's own
      *  provider, a folder never listed). Off-loop like everything else. */
@@ -98,12 +98,12 @@ interface FilesProvider {
     /** `xdg-open` on the host — the §16.11 "open on PC" verb. */
     fun openOnPc(path: String)
 
-    /** L1 B-M2: throws [IllegalArgumentException] with the reason when [path] is at or under this provider's own trash
+    /** Throws [IllegalArgumentException] with the reason when [path] is at or under this provider's own trash
      *  folder ([what] names the write: "an upload"); a provider without one (the phone's: the PC checks) takes all. */
     fun refuseTrashStore(path: String, what: String) {}
 }
 
-/** Build S1-2 Q5 (the spec's §4.1 "Progress"): a provider that counts the slot's long operations (the PC's local one).
+/** A provider that counts the slot's long operations (the PC's local one).
  *  A separate seam, so a provider that wraps another by delegation keeps its own plain calls ([counted]). */
 interface CountedFiles {
     fun copy(src: String, destDir: String, progress: FilesProgress): String
@@ -120,7 +120,7 @@ fun FilesProvider.moveCounted(src: String, destDir: String, p: FilesProgress): S
 
 fun FilesProvider.duCounted(path: String, p: FilesProgress): Long = (this as? CountedFiles)?.du(path, p) ?: du(path)
 
-/** S1-2 Q5: how far a long operation is — [done] bytes of [total] (null: not known yet), in [phase] ("counting",
+/** How far a long operation is — [done] bytes of [total] (null: not known yet), in [phase] ("counting",
  *  "copying", …). Called on the operation's own thread. */
 fun interface FilesProgress {
     fun at(done: Long, total: Long?, phase: String)

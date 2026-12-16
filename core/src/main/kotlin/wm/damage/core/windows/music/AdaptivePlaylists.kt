@@ -6,9 +6,8 @@ import wm.damage.core.util.Log
 
 /**
  * Adaptive (rule-managed) playlists — the G2CC mechanism re-stated as our
- * own code (`MUSIC.md` §9.8, 2026-09-10; G2CC's `server/src/playlists.ts`
- * and `resolver.ts materializeRule` read for the facts the day its server
- * was retired). A playlist whose `rule` column holds a plan owns its
+ * own code (`MUSIC.md` §9.8; G2CC's `server/src/playlists.ts`
+ * and `resolver.ts materializeRule` read for the facts). A playlist whose `rule` column holds a plan owns its
  * membership: the rule is the plan filter (genres / styles / moods each AND
  * across lists, OR within, over the union of the three tag columns; energy
  * and bpm ranges; vocals and artists exact; exclude), materialized UNCAPPED,

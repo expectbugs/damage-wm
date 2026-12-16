@@ -25,8 +25,8 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q4 (the spec's §3.1, §3.5; `CONTRACT.md` §12's Torrents row, §3.3, §4, §7; `TORRENTS.md` §3):
- * Torrents' core. Its own records live in the PC record — the search recents (one register: decisions A.9), the
+ * `CONTRACT.md` §12's Torrents row, §3.3, §4, §7; `TORRENTS.md` §3:
+ * Torrents' core. Its own records live in the PC record — the search recents (one register), the
  * two Notify rows (shared) and the glasses' Size row — and the transfer table, the tracker and the session
  * stay the provider's (source state, C§2.1). The core names every action with its kind and level, builds the window's
  * description from the record and the PC's live source, and raises the done and error notices ONCE, on the PC, into
@@ -51,7 +51,7 @@ data class TorrentsLive(
 
 /**
  * Torrents' core. [live] is the PC's source (null on the phone, whose presenter reads the table from its own provider
- * over the window channel at today's paces, decisions A.3): the description carries the table only where it is given.
+ * over the window channel at its own paces): the description carries the table only where it is given.
  */
 class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCore {
     override val window: String = WINDOW
@@ -68,7 +68,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
     /** Main's summary: a provider state line replaces line 1 (staleness said with its duration, TORRENTS.md §3.4). */
     data class Sum(val line: String, val detail: String, val more: Boolean = false, val progress: Double? = null)
 
-    // ---- the notices (the spec's §3.1 "Notices", §5 N6) ----
+    // ---- the notices ----
 
     private val noticeLock = Any()
     /** The last event `seq` of the provider's epoch this core handled (memory: the event ring is per process too). */
@@ -121,7 +121,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
             n.raise(NOTICE_SOURCE, e.hash, "${e.kind} · ${e.name}", WINDOW, "t:${e.hash}", GATED_BY,
                 notifyRow = Record.key(WINDOW, row))
         } catch (ex: Exception) {
-            // a source this build would not take (it names none of today's): said, never dropped unsaid
+            // a source the notice record would not take: said, never dropped unsaid
             Log.e(TAG, "the ${e.kind} notice of ${e.hash} could not be raised", ex)
         }
     }
@@ -138,7 +138,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
         const val SIZE = "glasses.size"
         const val RECENTS_MAX = 10
 
-        /** The notice's source and category: today's (`DAMAGE · torrent`, gated by Settings → Torrents), so a record
+        /** The notice's source and category (`DAMAGE · torrent`, gated by Settings → Torrents), so a record
          *  notice and the presenter's own raise of one event coalesce into one box (`Notifications.post`). */
         const val NOTICE_SOURCE = "torrent"
         const val GATED_BY = "Torrents"
@@ -155,7 +155,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
         const val OPEN_IN_FILES = "openInFiles"
         const val RECENT = "recent"
         const val SET = "set"
-        /** A register's value from before Torrents' conversion, stamped with its old time (L1 C1). */
+        /** A register's value from before Torrents' conversion, stamped with its old time. */
         const val MIGRATE = "migrate"
 
         /** The actions that go into an outside program (qBittorrent, the tracker, `xdg-open`): never queued. */
@@ -181,8 +181,8 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
         }
 
         /** One action as the description lists it (C§4.1): kind r · i · o · v · register, `into`, `targets` one or
-         *  many; [confirm]: the act asks first (the words are the page's and the glasses', the spec's table); [double] (D96
-         *  item 3): twice, because it cannot be undone. */
+         *  many; [confirm]: the act asks first (the words are the page's and the glasses'); [double]:
+         *  twice, because it cannot be undone. */
         data class ActionDesc(val id: String, val label: String, val kind: String, val into: String?, val targets: String,
                               val confirm: Boolean = false, val double: Boolean = false) {
             val level: String get() = levelOf(id) ?: Levels.FULL
@@ -202,7 +202,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
             ActionDesc(SET, "Set a row", "register", "record", "one"),
         )
 
-        /** The one source of whether an action asks, and whether twice (D96 item 8): null where it does not. The words are
+        /** The one source of whether an action asks, and whether twice: null where it does not. The words are
          *  the presenter's. */
         fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
             ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act, double = it.double) else null }
@@ -236,7 +236,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
 
         fun bool(v: JsonElement?): Boolean? = (v as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
-        // ---- the drafts a presenter sends (C§2.4: the result; the latest input wins, L1 C1) ----
+        // ---- the drafts a presenter sends (C§2.4: the result; the latest input wins) ----
 
         /** The recents after a search: the whole list (decisions A.9: one register). */
         fun recentDraft(list: List<String>) =
@@ -244,7 +244,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
 
         fun setDraft(row: String, value: JsonElement) = Draft(SET, listOf(row), value)
 
-        // ---- the summary (moved from `TorrentsWindow.summary()`/`counts()`: Main's row and the web's card share it) ----
+        // ---- the summary (Main's row and the web's card share it) ----
 
         fun summary(s: Snapshot?, stateLine: String): Sum {
             if (stateLine.isNotEmpty()) return Sum(stateLine, counts(s))
@@ -301,7 +301,7 @@ class TorrentsCore(private val live: () -> TorrentsLive? = { null }) : WindowCor
         private fun etaMs(s: Long): Long? = if (s <= 0 || s >= 8_640_000) null else s * 1_000
 
         /** One transfer as the description's item: typed fields in C§3.3's units (ms, B/s, bytes, 0..1), its state
-         *  with qBittorrent's own word beside the glasses' (`raw`, S1-2 R0 §3: the page's filters read it). */
+         *  with qBittorrent's own word beside the glasses' (`raw`: the page's filters read it). */
         fun transferRow(t: Transfer): JsonObject = buildJsonObject {
             put("id", t.hash)
             put("kind", "transfer")

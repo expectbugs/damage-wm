@@ -12,12 +12,12 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-4, package K (the lean spec's §3.8): Music's state from before its conversion — the PC store's synced
+ * Music's state from before its conversion — the PC store's synced
  * `window.music` blob and its `player` sub-key, in APK 0.77's shapes (`MusicWindow.saveState`, `PlayerCore.persist`) —
  * becomes record items where the record holds none ([Migrate], at the PC's two process starts before any presenter or
  * player reads the record): the six Notify rows, Default mode, Lyrics sources, the glasses rows (`height` → Size), the
- * phone's Auto lyric offset, the queue (its ids kept) and the place (stopped). `out` stays absent: the phone plays
- * (answer 1). A second start writes nothing.
+ * phone's Auto lyric offset, the queue (its ids kept) and the place (stopped). `out` stays absent: the phone plays.
+ * A second start writes nothing.
  */
 object MusicMigration {
     private fun bool(v: JsonElement): JsonElement? = MusicCore.bool(v)?.let { JsonPrimitive(it) }

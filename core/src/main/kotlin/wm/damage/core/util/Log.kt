@@ -23,12 +23,12 @@ object Log {
 
     @Volatile var minLevel: Level = Level.INFO
 
-    /** The last [RECENT_LINES] lines that passed the level gate, oldest first
-     *  (§42, 2026-09-09): served by every host's replica at `/log`, because
-     *  the phone has no adb on Adam's setup and a morning's three-minute loop
-     *  of session attempts left only its side effects in the journal. Each
+    /** The last [RECENT_LINES] lines that passed the level gate, oldest first:
+     *  served by every host's replica at `/log`, because the phone has no
+     *  adb on Adam's setup and a loop of session attempts would leave only its
+     *  side effects in the journal. Each
      *  line: `HH:mm:ss.SSS L tag: message`, local time. The phone also keeps
-     *  every line 10 days in day files, with dates (`DayLog`, build Q). */
+     *  every line 10 days in day files, with dates (`DayLog`). */
     const val RECENT_LINES = 4000
     private val recentLines = ArrayDeque<String>(RECENT_LINES)
     private val stamp = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS")

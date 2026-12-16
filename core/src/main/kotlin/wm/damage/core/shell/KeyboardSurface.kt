@@ -11,9 +11,9 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 
 /**
- * The KEYBOARD — DESIGN.md §4.8 (Adam, 2026-09-01: "a picture of a keyboard
- * with an arrow to select row then key, with all regular keys and special
- * keys available … implemented globally and activated when requested").
+ * The KEYBOARD — DESIGN.md §4.8: a picture of a keyboard, an arrow to select
+ * a row then a key, every regular and special key available; one keyboard for
+ * the whole shell, opened when a requester asks for it.
  * The fourth bespoke shell surface next to the wheel, the notification box
  * and the context menu (§0: no generic overlay abstraction): a HOLE in the
  * content at plane 0, drawn as a WIREFRAME — every key a 2 px outline with
@@ -93,10 +93,10 @@ class KeyboardSurface(private val text: TextRasterizer) {
 
     // ------------------------------------------------------------------ model
     fun openWith(s: Spec, layout: String) {
-        // refused BEFORE any state changes (review 2026-09-01 R2-K2): a throw
-        // after `open = true` left a half-open surface every paint tripped on
+        // refused BEFORE any state changes: a throw after `open = true`
+        // would leave a half-open surface every paint trips on
         require(s.extra.size <= MAX_EXTRA) { "a keyboard holds at most $MAX_EXTRA live keys, got ${s.extra.size}" }
-        coverCache.clear()                  // the chrome face can change between opens (R2-K7)
+        coverCache.clear()                  // the chrome face can change between opens
         spec = s
         layoutName = if (layout in LAYOUTS) layout else "qwerty"
         buf.setLength(0)
@@ -244,7 +244,7 @@ class KeyboardSurface(private val text: TextRasterizer) {
             if (focusedRow && stage == Stage.ROW) Icons.tri(g, x0 - 12, ry + p / 2 - 5, 11, Level.MID)
             // the row's label size: the largest that fits EVERY label of the
             // row in its cell (a live row of "Ctrl-C"/"Enter" at one unit each
-            // overran its outlines — review 2026-09-01 K3); Draw.fit stays
+            // would overrun its outlines); Draw.fit stays
             // underneath as the marked last resort
             val fLabel = rowFont(r, fBase)
             val fm = text.metrics(fLabel)
@@ -296,8 +296,8 @@ class KeyboardSurface(private val text: TextRasterizer) {
     /** A line's real box: the larger of the face's line height and its
      *  MEASURED ink. AWT ceils ascent and descent separately and the height
      *  once, so the ink is a row taller than the line height at several
-     *  scales (review §30) — centring on the line height then put the draft
-     *  and the key labels a row lower than the box they were centred in. */
+     *  scales — centring on the line height would put the draft
+     *  and the key labels a row lower than the box they are centred in. */
     private fun inkBox(m: wm.damage.core.text.FontMetrics): Int =
         maxOf(m.lineHeight, m.ascent + m.descent)
 
@@ -362,8 +362,7 @@ class KeyboardSurface(private val text: TextRasterizer) {
         val dm = text.metrics(fDraft)
         val right = x0 + UNITS * UNIT
         // the prompt is a handle: fitted to a third of the line with the
-        // mark (a long Tmux session name must never push the draft off the
-        // line — review 2026-09-01 K4)
+        // mark (a long Tmux session name must never push the draft off the line)
         val promptMax = UNITS * UNIT / 3
         val promptW = minOf(text.measure(prompt, fPrompt), promptMax)
         Draw.fit(g, text, x0, (y + (p - inkBox(pm)) / 2) / 2 * 2, prompt, Level.DIM, fPrompt, promptMax)
@@ -375,8 +374,8 @@ class KeyboardSurface(private val text: TextRasterizer) {
         var start = 0
         // the head [start, caret) must fit AFTER the pan shifts the text by
         // 16 px and Draw.fit keeps 14 px for its mark: bound it against the
-        // post-pan fit (review 2026-09-01 R2-K1 — glyphs before the caret
-        // were cut and the caret drawn past the mark)
+        // post-pan fit (else glyphs before the caret would be cut and the
+        // caret drawn past the mark)
         val headMax = avail - 30
         if (text.measure(d.substring(0, caret), fDraft) > headMax) {
             // smallest start whose [start, caret) fits — monotone, binary search
@@ -387,7 +386,7 @@ class KeyboardSurface(private val text: TextRasterizer) {
                 if (text.measure(d.substring(m, caret), fDraft) <= headMax) b = m else a = m + 1
             }
             start = a
-            // never begin the shown text inside a surrogate pair (R3-K5): a
+            // never begin the shown text inside a surrogate pair: a
             // lone low surrogate is the one glyph the rasterizers cannot see
             if (start < d.length && Character.isLowSurrogate(d[start])) start++
         }
@@ -446,10 +445,9 @@ class KeyboardSurface(private val text: TextRasterizer) {
                 // live keys: one row up to six, two rows up to twelve (labels
                 // keep at least two units), more is refused LOUDLY — a
                 // requester must cap what it sends, never lose keys silently
-                // (review 2026-09-01 K1: Tmux's 14 defaults lost Tab and q)
                 require(extra.size <= MAX_EXTRA) { "a keyboard live row holds at most $MAX_EXTRA keys, got ${extra.size}" }
                 // every live row's HEAD (its rest position) is a harmless key
-                // when the requester marked enough of them (R2-K3): heads first,
+                // when the requester marked enough of them: heads first,
                 // then the rest fills the rows in the requester's order
                 val heads = extra.filter { it.harmless }
                 val rest = extra.filter { !it.harmless }

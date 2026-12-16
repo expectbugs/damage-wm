@@ -20,7 +20,7 @@ import kotlinx.serialization.json.put
 import wm.damage.core.util.Log
 
 /**
- * One position fix, ON THE PHONE ONLY (W-decisions G.6: no coordinate and no distance ever reaches a journal, a log,
+ * One position fix, ON THE PHONE ONLY (no coordinate and no distance ever reaches a journal, a log,
  * a notice, a channel message or the PC). [at] is the phone's wall-clock time when the fix was TAKEN (the platform
  * adapter subtracts the fix's own age), [accuracyM] its accuracy radius, null when the platform gave none.
  * [toString] prints no number of the position, so a fix written into a line by mistake says nothing of where.
@@ -94,24 +94,24 @@ class FilePlaceStore(private val path: Path) : PlaceStore {
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build W, package F (W-decisions G): presence from the phone's own position — the second signal of `damage.phone`
+ * Presence from the phone's own position — the second signal of `damage.phone`
  * ([PhonePresence.combineSignals] on the PC).
  *
- * - **Learning (G.1):** while the PC's last answer says the phone's link arrives over a private path on the bus
- *   network ([onBus], package E's signal), a fix TAKEN since that run began, and accurate to [LEARN_ACCURACY_M], is
+ * - **Learning:** while the PC's last answer says the phone's link arrives over a private path on the bus
+ *   network ([onBus], the path signal), a fix TAKEN since that run began, and accurate to [LEARN_ACCURACY_M], is
  *   a CANDIDATE for the bus's position (one at a time: a later fix as accurate or better replaces it, and its clock
  *   starts again). It is kept in [store] with its time only once a `bus:true` answer arrives to an ask SENT
- *   [LEARN_CONFIRM_MS] or more after the fix was taken (verify 3: measured at the ask, so an answer held back by a
+ *   [LEARN_CONFIRM_MS] or more after the fix was taken (measured at the ask, so an answer held back by a
  *   quiet channel confirms nothing it could not); a `bus:false` answer or the channel's end (both [onBus] false)
- *   drops it first (fix round 2, R2.1: the PC reads the daemon once a minute, so an answer can say `bus:true` for a
- *   while after the phone has left; a fix taken then was saved as the bus's position). The candidate is memory
+ *   drops it first (the PC reads the daemon once a minute, so an answer can say `bus:true` for a
+ *   while after the phone has left; a fix taken then would be saved as the bus's position). The candidate is memory
  *   only: never stored, never in a line. It follows the bus when he moves it; nothing is typed in.
- * - **The word (G.2):** with a stored bus position and a fix younger than [FRESH_MS] accurate to
+ * - **The word:** with a stored bus position and a fix younger than [FRESH_MS] accurate to
  *   [BAND_ACCURACY_M]: `home` within [HOME_M], `away` beyond [AWAY_M], the band between keeps the last word.
  *   `unknown` with the row off, no permission, a start that failed, no such fix, or no stored bus position.
- * - **What leaves (G.6):** [report] — the word and the fix's age. [stateLine] and [say] lines carry the word, the
+ * - **What leaves:** [report] — the word and the fix's age. [stateLine] and [say] lines carry the word, the
  *   fix's age and why; never a coordinate, a distance or an accuracy.
- * - **Containment (G.5):** nothing starts until [PlaceSource.permitted] (checked every [tick]: a revocation stops
+ * - **Containment:** nothing starts until [PlaceSource.permitted] (checked every [tick]: a revocation stops
  *   the updates at the next minute); a [SecurityException] from the platform is caught and said (log, [say], the
  *   state line) and the start is tried again at the next minute. [close] stops the updates (the stack's stop).
  *
@@ -132,7 +132,7 @@ class PlaceWatch(
     private var bus: Fix? = null
     private var last: Fix? = null
     private var onBusSince: Long? = null
-    /** R2.1: the fix waiting for a later `bus:true` answer to confirm it. Memory only — never stored or said. */
+    /** The fix waiting for a later `bus:true` answer to confirm it. Memory only — never stored or said. */
     private var candidate: Fix? = null
     private var learnedThisRun = false
     private var on = false
@@ -198,7 +198,7 @@ class PlaceWatch(
             if (last.let { it == null || f.at >= it.at }) last = f
             val since = onBusSince
             if (since != null && f.at >= since && acc <= LEARN_ACCURACY_M) {
-                // R2.1: a candidate only; [onBus] commits it once a later answer confirms the bus network
+                // a candidate only; [onBus] commits it once a later answer confirms the bus network
                 val c = candidate
                 if (c == null || (f.at >= c.at && acc <= (c.accuracyM ?: Float.MAX_VALUE))) candidate = f
             }
@@ -212,14 +212,14 @@ class PlaceWatch(
         synchronized(lock) {
             if (!on) {
                 onBusSince = null
-                candidate = null                         // R2.1: a `bus:false` answer or the channel's end drops it
+                candidate = null                         // a `bus:false` answer or the channel's end drops it
             } else {
                 if (onBusSince == null) {
                     onBusSince = clock()
                     learnedThisRun = false
                 }
                 val c = candidate
-                // the age at the ASK this answer replies to (verify 3, the focused read's D1): an answer held back
+                // the age at the ASK this answer replies to: an answer held back
                 // while the channel was quiet but not ended says what the PC read before the ask, however late it
                 // arrives; never later than now (a clock set back between the ask and its answer confirms nothing)
                 if (c != null && minOf(askedAt, clock()) - c.at >= LEARN_CONFIRM_MS) {
@@ -366,8 +366,8 @@ class PlaceWatch(
         /** A fix coarser than this is not taken as the bus's position. */
         const val LEARN_ACCURACY_M = 100f
         /** A candidate fix is the bus's position only once a `bus:true` answer arrives to an ask sent this long after
-         *  it was taken (R2.1; measured at the ask since verify 3): two of the PC's daemon reads of 60 s, one 15 s
-         *  ask, and a margin. The lead's number, inferred from those periods; not measured. */
+         *  it was taken (measured at the ask): two of the PC's daemon reads of 60 s, one 15 s
+         *  ask, and a margin. Inferred from those periods; not measured. */
         const val LEARN_CONFIRM_MS = 150_000L
         /** The tick's pacing. */
         const val PERIOD_MS = 60_000L

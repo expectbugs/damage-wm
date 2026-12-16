@@ -34,7 +34,7 @@ import wm.damage.core.windows.reader.ReaderWindow
 /**
  * The PC program. Modes (`--transport`):
  *
- *   auto     THE DEFAULT — the DATA HOST (HANDOFF.md §19; build W, REPLAN.md
+ *   auto     THE DEFAULT — the DATA HOST (REPLAN.md
  *            §14): the PHONE SHELL drives; this process serves data (content
  *            host + the record + replica) and probes the phone's seam on a 5 s
  *            pacing for its status line. It never takes the glasses by itself:
@@ -46,7 +46,7 @@ import wm.damage.core.windows.reader.ReaderWindow
  *   ble      PC-direct BLE over BlueZ only (laptop-direct with real glasses)
  *   remote   the phone's transport over the seam, this shell driving THROUGH
  *            it (`--remote HOST`) — the EXPLICIT dev override; daily operation
- *            never claims (§19.1)
+ *            never claims
  *
  * Whatever the mode: the 1x preview draws the transport's mirror with mouse
  * input, the browser replica is served on `replicaPort`, the content host
@@ -57,18 +57,18 @@ import wm.damage.core.windows.reader.ReaderWindow
  *   --feed-check [DIR] [live] · --card-render [DIR] · --motion-check DIR · --local-check DIR · --popover-check DIR
  *   --film SHEET OUT [song= beats= books= lyrics= logo= cuts=]
  *   --host-only · --ble-info
- *   --devices · --approve CODE LEVEL · --deny CODE · --revoke ID   (client calls to the running service, S1-1 P6)
+ *   --devices · --approve CODE LEVEL · --deny CODE · --revoke ID   (client calls to the running service)
  *   --help | -h
  *
  * `--no-preview` runs any transport mode headless (no Swing, no X) — the
  * all-day OpenRC service mode (DAILY.md); views are the replicas.
  *
- * The argument list is read whole by [parseArgs] before anything starts
- * (0.64 T0, 2026-11-11). Until then a tool was picked by `"--flag" in args`
- * and every other list went to the shell, so `--help`, a mistyped tool flag
- * or `--version` started a second shell in `auto` with the preview on the
- * real data directory, beside the running service. Now a list that is not
- * understood prints one line naming the argument and [USAGE], and exits 2.
+ * The argument list is read whole by [parseArgs] before anything starts: a
+ * list that is not understood prints one line naming the argument and
+ * [USAGE], and exits 2. Picking a tool by `"--flag" in args` and handing
+ * every other list to the shell would start `--help`, a mistyped tool flag
+ * or `--version` as a second shell in `auto` with the preview on the real
+ * data directory, beside the running service.
  * The flags are [CLI_FLAGS]. `CliTest` fails on a flag in that list with no
  * branch in [parseArgs] or no line in [USAGE], and on a flag in [USAGE] that
  * is not in the list; a branch for a flag the list does not name is refused
@@ -79,32 +79,32 @@ fun main(args: Array<String>) {
     if (code != 0) kotlin.system.exitProcess(code)
 }
 
-/** [main] up to its exit status, which it hands back — the process ends once, in [main] (MUS-V1aF, review b 8: a tool's red
+/** [main] up to its exit status, which it hands back — the process ends once, in [main] (a tool's red
  *  run from a test is that test's failure, not the end of the test process). */
 internal fun desktopMain(args: Array<String>): Int =
-    // build S1-1 P6 (dec. A.6): a device command is a client of the RUNNING service on loopback — the config is read
+    // a device command is a client of the RUNNING service on loopback — the config is read
     // for the content port and the data directory's local secret; nothing is started, bound or claimed
     runCli(args, System.out, System.err, client = { c ->
         val cfg = Config.load()
         wm.damage.core.app.DeviceCli.run(c.cmd, cfg.contentPort, Path.of(cfg.dataDir), System.out, System.err)
     }) { cli ->
-        // build C1 (dec. A.15): the motion check runs before anything else here — before the config is read, so it
+        // the motion check runs before anything else here — before the config is read, so it
         // reads nothing under ~/.damage, and before any stack, so it binds no port; headless, so it opens no window
         if (cli is Cli.MotionCheck) {
             System.setProperty("java.awt.headless", "true")
             return@runCli MotionCheck.run(Path.of(cli.dir))
         }
-        // build C2, stage DM2: the local check likewise — before the config and any stack, headless, DIR only
+        // the local check likewise — before the config and any stack, headless, DIR only
         if (cli is Cli.LocalCheck) {
             System.setProperty("java.awt.headless", "true")
             return@runCli LocalCheck.run(Path.of(cli.dir))
         }
-        // POP P7: the popover check likewise — before the config and any stack, headless, DIR only
+        // the popover check likewise — before the config and any stack, headless, DIR only
         if (cli is Cli.PopoverCheck) {
             System.setProperty("java.awt.headless", "true")
             return@runCli PopoverCheck.run(Path.of(cli.dir))
         }
-        // FILM F1: the film likewise — before the config and any stack, headless; it reads only what its arguments name
+        // the film likewise — before the config and any stack, headless; it reads only what its arguments name
         if (cli is Cli.Film) {
             System.setProperty("java.awt.headless", "true")
             val f = cli.inputs.mapValues { Path.of(it.value) }
@@ -112,7 +112,7 @@ internal fun desktopMain(args: Array<String>): Int =
                 f["lyrics"], f["logo"], f["cuts"]))
             kotlin.system.exitProcess(status)
         }
-        // C3 X1W: the wheel's cells with the theme's icons likewise (it reads the theme under /usr/share/icons only)
+        // the wheel's cells with the theme's icons likewise (it reads the theme under /usr/share/icons only)
         if (cli is Cli.WheelIcons) {
             System.setProperty("java.awt.headless", "true")
             return@runCli MotionCheck.wheelIcons(Path.of(cli.dir))
@@ -124,7 +124,7 @@ internal fun desktopMain(args: Array<String>): Int =
         val cfg = Config.load()
         when (cli) {
             is Cli.SelfCheck -> SelfCheck.run(cfg)
-            // 0.65 P7 item 9 (green-gate GG-8): DIR is read; the config's booksDir only when none is given
+            // DIR is read; the config's booksDir only when none is given
             is Cli.EpubCheck -> epubCheck(cli.dir?.let { Path.of(it) } ?: Path.of(cfg.booksDir))
             is Cli.MusicCheck -> MusicCheck.run(cfg)
             is Cli.GamesCheck -> GamesCheck.run(cfg, deep = cli.deep)
@@ -169,27 +169,27 @@ internal sealed interface Cli {
     data class GamesCheck(val deep: Boolean, override val headless: Boolean = false) : Run
     data class FeedCheck(val fixtures: String, val live: Boolean, override val headless: Boolean = false) : Run
     data class CardRender(val dir: String, override val headless: Boolean = false) : Run
-    /** Build C1 (dec. A.15): the test programs on the simulator's engine, a strip each into [dir] (no default: it
+    /** The test programs on the simulator's engine, a strip each into [dir] (no default: it
      *  writes only where it is told). Always headless — it opens no window — and it reads no config. */
     data class MotionCheck(val dir: String) : Run {
         override val headless: Boolean get() = true
     }
-    /** Build C2, stage DM2: Main's bound list on the simulator's hook at every height and both caches, a strip per
+    /** Main's bound list on the simulator's hook at every height and both caches, a strip per
      *  case into [dir]. Always headless; it reads no config. */
     data class LocalCheck(val dir: String) : Run {
         override val headless: Boolean get() = true
     }
-    /** POP P7: every popover box on the simulator at the four heights, both contracts, Cached text on and off, priced
+    /** Every popover box on the simulator at the four heights, both contracts, Cached text on and off, priced
      *  against `POPOVER.md` §3.9 into [dir]. Always headless; it reads no config. */
     data class PopoverCheck(val dir: String) : Run {
         override val headless: Boolean get() = true
     }
-    /** C3 X1W (decisions BK (2)): the wheel's cells and block with the theme's icons beside the drawn set's, into [dir].
+    /** The wheel's cells and block with the theme's icons beside the drawn set's, into [dir].
      *  Always headless; it reads no config. */
     data class WheelIcons(val dir: String) : Run {
         override val headless: Boolean get() = true
     }
-    /** FILM F1, F2: the shell on the simulator from the cue sheet [sheet], its lens filmed into [out]; [inputs] are the
+    /** The shell on the simulator from the cue sheet [sheet], its lens filmed into [out]; [inputs] are the
      *  run's other inputs by [FILM_INPUTS]' names (absent: none — a click on each cue, seconds only, an empty books
      *  directory, no logo). Always headless; it reads no config. */
     data class Film(val sheet: String, val out: String, val inputs: Map<String, String> = emptyMap()) : Run {
@@ -198,7 +198,7 @@ internal sealed interface Cli {
     data class BleInfo(override val headless: Boolean = false) : Run
     data class HostOnly(override val headless: Boolean = false) : Run
 
-    /** Build S1-1 P6 (dec. A.6): a device command — a client call to the running service over loopback with the local
+    /** A device command — a client call to the running service over loopback with the local
      *  secret, an exit status of its own; never a [Run] (nothing starts). */
     data class Client(val cmd: wm.damage.core.app.DeviceCli.Command) : Cli
 
@@ -211,7 +211,7 @@ internal sealed interface Cli {
     }
 }
 
-/** FILM F1, F2: the film's own inputs, `key=FILE` words after its SHEET and OUT. */
+/** The film's own inputs, `key=FILE` words after its SHEET and OUT. */
 private val FILM_INPUTS = setOf("song", "beats", "books", "lyrics", "logo", "cuts")
 
 /** The exit status of a refused argument list (the common "usage" status). */
@@ -341,7 +341,7 @@ internal fun parseArgs(args: Array<String>): Cli {
     var shellOnly: String? = null                // the first flag only the shell reads
     var transport: String? = null
     var remote: String? = null
-    var client: Pair<String, Cli.Client>? = null // a device command, under its flag (build S1-1 P6)
+    var client: Pair<String, Cli.Client>? = null // a device command, under its flag
     var i = 0
     // the argument after the flag at i when it is that flag's value: there, not blank, not a flag
     fun value(): String? = args.getOrNull(i + 1)?.takeIf { it.isNotBlank() && !it.startsWith("-") }?.also { i++ }
@@ -357,7 +357,7 @@ internal fun parseArgs(args: Array<String>): Cli {
             "--music-check" -> Cli.MusicCheck(headless)
             "--games-check" -> Cli.GamesCheck(deep = word("deep"), headless)
             "--feed-check" -> {
-                // [DIR] [live]: `live` first is the word, never a directory of that name (as before)
+                // [DIR] [live]: `live` first is the word, never a directory of that name
                 val liveFirst = word("live")
                 val dir = if (liveFirst) null else value()
                 Cli.FeedCheck(dir ?: Cli.FEED_FIXTURES, live = liveFirst || (dir != null && word("live")), headless)
@@ -384,8 +384,8 @@ internal fun parseArgs(args: Array<String>): Cli {
             "--ble-info" -> Cli.BleInfo(headless)
             "--transport" -> {
                 val m = value() ?: return Cli.Refused("--transport needs a mode ($modes)")
-                // the stack's own sentence, said here before anything starts: runShell said it
-                // only from DesktopStack's constructor, after the ports were bound
+                // the stack's own sentence, said here before anything starts: DesktopStack's constructor
+                // says it only after the ports are bound
                 if (m !in DesktopStack.MODES) return Cli.Refused(unknownStackMode(m))
                 transport = m
                 null
@@ -460,7 +460,7 @@ internal fun runCli(args: Array<String>, out: java.io.PrintStream, err: java.io.
     when (val cli = parseArgs(args)) {
         Cli.Usage -> { out.println(USAGE); 0 }
         is Cli.Refused -> { err.println("desktop: ${cli.what}"); err.println(USAGE); CLI_REFUSED }
-        // build S1-1 P6: a device command's own exit status; with no [client] (a test) nothing is called
+        // a device command's own exit status; with no [client] (a test) nothing is called
         is Cli.Client -> client?.invoke(cli) ?: run { err.println("desktop: device commands are not run from here"); CLI_REFUSED }
         is Cli.Run -> start(cli)
     }
@@ -482,7 +482,7 @@ data class Config(
      *  this machine, e.g. {"name":"slappy","ssh":"slappy","sshPort":80}.
      *  Default EMPTY: a configured-but-down host shows in the staleness line
      *  every tick by design (no silent failures), so hosts are opted in when
-     *  they are actually alive — slappy was 12 days offline when this shipped.
+     *  they are actually alive.
      *  A listed host without tmux simply contributes zero sessions. */
     val tmuxHosts: List<wm.damage.core.windows.tmux.TmuxHostCfg> = listOf(),
     /** Empty = the TmuxConfig defaults (the dozen keys · G2CC's slash
@@ -491,7 +491,7 @@ data class Config(
     val tmuxQuickKeys: List<String> = listOf(),
     val tmuxSnippets: List<String> = listOf(),
     val tmuxWaitPatterns: List<String> = listOf(),
-    /** Torrents (TORRENTS.md, 2026-09-01): qBittorrent's Web API on this box
+    /** Torrents (TORRENTS.md): qBittorrent's Web API on this box
      *  — loopback with the localhost auth exemption, so the credentials stay
      *  empty; and the TorrentLeech account (the standing secrets rule: this
      *  file only, never the repo). */
@@ -500,7 +500,7 @@ data class Config(
     val qbtPass: String = "",
     val torrentleechUser: String = "",
     val torrentleechPass: String = "",
-    /** Music (MUSIC.md §9.7, 2026-09-02): the G2CC music system taken over
+    /** Music (MUSIC.md §9.7): the G2CC music system taken over
      *  whole — Postgres `g2cc` over the Unix socket (peer auth), Qdrant, the
      *  library roots, the legacy transcode cache read in place, our own cache,
      *  the enrichment package's Python (G2CC's venv until Damage owns one),
@@ -523,31 +523,30 @@ data class Config(
     val musicAcoustidKey: String = "",
     /** The enrichment package + viz.py (`audio/` in the repo, MUSIC.md §9.5). */
     val musicAudioDir: String = "/home/user/damagewm/audio",
-    /** S1-4 (the lean spec's §3.6): the PC's player program, started at the first open that needs sound on the PC. */
+    /** The PC's player program, started at the first open that needs sound on the PC. */
     val musicPcPlayer: String = "/usr/bin/mpv",
-    /** S1-4 (answer 1): the one output device the PC plays to, in the player's own form `pipewire/<node name>` as
+    /** The one output device the PC plays to, in the player's own form `pipewire/<node name>` as
      *  `mpv --audio-device=help` lists it (that listing opens no device); empty = PipeWire's default. Another form is
      *  refused in words at the player's start (`MpvProcess`), never played elsewhere. */
     val musicPcDevice: String = "",
-    /** Feed (FEED.md §3.7, 2026-09-09): the sources (the day-one list when
+    /** Feed (FEED.md §3.7): the sources (the day-one list when
      *  absent), the one user agent every fetch carries, and the engine's
      *  files (empty = `<dataDir>/feed`). Nothing here is a credential. */
     val feedSources: List<wm.damage.core.windows.feed.SourceCfg> = wm.damage.core.windows.feed.SourceCfg.DEFAULTS,
     val feedUserAgent: String = "damage-wm/0.1 (personal glasses client)",
     val feedDataDir: String = "",
-    /** The setup page (`HANDOFF.md` §44, 2026-09-10): `/setup` + `/damage-apk`
-     *  on the port and under the token G2CC's server used until it was
-     *  retired, so the phone's bookmark and its link keep working. An empty
+    /** The setup page: `/setup` + `/damage-apk`
+     *  on the port and under the token G2CC's server used, so the
+     *  phone's bookmark and its link keep working. An empty
      *  `setupToken` means the replica token. */
     val setupPort: Int = 7300,
     val setupToken: String = "",
-    /** Dev only (`HANDOFF.md` §73): the firmware model `--transport sim` runs against. 0 = the
-     *  upstream build (contract 1, the 64 KiB cache, flat draws) — what a sim session has always
-     *  been; 2 = a Damage contract-2 build (per-lens draws, 160 KiB, page staging), the build on
+    /** Dev only: the firmware model `--transport sim` runs against. 0 = the
+     *  upstream build (contract 1, the 64 KiB cache, flat draws); 2 = a Damage contract-2 build (per-lens draws, 160 KiB, page staging), the build on
      *  the glasses, so a `glassdrive` walk of the simulator exercises the paths the phone runs.
      *  Nothing but the sim stack reads it; the service's standby and the BLE stack never do. */
     val simContract: Int = 0,
-    /** Build W (R6; the lead's decisions A.1, A.5, A.6, B.4): the PC's reader of his home hub — it only READS.
+    /** The PC's reader of his home hub — it only READS.
      *  `haUrl` empty = the watcher is off, said at start. The hub's token is read from the file
      *  `haTokenFile` names (a file he already keeps; never a value in this file, never logged); the rules
      *  from `haRulesFile` (empty = `<dataDir>/bastion-rules.json`). Both are read once at start. */
@@ -564,7 +563,7 @@ data class Config(
     /** Dec. B.4: true turns the listeners' reach gate OFF (every listener answers on every interface) — the
      *  way back if the gate misjudges the network; said at start. */
     val reachOpen: Boolean = false,
-    /** Build S1-1 P6 (dec. B.3; `CONTRACT.md` §10): the web interface listener's port; 0 = off, said at start. On
+    /** The web interface listener's port (`CONTRACT.md` §10); 0 = off, said at start. On
      *  by default, behind the reach gate, and with no approved device it serves only the page bundle and the pairing
      *  socket. `webHosts`: the names a page may be opened under beyond `localhost`, this machine's own name and the
      *  address a request arrives on (his tailnet name lives in this file, never in the tree). */
@@ -693,12 +692,11 @@ data class Config(
                 val cfg = try {
                     json.decodeFromString(serializer(), Files.readString(p))
                 } catch (e: Exception) {
-                    // 🔴 NEVER written back. An earlier version fell back to
-                    // `Config()` and then stored it because the fresh token
-                    // differed — so one stray comma in a hand edit replaced
-                    // the whole file, tracker credentials and tmux hosts
-                    // included, with defaults on the next start (review §28
-                    // #4). The defaults run for THIS start only, under a
+                    // 🔴 NEVER written back: storing `Config()` (its fresh
+                    // token differs) would let one stray comma in a hand edit
+                    // replace the whole file, tracker credentials and tmux
+                    // hosts included, with defaults on the next start. The
+                    // defaults run for THIS start only, under a
                     // token nothing else knows, and the file is left for the
                     // person to fix; the Python side (audio/enrich/
                     // damage_config.py) refuses outright for the same reason.
@@ -722,8 +720,8 @@ data class Config(
          *  list or a relative entry is not an error either of them can report:
          *  the scan simply finds nothing and every folder column shows an
          *  absolute path. Say so at load — the value is NOT substituted and the
-         *  file is NOT rewritten, so what the user wrote is what runs (review 2
-         *  2026-09-02; the enrichment package's damage_config.py warns the same
+         *  file is NOT rewritten, so what the user wrote is what runs (the
+         *  enrichment package's damage_config.py warns the same
          *  way on the Python side). */
         private fun warnBadMusicRoots(cfg: Config) {
             if (cfg.musicLibraryDirs.isEmpty()) {
@@ -767,8 +765,8 @@ data class Config(
 private fun epubCheck(dir: Path) { kotlin.system.exitProcess(epubCheckStatus(dir) { println(it) }) }
 
 /** `--epub-check`'s work and its exit status, without the exit (a desktop test calls it). A DIR that is not a
- *  directory and a shelf of zero books are not a pass (0.65 P7 item 9, GG-8): `LocalContent` lists either as
- *  empty, and the step said 0 over a shelf it never read. */
+ *  directory and a shelf of zero books are not a pass: `LocalContent` lists either as
+ *  empty, and the step would say 0 over a shelf it never read. */
 internal fun epubCheckStatus(dir: Path, say: (String) -> Unit): Int {
     if (!Files.isDirectory(dir)) { say("$dir is not a directory — no books read"); return 1 }
     val lib = LocalContent(dir).library()
@@ -778,7 +776,7 @@ internal fun epubCheckStatus(dir: Path, say: (String) -> Unit): Int {
     var imgTotal = 0
     var imgDecoded = 0
     val dec = AwtImages()
-    // build S1-1, P5: each book's document (the web's) is checked against today's text, and what it drops is counted
+    // each book's document (the web's) is checked against the Reader's text (`Epub`'s), and what it drops is counted
     val docCounts = wm.damage.core.windows.reader.EpubDoc.Counts()
     var docBlocks = 0
     val docKinds = sortedMapOf<String, Int>()
@@ -794,7 +792,7 @@ internal fun epubCheckStatus(dir: Path, say: (String) -> Unit): Int {
             docCounts.add(doc.counts)
             docBlocks += doc.blocks.size
             for (k in doc.blocks) docKinds.merge(k.kind.wire, 1, Int::plus)
-            // decode every referenced image with the real decoder (2026-08-31):
+            // decode every referenced image with the real decoder:
             // an undecodable one shows as a placeholder, not a failure — but say so
             var ok = 0
             for ((_, bytes) in book.images) if (dec.decode(bytes) != null) ok++
@@ -817,8 +815,6 @@ internal fun epubCheckStatus(dir: Path, say: (String) -> Unit): Int {
     return if (bad > 0) 1 else 0
 }
 
-/** Adapter enumeration only — a D-Bus read, no discovery, no connection: the
- *  one BlueZ check that is allowed before first light (HANDOFF.md §8.1 #2). */
 /** The setup page next to the content host — loud, never fatal, on a bind
  *  failure (another instance, or G2CC's retired server started by hand). */
 private fun startSetup(cfg: Config, scope: CoroutineScope, reach: wm.damage.core.net.ReachGate): SetupServer? = try {
@@ -829,15 +825,15 @@ private fun startSetup(cfg: Config, scope: CoroutineScope, reach: wm.damage.core
 }
 
 /**
- * Build S1-1 P6 (dec. B.3): the web interface listener on `webPort` behind the process's reach gate, serving the
+ * The web interface listener on `webPort` behind the process's reach gate, serving the
  * page bundle, the pairing socket, the `app` lane under the device secret and Reader's blobs; `webPort` 0 = off, said.
  * Both host builders call it; no tool flag does.
  *
- * Build S1-1 P7: the lane also serves the PC's own scopes the web client reads beside the record (`PcScopes`: Main's
+ * The lane also serves the PC's own scopes the web client reads beside the record (`PcScopes`: Main's
  * cards, Reader's description and levels, one spine part, the diagnosis), sharing one `ReaderDocs` with the blobs, and
  * the listener serves the glasses' faces (`/font/`, resolved by fontconfig as the desktop's text does, once each).
  *
- * Build S1-2 Q2 (the spec's §2.4): the blob sources by id prefix — Reader's here, each converted window's from its
+ * The blob sources by id prefix — Reader's here, each converted window's from its
  * builder in [blobs] (the window registry's other running parts go to the lane through `AppNet.serve` before this) —
  * and the uploads a window's `upload` op mints ([uploads], made by [webUploads] at the process start), cancelled with
  * the connection that minted them.
@@ -854,8 +850,8 @@ private fun startWeb(cfg: Config, scope: CoroutineScope, reach: wm.damage.core.n
     }
     // this machine's own name, read once (a failed read leaves the configured names and the arriving address)
     val own = try { java.net.InetAddress.getLocalHost().hostName } catch (e: Exception) {
-        // The first deploy (2026-11-14): this PC's own name does not resolve, so the lookup throws and a page asked
-        // for by that name was refused (403). The kernel's name needs no resolver.
+        // This PC's own name does not resolve, so the lookup throws and a page asked for by that name would be
+        // refused (403). The kernel's name needs no resolver.
         val kernel = try { Files.readString(Path.of("/proc/sys/kernel/hostname")).trim() } catch (e2: Exception) { "" }
         if (kernel.isNotEmpty()) {
             Log.i("web", "this machine's name read from the kernel (the resolver has none for it)")
@@ -886,13 +882,13 @@ private fun startWeb(cfg: Config, scope: CoroutineScope, reach: wm.damage.core.n
     }
 }
 
-/** Build S1-2 Q2 (the spec's §2.4, §5 V4): the uploads of this process over the data directory (`uploads.jsonl`), made
+/** The uploads of this process over the data directory (`uploads.jsonl`), made
  *  at a PROCESS START by both host builders: a temp file a stopped process left is deleted, each said through [say]. */
 private fun webUploads(cfg: Config, say: (String) -> Unit): wm.damage.core.web.Uploads =
     wm.damage.core.web.Uploads(Path.of(cfg.dataDir)).also { it.atStart(say) }
 
 /**
- * POP P6a (D201 L1, L4): the agent's deck door and the decks' store and scopes, made at a PROCESS START by both host
+ * The agent's deck door and the decks' store and scopes, made at a PROCESS START by both host
  * builders after the notice record's raiser, before the content host can ask: `tools/damage-show` calls the door on the
  * `app` lane with the local secret; the store is `<dataDir>/decks`; [covers] is the glasses' faces on the PC.
  */
@@ -905,7 +901,7 @@ private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
         { appNet.connected(wm.damage.core.app.Peer.PHONE.device) },
         picture = DeckPictures::rendition,
         writeBytes = { file, bytes -> wm.damage.core.shell.Persistence.writeAtomic(file, bytes, sync = true) }, note = note,
-        // POP P6c (L8): Settings → Claude's `Notify · deck`, as the PC's record of Settings holds it (absent: on)
+        // Settings → Claude's `Notify · deck`, as the PC's record of Settings holds it (absent: on)
         notify = { wm.damage.core.shell.SettingsCore.notifyDeckIn(appHost.read(wm.damage.core.shell.SettingsCore.WINDOW).third.items) })
     appNet.register(decks)
     appNet.serveDecks(decks)
@@ -914,7 +910,7 @@ private fun deckParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
 }
 
 /**
- * Build S1-2 Q4 (the spec's §3.1, §2.3): Torrents' PC-served parts, made at a PROCESS START by both host builders over
+ * Torrents' PC-served parts, made at a PROCESS START by both host builders over
  * the process-wide [provider], before the content host or the web listener can ask: the table and the tracker on the
  * `app` lane (each on its own describe executor), the program ops, Main's card, the pace per web viewer (`web:<conn>`;
  * the win channel keeps `remote`) and the notices — raised once, here, into the notice record from the provider's
@@ -934,7 +930,7 @@ private fun torrentsParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.
 }
 
 /**
- * Build S1-3 B16 (the spec's B2): Feed's PC-served parts, made at a PROCESS START by both host builders over the
+ * Feed's PC-served parts, made at a PROCESS START by both host builders over the
  * process-wide [engine], after its migration: the description and pages, the reading scopes (their own executor), the
  * program ops, Main's card; its notices raised once, here, from the engine's changes, and the record's Fetch and Keep
  * handed to the engine. Never per stack, never from a tool.
@@ -952,7 +948,7 @@ private fun feedParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
 }
 
 /**
- * Build S1-3 B16: Tmux's PC-served parts, made at a PROCESS START by both host builders over the process-wide
+ * Tmux's PC-served parts, made at a PROCESS START by both host builders over the process-wide
  * [provider], before the content host or the web listener can ask: its scopes, its program ops on one thread (keys in
  * arrival order), its live sources (the frames; the control-mode stream, which ends with its last viewer and with this
  * process), Main's card, and the alerts — raised once, here, into the notice record. Never per stack, never from a tool.
@@ -974,7 +970,7 @@ private fun tmuxParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core
 }
 
 /**
- * Build S1-5 G: Games' PC-served part, made at a PROCESS START by both host builders after its migration: Main's card,
+ * Games' PC-served part, made at a PROCESS START by both host builders after its migration: Main's card,
  * read from the PC record (Games has no page and no program ops; its one engine host is the glasses' presenter).
  */
 private fun gamesParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core.app.AppHost): wm.damage.core.windows.games.GamesCore {
@@ -985,7 +981,7 @@ private fun gamesParts(appNet: wm.damage.core.app.AppNet, appHost: wm.damage.cor
     return core
 }
 
-/** Build S1-1 P7: the glasses' faces for the web's glass theme, each resolved by fontconfig once (as `AwtText` resolves
+/** The glasses' faces for the web's glass theme, each resolved by fontconfig once (as `AwtText` resolves
  *  them); a face that is not installed is said once and answered 404. */
 private fun webFonts(): wm.damage.core.web.FontSource {
     val found = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Path>>()
@@ -1001,11 +997,11 @@ private fun webFonts(): wm.damage.core.web.FontSource {
     }
 }
 
-/** §72 (2026-11-08): start a server, or, when its port is taken (another instance still holding
- *  it, as the 10-20 JVM stuck in its own SIGTERM handler did on 2026-11-07), say so once and
- *  retry on pacing until it binds. The alternative was to run "started" while serving nothing.
+/** Start a server, or, when its port is taken (another instance still holding it, as a JVM
+ *  stalled in its own SIGTERM handler can), say so once and retry on pacing until it binds,
+ *  rather than run "started" while serving nothing.
  *  Pacing, not a timeout: the wait ends when the port is free, and the init script's KILL step
- *  frees it. A failure that is not a busy port propagates to the caller's handler, as before.
+ *  frees it. A failure that is not a busy port propagates to the caller's handler.
  *  Returns true when bound now; [onBound] runs when a later retry binds. */
 internal fun bindOrRetry(scope: CoroutineScope, what: String, port: Int, onBound: () -> Unit = {},
                          retryMs: Long = BIND_RETRY_MS, start: () -> Unit): Boolean {
@@ -1042,8 +1038,7 @@ private fun startMusic(cfg: Config, scope: CoroutineScope, reach: wm.damage.core
     lib.db.migrate()
     cfg.mediaServer(lib, reach).also { m -> bindOrRetry(scope, "media endpoint", cfg.mediaPort) { m.start() } }
     scope.launch(Dispatchers.IO) {
-        // the rule-managed playlists first (MUSIC.md §9.8 — G2CC's boot refresh,
-        // ours since 2026-09-10), then the catalog picks up what moved
+        // the rule-managed playlists first (MUSIC.md §9.8 — G2CC's boot refresh), then the catalog picks up what moved
         try { lib.adaptive.refreshAll("host start") }
         catch (e: Exception) { Log.e("damage", "adaptive playlists refresh at start failed (the library is served as it is)", e) }
         try { lib.refreshCatalog(force = true) } catch (e: Exception) { /* the state line says */ }
@@ -1054,14 +1049,14 @@ private fun startMusic(cfg: Config, scope: CoroutineScope, reach: wm.damage.core
     null
 }
 
-/** S1-4 K: Music on the PC record — the window channel's service with the relay, the PC's player on the record as host
+/** Music on the PC record — the window channel's service with the relay, the PC's player on the record as host
  *  `pc`, and the door for the phone's verbs; the source every stack's glasses presenter reads (device `local`). */
 private class MusicParts(val service: wm.damage.core.windows.music.MusicService,
                          val player: wm.damage.desktop.music.PcMusicPlayer,
                          val core: wm.damage.core.windows.music.MusicCore,
                          val source: wm.damage.core.app.WindowSource)
 
-/** S1-4 K: made once per process in both PC host builders, after Music's migration. Nothing here starts the player
+/** Made once per process in both PC host builders, after Music's migration. Nothing here starts the player
  *  program (it starts at the first open that needs sound, and ends with this JVM through its stdin). */
 private fun musicParts(cfg: Config, appNet: wm.damage.core.app.AppNet, appHost: wm.damage.core.app.AppHost,
                        lib: wm.damage.core.windows.music.LocalMusicLibrary, notices: wm.damage.core.app.NoticeCore,
@@ -1086,7 +1081,7 @@ private fun musicParts(cfg: Config, appNet: wm.damage.core.app.AppNet, appHost: 
     return MusicParts(service, player, core, source)
 }
 
-/** S1-4 K: at the process's orderly end, the PC's player writes its exact place and its program is stopped; the record's
+/** At the process's orderly end, the PC's player writes its exact place and its program is stopped; the record's
  *  line is on disk before this returns. */
 private fun endMusic(parts: MusicParts?, appHost: wm.damage.core.app.AppHost) {
     if (parts == null) return
@@ -1098,6 +1093,7 @@ private fun endMusic(parts: MusicParts?, appHost: wm.damage.core.app.AppHost) {
     }
 }
 
+/** Adapter enumeration only — a D-Bus read, no discovery, no connection. */
 private fun bleInfo() {
     try {
         val link = BlueZDbus()
@@ -1118,7 +1114,7 @@ private fun bleInfo() {
 /**
  * "Open on PC" (`FilesProvider.openOnPc`, `TorrentsProvider.openOnPc`): `xdg-open` on the PC's display — `DISPLAY` is
  * `:0.0` when the service's environment has none — fired and detached; a refusal shows up fast, so the program's output
- * is read and a non-zero exit is logged under [tag]. The one copy (stage OP, `C3-decisions` Part DG): this host hands it
+ * is read and a non-zero exit is logged under [tag]. The one copy: this host hands it
  * to the two providers it builds, and it is private to this file, so no check or test can reach it.
  */
 private fun xdgOpen(tag: String): (String) -> Unit = { target ->
@@ -1140,11 +1136,11 @@ private fun xdgOpen(tag: String): (String) -> Unit = { target ->
 }
 
 private suspend fun hostOnly(cfg: Config) {
-    // R2 (RE-3): first, the data directory — the same store, ports and engines as the service's; a
+    // First, the data directory — the same store, ports and engines as the service's; a
     // directory another process holds ends this start here (exit 4, one stderr line)
     InstanceLock.claimOrExit(Path.of(cfg.dataDir))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    // build W (dec. B.4): one reach gate for every listener; host-only has no journal writer, so its
+    // One reach gate for every listener; host-only has no journal writer, so its
     // refusal lines go to the log alone
     val reach = cfg.reachGate { line -> Log.w("reach", line) }
     val tmux = wm.damage.core.windows.tmux.LocalTmuxProvider(cfg.tmuxHostList(), cfg.tmuxConfig(), scope)
@@ -1153,65 +1149,65 @@ private suspend fun hostOnly(cfg: Config) {
     store.load()
     val filesLocal = wm.damage.core.windows.files.LocalFilesProvider(
         Path.of(cfg.booksDir), Path.of(cfg.dataDir).resolve("trash"), xdgOpen("files"), AwtImages(),
-        decksDir = Path.of(cfg.dataDir).resolve("decks"))     // POP P6c: Files' `Claude` location
+        decksDir = Path.of(cfg.dataDir).resolve("decks"))     // Files' `Claude` location
     val themeIcons = ThemeIcons(AwtImages(), Path.of(cfg.dataDir).resolve("icons"))
     val torrents = cfg.torrentsProvider(scope)
     val music = startMusic(cfg, scope, reach)
     val feed = cfg.feedEngine(scope)
-    // build W: the alert store, the reader of his hub and the nightly copy — as in the service's runShell
+    // the alert store, the reader of his hub and the nightly copy — as in the service's runShell
     val alerts = cfg.alertStore()
-    // package E (dec. F.3): damage.phone; host-only has no journal writer, so its changes go to the log alone
+    // damage.phone; host-only has no journal writer, so its changes go to the log alone
     val presence = cfg.phonePresence(scope) { }
     val watcher = cfg.bastionWatcher(alerts, scope, presence)
     // package F (W-decisions G.3): the phone's reports reach damage.phone and its path signal goes back to the phone
     val bastion = wm.damage.core.bastion.BastionService(alerts, watcher::stateLine, scope, presence)
-    // build S1-1 (P2, dec. D.3): the PC's record, opened at this process start as in runShell, and the `app` lane on
+    // the PC's record, opened at this process start as in runShell, and the `app` lane on
     // the content port; host-only has no journal writer, so the record's notes go to the log alone
     val appHost = wm.damage.core.app.AppHost.atProcessStart(Path.of(cfg.dataDir), scope,
         wm.damage.core.app.RecordAlerts.of(alerts), null)
-    // build S1-1 (P6): the local secret (written when missing) and the device table, at this process start as in
+    // the local secret (written when missing) and the device table, at this process start as in
     // runShell; the `app` lane, shared by the content host and the web listener, serves the device table at full
     val web = wm.damage.core.web.WebAccess.atProcessStart(Path.of(cfg.dataDir)) { line -> Log.i("web", line) }
     val appNet = wm.damage.core.app.AppNet(appHost, devices = web.core)
-    // build S1-2 (Q3): the notice record's raiser, at this process start as in runShell (Quiet hours read from the
-    // record's Global row at each raise, S1-5 S); host-only runs no shell, so it has no notice mirror (absent on purpose)
-    // build S1-5 (S): Settings' values from before the conversion, before the raiser below reads its Quiet hours from them
+    // the notice record's raiser, at this process start as in runShell (Quiet hours read from the
+    // record's Global row at each raise); host-only runs no shell, so it has no notice mirror (absent on purpose)
+    // Settings' values from before the conversion, before the raiser below reads its Quiet hours from them
     wm.damage.core.shell.SettingsMigration.onHost(appHost, store) { }
     val noticeCore = wm.damage.core.app.NoticeCore.atProcessStart(appHost,
         { wm.damage.core.shell.SettingsCore.onHost(appHost).quietHours }, null)
-    deckParts(appNet, appHost, noticeCore, Path.of(cfg.dataDir), AwtText()::covers) { }    // POP P6a, as in runShell
-    // build S1-2 (Q4): Torrents' parts on the lane and its notices, as in runShell (host-only has no presenter: the
+    deckParts(appNet, appHost, noticeCore, Path.of(cfg.dataDir), AwtText()::covers) { }    // as in runShell
+    // Torrents' parts on the lane and its notices, as in runShell (host-only has no presenter: the
     // core serves the web and raises the notices)
     torrentsParts(appNet, appHost, torrents, noticeCore)
-    // build S1-3 (B7, B16): Feed's parts on the lane and its notices
+    // Feed's parts on the lane and its notices
     val feedScopes = feedParts(appNet, appHost, feed, noticeCore)
-    // build S1-3 (B15, B16): Tmux's parts on the lane and its alerts, as in runShell (host-only has no presenter)
+    // Tmux's parts on the lane and its alerts, as in runShell (host-only has no presenter)
     tmuxParts(appNet, appHost, tmux, noticeCore)
-    // build S1-4 (K): Music's state from before its conversion, then its parts (the PC's player, the relay, the door);
+    // Music's state from before its conversion, then its parts (the PC's player, the relay, the door);
     // the player writes its place at the process's end
     val musicParts = music?.let { lib ->
         wm.damage.core.windows.music.MusicMigration.onHost(appHost, store) { }
         musicParts(cfg, appNet, appHost, lib, noticeCore) { line -> Log.i("music", line) }
     }
-    // build S1-5 (G): Games' state from before its conversion, then its card on Main (host-only has no presenter)
+    // Games' state from before its conversion, then its card on Main (host-only has no presenter)
     wm.damage.core.windows.games.GamesMigration.onHost(appHost, store) { }
     gamesParts(appNet, appHost)
     Runtime.getRuntime().addShutdownHook(Thread({ endMusic(musicParts, appHost) }, "damage-music-end"))
 
-    // build S1-2 (Q5): Files on the PC record: the one job slot every PC caller meets (the phone's glasses through the
+    // Files on the PC record: the one job slot every PC caller meets (the phone's glasses through the
     // window channel, the web's program ops), its scopes, ops, blobs and card on the lane; host-only has no presenter
     val hostUploads = webUploads(cfg) { line -> Log.i("uploads", line) }
     val filesPc = wm.damage.core.windows.files.FilesPc(appHost, filesLocal, cfg.booksDir, hostUploads, FilesThumbs::jpeg)
     filesPc.serveOn(appNet)
     val filesProvider = filesPc.slotted
 
-    // build S1-1 (P5): with the PC's reader index (`reader-index.json`, a cache: not in the nightly copy), walked one
+    // Reader's core with the PC's reader index (`reader-index.json`, a cache: not in the nightly copy), walked one
     // book at a time after each shelf scan; the first scan is here, so the index is current before a web page asks
     val readerCore = wm.damage.core.windows.reader.ReaderCore(LocalContent(Path.of(cfg.booksDir)), scope,
         wm.damage.core.windows.reader.ReaderIndex(Path.of(cfg.dataDir).resolve("reader-index.json"), scope))
     readerCore.refreshLibrary()
     Log.i("damage", "Reader's core on the PC record (${readerCore.window}); no presenter in host-only")
-    val health = startHealth(appNet, appHost, noticeCore, watcher, alerts, readerCore, Path.of(cfg.dataDir), scope)   // R-b H1
+    val health = startHealth(appNet, appHost, noticeCore, watcher, alerts, readerCore, Path.of(cfg.dataDir), scope)
     val host = ContentHostServer(LocalContent(Path.of(cfg.booksDir)), cfg.contentPort, cfg.token,
         tmux = tmux,
         win = mapOf("files" to wm.damage.core.windows.files.FilesService(filesProvider),
@@ -1220,9 +1216,9 @@ private suspend fun hostOnly(cfg: Config) {
             "bastion" to bastion) +
             (musicParts?.let { mapOf("music" to it.service) } ?: emptyMap()),
         icons = themeIcons, reach = reach, app = appNet, localSecret = web::localSecret)
-    bindOrRetry(scope, "content host", cfg.contentPort) { host.start() }   // §72, as in the standby host
+    bindOrRetry(scope, "content host", cfg.contentPort) { host.start() }   // as in the standby host
     startSetup(cfg, scope, reach)
-    // build S1-2 (Q2): the uploads, at this process start as in runShell; host-only's lines go to the log alone (Q5: made
+    // the uploads, at this process start as in runShell; host-only's lines go to the log alone (made
     // above, with Files, whose upload op mints them; Files' blobs beside Reader's)
     startWeb(cfg, scope, reach, web, appNet, appHost, readerCore, presence, hostUploads,
         blobs = mapOf(wm.damage.core.windows.files.FilesBlobs.PREFIX to filesPc.blobs,
@@ -1256,7 +1252,7 @@ class DesktopStack(
     /** The process-wide filesystem provider (Files window; also served to the
      *  phone through the content host). Null in tools. */
     private val files: wm.damage.core.windows.files.FilesProvider? = null,
-    /** Theme icons (2026-09-01) — process-wide, also serves the phone. */
+    /** Theme icons — process-wide, also serves the phone. */
     private val themeIcons: ThemeIcons? = null,
     /** The process-wide torrents provider (TORRENTS.md) — qBittorrent + the
      *  tracker; also served to the phone through the content host. */
@@ -1266,32 +1262,32 @@ class DesktopStack(
     /** The process-wide feed engine (FEED.md §3.6) — the local window reads
      *  it directly; the phone reads it over the window channel. Null in tools. */
     private val feed: wm.damage.core.windows.feed.FeedProvider? = null,
-    /** Build S1-1 P4: Reader's process-wide core and the source on the PC record its presenter reads (device
-     *  `local`); null in tools, which build Reader the way it was built before (`ReaderWindow`, a record in memory). */
+    /** Reader's process-wide core and the source on the PC record its presenter reads (device
+     *  `local`); null in tools, which build a `ReaderWindow` (a record in memory). */
     private val reader: Pair<wm.damage.core.windows.reader.ReaderCore, wm.damage.core.app.WindowSource>? = null,
-    /** Build S1-2 Q3: the process's notice mirror (it outlives the stack; this stack's shell is its sink while it
-     *  runs); null in tools, whose shells show only their own notices, as before. */
+    /** The process's notice mirror (it outlives the stack; this stack's shell is its sink while it
+     *  runs); null in tools, whose shells show only their own notices. */
     private val notices: wm.damage.core.app.NoticeMirror? = null,
-    /** POP P6b: the process's deck fetch (its store's cards); null in tools. */
+    /** The process's deck fetch (its store's cards); null in tools. */
     private val deckFetch: wm.damage.core.app.DeckFetch? = null,
-    /** Build S1-2 Q4: Torrents' process-wide core and the source on the PC record its presenter reads (device `local`);
-     *  null in tools, which build Torrents the way it was built before (`TorrentsWindow`, a record in memory). */
+    /** Torrents' process-wide core and the source on the PC record its presenter reads (device `local`);
+     *  null in tools, which build a `TorrentsWindow` (a record in memory). */
     private val torrentsCore: Pair<wm.damage.core.windows.torrents.TorrentsCore, wm.damage.core.app.WindowSource>? = null,
-    /** Build S1-3 B16: Feed's process-wide core and the source on the PC record its presenter reads (device `local`);
-     *  null in tools, which build Feed the way it was built before (`FeedWindow`, a record in memory). */
+    /** Feed's process-wide core and the source on the PC record its presenter reads (device `local`);
+     *  null in tools, which build a `FeedWindow` (a record in memory). */
     private val feedCore: Pair<wm.damage.core.windows.feed.FeedCore, wm.damage.core.app.WindowSource>? = null,
-    /** Build S1-3 B16: Tmux's process-wide core and the source on the PC record its presenter reads (device `local`);
-     *  null in tools, which build Tmux the way it was built before (`TmuxWindow`, a record in memory). */
+    /** Tmux's process-wide core and the source on the PC record its presenter reads (device `local`);
+     *  null in tools, which build a `TmuxWindow` (a record in memory). */
     private val tmuxCore: Pair<wm.damage.core.windows.tmux.TmuxCore, wm.damage.core.app.WindowSource>? = null,
-    /** Build S1-4 K: the PC's player, Music's core and the source on the PC record its presenter reads (device `local`);
+    /** The PC's player, Music's core and the source on the PC record its presenter reads (device `local`);
      *  null in tools, which build no Music window. */
     private val musicPc: Triple<wm.damage.core.windows.music.MusicPlayer, wm.damage.core.windows.music.MusicCore,
         wm.damage.core.app.WindowSource>? = null,
-    /** Build S1-5 G: Games' core and the source on the PC record its presenter reads (device `local`); null in tools,
-     *  which build Games the way it was built before (`GamesWindow`, a record in memory). */
+    /** Games' core and the source on the PC record its presenter reads (device `local`); null in tools,
+     *  which build a `GamesWindow` (a record in memory). */
     private val gamesCore: Pair<wm.damage.core.windows.games.GamesCore, wm.damage.core.app.WindowSource>? = null,
-    /** Build S1-5 S: Settings' source on the PC record (device `local`; it outlives the stack, whose shell leaves it at
-     *  the stop); null in tools, whose shells keep their settings in their own store, as before. */
+    /** Settings' source on the PC record (device `local`; it outlives the stack, whose shell leaves it at
+     *  the stop); null in tools, whose shells keep their settings in their own store. */
     private val settingsSource: wm.damage.core.app.WindowSource? = null,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1316,16 +1312,16 @@ class DesktopStack(
     /** The core and source outlive the stack: its presenter leaves their listeners at the stop. */
     private val readerGlasses: wm.damage.core.windows.reader.ReaderGlasses
 
-    /** S1-2 Q5: this stack's Files presenter and its source on the PC record (closed at the stop; null in tools).
+    /** This stack's Files presenter and its source on the PC record (closed at the stop; null in tools).
      *  Declared before `init`, which sets them. */
     private var filesGlasses: wm.damage.core.windows.files.FilesGlasses? = null
     private var filesSource: wm.damage.core.app.LocalWindowSource? = null
-    /** S1-5 G: this stack's Games presenter (it leaves its source at the stop). Declared before `init`, which sets it. */
+    /** This stack's Games presenter (it leaves its source at the stop). Declared before `init`, which sets it. */
     private var gamesWindow: wm.damage.core.windows.games.GamesGlasses? = null
     /** This stack's Tmux, Torrents, Music and Feed presenters (each leaves its provider and source at the stop), declared
-     *  before `init`, which sets them, as the Files and Games fields are. S1-5 S: where they stood, after the `init`, they
-     *  read as reset to null at the constructor's end; the compiler emits no store for a `= null` initializer (read in the
-     *  constructor's bytecode), and the stop did detach them. */
+     *  before `init`, which sets them, as the Files and Games fields are: after the `init`, they would read as reset to
+     *  null at the constructor's end, though the compiler emits no store for a `= null` initializer (read in the
+     *  constructor's bytecode). */
     private var tmuxWindow: wm.damage.core.windows.tmux.TmuxWindow? = null
     private var torrentsWindow: wm.damage.core.windows.torrents.TorrentsWindow? = null
     private var musicWindow: wm.damage.core.windows.music.MusicGlasses? = null
@@ -1335,7 +1331,7 @@ class DesktopStack(
         val dataDir = Path.of(cfg.dataDir)
         val persistence = sharedStore ?: Persistence(dataDir.resolve("state.json"))
         shell = Shell(text, transport, persistence, dataDir.resolve("journal.jsonl"), scope)
-        shell.loopClock = JvmLoopClock          // build W, package G (E4): the `slow` note's clocks (host-only runs no shell)
+        shell.loopClock = JvmLoopClock          // the `slow` note's clocks (host-only runs no shell)
         shell.buildTag = "desktop " + (DesktopStack::class.java.getResource("/damage-build.txt")?.readText()?.trim() ?: "unstamped")
         shell.iconSource = themeIcons
         shell.settingsSource = settingsSource
@@ -1343,19 +1339,19 @@ class DesktopStack(
             shell.noticeInput = m
             m.attach(shell.noticeSink)
         }
-        deckFetch?.let { f -> shell.deckFetch = f; f.attach(shell.deckSink) }     // POP P6b
+        deckFetch?.let { f -> shell.deckFetch = f; f.attach(shell.deckSink) }
         readerGlasses = reader?.let { (core, source) ->
             wm.damage.core.windows.reader.ReaderGlasses(text, core, source, scope, AwtImages())
         } ?: ReaderWindow(text, LocalContent(Path.of(cfg.booksDir)), scope, AwtImages())
         shell.register(readerGlasses)
         tmux?.let { p ->
-            // build S1-3 B16: over the PC record, where the PC raises Tmux's alerts and this stack's shell shows them
+            // over the PC record, where the PC raises Tmux's alerts and this stack's shell shows them
             tmuxWindow = (tmuxCore?.let { (core, source) -> wm.damage.core.windows.tmux.TmuxGlasses(text, p, scope, core, source) }
                 ?: wm.damage.core.windows.tmux.TmuxWindow(text, p, scope)).also(shell::register)
         }
         files?.let {
-            // S1-2 Q5: on the PC record through a source of this stack's own when the provider is the PC's slotted one
-            // (it outlives the stack; the presenter leaves the source at the stop), else as before (a tool)
+            // on the PC record through a source of this stack's own when the provider is the PC's slotted one
+            // (it outlives the stack; the presenter leaves the source at the stop), else a `FilesWindow` (a tool)
             val pc = (it as? wm.damage.core.windows.files.SlottedFiles)?.pc
             val w = if (pc != null) wm.damage.core.windows.files.FilesGlasses(text, pc.core, pc.glassesSource().also { s -> filesSource = s },
                 it, scope, AwtImages(), initialBooksDir = cfg.booksDir)
@@ -1363,18 +1359,18 @@ class DesktopStack(
             filesGlasses = w
             shell.register(w)
         }
-        // build S1-2 Q4: over the PC record, where the PC raises Torrents' notices and this stack's shell shows them
+        // over the PC record, where the PC raises Torrents' notices and this stack's shell shows them
         torrents?.let { p ->
             torrentsWindow = (torrentsCore?.let { (core, source) ->
                 wm.damage.core.windows.torrents.TorrentsGlasses(text, p, scope, core, source, recordNotices = { notices != null })
             } ?: wm.damage.core.windows.torrents.TorrentsWindow(text, p, scope)).also(shell::register)
         }
-        // Music (S1-4 K): the presenter over the PC record and the PC's player — it plays here while `out` names the PC,
+        // Music: the presenter over the PC record and the PC's player — it plays here while `out` names the PC,
         // and shows and drives the phone's playing through the record and the relay otherwise
         music?.let { lib -> musicPc?.let { (player, core, source) ->
             musicWindow = wm.damage.core.windows.music.MusicGlasses(text, lib, player, scope, core, source).also(shell::register)
         } }
-        // Games (HOLDEM.md): pure Kotlin, no provider; S1-5 G: its world on the PC record
+        // Games (HOLDEM.md): pure Kotlin, no provider; its world on the PC record
         gamesWindow = (gamesCore?.let { (core, source) -> wm.damage.core.windows.games.GamesGlasses(text, scope, core, source) }
             ?: wm.damage.core.windows.games.GamesWindow(text, scope)).also(shell::register)
         // Feed (FEED.md): the PC's engine, read directly
@@ -1390,7 +1386,7 @@ class DesktopStack(
     }
 
     /**
-     * Build RA-1: this stack's loop watcher (`core/…/shell/LoopWatch.kt`). A stack exists only in a run's `runShell`
+     * This stack's loop watcher (`core/…/shell/LoopWatch.kt`). A stack exists only in a run's `runShell`
      * (the service's PC-direct BLE by hand, a dev session); the tools build their shells without one. Its end, after
      * the record is on disk: `Runtime.halt`, not `exitProcess` — the shutdown hook's `endOrderly` stops this stack,
      * which waits on the stuck loop, so an exit through the hooks would never finish. What brings the process back
@@ -1413,23 +1409,23 @@ class DesktopStack(
         try {
             keeper.stop()
         } finally {
-            loopWatch.close()          // RA-1: only now — a stop that waits on a stuck loop is watched until it returns
+            loopWatch.close()          // only now — a stop that waits on a stuck loop is watched until it returns
             try {
                 // the providers outlive this stack: detach even when the stop
-                // threw, or the leak returns on the failure path (R2-W12)
+                // threw, or they leak on the failure path
                 tmuxWindow?.detach()
-                notices?.detach(shell.noticeSink)   // S1-2 Q3: the process's mirror outlives this stack
-                deckFetch?.detach(shell.deckSink)   // POP P6b: so does the deck fetch
-                readerGlasses.detach()     // S1-1 P4: the process-wide core and source outlive this stack
-                torrentsWindow?.detach()   // a leaked listener fed a dead shell's queue every poll (P1); S1-2 Q4: and the source's
-                filesGlasses?.detach()     // S1-2 Q5: the presenter leaves this stack's source, which closes with it
+                notices?.detach(shell.noticeSink)   // the process's mirror outlives this stack
+                deckFetch?.detach(shell.deckSink)   // so does the deck fetch
+                readerGlasses.detach()     // the process-wide core and source outlive this stack
+                torrentsWindow?.detach()   // a leaked listener would feed a dead shell's queue every poll; and the source's
+                filesGlasses?.detach()     // the presenter leaves this stack's source, which closes with it
                 filesSource?.close()
                 musicWindow?.detach()
                 feedWindow?.detach()
-                gamesWindow?.detach()      // S1-5 G: the source outlives the stack
-                shell.settingsSource = null    // S1-5 S: the shell leaves Settings' source, which outlives the stack
+                gamesWindow?.detach()      // the source outlives the stack
+                shell.settingsSource = null    // the shell leaves Settings' source, which outlives the stack
             } finally {
-                // and the stack's own resources go the same way (R3-K3): its
+                // and the stack's own resources go the same way: its
                 // coroutines, and the BlueZ handler on the process-wide bus
                 scope.cancel()
                 (transport as? BlueZTransport)?.close()
@@ -1452,9 +1448,9 @@ class DesktopStack(
 }
 
 private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Boolean = true): Unit = runBlocking {
-    // 0.64 (`HANDOFF.md` §75.1), FIRST, before the store, the host and any stack — no journal writer
+    // FIRST, before the store, the host and any stack — no journal writer
     // and no server exists yet in this process:
-    //   0. the data directory is claimed (R2, RE-3): another process holding it (the service, when
+    //   0. the data directory is claimed: another process holding it (the service, when
     //      this is a dev session or a stray start) ends this start here with one stderr line and
     //      exit 4 — before anything below appends to its journal, renames it or takes its record
     //   1. the uncaught-error record (on this JVM an uncaught throwable ends its thread, not the
@@ -1471,7 +1467,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     val journalFile = dataDir.resolve("journal.jsonl")
     UncaughtRecord.install(dataDir, "desktop " + (DesktopStack::class.java.getResource("/damage-build.txt")?.readText()?.trim() ?: "unstamped"))
     Journal.rotateAtStart(journalFile)
-    // the start's `process` note carries the archives' count and total (R2 item 26), in both arms
+    // the start's `process` note carries the archives' count and total, in both arms
     val archives = Journal.archivesSaid(journalFile)
     val installed = UncaughtRecord.installedLine()
     if (installed != null) {
@@ -1489,9 +1485,9 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     // NULL is a legal steady state now (§19): standby with the phone driving.
     val stackRef = java.util.concurrent.atomic.AtomicReference<DesktopStack?>(null)
     fun stack() = stackRef.get()
-    // content scaling moved INTO the style transforms (Style.kt, 2026-08-31)
+    // content scaling is done in the style transforms (Style.kt)
     // — the adapter must not scale a second time
-    val text = wm.damage.core.comp.CachedText(AwtText())   // §40: every draw passes through the recorder
+    val text = wm.damage.core.comp.CachedText(AwtText())   // every draw passes through the recorder
     val keeperStatus = java.util.concurrent.atomic.AtomicReference("starting")
     val switchNote = java.util.concurrent.atomic.AtomicReference("")
     val standbyNote = java.util.concurrent.atomic.AtomicReference("data host · probing the phone")
@@ -1511,7 +1507,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     val tmuxProvider = wm.damage.core.windows.tmux.LocalTmuxProvider(
         cfg.tmuxHostList(), cfg.tmuxConfig(), tmuxScope)
 
-    // Theme icons from the desktop's own theme (2026-09-01, Papirus-Dark on
+    // Theme icons from the desktop's own theme (Papirus-Dark on
     // beardos) — one instance feeds the local shell AND the phone; a resolve
     // completing repaints whatever shell currently runs.
     val themeIcons = ThemeIcons(AwtImages(), Path.of(cfg.dataDir).resolve("icons"),
@@ -1519,10 +1515,10 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
 
     // The process-wide filesystem provider: the local Files window and the
     // phone's (over the win channel) share it — trash manifest included.
-    // S1-2 Q5: behind the PC's one job slot (`filesProvider` below, once the record is open)
+    // behind the PC's one job slot (`filesProvider` below, once the record is open)
     val filesLocal = wm.damage.core.windows.files.LocalFilesProvider(
         Path.of(cfg.booksDir), Path.of(cfg.dataDir).resolve("trash"), xdgOpen("files"), AwtImages(),
-        decksDir = Path.of(cfg.dataDir).resolve("decks"))     // POP P6c: Files' `Claude` location
+        decksDir = Path.of(cfg.dataDir).resolve("decks"))     // Files' `Claude` location
 
     // The PC always serves its library + tmux + files + icons — the
     // DATA PROVIDER role (§19.1) — whoever is driving the glasses.
@@ -1533,7 +1529,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     // The process-wide music library (MUSIC.md): Postgres/Qdrant/the caches
     // + the media endpoint on :mediaPort; the local shell's window mirrors
     // the phone's player, the phone's library rides the win channel
-    // build W (dec. B.4): one reach gate for every listener this process opens; its paced refusal lines go to
+    // one reach gate for every listener this process opens; its paced refusal lines go to
     // the log and the journal (a `reach` note)
     val reach = cfg.reachGate { line ->
         Log.w("reach", line)
@@ -1544,20 +1540,20 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     // their pacer, articles ahead, strips through AWT; the local window reads
     // it directly and the phone through the window channel
     val feedEngine = cfg.feedEngine(tmuxScope)
-    // build W: the process-wide alert store, the reader of his hub (it only reads) and the channel the phone
+    // the process-wide alert store, the reader of his hub (it only reads) and the channel the phone
     // takes the alerts from — the same in hostOnly
     val alertStore = cfg.alertStore()
-    // package E (dec. F.3): damage.phone, every change of it one log line and one journal note (`presence`)
+    // damage.phone, every change of it one log line and one journal note (`presence`)
     val phonePresence = cfg.phonePresence(tmuxScope) { line -> Journal.appendNote(journalFile, "presence", line) }
     val bastionWatcher = cfg.bastionWatcher(alertStore, tmuxScope, phonePresence)
     // package F (W-decisions G.3): the phone's reports reach damage.phone and its path signal goes back to the phone
     val bastionService = wm.damage.core.bastion.BastionService(alertStore, bastionWatcher::stateLine, tmuxScope, phonePresence)
-    // build S1-1 (P2, dec. D.3): the PC's record (`record.json`, `oplog.jsonl`, the sequence file in the data
+    // the PC's record (`record.json`, `oplog.jsonl`, the sequence file in the data
     // directory), opened here at the process start and never from a tool, and the `app` lane that serves it on the
     // content port; its failures raise built-in alerts under the alert store's reserved `record.` prefix
     val appHost = wm.damage.core.app.AppHost.atProcessStart(dataDir, tmuxScope,
         wm.damage.core.app.RecordAlerts.of(alertStore), journalFile)
-    // build S1-1 (P6): the local secret (written when missing; it lets the command line act as device `local` on
+    // the local secret (written when missing; it lets the command line act as device `local` on
     // loopback) and the device table, at this process start and never from a tool; each line a `web` journal note.
     // The `app` lane is shared by the content host and the web listener and serves the device table at full
     val web = wm.damage.core.web.WebAccess.atProcessStart(dataDir) { line ->
@@ -1565,12 +1561,12 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         Journal.appendNote(journalFile, "web", line)
     }
     val appNet = wm.damage.core.app.AppNet(appHost, devices = web.core)
-    // build S1-2 (Q3): the notice record's raiser at this process start (Quiet hours read from the record's Global row
-    // at each raise, S1-5 S; a raise the log did not take is sent again on the record's tick and said if the process stops
+    // the notice record's raiser at this process start (Quiet hours read from the record's Global row
+    // at each raise; a raise the log did not take is sent again on the record's tick and said if the process stops
     // first), and the PC's notice mirror, before any core can raise: it outlives every stack, each stack's shell its
     // sink while it runs; its ops are the PC shell's (device `local`), its cursor in memory (`shell.state` restores
     // what was shown)
-    // build S1-5 (S): Settings' values from before the conversion become record items where the record holds none
+    // Settings' values from before the conversion become record items where the record holds none
     // (before anything reads them: the notice raiser's Quiet hours below and every stack's shell), then the source every
     // stack's shell reads and writes its settings through (device `local`)
     wm.damage.core.shell.SettingsMigration.onHost(appHost, store) { line -> Journal.appendNote(journalFile, "migrate", line) }
@@ -1579,48 +1575,48 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     val noticeCore = wm.damage.core.app.NoticeCore.atProcessStart(appHost,
         { wm.damage.core.shell.SettingsCore.onHost(appHost).quietHours }, journalFile)
     val decks = deckParts(appNet, appHost, noticeCore, dataDir, text::covers) { line -> Journal.appendNote(journalFile, "decks", line) }
-    // POP P6b (D209 ruling 2): the PC's own shells fetch a deck's card from this process's store, off their loops
+    // the PC's own shells fetch a deck's card from this process's store, off their loops
     val deckFetch = wm.damage.core.app.DeckFetch.local(decks::describe)
     val noticeMirror = wm.damage.core.app.NoticeMirror(
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()),
         say = { line -> Log.i("notices", line); Journal.appendNote(journalFile, "notices", line) })
     Log.i("damage", "the notice record: ${noticeCore.window} raised on the PC, mirrored to every stack")
-    // build S1-1: Reader's core on the record, and the source every stack's glasses presenter reads (device `local`)
-    // build S1-1 (P5): with the PC's reader index, as in host-only (its first scan here, the index walked after it)
+    // Reader's core on the record, and the source every stack's glasses presenter reads (device `local`)
+    // with the PC's reader index, as in host-only (its first scan here, the index walked after it)
     val readerCore = wm.damage.core.windows.reader.ReaderCore(LocalContent(Path.of(cfg.booksDir)), tmuxScope,
         wm.damage.core.windows.reader.ReaderIndex(dataDir.resolve("reader-index.json"), tmuxScope))
     readerCore.refreshLibrary()
     val readerSource = wm.damage.core.app.LocalWindowSource(readerCore,
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
-    // build S1-2 (Q4): Torrents' parts on the lane and its notices (`torrentsParts`), and the source every stack's
+    // Torrents' parts on the lane and its notices (`torrentsParts`), and the source every stack's
     // glasses presenter reads (device `local`)
     val torrentsScopes = torrentsParts(appNet, appHost, torrentsProvider, noticeCore)
     val torrentsSource = wm.damage.core.app.LocalWindowSource(torrentsScopes.core,
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
-    // build S1-3 (B7, B16): Feed's parts and notices (`feedParts`), and the source every stack's glasses read
+    // Feed's parts and notices (`feedParts`), and the source every stack's glasses read
     val feedScopes = feedParts(appNet, appHost, feedEngine, noticeCore)
     val feedSource = wm.damage.core.app.LocalWindowSource(feedScopes.core,
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
-    // build S1-3 (B15, B16): Tmux's parts on the lane and its alerts (`tmuxParts`), and the source every stack's glasses
+    // Tmux's parts on the lane and its alerts (`tmuxParts`), and the source every stack's glasses
     // presenter reads (device `local`)
     val tmuxScopes = tmuxParts(appNet, appHost, tmuxProvider, noticeCore)
     val tmuxSource = wm.damage.core.app.LocalWindowSource(tmuxScopes.core,
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
-    // build S1-4 (K): Music's state from before its conversion (a `migrate` note), then its parts: the PC's player on the
+    // Music's state from before its conversion (a `migrate` note), then its parts: the PC's player on the
     // record as host `pc` (its decisions `music` notes), the relay to the phone's player, the door for the phone's verbs;
     // every stack's glasses presenter reads the same source and drives the same player
     val musicParts = musicLibrary?.let { lib ->
         wm.damage.core.windows.music.MusicMigration.onHost(appHost, store) { line -> Journal.appendNote(journalFile, "migrate", line) }
         musicParts(cfg, appNet, appHost, lib, noticeCore) { line -> Journal.appendNote(journalFile, "music", line) }
     }
-    // build S1-5 (G): Games' world and rows from before its conversion (a `migrate` note), before any presenter reads
+    // Games' world and rows from before its conversion (a `migrate` note), before any presenter reads
     // them; then its card on Main, and the source every stack's glasses presenter reads (device `local`)
     wm.damage.core.windows.games.GamesMigration.onHost(appHost, store) { line -> Journal.appendNote(journalFile, "migrate", line) }
     val gamesCore = gamesParts(appNet, appHost)
     val gamesSource = wm.damage.core.app.LocalWindowSource(gamesCore,
         wm.damage.core.app.HostBackend(appHost, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream()))
 
-    // build S1-2 (Q5): Files on the PC record: the one job slot every PC caller meets (every stack's glasses, the
+    // Files on the PC record: the one job slot every PC caller meets (every stack's glasses, the
     // phone's glasses through the window channel, the web's program ops), its scopes, ops, blobs and card on the lane;
     // each stack's presenter reads Files' records through a source of its own (`SlottedFiles.pc`)
     val shellUploads = webUploads(cfg) { line ->
@@ -1631,7 +1627,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     filesPc.serveOn(appNet)
     val filesProvider = filesPc.slotted
 
-    val health = startHealth(appNet, appHost, noticeCore, bastionWatcher, alertStore, readerCore, dataDir, tmuxScope)   // R-b H1
+    val health = startHealth(appNet, appHost, noticeCore, bastionWatcher, alertStore, readerCore, dataDir, tmuxScope)
     val host = ContentHostServer(LocalContent(Path.of(cfg.booksDir)), cfg.contentPort, cfg.token,
         tmux = tmuxProvider,
         win = mapOf("files" to wm.damage.core.windows.files.FilesService(filesProvider),
@@ -1640,8 +1636,8 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
             "bastion" to bastionService) +
             (musicParts?.let { mapOf("music" to it.service) } ?: emptyMap()),
         icons = themeIcons, reach = reach, app = appNet, localSecret = web::localSecret)
-    // §72: a busy port is retried on pacing until it frees (the stuck 10-20 JVM held all four
-    // on 2026-11-07, and the instance started beside it served nothing while "started")
+    // a busy port is retried on pacing until it frees (a JVM stalled in its own SIGTERM handler can hold all
+    // four, and an instance started beside it would serve nothing while "started")
     val hostBound = java.util.concurrent.atomic.AtomicBoolean(false)
     try {
         if (bindOrRetry(this, "content host", cfg.contentPort, onBound = { hostBound.set(true) }) { host.start() })
@@ -1650,8 +1646,8 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         Log.e("damage", "content host failed to start on :${cfg.contentPort}", e)
     }
     startSetup(cfg, this, reach)
-    // build S1-2 (Q2): the uploads a window's `upload` op mints, at this process start (a temp file a stopped process
-    // left is deleted, each an `uploads` journal note; Q5: made above, with Files; Files' blobs beside Reader's)
+    // the uploads a window's `upload` op mints, at this process start (a temp file a stopped process
+    // left is deleted, each an `uploads` journal note; made above, with Files; Files' blobs beside Reader's)
     startWeb(cfg, this, reach, web, appNet, appHost, readerCore, phonePresence, shellUploads,
         blobs = mapOf(wm.damage.core.windows.files.FilesBlobs.PREFIX to filesPc.blobs,
             wm.damage.core.windows.feed.FeedBlobs.PREFIX to feedScopes.blobs))
@@ -1665,7 +1661,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     // handback: the lease fails open and the phone's keeper reconnects).
     fun swapStack(next: String?, why: String) {
         if (!switching.compareAndSet(false, true)) {
-            // a concurrent switch owns the slot — SAY the drop (R3#7): the
+            // a concurrent switch owns the slot — SAY the drop: the
             // standby loop re-probes and retries by itself; a manual mode
             // change needs the operator to see it was not taken
             Log.w("damage", "switch to ${next ?: "standby"} dropped — another switch is in progress ($why)")
@@ -1720,7 +1716,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         first.start()
     }
 
-    // THE STANDBY LOOP (§19.2; build W, R6 §5, the lead's decision A.9). In `auto` the PC is the data
+    // THE STANDBY LOOP. In `auto` the PC is the data
     // host and never takes the glasses: PC-direct BLE is manual (`--transport ble`, the replica probe
     // `drive=ble`, the Target row). The loop probes the phone's seam on pacing for the status line and
     // "the phone is back"; the one thing it may do is stop a PC stack found up in `auto` (a manual stack
@@ -1736,7 +1732,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         while (isActive) {
             val standby = standbyOn.get()
             if (standby && !hostBound.get()) {
-                // another instance holds the content port (R3#8): it probably runs this loop too
+                // another instance holds the content port: it probably runs this loop too
                 standbyNote.set(StandbyPolicy.PORT_BUSY)
             } else {
                 val r = if (standby) wm.damage.core.transport.SeamProbe.probe(
@@ -1776,7 +1772,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         }
         try { runBlocking { stack()?.stop() } } catch (e: Exception) { Log.w("damage", "stop at exit: ${e.message}") }
         finally {
-            endMusic(musicParts, appHost)             // S1-4 K: the PC's place written, its player program stopped
+            endMusic(musicParts, appHost)             // the PC's place written, its player program stopped
             ended.countDown()
         }
     }
@@ -1803,7 +1799,7 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         Log.i("damage", "running WITHOUT the preview window (--no-preview): the phone screen and " +
             "the browser replica are the views; stop with SIGTERM (the shutdown hook saves state)")
     }
-    /** Build W (R6 §5, the lead's decision A.9): the replica probe `drive=ble|auto` — PC-direct BLE by hand, and back
+    /** The replica probe `drive=ble|auto` — PC-direct BLE by hand, and back
      *  to the data host. Offered BEFORE the shell and the transport see a probe; every use is journaled. */
     fun driveProbe(v: String) {
         val m = StandbyPolicy.driveOf(v)
@@ -1831,14 +1827,14 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
         )
     }, onInput = { t -> stack()?.transport?.injectInput(t) },
         onText = { line -> stack()?.transport?.injectText(line) },
-        // 0.64: a probe is offered to the SHELL first (`rest=on|off` is its own, `Shell.devProbe`), then
+        // a probe is offered to the SHELL first (`rest=on|off` is its own, `Shell.devProbe`), then
         // to the transport; with no stack (standby, the phone drives) neither exists to take it
         onProbe = { n, v -> if (n == "drive") driveProbe(v)
             else stack()?.let { if (!it.shell.devProbe(n, v)) it.transport.devProbe(n, v) }
             ?: Log.w("damage", "probe $n=$v: no shell stack on this host (the phone drives)") },
         journalPath = { Path.of(cfg.dataDir).resolve("journal.jsonl") }, reach = reach)
     try {
-        bindOrRetry(this, "browser replica", cfg.replicaPort) { replica.start() }   // §72
+        bindOrRetry(this, "browser replica", cfg.replicaPort) { replica.start() }
     } catch (e: Exception) {
         Log.e("damage", "browser replica failed to start on :${cfg.replicaPort}", e)
     }
@@ -1848,15 +1844,15 @@ private fun runShell(cfg: Config, mode: String, remoteHost: String?, preview: Bo
     else
         "shell up in $mode mode — books from ${cfg.booksDir}, journal in ${cfg.dataDir}")
     Log.i("damage", "preview: wheel/click/right-click/hold = ring · Tab lens · B both")
-    // the token's value is never written here (R2, RE-8: a config secret is never displayed; damage.log
+    // the token's value is never written here (a config secret is never displayed; damage.log
     // is 0644 and the log ring is served) — the line says where it is; tools/lint.py SEC001 holds it
     Log.i("damage", "browser replica: http://<this-host>:${cfg.replicaPort}/?token=… (the token is in ${Config.path()})")
     kotlinx.coroutines.awaitCancellation()
 }
 
-/** The data host's probe pacing (§19.2): how often `auto` asks the phone's seam how it is, for the status line
- *  and "the phone is back". Since build W nothing is claimed on an answer (StandbyPolicy). */
+/** The data host's probe pacing: how often `auto` asks the phone's seam how it is, for the status line
+ *  and "the phone is back". Nothing is claimed on an answer (StandbyPolicy). */
 private const val STANDBY_PROBE_MS = 5_000L
-/** §72: pacing between attempts to bind a busy port. */
+/** Pacing between attempts to bind a busy port. */
 private const val BIND_RETRY_MS = 5_000L
 

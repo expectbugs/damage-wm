@@ -8,8 +8,8 @@ import kotlinx.serialization.json.put
 import wm.damage.core.shell.PulseFit
 
 /**
- * MUSIC — the data model and the two contracts (`MUSIC.md` §5–§6, settled
- * with Adam 2026-09-02, 29 verdicts). Two halves with one contract between
+ * MUSIC — the data model and the two contracts (`MUSIC.md` §5–§6, and
+ * its verdicts in §1). Two halves with one contract between
  * them: the LIBRARY lives on the PC (Postgres `g2cc`, Qdrant, the media
  * cache, ffmpeg, yt-dlp, the enrichment package) and the PLAYER lives on the
  * phone (ExoPlayer + a media session). The window is written once against
@@ -169,16 +169,16 @@ data class Sleep(val kind: Kind = Kind.OFF, val deadlineMs: Long = 0, val minute
 /** An output device. [id] is Android's `AudioDeviceInfo.getId()`, which is a
  *  PER-CONNECTION handle: it changes on reconnect and across reboots, and the
  *  small integers get reused. Persist [name] + [kind] and match on those
- *  (review 2026-09-02) — an id alone silently restores the wrong device or
+ *  — an id alone silently restores the wrong device or
  *  none at all. */
 data class Output(val id: String, val name: String, val kind: String = "") {
     companion object {
         const val AUTO = "auto"
         val AUTO_OUTPUT = Output(AUTO, "Auto", "auto")
-        /** S1-4 (ruling 8): the PC's output, listed after the phone's routes; choosing it moves the music there. */
+        /** The PC's output, listed after the phone's routes; choosing it moves the music there. */
         const val PC = "pc"
         val PC_OUTPUT = Output(PC, "PC", "pc")
-        /** S1-4: the phone's output as the PC lists it (a move back to the phone). */
+        /** The phone's output as the PC lists it (a move back to the phone). */
         const val PHONE = "phone"
         val PHONE_OUTPUT = Output(PHONE, "Phone", "phone")
     }
@@ -256,16 +256,16 @@ sealed class PlayerEvent {
     object BoostOff : PlayerEvent()
     data class BoostLoud(val volume: Int, val boost: Int) : PlayerEvent()
     /** Playback started into a media stream so quiet it will not be heard.
-     *  2026-09-02: a real session played four tracks end to end at 8 % and
-     *  looked perfect on glass — the state was right, the queue advanced,
-     *  and nothing said the level was near zero (`HANDOFF.md` §24.4). */
+     *  On glass it looks perfect — the state right, the queue advancing —
+     *  and nothing else says the level is near zero (four tracks played
+     *  end to end at 8 % in real use). */
     data class QuietStream(val pct: Int) : PlayerEvent()
     /** A saved output could not be re-selected on this session's devices. */
     data class OutputGone(val name: String) : PlayerEvent()
     data class SleepEnded(val detail: String) : PlayerEvent()
     data class BackendChanged(val backend: Backend, val automatic: Boolean) : PlayerEvent()
     data class PcUnreachable(val sinceMs: Long) : PlayerEvent()
-    /** S1-4 (§3.5 step 3): the output moved to the other host while this one was out of reach ("music moved to the PC
+    /** The output moved to the other host while this one was out of reach ("music moved to the PC
      *  output at 14:00"). */
     data class MovedAway(val detail: String) : PlayerEvent()
 }
@@ -357,7 +357,7 @@ class VizData(
     val rms: ByteArray,
     val beatsMs: IntArray,
 ) {
-    /** Music's Pulse swells (D254): K5's schedule over the track from its start, song time in ticks rising
+    /** Music's Pulse swells: K5's schedule over the track from its start, song time in ticks rising
      *  (`PulseFit.swells`), made here once — at the data's decode, off the loop — and read by every surface. */
     val pulseSwells: IntArray = PulseFit.swells(beatsMs)
 

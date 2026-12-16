@@ -7,7 +7,7 @@ import wm.damage.core.gfx.ImageDecoder
 import wm.damage.core.util.Log
 
 /**
- * Desktop ImageDecoder over ImageIO (2026-08-31, Reader ebook images):
+ * Desktop ImageDecoder over ImageIO:
  * PNG/JPEG/GIF/BMP -> 8-bit luminance, alpha premultiplied toward black
  * (transparent = unlit, which is what the additive panel means by
  * background). Failures return null — the Reader shows a loud placeholder.
@@ -38,7 +38,7 @@ class AwtImages : ImageDecoder {
 }
 
 /** [im] as 8-bit luminance (0.299 R + 0.587 G + 0.114 B), each pixel's alpha laid over the gray [under]: 0 for a book's
- *  picture (transparent is unlit, the additive panel's background), 255 for a card's (POP P6dF: transparent is the page,
+ *  picture (transparent is unlit, the additive panel's background), 255 for a card's (transparent is the page,
  *  which the page rule then draws dark). Read a row at a time. */
 internal fun grayOf(im: BufferedImage, under: Int): ImageDecoder.Decoded {
     val w = im.width

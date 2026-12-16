@@ -18,7 +18,7 @@ import wm.damage.core.web.LocalSecret
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (dec. A.6; `CONTRACT.md` §10.3, §10.6): the `damage` command line's device commands —
+ * `CONTRACT.md` §10.3, §10.6: the `damage` command line's device commands —
  * `--devices`, `--approve CODE LEVEL`, `--deny CODE`, `--revoke ID` — as a client of the RUNNING service: the content
  * port on loopback, the local secret from the data directory (device `local`, level full), the `app` lane's `devices`
  * scope and its never-queued actions. Nothing is started, bound or written here; no data directory is claimed. Plain

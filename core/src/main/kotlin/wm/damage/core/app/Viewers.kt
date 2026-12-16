@@ -10,7 +10,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q2 (the spec's §2.3 and §5 V1; `CONTRACT.md` §8; S1-2 R0 §3): the viewers of the PC-served and
+ * `CONTRACT.md` §8: the viewers of the PC-served and
  * record scopes. A viewer is one connection's subscription that carries a need — `focus` (in front, being worked in,
  * with the pace it asks), `glance`, or none — and a live source runs at the pace of its most demanding viewer and parks
  * with none. A viewer ends with its `unsub`, a later `sub` of the same scope whose need is none (a page gone hidden;
@@ -77,7 +77,7 @@ class Viewers(
         p.last = now
     }
 
-    /** [conn] holds [scope] with [need]; a need of none ends its viewer (R0 §3: a second `sub` replaces the need).
+    /** [conn] holds [scope] with [need]; a need of none ends its viewer (a second `sub` replaces the need).
      *  Executor only. */
     fun put(conn: Long, scope: String, window: String?, need: Need) {
         val key = conn to scope
@@ -144,7 +144,7 @@ class Viewers(
 
     companion object {
         private const val TAG = "app-viewers"
-        /** The start of a viewer's end reason when the sweep let it go (S1-3 fix C2: a live viewer is told). */
+        /** The start of a viewer's end reason when the sweep let it go (a live viewer is told). */
         const val SWEPT = "no ping for"
         /** The lane's ping pacing: the page's `conn.mjs` and `AppClient` both ping every 15 s. */
         const val PING_EVERY_MS = 15_000L

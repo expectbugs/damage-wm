@@ -80,7 +80,7 @@ object HoldemRules {
 
     /** [base] doubled [times], SATURATING and with the loop bounded. 32 rounds
      *  saturate any Int, so a hand-edited `handNo` of two billion asks for a
-     *  hundred million iterations inside a paint and gets 32 (review pass 5). */
+     *  hundred million iterations inside a paint and gets 32. */
     private fun doubling(base: Int, times: Int): Int {
         var v = base
         repeat(times.coerceIn(0, 32)) { v = saturatingDouble(v) }

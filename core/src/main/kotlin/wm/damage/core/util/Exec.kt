@@ -1,8 +1,8 @@
 package wm.damage.core.util
 
 /**
- * Subprocess runner that cannot deadlock on a chatty child (review 2026-09-01
- * finding: reading stdout to EOF before draining stderr blocks forever once
+ * Subprocess runner that cannot deadlock on a chatty child (reading stdout to
+ * EOF before draining stderr blocks forever once
  * the child fills the 64 KiB stderr pipe — pdftoppm on a damaged PDF does
  * exactly that while streaming a large PNG). stderr drains on its own daemon
  * thread into a bounded buffer while the caller consumes stdout.
@@ -15,7 +15,7 @@ object Exec {
      *  callers decide whether that is loud or a fallback. */
     fun run(cmd: List<String>, stderrCap: Int = 64 * 1024): Result {
         val p = ProcessBuilder(cmd).start()
-        // guarded by errLock (R2#15): the drainer appends on its own thread
+        // guarded by errLock: the drainer appends on its own thread
         // and StringBuilder is not thread-safe — a grandchild inheriting
         // stderr can keep the pipe open past waitFor, so the drainer may
         // still be appending when the caller reads
@@ -44,7 +44,7 @@ object Exec {
         val out = try {
             p.inputStream.readBytes()
         } catch (e: Exception) {
-            p.destroy()          // our failure must not leave the child running (R2#15)
+            p.destroy()          // our failure must not leave the child running
             throw e
         }
         val code = try {

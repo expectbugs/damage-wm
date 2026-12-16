@@ -19,13 +19,13 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q2 (the spec's §2.4 "Uploads", §5 V4; `CONTRACT.md` §9.4): `PUT /blob/upload/<id>` on the web
+ * `CONTRACT.md` §9.4: `PUT /blob/upload/<id>` on the web
  * interface listener. The id is single use, minted by a window's `upload` program op for one device and one of its
  * connections ([mint]). The body goes to `.damage-upload-<id>.part` in the destination folder and only a whole body
  * is given a name, never replacing a file there:
  *  - `Content-Length` is required, and must be the size the op named;
  *  - the destination's usable space is read once, before a byte of the body (507 with the reason);
- *  - the temp file is linked to the asked name, or, where a file has it (L1: an upload never replaces), to the first
+ *  - the temp file is linked to the asked name, or, where a file has it (an upload never replaces), to the first
  *    free numbered name, `survey (1).bin`, `survey (2).bin`, … — the filesystem refuses a name that exists, so a
  *    name that appears during the upload is never replaced either; the 201 answer names the file placed;
  *  - a cut-off body, a write error or a full disk deletes the temp file and answers with the reason.
@@ -58,7 +58,7 @@ class Uploads(
         val name: String,
         val size: Long,
         internal val onEnd: (End) -> Unit,
-        /** L1 R1 B6: the bytes of the body written so far, after each write. */
+        /** The bytes of the body written so far, after each write. */
         internal val onBytes: (Long) -> Unit = {},
     )
 
@@ -87,7 +87,7 @@ class Uploads(
         return id
     }
 
-    /** L1: ticket [id] is cancelled if its body has not begun (the Files slot's supervisor; its owner ends the job). */
+    /** Ticket [id] is cancelled if its body has not begun (the Files slot's supervisor; its owner ends the job). */
     fun cancel(id: String): Boolean = (tickets.remove(id) != null).also { if (it) Log.i(TAG, "upload $id cancelled: no body began") }
 
     /** [conn] ended: each ticket it minted whose body has not begun is cancelled (its owner told). */
@@ -119,7 +119,7 @@ class Uploads(
             return failed(500, "the free space of ${t.folder} could not be read (${e::class.simpleName}: ${e.message})")
         }
         if (free < length) return failed(507, "not enough space in ${t.folder}: ${t.name} is $length bytes and $free are free")
-        val part = t.folder.resolve(".damage-upload-$id.part")          // B-N10: no name in it (a long name fits)
+        val part = t.folder.resolve(".damage-upload-$id.part")          // no name in it (a long name fits)
         if (!listed(id, part)) return failed(500, "${LIST_FILE} could not be written; the upload was not begun")
         read = true
         try {
@@ -128,7 +128,7 @@ class Uploads(
             Files.newOutputStream(part, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { out ->
                 val buf = ByteArray(BUFFER)
                 while (got < length) {
-                    // L1 R1 B5: a read that fails is the connection lost (the socket's keepalive finds a peer gone)
+                    // a read that fails is the connection lost (the socket's keepalive finds a peer gone)
                     val n = try { inp.read(buf, 0, minOf(buf.size.toLong(), length - got).toInt()) } catch (e: IOException) { lost = e; -1 }
                     if (n < 0) break
                     out.write(buf, 0, n)
@@ -266,7 +266,7 @@ class Uploads(
             } catch (e: UnsupportedOperationException) {
                 renameIfFree(part, dest)
             } catch (e: IOException) {
-                if (!Files.notExists(dest)) throw FileAlreadyExistsException(dest.toString())   // L1 R1 B4: cannot tell = taken
+                if (!Files.notExists(dest)) throw FileAlreadyExistsException(dest.toString())   // cannot tell = taken
                 renameIfFree(part, dest)
             }
         }

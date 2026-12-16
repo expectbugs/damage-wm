@@ -22,15 +22,14 @@ import wm.damage.core.util.Log
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
- * his own network. This is the PC's record of the alerts its reader of his own home hub has raised
- * (build W, R6 §3, P4; the lead's decision B.3; the spec's §2(b)).
+ * his own network. This is the PC's record of the alerts its reader of his own home hub has raised.
  *
  * States per alert id: CLEAR → RAISED (event `raised`, episode + 1) → ACKED (`acked`) → CLEAR
  * (`cleared`); RAISED → CLEAR directly too; a repeat of a RAISED alert emits `repeat`. An ACKED
  * alert never repeats (acknowledged ends the episode's repeats).
  *
  * `alerts.json` holds `{epoch, seq, alerts:{id:{…}}}` and is written after every change (a temp
- * file moved into place). **The epoch belongs to the store, not the process** (dec. B.3): it is
+ * file moved into place). **The epoch belongs to the store, not the process**: it is
  * minted when the store is first created, or recreated after an unreadable file, and a restart
  * keeps it and continues `seq`. The last [RING_CAP] events are kept in memory only: after a
  * restart the ring is empty and [floor] = the loaded `seq`, so a client asking from before the
@@ -41,7 +40,7 @@ import wm.damage.core.util.Log
  * again clears [STORE_ALERT]. An unreadable file is moved aside to `alerts.json.bad`, said, and a
  * new store starts (a new epoch, seq 0) — [loadProblem].
  *
- * A `change` rule's baseline (package E, dec. F.2) is kept with its alert's entry —
+ * A `change` rule's baseline is kept with its alert's entry —
  * `{baseline, baselineAt}`, the reading as read and the PC time — so a restart during an away period
  * goes on from the saved value. Setting it is no alert change: no event, no `seq` ([setBaseline]); an
  * entry that has never been raised holds it as CLEAR with episode 0, outside the table.
@@ -81,7 +80,7 @@ class AlertStore(private val file: Path, private val clock: () -> Long = { Syste
         val text: String = "",
         val value: String = "",
         val builtIn: Boolean = false,
-        /** A `change` rule's baseline as read, and when it was taken (dec. F.2); absent = none. */
+        /** A `change` rule's baseline as read, and when it was taken; absent = none. */
         val baseline: String? = null,
         val baselineAt: Long = 0,
     )
@@ -254,7 +253,7 @@ class AlertStore(private val file: Path, private val clock: () -> Long = { Syste
         alerts[id]?.takeIf { it.state == AlertState.ACKED }?.ackedAt ?: 0L
     }
 
-    /** A `change` rule's saved baseline and when it was taken (dec. F.2), or null. */
+    /** A `change` rule's saved baseline and when it was taken, or null. */
     fun baselineOf(id: String): Pair<String, Long>? = synchronized(lock) {
         alerts[id]?.let { e -> e.baseline?.let { it to e.baselineAt } }
     }

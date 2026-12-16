@@ -115,7 +115,7 @@ class FeedService(private val p: FeedProvider) : WinService {
                 val it = p.item(s("id"))
                 WinService.Answer(buildJsonObject { put("has", it != null) }, blob = it?.let { jsonBlob(json.encodeToString(Item.serializer(), it)) })
             }
-            // B3: the phone's glasses never draw spans; its channel's bytes and the article's load stay as before
+            // the phone's glasses never draw spans: its channel carries the article without them (`plain`)
             "article" -> WinService.Answer(blob = jsonBlob(json.encodeToString(Article.serializer(), plain(p.article(s("id"))))))
             "articleUrl" -> WinService.Answer(blob = jsonBlob(json.encodeToString(Article.serializer(), plain(p.articleByUrl(s("url"), sOpt("title") ?: "")))))
             "comic" -> {

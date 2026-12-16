@@ -2,7 +2,7 @@ package wm.damage.core.shell
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P4 (`CONTRACT.md` §11.1, §11.3): the one shared index-to-anchor helper of the glasses'
+ * `CONTRACT.md` §11.1, §11.3: the one shared index-to-anchor helper of the glasses'
  * presenters. A list keeps an index cursor for paint; what is saved is the id of the row it rests on, so a restore
  * lands on the same row when the list has changed underneath (a book added to the shelf, a row that comes and goes).
  * The index is still saved beside it: it is what an older build reads (the downgrade copy).

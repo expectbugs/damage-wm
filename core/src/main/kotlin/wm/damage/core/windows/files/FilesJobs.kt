@@ -12,19 +12,18 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q5 (the spec's §4.1 "One job at a time per PC", §5 F1; `CONTRACT.md` §3.2 job, §12 Files;
- * decisions A.12; S1-2 R0 §3): the PC's one Files job slot. Paste (copy, move), trash, restore, purge, rename, new
+ * The PC's one Files job slot (`CONTRACT.md` §3.2 job, §12 Files). Paste (copy, move), trash, restore, purge, rename, new
  * folder, stats (`du`) and an upload (from its op to the end of its body) each hold it; a second request while one
- * runs is refused with today's words, "busy — one operation at a time". Every PC caller meets the same slot
+ * runs is refused with the words "busy — one operation at a time". Every PC caller meets the same slot
  * (`SlottedFiles`): the PC's glasses, the phone's glasses through the window channel, and the web's program ops.
  *
- * A running job is freed by its own end, or (L1, the ruling's slot item) by the ONE recovery, [supervise], on the
+ * A running job is freed by its own end, or by the ONE recovery, [supervise], on the
  * PC's pacing tick: a job that writes nothing and has made no progress for its limit ([Handle.endAfter]: a `stats`,
  * an upload whose body has not begun) is ended as failed, said, and the slot freed. A job that moves, copies,
  * trashes, restores, deletes, renames or makes a folder has no limit and is never ended or freed by it; its busy line
  * says how long it has made no progress ([busyLine]): freeing the slot while such a job may still run would let a
  * second op touch the same files. A finished job stays in the slot, with its answer, until the
- * next one replaces it (R0 §3: a page reads a job's end from the slot). A restart starts with an empty slot.
+ * next one replaces it (a page reads a job's end from the slot). A restart starts with an empty slot.
  */
 class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) {
     /** One job as `desc/files` carries it (C§3.2). [answer] is the end's words or facts (null while it runs). */
@@ -37,7 +36,7 @@ class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) 
         val startedAt: Long,
         val updatedAt: Long,
         val answer: JsonElement?,
-        /** L1: how long [supervise] lets this job make no progress before it ends it; null = never. */
+        /** How long [supervise] lets this job make no progress before it ends it; null = never. */
         val endAfterMs: Long? = null,
     ) {
         val running: Boolean get() = state == RUNNING
@@ -54,7 +53,7 @@ class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) 
         }
     }
 
-    /** A request refused because a job holds the slot: [busyLine]'s words (L1 A-N12: the PC's glasses show them, and the
+    /** A request refused because a job holds the slot: [busyLine]'s words (the PC's glasses show them, and the
      *  phone's through the window channel). */
     class Busy(val holder: Job, line: String) : IllegalStateException(line)
 
@@ -69,7 +68,7 @@ class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) 
 
         fun failed(reason: String) = end(id, FAILED, kotlinx.serialization.json.JsonPrimitive(reason))
 
-        /** L1: this job writes nothing — [supervise] may end it after [ms] with no progress, asking [stop] first
+        /** This job writes nothing — [supervise] may end it after [ms] with no progress, asking [stop] first
          *  (false: it writes now and runs to its end). Never called for a job that moves or changes a file. */
         fun endAfter(ms: Long, stop: () -> Boolean = { true }) = synchronized(lock) {
             slot?.takeIf { it.id == id && it.running }?.let { slot = it.copy(endAfterMs = ms); stopper = stop }
@@ -100,7 +99,7 @@ class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) 
     /** The slot as `desc/files`'s `jobs`. */
     fun json(): JsonArray = buildJsonArray { current()?.let { add(it.json()) } }
 
-    /** Takes the slot for [label], or throws [Busy] with today's words while a job runs. */
+    /** Takes the slot for [label], or throws [Busy] with [busyLine]'s words while a job runs. */
     fun begin(label: String, phase: String): Handle {
         val j = synchronized(lock) {
             slot?.takeIf { it.running }?.let { throw Busy(it, busyLine(it)) }
@@ -111,7 +110,7 @@ class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) 
         return Handle(j.id)
     }
 
-    /** L1, the slot's one recovery (the header says what it ends and why the rest never): on the PC's pacing tick. */
+    /** The slot's one recovery (the header says what it ends and why the rest never): on the PC's pacing tick. */
     fun supervise() {
         val (j, stop) = synchronized(lock) {
             val j = slot?.takeIf { it.running && it.endAfterMs != null } ?: return
@@ -122,7 +121,7 @@ class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) 
         end(j.id, FAILED, kotlinx.serialization.json.JsonPrimitive(ended(j.endAfterMs!!)))
     }
 
-    /** The words of a refusal while [holder] runs: today's, its label, and how long it has made no progress. */
+    /** The words of a refusal while [holder] runs: [BUSY], its label, and how long it has made no progress. */
     fun busyLine(holder: Job): String {
         val idle = (clock() - holder.updatedAt) / 60_000
         return "$BUSY (${holder.label} is running" + (if (idle >= 1) "; no progress for $idle min" else "") + ")"
@@ -181,7 +180,7 @@ class FilesJobs(private val clock: () -> Long = { System.currentTimeMillis() }) 
         const val FAILED = "failed"
         /** `desc/files` is described again on a job's progress at most this often (the spec's §4.1). */
         const val SAY_EVERY_MS = 1_000L
-        /** L1 (the ruling): the supervisor's limits — an upload ticket whose body has not begun, a read-only job. */
+        /** The supervisor's limits — an upload ticket whose body has not begun, a read-only job. */
         const val UPLOAD_WAIT_MS = 2 * 60_000L
         const val READ_ONLY_MS = 10 * 60_000L
 

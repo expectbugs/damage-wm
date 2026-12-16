@@ -70,7 +70,7 @@ class ScriptedTorrents : TorrentsProvider {
     override fun setFocused(focused: Boolean, paceMs: Long) { ops.add("focus:$focused:$paceMs") }
     override fun refresh() { ops.add("refresh"); for (l in listeners) l.snapshot(snap()) }
 
-    /** Build S1-2 Q4: the events this provider raised, as the real provider's ring holds them (`TorrentsService`
+    /** The events this provider raised, as the real provider's ring holds them (`TorrentsService`
      *  replays them to the phone's provider; Torrents' core replays them at its attach). */
     private val events = CopyOnWriteArrayList<TorrentEvent>()
     override fun eventsSince(seq: Long, epoch: Long): List<TorrentEvent> =

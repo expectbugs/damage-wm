@@ -13,8 +13,8 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.TextureCache
 
 /**
- * C4 K2/K3a (`FIRMWARE.md` §8.4–§8.5; C4-spec §4): a list row as its ROWS record, and the face block the records name —
- * bytes only; nothing here sends, binds or stages (K3b, K4).
+ * A list row as its ROWS record (`FIRMWARE.md` §8.4–§8.5), and the face block the records name —
+ * bytes only; nothing here sends, binds or stages.
  *
  * Three steps, each a value made from its inputs (no state, no wait):
  *  1. [describe]: the neutral row description — the row's items in paint order (RUN: a face, its codes, their
@@ -24,13 +24,13 @@ import wm.damage.core.wire.TextureCache
  *     lvl(t) = 15 must give the picture's every 4-bit pixel, or the row is refused, loud, with the row named. That one
  *     comparison refuses everything a record cannot hold that the paint drew (ink written past those three seams,
  *     text the host drew, a run the survey's keep rule dropped, a 0 over ink).
- *  2. [faceBlock]: the glyph records the descriptions name, as private copies of the atlas's images (TX-spec §0.4's
- *     option (a): the read range stays out of the atlas), one 224-entry v2 table per face (§7.6), the alphabet when
+ *  2. [faceBlock]: the glyph records the descriptions name, as private copies of the atlas's images (the read range
+ *     stays out of the atlas), one 224-entry v2 table per face (§7.6), the alphabet when
  *     the lists may scramble (Scramble's [ScrollEffects.NOISE_CODES]: a code the face packs is its own copy, any
  *     other its noise glyph, as `ScrollEffects.scrambleRecords` lays them), and one private v2 record per PIECE
- *     picture (decisions D46 item 1: never the atlas's own icon record, so one read range stays tight, §8.9).
+ *     picture (never the atlas's own icon record, so one read range stays tight, §8.9).
  *  3. [record]: §8.4's row record, built by the DSL's own items ([Motion.Run], [Motion.Piece], [Motion.FillItem],
- *     [Motion.RowRecord]: decisions D17, one implementation of the encoders); its budget term is the DSL's (§8.5,
+ *     [Motion.RowRecord]: one implementation of the encoders); its budget term is the DSL's (§8.5,
  *     `MotionProgram`'s ROWS term).
  *
  * Every refusal is a [LintError] naming the row: the caller keeps the list's pictures and says so (§8.9). The
@@ -52,7 +52,7 @@ object RowRecords {
     }
 
     /** A PIECE: a picture of [w]×[h] 4-bit [levels], its corner at ([x], [y]). Its one private record in the face block
-     *  is found by the picture itself (one record a picture, however many rows draw it). C4 K4b: [words], [IconDraw.words]. */
+     *  is found by the picture itself (one record a picture, however many rows draw it). [words]: as [IconDraw.words]. */
     class Piece(val w: Int, val h: Int, val levels: ByteArray, x: Int, y: Int, level: Int, val words: Boolean = false) : Item(x, y, level) {
         init {
             if (w !in 1..CfwModes.MAX_IMAGE2_W || h !in 1..CfwModes.MAX_IMAGE2_H)
@@ -121,7 +121,7 @@ object RowRecords {
             refuse(who, "its run \"${d.text}\" has glyph boxes $r outside its ${picture.w}x${picture.h} picture (cut at the row's box; a RUN draws whole glyphs)")
         val codes = IntArray(n) { d.text[it].code }
         for (c in codes) {
-            // decisions D30: a code 1..31 from a title never reaches a record (the walk refuses the whole program, 5)
+            // a code 1..31 from a title never reaches a record (the walk refuses the whole program, 5)
             if (c != 0 && c !in 32..255) refuse(who, "its run \"${d.text}\" holds code $c (§8.4: 0 or 32..255)")
             if (!e.packs(c.toChar())) refuse(who, "its run \"${d.text}\" holds code $c, which ${d.spec}'s entry does not pack (the tofu)")
         }
@@ -171,7 +171,7 @@ object RowRecords {
     /**
      * [row] with each code [faces]' font of its RUN does not hold — a letter its atlas gained after the block was laid — as a
      * PIECE of the glyph [entries] names, at the RUN's pen and level: the pixels the RUN would draw at rest ([drawAtRest]).
-     * C4 K3F, decisions D85 1 (a): a character the block cannot hold is its own small PIECE and the row stays text.
+     * A character the block cannot hold is its own small PIECE and the row stays text.
      */
     fun split(row: Row, faces: FaceBlock, entries: Map<FontSpec, GlyphAtlas.Entry>): Row = Row(row.list, row.index, row.items.flatMap { r ->
         val font = (r as? Run)?.let { faces.fonts[it.face] } ?: return@flatMap listOf(r)
@@ -219,12 +219,12 @@ object RowRecords {
      * alphabet; then one private v2 record per PIECE picture (first use first). Refused (the row named): a face [entries]
      * does not hold, a code the face does not pack.
      * [whole]: a face whose rows' words change in place is laid with every code its entry has a glyph for (33..255), named or not
-     * (C4 K3F, decisions D85 1: a new title finds its letters), a face no row names yet included.
-     * [rainAt] (C4 K4d; `FIRMWARE.md` §8.9): with [noise], a list of that layout's rain — its own 224-entry table over the noise
+     * (a new title finds its letters), a face no row names yet included.
+     * [rainAt] (`FIRMWARE.md` §8.9): with [noise], a list of that layout's rain — its own 224-entry table over the noise
      * glyphs and the rain record (§7.6), behind the alphabet: 464 B, and Matrix plays beside the other effects on one staging.
      */
     fun faceBlock(at: Int, rows: List<Row>, entries: Map<FontSpec, GlyphAtlas.Entry>, noise: List<ByteArray>?, whole: Set<FontSpec> = emptySet(),
-                  /** C4 K4b: codes a face holds beside those its rows name (a window's list: `ListStaging.besideOf`), where it packs them. */
+                  /** Codes a face holds beside those its rows name (a window's list: `ListStaging.besideOf`), where it packs them. */
                   beside: Map<FontSpec, Set<Int>> = emptyMap(), rainAt: wm.damage.core.geom.Layout? = null): FaceBlock {
         if (at % 4 != 0) throw LintError("a face block at byte $at is not 4-byte aligned")
         val b = Lay(at)
@@ -271,7 +271,7 @@ object RowRecords {
      * the tallest glyph record its codes name and, when [faces] carries an alphabet — the lists may scramble —, the
      * tallest the alphabet names in its font; a PIECE's and a FILL's their h; a blank RUN binds nothing), so the ink
      * stays in the band (5 at the walk otherwise). Any field outside its range: refused, the row named. [more]: the
-     * records of PIECE pictures the block does not hold, by [Piece.key] (C4 K3F: a changed row's new ones, laid beside it).
+     * records of PIECE pictures the block does not hold, by [Piece.key] (a changed row's new ones, laid beside it).
      */
     fun record(row: Row, faces: FaceBlock, off4: Int, more: Map<Any, Motion.Source.Record> = emptyMap()): Motion.RowRecord {
         val who = row.name

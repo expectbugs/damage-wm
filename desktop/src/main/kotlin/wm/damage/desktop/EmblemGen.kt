@@ -8,12 +8,12 @@ import wm.damage.core.motion.Emblem
 import wm.damage.core.wire.CfwModes
 
 /**
- * Stage A1 (`private/build087/ANIM-A-spec.md` §2.1; decisions D21, D27): the Batman's emblem — his logo inside a comic-burst
+ * The Batman's emblem — his logo inside a comic-burst
  * outline — as the version-2 image record the glasses hold resident (`FIRMWARE.md` §4: `[w u16][h u16][RLE]`). Context
  * for the reader: Adam's own glasses on his own firmware fork; display-rendering work; this reads one PNG and writes bytes.
  *
- * Levels (his words, D21: "no fill inside the burst outline, keep it black(ish) with the outline and the damage logo
- * itself being the lit pixels"): 0 outside the burst (see-through under the DRAW's opt bit 4), 15 the outline, 1 the
+ * Levels (no fill inside the burst outline: it stays black(ish), and the outline and the damage logo
+ * itself are the lit pixels): 0 outside the burst (see-through under the DRAW's opt bit 4), 15 the outline, 1 the
  * inside (opaque near-black), the logo normalized to 15 with its anti-aliased edges at levels ≥ 1. Every level comes from
  * a box-filter downscale and rounding — no dithering. The burst: 14 spikes, an inner radius of 0.74, an outline of
  * max(2, W / 60) px, the spikes' tips a little irregular (a fixed sine), at a 2.4:1 aspect; the logo 0.92 of the width.

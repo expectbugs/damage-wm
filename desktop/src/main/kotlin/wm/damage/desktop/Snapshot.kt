@@ -39,7 +39,7 @@ object Snapshot {
 
     fun run(cfg: Config, outDir: Path): Nothing {
         Files.createDirectories(outDir)
-        // build S1-2 J0: each arrangement's shell journal is written beside its pictures (`tools/flushdiff.py` reads
+        // each arrangement's shell journal is written beside its pictures (`tools/flushdiff.py` reads
         // it); a run into a directory used before starts both files afresh, so one journal is one run
         Files.deleteIfExists(outDir.resolve(JOURNAL))
         Files.deleteIfExists(outDir.resolve("phone").resolve(JOURNAL))
@@ -71,21 +71,20 @@ object Snapshot {
     private suspend fun script(cfg: Config, out: Path) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sim = GlassFirmwareSim()
-        // FILM F1: the PC arrangement is [SceneWorld]'s (the film runs in the same one)
-        // D48 (FILM F2): the scenes get a copy of the books folder, so no scene can move or delete in the real one
+        // the PC arrangement is [SceneWorld]'s (the film runs in the same one)
+        // the scenes get a copy of the books folder, so no scene can move or delete in the real one
         val tmp = Files.createTempDirectory("damage-snap")
         val w = SceneWorld(tmp, sceneBooks(cfg, tmp), out.resolve(JOURNAL), scope, sim,
             SimTransport(sim, scope, SimTransport.Timing(instant = true)), opens)
         val shell = w.shell
         snapShell = shell
         // scenes wait for the resolve queue to DRAIN, not a guessed delay —
-        // a late resolve repainting between settle and save tore the PNG
-        // (review 2026-09-01 icons#7)
-        // 0.65 P7 item 11: ONE evaluation decides — the shell at rest, no resolve in flight and none ended while
-        // those two were read. The old shape waited for `pending()` to read 0 and then settled: a chain's miss
+        // a late resolve repainting between settle and save tears the PNG.
+        // ONE evaluation decides — the shell at rest, no resolve in flight and none ended while
+        // those two were read. A wait for `pending()` to read 0 and then a settle is not enough: a chain's miss
         // (`IconPaint.draw` walks `IconNames.PROJECT` / `MOUNT` one pending name at a time) leaves nothing in flight
-        // until the repaint it asked for requests the next name, so the wait could end between the two steps and
-        // the save took the drawn folder (`11-files-locations`' project and mount rows in two of eleven sets, P5-verify §5)
+        // until the repaint it asked for requests the next name, so that wait could end between the two steps and
+        // the save take the drawn folder (`11-files-locations`' project and mount rows, in two of eleven sets measured)
         suspend fun iconsSettled() = waitFor("theme icons settled") {
             val c = w.icons.completions()
             shell.isQuiescent() && w.icons.pending() == 0 && w.icons.completions() == c
@@ -102,7 +101,7 @@ object Snapshot {
         settle(shell)
         tmuxScenes(shell, sim, out, w.tmuxWin)
 
-        // Files (2026-09-01): locations with capacity bars, a browse listing
+        // Files: locations with capacity bars, a browse listing
         // with per-type theme icons, the floating context menu. The Main
         // cursor sits on Tmux (row 1) after the tmux scenes — one notch down.
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)                 // → Files row
@@ -133,7 +132,7 @@ object Snapshot {
         repeat(3) { shell.postGesture(EvenHubMsg.EV_SCROLL_TOP) }      // cursor home
         settle(shell)
 
-        // Music (MUSIC.md, 2026-09-02): scenes 30 to 39, moved into [musicScenes] unchanged (build S1-4 J: the phone
+        // Music (MUSIC.md): scenes 30 to 39, in [musicScenes] (the phone
         // arrangement takes them too); entered from Main's Music row, four notches down from the cursor's home
         musicScenes(shell, sim, out, w.transport, w.music, ::iconsSettled) {
             repeat(4) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // → Music row
@@ -142,7 +141,7 @@ object Snapshot {
         }
         // Walk Main's cursor by COMMITTING and checking rather than by counting
         // rows: the row order is the registration order and one new window
-        // silently shifts every count (the 2026-09-03 menu-row lesson).
+        // silently shifts every count.
         suspend fun toMain() {
             var guard = 0
             while (shell.currentWindowId() != null && guard++ < 10) {
@@ -163,36 +162,36 @@ object Snapshot {
             failures.add("could not reach the '$id' window from Main")
         }
 
-        // build S1-4 J: Size back to global, then the Output menu at 480 (the named difference of S1-4: the PC row);
-        // ends on Main with its cursor on the Music row, as before
+        // Size back to global, then the Output menu at 480 (the row list that gains the PC row);
+        // ends on Main with its cursor on the Music row, as [musicScenes] left it
         musicOutputScene(shell, sim, out, w.music)
-        // Settings → Music, both by NAME (build W fix round 1): Settings is reached by committing and checking, and
+        // Settings → Music, both by NAME: Settings is reached by committing and checking, and
         // the category through Settings' own `cat:` deep link. Counting rows ("Settings is one notch down", then five
-        // categories) drew Games · standings under this name once Games was registered after Music.
+        // categories) would draw Games · standings under this name: Games is registered after Music.
         toWindow("settings")
         shell.services.runOnShell { shell.services.openWindow("settings", "cat:Music") }
         waitFor("settings · music") { shell.currentWindowId() == "settings" && shell.isQuiescent() }
         settle(shell)
         save(sim, out, "37-music-settings")
         musicSettingsLower(shell, sim, out)
-        // Settings → Reader (build S1-1 P4, `HANDOFF.md` §79.8: no scene showed it), by the same `cat:` deep link,
-        // so the Reader conversion's rows are watched by the snapshot judge
+        // Settings → Reader, by the same `cat:` deep link,
+        // so Reader's rows are watched by the snapshot judge
         readerSettingsScene(shell, sim, out)
-        // Settings → Torrents and Settings → Files (build S1-2 J0): the two windows this build converts
+        // Settings → Torrents and Settings → Files
         settingsCategoryScene(shell, sim, out, "Torrents", "37c-torrents-settings")
         settingsCategoryScene(shell, sim, out, "Files", "37d-files-settings")
-        // Settings → Feed and Settings → Tmux (build S1-3 J): the two windows S1-3 converts, at their defaults
+        // Settings → Feed and Settings → Tmux, at their defaults
         feedTmuxSettingsScenes(shell, sim, out)
         repeat(2) { shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }    // → categories → Main
         settle(shell)
         shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)     // cursor home (Reader)
         settle(shell)
 
-        // Games: its own function (the script method is near the JVM's 64 KB limit; stage M of S1-3)
+        // Games: its own function (the script method is near the JVM's 64 KB limit)
         gamesScenes(shell, sim, out, w.gamesWin, ::toWindow, ::iconsSettled)
 
         feedScenes(shell, sim, out, w.feedWin, w.feedScripted, ::toWindow, ::iconsSettled)
-        // build S1-3 J: the states S1-3's presenters move onto the PC record (spec B6, B14), each ending on Main
+        // the states Feed's and Tmux's presenters keep on the PC record, each ending on Main
         feedMoreScenes(shell, sim, out, w.transport, w.feedWin, w.feedScripted, w.feedProvider, w.feedClock, w.pcRecord, ::toWindow)
         tmuxMoreScenes(shell, sim, out, w.tmuxWin, w.tmuxScripted, ::toWindow, w.pcRecord)
 
@@ -202,17 +201,17 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // out of the silent clock: 08i is taken last, where no scene follows it
         settle(shell)
         deckLongScene(shell, sim, out)
-        deckChartScenes(shell, sim, out)                   // POP P6d: after 08i, where no scene follows them
-        deckImageScenes(shell, sim, out)                   // POP P6d: the image card, after the charts
+        deckChartScenes(shell, sim, out)                   // after 08i, where no scene follows them
+        deckImageScenes(shell, sim, out)                   // the image card, after the charts
 
         w.close()
     }
 
     /**
-     * Music's scene world (build S1-4 J, moved out of [script] so the phone arrangement builds the same one): the scripted
-     * library, the stand-in player and today's window. C1-R6 B6-7: the player's position runs on the scene's clock — a
+     * Music's scene world (out of [script] so the phone arrangement builds the same one): the scripted
+     * library, the stand-in player and the window. The player's position runs on the scene's clock — a
      * fixed instant that only the scene moves (the skew) — so every render shows the same elapsed time; on the wall clock
-     * the card read "1:05" or "1:06" by how long a run took to reach it. The window keeps the wall clock, with the skew,
+     * the card would read "1:05" or "1:06" by how long a run took to reach it. The window keeps the wall clock, with the skew,
      * for its card pace and notices.
      */
     internal class MusicScene(text: wm.damage.core.text.TextRasterizer, scope: CoroutineScope,
@@ -220,18 +219,18 @@ object Snapshot {
         val lib = ScriptedMusic(song)
         val skew = java.util.concurrent.atomic.AtomicLong(0)
         private val clock: () -> Long = { System.currentTimeMillis() + skew.get() }
-        // build S1-4 K: over [wc] (the phone's working copy) the presenter and the stand-in player read and write Music's
+        // over [wc] (the phone's working copy) the presenter and the stand-in player read and write Music's
         // record as the phone builds them (`ShellService`): the converted path; without it, the factory's own record
         val source = wc?.let { wm.damage.core.app.LocalWindowSource(wm.damage.core.windows.music.MusicCore(), it) }
         val player = wm.damage.core.windows.music.SimMusicPlayer(lib, now = { song?.now() ?: (FEED_T0 + skew.get()) }, source = source)
-        /** The record the presenter is over: [source], or one of its own in memory (as `MusicWindow` builds it; FILM F2F reads
+        /** The record the presenter is over: [source], or one of its own in memory (as `MusicWindow` builds it; the film reads
          *  `set music.…` back from it). */
         val record = source ?: wm.damage.core.app.LocalWindowSource(wm.damage.core.windows.music.MusicCore(),
             wm.damage.core.app.MemoryRecord(wm.damage.core.windows.music.MusicCore.ACTIONS))
         val win = wm.damage.core.windows.music.MusicGlasses(text, lib, player, scope, record.core as wm.damage.core.windows.music.MusicCore, record, clock)
     }
 
-    /** Open the Music menu (from the NOW PLAYING root, 2026-09-03) and
+    /** Open the Music menu (from the NOW PLAYING root) and
      *  commit the row LABELLED [label] — by name, never by counting. */
     private suspend fun musicMenu(shell: Shell, label: String) {
         settle(shell, "music-menu-$label")
@@ -246,8 +245,8 @@ object Snapshot {
     }
 
     /**
-     * Music's scenes 30 to 39 (MUSIC.md, 2026-09-02): the queue with the Now Playing card at 480 and 288, the Music menu,
-     * browse, an artist, lyrics, YouTube results, Music Mode at two sizes. Moved out of [script] unchanged (build S1-4 J);
+     * Music's scenes 30 to 39 (MUSIC.md): the queue with the Now Playing card at 480 and 288, the Music menu,
+     * browse, an artist, lyrics, YouTube results, Music Mode at two sizes;
      * [enter] opens the window from Main. Ends in the window at 288, out of Music Mode.
      */
     private suspend fun musicScenes(shell: Shell, sim: GlassFirmwareSim, out: Path, transport: SimTransport, m: MusicScene,
@@ -301,7 +300,7 @@ object Snapshot {
         musicMenu(shell, "Queue")
         waitFor("the queue") { m.win.title().startsWith("queue") }
         iconsSettled()
-        save(sim, out, "35q-music-queue")                  // the queue card's three lines (C4 K4d)
+        save(sim, out, "35q-music-queue")                  // the queue card's three lines
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → Now Playing
         waitFor("the queue left") { m.win.title() == "now playing" }
         settle(shell)
@@ -309,8 +308,8 @@ object Snapshot {
         shell.services.runOnShell { m.win.appSettings().first { it.name == "Size" }.apply("288") }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → Main
         settle(shell)
-        // C1-R6 B6-7: the scene's clock moves on half a second between the two cards, as the wall clock did: the
-        // wall-clock renders read in build C1 drew the 480 card before 65.211 s (5 of its bar's 38 blocks lit; the 6th
+        // the scene's clock moves on half a second between the two cards, as a wall clock would: the
+        // wall-clock renders drew the 480 card before 65.211 s (5 of its bar's 38 blocks lit; the 6th
         // lights there) and this one after it (6 lit, "1:05" or "1:06")
         m.skew.addAndGet(500)
         shell.postGesture(EvenHubMsg.EV_CLICK)             // → Music at 288
@@ -345,8 +344,8 @@ object Snapshot {
     }
 
     /**
-     * Build S1-4 J: Size back to global, out to Main and in again, and the Output menu at 480 — the one row list S1-4
-     * names as changing (it gains the PC). Ends on Main with its cursor on the Music row, as [musicScenes] left it.
+     * Size back to global, out to Main and in again, and the Output menu at 480 — the one row list the PC player
+     * changes (it gains the PC). Ends on Main with its cursor on the Music row, as [musicScenes] left it.
      */
     private suspend fun musicOutputScene(shell: Shell, sim: GlassFirmwareSim, out: Path, m: MusicScene) {
         shell.services.runOnShell { m.win.appSettings().first { it.name == "Size" }.apply("global") }
@@ -365,9 +364,9 @@ object Snapshot {
     }
 
     /**
-     * Build S1-4 J: Settings → Music's lower rows, from 37-music-settings (the cursor on its first row): twelve notches
-     * down (Volume … Lyrics sources: the Output row, the shared rows S1-4 moves onto the record), then thirteen more
-     * (the glasses rows, stage W's Lyrics effect first, down to Size). Every row at its default.
+     * Settings → Music's lower rows, from 37-music-settings (the cursor on its first row): twelve notches
+     * down (Volume … Lyrics sources: the Output row, the shared rows on the record), then thirteen more
+     * (the glasses rows, the Lyrics effect first, down to Size). Every row at its default.
      */
     private suspend fun musicSettingsLower(shell: Shell, sim: GlassFirmwareSim, out: Path) {
         repeat(12) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
@@ -378,8 +377,8 @@ object Snapshot {
         save(sim, out, "37i-music-settings-end")
     }
 
-    /** The Games part of [script], moved out unchanged with its menu helper (S1-3's merge): the script method is near the
-     *  JVM's 64 KB limit. Ends on Main, as it did there. */
+    /** The Games part of [script], with its menu helper: the script method is near the
+     *  JVM's 64 KB limit. Ends on Main. */
     private suspend fun gamesScenes(shell: Shell, sim: GlassFirmwareSim, out: Path,
         gamesWin: wm.damage.core.windows.games.GamesWindow,
         toWindow: suspend (String) -> Unit, iconsSettled: suspend () -> Unit) {
@@ -445,17 +444,16 @@ object Snapshot {
         // table draws: the result banner, "tap to deal", the board and the hand
         // history all at once (verdict 29: it stays up until you act). Adam
         // always takes the contextual row, so this is a showdown when the bots
-        // reach one and a fold-out otherwise; the file keeps its `showdown`
-        // name from when it was written.
+        // reach one and a fold-out otherwise; the file is named `showdown`
+        // either way.
         //
-        // 🔴 One action is not a hand. The script used to take a single row and
-        // then wait for a result, which only worked when that row happened to
-        // be "Fold": Check+Fold are ONE contextual row (verdict 12), so with no
-        // bet to call it CHECKS, the flop comes out, and the table waits for
-        // Adam again — forever, correctly. The snapshot named "showdown" then
-        // showed a live table and the wait sat out its bound (review
-        // 2026-09-05, found once the world seed was pinned). Act every time it
-        // is Adam's turn, exactly as `GamesWindowTest` does.
+        // 🔴 One action is not a hand. A single row and then a wait for a
+        // result works only when that row is "Fold": Check+Fold are ONE
+        // contextual row (verdict 12), so with no bet to call it CHECKS, the
+        // flop comes out, and the table waits for Adam again — forever,
+        // correctly; the snapshot named "showdown" would show a live table and
+        // the wait sit out its bound. Act every time it is Adam's turn,
+        // exactly as `GamesWindowTest` does.
         var acts = 0
         while (!gamesWin.handIsComplete && gamesWin.tableRunning && acts++ < 12) {
             waitFor("your turn (act $acts)") {
@@ -532,40 +530,40 @@ object Snapshot {
     }
 
     /**
-     * The snapshot judge's phone arrangement (`CONTRACT.md` §11.1; build S1-1 spec §5): Reader's scenes rendered again,
+     * The snapshot judge's phone arrangement (`CONTRACT.md` §11.1): Reader's scenes rendered again,
      * into `DIR/phone/`, with Reader's presenter over the phone's working copy — fed by an `AppClient` from a content
      * host on loopback that serves a scratch PC record over the same books, and the book bytes through `RemoteContent`
      * into a temp cache. Every other window is built as in the first arrangement, so Main and the switcher are the same.
      * Each render is compared with the same base scene (`tools/snapdiff.py BASE DIR/phone --subset`).
-     * Build S1-2 Q4 (the spec's §3.2): Torrents' scenes (15–25, 37c) too, the presenter over the phone's provider on the
+     * Torrents' scenes (15–25, 37c) too, the presenter over the phone's provider on the
      * window channel to a `TorrentsService` of the scripted provider on the same loopback host.
      */
     private suspend fun phoneArrangement(cfg: Config, outRoot: Path) {
         val out = Files.createDirectories(outRoot.resolve("phone"))
         val tmp = Files.createTempDirectory("damage-snap-phone")
-        val booksDir = sceneBooks(cfg, tmp)                        // D48 (FILM F2): a copy here too
+        val booksDir = sceneBooks(cfg, tmp)                        // a copy here too
         val books = Path.of(booksDir)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val token = "snapshot-" + java.util.UUID.randomUUID()
         // the PC: a scratch record and its app lane, on loopback port 0
         val pcRecord = wm.damage.core.app.AppHost.inScratchDir(Files.createDirectories(tmp.resolve("pc")))
         val net = wm.damage.core.app.AppNet(pcRecord)
-        // build S1-2 Q4: the PC's torrents provider (the scripted one, made-up transfers), served to the phone over the
+        // the PC's torrents provider (the scripted one, made-up transfers), served to the phone over the
         // window channel as the service serves its own (`TorrentsService`)
         val torrentsScripted = ScriptedTorrents()
-        // build S1-2 Q4: the PC's core raises Torrents' notices once into the scratch record (the phone shows them
+        // the PC's core raises Torrents' notices once into the scratch record (the phone shows them
         // through its mirror over the working copy below)
         val pcNotices = wm.damage.core.app.NoticeCore(pcRecord)
         val pcTorrents = wm.damage.core.windows.torrents.TorrentsCore()
         pcTorrents.attachNotices(torrentsScripted, torrentsScripted.epoch, pcNotices)
-        // S1-2 Q5: Files on the scratch PC record behind its job slot, over the first arrangement's pinned world
+        // Files on the scratch PC record behind its job slot, over the first arrangement's pinned world
         // (`SceneFiles`), served to the phone through the window channel
         val phoneFiles = SceneFiles(wm.damage.core.windows.files.LocalFilesProvider(books, tmp.resolve("trash"), opens,
             AwtImages(), mountsFile = tmp.resolve("no-mounts")), booksDir)
         val phoneFilesPc = wm.damage.core.windows.files.FilesPc(pcRecord, phoneFiles, booksDir, null, null)
-        // bound to loopback, and gated like every listener (build W): the strict gate answers loopback only here
+        // bound to loopback, and gated like every listener: the strict gate answers loopback only here
         val host = wm.damage.core.content.ContentHostServer(LocalContent(books), 0, token, app = net,
-            // the merge of Q4 and Q5: both windows on the one window channel
+            // both windows on the one window channel
             win = mapOf("torrents" to wm.damage.core.windows.torrents.TorrentsService(torrentsScripted),
                 "files" to wm.damage.core.windows.files.FilesService(phoneFilesPc.slotted)),
             reach = wm.damage.core.net.ReachGate(wm.damage.core.net.Side.PHONE),
@@ -602,7 +600,7 @@ object Snapshot {
         shell.register(reader)
         // every other window as in the first arrangement (the same order, the same scripted sources, the same seed)
         val tmuxScripted = ScriptedTmux()
-        // build S1-3 B16: the PC's core raises Tmux's alerts once into the scratch record (the phone shows them through
+        // the PC's core raises Tmux's alerts once into the scratch record (the phone shows them through
         // its mirror below); the phone's presenter reads its rows and mutes from the working copy
         val pcTmux = wm.damage.core.windows.tmux.TmuxCore()
         pcTmux.attachAlerts(tmuxScripted, pcNotices) { tmuxState(pcRecord) }
@@ -610,7 +608,7 @@ object Snapshot {
         val tmuxWin = wm.damage.core.windows.tmux.TmuxGlasses(text, tmuxScripted, scope, phoneTmux,
             wm.damage.core.app.LocalWindowSource(phoneTmux, wc))
         shell.register(tmuxWin)
-        // S1-2 Q5: Files' presenter over the phone's working copy, its calls through the window channel into a temp
+        // Files' presenter over the phone's working copy, its calls through the window channel into a temp
         // listing cache (the phone's own provider), as the phone builds it
         val filesCore = wm.damage.core.windows.files.FilesCore()
         val filesSource = wm.damage.core.app.LocalWindowSource(filesCore, wc)
@@ -621,14 +619,14 @@ object Snapshot {
             initialBooksDir = booksDir, device = wc.device)
         filesOnChannel = filesWin
         shell.register(filesWin)
-        // build S1-2 Q4: the phone's Torrents over the window channel to the PC's provider, at today's paces; its core
+        // the phone's Torrents over the window channel to the PC's provider, at its default paces; its core
         // over the working copy, and the PC's notices shown through the phone's mirror (`ShellService`'s arrangement)
         val torrentsRemote = wm.damage.core.windows.torrents.RemoteTorrentsProvider("127.0.0.1", host.boundPort, token, scope)
         val phoneMirror = wm.damage.core.app.NoticeMirror(wc, shared = { wc.shares(wm.damage.core.app.Notices.WINDOW) },
             cursorFile = tmp.resolve("workcopy").resolve(wm.damage.core.app.NoticeMirror.CURSOR_FILE))
         shell.noticeInput = phoneMirror
         phoneMirror.attach(shell.noticeSink)
-        // build S1-5 S: the shell's settings over the working copy (the scratch PC record's), as `ShellService` builds it
+        // the shell's settings over the working copy (the scratch PC record's), as `ShellService` builds it
         val settingsSource = wm.damage.core.app.LocalWindowSource(wm.damage.core.shell.SettingsCore(), wc)
         shell.settingsSource = settingsSource
         val phoneTorrents = wm.damage.core.windows.torrents.TorrentsCore()
@@ -637,23 +635,23 @@ object Snapshot {
             recordNotices = { wc.shares(phoneTorrents.window) && wc.shares(wm.damage.core.app.Notices.WINDOW) },
             device = wc.device, buildsLine = { wc.client?.contractState?.line(phoneTorrents.window) })
         shell.register(torrentsWin)
-        // build S1-4 J: Music's world as the first arrangement builds it (the scripted library, the stand-in player, the
+        // Music's world as the first arrangement builds it (the scripted library, the stand-in player, the
         // scene clock), so its scenes here are the same scenes
         val music = MusicScene(text, scope, wc)
         shell.register(music.win)
-        // build S1-5 G: Games' presenter over the working copy (its world written to the scratch PC record), as the phone
+        // Games' presenter over the working copy (its world written to the scratch PC record), as the phone
         // builds it; the same pinned world as the first arrangement's
         val gamesCore = wm.damage.core.windows.games.GamesCore()
         val gamesSource = wm.damage.core.app.LocalWindowSource(gamesCore, wc)
         val gamesWin = wm.damage.core.windows.games.GamesGlasses(text, scope, gamesCore, gamesSource)
         gamesWin.roster.worldSeed = 20260905L
         shell.register(gamesWin)
-        // build S1-3 J: Feed on its own scene clock from the same instant as the first arrangement's
+        // Feed on its own scene clock from the same instant as the first arrangement's
         val feedClock = SceneClock(FEED_T0)
         val feedScripted = wm.damage.core.windows.feed.ScriptedFeed(nowMs = FEED_T0)
         val feedProvider = SceneFeed(feedScripted)
-        // build S1-3 B16: the PC's core raises Feed's notices into the scratch record from the same scripted feed (the
-        // phone's presenter reads it directly, as before: the scenes wait on its calls); the presenter over the working
+        // the PC's core raises Feed's notices into the scratch record from the same scripted feed (the
+        // phone's presenter reads it directly: the scenes wait on its calls); the presenter over the working
         // copy, as `ShellService` builds it
         val pcFeed = wm.damage.core.windows.feed.FeedCore(feedProvider)
         pcFeed.startOnPc(pcRecord, pcNotices) { _, _ -> }
@@ -667,7 +665,7 @@ object Snapshot {
             // one waits for the listing and for the PC's first answer before scene 01
             waitFor("the phone's shelf") { reader.summary().line.endsWith(" books") }
             waitFor("the PC's record on the phone") { wc.client?.contractState is wm.damage.core.app.Contracts.State.Known }
-            // build S1-2 Q4: Main's Torrents row reads the phone's copy of the PC's transfers (its first poll), as the
+            // Main's Torrents row reads the phone's copy of the PC's transfers (its first poll), as the
             // first arrangement's reads the provider itself
             waitFor("the phone's transfers") {
                 torrentsRemote.snapshot()?.version == torrentsScripted.currentVersion && torrentsRemote.stateLine().isEmpty() &&
@@ -675,7 +673,7 @@ object Snapshot {
             }
             iconsSettled()
             readerScenes(shell, sim, reader, out, transport)
-            // build S1-2 Q4: Torrents' scenes again, the presenter over the phone's provider (the first arrangement's
+            // Torrents' scenes again, the presenter over the phone's provider (the first arrangement's
             // steps; each waits for the phone's copy of the PC's snapshot where the picture shows the list)
             torrentsScenes(shell, sim, out, transport, torrentsWin, torrentsScripted, ::iconsSettled) {
                 torrentsRemote.snapshot()?.version == torrentsScripted.currentVersion
@@ -702,7 +700,7 @@ object Snapshot {
             settingsCategoryScene(shell, sim, out, "Torrents", "37c-torrents-settings")
             val line = wc.client?.contractState?.line(core.window)
             if (line != null) failures.add("phone arrangement: the builds differ ($line)")
-            // build S1-2 Q4: the done box the phone showed was the PC's record notice (raised once, by the PC): the
+            // the done box the phone showed was the PC's record notice (raised once, by the PC): the
             // double-tap that dismissed it reached the PC record as the phone's dismiss
             if (wc.client?.contractState?.line(phoneTorrents.window) != null) failures.add("phone arrangement: the builds differ for Torrents")
             waitFor("the phone's dismiss of the done notice in the PC record") {
@@ -710,11 +708,11 @@ object Snapshot {
                 rec?.by == wc.device && wm.damage.core.app.Notices.parse("torrent:aa01", rec.value)?.state == wm.damage.core.app.Notices.DISMISSED
             }
 
-            // S1-2 Q5: Settings → Files, then Files' scenes 11 to 13e as the first arrangement takes them, the presenter
+            // Settings → Files, then Files' scenes 11 to 13e as the first arrangement takes them, the presenter
             // on the working copy and its calls through the window channel (the base's scenes of the same names judge them)
             settingsCategoryScene(shell, sim, out, "Files", "37d-files-settings")
             filesLine(wc)?.let { failures.add("phone arrangement: the builds differ ($it)") }
-            // build S1-3 J: Settings → Feed and Settings → Tmux, as the first arrangement takes them
+            // Settings → Feed and Settings → Tmux, as the first arrangement takes them
             feedTmuxSettingsScenes(shell, sim, out)
             repeat(2) { shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) }    // → categories → Main
             settle(shell, "phone-files-main")
@@ -734,8 +732,8 @@ object Snapshot {
             settle(shell)
             filesMoreScenes(shell, sim, out, filesWin, phoneFiles, iconsSettled = { iconsSettled() })
 
-            // build S1-3 J: Tmux's and Feed's scenes, the first arrangement's steps (09b–09m, 60–78): the presenters S1-3
-            // moves onto the working copy are judged here against today's windows. The ages are stamped afresh first:
+            // Tmux's and Feed's scenes, the first arrangement's steps (09b–09m, 60–78): the presenters on the
+            // working copy are judged here against the first arrangement's scenes. The ages are stamped afresh first:
             // this arrangement reaches Tmux about half a minute after its provider was made.
             val toWindow: suspend (String) -> Unit = { id -> toWindowFrom(shell, id, "phone-$id") }
             tmuxScripted.restamp(waiting = false)
@@ -746,27 +744,27 @@ object Snapshot {
             feedScenes(shell, sim, out, feedWin, feedScripted, toWindow, iconsSettled = { iconsSettled() })
             feedMoreScenes(shell, sim, out, transport, feedWin, feedScripted, feedProvider, feedClock, pcRecord, toWindow)
             tmuxMoreScenes(shell, sim, out, tmuxWin, tmuxScripted, toWindow, pcRecord)
-            // build S1-4 J: Music's scenes 30 to 39, its Output menu and Settings → Music (three screens), the first
-            // arrangement's steps over the same window and scene clock: the presenter S1-4 moves onto the working copy
-            // is judged here against today's window
+            // Music's scenes 30 to 39, its Output menu and Settings → Music (three screens), the first
+            // arrangement's steps over the same window and scene clock: the presenter on the working copy
+            // is judged here against the first arrangement's scenes
             musicScenes(shell, sim, out, transport, music, iconsSettled = { iconsSettled() }) { toWindow("music") }
             musicOutputScene(shell, sim, out, music)
             toWindow("settings")
             settingsCategoryScene(shell, sim, out, "Music", "37-music-settings")
             musicSettingsLower(shell, sim, out)
-            // build S1-5 J: Settings' own pages and Settings → Games, then Games' scenes 40 to 52 by the first
-            // arrangement's steps: the two windows S1-5 moves onto the PC's record are judged here
+            // Settings' own pages and Settings → Games, then Games' scenes 40 to 52 by the first
+            // arrangement's steps: the two windows on the PC's record are judged here
             settingsOwnScenes(shell, sim, out)
             gamesScenes(shell, sim, out, gamesWin, toWindow, iconsSettled = { iconsSettled() })
-            // build S1-5 G: the world the phone's presenter wrote reached the scratch PC record, and the PC's card reads
+            // the world the phone's presenter wrote reached the scratch PC record, and the PC's card reads
             // the line the glasses' Main row shows
             waitFor("the phone's Games world in the PC record, its card equal to Main's row") {
                 val st = wm.damage.core.app.WindowState(gamesCore.window, pcRecord.read(gamesCore.window).third.items)
                 st.itemNamed(wm.damage.core.windows.games.GamesCore.WORLD) != null && gamesCore.summary(st) == gamesWin.summary()
             }
-            deckLongScene(shell, sim, out)                     // POP P6bF: 08i last, where no scene follows it
-            deckChartScenes(shell, sim, out)                   // POP P6d: after it, where no scene follows them
-            deckImageScenes(shell, sim, out)                   // POP P6d: the image card, after the charts
+            deckLongScene(shell, sim, out)                     // 08i last, where no scene follows it
+            deckChartScenes(shell, sim, out)                   // after it, where no scene follows them
+            deckImageScenes(shell, sim, out)                   // the image card, after the charts
         } finally {
             shell.stop()
             filesWin.detach()
@@ -777,10 +775,10 @@ object Snapshot {
             torrentsWin.detach()
             torrentsSource.close()
             torrentsRemote.close()
-            music.win.detach()                                 // build S1-4 K: the presenter leaves the working copy's source
-            gamesWin.detach()                                  // build S1-5 G: the same
+            music.win.detach()                                 // the presenter leaves the working copy's source
+            gamesWin.detach()                                  // the same
             gamesSource.close()
-            shell.settingsSource = null                        // build S1-5 S: the shell leaves the working copy's source
+            shell.settingsSource = null                        // the shell leaves the working copy's source
             settingsSource.close()
             music.source?.close()
             phoneMirror.detach(shell.noticeSink)
@@ -814,7 +812,7 @@ object Snapshot {
         settle(shell)
         save(sim, out, "02-reader-library")
 
-        // Open the focused row. Since 2026-08-31 that row can be a FOLDER
+        // Open the focused row. That row can be a FOLDER
         // (they sort first) and a first open lands on the CHAPTER PICKER —
         // walk both, deterministically, by what the title says.
         shell.postGesture(EvenHubMsg.EV_CLICK)
@@ -861,7 +859,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // dismiss + read
         settle(shell)
 
-        // P3bF: a bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two
+        // a bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two
         // rows, focused, the cursor at rest on the first. No door in this arrangement, and no row is tapped
         shell.postNotice(snapAlertNotice())
         settle(shell)
@@ -871,7 +869,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // dismiss + read
         settle(shell)
 
-        // POP P5: an ask on the notice box — drawn marks before its choices, its text row with the draft, Done last
+        // an ask on the notice box — drawn marks before its choices, its text row with the draft, Done last
         shell.noticeFromRecord(snapAsk("snap1", "Which of these go in tonight's backup?", true, "Something else",
             listOf("Photos", "The books folder", "Mail")))
         waitFor("the ask focused") { shell.notifications.focused && shell.isQuiescent() }
@@ -890,7 +888,7 @@ object Snapshot {
         shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · MOM", "t2", "running a little late", "14:40"))
         settle(shell)
         save(sim, out, "08g-ask-notice-beneath")            // a notice over an ask waits behind it (its +1)
-        // POP P6bG: the keyboard's close brought the ask up with its grace (`Shell.closeKeyboardSurface`); a gesture before its
+        // the keyboard's close brought the ask up with its grace (`Shell.closeKeyboardSurface`); a gesture before its
         // focus goes to the window under it, so the dismissal waits for the focus
         waitFor("the ask focused over the notice") { shell.notifications.current?.ask != null && shell.notifications.focused && shell.isQuiescent() }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // the ask dismissed (no record here: nothing sent)
@@ -915,7 +913,7 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
         settle(shell)
 
-        // POP P6b: a deck's card from Claude — opened by a tap on its notice (480), and an ask whose record carries a document: its
+        // a deck's card from Claude — opened by a tap on its notice (480), and an ask whose record carries a document: its
         // card's row, and the card over the ask (the long card at 352, 08i, is taken last: [deckLongScene]). The cards as the PC
         // describes them, read by a local fetch
         val cards = mapOf("decks/h1" to snapCard08h(), "decks/j1" to snapCard08h().let { c ->
@@ -943,8 +941,8 @@ object Snapshot {
         settle(shell)
         save(sim, out, "08k-ask-card-open")                // the card over the ask, which waits beneath it
         shell.postGesture(EvenHubMsg.EV_CLICK)             // the card closes: the ask comes back as it was
-        // POP P6bG: it comes back with its grace (`Shell.closeMenuSurface`, P3a's rule) — focus at the grace's end. A double tap
-        // before it went to the Reader under it, the ask stayed the queue's head and scene 25's dismissal took it
+        // it comes back with its grace (`Shell.closeMenuSurface`) — focus at the grace's end. A double tap
+        // before it would go to the Reader under it, the ask stay the queue's head and scene 25's dismissal take it
         waitFor("the ask back") { !shell.menuIsOpen && shell.notifications.current?.ask != null && shell.notifications.focused && shell.isQuiescent() }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
         settle(shell)
@@ -955,9 +953,9 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // book -> library (maybe inside a folder)
         settle(shell)
         // Ascend to the library ROOT deterministically (§3a: double-tap
-        // ascends a folder) — the old fixed two-tap walk stopped reaching
-        // Main once the shelf grew folders, and 09/10 quietly showed the
-        // wrong surfaces (caught by the tmux scene's waitFor, 2026-08-31).
+        // ascends a folder) — a fixed two-tap walk would stop short of
+        // Main on a shelf with folders, and 09/10 would quietly show the
+        // wrong surfaces.
         var ascend = 0
         while (reader.title() != "library" && ascend++ < 6) {
             shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
@@ -971,7 +969,7 @@ object Snapshot {
     }
 
     /**
-     * POP P6bF (P6b-V1 item 9): scene 08i, a long card read down at 352 — the Global height set and set back — taken after every
+     * Scene 08i, a long card read down at 352 — the Global height set and set back — taken after every
      * other scene of its arrangement, from Main. A height change re-lays out every window (`Shell.syncLayout`), so inside the
      * Reader's run the round trip could have moved the book's page, and every scene after it, against `main`'s; here no scene
      * follows it.
@@ -1008,11 +1006,11 @@ object Snapshot {
         }
     }
 
-    /** Build S1-2 Q5: "PC and phone on different builds for Files", or null when they match. */
+    /** "PC and phone on different builds for Files", or null when they match. */
     private fun filesLine(wc: wm.damage.core.app.WorkingCopy): String? =
         wc.client?.contractState?.line(wm.damage.core.windows.files.FilesCore.WINDOW)
 
-    /** Build S1-2 Q5: from Main, the window [id] opened by committing Main's rows one by one and checking (as the phone
+    /** From Main, the window [id] opened by committing Main's rows one by one and checking (as the phone
      *  arrangement's walk to Settings does). */
     private suspend fun walkTo(shell: Shell, id: String, tag: String) {
         for (k in 0 until 12) {
@@ -1035,7 +1033,7 @@ object Snapshot {
         settingsCategoryScene(shell, sim, out, "Reader", "37b-reader-settings")
 
     /**
-     * Build S1-3 J: Settings → Feed (37e, the cursor on its first row as the deep link leaves it; 37g, seven rows down,
+     * Settings → Feed (37e, the cursor on its first row as the deep link leaves it; 37g, seven rows down,
      * where Fetch, Keep, `PC loss` and the three Notify rows show — the category's rows below 37e's screen) and
      * Settings → Tmux (37f, all of it), every row at its default. From wherever the shell is in Settings.
      */
@@ -1048,7 +1046,7 @@ object Snapshot {
     }
 
     /**
-     * Build S1-5 J (the phone arrangement): Settings' category list (26, back from a category's rows), Global at every
+     * In the phone arrangement: Settings' category list (26, back from a category's rows), Global at every
      * row's default in three screens (27 its top, 27b eight rows down, 27c sixteen) and Settings → Games (37j its top,
      * 37k seven rows down, where its Notify and style rows show). From a category's rows; ends in Games' category.
      */
@@ -1057,7 +1055,7 @@ object Snapshot {
         waitFor("settings' category list") { shell.currentWindowId() == "settings" && shell.isQuiescent() }
         settle(shell, "settings-categories")
         save(sim, out, "26-settings-categories")
-        settingsCategoryScene(shell, sim, out, "Claude", "37l-claude-settings")     // POP P6c: the shell's Claude category
+        settingsCategoryScene(shell, sim, out, "Claude", "37l-claude-settings")     // the shell's Claude category
         settingsCategoryScene(shell, sim, out, "Global", "27-settings-global")
         for (name in listOf("27b-settings-global-mid", "27c-settings-global-end")) {
             repeat(8) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }
@@ -1081,7 +1079,7 @@ object Snapshot {
     }
 
     /**
-     * Build S1-2 J0 (the spec's §6 "J0"): Files' trash, its "This folder" menu, a file's stats menu and the text viewer,
+     * Files' trash, its "This folder" menu, a file's stats menu and the text viewer,
      * over [SceneFiles]' made-up folder and trash (every date pinned). Starts on the Root listing with no menu open and
      * ends on the locations list. Each scene is reached by gestures, so `tools/flushdiff.py` prices the one before it.
      */
@@ -1142,7 +1140,7 @@ object Snapshot {
     }
 
     /**
-     * POP P6c (ruling 5): Files' `Claude` location — its listing (13f, the cursor on an ask's file), that file opened as its card,
+     * Files' `Claude` location — its listing (13f, the cursor on an ask's file), that file opened as its card,
      * its answer said last (13g), and the locations with the `Claude` row (13h). The location is in [SceneFiles]' world only
      * while these three are taken, and the cards come from a local fetch set here alone; it ends as it began — the locations,
      * listed again without it, the cursor on Scene, the shell's fetch as it was — so no later scene moves.
@@ -1182,7 +1180,7 @@ object Snapshot {
         waitFor("k1.json's menu") { shell.menuIsOpen && shell.menuLabels.firstOrNull() == "Open" }
         shell.postGesture(EvenHubMsg.EV_CLICK)             // Open → the card, fetched by its address; nothing sent to the record
         waitFor("the card from Files") { shell.menuIsOpen && shell.menuTitle == "Which build tonight" && shell.isQuiescent() }
-        repeat(6) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // POP P6cF: read down to the body's end, its answer in sight
+        repeat(6) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // read down to the body's end, its answer in sight
         settle(shell, "files-claude-card")
         save(sim, out, "13g-files-claude-card")
         shell.postGesture(EvenHubMsg.EV_CLICK)             // a tap closes the card
@@ -1204,7 +1202,7 @@ object Snapshot {
     }
 
     /**
-     * Torrents' scenes, 15 to 25 (TORRENTS.md, 2026-09-01; build S1-2 J0, Q4): the transfers with block bars and the
+     * Torrents' scenes, 15 to 25 (TORRENTS.md): the transfers with block bars and the
      * live lens, the transfer menu, the details document, the tracker's categories and a listing, a torrent page, the
      * §4.8 keyboard opened by Search, then [torrentsMoreScenes] — the same steps in both arrangements of the judge.
      * Starts on Main with the cursor home; ends on the transfers. [synced] is true once the presenter's provider holds
@@ -1268,7 +1266,7 @@ object Snapshot {
     }
 
     /**
-     * Build S1-2 J0: Torrents' menu with a recent search, its stats menu, and a done notice over the transfers. Starts on
+     * Torrents' menu with a recent search, its stats menu, and a done notice over the transfers. Starts on
      * the transfers with the cursor on the menu row and no surface open; ends there, the notice dismissed. [synced]: as
      * [torrentsScenes]' (the done scene waits for the finished download in the presenter's own list).
      */
@@ -1309,7 +1307,7 @@ object Snapshot {
         waitFor("the done notice dismissed") { !shell.notifications.active }
         settle(shell, "torrents-done-dismissed")
         // the notice marked the window dirty (its strip segment lit); a visit from Main clears it, so every later scene
-        // is drawn as it was before these scenes were added
+        // is drawn as it would be without these scenes
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)      // → Main (the cursor on Torrents)
         settle(shell, "torrents-done-main")
         shell.postGesture(EvenHubMsg.EV_CLICK)             // → Torrents again
@@ -1326,23 +1324,12 @@ object Snapshot {
         shell.postGesture(EvenHubMsg.EV_CLICK)
     }
 
-    /**
-     * Wait until nothing is pending, so a save is of a finished frame.
-     *
-     * The bound is a backstop for a scene that can never settle, not a budget:
-     * a scripted host doing real work (the Torrents pages, a Hold'em hand at
-     * `Equity.LIVE_ROLLOUTS`) exceeded 15 s on a loaded machine about once in
-     * ten runs and got reported as a wrong state while it was still making
-     * progress (review 2026-09-05). 60 s, and anything past 5 s prints what it
-     * cost so a genuinely slow scene is visible rather than mysterious.
-     */
-
-    /** FEED (`FEED.md` §4): the scenes, split out of `script` — that function
-     *  reached the JVM's 64 KB method limit on 2026-09-09. */
+    /** FEED (`FEED.md` §4): the scenes, in a function of their own: `script` is at
+     *  the JVM's 64 KB method limit. */
     private suspend fun feedScenes(shell: Shell, sim: GlassFirmwareSim, out: Path,
         feedWin: wm.damage.core.windows.feed.FeedWindow, feedScripted: wm.damage.core.windows.feed.ScriptedFeed,
         toWindow: suspend (String) -> Unit, iconsSettled: suspend () -> Unit) {
-        // ---- Feed (FEED.md, 2026-09-09): the source list, an item list, an
+        // ---- Feed (FEED.md): the source list, an item list, an
         // article, a comic and the archive at 480, then the two that matter at 288
         /** Rest the source cursor on the row NAMED [id] — by identity, never by counting. */
         suspend fun feedRow(id: String) {
@@ -1411,7 +1398,7 @@ object Snapshot {
 
     }
 
-    /** Build S1-3 B16: Tmux's presenter over a source of its own on the scratch PC record [pc] (device `local`). */
+    /** Tmux's presenter over a source of its own on the scratch PC record [pc] (device `local`). */
     internal fun tmuxOn(text: wm.damage.core.text.TextRasterizer, scripted: ScriptedTmux, scope: CoroutineScope,
                        pc: wm.damage.core.app.AppHost): wm.damage.core.windows.tmux.TmuxGlasses {
         val core = wm.damage.core.windows.tmux.TmuxCore()
@@ -1419,13 +1406,13 @@ object Snapshot {
             wm.damage.core.app.HostBackend(pc, wm.damage.core.app.Peer.LOCAL.device, wm.damage.core.app.OpQueue.newStream())))
     }
 
-    /** Build S1-3 B16: the scratch PC record's Tmux items, as Tmux's core reads its mutes at an alert. */
+    /** The scratch PC record's Tmux items, as Tmux's core reads its mutes at an alert. */
     internal fun tmuxState(pc: wm.damage.core.app.AppHost) = wm.damage.core.app.WindowState(
         wm.damage.core.windows.tmux.TmuxCore.WINDOW, pc.read(wm.damage.core.windows.tmux.TmuxCore.WINDOW).third.items)
 
     /**
      * Tmux's scenes 09b to 09e (TMUX.md): the sessions, the live pane with the inverted cursor, the wrapped history,
-     * the keys level — the same steps in both arrangements (build S1-3 J moved them here from `script`, unchanged).
+     * the keys level — the same steps in both arrangements.
      * Starts on the sessions list just opened from Main; ends on Main with the cursor on Tmux.
      */
     private suspend fun tmuxScenes(shell: Shell, sim: GlassFirmwareSim, out: Path, tmuxWin: wm.damage.core.windows.tmux.TmuxWindow) {
@@ -1449,11 +1436,11 @@ object Snapshot {
     }
 
     /**
-     * Build S1-3 J (the spec's B14: what `TmuxGlasses` reads from the PC record and what the PC raises in its place):
+     * What `TmuxGlasses` reads from the PC record and what the PC raises in its place:
      * a waiting session's alert box over Main (09f), the sessions list with the waiting session in the lens (09g) and
      * with its waiting mark on a row (09h), the session's Alerts row muted (09i), Main with the muted session still
      * waiting and its next edge raising nothing (09j), a full-screen program's grid with its context rows (09k) and
-     * with the Context rows row off (09l), the live pane at the 288 size (09m). POP P4a: the confirm of a typed line (09n),
+     * with the Context rows row off (09l), the live pane at the 288 size (09m). And the confirm of a typed line (09n),
      * of ending a session (09o) and its second step (09p), and one at 288 whose line is longer than the box, its last lines in
      * sight (09q) — each cancelled, nothing sent. Starts and ends on Main; the Context rows and Size rows are put back, claude
      * stays muted.
@@ -1530,7 +1517,7 @@ object Snapshot {
         save(sim, out, "09p-tmux-kill-second")
         cancelConfirm()
         toMain("tmux-muted-main")
-        // build S1-3 B16: the PC's core reads the mute from the PC record (on the phone it arrives through the working copy)
+        // the PC's core reads the mute from the PC record (on the phone it arrives through the working copy)
         waitFor("claude's mute in the PC record") {
             wm.damage.core.windows.tmux.TmuxCore.muted(tmuxState(pcRecord), "beardos", "claude")
         }
@@ -1587,8 +1574,8 @@ object Snapshot {
     }
 
     /**
-     * Build S1-3 J (the spec's B6: what `FeedGlasses` reads from the PC record and writes as ops, and the notice the PC
-     * raises in its place), each scene reached by gestures from the one before: popular's list with read rows and a
+     * What `FeedGlasses` reads from the PC record and writes as ops, and the notice the PC
+     * raises in its place, each scene reached by gestures from the one before: popular's list with read rows and a
      * flagged row (68), an article scrolled to a place (69) and opened again (70), a browsed subreddit pinned and
      * marked all read (71), the source list holding it (72), popular's menu with the recent subreddit and the flag
      * count (73), the Flagged list (74), the root menu (74b), the archive scrolled into its second page (75), the
@@ -1599,7 +1586,7 @@ object Snapshot {
     private suspend fun feedMoreScenes(shell: Shell, sim: GlassFirmwareSim, out: Path, transport: SimTransport,
         feedWin: wm.damage.core.windows.feed.FeedWindow, scripted: wm.damage.core.windows.feed.ScriptedFeed,
         provider: SceneFeed, clock: SceneClock, record: wm.damage.core.app.AppHost, toWindow: suspend (String) -> Unit) {
-        /** The PC record's Feed item [name] (B16: the presenter's ops land there, from the phone through its copy). */
+        /** The PC record's Feed item [name] (the presenter's ops land there, from the phone through its copy). */
         fun recordItem(name: String) = record.read(wm.damage.core.windows.feed.FeedCore.WINDOW).third
             .items[wm.damage.core.app.Record.key(wm.damage.core.windows.feed.FeedCore.WINDOW, name)]?.takeIf { !it.gone }?.value
         val ids = wm.damage.core.windows.feed.FeedIds
@@ -1733,7 +1720,7 @@ object Snapshot {
         }
         if (feedWin.title() != "8bt 2") failures.add("the archive never reached page 2 (title '${feedWin.title()}')")
         save(sim, out, "75-feed-binge-page2")
-        // the source list's line reads the place the shell's save took (2 s after the last input), not a load's; B16: the
+        // the source list's line reads the place the shell's save took (2 s after the last input), not a load's; the
         // save point sends it to the record
         waitFor("the archive's place saved") {
             wm.damage.core.windows.feed.FeedCore.bingeOf(recordItem("binge.8bt"))?.ep == 2
@@ -1755,7 +1742,7 @@ object Snapshot {
         }
         shell.services.runOnShell { feedWin.appSettings().first { it.name == "Notify · Reddit" }.apply("on") }
         settle(shell, "feed-notify-on")
-        // B16: the PC's core reads the row from its record when it raises (the phone's op crosses its copy first)
+        // the PC's core reads the row from its record when it raises (the phone's op crosses its copy first)
         waitFor("Notify · Reddit in the PC's record") { wm.damage.core.windows.feed.FeedCore.bool(recordItem("notify.reddit")) == true }
         scripted.fireNew("popular")
         waitFor("the feed notice is up") { shell.notifications.active }
@@ -1768,8 +1755,8 @@ object Snapshot {
     }
 
     /**
-     * Build S1-3 J: Feed across a restart of the shell (the spec's B6 keeps P7 items 4–5's restore rules, and L1's two
-     * glasses defects were restores). A shell with Feed alone, on the scene's clock, opens popular's item 16 two notches
+     * Feed across a restart of the shell (its restore rules on the record; a restore is where defects on the
+     * glasses have shown). A shell with Feed alone, on the scene's clock, opens popular's item 16 two notches
      * down (69's place, 79a) and stops, its state saved as a stop saves it; a new shell with a new Feed window over the
      * same store starts and restores Feed (79b). That shell leaves the archive in its second page (80a) and stops; the
      * next restores the archive (80b). Each pair is the picture before the stop and after the start. Into the first
@@ -1783,7 +1770,7 @@ object Snapshot {
         val provider = SceneFeed(scripted)
         val item16 = wm.damage.core.windows.feed.FeedIds.id("popular", "t3_p16")
         fun opened() = scripted.ops.count { it == "article:$item16" }
-        // B16: the presenter over one scratch record the three sessions share (the PC's record outlives a shell)
+        // the presenter over one scratch record the three sessions share (the PC's record outlives a shell)
         val record = wm.damage.core.app.AppHost.inScratchDir(Files.createDirectories(tmp.resolve("record")))
         val before = snapShell
         suspend fun quiet(shell: Shell, where: String) {
@@ -1864,11 +1851,11 @@ object Snapshot {
     }
 
     /**
-     * C3 AS: Settings → Animations at ladder stage 5, every row at its default — the page of tiers (37h) and the Select
+     * Settings → Animations at ladder stage 5, every row at its default — the page of tiers (37h) and the Select
      * tier's sub menu (37i). A shell of its own over the firmware model of a bit-11 build at stage 5 (the transition rigs'
      * form: DamageCaps 0xdff, `probe c1=5`, the model's engine woken every 4 ms), reached by Settings' `cat:` deep link,
      * one notch and one tap, so the sub menu is entered by the gesture he uses. Into the first arrangement's directory;
-     * no icon theme (the drawn icons). Build S1-5 S: the shell's settings on a scratch PC record of its own (the first
+     * no icon theme (the drawn icons). The shell's settings on a scratch PC record of its own (the first
      * arrangement's form), so these rows are judged on the record's path.
      */
     private suspend fun animationsScenes(out: Path) {
@@ -1884,7 +1871,7 @@ object Snapshot {
         snapShell = shell
         try {
             transport.devProbe("c1", "5")
-            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in wm.damage.core.transport.Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA's form, FILM F1)
+            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in wm.damage.core.transport.Arm.entries) sim.conformanceWake(a, now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (as the film's engine reads it)
             shell.start()
             settle(shell, "anim-start")
             waitFor("stage 5 in force") { transport.state.value.effects && shell.isQuiescent() }
@@ -1907,7 +1894,7 @@ object Snapshot {
         }
     }
 
-    /** Build S1-5 S: [shell]'s settings on [record] (the PC's arrangement, `runShell`'s): its start folds the record's
+    /** [shell]'s settings on [record] (the PC's arrangement, `runShell`'s): its start folds the record's
      *  values, and every row's change is an op on it. */
     internal fun settingsOn(shell: Shell, record: wm.damage.core.app.AppHost) {
         shell.settingsSource = wm.damage.core.app.LocalWindowSource(wm.damage.core.shell.SettingsCore(),
@@ -1924,7 +1911,7 @@ object Snapshot {
         failures.add("could not reach the Feed source row '$id'")
     }
 
-    /** Build S1-3 J: the window [id] from wherever the shell is: back to Main, then Main's rows committed one by one. */
+    /** The window [id] from wherever the shell is: back to Main, then Main's rows committed one by one. */
     private suspend fun toWindowFrom(shell: Shell, id: String, tag: String) {
         var guard = 0
         while (shell.currentWindowId() != null && guard++ < 10) {
@@ -1934,16 +1921,26 @@ object Snapshot {
         walkTo(shell, id, tag)
     }
 
-    /** Build S1-3 J: a scene's clock — a fixed instant that only the script moves. */
+    /** A scene's clock — a fixed instant that only the script moves. */
     internal class SceneClock(private val t0: Long) {
         private val skew = java.util.concurrent.atomic.AtomicLong(0)
         fun now(): Long = t0 + skew.get()
         fun advance(ms: Long) { skew.addAndGet(ms) }
     }
 
-    /** Feed's scene instant (build S1-3 J), the Music player's (C1-R6 B6-7). */
+    /** Feed's scene instant, and the Music player's. */
     internal const val FEED_T0 = 1_763_000_000_000L
 
+    /**
+     * Wait until nothing is pending, so a save is of a finished frame.
+     *
+     * The bound is a backstop for a scene that can never settle, not a budget:
+     * a scripted host doing real work (the Torrents pages, a Hold'em hand at
+     * `Equity.LIVE_ROLLOUTS`) exceeded 15 s on a loaded machine about once in
+     * ten runs and got reported as a wrong state while it was still making
+     * progress. 60 s, and anything past 5 s prints what it
+     * cost so a genuinely slow scene is visible rather than mysterious.
+     */
     private suspend fun settle(shell: Shell, where: String = "?") {
         val t0 = System.currentTimeMillis()
         // 🔴 ONE evaluation decides it. Re-testing `isQuiescent()` after the
@@ -1951,8 +1948,8 @@ object Snapshot {
         // clock posts a message each second, the Hold'em pacer posts its own —
         // so a settle that succeeded could still report failure, which is
         // exactly what these scenes did about once in ten runs, in a different
-        // place each time and with an EMPTY pending list to show for it
-        // (review 2026-09-05). SelfCheck's `settle` was always this shape.
+        // place each time and with an EMPTY pending list to show for it.
+        // SelfCheck's `settle` has the same shape.
         var ok = false
         while (System.currentTimeMillis() - t0 < 60_000) {
             if (shell.isQuiescent()) { ok = true; break }
@@ -1975,8 +1972,8 @@ object Snapshot {
      * far above anything measured. The longest real waits are the Hold'em ones
      * — between Adam's actions every remaining bot runs `Equity.LIVE_ROLLOUTS`
      * (2000) rollouts per decision and the board reveal is paced. At 30 s those
-     * reported failure while the table was still making progress (review
-     * 2026-09-05), so the bound is 120 s and any wait past 5 s prints its cost.
+     * reported failure while the table was still making progress,
+     * so the bound is 120 s and any wait past 5 s prints its cost.
      */
     private suspend fun waitFor(label: String, cond: () -> Boolean) {
         val t0 = System.currentTimeMillis()
@@ -1992,8 +1989,8 @@ object Snapshot {
         else if (ms > 5_000) println("  (waited ${ms / 1000}s for $label)")
     }
 
-    /** P3bF: a bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two rows
-     *  (`08b`; POP P7: `--popover-check`'s notice with rows). */
+    /** A bus alert's box, as `bastion/AlertDelivery` says one while the PC answers — three lines of body and its two rows
+     *  (`08b`; `--popover-check`'s notice with rows). */
     internal fun snapAlertNotice(): wm.damage.core.shell.Notifications.Notice {
         val alert = wm.damage.core.bastion.AlertRecord("grey_full", 3, wm.damage.core.bastion.Severity.NORMAL, 0L,
             wm.damage.core.bastion.AlertState.RAISED, 0L, "Grey tank nearly full, empty it at the next dump station", "88", 0, false)
@@ -2002,7 +1999,7 @@ object Snapshot {
             actions = listOf(wm.damage.core.bastion.AlertDelivery.ackAction(alert)))
     }
 
-    /** POP P5: a made-up ask as the record holds it (the scenes have no record: shown, never answered). */
+    /** A made-up ask as the record holds it (the scenes have no record: shown, never answered). */
     internal fun snapAsk(thread: String, body: String, multi: Boolean, text: String?, choices: List<String>, doc: String? = null): wm.damage.core.app.NoticeRecord {
         fun p(v: String) = kotlinx.serialization.json.JsonPrimitive(v)
         val v = mapOf("occ" to p("1"), "raisedAt" to kotlinx.serialization.json.JsonPrimitive(0L), "source" to p("claude"), "body" to p(body),
@@ -2015,7 +2012,7 @@ object Snapshot {
     }
 
     /**
-     * POP P6d (D217 ruling 7): a card with each chart form, opened from its notice on Main — at 480 (08l–08n) and at his 352
+     * A card with each chart form, opened from its notice on Main — at 480 (08l–08n) and at his 352
      * (08o–08q, each read down to its last line) — taken after 08i, where no scene follows them; the Global height set back to
      * 480. The charts are made up here (`OverlayCachedPaintTest.CHART_CARDS` holds the same).
      */
@@ -2054,9 +2051,9 @@ object Snapshot {
     }
 
     /**
-     * POP P6d (D217 ruling 4): a card holding a picture — `08r` as it opens on its text, its picture still on its way (this lane
+     * A card holding a picture — `08r` as it opens on its text, its picture still on its way (this lane
      * holds the picture back: its place says so in words, held at its height), `08s` with its picture landed, a line a flush.
-     * POP P6e (ruling 7): `08t` a longer card with the same picture after two notches down — the picture's kept lines moved up in
+     * `08t`: a longer card with the same picture after two notches down — the picture's kept lines moved up in
      * place (the copy), whole, its first two lines out of sight above.
      */
     private suspend fun deckImageScenes(shell: Shell, sim: GlassFirmwareSim, out: Path) {
@@ -2083,7 +2080,7 @@ object Snapshot {
                 shell.postGesture(EvenHubMsg.EV_CLICK)
                 waitFor("the $id card open") { shell.menuIsOpen && shell.isQuiescent() }
                 settle(shell)
-                if (id == "im3") repeat(2) {                        // P6e: two notches down, the picture's kept lines moved in the copy
+                if (id == "im3") repeat(2) {                        // two notches down, the picture's kept lines moved in the copy
                     shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
                     waitFor("the $id card a notch on") { shell.isQuiescent() }
                     settle(shell)
@@ -2099,14 +2096,14 @@ object Snapshot {
         }
     }
 
-    /** POP P6d: a made-up card holding a picture at `decks/<id>/0`, as the PC describes it; P6e: [more] figures after it. */
+    /** A made-up card holding a picture at `decks/<id>/0`, as the PC describes it; [more] figures after it. */
     internal fun snapImageCard(id: String, more: Int = 0): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(
         """{"id":"$id","thread":"$id","title":"Tonight's build","kind":"notice","state":"RAISED",
 "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[{"id":"b0","kind":"para","spans":[{"text":"The ridge from the gate at six.","marks":[]}]},
 {"id":"b1","kind":"image","ref":"decks/$id/0","w":304,"h":160},{"id":"b2","kind":"kv","key":"Light","value":"low, from the east"}""" +
             (1..more).joinToString("") { """,{"id":"k$it","kind":"kv","key":"Gate $it","value":"$it min"}""" } + "]}}") as kotlinx.serialization.json.JsonObject
 
-    /** POP P6d: a made-up picture drawn here, 304 x 160 in 16 grays: a sky falling off to a ridge, a sun over it. */
+    /** A made-up picture drawn here, 304 x 160 in 16 grays: a sky falling off to a ridge, a sun over it. */
     internal fun snapPicture(): wm.damage.core.windows.feed.Strip {
         val w = 304
         val h = 160
@@ -2126,7 +2123,7 @@ object Snapshot {
         return wm.damage.core.windows.feed.Strip(w, h, false, 16, packed)
     }
 
-    /** POP P6d: a made-up card holding a chart of [form], as the PC describes it. */
+    /** A made-up card holding a chart of [form], as the PC describes it. */
     internal fun snapChartCard(id: String, form: String): kotlinx.serialization.json.JsonObject {
         val chart = when (form) {
             "bars" -> """{"id":"b1","kind":"chart","chart":"bars","unit":"min","rows":[["core",41.5],["desktop",6.2],["phone",3.8],["lint",0.9],["walk",12.0],["fuzz",7.25],["mutate",55],["snap",4.1]]}"""
@@ -2138,13 +2135,13 @@ object Snapshot {
 $chart]}}""") as kotlinx.serialization.json.JsonObject
     }
 
-    /** POP P6b: a made-up deck's notice, its document at `decks/<thread>`. */
+    /** A made-up deck's notice, its document at `decks/<thread>`. */
     internal fun snapDeck(thread: String): wm.damage.core.app.NoticeRecord =
         wm.damage.core.app.Notices.parse("claude:$thread", kotlinx.serialization.json.Json.parseToJsonElement(
             """{"occ":"1","raisedAt":0,"source":"claude","body":"Tonight's build · What changed","state":"RAISED","kind":"notice",
             "doc":"decks/$thread"}""") as kotlinx.serialization.json.JsonObject)!!
 
-    /** POP P6b: the card of `08h-deck-claude` as the PC describes it (`OverlayCachedPaintTest`'s `CARD_08H_JSON` holds the same text,
+    /** The card of `08h-deck-claude` as the PC describes it (`OverlayCachedPaintTest`'s `CARD_08H_JSON` holds the same text,
      *  its fetch's size measured there). */
     internal fun snapCard08h(): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"h1","thread":"h1","title":"Tonight's build","kind":"notice","state":"RAISED",
 "document":{"kind":"deck","id":"h1","extractor":"deck","blocks":[
@@ -2157,7 +2154,7 @@ $chart]}}""") as kotlinx.serialization.json.JsonObject
 {"id":"b6","kind":"kv","key":"Size","value":"41 MB"},
 {"id":"b7","kind":"table","header":["Build","When"],"rows":[["0.87","tonight"],["0.86","Monday"]]}]}}""") as kotlinx.serialization.json.JsonObject
 
-    /** POP P6b: a long card — 28 items and a code block — as `OverlayCachedPaintTest` reads it at 352. */
+    /** A long card — 28 items and a code block — as `OverlayCachedPaintTest` reads it at 352. */
     internal fun snapLongCard(id: String): kotlinx.serialization.json.JsonObject {
         fun span(t: String) = "[{\"text\":\"$t\",\"marks\":[]}]"
         val blocks = (1..28).map { "{\"id\":\"b$it\",\"kind\":\"item\",\"level\":1,\"spans\":${span("Step $it of the long card, its words long enough to wrap")}}" } +
@@ -2167,7 +2164,7 @@ $chart]}}""") as kotlinx.serialization.json.JsonObject
     }
 
     /**
-     * 🔴 The panel is copied ON the shell loop (`Shell.sampleIdle`, review §30),
+     * 🔴 The panel is copied ON the shell loop (`Shell.sampleIdle`),
      * not read from this thread while the shell is free to repaint under the
      * scan: these PNGs are the evidence a person judges the design by, and a
      * torn one is a design decision made against a frame that never existed.
@@ -2192,12 +2189,12 @@ $chart]}}""") as kotlinx.serialization.json.JsonObject
             img.setRGB(x, y, ((v * 0.16).toInt() shl 16) or (minOf(255, (v * 1.05).toInt()) shl 8) or (v * 0.34).toInt())
         }
         ImageIO.write(img, "png", dir.resolve("$name.png").toFile())
-        // build S1-2 J0: the scene's mark in the shell journal, after every flush its picture shows — `tools/flushdiff.py`
+        // the scene's mark in the shell journal, after every flush its picture shows — `tools/flushdiff.py`
         // prices the first flush of the gesture before each mark
         shell?.journalNote("scene", name)
         println("  wrote $name.png")
     }
 
-    /** Each arrangement's shell journal, beside its pictures (build S1-2 J0). */
+    /** Each arrangement's shell journal, beside its pictures. */
     private const val JOURNAL = "journal.jsonl"
 }

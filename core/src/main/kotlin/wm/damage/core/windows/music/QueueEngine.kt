@@ -36,7 +36,7 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
     val remaining: Int get() = maxOf(0, list.size - index - 1)
     val isEmpty: Boolean get() = list.isEmpty()
 
-    /** S1-4 (the lean spec's §3.1): an entry's id is a random 64-bit number minted by the device that adds it, so a
+    /** An entry's id is a random 64-bit number minted by the device that adds it, so a
      *  presenter off the playing host adds its rows at once with ids the playing host then takes ([appendEntries]). */
     private fun mint(t: TrackRef): QueueEntry {
         var id: Long
@@ -44,7 +44,7 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
         return QueueEntry(id, t)
     }
 
-    /** S1-4: the record's queue `q` (one register, written by the playing host) and the entry it plays, [current]
+    /** The record's queue `q` (one register, written by the playing host) and the entry it plays, [current]
      *  (absent or not held: the first). */
     fun load(q: MusicCore.Queue, current: Long?) {
         list.clear()
@@ -54,12 +54,12 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
         index = current?.let { c -> list.indexOfFirst { it.qid == c } }?.takeIf { it >= 0 } ?: 0
     }
 
-    /** S1-4: `q` as the record holds it. */
+    /** `q` as the record holds it. */
     fun recordJson(): JsonObject = MusicCore.queueJson(list, mode, label)
 
-    /** S1-4: [KEEP_PLAYED] played entries are kept behind the current one (hours of radio would grow every `q` write
+    /** [KEEP_PLAYED] played entries are kept behind the current one (hours of radio would grow every `q` write
      *  without bound), trimmed in batches: only once [TRIM_BATCH] or more lie past them, so a track change between
-     *  trims leaves `q` as it was and writes `now` alone (the lead's ruling after the upgrade check: one whole-queue
+     *  trims leaves `q` as it was and writes `now` alone (one whole-queue
      *  rewrite about every 50 tracks, not every track). */
     private fun trimPlayed() {
         val drop = index - KEEP_PLAYED
@@ -68,7 +68,7 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
         index -= drop
     }
 
-    /** S1-4: a queue of [entries] as given (the asker's ids and order), at [startIndex]. */
+    /** A queue of [entries] as given (the asker's ids and order), at [startIndex]. */
     fun setEntries(entries: List<QueueEntry>, startIndex: Int, mode: Mode, label: String) {
         list.clear()
         list.addAll(entries)
@@ -77,14 +77,14 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
         index = startIndex.coerceIn(0, maxOf(0, list.size - 1))
     }
 
-    /** S1-4: after the current entry, with the asker's ids. */
+    /** After the current entry, with the asker's ids. */
     fun insertNextEntries(entries: List<QueueEntry>) {
         val fresh = entries.filter { e -> list.none { it.qid == e.qid } }
         val at = if (list.isEmpty()) 0 else index + 1
         list.addAll(at.coerceIn(0, list.size), fresh)
     }
 
-    /** S1-4: at the end, with the asker's ids. */
+    /** At the end, with the asker's ids. */
     fun appendEntries(entries: List<QueueEntry>) {
         list.addAll(entries.filter { e -> list.none { it.qid == e.qid } })
     }
@@ -161,8 +161,8 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
         if (j == i) return false
         // the entry the cursor is ON, captured BEFORE the list moves — the
         // index rule below has to leave that same row current whatever moved
-        // (the old assertion read `current` after the move and then admitted
-        // any in-range index, so it asserted nothing)
+        // (an assertion that read `current` after the move would admit
+        // any in-range index, and so assert nothing)
         val was = list.getOrNull(index)
         val e = list.removeAt(i)
         list.add(j, e)
@@ -211,9 +211,9 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
 
     companion object {
         const val LOW_WATER = 2
-        /** S1-4: the played entries kept behind the current one. */
+        /** The played entries kept behind the current one. */
         const val KEEP_PLAYED = 100
-        /** S1-4: the played entries past [KEEP_PLAYED] that make one trim (and so one `q` rewrite). */
+        /** The played entries past [KEEP_PLAYED] that make one trim (and so one `q` rewrite). */
         const val TRIM_BATCH = 50
 
         /** The same record from a SNAPSHOT (a caller off the engine's thread). */
@@ -226,7 +226,7 @@ class QueueEngine(private val random: java.util.Random = java.util.Random()) {
             put("queue", queueJson)
         }
 
-        /** The record's `queue` array, one object per entry. P6 item 3 (LC-6): apart, so a caller that kept the array
+        /** The record's `queue` array, one object per entry. Its own function, so a caller that kept the array
          *  built from an equal list ([PlayerCore.persist]) passes it to [jsonOf] instead of building it again. */
         fun queueJsonOf(queue: List<QueueEntry>): JsonArray = buildJsonArray {
             for (e in queue) add(buildJsonObject {

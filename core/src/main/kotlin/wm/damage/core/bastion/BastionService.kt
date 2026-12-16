@@ -19,20 +19,20 @@ import wm.damage.core.util.Log
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
- * his own network. This is the PC's side of the `bastion` window channel (build W, R6 P6; the spec's
- * §2(b)): the phone asks it for the alerts the PC's reader of his home hub has raised, acknowledges
+ * his own network. This is the PC's side of the `bastion` window channel:
+ * the phone asks it for the alerts the PC's reader of his home hub has raised, acknowledges
  * them, and hears each change as it happens. Registered in BOTH PC host builders' `win` maps on the
  * content port (`desktop/…/Main.kt`: `runShell` and `hostOnly`).
  *
  * Ops:
  * - `table {since, epoch}` → [AlertStore.answer] with the watcher's state line: the table, the
  *   events since, `truncated` when the client's `since` is outside what the ring answers for, or
- *   its epoch is another store's (§2(b)'s rows; [AlertStore] decides them under its lock).
+ *   its epoch is another store's ([AlertStore] decides them under its lock).
  * - `ack {id, episode}` → [AlertStore.ack]: Damage's own store only, NEVER a request to the hub.
- * - Package F (W-decisions G.1–G.3): a `table` ask may carry `presence {word, fixAgeMs?}` — the phone's own word
+ * - A `table` ask may carry `presence {word, fixAgeMs?}` — the phone's own word
  *   (`home` / `away` / `unknown`) and the age of the fix behind it, NOTHING else — handed to [presence]
  *   ([PhonePresence.phoneReport]); a report this host cannot use is said once per kind and ignored, and the table is
- *   answered as usual (the alerts never wait on presence). Every `table` answer carries `bus`, package E's path
+ *   answered as usual (the alerts never wait on presence). Every `table` answer carries `bus`, the path
  *   signal ([PhonePresence.onBusNetwork]), so the phone learns where the bus is.
  *
  * Pushes: every store event is queued, in `seq` order, into one unbounded channel from the store's

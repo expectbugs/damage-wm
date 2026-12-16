@@ -10,10 +10,10 @@ import kotlinx.serialization.json.put
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P1 (`CONTRACT.md` §2.4, §9.7 item 1): the PC record — Damage's own records of every converted
+ * `CONTRACT.md` §2.4, §9.7 item 1: the PC record — Damage's own records of every converted
  * window, one entry per item `rec.<window>.<item>` = {value, by, at}. Written only by the core executor (`AppHost`),
- * from effects that are absolute, so replaying an effect the record already holds changes nothing. L1 C4: no
- * collections (a later ordered list is one register value); L1 C1: no revisions and no "not applied" marks.
+ * from effects that are absolute, so replaying an effect the record already holds changes nothing. No
+ * collections (a later ordered list is one register value); no revisions and no "not applied" marks.
  */
 
 /**
@@ -86,7 +86,7 @@ object RecordJson {
         put("at", i.at)
     }
 
-    /** L1 C1: a 0.67 entry's `rev` and `na` are not read. */
+    /** A 0.67 entry's `rev` and `na` are not read. */
     fun item(j: JsonObject): Item {
         val gone = (j["gone"] as? JsonPrimitive)?.booleanOrNull == true
         return Item(
@@ -107,6 +107,6 @@ object RecordJson {
         if (e.items.isNotEmpty()) put("items", items(e.items))
     }
 
-    /** L1 C4: a 0.67 line's `colls` (always empty in his log) is not read. */
+    /** A 0.67 line's `colls` (always empty in his log) is not read. */
     fun effect(j: JsonObject): Effect = Effect((j["items"] as? JsonObject)?.let { items(it) } ?: emptyMap())
 }

@@ -15,7 +15,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P5 (the spec's §2 P5 and §3's "reader index" row; decision B.1): the PC's reader index — what a
+ * The PC's reader index — what a
  * shelf card and the chapters level need from each book (its text length, chapters and cover), read one book at a time
  * and kept on disk, so a description never parses a book and the PC never holds a shelf in memory.
  */

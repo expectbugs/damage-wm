@@ -17,13 +17,13 @@ interface MpvLink {
 }
 
 /**
- * The PC's player program as a child of the service (S1-4 §3.6, lane P): mpv over its JSON IPC socket.
+ * The PC's player program as a child of the service: mpv over its JSON IPC socket.
  *
  * - **Started lazily** by [ensure] — the first open or Play that needs sound — never by construction.
  * - **Its life is the JVM's:** `--input-ipc-client=fd://0` on the stdin pipe the JVM holds and never writes; mpv
  *   quits when that connection closes (`man mpv`; seen in the hand run: quit 0.24 s after the close), so any end of
  *   the JVM ends it. [stop] closes the pipe first for the same reason.
- * - **No pidfile** (the S1-4 review, removal R1): the tie was measured (quit 0.24 s after its stdin closed) and the
+ * - **No pidfile**: the tie was measured (quit 0.24 s after its stdin closed) and the
  *   kernel closes the pipe at every end of the JVM, so no code here signals a pid read from a file. Were a child ever
  *   to outlive the service, nothing here would end it: he would hear it and see it in his process list.
  * - **The supervisor:** an exit nobody asked for is said ([Owner.exited]) and never restarted here — the next open
@@ -66,7 +66,7 @@ class MpvProcess(
     private val lock = Object()
     private var run: Run? = null
 
-    /** The command line, as built (§3.6 checked against `man mpv` 0.41 and the hand run). A named device is
+    /** The command line, as built (checked against `man mpv` 0.41 and the hand run). A named device is
      *  `--audio-device=pipewire/<node name>` — "the audio output name … followed by /, followed by the audio output
      *  specific device name", as `mpv --audio-device=help` lists it — and then without `--ao` ("don't use --ao and
      *  --audio-device together", `man mpv` 0.41); none named: `--ao=pipewire`, PipeWire's default device. */

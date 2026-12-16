@@ -9,12 +9,12 @@ package wm.damage.core.windows.games.kit
  * 🔴 **Verdict 33: Check and Fold are the SAME top row** — contextual, Check
  * when checking is free and Fold when facing a bet — and it is **not exempt
  * from the confirm**, precisely because a fixed muscle memory over a row that
- * changes meaning is how a reflex fold happens. (Exempting Check was proposed
- * and rejected by Adam. Do not re-propose.)
+ * changes meaning is how a reflex fold happens. (Exempting Check is rejected:
+ * `HOLDEM.md` §1.)
  *
  * 🔴 **Verdict 32: the cursor rests on Cancel.** One notch, one tap. The first
  * tap is therefore always harmless, which is the useful consequence noted in
- * §10.4: §1.7 no longer forces the action list into an unnatural order, so the
+ * §10.4: §1.7 does not force the action list into an unnatural order, so the
  * rows can sit in natural poker order.
  */
 object ActionLevel {

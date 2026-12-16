@@ -26,7 +26,7 @@ object Icons {
         }
     }
 
-    /** POP P5: an ask's check mark — a [d]-square box, 2 px stroke, its middle filled when [on]. Solid runs only. */
+    /** An ask's check mark — a [d]-square box, 2 px stroke, its middle filled when [on]. Solid runs only. */
     fun check(s: Gray8, x: Int, y: Int, d: Int, on: Boolean, level: Int) {
         s.fillRect(x, y, d, 2, level)
         s.fillRect(x, y + d - 2, d, 2, level)
@@ -35,7 +35,7 @@ object Icons {
         if (on) s.fillRect(x + 4, y + 4, d - 8, d - 8, level)
     }
 
-    /** POP P5: an ask's radio mark — a diamond [d] high (even), a 2 px ring, its middle filled when [on]: one shape for "one of these". */
+    /** An ask's radio mark — a diamond [d] high (even), a 2 px ring, its middle filled when [on]: one shape for "one of these". */
     fun radio(s: Gray8, x: Int, y: Int, d: Int, on: Boolean, level: Int) {
         val c = d / 2
         for (i in 0 until d) {
@@ -78,11 +78,7 @@ object Icons {
         if (flashPhase != null) Level.of(FLASH_SEQ[flashPhase % FLASH_SEQ.size])
         else Level.of((2 + 8 * pct / 100).coerceIn(2, 10))
 
-    /** The silent-mode analog clock (§1.5): dots and hands only, NO bezel (a
-     *  circle outline breaks the RLE run on every row; twelve dots do not) and
-     *  NO second hand, ever. The minute hand snaps once a minute. */
-    /** Seven-segment digital clock (archive/REFINEMENT.md §5, second revision — Adam
-     *  2026-08-31: "forget analog, make it good-looking digital numbers").
+    /** Seven-segment digital clock (archive/REFINEMENT.md §5).
      *  Classic LED-clock digits, DRAWN (never typed: the locked faces stay
      *  four): tapered hexagonal segments with softened edge rows and corner
      *  gaps, 12-hour, no leading zero. Horizontal segments are single long
@@ -128,15 +124,14 @@ object Icons {
         digit(x0 + 112, mm % 10)
     }
 
-    /** The MEDIUM seven-segment readout (§1.5 silent-clock sizes, 2026-09-01):
+    /** The MEDIUM seven-segment readout (§1.5 silent-clock sizes):
      *  the same drawing at ~2/3 metrics — digit 18 wide / 30 tall, thickness
      *  4, pitch 24. Kept as its own function so the large one stays
      *  byte-identical (snapshots pin its pixels). Total width 98.
      *
-     *  ⚠ The minute pair used to sit at 56 and **84** — a 28 px pitch where
-     *  every other pair is 24, so the readout printed "10:2 1" with a visible
-     *  gap before the last digit (review §30, seen in Music Mode's clock).
-     *  Every gap between digits is now 6 px, as in the large face. */
+     *  ⚠ Every gap between digits is 6 px, as in the large face: a minute
+     *  pair at 56 and **84** — a 28 px pitch where every other pair is 24 —
+     *  prints "10:2 1" with a visible gap before the last digit. */
     fun sevenSegClockMedium(s: Gray8, x0: Int, y0: Int, hh: Int, mm: Int) {
         val segs = intArrayOf(
             0b1111110, 0b0110000, 0b1101101, 0b1111001, 0b0110011,
@@ -176,8 +171,11 @@ object Icons {
         digit(x0 + 80, mm % 10)
     }
 
-    /** The earlier analog face (ticks, tapered hands, hub) — UNUSED since the
-     *  2026-08-31 digital revision; kept in case analog returns as a setting. */
+    /** An analog face (ticks, tapered hands, hub) — UNUSED: the silent clock
+     *  is digital; kept in case analog returns as a setting. Marks and hands
+     *  only, NO bezel (a circle outline breaks the RLE run on every row;
+     *  twelve marks do not) and NO second hand, ever. The minute hand snaps
+     *  once a minute. */
     fun analogClock(s: Gray8, cx: Int, cy: Int, r: Int, hh: Int, mm: Int) {
         for (i in 0 until 12) {
             val a = Math.toRadians(i * 30.0 - 90)

@@ -7,12 +7,12 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §9.5): the web client as one bundle — the files listed in `web/files.txt` on the
- * class path (`core/src/main/resources/web/`; P7 writes the client and lists its files there), read once, with a content
+ * `CONTRACT.md` §9.5: the web client as one bundle — the files listed in `web/files.txt` on the
+ * class path (`core/src/main/resources/web/`), read once, with a content
  * hash over every file's name and bytes, carried in a web page's `welcome` (an open page reloads itself when it moves).
  * Served with a content security policy that allows no inline script and connects only back to the PC's own page
- * origin; inline styles are allowed (L1 AC28: a terminal emulator sets them). The bundle is static: it answers without
- * the device secret (dec. A.5).
+ * origin; inline styles are allowed (a terminal emulator sets them). The bundle is static: it answers without
+ * the device secret.
  */
 class Bundle(val files: Map<String, ByteArray>) {
     /** Hex SHA-256 over each file's name, a zero byte, its length and its bytes, in name order. */
@@ -56,7 +56,7 @@ class Bundle(val files: Map<String, ByteArray>) {
         }
 
         /** The policy every page answer carries: scripts from the bundle only (no inline script), styles from the
-         *  bundle and inline (L1 AC28), images from the PC and the blobs, connections back to the page's own origin
+         *  bundle and inline, images from the PC and the blobs, connections back to the page's own origin
          *  alone. [host] is the checked `Host`. */
         fun csp(host: String): String = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data: blob:; " +

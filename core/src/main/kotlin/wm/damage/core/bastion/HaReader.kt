@@ -15,7 +15,7 @@ import wm.damage.core.util.Http
  * his own network. This class lets the PC READ his own home hub (Home Assistant's REST API), so a
  * rule can raise a notice on his glasses and phone. It never writes to the hub.
  *
- * "Only reads" is held in code, not by convention (build W, R6 §2, P1):
+ * "Only reads" is held in code, not by convention:
  * - ONE request site, [get], and it passes the literal `"GET"` with no body; there is no method or
  *   body parameter anywhere. Lint RO001 (`tools/lint.py`) refuses a second `Http.request(` in this
  *   package, a non-literal method, a `"POST"`/`"PUT"`/`"PATCH"`/`"DELETE"` literal and any other
@@ -36,7 +36,7 @@ import wm.damage.core.util.Http
  * or a header.
  *
  * NO TIMEOUTS (`CLAUDE.md`): [Http] sets none; a stalled request is the watcher's liveness to
- * narrate (R6 §2 "Liveness without timeouts"). `Connection: close` keeps a request from reusing a
+ * narrate ([BastionWatcher]'s "Liveness without timeouts"). `Connection: close` keeps a request from reusing a
  * pooled socket to a hub that has since powered off (inferred: such a socket can sit in TCP
  * retransmission for minutes; the JDK lets `Connection: close` through its restricted headers).
  */
@@ -113,7 +113,7 @@ class HaReader(baseUrl: String, token: String) {
         private fun tokenTextOk(t: String): Boolean = t.isNotEmpty() && t.all { it in '!'..'~' }
 
         /**
-         * Reads the hub's token from a file Adam already keeps (dec. A.6; config key `haTokenFile`), trimmed (a
+         * Reads the hub's token from a file Adam already keeps (config key `haTokenFile`), trimmed (a
          * leading byte-order mark too). Throws an [IOException] whose message is the case in plain words — "does
          * not exist", "is empty", "could not be read (<class>)", "does not hold one token (…)" — never the text,
          * which is in no log line either: the caller says the PATH and the case. Not one token (a pasted `Bearer …`

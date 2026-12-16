@@ -168,7 +168,7 @@ object Pack {
     /** 0..255 gray -> 0..15 level, same rounding as render_shots.py quantize(). */
     fun level(v: Int): Int = minOf(15, (v + 8) / 17)
 
-    /** Stage P2, mode 22's pixel rule (`FIRMWARE.md` §4: every pixel p becomes lut[p]) on a gray buffer: each pixel's
+    /** Mode 22's pixel rule (`FIRMWARE.md` §4: every pixel p becomes lut[p]) on a gray buffer: each pixel's
      *  level (as [level] rounds it) through [table], written back as that level's gray. The shell's truth and the
      *  compositor's shadows both go through this one function, so the two cannot model the op differently. */
     fun applyLut(g: Gray8, r: Rect, table: IntArray) {
@@ -282,7 +282,7 @@ object Zl {
      * pixels it had already written**. [decodeCfw] above decodes to a buffer first and
      * is the encoder's inverse; this is what the glasses do, and the model needs it to
      * hold the same shadow after a refusal (`g2flash/patches/zlib_glue.c :: inflate_rle`
-     * with `patches/rle.c` — behaviour read, implementation ours; 2026-09-16 review).
+     * with `patches/rle.c` — behaviour read, implementation ours).
      *
      * [dst] holds [rows] rows of [rowBytes] bytes, [stride] bytes apart, the first at
      * [off] — mode 6 writes the whole shadow (stride == rowBytes), mode 3 the box inside
@@ -320,7 +320,7 @@ object Zl {
     }
 
     /**
-     * C3 ML1 (decisions BZ): one RLE run of [n] nibbles of [v] written from nibble [pos] of a frame [rowNibbles] wide and
+     * One RLE run of [n] nibbles of [v] written from nibble [pos] of a frame [rowNibbles] wide and
      * [lastNibble] nibbles long, at [off] of [dst] with rows [stride] bytes apart. Returns the next nibble's position, or
      * -1 where the run reaches past the frame's last nibble (what it wrote up to there stays, as the firmware's writes do).
      * The firmware model passes its own (`PixelLoops`); a test passes the plain per-nibble loop to compare.

@@ -26,9 +26,8 @@ import wm.damage.core.windows.games.roster.Roster
  *    the refill injections, so the supply should FLATTEN rather than compound.
  *    That is a claim, not a fact, and this is the number for it.
  *  - **tournament length per table** — what the blind ladder should be tuned
- *    against, rather than arithmetic. (§2 retracted an earlier ~400-hand
- *    estimate that priced tournaments on blind erosion alone; in no-limit one
- *    all-in ends a player at any level.)
+ *    against, rather than arithmetic. (§2: blind erosion alone does not price
+ *    a tournament's length; in no-limit one all-in ends a player at any level.)
  *
  * `--games-check deep` runs the 10,000-tournament supply measurement, which
  * takes minutes; the default run is the quick one.
@@ -184,8 +183,7 @@ object GamesCheck {
         // 🔴 The design's condition is about the RATE, not the total (§7.6:
         // "this should FLATTEN rather than compound"). A head-to-tail ratio
         // cannot tell the two apart — any monotone series reports a large one,
-        // decelerating or not — so it said nothing and asserted nothing
-        // (review 2026-09-05). What is measured now is the growth per bucket,
+        // decelerating or not — so what is measured is the growth per bucket,
         // early against late, and it is a real gate below.
         val deltas = if (supply.size >= 8) (1 until supply.size).map { supply[it] - supply[it - 1] } else emptyList()
         val early = if (deltas.isEmpty()) 0.0 else deltas.take(deltas.size / 4).average()
@@ -215,7 +213,7 @@ object GamesCheck {
         if (roster.moneySupply() <= 0) fails.add("the economy ran to zero")
         // §5.3's claim, as a real gate: the supply may grow, but the RATE of
         // growth must not — a compounding economy is the named failure, and a
-        // number printed without an assertion is not a gate (review 2026-09-05).
+        // number printed without an assertion is not a gate.
         if (deltas.isNotEmpty() && late > early * 1.15) {
             fails.add("the money supply is ACCELERATING (${Money.fmt(early.toInt())} → " +
                 "${Money.fmt(late.toInt())} per bucket) — the fee sink is losing to the refills")
