@@ -276,6 +276,9 @@ object MainLocalCheck {
                      /** The bytes each staging record is written with (the strips' look at a variant: its
                       *  `box` off for his eye); the record's own by default. */
                      bytesOf: (ListStaging.Blob) -> ByteArray = { it.bytes },
+                     /** Trails' form (`FIRMWARE.md` §14.9: `-trails`): the row on, on a build reporting [FEATURES_C5D] (bit 20
+                      *  among them) — drawn where the pans are version 2; the clip for his look at (f, s). */
+                     trails: Boolean = false,
                      onBurst: ((Burst) -> Unit)? = null): List<Burst> {
         val out = ArrayList<Burst>()
         fun keep(b: Burst) { if (onBurst == null) out += b else { onBurst(b); out += Burst(b.name, b.about, b.crop, emptyList(), b.lines, b.failures) } }
@@ -283,12 +286,12 @@ object MainLocalCheck {
         val three = List(3) { 1 to FAST_GAP_TICKS }
         val three45 = List(3) { 1 to FAST45_GAP_TICKS }
         for (e in effects) {
-            keep(sequence(text, height, depth, e, "burst", 1, burst, rows, bytesOf,
+            keep(sequence(text, height, depth, e, "burst", 1, burst, rows, bytesOf, trails,
                 "six notches down $BURST_GAP_TICKS ticks apart (224 ms: the floor of the stock scroll messages that reach the phone, " +
                     "not his fastest fires, which come 13-150 ms apart for one gap in six in his fast session), a pause of $BURST_PAUSE_TICKS ticks, six up"))
             if (e in fast) {
-                keep(sequence(text, height, depth, e, "fast", 2, three, rows, bytesOf, "three notches down $FAST_GAP_TICKS ticks apart (his 100-150 ms gaps), then rest"))
-                keep(sequence(text, height, depth, e, "fast45", 2, three45, rows, bytesOf, "three notches down $FAST45_GAP_TICKS ticks apart (his commonest gap under 224 ms, 30-60 ms), then rest"))
+                keep(sequence(text, height, depth, e, "fast", 2, three, rows, bytesOf, trails, "three notches down $FAST_GAP_TICKS ticks apart (his 100-150 ms gaps), then rest"))
+                keep(sequence(text, height, depth, e, "fast45", 2, three45, rows, bytesOf, trails, "three notches down $FAST45_GAP_TICKS ticks apart (his commonest gap under 224 ms, 30-60 ms), then rest"))
             }
         }
         return out
@@ -297,14 +300,14 @@ object MainLocalCheck {
     /** [effectBursts]' one sequence: [notches] (+1 down or −1 up, and the ticks after the notch before: the first's is not
      *  read) fired from row [c0]. */
     private fun sequence(text: TextRasterizer, height: Int, depth: Int, effect: ScrollEffect, kind: String, c0: Int,
-                         notches: List<Pair<Int, Long>>, rows: Boolean, bytesOf: (ListStaging.Blob) -> ByteArray, about: String): Burst {
+                         notches: List<Pair<Int, Long>>, rows: Boolean, bytesOf: (ListStaging.Blob) -> ByteArray, trails: Boolean, about: String): Burst {
         val kib = 256
         val m = MainRig(text, height, sampleRows(), depth, cached = effect == ScrollEffect.SCRAMBLE || rows)
         val cacheSize = kib * 1024
-        val ms = m.staging(cacheSize, CfwModes.mainRegion(cacheSize, bind = true), ListStaging.ScrollMotion.DEFAULT.copy(effect = effect), stage5 = true, rows = rows)
+        val ms = m.staging(cacheSize, CfwModes.mainRegion(cacheSize, bind = true), ListStaging.ScrollMotion.DEFAULT.copy(effect = effect, trails = trails), stage5 = true, rows = rows)
         val list = ms.boundList(1)
-        val name = "scroll-${effect.id}-h$height-s${if (rows) 6 else 5}-$kind"
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features(true) or (if (rows) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
+        val name = "scroll-${effect.id}-h$height-s${if (rows) 6 else 5}-$kind${if (trails) "-trails" else ""}"
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = (if (trails) FEATURES_C5D else features(true)) or (if (rows) DamageMsg.FEATURE_ROWS else 0); it.clockIsOsTick = true }
         val lens = Lens(sim, cacheSize)
         val fails = ArrayList<String>(); val lines = ArrayList<String>()
         for (arm in Arm.entries) {
@@ -317,7 +320,7 @@ object MainLocalCheck {
         lens.send("the LIST", list.listMessage(0), fails)
         val pans = listOf(1, -1).associateWith { ms.pan(ListStaging.WHOLE, it) }
         val crop = union(pans.values.flatMap { it.areasL + it.areasR })
-        lines += "${effect.word} at stage ${if (rows) "6${if (ms.textRows != null) " on text rows" else " (on pictures: ${ms.rowsRefused ?: "its effect does not play on text rows"})"}" else "5"} (plays ${ms.plays.effect.word}${if (ms.plays.v2) " in version 2" else ""}), P ${ms.period} T ${ms.t}, " +
+        lines += "${effect.word} at stage ${if (rows) "6${if (ms.textRows != null) " on text rows" else " (on pictures: ${ms.rowsRefused ?: "its effect does not play on text rows"})"}" else "5"} (plays ${ms.plays.effect.word}${if (ms.plays.v2) " in version 2" else ""}${if (ms.plays.trails) " with Trails, decay (${ScrollEffects.TRAILS.f}, ${ScrollEffects.TRAILS.s})" else if (trails) ", Trails asked: not on a version-1 pan" else ""}), P ${ms.period} T ${ms.t}, " +
             "${if (ms.ring) "a ring list" else "a plain list"} of ${ms.rows} rows, 256 KiB; $about"
         if (fails.isNotEmpty()) return Burst(name, about, crop, emptyList(), lines, fails)
         val rows = ArrayList<List<Frame>>()
@@ -419,6 +422,8 @@ object MainLocalCheck {
     private const val FEATURES_C2 = 0x5ff
     /** A bit-11 build (`FIRMWARE.md` §7.9: features 0xdff), armed at stage 5 (EFFECTS beside BIND). */
     private const val FEATURES_C3 = 0xdff
+    /** The fork's candidate image (`FIRMWARE.md` §14.9: bits 14–16 and 20 beside C4's): Trails' bursts run on it. */
+    const val FEATURES_C5D = 0x11fdff
     internal fun features(stage5: Boolean) = if (stage5) FEATURES_C3 else FEATURES_C2
     internal fun flags(stage5: Boolean) = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_BIND or (if (stage5) DamageMsg.FLAG_EFFECTS else 0)
     /** The gate's token as the model's link state gives it — a bit-11 build with EFFECTS armed at stage 5; none below. */

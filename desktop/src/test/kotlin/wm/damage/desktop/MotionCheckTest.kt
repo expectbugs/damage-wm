@@ -52,8 +52,12 @@ class MotionCheckTest {
                 listOf("depth", "crush").flatMap { listOf("scroll-$it-h352-s5-fast", "scroll-$it-h352-s5-fast45") }
             // C4 K3F, K4d: and at stage 6, Main on text rows, the six effects that play on them
             val bursts6 = listOf("none", "depth", "slide", "fall", "scramble", "matrix").map { "scroll-$it-h352-s6-burst" } + listOf("scroll-depth-h352-s6-fast", "scroll-depth-h352-s6-fast45")
+            // and the bursts with Trails (`FIRMWARE.md` §14.9) where the pans are version 2, each drawn with the decay
+            val burstsT = listOf("crush", "flip", "scramble", "matrix").map { "scroll-$it-h352-s5-burst-trails" } +
+                listOf("none", "depth", "slide", "fall", "scramble", "matrix").map { "scroll-$it-h352-s6-burst-trails" }
+            for (b in burstsT) Files.readString(dir.resolve("$b.txt")).let { assertTrue("with Trails, decay (10, 1)" in it && "checks: all hold" in it, "$b:\n$it") }
             // each effect at each stage: the notch both ways at the four heights and the wrap both ways at the two that wrap
-            assertEquals(2 * effects * (4 * 2 + 2 * 2) + bursts.size + bursts6.size, files(dir).count { it.startsWith("scroll-") && !it.startsWith("scroll-list-") && it.endsWith(".png") }, "the scroll strips: ${files(dir).filter { it.startsWith("scroll-") }}")
+            assertEquals(2 * effects * (4 * 2 + 2 * 2) + bursts.size + bursts6.size + burstsT.size, files(dir).count { it.startsWith("scroll-") && !it.startsWith("scroll-list-") && it.endsWith(".png") }, "the scroll strips: ${files(dir).filter { it.startsWith("scroll-") }}")
             // K1-2 stage 2: a window's list in the window form — None, Depth, Slide and Fall at the four heights, the notch from
             // the middle row down and up — beside its staging table; C4 K4b, K4d: and on text rows at stage 6, Scramble and Matrix among them
             val lists = (listOf("none", "depth", "slide", "fall") + listOf("none", "depth", "slide", "fall", "scramble", "matrix").map { "rows-$it" })

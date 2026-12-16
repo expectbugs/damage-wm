@@ -230,6 +230,7 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             out += Row("scrollEffect", "Scroll effect", anim("Scroll"), "glasses", ScrollEffect.entries.map { p(it.id) to it.word })
             out += Row("scrollLength", "Scroll length", anim("Scroll"), "glasses", ShellSettings.SCROLL_LENGTHS.map { p(it) to "$it ms" })
             out += Row("frames", "Scroll frames", anim("Scroll"), "glasses", frameWords())
+            out += Row("scrollTrails", "Trails", anim("Scroll"), "glasses", ON_OFF)
             for (t in Transitions.Tier.entries) {
                 val w = t.name.lowercase()
                 out += Row("${w}Length", "${t.title} length", anim(t.title), "glasses", ShellSettings.SCROLL_LENGTHS.map { p(it) to "$it ms" })

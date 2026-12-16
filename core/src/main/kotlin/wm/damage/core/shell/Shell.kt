@@ -2374,7 +2374,10 @@ class Shell(
 
         /** Build ANIM (AV, AW.1): the motion the `Animations` rows ask for. */
         override fun motionInForce() = ListStaging.ScrollMotion(settings.scrollLength, settings.frames,
-            wm.damage.core.motion.ScrollEffect.byId(settings.scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT)
+            wm.damage.core.motion.ScrollEffect.byId(settings.scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT,
+            // `FIRMWARE.md` §14.9: Trails only with the row on and DamageCaps bit 20 reported (stage 5 is the pans' own gate)
+            trails = settings.scrollTrails && transport.state.value.let { st -> st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT &&
+                st.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_DECAY != 0 })
     }
 
     /**
