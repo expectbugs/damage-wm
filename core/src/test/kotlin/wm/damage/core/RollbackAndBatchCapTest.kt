@@ -24,7 +24,8 @@ import wm.damage.core.transport.FlushRequest
 import wm.damage.core.transport.SimTransport
 import wm.damage.core.transport.TransportEvent
 
-/** Review round 7 regressions: rollback cost after many copies, batch bytes. */
+/** A refused or lost flush's rollback under copies (slide steps, a box body's notch, a round the hold loop takes back),
+ *  and the batch byte cap. */
 class RollbackAndBatchCapTest {
 
     private class Rig(scope: CoroutineScope) {
@@ -74,6 +75,17 @@ class RollbackAndBatchCapTest {
                 g[x, y] = n * 17
             }
             return g
+        }
+
+        /** Pixels the glasses draw by themselves (a motion's END): [src]'s inside [r] written into the lens's panel. */
+        fun paintPanel(left: Boolean, r: Rect, src: Gray8) = synchronized(sim) {
+            val ctx = if (left) sim.left else sim.right
+            for (y in r.y until r.bottom) for (x in r.x until r.right) {
+                val i = y * ctx.stride + (x shr 1)
+                val v = Pack.level(src[x, y]) and 0x0F
+                val b = ctx.panel[i].toInt() and 0xFF
+                ctx.panel[i] = (if (x and 1 == 0) (b and 0x0F) or (v shl 4) else (b and 0xF0) or v).toByte()
+            }
         }
 
         fun assertBeliefMatchesGlass(label: String) {
@@ -301,6 +313,45 @@ class RollbackAndBatchCapTest {
     /** More bytes than one mode-8 batch may carry (bmp_max): the compositor
      *  must spread them over flushes, never hand the transport a batch it
      *  refuses. */
+    /**
+     * A declared copy in a round the hold loop takes back ([Compositor.assembleHolding]), the hold a bound ask's END: the
+     * glasses draw the ask's rows (its last two lines here; the END in belief and on the glass) and the rows are held until
+     * the motion's end; in the same frame the box's text column pans a line as `notchMenu` declares it, its destination
+     * meeting the held rows. The first round carries the copy and meets the held cells, so it is rolled back: the copy goes
+     * no further (no flush carries it), its destination is unknown and held with the rows, and the release repaints them
+     * from the truth. At the box's two disparities and both bodies: belief = glass and glass = the truth on both lenses.
+     */
+    @Test
+    fun aDeclaredCopyInARoundTheHoldLoopTakesBackLeavesBothLensesTheTruth_P8b(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            for (bd in intArrayOf(0, 4)) for ((body, pitch) in bodies) {
+                val at = "bd=$bd body=$body"
+                val s = BoxScene(Rig(scope), bd, body, pitch).start()
+                val rows = Rect(body.x, body.bottom - 2 * pitch, body.w, 2 * pitch)
+                val areas = listOf(rows.translate(-bd, 0) to rows.translate(bd, 0))
+                s.notch()
+                val truth = listOf(true, false).associateWith { LensOracleTest.truthOf(s.comp.composed, s.planes, it) }
+                fun area(left: Boolean) = if (left) areas[0].first else areas[0].second
+                // the glasses' END: the rows' new picture, drawn by the lens and painted into belief by the assemble
+                for (left in listOf(true, false)) s.rig.paintPanel(left, area(left), truth.getValue(left))
+                val end = Compositor.EndPlan(0, areas, { left: Boolean, g: Gray8 ->
+                    val r = area(left); val t = truth.getValue(left)
+                    for (y in r.y until r.bottom) for (x in r.x until r.right) g[x, y] = t[x, y]
+                }, untilMs = 100)
+                val (a, denied) = s.comp.assembleWithEnds(Geometry.rectBudget(3), listOf(end), nowMs = 0)
+                assertEquals(emptySet(), denied, "$at: the END taken")
+                assertEquals(0, a?.let { s.copies(it) } ?: 0, "$at: the copy went in the round the hold loop took back, not in a flush: ${a?.ops}")
+                assertTrue(s.comp.deferring, "$at: the rows held until the motion's end")
+                if (a != null && a.ops.isNotEmpty()) s.rig.ship(a)
+                assertTrue(s.comp.releaseDeferred(100), "$at: the held cells released at the motion's end")
+                s.repair("the hold loop took back the copy's round, $at")
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test
     fun batchBytesAreCappedAtAssembly(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

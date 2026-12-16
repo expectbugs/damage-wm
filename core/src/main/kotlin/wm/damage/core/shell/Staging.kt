@@ -47,12 +47,15 @@ class WheelStageKey(content: Any, index: Int, name: String) : RegionStageKey(con
     override fun toString() = "the wheel's $name"
 }
 
-/** One staged strip: the pixels as painted (RAW — the diff compares raw bytes, and a slide that
- *  blits them into `composed` must leave exactly what a direct paint would), the v2 record the
- *  glasses hold (the same pixels quantised), and where it stands on the way to being drawable. */
+/** An ask's block's one record (`motion/AskRows.kt`; `FIRMWARE.md` §8.9 "An ask's rows") — [content] the ask's binding
+ *  (`Shell.AskBind`), [index] its serial. Not Main's: Main's filters read `is ListStageKey`. */
 class AskStageKey(content: Any, index: Int) : RegionStageKey(content, index, "block") {
     override fun toString() = "an ask's block"
 }
+
+/** One staged strip: the pixels as painted (RAW — the diff compares raw bytes, and a slide that
+ *  blits them into `composed` must leave exactly what a direct paint would), the v2 record the
+ *  glasses hold (the same pixels quantised), and where it stands on the way to being drawable. */
 
 class StagedRecord(val key: StageKey, val pixels: Gray8, val encoded: ByteArray) {
     val firstLine: Int get() = key.firstLine

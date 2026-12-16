@@ -80,8 +80,11 @@ class AskRows private constructor(
     companion object {
         /** One step: the notch is the phone's own instant repaint, drawn by the lens (`MOTION.md` P5: the box does not move). */
         const val T = 1
-        /** The entries' period in ticks (1024 a second): one step's time. */
-        const val PERIOD = 34
+        /** The entries' period in ticks (1024 a second): one step's time, the 30 Hz frame ([Motion.PERIOD_30HZ]). Modeled,
+         *  not measured: a window's list SETs a period measured from its own steps; this one-step ROWS over the whole rows'
+         *  area (the largest at 416 and 480) is priced only by the simulator's budget model (`FIRMWARE.md` §7.12) until the
+         *  fork's fill of the ask's vector and a notch on the glass say more. */
+        const val PERIOD = Motion.PERIOD_30HZ
 
         /**
          * The block for [area] (absolute, at plane 0) of [pitch]-high lines, from the box's paint with no cursor [rest] and

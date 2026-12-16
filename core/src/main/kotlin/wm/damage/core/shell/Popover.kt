@@ -576,7 +576,7 @@ class NoticeSurface(private val text: TextRasterizer) {
      * At the notice box's own width, nothing cut: an ask's rows' words, each row wrapped to its room — its
      * choices (a mark before each), the text row (its label, then the draft after it), and [DONE] last.
      */
-    private fun askLines(n: Notifications.Notice, l: Layout): List<List<String>> {
+    fun askLines(n: Notifications.Notice, l: Layout): List<List<String>> {
         val ask = n.ask ?: return emptyList()
         val room = rowRoom(l)
         fun wrap(s: String, w: Int) = body.lines(listOf(Block.Text(s)), w).map { it.text }

@@ -25,6 +25,14 @@ class AskBoundShellTest {
     private fun ask(text: String? = null) = Notifications.Notice("claude", "t-ask", "Which build goes on the phone tonight?", "12:00",
         ask = NoticeAsk(listOf(NoticeChoice("a", "The staged one"), NoticeChoice("b", "Last week's"), NoticeChoice("c", "Neither")), text = text))
 
+    /** An ask whose record carries a card: its first row is the card's. */
+    private fun cardAsk() = Notifications.Notice("claude", "t-card", "Which build goes on the phone tonight?", "12:00",
+        ask = NoticeAsk(listOf(NoticeChoice("a", "The staged one"), NoticeChoice("b", "Last week's"))), doc = "t-card")
+
+    /** An ask of more rows than its box shows at 352: its rows pan. */
+    private fun tallAsk() = Notifications.Notice("claude", "t-tall", "Which builds go on the phone tonight?", "12:00",
+        ask = NoticeAsk((1..9).map { NoticeChoice("c$it", "Build number $it") }))
+
     /** RIGHT holds the ask's two scroll entries (list 3) and slot 0 is the ask's. */
     private suspend fun askBound(r: WindowListShellTest.Rig, what: String) {
         r.until("$what: the ask's rows bound on RIGHT") { r.onLoop { r.shell.slot0ForTest() == "ask" } &&
@@ -39,6 +47,39 @@ class AskBoundShellTest {
         val n = assertNotNull(r.shell.notifications.current)
         val s = r.shell.notifications.surface
         assertNotNull(s.askArea(n, r.shell.layout, s.wrapped(n, r.shell.layout), r.shell.notifications.rowTop)).area
+    }
+
+    /** Both lenses' pixels now in the band of [a], widened by the largest stereo shift (16 px a side). */
+    private fun band(r: WindowListShellTest.Rig, a: Rect): List<IntArray> = synchronized(r.sim) {
+        listOf(true, false).map { left ->
+            val g = r.panel(left)
+            val x0 = maxOf(0, a.x - 16); val w = minOf(g.w, a.right + 16) - x0
+            IntArray(w * a.h) { i -> g[x0 + i % w, a.y + i / w] }
+        }
+    }
+    private fun same(a: List<IntArray>, b: List<IntArray>) = a.indices.all { a[it].contentEquals(b[it]) }
+
+    /**
+     * A notch the glasses draw, from the cursor's row to [want]: the ask's entry fires, the rows' band is read on both lenses
+     * at every step of the rig's clock (4 ms) from the fire to the settle, and each picture read there is the one before the
+     * fire or the truth after the settle — no frame of an older block; the phone sends nothing inside the rows' area; glass =
+     * truth before and after.
+     */
+    private suspend fun glassesNotch(r: WindowListShellTest.Rig, ev: Int, want: Int, what: String) {
+        val a = area(r)
+        r.assertOracle("$what: before")
+        val atR = r.right.size; val atL = r.left.size
+        val frames = arrayListOf(band(r, a))
+        fun look() { val f = band(r, a); if (!same(frames.last(), f)) frames += f }
+        val s0 = synchronized(r.sim) { r.sim.bindForTest(Arm.RIGHT).seq }
+        assertTrue(r.fire(ev) != s0, "$what: the ask's entry fired on RIGHT (event $ev)")
+        r.until("$what: the notch adopted") { look(); cursor(r) == want }
+        r.until("$what: settled") { look(); r.shell.isQuiescent() }
+        r.assertOracle("$what: after")
+        assertEquals(emptyList(), drawnIn(r, a, atR, atL), "$what: the phone drew nothing in the ask's rows for the notch")
+        val after = band(r, a)
+        val other = frames.indexOfFirst { f -> !same(f, frames[0]) && !same(f, after) }
+        assertEquals(-1, other, "$what: a frame on the glass (${other + 1} of ${frames.size} pictures read) is neither the picture before the notch nor the truth after it")
     }
 
     /** What the phone sent RIGHT and LEFT since [atR] / [atL] that draws inside [a]. */
@@ -112,7 +153,8 @@ class AskBoundShellTest {
     }
 
     /** An ask's tap is report-only: the glasses report it on the ask's tap entry and draw nothing of it; the phone acts on
-     *  its own row — a choice ticks — and the ask is bound again for its new picture. */
+     *  its own row — a choice ticks — and the ask is bound again for its new picture: the notch after each tick is the
+     *  glasses' from the new block, with nothing of the phone's in the rows (the key holds the picked set). */
     @Test
     fun anAsksTapActsOnThePhonesRowOnly_P8(): Unit = virtualTest {
         val r = rig()
@@ -121,7 +163,7 @@ class AskBoundShellTest {
             r.shell.postNotice(ask())
             askBound(r, "the ask")
             for ((k, id) in listOf(0 to "a", 1 to "b")) {
-                if (k > 0) { r.fire(CfwModes.EV_UPROLL); r.until("on row $k") { cursor(r) == k }; r.settle("on row $k") }
+                if (k > 0) glassesNotch(r, CfwModes.EV_UPROLL, k, "the notch to row $k after a tick")
                 val s0 = synchronized(r.sim) { r.sim.bindForTest(Arm.RIGHT).seq }
                 val s = r.fire(CfwModes.EV_TAP)
                 assertTrue(s != s0, "the tap reported by the ask's tap entry")
@@ -129,6 +171,64 @@ class AskBoundShellTest {
                 askBound(r, "bound again after the tick on $id")
                 r.assertOracle("after the tick on $id")
             }
+            // the tick on b leaves Done as it was (an answer either way): only the picked set tells the blocks apart
+            glassesNotch(r, CfwModes.EV_DOWNROLL, 0, "the notch back to row 0 after the tick on b")
+        } finally { r.close() }
+    }
+
+    /** The card row's words change in place — tapped while the card is not here, the row says why (`FIRMWARE.md` §8.9
+     *  "An ask's rows": the key holds the rows' words): the rows are staged again for the new words before the next notch,
+     *  which the glasses draw from the new block — no frame of the old words on either lens, nothing of the phone's in the
+     *  rows, glass = truth. */
+    @Test
+    fun aCardRowsNewWordsAreStagedAgainBeforeTheNextNotch_P8(): Unit = virtualTest {
+        val r = rig()
+        try {
+            r.up()
+            r.shell.postNotice(cardAsk())
+            askBound(r, "the ask with a card row")
+            assertEquals(0, cursor(r), "the cursor rests on the card row")
+            val m0 = r.onLoop { r.shell.askBind.mark }
+            val s0 = synchronized(r.sim) { r.sim.bindForTest(Arm.RIGHT).seq }
+            assertTrue(r.fire(CfwModes.EV_TAP) != s0, "the tap reported by the ask's tap entry")
+            r.until("the card row says why no card opened") { r.onLoop { r.shell.notifications.current?.say } != null }
+            r.until("the rows staged again for the card row's new words") { r.onLoop { r.shell.askBind.mark } != m0 }
+            askBound(r, "bound again for the new words")
+            glassesNotch(r, CfwModes.EV_UPROLL, 1, "the notch after the card row's new words")
+        } finally { r.close() }
+    }
+
+    /** An ask of more rows than its box shows, at 352: the glasses' notches walk to the pan's last row; one more is the
+     *  list's edge — the phone's notch, the pan moves a row and the rows are staged again; a notch inside the moved pan is
+     *  the glasses' and the phone adopts the row the report names offset by the pan's first row; a tap acts on the lit row.
+     *  Glass = truth throughout. */
+    @Test
+    fun anAskTallerThanItsBoxPansAndATapActsOnTheLitRow_P8(): Unit = virtualTest {
+        val r = rig(352)
+        try {
+            r.up()
+            r.shell.postNotice(tallAsk())
+            askBound(r, "the tall ask")
+            val rows0 = r.onLoop { r.shell.askBind.rows }
+            val total = r.onLoop { assertNotNull(r.shell.notifications.current?.ask).choices.size } + 1      // and Done
+            assertEquals(0, rows0.first, "the pan at its top")
+            assertTrue(rows0.last < total - 1, "more rows than the pan shows: $rows0 of $total")
+            while (cursor(r) < rows0.last) { val k = cursor(r); glassesNotch(r, CfwModes.EV_UPROLL, k + 1, "down to row ${k + 1}") }
+            val m0 = r.onLoop { r.shell.askBind.mark }
+            r.fire(CfwModes.EV_UPROLL)                                  // past the last row in sight: the edge
+            r.until("the cursor past the pan's last row") { cursor(r) == rows0.last + 1 }
+            r.until("the rows staged again for the moved pan") { r.onLoop { r.shell.askBind.mark != m0 && r.shell.askBind.rows.first > 0 } }
+            askBound(r, "bound again for the moved pan")
+            r.assertOracle("the pan moved")
+            val rows1 = r.onLoop { r.shell.askBind.rows }
+            assertTrue(rows0.last + 1 == rows1.last, "the pan moved a row: $rows0 then $rows1")
+            glassesNotch(r, CfwModes.EV_DOWNROLL, rows1.last - 1, "back up inside the moved pan")
+            val lit = cursor(r)
+            val s0 = synchronized(r.sim) { r.sim.bindForTest(Arm.RIGHT).seq }
+            assertTrue(r.fire(CfwModes.EV_TAP) != s0, "the tap reported by the ask's tap entry")
+            r.until("the lit row $lit ticked") { r.onLoop { r.shell.notifications.current?.picked } == setOf("c${lit + 1}") }
+            askBound(r, "bound again after the tick")
+            r.assertOracle("after the tick")
         } finally { r.close() }
     }
 

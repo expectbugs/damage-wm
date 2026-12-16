@@ -573,7 +573,7 @@ internal fun Shell.askInFront(): Boolean = notifications.focused && notification
 
 /** The key an ask's block would be painted for now, or null with no ask up. */
 private fun Shell.askKeyNow(): Shell.AskKey? = notifications.current?.takeIf { it.ask != null && !it.emergency }
-    ?.let { Shell.AskKey(it, it.picked, it.typed, layout, notifications.rowTop) }
+    ?.let { Shell.AskKey(it, notifications.surface.askLines(it, layout), it.picked, NoticeSurface.answerable(it), layout, notifications.rowTop) }
 
 /** Each poll: the block against the registry, its ask and Main's region (Main's staging and the wheel's block win over it),
  *  then the offer — the ask in front, its block counted (field 17) and painted for the box as it is, the cursor on a bound row. */
@@ -626,8 +626,9 @@ private fun Shell.askNotStaged(why: String, key: Shell.AskKey): Boolean {
  * the pan moved) leaves first: its list is CLEARed in the flush between, before the new write. True when it did something.
  */
 internal suspend fun Shell.pumpAsk(st: LinkState): Boolean {
-    val key = askKeyNow() ?: return false
+    if (notifications.current.let { it == null || it.ask == null || it.emergency }) return false
     if (!windowRowsInForce() || !st.effects || quiet || notifications.animating || notifications.furlingOut || transition != null) return false
+    val key = askKeyNow() ?: return false
     if (askBind.key == key || askBind.refusedFor == key) return false
     if (askBind.block != null) { askDrop("its box was painted again (a row's picture or the pan changed)"); return true }
     if (cacheWritesHeld()) return false

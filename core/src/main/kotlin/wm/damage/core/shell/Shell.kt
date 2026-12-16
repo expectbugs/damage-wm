@@ -3774,12 +3774,14 @@ class Shell(
     }
     internal val askBind = AskBind()
 
-    /** What an ask's block is painted for: its notice by identity, its picked set and typed line, the layout and the pan's top
-     *  (every input of the box's paint inside the rows' area). */
-    internal class AskKey(val n: Notifications.Notice, val picked: Set<String>, val typed: String, val layout: Layout, val top: Int) {
-        override fun equals(other: Any?) = other is AskKey && other.n === n && other.picked == picked && other.typed == typed &&
-            other.layout == layout && other.top == top
-        override fun hashCode() = System.identityHashCode(n) * 31 + picked.hashCode() * 7 + typed.hashCode() * 3 + top
+    /** What an ask's block is painted for: its notice by identity, its rows' words as wrapped (the card row's words, a
+     *  choice's label, the text row with its typed line, Done), its picked set (the marks), whether Done takes an answer
+     *  (Done dim or not), the layout and the pan's top — every input of the box's paint inside the rows' area. */
+    internal class AskKey(val n: Notifications.Notice, val words: List<List<String>>, val picked: Set<String>, val answerable: Boolean,
+                          val layout: Layout, val top: Int) {
+        override fun equals(other: Any?) = other is AskKey && other.n === n && other.words == words && other.picked == picked &&
+            other.answerable == answerable && other.layout == layout && other.top == top
+        override fun hashCode() = System.identityHashCode(n) * 31 + words.hashCode() * 7 + picked.hashCode() * 3 + top
     }
 
     /** The open the `wheel` note is about: the chord's time (0: none open), when it was bound (−1: not yet), why it was not
