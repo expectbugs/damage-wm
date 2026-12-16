@@ -1215,6 +1215,15 @@ class TransitionsTest {
                 assertTrue(x.outSteps + x.steps <= maxOf(f, Math.ceil(len * 1.024 / 128).toInt()), "${e.label} at $h, $len ms / $f: more frames than the setting's ($x)")
             }
         }
+        // for the report: each effect under Auto at 450 ms, both halves' steps, the period and C (modeled)
+        val table = StringBuilder("effect | height | out + in steps | P | C out / in (M u)\n")
+        for (e in twelve) for (h in listOf(352, 480)) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            val x = t(e, 450, 0, h)
+            val b = buildT(e, false, area, x, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
+            table.append("${e.label} | $h | ${x.outSteps} + ${x.steps} | ${x.period} | %.2f / %.2f | ${b.blob.size} B\n".format(b.outCost / 1e6, b.inCost / 1e6))
+        }
+        println("AK1b-2 halves at 450 ms, Auto:\n$table")
         // the seven, the Batman and CRT keep their timing (one figure a half)
         for (e in Transitions.Effect.entries.filter { !it.forwardOnly }) for (f in listOf(0, 10)) t(e, 450, f, 352).let { assertEquals(it.steps, it.outSteps, "${e.label}") }
     }

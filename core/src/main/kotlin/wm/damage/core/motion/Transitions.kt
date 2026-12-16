@@ -175,7 +175,7 @@ object Transitions {
         val px = area.w.toDouble() * area.h
         val (at352, at480) = if (e == Effect.FIRE) FIRE_STEP_MS else FLOW_STEP_MS
         val ms = at352 + (at480 - at352) * (px - PX_352) / (PX_480 - PX_352)
-        val fit = Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt().coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
+        val fit = maxOf(CfwModes.MOTION_PERIODS.first, Math.ceil(Math.ceil(ms * 1.024) * 1.10).toInt()).coerceAtMost(CfwModes.MOTION_PERIODS.last)
         val held = Math.floor(ticks / fit).toInt()
         val fewest = Math.ceil(ticks / CfwModes.MOTION_PERIODS.last).toInt()
         val f = (if (frames <= 0) held else minOf(frames, held)).coerceAtMost(Motion.MAX_STEPS).coerceAtLeast(maxOf(fewest, 2 * LEAST_STEPS))
