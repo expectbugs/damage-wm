@@ -1511,6 +1511,11 @@ is stated there.
   same batch, after its LIST-RING; the return rule names the row of whichever list comes back. Two lists may share one
   slot, one bound at a time; the slot's answer (P3) spans the change. An open wheel that is not offered is still a
   cover: no list is in front under it.
+  **An ask's rows** (`POPOVER.md` §3.5; at stage 6 only, §8.9 "An ask's rows") are the other surface of that kind: while
+  the ask holds the focus with nothing drawn over it or in its place and its staging is offered, it is the list in front,
+  glasses list 3 in slot 0; the list under it is CLEARed in the same batch, and its entries are 3 (down), 4 (up) and the
+  report-only tap 5 — a window's list's numbers, one bound at a time. A notice box without the focus stays a cover
+  (decisions AF.1); a focused ask not offered is one too.
 
 **Taps.**
 - **P11 the act is the phone's,** on a row of its own staging, always. Every irreversible act opens a CONFIRM worded by
@@ -3348,6 +3353,28 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 - **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush or Flip chosen; a
   session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
   short — the reason said in the journal. With Cached text off Main is not staged at any stage.
+- **An ask's rows** (stage 6 only; a menu's rows are not bound). **What is bound:** the rows of a focused ask wholly in
+  sight in its pan (`POPOVER.md` §3.5), as glasses list 3, slot 0, entries 3 (down, step +1) and 4 (up, step −1), its
+  tap report-only at 5 (P11: the act is the phone's; a tap never depicts it, §6.12). **When:** from its focus (gestures
+  reach the box only then) while nothing is drawn over it or in its place — the keyboard, a card, a menu, an emergency,
+  Silent Mode, Done or a dismiss ends it, and the return rule SETs the list that comes back; a notice arriving beneath
+  it does not. Below stage 6, and wherever it is not offered, the phone draws the notch as before.
+  **What is staged**, in one piece, by the stage lane in idle before the focus (in the grace), never in the open's
+  flush: the two programs, the item table (each bound row's top y), the row table and the row records with their
+  pictures. The row table's first records are the rows' area line by line with no cursor (the rest form); after them
+  one record per bound row in its cursor form — a level-0 FILL of its lines, then its picture. Every picture is the
+  phone's own paint of the box cropped to its ink, and the cursor's paint is checked to differ from the rest only inside
+  its own row; so a notch's END is the phone's paint at the moved cursor. **The program** (one per direction; a new
+  shape — `make_vectors.py` gives its vector's inputs, the fork fills the expectations): two tracks over the rows' area
+  at the box's plane (0: a focused box); the first a level-0 backdrop and one ROWS segment drawing every line at rest
+  (m the lines in sight, from 0); the second, inside it, one ROWS segment of m 1 — the press's shape — whose first row
+  is the entering row's cursor form (kind 3, arg the step plus the lines in sight) at its top (kind 1, arg 0), one
+  step at level 15. The leaving row is drawn at rest, the entering row in its cursor form; nothing else of the box
+  moves (`MOTION.md` P5). **The edges are the phone's:** a notch past the first or last bound row — onto the body's
+  hidden lines, a stop of a row taller than the pan, a row partly in sight, the wrap onto Done — is the list's edge,
+  drawn by the phone; where its pan moved, the list is staged again. Any row's picture changed (a tick, the typed line,
+  Done lit) is a new staging, the list withdrawn until it is counted. **Where it lies:** a holder in the resident map
+  (below), placed and evicting as a window's list; it leaves the map with its ask.
 - **Resident lists** (a window's list, at stage 6). *The area* is the bytes of Main's region from the END of Main's staging
   to the wheel block's base (the region's start while Main has no staging there; the place reserved for the block while
   it is not placed): both bounds are read from the layouts in force each time, and neither is a constant of the map.
