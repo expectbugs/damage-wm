@@ -494,7 +494,7 @@
   "file": "sim/BindSim.kt",
   "edits": [
    [
-    "            if (f and FLAG_ENGINE == 0) return REF_UNARMED         // ruled 2026-11-18 (C2-decisions G.2): ENGINE, then BIND\n",
+    "            if (f and FLAG_ENGINE == 0) return REF_UNARMED         // as ruled: ENGINE, then BIND\n",
     ""
    ]
   ],
@@ -504,7 +504,7 @@
   "expect": [
    "mode27sCheckOrder_6_3"
   ],
-  "note": "6.3 as ruled (G.2): mode 27 refused 15 with ENGINE clear",
+  "note": "6.3 as ruled (G.2): mode 27 refused 15 with ENGINE clear [re-pointed at CLN-5H 08: the comment beside the line lost its date and decision label, the same intent]",
   "from": "DS"
  },
  {
@@ -2557,7 +2557,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "                withheld = withheld or topBits     // build C2-FD (AM.1): and from a hand wish, as the start's withhold does\n",
+    "                withheld = withheld or topBits     // and from a hand wish, as the start's withhold does\n",
     ""
    ]
   ],
@@ -2567,7 +2567,7 @@
   "expect": [
    "aHandWishedBindIsWithheldByTheHoldBackInsideTheArming_AM1"
   ],
-  "note": "AM.1: the in-arming hold-back leaves a hand-wished BIND in the wish [re-pointed at the 0.83 integration, part 2: C3 withholds BIND and EFFECTS together (topBits)]",
+  "note": "AM.1: the in-arming hold-back leaves a hand-wished BIND in the wish [re-pointed at the 0.83 integration, part 2: C3 withholds BIND and EFFECTS together (topBits)] [re-pointed at CLN-5H lane 06: the comment on the line lost its build tag, the same intent]",
   "from": "FD"
  },
  {
@@ -2575,7 +2575,7 @@
   "file": "transport/CfwTransportBase.kt",
   "edits": [
    [
-    "        if (!tailStillBound(tail, alone = false)) return image to null      // build C2-FD (decisions AM.2)\n",
+    "        if (!tailStillBound(tail, alone = false)) return image to null\n",
     ""
    ]
   ],
@@ -2585,7 +2585,7 @@
   "expect": [
    "aTailBindNoLongerCoversIsDroppedAndTheDrawingGoes_AM2"
   ],
-  "note": "AM.2: withTail writes the tail whatever the state (the gate refuses the whole image)",
+  "note": "AM.2: withTail writes the tail whatever the state (the gate refuses the whole image) [re-pointed at CLN-5H lane 06: the comment on the line lost its build tag, the same intent]",
   "from": "FD"
  },
  {
@@ -2809,8 +2809,8 @@
   "file": "comp/Compositor.kt",
   "edits": [
    [
-    "(AL.6, R3: a clock stepped back is not carried into it), a burst's the latest\n            deferUntilMs = if (deferL.isEmpty()) until else maxOf(deferUntilMs, until)",
-    "(AL.6, R3: a clock stepped back is not carried into it), a burst's the latest\n            deferUntilMs = maxOf(deferUntilMs, until)"
+    "(a clock stepped back is not carried into it), a burst's the latest\n            deferUntilMs = if (deferL.isEmpty()) until else maxOf(deferUntilMs, until)",
+    "(a clock stepped back is not carried into it), a burst's the latest\n            deferUntilMs = maxOf(deferUntilMs, until)"
    ]
   ],
   "tests": [
@@ -2819,7 +2819,7 @@
   "expect": [
    "aNewWaitTakesItsOwnEnd_AL6"
   ],
-  "note": "AL.6 R3: a new wait carries the last one's end [re-targeted at the 0.83 integration: 0.82's holdEnds has the same line; the adopted motion's (under R3's comment) is the row's]",
+  "note": "AL.6 R3: a new wait carries the last one's end [re-targeted at the 0.83 integration: 0.82's holdEnds has the same line; the adopted motion's (under R3's comment) is the row's] [re-pointed at CLN-5H: the comment beside the line lost its tags, the same intent]",
   "from": "FC"
  },
  {
@@ -3322,8 +3322,8 @@
   "file": "shell/ShellPower.kt",
   "edits": [
    [
-    "    if (!(local.active && st.bind && st.leaseHeld) || comp.needsKeyframe) return false\n    // B082 (the focused read's W2)",
-    "    if (true || !(local.active && st.bind && st.leaseHeld) || comp.needsKeyframe) return false\n    // B082 (the focused read's W2)"
+    "    if (!(local.active && st.bind && st.leaseHeld) || comp.needsKeyframe) return false\n    // only once the rules know",
+    "    if (true || !(local.active && st.bind && st.leaseHeld) || comp.needsKeyframe) return false\n    // only once the rules know"
    ]
   ],
   "tests": [
@@ -3332,7 +3332,7 @@
   "expect": [
    "theWrapsPlayGoesBeforeItsFramesAssemble_G4"
   ],
-  "note": "G4 item 1: the PLAY rides the frame's pump after its assemble (0.80) [re-targeted at the 0.83 integration: B082 (W2) put a line between the two the row named; the first line alone] [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "G4 item 1: the PLAY rides the frame's pump after its assemble (0.80) [re-targeted at the 0.83 integration: B082 (W2) put a line between the two the row named; the first line alone] [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "G4"
  },
  {
@@ -3540,8 +3540,8 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    "            // the strip's margins: the rows Main shows past either end (B082: the wrap's rows are a record of their own)\n            val sA = mA + (if (ring) 1 else 0); val sB = mB + (if (ring) 1 else 0)",
-    "            // the strip's margins: the rows Main shows past either end (B082: the wrap's rows are a record of their own)\n            val sA = if (wraps) mA + 1 else mA; val sB = if (wraps) mB + 1 else mB"
+    "            // the strip's margins: the rows Main shows past either end (the wrap's rows are a record of their own)\n            val sA = mA + (if (ring) 1 else 0); val sB = mB + (if (ring) 1 else 0)",
+    "            // the strip's margins: the rows Main shows past either end (the wrap's rows are a record of their own)\n            val sA = if (wraps) mA + 1 else mA; val sB = if (wraps) mB + 1 else mB"
    ]
   ],
   "tests": [
@@ -3550,7 +3550,7 @@
   "expect": [
    "theStripCarriesMainsRowsPastEitherEndAsMarginRows_DMS"
   ],
-  "note": "B082 step 3: the strips keep G2's extra rows (every step walks them) [re-pointed by C3 DM-0 to its present text; by K1-2 stage 2 to Main's line alone (the window form's assembly has one like it)]",
+  "note": "B082 step 3: the strips keep G2's extra rows (every step walks them) [re-pointed by C3 DM-0 to its present text; by K1-2 stage 2 to Main's line alone (the window form's assembly has one like it)] [re-pointed at CLN-5H: the history out of the comment its edit spans, the same intent]",
   "from": "B082"
  },
  {
@@ -4108,8 +4108,8 @@
   "file": "shell/ShellLedger.kt",
   "edits": [
    [
-    "for (r in ownRecs()) if (r.state == StagedRecord.State.ACKED) r.state = StagedRecord.State.WANTED   // stage L: the lanes' areas too",
-    "for (r in lanes.records) if (r.state == StagedRecord.State.ACKED) r.state = StagedRecord.State.WANTED   // stage L: the lanes' areas too"
+    "for (r in ownRecs()) if (r.state == StagedRecord.State.ACKED) r.state = StagedRecord.State.WANTED   // the lanes' areas too",
+    "for (r in lanes.records) if (r.state == StagedRecord.State.ACKED) r.state = StagedRecord.State.WANTED   // the lanes' areas too"
    ]
   ],
   "tests": [
@@ -4118,7 +4118,7 @@
   "expect": [
    "aBaseOrAShortfallSendsTheProgramAgain_A2"
   ],
-  "note": "a Base leaves an acked notice program to be proven by a count that cannot see it [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "a Base leaves an acked notice program to be proven by a count that cannot see it [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the history out of the comment its edit spans, the same intent]",
   "from": "K1-4a fix 1"
  },
  {
@@ -4162,8 +4162,8 @@
   "file": "shell/ShellPump.kt",
   "edits": [
    [
-    "                mirrorWhole = true                     // P6 item 5: a rolled-back flush — the next check is whole\n                if (noticeTail != null) noticeFallback(\"its PLAY's flush was not submitted (${e.message})\")   // fix B4\n",
-    "                mirrorWhole = true                     // P6 item 5: a rolled-back flush — the next check is whole\n"
+    "                mirrorWhole = true                     // a rolled-back flush — the next check is whole\n                if (noticeTail != null) noticeFallback(\"its PLAY's flush was not submitted (${e.message})\")\n",
+    "                mirrorWhole = true                     // a rolled-back flush — the next check is whole\n"
    ]
   ],
   "tests": [
@@ -4172,7 +4172,7 @@
   "expect": [
    "aPlayWhoseFlushIsNotSubmittedTakesThePhonesSteps_B4"
   ],
-  "note": "a PLAY lost with its flush's submit: the box at END with no timer [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "a PLAY lost with its flush's submit: the box at END with no timer [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "K1-4a fix 1"
  },
  {
@@ -4999,7 +4999,7 @@
   "file": "shell/ShellNotices.kt",
   "edits": [
    [
-    "    if (cacheWritesHeld()) return false     // C3 DM-T (D6), 0.83 integration: the notice's programs wait for a glyph run's end\n",
+    "    if (cacheWritesHeld()) return false     // the notice's programs wait for a glyph run's end\n",
     ""
    ]
   ],
@@ -5009,7 +5009,7 @@
   "expect": [
    "anEncodeActsListsInTheNoticeSliceTakeItsProgramsOutUntilTheRunEnds_INT083"
   ],
-  "note": "0.83 integration, part 2 (D6 for K1-4a's lane): the notice's programs written while an Encode or Matrix run holds the other cache writes — into the slice its lists lie in, under its in half [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "0.83 integration, part 2 (D6 for K1-4a's lane): the notice's programs written while an Encode or Matrix run holds the other cache writes — into the slice its lists lie in, under its in half [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5P: the comment beside the line lost its history, the same intent]",
   "from": "INT-083-part2"
  },
  {
@@ -6442,8 +6442,8 @@
   "file": "shell/ShellPump.kt",
   "edits": [
    [
-    "whose cells it holds or releases\n    // decisions AF.7",
-    "whose cells it holds or releases\n    if (transition?.phase == TransitionRun.Phase.IN && !pumpPriority && (comp.hasPending || comp.needsKeyframe)) return\n    // decisions AF.7"
+    "whose cells it holds or releases\n    // the cells held behind a COMMIT",
+    "whose cells it holds or releases\n    if (transition?.phase == TransitionRun.Phase.IN && !pumpPriority && (comp.hasPending || comp.needsKeyframe)) return\n    // the cells held behind a COMMIT"
    ]
   ],
   "tests": [
@@ -6452,7 +6452,7 @@
   "expect": [
    "aWriteThatIsNotInputIsHeldAndShownAtTheNextStep_DP2"
   ],
-  "note": "C3-X2P2: stage 2 item 3(a): DP2's in-half wait back (a write that is not input shows only after the run): the row must not pass at LAND (lane row `hold-in-half`) [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3-X2P2: stage 2 item 3(a): DP2's in-half wait back (a write that is not input shows only after the run): the row must not pass at LAND (lane row `hold-in-half`) [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "C3-X2P2"
  },
  {
@@ -7779,7 +7779,7 @@
   "file": "shell/ShellAtlas.kt",
   "edits": [
    [
-    "    val (again, bytes) = atlasResendUnjudged(unjudged)          // B1: after atlasCheckOwed's clears",
+    "    val (again, bytes) = atlasResendUnjudged(unjudged)          // after atlasCheckOwed's clears",
     "    val (again, bytes) = 0 to 0"
    ]
   ],
@@ -7789,7 +7789,7 @@
   "expect": [
    "anAtlasMessageRightNeverTookGoesAgainUnderAKeptAtlas_B1"
   ],
-  "note": "B1 (FR-083): a carried rebuild keeps an acked-and-unjudged atlas message live and unsent: RIGHT keeps drawing its glyphs from bytes it never took [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "B1 (FR-083): a carried rebuild keeps an acked-and-unjudged atlas message live and unsent: RIGHT keeps drawing its glyphs from bytes it never took [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the history out of the comment its edit spans, the same intent]",
   "from": "FX-083"
  },
  {
@@ -7913,8 +7913,8 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    "            // the strip's margins: the rows Main shows past either end (B082: the wrap's rows are a record of their own)\n            val sA = mA + (if (ring) 1 else 0); val sB = mB + (if (ring) 1 else 0)",
-    "            // the strip's margins: the rows Main shows past either end (B082: the wrap's rows are a record of their own)\n            val sA = mA; val sB = mB"
+    "            // the strip's margins: the rows Main shows past either end (the wrap's rows are a record of their own)\n            val sA = mA + (if (ring) 1 else 0); val sB = mB + (if (ring) 1 else 0)",
+    "            // the strip's margins: the rows Main shows past either end (the wrap's rows are a record of their own)\n            val sA = mA; val sB = mB"
    ]
   ],
   "tests": [
@@ -7925,7 +7925,7 @@
    "theStage5FormHoldsEveryEffectAcrossTheWrapAndIsTodaysWhereMainDoesNotWrap_DM0",
    "theLocalCheckHoldsAtEveryHeightOnBothCaches_DM2"
   ],
-  "note": "C3 DM-0 (the DM spec §2): the ring strip's margins k, not k + 1 — at v = n the lower track's END reads past the strip (blank), at v = -1 the upper's [re-pointed by K1-2 stage 2 to Main's line alone]",
+  "note": "C3 DM-0 (the DM spec §2): the ring strip's margins k, not k + 1 — at v = n the lower track's END reads past the strip (blank), at v = -1 the upper's [re-pointed by K1-2 stage 2 to Main's line alone] [re-pointed at CLN-5H: the history out of the comment its edit spans, the same intent]",
   "from": "C3-DM0"
  },
  {
@@ -10969,8 +10969,8 @@
   "file": "shell/ShellTypography.kt",
   "edits": [
    [
-    "        else if (mode == Mode.WINDOW) windowList.composeCompare()  // K1-2 stage 3b",
-    "        else if (false) windowList.composeCompare()  // K1-2 stage 3b"
+    "        else if (mode == Mode.WINDOW) windowList.composeCompare()  // a window list's row",
+    "        else if (false) windowList.composeCompare()  // a window list's row"
    ]
   ],
   "tests": [
@@ -10983,7 +10983,7 @@
    "anAdjustedValueIsReStagedWithin5sAndTheNextNotchsEndShowsIt_K12S3b",
    "aListThatDoesNotFitIsTriedAgainOnAContentChange_K12S3b"
   ],
-  "note": "K1-2 stage 3b (the spec's O5): no compose compare for list 1 — the tree before 3b: a changed row found by the round-robin alone, a refused list never tried again on a content change [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "K1-2 stage 3b (the spec's O5): no compose compare for list 1 — the tree before 3b: a changed row found by the round-robin alone, a refused list never tried again on a content change [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H lane 04: the comment beside the line lost its history, the same intent]",
   "from": "K12S3b"
  },
  {
@@ -11194,8 +11194,8 @@
   "file": "shell/ShellProbe.kt",
   "edits": [
    [
-    "        comp.laneRelease(it)\n        // Music stage SF2",
-    "        // Music stage SF2"
+    "        comp.laneRelease(it)\n        // In Exclusive mode",
+    "        // In Exclusive mode"
    ]
   ],
   "tests": [
@@ -11204,7 +11204,7 @@
   "expect": [
    "aStallAtASeekIsClosedOnBothLensesByTheReleasesWrite"
   ],
-  "note": "spec §4.1 cancel: a released lane is written from the truth, whose write meets the owners so the transport CLOSEs them — the one write that ends a chain whose bar has not moved a pixel since it started (a seek's or a resume's rebuffer on a stream, a pause right after a chain starts): without it the instance draws the bar on past the place that stands (the focused read, measured: 1.5 s into the stall the chain open on both lenses, RIGHT's bar 20 px past belief) (stage SF2: re-pointed to the release's own line inside the block that now also paints in Exclusive mode — the same intent) [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "spec §4.1 cancel: a released lane is written from the truth, whose write meets the owners so the transport CLOSEs them — the one write that ends a chain whose bar has not moved a pixel since it started (a seek's or a resume's rebuffer on a stream, a pause right after a chain starts): without it the instance draws the bar on past the place that stands (the focused read, measured: 1.5 s into the stall the chain open on both lenses, RIGHT's bar 20 px past belief) (stage SF2: re-pointed to the release's own line inside the block that now also paints in Exclusive mode — the same intent) [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment after the line lost its stage tag, the same intent]",
   "from": "MML-L, MM-LF, MM-L-FR, MM-LF3, MM-SF2 (re-pointed)"
  },
  {
@@ -11705,7 +11705,7 @@
   "file": "shell/ShellMotion.kt",
   "edits": [
    [
-    "    wheelBind.offered = null                  // C3 DW-1b-1: the wheel is offered again only once its block is counted again\n",
+    "    wheelBind.offered = null                  // the wheel is offered again only once its block is counted again\n",
     ""
    ]
   ],
@@ -11715,7 +11715,7 @@
   "expect": [
    "aLinkThatDropsWithTheWheelBoundStartsWithNothingOfList2BeforeTheBlock_DW1b2"
   ],
-  "note": "C3 DW-1b-1 (the amendment's §5, the offer cleared at a session start): the start's bind batch SETs list 2 from the last session's offer, before the block is written again (watched: not caught — see expect) [re-pointed at C3 DW-1b-2 (decisions DJ item 5): the pin a link that drops with the wheel bound — no pump polls between the link's end and the next start] [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3 DW-1b-1 (the amendment's §5, the offer cleared at a session start): the start's bind batch SETs list 2 from the last session's offer, before the block is written again (watched: not caught — see expect) [re-pointed at C3 DW-1b-2 (decisions DJ item 5): the pin a link that drops with the wheel bound — no pump polls between the link's end and the next start] [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H lane 04: the comment beside the line lost its history, the same intent]",
   "from": "DW-1b-1"
  },
  {
@@ -14237,7 +14237,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "        if (cacheWritesHeld()) return false               // C3 DM-T (D6): its staging and its re-make wait for the run's end\n",
+    "        if (cacheWritesHeld()) return false               // its staging and its re-make wait for the run's end\n",
     ""
    ]
   ],
@@ -14247,7 +14247,7 @@
   "expect": [
    "aGlyphRunHoldsTheArrivingListToItsEnd_LO1"
   ],
-  "note": "LO-1 (decisions GC 1; C3 DM-T D6): a list's staging laid out and written under an Encode or Matrix run, whose reads reach Main's region",
+  "note": "LO-1 (decisions GC 1; C3 DM-T D6): a list's staging laid out and written under an Encode or Matrix run, whose reads reach Main's region [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "LO-1"
  },
  {
@@ -16303,7 +16303,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "emblemReset()                         // stage A1: and the emblem block",
+    "emblemReset()                         // and the emblem block",
     "// A1 mutant: the emblem block's record kept across a session start"
    ]
   ],
@@ -16313,7 +16313,7 @@
   "expect": [
    "theBatmanDrawsOnlyFromABlockCountedThisSession_A1"
   ],
-  "note": "A1 (ANIM-A spec §3): a session start (a fresh acquire frees the cache, as the wake from the firmware's Silent Mode does; here the transport's restart) clears the block's record, so the block is written and counted again before a Batman act draws from it",
+  "note": "A1 (ANIM-A spec §3): a session start (a fresh acquire frees the cache, as the wake from the firmware's Silent Mode does; here the transport's restart) clears the block's record, so the block is written and counted again before a Batman act draws from it [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "A1"
  },
  {
@@ -16502,7 +16502,7 @@
   "file": "shell/ShellPump.kt",
   "edits": [
    [
-    "emblemReset()                         // stage A1: so is the emblem block",
+    "emblemReset()                         // so is the emblem block",
     "// A1Y mutant: the emblem block's record kept after another writer"
    ]
   ],
@@ -16512,7 +16512,7 @@
   "expect": [
    "anotherWriterInTheCacheDropsTheBlocksRecord_A1Y"
   ],
-  "note": "A1Y item 8 (reader a): another writer's bytes in the live cache drop the block's record with the atlas; kept, an act could draw from a block another writer may have overwritten [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1Y item 8 (reader a): another writer's bytes in the live cache drop the block's record with the atlas; kept, an act could draw from a block another writer may have overwritten [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "A1Y"
  },
  {
@@ -16582,8 +16582,8 @@
   "file": "shell/WindowLanes.kt",
   "edits": [
    [
-    "        if (env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // stage W: laid for a moment to come",
-    "        if (false && env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // stage W: laid for a moment to come"
+    "        if (env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // laid for a moment to come",
+    "        if (false && env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // laid for a moment to come"
    ]
   ],
   "tests": [
@@ -16592,7 +16592,7 @@
   "expect": [
    "theGlassesShowTheLineHeardAsFarAsItIsSung"
   ],
-  "note": "MUS-W: a first PLAY goes at once and not at the place its stretch was laid for",
+  "note": "MUS-W: a first PLAY goes at once and not at the place its stretch was laid for [re-pointed at CLN-5H lane 04: the comment beside the line lost its history, the same intent]",
   "from": "MUS-W"
  },
  {
@@ -19100,7 +19100,7 @@
   "file": "shell/ShellPower.kt",
   "edits": [
    [
-    "    residents.motionsForgotten()                                // C4 K4c: no motion outlives the lease\n",
+    "    residents.motionsForgotten()                                // no motion outlives the lease\n",
     ""
    ]
   ],
@@ -19110,7 +19110,7 @@
   "expect": [
    "silentModeInsideAHoldLeavesNothing_K4F"
   ],
-  "note": "b-6: the clear at the sleep (its own call site) [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "b-6: the clear at the sleep (its own call site) [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "K4F"
  },
  {
@@ -19172,11 +19172,11 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            listBindPaint = null                                            // C4 K4d: as in [park]: one begun for a list that was never staged\n",
+    "            listBindPaint = null                                            // as in [park]: one begun for a list that was never staged\n",
     ""
    ],
    [
-    "            listBindPaint = null                                            // C4 K4d: a paint in hand is the list's that leaves (its key holds no title)\n",
+    "            listBindPaint = null                                            // a paint in hand is the list's that leaves (its key holds no title)\n",
     ""
    ]
   ],
@@ -19186,7 +19186,7 @@
   "expect": [
    "aPaintLeftBegunIsNeverItsSiblings_K4d"
   ],
-  "note": "pass 2, finding 2: a paint begun for one list is never finished with another's rows (both places it is cleared: each alone covers the pin's sequence)",
+  "note": "pass 2, finding 2: a paint begun for one list is never finished with another's rows (both places it is cleared: each alone covers the pin's sequence) [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "K4d"
  },
  {
@@ -19413,7 +19413,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                residents.use(cur)                                          // C4 K4d: opened after it was the last one staged behind Main\n",
+    "                residents.use(cur)                                          // opened after it was the last one staged behind Main\n",
     ""
    ]
   ],
@@ -19423,7 +19423,7 @@
   "expect": [
    "afterASessionStartTheListInFrontIsStagedFirstAndTheOthersBehindMain_K4c"
   ],
-  "note": "D142 item 1, second half (reader b, finding 4): the list opened in front already is used then, not only when it was staged behind Main",
+  "note": "D142 item 1, second half (reader b, finding 4): the list opened in front already is used then, not only when it was staged behind Main [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "K4dF"
  },
  {
@@ -20895,7 +20895,7 @@
   "file": "shell/ShellCompose.kt",
   "edits": [
    [
-    "    if (wasBeneath) scheduleGrace()     // P3a: the box beneath the closed menu comes up with its grace ([graceRuns]: not quiet)\n",
+    "    if (wasBeneath) scheduleGrace()     // the box beneath the closed menu comes up with its grace ([graceRuns]: not quiet)\n",
     ""
    ]
   ],
@@ -20905,7 +20905,7 @@
   "expect": [
    "aRelayoutUnderAMenuGivesTheBoxBeneathItsGrace_P3aF"
   ],
-  "note": "P3aF (reader a finding 2): syncLayout's raw close of a menu leaves the box beneath it up with no timer until his next input [re-pointed at POP-P3b: the call site's condition is `beneath` alone (pass 2 finding 2, D71)] [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "P3aF (reader a finding 2): syncLayout's raw close of a menu leaves the box beneath it up with no timer until his next input [re-pointed at POP-P3b: the call site's condition is `beneath` alone (pass 2 finding 2, D71)] [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment on the deleted line lost its stage tag, the same intent]",
   "from": "POP-P3a"
  },
  {
@@ -21872,7 +21872,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "                        else if (menu.current()?.body != null) heldRender = m.windowId     // a confirm, a deck (P4bF)\n",
+    "                        else if (menu.current()?.body != null) heldRender = m.windowId     // a confirm, a deck\n",
     ""
    ]
   ],
@@ -21882,7 +21882,7 @@
   "expect": [
    "thePaneBehindAConfirmHoldsStillAndComesUpFresh_P4a"
   ],
-  "note": "P4a: a live pane is sent as pixels behind the dim, and the notch to the act waits behind it [re-pointed at POP-P4bF: the condition names a box with a body (a deck too)]",
+  "note": "P4a: a live pane is sent as pixels behind the dim, and the notch to the act waits behind it [re-pointed at POP-P4bF: the condition names a box with a body (a deck too)] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "POP-P4a, POP-P4aF"
  },
  {
@@ -24738,7 +24738,7 @@
   "file": "shell/ShellInput.kt",
   "edits": [
    [
-    "    noticeInput?.reshowAsks()     // POP P5 (ruling 3): the silent clock's 5 s drop dropped them\n",
+    "    noticeInput?.reshowAsks()     // the silent clock's 5 s drop dropped them\n",
     ""
    ]
   ],
@@ -24748,7 +24748,7 @@
   "expect": [
    "anAskTheSilentClockDroppedComesBackAndItsAnswerLands"
   ],
-  "note": "P5 (ruling 3): an ask the silent clock's 5 s drop dropped does not come back when the clock ends [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "P5 (ruling 3): an ask the silent clock's 5 s drop dropped does not come back when the clock ends [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "POP-P5"
  },
  {
@@ -24774,7 +24774,7 @@
   "file": "shell/ShellInput.kt",
   "edits": [
    [
-    "        if (leftWhole && notifications.active && !notifications.focused) scheduleGrace()   // POP P5 (D144), as below\n",
+    "        if (leftWhole && notifications.active && !notifications.focused) scheduleGrace()   // as below\n",
     ""
    ],
    [
@@ -24788,7 +24788,7 @@
   "expect": [
    "beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight"
   ],
-  "note": "P5 (D144): a box shown in the whole-panel mode's small form gets no timer when a window opens out of that mode; it stays up with no focus [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "P5 (D144): a box shown in the whole-panel mode's small form gets no timer when a window opens out of that mode; it stays up with no focus [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at CLN-5H: the comment beside the line lost its history, the same intent]",
   "from": "POP-P5"
  },
  {
