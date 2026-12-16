@@ -14,8 +14,8 @@ class SimMusicPlayer(
     private val now: () -> Long = { System.currentTimeMillis() },
     /** Spotify pretend: null = "not available"; a name = a session that starts. */
     private val spotify: String? = null,
-    /** S1-4: Music's source on a record, with this player's host and its way to the other host; null = no record
-     *  (the player plays as before). */
+    /** Music's source on a record, with this player's host and its way to the other host; null = no record
+     *  (the player keeps its queue in its own state). */
     source: wm.damage.core.app.WindowSource? = null,
     host: String = MusicCore.PHONE,
     remote: Remote? = null,
@@ -27,7 +27,7 @@ class SimMusicPlayer(
     var refuseOutput: String? = null
     /** Tracks played from the phone's cache; every other track streams from the PC. */
     val cachedTracks = HashSet<Int>()
-    /** The PC answers streams; false = a streamed track gets no data (the 2026-11-16 PC that held its connections). */
+    /** The PC answers streams; false = a streamed track gets no data (a PC that holds its connections). */
     @Volatile var pcServes = true
 
     private inner class SimSink : Sink {
@@ -48,7 +48,7 @@ class SimMusicPlayer(
 
         override fun open(url: String, startMs: Long, playWhenReady: Boolean, track: TrackRef) {
             if (url.contains("fail")) throw IllegalStateException("cannot open $url")
-            if (url.contains("stall")) throw StalledException("not cached and the PC does not answer")   // S1-4 tests
+            if (url.contains("stall")) throw StalledException("not cached and the PC does not answer")   // a test's stall
             opened.add("${track.id}@$startMs${if (playWhenReady) "" else " (staged)"}")
             current = track; dur = track.durMs.toLong(); pos = startMs; posAt = now(); playing = playWhenReady
             streamedNow = track.id !in cachedTracks

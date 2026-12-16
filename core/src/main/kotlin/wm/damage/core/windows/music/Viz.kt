@@ -248,7 +248,7 @@ object BarsViz : VizRenderer {
 // ====================================================================== Mirror bars
 
 /**
- * Stage V1 (D204 ruling 5): Mirror bars' frames where the glasses do not play them — [BarsViz]'s picture of the whole strip,
+ * Mirror bars' frames where the glasses do not play them — [BarsViz]'s picture of the whole strip,
  * folded about its centre line: each side holds every second row of it, the bars' feet at the centre, so the bars grow both
  * ways from the centre line (the floor line becomes it). The same renderer, not a second one, on any strip it takes.
  */
@@ -343,14 +343,14 @@ object ScopeViz : VizRenderer {
  * and it is the least ink of the four, which is what makes it the one to leave
  * on all day.
  *
- * MUS-V1c (D245 rulings 2, 3, 5, 6): ONE look across the ladder from ONE function, [pose] — today's swell (0.15 + 0.50·loud +
- * 0.45·beat, the beat decaying over [DECAY_MS] from the last swell of K5's schedule: `VizData.pulseSwells`, D254; MUS-V1cG: the loudness the greatest
+ * ONE look across the ladder from ONE function, [pose] — the swell (0.15 + 0.50·loud +
+ * 0.45·beat, the beat decaying over [DECAY_MS] from the last swell of K5's schedule: `VizData.pulseSwells`; the loudness the greatest
  * of the envelope's last [HOLD_MS]) as one of nine poses, 0 the rest and [POSES] the peak. Each pose is one level brighter,
  * [Geo.aW] px wider and [Geo.aH] rows taller: every part of the picture is affine in the pose, so ONE easing table moves the size,
  * the level and (on the glasses) the per-lens shift to exact pixels (`MusicMotion.PulseSet`: the far j = 0 pose, as the bars'
  * steps). At stage 5 the glasses play exactly this, the whole picture behind its chain's plane at rest and at it at the peak
- * (`MusicMotion.PULSE_REST_BACK`, D248); this paint is the window's truth there, flat at the plane (the depth part is the lane's
- * alone), and the phone's frames wherever the glasses do not play it. MUS-V1cF: the peak's width is cut to what [inkBudget] allows at the peak's height ([Geo.aW]).
+ * (`MusicMotion.PULSE_REST_BACK`); this paint is the window's truth there, flat at the plane (the depth part is the lane's
+ * alone), and the phone's frames wherever the glasses do not play it. The peak's width is cut to what [inkBudget] allows at the peak's height ([Geo.aW]).
  *
  * The returned rect is the band the bar can reach, on the grid, not the whole strip: nothing
  * outside that band is ever lit at this r, so pushing the band alone is complete
@@ -369,11 +369,11 @@ object PulseViz : VizRenderer {
     /** The poses past the rest: the level's 4..12 and the depth (`MusicMotion.PULSE_REST_BACK`) are the narrowest parts, and
      *  each must move a whole step a pose for one table to draw them exactly. */
     const val POSES = 8
-    /** The loudness part reads the greatest of the envelope's 20-ms slots over this long (MUS-V1cG, D251): a pose rises at once
+    /** The loudness part reads the greatest of the envelope's 20-ms slots over this long: a pose rises at once
      *  and falls no sooner than this, so a held note whose envelope wobbles by a level on a pose's edge does not flip the band
      *  between two poses from step to step. */
     const val HOLD_MS = 120L
-    /** The band's level at rest (today's rest was 3: never dimmer, ruling 5); [POSES] steps up at the peak (12, today's). */
+    /** The band's level at rest (never dimmer than 3); [POSES] steps up at the peak (12). */
     const val REST_LV = 4
     /** The faint rule the swell rides on: its rows and level. */
     const val RULE_H = 2
@@ -386,10 +386,10 @@ object PulseViz : VizRenderer {
         val maxH = maxOf(Geometry.Y_STEP, Geometry.snapY(a.h / 3))
         val wRest = maxOf(Geometry.X_STEP, Geometry.snapX((maxW * 0.15).roundToInt()))
         val hRest = maxOf(Geometry.Y_STEP, Geometry.snapY((maxH * 0.15).roundToInt()))
-        /** The rows a pose adds (today's rest to today's peak in [POSES] whole steps). */
+        /** The rows a pose adds ([hRest] to [maxH] in [POSES] whole steps, rounded). */
         val aH = maxOf(0, minOf(((maxH - hRest) / POSES.toDouble()).roundToInt(), (a.h - hRest) / POSES))
-        /** The px a pose adds: today's rest to today's peak in [POSES] whole steps, the peak cut to the widest band [inkBudget]
-         *  allows over the strip at the peak's height (MUS-V1cF: the 2-row steps make the peak taller than today's, 18 rows of a
+        /** The px a pose adds: [wRest] to [maxW] in [POSES] whole steps, the peak cut to the widest band [inkBudget]
+         *  allows over the strip at the peak's height (the 2-row steps make the peak taller than [maxH], 18 rows of a
          *  48-row strip; the peak is the most ink of the nine poses, and the rest is not moved by the cut). */
         val aW = maxOf(0, (minOf(maxW, (PulseViz.inkBudget * a.w * a.h / h(POSES)).toInt()) - wRest) / POSES)
         val cx = a.x + a.w / 2
@@ -408,8 +408,8 @@ object PulseViz : VizRenderer {
         }
     }
 
-    /** THE swell at the song's place [pos] (ruling 2's one function, read by the phone's frames and the glasses' table alike): a
-     *  pose 0..[POSES]. The beat part from the last swell of K5's schedule at or before [pos] (`VizData.pulseSwells`, D254). */
+    /** THE swell at the song's place [pos] (the one function, read by the phone's frames and the glasses' table alike): a
+     *  pose 0..[POSES]. The beat part from the last swell of K5's schedule at or before [pos] (`VizData.pulseSwells`). */
     fun pose(data: VizData?, pos: Long): Int {
         if (data == null) return 0
         val since = data.sinceSwell(pos)
@@ -446,7 +446,7 @@ object PulseViz : VizRenderer {
  * meter without the data carrying two channels (the envelope is mono — `MUSIC.md` §6.4 — and inventing a second channel would be
  * a decoration pretending to be a measurement; the lag is stated as what it is).
  *
- * MUS-V1b (D218 rulings 2 and 3; MUS-V1bF ruling 1): ONE look across the ladder. The scale's twelve unlit blocks and their 2-px
+ * ONE look across the ladder. The scale's twelve unlit blocks and their 2-px
  * seams stand still; each bar's fill lights the blocks from the left to its true width (the RMS level of its 20-ms slot, of 15,
  * of the scale's width), ending mid-block, and the seams stay dark through the lit part; each bar's peak tick ([TICK_W] px at
  * [TICK_LV]), whole on top, has its right edge on the held peak ([peakFrac]: the loudest of the last 1.2 s, each slot decayed by

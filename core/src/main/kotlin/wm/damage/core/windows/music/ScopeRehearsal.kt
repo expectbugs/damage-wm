@@ -16,8 +16,8 @@ import wm.damage.core.wire.DamageMsg
 import wm.damage.core.wire.Pb
 
 /**
- * Music's motion update, stage S (ruling D / 13): Scope's lane played on the simulator's model of a C3 build (DamageCaps
- * 0xdff, EFFECTS armed) at 1×, for the lead's look before the glasses (`desktop --motion-check`, `music-scope-*`) and for
+ * Music's motion update: Scope's lane played on the simulator's model of a C3 build (DamageCaps
+ * 0xdff, EFFECTS armed) at 1×, for a look before the glasses (`desktop --motion-check`, `music-scope-*`) and for
  * `ScopeLaneTest`. Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device,
  * and the envelopes are made up ([scenes]: never a file of his).
  *
@@ -25,12 +25,12 @@ import wm.damage.core.wire.Pb
  * ([MusicMotion.scopeLanes], [WindowLanes.area] — the same bytes), its area written through the ring of three, the first
  * stretch's PLAY in slot 0 and each next one's PLAY-AFTER into the other slot once the one before has half its steps
  * left, its step 1 planned at the one before's end; the model woken at every due step. **Checks**, each a failure: every
- * step on both lenses is today's Scope (`ScopeViz.paint`) panned by a whole pixel — the background, the zero line and
+ * step on both lenses is the window's Scope (`ScopeViz.paint`) panned by a whole pixel — the background, the zero line and
  * every column — at a place within [PLACE_TOL_MS] of the song's at that step's time; every stretch drew all its steps.
  */
 object ScopeRehearsal {
     class Frame(val label: String, val tick: Long, val l: ByteArray, val r: ByteArray)
-    /** [bar]: stage L2's set, the card's bar beside the strip ([BAR]). */
+    /** [bar]: the card's bar beside the strip ([BAR]). */
     class Scene(val name: String, val data: VizData, val fromMs: Long, val height: Int, val bar: Boolean = false)
     class Result(val scene: Scene, val strip: Rect, val steps: Int, val frames: List<Frame>, val checked: Int,
                  /** Each area write: (stretch, raw mode-19 bytes, deflated mode-25 bytes). */
@@ -64,7 +64,7 @@ object ScopeRehearsal {
     }
 
     /** The rehearsal's scenes: a sweep from the song's start (no column before it), a loud passage cut by three seconds
-     *  of silence, a loud passage at 0:30, the sweep at 352 (the 48-px strip), and the loud passage with the card's bar (stage L2's
+     *  of silence, a loud passage at 0:30, the sweep at 352 (the 48-px strip), and the loud passage with the card's bar (its
      *  set: the bar, the pass-through between, the strip). */
     fun scenes(): List<Scene> {
         val sweep = envelope(IntArray(1_000) { i -> val ph = i % 300; if (ph < 150) 1 + ph * 14 / 149 else 15 - (ph - 150) * 14 / 149 })
@@ -114,9 +114,9 @@ object ScopeRehearsal {
     }
 
     /** [stretches] of [spec]'s chain on the model (the class's text): [check] at every step, given the place heard at the
-     *  step's tick and both panels — null where it holds; a frame each [every] steps and at each stretch's last. MUS-V1aF: [until]
+     *  step's tick and both panels — null where it holds; a frame each [every] steps and at each stretch's last. [until]
      *  is the song's place where the window ends the chain (its set changes there): no stretch is planned from it and no step
-     *  past it is played; a stretch the planner does not give before it is a failure. MUS-V1c: [d] the plane's disparity the
+     *  past it is played; a stretch the planner does not give before it is a failure. [d] the plane's disparity the
      *  chain is laid at (Pulse's scenes at [D] and at 0, Music Mode's). */
     internal fun chain(spec: LaneSpec, stretches: Int, every: Int, heard: (Long) -> Long, until: Long = Long.MAX_VALUE, d: Int = D,
                        check: (Long, List<ByteArray>) -> String?): Played {
@@ -140,14 +140,14 @@ object ScopeRehearsal {
         val frames = ArrayList<Frame>()
         val bodies = ArrayList<DamageMsg.Motion>()
         val writes = ArrayList<Triple<Int, Int, Int>>()
-        val lens = ArrayList<Int>()                               // each stretch's T (stage W: its own)
+        val lens = ArrayList<Int>()                               // each stretch's T (the Wipe's: each its own)
         var checked = 0
         fun notes() {
             for (b in sim.conformanceNotifies(Arm.RIGHT)) bodies += DamageMsg.parseMotion(Pb.l(DamageMsg.MOTION_FIELD, b))!!
             if (sim.conformanceNotifies(Arm.LEFT).isNotEmpty()) failures += "LEFT sent a notify (only RIGHT can)"
         }
         var lastCost = 0L
-        /** Stretch [k] (0-based): its area written, then its PLAY (k = 0, slot 0; stage W: at the moment it is laid for) or
+        /** Stretch [k] (0-based): its area written, then its PLAY (k = 0, slot 0; the Wipe's: at the moment it is laid for) or
          *  PLAY-AFTER naming the one before. */
         fun stretch(k: Int, stepOneTick: Long): Boolean {
             val base = region.first + (k % WindowLanes.AREAS) * WindowLanes.AREA_BYTES
@@ -200,7 +200,7 @@ object ScopeRehearsal {
             seen = k to step
             check("stretch ${k + 1} step $step", start + (step - 1).toLong() * p)     // the place at the step's own tick
             if (step % every == 1 || step == lens[k]) frames += Frame("${k + 1}/$step", now, sim.snapshot(Arm.LEFT), sim.snapshot(Arm.RIGHT))
-            // the next stretch with half of this one left (the lane's cadence; stage W's chains: early); none after the last
+            // the next stretch with half of this one left (the lane's cadence; the Wipe's chains: early); none after the last
             if (!sentNext && k + 1 < stretches && step >= (if (spec.ahead) Math.round(WindowLanes.AHEAD_MS * 1.024 / p).toInt() + 1 else lens[k] / 2)) {
                 val next = start + lens[k].toLong() * p
                 if (heard(Math.round(ms(next))) < until && !stretch(k + 1, next)) break
@@ -216,7 +216,7 @@ object ScopeRehearsal {
         return Played(frames, checked, writes, notes, failures)
     }
 
-    /** Whether both lenses' strip, [got] (packed panels, left then right), is today's paint of [data] at reference place
+    /** Whether both lenses' strip, [got] (packed panels, left then right), is the window's paint of [data] at reference place
      *  [pr] (a 40-ms grid point + 20, where a column stands at the right edge) moved [s] px left — the place pr + 5s. */
     private fun matches(got: List<ByteArray>, a: Rect, data: VizData, pr: Long, s: Int): Boolean {
         if (s < 0) return false

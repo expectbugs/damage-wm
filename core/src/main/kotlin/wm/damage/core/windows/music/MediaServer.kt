@@ -46,7 +46,7 @@ class MediaServer(
             Log.i("media", "media endpoint on :$port")
             while (running) {
                 val c = try { s.accept() } catch (e: Exception) { if (running) Log.e("media", "accept failed", e); break }
-                // the reach gate, before a byte is read (build W, dec. B.4): a refusal is closed unread
+                // the reach gate, before a byte is read: a refusal is closed unread
                 if (!reach.admit(c, "media endpoint")) {
                     try { c.close() } catch (e: Exception) { Log.w("media", "closing a refused connection: ${e.message}") }
                     continue
@@ -133,7 +133,7 @@ class MediaServer(
                 val out = BufferedOutputStream(it.getOutputStream(), 64 * 1024)
                 val req = readRequest(inp) ?: return
                 if (req.method != "GET" && req.method != "HEAD") { reply(out, 405, "Method Not Allowed", "text/plain", "GET only".toByteArray()); return }
-                if (!wm.damage.core.util.Secrets.same(req.query["token"], token)) {   // C§10.2: constant time (S1-1 P6)
+                if (!wm.damage.core.util.Secrets.same(req.query["token"], token)) {   // C§10.2: constant time
                     Log.w("media", "refused ${sock.inetAddress}: bad token")
                     reply(out, 403, "Forbidden", "text/plain", "bad token".toByteArray()); return
                 }
@@ -163,9 +163,8 @@ class MediaServer(
                     // a short count, and breaking out of it then streams from
                     // the wrong offset under a Content-Range header that says
                     // otherwise: silently wrong audio, which is worse than an
-                    // error. LATENT under the old code, not live
-                    // (ChannelInputStream.skip seeks fully for a regular file):
-                    // this removes the class rather than relying on that.
+                    // error. (ChannelInputStream.skip seeks fully for a regular
+                    // file; this removes the class rather than relying on that.)
                     // MediaServerRangeTest pins the contract.
                     Files.newByteChannel(file).use { ch ->
                         ch.position(first)

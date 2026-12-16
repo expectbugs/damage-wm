@@ -43,8 +43,7 @@ fun interface HttpLike {
  *    durable negative. A source that did not *answer* (a fault, a 5xx, a 429,
  *    a refused NetEase code) is collected and, when nothing was found, thrown
  *    with every reason. G2CC learned this the hard way: one LRCLIB outage
- *    once marked tracks lyric-less forever (`server/src/lyrics.ts`, review
- *    2026-07-05).
+ *    once marked tracks lyric-less forever (`server/src/lyrics.ts`).
  *  - **NO SILENT FAILURES.** Every source that stops working is logged with
  *    its reason and reaches the caller; the Musixmatch route in particular
  *    reports "musixmatch route stopped working: HTTP …" and the chain
@@ -55,12 +54,12 @@ fun interface HttpLike {
  * Wire-format lineage (facts only, our own code — the clean-room rule):
  *  - LRCLIB: `/home/user/G2CC/server/src/lyrics.ts` and
  *    `/home/user/G2CC/audio/enrich/passes/lyrics.py`; field names and the
- *    404 body re-verified live 2026-09-02.
+ *    404 body re-verified live.
  *  - NetEase and Musixmatch endpoint shapes: the open-source `syncedlyrics`
- *    project (MIT), `providers/netease.py` and `providers/musixmatch.py`,
- *    read 2026-09-02; the NetEase search cookie and the Musixmatch
+ *    project (MIT), `providers/netease.py` and `providers/musixmatch.py`;
+ *    the NetEase search cookie and the Musixmatch
  *    `x-mxm-token-guid` cookie are interoperability facts from the same
- *    source, re-checked live the same day.
+ *    source, re-checked live.
  */
 class LyricsFetch(
     private val ffprobe: String = "ffprobe",
@@ -168,7 +167,7 @@ class LyricsFetch(
     /**
      * ffprobe's FORMAT and STREAM tags — Ogg keeps its vorbiscomments per
      * stream, so a format-only probe reads none of them (verified against a
-     * library .ogg carrying `UNSYNCEDLYRICS`, 2026-09-02). Same invocation
+     * library .ogg carrying `UNSYNCEDLYRICS`). Same invocation
      * shape as [LibraryScan.probe], with the whole tag map asked for because
      * ID3 `USLT` lands as `lyrics-<lang>` and the key set is open.
      */
@@ -260,7 +259,7 @@ class LyricsFetch(
         }
 
         // Second chance: the search endpoint returns whole rows (lyrics
-        // included), so no follow-up call is needed — verified 2026-09-02.
+        // included), so no follow-up call is needed — verified.
         val s = call("lrclib", "GET", "$lrclibBase/api/search?" + qs(mapOf("track_name" to title, "artist_name" to artist)), jsonHeaders())
         if (s.status != 200) throw IllegalStateException("lrclib /api/search HTTP ${s.status}: ${s.body.take(200).trim()}")
         val rows = json("lrclib", s.body).arr()
@@ -306,7 +305,7 @@ class LyricsFetch(
      * the search answer at all: without it the reply is a well-formed body
      * carrying `code: -462` ("bind a phone number"), which is a REFUSAL, not
      * an empty result — so it is reported as a source that did not answer and
-     * the chain moves on. Observed both ways from this network 2026-09-02;
+     * the chain moves on. Observed both ways from this network;
      * the endpoint is rate-limited per address.
      */
     private fun fromNetease(t: MusicDb.TrackFile): Lyrics? {
@@ -386,8 +385,8 @@ class LyricsFetch(
      * "musixmatch route stopped working: HTTP …" and the chain continues.
      *
      * ⚠ MEASURED vs MODELED: the endpoint shapes are the `syncedlyrics`
-     * reference and the token endpoint's reply framing was seen live
-     * 2026-09-02, but that address is currently answered with
+     * reference and the token endpoint's reply framing was seen live;
+     * when last tried, that address was answered with
      * `status_code 401, hint captcha`, so the search / richsync / subtitle
      * decoding here is exercised only by canned bodies in the tests, never
      * yet against the live service.
@@ -573,7 +572,7 @@ class LyricsFetch(
 
     // The cookie set the public search answers to; without it the reply is a
     // valid body carrying code -462. Values from `syncedlyrics`
-    // providers/netease.py (MIT), re-checked live 2026-09-02.
+    // providers/netease.py (MIT), re-checked live.
     private fun neteaseHeaders() = mapOf(
         "User-Agent" to UA,
         "Accept" to "application/json",
@@ -583,7 +582,7 @@ class LyricsFetch(
     )
 
     // apic-desktop answers a request without this cookie by redirecting, so
-    // the connection never produces a body (seen 2026-09-02); with it the
+    // the connection never produces a body (observed); with it the
     // reply is a normal JSON envelope.
     private fun mxmHeaders() = mapOf(
         "User-Agent" to UA,

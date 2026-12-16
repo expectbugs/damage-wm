@@ -57,8 +57,8 @@ class LocalMusicLibrary(
 
     init { Files.createDirectories(vizDir) }
 
-    /** The rule-managed playlists (`MUSIC.md` §9.8, 2026-09-10 — G2CC's boot
-     *  refresh is ours now): re-derived at host start, after a grab's
+    /** The rule-managed playlists (`MUSIC.md` §9.8; G2CC's boot
+     *  refresh, in our code): re-derived at host start, after a grab's
      *  enrichment and after a rescan. A change moves the catalog fingerprint. */
     val adaptive = AdaptivePlaylists(db)
 
@@ -196,7 +196,7 @@ class LocalMusicLibrary(
 
     /** The cached blob at once; a missing one is BUILT IN THE BACKGROUND (a
      *  librosa run takes seconds — never inline on the sequential window
-     *  channel, review 2026-09-02) and announced through [Listener.vizReady]. */
+     *  channel) and announced through [Listener.vizReady]. */
     override fun viz(trackId: Int): VizData? {
         val t = file(trackId)
         val p = vizPath(t)
@@ -214,8 +214,7 @@ class LocalMusicLibrary(
     private val vizBuilding = ConcurrentHashMap.newKeySet<Int>()
     /** Tracks whose build produced nothing: the marker beside the blob (keyed
      *  like it, so a re-encoded file is probed afresh) + this set for the hot
-     *  path — one librosa start per track, not one per paint (ultrareview
-     *  2026-09-02). */
+     *  path — one librosa start per track, not one per paint. */
     private val vizMisses = ConcurrentHashMap.newKeySet<Int>()
     private fun vizMissPath(t: MusicDb.TrackFile) = vizPath(t).resolveSibling(vizPath(t).fileName.toString() + ".miss")
 

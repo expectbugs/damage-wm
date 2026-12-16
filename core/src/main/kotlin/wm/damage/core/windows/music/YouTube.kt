@@ -314,9 +314,9 @@ class YouTube(
     private companion object {
         const val TAG = "music-yt"
 
-        /** 2026-09-12: YouTube extraction needs a JavaScript runtime since
-         *  yt-dlp 2025.09 ("No supported JavaScript runtime could be found",
-         *  every grab a 403 for weeks). Only deno is on by default; this
+        /** YouTube extraction needs a JavaScript runtime since
+         *  yt-dlp 2025.09 ("No supported JavaScript runtime could be found";
+         *  without one every grab is a 403). Only deno is on by default; this
          *  host has node. `yt-dlp --help` (2026.09) documents the flag. */
         val JS_RUNTIME = arrayOf("--js-runtimes", "node")
 

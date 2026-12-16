@@ -34,13 +34,13 @@ import wm.damage.core.util.Log
  */
 private val json = musicJson
 
-/** S1-4 (§3.3): the answer to a relayed verb whose connection ended before it answered. */
+/** The answer to a relayed verb whose connection ended before it answered. */
 const val NOT_KNOWN = "not known whether it ran — see the state"
 
 class MusicService(private val lib: MusicLibrary) : WinService {
     private val pushers = CopyOnWriteArrayList<WinService.Push>()
 
-    // ---- S1-4 (the lean spec's §3.3; decisions B.2): the phone's verbs in, the PC's relayed verbs out ----
+    // ---- the phone's verbs in, the PC's relayed verbs out ----
 
     /** The PC's door for the phone's `request("player", …)` (set by the PC's host builders; null: refused). */
     @Volatile var program: MusicProgram? = null
@@ -49,7 +49,7 @@ class MusicService(private val lib: MusicLibrary) : WinService {
      *  this socket's state. Set by the PC's host builders. */
     @Volatile var phoneUp: () -> Boolean = { true }
 
-    /** Each pending relay with the connection it went out on: ended with that connection (S1-4 review 1, 4.4). */
+    /** Each pending relay with the connection it went out on: ended with that connection. */
     private class Pending(val push: WinService.Push, val done: (String?, Boolean) -> Unit)
     private val relays = java.util.concurrent.ConcurrentHashMap<Long, Pending>()
     private val nextK = java.util.concurrent.atomic.AtomicLong(1)
@@ -172,14 +172,14 @@ class MusicService(private val lib: MusicLibrary) : WinService {
             "played" -> { lib.played(i("id", 0), l("started", 0), l("ended", 0), b("completed", false), b("skipped", false)); WinService.Answer() }
             "pretranscode" -> WinService.Answer(buildJsonObject { put("line", lib.pretranscode(profile())) })
             "rescan" -> WinService.Answer(buildJsonObject { put("line", lib.rescan()) })
-            // S1-4: the phone's verb for the PC's player, answered when it is taken (a move to the PC: when it plays)
+            // the phone's verb for the PC's player, answered when it is taken (a move to the PC: when it plays)
             "player" -> {
                 val prog = program ?: throw IllegalStateException("this PC plays nothing (no player is wired)")
                 prog.actAndWait(s("verb"), (args["args"] as? JsonObject) ?: JsonObject(emptyMap()), MusicCore.PHONE)
                     ?.let { throw IllegalStateException(it) }
                 WinService.Answer()
             }
-            // S1-4: the phone's answer to a relayed `cmd`
+            // the phone's answer to a relayed `cmd`
             "cmd.done" -> {
                 val k = l("k", 0)
                 val why = if (b("ok", false)) null else (args["why"]?.jsonPrimitive?.contentOrNull ?: "refused")
@@ -231,7 +231,7 @@ class RemoteMusicLibrary(
         }
     }
 
-    // declared AFTER every field it touches (the Torrents P7 ordering)
+    // declared AFTER every field it touches
     private val ch = RemoteWin(host, port, token, "music", scope, onState = { s ->
         chanState = s
         pushState()
@@ -245,7 +245,7 @@ class RemoteMusicLibrary(
                 hostVersion = v
                 if (v != cat.version) scope.launch(Dispatchers.IO) { try { refreshCatalog() } catch (e: Exception) { /* said */ } }
             }
-            // S1-4 (§3.3): a verb the PC relays to this phone's player; handled off the read thread, answered `cmd.done`
+            // a verb the PC relays to this phone's player; handled off the read thread, answered `cmd.done`
         "cmd" -> {
             val k = args["k"]?.jsonPrimitive?.longOrNull ?: 0L
             val verb = args["verb"]?.jsonPrimitive?.contentOrNull ?: ""
@@ -266,7 +266,7 @@ class RemoteMusicLibrary(
         }
     })
 
-    /** S1-4: the phone's player, which takes the PC's relayed verbs (set by the service). */
+    /** The phone's player, which takes the PC's relayed verbs (set by the service). */
     @Volatile var onCmd: ((verb: String, args: JsonObject, done: (String?) -> Unit) -> Unit)? = null
 
     private fun cmdDone(k: Long, why: String?) {
@@ -279,7 +279,7 @@ class RemoteMusicLibrary(
         }
     }
 
-    /** S1-4: a verb for the PC's player (the phone while the PC plays), off the caller's thread; refused at once when
+    /** A verb for the PC's player (the phone while the PC plays), off the caller's thread; refused at once when
      *  the channel is down ([done]'s `unreachable`: the channel was not up). */
     fun player(verb: String, args: JsonObject, done: (why: String?, unreachable: Boolean) -> Unit) {
         scope.launch(Dispatchers.IO) {
@@ -430,17 +430,17 @@ class RemoteMusicLibrary(
         return v
     }
 
-    /** The per-track caches are bounded (review 2026-09-02): the oldest files
-     *  beyond [keep] go — viz blobs are ~100 KB each over a 3 k library. */
     /** Cache writes land whole or not at all: a JVM stopped mid-write must
      *  not leave a short blob that Art.unpack would render as black pixels
-     *  (ultrareview 2026-09-02; the catalog write above already did this). */
+     *  (as the catalog write above does). */
     private fun atomicWrite(p: Path, bytes: ByteArray) {
         val tmp = p.resolveSibling(p.fileName.toString() + ".${System.nanoTime()}.tmp")
         Files.write(tmp, bytes)
         Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING)
     }
 
+    /** The per-track caches are bounded: the oldest files
+     *  beyond [keep] go — viz blobs are ~100 KB each over a 3 k library. */
     private fun evict(dir: Path, keep: Int) {
         val files = try { Files.list(dir).use { s -> s.filter { Files.isRegularFile(it) }.toList() } } catch (e: Exception) { return }
         if (files.size <= keep) return

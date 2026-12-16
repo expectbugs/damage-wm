@@ -106,7 +106,7 @@ abstract class PlayerCore(
     private var queueGen = 0
     /** Bumped by a user's pick (play-from): a fill dispatched earlier with
      *  "advance when you land" keeps its rows but drops that advance, or it
-     *  would step one past the row the user chose (ultrareview 2026-09-02). */
+     *  would step one past the row the user chose. */
     private var pickGen = 0
     /** The volume we last set ourselves (a change to another value with no
      *  cause of ours is the phone's). */
@@ -125,7 +125,7 @@ abstract class PlayerCore(
     /** Spotify's session was PLAYING at its last report: a Spotify he starts is the edge from not playing. */
     private var spotifyWasPlaying = false
 
-    /** The phone's journal (`music` notes): the player's decisions, one line each (M6). Set by the host. */
+    /** The phone's journal (`music` notes): the player's decisions, one line each. Set by the host. */
     @Volatile var journal: (String) -> Unit = {}
 
     /** A decision of the player: one line in the log and one note in the journal. */
@@ -136,7 +136,7 @@ abstract class PlayerCore(
 
     // ------------------------------------------------------------------ state
     protected fun snapshot(): PlayerState = PlayerState(
-        // S1-4 review 1, 2.2: off the playing host while it is out of reach, its last "playing" is shown paused, so the
+        // off the playing host while it is out of reach, its last "playing" is shown paused, so the
         // row says what a tap will do (a start here)
         backend = curBackend, play = if (offHost() && !pcLink.up && play == PlayState.PLAYING) PlayState.PAUSED else play, queue = engine.entries.toList(), index = engine.index,
         posMs = positionMs(), posAtMs = clock(), durMs = if (curBackend == Backend.LIBRARY && !offHost()) sink.durationMs().takeIf { it > 0 } ?: (engine.current?.track?.durMs?.toLong() ?: 0L) else if (curBackend == Backend.LIBRARY) (engine.current?.track?.durMs?.toLong() ?: 0L) else (spotifyNow?.durMs ?: 0L),
@@ -148,8 +148,8 @@ abstract class PlayerCore(
 
     private fun safeOutputs(): List<Output> = try { hostOutputs() } catch (e: Exception) { listOf(Output.AUTO_OUTPUT) }
 
-    /** The Output menu's rows: the phone's routes (Auto first), then the PC once this player is on the record (S1-4,
-     *  ruling 8). The PC's player lists the phone, then its one device (`PcMusicPlayer`). */
+    /** The Output menu's rows: the phone's routes (Auto first), then the PC once this player is on the record.
+     *  The PC's player lists the phone, then its one device (`PcMusicPlayer`). */
     protected open fun hostOutputs(): List<Output> =
         listOf(Output.AUTO_OUTPUT) + sink.outputs().filter { it.id != Output.AUTO } + (if (bound) listOf(Output.PC_OUTPUT) else emptyList())
 
@@ -170,7 +170,7 @@ abstract class PlayerCore(
     }
 
     override fun positionMs(): Long {
-        // S1-4: the playing host's place, extrapolated — held while it is out of reach (shown paused, above)
+        // the playing host's place, extrapolated — held while it is out of reach (shown paused, above)
         if (offHost()) return recNow?.let { if (pcLink.up) it.posAt(clock()) else it.pos } ?: lastPos
         if (curBackend == Backend.SPOTIFY) return spotifyPos()
         return if (play == PlayState.PLAYING) {
@@ -182,14 +182,14 @@ abstract class PlayerCore(
     protected open fun spotifyPos(): Long = 0L
 
     // ------------------------------------------------------------------ transport
-    /** S1-4: what the sink opens for [t] — the phone's stream URL; the PC reads a local path (`PcMusicPlayer`). */
+    /** What the sink opens for [t] — the phone's stream URL; the PC reads a local path (`PcMusicPlayer`). */
     protected open fun mediaFor(t: TrackRef): String = library.streamUrl(t.id, curProfile)
     private fun currentUrl(t: TrackRef): String = mediaFor(t)
 
     /** Open the current entry (a real open ends the previous track's history row). */
     protected fun openCurrent(startMs: Long, playNow: Boolean, cause: String): Boolean {
         val e = engine.current ?: run { Log.w("player", "openCurrent($cause): empty queue"); return false }
-        // S1-4 (§3.4): one output — a call that makes sound runs only on the host `out` names, or in its own take-over
+        // one output — a call that makes sound runs only on the host `out` names, or in its own take-over
         if (playNow && !mayPlay()) { refuseSound("open ($cause)"); return false }
         closeHistory(cause)
         val t = e.track
@@ -199,7 +199,7 @@ abstract class PlayerCore(
             sink.open(currentUrl(t), startMs, playNow, t)
         } catch (ex: StalledException) {
             Log.w("player", "open of track ${t.id} stalled: ${ex.message}")
-            // M3: a staged open (paused, the sleep timer's next track) is not a request to play: it is said, never switched
+            // a staged open (paused, the sleep timer's next track) is not a request to play: it is said, never switched
             if (playNow) libraryStalled(ex.message ?: "not cached", resumeAt = startMs)
             else {
                 decided("stall of a staged track, not switched: ${ex.message}")
@@ -211,7 +211,7 @@ abstract class PlayerCore(
             Log.e("player", "open of track ${t.id} failed", ex)
             problem = "open failed: ${ex.message}"
             emit(PlayerEvent.Error("open failed: ${ex.message}"))
-            if (bound) nowWhy = "the ${hostName(host)} could not open the track: ${ex.message}"   // S1-4: said on every surface
+            if (bound) nowWhy = "the ${hostName(host)} could not open the track: ${ex.message}"   // said on every surface
             changed(); return false
         }
         play = if (playNow) PlayState.PLAYING else PlayState.PAUSED
@@ -229,8 +229,8 @@ abstract class PlayerCore(
     /**
      * Playing into a stream too quiet to hear is INDISTINGUISHABLE on glass
      * from playing normally: the state is right, the position advances, the
-     * queue moves on. It happened for real on 2026-09-02 — four tracks end to
-     * end at 8 % — so it is now SAID. Once per run; [volume] is the phone's
+     * queue moves on. Real use produced it — four tracks end to
+     * end at 8 % — so it is SAID. Once per run; [volume] is the phone's
      * own media level, read from the sink, never set by us at boot.
      */
     private fun warnIfQuiet() {
@@ -258,8 +258,8 @@ abstract class PlayerCore(
 
     protected fun prefetchAhead() {
         if (!prefetches) return
-        // S1-4 review 2, F2: the lookups inside the try — a track that cannot be resolved is said, never thrown out of a
-        // queue edit (which left a relayed verb unanswered)
+        // the lookups inside the try — a track that cannot be resolved is said, never thrown out of a
+        // queue edit (which would leave a relayed verb unanswered)
         try {
             val urls = ArrayList<Pair<Int, String>>()
             for (i in engine.index + 1..minOf(engine.size - 1, engine.index + prefetchN)) {
@@ -346,7 +346,7 @@ abstract class PlayerCore(
     }
 
     override fun stop() = post {
-        if (routed("pause")) return@post         // S1-4: off the playing host, Stop pauses it (no stop verb on the door)
+        if (routed("pause")) return@post         // off the playing host, Stop pauses it (no stop verb on the door)
         if (curBackend == Backend.SPOTIFY) { spotifyCmd("pause"); return@post }
         quietWarned = false
         closeHistory("stop")
@@ -368,7 +368,7 @@ abstract class PlayerCore(
         val v = ms.coerceIn(0, dur)
         try { sink.seekTo(v) } catch (e: Exception) { fail("seek", e); return@post }
         lastPos = v; lastPosAt = clock()
-        writeNowIfActive()                        // S1-4: a seek moves the place without changing the state
+        writeNowIfActive()                        // a seek moves the place without changing the state
         changed()
     }
 
@@ -495,8 +495,8 @@ abstract class PlayerCore(
         volume = v
         // the quiet notice says "scroll here to raise it": doing so must ARM
         // the notice again, exactly as an observed rise does. Without this the
-        // latch stayed set for the rest of the run and a later drop back under
-        // 10 % played silently with nothing said (review 2026-09-03).
+        // latch would stay set for the rest of the run and a later drop back under
+        // 10 % would play silently with nothing said.
         if (v > QUIET_PCT) quietWarned = false
         try { sink.setVolumePct(v) } catch (e: Exception) { fail("volume", e) }
         changed()
@@ -514,7 +514,7 @@ abstract class PlayerCore(
         val v = pct.coerceIn(0, 100)
         // our own set echoes back once: clear the marker on that echo, even
         // when the level already matches — a later user move to the same
-        // value must not read as ours (review 2026-09-02)
+        // value must not read as ours
         if (v == ourVolume) { ourVolume = -1; if (v != volume) { volume = v; changed() }; return@post }
         if (v == volume) return@post
         val drop = heldVolume - v
@@ -575,8 +575,7 @@ abstract class PlayerCore(
     }
 
     /** A restored output that no longer exists: say so and fall back to Auto
-     *  rather than leave the UI naming a device nothing is routed to (review
-     *  2026-09-02 — `onRestored` used to ignore the sink's refusal). */
+     *  rather than leave the UI naming a device nothing is routed to. */
     protected fun outputRestoreFailed() {
         val was = curOutputName.ifEmpty { curOutput }
         curOutput = Output.AUTO
@@ -604,7 +603,7 @@ abstract class PlayerCore(
         val now = clock()
         val pos = positionMs()
         watchStream(now)
-        // S1-4: a take-over that opened and never started playing is ended and said (a supervisor off the radio, render
+        // a take-over that opened and never started playing is ended and said (a supervisor off the radio, render
         // and input paths), so the asker always gets an answer
         takeover?.takeIf { !it.written && now - it.since >= TAKEOVER_BOUND_MS }?.let {
             takeoverFailed("the ${hostName(host)} did not start playing in ${TAKEOVER_BOUND_MS / 1000} s")
@@ -635,10 +634,10 @@ abstract class PlayerCore(
     fun onSinkError(detail: String, sourceFailed: Boolean = false) = post {
         Log.e("player", "sink: $detail")
         if (takeoverFailed(detail)) return@post
-        // M1 (a): a stream the PC cannot serve switches like an open that cannot be served (the setting off: said)
+        // a stream the PC cannot serve switches like an open that cannot be served (the setting off: said)
         if (sourceFailed && streamWanted()) { streamStalled("the stream failed: $detail"); return@post }
         problem = detail
-        if (bound) nowWhy = detail                                // S1-4: the reason goes with `now` to every surface
+        if (bound) nowWhy = detail                                // the reason goes with `now` to every surface
         play = PlayState.PAUSED
         emit(PlayerEvent.Error(detail))
         changed()
@@ -677,7 +676,7 @@ abstract class PlayerCore(
     private fun clockTime(ms: Long): String =
         java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).toString()
 
-    // ------------------------------------------------------------------ the stream's supervision (M1)
+    // ------------------------------------------------------------------ the stream's supervision
     /** The library should be playing a track the PC streams, with the automatic switch on. */
     private fun streamWanted(): Boolean =
         curBackend == Backend.LIBRARY && curSpotifyFallback && play == PlayState.PLAYING && sink.streamed()
@@ -708,7 +707,7 @@ abstract class PlayerCore(
     // ------------------------------------------------------------------ Spotify (verdicts 3/20/25)
     /** The subclass's Spotify session, when it has one. */
     protected open fun spotifyCmd(cmd: String) { emit(PlayerEvent.Error("Spotify is not available on this host")) }
-    /** Start (or resume) Spotify: null when it was started, else the reason it was not (M5: [SPOTIFY_NO_GRANT],
+    /** Start (or resume) Spotify: null when it was started, else the reason it was not ([SPOTIFY_NO_GRANT],
      *  [SPOTIFY_NOT_STARTED]). */
     protected open fun spotifyStart(): String? = SPOTIFY_NOT_STARTED
 
@@ -738,7 +737,7 @@ abstract class PlayerCore(
     override fun backToPc() = setBackend(Backend.LIBRARY)
 
     /** The library backend cannot continue (a track that is not cached and a PC that does not serve it): switch
-     *  to Spotify automatically when the setting allows. Called only for a track that is playing or asked to (M3).
+     *  to Spotify automatically when the setting allows. Called only for a track that is playing or asked to.
      *  The library stops where it was ([resumeAt]): a later play opens the track again there, which a player
      *  left in its failed state would not. */
     protected fun libraryStalled(why: String, resumeAt: Long = positionMs()) {
@@ -761,14 +760,14 @@ abstract class PlayerCore(
         spotifyAuto = true
         decided("switched to Spotify (automatic): $why")
         emit(PlayerEvent.BackendChanged(Backend.SPOTIFY, automatic = true))
-        // S1-4 review 1, 1.1: a take-over in flight that ended in Spotify is this host's output now (today's away
+        // a take-over in flight that ended in Spotify is this host's output now (the away
         // fallback), so a return stops the other host and says so
         takeover?.takeIf { !it.written }?.let { started(it) }
         changed()
     }
 
     /** Spotify did not start after a start that was dispatched (the cold start's connection was refused): the
-     *  switch is undone and the reason said (M5). */
+     *  switch is undone and the reason said. */
     protected fun spotifyStartFailed(why: String) {
         decided("Spotify's start refused: $why")
         if (curBackend == Backend.SPOTIFY) {
@@ -780,7 +779,7 @@ abstract class PlayerCore(
         changed()
     }
 
-    /** M4: Spotify's media session as the phone reports it. When it starts PLAYING while the library is the
+    /** Spotify's media session as the phone reports it. When it starts PLAYING while the library is the
      *  backend — a Spotify he started himself — the window follows it: a deliberate choice, no notice. */
     protected fun onSpotifySession(playing: Boolean) {
         val started = playing && !spotifyWasPlaying
@@ -793,7 +792,7 @@ abstract class PlayerCore(
         changed()
     }
 
-    // ------------------------------------------------------------------ the record (S1-4, the lean spec's §3.4, §3.5)
+    // ------------------------------------------------------------------ the record
     /** A transport or queue verb for the host that plays, and its answer: null = taken, else the refusal in words with
      *  [unreachable] true when that host could not be reached at all (the phone's away rule reads it). */
     fun interface Remote {
@@ -826,7 +825,7 @@ abstract class PlayerCore(
     /** Since when the other host has not answered a verb (0: it answers): the words "PC not answering since 14:02". */
     private var remoteDownSince = 0L
 
-    /** True once this player is on the record ([bind]); a player with none plays as before (tests, no working copy). */
+    /** True once this player is on the record ([bind]); a player with none keeps its queue in its own state (tests, no working copy). */
     val bound: Boolean get() = src != null
 
     /** True when `out` names this host (or there is no record). */
@@ -903,8 +902,8 @@ abstract class PlayerCore(
      *  for the other host's playing too, so the card's place moves while that host plays ([following]). */
     protected open fun recordMoved() {}
 
-    /** S1-4 review 1, 4.1: the playing host bound before its copy held Music's items (the phone at the update's first
-     *  start, before the lane caught up): the queue and place the record brings later (the migration's) are loaded once,
+    /** The playing host bound before its copy held Music's items (the phone at its first start on the record,
+     *  before the lane caught up): the queue and place the record brings later (the migration's) are loaded once,
      *  staged, as the binding loads them — until this host writes a queue of its own. */
     private fun adopt(st: WindowState) {
         val q = MusicCore.queueOf(st)?.takeIf { it.entries.isNotEmpty() } ?: return
@@ -920,7 +919,7 @@ abstract class PlayerCore(
     /** Off the playing host while it plays: the place shown moves on ticks. */
     protected fun following(): Boolean = offHost() && play == PlayState.PLAYING
 
-    /** §3.5 step 3: `out` left this host — a stop, not a pause; a move made while this host was out of reach is said. */
+    /** `out` left this host — a stop, not a pause; a move made while this host was out of reach is said. */
     private fun leave(o: MusicCore.Out) {
         val now = clock()
         val wasPlaying = play == PlayState.PLAYING
@@ -931,7 +930,7 @@ abstract class PlayerCore(
 
     private fun stopHere(why: String) {
         if (curBackend == Backend.SPOTIFY) {
-            // S1-4 review 1, 1.2: Spotify is this host's sound too — paused, and the library is the backend again
+            // Spotify is this host's sound too — paused, and the library is the backend again
             spotifyCmd("pause")
             curBackend = Backend.LIBRARY
             spotifyAuto = false
@@ -951,8 +950,8 @@ abstract class PlayerCore(
     /** A move made while this host was out of reach, said: the phone on the glasses; the PC raises its notice. */
     protected open fun movedAway(text: String) = emit(PlayerEvent.MovedAway(text))
 
-    /** Off the playing host: the queue, the place and the state as the record has them; `now`'s moves become today's
-     *  events, so the notices are today's. */
+    /** Off the playing host: the queue, the place and the state as the record has them; `now`'s moves become the
+     *  events a playing host emits, so the notices are the same. */
     private fun follow(st: WindowState) {
         val n = MusicCore.nowOf(st)
         val before = recNow
@@ -966,7 +965,7 @@ abstract class PlayerCore(
         val e = engine.current
         if (e != null && e.qid != beforeQid && n.playing && before != null) emit(PlayerEvent.TrackChange(e.track, engine.index, engine.size))
         if (n.why == QUEUE_ENDED && before?.why != QUEUE_ENDED && before != null) emit(PlayerEvent.QueueEnd)
-        // S1-4 review 1, 2.1: the playing host's reason (a failed open, the player ended, "Play resumes at 2:13") is
+        // the playing host's reason (a failed open, the player ended, "Play resumes at 2:13") is
         // said here too
         else if (n.why != null && n.why != before?.why && before != null) emit(PlayerEvent.Error(n.why))
     }
@@ -1032,7 +1031,7 @@ abstract class PlayerCore(
     private fun answered(verb: String, args: JsonObject, why: String?, unreachable: Boolean) {
         if (why == null) { remoteDownSince = 0; return }
         if (unreachable && remoteDownSince == 0L) remoteDownSince = clock()
-        // S1-4 review 1, 2.2: a toggle while the other host does not answer is a start here (the card shows it paused)
+        // a toggle while the other host does not answer is a start here (the card shows it paused)
         val starts = verb in setOf("play", "playNow", "playFrom", "toggle")
         if (unreachable && host == MusicCore.PHONE && starts && offHost()) {
             val n = recNow
@@ -1060,7 +1059,7 @@ abstract class PlayerCore(
         return if (dur > 0 && p >= dur && i + 1 < engine.size) engine.entries[i + 1].qid to 0L else n.e to p
     }
 
-    /** §3.5 for the output id chosen in the Output menu: true when it was a move (or nothing to do). */
+    /** A [move] for the output id chosen in the Output menu: true when it was a move (or nothing to do). */
     private fun moveOutput(id: String): Boolean {
         val target = when {
             id == Output.PC -> MusicCore.PC
@@ -1077,7 +1076,7 @@ abstract class PlayerCore(
     }
 
     /**
-     * A move of the output to [to] (§3.5), asked here at [t]. [args]: the asker's exact place (`e`, `pos`, `playing`)
+     * A move of the output to [to], asked here at [t]. [args]: the asker's exact place (`e`, `pos`, `playing`)
      * when it was sent by the host that played, else null. The target takes over; when this host is the one that
      * plays, it sends its exact place to the target and plays on until `out` moves. [done] gets null or the words.
      */
@@ -1103,7 +1102,7 @@ abstract class PlayerCore(
                     r.send("move", obj("to" to to, "e" to e.qid, "pos" to libraryPos(), "playing" to playing, "t" to t,
                         "q" to engine.recordJson(),
                         "sleepKind" to curSleep.kind.name, "sleepAt" to curSleep.deadlineMs, "sleepMin" to curSleep.minutes)) { why, _ ->
-                        // S1-4 review 1, 4.2: the answer stops this host too, not only the record's `out` (two connections)
+                        // the answer stops this host too, not only the record's `out` (two connections)
                         if (why == null) post { stopHere("the output moved to the ${hostName(to)}") }
                         done(why)
                     }
@@ -1125,7 +1124,7 @@ abstract class PlayerCore(
         return if (k == Sleep.Kind.OFF) Sleep.OFF else Sleep(k, MusicCore.long(a["sleepAt"]) ?: 0L, MusicCore.int(a["sleepMin"]) ?: 0)
     }
 
-    /** [done] answered once, whatever path answers it (S1-4 review 2, F2: every relayed verb and move answers). */
+    /** [done] answered once, whatever path answers it (every relayed verb and move answers). */
     private fun once(done: (String?) -> Unit): (String?) -> Unit {
         var said = false
         return { why -> if (!said) { said = true; done(why) } }
@@ -1274,7 +1273,7 @@ abstract class PlayerCore(
     }
 
     // ------------------------------------------------------------------ persistence
-    /** P6 item 3: the queue list [persist] last built its array from, and that array (immutable). The caller's thread
+    /** The queue list [persist] last built its array from, and that array (immutable). The caller's thread
      *  only — the shell loop's save; one reference, so a reader never pairs one call's list with another's array. */
     @Volatile private var persistedQueue: Pair<List<QueueEntry>, kotlinx.serialization.json.JsonArray>? = null
 
@@ -1282,12 +1281,12 @@ abstract class PlayerCore(
      *  thread may be reordering the engine's list. */
     override fun persist(): JsonObject = buildJsonObject {
         val s = cached
-        // P6 item 3 (the loop-cost sweep's LC-6, step 1): the queue array is rebuilt only when the list differs from
+        // the queue array is rebuilt only when the list differs from
         // the one it was built from. The 10 s tick makes a new snapshot list of the same entries, so the key is the
         // list's equality (data classes), not its identity; the pair is one reference, read and written once here.
         val kept = persistedQueue?.takeIf { it.first == s.queue }
             ?: (s.queue to QueueEngine.queueJsonOf(s.queue)).also { persistedQueue = it }
-        // S1-4: on the record the queue is `q` (§3.4); only a player with no record keeps it here
+        // on the record the queue is `q`; only a player with no record keeps it here
         if (!bound) put("engine", QueueEngine.jsonOf(s.queue, s.index, s.mode, s.label, queueJson = kept.second))
         put("play", s.play.name)           // the truth for the mirror; a RESTORE never auto-plays (see restore)
         put("posMs", s.posMs)
@@ -1306,7 +1305,7 @@ abstract class PlayerCore(
 
     override fun restore(o: JsonObject) = post {
         try {
-            // S1-4: on the record the queue and place are `q` and `now`, loaded at the binding, never here
+            // on the record the queue and place are `q` and `now`, loaded at the binding, never here
             if (!bound) {
                 (o["engine"] as? JsonObject)?.let { engine.fromJson(it) }
                 lastPos = o["posMs"]?.jsonPrimitive?.longOrNull ?: 0L
@@ -1315,7 +1314,7 @@ abstract class PlayerCore(
             spotifyAuto = o["spotifyAuto"]?.jsonPrimitive?.booleanOrNull ?: false
             // the media stream's level is the PHONE's truth, read from the sink
             // at start — a record's stale value would make the first observed
-            // level look like a limiter drop (review 2026-09-02)
+            // level look like a limiter drop
             curHold = o["holdVolume"]?.jsonPrimitive?.booleanOrNull ?: true
             curProfile = o["profile"]?.jsonPrimitive?.contentOrNull?.let { AudioProfile.parse(it) } ?: AudioProfile.DEFAULT
             prefetchN = o["prefetch"]?.jsonPrimitive?.intOrNull ?: 3
@@ -1350,24 +1349,24 @@ abstract class PlayerCore(
 
     companion object {
         const val PREV_RESTART_MS = 3_000L
-        /** S1-4 (§3.5 step 3): a move whose input is older than this at the stop was made while this host was away. */
+        /** A move whose input is older than this at the stop was made while this host was away. */
         const val MOVED_SAY_MS = 5_000L
-        /** `now.why` at the queue's end (another host's presenter raises today's "queue ended" from it). */
+        /** `now.why` at the queue's end (another host's presenter raises its "queue ended" notice from it). */
         const val QUEUE_ENDED = "queue ended"
-        /** S1-4 review 2, F2: a take-over that opened and has not started playing after this long is ended and said. */
+        /** A take-over that opened and has not started playing after this long is ended and said. */
         const val TAKEOVER_BOUND_MS = 30_000L
         const val RADIO_BATCH = 10
-        /** At or below this the media stream is not going to be heard: an
-         *  8 % session is what put this here (2026-09-02). */
+        /** At or below this the media stream is not going to be heard (a
+         *  real session at 8 % was not). */
         const val QUIET_PCT = 10
         /** max(3 volume steps ≈ 20 % of a 15-step stream, 25 % of range). */
         const val LIMITER_DROP = 25
         const val RESET_MAX = 3
         const val RESET_WINDOW_MS = 10 * 60_000L
-        /** The supervision of a network stream (M1): a streamed track that has waited this long for data while it
+        /** The supervision of a network stream: a streamed track that has waited this long for data while it
          *  should play is a PC that does not serve it. Outside the radio, render and input paths. */
         const val STREAM_STALL_MS = 15_000L
-        /** Why Spotify did not start (M5), in the notice's words. */
+        /** Why Spotify did not start, in the notice's words. */
         const val SPOTIFY_NO_GRANT = "Spotify could not start: notification access is not granted on the phone"
         const val SPOTIFY_NOT_STARTED = "Spotify did not start — open it once on the phone"
     }

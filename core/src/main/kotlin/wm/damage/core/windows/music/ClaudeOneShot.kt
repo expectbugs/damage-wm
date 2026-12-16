@@ -16,11 +16,11 @@ import wm.damage.core.util.Log
  * The invocation follows G2CC's exercised one-shot (`server/src/resolver.ts`
  * `llmParse` + `cc-session.ts` `claudeChildEnv` — read for the env-scrub fact
  * and the flag set, written here in our own code). Flags verified against
- * `claude --help` on 2026-09-02: `-p/--print`, `--bare`, `--tools`,
+ * `claude --help`: `-p/--print`, `--bare`, `--tools`,
  * `--no-session-persistence`, `--model`, `--effort`, `--system-prompt` all
  * exist with these shapes.
  *
- * ⚠ MEASURED 2026-09-02 on beardos: `--bare` documents its auth as *strictly*
+ * ⚠ MEASURED on beardos: `--bare` documents its auth as *strictly*
  * `ANTHROPIC_API_KEY` or an `apiKeyHelper` — "OAuth and keychain are never
  * read". Adam's CLI is signed in over OAuth and the env scrub removes
  * `ANTHROPIC_API_KEY`, so `-p --bare` answered `Not logged in · Please run

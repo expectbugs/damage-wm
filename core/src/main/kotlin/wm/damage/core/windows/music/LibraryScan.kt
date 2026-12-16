@@ -46,7 +46,7 @@ class LibraryScan(private val db: MusicDb, private val roots: List<String>, priv
                         val n = p.fileName?.toString() ?: continue
                         // Files.walk is a flat stream: a hidden DIRECTORY must be pruned by
                         // looking at every segment below the root, or .Trashes/x.mp3 and
-                        // .stversions/x.opus get indexed (ultrareview 2026-09-02)
+                        // .stversions/x.opus get indexed
                         if (pruned(rp, p)) continue
                         if (Files.isRegularFile(p) && n.substringAfterLast('.', "").lowercase() in AUDIO_EXTS) files.add(p)
                     }

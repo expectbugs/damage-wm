@@ -20,7 +20,7 @@ import wm.damage.core.util.Log
  * reason on stderr. Run it from the `audio/` directory as `-m
  * enrich.embed_query` so the package resolves.
  *
- * ~3.5 s cold, model-load dominated (measured by G2CC 2026-08-05). That is
+ * ~3.5 s cold, model-load dominated (measured by G2CC). That is
  * fine and there is NO TIMEOUT: this is the seconds-class fallback lane, and
  * a stalled embedder is the caller's liveness surface, not a deadline here.
  */
