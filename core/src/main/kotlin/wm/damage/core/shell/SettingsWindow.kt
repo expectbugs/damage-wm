@@ -220,8 +220,14 @@ class SettingsWindow(
      *  its default as Scroll's rows do; `Frames` says what plays, T steps × P a half (the frames give where the
      *  setting's would need a period outside 16..128 ticks, so the length always plays and `Length` says it alone). Each
      *  tier is one row of the page (between Scroll and Popups) and these rows are its sub menu. */
-    private fun transitionTiers(): List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
-        val offered = wm.damage.core.motion.Transitions.offered(t, effectFeatures())
+    private fun transitionTiers(): List<Entry> = effectFeatures().let { f ->
+        tierRows?.takeIf { it.first == f }?.second ?: tierRowsFor(f).also { tierRows = f to it }
+    }
+    /** The tiers' rows for the features they were made for: kept while the session's features stand, so an open sub
+     *  menu ([openSub], held by identity) stays open; made again when they change. */
+    private var tierRows: Pair<Int, List<Entry>>? = null
+    private fun tierRowsFor(features: Int): List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
+        val offered = wm.damage.core.motion.Transitions.offered(t, features)
         Entry(t.title, { checked(offered.filter { it.id in get().effectsOf(t) }.map { it.label }) }, null, sub = listOf(
             Entry("${t.title} length", {
                 val l = get().lengthOf(t)
