@@ -31,20 +31,26 @@ import wm.damage.core.transport.SimTransport
 import wm.damage.core.wire.EvenHubMsg
 
 /**
- * C3 stage DW-0 (the DW spec §7.1 "stage 4 unchanged"): below stage 5 the switcher's paint and every byte the shell sends
- * for it are the tree's before DW. Context for the reader: Adam's own glasses on his own firmware fork; nothing here
- * contacts a device — the glasses are the simulator's model behind the sim transport.
+ * A byte pin on the switcher below ladder stage 5: every image message the shell sends for it at stage 4, compared with
+ * a recording. Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device — the
+ * glasses are the simulator's model behind the sim transport.
  *
  * A shell on a bit-11 build (DamageCaps 0xdff) held at ladder stage 4, Global `Depth` 8, at heights 352 and 480, five
  * windows open: the wheel opened by the chord, a notch down, a notch up, three notches up (the third wraps), the commit,
  * the wheel opened again and cancelled — each act settled before the next. Every image message either lens took from the
  * open on (but the rules' idle SETTLE, whose count rides on how long an act waits) is compared with
- * `wheelwire/stage4-h<height>.txt`, recorded on the integration head before DW-0 (`b5a7bdfb`) by this test's first run (a
- * missing file is written under `build/wheelwire/` and the test fails), over a paced link so the flushes fall alike at
- * every run (with instant acks they did not: the preview's flush and a spin frame raced). Act by act ([byAct]): its frames
- * in order, and its cache writes (modes 19 and 25) in order among themselves — an idle lane's write goes only with nothing
- * in flight, so where it falls among an act's frames is the loop's timing against the acks (C3 DW-F item 12: the atlas's
- * write and the preview's frame seen changing places between runs on an unchanged tree).
+ * `wheelwire/stage4-h<height>.txt`, over a paced link so the flushes fall alike at every run (with instant acks they do
+ * not: the preview's flush and a spin frame race). Act by act ([byAct]): its frames in order, and its cache writes (modes
+ * 19 and 25) in order among themselves — an idle lane's write goes only with nothing in flight, so where it falls among an
+ * act's frames is the loop's timing against the acks (the atlas's write and the preview's frame change places between
+ * runs on an unchanged tree).
+ *
+ * The recording is what this tree sends at stage 4 (simulator). The switcher's stage-5 forms (the cleared margins, the
+ * panel mapped with them, the even row) are never sent below stage 5, so a change to them leaves these bytes alone; a
+ * compositor change that moves them shows here. The files are made by this test: with one missing, the run writes its
+ * own messages to `build/wheelwire/` and fails, and that file is moved into `src/test/resources/wheelwire/` unedited. A
+ * change meant to move these bytes re-makes both files that way, once on its tree the glass has been seen to equal the
+ * shell's truth on both lenses after every act and no frame has grown; a recording is never edited by hand.
  */
 class WheelStage4Test {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -149,7 +155,7 @@ class WheelStage4Test {
                 got
             }
             assertTrue(got.count { !it.startsWith("#") } > 20, "$h: the acts sent images (${got.size} lines)")
-            difference(want, got)?.let { fail("$h: the switcher's messages at stage 4 are not the tree's before DW: $it") }
+            difference(want, got)?.let { fail("$h: the switcher's messages at stage 4 differ from the recording: $it") }
         }
         if (missing.isNotEmpty()) fail(missing.joinToString("\n"))
     }

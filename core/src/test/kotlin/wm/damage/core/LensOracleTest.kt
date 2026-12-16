@@ -101,7 +101,7 @@ class LensOracleTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         fun firstDiff(a: Gray8, b: Gray8): String? {
             for (y in 0 until 480) for (x in 0 until 640) {
                 if (a[x, y] != b[x, y]) return "($x,$y) expected ${a[x, y]} got ${b[x, y]}"

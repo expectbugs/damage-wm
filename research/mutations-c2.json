@@ -26933,5 +26933,59 @@
   ],
   "note": "FIRMWARE.md §8.6, §8.9: a stretch handled after one of its beats' swells ended, but before §8.6's latest grid point not after the handling, is named — that grid point shows the swell's last ticks again (the simulator's lens off its base before the stretch's first swell)",
   "from": "K5S"
+ },
+ {
+  "id": "P8A-copy-dst-not-touched",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "                    touched.add(Touched(left, t.clip(), sub))\n                    appliedCopies.addLast(AppliedCopy(epoch, left, s.clip(), t.clip()))\n",
+    "                    appliedCopies.addLast(AppliedCopy(epoch, left, s.clip(), t.clip()))\n"
+   ]
+  ],
+  "tests": [
+   "*RollbackAndBatchCapTest*"
+  ],
+  "expect": [
+   "aRefusedFlushThatCarriesABoxNotchsCopyLeavesBothLensesTheTruth_P8a"
+  ],
+  "note": "POPOVER.md §7 (a): a replayed copy's destination is not in the flush's touched rects, so a refusal of the flush that carries a box notch's copy leaves the kept lines' old pixels on the glass",
+  "from": "P8a"
+ },
+ {
+  "id": "P8A-replay-marks-stay",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "                    moveCells(if (left) unknownL else unknownR, s, t)\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*RollbackAndBatchCapTest*"
+  ],
+  "expect": [
+   "aRefusedFlushBeforeABoxNotchsCopyLeavesBothLensesTheTruth_P8a"
+  ],
+  "note": "POPOVER.md §7 (b): a declared copy's replay leaves the unknown marks where they were, so an earlier flush refused while a box notch's copy is declared is not repaired where its pixels moved",
+  "from": "P8a"
+ },
+ {
+  "id": "P8A-rollback-carries-through-earlier-copies",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "                if (c.left != t.left || c.epoch <= a.epoch) continue\n",
+    "                if (c.left != t.left || c.epoch > a.epoch) continue\n"
+   ]
+  ],
+  "tests": [
+   "*RollbackAndBatchCapTest*"
+  ],
+  "expect": [
+   "aRefusedFlushBeforeABoxNotchsCopyLeavesBothLensesTheTruth_P8a"
+  ],
+  "note": "POPOVER.md §7 (b): a rollback carries the refused flush's rects through the copies applied BEFORE it, not after, so a box notch's copy that landed behind the refused flush keeps the old pixels where it moved them",
+  "from": "P8a"
  }
 ]

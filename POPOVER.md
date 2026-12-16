@@ -201,15 +201,16 @@ menu's close 438–732 B and its own first flush 938–943; every dismiss but on
 ask's checks 164, a radio ask's 210, a confirm's 124: since P7c a box's row pitch is never under its face's ink, so a row's
 text goes as draws). The kinds with no target: a chart's open 886–1,970 B; a picture card's open 810–854 B, its picture
 641–705 B in later flushes; the flushes after a notice's or an ask's open 1,102–1,288 B. The cases over their targets
-are the check's open set (`REPLAN.md`, The order from here): a card closed over the ask it came from, 3,246–4,279 B (4,077 at 352;
+are the check's open set (`REPLAN.md`, Open, not ordered): a card closed over the ask it came from, 3,246–4,279 B (4,077 at 352;
 a cached rect's growth stops at a nearer plane's lens boxes, so at the lifted dim the content's rects go as draws). Still open
 there, at 352 (the simulator's figures): the ask's own planned rect goes as pixels, 1,378 B (each lens's box of it runs 4×60 px
 into the cursor row's band, a nearer plane), and the content rects ship bases of 783 and 1,102 B (chiefly the rows whose
 records the ask's repaint drops, still lit beside its box; also one record the growth rule leaves in the base, and two
-fills); and a card's open
-at 416 and 480 (the cursor row's strip beside the card as pixels: on the content's plane one lens's box of it runs under
-the card's nearer plane). A notice's timer steps send its strings as draws, a scrolled body's too: the bottom rule's scroll
-mark stands inside the bar's inset, as the top rule's timer does (POP P7cF; `NoticeTimerRenderTest`). The plane
+fills); and the opens over 1,024 B at 416 / 480, each the same planned-rect case (for a card, the cursor row's strip
+beside it goes as pixels: on the content's plane one lens's box of it runs under the card's nearer plane): a card over
+its ask and a text card 1,040 / 1,070 B, a long deck 1,068 / 1,145, Files' card's first flush 1,035 at 480. A notice's
+timer steps send its strings as draws, a scrolled body's too: the bottom rule's scroll mark stands inside the bar's
+inset, as the top rule's timer does (POP P7cF; `NoticeTimerRenderTest`). The plane
 step is pinned by `OverlayCachedPaintTest`, not judged by the check. Modeled (LE 2M medians): 0.5–1.5 KB ~98 ms a flush, 3–6 KB ~276 ms.
 
 ## 4. Migration of the existing surfaces (inside the one build)
@@ -290,8 +291,9 @@ Claude path (a card or an ask from a session on the PC, the card from its notice
 category, Files' `Claude` location, a notch inside a box as one copy); P7w the boxes' width and the notice's header;
 P7 this record, `desktop --popover-check` and the selfcheck's leg; P7c a box's row pitch never under its face's ink (§3.9's
 cursor and notch lines); P7d a cached rect's growth stopped at a nearer plane's lens boxes (§3.9: the close over an ask lower,
-still over its bound); P8b an ask's rows bound on the glasses at stage 6 (§3.5). **Still spec, named here only:** the rest of the
-check's open set (`REPLAN.md`, The order from here); the rollback pin above (P8a); a menu's rows bound; the measured walk on the glasses (`tools/glassdrive.py`)
+still over its bound); P8a the rollback pins on the compositor's rig (§7); P8b an ask's rows bound on the glasses at stage 6
+(§3.5). **Still spec, named here only:** the rest of the check's open set (`REPLAN.md`, Open, not ordered); a menu's rows
+bound; the measured walk on the glasses (`tools/glassdrive.py`)
 and §3.9's per-gesture rows from it; PEEK; what P7w left not built; the MCP wrapper and the question-tool hook (§5.3).
 
 ## 9. Traps for the builder
