@@ -2537,16 +2537,20 @@ class Shell(
     private var docUnboundSaid: String? = null
 
     /** `FIRMWARE.md` §7.11 "A document": [v] as the list in front — its lines as rows, its top line the cursor (the
-     *  `DocModel`'s own `ListModel`, so the key holds while the model does) — where it lets the glasses draw its notches,
-     *  it has two top lines or more, and its scroll acceleration is off (a SET's step is one number: with it on the phone
-     *  draws every notch, said). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. */
+     *  `DocModel`'s own `ListModel`, so the key holds while the model does) — where text rows are in force (ladder stage
+     *  6: below it a document is never a list in front), it lets the glasses draw its notches, its scroll acceleration
+     *  is off (a SET's step is one number: with it on the phone draws every notch, said), and a window of its lines
+     *  stands round the top line (none with a figure in view or in a run of text too short: its notches are then the
+     *  phone's, and nothing waits for it — §8.9 "A document on text rows"). Its tap is report-only: the stock tap
+     *  reaches [WindowView.DocView.onTap] as today. */
     private fun docFront(w: DamageWindow, v: WindowView.DocView): WindowFront? {
-        if (!v.local || v.onPastEnd != null) return null
+        if (!windowRowsInForce() || !v.local || v.onPastEnd != null) return null
         val visible = kit.visibleLines(layoutOf(w), v)
         val why = if (v.accel()) "${w.title()}'s document is not bound — its scroll acceleration is on, and an entry's step is one number: the phone draws every notch" else null
         if (why != docUnboundSaid) { docUnboundSaid = why; if (why != null) journal.note("liststage", why) }
-        if (why != null || visible < 1 || v.lineCount() - visible + 1 < 2) return null
+        if (why != null || visible < 1) return null
         val shape = wm.damage.core.motion.DocShape(v.lineHeight, visible, v.stepLines().coerceAtLeast(1))
+        RowWindow.docAt(v.lineCount(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null
         val rows = WindowView.ListView(v.model.lines, v.lineCount, { g, i, r, _ -> v.paintLine(g, i, r) }, { _, _, _ -> }, { _ -> v.onTap() })
         return WindowFront(w, rows, WindowListView(w.id, w.levelDepth(), v.model.lines).also { it.title = w.title() }, DocFront(v, shape))
     }
@@ -2617,7 +2621,7 @@ class Shell(
             if (rb != null && rb.to.cursorOf(v.model.cursor) == null) { rb = null; cur.rebase = null }       // the cursor went past it: another
             if (rb == null) {
                 if (!out && (!quiet || b.withdrawnFor != null || b.patches.isNotEmpty() || b.reprogram != null)) return null
-                val to = w.due(v.model.cursor) ?: if (out) RowWindow(w.total, w.base, w.first, w.lo, w.hi, w.size) else return null
+                val to = w.due(v.model.cursor) ?: if (out) w.at(w.first) else return null
                 rb = rebaseOf(w, to, v, ct, 0)
             }
             if (!rb.paint.done) {
@@ -3005,7 +3009,7 @@ class Shell(
             val w = ms.window ?: return null
             val top = f.v.model.cursor
             if (w.cursorOf(top) != null) return null
-            val at = RowWindow.docAt(w.total, d.visible, top, w.size, fd.v.textLine) ?: return null
+            val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine) ?: return null
             return if (at.size != w.size) "the top line $top stands in a run of ${at.size} text lines, the staged window holds ${w.size}: a new staging round it" else null
         }
 
@@ -3433,23 +3437,17 @@ class Shell(
         // where 64 did not fit ([longSize])
         val longOf = "$lay $total ${region.first}..${region.last} ${stagingOf()}"
         val size = if (longFor == longOf) longSize else RowWindow.SIZE
-        // a document's lines are always a window, inside the run of text lines round its top line (§8.9 "A document on
-        // text rows"); none where a figure is in view or the run is too short: its notches are then the phone's, as today
+        // a document's lines are always a window, inside the run of text lines round its top line and of at most the size
+        // asked here (§8.9 "A document on text rows"); a document is in front only where that window stands ([docFront])
         val docW = if (this === windowList) windowList.docNow() else null
-        val win = if (docW != null) (if (rowsTok == null) null
-                else listBindPaint?.takeIf { it.window?.total == total && it.window?.size == size && it.layout == lay && it.doc == docW.shape }?.window
-                    ?: RowWindow.docAt(total, docW.shape.visible, docW.v.model.topLine, size, docW.v.textLine) ?: return false)
+        val win = if (docW != null) listBindPaint?.takeIf { it.window?.total == total && it.window?.cap == size && it.layout == lay && it.doc == docW.shape }?.window
+                ?: RowWindow.docAt(total, docW.shape.visible, docW.v.model.topLine, size, docW.shape.step, docW.v.textLine) ?: return false
             else if (rowsTok == null || form != wm.damage.core.motion.ListForm.STRIP_WINDOWS || total <= size) null
             else listBindPaint?.takeIf { it.window?.total == total && it.window?.size == size && it.layout == lay }?.window ?: RowWindow.of(total, lay, surface.view()?.model?.cursor ?: return false, size)
         val n = win?.size ?: total
         val what = "$lay $listD/$bandD $total/$n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
             (if (rowsWhy == null) " rows" else "") + (docW?.let { " doc ${it.shape}" } ?: "")
         if (listBindRefusedFor == what) return false
-        if (docW != null && rowsTok == null) {
-            listBindPaint = null
-            listBindRefused(what, "the document's lines are bound on text rows only (${rowsWhy ?: rowsOff}) — its notches go as today")
-            return false
-        }
         if (this === mainList && wheelBind.offered != null && mainWaitsForWheel == what) return false     // the wheel's wait, below
         // a row count the window form can never take is refused before any row
         // is painted, and keeps no rows — so no change of what they draw tries it again (that retry is for a list refused for

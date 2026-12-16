@@ -143,13 +143,18 @@ class ResidentRows {
 class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: Int, val size: Int = SIZE,
                 /** A document's window ([docAt]): which lines are text — the window never holds another, never wraps, and
                  *  may hold the whole document; null for a list's. */
-                val text: ((Int) -> Boolean)? = null) {
+                val text: ((Int) -> Boolean)? = null,
+                /** A document's: the size its staging asked for (64, or the space's smaller size) — the window round a top
+                 *  line in another run is of at most this many lines, so a short run between two figures does not shrink
+                 *  the windows after it — and its lines a notch, the least [margin] (a notch inside the bound lines
+                 *  never meets the staged edge before the window moves). */
+                val cap: Int = size, val step: Int = 0) {
     /** Moved by a rebase once its write is booked ([ListStaging.apply]). */
     var first = first
         internal set
     val count: Int get() = size - lo - hi
     /** How near an end of the bound rows the cursor may come before the window moves. */
-    val margin: Int get() = minOf(ResidentRows.REBASE_MARGIN, count / 4)
+    val margin: Int get() = maxOf(minOf(ResidentRows.REBASE_MARGIN, count / 4), step)
     init { if (text == null && total <= size) throw wm.damage.core.geom.LintError("a list of $total rows needs no window of $size") }
 
     /** The slot of the tables' entry [i]. */
@@ -168,14 +173,16 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
     fun due(row: Int): RowWindow? {
         val c = cursorOf(row)
         if (c != null && c >= margin && c < count - margin) return null
-        // a document's: round the top line inside its run of text lines, the same size, or none (a figure in view, a run of
-        // another size: [docAt]); clamped at the run's ends, so near an end of the document it does not move
-        if (text != null) return docAt(total, hi + 1, row, size, text)?.takeIf { it.size == size && it.first != first }
-            ?.let { RowWindow(total, base, it.first, lo, hi, size, text) }
+        // a document's: round the top line inside its run of text lines, of the size the staging asked for, or none (a
+        // figure in view, a run that holds another size: a new staging, [docAt]); clamped at the run's ends, so near an end
+        // of the document it does not move
+        if (text != null) return docAt(total, hi + 1, row, cap, step, text)?.takeIf { it.size == size && it.first != first }?.let { at(it.first) }
         val d = Math.floorMod(row - first, total)                        // the unrolled row of it nearest to the window
         val u = first + if (d - size < total - d) d else d - total
         return RowWindow(total, base, u - lo - count / 2, lo, hi, size)
     }
+    /** This window moved to [first]. */
+    fun at(first: Int): RowWindow = RowWindow(total, base, first, lo, hi, size, text, cap, step)
     /** The slots whose rows [to] holds and this window does not, in [to]'s order. */
     fun gained(to: RowWindow): List<Int> = (0 until size).filter { to.first + it !in first until first + size }.map { to.slotAt(it) }
 
@@ -199,10 +206,10 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
 
         /** `FIRMWARE.md` §8.9 "A document on text rows": the window of at most [cap] lines of a document of [total] lines
          *  with the top line [top] in the middle of its cursors — inside the run of [text] lines round the [visible] lines
-         *  from [top] (cut at a figure and at the document's ends), its cursor the top line (lo 0, hi [visible] − 1); null
-         *  where those lines hold a figure, or the run holds fewer than [visible] + 1 lines (one cursor). Reads at most
-         *  [cap] lines each side of the visible ones. */
-        fun docAt(total: Int, visible: Int, top: Int, cap: Int, text: (Int) -> Boolean): RowWindow? {
+         *  from [top] (cut at a figure and at the document's ends), its cursor the top line (lo 0, hi [visible] − 1), [step]
+         *  lines a notch; null where those lines hold a figure, or the run holds fewer than [visible] + 1 lines (one
+         *  cursor). Reads at most [cap] lines each side of the visible ones. */
+        fun docAt(total: Int, visible: Int, top: Int, cap: Int, step: Int, text: (Int) -> Boolean): RowWindow? {
             if (visible < 1 || top < 0 || top + visible > total || (top until top + visible).any { !text(it) }) return null
             var a = top
             while (a > 0 && top - a < cap && text(a - 1)) a--
@@ -212,7 +219,7 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
             if (size < visible + 1) return null
             val count = size - visible + 1
             val first = (top - count / 2).coerceIn(a, b - size)
-            return RowWindow(total, first, first, 0, visible - 1, size, text)
+            return RowWindow(total, first, first, 0, visible - 1, size, text, cap, step)
         }
     }
 }

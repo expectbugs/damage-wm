@@ -263,6 +263,197 @@ class DocumentRowsShellTest {
         println("S2a prose at 352 in Clear Sans (simulator, measured): ASCII ${bytes["ascii"]}; past Latin-1 ${bytes["curly"]}")
     }
 
+    /** One notch fired on both lenses and drawn by whichever holds it — the glasses where the document is bound and the
+     *  notch stays inside its staged lines, else the phone — then every lane done; true where the glasses drew it (a
+     *  COMMIT of its S on RIGHT). */
+    private suspend fun notchAny(r: WindowListShellTest.Rig, win: DocWin, eventId: Int, what: String): Boolean {
+        r.done("$what: before")
+        val top0 = r.onLoop { win.model.topLine }
+        val at = r.right.size
+        val s = r.fire(eventId)
+        r.until("$what: the top line moved from $top0") { r.onLoop { win.model.topLine } != top0 }
+        delay(1_500)
+        r.done("$what: after")
+        return r.since(at).any { ss -> ss.any { r.isCommit(it, s) } }
+    }
+
+    /** The window keeps the size it was asked at: a short run of text between two figures stages a window of its own
+     *  lines, and the run after it a window of 64 again (`FIRMWARE.md` §8.9 "A document on text rows": a run that holds
+     *  another size is a new staging). At 352 a Reader-shaped book passes a 10-line and a 24-line run between figures
+     *  (the top line stands in each), then scrolls on in a long run: the notches the glasses draw there and the window's
+     *  moves (the rebase's writes) are those of a session opened in that long run, which never met the short runs. */
+    @Test
+    fun aShortRunBetweenFiguresDoesNotShrinkTheWindowsAfterIt_S2a(): Unit = virtualTest {
+        // text 0..99, a figure 100..103, a 10-line run 104..113, a figure 114..117, a 24-line run 118..141, a figure
+        // 142..145, text to the end: from top line 60, 5 a notch, the top line stands at 105 (the 10-line run), at 120,
+        // 125 and 130 (the 24-line run), then at 150 in the long run
+        val figures = ((100 until 104) + (114 until 118) + (142 until 146)).toSet()
+        val long = 150
+        suspend fun inLongRun(r: WindowListShellTest.Rig, win: DocWin, what: String): Triple<Int, List<Boolean>, List<String>> {
+            r.windowBound("$what: bound in the long run")
+            val w = staging(r).window!!
+            val moves0 = r.notes("liststage").size
+            val drew = (0 until 12).map { k -> notchAny(r, win, CfwModes.EV_UPROLL, "$what: notch $k in the long run") }
+            val moves = r.notes("liststage").drop(moves0).filter { it.startsWith("window moved") }.map { it.substringBefore("; offered") }
+            return Triple(w.size, drew, moves)
+        }
+        val tops = ArrayList<Int>()
+        val sizes = ArrayList<Int>()
+        val passed = DocWin(400, figures).also { it.model.topLine = 60 }.let { win ->
+            val r = rig(win)
+            try {
+                r.up()
+                r.open("doc")
+                r.windowBound("Book in its first run")
+                while (r.onLoop { win.model.topLine } < long) {
+                    notchAny(r, win, CfwModes.EV_UPROLL, "towards the long run from ${r.onLoop { win.model.topLine }}")
+                    tops += r.onLoop { win.model.topLine }
+                    r.onLoop { r.shell.windowListBinding.staging?.window?.size }?.let { if (sizes.lastOrNull() != it) sizes += it }
+                }
+                assertEquals(long, r.onLoop { win.model.topLine }, "the top line at the long run's notch")
+                inLongRun(r, win, "after the short runs")
+            } finally { r.close() }
+        }
+        val fresh = DocWin(400, figures).also { it.model.topLine = long }.let { win ->
+            val r = rig(win)
+            try {
+                r.up()
+                r.open("doc")
+                inLongRun(r, win, "opened in the long run")
+            } finally { r.close() }
+        }
+        println("S2a short runs (simulator, DocumentRowsShellTest): top lines $tops, windows staged $sizes; in the long run " +
+            "after them ${passed.first} lines, ${passed.second.count { it }} of ${passed.second.size} notches the glasses', ${passed.third.size} move(s); " +
+            "opened there ${fresh.first} lines, ${fresh.second.count { it }} of ${fresh.second.size}, ${fresh.third.size} move(s)")
+        assertEquals(fresh, passed, "the long run's window, the notches the glasses drew and the window's moves, after the short runs and opened there")
+        assertTrue(105 in tops && 120 in tops && 130 in tops, "the top line stood in both short runs: $tops")
+        assertEquals(listOf(64, 10, 24, 64), sizes, "a window of each run's own size, then 64 again")
+        assertTrue(fresh.second.all { it } && fresh.third.isNotEmpty(), "in a session opened in the long run every notch is the glasses' and the window moves: $fresh")
+    }
+
+    /** A document whose top line has no window round it (a figure in view) is no list in front: Reader opened at a figure
+     *  at stage 6, the wheel's block is placed again (one more window: a cell more) while the figure stays in view, and
+     *  the document is bound once the figure leaves it. */
+    @Test
+    fun aDocumentAtAFigureIsNoListFrontAndTheWheelsBlockIsPlaced_S2a(): Unit = virtualTest {
+        val win = DocWin(200, figures = (100 until 110).toSet()).also { it.model.topLine = 95 }
+        val r = rig(win)
+        try {
+            r.up()
+            r.open("doc")
+            val base0 = assertNotNull(r.onLoop { r.shell.wheelBlockForTest() }, "the wheel's block placed at the start").base
+            r.onLoop { r.shell.register(WindowListShellTest.Win("w9", "W9")) }
+            r.until("the wheel's block placed again with the figure in view") { r.onLoop { r.shell.wheelBlockForTest()?.base?.let { it < base0 } == true } }
+            r.done("the block placed")
+            assertNull(r.onLoop { r.shell.windowFront() }, "a figure in view: no list in front")
+            assertEquals(95, r.onLoop { win.model.topLine }, "the figure still in view")
+            assertNull(r.onLoop { r.shell.windowListBinding.staging }, "nothing staged for the document at the figure")
+            r.onLoop { win.model.topLine = 110; r.shell.composeContent() }
+            r.windowBound("past the figure")
+            assertEquals(64, staging(r).window!!.size)
+        } finally { r.close() }
+    }
+
+    /** Below ladder stage 6 a document is never a list in front (his glasses read at stage 5): at stages 4 and 5, with
+     *  Reader's shape in front from its open through twenty notches down, five up and a page change (a jump of the top
+     *  line, as a chapter or a place taken moves it), `docFront` is null, no `liststage` note is written, and once it is
+     *  in front the shell sends no message of the bound-list kinds — mode 27's SET, CLEAR, LIST and LIST-RING, mode 28,
+     *  mode 26's COMMIT and DISCARD, and a SETTLE naming a list — on either lens. (The local rules close each burst of
+     *  heard notches with a SETTLE from stage 4 on, whatever is in front; with no list in front it names none, its list
+     *  byte `BIND_ALL`.) */
+    @Test
+    fun belowStage6ADocumentIsNoListFrontAndNothingBoundIsSent_S2a(): Unit = virtualTest {
+        fun kind(s: ByteArray): String? {
+            val m = s[0].toInt() and 0x7F
+            val sub = if (s.size > 1) s[1].toInt() and 0xFF else -1
+            return when {
+                m == CfwModes.BIND_MODE -> when (sub) { CfwModes.BIND_SET -> "SET"; CfwModes.BIND_CLEAR -> "CLEAR"; CfwModes.BIND_LIST -> "LIST"
+                    CfwModes.BIND_LIST_RING -> "LIST-RING"; else -> "mode ${CfwModes.BIND_MODE} sub $sub" }
+                m == CfwModes.VSCALE_MODE -> "mode ${CfwModes.VSCALE_MODE}"
+                m == CfwModes.MOTION_MODE && sub == CfwModes.MOTION_COMMIT -> "COMMIT"
+                m == CfwModes.MOTION_MODE && sub == CfwModes.MOTION_DISCARD -> "DISCARD"
+                m == CfwModes.MOTION_MODE && sub == CfwModes.MOTION_SETTLE -> (s[5].toInt() and 0xFF).takeIf { it != CfwModes.BIND_ALL }?.let { "SETTLE of list $it" }
+                else -> null
+            }
+        }
+        for (stage in listOf(4, 5)) {
+            val win = DocWin(400)
+            val r = WindowListShellTest.Rig(stage = stage, features = 0x1dff, text = CodeFace(), extra = listOf(win)).also { win.tx = it.ct }
+            try {
+                r.up()
+                val notes0 = r.notes("liststage").size
+                r.open("doc")
+                val at = r.right.size; val atLeft = r.left.size
+                val fronts = ArrayList<String>()
+                fun front(what: String) { r.onLoop { r.shell.windowFront() }?.let { fronts += "$what: ${it.id.words()}" } }
+                front("open")
+                for (k in 0 until 20) { notchAny(r, win, CfwModes.EV_UPROLL, "stage $stage: notch $k down"); front("notch $k down") }
+                for (k in 0 until 5) { notchAny(r, win, CfwModes.EV_DOWNROLL, "stage $stage: notch $k up"); front("notch $k up") }
+                assertEquals(75, r.onLoop { win.model.topLine }, "stage $stage: twenty notches down and five up by the phone")
+                r.onLoop { win.model.topLine = 250; r.shell.composeContent() }
+                r.done("stage $stage: a page change")
+                front("the page change")
+                val bound = (r.right.drop(at) + r.left.drop(atLeft)).flatMap { r.subs(it) }.mapNotNull { kind(it) }
+                assertEquals(emptyList(), fronts, "stage $stage: no document as the list in front")
+                assertEquals(emptyList(), r.notes("liststage").drop(notes0), "stage $stage: no liststage note")
+                assertEquals(emptyList(), bound, "stage $stage: no message of the bound-list kinds")
+            } finally { r.close() }
+        }
+    }
+
+    /** A list window whose rows are prose drawn through the shell's cached text, as a document's lines are, and whose
+     *  summary (its row on Main) is prose too. */
+    internal class TextListWin(val n: Int, private val prose: List<String>, private val face: FontSpec = FontSpec(Face.SYSTEM, 18)) :
+        DamageWindow("tl", "Quotes", IconKind.FILES) {
+        lateinit var tx: TextRasterizer
+        val model = wm.damage.core.shell.ListModel()
+        override fun view(): WindowView = WindowView.ListView(model, { n }, { g, i, r, _ ->
+            val off = ((r.h - tx.metrics(face).let { it.ascent + it.descent }) / 2).coerceAtLeast(0)
+            tx.draw(g, r.x + 16, r.y + off, "${prose[i % prose.size]} $i", face, Level.BODY)
+        }, { g, r, i -> g.fillRect(r.x + 4, r.y + 4, 8 + (i * 13) % 200, r.h - 8, 255) }, { })
+        override fun summary() = Summary(prose[0], detail = prose[2])
+        override fun saveState(): JsonObject = JsonObject(emptyMap())
+        override fun restoreState(state: JsonObject) {}
+    }
+
+    /** `ListStaging.rowPicture`'s faint raw pixels on a list that is no document: a window's list of prose rows with curly
+     *  quotes and dashes (PIECEs) on text rows at stage 6 — after a notch down and up the phone draws nothing in the rows
+     *  the notch drew (`WindowListShellTest.notch`). The bytes of Main's notch (its rows' summaries the same prose) and of
+     *  the window list's are printed: the first image after the fire and all of them to the notch's end on RIGHT
+     *  (simulator, measured). */
+    @Test
+    fun aWindowListsCurlyQuotesAreNotDrawnAgainAfterANotch_S2a(): Unit = virtualTest {
+        val win = TextListWin(20, CURLY)
+        val r = WindowListShellTest.Rig(stage = 6, features = 0x1dff, text = ClearSansText, extra = listOf(win)).also { win.tx = it.ct }
+        val bytes = ArrayList<String>()
+        try {
+            r.up()
+            r.until("Main bound") { r.onLoop { r.shell.slot0ForTest() == "main" && r.shell.mainBoundForTest().first != null } }
+            r.done("Main bound")
+            assertNotNull(r.onLoop { r.shell.mainBinding.staging }?.textRows, "Main on text rows")
+            val row0 = r.onLoop { r.shell.mainBoundForTest().second }
+            val atMain = r.right.size
+            try {
+                r.fire(CfwModes.EV_UPROLL)
+                r.until("Main's notch") { r.onLoop { r.shell.mainBoundForTest().second } != row0 }
+                delay(1_500)
+                r.done("Main's notch")
+            } finally { bytes += "Main's notch ${r.right.drop(atMain).map { it.size }}" }
+            r.open("tl")
+            r.windowBound("Quotes")
+            val ms = staging(r)
+            assertNotNull(ms.textRows, "the window list on text rows")
+            assertNull(ms.docShape, "a list, not a document")
+            for ((ev, what) in listOf(CfwModes.EV_UPROLL to "down", CfwModes.EV_DOWNROLL to "up")) {
+                val at = r.right.size
+                try { lists.notch(r, ev, "a notch $what on the quotes") } finally { bytes += "the window list's notch $what ${r.right.drop(at).map { it.size }}" }
+            }
+        } finally {
+            println("S2a rowPicture (simulator, measured, DocumentRowsShellTest), RIGHT's images from the fire to the notch's end: ${bytes.joinToString("; ")}")
+            r.close()
+        }
+    }
+
     companion object {
         val ASCII = listOf("It was a bright cold day in April,", "and the clocks were striking thirteen.", "Winston Smith, his chin nuzzled",
             "into his breast in an effort to escape", "the vile wind, slipped quickly through", "the glass doors of Victory Mansions,",

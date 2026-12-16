@@ -169,4 +169,26 @@ class ResidentRowsTest {
             Motion.Run(font, 30, 0, listOf(68 to 5))))
         assertEquals(4, ListStaging.rowGlyphs(row), "A, B, C and D; the space and code 0 draw nothing; a FILL is no glyph")
     }
+
+    /** §8.9 "A document on text rows": a document's window moves before a notch inside its bound lines would meet the
+     *  staged edge — its margin is at least its lines a notch. 8 lines shown, windows of 32 (where the space is short), 48
+     *  and 64 lines at 5, 7 and 8 lines a notch, each staged at a run's end (a figure there: the window clamped, its
+     *  cursor anywhere from 0) and walked 60 notches into the run, each window's move booked before the next notch: from
+     *  every cursor a whole notch stays inside the bound lines, down from the run's start and up from its end. */
+    @Test
+    fun aDocumentsMarginIsAtLeastItsStep_S2a() {
+        val text = { i: Int -> i in 100 until 4_000 }
+        for (cap in listOf(32, 48, 64)) for (step in listOf(5, 7, 8)) for (o in 0 until step) for (down in listOf(true, false)) {
+            val what = "$cap lines, $step a notch, ${if (down) "down from the run's start" else "up from its end"} + $o"
+            var top = if (down) 100 + o else 4_000 - 8 - o
+            var w = assertNotNull(RowWindow.docAt(5_000, 8, top, cap, step, text), what)
+            repeat(60) { k ->
+                val c = assertNotNull(w.cursorOf(top), "$what, notch $k: the top line $top bound")
+                val to = if (down) c + step else c - step
+                assertTrue(to in 0 until w.count, "$what, notch $k: from cursor $c of ${w.count} the notch meets the staged edge (margin ${w.margin})")
+                top += if (down) step else -step
+                w.due(top)?.let { w = it }
+            }
+        }
+    }
 }
