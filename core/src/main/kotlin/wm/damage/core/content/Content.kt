@@ -21,9 +21,8 @@ import wm.damage.core.windows.reader.Epub
  *                    side of the host server)
  *   ContentHostServer — serves LocalContent over TCP (Tailscale) to the phone
  *   RemoteContent  — the phone side: fetches from the PC and CACHES EVERY BOOK
- *                    LOCALLY ON OPEN, so losing the PC mid-read costs nothing
- *                    (Adam's explicit stage-1 requirement); falls back to the
- *                    cache entirely when the host is unreachable
+ *                    LOCALLY ON OPEN, so losing the PC mid-read costs nothing;
+ *                    falls back to the cache entirely when the host is unreachable
  *
  * Wire: length-prefixed JSON lines + raw byte blocks over TCP, token-gated.
  * Small and dependency-free; WSS can wrap the same framing later for the
@@ -32,8 +31,8 @@ import wm.damage.core.windows.reader.Epub
 @Serializable
 data class BookMeta(
     val id: String, val title: String, val author: String, val bytes: Long, val file: String,
-    /** Library folder, relative, '/'-separated, "" = root (archive/REFINEMENT.md §3a,
-     *  2026-08-31: folders are folders — a series in a subfolder stays a
+    /** Library folder, relative, '/'-separated, "" = root (archive/REFINEMENT.md §3a:
+     *  folders are folders — a series in a subfolder stays a
      *  category, not a burst into the main list). Additive with a default so
      *  an older cached listing or an older peer still decodes. */
     val folder: String = "",
@@ -43,7 +42,7 @@ interface ContentProvider {
     /** List the library. Throws on hard failure (callers surface it). */
     fun library(): List<BookMeta>
 
-    /** [library], but [fresh] asks the source itself and waits for it (§72): for an explicit
+    /** [library], but [fresh] asks the source itself and waits for it: for an explicit
      *  open of a book the cached listing may not have yet. A local library is always fresh. */
     fun library(fresh: Boolean): List<BookMeta> = library()
 
@@ -51,9 +50,9 @@ interface ContentProvider {
     fun openBook(id: String): Path
 
     /** The local copy of [id] could not be READ (a cut or damaged file):
-     *  forget it so the next open fetches afresh (round 3 R5). Callers pass
+     *  forget it so the next open fetches afresh. Callers pass
      *  only failures a refetch can fix — a deterministic parse failure is
-     *  not one (round 4). No-op where there is no cache. */
+     *  not one. No-op where there is no cache. */
     fun invalidate(id: String) {}
 }
 
@@ -98,8 +97,8 @@ private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 @Serializable private data class Probe(val t: String = "")
 
 @Serializable private data class Hello(val t: String = "hello", val token: String, val proto: Int = 1)
-/** The hello as the host reads it (build S1-1, P2): the shared token, or on a loopback arrival the local secret in
- *  `local` (C§10.6). The clients' own [Hello] is unchanged, so nothing new is sent to an old host. */
+/** The hello as the host reads it: the shared token, or on a loopback arrival the local secret in
+ *  `local` (C§10.6). The clients' own [Hello] has no `local`, so nothing new is sent to an old host. */
 @Serializable private data class HostHello(val t: String = "hello", val token: String = "", val proto: Int = 1, val local: String = "")
 @Serializable private data class LibraryMsg(val t: String = "library", val books: List<BookMeta>)
 @Serializable private data class GetMsg(val t: String = "get", val id: String)
@@ -110,15 +109,15 @@ private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 @Serializable private data class IconBlobMsg(
     val t: String = "iconblob", val w: Int, val h: Int, val len: Int,
     /** The serving theme's identity — the phone wipes its cache on a change
-     *  (review 2026-09-01: a theme-less phone cache showed the old desktop
+     *  (a theme-less phone cache would show the old desktop
      *  theme forever). Additive: an old peer ignores it. */
     val theme: String = "",
 )
 
-/** Blocking theme-icon resolution for serving (2026-09-01): the desktop's
+/** Blocking theme-icon resolution for serving: the desktop's
  *  ThemeIcons implements it. Null = a CLEAN miss (the phone may cache it);
  *  a transient failure THROWS and is answered as err — the phone retries
- *  (review 2026-09-01: failures must never be cached as misses). */
+ *  (failures must never be cached as misses). */
 interface IconResolver {
     fun resolve(name: String, sizePx: Int): wm.damage.core.gfx.Gray8?
     fun themeId(): String = ""
@@ -162,7 +161,7 @@ class ContentHostServer(
     private val icons: IconResolver? = null,
     /** Build W (dec. B.4): which arrivals are answered at all; the strict default refuses the bus network. */
     private val reach: wm.damage.core.net.ReachGate = wm.damage.core.net.ReachGate(wm.damage.core.net.Side.PHONE),
-    /** Build S1-1, P2 (C§9.1): the `app` lane — a connection that sends `{"t":"app",…}` after the hello becomes a
+    /** C§9.1: the `app` lane — a connection that sends `{"t":"app",…}` after the hello becomes a
      *  client of the PC's record. Null: refused in band, as an old host refuses it. */
     private val app: wm.damage.core.app.AppNet? = null,
     /** C§10.6: the local secret, read once per hello (a file deleted under a running client refuses its next
@@ -170,7 +169,7 @@ class ContentHostServer(
     private val localSecret: () -> String? = { null },
     /** Whether a connection arrived on loopback, where alone the local secret is taken; tests model another arrival. */
     private val onLoopback: (Socket) -> Boolean = ::arrivedOnLoopback,
-    /** The address to bind; null = every address, as today (the reach gate judges each arrival). Tests bind loopback. */
+    /** The address to bind; null = every address (the reach gate judges each arrival). Tests bind loopback. */
     private val bindAddress: java.net.InetAddress? = null,
 ) : AutoCloseable {
     @Volatile private var server: ServerSocket? = null
@@ -188,7 +187,7 @@ class ContentHostServer(
                     if (running) Log.e("content-host", "accept failed", e)
                     break
                 }
-                // the reach gate, before a byte is read (build W, dec. B.4): a refusal is closed unread
+                // the reach gate, before a byte is read: a refusal is closed unread
                 if (!reach.admit(client, "content host")) { closeRefused(client); continue }
                 clients.add(client)
                 Thread({
@@ -211,7 +210,7 @@ class ContentHostServer(
                 val inp = DataInputStream(it.getInputStream().buffered())
                 val out = DataOutputStream(it.getOutputStream().buffered())
                 val hello = json.decodeFromString(HostHello.serializer(), inp.readJson())
-                // the shared token as today (its holder is his phone, C§10.9), then on a loopback arrival only the
+                // the shared token (its holder is his phone, C§10.9), then on a loopback arrival only the
                 // local secret as the device `local` (C§10.6); both compared in constant time
                 val local = if (hello.local.isEmpty()) null else localSecret()
                 val peer = when {
@@ -234,7 +233,7 @@ class ContentHostServer(
                 while (running) {
                     val line = inp.readJson()
                     // typed dispatch on the t discriminator — substring matching
-                    // against raw JSON was review round 1's misroute finding
+                    // against raw JSON would misroute
                     when (val t = json.decodeFromString(Probe.serializer(), line).t) {
                         "tmux" -> {
                             val tp = tmux
@@ -249,8 +248,8 @@ class ContentHostServer(
                             return
                         }
                         "app" -> {
-                            // build S1-1 (P2): the connection becomes a client of the PC's record; this frame is
-                            // the lane's own hello (`proto: 3`, dec. A.4)
+                            // the connection becomes a client of the PC's record; this frame is
+                            // the lane's own hello (`proto: 3`)
                             val lane = app
                             if (lane == null) {
                                 out.sendJson(json.encodeToString(ErrMsg.serializer(),
@@ -273,7 +272,7 @@ class ContentHostServer(
                             return
                         }
                         "icon" -> {
-                            // theme icons for the phone (2026-09-01): resolved
+                            // theme icons for the phone: resolved
                             // blocking on this session thread. A CLEAN miss
                             // answers len 0 (the phone caches it); a resolve
                             // FAILURE answers err so the phone retries — the
@@ -301,7 +300,7 @@ class ContentHostServer(
                         }
                         "library" -> {
                             // a scan failure answers in-band: dropping the session
-                            // would show on the phone as "PC gone" (round 3)
+                            // would show on the phone as "PC gone"
                             val books = try {
                                 provider.library()
                             } catch (e: Exception) {
@@ -316,7 +315,7 @@ class ContentHostServer(
                             val get = json.decodeFromString(GetMsg.serializer(), line)
                             // resolve, size AND open BEFORE the header goes out: a
                             // stale-listing miss or an unreadable file answers
-                            // cleanly in-band and keeps the session (round 4 #5)
+                            // cleanly in-band and keeps the session
                             val (stream, size) = try {
                                 val p = provider.openBook(get.id)
                                 val size = Files.size(p)          // size BEFORE open: nothing to leak
@@ -338,10 +337,10 @@ class ContentHostServer(
                             out.flush()
                         }
                         else -> {
-                            // cross-version law (R3#2): a NEWER client's lane
+                            // cross-version law: a NEWER client's lane
                             // request must get an in-band refusal, never a
-                            // closed session — the 0.15 host closing on the
-                            // new "win" lane is what made the phone flap every
+                            // closed session — a host that closes on a lane
+                            // it does not know makes the phone flap every
                             // 2 s. Upgrade controls are single JSON frames, so
                             // the stream stays aligned after the answer.
                             Log.w("content-host", "unknown request t='$t' — refused in-band")
@@ -372,9 +371,9 @@ class ContentHostServer(
  * cached listing; openBook() copies the book into [cacheDir] the first time it
  * is opened, then always reads the local copy.
  *
- * R-b H2: the PC's reach is the app lane's (its paced ping, `AppClient`), said in
- * the link cell by the health view (`PhoneHealth`); this provider no longer keeps
- * a banner of its own, decided by its last book request. A request the PC refuses
+ * The PC's reach is the app lane's (its paced ping, `AppClient`), said in
+ * the link cell by the health view (`PhoneHealth`); this provider keeps no
+ * banner of its own. A request the PC refuses
  * in-band is said through [onNotice]; every failure reaches its caller.
  */
 class RemoteContent(
@@ -382,9 +381,9 @@ class RemoteContent(
     private val port: Int,
     private val token: String,
     private val cacheDir: Path,
-    /** Called with the detail of a request the PC refused in-band (round 4 #1). */
+    /** Called with the detail of a request the PC refused in-band. */
     private val onNotice: (String) -> Unit = {},
-    /** §72: a background refresh found a listing different from the cached one it had served,
+    /** A background refresh found a listing different from the cached one it had served,
      *  so the shelf should be asked again. Called on the refresh's own thread. */
     private val onLibraryChanged: () -> Unit = {},
 ) : ContentProvider {
@@ -394,7 +393,7 @@ class RemoteContent(
     private class HostRefused(detail: String) : IllegalStateException(detail)
 
     /** A LOCAL disk failure inside a host exchange — not the host's fault, so
-     *  it must not be mistaken for an IOException from the link (round 4 #4). */
+     *  it must not be mistaken for an IOException from the link. */
     private class CacheWriteFailed(cause: IOException) :
         IllegalStateException("cache write failed: ${cause.message}", cause)
 
@@ -414,13 +413,13 @@ class RemoteContent(
         }
     }
 
-    /** One background refresh of the listing at a time (§72). */
+    /** One background refresh of the listing at a time. */
     private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** CACHE FIRST (§72, 2026-11-08). With a cached listing, answer from it at once and ask
+    /** CACHE FIRST. With a cached listing, answer from it at once and ask
      *  the PC in the background: the fresh listing replaces the cache, and the next call
-     *  returns it. A PC that is off, out of reach or out of memory no longer leaves the shelf
-     *  blank for the OS's whole connect give-up (2026-11-07: 01:03:20 → 01:05:30, 130 s), nor
+     *  returns it. A PC that is off, out of reach or out of memory does not leave the shelf
+     *  blank for the OS's whole connect give-up (130 s, measured), nor
      *  the book a session restores, whose restore reads the listing first. Only a device with
      *  no cache waits for the host. */
     override fun library(): List<BookMeta> {
@@ -430,7 +429,7 @@ class RemoteContent(
             Thread({
                 try {
                     // a fresh listing that differs from what was served is pushed to the shelf, so
-                    // a book added on the PC appears without a second visit (the second review)
+                    // a book added on the PC appears without a second visit
                     if (fetchLibrary() != cached) onLibraryChanged()
                 } catch (e: Exception) {
                     Log.w("content", "background library refresh: ${e.message} — the cached listing stays")
@@ -465,7 +464,7 @@ class RemoteContent(
         lib.books
     } catch (e: Exception) {
         // NO SILENT FAILURES: the fallback is deliberate, but it must be LOUD —
-        // a wrong token looked identical to "PC off" in review round 1
+        // a wrong token would look identical to "PC off"
         Log.e("content", "host library failed (${e.message}) — using the cache")
         val cached = cachedLibrary()
         if (cached.isEmpty()) throw IllegalStateException(
@@ -476,7 +475,7 @@ class RemoteContent(
 
     private fun writeLibraryCache(lib: LibraryMsg) {
         Files.createDirectories(cacheDir)
-        // unique tmp (#B6): two concurrent refreshes must not interleave
+        // unique tmp: two concurrent refreshes must not interleave
         // writes into one file and then move a torn listing into place
         val tmp = libCache.resolveSibling("library.json.${System.nanoTime()}.tmp")
         try {
@@ -499,7 +498,7 @@ class RemoteContent(
 
     fun isCached(id: String): Boolean = cachedExisting(id) != null
 
-    /** The cache keeps the REAL extension (#B3): the reader dispatches epub vs
+    /** The cache keeps the REAL extension: the reader dispatches epub vs
      *  txt on it, and a `.book` suffix would send zip bytes down the text path. */
     private fun cachePath(id: String, ext: String): Path =
         cacheDir.resolve("books").resolve("$id.$ext")
@@ -515,7 +514,7 @@ class RemoteContent(
     }
 
     /** The extension the PC serves the book under, from the cached listing —
-     *  authoritative, unlike a byte sniff (round 4 #2: a text file beginning
+     *  authoritative, unlike a byte sniff (a text file beginning
      *  "PK" would otherwise be cached as an epub forever). */
     private fun extFromListing(id: String): String? =
         cachedLibrary().firstOrNull { it.id == id }?.file
@@ -525,7 +524,7 @@ class RemoteContent(
     override fun openBook(id: String): Path = cachedExisting(id) ?: fetchBook(id)
 
     // copy-on-open: fetch the whole book to LOCAL STORAGE first, so a PC drop
-    // mid-read never disrupts (Adam, stage-1 requirement). Streamed in chunks
+    // mid-read never disrupts. Streamed in chunks
     // — a big book must never build a heap-sized array (OOM is an Error and
     // would skip every catch on the reader path).
     private fun fetchBook(id: String): Path = withHost { inp, out ->

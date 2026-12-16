@@ -1,9 +1,9 @@
 package wm.damage.core.text
 
 /**
- * User-directed typography (2026-08-31, Adam's ask — and a recorded REVERSAL
+ * User-directed typography (a recorded REVERSAL
  * of §Type's "the system face is not negotiable per window": chrome and Main
- * now follow a GLOBAL font/size/style setting, and every app can override
+ * follow a GLOBAL font/size/style setting, and every app can override
  * font/size/style for its own content, each choice previewed in its own face
  * in the Settings window).
  *

@@ -44,15 +44,15 @@ data class FontMetrics(val ascent: Int, val descent: Int, val lineHeight: Int)
 
 /** A face role + pixel size + weight. Roles map to concrete files per platform.
  *  [raw] = exempt from every [StyleTransform] — the Settings previews that
- *  must show a CANDIDATE font exactly as chosen (Style.kt, 2026-08-31). */
+ *  must show a CANDIDATE font exactly as chosen (Style.kt). */
 data class FontSpec(val face: Face, val sizePx: Int, val bold: Boolean = false, val italic: Boolean = false,
     val raw: Boolean = false)
 
 /**
- * The locked typeface assignments — DESIGN.md §Type, decided 2026-08-18 from
- * the 1x comparison sheets. These are the DEFAULTS: since 2026-08-31 (Adam's
- * recorded reversal of "the system face is not negotiable") Settings can remap
- * chrome+Main globally and each app's content per app, via Style.kt transforms
+ * The locked typeface assignments — DESIGN.md §Type, decided from the 1x
+ * comparison sheets. These are the DEFAULTS: Settings can remap chrome+Main
+ * globally and each app's content per app (the recorded reversal of "the
+ * system face is not negotiable"), via Style.kt transforms
  * — always choosing from these four loaded faces.
  */
 enum class Face(val family: String, val role: String) {
@@ -78,7 +78,7 @@ object DrawnStrings {
         while (i < text.length) {
             // whole code points: a surrogate pair is one glyph, and asking the
             // rasterizer about a lone surrogate would refuse a glyph a face
-            // can actually draw (round 5)
+            // can actually draw
             val cp = text.codePointAt(i)
             i += Character.charCount(cp)
             if (cp in 0x20..0x7E || cp in 0xA0..0xFF) continue
@@ -96,14 +96,14 @@ object DrawnStrings {
  * Greedy word wrap against real measured widths. Words longer than the width
  * break mid-word (long content stays long — it wraps, never disappears).
  *
- * 2026-09-05 (`HANDOFF.md` §32): the decision for a candidate line is taken
+ * The decision for a candidate line is taken
  * from an ADDITIVE estimate — the measured widths of its words plus spaces —
  * whenever the estimate is clearly inside or clearly outside the width, and
  * from an exact measure of the whole candidate only inside a band of
- * [ESTIMATE_SLACK_PX] either side of it. The old loop measured every
- * candidate: one platform measure per WORD of a book, and on Android each of
- * those is a shaping pass over a string nothing has seen before. Each
- * distinct word is now measured once.
+ * [ESTIMATE_SLACK_PX] either side of it. Measuring every candidate costs one
+ * platform measure per WORD of a book, and on Android each of those is a
+ * shaping pass over a string nothing has seen before; here each distinct
+ * word is measured once.
  *
  * Why the result is the same. Within a word the measure is exact (the word
  * is measured whole, ligatures and all). Across a space the only difference
@@ -135,8 +135,8 @@ object Wrap {
             for (word in paragraph.split(' ')) {
                 var w = word
                 while (true) {
-                    // POP P6bF (review item 7): a long word on an empty line is decided on a head of it ([head]), never measured
-                    // whole a line at a time — an agent's long unbroken run cost the loop its whole rest per line, twice over
+                    // a long word on an empty line is decided on a head of it ([head]), never measured whole a line at a
+                    // time — an agent's long unbroken run would cost the loop its whole rest per line, twice over
                     if (line.isEmpty() && w.length > HEAD) {
                         val (cut, fitW) = head(w, font, r, width)
                         if (cut == w.length) { line.append(w); lineW = fitW; break }
@@ -166,7 +166,7 @@ object Wrap {
                     // single word wider than the line: hard-break it. cut floors
                     // at 1 so progress is GUARANTEED — a glyph wider than the
                     // whole line ships oversize rather than spinning forever
-                    // (review round 1 traced an infinite loop at cut == 0)
+                    // (a cut of 0 would be an unbounded loop)
                     var cut = w.length
                     while (cut > 1 && r.measure(w.substring(0, cut), font) > width) cut--
                     out.add(w.substring(0, cut))
@@ -183,16 +183,16 @@ object Wrap {
         return out
     }
 
-    /** POP P6bF: the first window of [head], in chars; it doubles until it measures past twice the width. */
+    /** The first window of [head], in chars; it doubles until it measures past twice the width. */
     private const val HEAD = 32
 
     /**
-     * POP P6bF (review item 7): [w] on an empty line, as the hard break below decides it — its length and width where the whole
+     * [w] on an empty line, as the hard break below decides it — its length and width where the whole
      * of it fits, else the cut that break makes (the longest head that fits, at least one char) and -1 — searched below an end
      * of [w] that measures past TWICE the width, never over the whole rest a line at a time (its cost grew with the square of
      * the run). The margin is not slack: a head is not always narrower than a longer one (AWT lays out a string holding a
      * combining mark on its kerning path, so the mark can make it a few pixels narrower), but no longer head comes back from
-     * past twice the width. Below that end the break's own downward search runs as it was: the same lines (`WrapWindowTest`).
+     * past twice the width. Below that end the break's own downward search runs: the same lines (`WrapWindowTest`).
      */
     private fun head(w: String, font: FontSpec, r: TextRasterizer, width: Int): Pair<Int, Int> {
         var lo = 0                                       // a head known to fit (0: none)

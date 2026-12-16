@@ -30,8 +30,8 @@ class FidTracker {
 
     /** Call after ANY mode-7 sub-0 clear: it resets the FIRMWARE's fid ring,
      *  flags AND lastFid, so the host resets its issued-set and its gap
-     *  baseline with it — the next fid establishes a fresh sequence (review
-     *  round 2 #1, round 3 D2). The shadow stays seeded; sub-0 does not
+     *  baseline with it — the next fid establishes a fresh sequence. The
+     *  shadow stays seeded; sub-0 does not
      *  touch pixels. */
     fun resync() {
         issued.clear()
@@ -40,7 +40,7 @@ class FidTracker {
 
     /** An encode or its write failed AFTER taking fids [from]..: the glasses
      *  never saw them. Forget them and restore the gap baseline and the
-     *  seeded flag (round 4/5). */
+     *  seeded flag. */
     fun rewind(lastBefore: Int?, from: Int, seededBefore: Boolean = seeded) {
         issued.removeIf { it >= from && it <= Geometry.FID_MAX }
         last = lastBefore
@@ -116,8 +116,8 @@ class FidAllocator(start: Int = Geometry.FID_MIN) {
 
     /** Restart at FID_MIN after an out-of-band mode-7 clear — used when a
      *  flush would otherwise SPAN the 0xFFFE wrap (a mode-7 clear cannot ride
-     *  inside a mode-8 batch, so the whole flush re-encodes post-wrap; review
-     *  round 3 D2). Pair with FidTracker.resync(). */
+     *  inside a mode-8 batch, so the whole flush re-encodes post-wrap). Pair
+     *  with FidTracker.resync(). */
     fun restart() {
         next = Geometry.FID_MIN
         wrapPending = false

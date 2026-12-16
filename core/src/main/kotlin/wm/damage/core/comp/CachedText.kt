@@ -12,9 +12,8 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.TextureCache
 
 /**
- * Text through the firmware's texture cache — `HANDOFF.md` §40, Adam's ruling
- * of 2026-09-05 ("adopt it as far as it goes"); the CFW's modes 12/13/14
- * (`patches/texture_cache.c`, modeled byte-exactly by `GlassFirmwareSim`).
+ * Text through the firmware's texture cache, adopted as far as it goes; the CFW's
+ * modes 12/13/14 (`patches/texture_cache.c`, modeled byte-exactly by `GlassFirmwareSim`).
  *
  * The shape. A [GlyphAtlas] renders a resolved font's glyphs
  * ONCE each, through the host's own rasterizer, into an advance-width box the
@@ -25,7 +24,7 @@ import wm.damage.core.wire.TextureCache
  * font the glasses HOLD is blitted from those same glyph images, pixel for
  * pixel as the firmware will draw it (source 0 skipped — the TRANSPARENT
  * option — every other level through the LUT `s × top / 15`), and recorded
- * as a [TextDraw]; everything else draws as before. The compositor, for a
+ * as a [TextDraw]; everything else the host draws. The compositor, for a
  * dirty rect, builds what the glasses would hold after a BASE delta — the
  * composed pixels with every pixel a draw writes black — and the recorded
  * draws on top of it, and ONLY when that equals each lens's truth byte for
@@ -33,21 +32,20 @@ import wm.damage.core.wire.TextureCache
  * (`Compositor.emitCached`). So the path is exact by construction and
  * opportunistic by construction: a font not on the glasses, a character its
  * table holds no glyph for, something painted over the text after it was
- * drawn — each simply stays pixels. Since APK 0.64 what lies UNDER a draw's
+ * drawn — each simply stays pixels. What lies UNDER a draw's
  * box (a rule, a lit cell) rides the base: the base is black only where a
- * draw writes ([blit]'s `hole`), where it used to be black over the whole
+ * draw writes ([blit]'s `hole`), not over the whole
  * box, and a rect whose base then carries lit pixels is priced against the
  * pixels it replaces (`dearer`), so text on a lit field ships as draws only
  * when that is the cheaper message.
  *
- * WHICH glyphs (`HANDOFF.md` §73, 2026-11-09): the ones the face has drawn.
- * Until then a face was packed whole — every Latin-1 code on a v2 table,
- * 13–18 KB a face of which a day draws a fifth; the cache held seven faces
- * and repacked on every window change with all text as pixels for seconds.
- * Now [CachedText] notes every character each face draws
+ * WHICH glyphs: the ones the face has drawn. A face packed whole — every
+ * Latin-1 code on a v2 table — is 13–18 KB of which a day draws a fifth; the
+ * cache would hold seven faces and repack on every window change with all
+ * text as pixels for seconds. So [CachedText] notes every character each face draws
  * ([CachedText.codesFor]), the atlas packs a face with those, a character it
  * was not packed with is the host's pixels on the flush that reveals it (the
- * path a code no table can hold has always taken), and the face then GAINS
+ * path a code no table can hold takes too), and the face then GAINS
  * it off the gesture path: the record appended at the cache's end, the
  * table's entry rewritten in place ([GlyphAtlas.extend]), live once the
  * glasses hold both ([GlyphAtlas.promote]).
@@ -55,10 +53,9 @@ import wm.damage.core.wire.TextureCache
  * Depth planes. Modes 13/14 ignore the batch's "lenses differ" bit and draw
  * at one x into each lens's shadow (`zlib_glue.c`), so a contract-1 draw is
  * always flat: a rect on a depth plane ships as a flat base widened by the
- * disparity, the draws at their nominal x and one per-lens copy (§41,
- * `Compositor.emitCachedAt`). Contract 2 places every draw per lens (modes
- * 17/18, the last paragraph below). This comment said "disparity 0 only"
- * until 0.64; that had not been true since §41.
+ * disparity, the draws at their nominal x and one per-lens copy
+ * (`Compositor.emitCachedAt`). Contract 2 places every draw per lens (modes
+ * 17/18, the last paragraph below).
  *
  * What changes visibly: cached text advances by integer glyph widths (with
  * the platform's pair kerning as adjust bytes since Phase 2 — the same glyph
@@ -80,16 +77,16 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     /**
      * One packed font: its table, one image per table entry (the tofu where the entry holds no
      * glyph), the box height every glyph shares, the rendered glyphs and tofu a repack re-places
-     * without rendering again (§47), and the bytes it took (dedup makes that an upper bound).
+     * without rendering again, and the bytes it took (dedup makes that an upper bound).
      *
-     * Since `HANDOFF.md` §73 a face holds only the glyphs it was packed with: [packed] says which
+     * A face holds only the glyphs it was packed with: [packed] says which
      * table entries name a real glyph, and it is the ONLY thing that separates a glyph from the
      * tofu downstream — belief ([CachedText.blit]) and the wire (`TextureCache.layout`) both
      * resolve an entry to whatever image it names, so a code drawn through the cache without
      * being packed is a hollow box on the lens that no proof can see. Hence the constructor's
      * check, and the recorder's split on [packs]. [needEnd] is the end of the highest packed byte
      * this entry's table or glyph records need: a face that gained glyphs has records ABOVE its
-     * table, so "the table is acked" stopped meaning "the font is on the glasses".
+     * table, so "the table is acked" does not mean "the font is on the glasses".
      *
      * Immutable: a face that gains glyphs gets a new Entry (`measure` reads entries off the loop).
      */
@@ -131,7 +128,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
 
     /**
      * A face's glyphs appended and its table patched in the builder's image, waiting for the
-     * glasses to hold both (`HANDOFF.md` §73). [entry] is the face as it will stand — the same
+     * glasses to hold both. [entry] is the face as it will stand — the same
      * table offset, the new entries — and it replaces the live one ([promote]) only after the
      * message carrying the last of [spans] is acked ([ackedAt] = the count of acked upload
      * messages then, -1 before). At most one per face.
@@ -172,7 +169,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
      *  nothing a retry or an eviction can change — for the life of this atlas. */
     private val extBroken = HashSet<FontSpec>()
 
-    /** One packed icon (§41): its cache offset and the 4-bit image. */
+    /** One packed icon: its cache offset and the 4-bit image. */
     class ImageEntry(val offset: Int, val image: TextureCache.Image, val bytes: Int)
     private val images = HashMap<Any, ImageEntry>()
     private val refusedImages = HashSet<Any>()
@@ -208,11 +205,11 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     /** Packed bytes queued for the glasses — the upload watermark. */
     var sentBytes = builder.guard
         private set
-    /** Packed bytes the glasses have ACKED (§41): a font whose bytes end
+    /** Packed bytes the glasses have ACKED: a font whose bytes end
      *  below this is on the glasses whatever the setting did since. */
     var ackedBytes = builder.guard
         private set
-    /** Upload messages acked over this atlas's life, never reset (`HANDOFF.md` §73): the
+    /** Upload messages acked over this atlas's life, never reset: the
      *  read-back gate is owed by this as well as by [ackedBytes], because a message that only
      *  rewrites table entries acks without moving a byte mark. */
     var ackedMsgs = 0
@@ -229,8 +226,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
 
     /** What one acked upload message wrote — image ranges, appended bytes and table spans alike (a
      *  cache write is a plain copy at an offset) — and whether the message was itself a re-send
-     *  (0.64: the record a count shortfall needs to write a message once more; before it nothing
-     *  kept what a message wrote past its ack, nor a promoted extension's spans). [n] is the
+     *  (the record a count shortfall needs to write a message once more). [n] is the
      *  atlas's count of acked messages with this one. */
     class Acked(val n: Int, val writes: List<IntRange>, val resend: Boolean) {
         val bytes: Int get() = writes.sumOf { it.last - it.first + 1 }
@@ -243,7 +239,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     val resendsQueued: Int get() = resends.size
 
     /**
-     * Queue image [ranges] of the layout that stands to be written once more (0.64: the glasses
+     * Queue image [ranges] of the layout that stands to be written once more (the glasses
      * acked a message and their generation count did not move for it). Returns the bytes queued.
      * [takeUpload] cuts them into messages of their own, from the image AS IT STANDS at the cut.
      * A range outside the packed bytes is refused loudly; an empty one, or one equal to a range
@@ -291,7 +287,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     private fun render(spec: FontSpec, codes: java.util.BitSet): Face {
         val t0 = System.nanoTime()
         try { return renderTimed(spec, codes) } finally {
-            wm.damage.core.text.TextProfile.faceRenders.incrementAndGet()          // package G (E4): the `slow` note's count
+            wm.damage.core.text.TextProfile.faceRenders.incrementAndGet()          // the `slow` note's count
             wm.damage.core.text.TextProfile.faceRenderNs.addAndGet(System.nanoTime() - t0)
         }
     }
@@ -343,7 +339,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
             BooleanArray(n) { i -> (i + TextureCache.FIRST_CHAR).toChar() in glyphs }, builder.used)
     }
 
-    /** C4 K3F (decisions D85 1 (b)): resident [spec]'s entry as it would stand with every ASCII character beside what it
+    /** Resident [spec]'s entry as it would stand with every ASCII character beside what it
      *  packs — what a private face block is laid from, so a letter the atlas only gains later is in the block. Nothing is
      *  packed or uploaded and the entry the recorder reads does not change. Null for a face not here. */
     fun withAscii(spec: FontSpec): Entry? = entries[spec]?.let { cur ->
@@ -360,15 +356,15 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     /** The bytes [spec] took when it was packed, with whatever it gained since; 0 when it is not resident. */
     fun bytesOf(spec: FontSpec): Int = (pending[spec]?.entry ?: entries[spec])?.bytes ?: 0
 
-    /** §47: forget every refusal — the shell retries a refused face once the
+    /** Forget every refusal — the shell retries a refused face once the
      *  faces around it have gone stale enough to evict (a refusal is a
      *  short-cut past re-pricing, never a verdict for the session). */
     fun unrefuseAll() { refused.clear(); refusedImages.clear(); extRefused.clear() }
 
     /**
      * Render and pack [spec] with the glyphs for [codes] — the characters the face has drawn
-     * (`CachedText.codesFor`; `HANDOFF.md` §73: a face packed whole is 13–18 KB of which a day
-     * draws a fifth, and the cache held seven). False, and remembered, when it does not fit
+     * (`CachedText.codesFor`: a face packed whole is 13–18 KB of which a day
+     * draws a fifth, and the cache would hold seven). False, and remembered, when it does not fit
      * what is left (a fit is first come, first served). Glyphs are rendered at full level; the
      * draw's LUT dims them. Every table entry is filled: a code outside [codes] names the tofu
      * and is the host's to draw until [extend] gives it a glyph.
@@ -405,7 +401,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     }
 
     /**
-     * `HANDOFF.md` §73: give a resident [spec] glyphs for the codes of [codes] it lacks. The
+     * Give a resident [spec] glyphs for the codes of [codes] it lacks. The
      * records go at the end of the packed bytes and the face's table entries are rewritten in
      * place in the builder's image (`TextureCache.Builder.extendFont`); the entry the recorder
      * and the compositor read does NOT change here — the glasses do not hold the bytes yet —
@@ -485,7 +481,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     }
 
     /**
-     * §47 (2026-09-12): rebuild the cache with only [keepFonts] and
+     * Rebuild the cache with only [keepFonts] and
      * [keepImages], in that order — the fonts first, heaviest first, then
      * the icons into what they leave. Every offset changes, so the caller
      * has ALREADY taken every font and icon off the live sets (the glasses
@@ -497,7 +493,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
      * costs room); one that somehow does not is refused loudly, not kept
      * half-placed. Returns the bytes in use after the rebuild.
      *
-     * An extension on its way is folded into its face FIRST (`HANDOFF.md` §73): the rebuild
+     * An extension on its way is folded into its face FIRST: the rebuild
      * below re-places each kept face's glyphs at new offsets, and an extension folded after it
      * would put the old layout's table offset back over the rebuilt entry.
      */
@@ -533,7 +529,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
      * the message that carries the last appended bytes when they fit, so an extension is
      * normally a single flush. Never an empty message.
      *
-     * 0.64: ranges queued by [resend] follow in messages of their OWN — never sharing one with
+     * Ranges queued by [resend] follow in messages of their OWN — never sharing one with
      * first-time bytes, so the ack of such a message says "a re-send" and nothing else. A normal
      * upload's messages are byte-identical to what they were without a re-send queued.
      */
@@ -541,7 +537,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
         val exts = pending.values.filter { !it.handedOut }
         if (builder.used <= sentBytes && exts.isEmpty() && resends.all { it.handedOut }) return emptyList()
         // refused BEFORE anything is cut: under 9 B a message cannot hold one aligned unit behind
-        // its own bytes, and the cut used to throw part-way with chunk ends already recorded
+        // its own bytes, and the cut would throw part-way with chunk ends already recorded
         if (maxMessage < builder.messageOverhead + builder.writeOverhead + 4)
             throw LintError("cache chunk size $maxMessage leaves no room for data")
         val all = builder.content()
@@ -611,11 +607,11 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
 
     /** The layout these chunks belong to. A repack — or a lapse that forgets the upload — re-lays
      *  the packed bytes out, so a chunk handed out before it carries bytes the glasses would now
-     *  be given at different offsets: its ack must not move this layout's watermark (2026-09-15,
-     *  the second review — 12 old chunks' acks used to consume 12 new chunk ends, and every font
-     *  below that mark went live while the glasses held the old bytes). Since `HANDOFF.md` §73 a
-     *  REWIND is a new generation too: the messages cut before it are cut again from the acked
-     *  mark, and the ack of an old one still in flight would otherwise complete a new one. */
+     *  be given at different offsets: its ack must not move this layout's watermark (old chunks'
+     *  acks would consume new chunk ends, and every font below that mark would go live while the
+     *  glasses held the old bytes). A REWIND is a new generation too: the messages cut before it
+     *  are cut again from the acked mark, and the ack of an old one still in flight would
+     *  otherwise complete a new one. */
     var uploadGen = 0
         private set
 
@@ -640,7 +636,7 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     }
 
     /** The messages past the acked watermark may or may not have landed (the link ended
-     *  with their acks owed — §54 — or the setting went off under them): they go again from
+     *  with their acks owed, or the setting went off under them): they go again from
      *  that mark, and so does the table patch of every extension not yet promoted. A cache
      *  write is a plain copy at an offset, so one that did land is rewritten with its own bytes. */
     fun rewindToAcked() {
@@ -665,56 +661,55 @@ class GlyphAtlas(private val base: TextRasterizer, val v2: Boolean = false, val 
     companion object {
         /** DEL (127) is in the table but is no glyph: the table entry is tofu. */
         const val LAST_GLYPH = 126
-        /** §41: icons take at most a quarter of a 64 KiB cache — a lens icon is ~0.4–1 KB
+        /** Icons take at most a quarter of a 64 KiB cache — a lens icon is ~0.4–1 KB
          *  packed, a row icon ~150 B; fonts are where the bytes are. */
         const val IMAGE_BUDGET = 16 * 1024
 
         /** The codes a cached run may hold: 32..126 on a v1 atlas, Latin-1 on a v2 one but DEL, the C1
          *  controls and the soft hyphen — codes the platform draws as nothing, which the table could only
-         *  hold as the tofu box (2026-09-15 review); the host draws them as it always did. */
+         *  hold as the tofu box; the host draws them. */
         fun cacheableCode(c: Int, v2: Boolean): Boolean =
             if (v2) c in TextureCache.FIRST_CHAR..TextureCache.LAST_CHAR2 && c !in 127..159 && c != 0xAD
             else c in TextureCache.FIRST_CHAR..LAST_GLYPH
 
-        /** Every code a table of this contract can hold a glyph for — a whole face, as an atlas
-         *  packed every face before `HANDOFF.md` §73. The shell never asks for this; tools and
-         *  tests that want a face with nothing left to gain do. */
+        /** Every code a table of this contract can hold a glyph for — a whole face. The shell
+         *  never asks for this; tools and tests that want a face with nothing left to gain do. */
         fun allCodes(v2: Boolean): java.util.BitSet = java.util.BitSet().also { b ->
             for (c in TextureCache.FIRST_CHAR..TextureCache.LAST_CHAR2) if (cacheableCode(c, v2)) b.set(c)
         }
     }
 }
 
-/** One icon blitted from the cache into the shell's surface (§41). */
+/** One icon blitted from the cache into the shell's surface. */
 class ImageDraw(val rect: Rect, val key: Any, val x: Int, val y: Int, val level: Int)
 
 /** One string blitted from the atlas into the shell's surface. [rect] is
  *  the glyph boxes' union — exactly the pixels the blit could have touched. [keep] > 0 marks a
- *  run that FOLLOWS a character the host drew in the same string (`HANDOFF.md` §73): the first
+ *  run that FOLLOWS a character the host drew in the same string: the first
  *  [keep] columns from the run's pen may hold that character's ink (a rasterizer's mask runs
  *  past the advance — an `f`, most of an italic face). [keepEnd] is the same for a run that
  *  PRECEDES a host-drawn character: its last columns may hold that character's ink — a glyph
  *  whose mask starts left of its pen, or one a pair kern tucked in.
  *
- *  Until 0.63 the compositor's base blacked a draw's whole box and these columns were the
- *  exception it left as composed. Since 0.64 the base is black only where a draw writes
- *  ([CachedText.blit]'s `hole`), so the two fields no longer steer the base, and the proof's
- *  verdict does not depend on them. They are still recorded and still read: they say which
- *  columns 0.63 already left to the base, which is how the price guard tells a rect that shipped
- *  as draws on 0.63 from one that proves only since 0.64 (`Compositor.oldBox`, `dearer`). */
+ *  The base is black only where a draw writes ([CachedText.blit]'s `hole`), so the two fields
+ *  do not steer the base, and the proof's verdict does not depend on them. The price guard
+ *  reads them: they say which columns a whole-box base (a draw's whole box black but for these)
+ *  leaves to the base, which is how it tells a rect that would prove under that rule from one
+ *  that proves only because the base is black just where a draw writes (`Compositor.oldBox`,
+ *  `dearer`). */
 class TextDraw(val rect: Rect, val text: String, val spec: FontSpec, val x: Int, val y: Int, val level: Int,
     val keep: Int = 0, val keepEnd: Int = 0) : PaintDraw
 
-/** C4 K3a: one thing a row's paint drew, in paint order (`CachedText.survey`'s paint list) — what `RowRecords.describe`
+/** One thing a row's paint drew, in paint order (`CachedText.survey`'s paint list) — what `RowRecords.describe`
  *  makes a ROWS record's items of: a text run the atlas holds ([TextDraw]), an icon ([IconDraw]), a fill ([FillDraw]). */
 sealed interface PaintDraw
 
-/** C4 K3a: an icon `IconPaint.blit` drew with its corner at ([x], [y]): the [w]×[h] 4-bit [levels] the blit left on the
- *  surface where its bitmap has ink (0 elsewhere and off the surface). C4 K4b: [words] — a text run's ink, its glyph boxes cut
+/** An icon `IconPaint.blit` drew with its corner at ([x], [y]): the [w]×[h] 4-bit [levels] the blit left on the
+ *  surface where its bitmap has ink (0 elsewhere and off the surface). [words]: a text run's ink, its glyph boxes cut
  *  by the picture's edge: another picture at every change of the line. */
 class IconDraw(val x: Int, val y: Int, val w: Int, val h: Int, val levels: ByteArray, val words: Boolean = false) : PaintDraw
 
-/** C4 K3a: a `Gray8.fillRect` of [v] (8-bit, as the surface holds it) over [rect], clipped to the surface it was drawn on. */
+/** A `Gray8.fillRect` of [v] (8-bit, as the surface holds it) over [rect], clipped to the surface it was drawn on. */
 class FillDraw(val rect: Rect, val v: Int) : PaintDraw
 
 /**
@@ -728,13 +723,13 @@ class FillDraw(val rect: Rect, val v: Int) : PaintDraw
 class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.IconRecorder {
     @Volatile var atlas: GlyphAtlas? = null
     @Volatile var live: Set<FontSpec> = emptySet()
-    /** Icons the glasses hold (§41), by key. */
+    /** Icons the glasses hold, by key. */
     @Volatile var liveImages: Set<Any> = emptySet()
     @Volatile var target: Gray8? = null
 
     private class ImageInfo(val image: TextureCache.Image, var uses: Int, var usage: Long, var lastUse: Long = 0L)
 
-    /** §47: a frame counter — bumped by [endFrame], stamped on every draw —
+    /** A frame counter — bumped by [endFrame], stamped on every draw —
      *  so the shell can tell a face the current window keeps drawing from
      *  one the previous window left behind. */
     @Volatile var useClock = 0L
@@ -758,11 +753,11 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     fun frameImageDraws(): List<ImageDraw> = synchronized(draws) { imageDraws.toList() }
 
     /**
-     * §41: an icon through the cache. Seen on the target or a relayed temp
+     * An icon through the cache. Seen on the target or a relayed temp
      * it is counted (packed once drawn twice — a thumbnail scrolled past
      * once must not take the fonts' room); held by the glasses it blits
      * from the packed image through the firmware's LUT and is recorded;
-     * anything else and the caller paints it as before.
+     * anything else and the caller paints it.
      */
     override fun drawIcon(g: Gray8, key: Any, bm: Gray8, x: Int, y: Int, lv: Int): Boolean {
         val onTarget = g === target
@@ -820,7 +815,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     fun lastRectOf(spec: FontSpec): Rect? = synchronized(seen) { lastRect[spec] }
 
     /** Pixels (glyph-box area) [spec] has drawn onto the target so far —
-     *  the atlas packs the heaviest faces first (§41). */
+     *  the atlas packs the heaviest faces first. */
     private val usage = HashMap<FontSpec, Long>()
     fun usageOf(spec: FontSpec): Long = synchronized(seen) { usage[spec] ?: 0L }
 
@@ -831,10 +826,10 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     fun endFrame() { synchronized(draws) { draws.clear(); imageDraws.clear() }; useClock++ }
 
     /** A new session's atlas starts from what THIS session draws. With [keepUse] (a session whose
-     *  atlas was carried across the rebuild, `HANDOFF.md` §73) the frame stamps and the icons
-     *  stay: [useClock] keeps counting across sessions, so a cleared stamp read every resident
-     *  face and icon as stale at once and the first full-cache grow after a kept rebuild evicted
-     *  what was in use (2026-11-09 12:06:36 on glass: a repack 0.57 s after "kept … 0 B to go
+     *  atlas was carried across the rebuild) the frame stamps and the icons
+     *  stay: [useClock] keeps counting across sessions, so a cleared stamp would read every resident
+     *  face and icon as stale at once and the first full-cache grow after a kept rebuild would evict
+     *  what is in use (measured on glass: a repack 0.57 s after "kept … 0 B to go
      *  again", 77.6 KB re-sent). The characters each face has drawn ([chars]) are never cleared
      *  here: they are content, not session state. */
     fun clearSeen(keepUse: Boolean = false) = synchronized(seen) {
@@ -843,7 +838,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     }
 
     /**
-     * `HANDOFF.md` §73: every code 32..255 each face has drawn on the target or a relayed temp
+     * Every code 32..255 each face has drawn on the target or a relayed temp
      * — what the atlas packs a face with ([codesFor]) and extends it by. Guarded by the [seen]
      * lock; kept for the life of the process (a fresh atlas packs each face with everything it
      * is known to draw, instead of learning it again one character at a time after every
@@ -882,12 +877,12 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     fun charsOf(spec: FontSpec): java.util.BitSet = synchronized(seen) { chars[spec]?.clone() as? java.util.BitSet ?: java.util.BitSet() }
 
     /**
-     * The codes the atlas packs [spec] with (`HANDOFF.md` §73): exactly what the face has drawn,
+     * The codes the atlas packs [spec] with: exactly what the face has drawn,
      * plus ALL TEN DIGITS once it has drawn one (a clock, a counter, a percentage shows a new
      * digit every minute; ten glyphs are ~0.8 KB), plus the space, plus every capital once the
      * face is plainly running text. Nothing else is closed over:
      * measured on the 35 faces of a scripted walk, a face packed this way is 3 KB where its
-     * whole Latin-1 table was 16, and the cache holds the day's faces instead of seven.
+     * whole Latin-1 table is 16, and the cache holds the day's faces instead of seven.
      */
     fun codesFor(spec: FontSpec): java.util.BitSet {
         val set = charsOf(spec)
@@ -904,22 +899,21 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
 
     /** The live entry for [spec] in [a] — the atlas the CALLER read, once: the field is
      *  `@Volatile` and a swap between two reads (a v1 atlas for a v2 one at a session rebuild)
-     *  would index a 96-entry table with a Latin-1 code (2026-09-15, second review). */
+     *  would index a 96-entry table with a Latin-1 code. */
     private fun liveEntry(spec: FontSpec, a: GlyphAtlas? = atlas): GlyphAtlas.Entry? =
         if (spec in live) a?.entry(spec) else null
 
     /**
-     * `HANDOFF.md` §73: with cached text ON, text is laid out by the CACHE's metric from the first
+     * With cached text ON, text is laid out by the CACHE's metric from the first
      * measure — the sum of each character's own advance (what a glyph's cached image is as wide
      * as) plus the pair kerns a cached run carries — whether or not the face is on the glasses
-     * yet. Until then `measure` followed the live state: the host's whole-string measure while a
-     * face was pixels, the per-glyph sum once it was live, and the second is the wider (each
+     * yet. A `measure` that followed the live state would give the host's whole-string measure while a
+     * face is pixels and the per-glyph sum once it is live, and the second is the wider (each
      * advance is rounded up on its own: +15..25 px on a 65-character line of the Reader's face,
-     * measured on AWT; the phone's paint is sub-pixel too). No layout was re-derived at the
-     * change, so a book wrapped at its restore — before its face was uploaded — had lines past
-     * their width the moment the face went live, and `Draw.fit` CUT them with the continuation
-     * mark: content lost (seen on the simulator, old build and new, 2026-11-09). A face packed
-     * with what it draws is live far more of the time, so this could not stay.
+     * measured on AWT; the phone's paint is sub-pixel too). No layout is re-derived at that
+     * change, so a book wrapped at its restore — before its face was uploaded — would have lines past
+     * their width the moment the face went live, and `Draw.fit` would CUT them with the continuation
+     * mark: content lost (seen on the simulator).
      *
      * The shell sets it from the Global `Cached text` row before the first layout of a session
      * and re-derives every wrap when the row changes. While it is on, a face that is NOT live is
@@ -927,8 +921,8 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
      * cache's pen position), so `measure` equals what `draw` advances in every state — not live,
      * live, live with characters the host still draws. A caret, a styled run or an underline
      * placed at `measure` of the text before it lands where that text ends, and nothing on screen
-     * moves when a face goes live. (Drawn whole by the host, a face that was not live came out a
-     * few pixels narrower than it measured: found by the review of §73.)
+     * moves when a face goes live. (Drawn whole by the host, a face that is not live would come out
+     * a few pixels narrower than it measures.)
      */
     @Volatile var cacheMetric = false
 
@@ -963,8 +957,8 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     /** The end of the unit of text starting at [i] that the host must be handed WHOLE: one code
      *  point (both halves of a surrogate pair), the marks and selectors that belong to it, what a
      *  zero-width joiner ties on, and the second of two regional indicators. Handed out one
-     *  UTF-16 unit at a time — as a live face's text was until §73's review — a pair reached the
-     *  host as two unpaired surrogates and a mark was drawn with no letter under it. */
+     *  UTF-16 unit at a time, a pair would reach the host as two unpaired surrogates and a mark
+     *  would be drawn with no letter under it. */
     private fun unitEnd(text: String, i: Int): Int {
         val first = text.codePointAt(i)
         var j = i + Character.charCount(first)
@@ -1046,7 +1040,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
 
     override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) {
         val log = surface.paintLog ?: return drawText(surface, x, y, text, font, level)
-        surface.paintLog = null          // C4 K3a: what the host draws here is text, never one of the row's fills
+        surface.paintLog = null          // what the host draws here is text, never one of the row's fills
         try { drawText(surface, x, y, text, font, level) } finally { surface.paintLog = log }
     }
 
@@ -1066,17 +1060,17 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         val a = atlas                                  // one read: the field can be swapped under us
         val e = liveEntry(font, a)
         if (e == null) {
-            if (onRelay) surveyMissed?.add(font to text)   // C3 TXBF: [survey]'s caller counts a face it cannot record
+            if (onRelay) surveyMissed?.add(font to text)   // [survey]'s caller counts a face it cannot record
             if (!cacheMetric) { base.draw(surface, x, y, text, font, level); return }
-            // §73: not live, and the cache's metric is in force — the host draws each unit where
+            // not live, and the cache's metric is in force — the host draws each unit where
             // the cache will ([layout]), so what is drawn is as wide as it measures
             layout(text, font, metricV2) { s, end, ux, _ ->
                 if (end - s > 1 || text[s] != ' ') base.draw(surface, x + ux, y, text.substring(s, end), font, level)
             }
             return
         }
-        // §41: the runs the atlas holds blit from it and are recorded; everything else is the
-        // host's, and the base delta carries its pixels. Since `HANDOFF.md` §73 the split is the
+        // the runs the atlas holds blit from it and are recorded; everything else is the
+        // host's, and the base delta carries its pixels. The split is the
         // ENTRY's: a run holds only codes [e] packs — a code outside the contract's range (an
         // arrow, a dash), one the face was not packed with yet, and one it has no glyph for are
         // all the host's, and nothing downstream can tell a packed code from the tofu, so this is
@@ -1119,8 +1113,8 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
 
     /** One unit the host draws (a character [GlyphAtlas.Entry] does not pack: a dash, an ellipsis). Under a paint survey
      *  ([surveyPaint]) it is also recorded as a small picture — the 4-bit levels the draw changed, cut to their ink — so a
-     *  row that holds one stays text (C4 K3F, decisions D85 1: `RowRecords.describe` makes it a PIECE). Ink outside the box
-     *  read here is in no record; the description's pixel check then refuses the row, as before. */
+     *  row that holds one stays text (`RowRecords.describe` makes it a PIECE). Ink outside the box
+     *  read here is in no record; the description's pixel check then refuses the row. */
     private fun hostUnit(surface: Gray8, x: Int, y: Int, unit: String, font: FontSpec, level: Int, onRelay: Boolean) {
         val list = surveyPaint.takeIf { onRelay } ?: return base.draw(surface, x, y, unit, font, level)
         val x0 = maxOf(0, x - HOST_OVERHANG_PX)
@@ -1131,7 +1125,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     }
 
     /** What [draw] changes of [surface] inside [bw]×[bh] from ([bx], [by]) (clipped), recorded in a survey's paint [list] as a
-     *  small picture — the 4-bit levels, cut to their ink — moved by ([dx], [dy]): a character the host draws, and C4 K4b a
+     *  small picture — the 4-bit levels, cut to their ink — moved by ([dx], [dy]): a character the host draws, and a
      *  polygon, an ellipse, a copied picture ([paintLog]) and a run whose glyph boxes leave the temp ([cachedRun]). A 0
      *  drawn over ink (a picture's 0 is transparent: a glyph's faint edge on the lens band's rule) goes before it as fills. */
     private fun inked(list: MutableList<PaintDraw>, surface: Gray8, bx: Int, by: Int, bw: Int, bh: Int, dx: Int, dy: Int, words: Boolean = false, draw: () -> Unit) {
@@ -1161,7 +1155,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     private fun cachedRun(surface: Gray8, px: Int, y: Int, run: String, e: GlyphAtlas.Entry, font: FontSpec, level: Int,
         kern: (Char, Char) -> Int, onTarget: Boolean, onRelay: Boolean, keep: Int, keepEnd: Int) {
         val (inkL, inkR) = inkSpan(run, e, kern)      // the rect is the INK's, not the pen's
-        // C4 K4b: under a paint survey a run whose boxes leave the temp (a lens line whose glyph box passes the band's bottom) is
+        // under a paint survey a run whose boxes leave the temp (a lens line whose glyph box passes the band's bottom) is
         // no text draw; what it draws there goes into the paint as a picture, so the row's other runs stay text
         surveyPaint?.takeIf { onRelay && !relayKeep.contains(Rect(px + relayDx + inkL, y + relayDy, inkR - inkL, e.lineH)) }?.let { list ->
             return inked(list, surface, px + inkL, y, inkR - inkL, e.lineH, relayDx, relayDy, words = true) { blit(surface, px, y, run, e, level, kern) }
@@ -1198,17 +1192,17 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
      *  staging's relay counts them). */
     private var surveyed: ArrayList<TextDraw>? = null
     private var surveyCounted = false
-    /** C3 TXBF: set while a [survey] that asks for them runs — each draw on the relay of a face with no live atlas entry
+    /** Set while a [survey] that asks for them runs — each draw on the relay of a face with no live atlas entry
      *  (drawn as pixels, so no run is recorded for it), as its face and text: what the probe `txbench` says it skipped. */
     private var surveyMissed: MutableList<Pair<FontSpec, String>>? = null
-    /** C4 K3a: set while a [survey] that asks for it runs — the paint in order: its text runs, and the icons and fills
+    /** Set while a [survey] that asks for it runs — the paint in order: its text runs, and the icons and fills
      *  its relay temps report ([via] sets their [Gray8.paintLog]). */
     private var surveyPaint: MutableList<PaintDraw>? = null
     private var relayDx = 0
     private var relayDy = 0
     private var relayKeep = Rect(0, 0, 0, 0)
 
-    /** §41: draws into [tmp] inside [block] are recorded as if at ([dx],
+    /** Draws into [tmp] inside [block] are recorded as if at ([dx],
      *  [dy]) on the target — a slide paints its strip into a temp and blits
      *  it there next, and the strips are where a notch's bytes are. Only a
      *  draw whose whole box lands inside [keep] (the band, in target
@@ -1221,8 +1215,8 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         try { return block() } finally { relay = prev; relayDx = pdx; relayDy = pdy; relayKeep = pk; tmp.paintLog = log }
     }
 
-    /** C4 K3a: [tmp]'s fills and icons into a survey's paint [list], moved by ([dx], [dy]) as its text runs are; an icon
-     *  as the levels its blit left where its bitmap has ink. C4 K4b: a polygon, an ellipse and a copied picture as their ink
+    /** [tmp]'s fills and icons into a survey's paint [list], moved by ([dx], [dy]) as its text runs are; an icon
+     *  as the levels its blit left where its bitmap has ink. A polygon, an ellipse and a copied picture as their ink
      *  ([inked]). */
     private fun paintLog(list: MutableList<PaintDraw>, tmp: Gray8, dx: Int, dy: Int) = object : wm.damage.core.gfx.PaintLog {
         override fun fill(x: Int, y: Int, w: Int, h: Int, v: Int) { list += FillDraw(Rect(x + dx, y + dy, w, h), v and 0xFF) }
@@ -1237,7 +1231,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     }
 
     /**
-     * C3 X2T item 4 (the review's 5): [block] paints into [tmp] as through [via] (whole, at no offset), and the text runs
+     * [block] paints into [tmp] as through [via] (whole, at no offset), and the text runs
      * the atlas holds are returned in a list of their own — and NOTHING else changes: no face seen, no use or usage, no
      * character noted (no atlas cue), no unpacked count, no icon use (an icon drawn here does not count towards its
      * packing: a thumbnail shown once stays unpacked), no record in the frame's lists. What a screen's text is, for
@@ -1245,11 +1239,11 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
      */
     fun survey(tmp: Gray8, block: () -> Unit): List<TextDraw> = survey(tmp, false, block)
 
-    /** C3 DM-2b: [survey] — [counted]: and the draws counted as the staging's relay (`Shell.NO_RECORDS`) counts them (a
+    /** [survey] — [counted]: and the draws counted as the staging's relay (`Shell.NO_RECORDS`) counts them (a
      *  face seen, its characters noted, an icon's use counted, so the atlas learns what Main's rows draw; no unpacked
      *  count, no record in the frame's lists) — what Scramble's cells are made from while Main's rows are painted for a staging. */
     fun survey(tmp: Gray8, counted: Boolean, block: () -> Unit, missed: MutableList<Pair<FontSpec, String>>? = null,
-               /** C4 K3a: and the whole paint in order (its text runs, `IconPaint.blit`, `Gray8.fillRect`) appended here. */
+               /** And the whole paint in order (its text runs, `IconPaint.blit`, `Gray8.fillRect`) appended here. */
                paint: MutableList<PaintDraw>? = null): List<TextDraw> {
         val prev = surveyed; val pc = surveyCounted; val pm = surveyMissed
         val pp = surveyPaint
@@ -1273,7 +1267,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     }
 
     /** [r] on the target is about to be repainted whole: every record inside
-     *  it is stale (§41 — a stale record only costs the proof, but a slide's
+     *  it is stale (a stale record only costs the proof, but a slide's
      *  settle repaints its whole band, and two records for one row would
      *  refuse the band for nothing). Records straddling [r] are dropped too. */
     fun dropRecords(r: Rect) = synchronized(draws) {
@@ -1282,7 +1276,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
     }
 
     /** A painter that decides for itself what it repaints has just filled [rects] and drawn them
-     *  again (0.64 R1: the whole-panel mode's own repaint, `Shell.paintExclusiveDelta`): of the
+     *  again (the whole-panel mode's own repaint, `Shell.paintExclusiveDelta`): of the
      *  records taken BEFORE that paint ([olderDraws], [olderImages] — [frameDraws] and
      *  [frameImageDraws] as they stood), those that overlap one of [rects] describe what the paint
      *  covered and are dropped; what the paint itself recorded stays. By identity: a record is a
@@ -1329,7 +1323,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
         /** The codes one cached run holds: with a kerning adjust between every pair the string is
          *  2 × 128 − 1 = 255 bytes, the u8 length (a 255-code run could need 509 and went to pixels). */
         const val MAX_RUN = 128
-        /** An icon is packed once it has been drawn this often (§41). */
+        /** An icon is packed once it has been drawn this often. */
         const val PACK_AFTER_USES = 2
         /** Icons remembered between grows, oldest out first. */
         const val MAX_SEEN_IMAGES = 256
@@ -1343,7 +1337,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
          *  follows it: both rasterizers render a glyph into a mask 4 px wider than the advance
          *  (`AwtText`, `AndroidText`). Measured on AWT: with these columns left to the base no
          *  line's proof fails for a host-drawn character in any of the four locked faces, the
-         *  italic included (`HANDOFF.md` §73). */
+         *  italic included. */
         const val HOST_OVERHANG_PX = 4
 
         /** The firmware's image draw (`cfw_texture_render`, TRANSPARENT): the
@@ -1378,9 +1372,8 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
          * before the next glyph, so the pen is not monotonic and its final value is not the
          * furthest edge: a kern more negative than the following glyph's width puts ink outside
          * a rect sized from the advance, and ink outside a declared rect is never sent and no
-         * check can see it (`CLAUDE.md`, §27). A recorded rect is a promise, so the record takes
-         * this (2026-09-15, the third review; §61.4 had reasoned the case unreachable with the
-         * locked faces — it is, but the rect no longer depends on that).
+         * check can see it (`CLAUDE.md`). A recorded rect is a promise, so the record takes
+         * this (the locked faces never reach the case, but the rect does not depend on that).
          */
         fun inkSpan(text: String, e: GlyphAtlas.Entry, kern: (Char, Char) -> Int = { _, _ -> 0 }): Pair<Int, Int> {
             var px = 0
@@ -1405,7 +1398,7 @@ class CachedText(val base: TextRasterizer) : TextRasterizer, wm.damage.core.gfx.
          * back to k. Returns the pen advance. Shared by the recorder and the
          * compositor's re-render so the two can never disagree.
          *
-         * [hole] (0.64) is the base's rule: a surface of [g]'s size that is set to 0 at every
+         * [hole] is the base's rule: a surface of [g]'s size that is set to 0 at every
          * pixel this draw writes, in the same iteration that writes it. The compositor passes
          * the BASE of a cached rect there while it builds the proof's surface in [g], so a
          * pixel is black in the base exactly when a draw writes it, and the base's holes and the

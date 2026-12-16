@@ -12,15 +12,15 @@ import wm.damage.core.gfx.Gray8
  * (`DESIGN.md` §5.2/§5.3).
  *
  * 🔴 **Why a DETECTOR and not something each window declares.** A `CanvasView`
- * owns its own damage, and until 2026-09-05 a canvas scroll was
- * `paint(); damage(content)` — every row moved, so the truth diff correctly
- * found the whole content area changed and sent it. MEASURED: a tmux scroll
+ * owns its own damage, and left to itself a canvas scroll is
+ * `paint(); damage(content)` — every row moves, so the truth diff correctly
+ * finds the whole content area changed and sends it. MEASURED: a tmux scroll
  * shipped 7.4–10.8 KB, and 6–12 KB flushes measure a **median 1193 ms** on the
  * glasses (n=277 isolated flushes in the production journal, implying ~6.9 KB/s
- * on the wire). A list scroll, which has always declared its shift, ships
+ * on the wire). A list scroll, which declares its shift, ships
  * 72–2,215 B. Detecting it here means every canvas window gets the cheap path
- * without knowing this file exists — the one Adam reported, the ones beside it,
- * and the ones not written yet — and no window can get it wrong by reporting a
+ * without knowing this file exists — the ones written and the ones not
+ * written yet — and no window can get it wrong by reporting a
  * translation it did not make.
  *
  * **It cannot draw a wrong frame.** `Compositor.declareShift` replays the copy

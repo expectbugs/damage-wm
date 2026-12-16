@@ -29,18 +29,16 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
 
     /**
      * One line per submitted flush. [via] is the transport's name at submit
-     * time (2026-09-05: the journal's two latency regimes turned out to be two
-     * RADIO PATHS — PC-direct BlueZ and the phone — and nothing in the file
-     * said which; `HANDOFF.md` §32). [handleMs] is the shell loop's time from
+     * time (the journal's two latency regimes are two RADIO PATHS —
+     * PC-direct BlueZ and the phone — and the line says which). [handleMs] is the shell loop's time from
      * taking the message to reaching the flush (every paint the message
      * caused); [assembleMs] is the compositor's diff + partition + compress.
-     * Both are host CPU, on the loop, and neither had ever been measured.
+     * Both are host CPU, on the loop.
      */
-    /** The host's time per flush, split (2026-09-05, `HANDOFF.md` §34/§35):
+    /** The host's time per flush, split:
      *  [handleMs] = message taken → submit, the WHOLE host time INCLUDING the
-     *  assemble (⚠ §33.3 and §34.2 read it as excluding it and so counted the
-     *  assemble twice — corrected in §35); inside it [handlerMs] = the
-     *  message's own handler (the paints it caused), [mirrorMs] = the
+     *  assemble (⚠ adding [assembleMs] to it counts the assemble twice); inside it
+     *  [handlerMs] = the message's own handler (the paints it caused), [mirrorMs] = the
      *  belief-vs-glass scan a completion runs, and [assembleMs] = the
      *  compositor, inside which [truthMs] = the per-lens truth render and
      *  [compressMs] over [compressN] memo-missing compressions — the rest of
@@ -49,26 +47,26 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
         val assembleMs: Long = -1, val truthMs: Long = -1, val compressMs: Long = -1, val compressN: Int = -1,
         /** Inside the pump before the assemble: the slide steps, the chrome
          *  sync, the overlays (wheel, notification); and across the whole
-         *  message, the time inside the rasterizer's draw (§34, second cut). */
+         *  message, the time inside the rasterizer's draw. */
         val slidesMs: Long = -1, val chromeMs: Long = -1, val overlaysMs: Long = -1, val textMs: Long = -1,
-        /** §41: rects this flush shipped as cached draws, and why the others
+        /** Rects this flush shipped as cached draws, and why the others
          *  did not ("reason=count,…" — empty when every rect was pixels for
          *  want of records, or the cache is off). */
         val cached: Int = -1, val cacheMiss: String = "",
-        /** §66: rects shipped as staged draws (mode 17 under a clip) — -1 when the assemble did not say. */
+        /** Rects shipped as staged draws (mode 17 under a clip) — -1 when the assemble did not say. */
         val staged: Int = -1,
-        /** §73: characters the host drew since the last flush that a cached run could have held
+        /** Characters the host drew since the last flush that a cached run could have held
          *  had the face been packed with them — what a first-seen character costs, counted. */
         val unpacked: Long = -1,
-        /** §73: 1 when the pump that assembled this flush followed a ring event or a typed line —
+        /** 1 when the pump that assembled this flush followed a ring event or a typed line —
          *  a gesture's own flush — 0 for an idle tick, a push or an animation frame; -1 unsaid.
-         *  The report's per-gesture table was 91 % idle chrome ticks without it (2026-11-09). */
+         *  Without it the report's per-gesture table is mostly idle chrome ticks (91 % in one day's journal). */
         val input: Int = -1,
-        /** Build W, package G (E3): for a gesture's flush (`input` 1), how long the ring event waited in the shell
+        /** For a gesture's flush (`input` 1), how long the ring event waited in the shell
          *  for a window slot before this submit — from the loop's taking of its message to here; 0 when it went at
          *  once, -1 on any other flush. The report's WAIT (submit → done) never held this. */
         val inWaitMs: Long = -1,
-        /** Package G (E4): the focused window's id and the shell's mode at the submit ("" unsaid). */
+        /** The focused window's id and the shell's mode at the submit ("" unsaid). */
         val win: String = "", val mode: String = "")
 
     fun flushSubmitted(id: Long, a: Compositor.Assembled, label: String,
@@ -76,11 +74,11 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
         flushSubmitted(id, a.epoch, a.ops, label, via, timing, a.why)
 
     /** The same line for a flush the compositor did not assemble — an atlas
-     *  chunk (§42: those rode the journal as `atlas` notes only, so the report
-     *  counted them as `via ?` with no label). */
+     *  chunk (as an `atlas` note only, the report would count it as `via ?`
+     *  with no label). */
     fun flushSubmitted(id: Long, epoch: Long, opList: List<DisplayOp>, label: String,
         via: String = "?", timing: Timing = Timing(),
-        /** B082: why the flush carries a keyframe or a reseed (`Compositor.wholeWhy`); written only then. */
+        /** Why the flush carries a keyframe or a reseed (`Compositor.wholeWhy`); written only then. */
         why: String? = null) {
         val ops = opList.joinToString(",") { op ->
             when (op) {
@@ -113,7 +111,7 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
             (why?.let { """"why":${json(it)},""" } ?: "") + """"ops":[$ops]}""")
     }
 
-    /** [took], [wrote], [ack] (B082): the transport's own times for the flush — its lane took it, its last byte went
+    /** [took], [wrote], [ack]: the transport's own times for the flush — its lane took it, its last byte went
      *  to the radio, its answer came — written when said (> 0). `t` is when the shell handled the completion. */
     fun flushDone(id: Long, ok: Boolean, ackMs: Long, bytes: Int, error: String?, took: Long = 0, wrote: Long = 0, ack: Long = 0) {
         write("""{"t":${clock()},"ev":"done","id":$id,"ok":$ok,"ackMs":$ackMs,"bytes":$bytes""" +
@@ -130,7 +128,7 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
         write("""{"t":$t,"ev":"present","seq":$seq,"workerUs":$workerUs,"copyUs":$copyUs,"transferUs":$transferUs,"path":$path$late}""")
     }
 
-    /** [atMs] (build W, package G, E2): when the thing the line records happened, if the caller knows it (a transport
+    /** [atMs]: when the thing the line records happened, if the caller knows it (a transport
      *  event's own time); 0 = now. Written as the record's `t`, and as `"late":<ms>` when the line is written
      *  [LATE_MS] or more after it — a reader sorts by `t` (`tools/journal_report.py` does at load). */
     fun note(kind: String, detail: String, atMs: Long = 0) {
@@ -141,10 +139,10 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
     private fun write(line: String) {
         if (path == null || dead) return
         try {
-            // The keeper restarts sessions forever, and a restart used to write into
-            // the stream a previous stop() had closed -- which failed on EVERY line
-            // and logged EVERY time, filling the log at exactly the moment the
-            // journal existed to explain (first light, 2026-08-30). Reopen instead:
+            // The keeper restarts sessions forever, and a restart that wrote into
+            // the stream a previous stop() had closed would fail on EVERY line
+            // and log EVERY time, filling the log at exactly the moment the
+            // journal exists to explain. Reopen instead:
             // the file is opened APPEND, so journaling simply continues across a
             // reconnect, which is when it is most worth having.
             val o = out ?: open()?.also { out = it } ?: return
@@ -174,8 +172,8 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
     }
 
     companion object {
-        /** `HANDOFF.md` §75.1 (Adam's ruling; the figure is the lead's): a journal past this size at a
-         *  process start is set aside under a dated name and a fresh file is started. */
+        /** A journal past this size at a process start is set aside under a dated name and a fresh
+         *  file is started. */
         const val ROTATE_BYTES = 64L * 1024 * 1024
 
         private const val EXT = ".jsonl"
@@ -190,7 +188,7 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
         private val touched = ConcurrentHashMap<Path, Int>()
         private fun keyOf(p: Path): Path = p.toAbsolutePath().normalize()
 
-        /** Package G (E2): a line written this long or more after the event it records says so (`late`). */
+        /** A line written this long or more after the event it records says so (`late`). */
         const val LATE_MS = 1_000L
 
         /** The record's `t` and its `,"late":N` tail (empty when on time) for an event at [atMs], written at [now]; 0 = [now]. */
@@ -257,7 +255,7 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
             return old.size to total
         }
 
-        /** "N archive(s) beside it, T B" for [live] (R2 item 26): the start's `process` note carries it
+        /** "N archive(s) beside it, T B" for [live]: the start's `process` note carries it
          *  on both hosts, so the archives' growth is read in the journal itself, not only in a log line
          *  (the phone's log ring is 4,000 lines). It never throws: a count that fails says so instead. */
         fun archivesSaid(live: Path): String = try {
@@ -290,7 +288,7 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
         }
 
         /**
-         * The journal's rotation, at a PROCESS START (`HANDOFF.md` §75.1): a file past [limit] is
+         * The journal's rotation, at a PROCESS START: a file past [limit] is
          * renamed to [archiveName] beside it and a fresh file is started whose first line names the
          * archive. Nothing is ever deleted; the archives are served by name (`ReplicaServer`) and
          * copied off the phone by `tools/journal_pull.py`. Returns the archive, or null when nothing
@@ -314,7 +312,7 @@ class Journal(private val path: Path?, private val clock: () -> Long = System::c
          *    pull compares sizes and never takes an archive as final.
          *  - Every start says the live size and the archives' count and total: nothing deletes them,
          *    so that line is where their growth is read; the start's `process` note carries the count
-         *    and total too ([archivesSaid], R2), so the journal holds them.
+         *    and total too ([archivesSaid]), so the journal holds them.
          */
         fun rotateAtStart(live: Path, limit: Long = ROTATE_BYTES, now: LocalDateTime = LocalDateTime.now(),
                           move: (Path, Path) -> Unit = { a, b -> Files.move(a, b) }): Path? {

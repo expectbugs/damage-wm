@@ -1,9 +1,9 @@
 package wm.damage.core.gfx
 
 /**
- * The desktop-theme icon seam (2026-09-01, Adam: use his XFCE theme's icons —
- * Papirus-Dark — "for everything in DamageWM that uses icons", converted to
- * grayscale for the G2). Core stays platform-free: the desktop resolves and
+ * The desktop-theme icon seam: his XFCE theme's icons — Papirus-Dark — for
+ * everything in DamageWM that uses icons, converted to
+ * grayscale for the G2. Core stays platform-free: the desktop resolves and
  * rasterizes from the installed theme (rsvg-convert), the phone fetches
  * converted bitmaps over the content port, and EVERY call site falls back to
  * the drawn set ([Icons.draw]) on null or a miss — the drawn icons remain the
@@ -20,7 +20,7 @@ interface IconSource {
     /** True when [name] is KNOWN absent from the theme (a clean miss — never
      *  a transient failure). Lets the paint path walk a fallback chain past
      *  confirmed misses while scheduling only ONE unresolved name at a time
-     *  (review 2026-09-01: the old walk fanned out a fetch per chain name). */
+     *  (a walk that scheduled them all would fan out a fetch per chain name). */
     fun missing(name: String, sizePx: Int): Boolean = false
 }
 
@@ -44,7 +44,7 @@ object IconNames {
         IconKind.SCOUT -> listOf("system-search")
         IconKind.TORRENTS -> listOf("qbittorrent", "transmission", "deluge", "network-transmit-receive", "folder-download")
         IconKind.GAMES -> listOf("applications-games", "gnome-aisleriot", "games-config-board", "input-gaming")
-        // Feed (FEED.md §3): every name is in Papirus-Dark on beardos (checked 2026-09-09)
+        // Feed (FEED.md §3): every name is in Papirus-Dark on his PC (checked)
         IconKind.FEED -> listOf("application-rss", "feedreader", "internet-feed-reader", "internet-news-reader", "com.gitlab.newsflash")
     }
 
@@ -104,12 +104,12 @@ object IconNames {
     val BOOKS = listOf("folder-books", "folder-library", "folder")
     val MOUNT = listOf("drive-harddisk", "drive-removable-media")
     val PROJECT = listOf("folder-development", "folder-code", "folder")
-    /** POP P6c: Files' `Claude` location, the decks Claude showed him. */
+    /** Files' `Claude` location, the decks Claude showed him. */
     val CLAUDE = listOf("x-office-presentation", "folder-documents", "folder")
 }
 
 /**
- * §41: the texture-cache recorder's seam for icons — the one object that
+ * The texture-cache recorder's seam for icons — the one object that
  * may draw an icon from the firmware's cache instead of its pixels
  * (`CachedText` implements it; the shell installs it).
  */
@@ -129,14 +129,14 @@ interface IconRecorder {
  */
 object IconPaint {
 
-    /** The shell's recorder, when a host wrapped its rasterizer (§41). */
+    /** The shell's recorder, when a host wrapped its rasterizer. */
     @Volatile var recorder: IconRecorder? = null
 
     /** The drawn set, rendered once per kind and size at full level — so a
      *  drawn icon blits like a theme bitmap and rides the cache too. */
     private val drawn = java.util.concurrent.ConcurrentHashMap<String, Gray8>()
 
-    /** The theme bitmap [draw] paints for [names] at [size], or null (it draws the drawn set) — C3 DW-1a: what the wheel's
+    /** The theme bitmap [draw] paints for [names] at [size], or null (it draws the drawn set) — what the wheel's
      *  resident cells are keyed on, asked without a paint. */
     fun answer(src: IconSource?, names: List<String>, size: Int): Gray8? = src?.let { s ->
         var found: Gray8? = null
@@ -159,7 +159,7 @@ object IconPaint {
     }
 
     /** A drawn icon of the shared set, [size] square — through the drawn
-     *  cache, so it can ship as a cached image (§41). The drawn set is two
+     *  cache, so it can ship as a cached image. The drawn set is two
      *  level (ink and cutout), so a full-level render scaled to [lv] is
      *  exactly what drawing at [lv] painted. */
     fun drawKind(g: Gray8, kind: IconKind, x: Int, y: Int, size: Int, lv: Int) {
@@ -181,14 +181,14 @@ object IconPaint {
      *  proportionally, matching how the drawn set behaves. Level 0 pixels stay
      *  unlit (the additive panel's transparency). */
     fun blit(g: Gray8, bm: Gray8, x: Int, y: Int, lv: Int) {
-        if (recorder?.drawIcon(g, bm, bm, x, y, lv) != true) {   // §41: from the cache, recorded; or painted here
+        if (recorder?.drawIcon(g, bm, bm, x, y, lv) != true) {   // from the cache, recorded; or painted here
             val f = lv.coerceIn(0, 255)
             for (yy in 0 until bm.h) for (xx in 0 until bm.w) {
                 val v = bm[xx, yy] * f / 255
                 if (v > 0) g[x + xx, y + yy] = v
             }
         }
-        g.paintLog?.icon(bm, x, y)          // C4 K3a: a row's PIECE, read from what this blit left
+        g.paintLog?.icon(bm, x, y)          // a row's PIECE, read from what this blit left
     }
 }
 

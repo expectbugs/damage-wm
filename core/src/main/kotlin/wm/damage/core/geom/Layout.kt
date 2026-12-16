@@ -5,7 +5,7 @@ package wm.damage.core.geom
  * §2.2b: no hardcoded 34/210/450 anywhere; the bars, the lens and the content
  * band are all positioned from the safe rect, so the first-light calibration
  * changes one value and nothing else. Until then the safe rect defaults to the
- * full 640x480, which is the assumption Adam chose to build on for now.
+ * full 640x480.
  *
  * Cell geometry is DESIGN.md §2.3, with the status bar rebalanced for the
  * compass tape per §4.5b: op 128 · status 132 · thru 128 · tape 100 · link 120 (on the 608 px inset bar).
@@ -16,20 +16,20 @@ package wm.damage.core.geom
 data class Layout(
     val safe: Rect = Rect(0, 0, Geometry.PANEL_W, Geometry.PANEL_H),
     /** The list row pitch and the lens band, MEASURED from the row face's
-     *  ink by the shell (review §29 — `Shell.listRhythm`): the design's
+     *  ink by the shell (`Shell.listRhythm`): the design's
      *  32 / 64 are the floors, so 100 % is pixel-identical, and a face that
      *  inks taller than a row grows the row instead of losing its descenders
      *  under the lens fill. Even values only (the damage grid). */
     val rowH: Int = ROW_H,
     val lensH: Int = LENS_H,
     /** The top bar's clock cell, MEASURED from the chrome face by the shell
-     *  (review §30 — `Chrome.clockCellWidth`): the design's 80 px holds the
+     *  (`Chrome.clockCellWidth`): the design's 80 px holds the
      *  widest `h:mm` plus its AM/PM marker at 100 % exactly, and one step up
-     *  the ladder the time ran INTO the marker. Multiple of 4 (the damage
+     *  the ladder the time would run INTO the marker. Multiple of 4 (the damage
      *  grid), never below the design width. */
     val clockW: Int = CLOCK_W,
     /** The status cell, MEASURED from the chrome face by the shell
-     *  (`Chrome.statusCellWidth`, `HANDOFF.md` §69): the widest state word
+     *  (`Chrome.statusCellWidth`): the widest state word
      *  beside the widest input echo. The design's 140 px (Clear Sans 16) is the floor; the op
      *  cell absorbs the difference, as it does a narrower safe rect. */
     val statusW: Int = STATUS_W,
@@ -71,8 +71,8 @@ data class Layout(
     }
 
     // --- bars ------------------------------------------------------------------
-    // Bars are inset to the content extent (§2.2 revised 2026-08-31 —
-    // archive/REFINEMENT.md §1): chrome now sits BEHIND the content plane, and a
+    // Bars are inset to the content extent (§2.2 —
+    // archive/REFINEMENT.md §1): chrome sits BEHIND the content plane, and a
     // stereo shift needs the same 16 px side budget the content has. A
     // full-width rect cannot shift at all without leaving the panel. The
     // strips beside the bars are shift gutters, level 0, like §3.3's.
@@ -127,10 +127,9 @@ data class Layout(
         switcherPanel = Rect(Geometry.snapX(cx - 120), Geometry.snapY(cy - 88), 240, 176)
         notificationMax = Rect(Geometry.snapX(cx - 124), Geometry.snapY(cy - 52), 248, 104)
 
-        // Top bar cells: the clock cell is MEASURED (§2.3's 80 is its floor —
-        // review §30), batteries fixed 120 (two gauges at the 58 px pitch +
-        // tail pad — was 176 for three; the ring gauge is gone and the freed
-        // space goes to the title, 2026-09-01 Adam), title takes the rest.
+        // Top bar cells: the clock cell is MEASURED (§2.3's 80 is its floor),
+        // batteries fixed 120 (two gauges at the 58 px pitch + tail pad),
+        // title takes the rest.
         val battW = BATT_W
         val titleW = Geometry.snapX(topBar.w - clockW - battW)
         if (titleW < 4 * Geometry.X_STEP) throw LintError(
