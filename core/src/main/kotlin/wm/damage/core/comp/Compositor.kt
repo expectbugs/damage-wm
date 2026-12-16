@@ -1364,7 +1364,9 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      * `GlassFirmwareSim` and [CachedText.blit]), so base + draws is the
      * composed rect wherever the draws are the last thing painted there. The
      * rect grows to the glyph boxes of every draw it touches (a draw cannot
-     * be clipped; sending the whole box is sending the truth). The proof is
+     * be clipped; sending the whole box is sending the truth), except a draw
+     * whose box would take in more of a nearer plane's lens boxes ([grow]):
+     * that one is not listed and its ink rides the base. The proof is
      * in LENS space: the firmware's result is built here for each lens and
      * compared byte for byte with that lens's truth over the widened rect —
      * something painted over the text after it was drawn, a neighbouring
@@ -1418,6 +1420,65 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     var cacheHitsWidened = 0
         private set
 
+    /** A cached rect's box and what ships in it: [r] the planned rect grown over the records that meet it, [draws] and
+     *  [images] the records listed (each inside [r]); [stopped] when a record that meets [r] is not listed ([grow]). */
+    private class Grown(val r: Rect, val draws: List<TextDraw>, val images: List<ImageDraw>, val stopped: Boolean)
+
+    /**
+     * [rect] at disparity [d] grown over every record that meets it until it holds them whole, except that the box never
+     * takes in more of a NEARER plane's lens boxes than [rect]'s own lens boxes already hold: the truth paints the nearest
+     * piece last ([renderTruth]), so there each lens holds that plane's pixels, not the box's. A record whose union would
+     * reach there is not taken; one that still meets the box crosses its edge, so it is left out of the list and its ink
+     * inside the box stays in the base (`composed`). Nor is a record listed that a left-out record painted after it
+     * overlaps: its draw would land on top of ink the truth paints over it. That runs to a fixed point, since a record
+     * left out this way can overlap an earlier listed one in turn; the recorder keeps texts and icons in two lists, so
+     * between a text and an icon the order is not known and any overlap counts. A box the rule stopped ships as draws only
+     * where base + draws cost no more than its planned rect's pixels; elsewhere it goes as those pixels. Null after the
+     * miss: `no-draws` (no record left to list), `growing` (still growing after four passes).
+     */
+    private fun grow(rect: Rect, d: Int, all: List<TextDraw>, allImages: List<ImageDraw>): Grown? {
+        // a box at d meets a nearer piece's left-lens box (its rect at -p.d) where the box meets the piece's rect shifted
+        // by d - p.d, and its right-lens box (at +p.d) where it meets the piece's rect shifted by p.d - d
+        val nearer = pieces.filter { it.d < d }.flatMap { listOf(it.rect.translate(d - it.d, 0), it.rect.translate(it.d - d, 0)) }
+        val held = nearer.map { rect.intersect(it) }
+        fun takesNearer(u: Rect) = nearer.indices.any { u.intersect(nearer[it]) != held[it] }
+        var r = rect
+        for (pass in 0 until 4) {
+            // indices into [all] and [allImages], each list in record (paint) order
+            val listed = ArrayList<Int>(); val listedIm = ArrayList<Int>()
+            val out = ArrayList<Int>(); val outIm = ArrayList<Int>()
+            var u = r
+            for ((i, dr) in all.withIndex()) if (dr.rect.overlaps(r)) {
+                val g = u.union(dr.rect).alignOut()
+                if (takesNearer(g)) out.add(i) else { u = g; listed.add(i) }
+            }
+            for ((i, im) in allImages.withIndex()) if (im.rect.overlaps(r)) {
+                val g = u.union(im.rect).alignOut()
+                if (takesNearer(g)) outIm.add(i) else { u = g; listedIm.add(i) }
+            }
+            if (u != r) { r = u; continue }
+            do {
+                var shed = false
+                val t = listed.iterator()
+                while (t.hasNext()) {
+                    val i = t.next(); val a = all[i].rect
+                    if (out.any { it > i && all[it].rect.overlaps(a) } || outIm.any { allImages[it].rect.overlaps(a) }) { t.remove(); out.add(i); shed = true }
+                }
+                val m = listedIm.iterator()
+                while (m.hasNext()) {
+                    val i = m.next(); val a = allImages[i].rect
+                    if (outIm.any { it > i && allImages[it].rect.overlaps(a) } || out.any { all[it].rect.overlaps(a) }) { m.remove(); outIm.add(i); shed = true }
+                }
+            } while (shed)
+            val draws = listed.map { all[it] }; val images = listedIm.map { allImages[it] }
+            val stopped = out.isNotEmpty() || outIm.isNotEmpty()
+            if (draws.isEmpty() && images.isEmpty()) { miss("no-draws"); return null }
+            return Grown(r, draws, images, stopped)
+        }
+        miss("growing")   // still growing: leave it to pixels
+        return null
+    }
+
     /** [planned] is the rect the caller asked for — what the pixel path would send if this
      *  returns null. It differs from [rect] only on [emitCached]'s full-width retry. */
     private fun emitCachedAt(rect: Rect, d: Int, ops: ArrayList<DisplayOp>, touched: ArrayList<Touched>, fidsLeft: Int, bytesLeft: Int,
@@ -1425,21 +1486,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val all = src.frameDraws()
         val allImages = src.frameImageDraws()
         if (all.isEmpty() && allImages.isEmpty()) return miss("no-records")
-        var r = rect
-        var draws: List<TextDraw> = emptyList()
-        var images: List<ImageDraw> = emptyList()
-        for (pass in 0 until 4) {
-            draws = all.filter { it.rect.overlaps(r) }
-            images = allImages.filter { it.rect.overlaps(r) }
-            if (draws.isEmpty() && images.isEmpty()) return miss("no-draws")
-            var u = r
-            for (dr in draws) u = u.union(dr.rect)
-            for (im in images) u = u.union(im.rect)
-            u = u.alignOut()
-            if (u == r) break
-            r = u
-            if (pass == 3) return miss("growing")   // still growing: leave it to pixels
-        }
+        val grown = grow(rect, d, all, allImages) ?: return null
+        val r = grown.r
+        val draws = grown.draws
+        val images = grown.images
         if (knownToFail(r, d)) return null
         if (draws.size + images.size > MAX_CACHED_DRAWS || r.w <= 0 || r.h <= 0) return miss("too-many-draws")
         // the batch's count ([subsLeft]): the base, the draws and, on a depth plane, the copy. Not a
@@ -1508,8 +1558,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         }
         // the proof: each lens's truth over w IS the firmware's result there
         if (!sameOver(truthL, expL, w) || !sameOver(truthR, expR, w)) return proofMiss(r, d)
-        // the price ([inked]): the draws alone first, so a base is not compressed for nothing
-        val priced = inked(base, w, draws, images)
+        // the price ([inked], or a box [grow] stopped): the draws alone first, so a base is not compressed for nothing
+        val priced = grown.stopped || inked(base, w, draws, images)
         val drawBytes = textOps.sumOf { wireSize(it) } + imageOps.sumOf { wireSize(it) } + (if (d != 0) COPY_PAIR_BYTES else 0)
         if (priced && drawBytes > pixelBytes(planned, d)) return miss("dearer")
         val t0 = System.nanoTime()
@@ -1563,21 +1613,10 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val all = src.frameDraws()
         val allImages = src.frameImageDraws()
         if (all.isEmpty() && allImages.isEmpty()) return miss("no-records")
-        var r = rect
-        var draws: List<TextDraw> = emptyList()
-        var images: List<ImageDraw> = emptyList()
-        for (pass in 0 until 4) {
-            draws = all.filter { it.rect.overlaps(r) }
-            images = allImages.filter { it.rect.overlaps(r) }
-            if (draws.isEmpty() && images.isEmpty()) return miss("no-draws")
-            var u = r
-            for (dr in draws) u = u.union(dr.rect)
-            for (im in images) u = u.union(im.rect)
-            u = u.alignOut()
-            if (u == r) break
-            r = u
-            if (pass == 3) return miss("growing")
-        }
+        val grown = grow(rect, d, all, allImages) ?: return null
+        val r = grown.r
+        val draws = grown.draws
+        val images = grown.images
         // a box grown into a held lane would be held whole with it, all it covers unsent until the chain ends
         // (the card's art, merged with a string's first cells, grew over the bar) — its planned rect goes as pixels instead
         if (laneNow.any { (hl, hr) -> r.translate(-d, 0).overlaps(hl) || r.translate(d, 0).overlaps(hr) }) return miss("lane")
@@ -1646,8 +1685,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             CachedText.blitImage(flat, im.x - r.x, im.y - r.y, e.image, im.level, hole = base)
         }
         if (!sameOver(truthL, flat, l) || !sameOver(truthR, flat, rr)) return proofMiss(r, d)
-        // the price ([inked]): the draws alone first, so a base is not compressed for nothing
-        val priced = inked(base, r, draws, images)
+        // the price ([inked], or a box [grow] stopped): the draws alone first, so a base is not compressed for nothing
+        val priced = grown.stopped || inked(base, r, draws, images)
         val drawBytes = textOps.sumOf { wireSize(it) } + imageOps.sumOf { wireSize(it) }
         if (priced && drawBytes > pixelBytes(rect, d)) return miss("dearer")
         val t0 = System.nanoTime()
@@ -1726,7 +1765,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     /**
      * Grown boxes whose proof failed in THIS assemble, with the word the failure was given
      * (cleared with [compressCache], at both ends of [assembleFlush]). Every planned rect inside
-     * one record grows to the same box, and within an assemble the proof's verdict is a function
+     * one record grows to the same box unless [grow] stops it, and within an assemble the proof's verdict is a function
      * of that box and its disparity alone (the records, `composed` and the truth do not change),
      * so a second rect that grows to a box already refused built the base and the proof's surface
      * again to hear the same answer — `proof=3` for one string, measured on glass.
@@ -1748,10 +1787,11 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
      *
      * `two-planes`: a lens's truth over its box is not the nominal pixels of [r] shifted — the
      * planned or grown rect holds pixels of more than one plane, so no one shifted box can prove
-     * it. A nearer plane lies in the box (a depth-plane row whose far-lens box ends inside an
-     * open menu's region), or the rect grew past its own plane through a record's line box. Not
-     * provable AS PLANNED, which is not the same as never provable: a tighter growth rule, or a
-     * clip around the base, could serve some of these.
+     * it. A nearer plane lies in the planned rect's own lens box (a depth-plane row whose far-lens
+     * box ends inside an open menu's region) — [grow] never takes in more of one — or the rect grew
+     * past its own plane into a farther one through a record's line box. Not provable AS PLANNED,
+     * which is not the same as never provable: a cut of the planned rect, or a clip around the
+     * base, could serve some of these.
      * `proof`: the truth IS the nominal pixels shifted, and the draws still disagree with it — a
      * stale record, something painted over a string after it was drawn, (contract 1) a context
      * the copy cannot leave behind. The cache could have served this rect and did not.

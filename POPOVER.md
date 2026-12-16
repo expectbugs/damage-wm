@@ -194,8 +194,12 @@ menu's close 438–732 B and its own first flush 938–943; every dismiss but on
 ask's checks 164, a radio ask's 210, a confirm's 124: since P7c a box's row pitch is never under its face's ink, so a row's
 text goes as draws). The kinds with no target: a chart's open 886–1,970 B; a picture card's open 810–854 B, its picture
 641–705 B in later flushes; the flushes after a notice's or an ask's open 1,102–1,288 B. The cases over their targets
-are the check's open set (`REPLAN.md`, The order from here): a card closed over the ask it came from (at the lifted dim the content's cached
-rects grow over the returning ask's records into the cursor row's band, a nearer plane, and go as pixels) and a card's open
+are the check's open set (`REPLAN.md`, The order from here): a card closed over the ask it came from, 3,246–4,279 B (4,077 at 352;
+a cached rect's growth stops at a nearer plane's lens boxes, so at the lifted dim the content's rects go as draws). Still open
+there, at 352 (the simulator's figures): the ask's own planned rect goes as pixels, 1,378 B (each lens's box of it runs 4×60 px
+into the cursor row's band, a nearer plane), and the content rects ship bases of 783 and 1,102 B (chiefly the rows whose
+records the ask's repaint drops, still lit beside its box; also one record the growth rule leaves in the base, and two
+fills); and a card's open
 at 416 and 480 (the cursor row's strip beside the card as pixels: on the content's plane one lens's box of it runs under
 the card's nearer plane). A notice's timer steps send its strings as draws, a scrolled body's too: the bottom rule's scroll
 mark stands inside the bar's inset, as the top rule's timer does (POP P7cF; `NoticeTimerRenderTest`). The plane
@@ -276,7 +280,8 @@ dim and the notice on it, the plane step; P4 the one confirm and decks; P5 an as
 Claude path (a card or an ask from a session on the PC, the card from its notice, its chart and pictures, the `Claude`
 category, Files' `Claude` location, a notch inside a box as one copy); P7w the boxes' width and the notice's header;
 P7 this record, `desktop --popover-check` and the selfcheck's leg; P7c a box's row pitch never under its face's ink (§3.9's
-cursor and notch lines). **Still spec, named here only:** P7d, the cures of the check's open set (`REPLAN.md`, The order from here); P8 (an ask's rows
+cursor and notch lines); P7d a cached rect's growth stopped at a nearer plane's lens boxes (§3.9: the close over an ask lower,
+still over its bound). **Still spec, named here only:** the rest of the check's open set (`REPLAN.md`, The order from here); P8 (an ask's rows
 bound on the glasses, after C4's K3; the rollback pin above); the measured walk on the glasses (`tools/glassdrive.py`)
 and §3.9's per-gesture rows from it; PEEK; what P7w left not built; the MCP wrapper and the question-tool hook (§5.3).
 
