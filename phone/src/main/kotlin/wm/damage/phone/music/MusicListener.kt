@@ -30,8 +30,8 @@ import wm.damage.core.util.Log
  *     taps) is this notification, and [onVolumeLowered] hands its text to the
  *     player's HoldVolume logic.
  *
- * 🔴 **The matcher is unverified.** Nothing on the device could be checked the
- * night this was written, so [rules] is a plain data list of (package prefix,
+ * 🔴 **The matcher is unverified:** nothing on the device has checked it,
+ * so [rules] is a plain data list of (package prefix,
  * keywords) that can be corrected from one real sighting — and every
  * notification from the system packages in [rules] is logged at info with its
  * title and text so the first real trigger at work is captured. Notifications
@@ -148,8 +148,8 @@ class MusicListener : NotificationListenerService() {
             NoticeRule("com.android.systemui"),
             NoticeRule("com.android.settings"),
             // the Google-branded settings package only — a bare `com.google.android.`
-            // prefix let a text message reading "volume … safe" re-set the stream
-            // and land in the log (review 2026-09-02)
+            // prefix would let a text message reading "volume … safe" re-set the stream
+            // and land in the log
             NoticeRule("com.google.android.settings"),
         )
 

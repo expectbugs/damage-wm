@@ -11,10 +11,10 @@ import wm.damage.core.transport.PairWatch
 import wm.damage.core.util.Log
 
 /**
- * Stage BW (`private/build085/BL-decisions.md` Part E item 1): the phone's LE link-up and link-down notices per lens
+ * The phone's LE link-up and link-down notices per lens
  * (they see a link whoever holds it, where the GATT list sees only an app's) for the PROCESS's life — a switch to
- * Sim and back builds a new transport, and the record must not start empty there (2026-11-25: that switch is what
- * he did). One receiver, registered once on the application's context by the first [install] (the service's
+ * Sim and back builds a new transport, and the record must not start empty there (he makes that
+ * switch). One receiver, registered once on the application's context by the first [install] (the service's
  * start; a service recreated in the same process finds it in place) and never unregistered: it ends with the
  * process. Bluetooth turning off clears the record; a register that fails leaves it empty, and unknown counts as
  * not held (a lens is then taken by its address only on the phone's GATT list).

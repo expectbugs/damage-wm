@@ -25,7 +25,7 @@ class AndroidText(
 ) : TextRasterizer {
 
     // concurrent: the reader lays books out on an IO thread while the shell
-    // loop draws chrome (round 4 — two threads inserting the same new key)
+    // loop draws chrome (two threads may insert the same new key)
     private val faces = java.util.concurrent.ConcurrentHashMap<Pair<Face, Boolean>, Typeface>()
     private val scale = java.util.concurrent.ConcurrentHashMap<Face, Double>()
 
@@ -66,7 +66,7 @@ class AndroidText(
 
     private val paintsFull = java.util.concurrent.ConcurrentHashMap<FontSpec, Paint>()
 
-    // string-level caches (2026-09-05, GlyphCaches.kt): a measure and a
+    // string-level caches (GlyphCaches.kt): a measure and a
     // rendered coverage mask depend only on the text and the RESOLVED font.
     // On Android every uncached measure is a shaping pass and every uncached
     // draw allocates a bitmap — on the shell loop, per paint.
@@ -116,7 +116,7 @@ class AndroidText(
             val apart = p.measureText(a.toString()) + p.measureText(b.toString())
             val k = Math.round(pair - apart)
             // the adjust byte carries −10..+20; belief and glass both take the clamped value, and a pair
-            // past it says so once (memoised) rather than moving silently (2026-09-15 review)
+            // past it says so once (memoised) rather than moving silently
             if (k !in -10..20) Log.w("text", "kern '$a$b' in $font measures $k px, past the adjust byte's -10..+20 — drawn at ${k.coerceIn(-10, 20)}")
             k.coerceIn(-10, 20)
         }
@@ -151,7 +151,7 @@ class AndroidText(
         val c = Canvas(bmp)
         c.drawText(text, 0f, (-fm.ascent).toFloat(), p)
         // ALPHA_8 bitmaps may pad rows (getRowBytes >= width) — indexing by
-        // width alone skews or fails on padded devices (review round 1)
+        // width alone skews or fails on padded devices
         val rowBytes = bmp.rowBytes
         val pixels = ByteArray(rowBytes * h)
         bmp.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(pixels))
@@ -161,10 +161,10 @@ class AndroidText(
         return wm.damage.core.text.GlyphMask(w, h, cov)
     }
 
-    /** C3 SC1 (the lead's part CD): what `Paint.hasGlyph` answered, per typeface (face and weight) and code point — asked
+    /** What `Paint.hasGlyph` answered, per typeface (face and weight) and code point — asked
      *  once, not on every call. [covers] is reached through `Draw.dynamic` for every painted row's label and value, the
      *  chrome's strings, Main's rows and the menus — hundreds of code points a list page's paint (counted on the desktop's
-     *  path, C3-SC1-built.md), each a `hasGlyph` before. The answer depends on the typeface alone (the size and the
+     *  path), each a `hasGlyph` call without this table. The answer depends on the typeface alone (the size and the
      *  synthesized slant change no glyph's presence), and the typefaces are loaded once, in [init], and never replaced: the
      *  table lives as long as they do, and a new instance (the service's next start) begins empty. Bound: the distinct code
      *  points the session draws, per typeface — a few thousand at most, eight typefaces; no eviction. A race asks twice
@@ -176,9 +176,9 @@ class AndroidText(
         // width — Paint.hasGlyph exists on API 23+ and is the real check.
         val known = coverage.getOrPut(font.face to font.bold) { java.util.concurrent.ConcurrentHashMap() }
         var p: Paint? = null
-        // by CODE POINT (review 2026-09-01 R4-K aside): a supplementary
+        // by CODE POINT: a supplementary
         // character (an emoji) is two UTF-16 units, and asking for each half
-        // said "uncovered" for every glyph the face actually has
+        // would say "uncovered" for every glyph the face actually has
         var i = 0
         while (i < text.length) {
             val cp = text.codePointAt(i)

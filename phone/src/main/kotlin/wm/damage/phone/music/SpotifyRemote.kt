@@ -75,7 +75,7 @@ data class SpotifyRemoteState(
  */
 class SpotifyRemote(
     private val ctx: Context,
-    /** A cold start that was dispatched did not start Spotify (M5): what the callbacks said. */
+    /** A cold start that was dispatched did not start Spotify: what the callbacks said. */
     private val onColdStartFailed: (String) -> Unit = {},
     private val onState: (SpotifyRemoteState) -> Unit,
 ) {

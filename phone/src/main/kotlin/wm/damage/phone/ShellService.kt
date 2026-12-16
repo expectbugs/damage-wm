@@ -65,7 +65,7 @@ import wm.damage.core.windows.tmux.TmuxWindow
  * foreground service (the G2CC v0.7 lesson: backgrounded processes lose BLE
  * and network liveness, and the FB lease fails OPEN).
  *
- * The finishing build (HANDOFF.md §8.2 "Phone"):
+ * Its parts:
  *  - the shell runs under a [ShellKeeper]: a link end restarts the session,
  *    forever, with no timeouts; a capability refusal (not the CFW) is terminal
  *    for the GLASSES target — the stack falls back to the simulator so the
@@ -77,8 +77,7 @@ import wm.damage.core.windows.tmux.TmuxWindow
  *    targets, and correct while a PC drives; touch enters through
  *    [Transport.injectInput] so it reaches whichever shell drives;
  *  - the display target (SIM / GLASSES) is switchable from the control strip
- *    and from a Settings row, persisted in [Prefs]; the default stays SIM
- *    until Adam flips it after flashing.
+ *    and from a Settings row, persisted in [Prefs]; the default is SIM.
  */
 class ShellService : Service() {
 
@@ -112,8 +111,8 @@ class ShellService : Service() {
     private var feedProvider: wm.damage.core.windows.feed.FeedProvider? = null
     private var musicLibrary: wm.damage.core.windows.music.RemoteMusicLibrary? = null
     private var musicPlayer: wm.damage.phone.music.AndroidMusicPlayer? = null
-    /** S1-4 K: Music's source on the working copy (the player's and every stack's presenter's), and this stack's
-     *  presenter (detached at the stack's stop; the player and library live with the service, ruling 9). */
+    /** Music's source on the working copy (the player's and every stack's presenter's), and this stack's
+     *  presenter (detached at the stack's stop; the player and library live with the service). */
     private var musicSource: wm.damage.core.app.LocalWindowSource? = null
     private var musicGlasses: wm.damage.core.windows.music.MusicGlasses? = null
     private var remoteIcons: RemoteIcons? = null
@@ -125,39 +124,39 @@ class ShellService : Service() {
     /** Build W, package F: presence from the phone's own position, per stack (its updates stop in [stopStack]). */
     private var placeWatch: PlaceWatch? = null
     private var placeJob: Job? = null
-    /** Build S1-1, P3 (`CONTRACT.md` §2.2, §9.6): the phone's core executor, its working copy of the PC's record and
+    /** `CONTRACT.md` §2.2, §9.6: the phone's core executor, its working copy of the PC's record and
      *  the `app` lane that feeds it — built once in [onCreate], kept across stack rebuilds (the per-stack [scope] is
-     *  cancelled at each), closed at the end of [onDestroy]. No window reads the copy yet (Reader does from P4). */
+     *  cancelled at each), closed at the end of [onDestroy]. */
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var coreExecutor: CoreExecutor? = null
     @Volatile private var workingCopy: WorkingCopy? = null
-    /** R-b H2: the phone's half of the health view, with the working copy (its sentence joins [displayStatus]). */
+    /** The phone's half of the health view, with the working copy (its sentence joins [displayStatus]). */
     @Volatile private var phoneHealth: PhoneHealth? = null
     /** The PC's address, port and credential the app lane was built with: a stack built with others reconnects it. */
     private var appLink: Triple<String, Int, String>? = null
-    /** S1-1 P4: Reader's source over the working copy and its presenter, built per stack, closed in [stopStack]. */
+    /** Reader's source over the working copy and its presenter, built per stack, closed in [stopStack]. */
     private var readerSource: wm.damage.core.app.LocalWindowSource? = null
-    /** S1-2 Q5: the stack's Files presenter and its source on the working copy (closed at the stack's stop). */
+    /** The stack's Files presenter and its source on the working copy (closed at the stack's stop). */
     private var filesGlasses: wm.damage.core.windows.files.FilesGlasses? = null
     private var filesSource: wm.damage.core.app.LocalWindowSource? = null
     private var readerGlasses: wm.damage.core.windows.reader.ReaderGlasses? = null
-    /** Build S1-2 Q4: Torrents' presenter over the working copy and its source (the copy outlives the stack). */
+    /** Torrents' presenter over the working copy and its source (the copy outlives the stack). */
     private var torrentsSource: wm.damage.core.app.LocalWindowSource? = null
     private var torrentsGlasses: wm.damage.core.windows.torrents.TorrentsGlasses? = null
-    /** Build S1-3 B16: Feed's presenter over the working copy and its source (the copy outlives the stack). */
+    /** Feed's presenter over the working copy and its source (the copy outlives the stack). */
     private var feedSource: wm.damage.core.app.LocalWindowSource? = null
     private var feedGlasses: wm.damage.core.windows.feed.FeedGlasses? = null
     private var gamesSource: wm.damage.core.app.LocalWindowSource? = null
     private var gamesGlasses: wm.damage.core.windows.games.GamesGlasses? = null
-    /** Build S1-5 S: Settings' source over the working copy (the copy outlives the stack; the shell leaves it at the stop). */
+    /** Settings' source over the working copy (the copy outlives the stack; the shell leaves it at the stop). */
     private var settingsSource: wm.damage.core.app.LocalWindowSource? = null
-    /** Build S1-3 B16: Tmux's presenter over the working copy and its source (the copy outlives the stack). */
+    /** Tmux's presenter over the working copy and its source (the copy outlives the stack). */
     private var tmuxSource: wm.damage.core.app.LocalWindowSource? = null
     private var tmuxGlasses: wm.damage.core.windows.tmux.TmuxGlasses? = null
-    /** Build S1-2 Q3: the phone's notice mirror over the working copy, built with it and kept across stacks (each
+    /** The phone's notice mirror over the working copy, built with it and kept across stacks (each
      *  stack's shell its sink while it runs; held while no session runs); closed with the copy. */
     @Volatile private var noticeMirror: wm.damage.core.app.NoticeMirror? = null
-    /** POP P6b: the deck cards a notice names, fetched over the working copy's lane (it outlives stacks, as the mirror). */
+    /** The deck cards a notice names, fetched over the working copy's lane (it outlives stacks, as the mirror). */
     @Volatile private var deckFetch: wm.damage.core.app.DeckFetch? = null
     @Volatile var remoteDriving = false
         private set
@@ -187,14 +186,13 @@ class ShellService : Service() {
             if (level == Log.Level.ERROR) {
                 // one notice per distinct error per 10 s: keyed on the message
                 // with its numbers removed, so a repeat collapses but a
-                // different error under the same tag still shows (round 3,
-                // b3-4); entries older than the gap are dropped and a tag gets
+                // different error under the same tag still shows; entries
+                // older than the gap are dropped and a tag gets
                 // at most ERROR_NOTICES_PER_TAG notices per gap — a burst of
-                // distinct texts (paths, ids) stays in logcat (round 4, R4-6).
+                // distinct texts (paths, ids) stays in logcat.
                 // Only notices actually shown count toward the cap, so a
                 // sustained burst frees a slot as each shown one ages out and
                 // a new error is never hidden for the burst's whole length
-                // (round 5, R5-5)
                 val key = tag + "|" + message.replace(Regex("[0-9]+"), "#")
                 val now = System.currentTimeMillis()
                 errorsSeen.entries.removeIf { now - it.value.at > ERROR_NOTICE_GAP_MS }
@@ -211,18 +209,18 @@ class ShellService : Service() {
         }
         logSink = sink
         Log.addSink(sink)      // removed at the END of this instance's shutdown (onDestroy)
-        // build Q (L): every line also goes to its day's file, kept 10 days (`DayLog`). Once per PROCESS, never
+        // every line also goes to its day's file, kept 10 days (`DayLog`). Once per PROCESS, never
         // removed: `Log` is process-wide, and one writer per file (a service recreated in the same process keeps it)
         if (dayLog == null) dayLog = wm.damage.core.util.DayLog(filesDir.toPath().resolve(LOG_DIR)).also { Log.addSink(it) }
-        // stage BW (Part E item 1): the phone's link notices, recorded for the process's life — once per process, after
+        // the phone's link notices, recorded for the process's life — once per process, after
         // the sink (its lines reach the log); each BLE transport reads the record (`LinkNotices.watch`)
         LinkNotices.install(this) { Prefs(applicationContext).let { BleTransport.Remembered(it.leftAddress, it.leftName, it.rightAddress, it.rightName) } }
         // the connectedDevice type ONLY at start: Android 15 refuses a service
         // started from BOOT_COMPLETED whose types include mediaPlayback; that
-        // type is added when playback engages (review 2026-09-02)
+        // type is added when playback engages
         startForeground(NOTIF_ID, buildNotification("Damage shell starting"),
             android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        // APK 0.64 (`HANDOFF.md` §75.1). The order is the design, and `tools/check_apk_wiring.py`
+        // The order is the design, and `tools/check_apk_wiring.py`
         // reads it: after the sink (a rotation that fails raises its notice), before the first
         // Shell and the replica (no writer and no fetch exists yet in this process) —
         //   1. the journal past 64 MiB is set aside; nothing is deleted
@@ -233,22 +231,21 @@ class ShellService : Service() {
         //      stall and a force stop raise no throwable: only this sees them)
         //   5. the stack; and only then the last run's line, so that it takes the existing error
         //      path (verdict 21): the phone when `Phone notifications` is on — and a `process`
-        //      fault on the glasses through the running shell, whatever `Notify · Damage` says
-        //      (0.65 P7 item 2; with that row off it was a log line and a journal note).
-        //   R2 (review 1b RF-9; insurance — each step catches its own Exception and no throw is
+        //      fault on the glasses through the running shell, whatever `Notify · Damage` says.
+        //   Insurance (each step catches its own Exception and no throw is
         //   known): steps 1-4 sit in one catch of anything but a VM error, said at ERROR (the sink
         //   above raises the phone's error notice), and the stack starts all the same — a fault
         //   here would otherwise end every launch with nothing readable.
         val dir = filesDir.toPath()
         val journalFile = dir.resolve("journal.jsonl")
-        // build C1-P R1 §1: the last run ended on an uncaught error — read from the file before the pickup takes it (the
+        // the last run ended on an uncaught error — read from the file before the pickup takes it (the
         // pickup returns null on its "the same again" path, which a start loop is); the first stack steps a stored C1
         // ladder stage down to 0. Outside the try: a step below that fails must not leave it unread
         val lastRunEndedByError = UncaughtRecord.isPending(dir)
         var lastRun: String? = null
         try {
             Journal.rotateAtStart(journalFile)
-            // the start's `process` note carries the archives' count and total (R2 item 26), in both arms
+            // the start's `process` note carries the archives' count and total, in both arms
             val archives = Journal.archivesSaid(journalFile)
             val installed = UncaughtRecord.installedLine()
             if (installed != null) {
@@ -267,26 +264,26 @@ class ShellService : Service() {
             Log.e("process", "a start step before the stack did not finish (the journal's rotation, the record's " +
                 "line, the last run's pickup or the earlier exits) — the stack starts all the same", t)
         }
-        // S1-1 P3: before the first stack, so the stack finds the copy (and reconnects its lane if the PC moved)
+        // before the first stack, so the stack finds the copy (and reconnects its lane if the PC moved)
         startWorkingCopy(dir, journalFile)
-        // S1-4 K (ruling 9): the music player lives with the service, on the copy; no stack build reaches it
+        // the music player lives with the service, on the copy; no stack build reaches it
         startMusicPlayer(dir, journalFile)
         try {
             startStack(Prefs(this).target, c1StepDown = lastRunEndedByError)
         } finally {
-            // 0.65 P7 item 2: logged as before (the sink's path: the phone's notification when `Phone notifications`
+            // logged (the sink's path: the phone's notification when `Phone notifications`
             // is on, else the WM's courtesy notice), then raised on the glasses as a `process` fault — shown whatever
             // `Notify · Damage` says, like the shell's other failure reports. No shell (a stack that did not build):
-            // the log line's phone notification is the one channel, as before.
+            // the log line's phone notification is the one channel.
             lastRun?.let { Log.e("uncaught", it); shell?.raiseHostFault("process", it) }
         }
     }
 
     /**
      * Android's own record of why this app's earlier processes ended, journaled once each as a
-     * `process` note (APK 0.64). The uncaught-error record sees a throwable; the system ending the
-     * process for memory, a native fault, a stall or a force stop raises none, and on 2026-11-04
-     * nothing could say which of those it had been (`HANDOFF.md` §71). Read-only, no permission.
+     * `process` note. The uncaught-error record sees a throwable; the system ending the
+     * process for memory, a native fault, a stall or a force stop raises none, and without this
+     * record nothing would say which of those it was. Read-only, no permission.
      * `lastExitSeen` (a preference) is the newest entry already journaled; it moves only past an
      * entry whose note landed, so one that could not be written is journaled by the next start.
      */
@@ -344,7 +341,7 @@ class ShellService : Service() {
     fun displayStatus(): String {
         val d = transport?.state?.value?.detail?.takeIf { it.isNotEmpty() }
         val s = if (d == null) statusLine else "$statusLine · $d"
-        // R-b H2: the worst health line's sentence, while something is wrong
+        // the worst health line's sentence, while something is wrong
         val h = phoneHealth?.view?.sentence.orEmpty()
         return if (h.isEmpty()) s else "$s · $h"
     }
@@ -380,7 +377,7 @@ class ShellService : Service() {
     }
 
     /**
-     * Build RA-1: the loop watcher's end — after the record is on disk, this process ends itself so the system starts
+     * The loop watcher's end — after the record is on disk, this process ends itself so the system starts
      * the service again. What that rests on:
      *  - read here: [onStartCommand] returns `START_STICKY`, and the service is started (`startForegroundService` from
      *    `MainActivity` and `BootReceiver`) and never stopped by this app;
@@ -397,7 +394,7 @@ class ShellService : Service() {
      *    a foreground service is still restarted then (`tryAgain`, read). A stall at every start through that
      *    handler would stop being restarted after the limit; the two calls below are that handler's LAST two
      *    (`Process.killProcess(myPid)`, then `System.exit(10)`), without the report before them, and avoid all three;
-     *  - measured on his phone (2026-11-04, `HANDOFF.md` §71; the next start's exit notes): two ends by `CRASH`
+     *  - measured on his phone (the next start's exit notes): two ends by `CRASH`
      *    25 s apart (10:25:03, 10:25:28, importance 125: the foreground service, no activity), and the service came
      *    back after each, going foreground from the background through the same `appDied` restart path a self-end
      *    takes. A self-end (`SIGNALED`) has not been seen on his phone yet: the next start's "an earlier process
@@ -412,11 +409,12 @@ class ShellService : Service() {
         kotlin.system.exitProcess(10)
     }
 
-    /** [c1StepDown]: build C1-P R1 §1 — onCreate's first stack only (a rebuild in the same process passes false). */
+    /** [c1StepDown]: the last run ended on an uncaught error, so a stored C1 ladder stage steps down to 0 —
+     *  onCreate's first stack only (a rebuild in the same process passes false). */
     private fun startStack(target: Prefs.Target, c1StepDown: Boolean = false) {
         val prefs = Prefs(this)
         val dataDir = filesDir.toPath()
-        // S1-1 P3: the working copy outlives the stack; its app lane follows the PC's address and credential
+        // the working copy outlives the stack; its app lane follows the PC's address and credential
         workingCopy?.let { wc ->
             if (appLink != Triple(prefs.host, prefs.contentPort, prefs.token)) wc.reconnect(appClientFor(prefs, wc))
         }
@@ -439,30 +437,30 @@ class ShellService : Service() {
         transport = t
         mirror = t.mirror
 
-        // content scaling moved INTO the style transforms (Style.kt, 2026-08-31)
-        val text = wm.damage.core.comp.CachedText(AndroidText(this))   // §40: the texture-cache recorder
+        // content scaling is done in the style transforms (Style.kt), not here
+        val text = wm.damage.core.comp.CachedText(AndroidText(this))   // the texture-cache recorder
         val persistence = Persistence(dataDir.resolve("state.json"))
         // loaded before anything reads or writes it; the shell's own load() at each session start keeps what it holds
         persistence.load()
         val sh = Shell(text, t, persistence, dataDir.resolve("journal.jsonl"), scope)
-        sh.loopClock = AndroidLoopClock         // build W, package G (E4): the `slow` note's clocks
-        sh.turns.clock = android.os.SystemClock::uptimeMillis   // RA-1: the watcher's clock; it stops in deep sleep
+        sh.loopClock = AndroidLoopClock         // the `slow` note's clocks
+        sh.turns.clock = android.os.SystemClock::uptimeMillis   // the watcher's clock; it stops in deep sleep
         sh.buildTag = "apk ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         shell = sh
 
-        // §72: the shelf answers from its cache at once; a background refresh that finds a
+        // the shelf answers from its cache at once; a background refresh that finds a
         // changed listing asks the Reader to scan again (late-bound: the Reader takes `rc`)
         var onLibraryChanged: () -> Unit = {}
-        // R-b H2: the link cell's tag is the health view's (the app lane's reach), as it stands when this stack starts
+        // the link cell's tag is the health view's (the app lane's reach), as it stands when this stack starts
         sh.hostTag = phoneHealth?.view?.tag ?: wm.damage.core.shell.HostTag.NONE
         val rc = RemoteContent(
             prefs.host, prefs.contentPort, prefs.token, dataDir.resolve("bookcache"),
             onNotice = { detail -> sh.services.notifyInternal("content", detail) },
             onLibraryChanged = { onLibraryChanged() },
         )
-        // Build S1-1 P4: Reader's core over the PC's books (RemoteContent: its cache and fetch unchanged), its state
+        // Reader's core over the PC's books (RemoteContent: its cache and fetch), its state
         // read from the working copy (the PC's record, with this phone's waiting ops on top). Without a copy (it could
-        // not start, said there), Reader runs on a record of its own in memory as before, from this store's local copy.
+        // not start, said there), Reader runs on a record of its own in memory, from this store's local copy.
         val wc = workingCopy
         val reader = if (wc != null) {
             val core = wm.damage.core.windows.reader.ReaderCore(rc, scope)
@@ -475,18 +473,18 @@ class ShellService : Service() {
         }
         readerGlasses = reader
         onLibraryChanged = { reader.libraryChanged() }
-        // S1-2 Q3: this stack's shell is the notice mirror's sink while it runs (held while no session runs)
+        // this stack's shell is the notice mirror's sink while it runs (held while no session runs)
         noticeMirror?.let { m ->
             sh.noticeInput = m
             m.attach(sh.noticeSink)
         }
-        deckFetch?.let { f ->                       // POP P6b: a deck's card, fetched at its notice's arrival
+        deckFetch?.let { f ->                       // a deck's card, fetched at its notice's arrival
             sh.deckFetch = f
             f.attach(sh.deckSink)
         }
-        // S1-5 S: Settings' values are the PC record's, read and written through the working copy (this phone's waiting
-        // ops on top; the local copy shows until the copy has heard Settings). Without a copy the shell keeps them in its
-        // own store, as before.
+        // Settings' values are the PC record's, read and written through the working copy (this phone's waiting
+        // ops on top; the local copy shows until the copy has heard Settings). Without a copy the shell keeps them
+        // in its own store.
         if (wc != null) {
             val src = wm.damage.core.app.LocalWindowSource(wm.damage.core.shell.SettingsCore(), wc)
             settingsSource = src
@@ -497,8 +495,8 @@ class ShellService : Service() {
         // host/port/token as the library, so the sessions just appear (§3.1)
         val tp = RemoteTmuxProvider(prefs.host, prefs.contentPort, prefs.token, scope)
         tmuxProvider = tp
-        // Build S1-3 B16: Tmux's rows and mutes read from the working copy (the PC record's); the sessions, frames and
-        // keys through the provider at today's pace; its alerts raised by the PC into the notice record (the mirror).
+        // Tmux's rows and mutes read from the working copy (the PC record's); the sessions, frames and
+        // keys through the provider at its own pace; its alerts raised by the PC into the notice record (the mirror).
         // Without a copy, Tmux runs on a record of its own.
         val tmuxWin = if (wc != null) {
             val core = wm.damage.core.windows.tmux.TmuxCore()
@@ -508,18 +506,18 @@ class ShellService : Service() {
         } else TmuxWindow(text, tp, scope)
         tmuxGlasses = tmuxWin
         sh.register(tmuxWin)
-        // Files (2026-09-01, the first §16.10 window-channel consumer): the
+        // Files (over the window channel): the
         // PC's filesystem browsed from the phone; theme icons fetched and
         // cached the same way. App-alone the window is honestly unavailable
         // (a filesystem does not cache) — the staleness line says so.
         var filesOnChannel: wm.damage.core.windows.files.FilesGlasses? = null
         val fp = wm.damage.core.windows.files.RemoteFilesProvider(
             prefs.host, prefs.contentPort, prefs.token, scope,
-            onState = { s -> if (s.isEmpty()) filesOnChannel?.channelUp() },   // FILES (11-20): a failed listing again
-            cacheDir = dataDir.resolve("wincache/files"))          // §47: the last answers, at once
+            onState = { s -> if (s.isEmpty()) filesOnChannel?.channelUp() },   // a failed listing again
+            cacheDir = dataDir.resolve("wincache/files"))          // the last answers, at once
         filesProvider = fp
-        // S1-2 Q5: Files' records (the clipboard, sort, hidden, Size) read from the working copy, the filesystem calls
-        // as today through the PC's window channel (the PC's one job slot). Without a copy, as before.
+        // Files' records (the clipboard, sort, hidden, Size) read from the working copy, the filesystem calls
+        // through the PC's window channel (the PC's one job slot). Without a copy, the window is a `FilesWindow`.
         val files = if (wc != null) {
             val core = wm.damage.core.windows.files.FilesCore()
             val src = wm.damage.core.app.LocalWindowSource(core, wc)
@@ -529,19 +527,19 @@ class ShellService : Service() {
         filesGlasses = files
         filesOnChannel = files
         sh.register(files)
-        // Torrents (2026-09-01, TORRENTS.md): qBittorrent + TorrentLeech live on
+        // Torrents (TORRENTS.md): qBittorrent + TorrentLeech live on
         // the PC; the phone polls the host through the window channel at its
         // own pacing (2 s focused / 15 s idle) and shows the host's own
         // staleness when qBittorrent is down. App-alone: honestly unavailable.
         val torp = wm.damage.core.windows.torrents.RemoteTorrentsProvider(
             prefs.host, prefs.contentPort, prefs.token, scope,
-            cacheDir = dataDir.resolve("wincache/torrents"))       // §47: the last snapshot, at once
+            cacheDir = dataDir.resolve("wincache/torrents"))       // the last snapshot, at once
         torrentsProvider = torp
-        // Build S1-2 Q4: Torrents' core over the working copy (its search recents, Notify rows and Size are the PC
-        // record's); the transfer table, the tracker and the program ops stay this provider's at today's paces (A.3,
-        // A.4). While the PC shares both `torrents` and `notices` it raises Torrents' notices into its record and this
-        // phone shows them from it (the mirror); otherwise this presenter raises them from its provider as today
-        // (C§9.7 item 2). Without a copy, Torrents runs on a record of its own.
+        // Torrents' core over the working copy (its search recents, Notify rows and Size are the PC
+        // record's); the transfer table, the tracker and the program ops stay this provider's, at its own paces. While
+        // the PC shares both `torrents` and `notices` it raises Torrents' notices into its record and this
+        // phone shows them from it (the mirror); otherwise this presenter raises them from its provider.
+        // Without a copy, Torrents runs on a record of its own.
         val torWin = if (wc != null) {
             val core = wm.damage.core.windows.torrents.TorrentsCore()
             val src = wm.damage.core.app.LocalWindowSource(core, wc)
@@ -554,7 +552,7 @@ class ShellService : Service() {
         }
         torrentsGlasses = torWin
         sh.register(torWin)
-        // Music (2026-09-02, MUSIC.md; S1-4 K): the library and the PLAYER live with the service (`startMusicPlayer`);
+        // Music (MUSIC.md): the library and the PLAYER live with the service (`startMusicPlayer`);
         // this stack's presenter reads Music's record from the copy (the player's source) and drives that player
         val ml = musicLibrary
         val mplayer = musicPlayer
@@ -566,7 +564,7 @@ class ShellService : Service() {
             musicGlasses = mw
             sh.register(mw)
         }
-        // Games is pure Kotlin — no provider, no channel, no `needs`. S1-5 G: its world is the PC record's, read from the
+        // Games is pure Kotlin — no provider, no channel, no `needs`. Its world is the PC record's, read from the
         // working copy; the phone is its engine host and writes it at the settle points. Without a copy, Games runs on a
         // record of its own in memory.
         val gamesWin = if (wc != null) {
@@ -577,13 +575,13 @@ class ShellService : Service() {
         } else wm.damage.core.windows.games.GamesWindow(text, scope)
         gamesGlasses = gamesWin
         sh.register(gamesWin)
-        // Feed (FEED.md §3.6): the PC's engine over the window channel. Build S1-3 B5 (C§14 (a) row 1, his ruling of
-        // 11-12): the phone's own fetching is retired — with the PC out of reach Feed shows what it last had under the
+        // Feed (FEED.md §3.6): the PC's engine over the window channel. The phone fetches nothing itself (`CONTRACT.md`
+        // §14 (a) row 1): with the PC out of reach Feed shows what it last had under the
         // channel's staleness line. The old engine's folder stays on disk (deleting it is his), its size said once.
         val feedRemote = wm.damage.core.windows.feed.RemoteFeedProvider(prefs.host, prefs.contentPort, prefs.token, scope)
         feedProvider = feedRemote
         oldFeedFolder(dataDir.resolve("feed"))
-        // B16: Feed's core over the working copy (read marks, flags, places and rows are the PC record's; the PC raises
+        // Feed's core over the working copy (read marks, flags, places and rows are the PC record's; the PC raises
         // its notices). Without a copy, Feed runs on a record of its own.
         val feedWin = if (wc != null) {
             val core = wm.damage.core.windows.feed.FeedCore()
@@ -597,12 +595,12 @@ class ShellService : Service() {
             dataDir.resolve("icons"), scope, onLoaded = { sh.requestRepaint() })
         remoteIcons = ri
         sh.iconSource = ri
-        // Build W, package D (R6 P12; the spec's D2): the bus watcher's phone side. The PC reads the hub and keeps
+        // The bus watcher's phone side. The PC reads the hub and keeps
         // the alerts; this copy hands every change to delivery — the glasses through the shell's host entry, the
         // phone's shade through [busAlerts] (its own channels, never `onUrgent` and never Global `Phone
         // notifications`) — and "home unreachable" weighs the channel's last frame against the phone's own network.
         val delivery = AlertDelivery(sh, busAlerts, phoneOn = { prefs.phoneAlerts })
-        // Build W, package F (W-decisions G): the phone's own position says home or away; it learns where the bus is
+        // The phone's own position says home or away; it learns where the bus is
         // while the PC sees its link on the bus network. OFF until precise location is allowed all the time; the
         // position stays on the phone (a file in the no-backup directory, which Auto Backup never copies) and only
         // the word and the fix's age go to the PC, on the table asks below.
@@ -613,7 +611,7 @@ class ShellService : Service() {
         val rb = RemoteBastion(prefs.host, prefs.contentPort, prefs.token, scope, dataDir.resolve("wincache/bastion"), delivery,
             place = place)
         remoteBastion = rb
-        // POP P3b (D54 item 2): a bus alert's box on the glasses carries Acknowledge; its tap goes through the same
+        // A bus alert's box on the glasses carries Acknowledge; its tap goes through the same
         // `ack {id, episode}` as the notification's button (one door: RemoteBastion.ack), off the loop on this scope
         sh.noticeActions = AlertAckDoor(rb::ack, scope)
         val net = NetState(this)
@@ -623,7 +621,7 @@ class ShellService : Service() {
         // Global "Phone notifications" switch is on; the shell's own box
         // already shows them on glass
         sh.onUrgent = { source, body -> if (sh.settings.phoneNotifications) urgentNotification(source, body) }
-        // 0.64 (`HANDOFF.md` §75.4 calls 1-3, `DESIGN.md` §9.3): low glasses battery, once per discharge, on a
+        // `DESIGN.md` §9.3: low glasses battery, once per discharge, on a
         // channel of its own — beside `onUrgent` and NOT through it: `Phone notifications` does not gate
         // this one (Android's own settings for the "Glasses battery" channel do). Withdrawn when the
         // shell's latch opens again (a charging reading, or 25 % and more). Called on the shell's loop
@@ -633,7 +631,7 @@ class ShellService : Service() {
         // latch that could ever withdraw it. This shell says it again at its first low reading.
         channels().cancel(BATTERY_NOTIF_ID)
         sh.onGlassesBattery = { low, pct ->
-            // R2 (RG-3): the answer is whether the phone showed it; a withdrawal's answer is not read
+            // the answer is whether the phone showed it; a withdrawal's answer is not read
             if (low) batteryNotification(pct, simulated = target != Prefs.Target.GLASSES)
             else { channels().cancel(BATTERY_NOTIF_ID); true }
         }
@@ -642,14 +640,14 @@ class ShellService : Service() {
                 current = { if (prefs.target == Prefs.Target.GLASSES) "glasses" else "sim" },
                 apply = { v -> switchTarget(if (v == "glasses") Prefs.Target.GLASSES else Prefs.Target.SIM) }),
         )
-        // Build W (the spec's §2(d), the lead's decision B.3): the Settings category "Bastion", built ONCE per stack —
+        // The Settings category "Bastion", built ONCE per stack —
         // Settings matches a staged row by identity. `Phone · alerts` and `Home unreachable` are the phone's own rows,
         // kept in [Prefs] only (never in ShellSettings); the shared rows are BastionRows'. Acknowledge is on the alert's
-        // box (POP P3b) and on its notification, not a row.
+        // box and on its notification, not a row.
         sh.hostCategories = listOf(BastionRows.category(sh, listOf(
             HostSetting("Phone · alerts", listOf("on", "off"),
                 current = { if (prefs.phoneAlerts) "on" else "off" },
-                // fix round 1: the change reconciles the shade at once (off withdraws, on posts what is raised silently)
+                // the change reconciles the shade at once (off withdraws, on posts what is raised silently)
                 apply = { v -> prefs.setPhoneAlerts(v == "on"); delivery.phoneRowChanged(v == "on", rb.raised()) }),
             HostSetting("Home unreachable", Prefs.HOME_UNREACHABLE_OPTIONS,
                 current = { Prefs.homeUnreachableLabel(prefs.homeUnreachableMin) },
@@ -674,7 +672,7 @@ class ShellService : Service() {
             onTerminal = { reason -> onTerminal(target, reason) })
         keeper = k
         stackGeneration++
-        // RA-1: a turn of this shell's loop open past LoopWatch.STUCK_MS of running time is recorded (the uncaught-
+        // a turn of this shell's loop open past LoopWatch.STUCK_MS of running time is recorded (the uncaught-
         // error record: the next start raises it as a `process` fault and steps the C1 ladder down) and ends the process
         loopWatch = wm.damage.core.shell.LoopWatch(sh.turns, UncaughtRecord::recordOnly, { endForRestart() }).also { it.start() }
         k.start()
@@ -699,7 +697,7 @@ class ShellService : Service() {
             }
         }
 
-        // Build W (the lead's decision B.4; the spec's D6): ONE reach gate for the phone's two listeners — a connection
+        // ONE reach gate for the phone's two listeners — a connection
         // that did not arrive on loopback or the tailnet is closed unread, and said (paced) in the log and the journal
         val reach = ReachGate(Side.PHONE, sink = { line -> Log.w("reach", line); sh.journalNote("reach", line) })
 
@@ -707,7 +705,7 @@ class ShellService : Service() {
         try {
             val rs = ReplicaServer(prefs.replicaPort, prefs.token, { mirror }, { replicaStatus() },
                 onInput = { postGesture(it) }, onText = { postText(it) },
-                // 0.64: a probe is offered to the SHELL first (`rest=on|off` is its own, `Shell.devProbe`),
+                // a probe is offered to the SHELL first (`rest=on|off` is its own, `Shell.devProbe`),
                 // then to the transport
                 onProbe = { n, v ->
                     if (shell?.devProbe(n, v) != true)
@@ -770,9 +768,9 @@ class ShellService : Service() {
         // under the server's close must not resume a keeper being stopped
         val k = keeper
         keeper = null
-        shell?.let { s -> noticeMirror?.detach(s.noticeSink) }   // S1-2 Q3: the mirror outlives the stack
-        shell?.let { s -> deckFetch?.detach(s.deckSink) }        // POP P6b: so does the deck fetch
-        shell?.settingsSource = null                              // S1-5 S: the shell leaves Settings' source
+        shell?.let { s -> noticeMirror?.detach(s.noticeSink) }   // the mirror outlives the stack
+        shell?.let { s -> deckFetch?.detach(s.deckSink) }        // so does the deck fetch
+        shell?.settingsSource = null                              // the shell leaves Settings' source
         shell = null
         replica?.close()
         replica = null
@@ -785,11 +783,11 @@ class ShellService : Service() {
                 Log.e("service", "keeper stop failed", e)
             }
         }
-        // RA-1: only now — a stop that waits on a stuck loop is still watched until it returns
+        // only now — a stop that waits on a stuck loop is still watched until it returns
         loopWatch?.close()
         loopWatch = null
         // THIS host owns the radio session ("the session outlives the
-        // driver", 2026-08-31): remote drivers only ever release their claim,
+        // driver"): remote drivers only ever release their claim,
         // and a PAUSED shell's stop() skips the transport — so the stack
         // teardown stops it explicitly, exactly once, here. Idempotent when
         // the keeper's stop already did it.
@@ -800,51 +798,51 @@ class ShellService : Service() {
         }
         try { tmuxProvider?.close() } catch (e: Exception) { Log.w("service", "tmux provider close: ${e.message}") }
         tmuxProvider = null
-        // S1-3 B16: Tmux's presenter leaves its source, and the source the working copy, as Reader's
+        // Tmux's presenter leaves its source, and the source the working copy, as Reader's
         try { tmuxGlasses?.detach() } catch (e: Exception) { Log.w("service", "tmux detach: ${e.message}") }
         tmuxGlasses = null
         try { tmuxSource?.close() } catch (e: Exception) { Log.w("service", "tmux source close: ${e.message}") }
         tmuxSource = null
-        // S1-1 P4: the presenter leaves the source, and the source the working copy (which outlives the stack)
+        // the presenter leaves the source, and the source the working copy (which outlives the stack)
         try { readerGlasses?.detach() } catch (e: Exception) { Log.w("service", "reader detach: ${e.message}") }
         readerGlasses = null
         try { readerSource?.close() } catch (e: Exception) { Log.w("service", "reader source close: ${e.message}") }
         readerSource = null
-        // S1-2 Q5: Files' presenter leaves its source, and the source the working copy, as Reader's
+        // Files' presenter leaves its source, and the source the working copy, as Reader's
         try { filesGlasses?.detach() } catch (e: Exception) { Log.w("service", "files detach: ${e.message}") }
         filesGlasses = null
         try { filesSource?.close() } catch (e: Exception) { Log.w("service", "files source close: ${e.message}") }
         filesSource = null
         try { filesProvider?.close() } catch (e: Exception) { Log.w("service", "files provider close: ${e.message}") }
-        // S1-2 Q4: the presenter leaves its provider and the source, and the source the working copy
+        // the presenter leaves its provider and the source, and the source the working copy
         try { torrentsGlasses?.detach() } catch (e: Exception) { Log.w("service", "torrents detach: ${e.message}") }
         torrentsGlasses = null
         try { torrentsSource?.close() } catch (e: Exception) { Log.w("service", "torrents source close: ${e.message}") }
         torrentsSource = null
         try { torrentsProvider?.close() } catch (e: Exception) { Log.w("service", "torrents provider close: ${e.message}") }
-        // S1-3 B16: the presenter leaves its provider and the source, and the source the working copy
+        // the presenter leaves its provider and the source, and the source the working copy
         try { feedGlasses?.detach() } catch (e: Exception) { Log.w("service", "feed detach: ${e.message}") }
         feedGlasses = null
         try { feedSource?.close() } catch (e: Exception) { Log.w("service", "feed source close: ${e.message}") }
         feedSource = null
         try { feedProvider?.close() } catch (e: Exception) { Log.w("service", "feed provider close: ${e.message}") }
-        // S1-5 G: the presenter leaves the source, and the source the working copy
+        // the presenter leaves the source, and the source the working copy
         try { gamesGlasses?.detach() } catch (e: Exception) { Log.w("service", "games detach: ${e.message}") }
         gamesGlasses = null
         try { gamesSource?.close() } catch (e: Exception) { Log.w("service", "games source close: ${e.message}") }
         gamesSource = null
-        // S1-5 S: Settings' source leaves the working copy (the shell left it above)
+        // Settings' source leaves the working copy (the shell left it above)
         try { settingsSource?.close() } catch (e: Exception) { Log.w("service", "settings source close: ${e.message}") }
         settingsSource = null
         feedProvider = null
         torrentsProvider = null
-        // S1-4 K (ruling 9): the presenter leaves; the player and library outlive the stack (closed at the service's end)
+        // the presenter leaves; the player and library outlive the stack (closed at the service's end)
         try { musicGlasses?.detach() } catch (e: Exception) { Log.w("service", "music detach: ${e.message}") }
         musicGlasses = null
         filesProvider = null
         try { remoteIcons?.close() } catch (e: Exception) { Log.w("service", "icons close: ${e.message}") }
         remoteIcons = null
-        // build W: taken out first, so an Acknowledge tap from here on answers "Damage is restarting"
+        // taken out first, so an Acknowledge tap from here on answers "Damage is restarting"
         val rb = remoteBastion
         remoteBastion = null
         try { rb?.close() } catch (e: Exception) { Log.w("service", "bastion close: ${e.message}") }
@@ -863,12 +861,7 @@ class ShellService : Service() {
         releaseWakeLock()
     }
 
-    /**
-     * Build S1-1, P3: the core executor, the working copy (loaded on the executor, off the main thread: `copy.json`,
-     * `queue.jsonl` under `workcopy/`) and its app lane, once per service. A failure here is said (the sink raises the
-     * notice) and the stack starts all the same: no window reads the copy yet.
-     */
-    /** S1-3 B5: the retired engine's folder, said once per process with its size (deleting it is his). */
+    /** The retired engine's folder, said once per process with its size (deleting it is his). */
     private var oldFeedSaid = false
 
     private fun oldFeedFolder(dir: java.nio.file.Path) {
@@ -882,6 +875,11 @@ class ShellService : Service() {
         }
     }
 
+    /**
+     * The core executor, the working copy (loaded on the executor, off the main thread: `copy.json`,
+     * `queue.jsonl` under `workcopy/`) and its app lane, once per service. A failure here is said (the sink raises the
+     * notice) and the stack starts all the same, without the copy.
+     */
     private fun startWorkingCopy(dir: java.nio.file.Path, journalFile: java.nio.file.Path) {
         try {
             val ex = CoreExecutor()
@@ -889,7 +887,7 @@ class ShellService : Service() {
             val wc = WorkingCopy(dir.resolve("workcopy"), AppHost.WINDOWS, ex,
                 note = { line -> Journal.appendNote(journalFile, "workcopy", line) })
             workingCopy = wc
-            // R-b H2: the phone's health lines and the link cell's tag, for the service's life; on the lane before it
+            // the phone's health lines and the link cell's tag, for the service's life; on the lane before it
             // connects, so the first welcome already asks for the PC's record of them
             val ph = PhoneHealth(wc, ::glassesNow, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", serviceScope,
                 onView = { v -> shell?.hostTag = v.tag })
@@ -897,7 +895,7 @@ class ShellService : Service() {
             phoneHealth = ph
             ph.start()
             wc.start(appClientFor(Prefs(this), wc))
-            // S1-2 Q3: the PC's notices on this phone's glasses; nothing is adopted or popped until the PC shares
+            // the PC's notices on this phone's glasses; nothing is adopted or popped until the PC shares
             // the window, and the cursor is kept beside the copy
             noticeMirror = wm.damage.core.app.NoticeMirror(wc, shared = { wc.shares(wm.damage.core.app.Notices.WINDOW) },
                 cursorFile = dir.resolve("workcopy").resolve(wm.damage.core.app.NoticeMirror.CURSOR_FILE),
@@ -910,7 +908,7 @@ class ShellService : Service() {
     }
 
     /**
-     * S1-4 K (ruling 9; the lean spec's §3.4): the music library on the window channel and the phone's player, once per
+     * The music library on the window channel and the phone's player, once per
      * service, on the working copy as host `phone`: off the playing host its verbs go to the PC (`request("player")`),
      * and the PC's relayed verbs come back to it (`cmd`). Nothing here plays: a restore stages, never starts.
      */
@@ -921,7 +919,7 @@ class ShellService : Service() {
                 dir.resolve("music"), serviceScope, onState = { line -> musicPlayer?.onPcLinkLine(line) })
             musicLibrary = ml
             val player = wm.damage.phone.music.AndroidMusicPlayer(this, ml, serviceScope, onEngaged = { promoteToMediaPlayback() })
-            player.journal = { line -> Journal.appendNote(journalFile, "music", line) }      // M6: the player's decisions
+            player.journal = { line -> Journal.appendNote(journalFile, "music", line) }      // the player's decisions
             musicPlayer = player
             val wc = workingCopy ?: return
             val src = wm.damage.core.app.LocalWindowSource(wm.damage.core.windows.music.MusicCore(), wc)
@@ -934,7 +932,7 @@ class ShellService : Service() {
         }
     }
 
-    /** S1-4 K: at the service's end, after the last stack and before the copy closes. */
+    /** At the service's end, after the last stack and before the copy closes. */
     private fun closeMusicPlayer() {
         try { musicSource?.close() } catch (e: Exception) { Log.w("service", "music source close: ${e.message}") }
         musicSource = null
@@ -951,7 +949,7 @@ class ShellService : Service() {
         return { stream -> AppClient(link.first, link.second, AppClient.Credential.Token(link.third), stream, wc, serviceScope) }
     }
 
-    /** R-b H2: one snapshot of the running stack's glasses side for [PhoneHealth] (volatile fields only). */
+    /** One snapshot of the running stack's glasses side for [PhoneHealth] (volatile fields only). */
     private fun glassesNow(): PhoneHealth.Glasses {
         val sh = shell
         return PhoneHealth.Glasses(sh?.statusLine, runningTarget != Prefs.Target.GLASSES, sh?.glassesBatteryPct,
@@ -1011,7 +1009,7 @@ class ShellService : Service() {
                     Log.e("service", statusLine)   // the sink raises the notice
                     updateNotification(statusLine)
                     // startStack acquires the wake lock FIRST — a failed build
-                    // must not hold CPU forever while driving nothing (R3#4);
+                    // must not hold CPU forever while driving nothing;
                     // the next rebuild trigger (a switch, BT, boot) re-acquires
                     releaseWakeLock()
                 } finally {
@@ -1026,7 +1024,7 @@ class ShellService : Service() {
 
     /** Is [target] the stack that is up now? A failed build leaves no keeper
      *  and a refused transport leaves a terminal one: neither counts, so a
-     *  switch to that target rebuilds it (round 3 b3-2, round 4 R4-5). */
+     *  switch to that target rebuilds it. */
     private fun isRunning(target: Prefs.Target): Boolean {
         val k = keeper
         return target == runningTarget && k != null && k.state != ShellKeeper.State.TERMINAL
@@ -1106,7 +1104,7 @@ class ShellService : Service() {
     }
 
     /**
-     * Build W (the lead's decision B.3; the spec's D4): a bus alert notification's Acknowledge button. Acknowledge is an
+     * A bus alert notification's Acknowledge button. Acknowledge is an
      * action on the alert — the channel's `ack {id, episode}` — sent on the running stack's scope off the main thread;
      * the notification then says the answer. The PC's `acked` event updates it again through the push. Out of reach
      * nothing is queued and nothing is retried: the button stays, so a later tap can try again.
@@ -1146,7 +1144,7 @@ class ShellService : Service() {
         logSink = null
         Thread({
             // the sink stays for the stop itself: a failure in the final save or
-            // the disconnect must still reach the person (round 3, b3-1)
+            // the disconnect must still reach the person
             try { stopStack() } catch (e: Exception) { Log.e("service", "shutdown failed", e) }
             finally {
                 closeMusicPlayer()
@@ -1166,13 +1164,12 @@ class ShellService : Service() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_URGENT, "Damage errors", NotificationManager.IMPORTANCE_HIGH),
         )
-        // 0.64: the glasses' low battery. DEFAULT importance (the lead's ruling on the P4 review's
-        // finding 18): one sound, no heads-up over whatever the phone is showing; the channel's own
-        // page in Android's settings is where that is changed.
+        // the glasses' low battery. DEFAULT importance: one sound, no heads-up over whatever the phone is showing;
+        // the channel's own page in Android's settings is where that is changed.
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_BATTERY, "Glasses battery", NotificationManager.IMPORTANCE_DEFAULT),
         )
-        // Build W (the lead's decision A.4): the bus watcher's three channels, beside "Glasses battery" and, like it,
+        // The bus watcher's three channels, beside "Glasses battery" and, like it,
         // never behind Global `Phone notifications` — the phone-owned `Phone · alerts` row and Android's own page for
         // each channel are what turn them off. An urgent alert is the one at HIGH (heads-up).
         nm.createNotificationChannel(
@@ -1188,7 +1185,7 @@ class ShellService : Service() {
     }
 
     /**
-     * The phone's shade as the bus watcher's delivery uses it (`PhoneAlerts`, build W). One notification per alert,
+     * The phone's shade as the bus watcher's delivery uses it (`PhoneAlerts`). One notification per alert,
      * tagged `bastion:<id>` under one id, so [PhoneAlerts.shownIds] reads the shade itself; one fixed notification for
      * "home unreachable". Called from the watcher's coroutines on any thread; `NotificationManager` is safe on each.
      */
@@ -1270,7 +1267,7 @@ class ShellService : Service() {
         nm.notify(BUS_TAG + id, BUS_NOTIF_ID, b.build())
     }
 
-    /** "Home unreachable" (build W): one fixed id, no action; [silent] = an update without a sound or a heads-up. */
+    /** "Home unreachable": one fixed id, no action; [silent] = an update without a sound or a heads-up. */
     private fun homeNotification(text: String, silent: Boolean) {
         val nm = channels()
         if (shadeOff(nm, CHANNEL_HOME))
@@ -1290,8 +1287,8 @@ class ShellService : Service() {
     /** The low-battery latch closed at [pct] (`Shell.onGlassesBattery`). One fixed id, so a later one
      *  replaces it and the latch opening again can withdraw it. A phone that will not show it — the
      *  app's notifications off, or this channel switched off — is said in the log, and the answer
-     *  (false) makes the shell's `lowbatt` note say so (R2, RG-3; it used to claim the phone beside a
-     *  journal line of ours that said the opposite): `notify()` does nothing there, with no error. */
+     *  (false) makes the shell's `lowbatt` note say so (never claiming the phone beside a
+     *  journal line of ours that says the opposite): `notify()` does nothing there, with no error. */
     private fun batteryNotification(pct: Int, simulated: Boolean): Boolean {
         val nm = channels()
         val channelOff = nm.getNotificationChannel(CHANNEL_BATTERY)?.importance == NotificationManager.IMPORTANCE_NONE
@@ -1304,7 +1301,7 @@ class ShellService : Service() {
                 .setSmallIcon(R.drawable.ic_damage)
                 .setContentTitle("Glasses battery $pct%" + if (simulated) " (simulator)" else "")
                 .setContentText(text)
-                // R2 (RG-7): as `urgentNotification` does — collapsed, one line is cut and nothing expands
+                // as `urgentNotification` does — collapsed, one line is cut and nothing expands
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build())
@@ -1358,7 +1355,7 @@ class ShellService : Service() {
 
     private fun urgentNotification(source: String, body: String) {
         channels().notify(
-            // a rolling id well clear of NOTIF_ID (R3 note: the millis-derived
+            // a rolling id well clear of NOTIF_ID (a millis-derived
             // id could collide with the foreground notification)
             1_000 + (urgentIds.incrementAndGet() % 64),
             NotificationCompat.Builder(this, CHANNEL_URGENT)
@@ -1377,7 +1374,7 @@ class ShellService : Service() {
         private const val LOG_DIR = "logs"
         /** The process's one day-file writer (see onCreate). */
         @Volatile private var dayLog: wm.damage.core.util.DayLog? = null
-        /** 0.64: the low-battery notification. 1 is the foreground notification, 1000-1063 the urgent
+        /** The low-battery notification. 1 is the foreground notification, 1000-1063 the urgent
          *  ones, 0xD02E the boot receiver's. */
         private const val BATTERY_NOTIF_ID = 2
         /** Build W: every bus alert's notification (one per alert, by its tag), and "home unreachable". */
@@ -1390,7 +1387,7 @@ class ShellService : Service() {
         private const val CHANNEL_BUS = "damage-bus"
         private const val CHANNEL_BUS_URGENT = "damage-bus-urgent"
         private const val CHANNEL_HOME = "damage-home"
-        /** The Acknowledge button's intent (build W). */
+        /** The Acknowledge button's intent. */
         private const val ACTION_ACK = "wm.damage.phone.ACK"
         private const val EXTRA_ALERT_ID = "wm.damage.phone.alertId"
         private const val EXTRA_EPISODE = "wm.damage.phone.episode"
@@ -1416,7 +1413,7 @@ class Prefs(context: Context) {
     /** The PC's media endpoint (MUSIC.md §6.3). */
     val mediaPort: Int get() = p.getInt("mediaPort", BuildConfig.MEDIA_PORT)
 
-    /** SIM until flash day. GLASSES is the real BLE path. */
+    /** SIM by default. GLASSES is the real BLE path. */
     val target: Target
         get() = if (p.getBoolean("targetGlasses", false)) Target.GLASSES else Target.SIM
 
@@ -1443,7 +1440,7 @@ class Prefs(context: Context) {
     val dozeAsked: Boolean get() = p.getBoolean("dozeAsked", false)
     fun setDozeAsked() = p.edit().putBoolean("dozeAsked", true).apply()
 
-    /** Build W (the spec's §2(d), the lead's decision B.3): the phone's own rows of the Settings category "Bastion" —
+    /** The phone's own rows of the Settings category "Bastion" —
      *  kept here only, never in ShellSettings. `Phone · alerts`: the bus alerts in the phone's shade. */
     val phoneAlerts: Boolean get() = p.getBoolean("phoneAlerts", true)
     fun setPhoneAlerts(on: Boolean) = p.edit().putBoolean("phoneAlerts", on).apply()
@@ -1452,7 +1449,7 @@ class Prefs(context: Context) {
     val homeUnreachableMin: Int get() = p.getInt("homeUnreachableMin", 10)
     fun setHomeUnreachableMin(min: Int) = p.edit().putInt("homeUnreachableMin", min).apply()
 
-    /** Build W, package F (G.5): `Presence · location` — the phone's own position as the second signal of
+    /** `Presence · location` — the phone's own position as the second signal of
      *  `damage.phone`. On by default; nothing runs until precise location is allowed all the time. */
     val presenceLocation: Boolean get() = p.getBoolean("presenceLocation", true)
     fun setPresenceLocation(on: Boolean) = p.edit().putBoolean("presenceLocation", on).apply()

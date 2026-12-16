@@ -18,12 +18,12 @@ import wm.damage.core.gfx.IconSource
 import wm.damage.core.util.Log
 
 /**
- * The phone's theme-icon source (2026-09-01): converted bitmaps fetched from
+ * The phone's theme-icon source: converted bitmaps fetched from
  * the PC over the content port (`{"t":"icon",...}` → gray blob), cached on
  * disk so app-alone keeps the last-known theme look. PERSONAL LANE: nothing
  * here ships in the APK — the bitmaps come from Adam's own desktop theme.
  *
- * Review 2026-09-01 hardening: a fetch FAILURE (unreachable PC — the normal
+ * A fetch FAILURE (unreachable PC — the normal
  * cellular morning) only pauses the key for [RETRY_PACING_MS], never latches
  * "missing" for the run; only an in-band clean miss (len 0) caches as
  * [missing]. The disk cache is theme-keyed via the host's theme tag — a theme
@@ -77,12 +77,12 @@ class RemoteIcons(
                         if (closed) return@withPermit
                         val r = fetch(name, sizePx)
                         // the theme adoption and the cache insert are ONE
-                        // atomic step (R3#6): no interleaving can put a bitmap
+                        // atomic step: no interleaving can put a bitmap
                         // into a cache whose marker disagrees with it. A stale
                         // old-theme result that lands LAST still re-adopts the
                         // old theme briefly (clear + marker back) — reachable
                         // only across a desktop restart mid-fetch, and the
-                        // next fetch re-adopts the real theme (R4#7 honesty)
+                        // next fetch re-adopts the real theme
                         when {
                             r.bitmap != null -> {
                                 synchronized(themeLock) {
@@ -121,7 +121,7 @@ class RemoteIcons(
         try {
             sock.use {
                 it.tcpNoDelay = true
-                it.keepAlive = true   // OS liveness probing (R3#1)
+                it.keepAlive = true   // OS liveness probing
                 val inp = DataInputStream(it.getInputStream().buffered())
                 val out = DataOutputStream(it.getOutputStream().buffered())
                 fun send(s: String) {
@@ -156,7 +156,7 @@ class RemoteIcons(
      *  desktop re-themes instead of showing the old set forever. */
     private val themeLock = Any()
     /** Callers hold [themeLock] — the adoption must be atomic with the
-     *  caller's cache insert (R3#6). */
+     *  caller's cache insert. */
     private fun syncThemeLocked(theme: String) {
         if (theme.isEmpty()) return
         run {
@@ -222,7 +222,7 @@ class RemoteIcons(
     }
 
     /** Stack teardown: no new fetches, and every in-flight socket is closed so
-     *  a blocked read unparks (review 2026-09-01: the one stack channel that
+     *  a blocked read unparks (the one stack channel that
      *  could pin IO threads across rebuilds). */
     override fun close() {
         closed = true

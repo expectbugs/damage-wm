@@ -19,7 +19,7 @@ import androidx.core.app.NotificationManagerCompat
  *  - Only when the persisted Target is GLASSES — a SIM-target phone has no
  *    radio work, and auto-starting its simulator after every reboot is noise.
  *  - Gated on the battery-optimization exemption (the G2CC 4th-pass review
- *    decision, kept): auto-starting a service the OS will Doze-stall in
+ *    decision): auto-starting a service the OS will Doze-stall in
  *    minutes is worse than not starting, because there is no failure surface;
  *    a revoked exemption raises a re-grant notification instead.
  *  - connectedDevice-type FGS is allowed from BOOT_COMPLETED (exercised by
@@ -66,7 +66,7 @@ class BootReceiver : BroadcastReceiver() {
                 .setSmallIcon(R.drawable.ic_damage)
                 .setContentTitle("Damage: battery optimization is back on")
                 .setContentText("Tap to re-grant the exemption — without it Doze stalls the glasses session.")
-                // R2 (RG-7's class): the text is longer than one collapsed line — expandable, never cut
+                // the text is longer than one collapsed line — expandable, never cut
                 .setStyle(NotificationCompat.BigTextStyle().bigText("Tap to re-grant the exemption — without it Doze stalls the glasses session."))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)

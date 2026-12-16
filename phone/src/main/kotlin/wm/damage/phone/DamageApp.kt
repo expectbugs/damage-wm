@@ -4,7 +4,7 @@ import android.app.Application
 import wm.damage.core.util.UncaughtRecord
 
 /**
- * The app's `Application` (APK 0.64, `HANDOFF.md` §75.1): the one place that runs before every
+ * The app's `Application`: the one place that runs before every
  * component of the process — `ShellService`, `MainActivity`, `BootReceiver` and the
  * notification listener the system binds by itself — so the uncaught-error record is installed
  * whichever of them brought the process up. Android's own default handler is the "previous" one:
@@ -18,7 +18,7 @@ import wm.damage.core.util.UncaughtRecord
 class DamageApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        // R2 (review 1b RF-9; insurance — no throw is known here): a fault in the install would repeat
+        // Insurance (no throw is known here): a fault in the install would repeat
         // at every launch with nothing readable (only logcat, which nothing on this setup reads). Its
         // text is kept for `ShellService.onCreate`, whose "NOT installed" ERROR line carries it to the
         // phone's "Damage errors" channel. An out-of-memory or other VM error is thrown on.

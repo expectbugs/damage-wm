@@ -36,7 +36,7 @@ import wm.damage.core.wire.EvenHubMsg
  * The service starts after the request resolves either way — the sim target
  * needs none of them.
  *
- * Build W, package F (W-decisions G.5): the "location" button asks for the
+ * The "location" button asks for the
  * phone's position in the platform's two steps — precise location first (fine
  * with coarse, one request), then "Allow all the time" on its own (Android 11+
  * ignores a request for both at once and sends the second to a settings page).
@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
                 try { startActivity(wm.damage.phone.music.MusicListener.settingsIntent(this@MainActivity)) }
                 catch (e: Exception) { status.text = "notification-access page unavailable: ${e.message}" }
             })
-            // build W, package F: presence from the phone's position, asked in the platform's two steps
+            // presence from the phone's position, asked in the platform's two steps
             addView(smallButton("location") { requestLocation() })
         }
         root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
