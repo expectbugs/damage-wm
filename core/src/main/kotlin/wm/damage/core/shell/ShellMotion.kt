@@ -352,6 +352,11 @@ internal fun Shell.tailSubmitted(id: Long) {
             residents.listed(l.list, local.markOf(l.list), ResidentRows.Sent(ms.start until ms.end, ms.t, l.mark))
     }
     for (p in windowList.parked) p.bind.tailSent(id, false)
+    // an ask's block too: a write of the stage lane that meets it waits for a motion that may draw from it (§8.9)
+    val al = askBind.offered
+    val ab = askBind.block
+    if (al != null && ab != null && local.front === al && al.entries.all { e -> e.isTap || local.heldFor(al.list, e.eventId)?.prog4 == e.prog4 })
+        residents.listed(al.list, local.markOf(al.list), ResidentRows.Sent(ab.base until ab.end, wm.damage.core.motion.AskRows.T, al.mark))
     if (!local.burstOpen) residents.submitted(id)
 }
 

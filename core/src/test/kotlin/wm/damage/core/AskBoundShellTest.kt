@@ -22,8 +22,8 @@ class AskBoundShellTest {
     private fun rig(height: Int = 352) =
         WindowListShellTest.Rig(stage = 6, features = 0x1dff, tweak = { s: ShellSettings -> s.copy(heightMode = height) })
 
-    private fun ask() = Notifications.Notice("claude", "t-ask", "Which build goes on the phone tonight?", "12:00",
-        ask = NoticeAsk(listOf(NoticeChoice("a", "The staged one"), NoticeChoice("b", "Last week's"), NoticeChoice("c", "Neither"))))
+    private fun ask(text: String? = null) = Notifications.Notice("claude", "t-ask", "Which build goes on the phone tonight?", "12:00",
+        ask = NoticeAsk(listOf(NoticeChoice("a", "The staged one"), NoticeChoice("b", "Last week's"), NoticeChoice("c", "Neither")), text = text))
 
     /** RIGHT holds the ask's two scroll entries (list 3) and slot 0 is the ask's. */
     private suspend fun askBound(r: WindowListShellTest.Rig, what: String) {
@@ -66,6 +66,9 @@ class AskBoundShellTest {
                     r.until("at $h: the notch adopted") { cursor(r) == want }
                     r.settle("at $h after event $ev")
                     assertEquals(emptyList(), drawnIn(r, a, atR, atL), "at $h: the phone drew nothing in the ask's rows for the notch")
+                    // the figure (simulator, measured): what the phone sent each lens for the notch, and the staging's bytes
+                    println("FIGURE height $h event $ev: RIGHT ${r.right.drop(atR).sumOf { it.size }} B in ${r.right.size - atR} image(s), " +
+                        "LEFT ${r.left.drop(atL).sumOf { it.size }} B in ${r.left.size - atL}; " + r.onLoop { r.shell.askBind.block?.describe() })
                     r.assertOracle("at $h after event $ev")
                     askBound(r, "at $h, still bound after event $ev")
                 }
@@ -84,6 +87,9 @@ class AskBoundShellTest {
             r.windowBound("settings")
             val at = r.right.size
             r.shell.postNotice(ask())
+            // a cover from its arrival (decisions AF.1): the list is CLEARed while the box floats in its grace
+            r.until("the window's list CLEARed in the ask's grace", 1_500) { r.entriesOn(Arm.RIGHT, 1).isEmpty() }
+            assertTrue(!r.onLoop { r.shell.notifications.focused }, "CLEARed before the ask took focus")
             askBound(r, "over settings")
             // the box is a cover from its arrival (decisions AF.1): the list's entries go in the batch that draws it, and the
             // ask's SETs at its focus — in stream order, every shared number CLEARed before it is SET for the ask
@@ -123,6 +129,27 @@ class AskBoundShellTest {
                 askBound(r, "bound again after the tick on $id")
                 r.assertOracle("after the tick on $id")
             }
+        } finally { r.close() }
+    }
+
+    /** The keyboard over an ask (its text row's tap) is a cover: the ask's entries are CLEARed and a fire matches none. */
+    @Test
+    fun anAskUnderTheKeyboardIsNotBound_P8(): Unit = virtualTest {
+        val r = rig()
+        try {
+            r.up()
+            r.shell.postNotice(ask(text = "Something else"))
+            askBound(r, "the ask")
+            for (k in 1..3) { r.fire(CfwModes.EV_UPROLL); r.until("on row $k") { cursor(r) == k }; r.settle("on row $k") }
+            r.fire(CfwModes.EV_TAP)                                     // the text row: the phone opens the keyboard
+            r.until("the keyboard open and the ask's entries CLEARed") { r.onLoop { r.shell.keyboard.open } && r.entriesOn(Arm.RIGHT, 3).isEmpty() }
+            r.settle("under the keyboard")
+            assertTrue(r.onLoop { r.shell.slot0ForTest() } == null, "no list in front under the keyboard")
+            val s0 = synchronized(r.sim) { r.sim.bindForTest(Arm.RIGHT).seq }
+            assertEquals(s0, r.fire(CfwModes.EV_UPROLL), "no entry matched under the keyboard")
+            r.settle("the keyboard's notch")
+            assertEquals(3, cursor(r), "the ask's row stays under the keyboard")
+            r.assertOracle("under the keyboard")
         } finally { r.close() }
     }
 }

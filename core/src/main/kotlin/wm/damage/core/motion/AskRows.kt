@@ -12,7 +12,7 @@ import wm.damage.core.wire.CfwModes
  * the shell stages for a focused ask's rows in sight, and its two programs. Context for the reader: Adam's own glasses on
  * his own firmware fork (display-rendering work on a personal device). Pure: no clock, no I/O.
  *
- * In one piece from [base]: the two programs (down, up), the item table (each bound row's top y), the row table, the row
+ * In one piece from [base]: the notch's program (both directions: the step is in the parameters), the item table (each bound row's top y), the row table, the row
  * records, then their pictures. The row table's first [lines] records are the rows' [area] line by line with no cursor
  * (the rest form); after them one record per bound row in its cursor form — a level-0 FILL of its lines, then its
  * picture. Every picture is the phone's own paint of the box cropped to its ink, and the cursor's paint may differ from
@@ -30,8 +30,8 @@ class AskRows private constructor(
     val lines: Int,
     /** Each bound row's lines inside [area] (0 = its first line). */
     val rowLines: List<IntRange>,
-    val down: MotionProgram,
-    val up: MotionProgram,
+    /** The one program both scroll entries name. */
+    val notch: MotionProgram,
     val itemsOff: Int,
     private val tops: IntArray,
     private val writes: List<Pair<Int, ByteArray>>,
@@ -52,8 +52,8 @@ class AskRows private constructor(
         fun params(step: Int) = listOf(CfwModes.BindParam(CfwModes.KIND_CURSOR, step + lines), CfwModes.BindParam(CfwModes.KIND_ITEM, 0),
             CfwModes.BindParam(CfwModes.KIND_ARG, 0), CfwModes.BindParam(CfwModes.KIND_ARG, 0))
         val entries = listOf(
-            wm.damage.core.local.BoundList.Entry(entryIds[0], CfwModes.EV_UPROLL, 1, PERIOD, down.at, params(1), down),
-            wm.damage.core.local.BoundList.Entry(entryIds[1], CfwModes.EV_DOWNROLL, -1, PERIOD, up.at, params(-1), up),
+            wm.damage.core.local.BoundList.Entry(entryIds[0], CfwModes.EV_UPROLL, 1, PERIOD, notch.at, params(1), notch),
+            wm.damage.core.local.BoundList.Entry(entryIds[1], CfwModes.EV_DOWNROLL, -1, PERIOD, notch.at, params(-1), notch),
             wm.damage.core.local.BoundList.Entry(entryIds[2], CfwModes.EV_TAP, 0, PERIOD, CfwModes.PROG_NONE, List(4) { CfwModes.BindParam(CfwModes.KIND_ARG, 0) }, null))
         return wm.damage.core.local.BoundList(list, slot, n, pitch, mark, itemsOff / 4, tops, entries,
             paintEnd = { left, prog4, p, pic -> paintEnd(image(), prog4, p, left, pic) }, effects = true)
@@ -63,10 +63,10 @@ class AskRows private constructor(
      *  [area], drawn by the simulator's renderers over [image] (a cache holding this block) as the lens writes it at the
      *  COMMIT (`Motion.endOnModel`): the first track's level-0 backdrop covers the area, so nothing under it is read. */
     fun paintEnd(image: ByteArray, prog4: Int, p: IntArray, left: Boolean, pic: Gray8) {
-        val prog = if (prog4 == down.at) down else if (prog4 == up.at) up else throw LintError("an ask's block holds no program at off4 $prog4")
+        if (prog4 != notch.at) throw LintError("an ask's block holds no program at off4 $prog4")
         val stride = Geometry.PANEL_W / 2
         val bg = ByteArray(stride * Geometry.PANEL_H)
-        val out = Motion.endOnModel(prog, p, image, bg, bg, left)
+        val out = Motion.endOnModel(notch, p, image, bg, bg, left)
         for (y in maxOf(0, area.y) until minOf(pic.h, area.bottom, Geometry.PANEL_H))
             for (x in maxOf(0, area.x) until minOf(pic.w, area.right, Geometry.PANEL_W)) {
                 val b = out[y * stride + (x shr 1)].toInt() and 0xFF
@@ -75,7 +75,7 @@ class AskRows private constructor(
     }
 
     fun describe(): String = "an ask's block at $base..$end: $size B — $n bound row(s) over $lines line(s) of ${area.w}x${area.h} at (${area.x}, ${area.y}), " +
-        "programs ${down.bytes.size} + ${up.bytes.size} B"
+        "its program ${notch.bytes.size} B"
 
     companion object {
         /** One step: the notch is the phone's own instant repaint, drawn by the lens (`MOTION.md` P5: the box does not move). */
@@ -131,27 +131,25 @@ class AskRows private constructor(
             val zeros = List(imgs.size) { 0 }
             val probe = table(0, zeros, zeros)
             val progSize = pad4(program(0, area, lines, probe, fx, records(zeros)).bytes.size)
-            // the layout: [programs][item table][row table][row records][pictures]
-            val itemsOff = base + 2 * progSize
+            // the layout: [program][item table][row table][row records][pictures]
+            val itemsOff = base + progSize
             val tableOff = itemsOff + pad4(2 * rowLines.size)
             var off = tableOff + pad4(8 + 2 * imgs.size)
             val recOffs = probe.rows.map { r -> off.also { off += pad4(r.length) } }
             val imgOffs = imgs.map { b -> off.also { if (b != null) off += pad4(b.size) } }
             if (off > CfwModes.OFF4_REACH) throw LintError("an ask's block ends at $off, past the u16 off4 reach")
             val t = table(tableOff / 4, recOffs.map { it / 4 }, imgOffs.map { it / 4 })
-            val down = program(base / 4, area, lines, t, fx, records(imgOffs.map { it / 4 }))
-            val up = program((base + progSize) / 4, area, lines, t, fx, records(imgOffs.map { it / 4 }))
-            if (pad4(down.bytes.size) != progSize || pad4(up.bytes.size) != progSize) throw LintError("an ask's programs changed size with their offsets")
+            val notch = program(base / 4, area, lines, t, fx, records(imgOffs.map { it / 4 }))
+            if (pad4(notch.bytes.size) != progSize) throw LintError("an ask's program changed size with its offsets")
             val tops = IntArray(rowLines.size) { area.y + rowLines[it].first * pitch }
             val itemBytes = ByteArray(pad4(2 * tops.size)).also { b -> tops.forEachIndexed { i, y -> b[2 * i] = y.toByte(); b[2 * i + 1] = (y shr 8).toByte() } }
             val writes = ArrayList<Pair<Int, ByteArray>>()
-            writes += base to down.bytes.copyOf(progSize)
-            writes += (base + progSize) to up.bytes.copyOf(progSize)
+            writes += base to notch.bytes.copyOf(progSize)
             writes += itemsOff to itemBytes
             writes += tableOff to t.bytes
             for ((k, r) in t.rows.withIndex()) writes += recOffs[k] to r.bytes
             for ((k, b) in imgs.withIndex()) if (b != null) writes += imgOffs[k] to b.copyOf(pad4(b.size))
-            return AskRows(base, area, pitch, lines, rowLines, down, up, itemsOff, tops, writes, off)
+            return AskRows(base, area, pitch, lines, rowLines, notch, itemsOff, tops, writes, off)
         }
 
         /** One notch's program ([T] steps): the rest lines under a level-0 backdrop, then the entering row's cursor form —

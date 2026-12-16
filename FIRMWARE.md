@@ -3365,7 +3365,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   pictures. The row table's first records are the rows' area line by line with no cursor (the rest form); after them
   one record per bound row in its cursor form — a level-0 FILL of its lines, then its picture. Every picture is the
   phone's own paint of the box cropped to its ink, and the cursor's paint is checked to differ from the rest only inside
-  its own row; so a notch's END is the phone's paint at the moved cursor. **The program** (one per direction; a new
+  its own row; so a notch's END is the phone's paint at the moved cursor. **The program** (one, both entries name it: the step is in the parameters; a new
   shape — `make_vectors.py` gives its vector's inputs, the fork fills the expectations): two tracks over the rows' area
   at the box's plane (0: a focused box); the first a level-0 backdrop and one ROWS segment drawing every line at rest
   (m the lines in sight, from 0); the second, inside it, one ROWS segment of m 1 — the press's shape — whose first row
