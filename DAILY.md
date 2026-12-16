@@ -640,7 +640,8 @@ on a hidden field.
   inside one is never seen.
 - Two guards end a stepped test that would never end. The first: a shell running without pause reads the clock without
   end at one virtual instant; past 1,000,000 reads there each further read throws, the rig's scopes end, and the
-  running wait fails with its own message and "the shell is running without pause …". The second: a body suspended on
+  running wait fails with "the shell is running without pause …" and a clause saying its own message is not built:
+  what that message reads (a journal, a log) may have grown without bound in the spin. The second: a body suspended on
   something outside the rig's waits lets `runTest` run the shell's periodic work, and the clock runs on; at 4 h of it
   the test's job and the rig's scopes are cancelled and the test fails with "the stepped clock ran 4 h ahead …". Each
   limit is about 96 times the most a green test reaches (measured on the PC). A trip is a finding in the code under

@@ -12,8 +12,9 @@ package wm.damage.core
  * A wait on the stepped clock looks once a step ([VirtualTime.STEP_MS]): a state that begins and ends inside one step is
  * never seen by it. A shell that runs without pause holds the stepped clock at one instant, so its wait would never give
  * up: past [VirtualTime.SPIN_READS] reads of the clock at one instant every further read there throws, which ends the
- * spinning task, the rig's scopes are cancelled, and the wait that is running fails with its own message and the count
- * (the guard).
+ * spinning task, the rig's scopes are cancelled, and the wait that is running fails with the guard's message and the
+ * count (the guard). That wait's own message is not built: what it reads (a journal, a log) may have grown without bound
+ * in the spin. The stack trace names the wait.
  * A test body suspended on something that never comes (outside the rig's waits) leaves `runTest` running the next task
  * due, so the clock jumps from one periodic turn of the shell or the transport to the next without end; past
  * [VirtualTime.RUNAWAY_MS] of the stepped clock the test's job and the rig's scopes are cancelled and the test fails with
@@ -64,7 +65,7 @@ internal sealed class RigTime : TimeBase {
     abstract val recordExecutor: CoreExecutor
 
     /** [cond] until it holds, deciding on the evaluation that ended the wait (`WaitTest.kt`); [message] is built when the
-     *  wait gives up after [maxMs] of this clock. */
+     *  wait gives up after [maxMs] of this clock, and only then (never once the stepped clock's guard has failed the rig). */
     abstract suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean)
 
     /** [block] evaluated once on [shell]'s loop ([Shell.readOnLoopForTest]): a throw inside it comes back here as itself,
@@ -76,10 +77,10 @@ internal sealed class RigTime : TimeBase {
     /** [Shell.waitIdle] on this clock: ONE evaluation of [cond] on the loop while the shell is idle apart from it. */
     abstract suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean = { true }, cond: () -> Boolean)
 
-    /** Fails with [message] once the stepped clock's guard has failed the rig; nothing on real time. For a helper that
-     *  waits by a `delay` of its own, before it samples the loop again: [Shell.sampleIdle] at a loop the guard ended is
-     *  never answered. */
-    open fun checkRunning(message: () -> String) {}
+    /** Fails with the guard's message once the stepped clock's guard has failed the rig; nothing on real time. For a helper
+     *  that waits by a `delay` of its own, before it samples the loop again: [Shell.sampleIdle] at a loop the guard ended
+     *  is never answered. */
+    open fun checkRunning() {}
 
     companion object {
         /** An [onLoop] read that is not answered in this long fails (a failure's bound, never a decision). */
@@ -128,13 +129,15 @@ internal class VirtualTime(test: TestScope) : RigTime() {
         return t
     }
 
-    /** The guard has failed the rig: the wait that is running fails with its own [message], then the guard's. */
-    private fun spun(message: () -> String) {
+    /** The guard has failed the rig: the wait that is running fails with the guard's message. Its own message is not
+     *  built: what a test's message reads (a journal, a log, a record list) may have grown without bound in the spin, and
+     *  reading that whole could take the test JVM's heap and with it every result of the run. */
+    private fun spun() {
         val why = spin ?: return
-        reads.set(0)                      // the message's own reads of the clock are not the shell's
-        throw AssertionError("${message()} — $why")
+        reads.set(0)                      // the test's own reads of the clock after this (its rig's close) are not the shell's
+        throw AssertionError("$why — the wait's own message is not built after a spin; the stack trace names the wait")
     }
-    override fun checkRunning(message: () -> String) = spun(message)
+    override fun checkRunning() = spun()
     /** A child of [rigs], under the test's background scope: the shell's ticks, the transport's maintenance and the wake
      *  loop never end; the rig's close ends them, the first guard's trip, and the test's end at the latest. Its dispatcher
      *  is the test's; an uncaught failure in it fails the test. */
@@ -151,9 +154,9 @@ internal class VirtualTime(test: TestScope) : RigTime() {
 
     override suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) {
         val end = s.currentTime + maxMs
-        spun(message)
+        spun()
         var ok = cond()
-        while (!ok && s.currentTime < end) { advance(STEP_MS); spun(message); ok = cond() }
+        while (!ok && s.currentTime < end) { advance(STEP_MS); spun(); ok = cond() }
         if (!ok) throw AssertionError(message())
     }
 
@@ -161,12 +164,11 @@ internal class VirtualTime(test: TestScope) : RigTime() {
      *  for a read asked while a turn is suspended: it would run there, mid-turn. No turn suspends in these rigs (the
      *  transports' `submit` returns without suspending; the shell's other suspending calls run in launches of their own). */
     override fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T {
-        val read = { "a read on the shell's loop — ${report()}" }
-        spun(read)                        // a loop the guard ended is not alive: the read would answer from the stopped shell
+        spun()                            // a loop the guard ended is not alive: the read would answer from the stopped shell
         val out = shell.readOnLoopForTest(block)
-        if (!out.isDone) { advance(0); spun(read) }
+        if (!out.isDone) { advance(0); spun() }
         val end = s.currentTime + ONLOOP_MS
-        while (!out.isDone && s.currentTime < end) { advance(STEP_MS); spun(read) }
+        while (!out.isDone && s.currentTime < end) { advance(STEP_MS); spun() }
         if (!out.isDone) throw AssertionError("a read on the shell's loop was not answered in $ONLOOP_MS virtual ms — ${report()}")
         return unwrapped { out.get() }
     }
@@ -178,9 +180,9 @@ internal class VirtualTime(test: TestScope) : RigTime() {
             return got.getOrThrow()
         }
         val end = s.currentTime + maxMs
-        spun(message)
+        spun()
         var ok = once()
-        while (!ok && s.currentTime < end) { advance(STEP_MS); spun(message); ok = once() }
+        while (!ok && s.currentTime < end) { advance(STEP_MS); spun(); ok = once() }
         if (!ok) throw AssertionError(message())
     }
 
