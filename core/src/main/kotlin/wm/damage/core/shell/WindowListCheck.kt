@@ -17,19 +17,19 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 
 /**
- * K1-2 stage 2 (the K1-2 spec §2.1, §7's stage-2 row, §8 pin 10): a window's list in the window form
+ * A window's list in the window form
  * ([wm.damage.core.motion.ListForm.STRIP_WINDOWS]) checked end to end on the firmware model — `desktop --local-check`'s
  * window-list cases ([run]) and `--motion-check`'s `scroll-list-<effect>-h<height>-<down|up>` strips ([strips]). Context
  * for the reader: Adam's own glasses on his own firmware fork (display-rendering work on a personal device); nothing here
- * contacts a device, and in this stage the shell sends none of it (stage 3 binds a window's list).
+ * contacts a device.
  *
  * The lists are Settings' own, through its painters ([SettingsWindow]): its categories (ten: Global, Animations and eight
  * app categories — a ring list at 288, 352 and 416, a plain one at 480), Global's rows (the window's and the shell's own,
  * as on the glasses: a ring list at every height) and a three-row app category (Bastion's size: a plain list
  * everywhere). At each of the four heights, on a bit-11 build at stage 5 with a 256 KiB cache, the list is laid out
- * where stage 3 lays it: from the wheel block's base ([top]: the shell's own `wheelBase`, [WheelResident.baseIn], over the
+ * where the shell lays it: from the wheel block's base ([top]: the shell's own `wheelBase`, [WheelResident.baseIn], over the
  * fixture's block of nine cells at that height and depth) down, over Main's staging of its eight sample rows (its end is the
- * floor). Bound as glasses list 1, entries 3–5 (decisions BD), slot 0.
+ * floor). Bound as glasses list 1, entries 3–5, slot 0.
  * Then for each of the form's effects ([ScrollEffects.WINDOW_EFFECTS]), at EVERY cursor and both directions, the notch
  * fired through the simulator's input hook on both lenses:
  * - RIGHT's report (field 115) is what [BoundList.predict] says (the edge at a plain list's ends; on a ring list the wrap
@@ -41,7 +41,7 @@ import wm.damage.core.wire.DamageMsg
  * - at a plain list's end (the staged edge): nothing changes on either lens.
  * And per list and height the tap entry, report-only under `Taps · glasses` too (no press on a window list).
  *
- * C4 K4b (`FIRMWARE.md` §8.9 "A window's list on text rows"): the same lists at ladder stage 6 on a bit-12 build (tags
+ * `FIRMWARE.md` §8.9 "A window's list on text rows": the same lists at ladder stage 6 on a bit-12 build (tags
  * `…-s6`), over Main's text rows, for each of [ScrollEffects.ROWS_EFFECTS] — the staging its text rows and its programs, and
  * END the window's own paint in every area, the band with its rules.
  */
@@ -53,15 +53,15 @@ object WindowListCheck {
     /** The three lists checked (see the class's text). */
     enum class Sample(val id: String) { CATEGORIES("categories"), GLOBAL("global"), APP3("app3") }
 
-    /** Eight app categories, with as many rows as his have (`K1-2-spec.md` §3: Reader, Tmux and Torrents 9, Files 6, Games 13,
+    /** Eight app categories, with as many rows as his have (Reader, Tmux and Torrents 9, Files 6, Games 13,
      *  Feed 16, Music 35, Bastion 3 — Games', Feed's and Music's trimmed here: the lists checked are the categories, Global and
      *  the shortest). */
     private val APPS = listOf("Reader" to 9, "Tmux" to 9, "Files" to 6, "Torrents" to 9, "Music" to 9, "Games" to 7, "Feed" to 8, "Bastion" to 3)
     private val ROW_NAMES = listOf("Font", "Depth", "Scroll effect", "Notify", "Height", "Sort", "Refresh", "Preview", "Quiet")
 
-    /** S1-5 S (the lead's ruling: a check is measured on the thing it names): the shell's own Global rows after the
+    /** A check is measured on the thing it names: the shell's own Global rows after the
      *  window's (`Shell.globalFontRows`: names, options, values and the three font rows' preview faces), so the Global
-     *  sample is the list on the glasses — 21 rows (20 before POP P7w's `Popover width`). Names, options and values from the one description
+     *  sample is the list on the glasses — 21 rows. Names, options and values from the one description
      *  ([SettingsCore.ROWS], which `SettingsCoreTest` holds equal to the shell's rows). */
     private val SHELL_ROWS = listOf("fontFace", "fontScale", "fontStyle", "silentClock", "slideFrames", "slideFill", "cachedText",
         "pageStaging", "linkPriority")
@@ -89,10 +89,10 @@ object WindowListCheck {
      *  gives a window at Global `Depth` [depth] (the content at d, the band one notch nearer), `ContentKit.paintList` over
      *  its view, and the per-lens truth the compositor renders under those planes. */
     class WindowRig(text0: TextRasterizer, val height: Int, val sample: Sample, val depth: Int = 8,
-                    /** C4 K4b: the list drawn through a cached text whose atlas packs, whole, each face the list draws (as
+                    /** The list drawn through a cached text whose atlas packs, whole, each face the list draws (as
                      *  `MainLocalCheck.MainRig`'s does Main's three) — what its text rows are made from. */
                     cached: Boolean = false,
-                    /** C4 K4b: another list in place of Settings' (the tests' own rows). */
+                    /** Another list in place of Settings' (the tests' own rows). */
                     own: ((TextRasterizer) -> WindowView.ListView)? = null) {
         private val raw = text0
         val cachedText: wm.damage.core.comp.CachedText? = if (!cached) null else wm.damage.core.comp.CachedText(text0)
@@ -180,9 +180,9 @@ object WindowListCheck {
             return g
         }
 
-        /** C4 K4b: the list staged for [effect] on text rows at stage 6 (the strip form where they are refused). */
+        /** The list staged for [effect] on text rows at stage 6 (the strip form where they are refused). */
         fun rowsStaging(effect: ScrollEffect, floor: Int, top: Int, motion: ListStaging.ScrollMotion = ListStaging.ScrollMotion.DEFAULT.copy(effect = effect),
-                         /** C4 K4c: a long list's window. */ window: RowWindow? = null): ListStaging =
+                         /** A long list's window. */ window: RowWindow? = null): ListStaging =
             ListStaging.buildWindow(layout, window?.view(view) ?: view, kit, listD, bandD, CfwModes.CACHE2_MAX_RIDERS, motion, MainLocalCheck.effectsAt(true), floor, top,
                 rows = MainLocalCheck.rowsAt(), runs = cachedText, text = raw, window = window)
 
@@ -199,7 +199,7 @@ object WindowListCheck {
             .staging(cache, CfwModes.mainRegion(cache, bind = true), ListStaging.ScrollMotion.DEFAULT, stage5 = true, rows = rows).end
     }
 
-    /** The window list's top at [height] and Global `Depth` [depth] (C3 DW-1b-2, decisions DA (c) 3: one source, no
+    /** The window list's top at [height] and Global `Depth` [depth] (one source, no
      *  constant): the shell's own base ([WheelResident.baseIn], what `Shell.wheelBase` reads) with the fixture's block placed
      *  — nine cells (Main's entry and eight windows), laid out as the shell lays it (`WheelResident.baseFor`). */
     fun top(text: TextRasterizer, height: Int, depth: Int): Int =
@@ -239,7 +239,7 @@ object WindowListCheck {
             val floor = mainEnd(text, h, depth)
             val top = top(text, h, depth)
             val floor6 = mainEnd(text, h, depth, rows = true)
-            // C4 K4b: and on text rows (`scroll-list-rows-…`)
+            // and on text rows (`scroll-list-rows-…`)
             for ((e, rows6) in ScrollEffects.WINDOW_EFFECTS.map { it to false } + ScrollEffects.ROWS_EFFECTS.map { it to true }) {
                 val r = runOne(text, h, Sample.GLOBAL, e, depth, if (rows6) floor6 else floor, top, true, midOnly = true, rows6 = rows6)
                 for (c0 in r.first) {
@@ -279,7 +279,7 @@ object WindowListCheck {
         for (arm in Arm.entries) if (sim.bindForTest(arm).lists[LIST].ring != ms.ring) setup += "$arm: the list's RING flag is not ${ms.ring} after the LIST"
         val whole = ms.pan(ListStaging.WHOLE, 1)
         val avail = top - floor
-        /** C4 K4b: what the band's area holds at END — the row's row form in the window form, the band itself on text rows. */
+        /** What the band's area holds at END — the row's row form in the window form, the band itself on text rows. */
         fun wantAt(c: Int, left: Boolean, area: Rect) = if (ms.textRows != null) rig.truth(c, left) else rig.withBandRow(rig.truth(c, left), c, left, area)
         val tr = ms.textRows
         val stripRows = if (tr != null) 0 else ms.strip.raw.h / ms.layout.rowH
@@ -318,8 +318,8 @@ object WindowListCheck {
             when (val f = list.predict(c, e)) {
                 is BoundList.Fire.Edge -> {
                     if (a.outcome != DamageMsg.APPLIED_EDGE || a.cursor != c) fails += "$what: predicted the edge, the lens said ${a.describe()}"
-                    // K1-2 stage 4c (decisions DA (c) 2, pin 10's cells): at a plain list's end the lens draws nothing (the
-                    // phone applies the end notch, the K1-2 spec §2.1) — both panels counted one notch's length after the fire
+                    // at a plain list's end the lens draws nothing (the
+                    // phone applies the end notch) — both panels counted one notch's length after the fire
                     lens.wake(lens.now + (ms.t + 1L) * e.period)
                     for (arm in Arm.entries) MainLocalCheck.differ(lens.panel(arm), rig.truth(c, arm == Arm.LEFT), null).let { n ->
                         if (n > 0) fails += "$what $arm: $n px changed on the lens at the staged edge (it draws nothing)"

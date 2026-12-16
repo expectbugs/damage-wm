@@ -9,8 +9,7 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.TextureCache
 
 /**
- * Music's motion update, stage L (`private/build085/MM-lean-spec.md` §4.1–§4.3; his answers, `MM-decisions.md`): a
- * window's HELD LANES — rects the glasses animate on their own clock while the window keeps painting as today.
+ * A window's HELD LANES — rects the glasses animate on their own clock while the window goes on painting.
  *
  * **What a window declares** ([DamageWindow.lanes], [LaneSpec]): while it is in front and no list of it is bound, its
  * lanes' rects (nominal, at the window's plane), a key whose change means "plan again" (for Music the track, the play
@@ -26,16 +25,16 @@ import wm.damage.core.wire.TextureCache
  * the notice's and the transitions' (`CLAUDE.md`'s four slots). Every stretch carries the same track areas, so a
  * PLAY-AFTER always covers the owned rect of the one it follows (§7.11).
  *
- * **More than one lane** (Music stage L2, `private/build087/MUS-spec.md` §1 point 2): an owner's rect is its tracks'
+ * **More than one lane**: an owner's rect is its tracks'
  * bounding box (§7.3), and the copy hook keeps the shadow off the panel there, so a set of separated lanes would hold
  * everything between them still. Its programs play first a PASS-THROUGH track over that box — backdrop `new`, this lens's
  * area of the live shadow read at every step (§7.3) — so a phone write between the lanes shows at the next step; the
  * lanes' tracks paint over it. Only the lanes' rects are held; the box is not.
  *
- * **The program's room** (MUS-spec §1 point 1): a set declares its own tracks' segments ([LaneSpec.tracks]) and an area
+ * **The program's room**: a set declares its own tracks' segments ([LaneSpec.tracks]) and an area
  * reserves that program's size ([LaneSpec.programBytes]) before its tables, not the largest version-2 program's.
  *
- * **Pictures a stretch names, and stretches of their own length** (Music stage W, `private/build087/decisions.md` D54 item 1):
+ * **Pictures a stretch names, and stretches of their own length**:
  * a planner may place pictures of its own in its area's table room ([LanePlan.pictures]: the lyric lines its stretch shows)
  * and give no stretch at all (null: what follows is the window's). A stretch is as long as its program's T; with
  * [LaneSpec.ahead] (a stretch of a line or two, 1–8 s) the next one's area is written as soon as the last message landed,
@@ -53,8 +52,8 @@ import wm.damage.core.wire.TextureCache
  * longer holding the chain open, a PLAY-AFTER that landed late — the chain is dropped and the lanes' cells are released
  * ([takeRelease] → `Compositor.laneRelease`): written from the truth in the next frame, whose write meets the lane, so
  * the transport CLOSEs whatever of it the mirror still holds. That frame holds no slot: no chain starts in the pump that
- * ended one, nor while a frame the budget cut leaves those cells for a later one ([Env.written]) — the spec's cancel
- * order (§4.1); the next chain starts at the first pump after, the window in front with its lanes wanted. **Fallback:** [REFUSALS_MAX] refusals in a session (RIGHT's, or a PLAY the mirror never
+ * ended one, nor while a frame the budget cut leaves those cells for a later one ([Env.written]) — the cancel
+ * order; the next chain starts at the first pump after, the window in front with its lanes wanted. **Fallback:** [REFUSALS_MAX] refusals in a session (RIGHT's, or a PLAY the mirror never
  * held open) → off for the session, said once; the window paints its own frames as below stage 5.
  *
  * Loop-confined (the shell's), and free of the shell: every input is an argument ([Env], the transport's events), so
@@ -107,7 +106,7 @@ class LaneSpec(
 class LaneAt(val at4: Int, val tables4: Int, val statics: List<Motion.Source.Record>, val font: Motion.Font?, val d: Int, val fx: Motion.Effects,
              val stepOneMs: Long, val stepMs: Double, val steps: Int, val box: Pair<Rect, Rect>? = null, val first: Boolean = false)
 
-/** A stretch's program and its parameters P0..P3. Stage W: the [pictures] it draws that are its own (v2 image records with
+/** A stretch's program and its parameters P0..P3. The [pictures] it draws that are its own (v2 image records with
  *  their bytes, placed by the planner from [LaneAt.tables4] on, after its tables), written with its area; [notBefore]: the
  *  phone time a first stretch's PLAY may go at. */
 class LanePlan(val program: MotionProgram, val p: IntArray, val pictures: List<Motion.Source.Record> = emptyList(), val notBefore: Long = 0L)
@@ -139,7 +138,7 @@ class WindowLanes(private val say: (String) -> Unit) {
     private class Chain(val key: Any, val areas: List<Pair<Rect, Rect>>, val period: Int, val steps: Int, val d: Int) {
         val stretches = ArrayList<Stretch>()
         var n = 0
-        /** Stage WF: the stretch after which the next one's area was last found proven, its message not yet due: not planned again till then. */
+        /** The stretch after which the next one's area was last found proven, its message not yet due: not planned again till then. */
         var readyAfter = 0
         val stepMs: Double get() = period * 1000.0 / 1024.0
     }
@@ -149,13 +148,13 @@ class WindowLanes(private val say: (String) -> Unit) {
     private var chain: Chain? = null
     private var tags = 0
     private var strikes = 0
-    /** Stage WF: first PLAYs in a row that landed past what they were allowed ([flushDone]). */
+    /** First PLAYs in a row that landed past what they were allowed ([flushDone]). */
     private var lateStarts = 0
     private var send: ByteArray? = null
     private var sendFor: Stretch? = null
     private val release = ArrayList<Pair<Rect, Rect>>()
     /** Released areas handed to the compositor ([takeRelease]) whose cells no frame has written yet: no chain starts while
-     *  one is here, so the frames that write them hold nothing (the first review's finding 1). */
+     *  one is here, so the frames that write them hold nothing. */
     private val unwritten = ArrayList<Pair<Rect, Rect>>()
 
     /** Why the lanes are off for this session (null: not off). */
@@ -237,7 +236,7 @@ class WindowLanes(private val say: (String) -> Unit) {
 
     private fun start(env: Env, spec: LaneSpec) {
         if (sendFor != null) return
-        // the cancel order (spec §4.1; the first review's finding 1): an ended chain's cells are written by a frame that
+        // the cancel order: an ended chain's cells are written by a frame that
         // holds no slot, so the transport CLOSEs every instance of it the mirror still holds there — the one waiting in
         // slot 1 too, which the next chain's PLAY (slot 0, the new rect) would not reach. Not in the pump that ended a
         // chain (its frame comes next: asked back at once), nor while a later frame is to write the cells (its
@@ -247,7 +246,7 @@ class WindowLanes(private val say: (String) -> Unit) {
         val stepOne = env.nowMs + SEND_MS
         val stepMs = spec.period * 1000.0 / 1024.0
         val (area, plan) = place(env, spec, stepOne, stepMs, chainArea = null) ?: return
-        if (env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // stage W: laid for a moment to come
+        if (env.nowMs < plan.notBefore) { wakeAt = plan.notBefore; return }      // laid for a moment to come
         val tag = nextTag()
         val cost = try { plan.program.cost(plan.p) } catch (e: LintError) { strike("its program is refused offline (${e.message})"); return }
         val bytes = try { Motion.play(plan.program, SLOT_A, spec.period, tag, 0, plan.p, cost = cost) }
@@ -270,7 +269,7 @@ class WindowLanes(private val say: (String) -> Unit) {
         val sendAt = if (spec.ahead) start + AHEAD_MS else due - Math.round(last.lenMs / 2)
         if (env.nowMs < sendAt) { wakeAt = sendAt; if (!spec.ahead || ch.readyAfter == ch.n) return }
         val stepOne = maxOf(due, env.nowMs + SEND_MS)
-        // stage W, and MUS-V1aF for every set (a-F3): a next stretch not there [LATE_MS] past its due step 1 — its area unproven,
+        // a next stretch not there [LATE_MS] past its due step 1 — its area unproven,
         // no free area or no plan — ends the chain, so the window's own picture comes back instead of the last step standing
         // until the key moves
         if (stepOne > due + LATE_MS) { end("its next stretch was not ready ${stepOne - due} ms after it was due", true); return }
@@ -326,7 +325,7 @@ class WindowLanes(private val say: (String) -> Unit) {
     /** The flush that carried a stretch's message completed: where its step 1 is on the phone's clock. A PLAY starts
      *  when it lands; a PLAY-AFTER that lands before its predecessor's end starts at that end (`FIRMWARE.md` §7.7), and
      *  one that lands later than [LATE_MS] past the place it was planned for shows the past: the chain starts again. So does
-     *  a first PLAY laid for one place (stage WF; the bar's and Scope's are laid for wherever they land) — its stretch would show
+     *  a first PLAY laid for one place (the bar's and Scope's are laid for wherever they land) — its stretch would show
      *  its words that late to its end. Each such end lets the next be twice as late, so a link that is slow for minutes reaches a
      *  start; one in time takes the measure back. */
     fun flushDone(id: Long, ok: Boolean, nowMs: Long, wroteAtMs: Long, ackAtMs: Long): Boolean {
@@ -375,8 +374,8 @@ class WindowLanes(private val say: (String) -> Unit) {
     }
 
     /** A session start (a fresh lease frees the cache and ends every instance), or a cache another writer touched: every
-     *  record goes again, the chain is gone, the count starts over. Its cells are released as at every end (the first
-     *  review's finding 4): what the hold grew with them is written, and where no lease ended its instances (another
+     *  record goes again, the chain is gone, the count starts over. Its cells are released as at every end:
+     *  what the hold grew with them is written, and where no lease ended its instances (another
      *  writer, no keyframe after it) the frame that writes them CLOSEs them. */
     fun reset(why: String) {
         if (chain != null) say("the chain is dropped — $why")
@@ -417,7 +416,7 @@ class WindowLanes(private val say: (String) -> Unit) {
 
     companion object {
         /** Where an area's parts go — the one placement [build] and [tableRoom] share: from [base] the statics (v2 image
-         *  records), the font's glyph records (v1) and its 448-B table (stage S, ruling C/5), each 4-aligned; the program
+         *  records), the font's glyph records (v1) and its 448-B table, each 4-aligned; the program
          *  at `at4` after them and its tables from `tables4` (its declared bytes on). A code with no glyph names the first
          *  record (never read: only codes a cell or an alphabet names are walked, §7.6). [programBytes]: the set's
          *  declared program ([LaneSpec.programBytes]), reserved at `at4` before the tables. */
@@ -438,7 +437,7 @@ class WindowLanes(private val say: (String) -> Unit) {
          *  program and parameters, and the area's bytes from [base] to its top record's end (gaps zero). A plan that
          *  cannot be built, whose program passes the bytes its set declares (its tables would lie under it), whose set of
          *  more than one rect does not play the pass-through over the box first, or whose records leave the area, is a
-         *  [LintError]. Null: the planner gives no stretch there (stage W). */
+         *  [LintError]. Null: the planner gives no stretch there. */
         fun stretch(spec: LaneSpec, base: Int, d: Int, fx: Motion.Effects, stepOne: Long, stepMs: Double, first: Boolean = false): Pair<LanePlan, ByteArray>? {
             val l = layout(spec.statics, spec.glyphs, base, spec.programBytes)
             val box = if (spec.rects.size > 1) spec.box.translate(-d, 0) to spec.box.translate(d, 0) else null
@@ -468,7 +467,7 @@ class WindowLanes(private val say: (String) -> Unit) {
 
         /** A version-2 program's bytes (`FIRMWARE.md` §5.4: the 8-B header; a per-lens track's 4 B, its two rects' 16 and 40
          *  a segment) whose own tracks hold [tracks] segments each, after the pass-through track ([PASS_BYTES]) that a set of
-         *  [rects] > 1 plays first; stage W: that track's segments, [passSegs] where the planner gives it more than its WAIT. */
+         *  [rects] > 1 plays first; that track's segments, [passSegs] where the planner gives it more than its WAIT. */
         fun programBytes(rects: Int, tracks: List<Int>, passSegs: Int = 1): Int = Motion.HEADER2_BYTES +
             (if (rects > 1) PASS_BYTES + (passSegs - 1) * Motion.SEGMENT2_BYTES else 0) + tracks.sumOf { 4 + 16 + it * Motion.SEGMENT2_BYTES }
         /** The pass-through track's bytes: a per-lens track of one WAIT. */
@@ -477,7 +476,7 @@ class WindowLanes(private val say: (String) -> Unit) {
         /** The pass-through track over [box] (the left lens's, the right's: [LaneAt.box]) for [steps] steps: backdrop `new`
          *  (`FIRMWARE.md` §7.3, build C3; OWN programs only), one WAIT — every step repaints the box from the live shadow, so
          *  a phone write between the lanes shows at the next step; the lanes' tracks, after it, paint over it. Its cost a
-         *  step is 1,024 + the box's area (§7.12). Stage W: [segments] in the WAIT's place (a lane's under-layer drawn on it). */
+         *  step is 1,024 + the box's area (§7.12). [segments] in the WAIT's place (a lane's under-layer drawn on it). */
         fun passThrough(b: Motion.ProgramBuilder, box: Pair<Rect, Rect>, steps: Int, segments: Motion.TrackBuilder.() -> Unit = { wait(steps) }) =
             b.track(box.first, box.second, Motion.Backdrop.New, segments)
 
