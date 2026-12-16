@@ -14,8 +14,8 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §10.6, §13 (b) "local secret file"): the file that lets the `damage` command
- * line (and, from S2, the companion) act on loopback as the device `local`, level full. Loopback alone is not trusted;
+ * `CONTRACT.md` §10.6, §13 (b) "local secret file": the file that lets the `damage` command
+ * line (and a later companion) act on loopback as the device `local`, level full. Loopback alone is not trusted;
  * the file keeps other users of the machine out and nothing more.
  *
  * - Written by the service at a start that finds it missing ([ensure]), created readable and writable by his user

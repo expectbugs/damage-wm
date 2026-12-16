@@ -4,7 +4,7 @@ import kotlinx.serialization.json.JsonElement
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q2 (the spec's §2.4 and §5 V3; `CONTRACT.md` §2.4 "never queued", §4.4; decisions A.7): an op
+ * `CONTRACT.md` §2.4 "never queued", §4.4: an op
  * into an outside program — the torrent client, the tracker, the filesystem, `xdg-open` — from an interface on the
  * `app` lane. It takes no place in a stream: it carries `(device, conn, k)`, the PC refuses it once its connection has
  * ended, and it is never resent. The `app` lane checks it at apply time (the connection, then the level the action
@@ -20,7 +20,7 @@ fun interface ProgramHandler {
     fun act(op: Op, peer: Peer): ProgramResult
 }
 
-/** What a program op's call gave (decisions A.7: Sent or Refused only; no `Seen` watcher in S1-2). */
+/** What a program op's call gave (Sent or Refused only; no `Seen` watcher). */
 sealed class ProgramResult {
     /** The call returned; [result] is what it made (a small object: a name, a path, an upload id, a job id). */
     data class Sent(val result: JsonElement? = null) : ProgramResult()

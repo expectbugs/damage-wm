@@ -15,7 +15,7 @@ import wm.damage.core.comp.Journal
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P1 (`CONTRACT.md` §9.7 item 1, §13 (b) "operation journal"; dec. A.12, B.1): the PC record's
+ * `CONTRACT.md` §9.7 item 1, §13 (b) "operation journal": the PC record's
  * append-only operation log, `oplog.jsonl` in the data directory (never `journal.jsonl`, which is the flush journal).
  * One line per op: its `seq`, the op, its effect and its answer, appended, written and forced
  * to disk BEFORE the op is answered or its change published. `record.json` covers the lines up to its `seq`; a start
@@ -49,8 +49,8 @@ class OpLog(val file: Path, private val sync: (FileChannel) -> Unit = { it.force
      * Opens the log for appending and reads it once. Lines with `seq` at or below [after] (covered by `record.json`)
      * are passed over without decoding; the rest are decoded in order. An incomplete last line (a write that a stop
      * cut short — never answered, since the answer follows the force: the device sends it again) is cut, so the next
-     * line starts clean, and the caller says so (L1 C6). A line that does not decode, or whose `seq` does not rise, is
-     * named in [Opened.bad] and skipped. Opened again (L1 R-a: a start's open that failed), the earlier channel is
+     * line starts clean, and the caller says so. A line that does not decode, or whose `seq` does not rise, is
+     * named in [Opened.bad] and skipped. Opened again (after a start's open that failed), the earlier channel is
      * closed first.
      */
     fun open(after: Long): Opened {
@@ -158,7 +158,7 @@ class OpLog(val file: Path, private val sync: (FileChannel) -> Unit = { it.force
             put("ans", OpJson.answer(l.answer))
         }.toString()
 
-        /** L1 C1: a 0.67 line's `hw`, its op's `expect` and a `lost` answer are read past (a replay needs only the
+        /** A 0.67 line's `hw`, its op's `expect` and a `lost` answer are read past (a replay needs only the
          *  line's absolute effect). */
         fun decode(s: String): Line {
             val j = Json.parseToJsonElement(s) as? JsonObject ?: throw IllegalArgumentException("not an object")

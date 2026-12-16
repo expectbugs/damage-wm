@@ -2,13 +2,13 @@ package wm.damage.core.app
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P2 (`CONTRACT.md` §9.7 item 2, §13 (b) "contract version per window"; dec. A.4): the version of
+ * `CONTRACT.md` §9.7 item 2, §13 (b) "contract version per window": the version of
  * each converted window's contract this build speaks. The `app` lane's `hello` carries the client's, `welcome` the
  * PC's; a window whose two versions differ is not shared on that connection — its subscriptions and ops are refused on
  * the PC, and each side runs it from its own copy — until both match (a deploy and an install, never a timer).
  */
 object Contracts {
-    /** This build's contract version per converted window: Reader is the first (S1-1); S1-2 Q2: read from the
+    /** This build's contract version per converted window, read from the
      *  window registry ([Windows]), where each converted window has its line. */
     val MINE: Map<String, Int> = Windows.VERSIONS
 

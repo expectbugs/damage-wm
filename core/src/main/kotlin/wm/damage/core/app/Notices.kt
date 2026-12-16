@@ -19,23 +19,23 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q3 (the spec's §2.1, §5 rows N1–N3; `CONTRACT.md` §7; decisions A.1, A.2; S1-2 R0 §2): the PC's
- * notice record. Every notice is an item of the pseudo-window `notices` in the PC record, `rec.notices.<source>:<thread>`,
+ * The PC's notice record (`CONTRACT.md` §7).
+ * Every notice is an item of the pseudo-window `notices` in the PC record, `rec.notices.<source>:<thread>`,
  * its value {occ, raisedAt, app, source, body, urgency, gatedBy, target, state, heldUntil?, kind, actions?, and for an
  * ask choices, multi, text?, answer?; doc? on either kind}. `occ` is both the occurrence and the unit of each interface's notice cursor, and it is written as TEXT:
  * [Notices.RULE] reads an occurrence only as text, so a number would make every read and dismiss change nothing,
- * unsaid (R0 §2). A core raises on the PC ([NoticeCore]), the agent ([Notices.CLAUDE]) its own source only; reads
+ * unsaid. A core raises on the PC ([NoticeCore]), the agent ([Notices.CLAUDE]) its own source only; reads
  * and dismisses come from input on any interface; a state never moves backwards ([Notices.RULE]).
  * A RAISED record raised inside Quiet hours carries `heldUntil` (the PC's clock, ms): every interface reads it, none
  * decides the hold itself.
  *
- * POP P1 (`final_form.md` §2.5; `CONTRACT.md` §3.2 `question`; POP-spec §1, O1–O3; decisions D11, D15): one record
- * for notices and asks. `kind` is `notice` or `ask` (absent: a notice, as every record written before P1); `actions`
+ * `final_form.md` §2.5, `CONTRACT.md` §3.2 `question`: one record
+ * for notices and asks. `kind` is `notice` or `ask` (absent: a notice; an older record carries no `kind`); `actions`
  * are ordinary ops of their own windows; an ask carries `choices`, `multi`, `text` (the label of a typed answer's row,
- * absent when it takes none); either kind may carry `doc` (a deck's document, by address: POP P6a). An ask is ANSWERED by the op `answer` (level
+ * absent when it takes none); either kind may carry `doc` (a deck's document, by address). An ask is ANSWERED by the op `answer` (level
  * control: an answer has consequences) with `answer {choices, text}` in its value; a raiser takes its record back with
  * `withdraw`. ANSWERED and WITHDRAWN end an occurrence as DISMISSED does: the first ending stands. An unanswered ask
- * waits; nothing answers, dismisses or withdraws it on a clock. POP P6b (D209 ruling 1): `open` — his tap on a deck's
+ * waits; nothing answers, dismisses or withdraws it on a clock. `open` — his tap on a deck's
  * notice opened its card — ends the occurrence OPENED (level view, as a dismiss), so `--result` tells it from a dismiss.
  */
 
@@ -79,7 +79,7 @@ data class NoticeRecord(
     /** An ANSWERED ask's answer, else null. */
     val answer: NoticeAnswer?,
     val value: JsonObject,
-    /** POP P6a (L3, L4): a deck's document by address (`decks/<id>`, [DeckDoor]) — a notice's or an ask's; null: none. */
+    /** A deck's document by address (`decks/<id>`, [DeckDoor]) — a notice's or an ask's; null: none. */
     val doc: String? = null,
 ) {
     val ref: NoticeRef get() = NoticeRef(id, occ)
@@ -87,7 +87,7 @@ data class NoticeRecord(
     /** In the live table (C§7.2 item 4): raised or read. */
     val live: Boolean get() = state == Notices.RAISED || state == Notices.READ
 
-    /** Held by Quiet hours at device time [now] (R0 §2: the field the record carries, never a device's own call). */
+    /** Held by Quiet hours at device time [now] (the field the record carries, never a device's own call). */
     fun heldAt(now: Long): Boolean = state == Notices.RAISED && heldUntil != null && heldUntil > now
 }
 
@@ -102,7 +102,7 @@ object Notices : WindowCore {
     const val DISMISS = "dismiss"
     const val ANSWER = "answer"
     const val WITHDRAW = "withdraw"
-    /** POP P6b (D209 ruling 1): his tap on a deck's notice opened its card — the occurrence ends there. */
+    /** His tap on a deck's notice opened its card — the occurrence ends there. */
     const val OPEN = "open"
 
     // the states, upper case as C§7.1 writes them
@@ -124,10 +124,10 @@ object Notices : WindowCore {
     const val PC = "pc"
     const val STREAM = "notices"
 
-    /** Claude's fixed device id (O3; D15): like [PC] outside the device table; the agent raises and withdraws only its
+    /** Claude's fixed device id: like [PC] outside the device table; the agent raises and withdraws only its
      *  own source (the source named by its id) and nothing else (step 5's actor row brings the actor's kind). */
     const val CLAUDE = "claude"
-    /** The agent's stream on the PC (POP P6a). */
+    /** The agent's stream on the PC. */
     const val AGENT_STREAM = "claude"
 
     /** The state each action writes. */
@@ -135,15 +135,15 @@ object Notices : WindowCore {
         ANSWER to ANSWERED, WITHDRAW to WITHDRAWN, OPEN to OPENED)
 
     /** A state's place in a notice's life: an op whose state ranks below the standing one of the same occurrence
-     *  would move it backwards (R0 §2) and changes nothing. The four endings share the top: the first stands (D15). */
+     *  would move it backwards and changes nothing. The four endings share the top: the first stands. */
     private val RANK = mapOf(RAISED to 0, READ to 1, DISMISSED to 2, ANSWERED to 2, WITHDRAWN to 2, OPENED to 2)
 
     /** Every action is a register (C§2.4), ordered by [RULE]: a new raise supersedes the shown occurrence; `read`,
      *  `dismiss`, `answer` and `withdraw` act on the occurrence their value carries. */
     val ACTIONS = ActionTable { w, a -> if (w == WINDOW && a in STATE_OF) ActionSpec(Kind.REGISTER) else null }
 
-    /** The level [action] needs (C§4.2): reading effects are view; an answer control (O2: it has consequences); a
-     *  withdraw control from anyone but its raiser (D15; [PC] is full, an agent's own is checked by [RULE]); `raise`
+    /** The level [action] needs (C§4.2): reading effects are view; an answer control (it has consequences); a
+     *  withdraw control from anyone but its raiser ([PC] is full, an agent's own is checked by [RULE]); `raise`
      *  full, and a raiser's own. */
     fun levelOf(action: String): String? = when (action) {
         MARK_READ, DISMISS, OPEN -> Levels.VIEW
@@ -187,7 +187,7 @@ object Notices : WindowCore {
         if (text(standing, "occ") != occ) return Admit.Keep               // another occurrence
         val was = text(standing, "state")
         if ((RANK[want] ?: 0) < (RANK[was] ?: 0)) return Admit.Keep
-        // the first ending of an occurrence stands (D15): another ending, or another answer, changes nothing
+        // the first ending of an occurrence stands: another ending, or another answer, changes nothing
         if (RANK[was] == ENDED && (want != was || r["answer"] != standing["answer"])) return Admit.Keep
         if (op.action == ANSWER) answerProblem(standing, r)?.let { return Admit.Refuse(Answer.Refused(it, Answer.INVALID)) }
         return Admit.Apply
@@ -320,9 +320,9 @@ class NoticeCore(
         val raisedAt: Long,
         val actions: List<NoticeAction> = emptyList(),
         val ask: NoticeAsk? = null,
-        /** The raiser: [Notices.PC], or the agent [Notices.CLAUDE] (POP P6a). */
+        /** The raiser: [Notices.PC], or the agent [Notices.CLAUDE]. */
         val by: String = Notices.PC,
-        /** A deck's document by address (POP P6a, L4). */
+        /** A deck's document by address. */
         val doc: String? = null,
         /** The agent's raise only: told the record's answer and the occurrence it carried; such a raise is never kept for
          *  the tick (its asker is told and sends again). */
@@ -332,12 +332,12 @@ class NoticeCore(
     }
 
     private val backend = HostBackend(host, Notices.PC, Notices.STREAM)
-    /** POP P6a (L1, D15, D26): the agent's own backend — its raises are the record's ops by device [Notices.CLAUDE],
+    /** The agent's own backend — its raises are the record's ops by device [Notices.CLAUDE],
      *  numbered here as the PC's are, so the op log says who and when. */
     private val agent = HostBackend(host, Notices.CLAUDE, Notices.AGENT_STREAM)
     /** Raises handed to the record and not yet answered, by the occurrence they carry. */
     private val inFlight = HashMap<String, Raise>()
-    /** §5 N1 (b): raises answered `retry` (the log did not take them), the latest per id, sent again at the
+    /** Raises answered `retry` (the log did not take them), the latest per id, sent again at the
      *  record's pacing tick and never dropped. */
     private val kept = LinkedHashMap<String, Raise>()
     /** The largest occurrence this core minted: a raise not yet applied still holds its number. */
@@ -359,7 +359,7 @@ class NoticeCore(
      * a tap opens at [target], gated by the Settings category [gatedBy]. Any thread: handed to the executor. There,
      * [notifyRow] (a record key of the app's Notify row; absent = on) is read once and a row that is off raises
      * nothing; then the occurrence is minted and, for a NORMAL notice inside Quiet hours, `heldUntil` set. [actions]
-     * are ops of their own windows the notice offers; [ask] makes it an ask, its question [body] (POP P1).
+     * are ops of their own windows the notice offers; [ask] makes it an ask, its question [body].
      */
     fun raise(source: String, thread: String, body: String, app: String?, target: String?, gatedBy: String,
               urgency: String = Notices.NORMAL, notifyRow: String? = null, actions: List<NoticeAction> = emptyList(),
@@ -380,7 +380,7 @@ class NoticeCore(
     }
 
     /**
-     * POP P6a (L1, L9, D26): a raise by the agent [Notices.CLAUDE] of its own source on [thread], NORMAL (an agent has no
+     * A raise by the agent [Notices.CLAUDE] of its own source on [thread], NORMAL (an agent has no
      * urgency: Quiet hours hold it as any NORMAL raise), naming no window, gated by its own category ([CLAUDE_CATEGORY]),
      * its document at [doc] and, for an ask, [ask]. ON THE EXECUTOR (the deck door's): the occurrence is minted here, above
      * every one the window holds or this core minted, and [answered] gets the record's answer with that occurrence. A raise
@@ -416,7 +416,7 @@ class NoticeCore(
             QuietHours.endAfter(quietHours(), Instant.ofEpochMilli(r.raisedAt).atZone(zone()))?.toInstant()?.toEpochMilli()
         else null
         val value = buildJsonObject {
-            put("occ", occ)                                   // text: R0 §2
+            put("occ", occ)                                   // text: the rule reads an occurrence only as text
             put("raisedAt", r.raisedAt)
             put("app", r.app?.let { JsonPrimitive(it) } ?: JsonNull)
             put("source", r.source)
@@ -468,7 +468,7 @@ class NoticeCore(
     companion object {
         private const val TAG = "notices"
 
-        /** POP P6a: the Settings category an agent's raise names (`POPOVER.md` §6's `Claude`; its rows are P6c's). */
+        /** The Settings category an agent's raise names (`POPOVER.md` §6's `Claude`). */
         const val CLAUDE_CATEGORY = "Claude"
 
         /** A value's occurrence as a number, or 0 when it carries none as text. */

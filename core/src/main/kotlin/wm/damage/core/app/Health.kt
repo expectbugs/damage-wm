@@ -15,11 +15,11 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * R-b stage H1 (`private/build085/RB-lean-spec.md` §4.1, §4.2, §4.8): the health record — one description on the PC,
+ * The health record — one description on the PC,
  * `desc/health`, that every surface and the later agents read. Each line is `CONTRACT.md` §3.2's value with `since`
  * (when its state began), `doing` (what the system does about it, in plain words; "shown only" where nothing is
  * done), `tag` (the glasses' word, alarm lines only) and `alert` (the id of the line's own existing alert). The PC's
- * readers (`desktop/HealthParts.kt`) and, from H2, the phone's report set the lines. The description is published again
+ * readers (`desktop/HealthParts.kt`) and the phone's report set the lines. The description is published again
  * only when what a line shows changes — never per read, so a hub answering every 10 s publishes nothing — and a line in
  * alarm for [NOTICE_AFTER_MS] with no alert of its own raises one notice per episode. Nothing here is saved: a restart
  * reads every line again from its source; the only kept state, a notice episode, ends when its line leaves alarm.
@@ -63,7 +63,7 @@ data class HealthLine(
     }
 
     companion object {
-        /** A line as [json] wrote it (R-b H2: the phone's `health` message and the phone's copy of `desc/health`), or
+        /** A line as [json] wrote it (the phone's `health` message and the phone's copy of `desc/health`), or
          *  null when its id, band or `since` does not decode (the caller says so). */
         fun parse(o: JsonObject): HealthLine? {
             fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -77,7 +77,7 @@ data class HealthLine(
 
 /**
  * The record on the PC's core executor. [set] and [failed] take a PC reader's result, [phone] and [phoneGone] the
- * phone's report (H2 wires them to the lane); all of them from any thread. Served as `desc/health` at level view.
+ * phone's report (from the `app` lane); all of them from any thread. Served as `desc/health` at level view.
  */
 class HealthCore(
     private val host: AppHost,
@@ -249,12 +249,11 @@ class HealthCore(
     companion object {
         private const val TAG = "health"
         const val SCOPE = "desc/health"
-        /** His question Q1 (open; `RB-lean-spec.md` §1, recommended 5 min — the hub's silence alert's length, so every
-         *  health notice waits the same): how long a line is in alarm, with no alert of its own, before its one notice.
-         *  His answer changes this constant and nothing else. */
+        /** How long a line is in alarm, with no alert of its own, before its one notice: 5 min, the hub's silence
+         *  alert's length, so every health notice waits the same. His to set: a change is this constant alone. */
         const val NOTICE_AFTER_MS = 5 * 60_000L
         /** The notices' source and the Settings category that names them: Global, whose `Notify · Damage` gates them on
-         *  the glasses (R-b H2; the shell's one gate, `Shell.noticeAllowed`). */
+         *  the glasses (the shell's one gate, `Shell.noticeAllowed`). */
         const val SOURCE = "health"
         const val GATED_BY = wm.damage.core.shell.Notifications.GLOBAL
 
@@ -286,7 +285,7 @@ class HealthCore(
             CAP to "Memory cap", GLASSES_LINK to "Glasses link", GLASSES_BATTERY to "Glasses battery",
             GLASSES_STAGE to "Glasses stage", BUILDS to "Builds", DISK to "Disk", ERROR to "Last error", SOURCES to "Sources",
         )
-        /** The lines the phone reports (H2); every other line is the PC's. */
+        /** The lines the phone reports; every other line is the PC's. */
         val PHONE_IDS: Set<String> = setOf(REACH, GLASSES_LINK, GLASSES_BATTERY, GLASSES_STAGE)
 
         private val HHMM = DateTimeFormatter.ofPattern("HH:mm")

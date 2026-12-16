@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P3 (`CONTRACT.md` §2.2, §2.3, §11.1; the spec's §2 P3): the one seam a presenter reads a window
+ * `CONTRACT.md` §2.2, §2.3, §11.1: the one seam a presenter reads a window
  * through, so it cannot tell which host it runs on. On the PC the source sits on the PC's own record (`HostBackend`);
  * on the phone on the working copy (`WorkingCopy`). Both run on one core executor per host. A presenter reads an
  * immutable [WindowState] per paint, never waits: [WindowSource.act] returns at once, and the state's changes and the
@@ -71,7 +71,7 @@ interface SourceListener {
 }
 
 /** A window's core as the seam needs it (C§11.1): the window's own logic over a state, no pixels. Each window's core
- *  adds its typed objects beside this (Reader's arrive in P4). */
+ *  adds its typed objects beside this. */
 interface WindowCore {
     val window: String
 
@@ -82,8 +82,8 @@ interface WindowCore {
     fun level(state: WindowState, addr: String): JsonObject?
 }
 
-/** The seam of C§2.2: `desc`, `level(addr)`, `act(op)` and a change flow. `live(src, need)` arrives with the live
- *  sources (S1-2). */
+/** The seam of C§2.2: `desc`, `level(addr)`, `act(op)` and a change flow. `live(src, need)` is not part of it: a live
+ *  source is served on the lane (`AppNet.Live`). */
 interface WindowSource {
     val window: String
 
@@ -102,10 +102,10 @@ interface WindowSource {
 
     fun removeListener(l: SourceListener)
 
-    /** This device's clock, as its ops are stamped with it (L1 C1: a presenter that keeps an input's time reads it). */
+    /** This device's clock, as its ops are stamped with it (a presenter that keeps an input's time reads it). */
     fun now(): Long = System.currentTimeMillis()
 
-    /** S1-5 G: false while the state shown is not yet the PC's for this window (a working copy that has not had it in
+    /** False while the state shown is not yet the PC's for this window (a working copy that has not had it in
      *  a snapshot); the first state after it is heard is told to the listeners even when no item moved. */
     fun heard(): Boolean = true
 }
@@ -124,13 +124,13 @@ interface RecordBackend {
 
     fun unwatch(window: String, l: SourceListener)
 
-    /** Fix round 2, ruling 1.7: a line in this host's journal (a refusal for good no presenter heard). */
+    /** A line in this host's journal (a refusal for good no presenter heard). */
     fun journal(line: String) {}
 
     /** The clock this backend stamps a draft with when the draft carries no input time ([Draft.at]). */
     fun now(): Long = System.currentTimeMillis()
 
-    /** S1-5 G: true once this backend holds the PC's state of [window]; the PC's own record and a record in memory
+    /** True once this backend holds the PC's state of [window]; the PC's own record and a record in memory
      *  always do. Any thread. */
     fun heard(window: String): Boolean = true
 }

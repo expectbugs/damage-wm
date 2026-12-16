@@ -8,7 +8,7 @@ import wm.damage.core.net.ReachGate
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6: the PC's access state for one process — the local secret file and the device table in the
+ * The PC's access state for one process — the local secret file and the device table in the
  * data directory — opened at a PROCESS START only ([atProcessStart], called by the PC's two host builders, `runShell`
  * and `hostOnly`; `tools/check_apk_wiring.py` holds the list), never from a tool flag: a tool must not write the local
  * secret or read the device table of the service's data directory.

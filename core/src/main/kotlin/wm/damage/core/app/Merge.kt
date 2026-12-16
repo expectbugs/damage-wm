@@ -4,15 +4,15 @@ import kotlinx.serialization.json.JsonNull
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P1, as L1 C1 rules it (the lead's ruling on L0, 2026-11-17; his words: "whichever page I'm really
- * on is the one I'm really on"): the one merge rule. An op carries its result and the time of the input that made it
+ * The one merge rule: the latest input wins, so the page he is really on is the one the record holds. An op carries
+ * its result and the time of the input that made it
  * ([Op.at]); the PC writes each target unless the item holds a later input. An equal value changes nothing, so
  * applying an op twice changes nothing and the PC keeps no numbers. No window has a variant; a window's own
  * [ApplyRule] may stand in for it (the notice record is ordered by its occurrence, not by time).
  */
 
 /** The queued kinds. A removal writes the item `gone` (an entry, so an older input that arrives later does not bring
- *  it back). L1 C4: no create, order or whole kinds (no window declared one); a later ordered list is one register
+ *  it back). No create, order or whole kinds (no window declared one); a later ordered list is one register
  *  value. Register and position judge alike; the phone's queue folds an unsent position into the next one. */
 enum class Kind { REGISTER, POSITION, REMOVE }
 

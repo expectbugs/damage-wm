@@ -12,16 +12,15 @@ import wm.damage.core.windows.reader.ReaderDocs
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §9.4): `GET /blob/<id>` on the web interface listener, under the device secret
+ * `CONTRACT.md` §9.4: `GET /blob/<id>` on the web interface listener, under the device secret
  * and the blob's minimum level, with Range. Every answer carries `X-Content-Type-Options: nosniff` and
  * `Content-Security-Policy: sandbox`, and `Content-Disposition: attachment` for any type outside a short list of image,
- * audio and video types (SVG is not on it), so no file the PC serves runs script as the app's page. S1-1 serves
- * Reader's images and covers ([ReaderBlobs]); renditions (`?r=`) and uploads are S1-2's.
+ * audio and video types (SVG is not on it), so no file the PC serves runs script as the app's page.
  *
- * Build S1-2, package Q2 (the spec's §2.4, §5 V5): several sources by id prefix ([BlobSources]: `reader.` Reader's,
+ * Several sources by id prefix ([BlobSources]: `reader.` Reader's,
  * `f.` Files'); a [FileBlob] streamed from its file with Range — no copy in memory and no size cap, its length the size
  * read once at open; `?dl=1` makes any answer a download (`Content-Disposition: attachment`), so a video asked for as a
- * download never plays inline; `?r=<rendition>` asks the blob's source for a form it makes with today's code.
+ * download never plays inline; `?r=<rendition>` asks the blob's source for a form its own code makes.
  */
 
 /** What a blob answer serves: its type, the level it needs, and the file name an attachment carries. */
@@ -34,7 +33,7 @@ sealed interface BlobBody {
 /** One blob held in memory (Reader's images, a rendition made on the PC). */
 class Blob(override val type: String, val bytes: ByteArray, override val minLevel: String, override val name: String) : BlobBody
 
-/** S1-2 Q2: one file served from [path] as it is read, with Range; never read whole into memory. */
+/** One file served from [path] as it is read, with Range; never read whole into memory. */
 class FileBlob(val path: java.nio.file.Path, override val type: String, override val minLevel: String, override val name: String) : BlobBody
 
 /** Names a blob by id; null = no such blob. May block (call it off any loop). Throws [BlobTooLarge] for a blob past
@@ -42,12 +41,12 @@ class FileBlob(val path: java.nio.file.Path, override val type: String, override
 fun interface BlobSource {
     fun resolve(id: String): BlobBody?
 
-    /** S1-2 Q2: [id]'s rendition [r] (`?r=`, e.g. `thumb:320`, `pdf:2:1024`), made by this source's own code; null =
+    /** [id]'s rendition [r] (`?r=`, e.g. `thumb:320`, `pdf:2:1024`), made by this source's own code; null =
      *  no such blob or no such rendition of it. Throws as [resolve] does. */
     fun rendition(id: String, r: String): BlobBody? = null
 }
 
-/** S1-2 Q2: the blob sources by id prefix (the spec's §2.4 registry); an id no prefix names is no blob. */
+/** The blob sources by id prefix; an id no prefix names is no blob. */
 class BlobSources(private val byPrefix: Map<String, BlobSource>) : BlobSource {
     private fun of(id: String): BlobSource? = byPrefix.entries.firstOrNull { id.startsWith(it.key) }?.value
 
@@ -56,7 +55,7 @@ class BlobSources(private val byPrefix: Map<String, BlobSource>) : BlobSource {
     override fun rendition(id: String, r: String): BlobBody? = of(id)?.rendition(id, r)
 }
 
-/** A blob past the size the listener serves: refused (413) with this reason, never cut (fix round 1, ruling 2.3 (8)). */
+/** A blob past the size the listener serves: refused (413) with this reason, never cut. */
 class BlobTooLarge(message: String) : RuntimeException(message)
 
 object Blobs {
@@ -177,7 +176,7 @@ object Blobs {
 }
 
 /**
- * Reader's blobs (C§9.4; the P5 report's "For the next packages"): `reader.<book>.<n>` is image n of the book's
+ * Reader's blobs (C§9.4): `reader.<book>.<n>` is image n of the book's
  * document — the cover from the reader index without a parse when n is its cover, else from the parsed document
  * ([ReaderDocs], the last two books). The zip entry is read the way `Epub` reads it: the decoded path, then the path as
  * written. Minimum level view (reading). An entry past [maxBytes] is refused and said, never cut.
@@ -212,7 +211,7 @@ class ReaderBlobs(
 
     companion object {
         const val MAX_BYTES = 32L shl 20
-        /** S1-2 Q2: Reader's ids in the blob registry (`EpubDoc.blobId`). */
+        /** Reader's ids in the blob registry (`EpubDoc.blobId`). */
         const val PREFIX = "reader."
     }
 }

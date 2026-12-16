@@ -11,15 +11,15 @@ import kotlinx.serialization.json.put
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q2 (the spec's §2.2 and §5 V2; `CONTRACT.md` §3.2 "collection … paged", §9.3 "paged
- * collections"): a paged collection's pages as PC-served scopes. A page is its own scope,
- * `<window>/<listing>/page:<n>` (S1-1's grammar of `reader/book:<id>/part:<n>`, so the lane's frames do not change),
+ * `CONTRACT.md` §3.2 "collection … paged", §9.3 "paged
+ * collections": a paged collection's pages as PC-served scopes. A page is its own scope,
+ * `<window>/<listing>/page:<n>` (the grammar of Reader's `reader/book:<id>/part:<n>`, so the lane's frames do not change),
  * answered `{count | null, version, from, size, rows, more}`; `count: null` with `more` is a listing of unknown length
  * (the tracker's, endless as the glasses treat it).
  *
  * A listing's `version` moves when a new read of one of its pages differs from the last read of that page; the
  * provider's listeners are then told, and the `app` lane describes again every page of that listing a connection holds
- * at an older version (`AppNet`, `Described.version`). A client keeps its scroll by row id. No row patches in S1-2: a
+ * at an older version (`AppNet`, `Described.version`). A client keeps its scroll by row id. No row patches: a
  * moved version sends the held pages again. Versions are per process: a client subscribes again after a restart and
  * gets fresh pages.
  */

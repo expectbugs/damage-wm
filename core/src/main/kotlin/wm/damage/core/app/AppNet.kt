@@ -21,32 +21,32 @@ import wm.damage.core.web.Devices
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P2 (`CONTRACT.md` §9.2, §9.3, §13 (b) "cursors"; the spec's §2 P2 and §3 "per-connection
- * outbox"): the PC's side of the `app` lane. One [AppNet] per process over the record's [AppHost]; the content host
+ * `CONTRACT.md` §9.2, §9.3, §13 (b) "cursors": the PC's side of the `app` lane. One [AppNet] per process over the
+ * record's [AppHost]; the content host
  * hands it every connection that asks for the lane. Per connection: the content host's thread reads, ONE sender thread
  * writes from a bounded [Outbox], and everything that touches the record or the connection table runs on the core
  * executor — a `sub`'s snapshot and the changes published after it are queued in one order, so a client
  * never misses a change between its snapshot and the live stream, and never gets one twice.
  *
- * Package P6 (`CONTRACT.md` §10.4, §10.5, §10.8): the same lane on the web interface listener (a WebSocket, [LaneIo]),
+ * Also (`CONTRACT.md` §10.4, §10.5, §10.8): the same lane on the web interface listener (a WebSocket, [LaneIo]),
  * every op, subscription and the device table checked against the connection's level at apply time ([levels],
  * [minLevel]), the device table's description and actions ([DevicesCore], level full, never queued), and a revoked or
  * replaced device's connections ended with the reason ([endNow]).
  *
- * Package P7 (C§9.2 `snap` "the description or level"; the spec's §2 P7 "Kotlin side"): PC-served scopes outside the
+ * Also (C§9.2 `snap` "the description or level"): PC-served scopes outside the
  * record's order — a window's description, one of its levels, Main's cards, the diagnosis ([Described], [attach]) —
  * each answered as a `desc` frame, described off the executor (a book's parse never holds it), checked against the
  * connection's level and contracts on the executor, and described again, coalesced, when a record change or the
  * provider's own source moves them.
  *
- * Build S1-2, package Q2 (the spec's §2.2–§2.4, §5 V1–V3): several providers of PC-served scopes ([register], and each
+ * Several providers of PC-served scopes ([register], and each
  * converted window's running parts through [serve]), each described on its own executor when it names one — a tracker
  * page that takes seconds or a folder on a cold disk never holds Reader's part or Main's cards; a held scope whose
  * source version moved is described again ([Described.version]: a paged listing's pages); viewers with a need and
  * the ping liveness rule ([viewers]); and never-queued program ops by `(conn, k)`, checked here at apply time and run
  * on the window's own pool, answered Sent (with the call's `result`) or Refused to their connection only.
  *
- * Build S1-3, piece B11 (C§8, C§9.2): live sources ([Live], `live/<window>/<src>`): a `sub` is checked against the
+ * Live sources (C§8, C§9.2; [Live], `live/<window>/<src>`): a `sub` is checked against the
  * source's level at attach, takes a viewer with its need, and the source sends `live {src, …}` frames through the
  * connection's outbox (a page that cannot keep up is ended `slow` and comes back to a fresh `init`); its `unsub`, a
  * need of none, the viewers' sweep and the connection's end detach it. Each takes the usage note of a described scope.
@@ -57,19 +57,19 @@ class AppNet(
     private val contracts: Map<String, Int> = Contracts.MINE,
     private val outboxCap: Int = OUTBOX_CAP,
     private val clock: () -> Long = { System.currentTimeMillis() },
-    /** The level each action needs (P6; tests name their own window's). */
+    /** The level each action needs (tests name their own window's). */
     private val levels: ActionLevels = AppHost.LEVELS,
     /** The level a window's subscription needs. */
     private val minLevel: (String) -> String = AppHost::minLevel,
-    /** The device table's description and actions on the PC (P6); null = not served on this lane. */
+    /** The device table's description and actions on the PC; null = not served on this lane. */
     private val devices: DevicesCore? = null,
-    /** S1-2 Q2: true when a never-queued op of this window and action goes into an outside program ([Windows]). */
+    /** True when a never-queued op of this window and action goes into an outside program ([Windows]). */
     private val isProgram: (String, String) -> Boolean = Windows::isProgram,
-    /** S1-2 Q2: the lane's ping pacing, below which no viewer's interval is taken ([Viewers]). */
+    /** The lane's ping pacing, below which no viewer's interval is taken ([Viewers]). */
     pingEveryMs: Long = Viewers.PING_EVERY_MS,
 ) : AutoCloseable {
 
-    /** One connection's frames: the content port's length-prefixed frames, or a WebSocket's text frames (P6). */
+    /** One connection's frames: the content port's length-prefixed frames, or a WebSocket's text frames. */
     interface LaneIo {
         /** The next frame; throws at its end (an [EOFException] when the client closed). */
         fun read(): JsonObject
@@ -79,7 +79,7 @@ class AppNet(
     }
 
     /**
-     * P7: the PC-served scopes of one provider. [gate] and [follows] run on the executor and are cheap; [describe] runs
+     * The PC-served scopes of one provider. [gate] and [follows] run on the executor and are cheap; [describe] runs
      * on [describeOn] (the lane's shared describer when null) and may block (a book's parse, a tracker page).
      */
     interface Described {
@@ -96,10 +96,10 @@ class AppNet(
         /** [l] is called when the provider's own source moved; any thread. */
         fun addListener(l: () -> Unit)
 
-        /** S1-2 Q2: the executor this provider's descriptions run on; null = the lane's one shared describer. */
+        /** The executor this provider's descriptions run on; null = the lane's one shared describer. */
         val describeOn: Executor? get() = null
 
-        /** S1-2 Q2: [scope]'s source version now (a paged listing's), or null when it has none. When the provider's
+        /** [scope]'s source version now (a paged listing's), or null when it has none. When the provider's
          *  source moves, a held scope whose description carried another `version` is described again. Any thread. */
         fun version(scope: String): Long? = null
     }
@@ -109,7 +109,7 @@ class AppNet(
     data class Gate(val window: String?, val min: String)
 
     /**
-     * S1-3 B11 (C§8, C§9.2): one window's live sources, `live/<window>/<src>` — a stream or pictures that run only while
+     * C§8, C§9.2: one window's live sources, `live/<window>/<src>` — a stream or pictures that run only while
      * a viewer holds them and are never in the record. [gate] runs on the executor and is cheap; [attach] and [detach]
      * are called there and must not block (a process is started or ended on a thread of the source's own).
      */
@@ -130,35 +130,35 @@ class AppNet(
      *  process never matches a new one. */
     private val nextConn = AtomicLong(clock() * 1_000)
 
-    /** P7: the shared describer thread, and the (connection, scope) pairs queued on a describer (one each at a time). */
+    /** The shared describer thread, and the (connection, scope) pairs queued on a describer (one each at a time). */
     private val describing = Executors.newSingleThreadExecutor { r ->
         Thread(r, "app-describe").apply { isDaemon = true }
     }
     private val toDescribe = ConcurrentHashMap.newKeySet<Pair<Long, String>>()
 
-    /** S1-2 Q2: one provider of PC-served scopes: its executor, and for a converted window its id and Main's card. */
+    /** One provider of PC-served scopes: its executor, and for a converted window its id and Main's card. */
     private class Provider(val d: Described, val on: Executor, val window: String?, val card: (() -> JsonObject?)?)
 
     /** Asked in the order registered: the first whose gate names a scope serves it. */
     private val providers = CopyOnWriteArrayList<Provider>()
 
-    /** S1-2 Q2: a window's program handler and its pool ([own] = made here, ended at [close]). */
+    /** A window's program handler and its pool ([own] = made here, ended at [close]). */
     private class Program(val handler: ProgramHandler, val pool: ExecutorService, val own: Boolean)
 
     private val programs = ConcurrentHashMap<String, Program>()
 
-    /** S1-3 B11: the live sources served here, asked in the order registered. */
+    /** The live sources served here, asked in the order registered. */
     private val lives = CopyOnWriteArrayList<Live>()
 
-    /** S1-2 Q2 (the spec's §2.3): the viewers of this lane's scopes; a live source reads [Viewers.of] per tick. */
+    /** The viewers of this lane's scopes; a live source reads [Viewers.of] per tick. */
     val viewers = Viewers(pingEveryMs)
 
-    /** S1-2 Q2: told on the executor of each connection that ends (an upload not yet begun is cancelled with it). */
+    /** Told on the executor of each connection that ends (an upload not yet begun is cancelled with it). */
     private val endListeners = CopyOnWriteArrayList<(Long) -> Unit>()
-    /** R-b H1: told on the executor when a window served with a card moves ([addCardListener]). */
+    /** Told on the executor when a window served with a card moves ([addCardListener]). */
     private val cardListeners = CopyOnWriteArrayList<() -> Unit>()
 
-    /** R-b H2 (`RB-lean-spec.md` §4.4): the health record the phone's `health` message goes to; null (a tool, a test, a
+    /** The health record the phone's `health` message goes to; null (a tool, a test, a
      *  host without one) says the message once per connection and ignores it. Set by the host builder before it listens. */
     @Volatile var health: HealthCore? = null
     /** Executor only: the connection whose `health` was taken last — only its end leaves the phone's lines `lastKnown`
@@ -173,23 +173,23 @@ class AppNet(
     /** A program op in flight: what it is and when it was taken (the diagnosis shows its age). */
     private class Flight(val window: String, val action: String, val at: Long)
 
-    /** [page]: a web page (its welcome carries the bundle), whose scopes are the usage record's (L1 R-e). */
+    /** [page]: a web page (its welcome carries the bundle), whose scopes are the usage record's. */
     private inner class Conn(val id: Long, val peer: Peer, val shared: Set<String>, val outbox: Outbox, val page: Boolean) {
         /** Executor only. */
         val scopes = LinkedHashSet<String>()
-        /** The PC-served scopes this connection holds (P7). Executor only. */
+        /** The PC-served scopes this connection holds. Executor only. */
         val described = LinkedHashMap<String, Held>()
-        /** The windows this connection may read: shared, and within its level (P6). */
+        /** The windows this connection may read: shared, and within its level. */
         val visible: Set<String> = shared.filterTo(LinkedHashSet()) { Levels.atLeast(peer.level, minLevel(it)) }
         /** Why the PC ended this connection (its device revoked or replaced); executor only. */
         var endedBy: String? = null
-        /** S1-2 Q2: program ops taken and not yet answered, by `k`. Executor only. */
+        /** Program ops taken and not yet answered, by `k`. Executor only. */
         val flights = LinkedHashMap<Long, Flight>()
-        /** L1 R-a: subscriptions refused while the record's log was closed, served again on the tick it opens. */
+        /** Subscriptions refused while the record's log was closed, served again on the tick it opens. */
         val closedSubs = ArrayList<() -> Unit>()
-        /** S1-3 B11: the live sources this connection holds (one viewer each). Executor only. */
+        /** The live sources this connection holds (one viewer each). Executor only. */
         val lives = LinkedHashMap<String, Live>()
-        /** S1-3 fix A4: the connection ended (closed, or its device revoked or replaced); read on a program's pool, so a
+        /** The connection ended (closed, or its device revoked or replaced); read on a program's pool, so a
          *  key queued behind a stalled one is not typed late into a prompt that has moved on. */
         @Volatile var gone = false
     }
@@ -201,7 +201,7 @@ class AppNet(
 
     private val devicesListener: (Devices.Event) -> Unit = { e -> onDevices(e) }
 
-    /** S1-2 Q2: the viewers' sweep, on the record's pacing tick (2 s); L1 R-a: once the record's log is open, what it
+    /** The viewers' sweep, on the record's pacing tick (2 s); once the record's log is open, what it
      *  refused meanwhile is served. */
     private val sweep: () -> Unit = {
         viewers.sweep(clock())
@@ -216,7 +216,7 @@ class AppNet(
         host.addListener(listener)
         host.addTickListener(sweep)
         devices?.table?.addListener(devicesListener)
-        // S1-3 B11: a live viewer that ends — its `unsub`, a need of none, the viewers' sweep — detaches its source; a
+        // a live viewer that ends — its `unsub`, a need of none, the viewers' sweep — detaches its source; a
         // connection's end detaches its sources itself ([detachLives]) before its viewers end
         viewers.addListener { v, ended, why -> if (ended && v.scope.startsWith(AppWire.LIVE)) liveEnded(v.conn, v.scope, why) }
     }
@@ -224,7 +224,7 @@ class AppNet(
     /** How many connections are live (for the start line and the tests); read on the executor. */
     fun connections(): Int = host.executor.call { conns.size }
 
-    /** The live connections, one line each (the diagnosis page, P7; S1-2 Q2: with their viewers and the program ops
+    /** The live connections, one line each (the diagnosis page; with their viewers and the program ops
      *  in flight, each with its age); read on the executor. Never call it there. */
     fun connectionLines(): List<String> = host.executor.call {
         val now = clock()
@@ -236,23 +236,23 @@ class AppNet(
     }
 
     /**
-     * P7: serves [d]'s scopes on this lane from now on (both PC host builders, from `startWeb`). Its source's moves
-     * describe again, coalesced, every scope that follows them. S1-2 Q2: one of several providers ([register]).
+     * Serves [d]'s scopes on this lane from now on (both PC host builders, from `startWeb`). Its source's moves
+     * describe again, coalesced, every scope that follows them: one of several providers ([register]).
      */
     fun attach(d: Described) = register(d)
 
-    /** S1-2 Q2: adds a provider of PC-served scopes (the PC's own pages: [PcScopes]); asked after those before it. */
+    /** Adds a provider of PC-served scopes (the PC's own pages: [PcScopes]); asked after those before it. */
     fun register(d: Described) = add(Provider(d, d.describeOn ?: describing, null, null))
 
     /**
-     * S1-2 Q2 (the spec's §2.5, the registry's running half): one converted window's parts on this lane — its scopes,
+     * The registry's running half: one converted window's parts on this lane — its scopes,
      * the handler of its program ops (run on [pool], or on a pool of its own made here), and its card on Main (asked
      * on the describer of Main's provider; Main is described again whenever [scopes]' source moves). Called by both PC
      * host builders, once per window, before a page can ask.
      */
     fun serve(window: String, scopes: Described? = null, program: ProgramHandler? = null,
               card: (() -> JsonObject?)? = null, pool: ExecutorService? = null, live: Live? = null) {
-        live?.let { lives += it }      // S1-3 B11: the window's live sources
+        live?.let { lives += it }      // the window's live sources
         if (scopes != null || card != null) add(Provider(scopes ?: NO_SCOPES, scopes?.describeOn ?: describing, window, card))
         if (program != null) programs.put(window, Program(program, pool ?: Executors.newCachedThreadPool { r ->
             Thread(r, "program-$window").apply { isDaemon = true }
@@ -275,23 +275,23 @@ class AppNet(
             }
     }
 
-    /** S1-4 K: true while a connection of [device] is held: one counts from its welcome until its socket ends (the lane's
+    /** True while a connection of [device] is held: one counts from its welcome until its socket ends (the lane's
      *  read or write fails, or it is ended); the paced ping does not decide it — a phone gone without a word counts until
      *  the PC's socket sees the end. On the executor or off it. */
     fun connected(device: String): Boolean = host.executor.call { conns.values.any { it.peer.device == device && !it.gone } }
 
-    /** S1-2 Q2: [l] is told, on the executor, the id of every connection that ends. */
+    /** [l] is told, on the executor, the id of every connection that ends. */
     fun addEndListener(l: (Long) -> Unit) {
         endListeners += l
     }
 
-    /** R-b H1: [l] is told, on the executor, whenever a window served with a card moves — what Main's cards follow
+    /** [l] is told, on the executor, whenever a window served with a card moves — what Main's cards follow
      *  beside Reader's own sources (the health record's `sources` line reads the cards again). */
     fun addCardListener(l: () -> Unit) {
         cardListeners += l
     }
 
-    /** L1 F10: the PC-served scopes some connection holds now (Files reads again, at a job's end, only the folders a
+    /** The PC-served scopes some connection holds now (Files reads again, at a job's end, only the folders a
      *  page holds). Never call it on the executor. */
     fun held(): Set<String> = host.executor.call { conns.values.flatMapTo(HashSet()) { it.described.keys } }
 
@@ -326,7 +326,7 @@ class AppNet(
             override fun write(frame: ByteArray) = AppWire.write(out, frame)
         }, helloLine, peer)
 
-    /** As above over [io] (P6: the web listener's WebSocket); [bundle] goes into its `welcome` (C§9.5). */
+    /** As above over [io] (the web listener's WebSocket); [bundle] goes into its `welcome` (C§9.5). */
     fun serve(sock: Socket, io: LaneIo, helloLine: String, peer: Peer, bundle: JsonObject? = null) {
         val hello = try {
             AppWire.parseHello(AppWire.parse(helloLine))
@@ -377,14 +377,14 @@ class AppNet(
                         val k = AppWire.num(f, "k")
                         host.executor.execute("app ping $id") {
                             viewers.pinged(id, clock())
-                            conn.outbox.offer(AppWire.encode(AppWire.pong(k, clock())))   // stage L: with the PC's clock
+                            conn.outbox.offer(AppWire.encode(AppWire.pong(k, clock())))   // with the PC's clock, for the phone's `ClockSkew`
                         }
                     }
                     "end" -> {
                         Log.i(TAG, "connection $id ended by the client (${(f["reason"] as? JsonPrimitive)?.contentOrNull ?: "no reason"})")
                         return
                     }
-                    // R-b H2: the phone's own lines, from the phone's credential only (never a page or another device)
+                    // the phone's own lines, from the phone's credential only (never a page or another device)
                     AppWire.HEALTH -> {
                         val h = health
                         if (h == null || conn.page || peer.device != Peer.PHONE.device) {
@@ -444,7 +444,7 @@ class AppNet(
         for (p in programs.values) if (p.own) p.pool.shutdown()
     }
 
-    /** S1-2 Q2, for the tests: the viewers' sweep now, as the pacing tick runs it; how many viewers it ended. */
+    /** For the tests: the viewers' sweep now, as the pacing tick runs it; how many viewers it ended. */
     fun sweepViewers(): Int = host.executor.call { viewers.sweep(clock()) }
 
     /** Executor only: a connection ended — its viewers end and the end listeners are told. */
@@ -513,25 +513,25 @@ class AppNet(
             return
         }
         host.executor.execute("app sub ${conn.id} $scope") {
-            // fix round 2, ruling 1.6: never a record that lacks the log's unreplayed lines (a phone keeps its own
+            // never a record that lacks the log's unreplayed lines (a phone keeps its own
             // copy, as with the PC out of reach; a page shows the refusal and keeps none)
             if (!host.logOpen) {
                 conn.outbox.offer(AppWire.encode(AppWire.ans(Ans(null, scope, Answer.Refused(AppHost.LOG_CLOSED, Answer.RETRY)))))
                 conn.closedSubs += { sub(conn, f) }
                 return@execute
             }
-            // L1 C2: every subscription takes a snapshot (a cursor it names is not read); the record is a few KB
+            // every subscription takes a snapshot (a cursor it names is not read); the record is a few KB
             val items = HashMap<String, Item>()
             for (w in AppWire.windowsOf(scope, conn.visible)) items.putAll(host.read(w).third.items)
             conn.outbox.offer(AppWire.encode(AppWire.snap(Snap(scope, host.epoch, host.seq, Effect(items)))))
             if (conn.scopes.add(scope)) used(conn, "open", scope)
-            // S1-2 Q2: a record scope's viewer (a second `sub` replaces its need; none ends it)
+            // a record scope's viewer (a second `sub` replaces its need; none ends it)
             viewers.put(conn.id, scope, scope.takeIf { it != AppWire.RECORD }, need ?: NO_NEED)
         }
     }
 
-    /** P7: a PC-served scope, checked on the executor at apply time (the contract window, then the level, C§10.5),
-     *  then described on its provider's executor. S1-2 Q2: its viewer takes the `sub`'s need, replacing one held. */
+    /** A PC-served scope, checked on the executor at apply time (the contract window, then the level, C§10.5),
+     *  then described on its provider's executor. Its viewer takes the `sub`'s need, replacing one held. */
     private fun describedSub(conn: Conn, scope: String, g: Gate, p: Provider, need: Viewers.Need?) {
         host.executor.execute("app sub described ${conn.id}") {
             val w = g.window
@@ -553,7 +553,7 @@ class AppNet(
     }
 
     /**
-     * S1-3 B11: a live source, checked on the executor at attach (the contract window, then the level against the
+     * A live source, checked on the executor at attach (the contract window, then the level against the
      * source's minimum: refused `level`), its viewer registered with the `sub`'s need (none given = focus: a live source
      * runs only for a viewer), then attached — again for a second `sub`, which starts it afresh. A need of none ends the
      * viewer, and its end detaches the source ([liveEnded]).
@@ -577,7 +577,7 @@ class AppNet(
                 return@execute
             }
             if (conn.lives.put(scope, l) == null) used(conn, "open", scope)
-            // S1-3 fix C2: a sub is a word from the page, so its connection lives — a viewer the sweep let go and asked
+            // a sub is a word from the page, so its connection lives — a viewer the sweep let go and asked
             // again is not let go at the next tick, before the page's next ping
             viewers.pinged(conn.id, clock())
             viewers.put(conn.id, scope, w, n)
@@ -599,7 +599,7 @@ class AppNet(
         val l = c.lives.remove(scope) ?: return
         used(c, "leave", scope)
         detachQuietly(l, scope, conn)
-        // S1-3 fix C2: a viewer the sweep let go on a socket still up is told, so its page says so and asks again
+        // a viewer the sweep let go on a socket still up is told, so its page says so and asks again
         if (why.startsWith(Viewers.SWEPT)) c.outbox.offer(AppWire.encode(AppWire.live(scope, kotlinx.serialization.json.buildJsonObject {
             put("end", kotlinx.serialization.json.buildJsonObject {
                 put("reason", JsonPrimitive("The PC let this view go ($why)")); put("again", JsonPrimitive(true))
@@ -640,7 +640,7 @@ class AppNet(
                         AppWire.encode(AppWire.desc(scope, d))
                     } ?: AppWire.encode(AppWire.ans(Ans(null, scope, Answer.Refused("$scope names nothing on this PC", Answer.UNKNOWN))))
                 } catch (e: Throwable) {
-                    // as the web listener (§71): an Error here ends this description, never the describer
+                    // as the web listener: an Error here ends this description, never the describer
                     Log.w(TAG, "describing $scope for connection ${conn.id} failed: ${e::class.simpleName}: ${e.message}")
                     AppWire.encode(AppWire.ans(Ans(null, scope,
                         Answer.Refused("$scope could not be described (${e::class.simpleName}: ${e.message})", Answer.RETRY))))
@@ -655,7 +655,7 @@ class AppNet(
     private fun op(conn: Conn, f: JsonObject) {
         val raw = f["op"] as? JsonObject
         val decoded = try {
-            // L1 C1: an op without its input time (a page not yet reloaded) takes its arrival
+            // an op without its input time (a page not yet reloaded) takes its arrival
             raw?.let { OpJson.op(it, defaultAt = host.clock()) } ?: throw IllegalArgumentException("no op object")
         } catch (e: IllegalArgumentException) {
             undecodable(conn, raw, e.message ?: "does not decode")
@@ -672,11 +672,11 @@ class AppNet(
             o.window !in conn.shared -> answer(conn, id, Answer.Refused(
                 if (o.window in contracts) Contracts.mismatchLine(o.window) else "this PC shares no window '${o.window}'",
                 Answer.CONTRACT))
-            // S1-2 Q2: an op into an outside program — never queued, checked here at apply time, run on its pool
+            // an op into an outside program — never queued, checked here at apply time, run on its pool
             id is OpId.Conn && isProgram(o.window, o.action) -> programOp(conn, o, id)
             // the reply runs on the executor after the op's line, before its change: the record's place now is the
             // op's own line (or later, for an op answered from the record), which the client's state must reach.
-            // The gate (P6, C§10.5) is read there at apply time: the connection's device ended, then its level
+            // The gate (C§10.5) is read there at apply time: the connection's device ended, then its level
             else -> host.act(o, gate = { gate(conn, o) }) { a -> answer(conn, id, a, Cursor(host.epoch, host.seq)) }
         }
     }
@@ -689,7 +689,7 @@ class AppNet(
     }
 
     /**
-     * S1-2 Q2 (the spec's §2.4, §5 V3): a program op. On the executor at apply time: a connection that has ended →
+     * A program op. On the executor at apply time: a connection that has ended →
      * `ended` (it never runs); then the device and the level ([gate]); then the window's handler, on the window's pool.
      * Its answer comes back through the executor to this connection only; a connection that ended during the call
      * gets none (the page says "not known whether it ran"). One `program` journal note per op.
@@ -751,7 +751,7 @@ class AppNet(
     }
 
     /**
-     * L1 R-e, the usage record: a web page took or left a scope (a window, a book, a part, a folder): one `usage` note
+     * The usage record: a web page took or left a scope (a window, a book, a part, a folder): one `usage` note
      * in the PC's journal, `<device> web <window> open|leave <scope>`, beside the program and device notes (the
      * note's `t` is when). What a page does is an op and in the op log already; the glasses' window is on every flush
      * line of the phone's own journal (`win`), and their notices' read and dismiss are ops. Executor only.
@@ -771,19 +771,19 @@ class AppNet(
                 else -> Levels.refusal(conn.peer.level, Levels.FULL, "the device table") ?: table.act(o, conn.peer.device)
             }
             answer(conn, o.id, a)
-            note("devices", o, a)                     // L1: approve, revoke, rename — who and when, as program ops
+            note("devices", o, a)                     // approve, revoke, rename — who and when, as program ops
         }
     }
 
-    /** POP P6a (D201 L1): the agent's door, set once by both PC host builders ([serveDecks]); null = no door here. */
+    /** The agent's door, set once by both PC host builders ([serveDecks]); null = no door here. */
     @Volatile private var deckDoor: DeckDoor? = null
 
-    /** POP P6a: serves the deck door on this lane from now on (both PC host builders, once). */
+    /** Serves the deck door on this lane from now on (both PC host builders, once). */
     fun serveDecks(door: DeckDoor) {
         deckDoor = door
     }
 
-    /** POP P6a (D201 L1): a deck's `show` — never queued, from the local secret's holder only (the PC's own command line:
+    /** A deck's `show` — never queued, from the local secret's holder only (the PC's own command line:
      *  the agent raises through it, and no other device speaks as the agent), answered on the executor with the deck's
      *  state; one `decks` note per op, who and the deck's id, as the device table's. */
     private fun deckOp(conn: Conn, o: Op) {
@@ -839,7 +839,7 @@ class AppNet(
         }
     }
 
-    /** An op that does not decode: refused for good, in words, to the id it names (L1 C1: no stream waits on it). */
+    /** An op that does not decode: refused for good, in words, to the id it names (no stream waits on it). */
     private fun undecodable(conn: Conn, raw: JsonObject?, why: String) {
         Log.w(TAG, "connection ${conn.id}: an op that does not decode ($why)")
         answer(conn, raw?.let { AppWire.idOf(it) }, Answer.Refused("the op does not decode ($why)", Answer.INVALID))
@@ -861,12 +861,12 @@ class AppNet(
                 if (scope == DevicesCore.SCOPE) continue
                 chgFrame(c, scope, AppWire.windowsOf(scope, conn.visible))?.let { conn.outbox.offer(it) }
             }
-            // P7: a PC-served scope this change moves is described again (coalesced, on its provider's executor)
+            // a PC-served scope this change moves is described again (coalesced, on its provider's executor)
             for ((scope, h) in conn.described) if (h.p.d.follows(scope, c) || (scope == PcScopes.MAIN && cardMoved(c))) describeFor(conn, scope)
         }
     }
 
-    /** S1-5 G: true when [c] writes a window served with a card and no scopes of its own (Games): Main is described
+    /** True when [c] writes a window served with a card and no scopes of its own (Games): Main is described
      *  again with its record, as a window with scopes is with its source. */
     private fun cardMoved(c: Change): Boolean = providers.any { p ->
         val w = p.window
@@ -894,7 +894,7 @@ class AppNet(
         /** The frames a connection's outbox holds before it ends the connection as slow. */
         const val OUTBOX_CAP = 4_096
         private val NO_NEED = Viewers.Need(Viewers.Need.NONE)
-        /** S1-3 B11: a live `sub` that names no need is a viewer in front. */
+        /** A live `sub` that names no need is a viewer in front. */
         private val LIVE_NEED = Viewers.Need(Viewers.Need.FOCUS)
 
         /** A window served with a card and no scopes of its own. */

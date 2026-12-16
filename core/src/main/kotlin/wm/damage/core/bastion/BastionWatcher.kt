@@ -17,12 +17,12 @@ import wm.damage.core.util.Log
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
- * his own network. This is the PC's reader of his own home hub (build W, R6 §2, P5): every
+ * his own network. This is the PC's reader of his own home hub: every
  * `haPollSec` it asks the hub whether it is up and reads each entity the rules name, through
  * [HaReader]'s one GET site, judges each rule ([RuleEval]) and raises or clears its alert in the
  * [AlertStore]. It never writes to the hub.
  *
- * **Liveness without timeouts** (`CLAUDE.md`; R6 §2): [Http][wm.damage.core.util.Http] sets none.
+ * **Liveness without timeouts** (`CLAUDE.md`): [Http][wm.damage.core.util.Http] sets none.
  * - A round is `health()` then each entity's `state()`, sequential, on one coroutine. A tick SKIPS
  *   while a round is in flight; once the oldest has been in flight [STUCK_MS] the state line says
  *   "hub request in flight Ns" and ONE more round starts beside it — two at most, nothing
@@ -48,9 +48,9 @@ import wm.damage.core.util.Log
  * Repeats ([AlertStore.dueRepeats]) are asked every tick: urgent every ten minutes, a normal rule
  * every `repeatMin` (0 = said once), built-ins once. An OFF watcher runs a repeat-only tick: the
  * watcher's own trouble (a token file it cannot use, a rules file with a problem) never ends an
- * alert, and that includes its repeats (fix round 1, R1.3).
+ * alert, and that includes its repeats.
  *
- * **Guards and change rules** (package E, dec. F.1–F.3). A guard's hub entity is read like a rule's
+ * **Guards and change rules.** A guard's hub entity is read like a rule's
  * (it is read first in every round, so a round judges its rules on
  * that round's guard); `damage.phone` comes from [presence]. The guard is judged at each of its
  * rule's evaluations ([RuleEval.step]); when it ends, the rule's alert clears with words saying so.
@@ -189,7 +189,7 @@ class BastionWatcher(
     }
 
     /**
-     * X1 / X2: the token file once more, while the watcher is off for it or the hub refused its token. A usable
+     * The token file once more, while the watcher is off for it or the hub refused its token. A usable
      * token that this reader does not already send (a refused token is never sent again) makes a new reader: the
      * polling starts, [TOKEN] and [TOKEN_FILE] clear and the silent clock starts from now. Otherwise the case is
      * said when it changes (the log; while off, the state line and [TOKEN_FILE]'s words).
@@ -326,7 +326,7 @@ class BastionWatcher(
                 if (entityProblem[entity] != outcome.problem) Log.w(TAG, "$entity not read: ${outcome.problem}")
                 entityProblem[entity] = outcome.problem
                 // the hub answers but this entity's reads keep failing: its rules read nothing and hold, so after
-                // haSilentMin it is said as an alert (the 404 case's id and shape; review 1, finding 2)
+                // haSilentMin it is said as an alert (the 404 case's id and shape)
                 val since = entityFailingSince.getOrPut(entity) { now }
                 if (now - since >= silentMs) {
                     val ids = rulesNeeding[entity].orEmpty().joinToString { it.id }
@@ -417,7 +417,7 @@ class BastionWatcher(
             "Put a new token in the token file: it is read again every minute.", "", builtIn = true)
     }
 
-    /** R-b H1: the hub's side of the watcher in one read under its lock — the health record's `hub` line and the head
+    /** The hub's side of the watcher in one read under its lock — the health record's `hub` line and the head
      *  of [stateLine] are made from it, so the two never differ. [inFlightSince]: when the oldest round in flight
      *  started; [configured]: an `haUrl` is set; [rereads]: the token file is read again while off or refused. */
     data class Hub(
@@ -453,7 +453,7 @@ class BastionWatcher(
             for (r in rules) {
                 val ev = evals[r.id] ?: continue
                 ev.guardNoReadingSince?.let { parts += "rule ${r.id}: no reading of its guard ${r.guard?.entity} since ${hhmm(it)}" }
-                // W12: a reading that is no number (or no answer) holds the rule; said once it lasts haSilentMin,
+                // a reading that is no number (or no answer) holds the rule; said once it lasts haSilentMin,
                 // unless the hub or the entity's own reads already say why
                 ev.noReadingSince?.takeIf { now - it >= silentMs && problem == null && r.entity !in entityProblem }
                     ?.let { parts += "rule ${r.id}: no usable reading since ${hhmm(it)}" }
@@ -480,7 +480,7 @@ class BastionWatcher(
         private const val MISSING = "not on the hub (404)"
         /** A guard's state that is no reading (dec. F.1; `damage.phone`'s `unknown` included). */
         private val NO_READING = setOf("unavailable", PhonePresence.UNKNOWN)
-        /** While off for the token file or refused, the file is read again this often (X1, X2). */
+        /** While off for the token file or refused, the file is read again this often. */
         const val TOKEN_READ_MS = 60_000L
         private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -513,7 +513,7 @@ class BastionWatcher(
         }
 
         /**
-         * The watcher for this start (dec. A.1, A.6; the spec's §2(f)), from the config's `haUrl`, `haTokenFile`
+         * The watcher for this start, from the config's `haUrl`, `haTokenFile`
          * and the rules file, read at start (a rules or config change needs a restart: rule hot-reload is not built;
          * the token file alone is read again while it cannot be used or its token is refused). Says at start
          * whether it runs and why not, and how many rules were kept and refused; raises [TOKEN_FILE], [RULES] and
@@ -557,7 +557,7 @@ class BastionWatcher(
                 raise[RULE_PREFIX + id] = "Bus watcher: rule $id in $rulesPath is refused ($why). The other rules run."
             }
             Log.i(TAG, "rules from $rulesPath: ${load.rules.size} kept, ${load.refused.size} refused")
-            // the watcher's own trouble must not end an alert (fix round 1, R1.3): a rules file with a problem retires
+            // the watcher's own trouble must not end an alert: a rules file with a problem retires
             // nothing, and a refused rule's id stays live (its alert held as it is, `watcher.rule.<id>` raised
             // above). "Gone" means absent from a readable file: what removing a rule means
             if (problem == null) store.retire(load.rules.mapTo(HashSet()) { it.id } + load.refused.map { it.id })

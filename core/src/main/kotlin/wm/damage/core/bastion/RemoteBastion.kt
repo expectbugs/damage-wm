@@ -26,28 +26,28 @@ import wm.damage.core.util.Log
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
  * Build W adds a reader on his PC that only reads his own home hub and raises alerts; this is the PHONE's side of
- * the `bastion` window channel (R6 P7; the lead's decision B.3; the spec's §2(a), §2(b)). It keeps a copy of the
+ * the `bastion` window channel. It keeps a copy of the
  * PC's alerts, hands every change to [AlertDelivery], and makes sure nothing is said twice.
  *
  * - The channel: a [RemoteWin] on the content port (`"bastion"`, 5 s pacing between connection attempts). On
  *   channel up it asks `table {since, epoch}` at once, then every [pingMs] (15 s: an idle channel otherwise sends no
  *   frame, and "home unreachable" reads [lastHeardMs]); a ping is skipped while one is in flight, and an ask is a
- *   quick request (`RemoteWin.request(quick = true)`, X3): with no answer for a minute it drops the connection,
+ *   quick request (`RemoteWin.request(quick = true)`): with no answer for a minute it drops the connection,
  *   which is opened again. Pushes (op `event`)
  *   are handed off from the read thread; one in sequence is applied, a gap or another epoch asks `table`. A push
  *   that is not applied is journaled once per reason per connection.
  * - Re-asks (a gap, an answer this copy cannot use, a change it could not handle) are PACED: one goes at once when
  *   the last re-ask went out at least [reaskPacingMs] ago, else the next ping carries it — never an immediate loop
- *   (review 1, finding 1: an answer that sets a re-ask whose next answer is the same one).
+ *   (an answer that sets a re-ask whose next answer is the same one).
  * - The state: `cacheDir/delivery.json` `{epoch, lastSeq, alerts:{id:{…, saidEpisode, saidRepeat, heldSince?}}}`.
  *   "Said" means delivered (or adopted) for (epoch, id, episode). Every change is handled on ONE coroutine, which
  *   checks and sets the mark in one step and then writes the file (a temp file moved into place). A failed write is
  *   said once per run of failures, kept in memory and written again with the next change.
- * - Quiet hours (dec. B.2): a NORMAL raise or repeat inside the window is held ([Seen.heldSince]); at every tick and
+ * - Quiet hours: a NORMAL raise or repeat inside the window is held ([Seen.heldSince]); at every tick and
  *   after every answer, outside the window, an alert still raised with the same episode is delivered once ("since
  *   HH:MM") and the mark dropped; an acknowledged, cleared or vanished alert drops it silently.
  *
- * - Package F (W-decisions G.1–G.3): every `table` ask carries [place]'s report (`presence {word, fixAgeMs?}`: the
+ * - Every `table` ask carries [place]'s report (`presence {word, fixAgeMs?}`: the
  *   word and the fix's age, never a position), and every answer's `bus` flag goes back to [place] (false while the
  *   channel is down), so the phone learns where the bus is only while the PC sees it on the bus network.
  *
@@ -71,7 +71,7 @@ class RemoteBastion(
     private val reaskPacingMs: Long = REASK_MS,
     /** The phone's position's side of the channel (package F's [PlaceWatch]); null: no report, `bus` unread. */
     private val place: PlaceLink? = null,
-    /** How long a `table` ask waits for its answer before the connection is dropped (X3; the tests shorten it). */
+    /** How long a `table` ask waits for its answer before the connection is dropped (the tests shorten it). */
     stuckMs: Long = RemoteWin.STUCK_MS,
 ) : AutoCloseable {
 
@@ -107,7 +107,7 @@ class RemoteBastion(
     private data class Saved(val epoch: Long, val lastSeq: Long, val alerts: Map<String, SavedSeen> = emptyMap())
 
     private sealed class Work {
-        /** [sentAt]: when the ask it replies to was sent (verify 3: the place watch's confirm age is read there). */
+        /** [sentAt]: when the ask it replies to was sent (the place watch's confirm age is read there). */
         class Answer(val a: StoreAnswer, val sentAt: Long) : Work()
         class Push(val args: JsonObject) : Work()
         object Tick : Work()
@@ -218,8 +218,8 @@ class RemoteBastion(
     /** When the PC last sent any frame on this channel (0 until one): the "home unreachable" judge's input. */
     fun lastHeardMs(): Long = ch.lastHeardMs
 
-    /** The Bastion category's `Watcher` row (fix round 1, R1.2(b)): the PC watcher's state line from its last
-     *  answer, or [HOME_DOWN] and the channel's own line ("PC unreachable since H:MM", W38) while the channel is down (the
+    /** The Bastion category's `Watcher` row: the PC watcher's state line from its last
+     *  answer, or [HOME_DOWN] and the channel's own line ("PC unreachable since H:MM") while the channel is down (the
      *  line the PC last sent is no longer known to hold). */
     fun watcherLine(): String = when {
         !chanUp -> ch.stateLine.ifEmpty { null }?.let { "$HOME_DOWN · $it" } ?: HOME_DOWN
@@ -228,12 +228,12 @@ class RemoteBastion(
     }
 
     /**
-     * The channel's `ack {id, episode}` (dec. B.3: acknowledge is an action on the alert). BLOCKING — call it off the
+     * The channel's `ack {id, episode}` (acknowledge is an action on the alert). BLOCKING — call it off the
      * shell's loop. Throws when the channel is down or ends before the answer: nothing is queued and nothing is
      * retried (the caller says "not acknowledged — home not answering"). The PC's `acked` event then updates the
-     * shade through the push. A quick request (D80 item 2, X3): the PC answers it at once, so with no answer for a minute
-     * the link has gone half-open and its connection is ended — otherwise the ack, the channel's oldest request, held
-     * every later ping's own minute back until TCP gave up.
+     * shade through the push. A quick request: the PC answers it at once, so with no answer for a minute
+     * the link has gone half-open and its connection is ended — otherwise the ack, the channel's oldest request, would
+     * hold every later ping's own minute back until TCP gave up.
      */
     fun ack(id: String, episode: Long): AckResult {
         val a = ch.request(BastionService.OP_ACK, buildJsonObject { put("id", id); put("episode", episode) }, quick = true)
@@ -262,7 +262,7 @@ class RemoteBastion(
         if (!r.isSuccess && running) Log.e(TAG, "the alert queue refused ${w::class.simpleName}: ${r.exceptionOrNull()?.message ?: "closed"}")
     }
 
-    /** One `table` ask, a quick request (X3: with no answer for a minute its connection is dropped, which fails it,
+    /** One `table` ask, a quick request (with no answer for a minute its connection is dropped, which fails it,
      *  and the next connection asks at once). While one is in flight a ping is skipped (said once per stuck ask); a
      *  gap's ask is kept and sent after the answer in flight is handled. */
     private fun ask(gap: Boolean) {
@@ -337,9 +337,9 @@ class RemoteBastion(
         if (!a.truncated && epoch != 0L && a.epoch == epoch && a.seq < lastSeq) {
             // older than pushes already applied (an answer and a later push reach this coroutine by two paths): its
             // table is behind this copy, so it is not reconciled against; a fresh one is asked for (paced). A
-            // TRUNCATED answer is a snapshot and is taken below (§2(b)): this copy ahead of the store (a save that
+            // TRUNCATED answer is a snapshot and is taken below: this copy ahead of the store (a save that
             // failed before a PC restart, or a restored alerts.json) is answered that way every time, so refusing
-            // it would ask again for the same answer while every new push is dropped (review 1, finding 1)
+            // it would ask again for the same answer while every new push is dropped
             dropped("answer behind", "a table answer at seq ${a.seq} is behind pushes already applied (this copy " +
                 "at $lastSeq); asked again")
             askAgain = true
@@ -525,7 +525,7 @@ class RemoteBastion(
 
     /** Deliver a raise or a repeat, or hold it: the said mark is checked by the caller and set here, in one step. */
     private fun say(id: String, s: Seen, kind: AlertDelivery.Kind) {
-        when (delivery.alert(s.record(id), kind, offered = chanUp)) {      // POP P3b: the phone alone offers no action (§7.4)
+        when (delivery.alert(s.record(id), kind, offered = chanUp)) {      // the phone alone offers no action (`CONTRACT.md` §7.4)
             AlertDelivery.Outcome.HELD -> if (s.heldSince == null) s.heldSince = s.raisedAt
             AlertDelivery.Outcome.DELIVERED -> { s.saidEpisode = s.episode; s.saidRepeat = s.repeatNo; s.heldSince = null }
         }

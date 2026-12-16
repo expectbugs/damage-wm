@@ -14,9 +14,9 @@ import wm.damage.core.shell.ShellSettings
 import wm.damage.core.util.Log
 
 /**
- * The phone's own notification shade, as the bus watcher uses it (build W; the lead's decision A.4: the channels
+ * The phone's own notification shade, as the bus watcher uses it (the channels
  * "Bus alerts", "Bus alerts · urgent" and "Home unreachable" sit beside "Glasses battery", none behind Global
- * `Phone notifications`). Implemented by the APK (package D); a stand-in in the tests. Every call may come from
+ * `Phone notifications`). Implemented by the APK; a stand-in in the tests. Every call may come from
  * any thread. One notification per alert id; one for "home unreachable".
  */
 interface PhoneAlerts {
@@ -38,15 +38,15 @@ interface PhoneAlerts {
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
  * Build W adds a reader on his PC that only reads his own home hub and raises alerts; this is the phone's ONE place
  * that decides, for each alert change, whether the glasses get a notice, whether the phone's shade gets one, and
- * whether quiet hours hold it (R6 §3, P8; the lead's decisions B.1–B.3; the spec's §2(a)).
+ * whether quiet hours hold it.
  *
  * - The glasses: `Notify · alerts` (a raise, a repeat, a release) and `Notify · cleared` — shared rows of the host
  *   category "Bastion" in [ShellSettings] — through [glasses] (`Shell.notifyFromHost(…, gatedBy = "Bastion")`). A RAISED
- *   alert said while the PC answers carries its Acknowledge ([ackAction]; POP P3b), a row on the box run by
+ *   alert said while the PC answers carries its Acknowledge ([ackAction]), a row on the box run by
  *   [AlertAckDoor]; said from the copy alone it carries none (`CONTRACT.md` §7.4: the phone alone offers no action).
  * - The phone's shade: the phone-owned `Phone · alerts` row ([phoneOn], read once per decision) through [phone].
  *   Never `Shell.onUrgent`, never Global `Phone notifications`.
- * - Quiet hours (dec. B.2): Global's one shared row. Inside the window a NORMAL raise or repeat is HELD (nothing
+ * - Quiet hours: Global's one shared row. Inside the window a NORMAL raise or repeat is HELD (nothing
  *   delivered; the caller keeps the mark and asks for a [Kind.RELEASE] at the end, if the alert is still raised)
  *   and a NORMAL clear is dropped (the shade's notification is still withdrawn: it shows state). URGENT passes.
  *   The clock is the device's wall clock read at each decision — pacing on a clock, never a deadline.
@@ -61,7 +61,7 @@ class AlertDelivery(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
-    /** The phone's form (the spec's C3): the glasses through [shell]'s host entry, the rows from its settings. */
+    /** The phone's form: the glasses through [shell]'s host entry, the rows from its settings. */
     constructor(shell: Shell, phone: PhoneAlerts?, phoneOn: () -> Boolean) : this(
         { s, b, t, g, a -> shell.notifyFromHost(s, b, t, g, a) }, { shell.settings }, phone, phoneOn)
 
@@ -88,7 +88,7 @@ class AlertDelivery(
     fun hhmm(ms: Long): String = HHMM.format(Instant.ofEpochMilli(ms).atZone(zone()))
 
     /** A raise, a repeat, or the release of a held raise at the end of quiet hours. [offered] = the PC answers on the
-     *  channel now: the glasses' notice of a RAISED alert carries its Acknowledge (POP P3b; `CONTRACT.md` §7.4). */
+     *  channel now: the glasses' notice of a RAISED alert carries its Acknowledge (`CONTRACT.md` §7.4). */
     fun alert(rec: AlertRecord, kind: Kind, offered: Boolean): Outcome {
         require(kind == Kind.RAISED || kind == Kind.REPEAT || kind == Kind.RELEASE) { "alert(): $kind" }
         val v = decide(kind, rec.severity, rows(), quietNow())
@@ -131,7 +131,7 @@ class AlertDelivery(
     }
 
     /**
-     * The `Phone · alerts` row was changed to [on] (fix round 1): the shade is reconciled at once. Off: every bus
+     * The `Phone · alerts` row was changed to [on]: the shade is reconciled at once. Off: every bus
      * alert's notification is withdrawn, and "home unreachable"'s too (the row gates both). On: every alert RAISED
      * now ([raised], the copy's) is posted silently — each was said or held already, so turning the row on says
      * nothing again; "home unreachable" is posted again at its next raise.
@@ -154,7 +154,7 @@ class AlertDelivery(
         }
     }
 
-    // ---- "home unreachable" (R6 §4; the same rows and quiet-hours rule, severity normal) -------------------------
+    // ---- "home unreachable" (the same rows and quiet-hours rule, severity normal) --------------------------------
 
     /** "Home unreachable" raised ([release] = false) or released at the end of quiet hours ([release] = true). */
     fun homeRaise(text: String, release: Boolean): Outcome {
@@ -219,7 +219,7 @@ class AlertDelivery(
         /** The coalescing thread of the "home unreachable" notice: in the watcher's reserved prefix, so no rule id
          *  can take it. */
         const val HOME_THREAD = AlertRule.BUILT_IN_PREFIX + "home"
-        /** POP P3b: the glasses box's Acknowledge — its action id, and the words its row shows after an answer (each fits
+        /** The glasses box's Acknowledge — its action id, and the words its row shows after an answer (each fits
          *  a row of the box in every face, size and style Global offers: `NoticeActionsTest`, desktop). */
         const val ACK = "ack"
         const val ACKED_WORDS = "Acknowledged"
@@ -250,7 +250,7 @@ class AlertDelivery(
 }
 
 /**
- * POP P3b (D54 item 2; `BASTION.md` B-38: "Acknowledge from any interface … glasses notice, phone action"): the glasses
+ * `BASTION.md` B-38 ("Acknowledge from any interface … glasses notice, phone action"): the glasses
  * box's door for a bus alert's Acknowledge — the same `ack {id, episode}` the phone's notification button sends, through
  * [ack] (`RemoteBastion.ack` on the phone: blocking, it throws when the PC is out of reach), on [scope] off the shell's
  * loop. Out of reach nothing is queued and nothing is retried: the row says so, the alert stays unacknowledged, and a

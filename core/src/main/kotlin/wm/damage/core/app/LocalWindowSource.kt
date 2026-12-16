@@ -6,7 +6,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P3 (`CONTRACT.md` §2.2; the spec's §2 P3): a window core on its host's core executor over a
+ * `CONTRACT.md` §2.2: a window core on its host's core executor over a
  * record view — the PC's own record ([HostBackend]) or the phone's working copy (`WorkingCopy`).
  */
 
@@ -20,7 +20,7 @@ class LocalWindowSource(val core: WindowCore, private val backend: RecordBackend
     private val listeners = CopyOnWriteArrayList<SourceListener>()
     @Volatile private var current: WindowState
     @Volatile private var described: Pair<WindowState, JsonObject>? = null
-    /** S1-5 G: latched after [current] holds a state the backend had heard, so a reader that sees it true reads that
+    /** Latched after [current] holds a state the backend had heard, so a reader that sees it true reads that
      *  state or a later one. */
     @Volatile private var heard = false
 
@@ -36,7 +36,7 @@ class LocalWindowSource(val core: WindowCore, private val backend: RecordBackend
         override fun answered(op: Op, answer: Answer) {
             val ls = listeners.toList()
             if (ls.isEmpty() && answer is Answer.Refused && answer.code != Answer.RETRY) {
-                // fix round 2, ruling 1.7: a refusal for good is never told to no one: said where it arrived (no notice kept)
+                // a refusal for good is never told to no one: said where it arrived (no notice kept)
                 val line = "$window ${op.action} of ${op.targets} was refused for good while no presenter listened: ${answer.reason}"
                 Log.w(TAG, line)
                 backend.journal(line)
@@ -94,7 +94,7 @@ class LocalWindowSource(val core: WindowCore, private val backend: RecordBackend
  * The PC's own record as a backend: an op goes to [host] as [device] in [stream], stamped with the PC's clock unless
  * its draft carries the input's own time, and each window's state follows the record's published changes — an
  * absolute entry replaces its old one, so nothing is re-read. The PC applies on the executor after its log line lands;
- * a presenter keeps its own optimistic fields meanwhile (Reader does, P4).
+ * a presenter keeps its own optimistic fields meanwhile (Reader does).
  */
 class HostBackend(private val host: AppHost, private val device: String, private val stream: String) : RecordBackend {
     override val executor: CoreExecutor get() = host.executor

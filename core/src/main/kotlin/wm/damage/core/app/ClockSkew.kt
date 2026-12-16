@@ -1,8 +1,8 @@
 package wm.damage.core.app
 
 /**
- * Music's motion update, stage L (`private/build085/MM-lean-spec.md` §4.3): the PC–phone wall-clock difference, read
- * from the S1 link's ping — the PC's clock in its pong, this device's at the ping and the pong. When the PC plays, the
+ * Music's motion: the PC–phone wall-clock difference, read
+ * from the `app` lane's ping — the PC's clock in its pong, this device's at the ping and the pong. When the PC plays, the
  * phone places the song on the glasses from the PC's `now` extrapolated on its own clock, so this difference is in the
  * picture uncorrected; the line measures it (a correction is built only if it shows more than ≈ 20 ms).
  *

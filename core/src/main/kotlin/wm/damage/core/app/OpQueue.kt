@@ -19,15 +19,15 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P3 (`CONTRACT.md` §2.3 step 2, §2.4 "Numbering" and "Coalescing", §13 (b) "op queue"; the spec's
- * §2 P3 and §3): the phone's queue of ops the PC has not answered, on disk in `queue.jsonl`.
+ * `CONTRACT.md` §2.3 step 2, §2.4 "Numbering" and "Coalescing", §13 (b) "op queue": the phone's queue of ops the
+ * PC has not answered, on disk in `queue.jsonl`.
  *
  * An op is numbered once (the next `n`, read once per op) and its line is appended by the queue's own writer thread,
  * forced to disk; it is sent only once that line has landed — never on the caller's thread, and never a version that
  * has not landed. An unsent position op takes the next one for the same item into itself, its result and its input
  * time; a sent op is frozen. An op leaves on its answer; its line leaves the file later (`forget`, once the working
- * copy's saved state holds its effect), so a phone that restarts in between still shows it and sends it again (L1 C1:
- * the PC applies an op twice to no effect, so a resend is never a question). A failed append is said once per streak,
+ * copy's saved state holds its effect), so a phone that restarts in between still shows it and sends it again (the
+ * PC applies an op twice to no effect, so a resend is never a question). A failed append is said once per streak,
  * the op kept in memory and tried again at the wire's next ping (or the next op); it is not sent until its line lands.
  *
  * The file: a header `{"stream", "next"}` first, then `{"op", "v"}` (an op; a later line of the same `n` is its
@@ -74,7 +74,7 @@ class OpQueue(
      * Reads the file once (a process start) and rewrites it whole: the ops it holds, in order, all frozen (any of them
      * may have been sent before the restart). No file means a new stream, said (C§13 (b): a lost store means a new
      * stream); an incomplete last line or a line that does not decode is said, and the file as it was is kept beside
-     * it. L1 C1: an op 0.67 wrote, with no input time, takes the load's ([OpJson.op]).
+     * it. An op 0.67 wrote, with no input time, takes the load's ([OpJson.op]).
      */
     fun load(): List<Op> = synchronized(lock) {
         val loadedAt = System.currentTimeMillis()
@@ -92,7 +92,7 @@ class OpQueue(
         } catch (e: Exception) {
             stream = mint()
             nextN = 1
-            // L1: moved aside (a rename reads nothing), never overwritten by the rewrite below
+            // moved aside (a rename reads nothing), never overwritten by the rewrite below
             val kept = file.resolveSibling("${file.fileName}.bad-${System.currentTimeMillis()}")
             val aside = try {
                 Files.move(file, kept)

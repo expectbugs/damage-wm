@@ -16,9 +16,8 @@ import wm.damage.core.util.Secrets
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P6 (`CONTRACT.md` §10.1–§10.3, §10.8, §13 (b) "approval request", "claim value", "per-device
- * secret"): the web interface's device table, `devices.json` in the data directory (in the nightly copy, dec. D.1 /
- * E.5), and the pages waiting for approval.
+ * The web interface's device table (`CONTRACT.md` §10.1–§10.3, §10.8, §13 (b) "approval request", "claim value",
+ * "per-device secret"), `devices.json` in the data directory (in the nightly copy), and the pages waiting for approval.
  *
  * - **A device is its secret**: 32 random bytes in its cookie, stored only as their SHA-256 and compared in constant
  *   time against every live row ([authenticate]). Revocation deletes the hash.
@@ -41,7 +40,7 @@ class Devices(
     private val random: SecureRandom = SecureRandom(),
     private val write: (Path, String) -> Unit = { p, t -> Persistence.writeAtomic(p, t, sync = true) },
 ) {
-    /** One approved device (C§10.2's row; `set` arrives with the TV in S2). [secretHash]: hex SHA-256; empty once
+    /** One approved device (C§10.2's row; `set` arrives with the TV). [secretHash]: hex SHA-256; empty once
      *  revoked. */
     @Serializable
     data class Row(
@@ -101,7 +100,7 @@ class Devices(
     private val seenWritten = HashMap<String, Long>()
     private val listeners = CopyOnWriteArrayList<(Event) -> Unit>()
 
-    /** What [load] found wrong (said by the start and on the Devices page, L1 R2 A4), or null; [problemAt]: when. */
+    /** What [load] found wrong (said by the start and on the Devices page), or null; [problemAt]: when. */
     @Volatile var problem: String? = null
         private set
     @Volatile var problemAt = 0L
@@ -111,8 +110,8 @@ class Devices(
     fun removeListener(l: (Event) -> Unit) { listeners.remove(l) }
 
     /** Reads the file once (at the start). A file that cannot be read or does not decode is set aside whole beside it
-     *  under a dated name and said; the table starts empty (each device is approved again) and carries on (L1 AC16:
-     *  no state that only a restart clears). */
+     *  under a dated name and said; the table starts empty (each device is approved again) and carries on (no
+     *  state that only a restart clears). */
     fun load(): Devices {
         try {
             val d = JSON.decodeFromString(Disk.serializer(), String(Files.readAllBytes(file), Charsets.UTF_8))
@@ -332,7 +331,7 @@ class Devices(
         /** A waiting page's name when it sent none. */
         const val DEFAULT_NAME = "a browser"
 
-        /** A name kept printable and whole (L1 AC15: no length limit, nothing cut). */
+        /** A name kept printable and whole (no length limit, nothing cut). */
         fun clean(name: String): String =
             name.filter { it >= ' ' && it != '\u007f' }.trim().ifEmpty { DEFAULT_NAME }
 

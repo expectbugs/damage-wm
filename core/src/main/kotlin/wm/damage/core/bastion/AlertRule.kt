@@ -15,8 +15,7 @@ import kotlinx.serialization.json.intOrNull
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
- * his own network. A rule says when a reading of his own home hub raises a notice (build W, R6 §2;
- * the lead's decisions A.1 and B.1).
+ * his own network. A rule says when a reading of his own home hub raises a notice.
  *
  * The rules live in their own file, `bastion-rules.json` in the data directory (config key
  * `haRulesFile`), read once at start: `{"rules":[{…},…]}`. Each rule is decoded from its OWN JSON
@@ -26,10 +25,10 @@ import kotlinx.serialization.json.intOrNull
  *
  * An edit applies at the next start (no hot reload). A `severity` edit applies from the alert's NEXT
  * episode: an alert already up keeps the severity it was raised with — its repeats and quiet hours —
- * until it is acknowledged or cleared (fix round 1 of build W, the lead's ruling on review 1 note 7).
+ * until it is acknowledged or cleared.
  *
- * Package E (the lead's decisions F.1–F.3, Adam's words of 2026-11-13: "if grey or fresh tanks change by
- * more than 3% while I'm at work or away from bus"): any rule may carry a guard, `"when": {"entity": e,
+ * Guards and change rules (his use: a grey or fresh tank's level changing by more than 3 % while he is at work or
+ * away from the bus): any rule may carry a guard, `"when": {"entity": e,
  * "equals" | "notEquals": s}` ([Guard]), and the kind `change` compares a numeric reading with a baseline
  * ([RuleKind.CHANGE]). A guard's entity is a hub entity (read like a rule's) or one of Damage's own values
  * ([AlertRule.BUILT_IN_VALUES]: `damage.phone`), which are usable only in a `when`.
@@ -37,7 +36,7 @@ import kotlinx.serialization.json.intOrNull
 enum class Severity(val wire: String) {
     /** Said once, or every `repeatMin` minutes while raised; held inside quiet hours. */
     NORMAL("normal"),
-    /** Repeats every ten minutes until acknowledged, whatever `repeatMin` says, and passes quiet hours (dec. B.1). */
+    /** Repeats every ten minutes until acknowledged, whatever `repeatMin` says, and passes quiet hours. */
     URGENT("urgent");
 
     companion object {
@@ -45,7 +44,7 @@ enum class Severity(val wire: String) {
     }
 }
 
-/** R6 §2 "Kinds"; the semantics are [RuleEval]'s. */
+/** The rule kinds; the semantics are [RuleEval]'s. */
 enum class RuleKind(val wire: String) {
     ABOVE("above"), BELOW("below"), EQUALS("equals"), NOT_EQUALS("notEquals"),
     UNAVAILABLE("unavailable"),
@@ -120,12 +119,12 @@ data class AlertRule(
     val repeatMs: Long get() = if (severity == Severity.URGENT) URGENT_REPEAT_MS else repeatMin * 60_000L
 
     companion object {
-        /** An urgent alert repeats every ten minutes until acknowledged (dec. B.1). */
+        /** An urgent alert repeats every ten minutes until acknowledged. */
         const val URGENT_REPEAT_MS = 600_000L
         /** The ids of the watcher's own alerts (hub not answering, token refused, a refused rule, …). */
         const val BUILT_IN_PREFIX = "watcher."
         /** The ids of the PC record's alerts (`app/AppHost.kt`'s `RecordAlerts`: the log, the save, the sequence
-         *  file; build S1-1, dec. D.2). */
+         *  file). */
         const val RECORD_PREFIX = "record."
         /** Ids no rule may take and no rules file retires: alerts Damage raises about itself. */
         val RESERVED_PREFIXES = listOf(BUILT_IN_PREFIX, RECORD_PREFIX)
