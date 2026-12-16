@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
  * The glasses are a viewer/controller of the REAL tmux server via DISCRETE
  * commands — never a `-C` attach, never an emulator: tmux renders, we read
  * its grid (lineage: G2CC server/src/tmux.ts, the Phase-5 safety shape).
- * Build S1-3 B10: a desk browser's terminal reads a control-mode client
+ * A desk browser's terminal reads a control-mode client
  * (`TmuxStream`, `ignore-size`); the glasses keep the discrete commands.
  */
 
@@ -43,7 +43,7 @@ data class TmuxWinInfo(val idx: Int, val name: String, val active: Boolean, val 
 /** A concrete pane to view/drive: session's active window (window = -1) or a
  *  specific window's active pane. The `=name:` target form is load-bearing —
  *  exact-session match, never a same-named window (G2CC tmux.ts, verified on
- *  tmux 3.5a; the claude/claude2 lesson of 2026-06-14). */
+ *  tmux 3.5a; the claude/claude2 lesson). */
 @Serializable
 data class TmuxTarget(val host: String, val session: String, val window: Int = -1) {
     /** The tmux -t argument. */
@@ -54,12 +54,12 @@ data class TmuxTarget(val host: String, val session: String, val window: Int = -
 /** One captured pane state. [lines] keep their SGR escapes (`capture-pane -e`)
  *  — parsing happens where rendering happens.
  *
- *  Since the flow rework (2026-08-31): for a NORMAL pane the capture joins
+ *  For a NORMAL pane the capture joins
  *  tmux's wrapped rows (`-J`), so [lines] are LOGICAL lines whose tail is the
  *  pane's current bottom — the flow renderer wraps them its own way. For an
  *  ALTERNATE-screen pane ([alternate]) the capture stays row-exact and the
  *  grid fallback renders it; there `lines.size - rows` (>= 0) is the context
- *  row count as before. Wire-compatible both ways — lines are just strings. */
+ *  row count. Lines are plain strings in both forms. */
 @Serializable
 data class PaneFrame(
     val lines: List<String>,
@@ -85,8 +85,8 @@ data class TmuxConfig(
     val waitPatterns: List<String> = DEFAULT_WAIT_PATTERNS,
 ) {
     companion object {
-        /** TMUX.md verdict 4 — approval-loop order; Left/Right added on
-         *  Adam's ask (2026-08-31, menu/readline navigation). */
+        /** TMUX.md verdict 4 — approval-loop order; Left/Right for
+         *  menu and readline navigation. */
         val DEFAULT_QUICK_KEYS = listOf(
             "Enter", "y", "n", "1", "2", "3", "Escape", "C-c", "Up", "Down", "Left", "Right", "Tab", "q",
         )
@@ -141,8 +141,8 @@ interface TmuxProvider : AutoCloseable {
      *  this listener's watch. One target per listener. */
     fun subscribe(l: Listener, target: TmuxTarget?)
 
-    /** Capture pacing in ms (2026-08-31, the flow rework: 1 s default —
-     *  "we just need it to update often enough to be useful"). Settings →
+    /** Capture pacing in ms (1 s default: the view only needs to update
+     *  often enough to be useful). Settings →
      *  Tmux → Update drives this; the remote provider forwards it to the
      *  host. Default: providers that poll nothing ignore it. */
     fun setCapturePacing(ms: Long) {}
@@ -174,20 +174,20 @@ interface TmuxProvider : AutoCloseable {
      *  Invasive for the same reason; explicit-action only. */
     fun resizeWindow(target: TmuxTarget, cols: Int, rows: Int)
 
-    /** Build S1-3 B13: the bytes a terminal produced (a web page's keyboard and mouse), in one exec: printable runs as
+    /** The bytes a terminal produced (a web page's keyboard and mouse), in one exec: printable runs as
      *  literal text, the rest as their byte values. Only the PC's provider serves the web's keys. */
     fun sendRaw(target: TmuxTarget, data: String): Unit =
         throw UnsupportedOperationException("this tmux provider takes no raw bytes (the PC's does)")
 
-    /** Build S1-3 B9: one capture of [target]'s pane now (its size and screen for a page's session scope). */
+    /** One capture of [target]'s pane now (its size and screen for a page's session scope). */
     fun capture(target: TmuxTarget): PaneFrame =
         throw UnsupportedOperationException("this tmux provider takes no one-off capture (the PC's does)")
 
-    /** Build S1-3 B13: each host's health for the description; empty where the provider polls nothing itself. */
+    /** Each host's health for the description; empty where the provider polls nothing itself. */
     fun health(): List<TmuxHostHealth> = emptyList()
 }
 
-/** Build S1-3 B13: one host's health as the description carries it — [state] `ok`, `quiet` (no answer for four status
+/** One host's health as the description carries it — [state] `ok`, `quiet` (no answer for four status
  *  paces) or `failing` (the last poll failed: [error]); [lastOkMs] the PC's clock at the last good poll, 0 before one. */
 data class TmuxHostHealth(val name: String, val state: String, val error: String?, val lastOkMs: Long)
 

@@ -24,18 +24,18 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q4 (the spec's §3.1, §3.3, §2.2–§2.4, §5 rows T1, T2, V1–V3; `CONTRACT.md` §8, §9.3): Torrents'
- * PC-served parts on the `app` lane, made once per process by the PC's two host builders over the PC's provider.
+ * Torrents' PC-served parts on the `app` lane (`CONTRACT.md` §8, §9.3), made once per process by the PC's two host
+ * builders over the PC's provider.
  * - [table] (its own describe executor): `desc/torrents` — the description, with the transfer table, the session and
  *   its speed samples — and `torrents/t:<hash>`, a transfer's files and trackers (level view).
  * - [tracker] (an executor of its own, so a tracker page that takes seconds holds neither the table nor Reader's
  *   parts): `torrents/categories`, the paged listings `torrents/listing:<cat|newest>/sort:<s>/page:<n>` and
  *   `torrents/search:<query, percent-encoded>/sort:<s>/page:<n>` (count unknown, endless as the glasses treat them),
  *   `torrents/tl:<fid>` and `torrents/account` — all at level full (the tracker acts under his account, C§4.2).
- * - [program]: the ops into qBittorrent, the tracker and `xdg-open` (never queued; Sent or Refused, decisions A.7).
+ * - [program]: the ops into qBittorrent, the tracker and `xdg-open` (never queued; Sent or Refused).
  * - [watch]: the pace per viewer — a web page in front (`need: focus`) polls at its own Poll as `web:<conn>`; its end,
- *   its page hidden or its connection gone quiet releases it (the win channel keeps its one `remote` key, A.3).
- * Nothing here reaches the glasses: their presenter keeps today's provider calls and paces (A.3, A.4).
+ *   its page hidden or its connection gone quiet releases it (the win channel keeps its one `remote` key).
+ * Nothing here reaches the glasses: their presenter keeps its own provider calls and paces.
  */
 class TorrentsScopes(
     private val host: AppHost,
@@ -51,7 +51,7 @@ class TorrentsScopes(
     private val tableEx: Executor = tableOn ?: pool("torrents-describe")
     private val trackerEx: Executor = trackerOn ?: pool("torrents-tracker")
 
-    /** The session's speed samples for the web's graph (§5 T2: memory only; the poll thread writes, a reader copies). */
+    /** The session's speed samples for the web's graph (memory only; the poll thread writes, a reader copies). */
     private val speeds = ArrayDeque<TorrentsLive.Speed>()
     /** When the provider's state line stopped being healthy (its first unhealthy line), or null while healthy. */
     @Volatile private var since: Long? = null
@@ -296,7 +296,7 @@ class TorrentsScopes(
     /** Main's card (the registry's running half; `AppNet.serve`). */
     fun card(): JsonObject = TorrentsCore.card(live())
 
-    // ---- the pace per viewer (the spec's §2.3, §5 T1) ----
+    // ---- the pace per viewer ----
 
     /**
      * [focus] (the provider's `setFocusedBy`) is told `web:<conn>` for every connection whose Torrents viewers change:

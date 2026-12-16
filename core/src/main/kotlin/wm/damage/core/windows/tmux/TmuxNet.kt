@@ -51,7 +51,7 @@ private data class TWire(
     val session: TmuxSessionInfo? = null,
     val outLines: List<String> = emptyList(),
     val wins: List<TmuxWinInfo> = emptyList(),
-    /** t="tpace": the driver's capture pacing (2026-08-31, the flow rework).
+    /** t="tpace": the driver's capture pacing.
      *  Additive: an old host logs the unknown control and keeps its default. */
     val paceMs: Long = 0,
 )
@@ -75,21 +75,21 @@ private fun DataInputStream.readWire(maxLen: Int = 16 shl 20): TWire {
 
 object TmuxNet {
 
+    /** Sender-thread stop sentinel — LinkedBlockingQueue refuses nulls. */
+    private val END = TWire(t = "__end")
+
+    /** Hard cap on queued pushes toward one driver — beyond it the
+     *  oldest drops loudly; the reconnecting driver re-subscribes anyway. */
+    private const val OUTBOX_CAP = 64
+
     /**
      * Serve one connected driver on an already-helloed content connection.
      * Blocks until the client leaves; the caller owns the socket. The
      * provider outlives the session (it belongs to the host process).
      */
-    /** Sender-thread stop sentinel — LinkedBlockingQueue refuses nulls. */
-    private val END = TWire(t = "__end")
-
-    /** Hard cap on queued pushes toward one driver (L3) — beyond it the
-     *  oldest drops loudly; the reconnecting driver re-subscribes anyway. */
-    private const val OUTBOX_CAP = 64
-
     fun serve(sock: Socket, inp: DataInputStream, out: DataOutputStream, provider: TmuxProvider) {
         val outbox = LinkedBlockingQueue<TWire>()
-        // COALESCE state-bearing pushes (review 2026-09-01 L3): a half-open
+        // COALESCE state-bearing pushes: a half-open
         // driver (Doze without FIN) wedges the sender in the TCP buffer while
         // the listener keeps producing ~1 frame/s — only the NEWEST tstat /
         // tstate / per-target tframe matters, so replace instead of append
@@ -99,7 +99,7 @@ object TmuxNet {
                 outbox.removeIf { it.t == w.t && same(it) }
                 outbox.put(w)
                 if (outbox.size > OUTBOX_CAP) {
-                    // drop the oldest STATE-BEARING wire only (R2#11): a
+                    // drop the oldest STATE-BEARING wire only: a
                     // dropped tres parks the driver's id-correlated request
                     // forever (no timeouts by law) — it is non-re-derivable.
                     // State pushes are; and this wire itself is one, so a
@@ -121,7 +121,7 @@ object TmuxNet {
             override fun frame(target: TmuxTarget, frame: PaneFrame) {
                 coalesce(TWire(t = "tframe", target = target, frame = frame)) { it.target == target }
             }
-            // build S1-3 B13: no alert goes to a driver — the PC's core raises it once into the notice record, which
+            // no alert goes to a driver — the PC's core raises it once into the notice record, which
             // reaches the phone through its working copy (an alert raised while the phone was away arrives on return)
             override fun alert(session: TmuxSessionInfo) {}
             override fun state(state: String) {
@@ -188,7 +188,7 @@ object TmuxNet {
  * content host. One persistent connection, keeper-style reconnect (2 s
  * pacing, forever, no timeouts); requests are id-correlated and park until
  * the answer or the link's end fails them loudly. While disconnected the
- * window sees `state("PC unreachable …")` — the §10.5 staleness surface.
+ * window sees `state("PC unreachable …")` — the staleness surface.
  */
 class RemoteTmuxProvider(
     private val host: String,
@@ -213,10 +213,10 @@ class RemoteTmuxProvider(
     private val pending = ConcurrentHashMap<Long, CompletableFuture<TWire>>()
     @Volatile private var sockRef: Socket? = null
     @Volatile private var subSet = false
-    /** Control sends (tsub/tpace) go through ONE conflated lane (R2#12): two
+    /** Control sends (tsub/tpace) go through ONE conflated lane: two
      *  independent launches could arrive REVERSED, leaving the host on the
      *  previous target while wantedTarget said otherwise. The consumer always
-     *  sends the CURRENT wanted values — off the shell loop (L5), ordered,
+     *  sends the CURRENT wanted values — off the shell loop, ordered,
      *  and a queued-stale send cannot exist. */
     private val ctlKick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private val ctlSender: Job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -228,9 +228,9 @@ class RemoteTmuxProvider(
             } catch (e: Exception) {
                 Log.w("tmux-remote", "control not sent: ${e.message} — dropping the link so the reader reconnects")
                 // a failed control write is how a SILENT path death becomes
-                // visible (R3#1): the parked reader never errors on its own —
+                // visible: the parked reader never errors on its own —
                 // closing the socket unparks it and the connect loop heals.
-                // Only while the failed stream is STILL the live one (R4#4):
+                // Only while the failed stream is STILL the live one:
                 // a slow failure landing after a reconnect must not close the
                 // healthy new socket
                 if (out === o) try { sockRef?.close() } catch (c: Exception) { /* closing */ }
@@ -246,7 +246,7 @@ class RemoteTmuxProvider(
                 Socket(host, port).use { sock ->
                     sockRef = sock
                     sock.tcpNoDelay = true
-                    sock.keepAlive = true   // OS liveness probing on an idle link (R3#1)
+                    sock.keepAlive = true   // OS liveness probing on an idle link
                     val inp = DataInputStream(sock.getInputStream().buffered())
                     val o = DataOutputStream(sock.getOutputStream().buffered())
                     // the content hello, then switch the connection to tmux
@@ -256,9 +256,9 @@ class RemoteTmuxProvider(
                     out = o
                     // re-assert what a reconnect interrupted: the subscription
                     // and any non-default capture pacing — through the same
-                    // lane every control send uses (R2#12)
+                    // lane every control send uses
                     ctlKick.trySend(Unit)
-                    // paced liveness (R3#1): while subscribed, re-asserting is
+                    // paced liveness: while subscribed, re-asserting is
                     // an idempotent WRITE — on a silently closed path the send
                     // fails within TCP's own retransmission bound and the ctl
                     // sender drops the link, where a pure reader parks forever
@@ -271,9 +271,9 @@ class RemoteTmuxProvider(
                     try {
                         while (true) {
                             val w = inp.readWire()
-                            // healthy only on a KNOWN-GOOD frame (R3#2 + R4#3):
-                            // flipping on the "err" refusal re-created the very
-                            // flap the first-frame rule removed
+                            // healthy only on a KNOWN-GOOD frame: flipping on
+                            // the "err" refusal would re-create the very flap
+                            // the first-frame rule removes
                             if (w.t == "tstat" || w.t == "tstate" || w.t == "tframe" || w.t == "tres") {
                                 if (offlineSince != 0L) { offlineSince = 0; setState("") }
                             }
@@ -319,7 +319,7 @@ class RemoteTmuxProvider(
     }
 
     private fun setState(s: String) {
-        if (s == stateLine) return          // S1-3 fix B2 (RemoteWin's twin): one line per outage
+        if (s == stateLine) return          // one line per outage (RemoteWin's twin)
         stateLine = s
         for (l in listeners) try { l.state(s) } catch (e: Exception) { Log.e("tmux-remote", "state listener", e) }
     }
@@ -405,13 +405,13 @@ class RemoteTmuxProvider(
     override fun close() {
         running = false
         loop.cancel()
-        ctlKick.close()                  // ends the control-send lane (R2#12)
+        ctlKick.close()                  // ends the control-send lane
         failPending("tmux provider closed")
         try { sockRef?.close() } catch (e: Exception) { /* closing */ }   // unparks a blocked read
     }
 
     private companion object {
-        /** Idempotent re-assert pacing while subscribed (R3#1) — the write
+        /** Idempotent re-assert pacing while subscribed — the write
          *  that turns a silent path death into a visible failure. */
         const val LIVENESS_PACING_MS = 60_000L
     }

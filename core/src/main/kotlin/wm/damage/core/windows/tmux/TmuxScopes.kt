@@ -26,7 +26,7 @@ import wm.damage.core.app.WindowState
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, pieces B9–B11 (`CONTRACT.md` §3.4, §8, §9.2, §12's Tmux row): Tmux's PC-served parts on the `app` lane,
+ * Tmux's PC-served parts on the `app` lane (`CONTRACT.md` §3.4, §8, §9.2, §12's Tmux row),
  * made once per process by the PC's two host builders over the PC's provider. Every scope, source and op at level full.
  * - [table] (its own describe executor): `desc/tmux` — the description — `tmux/session:<host>:<name>` (the pane's size
  *   and screen, the session's windows) and `tmux/history:<host>:<name>` (the 1,000-line capture as colour runs).
@@ -49,7 +49,7 @@ class TmuxScopes(
 
     private val ownPools = ArrayList<ExecutorService>()
     private val tableEx: Executor = tableOn ?: pool("tmux-describe")
-    /** The one thread every Tmux program op runs on (B9: keys in arrival order). */
+    /** The one thread every Tmux program op runs on (keys in arrival order). */
     val pool: ExecutorService = pool("program-tmux")
 
     @Volatile private var sessions: List<TmuxSessionInfo> = emptyList()
@@ -148,7 +148,7 @@ class TmuxScopes(
         }
     }
 
-    // ---- program ops (B9 "Keys as ops") ----
+    // ---- program ops: keys as ops ----
 
     /** Each op into tmux on [pool]: Sent when tmux took it, Refused in tmux's own words when it did not. */
     val program = ProgramHandler { op, _ -> act(op) }
@@ -169,7 +169,7 @@ class TmuxScopes(
                 val s = text(if (op.action == TmuxCore.SNIPPET) "snippet" else "text")
                     ?: return need(if (op.action == TmuxCore.SNIPPET) "snippet" else "text")
                 provider.sendLiteral(t, s)
-                provider.sendKeys(t, listOf("Enter"))             // always runs (G2CC, Adam 2026-06-18)
+                provider.sendKeys(t, listOf("Enter"))             // always runs (G2CC)
             }
             TmuxCore.RAW -> provider.sendRaw(t, text("data") ?: return need("data"))
             TmuxCore.RENAME -> {
@@ -191,7 +191,7 @@ class TmuxScopes(
     /** Main's card (the registry's running half; `AppNet.serve`). */
     fun card(): JsonObject = TmuxCore.card(live())
 
-    // ---- the live sources (B10, B11) ----
+    // ---- the live sources ----
 
     /** One frame viewer: a provider listener of its own on one target while it holds focus; its first frame is the
      *  `init` (a subscriber is pushed a frame at once), the rest are `frame`s. */

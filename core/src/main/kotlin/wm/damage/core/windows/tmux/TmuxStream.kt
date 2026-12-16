@@ -13,12 +13,12 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, piece B10 (`CONTRACT.md` §3.4 as amended by `REPLAN.md` §15 B4): the terminal stream a desk browser's
- * terminal reads. One tmux control-mode client per (host, session) while at least one viewer holds it, attached with
+ * The terminal stream a desk browser's terminal reads (`CONTRACT.md` §3.4 as amended by `REPLAN.md` §15 B4).
+ * One tmux control-mode client per (host, session) while at least one viewer holds it, attached with
  * `-f ignore-size` (`man tmux` 3.5a: the client does not affect the size of other clients), so his own client's size
  * never changes. It writes only its init commands, never a key (keys are program ops, `TmuxScopes`).
  *
- * Measured on a throwaway server (`tmux -L damage-test-…`, tmux 3.5a, 2026-11-17; the report's part H):
+ * Measured on a throwaway server (`tmux -L damage-test-…`, tmux 3.5a):
  *  - each command gets its own `%begin <t> <n> 1` … `%end <t> <n> 1` block (flag 1: sent by this client; the attach's
  *    own block carries 0), also two commands on one line;
  *  - no `%output` falls between the display block and the capture block, the capture holds every line whose `%output`

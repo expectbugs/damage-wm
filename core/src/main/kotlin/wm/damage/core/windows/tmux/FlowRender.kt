@@ -9,7 +9,7 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 
 /**
- * The FLOW renderer — the grid retirement (Adam, 2026-08-31, superseding
+ * The FLOW renderer, which replaces the cell grid (superseding
  * TMUX.md verdict 2): terminal output is TEXT, presented with real typography
  * instead of a cell lattice. The provider captures with `-J` so tmux's own
  * wrap points dissolve into LOGICAL lines; this renderer wraps them at the
@@ -28,7 +28,7 @@ import wm.damage.core.text.TextRasterizer
  * leading spaces). The 16 px side pads absorb the one legal overshoot (a
  * single glyph wider than the wrap width ships whole, the Wrap.kt rule).
  *
- * The §17.2 divider-bleed guard applies here as everywhere: a line whose box
+ * The divider-bleed guard applies here as everywhere: a line whose box
  * (+2 px of slack: the box holds all of the line's ink) would cross rect.bottom
  * is not drawn.
  */
@@ -57,9 +57,9 @@ class FlowRender(private val text: TextRasterizer) {
     }
 
     /**
-     * Per-LINE wrap memo (2026-09-05, `HANDOFF.md` §35): a pushed frame is a
-     * new list, so the slot cache above misses on every one and every line of
-     * the pane was parsed, sanitised and wrapped again — measured at ~130 ms
+     * Per-LINE wrap memo: a pushed frame is a new list, so the slot cache
+     * above misses on every one, and without the memo every line of the pane
+     * would be parsed, sanitised and wrapped again — measured at ~130 ms
      * per frame on the phone, once a second while a pane is live, cold or
      * warm. A line's wrap depends only on its text, the width and the epoch
      * (the style transform), so it is memoised by text; the width and epoch
@@ -78,12 +78,12 @@ class FlowRender(private val text: TextRasterizer) {
     fun lineH(): Int {
         if (lineHCache < 0) {
             // the box is the LARGER of the line height and the MEASURED ink,
-            // never the line height alone (review §30): AWT ceils ascent and
+            // never the line height alone: AWT ceils ascent and
             // descent separately and the height once, so JetBrains Mono 16
             // inks 25 rows against a 24 px line at 115 % and 29 against 28 at
             // 130 % — a box a row short of its own text, which puts every
-            // line's descenders in the tops of the next (the §29 rhythm
-            // defect) and leaves the bottom line pressed against the rect
+            // line's descenders in the tops of the next and leaves the
+            // bottom line pressed against the rect
             val h = listOf(spec(), spec(true)).maxOf { f ->
                 text.metrics(f).let { maxOf(it.lineHeight, it.ascent + it.descent) }
             }
@@ -94,7 +94,7 @@ class FlowRender(private val text: TextRasterizer) {
 
     // ------------------------------------------------------------------ layout
     /** [lines] wrapped at [widthPx]: the live pane's own (a repaint of one frame meets its slot), and the scrollback's —
-     *  that one in a renderer of its own off the shell's loop (SCR S1a W: these maps are not for two threads). */
+     *  that one in a renderer of its own off the shell's loop (these maps are not for two threads). */
     fun wrap(lines: List<String>, widthPx: Int): List<DLine> {
         live?.let { if (it.key.first === lines && it.key.second == widthPx && it.key.third == epoch) return it.lines }
         val key = Triple(lines, widthPx, epoch)
@@ -108,7 +108,7 @@ class FlowRender(private val text: TextRasterizer) {
             // output is external text, and JetBrains Mono has no glyph for a
             // fair amount of what a modern TUI prints — the live panes on this
             // machine carry U+23BF/U+23F5/U+2722/U+273B from Claude Code's own
-            // interface (review 2026-09-03). Raw, those were silent tofu boxes.
+            // interface. Raw, those would draw as silent tofu boxes.
             // Doing it HERE (not at draw time) keeps measure and draw on the
             // same string, so the wrap stays exact.
             val runs = Sgr.parseRuns(line).map { r ->
@@ -250,7 +250,7 @@ class FlowRender(private val text: TextRasterizer) {
         }
     }
 
-    /** One line of the scrollback's document (SCR S1a H) in the kit's line rect: the SAME flow as the live tail. */
+    /** One line of the scrollback's document in the kit's line rect: the SAME flow as the live tail. */
     fun paintLine(g: Gray8, dl: DLine, rect: Rect) = draw(g, dl, rect.x + PAD_X, rect.y, rect.w - 2 * PAD_X)
 
     private fun draw(g: Gray8, dl: DLine, x0: Int, y: Int, widthPx: Int) {
@@ -276,9 +276,9 @@ class FlowRender(private val text: TextRasterizer) {
             var fg = if (r.flags and Sgr.REVERSE != 0) r.bg else r.fg
             if (r.flags and Sgr.BOLD != 0) fg = minOf(15, fg + 2)
             if (r.flags and Sgr.DIM != 0) fg = maxOf(1, fg - 3)
-            // SCR S1a F1: at the line's top, never a row below it. The box [lineH] gives is the ink's height rounded up to
-            // even, so one row down a face with an EVEN ink reached one row into the next line: the recorded draws
-            // overlapped line after line and a scroll's strip went as pixels (`growing`) instead of text draws
+            // at the line's top, never a row below it. The box [lineH] gives is the ink's height rounded up to
+            // even, so one row down, a face with an EVEN ink would reach one row into the next line: the recorded
+            // draws would overlap line after line and a scroll's strip would go as pixels (`growing`), not text draws
             if (r.text.isNotBlank()) text.draw(g, x, y, r.text, f, Level.of(fg))
             if (r.flags and Sgr.UNDERLINE != 0) g.fillRect(x, y + lh - 2, w, 1, Level.of(fg))
             x += w
@@ -288,12 +288,12 @@ class FlowRender(private val text: TextRasterizer) {
     companion object {
         /** Nominal size of the flow view before the per-app transform — the
          *  design point (JBM ~16 px em, ~60 chars per 576 px line); the user's
-         *  Font size scales it for real, which is the point of the rework. */
+         *  Font size scales it for real. */
         const val BASE_SIZE = 16
 
         const val PAD_X = 16
 
-        /** SCR S1a (D114 C 4): the ONE wrap width of the live pane and its scrollback, in a content area [contentW] wide —
+        /** The ONE wrap width of the live pane and its scrollback, in a content area [contentW] wide —
          *  the document's (`docContentWidth`: the content less the kit's rail and both pads), so a line breaks at the
          *  same place on both. The live pane gives up the rail's 12 px, about one column. */
         fun wrapWidth(contentW: Int) = contentW - Layout.RAIL_W - 2 * PAD_X
@@ -315,12 +315,12 @@ class FlowRender(private val text: TextRasterizer) {
 private const val JOIN_MIN = 8
 
 /**
- * SCR S1a L: [capture]'s older lines above the frozen [local] ones (a live capture's, [context] of them at least above
+ * [capture]'s older lines above the frozen [local] ones (a live capture's, [context] of them at least above
  * its screen — those no longer change), by an EXACT match of the local top lines; null without one. The newer lines of
  * [capture] are not taken: the scrollback is frozen. The local lines through the first one that has TEXT are not part of
  * the match and [capture]'s take their place: a capture begins at a ROW, which can lie inside a wrapped logical line, and
  * its colour codes begin from nothing — tmux writes one on a change from the last cell written, carried over blank lines
- * (SCR S1F: so a blank first line is not enough to skip). A match holds one line at least. Where the lines match in more
+ * (so a blank first line is not enough to skip). A match holds one line at least. Where the lines match in more
  * than one place (output that repeats itself) the longest match wins, then the newest.
  */
 internal fun joinOlder(local: List<String>, context: Int, capture: List<String>): List<String>? {

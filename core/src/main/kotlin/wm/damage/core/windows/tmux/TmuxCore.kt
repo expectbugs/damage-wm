@@ -23,13 +23,13 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, pieces B8 and B9 (`CONTRACT.md` §2.1, §3.4, §4, §7, §12's Tmux row; `TMUX.md`): Tmux's core. Its record is
+ * Tmux's core (`CONTRACT.md` §2.1, §3.4, §4, §7, §12's Tmux row; `TMUX.md`). Its record is
  * four kinds of item — `alerts` (shared, absent = on), `mute.<host>/<name>` (bool), `glasses.size` and
  * `glasses.context` — and nothing else: the sessions, windows, each host's health and the configured keys are the
  * provider's (source state, served by the PC); frames, the control-mode stream and the history are live or one-shot
  * (`TmuxScopes`). The core names every action with its kind and level (all full: the window's minimum is full), builds
  * the description from the record and the PC's live source, and raises a waiting session's alert ONCE, on the PC, into
- * the notice record ([attachAlerts]), today's body and thread, so the box on the glasses is today's. No pixels here.
+ * the notice record ([attachAlerts]): [alertBody] in the session's own thread. No pixels here.
  */
 
 /** What the PC holds of Tmux beside the record (`TmuxScopes` keeps it): the last status, each host's health, the
@@ -42,7 +42,7 @@ data class TmuxLive(
     val asOf: Long,
 )
 
-/** Tmux's core. [live] is the PC's source (null on the phone, whose presenter reads its provider as today). */
+/** Tmux's core. [live] is the PC's source (null on the phone, whose presenter reads its own provider). */
 class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
     override val window: String = WINDOW
 
@@ -55,11 +55,11 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
         return sessionRow(s, muted(state, host, name))
     }
 
-    // ---- the alerts (B9 "Alerts, once") ----
+    // ---- the alerts, once ----
 
     private val alertLock = Any()
     @Volatile private var attachedTo: TmuxProvider? = null
-    /** The hosts the last status listed sessions on: today's rule for the body's ` · host` (more than one). */
+    /** The hosts the last status listed sessions on: the body names the ` · host` when there is more than one. */
     @Volatile private var hostsSeen: Set<String> = emptySet()
 
     private val alerts = object : TmuxProvider.Listener {
@@ -116,7 +116,7 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
         private const val TAG = "tmux"
         const val WINDOW = "tmux"
 
-        // the record items (B8)
+        // the record items
         const val ALERTS = "alerts"
         const val MUTE = "mute."
         /** The glasses' Tmux height: 0 = the Global height, else one of the four sizes; absent = 480 (TMUX.md §3.3). */
@@ -124,11 +124,11 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
         const val CONTEXT = "glasses.context"
         const val SIZE_DEFAULT = 480
 
-        /** The notice's source and category: today's (`DAMAGE · tmux`, gated by Settings → Tmux). */
+        /** The notice's source and category (`DAMAGE · tmux`, gated by Settings → Tmux). */
         const val NOTICE_SOURCE = "tmux"
         const val GATED_BY = "Tmux"
 
-        // the actions (B9, B16): the program ops into tmux, never queued, and the record's
+        // the actions: the program ops into tmux, never queued, and the record's
         const val KEY = "key"
         const val SNIPPET = "snippet"
         const val LINE = "line"
@@ -139,7 +139,7 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
         const val SELECT = "select"
         const val MUTE_ACTION = "mute"
         const val SET = "set"
-        /** A register's value from before Tmux's conversion, stamped with its old time (B15). */
+        /** A register's value from before Tmux's conversion, stamped with its old time. */
         const val MIGRATE = "migrate"
 
         val PROGRAM: Set<String> = setOf(KEY, SNIPPET, LINE, RAW, NEW, RENAME, END, SELECT)
@@ -156,7 +156,7 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
             }
         }
 
-        /** [confirm]: the action asks first; [double] (D96 item 3): it asks twice, because it cannot be undone from Damage. */
+        /** [confirm]: the action asks first; [double]: it asks twice, because it cannot be undone from Damage. */
         data class ActionDesc(val id: String, val label: String, val kind: String, val into: String, val targets: String,
                               val confirm: Boolean = false, val double: Boolean = false)
 
@@ -173,8 +173,8 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
             ActionDesc(SET, "Set a row", "register", "record", "one"),
         )
 
-        /** The one source of whether an action asks, and whether twice (D96 item 8): null where it does not. The words are
-         *  the presenter's. (What the page reads of it is the model's `confirm`, whose shape is as it was.) */
+        /** The one source of whether an action asks, and whether twice: null where it does not. The words are
+         *  the presenter's. (What the page reads of it is the model's `confirm`.) */
         fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
             ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act, double = it.double) else null }
 
@@ -192,9 +192,9 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
             return spec.substring(0, cut) to spec.substring(cut + 1)
         }
 
-        /** The alert's body in the record: that the session wants input, never the pane's line (S1-3 fix A5: the
+        /** The alert's body in the record: that the session wants input, never the pane's line (the
          *  notice record is readable at view level, a pane's content only at full); the glasses' presenter adds the
-         *  line from the session it holds (`TmuxGlasses`' notice formatter), so the box reads as today's raise. */
+         *  line from the session it holds (`TmuxGlasses`' notice formatter). */
         fun alertBody(s: TmuxSessionInfo, manyHosts: Boolean): String =
             "${s.name}${if (manyHosts) " · ${s.host}" else ""} wants input"
 
@@ -230,7 +230,7 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
 
         fun setDraft(row: String, value: JsonElement) = Draft(SET, listOf(row), value)
 
-        // ---- the summary (moved from `TmuxWindow.summary()`: Main's row and the web's card share its words) ----
+        // ---- the summary (Main's row and the web's card share its words) ----
 
         data class Sum(val line: String, val detail: String, val more: Boolean)
 
@@ -247,7 +247,7 @@ class TmuxCore(private val live: () -> TmuxLive? = { null }) : WindowCore {
             )
         }
 
-        // ---- the description (B9; C§3.1, C§3.3: typed fields in their units) ----
+        // ---- the description (C§3.1, C§3.3: typed fields in their units) ----
 
         fun sessionRow(s: TmuxSessionInfo, muted: Boolean): JsonObject = buildJsonObject {
             put("host", s.host)

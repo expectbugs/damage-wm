@@ -22,7 +22,7 @@ import wm.damage.core.util.Log
  * ESTABLISHMENT (`-o ConnectTimeout=5 -o BatchMode=yes`) — equivalent to a
  * refused connect, surfaced and retried on the next tick; without it a down
  * host would wedge its loop in silence, which is the failure mode the
- * NO-SILENT-FAILURES rule exists to prevent. Build S1-3 B13: and ssh's own
+ * NO-SILENT-FAILURES rule exists to prevent. And ssh's own
  * keepalive ([sshArgv]), so a link that drops after the connect ends the exec
  * instead of leaving its poll or capture in flight until a restart.
  */
@@ -32,12 +32,12 @@ class LocalTmuxProvider private constructor(
     private val scope: CoroutineScope,
     private val exec: TmuxExec,
     private val statusPacingMs: Long,
-    /** Default 1 s since the flow rework (2026-08-31): the terminal is text,
+    /** Default 1 s: the terminal is text,
      *  it just needs to be current — pushes still happen only on change.
      *  Settings → Tmux → Update adjusts it live via [setCapturePacing]. */
     private val capturePacingMs: Long,
     /** Context rows asked from a NORMAL pane's capture (`-S -n`); tmux clamps
-     *  to what exists. SCR S1a L: 100 — the first notches into the scrollback
+     *  to what exists. Default 100 — the first notches into the scrollback
      *  have their lines on the phone already (about 10 KB of JSON a changed
      *  second over the home network, nothing on the radio). A full-screen
      *  program's capture asks [ALT_CONTEXT_ROWS]: tmux gives it the pane's
@@ -65,7 +65,7 @@ class LocalTmuxProvider private constructor(
         jobs += scope.launch { captureLoop() }
     }
 
-    /** Build S1-3 B13: one run of a terminal's bytes — [literal] printable text, else control characters (C0 and
+    /** One run of a terminal's bytes — [literal] printable text, else control characters (C0 and
      *  DEL) sent by their byte values. */
     data class RawRun(val literal: Boolean, val text: String)
 
@@ -93,7 +93,7 @@ class LocalTmuxProvider private constructor(
 
     private val hostStates = ConcurrentHashMap<String, HostState>()
 
-    /** S1-3 fix A5: waiting edges of polls that have landed, sent right after the status push that carries their
+    /** Waiting edges of polls that have landed, sent right after the status push that carries their
      *  sessions — so a presenter holds the waiting line before the alert's notice reaches it. */
     private val alertsDue = java.util.concurrent.ConcurrentLinkedQueue<TmuxSessionInfo>()
 
@@ -139,7 +139,7 @@ class LocalTmuxProvider private constructor(
             // force the next capture to PUSH even when the pane is unchanged:
             // a (re)subscriber (window re-activated, seam client reattached)
             // has no frame yet, and push-on-change alone would leave it on
-            // "capturing…" until the pane happened to change (2026-08-31)
+            // "capturing…" until the pane happened to change
             lastRaw.remove(target)
         }
     }
@@ -147,7 +147,7 @@ class LocalTmuxProvider private constructor(
     // ------------------------------------------------------------ one-shots
     override fun sendKeys(target: TmuxTarget, keys: List<String>) {
         for (k in keys) require(k.matches(Regex("[A-Za-z0-9!-~]{1,16}"))) { "key name '$k'" }
-        // `--`: a key named with a leading '-' is a key, not an option (S1-3 fix A1)
+        // `--`: a key named with a leading '-' is a key, not an option
         run(target.host, "tmux send-keys -t ${shq(target.t)} -- ${keys.joinToString(" ") { shq(tmuxArg(it)) }}")
     }
 
@@ -156,7 +156,7 @@ class LocalTmuxProvider private constructor(
         run(target.host, "tmux send-keys -t ${shq(target.t)} -l -- ${shq(tmuxArg(text))}")
     }
 
-    /** Build S1-3 B13: one tmux process per op, its runs joined by tmux's own `;` separator so they reach the pane in
+    /** One tmux process per op, its runs joined by tmux's own `;` separator so they reach the pane in
      *  order: printable text through `send-keys -l --`, control bytes through `send-keys -H` (`man tmux` 3.5a). */
     override fun sendRaw(target: TmuxTarget, data: String) {
         val runs = rawRuns(data)
@@ -185,7 +185,7 @@ class LocalTmuxProvider private constructor(
         }
     }
 
-    /** Build S1-3 B10: the argv of one control-mode client of [session] on [host] (`TmuxStream`), attached with
+    /** The argv of one control-mode client of [session] on [host] (`TmuxStream`), attached with
      *  `ignore-size` so it never changes the size of his own clients; null for a host this provider does not know. */
     fun controlArgv(host: String, session: String): List<String>? {
         val h = hosts.firstOrNull { it.name == host } ?: return null
@@ -347,11 +347,10 @@ class LocalTmuxProvider private constructor(
     private val lastRaw = ConcurrentHashMap<TmuxTarget, String>()
 
     /** Targets with a capture already running (value = when it started) — the
-     *  tick SKIPS them instead of stacking (the statusLoop pattern, applied
-     *  here at last: review 2026-09-01 L4 / the §18.1 recorded debt — one
-     *  lagging ssh host was serializing every other target's capture behind
+     *  tick SKIPS them instead of stacking (the statusLoop pattern: stacked,
+     *  one lagging ssh host would serialize every other target's capture behind
      *  its 5 s connect). A capture in flight PAST the narration threshold is
-     *  SAID on the pane each tick (R2#14): the skip must never turn a stuck
+     *  SAID on the pane each tick: the skip must never turn a stuck
      *  host into a silently frozen view. Nothing is cancelled — the capture
      *  ends when its child does, and frames resume by themselves. */
     private val captureInFlight = ConcurrentHashMap<TmuxTarget, Long>()
@@ -372,8 +371,8 @@ class LocalTmuxProvider private constructor(
                                 listOf("(capture stuck ${s}s on ${target.host} — still waiting; frames resume when it returns)"),
                                 80, 1, 0, 0, false, false, System.currentTimeMillis()))
                         } catch (x: Exception) { Log.e("tmux", "frame listener", x) }
-                        // forget the last raw capture AFTER the push (R3d#3 +
-                        // R4#5): a stalled host usually returns an UNCHANGED
+                        // forget the last raw capture AFTER the push: a
+                        // stalled host usually returns an UNCHANGED
                         // pane, whose dedup would suppress the recovery frame
                         // — and removing LAST means a completion racing this
                         // tick costs one duplicate frame, never a latched
@@ -396,7 +395,7 @@ class LocalTmuxProvider private constructor(
                         if (out == lastRaw[target]) return@launch
                         lastRaw[target] = out
                         val frame = parseCapture(out) ?: return@launch
-                        // S1-3 fix C3: the subscribers as they are now — one that joined during the exec gets this
+                        // the subscribers as they are now — one that joined during the exec gets this
                         // capture (its subscribe cleared the last one), never waits for the pane to change
                         for (l in subs.filterValues { it == target }.keys) try { l.frame(target, frame) } catch (e: Exception) { Log.e("tmux", "frame listener", e) }
                     } finally {
@@ -443,21 +442,20 @@ class LocalTmuxProvider private constructor(
         /** Context rows of an alternate-screen pane's capture. */
         const val ALT_CONTEXT_ROWS = 12
 
-        /** A capture in flight this long is narrated on the pane each tick
-         *  (R2#14) — a liveness DECISION, not a bound: nothing is cancelled. */
+        /** A capture in flight this long is narrated on the pane each tick —
+         *  a liveness DECISION, not a bound: nothing is cancelled. */
         const val STUCK_NARRATE_S = 15L
 
         /** The per-host status script: the session table, then per-session
          *  tails. `while IFS= read` keeps names with spaces whole.
          *
-         *  🔴 Blank rows are dropped BEFORE the tail is taken (review §28 #8):
+         *  🔴 Blank rows are dropped BEFORE the tail is taken:
          *  `capture-pane -p` prints the whole visible pane, trailing empty
          *  rows included, so for any pane that has not filled its screen — a
          *  session just created from the glasses, a short command — `tail -5`
-         *  was five empty lines. The wait patterns then never matched
-         *  ("Do you want to continue? y/n" sat on screen with no alert) and
-         *  the sessions lens showed no last line. Only the six full-screen
-         *  Claude sessions on beardos ever worked. */
+         *  would be five empty lines. The wait patterns would then never match
+         *  ("Do you want to continue? y/n" on screen with no alert) and the
+         *  sessions lens would show no last line. */
         val STATUS_SCRIPT = """
             tmux list-sessions -F '#{session_name}	#{session_windows}	#{?session_attached,1,0}	#{session_activity}' 2>/dev/null || true
             tmux list-sessions -F '#{session_name}' 2>/dev/null | while IFS= read -r s; do
@@ -466,7 +464,7 @@ class LocalTmuxProvider private constructor(
             done
         """.trimIndent()
 
-        /** One argument as tmux must receive it on its command line (S1-3 fix A1): tmux reads an argument that ends in
+        /** One argument as tmux must receive it on its command line: tmux reads an argument that ends in
          *  `;` as a command separator and drops that `;` (`man tmux` 3.5a, "a trailing semicolon is also interpreted as
          *  a command separator"), unless a `\` stands before it, which it drops instead (`cmd-parse.y`
          *  `cmd_parse_from_arguments`). So a final `;` is escaped once for tmux. No other character of an argument is
@@ -493,14 +491,14 @@ class LocalTmuxProvider private constructor(
         }
 
         /** The ssh argv before the remote command: batch mode, a bounded CONNECT (a refused connect, said and retried
-         *  on the next tick), and S1-3 B13 the two keepalive options — a link that drops mid-exec ends the exec in about
-         *  a minute (4 unanswered probes 15 s apart), so a status poll or a capture never stays in flight for good (the
-         *  spec's part D: a state only a restart cleared). */
+         *  on the next tick), and the two keepalive options — a link that drops mid-exec ends the exec in about
+         *  a minute (4 unanswered probes 15 s apart), so a status poll or a capture never stays in flight for good (a
+         *  state only a restart would clear). */
         fun sshArgv(host: TmuxHostCfg): List<String> =
             listOf("ssh", "-p", host.sshPort.toString(), "-o", "BatchMode=yes",
                 "-o", "ConnectTimeout=5",
                 "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
-                // one MULTIPLEXED connection per host (2026-09-05, §32): the
+                // one MULTIPLEXED connection per host: the
                 // capture loop runs this once a second, and a fresh ssh
                 // session per poll is a key exchange per poll. The master
                 // stays up 60 s past its last use, so it outlives the pacing;
@@ -516,8 +514,8 @@ class LocalTmuxProvider private constructor(
     class ProcessExec : TmuxExec {
         override fun run(host: TmuxHostCfg, script: String): String {
             val argv = if (host.ssh.isEmpty()) listOf("sh", "-c", script) else sshArgv(host) + script
-            // through the deadlock-proof runner (R2#14): the old
-            // stdout-then-stderr read stalled once a chatty child filled the
+            // through the deadlock-proof runner: a stdout-then-stderr read
+            // stalls once a chatty child fills the
             // 64 KiB stderr pipe mid-stream — the exact pattern Exec removes
             val r = wm.damage.core.util.Exec.run(argv)
             if (r.code != 0) throw IllegalStateException(
