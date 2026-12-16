@@ -1106,9 +1106,10 @@ class ListStaging private constructor(
                 FAST_US_PER_CELL * cells + FAST_US_PER_GLYPH * glyphs + FAST_US_PER_DECAY_PX * decayPx) / 1000.0
         /** µs per pixel a decay track's byte table passes a step (Trails, `FIRMWARE.md` §14.2) — modeled (I): one rate fitted
          *  (least squares) to §14.8's two figures, the decay pass +0.8 / 1.2 ms a step on a window list's area at 352 / 480,
-         *  that area 205,000 / 285,000 px (`ANIM-B1-spec.md` §2.6: 2·A = 0.41 / 0.57 M u). It gives 0.84 / 1.17 ms there.
-         *  The measured period (the 114's field 9) corrects it, as every term (§14.9 "The fit"). */
-        const val FAST_US_PER_DECAY_PX = 0.0041
+         *  on that list's decay area there ([ScrollEffects.decayPx]: 150,432 / 226,720 px, counted on the model's layout,
+         *  `TrailsTest`). It gives 0.80 / 1.20 ms there. The measured period (the 114's field 9) corrects it, as every term
+         *  (§14.9 "The fit"). */
+        const val FAST_US_PER_DECAY_PX = 0.0053
         /** FF (modeled, the DM spec §1.1): a step's fixed part on the fast path (ms). */
         const val FAST_STEP_MS = 0.5
         /** FF (modeled, the DM spec §1.1): µs per output pixel written as bytes on the fast path. */

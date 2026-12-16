@@ -147,7 +147,7 @@ class TrailsTest {
     fun theFitTakesTheDecaysTermOnTrailedPansOnly_TR2() {
         val got = ArrayList<String>()
         var raised = 0
-        for ((h, lo, hi) in listOf(Triple(352, 0.6, 1.0), Triple(480, 0.9, 1.5))) {
+        for ((h, lo, hi) in listOf(Triple(352, 0.75, 0.85), Triple(480, 1.15, 1.25))) {
             val w = WindowListCheck.WindowRig(text, h, WindowListCheck.Sample.GLOBAL)
             val px = ScrollEffects.decayPx(ScrollEffect.DEPTH, w.layout, w.listD, w.bandD, ListForm.STRIP_WINDOWS)
             val ms = ListStaging.FAST_US_PER_DECAY_PX * px / 1000.0
