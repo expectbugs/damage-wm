@@ -12,7 +12,12 @@ package wm.damage.core
  * A wait on the stepped clock looks once a step ([VirtualTime.STEP_MS]): a state that begins and ends inside one step is
  * never seen by it. A shell that runs without pause holds the stepped clock at one instant, so its wait would never give
  * up: past [VirtualTime.SPIN_READS] reads of the clock at one instant every further read there throws, which ends the
- * spinning task, and the wait that is running fails with its own message and the count (the guard).
+ * spinning task, the rig's scopes are cancelled, and the wait that is running fails with its own message and the count
+ * (the guard).
+ * A test body suspended on something that never comes (outside the rig's waits) leaves `runTest` running the next task
+ * due, so the clock jumps from one periodic turn of the shell or the transport to the next without end; past
+ * [VirtualTime.RUNAWAY_MS] of the stepped clock the test's job and the rig's scopes are cancelled and the test fails with
+ * the second guard's message.
  *
  * From the first `runTest` in a JVM on, the library keeps every coroutine failure no handler took, from any test, and
  * fails the `runTest` running then or, if none is, the next one to start (`UncaughtExceptionsBeforeTest`). Such a red
@@ -26,11 +31,17 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
@@ -90,6 +101,10 @@ internal class VirtualTime(test: TestScope) : RigTime() {
     override fun millis(): Long = BASE_MS + now()
     override fun nanos(): Long = BASE_NS + now() * 1_000_000
     private val bg = test.backgroundScope
+    /** The parent of every scope [newScope] makes: a child of the background scope, so the test's end ends it. The first
+     *  guard cancels it when it trips, so the periodic work of a spin it has named does not run on to the second guard's
+     *  bound; the second guard's own task is not under it. */
+    private val rigs = SupervisorJob(bg.coroutineContext[Job])
     /** The guard: the reads of this clock at [instant]; [spin] once they passed [SPIN_READS]. */
     @Volatile private var instant = Long.MIN_VALUE
     private val reads = java.util.concurrent.atomic.AtomicLong()
@@ -107,7 +122,7 @@ internal class VirtualTime(test: TestScope) : RigTime() {
         val n = reads.incrementAndGet()
         if (n > SPIN_READS) {
             val why = spin ?: ("the shell is running without pause: $n reads of the rig's clock at virtual ms $t, no time " +
-                "passing (the guard's limit $SPIN_READS)").also { spin = it }
+                "passing (the guard's limit $SPIN_READS)").also { spin = it; rigs.cancel(CancellationException(it)) }
             throw AssertionError(why)
         }
         return t
@@ -120,10 +135,10 @@ internal class VirtualTime(test: TestScope) : RigTime() {
         throw AssertionError("${message()} — $why")
     }
     override fun checkRunning(message: () -> String) = spun(message)
-    /** A child of the test's background scope: the shell's ticks, the transport's maintenance and the wake loop never end;
-     *  the rig's close ends them, and the test's end at the latest. Its dispatcher is the test's; an uncaught failure in
-     *  it fails the test. */
-    override fun newScope(): CoroutineScope = CoroutineScope(bg.coroutineContext + SupervisorJob(bg.coroutineContext[Job]))
+    /** A child of [rigs], under the test's background scope: the shell's ticks, the transport's maintenance and the wake
+     *  loop never end; the rig's close ends them, the first guard's trip, and the test's end at the latest. Its dispatcher
+     *  is the test's; an uncaught failure in it fails the test. */
+    override fun newScope(): CoroutineScope = CoroutineScope(bg.coroutineContext + SupervisorJob(rigs))
     override val io: CoroutineDispatcher = StandardTestDispatcher(s)
     private var stepping = false
 
@@ -188,6 +203,11 @@ internal class VirtualTime(test: TestScope) : RigTime() {
          *  about 96 times that. A spin passes it in seconds (measured: 3.5 s and 14.6 s of a test's run, the two spins of
          *  record). */
         const val SPIN_READS = 1_000_000L
+        /** The second guard's bound: the stepped clock's time since the test began, in ms (4 h). Measured: the most a green
+         *  stepped test passes is 150.6 s (OracleWalkTest's K3F walk, over the 420 stepped tests of the 14 stepped
+         *  classes); this is about 96 times that, the first guard's multiple. The runaway of record held about 250 MB of
+         *  the test worker's 512 MiB heap at 10 h, so it ends here far inside the heap. */
+        const val RUNAWAY_MS = 14_400_000L
     }
 }
 
@@ -216,8 +236,31 @@ internal object RealTime : RigTime() {
 internal inline fun <T> unwrapped(get: () -> T): T = try { get() } catch (e: ExecutionException) { throw e.cause ?: e }
 
 /** A test on [VirtualTime]: a rig built inside [body] reads the test's scheduler (`RigTime.current()`). The bound is real
- *  time, a harness bound only (the gate's outer bound supervises the run); no wait inside decides on it. */
+ *  time, a harness bound only (the gate's outer bound supervises the run); no wait inside decides on it.
+ *  The second guard: a background task due [VirtualTime.RUNAWAY_MS] after the start, started at once (no dispatch of its
+ *  own) and ended with the test, so a green test never runs it. When it runs it cancels the test's job, so a suspension
+ *  the body can be cancelled in ends at once, and the background scope, which is not a child of the test's job: the
+ *  rig's scopes under it end, which also ends a shell stop that waits on a loop that has gone (`Shell.stop` waits on
+ *  its scope's end as well, in a `NonCancellable` block of the keeper's). What the body throws then, or its return,
+ *  comes back to `runTest` as the guard's `AssertionError`, with the body's own earlier failure, if it had one, in the
+ *  message. */
 internal fun virtualTest(body: suspend TestScope.() -> Unit): TestResult = runTest(timeout = 30.minutes) {
     RigTime.running.set(VirtualTime(this))
-    try { body() } finally { RigTime.running.remove() }
+    val test = coroutineContext.job
+    var ranAway: String? = null
+    backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        delay(VirtualTime.RUNAWAY_MS)
+        val why = "the stepped clock ran ${VirtualTime.RUNAWAY_MS / 3_600_000} h ahead while the test's body was suspended: " +
+            "a wait outside the rig's waits that never returns"
+        ranAway = why
+        test.cancel(CancellationException(why))
+        backgroundScope.cancel(CancellationException(why))
+    }
+    try { body() }
+    catch (e: Throwable) {
+        val why = ranAway ?: throw e
+        throw AssertionError(if (e is CancellationException) why else "$why; the body had failed before it: ${e.message}", e)
+    }
+    finally { RigTime.running.remove() }
+    ranAway?.let { throw AssertionError(it) }       // the body returned, released by the end of the rig's scopes
 }

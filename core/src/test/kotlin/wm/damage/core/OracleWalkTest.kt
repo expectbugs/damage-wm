@@ -676,7 +676,9 @@ class OracleWalkTest {
      *  present hint on nearly every flush. The model transfers only a hint's rows to its panel, so
      *  belief = glass here is the proof that the rows cover every change (`FIRMWARE.md` §4). */
     @Test
-    fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = virtualTest { walk(2, true) }
+    // On real time: the row POP5-no-grace-out-of-whole-panel (a box shown in the whole-panel mode's small form gets no timer
+    // when a window opens out of that mode) fails this walk on real time and passes it on the stepped clock
+    fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = runBlocking { walk(2, true) }
 
     /** POP P5: the walk's ask at [step] — one of three, or several of four with a label that wraps, and a text row every other one. */
     private fun walkAsk(step: Int): wm.damage.core.app.NoticeRecord {
