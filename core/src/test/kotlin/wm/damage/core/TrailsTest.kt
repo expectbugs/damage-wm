@@ -125,7 +125,9 @@ class TrailsTest {
                     val ea = Motion.endOnModel(pa.program, p, cacheOf(pr.off), base, base, left, tag = 7)
                     val eb = Motion.endOnModel(pb.program, p, cacheOf(pr.on), base, base, left, tag = 7)
                     assertTrue(ea.contentEquals(eb), "$what: END is the plain pan's")
-                    if (t(pb.program) > 1) {
+                    // where the two stagings draw from the same records: Scramble's cell chunks are searched on the step
+                    // budget, whose decay term (3·A) can give a smaller chunk with Trails
+                    if (t(pb.program) > 1 && records(pr.off) == records(pr.on)) {
                         val sa = Motion.stepOnModel(pa.program, p, cacheOf(pr.off), base, base, left, tag = 7, k = 1)
                         val sb = Motion.stepOnModel(pb.program, p, cacheOf(pr.on), base, base, left, tag = 7, k = 1, path = Motion.StepPath.REFRESH)
                         if (!sa.contentEquals(sb)) refreshDiffers++
@@ -153,8 +155,10 @@ class TrailsTest {
             assertTrue(ms in lo..hi, "h$h: the decay pass on a window list's area ${"%.2f".format(ms)} ms ($px px)")
             for (e in ScrollEffects.WINDOW_EFFECTS) {
                 val p = ScrollEffects.playsFor(e, ListForm.STRIP_WINDOWS, MainLocalCheck.effectsAt(true))
-                val plain = ScrollEffects.timing(p, w.layout, w.listD, w.bandD, motion(e, false), true, ListForm.STRIP_WINDOWS)
-                val trails = ScrollEffects.timing(p.trailed(true), w.layout, w.listD, w.bandD, motion(e, true), true, ListForm.STRIP_WINDOWS)
+                // under Auto (the default): the period is the fit's
+                val auto = ListStaging.ScrollMotion.DEFAULT.copy(effect = e)
+                val plain = ScrollEffects.timing(p, w.layout, w.listD, w.bandD, auto, true, ListForm.STRIP_WINDOWS)
+                val trails = ScrollEffects.timing(p.trailed(true), w.layout, w.listD, w.bandD, auto.copy(trails = true), true, ListForm.STRIP_WINDOWS)
                 assertTrue(trails.first >= plain.first, "h$h ${e.word}: the period with Trails $trails, plain $plain")
                 if (trails.first > plain.first) raised++
             }
@@ -191,6 +195,7 @@ class TrailsTest {
         return "$n px in $x0..$x1 × $y0..$y1, first $first"
     }
 
+    private fun records(ms: ListStaging): List<String> = ms.blobs.filter { it.name != "programs" }.map { "${it.name} ${it.off} ${java.util.zip.CRC32().also { c -> c.update(it.bytes) }.value}" }
     private fun t(p: MotionProgram): Int = p.tracks.maxOf { tr -> tr.segments.sumOf { it.steps } }
     private fun cacheOf(ms: ListStaging): ByteArray = ByteArray(ms.cacheSize).also { c -> for (b in ms.blobs) b.bytes.copyInto(c, b.off) }
 }
