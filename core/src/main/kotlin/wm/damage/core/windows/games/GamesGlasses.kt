@@ -103,10 +103,12 @@ class GamesGlasses(
     val core: GamesCore,
     private val source: WindowSource,
     /** A new world's seed: null (every host) takes it from [clock]; a harness's scripted scene pins it (S1-1 fix round
-     *  1, ruling 1.9: `CLAUDE.md`'s "a scripted scene pins its seed"). Never a trailing parameter: [clock] is. */
+     *  1, ruling 1.9: `CLAUDE.md`'s "a scripted scene pins its seed"). */
     private val worldSeed: Long? = null,
     /** Injected so a harness can drive the pacer without wall-clock waits. */
     private val clock: () -> Long = { System.currentTimeMillis() },
+    /** Where a bot's decision and the pacer's wait run (on [bg]): the shared pool on the hosts, a test's scheduler in a rig. */
+    private val work: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
 ) : DamageWindow(GamesCore.WINDOW, "Games", IconKind.GAMES) {
 
     private val tx = styledText(text)
@@ -951,7 +953,7 @@ class GamesGlasses(
             Log.e("games", "seat $seat has no character; the table cannot continue")
             return
         }
-        bg.launch(Dispatchers.Default) {
+        bg.launch(work) {
             val decision = if (revealing || character == null) null else try {
                 HoldemBot.decide(t, seat!!, character, Equity.LIVE_ROLLOUTS, read)
             } catch (e: Exception) {
