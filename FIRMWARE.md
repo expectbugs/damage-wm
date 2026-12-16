@@ -3362,7 +3362,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   visible lines hold a figure leaves the staging as it stands and unbound — its notches the phone's, as today — until
   the top line is back inside the window or in a run the window moves to; a run of another size is a new staging.
   *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging and at each rebase; a window
-  over it is not staged, said. Page staging (contract 2) serves a document only where it is not bound.
+  over it is not staged, said. Page staging (contract 2) goes on beside it, for the notches the phone draws (the
+  staged edge, a rebase's withdrawal, a figure in view).
 - **A window's changed row** is Main's: the record of each form that draws otherwise is written in place, one row
   per 5 s in all, with no entry live; a data window's rows in another order are a new list. After the staging a band
   form is painted again only for a row whose row form changed or for the row under the cursor. A record past its room stages

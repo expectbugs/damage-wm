@@ -140,14 +140,17 @@ class ResidentRows {
  * from [base], so a window that moves keeps the records of the rows both hold. The glasses' cursor c stands for the entry
  * c + [lo]: [lo] rows before and [hi] after it stay inside the table at every cursor of 0 until [count].
  */
-class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: Int, val size: Int = SIZE) {
+class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: Int, val size: Int = SIZE,
+                /** A document's window ([docAt]): which lines are text — the window never holds another, never wraps, and
+                 *  may hold the whole document; null for a list's. */
+                val text: ((Int) -> Boolean)? = null) {
     /** Moved by a rebase once its write is booked ([ListStaging.apply]). */
     var first = first
         internal set
     val count: Int get() = size - lo - hi
     /** How near an end of the bound rows the cursor may come before the window moves. */
     val margin: Int get() = minOf(ResidentRows.REBASE_MARGIN, count / 4)
-    init { if (total <= size) throw wm.damage.core.geom.LintError("a list of $total rows needs no window of $size") }
+    init { if (text == null && total <= size) throw wm.damage.core.geom.LintError("a list of $total rows needs no window of $size") }
 
     /** The slot of the tables' entry [i]. */
     fun slotAt(i: Int): Int = Math.floorMod(first - base + i, size)
@@ -165,6 +168,10 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
     fun due(row: Int): RowWindow? {
         val c = cursorOf(row)
         if (c != null && c >= margin && c < count - margin) return null
+        // a document's: round the top line inside its run of text lines, the same size, or none (a figure in view, a run of
+        // another size: [docAt]); clamped at the run's ends, so near an end of the document it does not move
+        if (text != null) return docAt(total, hi + 1, row, size, text)?.takeIf { it.size == size && it.first != first }
+            ?.let { RowWindow(total, base, it.first, lo, hi, size, text) }
         val d = Math.floorMod(row - first, total)                        // the unrolled row of it nearest to the window
         val u = first + if (d - size < total - d) d else d - total
         return RowWindow(total, base, u - lo - count / 2, lo, hi, size)
@@ -189,5 +196,23 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
         /** The window to try where [rows] rows — a window's, or a whole list's of [SIZE] rows or fewer — do not fit the
          *  space: the largest size below them, or null (32 rows or fewer). */
         fun smaller(rows: Int): Int? = intArrayOf(48, 32).firstOrNull { it < rows }
+
+        /** `FIRMWARE.md` §8.9 "A document on text rows": the window of at most [cap] lines of a document of [total] lines
+         *  with the top line [top] in the middle of its cursors — inside the run of [text] lines round the [visible] lines
+         *  from [top] (cut at a figure and at the document's ends), its cursor the top line (lo 0, hi [visible] − 1); null
+         *  where those lines hold a figure, or the run holds fewer than [visible] + 1 lines (one cursor). Reads at most
+         *  [cap] lines each side of the visible ones. */
+        fun docAt(total: Int, visible: Int, top: Int, cap: Int, text: (Int) -> Boolean): RowWindow? {
+            if (visible < 1 || top < 0 || top + visible > total || (top until top + visible).any { !text(it) }) return null
+            var a = top
+            while (a > 0 && top - a < cap && text(a - 1)) a--
+            var b = top + visible
+            while (b < total && b - (top + visible) < cap && text(b)) b++
+            val size = minOf(cap, b - a)
+            if (size < visible + 1) return null
+            val count = size - visible + 1
+            val first = (top - count / 2).coerceIn(a, b - size)
+            return RowWindow(total, first, first, 0, visible - 1, size, text)
+        }
     }
 }

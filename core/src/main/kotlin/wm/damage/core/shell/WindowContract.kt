@@ -240,6 +240,13 @@ sealed interface WindowView {
          *  them is kilobytes. With `Slide fill` auto such a strip follows the translation that exposed it instead of riding in
          *  its flush, and the page moves at once. */
         val picture: (line: Int) -> Boolean = { false },
+        /** The glasses may draw its notches (`FIRMWARE.md` §7.11 "A document"): at ladder stage 6 its lines are staged as
+         *  text rows and bound as the list in front, a notch drawn by the glasses at once. False (the default): the phone
+         *  draws every notch. */
+        val local: Boolean = false,
+        /** [paintLine] paints this line as text (no figure): a document bound on the glasses stages a window of such lines
+         *  only (`FIRMWARE.md` §8.9 "A document on text rows"). */
+        val textLine: (line: Int) -> Boolean = { !picture(it) },
     ) : WindowView
 
     /** The window owns everything, including damage (Tmux's live grid is the
@@ -258,7 +265,12 @@ class ListModel {
 }
 
 class DocModel {
-    var topLine: Int = 0
+    /** The top line as a list's cursor: the one model a document bound on the glasses is known and moved by
+     *  (`FIRMWARE.md` §7.11 "A document"). */
+    val lines = ListModel()
+    var topLine: Int
+        get() = lines.cursor
+        set(v) { lines.cursor = v }
 }
 
 /** What the shell offers a window on activation. */
