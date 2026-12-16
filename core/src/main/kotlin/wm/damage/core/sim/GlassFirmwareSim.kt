@@ -34,12 +34,11 @@ import wm.damage.core.wire.WearMsg
  */
 /**
  * The budgets and tables this model enforces, spelled out here from `FIRMWARE.md` §3/§4 rather
- * than imported from `CfwModes` (2026-09-16 review). The encoder and the model are meant to be
- * two independent readings of one contract; where the model read the encoder's constant instead,
- * "the two agree" reduced to "the number is the number", and a wrong one would have kept every
- * Kotlin gate green — only the fork's C and the on-glass vector run could have caught it. The
- * conformance vectors now do: the C writes their expectations, so a value that drifts from §4
- * fails `ConformanceVectorTest`.
+ * than imported from `CfwModes`. The encoder and the model are meant to be two independent
+ * readings of one contract; a model that read the encoder's constant would reduce "the two
+ * agree" to "the number is the number", and a wrong one would keep every Kotlin gate green.
+ * The conformance vectors catch it: the C writes their expectations, so a value that drifts
+ * from §4 fails `ConformanceVectorTest`.
  */
 private object Fw {
     /** §4 mode 23: four slots, 48 KiB between them. */
@@ -138,7 +137,7 @@ class GlassFirmwareSim() : LensPanels {
     override fun panel(arm: Arm): ByteArray = ctx(arm).panel
     @Synchronized
     override fun snapshot(arm: Arm): ByteArray = ctx(arm).panel.copyOf()
-    /** P6 item 5 (the loop-cost sweep's LC-2): the rows [present] and [stockRepaint] wrote to [arm]'s panel since the
+    /** The rows [present] and [stockRepaint] wrote to [arm]'s panel since the
      *  last call, then none — under the monitor both writers hold. */
     @Synchronized
     override fun takeChangedRows(arm: Arm): IntRange {
@@ -147,7 +146,7 @@ class GlassFirmwareSim() : LensPanels {
         c.changedLo = Int.MAX_VALUE; c.changedHi = -1
         return r
     }
-    /** P6 item 5: [block] over [arm]'s live panel under the monitor its writers hold — a consistent read, no copy. */
+    /** [block] over [arm]'s live panel under the monitor its writers hold — a consistent read, no copy. */
     @Synchronized
     override fun <T> readPanel(arm: Arm, block: (ByteArray) -> T): T = block(ctx(arm).panel)
     override fun addListener(l: LensPanels.LensListener) { lensListeners.add(l) }
@@ -190,7 +189,7 @@ class GlassFirmwareSim() : LensPanels {
         var recentPos = 0
         /** panel = what the wearer sees; presents copy shadow -> panel. */
         val panel = ByteArray(stride * Geometry.PANEL_H)
-        /** APK 0.65, P6 item 5: the rows written to [panel] since [takeChangedRows] last took them (lo > hi: none).
+        /** The rows written to [panel] since [takeChangedRows] last took them (lo > hi: none).
          *  State of the model only — nothing it answers reads it. A fresh context (a start, a reboot) is every row. */
         var changedLo = 0
         var changedHi = Geometry.PANEL_H - 1
@@ -213,10 +212,10 @@ class GlassFirmwareSim() : LensPanels {
          *  (FLAGS_SET, FLAGS_CLEAR, a malformed or unknown request); TELEMETRY records
          *  nothing, and a lease lapse clears the flags, never this. */
         var damageStatus = 0
-        /** F1.3: direct presents counted (the copy hook's count on glass). The sim has no
+        /** Direct presents counted (the copy hook's count on glass). The sim has no
          *  timing, so its transfer stamp is always 0. */
         var presentSeq = 0L
-        /** F1.5: mode-12 writes that changed the cache; the CACHE_KEEP latch read when the
+        /** Mode-12 writes that changed the cache; the CACHE_KEEP latch read when the
          *  flags clear, spent by the fresh acquire that follows. */
         var cacheGen = 0L
         var cacheKeepLatched = false
@@ -248,7 +247,7 @@ class GlassFirmwareSim() : LensPanels {
         var stSlots = arrayOfNulls<SaveSlot>(Fw.SAVE_SLOTS)
         /** Field 26 / the presented notify's field 6: the last present's path (0 full, 1 rows). */
         var lastPath = 0
-        /** `FIRMWARE.md` §4, mode 24 (the second Phase 2 review): the panel no longer shows the whole
+        /** `FIRMWARE.md` §4, mode 24: the panel no longer shows the whole
          *  previous frame, so the next present goes whole — a partial refresh only ever adds its own
          *  rows. Set by a message that could have changed the shadow and did not present, by a lease
          *  release point (stock repaints after it) and by the frame that carries the overlay. At the
@@ -303,7 +302,7 @@ class GlassFirmwareSim() : LensPanels {
         private set
     private fun ctx(arm: Arm) = if (arm == Arm.LEFT) left else right
 
-    /** One lens reboots at [now] (seen on glass 2026-09-15 12:54: the right arm's link timed
+    /** One lens reboots at [now] (seen on glass: the right arm's link timed
      *  out and its uptime read 13 s at the rebuild): every byte of its RAM is gone — the
      *  shadow, the lease, the texture cache, the flags — and RIGHT's uptime restarts. */
     @Synchronized
@@ -313,7 +312,7 @@ class GlassFirmwareSim() : LensPanels {
         diag.event("reboot", "$arm rebooted: RAM cleared")
     }
 
-    /** Seen on glass 2026-09-15 (`HANDOFF.md` §59): a field-112 request written to both arms is
+    /** Seen on glass: a field-112 request written to both arms is
      *  answered twice by RIGHT, a few ms apart (I: the LEFT copy reaches RIGHT over the lenses'
      *  own link and runs there again). Off by default; the keeper's tests turn it on. */
     @Volatile var duplicateControlReplies = false
@@ -346,14 +345,14 @@ class GlassFirmwareSim() : LensPanels {
     /** Modeled glasses battery (f4.12 of the settings READ response) and the
      *  last brightness write accepted (null level = auto). */
     @Volatile var batteryPct = 87
-    /** Modeled `chargingStatus` (f4.13 of the READ response; 0.64). Off by default, so the default READ is
-     *  byte-identical to what this model sent before the field was a knob. */
+    /** Modeled `chargingStatus` (f4.13 of the READ response). Off by default, so a test that
+     *  sets nothing gets a READ that says not charging. */
     @Volatile var charging = false
 
-    // --- 0.64: the wear state, the wear-detection switch, the case (`HANDOFF.md` §75.4) ----------------
+    // --- the wear state, the wear-detection switch, the case ----------------
     /** The firmware's cached wear word: 0 until the first report, 1 not worn, 2 worn — RIGHT's RAM, so a
      *  reboot of RIGHT clears it and a link end does not. Modeled from the instruction-level read of
-     *  stock 2.2.6.10 (`research/fwread.py dis 0x49eb40 0x49ee90`, 2026-11-10; `CLAIMS.md`): the wear
+     *  stock 2.2.6.10 (`research/fwread.py dis 0x49eb40 0x49ee90`; `CLAIMS.md`): the wear
      *  message handler stores a CHANGED state into the word with no test of the switch, then runs the
      *  notify step, where the switch gates the send. */
     @Volatile var wearCached = 0
@@ -363,7 +362,7 @@ class GlassFirmwareSim() : LensPanels {
     @Volatile var wearDetectionSwitch = false
         private set
     /** Op 7 requests received (both arms count), device-info READ requests (command 2, either form) and
-     *  telemetry reads (field-112 op 1) on RIGHT, for the 0.64 pins. */
+     *  telemetry reads (field-112 op 1) on RIGHT, for tests. */
     @Volatile var wearQueriesSeen = 0
         private set
     @Volatile var deviceInfoReadsSeen = 0
@@ -372,12 +371,12 @@ class GlassFirmwareSim() : LensPanels {
         private set
     /** Every field-112 body written to either arm, counted BEFORE the build test: on an upstream build
      *  ([damageContract] null) such a body falls through to the settings WRITE answer, so this is the one
-     *  counter that can say "the host sent none" there (the P4 review's finding 1d). */
+     *  counter that can say "the host sent none" there. */
     @Volatile var damageControlWritesSeen = 0
         private set
     /** Whether the READ in its f4-sub-request form ([SettingsMsg.settingsQuery] — the capability gate's)
-     *  carries the device-info block. True is this model's long-standing answer; the glasses leave the
-     *  block out of that form (`SettingsMsg.deviceInfoQuery`'s note, on glass 2026-08-31) — a test sets
+     *  carries the device-info block. True, the default, carries it; the glasses leave the
+     *  block out of that form (`SettingsMsg.deviceInfoQuery`'s note, on glass) — a test sets
      *  false to model them, so only the poll's bare READ reports battery, field 10 and field 14. */
     @Volatile var capabilityReadCarriesDeviceInfo = true
 
@@ -429,7 +428,7 @@ class GlassFirmwareSim() : LensPanels {
     /** `FIRMWARE.md` §0: null models the installed upstream build (no field 110, field 112
      *  ignored); a contract number models a Damage build — DamageCaps on every READ and
      *  the §3 control ops answered. Only RIGHT answers, as the stock senders' lens rule
-     *  has it (`CLAIMS.md`, 2026-09-14); LEFT runs every op and reports nothing. */
+     *  has it (`CLAIMS.md`); LEFT runs every op and reports nothing. */
     @Volatile var damageContract: Int? = null
 
     /** DamageCaps field 3, the features word: null answers what [damageContract] implies (0x1f for contract 1, 0x7f for
@@ -462,11 +461,11 @@ class GlassFirmwareSim() : LensPanels {
     private fun uptimeTicks(now: Long): Long = if (clockIsOsTick) now and MotionSim.U32 else msToTicks(now - uptimeOffsetMs)
 
     /** The lease's span from an acquire: on the live clock 87,891 ms (the firmware's 90,000 ticks at 1.024 per ms);
-     *  on the vectors' OS-tick clock the firmware's own 90,000 ticks (build C1's ruling R1.7; `FIRMWARE.md` §3). */
+     *  on the vectors' OS-tick clock the firmware's own 90,000 ticks (`FIRMWARE.md` §3). */
     private fun leaseSpan(): Long = if (clockIsOsTick) LEASE_TICKS else SettingsMsg.LEASE_EXPIRY_MS
 
     /** Whether a lease held with [c]'s deadline has lapsed at [now]. On the OS-tick clock the deadline test is the
-     *  firmware's signed 32-bit compare, `(int32_t)(deadline − now) <= 0` (ruling R1.7), so a lease that crosses the
+     *  firmware's signed 32-bit compare, `(int32_t)(deadline − now) <= 0`, so a lease that crosses the
      *  tick's wrap holds for its 90,000 ticks; on the live millisecond clock, `now >= deadline`. Call it only with a
      *  lease held (`leaseDeadline != 0`, which an acquire on either clock never leaves 0: `now` is never negative). */
     private fun leaseLapsed(c: LensCtx, now: Long): Boolean =
@@ -482,36 +481,36 @@ class GlassFirmwareSim() : LensPanels {
     /** Wall-clock milliseconds as the firmware's OS tick counts them (`FIRMWARE.md` §3). */
     private fun msToTicks(ms: Long): Long = if (ms <= 0L) 0L else ms * 1024 / 1000
 
-    /** The firmware's Silent Mode (§36): while on, every image is refused
-     *  with ImgResCmd status 5 (measured on the real pair 2026-09-05) and the
+    /** The firmware's Silent Mode: while on, every image is refused
+     *  with ImgResCmd status 5 (measured on the real pair) and the
      *  READ response restores the state in field 4.14. [setSilent] toggles it
      *  the way the both-temple long-press does — with the device push. */
     @Volatile var silentMode = false
         private set
-    /** EvenHub keepalives (Cmd 12) received, for the §42 pin: none while the
+    /** EvenHub keepalives (Cmd 12) received, for the pin: none while the
      *  shell sleeps with the glasses. */
     @Volatile var keepalivesSeen = 0
         private set
-    /** EvenHub text upgrades (Cmd 5, the 30 s carrier refresh and the watchdog's probe) received, for the §42 pin
-     *  (P5 item 17, GG-5): none while the shell sleeps with the glasses. A counter only — the answer is unchanged. */
+    /** EvenHub text upgrades (Cmd 5, the 30 s carrier refresh and the watchdog's probe) received, for the pin: none
+     *  while the shell sleeps with the glasses. A counter only — the answer is unchanged. */
     @Volatile var textUpgradesSeen = 0
         private set
-    /** FB_RELEASE control ops received (both arms count), for the §42 pin: a
+    /** FB_RELEASE control ops received (both arms count), for the pin: a
      *  stop after a link loss sends none. */
     @Volatile var releasesSeen = 0
         private set
-    /** FB_ACQUIRE control ops received (both arms count; a renewal is one too), for the 0.64 pin: none
+    /** FB_ACQUIRE control ops received (both arms count; a renewal is one too), for the pin: none
      *  is written once the shell has released the lease for a sleep, whatever was queued before. */
     @Volatile var acquiresSeen = 0
         private set
-    /** EvenHub CREATEs received, answered or not (build W, package G), for the start-in-Silent-Mode pins. */
+    /** EvenHub CREATEs received, answered or not, for the start-in-Silent-Mode pins. */
     @Volatile var createsSeen = 0
         private set
-    /** Build W, package G (G-design §1): whether a CREATE that arrives in Silent Mode is answered. False is the
-     *  glass reading of 2026-11-12 — nine starts in the charging case re-sent the CREATE every 2 s, about 2,240
+    /** Whether a CREATE that arrives in Silent Mode is answered. False is the
+     *  glass reading — nine starts in the charging case re-sent the CREATE every 2 s, about 2,240
      *  copies, and none was answered while the READ said Silent Mode; the one answered came at the exit. Which
      *  of the standing explanations holds (Silent Mode itself, the case, answers held until the exit) is not
-     *  decided; the model takes the plainest. True gives back the model's earlier answer. */
+     *  decided; the model takes the plainest. True answers it. */
     @Volatile var createAnsweredWhileSilent = false
 
     /** Whether READ responses carry `silentModeSwitchRestored` (field 4.14).
@@ -520,7 +519,7 @@ class GlassFirmwareSim() : LensPanels {
     @Volatile var reportSilentRestored = true
 
     /** The EvenHub app slot ended under Silent Mode and no CREATE has come
-     *  since (`HANDOFF.md` §37.0, measured 2026-09-05 22:04): after the
+     *  since (measured on glass): after the
      *  glasses said they were awake every image was still refused with
      *  status 5, for four minutes, until a fresh session's CREATE. Set with
      *  the mode, cleared by the next CREATE — so a shell that answers the
@@ -544,10 +543,10 @@ class GlassFirmwareSim() : LensPanels {
     }
     var brightnessAuto = true
     var brightnessLevel: Int? = null
-    /** Test knob (§47): eat this many settings WRITES — no store, no answer —
+    /** Test knob: eat this many settings WRITES — no store, no answer —
      *  the session-start class of loss the re-send exists for. */
     @Volatile var eatSettingsWrites = 0
-    /** Settings writes answered (§47), for tests. */
+    /** Settings writes answered, for tests. */
     @Volatile var settingsWritesAnswered = 0
 
     var capabilityString = "EVENCFW/16 img640 imgz rle wakelease directfb fbguard " +
@@ -589,13 +588,13 @@ class GlassFirmwareSim() : LensPanels {
                 c.leaseDeadline = 0
                 // The texture cache is lease-scoped: the firmware frees it when the
                 // lease ends, so a resumed session must upload its atlas again —
-                // unless CACHE_KEEP was armed (FIRMWARE.md §3, F1.5).
+                // unless CACHE_KEEP was armed (FIRMWARE.md §3).
                 val kept = leaseEnded(arm, c)
                 // The panel is marked STALE, and its pixels are left alone: the firmware paints
                 // nothing at a release point — the stock compositor's own repaint is a later
-                // event, and the C does not model it either (2026-09-15, the third review: the
-                // model invented a transition the firmware does not make, and the two sides
-                // would have disagreed on the panel CRC the moment a released vector carried
+                // event, and the C does not model it either (a model that
+                // painted here would invent a transition the firmware does not make, and the
+                // two sides would disagree on the panel CRC the moment a released vector carried
                 // `"panel": true`). Stale is what matters: the next present goes whole.
                 c.panelStale = true
                 diag.event("lease", "$arm FB lease EXPIRED — stock repainted over us " +
@@ -655,13 +654,13 @@ class GlassFirmwareSim() : LensPanels {
                 // LoggerMsg: every display-thread app start ends the log stream (FUN_0044227E);
                 // the page starts on both lenses (graded I), so both switches clear
                 left.loggerOn = false; right.loggerOn = false
-                carrierLost = false       // a new slot — the one thing that ends a §37.0 refusal
+                carrierLost = false       // a new slot — the one thing that ends a carrierLost refusal
                 warmupPending = true      // the first image burst after CREATE is silently dropped
                 img = null
                 containerRebuilt(now)
                 ack(cmd, msgId, null)
             }
-            // §7.3 (C3, as ruled I): a REBUILD destroys the container as a CREATE does; acked, otherwise unmodeled
+            // §7.3 (C3, as ruled): a REBUILD destroys the container as a CREATE does; acked, otherwise unmodeled
             EvenHubMsg.CMD_REBUILD -> { containerRebuilt(now); ack(cmd, msgId, null) }
             EvenHubMsg.CMD_IMAGE -> imageFragment(arm, fields, msgId, now)
             EvenHubMsg.CMD_TEXT_UPGRADE -> { textUpgradesSeen++; ack(cmd, msgId, null) }
@@ -683,11 +682,11 @@ class GlassFirmwareSim() : LensPanels {
         val data = Pb.bytesField(wrapper, 8) ?: ByteArray(0)
 
         if ((silentMode && !warmupPending) || carrierLost) {
-            // measured 2026-09-05 (§36): a 37-byte clock delta and an 860-byte
+            // measured on glass: a 37-byte clock delta and an 860-byte
             // keyframe refused alike, every fragment, until the mode is off —
-            // and (§37.0) after it is off, until a CREATE. The warmup right
+            // and, after it is off, until a CREATE. The warmup right
             // after a CREATE passes: the glass acked a fresh session's warmup
-            // (and, once, its first flush) under Silent Mode at 22:04:02; the
+            // (and, once, its first flush) under Silent Mode; the
             // model keeps only the warmup exception, the stricter side.
             if (carrierLost && !silentMode)
                 diag.event("silent", "image refused: the app slot ended under Silent Mode and no CREATE has come since")
@@ -716,9 +715,8 @@ class GlassFirmwareSim() : LensPanels {
                 return
             }
             if (s != null) {
-                // the model must be LOUD where the firmware is quiet (review
-                // 2026-09-01 L7): a new session discarding a partial one is
-                // exactly the interleaving defect this model exists to expose
+                // the model must be LOUD where the firmware is quiet: a new session
+                // discarding a partial one is exactly the interleaving defect this model exists to expose
                 diag.event("image", "session $session opened while session ${s.session} held " +
                     "${s.buf.size()}/${s.total} B — partial DISCARDED (interleaved writes?)")
             }
@@ -732,8 +730,8 @@ class GlassFirmwareSim() : LensPanels {
         }
         s.buf.write(data)
         s.nextFrag++
-        // overrun checked BEFORE the ack (review 2026-09-01 L7): acking
-        // success and then aborting made the transport read OK for a fragment
+        // overrun checked BEFORE the ack: acking success and then aborting
+        // would have the transport read OK for a fragment
         // the session dropped — the error must be the FIRST answer
         if (s.buf.size() > s.total) {
             diag.event("image", "session $session overran declared total ${s.total} — abort")
@@ -770,7 +768,7 @@ class GlassFirmwareSim() : LensPanels {
     private fun errorAck(msgId: Int, session: Int, total: Int, fragIdx: Int) {
         // ImgResCmd with status (field 8) = APP_REQUEST_UPGRADE_IMAGE_RAW_DATA_FAILED
         // (5) — the failure shape seen in our own captures (overview.md §9.2).
-        // It used to send 1, which is a CREATE failure and not reachable here.
+        // Not 1: that is a CREATE failure, not reachable here.
         val res = Pb.cat(
             Pb.v(1, EvenHubMsg.IMG_CONTAINER_ID),
             Pb.v(3, session), Pb.v(4, total), Pb.v(6, fragIdx),
@@ -785,9 +783,8 @@ class GlassFirmwareSim() : LensPanels {
         val ackType = if (cmd == EvenHubMsg.CMD_KEEPALIVE) cmd else cmd + 1
         // The real firmware ALWAYS carries a status in field 8, and its success
         // value differs per operation (4 for image raw data, 0 for a page create,
-        // …). This model used to omit the field entirely on success, which is why
-        // nothing offline caught the transport treating a non-zero status as a
-        // failure — first light, 2026-08-30. Send what the glasses send.
+        // …). A model that left the field out on success would let a transport
+        // that treats a non-zero status as a failure pass every offline test. Send what the glasses send.
         val status = error ?: EvenHubMsg.successStatusFor(cmd)
         val payload = Pb.cat(Pb.v(1, ackType), Pb.v(2, msgId), Pb.l(5, Pb.v(8, status)))
         // Acks return on the RIGHT arm regardless of which arm was written
@@ -819,7 +816,7 @@ class GlassFirmwareSim() : LensPanels {
         c.presented = false
         val ok = dispatchImage(arm, src, now)
         val mode = if (src.isNotEmpty()) src[0].toInt() and 0x7F else -1
-        // §5.5: mode 26 takes the display gate — on a build that has it (elsewhere it has no handler, as before); §6.6:
+        // §5.5: mode 26 takes the display gate — on a build that has it (elsewhere it has no handler); §6.6:
         // mode 28 as mode 17 does, on a bit-10 build. Mode 27 is not gated (§6.3)
         // §8.6 (C4): an accepted top-level PULSE asks for no present and leaves the mark as it was; a refused one marks
         val pulseTaken = ok && mode == 26 && src.size >= 2 && src[1].toInt() == MotionSim.SUB_PULSE && pulseBuild()
@@ -868,8 +865,8 @@ class GlassFirmwareSim() : LensPanels {
                 // alone before the inflate (a refused stream still leaves its rows); a self-test step's closes nothing
                 if (!c.stActive && c.motion.anyOpen) underWord(c) { c.motion.closeAll(uptimeTicks(now)) }
                 // the firmware decodes STRAIGHT INTO the shadow, so a stream that fails part-way
-                // leaves the rows it had already written — not the previous frame (2026-09-16
-                // review: the model rolled back, the glasses cannot)
+                // leaves the rows it had already written — not the previous frame (the
+                // glasses cannot roll back, so the model does not)
                 if (!Zl.inflateRleInto(src.copyOfRange(1, src.size), c.shadow, 0, c.stride, c.stride, Geometry.PANEL_H, PixelLoops.current().rleRun)) {
                     diag.event("decode", "$arm mode-6 stream did not decode to the frame — " +
                         "refused with the rows it had already written left in the shadow")
@@ -918,7 +915,7 @@ class GlassFirmwareSim() : LensPanels {
                 // Composite the tight box into the shadow. w is x4 so w/2 whole bytes,
                 // and l is x4 so l/2 is a whole byte offset (the quantization's purpose).
                 // As mode 6 above: the decode is streamed into the box, so a stream that fails
-                // part-way leaves the pixels it had already written (2026-09-16 review).
+                // part-way leaves the pixels it had already written.
                 val rowBytes = w / 2
                 if (!Zl.inflateRleInto(src.copyOfRange(zOff, src.size), c.shadow,
                         t * c.stride + l / 2, c.stride, rowBytes, h, PixelLoops.current().rleRun)) {
@@ -968,7 +965,7 @@ class GlassFirmwareSim() : LensPanels {
                         diag.event("decode", "$arm mode-8 bad seglen"); return refuse(c, src, REF_LENGTH)
                     }
                     val subMode = src[pos].toInt() and 0x7F
-                    // §5.5: mode 26 rides a batch. Build C1's ruling R1.4: the batch's own list decides first, whatever
+                    // §5.5: mode 26 rides a batch. Build C1's ruling: the batch's own list decides first, whatever
                     // the sub's length — a mode 25 (a cache write) is refused here, 8 with the batch's byte; a mode 26
                     // in a batch inside a step passes here and is refused by the step's rule in [motionMessage]
                     // §6.3 / §6.6 (build C2): modes 27 and 28 ride a batch on a bit-10 build; 27 in a batch inside a
@@ -1061,7 +1058,7 @@ class GlassFirmwareSim() : LensPanels {
                     return refuse(c, src, REF_NO_LEASE)
                 }
                 val cache = c.textureCache ?: allocateCache(arm, c)
-                // §5.6: an instance whose read ranges it meets closes first, under the engine word (R1.15: 14 without it)
+                // §5.6: an instance whose read ranges it meets closes first, under the engine word (14 without it)
                 if (!closeMeetingWrite(c, src, 1, 1, now)) return refuse(c, src, REF_BUSY)
                 pos = 1
                 while (pos < src.size) {
@@ -1071,7 +1068,7 @@ class GlassFirmwareSim() : LensPanels {
                     src.copyInto(cache, off, pos, pos + len)
                     pos += len
                 }
-                c.cacheGen++                                 // FIRMWARE.md §3 (F1.5)
+                c.cacheGen++                                 // FIRMWARE.md §3
                 true
             }
             // `FIRMWARE.md` §0: mode 16 is a Damage build's, 17–24 contract 2's; on any other build they
@@ -1145,7 +1142,7 @@ class GlassFirmwareSim() : LensPanels {
     private fun noHandler(arm: Arm, c: LensCtx, src: ByteArray, top: Boolean): Boolean {
         val mode = src[0].toInt() and 0x7F
         diag.event("decode", "$arm unmodeled mode $mode — BMP fallback would run")
-        // §4 (stage FZS, measured on the host build of the fork's C): after such a message at the top level the direct-frame
+        // §4 (measured on the host build of the fork's C): after such a message at the top level the direct-frame
         // mark is clear, so the next refresh takes the stock path; a `B`, a sub-message and a self-test step's are not read
         if (top && mode != 0x42 && !c.stActive) c.directActive = false
         // a BMP ('B') records nothing; any other mode is recorded as unknown, then the
@@ -1191,7 +1188,7 @@ class GlassFirmwareSim() : LensPanels {
         val c = ctx(arm)
         // No lease held: there is no expiry to notice, and a check is none of the four
         // release points (FIRMWARE.md §3) — whatever the flags hold stays until one comes
-        // (2026-09-14, second review: this check used to clear them, the C's does not)
+        // (the C's check leaves them too)
         if (c.leaseDeadline == 0L) return false
         if (leaseLapsed(c, now)) {
             val had = c.textureCache != null
@@ -1226,7 +1223,7 @@ class GlassFirmwareSim() : LensPanels {
         override fun markStale() { c.panelStale = true }
     }
 
-    /** `FIRMWARE.md` §3 (F1.5), the fork's damage_lease_ended: a lapse noticed or an
+    /** `FIRMWARE.md` §3, the fork's damage_lease_ended: a lapse noticed or an
      *  FB_RELEASE. The CACHE_KEEP flag, read before the flags clear, is latched for the
      *  fresh acquire that follows and decides the cache now; the self-test scratch never
      *  outlives the lease. Returns whether the cache was kept. */
@@ -1245,7 +1242,7 @@ class GlassFirmwareSim() : LensPanels {
         // A lapse is noticed ONCE (the guard above; the deadline left standing re-enters
         // here on every later check and must change nothing). An FB_RELEASE is its own
         // release point and clears the flags regardless — its handler does that, so a
-        // FLAGS_SET taken after a settled lapse does not survive it (2026-09-14, second review).
+        // FLAGS_SET taken after a settled lapse does not survive it.
         return c.cacheKeepLatched && c.textureCache != null
     }
 
@@ -1440,7 +1437,7 @@ class GlassFirmwareSim() : LensPanels {
         // at its next full refresh) — so a hint that misses a changed row is visible HERE, in
         // the oracle, before it is on glass. Any other panel: the full refresh.
         // §4: the hint is honoured only while the panel still shows the whole previous frame and no
-        // overlay sits in the framebuffer; otherwise this frame goes whole (the second review)
+        // overlay sits in the framebuffer; otherwise this frame goes whole
         val hide = !c.overlayShown
         // `FIRMWARE.md` §5.3: a present that draws a step goes whole (the hint is ignored for it)
         val hinted = batch?.hint?.takeIf { panelRecord == PANEL_JBD4010 && !c.panelStale && hide && !c.overlayInFb }
@@ -1455,15 +1452,15 @@ class GlassFirmwareSim() : LensPanels {
             diag.event("lease", "$arm present WITHOUT a live FB lease — stock will repaint over this")
         }
         // the copy hook's direct path: the shadow into the framebuffer, then the engine's due steps over it (§5.2).
-        // Build C1's ruling R1.20: the hook draws a step only with a live lease, as §5.6 words it ("`direct_active` with
+        // Build C1's ruling: the hook draws a step only with a live lease, as §5.6 words it ("`direct_active` with
         // a live lease"); without one — a lapse no message has noticed yet, then a v1 frame, which reads no lease — it
         // takes the stock path: no step, every drawing instance done, no notify (§5.3)
         // §7.3 (C3): `present_shadow` claims the engine word, records the owned rect of every slot that owns and lets the
         // word down; the direct path copies the shadow except inside those rects (read once). A claim that fails records
-        // none (the copy is whole) and is counted in field 33. The held copy does not read the lease (§7.3, stage FZS, the
+        // none (the copy is whole) and is counted in field 33. The held copy does not read the lease (§7.3, the
         // text's own reading measured on the host build of the fork's C): with it lapsed only the instances take the stock path
         val left = fwSide(arm) == 2
-        // (as ruled, H) the marks are read first without the word: with no owner nothing is claimed and the copy is C2's;
+        // (as ruled) the marks are read first without the word: with no owner nothing is claimed and the copy is C2's;
         // only a claim made while a slot owns can fail and be counted
         val owned = if (!c.motion.anyOwns) emptyList()
                     else if (c.motion.wordHeld) { c.motion.foldsSinceBoot++; emptyList() }
@@ -1474,22 +1471,22 @@ class GlassFirmwareSim() : LensPanels {
         // `FIRMWARE.md` §5.3: a present that draws a step goes whole (the hint is ignored for it); §7.3 (C3): one on the
         // direct path that draws no step (an owner not due, a PLAY-AFTER waiting) may carry its hint
         val rows = hinted?.takeIf { !hook.whole }
-        // decision N.4 (stage DP2): while a motion instance is open a whole present marks only the rows it really changed
-        // (bookkeeping for the mirror's agreement scan; the panel gets every row as before)
+        // while a motion instance is open a whole present marks only the rows it really changed
+        // (bookkeeping for the mirror's agreement scan; the panel gets every row all the same)
         val span = if (rows == null && c.motion.slots.any { it != null }) changedSpan(c.fb, c.panel, c.stride) else null
         if (rows == null) c.fb.copyInto(c.panel)
         else System.arraycopy(c.fb, rows.first * c.stride, c.panel, rows.first * c.stride, (rows.last - rows.first + 1) * c.stride)
-        if (hook.lastStep) c.panelStale = true       // decision A.12: the next present goes whole
-        // §7.3 Steps, as built (the second review pass, 2026-11-20): a copy that left an owned rect out leaves the stale
+        if (hook.lastStep) c.panelStale = true       // the next present goes whole
+        // §7.3 Steps, as built: a copy that left an owned rect out leaves the stale
         // mark set, so while any instance owns every later present's copy is whole whatever its hint says
         if (live && owned.isNotEmpty()) c.panelStale = true
-        // P6 item 5: the rows this present wrote — every row for an unhinted one (with a motion open: the rows it changed)
+        // the rows this present wrote — every row for an unhinted one (with a motion open: the rows it changed)
         if (span != null) markRows(c, span)
         else if (rows == null) { c.changedLo = 0; c.changedHi = Geometry.PANEL_H - 1 }
         else { c.changedLo = minOf(c.changedLo, rows.first); c.changedHi = maxOf(c.changedHi, rows.last) }
         c.lastPath = if (rows == null) 0 else 1
         diag.panelChanged(arm)
-        // F1.3: the copy hook counts the direct frame; the refresh that follows is timed
+        // the copy hook counts the direct frame; the refresh that follows is timed
         // (0 here: the model has no clock for it) and, under PRESENTED, reported — by
         // RIGHT only, the sender's lens rule
         c.presentSeq++
@@ -1536,7 +1533,7 @@ class GlassFirmwareSim() : LensPanels {
         for (b in c.motion.takeOwed()) sendMotion(arm, c, b)
     }
 
-    /** §7.3 (C3, as ruled `C3-decisions.md` H and I, `359e2ed`): the container's destroy (a CREATE's or REBUILD's
+    /** §7.3 (C3, as ruled): the container's destroy (a CREATE's or REBUILD's
      *  rebuild, the SHUTDOWN teardown) passes C3's one new site, which keys on an owning instance being open, whatever
      *  flag bit 6 says: with one open it ends every owner on that lens as a close does (its 114 body, RIGHT sends; the
      *  stale mark); with none open the destroy is C2's. The model's shadow is one array a CREATE does not replace, so
@@ -1550,8 +1547,8 @@ class GlassFirmwareSim() : LensPanels {
         }
     }
 
-    /** §7.3 (C3): the copy hook's direct path with owners open — [shadow] into [fb] everywhere but inside [rects]. C3 ML1:
-     *  by row spans ([PixelLoops]; the per-pixel test made this the largest share of the phone mirror's apply). */
+    /** §7.3 (C3): the copy hook's direct path with owners open — [shadow] into [fb] everywhere but inside [rects]. By row
+     *  spans ([PixelLoops]; a per-pixel test would make this the largest share of the phone mirror's apply). */
     private fun copyOutside(shadow: ByteArray, fb: ByteArray, stride: Int, rects: List<Rect>) =
         PixelLoops.current().copyOutside(shadow, fb, stride, rects)
 
@@ -1638,7 +1635,7 @@ class GlassFirmwareSim() : LensPanels {
     @Synchronized
     fun conformanceGen(arm: Arm): Long = ctx(arm).cacheGen
 
-    /** One open instance as the phone's mirror needs it (`FIRMWARE.md` §5.6, spec §6.5): its slot, END ordinal and END
+    /** One open instance as the phone's mirror needs it (`FIRMWARE.md` §5.6): its slot, END ordinal and END
      *  CRC, whether it still draws, its areas on [arm]'s lens (an owning instance's: its meeting box, build C3), and its
      *  nominal end — the OS tick its step T is due. */
     data class MotionWindow(val slot: Int, val ordinal: Int, val endCrc: Long, val drawing: Boolean, val areas: List<Rect>, val nominalEndTick: Long)
@@ -1650,7 +1647,7 @@ class GlassFirmwareSim() : LensPanels {
         MotionWindow(o.slot, o.ordinal, o.endCrc, o.drawing, if (o.owns) listOf(o.prog.ownedBoth) else areasOf(o, fwSide(arm) == 2),
             (o.t0 + (o.T - 1).toLong() * o.period) and MotionSim.U32)
     }
-    // build C3 (C3-DP1's reading 5, ruled: decisions N): an owning instance's window is its MEETING BOX, the one box over
+    // build C3 (as ruled): an owning instance's window is its MEETING BOX, the one box over
     // both lenses (§7.3) — the transport's CLOSE-before-a-write rule reads it, as the glasses' own meeting decisions do,
     // so the phone expects the closes the glasses make; the area-unknown skip ([unknownAreas]) keeps each lens's own
     // owned rect, the rect no present on that lens copies into
@@ -1661,12 +1658,12 @@ class GlassFirmwareSim() : LensPanels {
     private fun areasOf(o: MotionSim.Instance, left: Boolean): List<Rect> =
         if (o.owns) listOf(o.prog.owned(left)) else o.prog.tracks.map { it.rect(left) }
 
-    // ---- build C1, D3a: the phone's side of the mirror (spec §2 rows 21–22, §6.5). Nothing here changes what the
+    // ---- build C1: the phone's side of the mirror (`FIRMWARE.md` §5.6). Nothing here changes what the
     // model does with a message; it keeps what the phone's transport compares and what the shell's check skips.
     /** RIGHT's END CRC per (slot, tag, ordinal) since the session's start, written when an accepted PLAY or RETARGET
      *  wrote END (`FIRMWARE.md` §5.6). */
     private val endCrcs = HashMap<Triple<Int, Int, Int>, Long>()
-    /** The (slot, tag, ordinal) RIGHT's notify has reported (the transport tells the mirror, spec §6.5). */
+    /** The (slot, tag, ordinal) RIGHT's notify has reported (the transport tells the mirror, `FIRMWARE.md` §5.6). */
     private val motionNotified = HashSet<Triple<Int, Int, Int>>()
     /** The clock the area-unknown window reads (a hardware transport sets its own; the vectors never read it). */
     @Volatile var motionClock: () -> Long = System::currentTimeMillis
@@ -1674,12 +1671,12 @@ class GlassFirmwareSim() : LensPanels {
     @Volatile var imageObserver: ((Arm, ByteArray) -> Unit)? = null
 
     /** The (tag, ordinal) of the instance open in [slot] on [arm]'s lens, or null when the slot is empty (build C1's
-     *  ruling B-S2: a refusal notify for a slot the mirror holds open is a divergence). */
+     *  ruling: a refusal notify for a slot the mirror holds open is a divergence). */
     @Synchronized
     fun motionOpenIn(arm: Arm, slot: Int): Pair<Int, Int>? =
         ctx(arm).motion.slots.getOrNull(slot)?.let { it.tag to it.ordinal }
 
-    /** True while an instance is open on either lens (build C1's ruling B-N5: the compositor keeps one sub-message of
+    /** True while an instance is open on either lens (build C1's ruling: the compositor keeps one sub-message of
      *  the batch's count back for the transport's CLOSE). */
     @Synchronized
     override fun motionOpen(): Boolean = left.motion.anyOpen || right.motion.anyOpen
@@ -1701,9 +1698,9 @@ class GlassFirmwareSim() : LensPanels {
     @Synchronized
     fun motionSessionStart() { endCrcs.clear(); motionNotified.clear() }
 
-    /** Spec §6.5: each open instance's areas on [arm]'s lens from its PLAY until the later of RIGHT's notify for that
+    /** §5.6: each open instance's areas on [arm]'s lens from its PLAY until the later of RIGHT's notify for that
      *  (slot, tag, ordinal) and its nominal end — the step-T tick on this model's clock, a signed 32-bit compare — and,
-     *  build C1's ruling B-S1, until this model no longer draws it: a tee'd mirror is given no engine wake, so its panel
+     *  by build C1's ruling, until this model no longer draws it: a tee'd mirror is given no engine wake, so its panel
      *  holds the step its last present drew until a present at or past the end draws step T; the window ends when this
      *  panel really shows END. A closed instance (a CLOSE, a release point, a live keyframe, a meeting write) is not
      *  listed: its END is up. */
@@ -1718,7 +1715,7 @@ class GlassFirmwareSim() : LensPanels {
             if (o == null) continue
             val end = (o.t0 + (o.T - 1).toLong() * o.period) and MotionSim.U32
             val past = ((now - end) and MotionSim.U32).toInt() >= 0
-            // build C3 (D-4, ruled; `FIRMWARE.md` §7.11): an owned rect stays out of the scan while its mark stands — a done
+            // build C3 (as ruled; `FIRMWARE.md` §7.11): an owned rect stays out of the scan while its mark stands — a done
             // owner (an out half, the freeze) holds step T there while belief moves on beneath it
             if (past && Triple(o.slot, o.tag, o.ordinal) in motionNotified && !o.drawing && !o.owns) continue
             out += areasOf(o, left)
@@ -1733,7 +1730,7 @@ class GlassFirmwareSim() : LensPanels {
     /** The engine's busy word around one ui_task section: claimed by compare-exchange from IDLE, let down on every
      *  exit (§5.11 row 3). The model has one thread, so the claim cannot fail; a hook that ran inside would fold.
      *  Every close happens inside one of these sections (a CLOSE, a PLAY's own closes, a live mode 6's, a cache write's
-     *  meet), so the stale mark a close owes is set here, before the section's present (rulings R1.1 and B-N13). */
+     *  meet), so the stale mark a close owes is set here, before the section's present. */
     private inline fun <T> underWord(c: LensCtx, block: () -> T): T {
         c.motion.claim()
         try { return block() } finally {
@@ -1744,9 +1741,9 @@ class GlassFirmwareSim() : LensPanels {
 
     /** §5.6's close-on-meet for a cache write: the entries of [msg] from [start] (`off` in units of [unit] bytes).
      *  `FIRMWARE.md` §5.11 row 3: on a build with the engine every cache write holds the engine's busy word around its
-     *  close-on-meet test and its write, and ruling R1.15: a write that cannot claim it is refused 14, whole. The model
+     *  close-on-meet test and its write, and a write that cannot claim it is refused 14, whole. The model
      *  has one thread, so only a word another holder keeps fails the claim — planted by a test, as a restart that RAM
-     *  survives with the word held leaves it (`C1-R5-decisions.md` A-S1). False then: the caller refuses 14. */
+     *  survives with the word held leaves it. False then: the caller refuses 14. */
     private fun closeMeetingWrite(c: LensCtx, msg: ByteArray, start: Int, unit: Int, now: Long): Boolean {
         if (engineBuild() && c.motion.wordHeld) return false
         if (!c.motion.anyOpen) return true
@@ -1765,7 +1762,7 @@ class GlassFirmwareSim() : LensPanels {
     // ------------------------------------------------------------------ mode 26 (§5.5)
     /** `[26][sub]…`: a self-test step (8) → length (1) → the lease (3) → DRAW2 (9) → ENGINE (15) → the sub's own checks
      *  ([MotionSim]) — then the act under the engine word, let down before the present. Every refusal records its
-     *  reason and is captured as an outcome-2 body. Decision A.6's "no shadow" (4) has nothing to read here: the
+     *  reason and is captured as an outcome-2 body. The "no shadow" refusal (4) has nothing to read here: the
      *  model's shadow always exists, as for modes 17–23. */
     private fun motionMessage(arm: Arm, c: LensCtx, src: ByteArray, now: Long, present: Boolean, batch: BatchCtx?): Boolean {
         val e = c.motion
@@ -1774,7 +1771,7 @@ class GlassFirmwareSim() : LensPanels {
             e.captureRefusal(src, reason, uptimeTicks(now))
             return refuse(c, src, reason)
         }
-        // build C1's ruling R1.4 (as C1-R6 B6-1 reads it): the step's list is asked before the message's length, also
+        // build C1's ruling: the step's list is asked before the message's length, also
         // for a mode 26 a batch inside a step carries — 8 with the message's byte, as the step refuses one at its top
         // level. Reached with a step running only from inside a batch: the step's own list refuses a top-level 26.
         if (c.stActive) return no(REF_MODE)
@@ -1784,7 +1781,7 @@ class GlassFirmwareSim() : LensPanels {
         val sub = if (src.size >= 2) src[1].toInt() and 0xFF else -1
         if (sub < 0 || src.size != Fw.motionLength(sub, c2, c3, c4)) return no(REF_LENGTH)
         if (!fbLeaseActive(arm, now)) return no(REF_NO_LEASE)
-        // §5.5 / R1.15: the busy word claimed after the lease (14) — in the model only a word a test plants is held
+        // §5.5: the busy word claimed after the lease (14) — in the model only a word a test plants is held
         if (e.wordHeld) return no(REF_BUSY)
         if (c.damageFlags and DamageMsg.FLAG_DRAW2 == 0) return no(REF_DRAW2)
         if (c.damageFlags and Fw.FLAG_ENGINE == 0) return no(REF_UNARMED)
@@ -1800,7 +1797,7 @@ class GlassFirmwareSim() : LensPanels {
         val list = if (c2 && sub in 3..5) src[5].toInt() and 0xFF else 0
         val cursor = if (c2 && sub in 3..5) rd16at(src, 6) else 0
         var stopped = false
-        // decision A.10: no range on P0..P3 here; READING: an unknown sub is a value (12) at this position
+        // no range on P0..P3 here; READING: an unknown sub is a value (12) at this position
         val reason = when (sub) {
             0 -> { val period = src[3].toInt() and 0xFF
                    if (slot >= MotionSim.SLOTS || period !in MotionSim.P_MIN..MotionSim.P_MAX) REF_VALUE
@@ -1815,7 +1812,7 @@ class GlassFirmwareSim() : LensPanels {
                         if (slot >= MotionSim.SLOTS || period !in MotionSim.P_MIN..MotionSim.P_MAX || after >= MotionSim.SLOTS || after == slot) REF_VALUE
                         else underWord(c) { e.playAfter(c.textureCache, c.shadow, c.stride, left, slot, period, rd16at(src, 4), rd16at(src, 6),
                                                         after, params(9), tick, uptimeTicks(now), armed) } }
-            // build C1's ruling R1.1: a CLOSE that ends an open instance (drawing or done) marks the panel stale ([underWord]
+            // build C1's ruling: a CLOSE that ends an open instance (drawing or done) marks the panel stale ([underWord]
             // sets it), so the present that follows — its own alone, the batch's in a batch — goes whole and shows END
             2 -> if (slot >= MotionSim.SLOTS && slot != 0xFF) REF_VALUE
                  else underWord(c) { if (slot == 0xFF) e.closeAll(uptimeTicks(now)) else e.close(slot, uptimeTicks(now)); 0 }
@@ -1847,18 +1844,18 @@ class GlassFirmwareSim() : LensPanels {
                         val depth = src[12].toInt(); val attack = src[13].toInt() and 0xFF; val decay = rd16at(src, 14)
                         if (!PulseSim.valuesOk(t0, period, count, depth, attack, decay)) REF_VALUE
                         else underWord(c) { e.pulse.write(tick, t0, period, count, depth, attack, decay); e.threadExists = true; 0 } }
-            // ruling R1.8: an unknown sub (3..255; 6..255 on a bit-10 build) held to length 3 above, then 12 here; its
+            // as ruled: an unknown sub (3..255; 6..255 on a bit-10 build) held to length 3 above, then 12 here; its
             // body carries no slot
             else -> REF_VALUE
         }
         if (reason != 0) return no(reason)
         diag.event("motion", "$arm mode-26 sub $sub slot $slot accepted")
-        // build C1, D3a (spec §2 row 21): the mirror's record of RIGHT's END CRC per (slot, tag, ordinal), for the
+        // build C1 (`FIRMWARE.md` §5.6): the mirror's record of RIGHT's END CRC per (slot, tag, ordinal), for the
         // phone's compare with a notify that may arrive after the instance is gone; build C2: a COMMIT's END under
         // (slot, S, 0), the key outcome 3 and the adopted instance's outcome 0 carry
         if (arm == Arm.RIGHT && (sub in 0..1 || sub == MotionSim.SUB_AFTER)) e.slots[slot]?.let { o -> endCrcs[Triple(o.slot, o.tag, o.ordinal)] = o.endCrc }
         if (arm == Arm.RIGHT && sub == 3) endCrcs[Triple(slot, s, 0)] = e.lastCommitCrc
-        // ruling R1.1: every accepted mode-26 message presents as the other gated modes do, a CLOSE too; §6.5: a SETTLE
+        // as ruled: every accepted mode-26 message presents as the other gated modes do, a CLOSE too; §6.5: a SETTLE
         // only when it stopped one (alone, one that stopped nothing leaves the panel stale, [dispatchTop])
         // §8.6 (C4): PULSE draws nothing and asks for no present (in a batch it rides the batch's)
         if (present && sub != MotionSim.SUB_PULSE && (sub != 5 || !c2 || stopped)) present(arm, now, batch)
@@ -1921,7 +1918,7 @@ class GlassFirmwareSim() : LensPanels {
      *  checks and semantics on the list, one bump per message. READING: bytes after the stream's end are ignored,
      *  as mode 6's decode ignores them. */
     private fun zwrite(arm: Arm, c: LensCtx, src: ByteArray, now: Long, batch: BatchCtx?): Boolean {
-        // ruling R1.4: a batch's or a step's own list refuses mode 25 before this handler is reached, so §5.9's
+        // as ruled: a batch's or a step's own list refuses mode 25 before this handler is reached, so §5.9's
         // "not in a batch or a step (8)" is decided there; reaching it from inside one is a defect of this model
         check(batch == null && !c.stActive) { "mode 25 reached its handler inside a batch or a self-test step" }
         if (src.size < 3) return refuse(c, src, REF_LENGTH)
@@ -1980,7 +1977,7 @@ class GlassFirmwareSim() : LensPanels {
                 val msg = src.copyOfRange(2, src.size)
                 var ok = false
                 val inner = msg[0].toInt() and 0x7F
-                // build C1's ruling R1.4: the step's own list decides first, whatever the message's length — modes 25
+                // build C1's ruling: the step's own list decides first, whatever the message's length — modes 25
                 // and 26 are not drawing messages here, refused 8 with the message's byte (below)
                 // §6.6: mode 28 is allowed in a step on a bit-10 build; mode 27 is not (§6.3: 8, the message's byte)
                 if (inner in Fw.SELF_TEST_MODES || (inner == 28 && bindBuild())) {
@@ -2064,15 +2061,13 @@ class GlassFirmwareSim() : LensPanels {
 
     /** A visibly-not-ours pattern standing in for the stock LVGL dashboard: what the wearer sees
      *  once the stock compositor repaints after a release point. Not painted at the release
-     *  itself — the firmware paints nothing there — so a test that wants it asks for it
-     *  ([stockRepaint], 2026-09-15, the third review). */
+     *  itself — the firmware paints nothing there — so a test that wants it asks for it ([stockRepaint]). */
     private fun stockPattern(panel: ByteArray) {
         // What the stock compositor actually paints is its own widgets, which no offline model
         // predicts — so `FIRMWARE.md` §9 fixes a CONVENTION for the two harnesses, as it does for
         // the all-zero panel they start from: every byte 0x5A, visibly not ours. Both sides paint
-        // the same thing, so a `"stock": true` step can compare the panel (2026-09-16 review; the
-        // event had no caller on this side at all, so §4's "stock content reached the
-        // framebuffer" was the one stale condition compared nowhere).
+        // the same thing, so a `"stock": true` step can compare the panel (without the event,
+        // §4's "stock content reached the framebuffer" would be the one stale condition compared nowhere).
         panel.fill(0x5A)
     }
 
@@ -2080,13 +2075,13 @@ class GlassFirmwareSim() : LensPanels {
      *  (`FIRMWARE.md` §9), whose counterpart in the fork's host harness is a stock copy plus a
      *  refresh.
      *
-     *  It is NOT unconditional (2026-09-16 review, measured against the C): while the lease is
+     *  It is NOT unconditional (measured against the C): while the lease is
      *  held and a Damage frame is up, the firmware's copy hook returns early to preserve the
      *  direct frame and the refresh that follows transfers that same frame, so the panel does not
      *  change and nothing goes stale. Stock content reaches the framebuffer only once the direct
      *  path is not active — after a release point, a lapse, or a copy that failed — which is the
      *  §4 stale condition this event exists to drive. */
-    @Synchronized        // P6 item 5: the panel's other writer, under the monitor [readPanel] reads it with
+    @Synchronized        // the panel's other writer, under the monitor [readPanel] reads it with
     fun stockRepaint(arm: Arm, now: Long) {
         val c = ctx(arm)
         // the copy hook decides as for an engine refresh (§5.2): a Damage frame copied and a live lease preserve it —
@@ -2163,7 +2158,7 @@ class GlassFirmwareSim() : LensPanels {
                     // NOTE the order: fbLeaseActive() is not a pure query — it
                     // releases the cache itself when it notices a lapse, so the
                     // "was there one?" question has to be asked BEFORE it runs
-                    // or this narration can never fire (review 2026-09-02)
+                    // or this narration can never fire
                     val hadCache = c.textureCache != null
                     if (c.leaseDeadline == 0L || leaseLapsed(c, now)) {
                         leaseFreshAcquire(arm, c)
@@ -2178,7 +2173,7 @@ class GlassFirmwareSim() : LensPanels {
                 SettingsMsg.OP_FB_RELEASE -> {
                     releasesSeen++
                     ctx(arm).leaseDeadline = 0
-                    val kept = leaseEnded(arm, ctx(arm))  // settings_ext.c releases the cache here, or keeps it (F1.5)
+                    val kept = leaseEnded(arm, ctx(arm))  // settings_ext.c releases the cache here, or keeps it
                     ctx(arm).damageFlags = 0              // FIRMWARE.md §3: a release point clears the flags, a settled lapse before it or not
                     ctx(arm).panelStale = true            // the pixels are stock's next repaint, not ours to paint
                     diag.event("lease", "$arm FB lease released — stock repaints, " +
@@ -2217,9 +2212,9 @@ class GlassFirmwareSim() : LensPanels {
             // the chrome's battery path is exercised offline.
             val msgId = (Pb.varintField(payload, 2) ?: 0L).toInt()
             deviceInfoReadsSeen++
-            // 0.64: field 10 (`wearDetectionSwitchRestored`, g2-kit gen/g2_setting_pb.ts) is in the block
-            // only while the switch is on — proto3 leaves a zero out — so the default answer's bytes are
-            // what they were; charging (13) follows its knob. The block itself can be withheld from the
+            // field 10 (`wearDetectionSwitchRestored`, g2-kit gen/g2_setting_pb.ts) is in the block
+            // only while the switch is on — proto3 leaves a zero out — so with it off the answer has
+            // no field 10; charging (13) follows its knob. The block itself can be withheld from the
             // f4-sub-request form, as the glasses do ([capabilityReadCarriesDeviceInfo]).
             val bare = fields.none { it.field == 4 }
             val resp = Pb.cat(
@@ -2255,7 +2250,7 @@ class GlassFirmwareSim() : LensPanels {
             } else {
                 diag.event("settings", "unmodeled settings write: ${payload.take(16).joinToString("") { "%02x".format(it) }}")
             }
-            // §47: the answer — `09-00` echoing the msgId (G2CC
+            // the answer — `09-00` echoing the msgId (G2CC
             // docs/G2_BLE_PROTOCOL.md §3 row 15: `09-20 type 1` → `09-00`;
             // faceclaw awaits the same ack). Body shape beyond f1/f2 is not
             // modeled: the transport matches on f2 alone.
@@ -2305,7 +2300,7 @@ class GlassFirmwareSim() : LensPanels {
             payload, AaFrame.TYPE_RESPONSE).single())
     }
 
-    /** Test knob (the fix stage FX-083): called with each completed image before RIGHT's lens takes LEFT's copy of it (the
+    /** Test knob: called with each completed image before RIGHT's lens takes LEFT's copy of it (the
      *  inter-lens forward; LEFT acks before either lens decodes, §4) — false keeps it from RIGHT: the test hands it on
      *  later with [conformanceMessage] (RIGHT handling a batch after reads were answered), or never (a forward lost on
      *  RIGHT alone). Null, the default: every image reaches both lenses. */
@@ -2381,8 +2376,8 @@ class GlassFirmwareSim() : LensPanels {
                                          else msToTicks(c.leaseDeadline - now)), Pb.v(14, fwSide(arm)),
             // field 15 is the last Damage frame's panel-transfer µs and the model has no clock
             // (it says so at the top of this file). §3: "a field omitted when its value is not
-            // known" — sending 0 made a reader take an unknown as a fact, where fields 5 and 6,
-            // equally unknown, are correctly left out (2026-09-16 review).
+            // known" — a 0 sent would have a reader take an unknown as a fact, where fields 5 and 6,
+            // equally unknown, are left out.
             Pb.v(16, c.presentSeq), Pb.v(17, c.cacheGen),
             if (cache != null) Pb.v(18, cache.size) else ByteArray(0),
             if (cache != null && withCacheCrc) Pb.v(19, java.util.zip.CRC32().also { it.update(cache) }.value) else ByteArray(0),
@@ -2406,7 +2401,7 @@ class GlassFirmwareSim() : LensPanels {
             if (pulseBuild()) Pb.cat(Pb.v(42, c.motion.pulse.lastPosted), Pb.v(43, c.motion.pulse.posts)) else ByteArray(0),
         )
         diag.event("damage", "$arm op $op status ${c.damageStatus} flags 0x${c.damageFlags.toString(16)}")
-        // only RIGHT can send: FUN_00475b14 refuses on the left lens (CLAIMS.md, 2026-09-14)
+        // only RIGHT can send: FUN_00475b14 refuses on the left lens (CLAIMS.md)
         if (arm != Arm.RIGHT) return
         diag.notify(arm, AaFrame.frame(nextSeq(), SettingsMsg.SID, SettingsMsg.FLAG_RESPONSE,
             Pb.cat(Pb.v(1, 3), Pb.v(2, 0), Pb.l(DamageMsg.TELEMETRY_FIELD, record)), AaFrame.TYPE_RESPONSE).single())
@@ -2415,7 +2410,7 @@ class GlassFirmwareSim() : LensPanels {
     @Synchronized
     fun damageFlags(arm: Arm): Int = ctx(arm).damageFlags
 
-    /** F1.5 seams for tests: the cache's generation, whether it is allocated, the keep latch. */
+    /** Seams for tests: the cache's generation, whether it is allocated, the keep latch. */
     @Synchronized
     fun cacheGen(arm: Arm): Long = ctx(arm).cacheGen
     @Synchronized
@@ -2622,9 +2617,9 @@ class GlassFirmwareSim() : LensPanels {
                 if (!leaseAndFlag()) return false
                 if (sub > 2) return refuse(c, src, REF_VALUE)
                 if (slot >= Fw.SAVE_SLOTS) return refuse(c, src, REF_SCRATCH)
-                // the set is PICKED by the step's own mark, never swapped in — the fork stopped
-                // swapping when a release from another task could free a swapped-out set as the
-                // live one (`HANDOFF.md` §61.1 item 7); the model follows it (the third review)
+                // the set is PICKED by the step's own mark, never swapped in — the fork does not
+                // swap: a release from another task could free a swapped-out set as the
+                // live one; the model follows it
                 val slots = if (c.stActive) c.stSlots else c.slots
                 when (sub) {
                     2 -> { slots[slot] = null; return true }
@@ -2678,7 +2673,7 @@ class GlassFirmwareSim() : LensPanels {
         }
         if (!hasData) return true
         val cache = c.textureCache ?: allocateCache(arm, c)
-        // §5.6: an instance whose read ranges it meets closes first, under the engine word (R1.15: 14 without it)
+        // §5.6: an instance whose read ranges it meets closes first, under the engine word (14 without it)
         if (!closeMeetingWrite(c, list, start, 4, now)) return refuse(c, msg, REF_BUSY)
         pos = start
         while (pos < list.size) {
@@ -2752,7 +2747,7 @@ class GlassFirmwareSim() : LensPanels {
         const val REF_NO_MEMORY = 11
         const val REF_VALUE = 12
         const val REF_STREAM = 13
-        /** `FIRMWARE.md` §4 / build C1's ruling R1.15: the display gate or the engine's busy word could not be had. */
+        /** `FIRMWARE.md` §4 / build C1's ruling: the display gate or the engine's busy word could not be had. */
         const val REF_BUSY = 14
         /** `FIRMWARE.md` §5.8: 15 the op's own flag not armed (ENGINE for 26, ZWRITE for 25) · 16 no such instance. */
         const val REF_UNARMED = 15
@@ -2764,8 +2759,7 @@ class GlassFirmwareSim() : LensPanels {
         /** §6.8 (build C2): 17 a tap fire whose close set holds a local instance · 18 a fire on a lost cursor. */
         const val REF_LOCAL = 17
         const val REF_LOST = 18
-        /** The lease's expiry in OS ticks (`FIRMWARE.md` §3: 90,000 ticks, 87.9 s), the span on the vectors' clock
-         *  (build C1's ruling R1.7). */
+        /** The lease's expiry in OS ticks (`FIRMWARE.md` §3: 90,000 ticks, 87.9 s), the span on the vectors' clock. */
         const val LEASE_TICKS = 90_000L
     }
 }

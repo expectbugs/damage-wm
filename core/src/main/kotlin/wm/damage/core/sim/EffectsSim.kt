@@ -123,7 +123,7 @@ object EffectsSim {
      * §7.2). [jb] and [jk] are the segment's local steps of the track's states at b and k. Every pixel q of the area
      * becomes G of the base pixel at q − Δ_p when q lies in some piece p's home rect moved by D_p(k) (clipped) and
      * q − Δ_p lies in p's base rect (its home rect moved by D_p(b), clipped); otherwise the vacate level [vacate], not
-     * passed through G. Ruled (C3, the seventeen, item 14): where two pieces' moved rects overlap, the highest-indexed
+     * passed through G. Ruled: where two pieces' moved rects overlap, the highest-indexed
      * piece that passes both tests wins.
      */
     fun piecesOld(buf: ByteArray, stride: Int, area: Rect, a: PiecesArgs, jb: Int, jk: Int, g: IntArray, vacate: Int) =
@@ -657,7 +657,7 @@ object EffectsSim {
     /** cfw_texture_make_lut (§2's v1 LUT): level bits 0–3, bit 5 inverse. */
     fun lut(options: Int): IntArray = IntArray(16) { i -> ((if (options and 0x20 != 0) 15 - i else i) * (options and 15)) / 15 }
 
-    // C3 ML1: the three by rows ([PixelLoops]), the same nibbles written
+    // the three by rows ([PixelLoops]), the same nibbles written
     fun fill(buf: ByteArray, stride: Int, r: Rect, level: Int) = PixelLoops.current().fill(buf, stride, r, level)
 
     /** [r] of [from] into the same place of [to]. */

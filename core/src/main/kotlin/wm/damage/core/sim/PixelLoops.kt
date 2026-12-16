@@ -5,15 +5,15 @@ import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Zl
 
 /**
- * C3 ML1 (decisions BZ): the firmware model's pixel loops over a packed 4bpp buffer (row [stride] bytes, the high nibble
+ * The firmware model's pixel loops over a packed 4bpp buffer (row [stride] bytes, the high nibble
  * the left pixel), in one place. The phone keeps a private model as its mirror and applies every message it writes to it
- * inside the write call; his first stage-5 session spent about 170 ms there on a flush that carried a PLAY (ML1, measured
- * in his journal), the model's per-pixel loops run 70–93 times slower on his phone than on the PC.
+ * inside the write call; a flush that carried a PLAY spent about 170 ms there on his phone (measured, his journal):
+ * the model's per-pixel loops run 70–93 times slower on his phone than on the PC.
  *
  * [FastPixelLoops] writes the same nibbles with row spans and byte copies, and returns the same values. A test keeps the
  * plain loops these replaced and installs them on its own thread ([withPlain]) to replay the same messages through two
  * models and compare every buffer and the engine's state after each message (`MirrorLoopsReplayTest`). Every fast form
- * takes the per-pixel path for a row whose bytes are not all inside the buffer, so a rect out of range fails as before.
+ * takes the per-pixel path for a row whose bytes are not all inside the buffer, so a rect out of range fails alike.
  */
 internal interface PixelLoops {
     /** [shadow] into [fb] at every panel pixel outside every rect of [rects] (§7.3: the direct path with owners open). */
@@ -143,7 +143,7 @@ internal object FastPixelLoops : PixelLoops {
     }
 
     override fun grab(buf: ByteArray, stride: Int, r: Rect): ByteArray {
-        if (r.w <= 0 || r.h <= 0)                         // the plain form, as it was
+        if (r.w <= 0 || r.h <= 0)                         // the plain form
             return ByteArray(r.w * r.h) { val x = r.x + it % r.w; nib(buf, (r.y + it / r.w) * stride + (x shr 1), x).toByte() }
         val out = ByteArray(r.w * r.h)
         var o = 0
@@ -204,7 +204,7 @@ internal object FastPixelLoops : PixelLoops {
 
     override fun unpack(cache: ByteArray, off: Int, w: Int, h: Int): ByteArray {
         val rb = (w + 1) / 2
-        if (w <= 0 || h <= 0)                             // the plain form, as it was
+        if (w <= 0 || h <= 0)                             // the plain form
             return ByteArray(w * h) { p -> nib(cache, off + (p / w) * rb + (p % w) / 2, p % w).toByte() }
         val px = ByteArray(w * h)
         for (y in 0 until h) {
