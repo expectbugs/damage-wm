@@ -4,9 +4,6 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -18,7 +15,6 @@ import wm.damage.core.gfx.Gray8
 import wm.damage.core.shell.KeyboardSurface
 import wm.damage.core.shell.MenuSurface
 import wm.damage.core.shell.Notifications
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.ShellServices
 import wm.damage.core.shell.ShellSettings
@@ -31,7 +27,10 @@ import wm.damage.core.transport.rows
 import wm.damage.core.transport.bind
 import wm.damage.core.transport.effects
 import wm.damage.core.wire.EvenHubMsg
-import wm.damage.core.windows.games.GamesWindow
+import wm.damage.core.app.LocalWindowSource
+import wm.damage.core.app.MemoryRecord
+import wm.damage.core.windows.games.GamesCore
+import wm.damage.core.windows.games.GamesGlasses
 
 /**
  * The RANDOM-GESTURE ORACLE WALK (review 2026-09-05).
@@ -73,23 +72,26 @@ class OracleWalkTest {
                        *  counted in [filesIo]. */
                       files: Boolean = false,
                       /** C4 K3F (with [stage5]): a bit-12 build (0x1dff) at the ladder's stage 6 — ROWS armed, Main on text rows. */
-                      stage6: Boolean = false) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                      stage6: Boolean = false,
+                      /** The rig's one clock: the test's scheduler inside [virtualTest], else the system's. */
+                      val vt: RigTime = RigTime.current()) {
+        val scope = vt.newScope()
         val tmp: java.nio.file.Path = Files.createTempDirectory("damage-walk")
-        val store = Persistence(tmp.resolve("state.json"))
+        val store = vt.persistence(tmp.resolve("state.json"))
         // build C2, stage DM2: a bit-10 build (DamageCaps 0x5ff) at the ladder's stage 4, so BIND is in force and the
         // shell stages Main's list
         val sim = GlassFirmwareSim().also { if (contract > 1) it.damageContract = contract; if (stage4) it.damageFeatures = 0x5ff; if (stage5) it.damageFeatures = if (stage6) 0x1dff else 0xdff }
         // C3 DM-T: the stage-5 walk on a 256 KiB session (a stored ladder record's last size, `MainLocalShellTest`'s form),
         // as stage 5 runs on his glasses — Encode plays only there
-        val transport: wm.damage.core.transport.CfwTransportBase = if (stage5) StartRig(sim, scope, c1StageFile = java.nio.file.Files.createTempFile("damage-walk", ".c1").also { f ->
+        val transport: wm.damage.core.transport.CfwTransportBase = (if (stage5) StartRig(sim, scope, clock = vt::millis, c1StageFile = java.nio.file.Files.createTempFile("damage-walk", ".c1").also { f ->
                 java.nio.file.Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = if (stage6) 6 else 5, sessionKib = 256).encode()); f.toFile().deleteOnExit() })
-            else SimTransport(sim, scope, SimTransport.Timing(instant = true)).also { if (stage4) it.devProbe("c1", "4") }
+            else SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = vt::millis).also { if (stage4) it.devProbe("c1", "4") })
+            .also { it.eventClock = vt::millis }
         val clock = Shell.LocalClock(12, 0, "12:00", "PM")
         val text = if (cached) wm.damage.core.comp.CachedText(FakeText()) else FakeText()
         /** C3 X5T (the 44 of 45): the stage-5 walk keeps the shell's journal, read by [notWholeReport] only. */
         val journalFile: java.nio.file.Path? = if (stage5) tmp.resolve("journal.jsonl") else null
-        val shell = Shell(text, transport, store, journalFile, scope) { clock }
+        val shell = Shell(text, transport, store, journalFile, scope, vt) { clock }
         val rnd = java.util.Random(seed)
         // C3 X2T item 6 (decisions AM (2)): the shell's effect pick seeded from the scene's seed, so the stage-5 walk's
         // picks are the same at every run (a scripted scene pins its seed)
@@ -102,7 +104,7 @@ class OracleWalkTest {
         val wakeGaps = ArrayList<Pair<Long, Long>>()
         private val marks = ArrayList<Pair<Long, String>>()
         /** The walk's own input, stamped (stage 5): which step an act came from, and whether input arrived inside it. */
-        fun mark(what: String) { if (stage5) synchronized(marks) { marks += System.currentTimeMillis() to what } }
+        fun mark(what: String) { if (stage5) synchronized(marks) { marks += vt.millis() to what } }
         /** K1-2 stage 4c: Files' provider calls under way (0 with no Files registered). */
         val filesIo = java.util.concurrent.atomic.AtomicInteger()
         /** K1-2 stage 4c: Files' "Open on PC" taken (counted, never run), and the provider calls the rig refused ([walkFiles]). */
@@ -115,8 +117,10 @@ class OracleWalkTest {
             store.put("shell.settings", ShellSettings(heightMode = height, cachedText = if (cached) "on" else "off", taps = taps, scrollEffect = scrollEffect).let { s ->
                 if (!stage5) s else wm.damage.core.motion.Transitions.Tier.entries.fold(s) { a, t ->
                     a.withTier(t, length = 225, frames = 6, effects = wm.damage.core.motion.Transitions.effectsOf(t).map { it.id }) } }.toJson())
-            // Games is the one real window core can build with no host at all
-            shell.register(GamesWindow(FakeText(), scope) { 1_757_000_000_000L })
+            // Games is the one real window core can build with no host at all; built as `GamesWindow` builds it, its record's
+            // ops, their stamps and the bots' decisions on the rig's executor, clock and dispatcher
+            shell.register(GamesCore().let { core -> GamesGlasses(FakeText(), scope, core, LocalWindowSource(core, MemoryRecord(GamesCore.ACTIONS, executor = vt.recordExecutor, clock = vt::millis)),
+                clock = { 1_757_000_000_000L }, work = vt.io) })
             shell.register(surfaces)
             shell.register(WalkDocWindow())
             // C4 K4c: three long lists beside the walk's own, one of them a window of its rows: the map evicts, the window moves
@@ -127,7 +131,7 @@ class OracleWalkTest {
             if (stage4 || stage5) scope.launch {
                 var last = 0L
                 while (true) {
-                    synchronized(sim) { val now = System.currentTimeMillis()  // the time read in the wake's own hold of the model's lock (C3 CKA)
+                    synchronized(sim) { val now = vt.millis()  // the time read in the wake's own hold of the model's lock
                     if (stage5 && last != 0L && now - last > WAKE_GAP_MS) synchronized(wakeGaps) { wakeGaps += now to (now - last) }
                     last = now
                     for (a in Arm.entries) sim.conformanceWake(a, now) }; delay(4)
@@ -140,7 +144,7 @@ class OracleWalkTest {
                             if (!e.ok) synchronized(flushFails) { flushFails.add("${e.id}: ${e.error}") }
                         is TransportEvent.Fault ->
                             if (e.what != "warmup") synchronized(faults) { faults.add("${e.what}: ${e.detail}") }
-                        is TransportEvent.LocalBody -> if (stage5) synchronized(bodies) { bodies += System.currentTimeMillis() to e }
+                        is TransportEvent.LocalBody -> if (stage5) synchronized(bodies) { bodies += vt.millis() to e }
                         else -> {}
                     }
                 }
@@ -156,15 +160,10 @@ class OracleWalkTest {
         /** One evaluation decides (`HANDOFF.md` §27.6): the loop used to exit on a quiescent shell and
          *  then ask AGAIN in the assert, so work that arrived in that gap — since 2026-09-15 an atlas
          *  check's answer — failed a settle that had succeeded. */
-        suspend fun settle(what: String) {
-            val t0 = System.currentTimeMillis()
-            while (System.currentTimeMillis() - t0 < 120_000) {
-                if (shell.isQuiescent()) return
-                delay(5)
-            }
-            throw AssertionError("$what: the shell did not settle — " +
-                "${shell.quiescenceReport()}\n${busyThreads()}")
-        }
+        suspend fun settle(what: String) = vt.until(120_000, { "$what: the shell did not settle — " +
+            "${shell.quiescenceReport()}\n${busyThreads()}" }) { shell.isQuiescent() }
+
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
 
         /** K1-2 stage 4c: the window-list walk's decision point — settled, the lanes that write into the cache done (the
          *  notice's, the window list's, no cache work in flight, no transition), Files' provider idle; three readings in a
@@ -175,10 +174,10 @@ class OracleWalkTest {
          *  (an unbound open binds mid-open, by the return rule, before the walk takes its next step): whether a step meets
          *  list 2 never depends on how far the block's write had come. */
         suspend fun ready(what: String) {
-            val t0 = System.currentTimeMillis()
+            val t0 = vt.millis()
             var calm = 0
             while (true) {
-                val waited = System.currentTimeMillis() - t0
+                val waited = vt.millis() - t0
                 val quiet = filesIo.get() == 0 && shell.isQuiescent()
                 val ok = quiet && shell.sampleIdle {
                     shell.noticeLaneDoneForTest() && shell.windowListLaneDoneForTest() && !shell.cacheWorkInFlight && shell.transitionPhaseForTest() == null &&
@@ -195,7 +194,7 @@ class OracleWalkTest {
          *  `liststage` notes — one evaluation on the loop. Diagnostic only. */
         fun laneReport(): String {
             val st = transport.state.value
-            val r = shell.onLoop {
+            val r = onLoop {
                 val b = shell.windowListBinding
                 "notice lane done ${shell.noticeLaneDoneForTest()}, window list lane done ${shell.windowListLaneDoneForTest()}, " +
                     "wheel lane done ${shell.wheelLaneDoneForTest()} (switcher open ${shell.switcherIsOpen}, the wheel offered ${shell.wheelBoundForTest().first != null}, " +
@@ -217,7 +216,7 @@ class OracleWalkTest {
          *  model's lock. A holder whose list is not held yet is asked again for up to 5 s (Main's lane has no door that says
          *  it is done). */
         suspend fun pick(what: String): Pick {
-            val t0 = System.currentTimeMillis()
+            val t0 = vt.millis()
             while (true) {
                 val p = shell.sampleIdle {
                     val holder = shell.slot0ForTest()
@@ -225,7 +224,7 @@ class OracleWalkTest {
                     val held = list != null && synchronized(sim) { sim.bindForTest(Arm.RIGHT).entries.filterNotNull().count { it.list == list.list && !it.tap } == 2 }
                     Pick(surface(), holder, if (held) list else null, row)
                 }
-                if (p != null && (p.holder == null || p.list != null || System.currentTimeMillis() - t0 > 5_000)) return p
+                if (p != null && (p.holder == null || p.list != null || vt.millis() - t0 > 5_000)) return p
                 delay(10)
                 ready(what)
             }
@@ -299,8 +298,8 @@ class OracleWalkTest {
             synchronized(flushFails) { assertTrue(flushFails.isEmpty(), "$what: failed flushes $flushFails") }
             synchronized(faults) { assertTrue(faults.isEmpty(), "$what: transport faults $faults") }
             var snap: Snap? = null
-            val deadline = System.currentTimeMillis() + 30_000
-            while (snap == null && System.currentTimeMillis() < deadline) {
+            val deadline = vt.millis() + 30_000
+            while (snap == null && vt.millis() < deadline) {
                 if (!shell.isQuiescent()) { delay(5); continue }
                 // 0.83, decisions CC: the shell learns a transition half's end from RIGHT's body alone, so it can be quiescent
                 // while LEFT's engine still has a step of that half to draw (`TransitionShellTest.Rig.assertOracle`: LEFT 30 ms
@@ -322,7 +321,9 @@ class OracleWalkTest {
                         lens(true), lens(false),
                         shell.comp.planes.joinToString { p -> "${p.rect}@${p.disparity}" }, skip[Arm.LEFT]!!, skip[Arm.RIGHT]!!)
                 }
-                if (read is Snap) snap = read else if (read != null) delay(5)
+                // A null sample (the loop was not idle when it ran) waits like any other answer: on the stepped clock only
+                // a delay moves time on, so a retry at once would never let the state end or the deadline come
+                if (read is Snap) snap = read else delay(5)
             }
             val s = snap ?: throw AssertionError("$what: the shell never held still long enough to " +
                 "sample — ${shell.quiescenceReport()}")
@@ -628,7 +629,7 @@ class OracleWalkTest {
      * at zero rows removed (`glass != TRUTH` at a row's first lit pixel).
      */
     @Test
-    fun aListThatGoesToZeroRowsIsClearedOnTheGlass(): Unit = runBlocking {
+    fun aListThatGoesToZeroRowsIsClearedOnTheGlass(): Unit = virtualTest {
         for ((contract, cached) in listOf(1 to false, 2 to true)) {
             val rig = Rig(480, seed = 0x0E_4B_04L, contract = contract, cached = cached)
             val tag = "c$contract"
@@ -669,13 +670,13 @@ class OracleWalkTest {
     }
 
     @Test
-    fun beliefEqualsGlassEqualsTruthAcrossARandomWalkAtEveryHeight(): Unit = runBlocking { walk(1, false) }
+    fun beliefEqualsGlassEqualsTruthAcrossARandomWalkAtEveryHeight(): Unit = virtualTest { walk(1, false) }
 
     /** The same walk on a contract-2 build with cached text on: fills, per-lens draws, reseeds and a
      *  present hint on nearly every flush. The model transfers only a hint's rows to its panel, so
      *  belief = glass here is the proof that the rows cover every change (`FIRMWARE.md` §4). */
     @Test
-    fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = runBlocking { walk(2, true) }
+    fun beliefEqualsGlassEqualsTruthOnContractTwoAtEveryHeight(): Unit = virtualTest { walk(2, true) }
 
     /** POP P5: the walk's ask at [step] — one of three, or several of four with a label that wraps, and a text row every other one. */
     private fun walkAsk(step: Int): wm.damage.core.app.NoticeRecord {
@@ -702,14 +703,14 @@ class OracleWalkTest {
      *  committed through the keyboard before the cancel (a row taller than the pan at 288, walked through its stops), and
      *  Done pressed. True when Done closed the box; otherwise the caller's double tap dismisses it. */
     private suspend fun walkAskBox(rig: Rig, tag: String, seen: MutableSet<String>): Boolean {
-        val ask = rig.shell.onLoop { rig.shell.notifications.current!!.ask!! }
-        val full = rig.shell.onLoop { rig.shell.notifications.current!!.record?.id } == "walk:a$CLOSING_ASK"
+        val ask = rig.onLoop { rig.shell.notifications.current!!.ask!! }
+        val full = rig.onLoop { rig.shell.notifications.current!!.record?.id } == "walk:a$CLOSING_ASK"
         suspend fun step(g: Int, what: String) { rig.shell.postGesture(g); rig.settle("$tag an ask, $what"); rig.assertOracle("$tag an ask, $what") }
-        suspend fun row() = rig.shell.onLoop { rig.shell.notifications.row }
+        suspend fun row() = rig.onLoop { rig.shell.notifications.row }
         rig.assertOracle("$tag an ask at rest")
         seen.add(rig.surface())
         if (full) {
-            assertEquals(5, rig.shell.onLoop { rig.shell.notifications.let { n -> n.surface.bodyLines(n.current!!, rig.shell.layout).size } },
+            assertEquals(5, rig.onLoop { rig.shell.notifications.let { n -> n.surface.bodyLines(n.current!!, rig.shell.layout).size } },
                 "$tag: the shape guard: the closing ask's body is five lines")
             step(EvenHubMsg.EV_SCROLL_TOP, "one notch into its body")
             assertEquals(wm.damage.core.shell.BodyText.ON_BODY, row(), "$tag: the notch went into the ask's body")
@@ -723,37 +724,37 @@ class OracleWalkTest {
         if (ask.text != null) {
             step(EvenHubMsg.EV_SCROLL_BOTTOM, "the text row under the cursor")
             step(EvenHubMsg.EV_CLICK, "the text row's keyboard over it")
-            assertTrue(rig.shell.onLoop { rig.shell.keyboardIsOpen }, "$tag: the ask's text row opened no keyboard")
+            assertTrue(rig.onLoop { rig.shell.keyboardIsOpen }, "$tag: the ask's text row opened no keyboard")
             seen.add(rig.surface())
             if (full) {
                 rig.transport.injectText(LONG_DRAFT)                          // a line committed: the draft, wrapped on its row
-                waitUntil(8_000, 20, { "$tag: the line did not commit" }) { rig.shell.onLoop { !rig.shell.keyboardIsOpen } }
+                rig.vt.until(8_000, { "$tag: the line did not commit" }) { rig.onLoop { !rig.shell.keyboardIsOpen } }
                 rig.settle("$tag the ask's draft committed")
                 rig.assertOracle("$tag an ask, its draft committed")
-                val (h, cap) = rig.shell.onLoop { rig.shell.notifications.let { n -> val w = n.surface.wrapped(n.current!!, rig.shell.layout)
+                val (h, cap) = rig.onLoop { rig.shell.notifications.let { n -> val w = n.surface.wrapped(n.current!!, rig.shell.layout)
                     n.surface.askRowAt(w, textRow).second to n.surface.rowsCap(w, rig.shell.layout) } }
-                if (rig.shell.onLoop { rig.shell.layout.safe.h } == 288) assertTrue(h > cap, "$tag: the shape guard: the draft's row ($h lines) is taller than the pan ($cap)")
+                if (rig.onLoop { rig.shell.layout.safe.h } == 288) assertTrue(h > cap, "$tag: the shape guard: the draft's row ($h lines) is taller than the pan ($cap)")
                 var notches = 0
                 while (row() == textRow) { assertTrue(++notches <= h, "$tag: the draft's row has more stops than lines"); step(EvenHubMsg.EV_SCROLL_BOTTOM, "the draft's next stop") }
                 assertEquals(done, row(), "$tag: past the draft's last stop is Done")
                 step(EvenHubMsg.EV_SCROLL_TOP, "back up into the draft's last lines")
                 assertEquals(textRow, row(), "$tag: one notch up from Done is the draft's row")
                 step(EvenHubMsg.EV_CLICK, "the text row's keyboard again, pre-filled")
-                assertEquals(LONG_DRAFT, rig.shell.onLoop { rig.shell.keyboardDraft() }, "$tag: the keyboard opened on the draft")
+                assertEquals(LONG_DRAFT, rig.onLoop { rig.shell.keyboardDraft() }, "$tag: the keyboard opened on the draft")
             }
             var cancels = 0
-            while (rig.shell.onLoop { rig.shell.keyboardIsOpen }) {
+            while (rig.onLoop { rig.shell.keyboardIsOpen }) {
                 assertTrue(++cancels <= 2, "$tag: two double taps did not cancel the ask's keyboard")
                 step(EvenHubMsg.EV_DOUBLE_CLICK, "its keyboard cancelled")
             }
-            waitUntil(8_000, 20, { "$tag: the ask never took focus again after its keyboard" }) { rig.shell.notifications.focused }
+            rig.vt.until(8_000, { "$tag: the ask never took focus again after its keyboard" }) { rig.shell.notifications.focused }
             rig.settle("$tag the ask focused again")
         }
         if (!full) { step(EvenHubMsg.EV_SCROLL_BOTTOM, "Done under the cursor"); return false }
         var notches = 0
         while (row() != done) { assertTrue(++notches <= 20, "$tag: Done never came under the cursor"); step(EvenHubMsg.EV_SCROLL_BOTTOM, "on to Done") }
         step(EvenHubMsg.EV_CLICK, "Done")
-        assertTrue(rig.shell.onLoop { rig.shell.notifications.current?.record?.id != "walk:a$CLOSING_ASK" }, "$tag: Done did not close the ask")
+        assertTrue(rig.onLoop { rig.shell.notifications.current?.record?.id != "walk:a$CLOSING_ASK" }, "$tag: Done did not close the ask")
         return true
     }
 
@@ -787,13 +788,13 @@ class OracleWalkTest {
                         seen.add(rig.surface())
                         // POP P6e (ruling 5): a notch down the deck and back, its picture in sight — the kept lines go in a copy inside
                         // the box's plane, the entering one lands after; under the oracle. Scripted, not a draw of the pinned seed
-                        if (target == "deck" && rig.shell.onLoop { rig.shell.menuIsOpen && rig.shell.deckWords.isNotEmpty() }) {
-                            assertTrue(rig.shell.onLoop { rig.shell.menu.landed.isNotEmpty() }, "$where: the shape guard: the deck's picture is drawn")
+                        if (target == "deck" && rig.onLoop { rig.shell.menuIsOpen && rig.shell.deckWords.isNotEmpty() }) {
+                            assertTrue(rig.onLoop { rig.shell.menu.landed.isNotEmpty() }, "$where: the shape guard: the deck's picture is drawn")
                             for ((g, at) in listOf(EvenHubMsg.EV_SCROLL_BOTTOM to 1, EvenHubMsg.EV_SCROLL_TOP to 0)) {
                                 rig.shell.postGesture(g)
                                 rig.settle("$where, a notch")
                                 // POP P6eF (the review's b2): the notch moved the body — a notch that moved nothing passed the oracle too
-                                assertEquals(at, rig.shell.onLoop { rig.shell.menu.scroll }, "$where: the body is a line on after the notch (${EvenHubMsg.eventName(g)})")
+                                assertEquals(at, rig.onLoop { rig.shell.menu.scroll }, "$where: the body is a line on after the notch (${EvenHubMsg.eventName(g)})")
                                 rig.assertOracle("$where, a notch (${EvenHubMsg.eventName(g)})")
                             }
                             deckNotches += 2
@@ -801,25 +802,25 @@ class OracleWalkTest {
                         // POP P7 (P4a's list: a CONFIRM in the walk): a confirm that asks twice, opened over the walk's menu, the
                         // cursor moved to its act, cancelled — under the oracle; the menu opened again, as the walk had it. Scripted,
                         // not a draw of the pinned seed
-                        if (target == "menu" && rig.shell.onLoop { rig.shell.menuIsOpen }) {
+                        if (target == "menu" && rig.onLoop { rig.shell.menuIsOpen }) {
                             rig.shell.services.runOnShell {
                                 rig.shell.services.openConfirm(wm.damage.core.app.Confirm("Delete the walk's file?",
                                     "It goes for good, so the walk asks twice.", "Delete", double = true)) {}
                             }
                             rig.settle("$where, a confirm")
-                            assertEquals(false, rig.shell.onLoop { rig.shell.menuConfirm?.second }, "$where: the confirm's first step is up")
+                            assertEquals(false, rig.onLoop { rig.shell.menuConfirm?.second }, "$where: the confirm's first step is up")
                             rig.assertOracle("$where, a confirm")
                             rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
                             rig.settle("$where, the confirm's cursor")
-                            assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, rig.shell.onLoop { rig.shell.menuCursor }, "$where: the cursor on the act")
+                            assertEquals(wm.damage.core.shell.ConfirmSpec.ACT, rig.onLoop { rig.shell.menuCursor }, "$where: the cursor on the act")
                             rig.assertOracle("$where, the confirm's cursor")
                             rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
                             rig.settle("$where, the confirm cancelled")
-                            assertTrue(!rig.shell.onLoop { rig.shell.menuIsOpen }, "$where: the confirm cancelled, nothing up")
+                            assertTrue(!rig.onLoop { rig.shell.menuIsOpen }, "$where: the confirm cancelled, nothing up")
                             rig.assertOracle("$where, the confirm cancelled")
                             rig.shell.services.runOnShell { rig.shell.services.openWindow(win, target) }
                             rig.settle("$where, the menu again")
-                            assertTrue(rig.shell.onLoop { rig.shell.menuIsOpen }, "$where: the walk's menu up again")
+                            assertTrue(rig.onLoop { rig.shell.menuIsOpen }, "$where: the walk's menu up again")
                             confirms++
                         }
                         continue
@@ -868,23 +869,23 @@ class OracleWalkTest {
                     "SMS · WALK", "focus", "the box takes focus and steps forward, three lines of body over its two rows", "12:00",
                     actions = walkActions(0)))
                 rig.settle("$tag notice shown")
-                waitUntil(8_000, 20, { "$tag: the box never took focus" }) { rig.shell.notifications.focused }
+                rig.vt.until(8_000, { "$tag: the box never took focus" }) { rig.shell.notifications.focused }
                 rig.settle("$tag notice focused")
                 rig.assertOracle("$tag notice focused")
                 seen.add(rig.surface())
                 // P3bF (finding b 6): the rows under a three-line body, at this height — at rest, the cursor on the action,
                 // and its tap, which this rig (no door) answers on the row — each one against the truth
                 // (the boxes the walk left in front of it are dismissed first; none left and no focus raises)
-                while (rig.shell.onLoop { rig.shell.notifications.current?.thread } != "focus") {
-                    val closed = rig.shell.onLoop { rig.shell.notifications.current?.ask } != null && walkAskBox(rig, tag, seen)
+                while (rig.onLoop { rig.shell.notifications.current?.thread } != "focus") {
+                    val closed = rig.onLoop { rig.shell.notifications.current?.ask } != null && walkAskBox(rig, tag, seen)
                     if (!closed) {
                         rig.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
                         rig.settle("$tag a box in front dismissed")
                     }
-                    waitUntil(8_000, 20, { "$tag: the next box never took focus" }) { rig.shell.notifications.focused }
+                    rig.vt.until(8_000, { "$tag: the next box never took focus" }) { rig.shell.notifications.focused }
                     rig.settle("$tag the next box focused")
                 }
-                val (lines, rows) = rig.shell.onLoop { rig.shell.notifications.let { n -> n.surface.bodyLines(n.current!!, rig.shell.layout).size to n.rowsOf(n.current!!) } }
+                val (lines, rows) = rig.onLoop { rig.shell.notifications.let { n -> n.surface.bodyLines(n.current!!, rig.shell.layout).size to n.rowsOf(n.current!!) } }
                 assertEquals(3 to 2, lines to rows, "$tag: the shape guard: three lines of body and two rows")
                 rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)
                 rig.settle("$tag notice, the cursor on the action")
@@ -892,7 +893,7 @@ class OracleWalkTest {
                 rig.shell.postGesture(EvenHubMsg.EV_CLICK)
                 rig.settle("$tag notice, the action tapped")
                 rig.assertOracle("$tag notice, the action tapped")
-                assertEquals(Notifications.NOT_HERE, rig.shell.onLoop { rig.shell.notifications.rowWords["walk"] }, "$tag: no door on this device, said on the row")
+                assertEquals(Notifications.NOT_HERE, rig.onLoop { rig.shell.notifications.rowWords["walk"] }, "$tag: no door on this device, said on the row")
                 println("$tag reached ${seen.size} surfaces: ${seen.sorted()}")
                 // the walk is only worth its runtime if it actually gets
                 // somewhere: every shell surface must have been on screen
@@ -930,7 +931,7 @@ class OracleWalkTest {
      * `phone`, `report`). The truth oracle holds at every settle, and the walk must have fired local events that drew.
      */
     @Test
-    fun localEventsOnMainsBoundListKeepTheOracle_DI(): Unit = runBlocking {
+    fun localEventsOnMainsBoundListKeepTheOracle_DI(): Unit = virtualTest {
         val tapsByHeight = listOf(wm.damage.core.local.Taps.REPORT, wm.damage.core.local.Taps.GLASSES, wm.damage.core.local.Taps.PHONE, wm.damage.core.local.Taps.REPORT)
         for ((hi, h) in ShellSettings.HEIGHTS.withIndex()) {
             val taps = tapsByHeight[hi]
@@ -966,7 +967,7 @@ class OracleWalkTest {
                 val e = list!!.entries[rig.rnd.nextInt(list.entries.size)]
                 val row = offer.second
                 val before = rig.sim.bindForTest(Arm.RIGHT).seq
-                val now = System.currentTimeMillis()
+                val now = rig.vt.millis()
                 for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, e.eventId.toLong(), 0, now)
                 val fired = rig.sim.bindForTest(Arm.RIGHT).seq != before
                 rig.transport.ringStockForTest(wm.damage.core.local.BoundList.stockEvent(e.eventId)!!)
@@ -1000,7 +1001,7 @@ class OracleWalkTest {
      * through the atlas; kind 3), at 352 (a ring list, his height) and 480.
      */
     @Test
-    fun localEventsWithCrushAndFlipKeepTheOracleAtStage5_DM1(): Unit = runBlocking {
+    fun localEventsWithCrushAndFlipKeepTheOracleAtStage5_DM1(): Unit = virtualTest {
         for ((h, effect) in listOf(288 to "crush", 352 to "crush", 352 to "flip", 416 to "flip", 480 to "crush", 288 to "matrix", 416 to "matrix", 352 to "scramble", 480 to "scramble")) {
             val taps = wm.damage.core.local.Taps.REPORT
             val rig = Rig(h, seed = 0xD3_11CAL + h + effect.length, contract = 2, cached = true, stage5 = true, taps = taps, scrollEffect = effect)
@@ -1028,7 +1029,7 @@ class OracleWalkTest {
      * rows in force at the end.
      */
     @Test
-    fun localEventsOnTextRowsKeepTheOracleAtStage6_K3F(): Unit = runBlocking {
+    fun localEventsOnTextRowsKeepTheOracleAtStage6_K3F(): Unit = virtualTest {
         var restaged = 0; var drawn = 0; var pressed = 0
         for (h in ShellSettings.HEIGHTS) for (effect in if (h == 352 || h == 480) listOf("depth", "scramble", "matrix") else listOf("depth", "scramble")) {
             val taps = if (effect == "depth") wm.damage.core.local.Taps.GLASSES else wm.damage.core.local.Taps.REPORT
@@ -1067,7 +1068,7 @@ class OracleWalkTest {
      * transition's end) at the four heights. The walk must have played transitions that ran whole.
      */
     @Test
-    fun transitionsKeepTheOracleAtEveryHeight_DP2(): Unit = runBlocking {
+    fun transitionsKeepTheOracleAtEveryHeight_DP2(): Unit = virtualTest {
         val byEffect = HashMap<String, Int>()
         var timerReads = 0
         for (h in ShellSettings.HEIGHTS) {
@@ -1095,12 +1096,12 @@ class OracleWalkTest {
                     rig.assertOracle(where)
                 }
                 val (acts, whole) = rig.shell.transitionCountsForTest()
-                println("$tag: $acts transition(s) owed, $whole ran whole (${rig.shell.onLoop { rig.shell.transitionsWholeByEffectForTest() }.toSortedMap()}); ${rig.shell.divergencesReported} divergence(s) reported; " +
+                println("$tag: $acts transition(s) owed, $whole ran whole (${rig.onLoop { rig.shell.transitionsWholeByEffectForTest() }.toSortedMap()}); ${rig.shell.divergencesReported} divergence(s) reported; " +
                     "${rig.timerReads} oracle read(s) with a notice timer drawing")
                 timerReads += rig.timerReads
                 // C3 X5T (the 44 of 45): an act that did not run whole is named, with what ended it
                 println(rig.notWholeReport(tag))
-                rig.shell.onLoop { rig.shell.transitionsWholeByEffectForTest() }.forEach { (k, v) -> byEffect.merge(k, v, Int::plus) }
+                rig.onLoop { rig.shell.transitionsWholeByEffectForTest() }.forEach { (k, v) -> byEffect.merge(k, v, Int::plus) }
                 assertTrue(whole >= 6, "$tag: $acts transition(s), $whole ran whole — the walk proves less than it claims")
                 assertEquals(0, rig.shell.divergencesReported, "$tag: no divergence")
             } finally {
@@ -1132,6 +1133,7 @@ class OracleWalkTest {
      * each height must have an open bound at the open, a list-2 notch that drew and a commit, and the four a cancel.
      */
     @Test
+    // On real time: the Files window it registers runs each job on a thread of its own (`SlottedFiles.start`) and reads the wall clock
     fun localEventsOnWindowListsKeepTheOracleAtStage5_K12S4c(): Unit = runBlocking {
         val byWindow = java.util.TreeMap<String, Int>()
         var wheelCancels = 0
@@ -1179,6 +1181,7 @@ class OracleWalkTest {
      * pace is the clock's, so how many a walk meets is its timing's; `WindowRowsShellTest` proves the path).
      */
     @Test
+    // On real time: the Files window it registers runs each job on a thread of its own (`SlottedFiles.start`) and reads the wall clock
     fun localEventsOnWindowListsOnTextRowsKeepTheOracleAtStage6_K4b(): Unit = runBlocking {
         val byWindow = java.util.TreeMap<String, Int>()
         var inPlace = 0; var returns = 0; var evictions = 0; var moves = 0; var swaps = 0
@@ -1200,7 +1203,7 @@ class OracleWalkTest {
                 c.l1ByWindow.forEach { (k, v) -> byWindow.merge(k, v, Int::plus) }
                 inPlace += b.restageCount
                 val swapped = rig.journalFile?.let { f -> Files.readAllLines(f).count { "\"kind\":\"liststage\"" in it && "dropped" in it && "back under another title" in it } } ?: 0
-                val (back, gone) = rig.shell.onLoop { rig.shell.residentCountsForTest() }
+                val (back, gone) = rig.onLoop { rig.shell.residentCountsForTest() }
                 returns += back; evictions += gone; swaps += swapped
                 println("$tag: $back return(s) to a resident list, $gone eviction(s), ${b.rebases} move(s) of a long list's window, $swapped return(s) to another list under one key; ${c.spinFired} of the spins' notches fired on the lens, ${c.spinPhone} the phone's")
                 // C4 K4F (b-7): in EACH walk, the seed being pinned — under half of what each was measured at (2026-12-03: returns 10 to 15, evictions 6 to 13, moves 4)
@@ -1241,7 +1244,7 @@ class OracleWalkTest {
      *  it — and how long the steps between took to settle decided that. A release posted just before the double tap
      *  starts that window again when a long press armed it and does nothing when none did. Under the switcher §1.3's
      *  grammar applies and nothing is added. */
-    private fun postDrawn(rig: Rig, g: Int, underWheel: Boolean = rig.shell.onLoop { rig.shell.switcherIsOpen }) {
+    private fun postDrawn(rig: Rig, g: Int, underWheel: Boolean = rig.onLoop { rig.shell.switcherIsOpen }) {
         if (g == EvenHubMsg.EV_DOUBLE_CLICK && !underWheel) rig.shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS_RELEASE)
         rig.shell.postGesture(g)
     }
@@ -1281,11 +1284,11 @@ class OracleWalkTest {
             val clears = rig.shell.stageClears
             rig.shell.stop()
             rig.shell.start()
-            val up0 = System.currentTimeMillis()
+            val up0 = rig.vt.millis()
             var verdict = "wait"
             while (verdict == "wait") {
-                if (System.currentTimeMillis() - up0 > 60_000) throw AssertionError("$tag: no new stage-5 session after 60 s")
-                verdict = rig.shell.onLoop {
+                if (rig.vt.millis() - up0 > 60_000) throw AssertionError("$tag: no new stage-5 session after 60 s")
+                verdict = rig.onLoop {
                     when {
                         !(rig.shell.stageClears > clears && rig.transport.state.value.effects) -> "wait"
                         rig.shell.wheelBoundForTest().first != null ||
@@ -1297,12 +1300,12 @@ class OracleWalkTest {
             }
             posted = verdict == "posted"
         }
-        assertTrue(rig.shell.onLoop { rig.shell.switcherIsOpen }, "$tag: the chord right after the start opens the switcher")
+        assertTrue(rig.onLoop { rig.shell.switcherIsOpen }, "$tag: the chord right after the start opens the switcher")
         rig.shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM)     // the spin is the phone's until the bind
         c.chords++
         rig.ready("$tag the chord right after the start")
         rig.assertOracle("$tag the chord right after the start")
-        c.trace.append(" 0:chord@start>${rig.shell.onLoop { rig.surface() }}")
+        c.trace.append(" 0:chord@start>${rig.onLoop { rig.surface() }}")
         for (step in 1..WINDOW_LIST_STEPS) {
             // the same four draws at every step whatever it decides: the seed's stream never forks on a reading
             val dLocal = rig.rnd.nextInt(4); val dEntry = rig.rnd.nextInt(1 shl 16); val dBack = rig.rnd.nextInt(3); val dGesture = rig.rnd.nextInt(GESTURES.size)
@@ -1332,7 +1335,7 @@ class OracleWalkTest {
                 rig.ready(where)
                 rig.assertOracle(where)
                 c.chords++
-                c.trace.append(" $step:chord:${p.surface}>${rig.shell.onLoop { rig.surface() }}")
+                c.trace.append(" $step:chord:${p.surface}>${rig.onLoop { rig.surface() }}")
                 continue
             }
             val list = p.list
@@ -1342,14 +1345,14 @@ class OracleWalkTest {
                 // stages none: `LocalRules.tapEntry`), which commits to the window the lens shows
                 val k = dEntry % (list.entries.size + if (onWheel) 1 else 0)
                 if (onWheel && k == list.entries.size) {
-                    val now = System.currentTimeMillis()
+                    val now = rig.vt.millis()
                     for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, wm.damage.core.wire.CfwModes.EV_TAP.toLong(), 0, now)
                     rig.transport.ringStockForTest(wm.damage.core.local.BoundList.stockEvent(wm.damage.core.wire.CfwModes.EV_TAP)!!)
-                    delay(rig.shell.onLoop { rig.shell.localQForTest() } + 20)
+                    delay(rig.onLoop { rig.shell.localQForTest() } + 20)
                     val where = "$tag step $step (a tap on list 2 in ${p.surface} at row ${p.row})"
                     rig.ready(where)
                     rig.assertOracle(where)
-                    val after = rig.shell.onLoop { rig.surface() }
+                    val after = rig.onLoop { rig.surface() }
                     c.l2Local++
                     if ("+wheel" !in after) c.wheelCommits++
                     c.trace.append(" $step:L2:${p.surface}:tap@${p.row}>$after")
@@ -1357,21 +1360,21 @@ class OracleWalkTest {
                 }
                 val e = list.entries[k]
                 val before = rig.sim.bindForTest(Arm.RIGHT).seq
-                val staged = rig.shell.onLoop { rig.shell.windowListBinding.staging }   // C4 K4b
-                val now = System.currentTimeMillis()
+                val staged = rig.onLoop { rig.shell.windowListBinding.staging }   // C4 K4b
+                val now = rig.vt.millis()
                 for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, e.eventId.toLong(), 0, now)
                 val fired = rig.sim.bindForTest(Arm.RIGHT).seq != before
                 rig.transport.ringStockForTest(wm.damage.core.local.BoundList.stockEvent(e.eventId)!!)
                 val f = list.predict(p.row, e)
                 // the lens draws the local picture to its end (a period of steps and one more), and the rules' burst closes
-                val q = rig.shell.onLoop { rig.shell.localQForTest() }
+                val q = rig.onLoop { rig.shell.localQForTest() }
                 e.program?.let { prog -> delay(((prog.T + 1) * e.period * 1000L / 1024) + q + 20) }
                 val dir = if (e.isTap) "tap" else if (e.step > 0) "down" else "up"
                 val where = "$tag step $step (local $dir on list ${list.list} in ${p.surface} from row ${p.row})"
                 rig.ready(where)
                 rig.assertOracle(where)
                 // list 2's row is the switcher's cursor; the others', the view in front's
-                val rowAfter = rig.shell.onLoop { if (onWheel) rig.shell.wheelBoundForTest().second else rig.shell.focusedRowForTest() }
+                val rowAfter = rig.onLoop { if (onWheel) rig.shell.wheelBoundForTest().second else rig.shell.focusedRowForTest() }
                 c.trace.append(" $step:L${list.list}:${p.surface}:$dir@${p.row}>$rowAfter${if (fired) "" else "!"}")
                 if (onWheel) {
                     c.l2Local++
@@ -1404,7 +1407,7 @@ class OracleWalkTest {
             rig.assertOracle(where)
             c.trace.append(" $step:${p.surface}:${EvenHubMsg.eventName(g)}")
             // C3 DW-2: under the wheel the phone's click commits, its double tap or long press cancels
-            if ("+wheel" in p.surface && "+wheel" !in rig.shell.onLoop { rig.surface() }) { if (g == EvenHubMsg.EV_CLICK) c.wheelCommits++ else c.wheelCancels++ }
+            if ("+wheel" in p.surface && "+wheel" !in rig.onLoop { rig.surface() }) { if (g == EvenHubMsg.EV_CLICK) c.wheelCommits++ else c.wheelCancels++ }
         }
         // the shell's own reading of each open, said at its close (`Shell.wheelOfferPoll`)
         val closes = rig.journalFile?.takeIf { Files.exists(it) }?.let { f -> Files.readAllLines(f).filter { "\"kind\":\"wheel\"" in it }
@@ -1423,20 +1426,20 @@ class OracleWalkTest {
         val held = rig.pick(what).list
         assertTrue(held != null && held.list == wm.damage.core.shell.WindowListCheck.LIST, "$what: the long list bound before the spin")
         val moved = rig.shell.windowListBinding.rebases
-        val row0 = rig.shell.onLoop { rig.shell.focusedRowForTest() }
+        val row0 = rig.onLoop { rig.shell.focusedRowForTest() }
         var drew = 0
         repeat(LONG_SPIN_LOCAL) {
             val before = rig.sim.bindForTest(Arm.RIGHT).seq
-            val now = System.currentTimeMillis()
+            val now = rig.vt.millis()
             for (arm in Arm.entries) rig.sim.conformanceInput(arm, wm.damage.core.wire.CfwModes.DEV_RING, ev.toLong(), 0, now)
             if (rig.sim.bindForTest(Arm.RIGHT).seq != before) drew++
             rig.transport.ringStockForTest(wm.damage.core.local.BoundList.stockEvent(ev)!!)
             delay(LONG_SPIN_GAP_MS)
         }
-        delay(rig.shell.onLoop { rig.shell.localQForTest() } + 600)
+        delay(rig.onLoop { rig.shell.localQForTest() } + 600)
         rig.ready("$what ($LONG_SPIN_LOCAL notches on the lens)")
         rig.assertOracle("$what ($LONG_SPIN_LOCAL notches on the lens)")
-        val row = rig.shell.onLoop { rig.shell.focusedRowForTest() }
+        val row = rig.onLoop { rig.shell.focusedRowForTest() }
         println("$what: $LONG_SPIN_LOCAL notches on the lens in ${LONG_SPIN_LOCAL * LONG_SPIN_GAP_MS} ms: $drew fired there, row $row0 to $row, ${rig.shell.windowListBinding.rebases - moved} move(s) of the window")
         c.spinFired += drew; c.spinPhone += LONG_SPIN_LOCAL - drew
     }
