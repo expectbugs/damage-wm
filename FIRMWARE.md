@@ -1513,8 +1513,9 @@ is stated there.
   cover: no list is in front under it.
   **An ask's rows** (`POPOVER.md` §3.5; at stage 6 only, §8.9 "An ask's rows") are the other surface of that kind: while
   the ask holds the focus with nothing drawn over it or in its place and its staging is offered, it is the list in front,
-  glasses list 3 in slot 0; the list under it is CLEARed in the same batch, and its entries are 3 (down), 4 (up) and the
-  report-only tap 5 — a window's list's numbers, one bound at a time. A notice box without the focus stays a cover
+  glasses list 3 in slot 0. The list under it was CLEARed in the batch that drew the box (a cover from its arrival); the
+  ask's entries are SET at its focus: 3 (down), 4 (up) and the report-only tap 5 — a window's list's numbers, one bound
+  at a time. A notice box without the focus stays a cover
   (decisions AF.1); a focused ask not offered is one too.
 
 **Taps.**

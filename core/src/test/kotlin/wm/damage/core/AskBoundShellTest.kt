@@ -73,8 +73,8 @@ class AskBoundShellTest {
         }
     }
 
-    /** The window's list under the ask is CLEARed in the batch that SETs the ask's entries (one bound at a time on the
-     *  shared numbers 3–5), and the batch that brings it back at the dismiss SETs it and names its row in a DISCARD. */
+    /** The window's list under the ask is CLEARed in the batch that draws the box (a cover from its arrival), before the
+     *  ask's entries are SET on the shared numbers 3–5 at its focus (one bound at a time), and the batch that brings it back at the dismiss SETs it and names its row in a DISCARD. */
     @Test
     fun theListUnderTheAskIsClearedAndItsRowNamedAtTheReturn_P8(): Unit = virtualTest {
         val r = rig()
@@ -85,9 +85,14 @@ class AskBoundShellTest {
             val at = r.right.size
             r.shell.postNotice(ask())
             askBound(r, "over settings")
-            val batch = r.since(at).first { subs -> subs.any { r.isSetOf(it, 3) } }
-            val firstSet = batch.indexOfFirst { r.isSetOf(it, 3) }
-            for (e in 3..5) assertTrue(batch.take(firstSet).any { r.isClearOf(it, e) }, "entry $e CLEARed ahead of the ask's SETs in their batch")
+            // the box is a cover from its arrival (decisions AF.1): the list's entries go in the batch that draws it, and the
+            // ask's SETs at its focus — in stream order, every shared number CLEARed before it is SET for the ask
+            val stream = r.since(at).flatten()
+            val firstSet = stream.indexOfFirst { r.isSetOf(it, 3) }
+            assertTrue(firstSet > 0, "the ask's entries SET")
+            for (e in 3..5) assertTrue(stream.take(firstSet).any { r.isClearOf(it, e) }, "entry $e CLEARed ahead of the ask's SETs")
+            val clearBatch = r.since(at).first { subs -> subs.any { r.isClearOf(it, 3) } }
+            assertTrue(clearBatch.any { r.drawnAt(it, false) != null }, "the CLEAR rides the batch that draws the box")
             assertEquals(emptyList(), r.entriesOn(Arm.RIGHT, 1), "nothing of the window's list is bound under the ask")
             val back = r.right.size
             r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)          // dismissed
