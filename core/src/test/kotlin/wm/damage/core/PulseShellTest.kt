@@ -8,14 +8,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import wm.damage.core.motion.Motion
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.PulseChain
 import wm.damage.core.shell.PulseLook
 import wm.damage.core.shell.Shell
@@ -44,7 +41,9 @@ import wm.damage.core.wire.Pb
  */
 class PulseShellTest {
     private val rigs = ArrayList<Rig>()
-    @AfterTest fun clean() { for (r in rigs) { runBlocking { r.keeper.stop() }; r.scope.cancel(); r.tmp.toFile().deleteRecursively() } }
+    /** A rig on the stepped clock ended with its test (the test's scope ends every coroutine of it); one on real time is
+     *  stopped here. */
+    @AfterTest fun clean() { for (r in rigs) { if (r.vt === RealTime) runBlocking { r.keeper.stop() }; r.scope.cancel(); r.tmp.toFile().deleteRecursively() } }
 
     private fun beats(everyMs: Int, n: Int = 70, from: Int = 250) = VizData(1, 0, 0, ByteArray(0), 0, ByteArray(0), IntArray(n) { from + it * everyMs })
 
@@ -56,8 +55,9 @@ class PulseShellTest {
 
     /** What the shell asked of the transport, in order: a PULSE, a count 0, a brightness write, the lease let go. [paced]:
      *  the product's own pacing, where nothing pumps for seconds (an instant rig's polls pump every 60 ms). */
-    private class Link(sim: GlassFirmwareSim, scope: CoroutineScope, file: java.nio.file.Path, val asked: CopyOnWriteArrayList<String>, paced: Boolean) :
-        StartRig(sim, scope, clock = System::currentTimeMillis, instantPacing = !paced, c1StageFile = file) {
+    private class Link(sim: GlassFirmwareSim, scope: CoroutineScope, file: java.nio.file.Path, val asked: CopyOnWriteArrayList<String>, paced: Boolean,
+                       clock: () -> Long) :
+        StartRig(sim, scope, clock = clock, instantPacing = !paced, c1StageFile = file) {
         /** Every flush, in order: "pulse", "end", or "frame" for any other. */
         val flushes = CopyOnWriteArrayList<String>()
         /** Every flush's label, in order ("STAGE": a piece of a staged record; "PULSE"). */
@@ -74,7 +74,7 @@ class PulseShellTest {
             labels += flush.label
             if (holdFrom?.invoke(flush) == true) { holdFrom = null; holdAcks = true }
             if (flush.tail.none { CfwModes.carriesPulse(it) }) { flushes += "frame"; return super.submit(flush) }
-            if (pulseThrows) { tries += System.currentTimeMillis(); throw IllegalStateException("the session is ending") }
+            if (pulseThrows) { tries += nowMs(); throw IllegalStateException("the session is ending") }
             val what = if (flush.tail.single().contentEquals(Motion.pulseEnd())) "end" else "pulse"
             asked += what + (if (flush.ops.isEmpty()) "" else " with ops"); flushes += what
             if (swallow) return (900_000L + swallowed.size).also { swallowed += it }
@@ -123,21 +123,24 @@ class PulseShellTest {
         val depth get() = image[12].toInt()
     }
 
-    private inner class Rig(stage: Int, features: Int = 0x3dff, paced: Boolean = false, spotify: String? = null, viz: VizData = beats(500)) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private inner class Rig(stage: Int, features: Int = 0x3dff, paced: Boolean = false, spotify: String? = null, viz: VizData = beats(500),
+                            /** The rig's one clock: the test's scheduler inside [virtualTest], else the system's. */
+                            val vt: RigTime = RigTime.current()) {
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-pulse")
-        val clock: () -> Long = { System.currentTimeMillis() }
+        val clock: () -> Long = vt::millis
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features; it.conformanceBrightness(50) }
         val asked = CopyOnWriteArrayList<String>()
-        val t = Link(sim, scope, tmp.resolve("c1-stage").also { f -> Files.writeString(f, LadderRecord(stage = stage, sessionKib = 256).encode()) }, asked, paced)
+        val t = Link(sim, scope, tmp.resolve("c1-stage").also { f -> Files.writeString(f, LadderRecord(stage = stage, sessionKib = 256).encode()) }, asked, paced, clock)
+            .also { it.eventClock = clock }
         val journal = tmp.resolve("journal.jsonl")
         val ct = wm.damage.core.comp.CachedText(FakeText())
-        val shell = Shell(ct, t, Persistence(tmp.resolve("state.json")), journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        val shell = Shell(ct, t, vt.persistence(tmp.resolve("state.json")), journal, scope, vt) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val keeper = wm.damage.core.shell.ShellKeeper(shell, t, scope, retryPauseMs = 100)
         val lib = MusicLaneShellTest.Lib()
         val vizAsked = CopyOnWriteArrayList<Int>()
         val player = SimMusicPlayer(lib, clock, spotify)
-        val win = MusicWindow(ct, lib, player, scope, clock = clock)
+        val win = MusicWindow(ct, lib, player, scope, clock = clock, io = vt.io, recordExecutor = vt.recordExecutor)
         /** Every image on LEFT that carries a PULSE, whole, with the time it was handled. */
         val got = CopyOnWriteArrayList<Got>()
 
@@ -151,13 +154,9 @@ class PulseShellTest {
         }
         fun notes(kind: String): List<String> = if (!Files.exists(journal)) emptyList() else Files.readAllLines(journal)
             .filter { "\"ev\":\"note\",\"kind\":\"$kind\"" in it }.map { it.substringAfter("\"detail\":\"").substringBefore("\"") }
-        fun <T> onLoop(block: () -> T): T {
-            val out = java.util.concurrent.CompletableFuture<T>()
-            shell.services.runOnShell { out.complete(block()) }
-            return out.get(10, java.util.concurrent.TimeUnit.SECONDS)
-        }
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
         suspend fun until(what: String, maxMs: Long = 30_000, cond: () -> Boolean) =
-            waitUntil(maxMs, 5, { "$what — asked $asked; pulse ${notes("pulse").takeLast(6)}; faults ${notes("fault").takeLast(4)}" }, cond)
+            vt.until(maxMs, { "$what — asked $asked; pulse ${notes("pulse").takeLast(6)}; faults ${notes("fault").takeLast(4)}" }, cond)
         fun pulses() = got.count { !it.end }
         fun ends() = got.count { it.end }
         fun row() = onLoop { shell.settingsWindowForTest().rowsForTest("Global").firstOrNull { it.first == "Pulse" }?.second }
@@ -172,7 +171,7 @@ class PulseShellTest {
             var since = 0L
             until("Settings shows, quiet for half a second") {
                 val quiet = shell.isQuiescent() && onLoop { shell.currentWindowId() } == "settings"
-                val now = System.currentTimeMillis()
+                val now = clock()
                 if (!quiet) since = 0L else if (since == 0L) since = now
                 quiet && now - since >= 500
             }
@@ -185,7 +184,7 @@ class PulseShellTest {
      *  t0 ≤ 0, on the track's beats as heard (his `Lyrics offset`, 300 ms here); both lenses post the swell and return to
      *  their level. A pause, a seek, the next track and the row off each end it with one count 0. */
     @Test
-    fun theBeatsGoOutWhicheverWindowIsInFrontAndEachStopEndsThem_8_9(): Unit = runBlocking {
+    fun theBeatsGoOutWhicheverWindowIsInFrontAndEachStopEndsThem_8_9(): Unit = virtualTest {
         val r = Rig(7, viz = beats(1_000))
         r.up(PulseLook.SWELL20)
         r.onLoop { r.win.appSettings().first { it.name == "Lyrics offset" }.apply("+300 ms") }
@@ -201,7 +200,7 @@ class PulseShellTest {
         assertTrue(r.asked.none { "with ops" in it }, "a PULSE goes alone: ${r.asked}")
         val off = r.got.drop(1).map { g ->
             assertTrue(g.t0 <= 0, "a later stretch names an ended beat: ${g.t0}")
-            val heard = r.onLoop { r.player.positionMs() - (System.currentTimeMillis() - g.at) } - 300 + g.t0 / 1.024
+            val heard = r.onLoop { r.player.positionMs() - (r.clock() - g.at) } - 300 + g.t0 / 1.024
             abs(Math.floorMod(Math.round(heard) - 250 + 500, 1_000L) - 500)
         }.sorted()
         // beats a second apart: three in a row this near by chance is under one in fifty
@@ -247,7 +246,7 @@ class PulseShellTest {
     /** §8.9, D84 items 8, 9: nothing while Brightness is `auto`, none of a swell at 100 (a dip goes), each said on the row;
      *  on the way to `auto` the count 0 is submitted BEFORE the brightness write. */
     @Test
-    fun brightnessAutoAndFullSendNothingAndTheWayToAutoEndsItFirst_D84_9(): Unit = runBlocking {
+    fun brightnessAutoAndFullSendNothingAndTheWayToAutoEndsItFirst_D84_9(): Unit = virtualTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10, brightness = null)
         r.play(); delay(1_200)
@@ -279,7 +278,7 @@ class PulseShellTest {
      *  song playing — his state right after arming — no message is asked for and no beats are loaded; a build without bit 13
      *  has no row. */
     @Test
-    fun belowStage7AndWithTheRowOffNothingGoes_8_7(): Unit = runBlocking {
+    fun belowStage7AndWithTheRowOffNothingGoes_8_7(): Unit = virtualTest {
         for ((stage, look) in listOf(6 to PulseLook.DIP20, 7 to PulseLook.OFF)) {
             val r = Rig(stage)
             r.up(look)
@@ -297,7 +296,7 @@ class PulseShellTest {
      *  on both lenses — and nothing is sent while the shell sleeps, a way to `auto` before the release has landed included;
      *  the wake's session goes on with a new stretch only once it is up (§8.11). */
     @Test
-    fun aRestSendsNothingForItAndTheLeaseClearsIt_D122_3(): Unit = runBlocking {
+    fun aRestSendsNothingForItAndTheLeaseClearsIt_D122_3(): Unit = virtualTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10)
         r.play()
@@ -328,7 +327,7 @@ class PulseShellTest {
     /** §36, decisions D122 item 3: at the firmware's Silent Mode push with a stretch running no image is submitted after it
      *  — the glasses refuse every one. */
     @Test
-    fun theSilentModePushIsAnsweredWithNoImage_36(): Unit = runBlocking {
+    fun theSilentModePushIsAnsweredWithNoImage_36(): Unit = virtualTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10)
         r.play()
@@ -347,7 +346,7 @@ class PulseShellTest {
     /** Decisions D122 item 2: a stretch that comes due is never sent beside a flush — not in the pump that submits a frame,
      *  not while one is in flight (the slot kept for a gesture, §32) — and goes at the pump that finds the link idle. */
     @Test
-    fun aNewStretchGoesOnlyIntoAnIdleLink_D122_2(): Unit = runBlocking {
+    fun aNewStretchGoesOnlyIntoAnIdleLink_D122_2(): Unit = virtualTest {
         val r = Rig(7, paced = true)
         r.up(PulseLook.SWELL10)
         r.play()
@@ -367,7 +366,7 @@ class PulseShellTest {
     /** K5G (pass 2's finding 1): a staging run — here Main's, in pieces — submits each piece in the pump that finds the link idle.
      *  A stretch that is due goes out ahead of the next piece, not after the run; the piece follows it. */
     @Test
-    fun aDueStretchGoesBeforeTheNextPieceOfAStagingRun_D132(): Unit = runBlocking {
+    fun aDueStretchGoesBeforeTheNextPieceOfAStagingRun_D132(): Unit = virtualTest {
         val r = Rig(7, paced = true)
         r.up(PulseLook.SWELL10)
         r.play()
@@ -376,7 +375,7 @@ class PulseShellTest {
         r.until("pixels, at rest") { !r.shell.cachedTextActive && r.shell.isQuiescent() && r.t.state.value.inFlight == 0 }
         r.t.holdFrom = { f -> f.label == "STAGE" && f.ops.sumOf { (it as wm.damage.core.transport.DisplayOp.CacheWrite2).payload.size } >= 3_000 }
         r.shell.updateSettings { it.copy(cachedText = "on") }       // everything staged goes again
-        waitUntil(30_000, 5, { "the run's first piece in flight: ${r.t.labels.takeLast(8)} ${r.notes("stage").takeLast(4)} ${r.notes("mainstage").takeLast(4)}" }) { r.t.holdAcks && r.t.state.value.inFlight >= 1 }
+        r.vt.until(30_000, { "the run's first piece in flight: ${r.t.labels.takeLast(8)} ${r.notes("stage").takeLast(4)} ${r.notes("mainstage").takeLast(4)}" }) { r.t.holdAcks && r.t.state.value.inFlight >= 1 }
         delay(4_400)                                        // a stretch is over within 4 s: the next one is due, and waits for the piece
         assertTrue(r.t.labels.takeLastWhile { it != "STAGE" }.none { it == "PULSE" }, "no stretch behind the piece: ${r.t.labels.takeLast(6)}")
         val piece = r.notes("stage").last { "submitted as flush" in it }
@@ -390,7 +389,7 @@ class PulseShellTest {
     /** A submit that throws (a session ending under the pump) is tried again by the next pump something else causes, never by
      *  one of its own (K5F, a-F3 / b-1); nothing is said to be sent before its submit; afterwards the beats go on. */
     @Test
-    fun aSubmitThatThrowsAsksForNoPump_D122_1(): Unit = runBlocking {
+    fun aSubmitThatThrowsAsksForNoPump_D122_1(): Unit = runBlocking {   // real time: it bounds a loop of pumps a defect could make spin, which the stepped clock does not end
         val r = Rig(7, paced = true)
         r.up(PulseLook.SWELL10)
         r.play()
@@ -412,7 +411,7 @@ class PulseShellTest {
     /** The chain asks for its own pump when its next stretch is due (envelope item 2): on the product's pacing nothing else
      *  pumps in time, over beats as the analyser writes them. The figure printed is the link's bytes, measured here. */
     @Test
-    fun eachStretchStartsByTheChainsOwnPump_8_9(): Unit = runBlocking {
+    fun eachStretchStartsByTheChainsOwnPump_8_9(): Unit = virtualTest {
         val r = Rig(7, paced = true, viz = analysed())
         val bytes = java.util.concurrent.atomic.AtomicInteger()
         r.t.onWrite = { a, p -> if (a == Arm.LEFT && PULSE_16 in p.joinToString("") { "%02x".format(it) }) bytes.addAndGet(p.size); p }
@@ -430,7 +429,7 @@ class PulseShellTest {
      *  into it, though the song stopped in between — and an answer of the old session is no answer of this one's: nothing
      *  is said of it and it moves no streak. The beats go on with the song. */
     @Test
-    fun aNewSessionForgetsTheOldOnesSchedule_8_11(): Unit = runBlocking {
+    fun aNewSessionForgetsTheOldOnesSchedule_8_11(): Unit = virtualTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10)
         r.play()
@@ -454,7 +453,7 @@ class PulseShellTest {
 
     /** D84 item 4: only Damage's own player — Spotify's session in front (its own track stays in hand), nothing is sent. */
     @Test
-    fun anotherAppsPlayerSendsNothing_D84_4(): Unit = runBlocking {
+    fun anotherAppsPlayerSendsNothing_D84_4(): Unit = virtualTest {
         val r = Rig(7, spotify = "His Song")
         r.up(PulseLook.SWELL10)
         r.play()
@@ -472,7 +471,7 @@ class PulseShellTest {
     /** The player plays and its place stands (the stream waits for data): no place to name a beat by. One count 0, then
      *  nothing while it stands; the beats go on once the place moves. */
     @Test
-    fun aStalledPlayerIsOneCount0UntilThePlaceMoves_8_9(): Unit = runBlocking {
+    fun aStalledPlayerIsOneCount0UntilThePlaceMoves_8_9(): Unit = virtualTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10)
         r.play()
@@ -494,7 +493,7 @@ class PulseShellTest {
      *  shell to sleep, each failure is in the journal, an accepted one ends the streak, and nothing is sent
      *  asleep. */
     @Test
-    fun refusedPulsesPutTheShellToSleepAndAreSaid_36(): Unit = runBlocking {
+    fun refusedPulsesPutTheShellToSleepAndAreSaid_36(): Unit = virtualTest {
         val r = Rig(7)
         r.up(PulseLook.SWELL10)
         r.play()

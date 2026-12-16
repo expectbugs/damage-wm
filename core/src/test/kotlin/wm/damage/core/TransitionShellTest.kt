@@ -7,13 +7,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import wm.damage.core.comp.CachedText
 import wm.damage.core.geom.Geometry
@@ -26,7 +22,6 @@ import wm.damage.core.motion.Transitions.Tier
 import wm.damage.core.shell.DamageWindow
 import wm.damage.core.shell.ListModel
 import wm.damage.core.shell.ListStaging
-import wm.damage.core.shell.Persistence
 import wm.damage.core.shell.Shell
 import wm.damage.core.shell.WindowView
 import wm.damage.core.sim.GlassFirmwareSim
@@ -116,16 +111,20 @@ class TransitionShellTest {
     internal class Rig(val features: Int = 0xdff, val stage: Int = 4, val taps: Taps = Taps.REPORT, val kib256: Boolean = false, nRows: Int = 5,
                        val paced: Boolean = false, text: wm.damage.core.text.TextRasterizer = FakeText(), startOn: String? = null,
                        startSettings: wm.damage.core.shell.ShellSettings = wm.damage.core.shell.ShellSettings(),
-                       /** C4 K4d: what the shell's transport is seen through ([SteadyLink]). */ through: (wm.damage.core.transport.Transport) -> wm.damage.core.transport.Transport = { it }) {
+                       /** C4 K4d: what the shell's transport is seen through ([SteadyLink]). */ through: (wm.damage.core.transport.Transport) -> wm.damage.core.transport.Transport = { it },
+                       /** The rig's one clock: the test's scheduler inside [virtualTest], else the system's. */
+                       val vt: RigTime = RigTime.current()) {
         // K1-2 stage 4f (`ShipVectors`' list-1 acts): [text] the rig's rasterizer; with [startOn] the session starts on that
         // window, [startSettings] stored as the shell's settings before its start (as `WindowListShellTest`'s rig does)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = vt.newScope()
         val tmp = Files.createTempDirectory("damage-transition")
         val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = features }
-        val t: wm.damage.core.transport.CfwTransportBase = if (paced) StartRig(sim, scope)
-            else if (!kib256) SimTransport(sim, scope, SimTransport.Timing(instant = true))
-            else StartRig(sim, scope, c1StageFile = tmp.resolve("c1-stage").also { f ->
+        val t: wm.damage.core.transport.CfwTransportBase = when {
+            paced -> StartRig(sim, scope, clock = vt::millis)
+            !kib256 -> SimTransport(sim, scope, SimTransport.Timing(instant = true), clock = vt::millis)
+            else -> StartRig(sim, scope, clock = vt::millis, c1StageFile = tmp.resolve("c1-stage").also { f ->
                 Files.writeString(f, wm.damage.core.transport.LadderRecord(stage = stage, sessionKib = 256).encode()) })
+        }.also { it.eventClock = vt::millis }
         /** C3 TR1, a [paced] rig: his link as his first stage-5 session measured it (2026-11-21), from the phone's side.
          *  RIGHT's image acks reach the transport [ackDelayMs] after the model handled the image; its 114 bodies
          *  [outBodyDelayMs] (slot 2) and [inBodyDelayMs] (slot 3) after the model drew the half's last step — where the
@@ -140,10 +139,10 @@ class TransitionShellTest {
         private val lateBodies = kotlinx.coroutines.channels.Channel<Triple<Long, Arm, ByteArray>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         val journal = tmp.resolve("journal.jsonl")
         val ct = CachedText(text)
-        val shell = Shell(ct, through(t), Persistence(tmp.resolve("state.json")).also { p -> if (startOn != null) {
+        val shell = Shell(ct, through(t), vt.persistence(tmp.resolve("state.json")).also { p -> if (startOn != null) {
             p.put("shell.settings", startSettings.toJson())
             p.put("shell.state", JsonObject(mapOf("mode" to kotlinx.serialization.json.JsonPrimitive("WINDOW"), "current" to kotlinx.serialization.json.JsonPrimitive(startOn))))
-        } }, journal, scope) { Shell.LocalClock(12, 0, "12:00", "PM") }
+        } }, journal, scope, vt) { Shell.LocalClock(12, 0, "12:00", "PM") }
         val rows = (0 until nRows).map { Row("w$it", "Win $it", DamageWindow.Summary("summary $it", detail = "detail of $it")).also { r -> r.text = ct } }
         /** Every top-level image a lens is handed, in order, while [recording]. */
         val images = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -161,11 +160,11 @@ class TransitionShellTest {
             sim.imageObserver = { a, img -> onImage?.invoke(a, img)
                 val line = "${a.name.first()} " + img.joinToString("") { "%02x".format(it) }
                 allImages += line; if (recording) images += line }
-            scope.launch { while (true) { synchronized(sim) { val now = System.currentTimeMillis(); for (a in Arm.entries) sim.conformanceWake(a, if (a == Arm.LEFT) now - leftEngineLagMs else now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
+            scope.launch { while (true) { synchronized(sim) { val now = vt.millis(); for (a in Arm.entries) sim.conformanceWake(a, if (a == Arm.LEFT) now - leftEngineLagMs else now) }; delay(4) } }  // the time read in the wake's own hold of the model's lock (C3 CKA)
             if (paced) {
                 val rig = t as StartRig
                 rig.onNotify = { a, p ->
-                    val now = System.currentTimeMillis()
+                    val now = vt.millis()
                     val motion = if (StartRig.sid(p) == wm.damage.core.wire.SettingsMsg.SID && p.size >= wm.damage.core.wire.AaFrame.HEADER + wm.damage.core.wire.AaFrame.CRC)
                         wm.damage.core.wire.DamageMsg.parseMotion(StartRig.body(p)) else null
                     val slot = motion?.slot ?: -1
@@ -178,7 +177,7 @@ class TransitionShellTest {
                     }
                 }
                 for (ch in listOf(lateAcks, lateBodies)) scope.launch {
-                    for ((due, a, p) in ch) { val w = due - System.currentTimeMillis(); if (w > 0) delay(w); rig.deliver(a, p) }
+                    for ((due, a, p) in ch) { val w = due - vt.millis(); if (w > 0) delay(w); rig.deliver(a, p) }
                 }
             }
         }
@@ -190,7 +189,7 @@ class TransitionShellTest {
 
         /** C3 LO-1X: [until] whose [what] is read once, as the wait gives up — a state at that moment, not at its start. */
         suspend fun until(what: () -> String, maxMs: Long = 30_000, cond: () -> Boolean) =
-            waitUntil(maxMs, 5, { "${what()} — transition ${notes("transition").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, cond)
+            vt.until(maxMs, { "${what()} — transition ${notes("transition").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, cond)
 
         suspend fun settle(what: String) = until("$what: settled") { shell.isQuiescent() }
 
@@ -198,13 +197,9 @@ class TransitionShellTest {
          *  ([Shell.waitIdle]): [cond] runs on the loop and reads the shell directly (never [onLoop]); [beside] holds the
          *  model's and the recorder's terms, read first on the test's thread. */
         suspend fun untilIdle(what: String, maxMs: Long = 30_000, beside: () -> Boolean = { true }, cond: () -> Boolean) =
-            shell.waitIdle(maxMs, 5, { "$what — transition ${notes("transition").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, beside, cond)
+            vt.waitIdle(shell, maxMs, { "$what — transition ${notes("transition").takeLast(4)}; local ${notes("local").takeLast(3)}; ${shell.quiescenceReport()}" }, beside, cond)
 
-        fun <T> onLoop(block: () -> T): T {
-            val out = java.util.concurrent.CompletableFuture<T>()
-            shell.services.runOnShell { out.complete(block()) }
-            return out.get(10, java.util.concurrent.TimeUnit.SECONDS)
-        }
+        fun <T> onLoop(block: () -> T): T = vt.onLoop(shell, { shell.quiescenceReport() }, block)
 
         suspend fun up(settings: (wm.damage.core.shell.ShellSettings) -> wm.damage.core.shell.ShellSettings = { it }) = upAt(352, settings)
 
@@ -240,7 +235,7 @@ class TransitionShellTest {
          *  outside the lock a step drawn there made the capture place the input a step early (`C3-B2X-built.md`). */
         fun inputs(eventId: Int, before: () -> Unit = {}) = synchronized(sim) {
             before()
-            val now = System.currentTimeMillis()
+            val now = vt.millis()
             for (a in Arm.entries) sim.conformanceInput(a, CfwModes.DEV_RING, eventId.toLong(), 0, now)
         }
 
@@ -280,8 +275,8 @@ class TransitionShellTest {
         suspend fun assertOracle(what: String) {
             var diff: String? = null
             var read = false
-            val deadline = System.currentTimeMillis() + 30_000
-            while (!read && System.currentTimeMillis() < deadline) {
+            val deadline = vt.millis() + 30_000
+            while (!read && vt.millis() < deadline) {
                 if (!shell.isQuiescent()) { delay(5); continue }
                 val r = shell.sampleIdle {
                     if (aLensStillDrawsATransition()) return@sampleIdle STILL_DRAWING
@@ -377,11 +372,11 @@ class TransitionShellTest {
      * stays over the four acts).
      */
     @Test
-    fun withoutStage5TheFourActsWriteTheBytesOf083int_DP2(): Unit = runBlocking { fourActsBelowStage5(glyphsStored = false) }
+    fun withoutStage5TheFourActsWriteTheBytesOf083int_DP2(): Unit = virtualTest { fourActsBelowStage5(glyphsStored = false) }
 
     /** C3 DM-T: below stage 5 nothing changes — the same pin with Encode and Matrix stored in every tier's rows. */
     @Test
-    fun withoutStage5EncodeAndMatrixStoredChangeNoByte_DMT(): Unit = runBlocking { fourActsBelowStage5(glyphsStored = true) }
+    fun withoutStage5EncodeAndMatrixStoredChangeNoByte_DMT(): Unit = virtualTest { fourActsBelowStage5(glyphsStored = true) }
 
     /**
      * C3 X2T item 4 (decisions AM (1), AQ (4)): below stage 5 no screen is recorded — the counter in `screenRuns()` stays
@@ -390,7 +385,7 @@ class TransitionShellTest {
      * only one left. (DM-T's pin `below-stage5-capture` survived because no byte shows a recording; this is its observable.)
      */
     @Test
-    fun belowStage5NoScreenIsRecorded_X2T(): Unit = runBlocking {
+    fun belowStage5NoScreenIsRecorded_X2T(): Unit = virtualTest {
         for (kib256 in listOf(false, true)) {
             val r = Rig(stage = 4, kib256 = kib256)
             try {
@@ -409,7 +404,7 @@ class TransitionShellTest {
      * Selects and three Backs: two recordings per act that played Encode, none for an act that played Depth.
      */
     @Test
-    fun theScreensAreRecordedOnlyForEncodePicks_X2T(): Unit = runBlocking {
+    fun theScreensAreRecordedOnlyForEncodePicks_X2T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             r.rows[0].labels = listOf("Window zero" to wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18))
@@ -438,7 +433,7 @@ class TransitionShellTest {
      * and after them), while the taps that open Settings and a category record their two each.
      */
     @Test
-    fun anEncodeActWorksEachCostOutOnceAndAnActOnTheSameScreenRecordsNothing_X3(): Unit = runBlocking {
+    fun anEncodeActWorksEachCostOutOnceAndAnActOnTheSameScreenRecordsNothing_X3(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true, nRows = 7)
         try {
             r.rows[0].labels = listOf("Window zero" to wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18))
@@ -598,7 +593,7 @@ class TransitionShellTest {
      * lenses. X2P2 item 3: the journal's first flush of the gesture is the out PLAY's (`in` 1, label TRANSITION).
      */
     @Test
-    fun aSelectAtStage5IsAHeldTransition_DP2(): Unit = runBlocking {
+    fun aSelectAtStage5IsAHeldTransition_DP2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -663,7 +658,7 @@ class TransitionShellTest {
     /** A Back and the silent clock both ways are played as their tiers say (Back reversed; Lock forward entering,
      *  reversed leaving), each landing with belief equal to both lenses. */
     @Test
-    fun aBackAndTheClockAreTransitionsOfTheirTiers_DP2(): Unit = runBlocking {
+    fun aBackAndTheClockAreTransitionsOfTheirTiers_DP2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -691,7 +686,7 @@ class TransitionShellTest {
     /** §7.11 and B'3: a Back right after a Select (before its in half has ended) PLAYs slot 2 again — no CLOSE of slot 2
      *  follows the Back's out PLAY until the Back's own in half has ended; then the picture lands. */
     @Test
-    fun aQuickBackAfterASelectSendsNoCloseOverItsOutHalf_DP2(): Unit = runBlocking {
+    fun aQuickBackAfterASelectSendsNoCloseOverItsOutHalf_DP2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -724,7 +719,7 @@ class TransitionShellTest {
      *  then ends on the same frame — belief equals both lenses once no lens draws. (The rig's oracle asked only the
      *  shell and read LEFT mid-way: 2 of 10 runs of this sequence, and once in the plain row under load.) */
     @Test
-    fun aQuickBackWithLeftsEngineBehindRightsEndsOnTheSameFrame_CC(): Unit = runBlocking {
+    fun aQuickBackWithLeftsEngineBehindRightsEndsOnTheSameFrame_CC(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -743,15 +738,15 @@ class TransitionShellTest {
     /** §7.11 and DP2 item 5: with RIGHT's in-half body lost, the phone CLOSEs both slots at the in half's nominal end plus
      *  one period — never a pose held until he acts — and the frame shows whole. */
     @Test
-    fun aLostInHalfBodyEndsBothSlotsAtTheDeadline_DP2(): Unit = runBlocking {
+    fun aLostInHalfBodyEndsBothSlotsAtTheDeadline_DP2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
             r.shell.transitionBodyLostForTest = true
             r.recording = true
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             selectAndSettle(r)
-            val took = System.currentTimeMillis() - t0
+            val took = r.vt.millis() - t0
             // the CLOSEs go in a flush of their own: their image reaches the lens after the settle
             r.until("CLOSE 2 and CLOSE 3 reach RIGHT") { right(r).any { img -> subs(img).let { s -> s.size == 2 && closeOf(s[0], 2) && closeOf(s[1], 3) } } }
             r.recording = false
@@ -840,7 +835,7 @@ class TransitionShellTest {
      * tree before TR1 the backstop fired first in both (his session: 119 of 139).
      */
     @Test
-    fun onALinkLikeHisTheBackstopWaitsForTheInHalfsBody_TR1(): Unit = runBlocking {
+    fun onALinkLikeHisTheBackstopWaitsForTheInHalfsBody_TR1(): Unit = virtualTest {
         for ((outLate, inExtra) in listOf(195L to 0L, 297L to 240L)) {
             val r = Rig(stage = 5, paced = true)
             try {
@@ -870,7 +865,7 @@ class TransitionShellTest {
     /** C3 TR1: on that link with RIGHT's in-half body lost, the backstop still ends the run — at RIGHT's out-half body
      *  plus T periods and the allowance, both slots CLOSEd in one image — and belief equals both lenses after. */
     @Test
-    fun onALinkLikeHisALostInHalfBodyEndsBothSlotsAfterTheAllowance_TR1(): Unit = runBlocking {
+    fun onALinkLikeHisALostInHalfBodyEndsBothSlotsAfterTheAllowance_TR1(): Unit = virtualTest {
         val r = Rig(stage = 5, paced = true)
         try {
             r.up()
@@ -899,7 +894,7 @@ class TransitionShellTest {
      *  so it waits for the in half's body as the out-body rule does — the run ends at that body, no CLOSE of slot 3 or of
      *  both under it. (0.83's acks' rule fired first here, as on 119 of his 139.) */
     @Test
-    fun onALinkLikeHisALostOutHalfBodyStillEndsAtTheInHalfsBody_TR1(): Unit = runBlocking {
+    fun onALinkLikeHisALostOutHalfBodyStillEndsAtTheInHalfsBody_TR1(): Unit = virtualTest {
         val r = Rig(stage = 5, paced = true)
         try {
             r.up()
@@ -920,7 +915,7 @@ class TransitionShellTest {
      *  and the out half's end from its PLAY's ack, plus T + 1 periods and its allowance (750 ms, ML1) — both slots CLOSEd in one image;
      *  no waiter stays. The acks are the shell's own `done` rows for the two flushes the run's notes name. */
     @Test
-    fun onALinkLikeHisBothBodiesLostEndAtTheAcksRuleAndTheAllowance_TR1(): Unit = runBlocking {
+    fun onALinkLikeHisBothBodiesLostEndAtTheAcksRuleAndTheAllowance_TR1(): Unit = virtualTest {
         val r = Rig(stage = 5, paced = true)
         try {
             r.up()
@@ -975,10 +970,10 @@ class TransitionShellTest {
     }
 
     @Test
-    fun aNoticeWaitsBehindATransition_DP2(): Unit = runBlocking { noticeBehind(lock = false) }
+    fun aNoticeWaitsBehindATransition_DP2(): Unit = virtualTest { noticeBehind(lock = false) }
 
     @Test
-    fun aNoticeOnTheSilentClockWaitsBehindItsTransition_X2P2(): Unit = runBlocking { noticeBehind(lock = true) }
+    fun aNoticeOnTheSilentClockWaitsBehindItsTransition_X2P2(): Unit = virtualTest { noticeBehind(lock = true) }
 
     // ------------------------------------------------------------- X2P2 item 1: a transition plays in full
     /** The big box's core in panel coordinates: its 120 × 40 less 24 px a side (Depth's in half draws `new` up to 8 px off
@@ -1023,9 +1018,9 @@ class TransitionShellTest {
         release()
         val shown = HashMap<Arm, Int>()
         val atNext = HashMap<Arm, Long>()
-        val t0 = System.currentTimeMillis()
+        val t0 = r.vt.millis()
         while (shown.size < 2) {
-            assertTrue(System.currentTimeMillis() - t0 < 20_000, "the in half never drew a step past the write: $shown, ${r.shell.quiescenceReport()}")
+            assertTrue(r.vt.millis() - t0 < 20_000, "the in half never drew a step past the write: $shown, ${r.shell.quiescenceReport()}")
             for (a in arms) if (a !in shown) {
                 val s = r.sim.motionForTest(a).slots[3]
                 val want = d0.getValue(a) + 1
@@ -1035,10 +1030,10 @@ class TransitionShellTest {
                     if (a in atNext) fail("$a: the in half drew step $want and the box was not on the panel (it had drawn ${d0.getValue(a)} when the write was in the shadow)")
                     fail("precondition ($a): no look found the in half at step $want (it was at ${s.d}) — a run too loaded to see the step after the write")
                 }
-                val since = atNext.getOrPut(a) { System.currentTimeMillis() }
+                val since = atNext.getOrPut(a) { r.vt.millis() }
                 if (every(r, a == Arm.LEFT, false, core) { it != 0 }) { shown[a] = want; continue }
                 // the panel's write may trail the step's count by a moment; at LAND there is no later step to wait for
-                assertTrue(s.drawing || System.currentTimeMillis() - since < 200, "$a: the in half landed at step $want and the box is not on the panel")
+                assertTrue(s.drawing || r.vt.millis() - since < 200, "$a: the in half landed at step $want and the box is not on the panel")
             }
             delay(1)
         }
@@ -1134,18 +1129,18 @@ class TransitionShellTest {
     }
 
     @Test
-    fun anInputWhileTheOutHalfIsOwedShowsAtTheInHalf_X2P2(): Unit = runBlocking { writeDuring(At.OWED) }
+    fun anInputWhileTheOutHalfIsOwedShowsAtTheInHalf_X2P2(): Unit = virtualTest { writeDuring(At.OWED) }
 
     @Test
-    fun anInputWhileTheFrameGoesInShowsAtTheInHalf_X2P2(): Unit = runBlocking { writeDuring(At.FRAME) }
+    fun anInputWhileTheFrameGoesInShowsAtTheInHalf_X2P2(): Unit = virtualTest { writeDuring(At.FRAME) }
 
     @Test
-    fun anInputDuringTheInHalfShowsAtItsNextStep_X2P2(): Unit = runBlocking { writeDuring(At.IN) }
+    fun anInputDuringTheInHalfShowsAtItsNextStep_X2P2(): Unit = virtualTest { writeDuring(At.IN) }
 
     /** X2P2 item 1 (was DP2's "a write that is not his input waits for the in half"): the window's own repaint during the
      *  in half is held by both owners and shows at the in half's next step; the transition plays in full. */
     @Test
-    fun aWriteThatIsNotInputIsHeldAndShownAtTheNextStep_DP2(): Unit = runBlocking { writeDuring(At.IN, input = false) }
+    fun aWriteThatIsNotInputIsHeldAndShownAtTheNextStep_DP2(): Unit = virtualTest { writeDuring(At.IN, input = false) }
 
     // ------------------------------------- X2P2 stage 2 item 1, as C3 X2M0 rules it: a wrap notch under a transition
     /**
@@ -1238,10 +1233,10 @@ class TransitionShellTest {
     }
 
     @Test
-    fun aWrapNotchInABacksFramePhaseIsRefused19AndAppliedAsToday_X2M0(): Unit = runBlocking { wrapNotchUnderABack(frame = true) }
+    fun aWrapNotchInABacksFramePhaseIsRefused19AndAppliedAsToday_X2M0(): Unit = virtualTest { wrapNotchUnderABack(frame = true) }
 
     @Test
-    fun aWrapNotchInABacksInHalfIsRefused19AndAppliedAsToday_X2M0(): Unit = runBlocking { wrapNotchUnderABack(frame = false) }
+    fun aWrapNotchInABacksInHalfIsRefused19AndAppliedAsToday_X2M0(): Unit = virtualTest { wrapNotchUnderABack(frame = false) }
 
     // --------------------------------------------- X2P2 stage 2 item 2: a refused in half whose body comes first
     /** In RIGHT's copy of a batch: the PLAY-AFTER's period made 0 (§5.5's check order: refused 12), in place, before RIGHT
@@ -1265,7 +1260,7 @@ class TransitionShellTest {
      * one, decisions BS.3 and BU A2).
      */
     @Test
-    fun aRefusedInHalfWhoseBodyComesFirstClosesBothSlots_X2P2(): Unit = runBlocking {
+    fun aRefusedInHalfWhoseBodyComesFirstClosesBothSlots_X2P2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -1314,7 +1309,7 @@ class TransitionShellTest {
         r.until("adopted") { r.row() == 1 }
         r.until("Main's cells held behind the notch's motion", 2_000) { r.onLoop { r.shell.comp.deferring } }
         val until = r.onLoop { r.shell.comp.deferUntilMs }
-        assertTrue(System.currentTimeMillis() < until - 100, "the double tap falls inside the wait (${until - System.currentTimeMillis()} ms left)")
+        assertTrue(r.vt.millis() < until - 100, "the double tap falls inside the wait (${until - r.vt.millis()} ms left)")
         val main = r.onLoop { r.shell.comp.truthForTest(false).pix.copyOf() }
         r.doubleTap()
         return until to main
@@ -1343,7 +1338,7 @@ class TransitionShellTest {
      * 3(a)); at rest belief equals both lenses.
      */
     @Test
-    fun theSilentClockRightAfterANotchLandsWhole_X2P2(): Unit = runBlocking {
+    fun theSilentClockRightAfterANotchLandsWhole_X2P2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -1371,14 +1366,14 @@ class TransitionShellTest {
      * clock's truth well before the notch's motion would have ended; at rest belief equals both lenses.
      */
     @Test
-    fun theSilentClockRightAfterANotchLandsWholeAtStage4_X2P2(): Unit = runBlocking {
+    fun theSilentClockRightAfterANotchLandsWholeAtStage4_X2P2(): Unit = virtualTest {
         val r = Rig(stage = 4)
         try {
             r.up()
             r.recording = true
             val (until, main) = lockRightAfterANotch(r)
             r.until("RIGHT's panel is the clock's truth") { !r.onLoop { r.shell.comp.truthForTest(false).pix.contentEquals(main) } && againstTruth(r, false, shadow = false) == null }
-            val at = System.currentTimeMillis()
+            val at = r.vt.millis()
             assertTrue(at < until, "the clock landed whole ${until - at} ms before the notch's motion would have ended (not at its end)")
             r.settle("on the clock")
             r.recording = false
@@ -1396,7 +1391,7 @@ class TransitionShellTest {
      * nothing pending — and no divergence is reported; let go, the in half lands and belief equals both lenses.
      */
     @Test
-    fun aDoneOutHalfStaysOutOfTheAgreementScanWhileItOwns_DP2(): Unit = runBlocking {
+    fun aDoneOutHalfStaysOutOfTheAgreementScanWhileItOwns_DP2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -1431,7 +1426,7 @@ class TransitionShellTest {
      *  only (no image of the frame after it before the CLOSE that ends the transition; the chrome's idle tick may fall
      *  there), and nothing of the frame on RIGHT's panel when the PLAY-AFTER reaches it. */
     @Test
-    fun aSeveralFlushFrameShowsNothingBeforeItsInHalf_DP2(): Unit = runBlocking {
+    fun aSeveralFlushFrameShowsNothingBeforeItsInHalf_DP2(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up()
@@ -1504,7 +1499,7 @@ class TransitionShellTest {
      * held, the PLAY-AFTER, RIGHT's in half drawn to its last step, and belief equal to both lenses after each.
      */
     @Test
-    fun matrixIsATransitionOfEveryTier_DMT(): Unit = runBlocking {
+    fun matrixIsATransitionOfEveryTier_DMT(): Unit = virtualTest {
         val r = Rig(stage = 5)
         try {
             r.up(only("matrix"))
@@ -1550,7 +1545,7 @@ class TransitionShellTest {
      * The Depth effect still reads Global `Depth` (Global 12, w0 at 4: its push back 4 px, its bytes as before).
      */
     @Test
-    fun matrixsTwoHalvesShareOneGridAtTheNearerScreensPlane_X1MX2(): Unit = runBlocking {
+    fun matrixsTwoHalvesShareOneGridAtTheNearerScreensPlane_X1MX2(): Unit = virtualTest {
         for ((app, want) in listOf(4 to listOf(4, 4, 4, 0, 0), 12 to listOf(8, 8, 8, 0, 0))) {
             val r = Rig(stage = 5)
             try {
@@ -1596,7 +1591,7 @@ class TransitionShellTest {
      * in-half period past that body; two screens recorded (the counter in `screenRuns()`); belief equals both lenses.
      */
     @Test
-    fun anEncodeSelectWritesBothHalvesListsWithItsRecordsAndRunsWhole_X2T(): Unit = runBlocking {
+    fun anEncodeSelectWritesBothHalvesListsWithItsRecordsAndRunsWhole_X2T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             r.rows[0].labels = listOf("Window zero" to wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18))
@@ -1682,7 +1677,7 @@ class TransitionShellTest {
      * PLAY-AFTER. Each runs whole.
      */
     @Test
-    fun anEncodeSelectSendsItsInListsWithItsRecordsWhenTheyFit_X2T(): Unit = runBlocking {
+    fun anEncodeSelectSendsItsInListsWithItsRecordsWhenTheyFit_X2T(): Unit = virtualTest {
         val f = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
         val prose = "the quick brown fox jumps over the lazy dog while five wizards box and jump quickly at dawn "
         data class Case(val name: String, val h: Int, val lines: Int, val chars: Int, val gap: Int, val fits: Boolean)
@@ -1738,7 +1733,7 @@ class TransitionShellTest {
      * nothing).
      */
     @Test
-    fun anAtlasChunkQueuedDuringAGlyphRunGoesOnePeriodAfterTheInHalfsBody_X2T(): Unit = runBlocking {
+    fun anAtlasChunkQueuedDuringAGlyphRunGoesOnePeriodAfterTheInHalfsBody_X2T(): Unit = virtualTest {
         for (effect in listOf("encode", "matrix")) {
             val r = Rig(stage = 5, kib256 = true)
             try {
@@ -1748,9 +1743,9 @@ class TransitionShellTest {
                 val atlasEnd0 = r.t.state.value.atlasCapacity
                 // when each atlas write reached RIGHT (the act's own writes lie above the atlas's layout)
                 val atlasAt = java.util.concurrent.CopyOnWriteArrayList<Long>()
-                r.onImage = { a, img -> if (a == Arm.RIGHT && cacheWrites(img).any { it.first < atlasEnd0 }) atlasAt += System.currentTimeMillis() }
+                r.onImage = { a, img -> if (a == Arm.RIGHT && cacheWrites(img).any { it.first < atlasEnd0 }) atlasAt += r.vt.millis() }
                 r.recording = true
-                val t0 = System.currentTimeMillis()
+                val t0 = r.vt.millis()
                 selectAndSettle(r)
                 r.until("the CLOSE of slot 2 reaches RIGHT") { right(r).any { img -> subs(img).any { closeOf(it, 2) } } }
                 r.until("the new face is held") { mono in r.shell.cachedFontsLive }
@@ -1783,7 +1778,7 @@ class TransitionShellTest {
      * groups) — and the tier's default plays (never a refusal he sees).
      */
     @Test
-    fun eachPreconditionLeavesEncodeAndMatrixOutAndSaysWhy_DMT(): Unit = runBlocking {
+    fun eachPreconditionLeavesEncodeAndMatrixOutAndSaysWhy_DMT(): Unit = virtualTest {
         // a 160 KiB session: Encode left out (its lists live in the stage reserve of a 256 KiB session with BIND)
         Rig(stage = 5).let { r -> try {
             r.up(only("encode"))
@@ -1848,7 +1843,7 @@ class TransitionShellTest {
      * met are staged again once the document is in front and idle; a page turn then goes from the strips.
      */
     @Test
-    fun anEncodeActDropsOnlyTheStripsItsListsMeet_X2T(): Unit = runBlocking {
+    fun anEncodeActDropsOnlyTheStripsItsListsMeet_X2T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         val pages = Pages(r.ct)
         r.shell.register(pages)
@@ -1933,7 +1928,7 @@ class TransitionShellTest {
      *    px off (X2T item 5), a wrong sign 16 (item 6). Precondition: in cells under the box.
      */
     @Test
-    fun noLeavingCellUnderANoticeBoxAndEveryArrivingCellOnItsGlyph_X4T(): Unit = runBlocking {
+    fun noLeavingCellUnderANoticeBoxAndEveryArrivingCellOnItsGlyph_X4T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             val f = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
@@ -2058,7 +2053,7 @@ class TransitionShellTest {
      * answered after the first, sent the in lists after the out PLAY.
      */
     @Test
-    fun aQuickSecondEncodeActSendsItsInListsWithItsRecordsDeflated_OM(): Unit = runBlocking {
+    fun aQuickSecondEncodeActSendsItsInListsWithItsRecordsDeflated_OM(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             val f = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
@@ -2121,21 +2116,21 @@ class TransitionShellTest {
      * Precondition: the hold was seen with the run ended (its extra period).
      */
     @Test
-    fun theShellIsNotIdleWhileTheGlyphHoldStands_X4T(): Unit = runBlocking {
+    fun theShellIsNotIdleWhileTheGlyphHoldStands_X4T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             r.rows[0].labels = listOf("Window zero" to wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18))
             r.up(only("encode"))
             r.tap()
             var idleHeld = 0; var extra = 0; var idle = 0
-            val t0 = System.currentTimeMillis()
+            val t0 = r.vt.millis()
             while (true) {
                 when (r.shell.sampleIdle { r.shell.cacheWritesHeldForTest() }) { true -> idleHeld++; false -> idle++; null -> {} }
                 val (phase, held) = r.onLoop { r.shell.transitionPhaseForTest() to r.shell.cacheWritesHeldForTest() }
                 val body = r.notes("transition").any { it.startsWith("in half's last step drawn on RIGHT") }
                 if (phase == null && held && body) extra++
                 if (phase == null && !held && body) break
-                assertTrue(System.currentTimeMillis() - t0 < 30_000, "the run and its hold never ended: ${r.notes("transition").takeLast(4)}")
+                assertTrue(r.vt.millis() - t0 < 30_000, "the run and its hold never ended: ${r.notes("transition").takeLast(4)}")
                 delay(1)
             }
             assertTrue(r.notes("transition").any { it.startsWith("owed: Select Encode") }, "Encode played: ${r.notes("transition")}")
@@ -2150,7 +2145,7 @@ class TransitionShellTest {
      *  no owner of the stage reserve any more: an Encode run's lists drop only the strips they meet and the hold covers
      *  what the owner guarded. */
     @Test
-    fun theHoldIsReleasedAtEveryEndOfAnEncodeRun_X2T(): Unit = runBlocking {
+    fun theHoldIsReleasedAtEveryEndOfAnEncodeRun_X2T(): Unit = virtualTest {
         // the deadline: RIGHT's body lost
         Rig(stage = 5, kib256 = true).let { r -> try {
             r.up(only("encode"))
@@ -2182,7 +2177,10 @@ class TransitionShellTest {
             r.shell.postIdleTick()
             runEnds(r, "the Back ends")
         } finally { r.close() } }
-        // a session start in the middle of the run
+        // a session start in the middle of the run. The rig has no session keeper: the test does the keeper's part
+        // (`ShellKeeper`: the shell stopped at the session's end, the transport too unless the link is kept, then started
+        // again). The in half stays held until the shell is stopped, so no pump sends its PLAY-AFTER into the ended
+        // session and the run's one end is the start's
         Rig(stage = 5, kib256 = true).let { r -> try {
             r.up(only("encode"))
             r.shell.transitionHoldInHalfForTest = true
@@ -2190,9 +2188,13 @@ class TransitionShellTest {
             r.until("the frame phase") { r.onLoop { r.shell.transitionPhaseForTest() } == "FRAME" }
             assertTrue(r.notes("transition").any { it.startsWith("owed: Select Encode") }, "Encode played: ${r.notes("transition")}")
             assertTrue(r.onLoop { r.shell.cacheWritesHeldForTest() }, "held during the run")
-            r.shell.transitionHoldInHalfForTest = false
             assertTrue(r.t.restartSession("test: a session start mid-run"), "the session restarts")
-            r.until("the run ended at the start") { r.onLoop { r.shell.transitionPhaseForTest() } == null }
+            r.until("the session ended") { !r.t.state.value.started }
+            r.shell.stop(stopTransport = !r.t.state.value.linkKept)
+            r.shell.transitionHoldInHalfForTest = false
+            r.shell.start(); r.settle("the new session")
+            val ends = r.notes("transition").filter { it.startsWith("Select Encode ended in ") }
+            assertTrue(ends.size == 1 && ends[0].endsWith(": a session start"), "the run ended at the start: ${r.notes("transition")}")
             assertTrue(!r.onLoop { r.shell.cacheWritesHeldForTest() }, "released at a session start")
         } finally { r.close() } }
     }
@@ -2212,7 +2214,7 @@ class TransitionShellTest {
         suspend fun release() {
             hold.set(false)
             r.until("the link idle before the held reading goes") { r.t.state.value.inFlight == 0 }
-            for (p in held) r.sim.write(Arm.RIGHT, p, System.currentTimeMillis())
+            for (p in held) r.sim.write(Arm.RIGHT, p, r.vt.millis())
             held.clear()
         }
     }
@@ -2244,7 +2246,7 @@ class TransitionShellTest {
      * write behind: "count over", then short readings to a shortfall).
      */
     @Test
-    fun aRecordsWriteUnderACountReadingVoidsIt_X6T(): Unit = runBlocking {
+    fun aRecordsWriteUnderACountReadingVoidsIt_X6T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             visitW0First(r)
@@ -2280,7 +2282,7 @@ class TransitionShellTest {
      * bumps over, the count two writes behind).
      */
     @Test
-    fun anEncodeActsListsWriteUnderACountReadingVoidsIt_X6T(): Unit = runBlocking {
+    fun anEncodeActsListsWriteUnderACountReadingVoidsIt_X6T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         val f = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
         val prose = "the quick brown fox jumps over the lazy dog while five wizards box and jump quickly at dawn "
@@ -2321,7 +2323,7 @@ class TransitionShellTest {
      * Watched to fail on `c637a67b` (a transition's ack did not restart the window: "count short (settled reading 1)").
      */
     @Test
-    fun aReadingRightAfterARecordsWritesAckIsNotSettled_X6T(): Unit = runBlocking {
+    fun aReadingRightAfterARecordsWritesAckIsNotSettled_X6T(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             visitW0First(r)
@@ -2330,7 +2332,7 @@ class TransitionShellTest {
             delay(wm.damage.core.shell.CacheLedger.SETTLE_MS + 300)
             val lastWrite = Files.readAllLines(r.journal).filter { "\"ev\":\"submit\"" in it && ("\"label\":\"ATLAS\"" in it || "\"label\":\"STAGE\"" in it) }
                 .maxOfOrNull { Regex("\"t\":(\\d+)").find(it)!!.groupValues[1].toLong() } ?: 0L
-            assertTrue(System.currentTimeMillis() - lastWrite >= wm.damage.core.shell.CacheLedger.SETTLE_MS, "precondition: no atlas or stage write in the last window")
+            assertTrue(r.vt.millis() - lastWrite >= wm.damage.core.shell.CacheLedger.SETTLE_MS, "precondition: no atlas or stage write in the last window")
             // the next count reading reads one bump short; after the count's first word on it, the answers are true again
             val short = java.util.concurrent.atomic.AtomicBoolean(true)
             (r.t as StartRig).onNotify = { _, p ->
@@ -2364,7 +2366,7 @@ class TransitionShellTest {
      * period after its in-half body, and at rest every program the books count is on both lenses byte for byte.
      */
     @Test
-    fun anEncodeActsListsInTheNoticeSliceTakeItsProgramsOutUntilTheRunEnds_INT083(): Unit = runBlocking {
+    fun anEncodeActsListsInTheNoticeSliceTakeItsProgramsOutUntilTheRunEnds_INT083(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         val f = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
         val prose = "the quick brown fox jumps over the lazy dog while five wizards box and jump quickly at dawn "
@@ -2382,8 +2384,8 @@ class TransitionShellTest {
             val before = r.onLoop { r.shell.noticeProgramRecordsForTest() }
             // when each write that starts inside the slice (the notice lane's: the act's lists start below it) reached RIGHT
             val sliceAt = java.util.concurrent.CopyOnWriteArrayList<Long>()
-            r.onImage = { a, img -> if (a == Arm.RIGHT && cacheWrites(img).any { it.first in slice }) sliceAt += System.currentTimeMillis() }
-            val t0 = System.currentTimeMillis()
+            r.onImage = { a, img -> if (a == Arm.RIGHT && cacheWrites(img).any { it.first in slice }) sliceAt += r.vt.millis() }
+            val t0 = r.vt.millis()
             selectAndSettle(r)
             r.until("the Encode act's in-half body") { noteTimes(r, "in half's last step drawn on RIGHT").any { it >= t0 } }
             r.until("the notice's programs counted again", maxMs = 20_000) { r.onLoop { r.shell.noticeLaneDoneForTest() && r.shell.noticeProgramRecordsForTest().isNotEmpty() } }
@@ -2436,7 +2438,7 @@ class TransitionShellTest {
      * both lenses at rest; and a notice after the act PLAYs only programs the books count, whose bytes both lenses hold at
      * that PLAY. Matrix ("matrix", no lists) is the control: nothing leaves the books, the late ack counts the program.
      */
-    private fun aNoticeProgramsWriteInFlightAtAnAct(effect: String): Unit = runBlocking {
+    private fun aNoticeProgramsWriteInFlightAtAnAct(effect: String): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         val f = wm.damage.core.text.FontSpec(wm.damage.core.text.Face.SYSTEM, 18)
         val prose = "the quick brown fox jumps over the lazy dog while five wizards box and jump quickly at dawn "
@@ -2516,8 +2518,8 @@ class TransitionShellTest {
                 r.until("the $arrival box's timer drew its last step", 10_000) { Arm.entries.all { a -> r.sim.motionForTest(a).slots[2]?.drawing != true } }
                 r.settle("the $arrival timer's end")
                 r.assertOracle("during the $arrival notice, its timer done")
-                val t0 = System.currentTimeMillis()
-                while (r.shell.notifications.current != null && System.currentTimeMillis() - t0 < 20_000) {
+                val t0 = r.vt.millis()
+                while (r.shell.notifications.current != null && r.vt.millis() - t0 < 20_000) {
                     if (r.shell.notifications.focused && !r.shell.notifications.animating) r.shell.postGesture(EvenHubMsg.EV_CLICK)
                     delay(60)
                 }
@@ -2547,7 +2549,7 @@ class TransitionShellTest {
      * front ±1, the tap's Act), and belief equals both lenses. Seeded: the transition pick (Fade), the rig's order.
      */
     @Test
-    fun lateEchoesOfABurstCutByASelectLeaveMainOnTheRowTheRulesApplied_INT083(): Unit = runBlocking {
+    fun lateEchoesOfABurstCutByASelectLeaveMainOnTheRowTheRulesApplied_INT083(): Unit = virtualTest {
         val r = Rig(stage = 5, nRows = 8)
         try {
             r.up(only("fade"))
@@ -2558,7 +2560,7 @@ class TransitionShellTest {
             r.settle("before the burst")
             val r0 = r.row()
             val next = CfwModes.EV_UPROLL                                       // the next row (its stock message: SCROLL_BOTTOM)
-            fun hook(eventId: Int) { val now = System.currentTimeMillis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, eventId.toLong(), 0, now) }
+            fun hook(eventId: Int) { val now = r.vt.millis(); for (a in Arm.entries) r.sim.conformanceInput(a, CfwModes.DEV_RING, eventId.toLong(), 0, now) }
             fun echo(eventId: Int) = r.t.ringStockForTest(wm.damage.core.local.BoundList.stockEvent(eventId)!!)
             val phases = ArrayList<String?>()
             // the burst: four notches, 40 ms apart, their echoes held back by the band
@@ -2615,14 +2617,14 @@ class TransitionShellTest {
      * come back; with none the body was compared first and the defect hid). The act runs whole, no divergence, no keyframe.
      */
     @Test
-    fun aNoticeTimerThenTheSessionsFirstActRunsWhole_INT083(): Unit = runBlocking {
+    fun aNoticeTimerThenTheSessionsFirstActRunsWhole_INT083(): Unit = virtualTest {
         val r = Rig(stage = 5, kib256 = true)
         try {
             r.up()
             val q = kotlinx.coroutines.channels.Channel<Pair<Long, () -> Unit>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-            r.scope.launch { for ((due, f) in q) { val w = due - System.currentTimeMillis(); if (w > 0) delay(w); f() } }
+            r.scope.launch { for ((due, f) in q) { val w = due - r.vt.millis(); if (w > 0) delay(w); f() } }
             val link = r.t as StartRig
-            link.onNotify = { arm, p -> q.trySend(System.currentTimeMillis() + 30 to { link.deliver(arm, p) }); null }
+            link.onNotify = { arm, p -> q.trySend(r.vt.millis() + 30 to { link.deliver(arm, p) }); null }
             r.until("the notice's programs counted") { r.onLoop { r.shell.noticeLaneDoneForTest() && r.shell.noticeProgramRecordsForTest().isNotEmpty() } }
             r.settle("before the notice")
             val kf0 = keyframesIn(r)
