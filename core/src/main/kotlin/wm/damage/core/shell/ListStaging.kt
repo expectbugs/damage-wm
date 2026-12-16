@@ -403,14 +403,17 @@ class ListStaging private constructor(
         }
     }
 
-    /** [g] at ([x0], [y0]) clipped to [clip], its level-0 pixels left as they are; the raw pixels at [lvl] 15, else
-     *  ⌊c·lvl / 15⌋ ([paintRows]). */
+    /** [g] at ([x0], [y0]) clipped to [clip], its level-0 pixels leaving the lens's level as it is; the raw pixels at
+     *  [lvl] 15, else ⌊c·lvl / 15⌋ ([paintRows]). A faint raw pixel (level 0: a host-drawn glyph's edge, a PIECE's) over
+     *  a level-0 pixel at [lvl] 15 is taken raw — the lens shows level 0 either way, and the phone's own paint holds that
+     *  raw value, so a belief without it would differ from the paint where the lens does not and draw it again. */
     private fun rowPicture(pic: Gray8, g: Gray8, x0: Int, y0: Int, clip: Rect, lvl: Int) {
         for (yy in maxOf(clip.y, y0, 0) until minOf(clip.bottom, y0 + g.h, pic.h))
             for (xx in maxOf(clip.x, x0, 0) until minOf(clip.right, x0 + g.w, pic.w)) {
                 val v = g[xx - x0, yy - y0]
                 val c = Pack.level(v)
                 if (c != 0) pic[xx, yy] = if (lvl == 15) v else (c * (lvl and 0x0F) / 15) * 17
+                else if (v != 0 && lvl == 15 && Pack.level(pic[xx, yy]) == 0) pic[xx, yy] = v
             }
     }
 

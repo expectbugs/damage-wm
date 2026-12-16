@@ -986,4 +986,21 @@ class LocalRulesTest {
         R(l = list(), row = 1).let { assertEquals(Verdict.Adopt(0), it.scroll(1, 0, id = CfwModes.EV_DOWNROLL)) }
         R(l = list(ring = true), row = 7).let { assertEquals(Verdict.Act(7), it.tap(1, 7)) }
     }
+
+    /** `FIRMWARE.md` §7.11 "A document": a document's scroll entries step its lines a notch (5) — P3 adopts a report at the
+     *  step and answers one past (n + 1) × |step| as today (`lost-report`). */
+    @Test
+    fun aDocumentsStepIsP3sBound_S2a() {
+        fun doc() = BoundList(0, 0, 10, 8, 1, 400, IntArray(10) { recs[it] }, listOf(
+            BoundList.Entry(0, CfwModes.EV_UPROLL, +5, 16, scroll.at, P, scroll),
+            BoundList.Entry(1, CfwModes.EV_DOWNROLL, -5, 16, scroll.at, P, scroll),
+            BoundList.Entry(2, CfwModes.EV_TAP, 0, 16, press.at, P, press)))
+        R(l = doc(), row = 3).let { assertEquals(Verdict.Adopt(8), it.scroll(1, 8)) }
+        R(l = doc(), row = 8).let { assertEquals(Verdict.Adopt(3), it.scroll(1, 3, id = CfwModes.EV_DOWNROLL)) }
+        R(l = doc(), row = 3).let { r ->
+            r.scroll(1, 9)
+            r.batch()
+            assertEquals("lost-report", r.notes.last { it.first == "snapback" }.second.substringAfter("cause=").substringBefore(' '), "six lines from row 3 with n 0")
+        }
+    }
 }

@@ -3571,7 +3571,7 @@ class Shell(
         stepWindow.clear(); periodSamplesSinceChange = 0          // decisions BF: a staging starts from the fit
         listBindRefusalSaid = null
         stageRecount()
-        note((if (form == wm.damage.core.motion.ListForm.STRIP_WINDOWS) windowStagedWords(ms, st, region, pt) else "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache " +
+        note((if (form != wm.damage.core.motion.ListForm.MAIN_BANDS) windowStagedWords(ms, st, region, pt) else "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache " +
             "(${if (shared) "the shared reserve" else "Main's own region"}): " +
             // the text-row part, first in the region; and the programs behind it, all there is (§8.9)
             (ms.textRows?.let { tr -> "text rows ${tr.bytes.size} B first at ${tr.at}..${tr.end} (two tables, the face block, ${2 * ms.rows} records, ${tr.cutLines} cut line(s)): " +
@@ -3608,7 +3608,9 @@ class Shell(
         val top = region.last + 1
         return "staged — ${ms.bytes} B in ${ms.blobs.size} record(s) at ${ms.start}..${ms.end} of the ${st.cacheSize / 1024} KiB cache: " +
             "${windowList.stagedWords(ms)} — ${ms.rows} ${ms.window?.let { w -> "of ${w.total} rows (from row ${w.rowOf(w.slotAt(0))}, ${w.count} bound) " } ?: "rows "}" + (ms.textRows?.let { tr ->
-                "on text rows (§8.9): ${tr.bytes.size} B (two tables, its own face block ${tr.faces?.bytes?.size} B, ${2 * ms.rows} records, ${tr.cutLines} cut line(s))" +
+                "on text rows (§8.9): ${tr.bytes.size} B (${if (ms.docShape != null) "the row table" else "two tables"}, its own face block ${tr.faces?.bytes?.size} B, " +
+                    "${tr.recs.size} records, ${tr.cutLines} cut line(s))" +
+                    (ms.docShape?.let { d -> ", a document: ${d.visible} lines shown, ${d.step} a notch, ${d.lineH} px a line" } ?: "") +
                     (if (tr.asPixels.isEmpty()) "" else "; ${tr.asPixels.size} of them as pixels (one PIECE of the picture each): ${tr.asPixels.joinToString("; ")}") + ", "
             } ?: "in the window form, the strip ${ms.blobs[0].bytes.size} B in its slot of ${ms.strip.slot} B, ") +
             "${ms.progSlots?.size ?: 1} pan slot(s) of ${ms.progSlot} B${if (ms.progSlots == null) " (no spare: an effect change is a full staging)" else ""}; " +

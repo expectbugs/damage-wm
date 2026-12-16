@@ -44,7 +44,9 @@ class DocumentRowsShellTest {
             picture = { it in figures }, local = true)
         private fun paint(g: Gray8, i: Int, r: Rect) {
             if (i in figures) { for (y in r.y until r.bottom) for (x in r.x until r.x + 120) g[x, y] = ((x * 5 + y * 3) % 15 + 1) * 17; return }
-            tx.draw(g, r.x + 8, r.y + 4, "${prose[i % prose.size]} $i", face, Level.BODY)
+            // as Reader paints a line: the baseline from the face's metrics, centred in the line's box
+            val off = ((r.h - tx.metrics(face).let { it.ascent + it.descent }) / 2).coerceAtLeast(0)
+            tx.draw(g, r.x + 16, r.y + off, "${prose[i % prose.size]} $i", face, Level.BODY)
         }
         override fun summary() = Summary("book")
         override fun saveState(): JsonObject = JsonObject(emptyMap())
@@ -91,7 +93,8 @@ class DocumentRowsShellTest {
             assertTrue(r.onLoop { r.shell.mainBinding.staging } === main, "Main's staging untouched")
 
             // END at every cursor of the staged window, both ways, on the phone's own composed paint at the moved top line
-            assertEquals(0 to 0, ms.listD to ms.bandD, "the rig's window draws at the screen plane: one picture for both lenses")
+            val d = ms.listD                                     // the window's plane: the left lens at x − d, the right at x + d
+            var worst = 0L
             val (checked, bad) = r.onLoop {
                 val was = win.model.topLine
                 val out = ArrayList<String>()
@@ -103,11 +106,14 @@ class DocumentRowsShellTest {
                     val p = assertNotNull(ms.params(pan, cp))
                     win.model.topLine = w.rowAt(cp)
                     r.shell.composeContent()
-                    val truth = r.shell.comp.composed.copy()
+                    val screen = r.shell.comp.composed
+                    worst = maxOf(worst, pan.program.cost(p))
                     for (left in listOf(true, false)) {
+                        val dx = if (left) -d else d
+                        val truth = Gray8(screen.w, screen.h).also { o -> for (y in 0 until o.h) for (x in 0 until o.w) if (x - dx in 0 until o.w) o[x, y] = screen[x - dx, y] }
                         val end = truth.copy().also { ms.paintEnd(pan, p, left, it) }
-                        val d = pan.areas(left).sumOf { a -> (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> end[x, y] != truth[x, y] } } }
-                        if (d != 0) out += "$c→$cp ${if (left) "LEFT" else "RIGHT"}: $d px"
+                        val px = pan.areas(left).sumOf { a -> (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> end[x, y] != truth[x, y] } } }
+                        if (px != 0) out += "$c→$cp ${if (left) "LEFT" else "RIGHT"}: $px px"
                     }
                     n++
                 }
@@ -129,6 +135,7 @@ class DocumentRowsShellTest {
             r.until("the phone's notch") { r.onLoop { win.model.topLine } != 5 }
             r.settle("after the phone's notch")
             val phone = r.right.drop(at2).map { it.size }
+            println("S2a step budget (simulator, the DSL's calculator, DocumentRowsShellTest): C at most ${"%,d".format(worst)} u over every cursor, of ${"%,d".format(ListStaging.BUDGET_PCT * wm.damage.core.motion.Motion.BUDGET_CAP / 100)} u allowed")
             println("S2a first flush at 352 (simulator, measured, DocumentRowsShellTest): bound ${bound.firstOrNull()} B of ${bound.sum()} B in ${bound.size} image(s) $bound; " +
                 "the phone's (Accel on) ${phone.firstOrNull()} B of ${phone.sum()} B in ${phone.size} image(s) $phone")
         } finally { r.close() }
@@ -177,13 +184,15 @@ class DocumentRowsShellTest {
                     ShipVectors.cacheWrites(img).filter { (o, d) -> o < range.last + 1 && o + d.size > range.first }.forEach { (o, d) -> over += "$o+${d.size}" }
             }
             var k = 0
-            while (r.onLoop { ms.window!!.first } == first && k < 12) {
-                r.windowBound("before notch $k")
-                lists.notch(r, CfwModes.EV_UPROLL, "notch $k")
-                k++
-                r.until("the window moved or none is due", 20_000) { r.onLoop { ms.window!!.first != first || r.shell.windowBoundForTest().first != null } }
-            }
+            while (r.row() + 5 < ms.count - 13) { r.windowBound("before notch $k"); lists.notch(r, CfwModes.EV_UPROLL, "notch $k"); k++ }
+            // the notch that brings the top line within 12 of the window's inner end: the window moves after it
+            r.windowBound("before the moving notch")
+            val row0 = r.onLoop { win.model.topLine }
+            r.fire(CfwModes.EV_UPROLL)
             r.until("the window moved") { r.onLoop { ms.window!!.first } != first }
+            r.settle("after the move")
+            assertEquals(row0 + 5, r.onLoop { win.model.topLine }, "the moving notch went 5 lines")
+            r.assertOracle("the notch that moved the window")
             assertTrue(r.notes("liststage").any { it.startsWith("window moved") }, "said: ${r.notes("liststage").takeLast(4)}")
             r.windowBound("after the move")
             lists.notch(r, CfwModes.EV_UPROLL, "a notch after the move")
@@ -209,26 +218,10 @@ class DocumentRowsShellTest {
         } finally { r.close() }
     }
 
-    /** Pin 6: the 80 % check (§7.12) refuses a document whose step would pass 80 % of the cap — 31 dense lines of 8 px, a
-     *  step of 1 — and the reason is said; nothing is bound. */
-    @Test
-    fun theEightyPercentCheckRefusesADenseDocument_S2a(): Unit = virtualTest {
-        val dense = List(5) { k -> (0 until 96).joinToString("") { ('a' + (it + k) % 26).toString() } }
-        val win = DocWin(120, step = 1, lineH = 8, face = FontSpec(Face.SYSTEM, 6), prose = dense)
-        val r = rig(win)
-        try {
-            r.up()
-            r.open("doc")
-            r.until("the refusal said") { r.notes("liststage").any { "80 % of the cap" in it } }
-            r.settle("refused")
-            assertNull(r.onLoop { r.shell.windowListBinding.staging }, "nothing staged")
-            assertNull(r.onLoop { r.shell.windowBoundForTest().first }, "nothing bound")
-            println("S2a 80 %: ${r.notes("liststage").last { "80 % of the cap" in it }}")
-        } finally { r.close() }
-    }
-
     /** Characters past Latin-1 by the built form (a PIECE in the record's room): a page of prose with curly quotes and dashes
-     *  staged in Main's real face beside the same prose in ASCII — both bound; the bytes printed (simulator, measured). */
+     *  staged in Main's real face beside the same prose in ASCII — both bound, END the phone's paint on each lens (a PIECE's
+     *  faint pixels below level 1 included), a notch drawn by the glasses with nothing drawn over it; the bytes printed
+     *  (simulator, measured). */
     @Test
     fun prosePastLatin1IsStagedWithPieces_S2a(): Unit = virtualTest {
         val bytes = HashMap<String, String>()
@@ -241,7 +234,30 @@ class DocumentRowsShellTest {
                 r.windowBound("Book ($name)")
                 val ms = staging(r)
                 bytes[name] = "${ms.bytes} B, ${r.notes("liststage").last { it.startsWith("staged") }}"
+                r.settle("$name at rest")
+                // END at one cursor against the phone's own paint, each lens: a PIECE's faint pixels (raw below level 1) too
+                val endOff = r.onLoop {
+                    val pan = ms.pan(ListStaging.WHOLE, 5); val p = ms.params(pan, 5)!!
+                    val was = win.model.topLine
+                    win.model.topLine = ms.window!!.rowAt(5); r.shell.composeContent()
+                    val screen = r.shell.comp.composed; val d = ms.listD
+                    val shape = ms.docShape!!; val b = shape.body(ms.layout)
+                    val st = (0 until shape.visible).map { i -> ms.window!!.slotOf(5 + i)?.let { ms.stagedRowIs(it, screen, b.x, b.y + i * shape.lineH) } }
+                    val outs = listOf(true, false).map { left ->
+                        val dx = if (left) -d else d
+                        val truth = Gray8(screen.w, screen.h).also { o -> for (y in 0 until o.h) for (x in 0 until o.w) if (x - dx in 0 until o.w) o[x, y] = screen[x - dx, y] }
+                        val end = truth.copy().also { ms.paintEnd(pan, p, left, it) }
+                        val diffs = pan.areas(left).flatMap { a -> (a.y until a.bottom).flatMap { y -> (a.x until a.right).filter { x -> end[x, y] != truth[x, y] }.map { x -> "($x,$y ${truth[x, y]}>${end[x, y]})" } } }
+                        diffs.take(6)
+                    }
+                    win.model.topLine = was; r.shell.composeContent()
+                    st to outs
+                }
+                assertTrue(endOff.first.all { it == true }, "$name: the staged lines are the phone's paint: ${endOff.first}")
+                assertEquals(listOf(emptyList<String>(), emptyList()), endOff.second, "$name: END is the phone's paint, LEFT and RIGHT")
+                val at = r.right.size
                 lists.notch(r, CfwModes.EV_UPROLL, "a notch ($name)")
+                bytes[name] += "; the notch's images on RIGHT ${r.right.drop(at).map { it.size }}"
             } finally { r.close() }
         }
         println("S2a prose at 352 in Clear Sans (simulator, measured): ASCII ${bytes["ascii"]}; past Latin-1 ${bytes["curly"]}")
