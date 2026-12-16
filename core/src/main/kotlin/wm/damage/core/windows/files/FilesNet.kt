@@ -37,7 +37,7 @@ class FilesService(private val p: FilesProvider) : WinService {
             "locations" -> WinService.Answer(buildJsonObject {
                 put("locs", json.encodeToJsonElement(ListSerializer(FLocation.serializer()), p.locations()))
             })
-            // listings ride the BLOB lane (review 2026-09-01 Fi#8): a huge
+            // listings ride the BLOB lane: a huge
             // directory (a Gentoo distfiles dir) overflows the 4 MB control
             // frame and would tear the channel down on every retry
             "list" -> WinService.Answer(blob = json.encodeToString(ListSerializer(FEntry.serializer()),
@@ -78,7 +78,7 @@ class FilesService(private val p: FilesProvider) : WinService {
 class RemoteFilesProvider(
     host: String, port: Int, token: String, scope: CoroutineScope,
     private val onState: (String) -> Unit = {},
-    /** §47: where the last answers live between round trips and across
+    /** Where the last answers live between round trips and across
      *  restarts; null = no cache (tests of the channel alone). */
     cacheDir: java.nio.file.Path? = null,
 ) : FilesProvider, AutoCloseable {

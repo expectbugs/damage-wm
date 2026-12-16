@@ -12,7 +12,7 @@ import wm.damage.core.util.Log
  * file that cannot be parsed at all raises loudly rather than opening empty.
  */
 object Epub {
-    /** A chapter = one spine document that contributed text (2026-08-31): its
+    /** A chapter = one spine document that contributed text: its
      *  CHARACTER offset into [Book.text] — the same monotonic offsets the
      *  reading positions use — and a title from the EPUB's own nav/toc,
      *  falling back to the document's first heading-ish line, then a number. */
@@ -23,7 +23,7 @@ object Epub {
         val author: String,
         val text: String,
         val chapters: List<Chapter> = emptyList(),
-        /** Raw bytes of every image the spine references (2026-08-31), keyed
+        /** Raw bytes of every image the spine references, keyed
          *  by resolved zip path — the [IMG_TOKEN] placeholders in [text] name
          *  these keys. Decoded lazily at layout via the ImageDecoder seam. */
         val images: Map<String, ByteArray> = emptyMap(),
@@ -43,7 +43,7 @@ object Epub {
 
     fun load(path: Path): Book = extract(path, readImages = true, keepMarkup = false).book
 
-    /** One spine document that contributed text (build S1-1, P5): its resolved zip path, its markup with the image
+    /** One spine document that contributed text: its resolved zip path, its markup with the image
      *  tokens in place (the input of [htmlToText]; kept only when asked) and its span of [Book.text]. */
     internal class Part(val path: String, val markup: String?, val offset: Int, val length: Int)
 
@@ -53,7 +53,7 @@ object Epub {
     internal class Extract(val book: Book, val parts: List<Part>, val cover: String?)
 
     /**
-     * Today's text pipeline, whole (build S1-1, P5 moved [load]'s body here unchanged): [readImages] false reads no
+     * The text pipeline, whole ([load] is it with images read and no markup kept): [readImages] false reads no
      * image's bytes (the reader index and the document: the image tokens in the text are the same either way, since a
      * token stands for every reference, read or not); [keepMarkup] keeps each part's markup for the document's walk.
      */
@@ -92,7 +92,7 @@ object Epub {
 
             // manifest id -> href. Real EPUBs use single OR double quotes and
             // sometimes namespace-prefixed tags (<opf:item>) — every miss here
-            // was a SILENTLY dropped chapter in review round 1.
+            // would be a SILENTLY dropped chapter.
             val items = HashMap<String, String>()
             for (m in Regex("""<(?:\w+:)?item\b[^>]*>""").findAll(opf)) {
                 val tag = m.value
@@ -107,7 +107,7 @@ object Epub {
             // Per-document normalize so each contribution's CHARACTER OFFSET in
             // the final text is exact (chapters + reading positions share that
             // coordinate space); joining normalized parts with "\n\n" yields
-            // the same text the old whole-book normalize produced.
+            // the same text a whole-book normalize would produce.
             fun readBytes(name: String): ByteArray? {
                 val e = zip.getEntry(name) ?: zip.getEntry(name.removePrefix("/")) ?: return null
                 return zip.getInputStream(e).readBytes()
@@ -123,7 +123,7 @@ object Epub {
                 val doc = read(urlDecode(norm)) ?: read(norm)
                 if (doc == null) { missing++; continue }
                 // image references become token paragraphs BEFORE the tag
-                // strip (2026-08-31); their bytes are read while the zip is open
+                // strip; their bytes are read while the zip is open
                 val withImages = extractImages(doc, norm.substringBeforeLast('/', ""),
                     if (readImages) ::readBytes else null, images, path)
                 val t = normalize(htmlToText(withImages))
@@ -188,7 +188,7 @@ object Epub {
             }
             else -> {
                 val p = resolvePath(docDir, unescape(src).substringBefore('#'))
-                // build S1-1, P5: no reader, no read (the index and the document hold no image bytes)
+                // no reader, no read (the index and the document hold no image bytes)
                 if (readBytes != null && p !in sink) {
                     val b = readBytes(urlDecode(p)) ?: readBytes(p)
                     when {
@@ -267,9 +267,9 @@ object Epub {
         } else ZipFile(path.toFile()).use { zip ->
             val container = zip.getEntry("META-INF/container.xml")
                 ?.let { zip.getInputStream(it).readBytes().toString(Charsets.UTF_8) }
-            // attr() handles both quote styles — the double-quote-only regex
-            // here silently fell back to the filename on single-quoted
-            // container.xml files (review round 2 #B12)
+            // attr() handles both quote styles — a double-quote-only regex
+            // here would silently fall back to the filename on single-quoted
+            // container.xml files
             val opfPath = container?.let { attr(it, "full-path") }
             val opf = opfPath?.let { p -> zip.getEntry(p)?.let { zip.getInputStream(it).readBytes().toString(Charsets.UTF_8) } }
             val title = opf?.let { xmlText(it, "dc:title") } ?: path.fileName.toString().removeSuffix(".epub")
@@ -326,7 +326,7 @@ object Epub {
         return unescape(s)
     }
 
-    // [htmlToText]'s patterns, shared with the document's markup walk (build S1-1, P5: `EpubDoc`) so that the walk
+    // [htmlToText]'s patterns, shared with the document's markup walk (`EpubDoc`) so that the walk
     // writes the characters this pipeline writes; one place, so an edit here moves both
     internal val DROPPED = Regex("""<(script|style|head|title)\b[\s\S]*?</\1>""", RegexOption.IGNORE_CASE)
     internal val COMMENT = Regex("""<!--[\s\S]*?-->""")
@@ -390,7 +390,7 @@ object Epub {
      * references in 0x80..0x9F, and skipping it is why Adam's real shelf held
      * **14,315** C1 control code points (U+0092 x2362, U+0093/94 x10,577,
      * U+0097 x1345 ...) that NO font can draw — every one a tofu box in the
-     * middle of a sentence (review 2026-09-03). Code points the range leaves
+     * middle of a sentence. Code points the range leaves
      * undefined stay U+FFFD, exactly as the spec says.
      */
     private val CP1252 = mapOf(
@@ -404,7 +404,7 @@ object Epub {
 
     /** A numeric reference to a string — out-of-range or surrogate code points
      *  degrade to U+FFFD instead of throwing the whole book away (one bad
-     *  entity ended an entire load in review round 1). */
+     *  entity would end an entire load). */
     private fun codepoint(cp: Int?): String? = when {
         cp == null -> null
         // U+FFFD is book DATA (the value of a malformed reference), never handed to a draw as itself: the prose is
@@ -427,7 +427,7 @@ object Epub {
 
     /**
      * Fold the characters NONE of the four locked §Type faces can draw onto
-     * what they mean. Measured across the real 58-book shelf on 2026-09-03,
+     * what they mean. Measured across the real 58-book shelf,
      * where Alegreya could not draw 14,365 code points of ordinary prose:
      *
      *  - **U+0080..U+009F (14,315x)** — C1 CONTROLS that are really
@@ -463,7 +463,7 @@ object Epub {
         return out.toString()
     }
 
-    /** One character as [fold] writes it (build S1-1, P5: the document's alignment folds its walk the same way):
+    /** One character as [fold] writes it (the document's alignment folds its walk the same way):
      *  null when [fold] drops it. */
     internal fun foldChar(c: Char): Char? = when {
         c in ZERO_WIDTH -> null

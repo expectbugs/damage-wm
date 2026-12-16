@@ -46,11 +46,11 @@ import wm.damage.core.text.TextRasterizer
 import wm.damage.core.text.Wrap
 import wm.damage.core.util.Log
 
-/** The name the window had before its conversion, kept for the sites that name its type (the test sites, `--selfcheck`). */
+/** A second name for the window, used by the sites that name its type (the test sites, `--selfcheck`). */
 typealias ReaderWindow = ReaderGlasses
 
 /**
- * The compatibility factory (build S1-1 P4, the spec's §2 P4): Reader as it was built before its conversion — a
+ * The compatibility factory: Reader standing alone — a
  * [ReaderCore] over [content], a source over a record of its own in memory, and the glasses' presenter over that. The
  * test sites, `--selfcheck` and the snapshot judge's first arrangement build Reader this way; the hosts build the core
  * on their own record (the PC's, or the phone's working copy).
@@ -72,24 +72,24 @@ fun ReaderWindow(
  *
  * Threading: IO/layout work runs on [bg]; every STATE MUTATION it produces is
  * applied through [ShellServices.runOnShell], so the loop never observes a torn
- * book/topLine/level combination (review round 1). Reading positions are
+ * book/topLine/level combination. Reading positions are
  * per-book CHARACTER offsets — monotonic by construction, so restore lands on
  * the right line — and survive book switches, font rescales and restarts (§9.1).
  *
- * Build S1-1 P4 (`CONTRACT.md` §2.4, §2.6, §11.1): the shelf, each book's place and bookmark and the glasses' Reader
+ * `CONTRACT.md` §2.4, §2.6, §11.1: the shelf, each book's place and bookmark and the glasses' Reader
  * rows are Reader's [core]'s, read through [source] (the PC's record, or the phone's working copy). The fields below
- * stay as this presenter's optimistic state; what it changed goes to the source as ops at today's save points
- * ([saveSubState]: 2 s after input, on leaving the book, at a stop — dec. A.10). Another device's place for the open
- * book never moves the page (dec. A.2): an entry (a session start, the switcher, a restore, an open) takes it, and
+ * stay as this presenter's optimistic state; what it changed goes to the source as ops at the save points
+ * ([saveSubState]: 2 s after input, on leaving the book, at a stop). Another device's place for the open
+ * book never moves the page: an entry (a session start, the switcher, a restore, an open) takes it, and
  * meanwhile the actions level offers `Go there`. The glasses' row (level, cursors, the open book, the folder) and
- * each book's place stay in the local `window.reader` keys in today's shape, unsynced (dec. A.11).
+ * each book's place stay in the local `window.reader` keys, unsynced, in the shape an older build reads.
  */
 class ReaderGlasses(
     private val text: TextRasterizer,
     val core: ReaderCore,
     val source: WindowSource,
     private val bg: CoroutineScope,
-    /** Platform image decoding (2026-08-31, ebook images) — null (tests, a
+    /** Platform image decoding (ebook images) — null (tests, a
      *  host without one) degrades every image to a visible placeholder line. */
     private val images: wm.damage.core.gfx.ImageDecoder? = null,
     /** This device's name in the record (`local` on the PC, `phone` on the phone): a write by it is its own echo. */
@@ -114,33 +114,30 @@ class ReaderGlasses(
     /** Where the chapter picker returns on back: false = it was the first-open
      *  picker (back cancels the open, to the library); true = it was opened
      *  from the actions level (back resumes the page). Double-tap ALWAYS
-     *  backsteps — Adam, 2026-08-31: "start from the beginning" is row 0 of
+     *  backsteps: "start from the beginning" is row 0 of
      *  the list, never a gesture meaning. */
     private var chaptersReturnToBook = false
 
     private var library: List<BookMeta> = emptyList()
     private var libraryState = "loading"
     /** Current library folder ("" = shelf root) — folders are folders
-     *  (archive/REFINEMENT.md §3a, 2026-08-31): a folder is a row, tap descends,
+     *  (archive/REFINEMENT.md §3a): a folder is a row, tap descends,
      *  double-tap ascends. */
     private var folder = ""
     /** Lines per ring notch inside a book (archive/REFINEMENT.md §3b). Default 5 and
-     *  acceleration OFF since 2026-08-31: Adam tried the ramp on glass and
-     *  called it too uneven — "lets just default the scrolling to 5 lines per
-     *  notch - configurable". Both live in the Settings window's Reader
-     *  category now (appSettings), not in the book's actions level. */
+     *  acceleration OFF: the ramp is too uneven on glass, so 5 lines a
+     *  notch, configurable. Both live in the Settings window's Reader
+     *  category (appSettings), not in the book's actions level. */
     private var scrollLines = 5
     private var scrollAccel = false
 
-    /** §2 per-app height (revised 2026-08-31): null = "global" — the default
-     *  for every per-app shadow of a global setting (Adam: "one of the
-     *  per-app options (the default) should be 'use global setting'") — or
-     *  one of ShellSettings.HEIGHTS to override it for Reader only. Adam's
-     *  own state is migrated to 480 (he reads full-panel). */
+    /** §2 per-app height: null = "global" — the default
+     *  for every per-app shadow of a global setting — or
+     *  one of ShellSettings.HEIGHTS to override it for Reader only. */
     private var heightPref: Int? = null
     override val preferredHeight: Int? get() = heightPref
 
-    /** The Settings window's "Reader" category (Adam, 2026-08-31: Settings
+    /** The Settings window's "Reader" category (Settings is
      *  organized by category — Global, then one per app). STABLE instances:
      *  the Settings window matches its staged row by identity. */
     private val settingsRows: List<HostSetting> by lazy {
@@ -153,11 +150,11 @@ class ReaderGlasses(
             HostSetting("Size", listOf("global") + wm.damage.core.shell.ShellSettings.HEIGHTS.map { "$it" },
                 { heightPref?.toString() ?: "global" },
                 { heightPref = it.toIntOrNull() }),   // "global" parses to null
-            // Reset progress (2026-08-31): scroll through the books that hold
+            // Reset progress: scroll through the books that hold
             // a saved position, tap to pick one — the standard adjust grammar
             // (double-tap cancels). Options are computed at adjust time, which
-            // is what the supplier form of HostSetting exists for. D96 item 9:
-            // the pick then ASKS ([askReset]); the resting value picks nothing.
+            // is what the supplier form of HostSetting exists for.
+            // The pick then ASKS ([askReset]); the resting value picks nothing.
             HostSetting("Reset progress", { listOf(trackedLine()) + tracked().map { it.second } }, ::trackedLine, ::askReset),
         )
     }
@@ -169,7 +166,7 @@ class ReaderGlasses(
     private fun tracked(): List<Pair<String, String>> =
         offsets.keys.map { id -> id to (library.firstOrNull { it.id == id }?.title ?: id) }.sortedBy { it.second }
 
-    /** POP P4s (D96 item 9): the one confirm over the Settings row's pick, one step; the book's ID is what it acts on. */
+    /** The one confirm over the Settings row's pick, one step; the book's ID is what it acts on. */
     private fun askReset(title: String) {
         val id = tracked().firstOrNull { it.second == title }?.first
             ?: run { Log.w("reader", "reset progress: no tracked book called '$title'"); return }
@@ -182,7 +179,7 @@ class ReaderGlasses(
 
     private fun resetProgress(id: String, title: String) {
         offsets.remove(id)
-        // S1-1 P4: the record's place goes too; one the record does not hold (a place only in the local copy) has
+        // the record's place goes too; one the record does not hold (a place only in the local copy) has
         // nothing to remove there
         val seen = source.state().itemNamed(ReaderCore.placeItem(id))
         if (seen != null && !seen.gone) source.act(ReaderCore.resetDraft(id))
@@ -206,21 +203,21 @@ class ReaderGlasses(
     private var book: Loaded? = null
     /** Reading position per book id, as CHARACTER offsets (§9.1). */
     private val offsets = HashMap<String, Int>()
-    /** S1-1 P4: one bookmark per book (C§12: the bookmark gains a book id; it was one offset for every book). */
+    /** One bookmark per book (C§12: the bookmark carries a book id). */
     private val bookmarks = HashMap<String, Int>()
     private var openingId: String? = null
 
-    // ---- S1-1 P4: this view's knowledge of the record (shell loop only) ----
+    // ---- this view's knowledge of the record (shell loop only) ----
     /** Per book, the place offset last sent to the source (or taken from it): a save point sends a place that moved
      *  since. Absent = nothing sent, so a place held only locally goes at the next save point. */
     private val sentOff = HashMap<String, Int>()
-    /** L1 C1: per book, the time of the input that moved this view's place (its save point, at most ~2 s after the
+    /** Per book, the time of the input that moved this view's place (its save point, at most ~2 s after the
      *  scroll; kept in the book's local record across a restart). The place op carries it, and another device's place
      *  older than it is neither taken nor offered: the latest input wins here as on the PC. Absent = unknown (0). */
     private val inputAt = HashMap<String, Long>()
     /** Per book, the record's place this view knows to be its own or taken (JsonNull = known removed). A record place
-     *  that is neither is another device's: an entry takes it, and the open book offers `Go there` until then. Kept in
-     *  the `conv` sub-record, so it holds across a process restart. */
+     *  that is neither is another device's: an entry takes it, and the open book offers `Go there` until then. Held in
+     *  memory only: after a restart [placeFrom] notes this device's places from the record again. */
     private val confirmed = HashMap<String, JsonElement>()
     /** Another device's place for the OPEN book, not taken (dec. A.2): the actions level's `Go there` row. */
     private var movedPlace: ReaderAnchor? = null
@@ -229,7 +226,7 @@ class ReaderGlasses(
     private val sentMarks = HashMap<String, Int>()
     private val libCursorAnchor = AnchorCursor()
     private val actCursorAnchor = AnchorCursor()
-    /** §72 (2026-11-08): the one book restore in flight, and its generation. A newer restore
+    /** The one book restore in flight, and its generation. A newer restore
      *  cancels the older, and a result whose generation is not the latest is dropped. */
     @Volatile private var restoreJob: Job? = null
     private val restoreGen = java.util.concurrent.atomic.AtomicInteger(0)
@@ -240,12 +237,12 @@ class ReaderGlasses(
      *  layout ([lineBox]) — the face's ascent + descent plus [LINE_LEADING],
      *  on the 2 px grid: 30 rows at the design size (Alegreya's x-height
      *  normalisation lands the em at ~20 px, whose ink is 28 rows).
-     *  ⚠ It was a constant 30 until review §28 #2, with a guard that REFUSED
-     *  any layout whose ink exceeded it — and at 115 % the ink is 34, at
-     *  130 % 36, so two of the four rungs of the size ladder could not open a
-     *  book at all ("could not open …" on every title). Before that it was
-     *  24, which chopped descenders (2026-08-31): the scroll path renders
-     *  each line into a buffer exactly one box tall. */
+     *  ⚠ Not a constant: at 115 % the ink is 34, at 130 % 36, so a fixed 30
+     *  with a guard that REFUSES any layout whose ink exceeds it leaves two
+     *  of the four rungs of the size ladder unable to open a book ("could
+     *  not open …" on every title), and a box shorter than the ink chops
+     *  descenders: the scroll path renders each line into a buffer exactly
+     *  one box tall. */
     private val fBody = FontSpec(Face.READER, 17)
     private val fBodyB = FontSpec(Face.READER, 17, bold = true)
     private val fSmall = FontSpec(Face.SYSTEM, 13, bold = true)
@@ -265,13 +262,13 @@ class ReaderGlasses(
         val lines: List<Line>,
         val linesPerPage: Int,
         val width: Int,
-        /** The font scale the wrap was measured at (round 4 #10). */
+        /** The font scale the wrap was measured at. */
         val scale: Double,
         /** The line box this layout was measured for — the view, the image
          *  strips and the paint all read it from here, so a rescale mid-read
          *  cannot draw a new box over an old layout. */
         val lineH: Int,
-        /** The book's images (2026-08-31), in reading order: sizes from their headers, pixels only near the place. */
+        /** The book's images, in reading order: sizes from their headers, pixels only near the place. */
         val figs: List<Figure> = emptyList(),
         /** [ReaderGlasses.layoutEpoch] when the wrap started. */
         val epoch: Int = 0,
@@ -282,7 +279,7 @@ class ReaderGlasses(
             val img: Int = -1, val imgRow: Int = 0,
         )
 
-        /** SCR S1b (D114 C 6): an image of the book, [w] x [hInk] on the glass over [rows] line boxes from line [first].
+        /** An image of the book, [w] x [hInk] on the glass over [rows] line boxes from line [first].
          *  [px]: its pixels, scaled, 16 levels, padded to the line boxes — held near the place only ([tendFigures]);
          *  [failed]: they could not be made, and are not asked for again in this layout. Both on the shell's loop only. */
         class Figure(val path: String, val w: Int, val hInk: Int, val rows: Int, val first: Int) {
@@ -319,8 +316,8 @@ class ReaderGlasses(
             else WindowView.DocView(docModel, { b.lines.size }, b.lineH,
                 { g, i, r -> paintBookLine(g, b, i, r) }, { level = Level_.ACTIONS },
                 { scrollLines }, { scrollAccel },
-                // §66: a Loaded is one layout — every line's pixels are fixed for its life, and a
-                // relayout (width, scale, line box) or another book is a new object. SCR S1b: none while a
+                // a Loaded is one layout — every line's pixels are fixed for its life, and a
+                // relayout (width, scale, line box) or another book is a new object. None while a
                 // figure in the staged reach has only its frame
                 contentKey = { if (figuresThere(b)) b else null },
                 picture = { i -> b.lines[i].img.let { it >= 0 && b.figs[it].px != null } })     // a frame is no picture
@@ -360,12 +357,11 @@ class ReaderGlasses(
     }
 
     /**
-     * 🔴 An EMPTY shelf still has one row (review §30, the Files defect one
-     * window over): `ContentKit.paintList` returns immediately on a count of
-     * zero, so the library level drew a cleared band and NOTHING else — no
+     * 🔴 An EMPTY shelf still has one row (as Files' locations list has):
+     * `ContentKit.paintList` returns immediately on a count of zero, so the
+     * library level would draw a cleared band and NOTHING else — no
      * message, no lens — for every state before the first scan lands, for a
-     * library with no books, and for a scan that failed. Main's row said why
-     * the whole time; the window did not.
+     * library with no books, and for a scan that failed.
      */
     private fun libView() = WindowView.ListView(libModel,
         { shelf().let { it.folders.size + it.books.size }.coerceAtLeast(1) },
@@ -409,7 +405,7 @@ class ReaderGlasses(
     }
 
     override fun summary(): Summary {
-        // S1-1 P4 (C§9.7 item 2): while the PC and this device run different builds for Reader, the detail says so
+        // C§9.7 item 2: while the PC and this device run different builds for Reader, the detail says so
         // (each host then reads from its own copy) — in place of the author: the one thing to know
         val builds = buildsLine()
         val b = book ?: return Summary(
@@ -442,7 +438,7 @@ class ReaderGlasses(
     override fun back(): Boolean = when (level) {
         Level_.ACTIONS -> { level = Level_.BOOK; true }
         Level_.CHAPTERS -> {
-            // double-tap always backsteps (Adam, 2026-08-31): from the
+            // double-tap always backsteps: from the
             // first-open picker it cancels the open back to the shelf; from
             // the actions route it resumes the page unchanged
             if (chaptersReturnToBook) {
@@ -487,24 +483,24 @@ class ReaderGlasses(
 
     override fun onRegistered(ctx: ShellServices) {
         attach(ctx)
-        // the Main lens read "library loading" from boot until the window
-        // was first opened — a claim about a scan nobody had started (review
-        // §28 #5). Scan now; the activation re-scan below is skipped while
-        // this one is still in flight. §72: and so is this one — the keeper
-        // registers again on EVERY start attempt, and the PC's standby used
-        // to walk the whole shelf once per failed start
+        // without a scan here the Main lens would read "library loading" from boot until
+        // the window is first opened — a claim about a scan nobody had started.
+        // Scan now; the activation re-scan below is skipped while
+        // this one is still in flight. And so is this one — the keeper
+        // registers again on EVERY start attempt, and the PC's standby would
+        // walk the whole shelf once per failed start
         if (!scanRunning()) refreshLibrary()
     }
 
     override fun onActivate(ctx: ShellServices, from: ActivationSource) {
         attach(ctx)
-        // Adam's rule, 2026-09-04 (HOLDEM.md §3): from MAIN the window shows
+        // HOLDEM.md §3: from MAIN the window shows
         // its ROOT — the shelf — while the reading position stays exactly
         // where it is (it lives in the per-book sub-records, so tapping the
         // book again lands on the same line). Every other source resumes.
-        // S1-1 P4 (dec. A.2): every other source is an entry, and takes another device's place for the open book
+        // every other source is an entry, and takes another device's place for the open book
         if (from == ActivationSource.MAIN) goRoot() else enterOpenBook()
-        // always re-scan on activation (round 3 R2): the scan is what keeps
+        // always re-scan on activation: the scan is what keeps
         // the host-link banner truthful, and the shelf stays up while it runs
         // — unless one is in flight already (the registration scan)
         if (!scanRunning()) refreshLibrary()
@@ -534,11 +530,11 @@ class ReaderGlasses(
     }
 
     private var fontScale = 1.0
-    /** Bumped every time the shell says the typography — or the layout metric (`HANDOFF.md` §73) —
+    /** Bumped every time the shell says the typography — or the layout metric —
      *  changed. A wrap captures it when it STARTS (`layoutBook` runs off the loop) and
      *  [ensureCurrentLayout] compares: width and scale alone do not move when the Cached text
-     *  row or a face does, and a book whose open or restore was in flight then landed wrapped by
-     *  the old measure, with nothing to re-derive it (`relayoutOpenBook` had no book yet). */
+     *  row or a face does, and a book whose open or restore is in flight would then land wrapped by
+     *  the old measure, with nothing to re-derive it (`relayoutOpenBook` has no book yet). */
     @Volatile private var layoutEpoch = 0
 
     override fun onFontScaleChanged(scale: Double) {
@@ -556,7 +552,7 @@ class ReaderGlasses(
 
     /** A layout that just landed was measured for an older width or scale
      *  (the setting moved while it was wrapping): re-wrap once more rather
-     *  than draw lines that overrun their rects (round 4 #10). */
+     *  than draw lines that overrun their rects. */
     private fun ensureCurrentLayout() {
         val b = book ?: return
         if (b.width != (services?.docContentWidth() ?: b.width) || b.scale != fontScale || b.epoch != layoutEpoch) relayoutOpenBook()
@@ -573,18 +569,18 @@ class ReaderGlasses(
             try {
                 val re = layoutBook(b.meta, b.book)
                 services?.runOnShell {
-                    // identity guard (#B8): a late completion must not replace a
+                    // identity guard: a late completion must not replace a
                     // book the user has since switched to; and of two racing
                     // relayouts of the SAME book only the NEWEST request applies
-                    // (round 3 R1: first-completion-wins kept the stale wrap)
+                    // (first-completion-wins would keep the stale wrap)
                     if (book !== b || gen != layoutGen) return@runOnShell
                     book = re
                     // the CURRENT offset, not the pre-wrap capture: a place
                     // from the record applied mid-wrap must survive the
-                    // completion (review 2026-09-01 F8 — the stale capture
-                    // then wrote over the newer place via rememberPosition)
+                    // completion (the stale capture
+                    // would write over the newer place via rememberPosition)
                     docModel.topLine = re.lineAtOffset(offsets[b.meta.id] ?: keep)
-                    // fix round 1, ruling 1.2: the new line's start is not a place he made — a relayout sends nothing
+                    // the new line's start is not a place he made — a relayout sends nothing
                     seat(re)
                     ensureCurrentLayout()
                     services?.requestRender(this@ReaderGlasses)
@@ -596,11 +592,11 @@ class ReaderGlasses(
     }
 
     // ------------------------------------------------------------------ library
-    /** §72: the library scan in flight is the core's own job ([ReaderCore.scanRunning]): a completion lost at a
-     *  session's end (drained behind a Shutdown) must not stop every later scan (the second review's finding). */
+    /** The library scan in flight is the core's own job ([ReaderCore.scanRunning]): a completion lost at a
+     *  session's end (drained behind a Shutdown) must not stop every later scan. */
     private fun scanRunning(): Boolean = core.scanRunning()
 
-    /** §72: the content source found a changed listing (a book added on the PC): scan again,
+    /** The content source found a changed listing (a book added on the PC): scan again,
      *  unless a scan is already on its way. Any thread. */
     fun libraryChanged() {
         if (!scanRunning()) refreshLibrary()
@@ -611,7 +607,7 @@ class ReaderGlasses(
         core.refreshLibrary()       // a failed re-scan keeps the shelf we have (the core's)
     }
 
-    /** The core's scan result, on its thread: keyed (§72) — a listing supersedes the older ones; while no session
+    /** The core's scan result, on its thread: keyed — a listing supersedes the older ones; while no session
      *  is live only the latest is held. */
     private val onShelf: (List<BookMeta>, String) -> Unit = { lib, state ->
         services?.runOnShell("reader.library") {
@@ -634,7 +630,7 @@ class ReaderGlasses(
         override fun answered(op: Op, answer: Answer) {
             val s = services
             if (s == null) {
-                // fix round 2, ruling 1.7: a refusal for good is never told to no one (no notice is kept for it)
+                // a refusal for good is never told to no one (no notice is kept for it)
                 if (answer is Answer.Refused && answer.code != Answer.RETRY)
                     Log.e("reader", "the record refused ${op.action} of ${op.targets} before the shell started: ${answer.reason}")
                 return
@@ -707,7 +703,7 @@ class ReaderGlasses(
     private fun commitLibrary(i: Int) {
         val s = shelf()
         // the placeholder row: a tap asks again rather than doing nothing at
-        // all (review §30 — no silent no-ops)
+        // all (no silent no-ops)
         if (shelfIsEmpty()) {
             // read the branch BEFORE mutating `folder`, or climbing out of a
             // top-level folder reports the other branch's message
@@ -715,8 +711,8 @@ class ReaderGlasses(
             if (climbing) { folder = folder.substringBeforeLast('/', ""); libModel.cursor = 0 }
             else if (!scanRunning()) refreshLibrary()
             // short enough for the status bar's op cell to say it WHOLE: the
-            // cell is 128 px and "reading the shelf again" arrived as
-            // "reading the ▸" (review §30, seen live)
+            // cell is 128 px and "reading the shelf again" would arrive as
+            // "reading the ▸" (seen live)
             services?.setOperation(if (climbing) "back to the shelf" else "rescanning")
             services?.requestRender(this)
             return
@@ -731,14 +727,14 @@ class ReaderGlasses(
         val meta = s.books.getOrNull(i - s.folders.size) ?: return
         if (!startOpen(meta)) {
             // a tap while another book is opening must SAY so, not no-op
-            // (R2#20f — the deep-link path already reports; this one didn't)
+            // (as the deep-link path reports)
             services?.setOperation("still opening the previous book…")
         }
     }
 
     /** Open [meta] — the commit path and the §16.1 deep link share it.
      *  False = another open is in flight (the caller reports it; a silent
-     *  no-op here made a deep link claim success — review 2026-09-01 F7). */
+     *  no-op here would make a deep link claim success). */
     private fun startOpen(meta: BookMeta): Boolean {
         if (openingId != null) return false
         openingId = meta.id
@@ -753,14 +749,13 @@ class ReaderGlasses(
                 services?.runOnShell {
                     if (openingId != meta.id) {
                         // user backed out — cancelled. The op cell must not keep
-                        // narrating a load that no longer matters (round 3 R3),
+                        // narrating a load that no longer matters,
                         // but only if nothing NEWER is loading or reading
-                        // (round 4 #9)
                         if (openingId == null && level == Level_.LIBRARY) services?.setOperation("idle")
                         return@runOnShell
                     }
                     openingId = null
-                    // S1-1 P4: an open is an entry (dec. A.2): another device's place for this book is taken now
+                    // an open is an entry: another device's place for this book is taken now
                     takeShared(meta.id)
                     movedPlace = null
                     book = loaded
@@ -770,7 +765,7 @@ class ReaderGlasses(
                     docModel.topLine = loaded.lineAtOffset(saved ?: 0)
                     seat(loaded)
                     // FIRST open of a book with real chapters: pick where to
-                    // start (2026-08-31). Row 0 is "From the beginning";
+                    // start. Row 0 is "From the beginning";
                     // double-tap backs out to the shelf, never a shortcut.
                     if (saved == null && loaded.book.chapters.size >= 2) {
                         level = Level_.CHAPTERS
@@ -787,9 +782,9 @@ class ReaderGlasses(
             } catch (e: Exception) {
                 Log.e("reader", "open ${meta.title} failed", e)
                 // a cached copy whose BYTES cannot be read (a cut or damaged
-                // file) is dropped so the next attempt refetches (round 3 R5);
+                // file) is dropped so the next attempt refetches;
                 // a deterministic parse failure is kept — refetching the same
-                // bytes cannot change the outcome (round 4 #2)
+                // bytes cannot change the outcome
                 if (e is java.io.IOException) {
                     try { content.invalidate(meta.id) } catch (i: Exception) {
                         Log.w("reader", "cache invalidate failed: ${i.message}")
@@ -811,14 +806,14 @@ class ReaderGlasses(
     /**
      * Wrap the whole book once per (width, scale) — off the shell loop, with
      * the op cell narrating. Line offsets advance CUMULATIVELY so they are
-     * monotonic (binary-search-safe); an indexOf-based mapping drifted on
-     * repeated prefixes (review round 1).
+     * monotonic (binary-search-safe); an indexOf-based mapping would drift on
+     * repeated prefixes.
      */
     private fun layoutBook(meta: BookMeta, b: Epub.Book): Loaded {
         val width = (services?.docContentWidth() ?: 560).coerceAtLeast(120)
         val scale = fontScale
         val epoch = layoutEpoch          // before the first measure: a change during the wrap makes this layout stale
-        // The line box follows the face at THIS scale (§28 #2). The descender
+        // The line box follows the face at THIS scale. The descender
         // guard stays as a check on the arithmetic: a box that cannot hold
         // its own ink would be clipped by the scroll path's per-line buffers,
         // and that is refused LOUDLY rather than chopped on glass.
@@ -833,7 +828,7 @@ class ReaderGlasses(
         val figs = ArrayList<Loaded.Figure>()
         var paraStart = 0
         for (para in b.text.split("\n\n")) {
-            // an image paragraph (2026-08-31): becomes whole-line strips so
+            // an image paragraph: becomes whole-line strips so
             // scrolling, slides, damage and character offsets all just work
             val imgPath = Epub.imagePath(para)
             if (imgPath != null) {
@@ -847,9 +842,9 @@ class ReaderGlasses(
             val heading = para.length < 60 && para == para.uppercase() && para.any { it.isLetter() }
             // Walk the source as the wrapped lines consume it. A soft break eats
             // one ' ' (or one '\n' at a sub-paragraph boundary); a HARD break
-            // inside an oversize word eats nothing — the old `+1 per line` drifted
-            // past the paragraph end on hard breaks and broke the monotonicity
-            // the binary search depends on (review round 2 #B10).
+            // inside an oversize word eats nothing — a `+1 per line` would drift
+            // past the paragraph end on hard breaks and break the monotonicity
+            // the binary search depends on.
             var pos = 0
             for (l in Wrap.wrap(para, if (heading) fBodyB else fBody, tx, width)) {
                 while (pos < para.length && !para.startsWith(l, pos) &&
@@ -902,7 +897,7 @@ class ReaderGlasses(
     }
 
     /** The one decode in flight: [out] is written once, by the decoding thread, before its message to the loop. The loop
-     *  takes the result from here and not from the message, so a message lost at a session's end (§72) loses nothing. */
+     *  takes the result from here and not from the message, so a message lost at a session's end loses nothing. */
     private class FigDecode(val b: Loaded, val f: Loaded.Figure) { @Volatile var out: Result<Gray8>? = null }
     private var figDecode: FigDecode? = null
 
@@ -924,7 +919,7 @@ class ReaderGlasses(
     }
 
     /**
-     * SCR S1b (D114 C 6): pixels for the figures within two screens of the place (or within the staged reach, where that is
+     * Pixels for the figures within two screens of the place (or within the staged reach, where that is
      * further), the nearest first, ONE decode at a time and off the loop; dropped beyond six screens. Asked at every look
      * at the view and every painted line (Feed's and Files' way), so wherever the place moves the next one is asked; it
      * changes nothing that is on screen.
@@ -1012,15 +1007,15 @@ class ReaderGlasses(
         if (line.text.isEmpty()) return
         val f = if (line.heading) fBodyB else fBody
         val lv = if (line.heading) Level.HEAD else Level.BODY
-        // baseline from the REAL metrics, centred in the box (2026-08-31 —
-        // the hardcoded +2 assumed the glyphs fit, which is exactly what
-        // chopped the descenders when they did not)
+        // baseline from the REAL metrics, centred in the box (a hardcoded +2
+        // would assume the glyphs fit, which is exactly what
+        // chops the descenders when they do not)
         val m = tx.metrics(f)
         val off = ((b.lineH - (m.ascent + m.descent)) / 2).coerceAtLeast(0)
         // the book's own prose is dynamic text too: substitute-not-tofu, and
         // FIT it — the wrap measured the raw string, so a substituted glyph of a
-        // different width must be marked rather than pushed past the line rect
-        // (review 2026-09-03). maxW is exactly the wrap width (docContentWidth).
+        // different width must be marked rather than pushed past the line rect.
+        // maxW is exactly the wrap width (docContentWidth).
         drawFit(g, r.x + 16, r.y + off, line.text, lv, f, r.w - 32)
     }
 
@@ -1029,7 +1024,7 @@ class ReaderGlasses(
         val b = book ?: return listOf("Library" to "back to the shelf")
         val pct = (docModel.topLine * 100 / maxOf(1, b.lines.size - 1))
         val bm = bookmarks[b.meta.id]
-        // S1-1 P4 (dec. A.2): while another device's place for this book stands, untaken, `Go there` comes first
+        // while another device's place for this book stands, untaken, `Go there` comes first
         val go = goThere(b)?.let { m -> listOf("Go there" to "p.${b.pageOf(b.lineAtOffset(m.offset))} · ${movedWho()}") }
         return (go ?: emptyList()) + listOf(
             "Resume" to "back to the page",
@@ -1066,7 +1061,7 @@ class ReaderGlasses(
     private fun paintActRow(g: Gray8, i: Int, r: Rect, dim: Boolean) {
         // getOrNull, like every other row painter here: the action list SHRINKS
         // when the book closes, and a paint that throws leaves the content
-        // half-drawn with no damage hint (the L1 class)
+        // half-drawn with no damage hint
         val (name, detail) = actions().getOrNull(i) ?: return
         tx.draw(g, (r.x + 32) / 4 * 4, (r.y + 7) / 2 * 2, name, fSmall, Level.DIM)
         drawFit(g, r.x + 240, r.y + 5, detail, Level.BODY, fRow, r.right - 24 - (r.x + 240))
@@ -1104,7 +1099,7 @@ class ReaderGlasses(
                 level = Level_.BOOK
             }
             "Bookmark here" -> {
-                // per book from S1-1 (C§12); it reaches the record at the next save point
+                // per book (C§12); it reaches the record at the next save point
                 bookmarks[b.meta.id] = b.lines[docModel.topLine.coerceIn(0, b.lines.size - 1)].offset
                 level = Level_.BOOK
             }
@@ -1120,7 +1115,7 @@ class ReaderGlasses(
         }
     }
 
-    // ------------------------------------------------------------------ the record (S1-1 P4)
+    // ------------------------------------------------------------------ the record
     /**
      * The record's state into this view: another device's write is taken where nothing on screen moves — every book
      * but the open one, the glasses' rows, the bookmarks — and for the open book only at an [entry]; meanwhile the
@@ -1137,7 +1132,7 @@ class ReaderGlasses(
         }
         val b = wm.damage.core.app.Record.key(ReaderCore.WINDOW, "bookmark.")
         // this device's own bookmark is taken where this view holds none for its book (a restart: the local copy keeps
-        // only the open book's; L1 R1 RS FIX 2) — the echo of one this view set is skipped, it holds that one already
+        // only the open book's) — the echo of one this view set is skipped, it holds that one already
         for ((k, it) in st.items) if (k.startsWith(b) && (it.by != device || k.removePrefix(b) !in bookmarks)) {
             val id = k.removePrefix(b)
             val v: JsonElement = if (it.gone) JsonNull else it.value
@@ -1161,17 +1156,17 @@ class ReaderGlasses(
         val v: JsonElement = if (it.gone) JsonNull else it.value
         if (it.by == device) {
             confirmed[id] = v
-            // L1 C5: the record (or this device's queued op over it) already holds the local place: nothing to send for
+            // the record (or this device's queued op over it) already holds the local place: nothing to send for
             // it (after a restart this view knows it from the source, so no save point sends it without an input)
             ReaderAnchor.parse((v as? JsonPrimitive)?.contentOrNull)?.offset?.let { o -> if (offsets[id] == o) sentOff.putIfAbsent(id, o) }
-            // the record holds this device's place: another device's place offered for the open book has gone from it
-            // (R1 2.2's class, the focused read's S1). A loss after this offers it again (lost()).
+            // the record holds this device's place: another device's place offered for the open book has gone from it.
+            // A loss after this offers it again (lost()).
             if (movedPlace == null || book?.meta?.id != id) return false
             movedPlace = null
             return level == Level_.ACTIONS
         }
         if (confirmed[id] == v) return false
-        // L1 C1: another device's place older than this view's own input on the book stays out (the PC orders it so)
+        // another device's place older than this view's own input on the book stays out (the PC orders it so)
         if (it.at < (inputAt[id] ?: Long.MIN_VALUE)) return false
         val openNow = book?.meta?.id == id
         if (!take) {
@@ -1226,8 +1221,8 @@ class ReaderGlasses(
     /**
      * The open book [b]'s page was just set from its place by an entry (an open, a restore, a place taken): the place
      * becomes the start of the line the page shows — what the next save point would record — and that is not a change
-     * this view makes, so it is not sent. Without this a taken place went back to the record a few characters earlier
-     * at the next save point: a write no input made.
+     * this view makes, so it is not sent. Without this a taken place would go back to the record a few characters
+     * earlier at the next save point: a write no input made.
      */
     private fun seat(b: Loaded) {
         val id = b.meta.id
@@ -1271,8 +1266,8 @@ class ReaderGlasses(
     private val sentRowVal = HashMap<String, JsonElement>()
     private val sentMarkVal = HashMap<String, JsonElement>()
 
-    /** What this view changed since it last sent, as ops (dec. A.10: at today's save points only). Each returns at
-     *  once; the source answers later ([onAnswer]). A place carries the time of the input that moved it (L1 C1; 0 for
+    /** What this view changed since it last sent, as ops (at the save points only). Each returns at
+     *  once; the source answers later ([onAnswer]). A place carries the time of the input that moved it (0 for
      *  one restored without it: it then applies only where the record holds no later place). */
     private fun sendChanges() {
         val st = source.state()
@@ -1308,7 +1303,7 @@ class ReaderGlasses(
         }
     }
 
-    /** An answer to one of this view's ops, on the shell loop (C§4.4). L1 C1: no answer says a later input stands; the
+    /** An answer to one of this view's ops, on the shell loop (C§4.4). No answer says a later input stands; the
      *  state does, and the open book then offers `Go there`. */
     private fun onAnswer(op: Op, a: Answer) {
         if (op.window != ReaderCore.WINDOW) return
@@ -1339,9 +1334,9 @@ class ReaderGlasses(
     private fun who(device: String): String = when (device) {
         wm.damage.core.app.Peer.LOCAL.device -> "the PC"
         wm.damage.core.app.Peer.PHONE.device -> "the phone"
-        "migration" -> "an earlier build"      // S1-1's one-time migration wrote his first places as this device
+        "migration" -> "an earlier build"      // a one-time migration wrote the first places under this device name
         "" -> "another device"
-        // fix round 1, ruling 1.4: a browser's device id is `web-` and six hex digits (`web/Devices.kt`)
+        // a browser's device id is `web-` and six hex digits (`web/Devices.kt`)
         else -> if (device.startsWith("web-")) "a browser" else device
     }
 
@@ -1349,7 +1344,7 @@ class ReaderGlasses(
         java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalTime().let { "%d:%02d".format(it.hour, it.minute) }
 
     // ------------------------------------------------------------------ persist
-    /** The glasses' row (dec. A.11: local, unsynced, today's shape — also the copy an older build reads). */
+    /** The glasses' row (local, unsynced, in the shape an older build reads). */
     override fun saveState(): JsonObject = buildJsonObject {
         rememberPosition()
         put("level", level.name)
@@ -1365,13 +1360,13 @@ class ReaderGlasses(
         put("scrollLines", scrollLines)
         put("scrollAccel", scrollAccel)
         put("heightPref", heightPref ?: 0)   // 0 = global
-        // per-book positions moved to SUB-RECORDS (§16.4a, 2026-09-01);
-        // the whole-map is still written for an older build's restore
+        // per-book positions live in SUB-RECORDS;
+        // the whole-map is written too, for an older build's restore
         put("offsets", buildJsonObject { for ((k, v) in offsets) put(k, v) })
     }
 
-    /** The save point (dec. A.10): what this view changed goes to the source as ops, then the local copy in today's
-     *  shape — one record per book (§16.4a), with the time of the input that moved it (L1 C1). */
+    /** The save point: what this view changed goes to the source as ops, then the local copy — one record per
+     *  book, with the time of the input that moved it. */
     override fun saveSubState(): Map<String, JsonObject> {
         rememberPosition()
         sendChanges()
@@ -1385,13 +1380,13 @@ class ReaderGlasses(
 
     /** A per-book record at a session start (this device's own copy; Reader's places are the PC's record). An empty blob is
      *  the removal tombstone: the map entry goes, and the OPEN book closes so it counts as a first open again. The
-     *  `conv` record S1-1 wrote beside them (the migration's ledger) is no longer read. */
+     *  `conv` record beside them (a one-time migration's ledger) is not read. */
     override fun restoreSubState(subKey: String, state: JsonObject) {
         if (!subKey.startsWith("book.")) return
         val id = subKey.removePrefix("book.")
         val off = state["off"]?.jsonPrimitive?.intOrNull
         if (off == null) {
-            inputAt.remove(id)                    // its input time goes with the place (L1 R1 RS NOTE 5)
+            inputAt.remove(id)                    // its input time goes with the place
             if (offsets.remove(id) != null && book?.meta?.id == id) {
                 book = null
                 docModel.topLine = 0
@@ -1404,7 +1399,7 @@ class ReaderGlasses(
         offsets[id] = off
         state["at"]?.jsonPrimitive?.longOrNull?.let { inputAt[id] = it } ?: inputAt.remove(id)
         val b = book
-        // any level with this book loaded (review 2026-09-01 F9): parked at
+        // any level with this book loaded: parked at
         // ACTIONS/CHAPTERS, a stale topLine would be re-stamped by the next
         // rememberPosition and revert the newer progress
         if (b != null && b.meta.id == id) {
@@ -1421,8 +1416,8 @@ class ReaderGlasses(
         if (!target.startsWith("book:")) return false
         val id = target.removePrefix("book:")
         if (id.isEmpty()) return false
-        // an in-flight open refuses HONESTLY (false → the shell reports it);
-        // claiming success while doing nothing was review 2026-09-01 F7
+        // an in-flight open refuses HONESTLY (false → the shell reports it),
+        // never claiming success while doing nothing
         library.firstOrNull { it.id == id }?.let { return startOpen(it) }
         // library not loaded (a hand-off right after activation): resolve it
         // off-loop, then open — guarded like every async completion here
@@ -1431,7 +1426,7 @@ class ReaderGlasses(
         services?.setOperation("finding book")
         bg.launch(Dispatchers.IO) {
             val meta = try {
-                // the core's lookup (S1-1 P4): §72, a cached listing that misses asks the source itself
+                // the core's lookup: a cached listing that misses asks the source itself
                 (core.resolve(target) as? ReaderCore.Resolved.Book)?.meta
             } catch (e: Exception) {
                 Log.e("reader", "deep-link library scan failed", e)
@@ -1440,7 +1435,7 @@ class ReaderGlasses(
             services?.runOnShell {
                 if (openingId != id) {
                     // abandoned scan: the op cell must not keep saying
-                    // "finding book" (R3s#10) — same shape as startOpen's
+                    // "finding book" — same shape as startOpen's
                     if (openingId == null && level == Level_.LIBRARY) services?.setOperation("idle")
                     return@runOnShell
                 }
@@ -1466,7 +1461,7 @@ class ReaderGlasses(
         scrollLines = (state["scrollLines"]?.jsonPrimitive?.intOrNull ?: 5).coerceIn(1, 8)
         scrollAccel = state["scrollAccel"]?.jsonPrimitive?.booleanOrNull ?: false
         heightPref = when (val h = state["heightPref"]?.jsonPrimitive?.intOrNull) {
-            null -> // legacy key from the same-day earlier shape: true meant full panel
+            null -> // an older shape's key: true meant full panel
                 if (state["fullHeight"]?.jsonPrimitive?.booleanOrNull == true) 480 else null
             0 -> null
             else -> wm.damage.core.shell.ShellSettings.HEIGHTS.minByOrNull { kotlin.math.abs(it - h) }
@@ -1475,14 +1470,14 @@ class ReaderGlasses(
         val lvl = state["level"]?.jsonPrimitive?.contentOrNull
         // the copy's one bookmark belongs to the book it names (C§12); the record's, when it holds one, wins below
         state["bookmark"]?.jsonPrimitive?.intOrNull?.takeIf { it >= 0 && !id.isNullOrEmpty() }?.let { bookmarks.putIfAbsent(id!!, it) }
-        // The legacy whole-map (`offsets`) is not read (dec. A.13): the per-book records restored before this call
+        // The legacy whole-map (`offsets`) is not read: the per-book records restored before this call
         // hold every place.
-        // S1-1 P4: a session start is an entry (dec. A.2): the record's state comes in, the open book's place included
+        // a session start is an entry: the record's state comes in, the open book's place included
         fromSource(source.state(), entry = true)
         if (library.isNotEmpty() && level == Level_.LIBRARY) libCursorAnchor.resolve(shelfIds())?.let { libModel.cursor = it }
-        // P7 item 6 (OS-5): a session start on the SAME instance with this book open (every link end, Silent wake and
-        // rebuild) ran the job below — the library, the file, the parse and the whole layout, on IO — and `apply` then
-        // dropped the result ("superseded"). The open book is the restore; nothing to do (the style path's sibling, §73)
+        // a session start on the SAME instance with this book open (every link end, Silent wake and rebuild) would
+        // run the job below — the library, the file, the parse and the whole layout, on IO — and `apply` would then
+        // drop the result ("superseded"). The open book is the restore; nothing to do (as on the style path)
         if (book?.meta?.id == id && (level == Level_.BOOK || level == Level_.ACTIONS)) {
             movedPlace = null
             return
@@ -1491,11 +1486,11 @@ class ReaderGlasses(
         // at the exact LEVEL we were in (ACTIONS included — losing the level is
         // the Tmux failure class §9.1 #1 names).
         if (!id.isNullOrEmpty() && (lvl == "BOOK" || lvl == "ACTIONS")) {
-            // §72 (2026-11-08): ONE book restore in flight. A newer restore (the next session's,
+            // ONE book restore in flight. A newer restore (the next session's,
             // a keeper retry's) cancels this one between its steps, and a
-            // result that finished anyway is dropped by generation. Every failed start of the
-            // PC's standby used to leave one more whole laid-out book queued behind a loop that
-            // never ran (5.4 MB a time in the measurement; the PC's heap was gone in 845).
+            // result that finished anyway is dropped by generation. Without it every failed start of the
+            // PC's standby would leave one more whole laid-out book queued behind a loop that
+            // never runs (measured: 5.4 MB a time; the PC's heap was gone in 845).
             val gen = restoreGen.incrementAndGet()
             restoreJob?.cancel()
             restoreJob = bg.launch(Dispatchers.IO) {
@@ -1510,7 +1505,7 @@ class ReaderGlasses(
                     ensureActive()
                     val loaded = layoutBook(meta, parsed)
                     ensureActive()
-                    // apply-only-if-idle (#B8): a slow restore must never yank
+                    // apply-only-if-idle: a slow restore must never yank
                     // the user out of something they started doing meanwhile
                     fun apply() {
                         if (level != Level_.LIBRARY || openingId != null || book != null) {
@@ -1526,8 +1521,8 @@ class ReaderGlasses(
                         val saved = offsets[id]
                         if (saved == null && loaded.book.chapters.size >= 2) {
                             // the position vanished while we were reopening (a
-                            // progress-RESET racing this restore — review
-                            // 2026-09-01 F9): honor the reset
+                            // progress-RESET racing this restore): honor
+                            // the reset
                             // — first-open chapter picker, not page 1 in BOOK
                             docModel.topLine = 0
                             level = Level_.CHAPTERS
@@ -1543,7 +1538,7 @@ class ReaderGlasses(
                         }
                         ensureCurrentLayout()
                     }
-                    // keyed (§72): while no session is live only the latest restore's result is held
+                    // keyed: while no session is live only the latest restore's result is held
                     services?.runOnShell("reader.restore") {
                         if (gen != restoreGen.get()) return@runOnShell   // a newer restore owns the book
                         apply()
@@ -1563,7 +1558,7 @@ class ReaderGlasses(
     }
 
     // ------------------------------------------------------------------ helpers
-    /** Through the shared kit (§16.11, 2026-09-01): a cut is ADVERTISED with
+    /** Through the shared kit: a cut is ADVERTISED with
      *  the drawn mark, never silent. The explicit tri calls some rows add on
      *  measured overflow stay (they mark at a custom spot); this closes the
      *  silent-clip paths (chapter and action rows).
@@ -1571,8 +1566,7 @@ class ReaderGlasses(
      *  Every string here is DYNAMIC — book titles, authors, chapter names out
      *  of an EPUB's own toc — so it goes through Draw.dynamic like Main, the
      *  notification box and every other surface: a glyph Alegreya or Clear Sans
-     *  cannot draw becomes a visible '?' and one log line, never silent tofu
-     *  (review 2026-09-03: the Reader was the one window still drawing raw). */
+     *  cannot draw becomes a visible '?' and one log line, never silent tofu. */
     private fun drawFit(g: Gray8, x: Int, y: Int, s: String, lv: Int, f: FontSpec, maxW: Int) {
         wm.damage.core.shell.Draw.fit(g, tx, x, y, wm.damage.core.shell.Draw.dynamic(tx, s, f), lv, f, maxW)
     }
@@ -1585,7 +1579,7 @@ class ReaderGlasses(
         /** Rows of leading in a line box beyond the face's own ink. */
         const val LINE_LEADING = 2
 
-        /** The glasses' Reader rows when the record holds none (today's defaults). */
+        /** The glasses' Reader rows when the record holds none (their defaults). */
         private val DEFAULT_ROWS: Map<String, JsonElement> = mapOf(
             ReaderCore.SCROLL_LINES to JsonPrimitive(ReaderCore.DEFAULT_SCROLL_LINES),
             ReaderCore.SCROLL_ACCEL to JsonPrimitive(false),

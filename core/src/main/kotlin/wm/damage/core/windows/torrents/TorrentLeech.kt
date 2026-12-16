@@ -20,8 +20,8 @@ import wm.damage.core.util.Http
 import wm.damage.core.util.Log
 
 /**
- * The TorrentLeech adapter — Adam's tracker (TORRENTS.md §2, probed live
- * 2026-09-01). Facts it stands on, all observed rather than remembered:
+ * The TorrentLeech adapter — Adam's tracker (TORRENTS.md §2, probed live).
+ * Facts it stands on, all observed rather than remembered:
  *
  *  - login is a form POST to `/user/account/login/` that answers a 302 home
  *    with a session cookie; a failed login shows the form again;
@@ -58,10 +58,10 @@ class TorrentLeech(
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val cookies = LinkedHashMap<String, String>()
     private val lock = Any()
-    /** Re-logins are PACED (R2-P3): a site that answers a page instead of the
+    /** Re-logins are PACED: a site that answers a page instead of the
      *  listing for a while (maintenance) must not get a fresh login per retry. */
     private var lastLoginAt = 0L
-    /** Credentials the site refused latch for the process (R3-P5): the
+    /** Credentials the site refused latch for the process: the
      *  qBittorrent rule — a retrying listing must never become one login
      *  POST per five seconds against an account the site is rejecting. */
     @Volatile private var loginRefused: String? = null
@@ -88,7 +88,7 @@ class TorrentLeech(
             val v = kv.substringAfter('=', "").trim()
             if (k.isEmpty()) continue
             // a deletion (Max-Age=0 / an expiry in the past) removes the cookie
-            // instead of re-sending it forever (review 2026-09-01 C15)
+            // instead of re-sending it forever
             val deleted = parts.drop(1).any { a ->
                 val t = a.trim()
                 (t.startsWith("Max-Age=", ignoreCase = true) && (t.substringAfter('=').trim().toLongOrNull() ?: 1L) <= 0L) ||
@@ -103,7 +103,7 @@ class TorrentLeech(
 
     private fun expiresInPast(s: String): Boolean = try {
         // PHP's Netscape form ("Thu, 01-Jan-1970 00:00:01 GMT") differs from
-        // RFC 1123 only by the hyphens (R2-P5)
+        // RFC 1123 only by the hyphens
         val norm = s.trim().replace(Regex("(\\d{2})-([A-Za-z]{3})-(\\d{4})"), "$1 $2 $3")
         java.time.ZonedDateTime.parse(norm, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
             .toInstant().isBefore(java.time.Instant.now())
@@ -117,7 +117,7 @@ class TorrentLeech(
         try {
             Files.createDirectories(f.parent)
             val tmp = f.resolveSibling(f.fileName.toString() + ".tmp")
-            // created 0600 from the first byte (review 2026-09-01 C14) — the
+            // created 0600 from the first byte — the
             // session cookie is never world-readable, not even for a moment
             try {
                 Files.deleteIfExists(tmp)
@@ -148,7 +148,7 @@ class TorrentLeech(
         if (user.isEmpty() || pass.isEmpty()) throw TlException("TorrentLeech credentials are not configured")
         loginRefused?.let { throw TlException(it) }
         synchronized(lock) {
-            // the pacing lives HERE, on every path into a login (R4-P1): an
+            // the pacing lives HERE, on every path into a login: an
             // empty jar after a failed POST must not post again five seconds later
             if (lastLoginAt != 0L && clock() - lastLoginAt < RELOGIN_PACING_MS) {
                 throw TlException("TorrentLeech login attempted less than a minute ago - not retrying yet")
@@ -165,7 +165,7 @@ class TorrentLeech(
                 val why = "TorrentLeech login failed (HTTP ${r.status}${if (loc.isNotEmpty()) " -> $loc" else ""})"
                 // the LOGIN FORM shown again = the credentials were refused → latched;
                 // any other page (maintenance) or a site error is transient and is
-                // covered by the pacing, never latched (R4-P2)
+                // covered by the pacing, never latched
                 if (r.status == 200 && looksLoggedOut(r)) {
                     loginRefused = "$why - check torrentleechUser/torrentleechPass and restart the service"
                 }
@@ -181,7 +181,7 @@ class TorrentLeech(
             return loc.contains("login", ignoreCase = true)
         }
         if (r.status == 200 && r.contentType.contains("text/html", ignoreCase = true)) {
-            // the WHOLE body (review 2026-09-01 C6): the login form may sit
+            // the WHOLE body: the login form may sit
             // past any prefix on a page with a long head
             val body = r.text()
             return body.contains("user/account/login", ignoreCase = true) &&
@@ -201,8 +201,8 @@ class TorrentLeech(
             val htmlOnJson = wantJson && r.status == 200 && r.contentType.contains("text/html", ignoreCase = true)
             if (looksLoggedOut(r) || htmlOnJson) {
                 if (!retry) throw TlException("TorrentLeech session refused after re-login ($path)")
-                // ONE login a minute at most, whatever the answer looked like
-                // (R3-P5): a session the site drops within a minute of a login
+                // ONE login a minute at most, whatever the answer looked like:
+                // a session the site drops within a minute of a login
                 // is a refusal to report, not a reason to log in again
                 val genuine = looksLoggedOut(r)
                 val paced = clock() - lastLoginAt < RELOGIN_PACING_MS
@@ -247,7 +247,7 @@ class TorrentLeech(
         val fid = o.str("fid")
         val name = o.str("name")
         // a row without its identity is drift, refused loudly — never a
-        // quietly shorter page (review 2026-09-01 C2)
+        // quietly shorter page
         if (fid.isEmpty() || name.isEmpty()) throw TlException(
             "TorrentLeech format changed: a listing row without fid/name (keys ${o.keys.take(12)})")
         val tags = (o["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
@@ -265,7 +265,7 @@ class TorrentLeech(
     fun pageUrl(fid: String): String = "$base/torrent/$fid"
 
     fun detail(fid: String): TlDetail {
-        // comments go first (review 2026-09-01 C1): the live page carries a
+        // comments go first: the live page carries a
         // commented-out TEMPLATE of the NFO block before the real one, and a
         // raw landmark search found the template
         val html = Html.stripComments(get("/torrent/${Http.pathEncode(fid)}").text())
@@ -276,7 +276,7 @@ class TorrentLeech(
             rows.firstOrNull { it.isNotEmpty() && it[0].trim().trimEnd(':').equals(label, ignoreCase = true) }
                 ?.getOrNull(1)?.trim() ?: ""
         // the heading is `torrentnameid`; `torrentName` is a modal's copy of
-        // it on the live page (review 2026-09-01 C10) — the heading first
+        // it on the live page — the heading first
         val name = Html.element(html, "id", "torrentnameid")?.let { Html.text(it).trim() }?.ifEmpty { null }
             ?: Html.element(html, "id", "torrentName")?.let { Html.text(it).trim() }?.ifEmpty { null }
             ?: throw TlException("TorrentLeech format changed: no torrent name on /torrent/$fid")
@@ -287,12 +287,12 @@ class TorrentLeech(
         val uploader = row("Uploader").lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
             ?.substringBefore("Thank")?.trim() ?: ""
         // one tag per line on the page — tags carry spaces ("Adobe Acrobat
-        // Professional", review 2026-09-01 C5)
+        // Professional")
         val tags = row("Tags").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         val seeders = row("Seeders").filter { it.isDigit() }.toIntOrNull() ?: 0
         val leechers = row("Leechers").filter { it.isDigit() }.toIntOrNull() ?: 0
         // the description block carries the rating widget on the live page
-        // ("0 / Your Rating") — dropped before the text (R2-P7)
+        // ("0 / Your Rating") — dropped before the text
         val description = Html.element(html, "class", "torrent-info-details")
             ?.let { Html.without(it, "class", "imdb-info") }?.let { Html.without(it, "id", "user_rating") }
             ?.let { Html.text(it) }?.trim()?.replace(Regex("\n{3,}"), "\n\n") ?: ""
@@ -322,7 +322,7 @@ class TorrentLeech(
         val href = Regex("href=\"(/download/${Regex.escape(fid)}/[^\"]+)\"").find(html)?.groupValues?.get(1)
             ?: throw TlException("TorrentLeech format changed: no download link on /torrent/$fid")
         // path-segment decoding: %XX only — a '+' in a release name is a plus,
-        // not a space (review 2026-09-01 C4)
+        // not a space
         val fileName = Html.percentDecode(href.substringAfterLast('/'))
         val r = get(href)
         val bytes = r.body
@@ -351,10 +351,10 @@ class TorrentLeech(
 
     companion object {
         val SORTS = listOf("added", "seeders", "size", "name")
-        /** A re-login is attempted at most once a minute (R2-P3). */
+        /** A re-login is attempted at most once a minute. */
         const val RELOGIN_PACING_MS = 60_000L
 
-        /** The site's category tree — read from its JS bundle 2026-09-01
+        /** The site's category tree — read from its JS bundle
          *  (40 categories in 9 groups). An id outside this table is shown
          *  as its number, never dropped. */
         val CATEGORIES: List<TlCategory> = listOf(
@@ -403,7 +403,7 @@ object Html {
     private val blockTags = setOf("p", "br", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "pre", "ul", "ol")
 
     /** HTML comments removed — a commented-out template must never satisfy
-     *  a landmark search (review 2026-09-01 C1). */
+     *  a landmark search. */
     fun stripComments(html: String): String =
         Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL).replace(html, "")
 
@@ -411,7 +411,7 @@ object Html {
 
     /** `%XX` decoding only: a URL path segment keeps its '+' (the form
      *  decoder's plus-is-space rule does not apply to paths). Exactly two hex
-     *  digits, never a signed number (R2-P6). */
+     *  digits, never a signed number. */
     fun percentDecode(s: String): String {
         if (!s.contains('%')) return s
         val out = java.io.ByteArrayOutputStream(s.length)

@@ -11,9 +11,9 @@ import wm.damage.core.web.FileBlob
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q5 (the spec's §4.1 "Blobs", §2.4; `CONTRACT.md` §9.4; decisions A.8): Files' blobs on the web
+ * `CONTRACT.md` §9.4: Files' blobs on the web
  * interface listener, at level full. `f.<base64url of the path's UTF-8, no padding>` is the file itself, streamed
- * with Range (`?dl=1` a download, `Blobs.headers`); its renditions are made on the PC by today's code:
+ * with Range (`?dl=1` a download, `Blobs.headers`); its renditions are made on the PC:
  * `?r=thumb:<px>` a colour JPEG for the grid (an injected scaler: the desktop's AWT; the core stays free of it) and
  * `?r=pdf:<page>:<width>` a PNG page by the provider's `pdfPage` (`pdftoppm`), the width capped at 2048.
  */

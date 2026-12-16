@@ -9,10 +9,10 @@ import kotlinx.serialization.json.Json
 import wm.damage.core.util.Log
 
 /**
- * §47 (2026-09-12): the phone's copy of what the PC last answered — the
+ * The phone's copy of what the PC last answered — the
  * locations and each folder's listing — so the Files window shows a folder
  * at once and the live answer follows behind it. The measured case: every
- * window-channel round trip rode a Tailscale relay at 60–1,100 ms that day,
+ * window-channel round trip rode a Tailscale relay at 60–1,100 ms,
  * and a folder took that long to appear at all.
  *
  * Plain JSON files under [dir]: `locations.json` and `list/<sha1>.json`, one

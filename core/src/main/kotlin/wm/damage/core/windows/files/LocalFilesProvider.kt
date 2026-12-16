@@ -34,19 +34,19 @@ import wm.damage.core.web.Uploads
  * Cross-device DIRECTORY trash/move is refused loudly (a recursive
  * copy+delete of a whole tree from a cold HDD is not a glasses-sized op);
  * a cross-device FILE is copied whole under a temporary name, forced, named,
- * and only then is its source deleted (L1 R1 B2). Known limit, stated.
+ * and only then is its source deleted. Known limit, stated.
  */
 class LocalFilesProvider(
     private val booksDir: Path,
     private val trashDir: Path,
-    /** "Open on PC" (§16.11): the host's opener of a path on its display. Required, never defaulted (`C3-decisions`
-     *  Part DG): the PC's host passes `xdg-open` (`desktop/Main.kt`); every test and check passes one that opens nothing. */
+    /** "Open on PC": the host's opener of a path on its display. Required, never defaulted: the PC's host
+     *  passes `xdg-open` (`desktop/Main.kt`); every test and check passes one that opens nothing. */
     private val opener: (String) -> Unit,
     private val decoder: ImageDecoder? = null,
     private val extraRoots: List<Pair<String, String>> = emptyList(),
-    /** POP P6c (ruling 3): the PC's deck store (`<dataDir>/decks`), listed as the location `Claude` while it exists; null: none. */
+    /** The PC's deck store (`<dataDir>/decks`), listed as the location `Claude` while it exists; null: none. */
     private val decksDir: Path? = null,
-    /** Writes the trash's manifest whole (L1 B-S6: atomically, synced); injected for tests. */
+    /** Writes the trash's manifest whole (atomically, synced); injected for tests. */
     private val manifestWriter: (Path, String) -> Unit = { f, text -> Persistence.writeAtomic(f, text, sync = true) },
     /** True when two folders are on one volume (a move between them is a rename); injected for tests. */
     private val sameVolume: (Path, Path) -> Boolean = { a, b -> Files.getFileStore(a) == Files.getFileStore(b) },
@@ -80,7 +80,7 @@ class LocalFilesProvider(
         add("Downloads", "$home/Downloads", "downloads")
         add("Books", booksDir.toString(), "books")
         add("damagewm", "$home/damagewm", "project")
-        decksDir?.let { add("Claude", it.toString(), "claude") }     // POP P6c: a location like any other, Files' own ops as built
+        decksDir?.let { add("Claude", it.toString(), "claude") }     // a location like any other, with Files' own ops
         for ((label, path) in extraRoots) add(label, path, "mount")
         // mounted volumes per /proc/mounts (G2CC rule: an unmounted mountpoint
         // is just an empty dir — never list it); mountpoints octal-escape
@@ -157,7 +157,7 @@ class LocalFilesProvider(
 
     override fun du(path: String): Long = du(path, FilesProgress.NONE)
 
-    /** S1-2 Q5: the bytes seen so far go to [progress] as the walk goes (a stalled mount shows where it stopped). */
+    /** The bytes seen so far go to [progress] as the walk goes (a stalled mount shows where it stopped). */
     override fun du(path: String, progress: FilesProgress): Long {
         var total = 0L
         Files.walkFileTree(Path.of(path), object : SimpleFileVisitor<Path>() {
@@ -185,10 +185,10 @@ class LocalFilesProvider(
             raf.seek(offset)
             raf.readFully(buf)
         }
-        // never cut a UTF-8 character at the chunk seam (review 2026-09-01
-        // Fi#2): back off over a trailing partial sequence unless this is the
+        // never cut a UTF-8 character at the chunk seam:
+        // back off over a trailing partial sequence unless this is the
         // file's end. The walk examines up to 3 continuation bytes AND the
-        // lead (cap 4 — R2#1: cap 3 exited before the lead of a COMPLETE
+        // lead (cap 4 — cap 3 would exit before the lead of a COMPLETE
         // 4-byte character, stripping its continuations and mangling the char
         // into four replacement chars across the seam). Binary junk stays
         // lossy but [bytesRead] keeps the offset truthful either way.
@@ -256,16 +256,16 @@ class LocalFilesProvider(
 
     // ---------------------------------------------------------------- trash
     /** The last manifest seen — READ paths serve from this without taking
-     *  [trashLock] (R2#20c): a multi-GB cross-volume trash/restore holds the
+     *  [trashLock]: a multi-GB cross-volume trash/restore holds the
      *  lock for its whole move, and locations()/trashList() from the phone
-     *  channel were parked behind it for minutes. A reader mid-op sees the
+     *  channel would be parked behind it for minutes. A reader mid-op sees the
      *  pre-op manifest — the same view it had a second earlier. */
     @Volatile private var manifestCache: Manifest? = null
 
-    /** The manifest on disk (none yet: empty). L1 B-S6: one that cannot be read or decoded throws with the reason, so
+    /** The manifest on disk (none yet: empty). One that cannot be read or decoded throws with the reason, so
      *  trash, restore and delete forever refuse instead of writing a manifest without its entries. */
     private fun readManifest(): Manifest = synchronized(trashLock) {
-        // L1 R1 B4: only a manifest known to be absent reads as empty; a stat that cannot tell falls to the read, which says why
+        // only a manifest known to be absent reads as empty; a stat that cannot tell falls to the read, which says why
         val m = if (Files.notExists(manifestPath, LinkOption.NOFOLLOW_LINKS)) Manifest() else try {
             json.decodeFromString(Manifest.serializer(), Files.readString(manifestPath))
         } catch (e: Exception) {
@@ -276,7 +276,7 @@ class LocalFilesProvider(
         m
     }
 
-    /** L1 B-S6: [m] written whole; when it cannot be, [undo] puts the files back as the manifest on disk names them
+    /** [m] written whole; when it cannot be, [undo] puts the files back as the manifest on disk names them
      *  and the refusal says so. */
     private fun writeManifest(m: Manifest, undo: () -> String) = synchronized(trashLock) {
         try {
@@ -287,7 +287,7 @@ class LocalFilesProvider(
         manifestCache = m
     }
 
-    /** L1 B-S6: [from] moved back to [to] after the manifest could not be written; the words for the refusal. */
+    /** [from] moved back to [to] after the manifest could not be written; the words for the refusal. */
     private fun putBack(from: Path, to: Path): String = try {
         moveEntry(from, to, what = "the way back crosses volumes")
         "${to.fileName} was moved back to $to"
@@ -295,7 +295,7 @@ class LocalFilesProvider(
         "${to.fileName} could not be moved back (${e.message}); it is at $from"
     }
 
-    /** L1 B-M2: a write at or under the trash's own folder would leave its manifest naming what is no longer there. */
+    /** A write at or under the trash's own folder would leave its manifest naming what is no longer there. */
     override fun refuseTrashStore(path: String, what: String) =
         require(!Path.of(path).toAbsolutePath().normalize().startsWith(trashRoot)) {
             "$what refused: $path is inside the trash's own folder; use Restore or Delete forever"
@@ -303,19 +303,19 @@ class LocalFilesProvider(
 
     // Every trash op holds [trashLock] across its WHOLE read-modify-write:
     // the provider is shared by the local shell and the phone's channel
-    // (review 2026-09-01 Fi#9 — two near-simultaneous trashes lost the first
-    // manifest entry, leaving an invisible, un-restorable payload).
+    // (two near-simultaneous trashes would lose the first manifest entry,
+    // leaving an invisible file that cannot be restored).
     override fun trash(path: String): String = synchronized(trashLock) {
         val p = Path.of(path).toAbsolutePath()
         require(Files.exists(p, LinkOption.NOFOLLOW_LINKS)) { "$path does not exist" }
         refuseTrashStore(path, "Move to Trash")
-        val m = readManifest()                     // L1 B-S6: an unreadable manifest refuses before anything moves
+        val m = readManifest()                     // an unreadable manifest refuses before anything moves
         val a = Files.readAttributes(p, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
         val id = "${System.currentTimeMillis()}-${counter.incrementAndGet()}"
         val destDir = trashDir.resolve(id)
         val e = FTrashEntry(id, p.fileName.toString(), p.toString(), a.isDirectory,
             if (a.isDirectory) 0 else a.size(), System.currentTimeMillis())
-        // L1 R1 B1: the row first, then the file — a stop between leaves a row whose file is not in the trash (listed
+        // the row first, then the file — a stop between leaves a row whose file is not in the trash (listed
         // as such, Delete forever clears it), never a file in the trash that no row names
         writeManifest(Manifest(m.entries + e)) { "nothing was moved" }
         try {
@@ -361,7 +361,7 @@ class LocalFilesProvider(
     }
 
     // ------------------------------------------------------------------ ops
-    /** P4aF (D110 item 3): a place that has gone is refused in words, as [trash] does: the JDK's own message is the bare path. */
+    /** A place that has gone is refused in words, as [trash] does: the JDK's own message is the bare path. */
     private fun requireThere(vararg places: String) {
         for (p in places) require(Files.exists(Path.of(p), LinkOption.NOFOLLOW_LINKS)) { "$p does not exist" }
     }
@@ -389,8 +389,8 @@ class LocalFilesProvider(
 
     override fun copy(src: String, destDir: String): String = copy(src, destDir, FilesProgress.NONE)
 
-    /** S1-2 Q5 (the spec's §4.1): a counted copy — a tree is walked first ("counting"), then each file's bytes are
-     *  added as it lands ("copying"; a file is copied whole as before, so one large file shows its bytes at its end). */
+    /** A counted copy — a tree is walked first ("counting"), then each file's bytes are
+     *  added as it lands ("copying"; a file is copied whole, so one large file shows its bytes at its end). */
     override fun copy(src: String, destDir: String, progress: FilesProgress): String {
         refuseTrashStore(destDir, "a copy")
         requireThere(src, destDir)
@@ -400,11 +400,11 @@ class LocalFilesProvider(
         require(!dest.toAbsolutePath().startsWith(s.toAbsolutePath())) { "cannot copy a folder into itself" }
         if (Files.isDirectory(s, LinkOption.NOFOLLOW_LINKS)) {
             val total = treeBytes(s, progress)
-            Files.createDirectory(dest)               // L1 R1 B3: made here, so the cleanup below deletes only what this copy made
+            Files.createDirectory(dest)               // made here, so the cleanup below deletes only what this copy made
             try {
                 copyTree(s, dest, total, progress)
             } catch (e: IOException) {
-                // no half-copied tree left behind (review 2026-09-01 Fi#14)
+                // no half-copied tree left behind
                 try { deleteRecursively(dest) } catch (r: IOException) {
                     Log.w("files", "partial copy at $dest not removed: ${r.message}")
                 }
@@ -413,7 +413,7 @@ class LocalFilesProvider(
         } else {
             val size = try { Files.size(s) } catch (e: IOException) { null }
             progress.at(0, size, "copying")
-            copyThroughTemp(s, dest, "copy")          // L1 R2 A5: no partial file under its real name, as a move's (B2)
+            copyThroughTemp(s, dest, "copy")          // no partial file under its real name, as a move's
             size?.let { progress.at(it, it, "copying") }
         }
         return dest.toString()
@@ -421,7 +421,7 @@ class LocalFilesProvider(
 
     override fun move(src: String, destDir: String): String = move(src, destDir, FilesProgress.NONE)
 
-    /** S1-2 Q5: a rename is at once; a file moved across volumes is a copy, its bytes at its end. */
+    /** A rename is at once; a file moved across volumes is a copy, its bytes at its end. */
     override fun move(src: String, destDir: String, progress: FilesProgress): String {
         refuseTrashStore(src, "a move")
         refuseTrashStore(destDir, "a move")
@@ -438,7 +438,7 @@ class LocalFilesProvider(
     override fun openOnPc(path: String) = opener(path)
 
     // -------------------------------------------------------------- helpers
-    /** Move [src] to [dest] (L1 R1 B2). On one volume, or a folder: a rename (a folder across volumes is refused with
+    /** Move [src] to [dest]. On one volume, or a folder: a rename (a folder across volumes is refused with
      *  [what]: a whole-tree copy is not a glasses-sized op). A FILE across volumes is copied by [copyThroughTemp], and
      *  only then is [src] deleted; a source that cannot be deleted deletes the copy this call made. */
     private fun moveEntry(src: Path, dest: Path, what: String) {
@@ -456,13 +456,13 @@ class LocalFilesProvider(
         }
     }
 
-    /** Copies the FILE [src] to [dest] (L1 R1 B2, R2 A5): to a hidden temporary name beside [dest]
+    /** Copies the FILE [src] to [dest]: to a hidden temporary name beside [dest]
      *  (`.damage-<kind>-<ms>-<n>.part`, made exclusively), forced to disk, then given [dest]'s name only if no file has
      *  it. A failure leaves nothing under [dest]; a stop leaves at most the temporary name, never a partial file under a
      *  real name. This call always deletes its temporary name. */
     private fun copyThroughTemp(src: Path, dest: Path, kind: String) {
         val part = dest.resolveSibling(".damage-$kind-${System.currentTimeMillis()}-${counter.incrementAndGet()}.part")
-        Files.copy(src, part, StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS)   // a link AS a link (Fi#14)
+        Files.copy(src, part, StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS)   // a link AS a link
         try {
             if (!Files.isSymbolicLink(part)) FileChannel.open(part, StandardOpenOption.READ).use { it.force(true) }
             Uploads.placeNoReplace(part, dest)
@@ -473,7 +473,7 @@ class LocalFilesProvider(
 
     private fun copyTree(src: Path, dest: Path, total: Long? = null, progress: FilesProgress = FilesProgress.NONE) {
         var done = 0L
-        // symlinks inside the tree copy AS links (Fi#14): walkFileTree does
+        // symlinks inside the tree copy AS links: walkFileTree does
         // not follow them, and the file copy must not either
         Files.walkFileTree(src, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
@@ -490,8 +490,8 @@ class LocalFilesProvider(
         })
     }
 
-    /** S1-2 Q5: a tree's bytes, walked before its copy ("counting"); an unreadable entry is left out of the count (its
-     *  copy then fails loudly, as before). */
+    /** A tree's bytes, walked before its copy ("counting"); an unreadable entry is left out of the count (its
+     *  copy then fails loudly). */
     private fun treeBytes(src: Path, progress: FilesProgress): Long {
         var n = 0L
         Files.walkFileTree(src, object : SimpleFileVisitor<Path>() {
@@ -506,7 +506,7 @@ class LocalFilesProvider(
     }
 
     private fun deleteRecursively(p: Path) {
-        if (Files.notExists(p, LinkOption.NOFOLLOW_LINKS)) return       // L1 R1 B4: a stat that cannot tell walks, and says why
+        if (Files.notExists(p, LinkOption.NOFOLLOW_LINKS)) return       // a stat that cannot tell walks, and says why
         Files.walkFileTree(p, object : SimpleFileVisitor<Path>() {
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 Files.delete(file)
@@ -523,8 +523,8 @@ class LocalFilesProvider(
     companion object {
         private val counter = java.util.concurrent.atomic.AtomicLong(0)
 
-        /** Through the deadlock-proof runner (review 2026-09-01: the old
-         *  stdout-then-stderr read hung on chatty children — pdftoppm on a
+        /** Through the deadlock-proof runner (a stdout-then-stderr read
+         *  would hang on chatty children — pdftoppm on a
          *  damaged PDF fills stderr while streaming the PNG). */
         fun runExec(cmd: List<String>): ExecResult {
             val r = wm.damage.core.util.Exec.run(cmd)

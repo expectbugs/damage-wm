@@ -36,7 +36,7 @@ class LocalTorrentsProvider(
     private val dataDir: Path,
     private val scope: CoroutineScope,
     /** "Open on PC": the host's opener of a payload path or the tracker page URL on its display. Required, never
-     *  defaulted (`C3-decisions` Part DG): the PC's host passes `xdg-open` (`desktop/Main.kt`); every test passes one
+     *  defaulted: the PC's host passes `xdg-open` (`desktop/Main.kt`); every test passes one
      *  that opens nothing. */
     private val opener: (String) -> Unit,
     private val idlePaceMs: Long = 15_000,
@@ -67,7 +67,7 @@ class LocalTorrentsProvider(
     @Volatile private var running = true
     private val pollMutex = Mutex()
     private var qbtVersion = ""
-    private var narratedFirst = false      // before the loop launches (R2-P11)
+    private var narratedFirst = false      // before the loop launches
     private var lastOfflineMsg = ""
 
     init {
@@ -83,7 +83,7 @@ class LocalTorrentsProvider(
 
     private suspend fun loop() {
         while (scope.isActive && running) {
-            // clear BEFORE the poll (review 2026-09-01 P5): a wake that lands
+            // clear BEFORE the poll: a wake that lands
             // while the poll is in flight must shorten the coming wait
             wakeFlag = false
             pollOnce()
@@ -101,8 +101,8 @@ class LocalTorrentsProvider(
     fun setFocusedBy(who: String, focused: Boolean, paceMs: Long) {
         val before = focusedBy[who]
         if (focused) focusedBy[who] = paceMs.coerceAtLeast(500) else focusedBy.remove(who)
-        // wake only on a CHANGE (review 2026-09-01 P4): the phone's every
-        // `snap` request re-asserts its focus, and waking each time made the
+        // wake only on a CHANGE: the phone's every
+        // `snap` request re-asserts its focus, and waking each time would make the
         // host poll twice per interval and answer one interval stale
         if (before != focusedBy[who]) wakeFlag = true
     }
@@ -116,7 +116,7 @@ class LocalTorrentsProvider(
     override fun stateLine(): String = stateLine
     override fun snapshot(): Snapshot? = snap
     override fun addListener(l: TorrentsProvider.Listener) {
-        if (!listeners.addIfAbsent(l)) return   // a same-instance restart registers again (R3-K2)
+        if (!listeners.addIfAbsent(l)) return   // a same-instance restart registers again
         snap?.let { s -> try { l.snapshot(s) } catch (e: Exception) { Log.e("torrents", "listener", e) } }
         try { l.state(stateLine) } catch (e: Exception) { Log.e("torrents", "listener", e) }
     }
@@ -156,7 +156,7 @@ class LocalTorrentsProvider(
             // existed (it finished while the service was down); on a true
             // first run everything already finished is recorded silently
             for (t in ts) {
-                // the same stamp rule as every later poll (R2-P4): a hash that
+                // the same stamp rule as every later poll: a hash that
                 // finished AGAIN while the service was down carries a new stamp
                 if (t.finished && t.completedOn > 0 && announced[t.hash] != t.completedOn) {
                     if (announcedLoaded) fresh.add(ev("done", t, now))
@@ -170,7 +170,7 @@ class LocalTorrentsProvider(
                 if (p == null) {
                     fresh.add(ev("added", t, now))
                     // a torrent that comes back finished announces only with
-                    // a NEW completion stamp (review 2026-09-01 P2): a
+                    // a NEW completion stamp: a
                     // transient partial list (qBittorrent restarting) removes
                     // and re-adds the same torrents with the same stamp
                     if (t.finished && t.completedOn > 0 && announced[t.hash] != t.completedOn) {
@@ -191,7 +191,7 @@ class LocalTorrentsProvider(
                 }
                 if (t.error && !p.error) fresh.add(ev("error", t, now))
             }
-            // a removal keeps its announced stamp (P2): a re-add with the same
+            // a removal keeps its announced stamp: a re-add with the same
             // completion is a reload, not a new finish — the set is bounded by
             // the torrents ever seen, a few bytes each
             for ((h, p) in prev) if (h !in byHash) fresh.add(ev("removed", p, now))
@@ -238,7 +238,7 @@ class LocalTorrentsProvider(
         val now = clock()
         val msg = e.message ?: e.toString()
         if (offlineSince == 0L) offlineSince = now
-        // the REASON is logged whenever it changes, not once per outage (R2-P2):
+        // the REASON is logged whenever it changes, not once per outage:
         // "connection refused" at boot followed by a refused login must show both
         if (msg != lastOfflineMsg) {
             lastOfflineMsg = msg

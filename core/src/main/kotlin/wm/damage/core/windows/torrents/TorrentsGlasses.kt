@@ -53,13 +53,13 @@ import wm.damage.core.app.WindowSource
 import wm.damage.core.app.WindowState
 import kotlinx.serialization.json.JsonElement
 
-/** The name the window had before its conversion, kept for the sites that name its type (the test sites, the tools). */
+/** A second name for the window, used by the sites that name its type (the test sites, the tools). */
 typealias TorrentsWindow = TorrentsGlasses
 
 /**
- * The compatibility factory (build S1-2 Q4, the spec's §3.2): Torrents as it was built before its conversion — a
+ * The compatibility factory: Torrents standing alone — a
  * [TorrentsCore] over a record of its own in memory, and the glasses' presenter over that, raising its notices from its
- * provider as today (the path of a host whose builds differ). The test sites, `--selfcheck` and the tools build Torrents
+ * provider (the path of a host whose builds differ). The test sites, `--selfcheck` and the tools build Torrents
  * this way; the hosts build the core on their own record (the PC's, or the phone's working copy), where the PC raises
  * the notices into its notice record and the presenter shows them from it.
  */
@@ -69,7 +69,7 @@ fun TorrentsWindow(text: TextRasterizer, provider: TorrentsProvider, bg: Corouti
 }
 
 /**
- * TORRENTS — `TORRENTS.md` (design settled with Adam 2026-09-01): the
+ * TORRENTS — `TORRENTS.md`: the
  * qBittorrent transfers on beardos and his TorrentLeech account, on glass.
  *
  *   TRANSFERS (list) ──tap──▶ transfer MENU ──Details──▶ DETAILS (doc) ──tap──▶ actions
@@ -83,18 +83,18 @@ fun TorrentsWindow(text: TextRasterizer, provider: TorrentsProvider, bg: Corouti
  * is guarded by a sequence so a late answer never replaces what the user
  * moved on to (the Reader/Files discipline).
  *
- * Build S1-2 Q4 (`CONTRACT.md` §11.1, §12; the spec's §3.2): the glasses' presenter of Torrents' [core]. The search
+ * The glasses' presenter of Torrents' [core] (`CONTRACT.md` §11.1, §12). The search
  * recents, the two Notify rows and Size are the core's record items, read through [source] (the PC's record, or the
  * phone's working copy): the fields below stay this presenter's optimistic state and what input changes goes to the
- * source as ops at the points it changes today (a Settings row's commit, a search's commit) — the field first, the op
- * after, so the first flush is today's. Another device's write is taken as it arrives. The transfer table, the tracker
- * and every program op stay today's provider calls and paces (decisions A.3, A.4); `Poll` stays this device's (A.10).
+ * source as ops at the points it changes (a Settings row's commit, a search's commit) — the field first, the op
+ * after, so the first flush shows it. Another device's write is taken as it arrives. The transfer table, the tracker
+ * and every program op stay the provider's calls and paces; `Poll` stays this device's.
  * Notices: where [recordNotices] says the PC raises them into its notice record (the PC; the phone while the PC shares
  * `torrents` and `notices`), the provider's events raise nothing here and only mark the window dirty, and the record's
- * notice is drawn through this presenter's formatter (today's body, face and dirty mark); otherwise — a host whose
- * builds differ, the tools — the events raise today's notice (C§9.7 item 2). One event raised both ways in the minute
- * the builds meet is one box: the shell coalesces on today's source and thread. The window's row (level, cursors, the
- * open hash, the listing, the draft, Poll) stays in the local `window.torrents` keys in today's shape, unsynced, with
+ * notice is drawn through this presenter's formatter (the same body, face and dirty mark); otherwise — a host whose
+ * builds differ, the tools — the events raise their notice (C§9.7 item 2). One event raised both ways in the minute
+ * the builds meet is one box: the shell coalesces on one source and thread. The window's row (level, cursors, the
+ * open hash, the listing, the draft, Poll) stays in the local `window.torrents` keys, unsynced, with
  * the record's rows beside them as the copy an older build reads.
  */
 class TorrentsGlasses(
@@ -183,9 +183,9 @@ class TorrentsGlasses(
     private var noticeUntil = 0L
     private var needsReload = false
     /** Focused (between onActivate and onDeactivate): the only time the
-     *  provider may run at the focused pace (review 2026-09-01 W5). */
+     *  provider may run at the focused pace. */
     private var active = false
-    /** Restored positions wait for their content (review W4): the first
+    /** Restored positions wait for their content: the first
      *  paint clamps a cursor/top against an EMPTY list or a two-line
      *  placeholder document, so they are re-applied when the bytes land. */
     private var pendingTransHash: String? = null
@@ -215,12 +215,12 @@ class TorrentsGlasses(
         services?.runOnShell(action) ?: action()
     }
 
-    /** §72: a push whose newest instance supersedes the older ones — held, the latest per key, while no session is live. */
+    /** A push whose newest instance supersedes the older ones — held, the latest per key, while no session is live. */
     private fun onShell(key: String, action: () -> Unit) {
         services?.runOnShell("torrents.$key", action) ?: action()
     }
 
-    /** A row's string as this window's face draws it; a menu's go raw ([MenuSurface] substitutes against its own face: R2-W6). */
+    /** A row's string as this window's face draws it; a menu's go raw ([MenuSurface] substitutes against its own face). */
     private fun dn(s: String, f: FontSpec = fRow): String = Draw.dynamic(tx, s, f)
 
     // ================================================================ provider glue
@@ -249,10 +249,10 @@ class TorrentsGlasses(
     /** A new snapshot: the list is LIVE (a finishing download moves groups,
      *  an add grows it), so the cursor follows the ROW IT WAS ON — the same
      *  transfer by hash, or the wrap-end menu row — never a bare index that
-     *  now points at whoever slid underneath (the selfcheck caught this: an
-     *  add under the menu row moved the menu away from the cursor). */
+     *  now points at whoever slid underneath (an add under the menu row would
+     *  move the menu away from the cursor). */
     private fun applySnapshot(s: Snapshot) {
-        if (snap === s) return            // the same object twice (registration seeds it, the listener pushes it — W12)
+        if (snap === s) return            // the same object twice (registration seeds it, the listener pushes it)
         val before = rows()
         // an EMPTY list's only row is the menu row: the first real snapshot
         // must land the cursor on the first transfer, not chase the menu row
@@ -265,14 +265,14 @@ class TorrentsGlasses(
         val want = pendingTransHash
         val wantIdx = pendingTransIndex
         val wantMenu = pendingTransMenu
-        // ONE shot on the first snapshot, empty or not (R2-W3, R3-P8): a
+        // ONE shot on the first snapshot, empty or not: a
         // restored row not in it (filtered out, gone) must not steer the
         // cursor minutes later; an empty list has no position to keep
         pendingTransHash = null
         pendingTransIndex = null
         pendingTransMenu = false
         transModel.cursor = when {
-            wantMenu -> after.size - 1                                   // the menu row, wherever it moved to (R3-P7)
+            wantMenu -> after.size - 1                                   // the menu row, wherever it moved to
             want != null && after.any { it?.hash == want } -> after.indexOfFirst { it?.hash == want }
             wantIdx != null && s.transfers.isNotEmpty() -> wantIdx.coerceIn(0, after.size - 1)
             onMenu -> after.size - 1
@@ -284,7 +284,7 @@ class TorrentsGlasses(
     }
 
     /** The pending restored cursor against the snapshot at hand — the
-     *  applySnapshot rule, callable without a new snapshot (R3-P4). */
+     *  applySnapshot rule, callable without a new snapshot. */
     private fun resolvePendingCursor(s: Snapshot) {
         val after = rows()
         val want = pendingTransHash
@@ -301,7 +301,7 @@ class TorrentsGlasses(
 
     /** A restored document position waits for BOTH the transfer (the header)
      *  and its file list — applied against the placeholder it would be
-     *  clamped away (R2-W4). */
+     *  clamped away. */
     private fun applyPendingDocTop() {
         val top = pendingDocTop ?: return
         val h = openHash ?: return
@@ -314,18 +314,18 @@ class TorrentsGlasses(
 
     /** The stack is going away while the provider lives on (the desktop's
      *  process-wide provider): stop listening and release the focused pace,
-     *  or a stopped shell's queue is fed every poll (review 2026-09-01 P1). */
+     *  or a stopped shell's queue is fed every poll. */
     fun detach() {
         active = false
         registered = false
         provider.setFocused(false, pollMs)
         provider.removeListener(listener)
-        // S1-2 Q4: the core and the source outlive this presenter on the PC (one per process)
+        // the core and the source outlive this presenter on the PC (one per process)
         source.removeListener(onSource)
         services?.noticeFormatter(id, null)
     }
 
-    // ================================================================ the record (S1-2 Q4)
+    // ================================================================ the record
     /** The rows a presenter writes, with their labels as Settings → Torrents shows them. */
     private val rowLabels = linkedMapOf(TorrentsCore.NOTIFY_DONE to "Notify · done", TorrentsCore.NOTIFY_ERRORS to "Notify · errors",
         TorrentsCore.SIZE to "Size", TorrentsCore.RECENTS to "Recent searches")
@@ -408,7 +408,7 @@ class TorrentsGlasses(
         }
     }
 
-    /** An answer to one of this view's ops, on the shell loop (C§4.4). L1 C1: the latest input wins and nothing is
+    /** An answer to one of this view's ops, on the shell loop (C§4.4). The latest input wins and nothing is
      *  said of an older one; a refusal is. */
     private fun onAnswer(op: Op, a: Answer) {
         if (op.window != TorrentsCore.WINDOW) return
@@ -442,7 +442,7 @@ class TorrentsGlasses(
 
     /** The §16.5 source `torrent`: done / error, gated on the window's own
      *  rows (Settings → Torrents), deep-linked to the transfer.
-     *  S1-2 Q4: raised here only while the PC does not raise it into its notice record ([recordNotices]); otherwise the
+     *  Raised here only while the PC does not raise it into its notice record ([recordNotices]); otherwise the
      *  event only marks the window dirty and the record's notice arrives through [formatRecordNotice]. */
     private fun handleEvent(e: TorrentEvent) {
         val raise = !recordNotices()
@@ -460,8 +460,8 @@ class TorrentsGlasses(
         if (level == Level_.TRANSFERS) services?.requestRender(this)
     }
 
-    /** S1-2 Q4: the record's notice of this window, drawn as the provider's own raise draws it — the body through this
-     *  window's face (`dn`, today's lines), the window marked dirty. On the shell loop. */
+    /** The record's notice of this window, drawn as the provider's own raise draws it — the body through this
+     *  window's face (`dn`, the same lines), the window marked dirty. On the shell loop. */
     private fun formatRecordNotice(rec: NoticeRecord): String {
         dirty = true
         services?.requestRender(this)
@@ -472,7 +472,7 @@ class TorrentsGlasses(
         services = ctx
         ctx.noticeFormatter(id, ::formatRecordNotice)
         // a same-instance restart (the keeper's link edges) registers again:
-        // the listener goes in ONCE (R3-K2 — providers are idempotent too)
+        // the listener goes in ONCE (providers are idempotent too)
         if (!registered) { registered = true; provider.addListener(listener) }
         // the listener's first push lands through runOnShell, which a shell
         // that is not running yet may not carry: seed from the cached
@@ -483,7 +483,7 @@ class TorrentsGlasses(
     override fun onActivate(ctx: ShellServices, from: ActivationSource) {
         services = ctx
         active = true
-        // Adam's rule, 2026-09-04 (HOLDEM.md §3): from MAIN, the transfers
+        // HOLDEM.md §3: from MAIN, the transfers
         // list — the window's root — never a tracker page left open.
         if (from == ActivationSource.MAIN) goRoot()
         provider.snapshot()?.let { s -> if (snap !== s) applySnapshot(s) }
@@ -538,7 +538,7 @@ class TorrentsGlasses(
         Level_.CATEGORIES -> WindowView.ListView(catModel, { catRows().size },
             ::paintCatRow, ::paintCatLens, ::commitCategory)
         Level_.LISTING -> {
-            demandPageIfNear()            // from the loop's view() — the cursor row itself is painted by the lens (R3-P1)
+            demandPageIfNear()            // from the loop's view() — the cursor row itself is painted by the lens
             WindowView.ListView(listModel, { listingRows().size },
                 ::paintListingRow, ::paintListingLens, ::commitListing)
         }
@@ -557,17 +557,17 @@ class TorrentsGlasses(
                 ?: (listingCat?.let { TorrentLeech.category(it)?.name?.lowercase() ?: "category $it" } ?: "newest")
             Level_.TORRENT -> "torrent"
         }
-        // the staleness surface, the same way Tmux carries it (review §30):
+        // the staleness surface, the same way Tmux carries it:
         // the transfers list says `stateLine` itself and Main's row reads it
-        // from the summary, but on a details page or a listing a host that had
-        // stopped answering said nothing at all and the frozen figures read as
-        // current ones
+        // from the summary, but on a details page or a listing a host that has
+        // stopped answering would say nothing at all and the frozen figures would
+        // read as current ones
         if (level != Level_.TRANSFERS && stateLine.isNotEmpty()) return "$base · ! $stateLine"
         return base
     }
 
-    /** S1-2 Q4: the core's summary (moved there: Main's row and the web's card share it), in today's shape; while the
-     *  PC and this device run different builds for Torrents, the detail says so (C§9.7 item 2, Reader's precedent). */
+    /** The core's summary (Main's row and the web's card share it); while the
+     *  PC and this device run different builds for Torrents, the detail says so (C§9.7 item 2, as Reader's does). */
     override fun summary(): Summary {
         val s = TorrentsCore.summary(snap, stateLine)
         return Summary(s.line, detail = buildsLine() ?: s.detail, more = s.more, progress = s.progress)
@@ -584,7 +584,7 @@ class TorrentsGlasses(
         Level_.TRANSFERS -> false
         Level_.DETAILS -> {
             level = Level_.TRANSFERS
-            if (detailState == "loading") services?.setOperation("idle")   // the abandoned load's word (R2-W9)
+            if (detailState == "loading") services?.setOperation("idle")   // the abandoned load's word
             detailSeq++
             true
         }
@@ -592,7 +592,7 @@ class TorrentsGlasses(
         Level_.LISTING -> {
             listSeq++
             // a page in flight is abandoned here: its flags must not outlive
-            // it or a re-entered listing says "loading more" forever (R2-W8)
+            // it or a re-entered listing says "loading more" forever
             if (listingLoading) services?.setOperation("idle")
             listingLoading = false
             listingState = ""
@@ -644,7 +644,7 @@ class TorrentsGlasses(
                 if (fid.isEmpty()) return false
                 if (level != Level_.LISTING) {
                     listingFromTransfers = true
-                    // a fresh, EMPTY listing under the page (R2-W8): back lands on
+                    // a fresh, EMPTY listing under the page: back lands on
                     // "Newest" loading from page 1, never on stale flags
                     listingCat = null; listingQuery = null
                     listing.clear(); listingTotal = -1; listingPage = 0
@@ -745,7 +745,7 @@ class TorrentsGlasses(
         Draw.fit(g, tx, r.x + 40, r.y + 5, dn(t.name), lv, fRow, r.w - 40 - 244)
         Icons.blocks(g, r.right - 236, r.y + 12, 112, 8, t.progress, n = 10, level = Level.of(5))
         // the state word: right-aligned in its 96 px column, fitted with the
-        // mark when a font override makes it wider (review 2026-09-01 W18)
+        // mark when a font override makes it wider
         val word = stateWord(t)
         val ww = tx.measure(word, fSmall)
         if (ww <= 96) Draw.right(g, tx, r.right - 24, r.y + 8, word, Level.DIM, fSmall)
@@ -764,7 +764,7 @@ class TorrentsGlasses(
     }
 
     private fun paintTransferLens(g: Gray8, r: Rect, i: Int) {
-        // line two and the bar below it from the MEASURED ink (review §29):
+        // line two and the bar below it from the MEASURED ink:
         // 32 / 56 at 100 %, lower as the app face grows
         val y2 = Draw.lineBelow(tx, fHead, r.y + 6, r.y + 32)
         val yb = maxOf(r.y + 56, y2 + Draw.ink(tx, fBody))
@@ -812,7 +812,7 @@ class TorrentsGlasses(
             acts.add(act)
         }
         // row 0 is harmless either way (§1.7): Details from the list, a
-        // Refresh of the file list from the document (review 2026-09-01 W10)
+        // Refresh of the file list from the document
         if (!fromDetails) add("Details") { openDetails(t.hash) }
         else add("Refresh", "the file list") { loadDetail(t.hash) }
         if (t.stopped || t.error) add("Start") { runOp("starting") { provider.start(listOf(t.hash)); "started" } }
@@ -829,7 +829,7 @@ class TorrentsGlasses(
         services?.openMenu(MenuSurface.Spec(t.name, items, onCommit = { idx -> acts.getOrNull(idx)?.invoke() }))
     }
 
-    /** POP P4s: this window's confirms (D96), whether each asks and whether twice read from the core's list. */
+    /** This window's confirms, whether each asks and whether twice read from the core's list. */
     private fun ask(c: Confirm?, act: () -> Unit) {
         if (!services.ask(this, c, act)) setNotice("the confirm did not open")
     }
@@ -896,7 +896,7 @@ class TorrentsGlasses(
                 null to (e.message ?: "details failed")
             }
             onShell {
-                if (seq != detailSeq) return@onShell   // superseded: back() or a newer load owns the op word (R2-W9)
+                if (seq != detailSeq) return@onShell   // superseded: back() or a newer load owns the op word
                 services?.setOperation("idle")
                 if (err != null) {
                     detailState = err
@@ -982,7 +982,7 @@ class TorrentsGlasses(
 
     /** Rows: Newest (null) · the 40 categories · the wrap-end menu. The table
      *  is core's constant — never a provider call from a paint (on the phone
-     *  that was a blocking channel request on the loop, review W1). */
+     *  that would be a blocking channel request on the loop). */
     private val catRowsCache: List<Any?> by lazy { listOf<Any?>(null) + TorrentLeech.CATEGORIES + listOf(LRow.Menu) }
     private fun catRows(): List<Any?> = catRowsCache
 
@@ -1065,9 +1065,9 @@ class TorrentsGlasses(
     private var listingRowsKey: List<Any>? = null
     private var listingRowsCache: List<LRow> = emptyList()
 
-    /** Cached by (listing identity, size, loading, tail) — called per row paint (R2-W1). */
+    /** Cached by (listing identity, size, loading, tail) — called per row paint. */
     private fun listingRows(): List<LRow> {
-        // a zero-result search keeps its row: "no results" is said, never a bare menu (R3-P11)
+        // a zero-result search keeps its row: "no results" is said, never a bare menu
         val tail = listingLoading || listingMore || listingState.isNotEmpty() || (listingTotal == 0 && listing.isEmpty())
         val key = listOf(listSeq, listing.size, listingLoading, tail)
         if (listingRowsKey != key) {
@@ -1084,10 +1084,10 @@ class TorrentsGlasses(
     /** Demand the next page from the CURSOR's position, on the loop's view()
      *  — never keyed on a row being painted: the panning list wraps its tail
      *  rows ABOVE the cursor, so a paint-time demand from the Loading row
-     *  fetched every page of a category while the cursor sat on row 0 (R2-W1,
-     *  the L1 class), and the cursor row itself is painted by the lens (R3-P1). */
+     *  would fetch every page of a category while the cursor sits on row 0,
+     *  and the cursor row itself is painted by the lens. */
     private fun demandPageIfNear() {
-        if (!active) return               // a switcher PREVIEW renders this window too — never a request from a render (R3-P2)
+        if (!active) return               // a switcher PREVIEW renders this window too — never a request from a render
         if (listingLoading || !listingMore) return
         if (listModel.cursor >= listing.size - 8) loadNextPage()   // honours the 5 s pacing itself
     }
@@ -1110,7 +1110,7 @@ class TorrentsGlasses(
                 null to (e.message ?: "listing failed")
             }
             onShell {
-                if (seq != listSeq) return@onShell    // superseded; openListing/back reset the flags (R2-W8/W9)
+                if (seq != listSeq) return@onShell    // superseded; openListing/back reset the flags
                 services?.setOperation("idle")
                 listingLoading = false
                 if (err != null || p == null) {
@@ -1125,9 +1125,9 @@ class TorrentsGlasses(
                     listingPage = page
                     listingTotal = if (p.items.isEmpty()) listing.size else maxOf(p.total, listing.size)
                     if (p.items.size < p.perPage) listingTotal = listing.size
-                    pendingListCursor?.let { c ->              // the restored row, once it exists (W4)
+                    pendingListCursor?.let { c ->              // the restored row, once it exists
                         if (c < listing.size) { listModel.cursor = c; pendingListCursor = null }
-                        else if (listingMore && active) loadNextPage()   // it sits on a later page: fetch on (R4-P11)
+                        else if (listingMore && active) loadNextPage()   // it sits on a later page: fetch on
                         else pendingListCursor = null                    // beyond the end: nothing to wait for
                     }
                 }
@@ -1141,8 +1141,8 @@ class TorrentsGlasses(
             kotlinx.coroutines.delay(RETRY_PACING_MS)
             onShell {
                 if (seq == listSeq && level == Level_.LISTING) {
-                    listingRetryAt = 0L    // this callback IS the pacing (R4-P5) — the wall clock must not gate it
-                    demandPageIfNear()     // the retry itself (R3-P1): a repaint alone demanded nothing when the cursor sat on the loading row
+                    listingRetryAt = 0L    // this callback IS the pacing — the wall clock must not gate it
+                    demandPageIfNear()     // the retry itself: a repaint alone would demand nothing when the cursor sits on the loading row
                     services?.requestRender(this@TorrentsGlasses)
                 }
             }
@@ -1194,7 +1194,7 @@ class TorrentsGlasses(
                     else -> "more"
                 }
                 Draw.fit(g, tx, r.x + 40, r.y + 5, s, Level.REST, fRow, r.w - 64)
-                // the demand itself comes from view() on the loop (R3-P1)
+                // the demand itself comes from view() on the loop
             }
             is LRow.Menu -> {
                 Draw.fit(g, tx, r.x + 40, r.y + 5, "Browse", Level.DIM, fRow, r.w - 64)
@@ -1213,10 +1213,10 @@ class TorrentsGlasses(
                 Draw.fit(g, tx, r.x + 72, r.y + 4, dn(it.name, fHead), Level.HEAD, fHead, r.w - 88)
                 val l2 = "${Fmt.bytes(it.size)} · ${it.seeders} seeds · ${it.leechers} peers · ${it.snatched} done · ${ageOf(it)}" +
                     (if (it.freeleech) " · FL" else "")
-                // the three-line ladder from MEASURED ink (review §29): 4 /
+                // the three-line ladder from MEASURED ink: 4 /
                 // 28 / 48 at 100 %; the third line yields to the band's
                 // bottom rule rather than crossing it (at 46 where the PC's
-                // metrics need it: C4 K4dF, `Draw.insideBand`)
+                // metrics need it: `Draw.insideBand`)
                 val l2y = Draw.lineBelow(tx, fHead, r.y + 4, r.y + 28)
                 Draw.fit(g, tx, r.x + 72, l2y, l2, Level.BODY, fBody, r.w - 88)
                 val l3 = (listOf(catNameOf(it.categoryId)) + it.tags).joinToString(" · ")
@@ -1260,11 +1260,11 @@ class TorrentsGlasses(
         }
         add("Search TorrentLeech", "keyboard") { openSearch() }
         for (q in recents.take(5)) add("Search", q) {
-            if (level == Level_.CATEGORIES) listingFromTransfers = false   // the browse side; inside a listing the back target stays (R3-P9, R4-P4)
+            if (level == Level_.CATEGORIES) listingFromTransfers = false   // the browse side; inside a listing the back target stays
             openListing(null, q)
         }
         if (level == Level_.LISTING) {
-            // rows that act on a listing exist only inside one (R2-W7)
+            // rows that act on a listing exist only inside one
             add("Sort", tlSort) {
                 val i = TorrentLeech.SORTS.indexOf(tlSort)
                 tlSort = TorrentLeech.SORTS[(i + 1) % TorrentLeech.SORTS.size]
@@ -1293,8 +1293,8 @@ class TorrentsGlasses(
         recents.remove(q)
         recents.addFirst(q)
         while (recents.size > RECENTS) recents.removeLast()
-        changed(TorrentsCore.RECENTS)                      // S1-2 Q4: the record's recents follow the field (A.9)
-        listingFromTransfers = when (level) {                       // set from where the search starts (R3-P9, R4-P4)
+        changed(TorrentsCore.RECENTS)                      // the record's recents follow the field
+        listingFromTransfers = when (level) {                       // set from where the search starts
             Level_.TRANSFERS, Level_.DETAILS -> true
             Level_.CATEGORIES -> false
             else -> listingFromTransfers                                // inside a listing: its back target stays
@@ -1324,7 +1324,7 @@ class TorrentsGlasses(
                 null to (e.message ?: "torrent page failed")
             }
             onShell {
-                if (seq != tlSeq) return@onShell      // superseded (R2-W9)
+                if (seq != tlSeq) return@onShell      // superseded
                 services?.setOperation("idle")
                 if (err != null) {
                     tlDetailState = err
@@ -1334,7 +1334,7 @@ class TorrentsGlasses(
                     tlDetail = d
                 }
                 tlCache = null
-                if (err == null) pendingTlDocTop?.let { tlDocModel.topLine = it; pendingTlDocTop = null }   // W4; not against the placeholder (R3-P6)
+                if (err == null) pendingTlDocTop?.let { tlDocModel.topLine = it; pendingTlDocTop = null }   // a restored position, never against the placeholder
                 services?.requestRender(this@TorrentsGlasses)
             }
         }
@@ -1425,7 +1425,7 @@ class TorrentsGlasses(
         opBusy = true
         services?.setOperation("stats")
         val fromLevel = level
-        val s = snap                      // captured ON the loop (review W14)
+        val s = snap                      // captured ON the loop
         val st = stateLine
         bg.launch(Dispatchers.IO) {
             val blocks = ArrayList<Block>()
@@ -1500,7 +1500,7 @@ class TorrentsGlasses(
     // ================================================================ settings
     private val settingsRows: List<HostSetting> by lazy {
         listOf(
-            // S1-2 Q4: the Notify rows and Size are the record's: the field at the commit, the op after it
+            // the Notify rows and Size are the record's: the field at the commit, the op after it
             HostSetting("Notify · done", listOf("on", "off"),
                 { if (notifyDone) "on" else "off" }, { notifyDone = it == "on"; changed(TorrentsCore.NOTIFY_DONE) }),
             HostSetting("Notify · errors", listOf("on", "off"),
@@ -1508,7 +1508,7 @@ class TorrentsGlasses(
             HostSetting("Poll", PACES.keys.toList(),
                 { PACES.entries.firstOrNull { it.value == pollMs }?.key ?: "2 s" },
                 // applied from Settings, i.e. while this window is NOT focused:
-                // the new pace takes effect on the next focus (review W5)
+                // the new pace takes effect on the next focus
                 { v -> pollMs = PACES[v] ?: 2_000L; if (active) provider.setFocused(true, pollMs) }),
             HostSetting("Size", listOf("global") + wm.damage.core.shell.ShellSettings.HEIGHTS.map { "$it" },
                 { heightPref?.toString() ?: "global" },
@@ -1519,13 +1519,13 @@ class TorrentsGlasses(
     override fun appSettings(): List<HostSetting> = settingsRows
 
     // ================================================================ persistence
-    /** The glasses' row (decisions A.11: local, unsynced, today's shape). S1-2 Q4: the record's rows (recents, the
+    /** The glasses' row (local, unsynced). The record's rows (recents, the
      *  Notify rows, Size) are written here too, as the copy an older build reads after a downgrade. */
     override fun saveState(): JsonObject = buildJsonObject {
         put("level", level.name)
         put("cursor", transModel.cursor)
-        rows().getOrNull(transModel.cursor)?.hash?.let { put("cursorHash", it) }   // the row, not the index (R2-W2)
-        if (snap != null && transModel.cursor >= rows().size - 1) put("cursorMenu", true)   // the wrap-end row, wherever it moves (R3-P7); never asserted from an empty placeholder (R4-P3)
+        rows().getOrNull(transModel.cursor)?.hash?.let { put("cursorHash", it) }   // the row, not the index
+        if (snap != null && transModel.cursor >= rows().size - 1) put("cursorMenu", true)   // the wrap-end row, wherever it moves; never asserted from an empty placeholder
         put("catCursor", catModel.cursor)
         put("listCursor", listModel.cursor)
         put("docTop", docModel.topLine)
@@ -1546,7 +1546,7 @@ class TorrentsGlasses(
         heightPref?.let { put("height", it) }
     }
 
-    /** S1-2 Q4: the save point — what input changed and the record has not taken goes as ops. */
+    /** The save point — what input changed and the record has not taken goes as ops. */
     override fun saveSubState(): Map<String, JsonObject> {
         sendChanges()
         return emptyMap()
@@ -1586,7 +1586,7 @@ class TorrentsGlasses(
             // "newest" browse — fine, it reloads
         }
         // a load in flight is orphaned by the sequence bumps below: its op word
-        // ends here, not with an answer nobody will act on (R3-P3); P4aF (D110 item 7): so does a busy window's
+        // ends here, not with an answer nobody will act on; so does a busy window's
         if (opBusy || detailState == "loading" || listingLoading || tlDetailState == "loading") services?.setOperation("idle")
         opBusy = false
         listing.clear()
@@ -1599,12 +1599,12 @@ class TorrentsGlasses(
         tlDetail = null
         tlDetailState = ""
         // an in-flight answer for the PREVIOUS item must not land on the
-        // restored one (review W3 — the Files R4/R5 class)
+        // restored one
         detailSeq++; listSeq++; tlSeq++
-        // positions re-apply when their content lands (W4): the first paint
+        // positions re-apply when their content lands: the first paint
         // would clamp them against an empty list or a placeholder document.
         // The transfers cursor restores by the ROW it was on (its hash) — the
-        // details' hash only when the details ARE the level (R2-W2) — with
+        // details' hash only when the details ARE the level — with
         // the saved index as the fallback for a row that is gone
         pendingTransHash = if (level == Level_.DETAILS) openHash
             else state["cursorHash"]?.jsonPrimitive?.contentOrNull
@@ -1616,11 +1616,11 @@ class TorrentsGlasses(
         pendingTlDocTop = tlDocModel.topLine.takeIf { level == Level_.TORRENT && it > 0 }
         // a snapshot already at hand resolves the transfers cursor NOW — a boot
         // or keeper restart would otherwise wait for the next changed push,
-        // minutes on an idle phone (R4-P6)
+        // minutes on an idle phone
         snap?.let { s -> if (s.transfers.isNotEmpty()) resolvePendingCursor(s) }
         invalidateDocs()
         needsReload = level != Level_.TRANSFERS && level != Level_.CATEGORIES
-        // S1-2 Q4: another device's rows in the record over the copy's (this device's own are its echo)
+        // another device's rows in the record over the copy's (this device's own are its echo)
         fromSource(source.state())
     }
 

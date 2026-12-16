@@ -58,11 +58,11 @@ class TorrentsService(private val p: TorrentsProvider) : WinService {
                 val sameEpoch = snap != null && ep == snap.epoch
                 val events = if (sameEpoch && since >= 0) p.eventsSince(since, ep) else emptyList()
                 // a driver asking from before the ring's oldest entry has lost
-                // events — say so (review 2026-09-01 P8), never pretend
+                // events — say so, never pretend
                 val oldest = lp?.oldestSeq() ?: 0L
                 val truncated = sameEpoch && since >= 0 && oldest > 0 && since < oldest - 1
                 if (truncated) Log.w("torrents", "driver asked for events since $since but the ring starts at $oldest — some were lost")
-                // changed on a new EPOCH too (P6): a restarted host restarts
+                // changed on a new EPOCH too: a restarted host restarts
                 // its versions, and version 1 of epoch 2 is not version 1 of epoch 1
                 val changed = snap != null && (snap.version != v || snap.epoch != ep)
                 val data = buildJsonObject {
@@ -97,7 +97,7 @@ class TorrentsService(private val p: TorrentsProvider) : WinService {
     }
 
     /** The driver's channel ended: its focus must not keep the host at the
-     *  fast pace forever (review 2026-09-01 P4). */
+     *  fast pace forever. */
     override fun detached() {
         (p as? LocalTorrentsProvider)?.setFocusedBy("remote", false, 0)
     }
@@ -107,7 +107,7 @@ class RemoteTorrentsProvider(
     host: String, port: Int, token: String, private val scope: CoroutineScope,
     private val idlePaceMs: Long = 15_000,
     private val onState: (String) -> Unit = {},
-    /** §47 (2026-09-12): where the last snapshot is kept across restarts, so
+    /** Where the last snapshot is kept across restarts, so
      *  the window has its list the moment it opens after an APK restart and
      *  the first poll sends the disk's version cursor (an unchanged list
      *  costs no blob on the relay). Null = memory only. */
@@ -150,8 +150,8 @@ class RemoteTorrentsProvider(
     @Volatile private var running = true
 
     // declared AFTER every field it touches: RemoteWin launches its connect
-    // loop in its constructor and the state hook can run at once (review
-    // 2026-09-01 P7 — the tmux provider's ordering)
+    // loop in its constructor and the state hook can run at once (the
+    // tmux provider's ordering)
     private val ch = RemoteWin(host, port, token, "torrents", scope, onState = { s ->
         chanState = s
         // the channel just came up (or back): poll at once instead of waiting
@@ -162,12 +162,12 @@ class RemoteTorrentsProvider(
 
     private val loop: Job = scope.launch(Dispatchers.IO) {
         while (scope.isActive && running) {
-            wakeFlag = false              // before the poll (P5): a wake during it shortens the wait
+            wakeFlag = false              // before the poll: a wake during it shortens the wait
             try {
                 pollOnce()
             } catch (e: Exception) {
                 // one answer this build cannot read must never end the loop
-                // for the life of the provider (review 2026-09-01 P8)
+                // for the life of the provider
                 Log.w("torrents-remote", "host answer not understood: ${e.message}")
                 hostState = "host answer not understood"
                 pushState()
@@ -191,8 +191,7 @@ class RemoteTorrentsProvider(
 
     /** One `snap` round: the host says whether the snapshot changed (blob)
      *  and which events happened since our sequence. Serialized: the loop
-     *  and a caller's explicit poll must not interleave their cursor updates
-     *  (R2-P1). */
+     *  and a caller's explicit poll must not interleave their cursor updates. */
     @Synchronized
     fun pollOnce() {
         val cur = snap
@@ -210,7 +209,7 @@ class RemoteTorrentsProvider(
                 json.decodeFromString(Snapshot.serializer(), a.blob!!.toString(Charsets.UTF_8))
             } catch (e: Exception) {
                 Log.w("torrents-remote", "snapshot undecodable: ${e.message}")
-                hostState = "host snapshot not understood"    // said, never silently stale (P8)
+                hostState = "host snapshot not understood"    // said, never silently stale
                 null
             }
             if (s != null) { snap = s; remember(a.blob!!) }
@@ -238,8 +237,8 @@ class RemoteTorrentsProvider(
                 // the HOST restarted under us (a new epoch): its fresh log
                 // holds only what finished while it was down (the baseline,
                 // deduplicated by its announced file) and what happened since
-                // — replay it from the start on the next poll (review
-                // 2026-09-01 P3), which the wake below makes immediate
+                // — replay it from the start on the next poll, which the
+                // wake below makes immediate
                 lastSeq = 0L
                 wakeFlag = true
             }
@@ -275,7 +274,7 @@ class RemoteTorrentsProvider(
     override fun stateLine(): String = chanState.ifEmpty { hostState }
     override fun snapshot(): Snapshot? = snap
     override fun addListener(l: TorrentsProvider.Listener) {
-        if (!listeners.addIfAbsent(l)) return   // idempotent (R3-K2)
+        if (!listeners.addIfAbsent(l)) return   // idempotent
         snap?.let { s -> try { l.snapshot(s) } catch (e: Exception) { Log.e("torrents-remote", "listener", e) } }
         try { l.state(stateLine()) } catch (e: Exception) { Log.e("torrents-remote", "listener", e) }
     }

@@ -25,7 +25,7 @@ import wm.damage.core.shell.ShellSettings
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-2, package Q5 (the spec's §4.1; `CONTRACT.md` §3.1, §4, §10.4, §12's Files row; decisions A.15): Files' core.
+ * Files' core (`CONTRACT.md` §3.1, §4, §10.4, §12's Files row).
  * Its own records, shared by every interface: the clipboard `clip` (`{verb: copy|cut, path}` or null), the `sort`
  * (`name|size|mtime`) and `hidden` (bool) rows, and the glasses' `Size` row — registers expecting the value seen. Its
  * actions with their kinds and levels (Files' minimum is full: listing, reading and writing alike, C§10.4; no action
@@ -79,8 +79,8 @@ class FilesCore(
     /** Files' levels are PC-served scopes (`FilesScopes`), not record levels. */
     override fun level(state: WindowState, addr: String): JsonObject? = null
 
-    /** One action as the description lists it (C§4.1; kinds as C§12 gives them). [confirm]: it asks first; [double] (D96 item
-     *  3): it asks twice, because it cannot be undone. */
+    /** One action as the description lists it (C§4.1; kinds as C§12 gives them). [confirm]: it asks first; [double]: it asks
+     *  twice, because it cannot be undone. */
     data class ActionDesc(val id: String, val label: String, val kind: String, val into: String?, val job: Boolean = false,
                           val confirm: Boolean = false, val double: Boolean = false)
 
@@ -153,12 +153,12 @@ class FilesCore(
             ActionDesc(STATS, "Stats", "job", "program", job = true),
         )
 
-        /** The one source of whether an action asks, and whether twice (D96 item 8): null where it does not. The words are
+        /** The one source of whether an action asks, and whether twice: null where it does not. The words are
          *  the presenter's. */
         fun confirmOf(action: String, title: String, body: String, act: String): Confirm? =
             ACTION_LIST.first { it.id == action }.let { if (it.confirm) Confirm(title, body, act, double = it.double) else null }
 
-        /** Files' rule at apply time (L1 F2: no check of the rows' values — every reader drops a value that is not
+        /** Files' rule at apply time (no check of the rows' values — every reader drops a value that is not
          *  one): the core's clear of a cut ([clearCutDraft]) changes nothing unless the clipboard still holds that
          *  cut, so a clip set meanwhile stands. */
         val RULE = ApplyRule { rec, op ->
@@ -216,12 +216,12 @@ class FilesCore(
         fun sizeOf(state: WindowState): Int? =
             (live(state, SIZE)?.value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in ShellSettings.HEIGHTS }
 
-        // ---- the drafts a presenter sends (C§2.4: the result; the latest input wins, L1 C1) ----
+        // ---- the drafts a presenter sends (C§2.4: the result; the latest input wins) ----
 
         fun clipDraft(verb: String, path: String) = Draft(if (verb == "cut") CUT else COPY, listOf(CLIP), clipJson(verb, path))
 
-        /** S1-2 R0 §3: the core's clear after a cut's paste landed — naming the cut it took ([RULE]: a clip changed
-         *  meanwhile stands and nothing is said; today's `clip == took`). */
+        /** The core's clear after a cut's paste landed — naming the cut it took ([RULE]: a clip changed
+         *  meanwhile stands and nothing is said, as the presenter's `clip == took`). */
         fun clearCutDraft(src: String) = Draft(CUT, listOf(CLIP), JsonNull, buildJsonObject { put("src", src) })
 
         fun sortDraft(key: String) = Draft(SORT_ROW, listOf(SORT), JsonPrimitive(key))
