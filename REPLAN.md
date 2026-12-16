@@ -169,7 +169,7 @@ resumes after the video.
    second apart; at 165–178 beats a minute with uneven beats about 1 swell in 13 is left out (rig, measured: 7.4 %).
 3. **P7d, landed:** a cached rect's growth stops at a nearer plane's lens boxes. A card closed over its ask: 3,246 /
    4,077 / 4,177 / 4,279 B at 288 / 352 / 416 / 480 (simulator, measured; bound 3,072); the open set: Open, not ordered.
-4. **P8** (`POPOVER.md` §8; its condition, "after C4's K3", is met: K3 is in 0.87): built ahead on `main`, judged on
+4. **P8** (`POPOVER.md` §8; its condition, "after C4's K3", is met: K3 is in 0.87): being built ahead, judged on
    the glasses after the flash, at stage 6.
 5. **The remaining animation families** (`MOTION.md` §7; each ends in a simulator clip he sees before its engine code
    is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse.

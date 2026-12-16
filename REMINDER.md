@@ -52,6 +52,8 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 - The C4 flash: his in-the-moment go, one lens at a time, and whether it waits for his look at the clips of the
   candidate's bits 14–16 and 20 (`REPLAN.md` step 1); any change of the ladder's stage.
+- 2026-12-16: the phone stopped reconnecting after a lens reset loop in the case (a disconnect wait with no end; a
+  force stop cleared it). The cure is proposed and waits for his go; the loop's cause is not known.
 - His look at the first notches after a window opens, and `final_form.md` §15's open points.
 - From 0.85: a row that differs between the eyes and stays (the sign that a cache write was lost on one lens: LEFT
   reports nothing, `FIRMWARE.md` §5.7); Matrix and Scramble judged from sequences; whether a row that scrambles or
@@ -62,11 +64,11 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 ## Next
 
 0. Machine jobs the cleanup left: the suite with two test processes, each desktop check's CPU against its wall
-   time, the row proofs still running.
+   time.
 1. The C4 flash sitting (0.87 is on his devices).
 
-Built ahead on `main` since 2026-12-16 (packs written): AK1b-2, the Trails twin, Music's own visualizers, AK2, S2,
-P8; what needs the glasses is judged after the flash. The rest: `REPLAN.md`, The order from here.
+Being built ahead since 2026-12-16: AK1b-2 part A, the Trails twin, S2a, P8a, P8b (packs only: Music's own
+visualizers, AK2); what needs the glasses is judged after the flash. The rest: `REPLAN.md`, The order from here.
 
 ## Counts
 
@@ -78,6 +80,10 @@ P8; what needs the glasses is judged after the flash. The rest: `REPLAN.md`, The
   the full path; the popover check's 11 lines are the open set on file (`REPLAN.md`, Open, not ordered). 342 vector
   files. After the cleanup (2026-12-16, one test process): core 2,798 / 0 in 307 classes, 37.2 min summed, 37 min of
   wall time.
+- The battery of 2026-12-16 on K5S and P7d together (measured on the PC): green but for a recording of the
+  switcher's stage-4 bytes that P7d left stale (re-made: the picture held, no frame larger) and the music check's
+  random sample of his library (12 of 20 runs on both builds: the rig's). Core 2,815; 127 scenes equal to `main`'s;
+  no first flush larger.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
   pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch. The list holds 1,459 rows now; all
   apply.
