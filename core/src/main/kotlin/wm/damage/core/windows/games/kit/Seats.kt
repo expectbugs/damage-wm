@@ -34,7 +34,7 @@ object Seats {
         val contributed: Int = 0,
         /** Out of the tournament — the seat is cleared (verdict 19). */
         val busted: Boolean = false,
-        /** The last thing this seat did, for the table's per-seat line (§34). */
+        /** The last thing this seat did, for the table's per-seat line. */
         val lastAction: String = "",
     ) {
         val live: Boolean get() = !folded && !busted

@@ -59,13 +59,12 @@ object Money {
         if (amount <= 0 || bigBlind <= 0) return 0
         val bb = amount.toDouble() / bigBlind
         // 🔴 ROUND chips, overlapping. Square bars with square gaps read as
-        // punctuation next to the amount they annotate — one bar was an
-        // em-dash in front of the word "pot" and two were an equals sign
-        // between two amounts (first live session, 2026-09-04). Round ends and
-        // a 1 px overlap give a scalloped column that reads as a stack at two
-        // chips, which is the commonest case: a seat that has just posted a
-        // blind. Two is also the floor — a single chip is a dash whatever it
-        // is drawn beside.
+        // punctuation next to the amount they annotate — one bar is an
+        // em-dash in front of the word "pot" and two are an equals sign
+        // between two amounts. Round ends and a 1 px overlap give a scalloped
+        // column that reads as a stack at two chips, which is the commonest
+        // case: a seat that has just posted a blind. Two is also the floor — a
+        // single chip is a dash whatever it is drawn beside.
         val n = (1 + kotlin.math.log2(bb.coerceAtLeast(1.0))).toInt().coerceIn(2, maxOf(2, maxChips))
         for (i in 0 until n) g.fillEllipse(x, y - i * CHIP_PITCH, w, CHIP_H, lv)
         return (n - 1) * CHIP_PITCH + CHIP_H
@@ -150,10 +149,9 @@ object Money {
     }
 
     /**
-     * One digit. The vertical runs are sized to MEET the horizontals: the
-     * first version placed the lower pair two pixels short of the bottom bar
-     * and every glyph rendered as loose fragments at true 1× (the first card
-     * render, 2026-09-04). The rule is A ∈ [0,t), the upper verticals
+     * One digit. The vertical runs are sized to MEET the horizontals: a
+     * lower pair two pixels short of the bottom bar renders every glyph as
+     * loose fragments at true 1×. The rule is A ∈ [0,t), the upper verticals
      * [t, gTop), G ∈ [gTop, gTop+t), the lower verticals [gTop+t, h−t) and
      * D ∈ [h−t, h) — every joint touches, and the taper does the rest.
      */
@@ -179,9 +177,8 @@ object Money {
     /**
      * The `$` mark, DRAWN (never typed) so it sits on the segment baseline in
      * the same stroke weight. A seven-segment `5` already IS an S — the mark
-     * is that glyph plus a short stem above and below. An earlier version
-     * hand-rolled the bars and ran the stem the whole height, which read as a
-     * double-dagger at 1× (the first card render, 2026-09-04).
+     * is that glyph plus a short stem above and below. Hand-rolled bars with
+     * a stem the whole height read as a double-dagger at 1×.
      */
     fun dollarMark(g: Gray8, x: Int, y: Int, s: Seg, lv: Int = Level.of(9)) {
         val edge = Level.of(((lv / 17) * 2 / 3).coerceAtLeast(1))
@@ -197,7 +194,7 @@ object Money {
 
     // ================================================================ scoreboard
     /**
-     * `$847 · W12 · L3` as Adam asked for it (§4) — cash, tournaments won,
+     * `$847 · W12 · L3` (§4) — cash, tournaments won,
      * Loser Count — with the numbers in seven-segment and the CAPTIONS in the
      * app's face beneath them, because a segment display cannot spell "CASH".
      *

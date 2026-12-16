@@ -28,7 +28,7 @@ class TableLayout(
     val content: Rect,
     val panelHeight: Int,
     /** The status band's height — the caller sizes it from the MEASURED ink
-     *  of the face it draws there (review §28 #9); null (the geometry tests)
+     *  of the face it draws there; null (the geometry tests)
      *  = the design's 22/24, and a value below those floors is raised to
      *  them. Even values only. */
     statusH: Int? = null,
@@ -51,7 +51,7 @@ class TableLayout(
     val showsObservedStats: Boolean get() = tier >= 2
     /** The two OPTIONAL bands answer from the band itself, not from the tier:
      *  a rung that could not fit one drops it, and a painter asking "do I draw
-     *  here" must get the same answer the allocator gave (review §30). */
+     *  here" must get the same answer the allocator gave. */
     val showsYourLine: Boolean get() = yourLine.h > 0
     val showsHistory: Boolean get() = history.h > 0
     val showsChipStacks: Boolean get() = tier >= 3
@@ -75,10 +75,10 @@ class TableLayout(
         val statusH = maxOf(if (tier >= 2) 24 else 22, statusH ?: 0)
         val lineH = if (tier >= 2) maxOf(24, lineH ?: 0) else 0
         // 52, not 44: the history draws three lines at the tiny face, whose
-        // MEASURED ink is 17 px, and 44 forced a 14 px pitch that ran the
-        // descenders of each line into the tops of the next (review pass 3,
-        // 2026-09-04 — the same class as the lens ladder). The seat strip pays
-        // the 8 px and still clears its four rows.
+        // MEASURED ink is 17 px, and 44 forces a 14 px pitch that runs the
+        // descenders of each line into the tops of the next (the same class as
+        // the lens ladder). The seat strip pays the 8 px and still clears its
+        // four rows.
         var histH = if (tier >= 3) HIST_H else 0
         var lineH2 = lineH
         val avail = content.h - 2 * pad
@@ -87,11 +87,11 @@ class TableLayout(
             return Geometry.snapY(avail - (card.h + statusH + card.h + lineH2 + histH) - (bands - 1) * gap)
         }
         // A safe rect too short for the design: the OPTIONAL bands give way,
-        // bottom first, exactly as this class has always claimed. It used to
-        // floor the seat strip and carry on, which pushed the bottom band past
-        // `content` — an escape only `check()` would have caught, and nothing
-        // on the paint path calls it (review §30). Unreachable at the four
-        // shipped rungs; it is here so the claim is true.
+        // bottom first, exactly as this class claims. Flooring the seat strip
+        // and carrying on would push the bottom band past `content` — an
+        // escape only `check()` would catch, and nothing on the paint path
+        // calls it. Unreachable at the four shipped rungs; it is here so the
+        // claim is true.
         if (seatRoom() < MIN_SEAT_H && histH > 0) {
             histH = 0
             wm.damage.core.util.Log.w("games", "the ${content.h}px table has no room for the " +

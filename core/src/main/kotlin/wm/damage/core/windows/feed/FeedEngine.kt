@@ -12,8 +12,8 @@ import wm.damage.core.gfx.ImageDecoder
 import wm.damage.core.util.Log
 
 /**
- * FEED.md §3.6 — THE engine, pure Kotlin, on the PC (build S1-3 B5: the phone's
- * own fetching is retired; it reads the PC's engine): the configured sources →
+ * FEED.md §3.6 — THE engine, pure Kotlin, on the PC (the phone does no
+ * fetching of its own; it reads the PC's engine): the configured sources →
  * the per-kind fetchers on a pacer → the store → items on demand, articles
  * extracted on demand (and ahead, on the PC), comics prepared as strips,
  * the binge archive indexed once, comments cached a quarter hour.
@@ -96,7 +96,7 @@ class FeedEngine(
         }
     }
 
-    /** B4, the fetch supervisor (each tick of the loop): a fetch in flight for [RealFeedHttp.STUCK_MS] is ended —
+    /** The fetch supervisor (each tick of the loop): a fetch in flight for [RealFeedHttp.STUCK_MS] is ended —
      *  its source's health says so (its fetch fails with that line) and the next due time tries again; said here. */
     fun supervise() {
         for (url in http.sweep(clock(), RealFeedHttp.STUCK_MS))
@@ -272,7 +272,7 @@ class FeedEngine(
 
     // ================================================================ articles
     override fun article(itemId: String): Article {
-        // B3: a cached article from before spans (`ver` 0) is served as it is — plain spans — with the item's page
+        // a cached article from before spans (`ver` 0) is served as it is — plain spans — with the item's page
         store.loadArticle(itemId)?.let { a ->
             return if (a.sourceUrl.isNotEmpty()) a else item(itemId)?.let { a.copy(sourceUrl = it.target.ifEmpty { it.link }) } ?: a
         }
@@ -308,8 +308,8 @@ class FeedEngine(
     }
 
     private fun buildArticle(it: Item): Article {
-        // the poster's own words come first, whatever the post points at (Adam,
-        // 2026-09-09 on glass: an image post's text is the point of the post)
+        // the poster's own words come first, whatever the post points at (an
+        // image post's text is the point of the post)
         val own = Extract.fragment(it.body, it.link)
         val page = it.target.ifEmpty { it.link }
         return when (it.kind) {
@@ -330,7 +330,7 @@ class FeedEngine(
     }
 
     /** A Slashdot story is an editor's summary that links its source; the
-     *  reader wants both (Adam, 2026-09-09): the summary, then the source
+     *  reader wants both: the summary, then the source
      *  article under a `from <domain>` heading. The story page is fetched once
      *  here and its source link kept for the article; the same page carries
      *  the comment tree ([comments]). */
@@ -368,13 +368,13 @@ class FeedEngine(
         return ComicPack(it, strip, bonus)
     }
 
-    /** B2: a comic's facts for the web (the original pictures, no strip prepared): SMBC's bonus learned once, as [comic]. */
+    /** A comic's facts for the web (the original pictures, no strip prepared): SMBC's bonus learned once, as [comic]. */
     override fun comicItem(itemId: String): Item? {
         val it = item(itemId) ?: return null
         return if (it.kind == ItemKind.COMIC && it.bonus.isEmpty() && source(it.source).cfg.kind == SourceKind.SMBC) learnBonus(it) else it
     }
 
-    /** B2 (FeedBlobs): an original picture's bytes — the store's copy, else fetched once and kept. */
+    /** For FeedBlobs: an original picture's bytes — the store's copy, else fetched once and kept. */
     override fun original(url: String): ByteArray {
         val key = FeedStore.imageKey(url)
         return store.loadImage(key) ?: fetchImage(url, null).also { store.saveImage(key, it) }
@@ -541,7 +541,7 @@ class FeedEngine(
         return a
     }
 
-    /** The shared `Fetch` and `Keep` rows (build S1-3 B2: the PC's core calls it from the record). */
+    /** The shared `Fetch` and `Keep` rows (the PC's core calls it from the record). */
     fun configure(fetchMs: Long, keepMs: Long) {
         this.fetchMs = fetchMs.coerceAtLeast(60_000L)
         store.keepMs = keepMs.coerceAtLeast(86_400_000L)

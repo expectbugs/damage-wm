@@ -117,9 +117,9 @@ class Roster(
     /**
      * The affordability gate (§7.4). A fixed table wants its entry AND its
      * fee; **Unlimited wants only the cheapest seat in the game** — that is
-     * the whole point of the table, and an earlier version asked for
-     * `bankroll >= bankroll + fee`, which is never true and quietly closed
-     * Unlimited to every character in the world.
+     * the whole point of the table; asking for `bankroll >= bankroll + fee`
+     * is never true and would quietly close Unlimited to every character in
+     * the world.
      */
     fun canAfford(c: Character, spec: HoldemRules.Table): Boolean {
         val entry = spec.entry ?: return c.bankroll >= HoldemRules.cheapestSeat()
@@ -143,7 +143,7 @@ class Roster(
         // the whole economy compound: a rich character who risks half their
         // bankroll every game busts often, and every bust injects a whole
         // General Wealth. `--games-check` measured +236 % money supply over
-        // 400 tournaments before this was corrected.
+        // 400 tournaments under the fraction reading.
         val nerve = (0.25 + 0.75 * ambition(c, rng)).coerceIn(0.05, 1.0)
         val steps = (affordable / 1_000).coerceAtMost(MAX_UNLIMITED_STEPS)
         val want = 1 + (steps * nerve * rng.nextDouble()).toInt()
@@ -198,9 +198,8 @@ class Roster(
      * `generalWealth` → back in. Out of lives → **retired**, with a
      * WEALTH-BASED recovery: `generalWealth` regenerates a stake (they went
      * back to work) and they return when they can afford one, so richer
-     * characters return sooner. A flat game counter was proposed and replaced
-     * by this — it is characterful, self-tuning, and uses a trait that already
-     * exists.
+     * characters return sooner. Not a flat game counter: this is
+     * characterful, self-tuning, and uses a trait that already exists.
      */
     fun settleBroke(c: Character) {
         if (c.state != Character.State.PLAYING) return
@@ -211,8 +210,8 @@ class Roster(
             val away = Mood.downtime(c)
             c.returnsAt = gameNo + away
             // the cool-off is applied HERE, where the length of the break is
-            // known. `tick()` cannot recompute it — it never knew what game
-            // they left on — and an earlier version fed it a made-up number.
+            // known. `tick()` cannot recompute it: it does not know what game
+            // they left on.
             Mood.coolOff(c, away)
         } else {
             c.livesLeft = 0

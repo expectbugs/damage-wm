@@ -93,7 +93,7 @@ class ScriptedFeed(
                 val on = (x + seed) % 23 == 0 || (y + seed) % 19 == 0 || ((x / 40 + y / 40 + seed) % 7 == 0 && (x % 40 < 3))
                 if (on) 0 else 255
             } else {
-                // floorMod: a URL's hash seed may be negative (S1-3 J §6: it indexed below the list and threw)
+                // floorMod: a URL's hash seed may be negative (a plain % would index below the list and throw)
                 val block = Math.floorMod((x / 48) + (y / 48) + seed, 5)
                 listOf(60, 120, 180, 90, 200)[block]
             }

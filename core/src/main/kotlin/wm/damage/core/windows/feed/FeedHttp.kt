@@ -15,7 +15,7 @@ class HttpReplyB(val status: Int, val headers: Map<String, List<String>>, val bo
 
 /**
  * FEED.md §3.6 — the one seam every fetch goes through (`GET url` → status +
- * headers + bytes), so tests replay today's captured responses without a
+ * headers + bytes), so tests replay captured responses without a
  * socket and the phone and the PC share every fetcher.
  */
 interface FeedHttp {
@@ -25,7 +25,7 @@ interface FeedHttp {
     fun post(url: String, form: Map<String, String>, headers: Map<String, String> = emptyMap()): HttpReplyB =
         throw UnsupportedOperationException("this http seam does not post")
 
-    /** B4, the fetch supervisor: ends every fetch in flight since before [nowMs] − [limitMs] (its connection closed,
+    /** The fetch supervisor: ends every fetch in flight since before [nowMs] − [limitMs] (its connection closed,
      *  its caller answered with an [IOException] that says so) and names them. A seam with no sockets ends none. */
     fun sweep(nowMs: Long, limitMs: Long): List<String> = emptyList()
 }
@@ -39,9 +39,9 @@ class RateLimited(val host: String, val retryAtMs: Long) :
 /**
  * The real fetcher: `HttpURLConnection`, one user agent, redirects followed by hand (the JDK will not cross
  * http → https on its own, and every one of these sites redirects somewhere). NO TIMEOUTS — the standing rule;
- * liveness is the engine's pacing. Build S1-3 B4: each exchange registers its connection and its start, so the
+ * liveness is the engine's pacing. Each exchange registers its connection and its start, so the
  * engine's loop can end one that has been in flight for minutes ([sweep]) — a site that stops answering mid-body
- * otherwise held its source (and an open article's "loading") until a restart.
+ * would otherwise hold its source (and an open article's "loading") until a restart.
  */
 class RealFeedHttp(private val userAgent: String, private val clock: () -> Long = { System.currentTimeMillis() }) : FeedHttp {
     private class Flight(val url: String, val startMs: Long, val conn: HttpURLConnection) {
@@ -78,7 +78,7 @@ class RealFeedHttp(private val userAgent: String, private val clock: () -> Long 
             val bytes = (if (status >= 400) conn.errorStream else conn.inputStream)?.use { it.readBytes() } ?: ByteArray(0)
             // an ended exchange's read may return what had come as if it were the whole body: never taken as an answer
             if (f.ended) throw IOException("ended")
-            // S1-3 fix B3: nor a body the site cut short (the JDK hands back what arrived, then EOF, no error)
+            // nor a body the site cut short (the JDK hands back what arrived, then EOF, no error)
             val len = conn.contentLengthLong
             if (len >= 0 && bytes.size.toLong() != len && status != 204 && status != 304) throw IOException("the body ended at ${bytes.size} of $len bytes")
             val hdrs = HashMap<String, List<String>>()
@@ -111,7 +111,7 @@ class RealFeedHttp(private val userAgent: String, private val clock: () -> Long 
     }
 
     companion object {
-        /** B4: a fetch in flight this long is ended by the engine's loop (an outside supervisor, not a timeout). */
+        /** A fetch in flight this long is ended by the engine's loop (an outside supervisor, not a timeout). */
         const val STUCK_MS = 5 * 60_000L
     }
 }

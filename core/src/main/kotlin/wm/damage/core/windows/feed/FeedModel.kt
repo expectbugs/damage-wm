@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * FEED — the model shared by the window, the engine and the wire
- * (`FEED.md`, design settled with Adam 2026-09-09). Field names are ours;
+ * (`FEED.md`). Field names are ours;
  * each fetcher documents which feed field fills which.
  */
 
@@ -62,7 +62,7 @@ data class SourceStatus(
     val bingeTotal: Int = 0,
     /** The newest item's publish stamp — the window's "new since" reference. */
     val newestMs: Long = 0,
-    /** B3 (`CONTRACT.md` §8: values, no age baked into text): a rate limit's next try and its host, a failing fetch's
+    /** `CONTRACT.md` §8 (values, no age baked into text): a rate limit's next try and its host, a failing fetch's
      *  first failure and its own line; 0 / "" when none. */
     val retryAtMs: Long = 0,
     val retryHost: String = "",
@@ -111,13 +111,13 @@ data class Item(
 data class ItemPage(val items: List<Item>, val total: Int, val version: Long)
 
 /** One article block: `h` heading · `p` paragraph · `li` list item · `q`
- *  quote · `pre` preformatted · `img` an image by URL. Build S1-3 B3: [spans] the
+ *  quote · `pre` preformatted · `img` an image by URL. [spans]: the
  *  block's inline marks and links, their texts joined equal to [text]; empty = one
  *  plain span of [text] (the glasses draw [text] only). */
 @Serializable
 data class Block(val kind: String, val text: String = "", val url: String = "", val spans: List<Span> = emptyList())
 
-/** One run of a block's text (B3; `CONTRACT.md` §3.2): [marks] of [EM] · [STRONG] · [CODE], [href] an http(s) link or "". */
+/** One run of a block's text (`CONTRACT.md` §3.2): [marks] of [EM] · [STRONG] · [CODE], [href] an http(s) link or "". */
 @Serializable
 data class Span(val text: String, val marks: Int = 0, val href: String = "") {
     companion object {
@@ -136,13 +136,13 @@ data class Article(
     val extracted: Boolean,
     /** Said on the title when [extracted] is false for a reason worth saying. */
     val note: String = "",
-    /** B3: the extractor version that made [blocks] (0: before spans, a cached article served as plain spans). */
+    /** The extractor version that made [blocks] (0: before spans, a cached article served as plain spans). */
     val ver: Int = 0,
-    /** B3: the original page — the item's target, else its link; a Slashdot story's `from <domain>` source. */
+    /** The original page — the item's target, else its link; a Slashdot story's `from <domain>` source. */
     val sourceUrl: String = "",
 ) {
     companion object {
-        /** The extractor version this build writes (spans and links, B3). */
+        /** The extractor version this build writes (spans and links). */
         const val EXTRACTOR = 1
     }
 }

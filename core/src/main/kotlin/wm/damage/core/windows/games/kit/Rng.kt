@@ -13,8 +13,7 @@ package wm.damage.core.windows.games.kit
  * backgroundGame(n)             = derive(worldSeed, gameNo)
  * ```
  *
- * ⇒ a resumed hand is the SAME hand and a resumed bot is the SAME bot. That is
- * the property the Tmux Focus-mode failure taught this project to demand: a
+ * ⇒ a resumed hand is the SAME hand and a resumed bot is the SAME bot: a
  * re-roll on resume is a reshuffle wearing the old pot's clothes.
  *
  * The mixer is splitmix64 (Steele/Lea/Flood, public-domain algorithm — the

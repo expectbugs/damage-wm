@@ -10,7 +10,7 @@ import wm.damage.core.windows.games.holdem.HoldemTable
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-5, stage G (the lean spec's §4.4): Games' state from before its conversion — the PC store's synced
+ * Games' state from before its conversion — the PC store's synced
  * `window.games` blob and its sub-keys `bankroll`, `world`, `table` and `char.<id>`, in APK 0.84's shapes — becomes
  * record items where the record holds none ([Migrate], at the PC's process starts before any presenter reads the
  * record): the eight rows by field, each sub-key as its item, and the table with the blob's tournament figures folded

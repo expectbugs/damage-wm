@@ -32,7 +32,7 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, pieces B1 and B2 (`CONTRACT.md` §2.1, §3, §4, §7, §12's Feed row): Feed's core. What a reader does —
+ * Feed's core (`CONTRACT.md` §2.1, §3, §4, §7, §12's Feed row). What a reader does —
  * the read ids per source, flags, the newest stamp a list showed, pins, browse recents, the open article's place, the
  * archive's place and the shared and glasses rows — lives in the PC record as `rec.feed.…`; the sources, items,
  * articles, comics and the archive stay the engine's (source state). The core names every action with its kind and
@@ -52,7 +52,7 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
 
     override fun level(state: WindowState, addr: String): JsonObject? = null
 
-    // ---- the PC's part: notices once, and the engine's Fetch and Keep (B2 "Notices, once") ----
+    // ---- the PC's part: notices once, and the engine's Fetch and Keep ----
 
     /** Each source's announced floor (memory: raised from the record's `seen` and by each announce; a PC restart may
      *  repeat one notice — accepted, `CLAUDE.md`'s three tests). */
@@ -113,12 +113,12 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
         p.host.executor.execute("feed announce $sourceId") { announce(p, src, page) }
     }
 
-    /** Today's `FeedWindow.announce` rule, on the executor: a first sight writes `seen` and raises nothing; else the
+    /** The announce rule, on the executor: a first sight writes `seen` and raises nothing; else the
      *  unread items newer than `max(seen, floor)` are one notice, raised only while the source's Notify row is on. */
     private fun announce(p: Pc, src: SourceStatus, page: List<Item>) {
         val newest = page.maxOfOrNull { it.publishedMs } ?: return
         val st = WindowState(WINDOW, p.host.read(WINDOW).third.items)
-        if (src.transient && !pinned(st, src.id)) return        // S1-3 fix B1: a source browsed and not pinned is quiet
+        if (src.transient && !pinned(st, src.id)) return        // a source browsed and not pinned is quiet
         val seen = seenOf(st, src.id)
         if (seen == null) {
             floor[src.id] = maxOf(floor[src.id] ?: 0L, newest)
@@ -141,17 +141,17 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
         }
     }
 
-    /** A flag's facts (B1 `{t, l, s, p, k, a}`, so a pruned item still lists). */
+    /** A flag's facts (`{t, l, s, p, k, a}`, so a pruned item still lists). */
     data class Flag(val title: String, val link: String, val source: String, val publishedMs: Long, val kind: ItemKind, val atMs: Long) {
         fun json(): JsonObject = buildJsonObject {
             put("t", title); put("l", link); put("s", source); put("p", publishedMs); put("k", kind.name); put("a", atMs)
         }
     }
-    /** The open article's place (B1 `{item, b, o, v}`): block index, offset in the block's text, extractor version. */
+    /** The open article's place (`{item, b, o, v}`): block index, offset in the block's text, extractor version. */
     data class Place(val item: String, val b: Int, val o: Int, val v: Int) {
         fun json(): JsonObject = buildJsonObject { put("item", item); put("b", b); put("o", o); put("v", v) }
     }
-    /** The archive's place (B1 `{ep, f, s, w}`): episode, fraction into it (the web's), strip (the glasses', used
+    /** The archive's place (`{ep, f, s, w}`): episode, fraction into it (the web's), strip (the glasses', used
      *  only where [w] equals the glasses' width). */
     data class Binge(val ep: Int, val f: Double?, val s: Int?, val w: Int?) {
         fun json(): JsonObject = buildJsonObject {
@@ -167,12 +167,12 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
         const val WINDOW = "feed"
         /** The PC's own writes (a first sight's `seen`) go in this stream as device [Notices.PC]. */
         const val STREAM = "feed"
-        /** The first page a count and an announce read (today's `FeedWindow.PEEK`). */
+        /** The first page a count and an announce read (as `FeedWindow.PEEK`). */
         const val PEEK = 60
         const val READ_MAX = 600
         const val RECENTS_MAX = 5
 
-        // the record items (B1)
+        // the record items
         const val READ = "read."
         const val FLAG = "flag."
         const val SEEN = "seen."
@@ -192,11 +192,11 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
         const val ART_BINGE = "glasses.art.binge"
         const val LEVELS = "glasses.levels"
 
-        /** The notice's source and category: today's (`DAMAGE · feed`, gated by Settings → Feed). */
+        /** The notice's source and category (`DAMAGE · feed`, gated by Settings → Feed). */
         const val NOTICE_SOURCE = "feed"
         const val GATED_BY = "Feed"
 
-        // the actions (the page's ids, `S1-3-P-built.md` A)
+        // the actions (the page's ids)
         const val A_READ = "read"
         const val A_MARK_READ = "markRead"
         const val A_UNREAD = "unread"
@@ -212,7 +212,7 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
         const val A_BINGE = "binge"
         const val A_REFRESH = "refresh"
         const val A_BROWSE = "browse"
-        /** A register's value from before Feed's conversion, stamped with its old time (B7). */
+        /** A register's value from before Feed's conversion, stamped with its old time. */
         const val MIGRATE = "migrate"
 
         /** The program ops (outbound: they go to the sites, C§4.2), never queued. */
@@ -266,7 +266,7 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
             }),
         )
 
-        // ---- the settings rows (today's Settings → Feed, `PC loss` gone: B5) ----
+        // ---- the settings rows (Settings → Feed) ----
 
         val FETCHES = linkedMapOf("5 min" to 5, "15 min" to 15, "30 min" to 30, "60 min" to 60)
         val KEEPS = linkedMapOf("7 d" to 7, "30 d" to 30, "90 d" to 90)
@@ -300,7 +300,7 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
         fun keepDays(state: WindowState): Int = int(live(state, KEEP)?.value)?.takeIf { it in KEEPS.values } ?: 30
         fun notify(state: WindowState, row: String): Boolean? = bool(live(state, row)?.value)
 
-        /** The Notify row a source kind answers to (today's `notifyFor`), read; null = absent (off). */
+        /** The Notify row a source kind answers to (as the presenter's `notifyFor`), read; null = absent (off). */
         fun notifyFor(state: WindowState, kind: SourceKind): Boolean? = when (kind) {
             SourceKind.REDDIT -> notify(state, NOTIFY_REDDIT)
             SourceKind.SLASHDOT -> notify(state, NOTIFY_SLASHDOT)
@@ -342,7 +342,7 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
                 int(o["s"])?.coerceAtLeast(0), int(o["w"]))
         }
 
-        // ---- the drafts a presenter sends (C§2.4: the result; the latest input wins, L1 C1) ----
+        // ---- the drafts a presenter sends (C§2.4: the result; the latest input wins) ----
 
         /** [action] on [src]'s whole read list (newest last; the oldest let go past [READ_MAX]). */
         fun readDraft(action: String, src: String, list: Collection<String>, at: Long? = null) =
@@ -358,9 +358,9 @@ class FeedCore(private val provider: FeedProvider? = null, private val clock: ()
         fun placeDraft(p: Place, at: Long?) = Draft(A_PLACE, listOf(PLACE), p.json(), at = at)
         fun bingeDraft(src: String, b: Binge, at: Long?) = Draft(A_BINGE, listOf(BINGE + src), b.json(), at = at)
 
-        // ---- the description (B2 `desc/feed`) ----
+        // ---- the description (`desc/feed`) ----
 
-        /** A source's new count: unread items of its first page newer than its `seen` (today's `recount`). */
+        /** A source's new count: unread items of its first page newer than its `seen` (as the presenter's `recount`). */
         fun newCount(state: WindowState, src: String, page: List<Item>): Int {
             val seen = seenOf(state, src) ?: 0L
             val read = readOf(state, src).toHashSet()

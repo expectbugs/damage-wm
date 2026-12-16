@@ -92,9 +92,9 @@ object Background {
         onAction: ((seat: Int, view: HoldemTable.View, decision: HoldemBot.Decision) -> Unit)? = null): Int {
         var hands = 0
         // already decided — a cash-out with one opponent left hands the table
-        // over finished. Reporting that as a stall put a false "did not
-        // resolve" error in the daily driver's log (review pass 5, 2026-09-04);
-        // a loud line nobody can act on is how loud lines stop being read.
+        // over finished. Reporting that as a stall would put a false "did not
+        // resolve" error in the daily driver's log; a loud line nobody can act
+        // on is how loud lines stop being read.
         // ≤ 1 rather than `winner() != null`: a table every seat has left has
         // no winner either, and it is just as finished.
         if (table.activeSeats().size <= 1) return 0
@@ -139,10 +139,10 @@ object Background {
         var winnerName = "-"
         // 🔴 A PLACE FOR EVERY SEAT. Normally exactly one seat has no
         // finishing order — the winner — but a table that stopped early (the
-        // stall this file reports above) leaves several, and `?: 1` then paid
-        // the WHOLE prize to each of them and recorded a win for each: money
-        // printed on an error path (review pass 3, 2026-09-04). Ranking the
-        // survivors by chips gives exactly one first place either way.
+        // stall this file reports above) leaves several, and `?: 1` alone would
+        // pay the WHOLE prize to each of them and record a win for each: money
+        // printed on an error path. Ranking the survivors by chips gives
+        // exactly one first place either way.
         val standing = cast.keys.filter { table.inPlay(it) }
             .sortedByDescending { table.stackOf(it) }
         val placeIn = standing.withIndex().associate { (i, s) -> s to i + 1 }

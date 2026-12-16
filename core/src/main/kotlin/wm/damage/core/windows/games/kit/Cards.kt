@@ -6,9 +6,8 @@ package wm.damage.core.windows.games.kit
  *
  * Suit carries `red` because verdict 7 puts the colour on the CARD BODY, not
  * the pip: a black-suit card is an unfilled outline, a red-suit card is a
- * filled mid-grey. Adam: *"A wireframe-esque card vs a filled mid-grey-level
- * card is easy to tell the difference in colour regardless of what is behind
- * the transparency in real life."*
+ * filled mid-grey, and the two are easy to tell apart whatever is behind the
+ * transparent display.
  */
 enum class Suit(val code: Char, val red: Boolean, val label: String) {
     SPADES('s', false, "spades"),

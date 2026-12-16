@@ -3,8 +3,8 @@ package wm.damage.core.windows.feed
 /**
  * FEED.md §3.6 — the provider seam the window reads through. The engine
  * itself is one ([FeedEngine], on the PC), the phone's client to the PC's
- * engine is another ([RemoteFeedProvider]; build S1-3 B5 retired the phone's
- * own engine and the switch between the two). Everything here is called OFF
+ * engine is another ([RemoteFeedProvider]; the phone has no engine of its
+ * own). Everything here is called OFF
  * the shell loop except [sources], [stateLine] and [engineName], which read
  * cached state.
  */
@@ -52,12 +52,12 @@ interface FeedProvider : AutoCloseable {
     fun image(url: String, width: Int, levels: Int, mode: LineArt): Strip
     /** An article for a URL the engine no longer lists (a flagged item that retention pruned). */
     fun articleByUrl(url: String, title: String): Article
-    /** B2 (the web's comic): a comic's facts with SMBC's bonus panel learned, no strip prepared. */
+    /** For the web's comic: a comic's facts with SMBC's bonus panel learned, no strip prepared. */
     fun comicItem(itemId: String): Item? = item(itemId)
-    /** B2 (the web's archive): episode [num] with its picture's URL, found on its page if the index lacks it. */
+    /** For the web's archive: episode [num] with its picture's URL, found on its page if the index lacks it. */
     fun bingeResolve(sourceId: String, num: Int): Episode =
         bingeIndex(sourceId).firstOrNull { it.num == num } ?: throw IllegalArgumentException("no page $num")
-    /** B2 (FeedBlobs): an original picture's bytes, the engine's cached copy or one fetch. */
+    /** For FeedBlobs: an original picture's bytes, the engine's cached copy or one fetch. */
     fun original(url: String): ByteArray = throw UnsupportedOperationException("this host keeps no original pictures")
 
     override fun close() {}

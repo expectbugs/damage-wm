@@ -2,9 +2,9 @@ package wm.damage.core.windows.feed
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, piece B2 (`CONTRACT.md` §5: Feed's anchor `@b<block>.<offset>`): the glasses' wrapped article lines and
+ * Feed's anchor `@b<block>.<offset>` (`CONTRACT.md` §5): the glasses' wrapped article lines and
  * the shared place `{b, o}` — a block index and a character offset in that block's text — each way. A wrapped line
- * knows its block and where its text starts in the block's text; `Block.text` never changes (B3), so an offset saved
+ * knows its block and where its text starts in the block's text; `Block.text` never changes, so an offset saved
  * on one surface means the same words on another.
  */
 object FeedAnchor {

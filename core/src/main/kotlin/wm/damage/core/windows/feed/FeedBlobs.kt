@@ -7,7 +7,7 @@ import wm.damage.core.web.BlobSource
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-3, piece B2 (`CONTRACT.md` §9.4): Feed's pictures for the web, in colour and uninverted — an article's
+ * Feed's pictures for the web (`CONTRACT.md` §9.4), in colour and uninverted — an article's
  * images, a comic and its bonus panel, the archive's pages. `feed.<key>` (`FeedStore.imageKey` of the picture's URL)
  * names only a picture a Feed scope handed out in this process (the 4,096 newest), never a URL a page names; its bytes
  * are the engine's cached original, else fetched once. The type comes from the bytes; anything else is a download.
