@@ -50,6 +50,10 @@ class WheelStageKey(content: Any, index: Int, name: String) : RegionStageKey(con
 /** One staged strip: the pixels as painted (RAW — the diff compares raw bytes, and a slide that
  *  blits them into `composed` must leave exactly what a direct paint would), the v2 record the
  *  glasses hold (the same pixels quantised), and where it stands on the way to being drawable. */
+class AskStageKey(content: Any, index: Int) : RegionStageKey(content, index, "block") {
+    override fun toString() = "an ask's block"
+}
+
 class StagedRecord(val key: StageKey, val pixels: Gray8, val encoded: ByteArray) {
     val firstLine: Int get() = key.firstLine
     val lines: Int get() = key.lines
