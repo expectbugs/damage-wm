@@ -17,13 +17,13 @@ import wm.damage.core.text.TextRasterizer
 
 /**
  * ⚙ Settings — Main's last list entry, scope = the window manager (§4.2).
- * Three levels since 2026-08-31 (Adam: categories must be DIRECTORIES, "it
- * takes way way too long to scroll through 50 different things"):
+ * Three levels (categories are DIRECTORIES: fifty rows in one list take too
+ * long to scroll through):
  * the CATEGORY list ("Global", then one per app contributing rows via
  * [DamageWindow.appSettings]) → that category's rows → the ADJUST level
- * where scrolling a value previews LIVE ("you cannot pick a comfortable
- * disparity from a number, you pick it by looking"): tap keeps, double-tap
- * reverts, and double-tap climbs back out level by level. C3 AS (2026-11-21): in
+ * where scrolling a value previews LIVE (a comfortable disparity is picked
+ * by looking, not from a number: `DESIGN.md` §4.2): tap keeps, double-tap
+ * reverts, and double-tap climbs back out level by level. In
  * `Animations` alone one more list level sits between a category's rows and the
  * adjust level — a tier's row opens that tier's rows (its sub menu).
  */
@@ -31,28 +31,28 @@ class SettingsWindow(
     private val text: TextRasterizer,
     private val get: () -> ShellSettings,
     private val apply: (ShellSettings) -> Unit,
-    /** Rows the HOST adds after the §4.2 table (HANDOFF.md §8.2): the display
+    /** Rows the HOST adds after the §4.2 table: the display
      *  target on the phone and the desktop. Read on every render. */
     private val host: () -> List<HostSetting> = { emptyList() },
     /** Per-app categories: (window name, its rows), read on every render. */
     private val apps: () -> List<Pair<String, List<HostSetting>>> = { emptyList() },
-    /** Build C2 (§6.3): the `Local input` row's state in words, as the transport says it ("" before a session). */
+    /** `FIRMWARE.md` §6.3: the `Local input` row's state in words, as the transport says it ("" before a session). */
     private val localInput: () -> String = { "" },
-    /** Build C2 (§6.8's lift): a tap on `Local input` while it is held back re-arms it. Build C3 (§7.9 as ruled,
-     *  decisions W, D-2): it lifts the hold-back and keeps the stored stage — `probe local=rearm`. */
+    /** `FIRMWARE.md` §6.8's lift: a tap on `Local input` while it is held back re-arms it. §7.9: it lifts the hold-back
+     *  and keeps the stored stage — `probe local=rearm`. */
     private val localRearm: () -> Unit = {},
-    /** Build C2 (decisions AF.0): the build reports DamageCaps bit 10 — `Taps` and `Local input` are shown only then (on
+    /** The build reports DamageCaps bit 10 — `Taps` and `Local input` are shown only then (on
      *  any other firmware they would be rows that do nothing). */
     private val bindBuild: () -> Boolean = { true },
     /** Build ANIM (AV): the motion in force at the height in force, in words ("10 × 45 ms": steps × period), for `Frames`. */
     private val motionHint: () -> String = { "" },
-    /** Build C3, stage DP2: ladder stage 5 is in force (DamageCaps bit 11, EFFECTS armed) — the transition tiers' rows
+    /** Ladder stage 5 is in force (DamageCaps bit 11, EFFECTS armed) — the transition tiers' rows
      *  are shown only then (anywhere else a Select, a Back and the clock are cuts, and the rows would do nothing). */
     private val effectsInForce: () -> Boolean = { false },
-    /** C3 DM-1 (D3): what plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
+    /** What plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
      *  Crush below stage 5, "plays its height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
     private val scrollPlays: () -> String = { "" },
-    /** Build C4 K5 (D84 item 8): the build reports DamageCaps bit 13 — `Pulse` is shown only then, as `Taps` on bit 10. */
+    /** The build reports DamageCaps bit 13 — `Pulse` is shown only then, as `Taps` on bit 10. */
     private val pulseBuild: () -> Boolean = { false },
     /** Why `Pulse` sends nothing now ([PulseChain.WORDS]), "" while it does. */
     private val pulseWhy: () -> String = { "" },
@@ -64,17 +64,17 @@ class SettingsWindow(
 
     private val catModel = ListModel()
     private val model = ListModel()
-    /** C3 AS: the cursor inside a tier's sub menu ([openSub]); [model] keeps the page's, so Back lands on the tier's row. */
+    /** The cursor inside a tier's sub menu ([openSub]); [model] keeps the page's, so Back lands on the tier's row. */
     private val subModel = ListModel()
     /** Which category is open: −1 = the category list. */
     private var openCat = -1
-    /** C3 AS: the tier row whose sub menu is open (one of the open category's rows), null = that category's own rows. */
+    /** The tier row whose sub menu is open (one of the open category's rows), null = that category's own rows. */
     private var openSub: Entry? = null
     private var adjusting: Entry? = null
     private var revertTo: ShellSettings? = null
     /** Size relayouts + keyframes, so it is the one setting that must NOT
      *  apply per notch (§4.2): staged while adjusting, applied on tap.
-     *  Heights only since 2026-08-31 — always TOP-aligned, vpos retired. */
+     *  Heights only, always TOP-aligned. */
     private var stagedSize: Int? = null
     /** A host row stages its choice while adjusting and applies on tap, like
      *  Size: applying may restart the whole stack. */
@@ -85,9 +85,9 @@ class SettingsWindow(
         val value: () -> String,
         val step: ((ShellSettings, Int) -> ShellSettings)?,
         val hostRow: HostSetting? = null,
-        /** A row a tap acts on (no adjusting): build C2's `Local input`. */
+        /** A row a tap acts on (no adjusting): `Local input`. */
         val tap: (() -> Unit)? = null,
-        /** C3 AS: a tier's row on the `Animations` page — a tap opens these rows as one more list level. */
+        /** A tier's row on the `Animations` page — a tap opens these rows as one more list level. */
         val sub: List<Entry>? = null,
     )
 
@@ -97,10 +97,8 @@ class SettingsWindow(
         Entry("Brightness", { if (get().brightnessAuto) "auto" else "${get().brightness}%" }, { s, d ->
             // ONE ladder, auto at its foot: auto · 0 % · 5 % · … · 100 %. A
             // notch up from auto leaves it at the stored level; a notch down
-            // from 0 % is auto again; nothing sits below auto. It used to leave
-            // auto on ANY notch and end at 0 % with no way back, so a
-            // brightness touched once on the glasses stayed manual for good
-            // (review §29, the live walk)
+            // from 0 % is auto again; nothing sits below auto, so a brightness
+            // touched once on the glasses never stays manual for good
             when {
                 s.brightnessAuto -> if (d > 0) s.copy(brightnessAuto = false) else s
                 d < 0 && s.brightness <= 0 -> s.copy(brightnessAuto = true)
@@ -115,7 +113,7 @@ class SettingsWindow(
             // the 4 px ladder: 0/4/8/12/16 (§3.2)
             s.copy(depth = ((s.depth / 4 + d).coerceIn(0, 4)) * 4)
         }),
-        // POP P7w (`POPOVER.md` §6, verdict 5): the widest a deck's box may be — 248 · 320 · 400 · 480 · 608
+        // `POPOVER.md` §6: the widest a deck's box may be — 248 · 320 · 400 · 480 · 608
         Entry("Popover width", { "${get().popoverWidth}" }, { s, d ->
             val ws = ShellSettings.POPOVER_WIDTHS
             s.copy(popoverWidth = ws[(ws.indexOf(ShellSettings.nearestWidth(s.popoverWidth)) + d).coerceIn(0, ws.size - 1)])
@@ -123,14 +121,14 @@ class SettingsWindow(
         Entry("Presence", { if (get().presence == 0) "away at rest" else "dim at rest" }, { s, d ->
             s.copy(presence = (s.presence + d).coerceIn(0, 1))
         }),
-        // §1.2 revised 2026-08-30: off = bare long-press is a no-op and the
+        // §1.2: off = bare long-press is a no-op and the
         // §1.3 chord opens the switcher; switcher = the direct open
         Entry("Long-press", {
             if (get().longPress == ShellSettings.LongPress.OFF) "off (default)" else "switcher"
         }, { s, d ->
             s.copy(longPress = if (d > 0) ShellSettings.LongPress.SWITCHER else ShellSettings.LongPress.OFF)
         }),
-        // build C2 (`FIRMWARE.md` §6.3, §6.7): what a ring tap on a bound list does on the glasses — beside Long-press
+        // `FIRMWARE.md` §6.3, §6.7: what a ring tap on a bound list does on the glasses — beside Long-press
         Entry("Taps", {
             val t = get().taps
             t.word + (if (t == wm.damage.core.local.Taps.REPORT) " (default)" else "") +
@@ -144,19 +142,18 @@ class SettingsWindow(
         Entry("Local input", { localInput().ifEmpty { "no session" } }, null, tap = {
             if (localInput().startsWith("held back")) localRearm()
         }),
-        // build C4 K5 (`FIRMWARE.md` §8.9; D84 item 8): the swell on the beat; whenever it is on and nothing is sent, why
+        // `FIRMWARE.md` §8.9: the swell on the beat; whenever it is on and nothing is sent, why
         Entry("Pulse", {
             val p = get().pulse
             p.word + (if (p == PulseLook.OFF) " (default)" else pulseWhy().let { if (it.isEmpty()) "" else " · $it" })
         }, { s, d -> s.copy(pulse = PulseLook.entries[(s.pulse.ordinal + d).coerceIn(0, PulseLook.entries.size - 1)]) }),
-        // S1-5 S (his word, 2026-11-23): `Head tracking`, `Profiler` and `Diag overlay` are removed (no reader); `Battery
-        // alert` has no row until its pulse exists.
-        // Notification toggles live in each APP's category (Adam, 2026-09-01 —
-        // `WINDOWS.md` §1); Global keeps only the WM's own events
+        // `Battery alert` has no row until its pulse exists.
+        // Notification toggles live in each APP's category (`WINDOWS.md` §1);
+        // Global keeps only the WM's own events
         Entry("Notify · Damage", { onOff(get().notifyDamage) }, { s, d -> s.copy(notifyDamage = d > 0) }),
-        // the one shared notice-policy row (build W, dec. B.2; CONTRACT.md §7.3, §14 (b)); in this build it holds
-        // the bus watcher's notices and "home unreachable" only (QuietHours); S1-2's notice record applies it to
-        // every notice — nothing about it moves then. Cycles like Keyboard.
+        // the one shared notice-policy row (CONTRACT.md §7.3, §14 (b)): the bus watcher's notices and "home
+        // unreachable" read it (QuietHours), and the notice record holds a normal notice raised inside it until
+        // its end. Cycles like Keyboard.
         Entry("Quiet hours", { QuietHours.label(get().quietHours) }, { s, d ->
             val qs = ShellSettings.QUIET_HOURS
             s.copy(quietHours = qs[(qs.indexOf(s.quietHours).coerceAtLeast(0) + d).mod(qs.size)])
@@ -171,10 +168,10 @@ class SettingsWindow(
         }),
     )
 
-    /** Build ANIM (decisions AV, AW): the `Animations` category — a bound list's notch motion; shown with `Taps` on a
-     *  build that reports local input (bit 10). K1-1 (`MOTION.md` §7): the Scroll tier's rows — `Scroll effect` (one, no
+    /** The `Animations` category — a bound list's notch motion; shown with `Taps` on a
+     *  build that reports local input (bit 10). `MOTION.md` §7: the Scroll tier's rows — `Scroll effect` (one, no
      *  randomness), `Scroll length`, `Scroll frames` (the stored key stays `frames`). The page reads in `MOTION.md` §7's
-     *  tier order (decisions BW (3)): Scroll, the transition tiers at stage 5, then Popups ([popupEntries]). */
+     *  tier order: Scroll, the transition tiers at stage 5, then Popups ([popupEntries]). */
     private val scrollEntries: List<Entry> = listOf(
         Entry("Scroll effect", {
             val id = get().scrollEffect
@@ -198,9 +195,9 @@ class SettingsWindow(
         }),
     )
 
-    /** Build K1-4a: the notice box's arrival (the timer stays 2.0 s); a notice picks among the styles that are on. The
+    /** The notice box's arrival (the timer stays 2.0 s); a notice picks among the styles that are on. The
      *  Popups tier, last on the page as `MOTION.md` §7 orders the tiers; every row says "(default)" at its default as
-     *  Scroll's and the tiers' rows do (decisions AM (3), BW (3)). */
+     *  Scroll's and the tiers' rows do. */
     private val popupEntries: List<Entry> = listOf(
         Entry("Popup length", { "${get().popupLength} ms" + if (get().popupLength == ShellSettings().popupLength) " (default)" else "" }, { s, d ->
             val ls = ShellSettings.SCROLL_LENGTHS
@@ -215,11 +212,11 @@ class SettingsWindow(
         Entry("Popup · Slide", { get().popupSlide.let { onOff(it) + if (it == ShellSettings().popupSlide) " (default)" else "" } }, { s, d -> s.copy(popupSlide = d > 0) }),
     )
 
-    /** Build C3, stage DP2 (`MOTION.md` §7): per transition tier its length, its frames (both halves) and one checkbox per
-     *  effect — a random pick among the checked at each use, none checked = None. C3 X2T item 7: the
+    /** `MOTION.md` §7: per transition tier its length, its frames (both halves) and one checkbox per
+     *  effect — a random pick among the checked at each use, none checked = None. The
      *  tiers named as his plan names them ([wm.damage.core.motion.Transitions.Tier.title]); every row says "(default)" at
-     *  its default as Scroll's rows do; `Frames` says what plays, T steps × P a half (stage A1Y: the frames give where the
-     *  setting's would need a period outside 16..128 ticks, so the length always plays and `Length` says it alone). C3 AS: each
+     *  its default as Scroll's rows do; `Frames` says what plays, T steps × P a half (the frames give where the
+     *  setting's would need a period outside 16..128 ticks, so the length always plays and `Length` says it alone). Each
      *  tier is one row of the page (between Scroll and Popups) and these rows are its sub menu. */
     private val transitionTiers: List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
         Entry(t.title, { checked(wm.damage.core.motion.Transitions.effectsOf(t).filter { it.id in get().effectsOf(t) }.map { it.label }) }, null, sub = listOf(
@@ -233,7 +230,7 @@ class SettingsWindow(
             Entry("${t.title} frames", {
                 val f = get().framesOf(t)
                 val tm = wm.damage.core.motion.Transitions.timing(get().lengthOf(t), f)
-                // C4 K3F: under Auto each effect plays its own fit (`Transitions.timingFor`), so one figure would be wrong for most
+                // under Auto each effect plays its own fit (`Transitions.timingFor`), so one figure would be wrong for most
                 (if (f == 0) "auto (each effect's own fit)" else "$f (${tm.steps} × ${"%.0f".format(tm.period * 1000.0 / 1024)} ms a half)") +
                     if (f == ShellSettings().framesOf(t)) " (default)" else ""
             }, { s, d ->
@@ -250,11 +247,10 @@ class SettingsWindow(
         })
     }
 
-    /** C3 AS (his word, 2026-11-21: "a sub menu for each tier, rather than dozens of options in one enormous list"): the
+    /** A sub menu for each tier, rather than dozens of rows in one long list: the
      *  `Animations` page — one row per tier shown at this stage, in `MOTION.md` §7's order, its value what is set inside,
      *  a tap opening the tier's rows. A row added to a tier's list ([scrollEntries], [transitionTiers], [popupEntries]) is
-     *  in that tier's sub menu; there is no second list. The one row of no tier is [switcherEntry] (his words of 11-21:
-     *  "Global options (if any) can ride the main animations settings page"). */
+     *  in that tier's sub menu; there is no second list. The one row of no tier is [switcherEntry], on the main page. */
     private val scrollTier = Entry("Scroll", {
         (wm.damage.core.motion.ScrollEffect.byId(get().scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT).word
     }, null, sub = scrollEntries)
@@ -262,7 +258,7 @@ class SettingsWindow(
         checked(listOfNotNull("Unfurl".takeIf { get().popupUnfurl }, "Fade".takeIf { get().popupFade }, "Slide".takeIf { get().popupSlide }))
     }, null, sub = popupEntries)
 
-    /** C3 DW-1b-2 (the DW spec §6; decisions BD O4, DA (d) 4): `Switcher` · Drum · None, on the main page after the tiers
+    /** `Switcher` · Drum · None, on the main page after the tiers
      *  (the switcher is no tier); shown at ladder stage 5 only, as the transition tiers' rows. Its length and frames are the
      *  Scroll tier's. */
     private val switcherEntry = Entry("Switcher", {
@@ -284,11 +280,11 @@ class SettingsWindow(
     /** A checkbox tier's row value: the one effect checked, how many are, or None (nothing plays: it lands at once). */
     private fun checked(on: List<String>): String = when (on.size) { 0 -> "None"; 1 -> on[0]; else -> "${on.size} on" }
 
-    /** Build C3 (DP2): the list level the shell's transitions read — the category list, a category's rows or (C3 AS) a
+    /** The list level the shell's transitions read — the category list, a category's rows or a
      *  tier's sub menu; entering and leaving the adjust level changes one row, not the screen, so it is no level here. */
     internal fun listLevel(): Int = 1 + (if (openCat >= 0) 1 else 0) + (if (openSub != null) 1 else 0)
 
-    /** C3 X3 (decisions CD (b)): whether a tap on the cursor row changes the screen the transitions read ([listLevel]), read
+    /** Whether a tap on the cursor row changes the screen the transitions read ([listLevel]), read
      *  before the tap as [view]'s commit reads the row — a category and a tier's row (its sub menu) do, and a row's own
      *  action may (`Local input` changes nothing else, but an action is not judged here); a row that enters the adjust
      *  level, or has nothing to do, changes one row only. */
@@ -299,7 +295,7 @@ class SettingsWindow(
         return e.sub != null || e.tap != null
     }
 
-    /** C3 X3: a Back while adjusting leaves the adjust level only ([back]) — the same screen for the transitions. */
+    /** A Back while adjusting leaves the adjust level only ([back]) — the same screen for the transitions. */
     internal fun adjustingNow(): Boolean = adjusting != null
 
     private fun onOff(b: Boolean) = if (b) "on" else "off"
@@ -318,7 +314,7 @@ class SettingsWindow(
     private fun valueFont(e: Entry): FontSpec =
         e.hostRow?.optionFont?.let { of -> shownOption(e)?.let(of) } ?: fRow
 
-    /** The directories (2026-08-31): Global = the §4.2 rows + the host's
+    /** The directories: Global = the §4.2 rows + the host's
      *  rows, then one per app that contributes rows. */
     private fun cats(): List<Cat> {
         val out = ArrayList<Cat>()
@@ -331,8 +327,8 @@ class SettingsWindow(
 
     /** Test introspection: the Global category's row names as shown now. */
     internal fun globalRowNamesForTest(): List<String> = cats().first().entries.map { it.name }
-    /** Test introspection (build ANIM): the categories' names, and one category's rows with their values as shown — with
-     *  [tier] (C3 AS), the rows of that tier's sub menu instead. */
+    /** Test introspection: the categories' names, and one category's rows with their values as shown — with
+     *  [tier], the rows of that tier's sub menu instead. */
     internal fun categoryNamesForTest(): List<String> = cats().map { it.name }
     internal fun rowsForTest(cat: String, tier: String? = null): List<Pair<String, String>> =
         cats().firstOrNull { it.name == cat }?.entries?.let { es -> if (tier == null) es else es.firstOrNull { it.name == tier }?.sub }
@@ -375,7 +371,7 @@ class SettingsWindow(
             paintLens = { g, r, i -> paintLens(g, r, i) },
             onCommit = { i ->
                 val e = entriesAt().getOrNull(i) ?: return@ListView
-                // C3 AS: a tier's row opens its sub menu, the cursor at rest on its first row (§1.7)
+                // a tier's row opens its sub menu, the cursor at rest on its first row (§1.7)
                 e.sub?.let { openSub = e; subModel.cursor = 0; return@ListView }
                 e.tap?.let { it(); return@ListView }
                 if (e.step != null || e.name == "Size" || e.hostRow != null) {
@@ -388,7 +384,7 @@ class SettingsWindow(
         )
     }
 
-    /** C3 stage TXB: the category [name]'s rows (any case) as a list view the `txbench` probe paints its cells from — read
+    /** The category [name]'s rows (any case) as a list view the `txbench` probe paints its cells from — read
      *  only (a commit does nothing), the open page and its cursor untouched; null for no such category. */
     internal fun categoryView(name: String): WindowView.ListView? {
         val es = cats().firstOrNull { it.name.equals(name, ignoreCase = true) }?.entries ?: return null
@@ -396,10 +392,10 @@ class SettingsWindow(
             paintLens = { g, r, i -> paintLens(g, r, i, es) }, onCommit = {})
     }
 
-    /** C3 stage TXB: the categories' names, for the probe's refusal. */
+    /** The categories' names, for the probe's refusal. */
     internal fun categoryNames(): List<String> = cats().map { it.name }
 
-    /** Adam's rule, 2026-09-04 (`HOLDEM.md` §3): Main shows the window's ROOT.
+    /** `HOLDEM.md` §3: Main shows the window's ROOT.
      *  Settings has categories, so its root is the category list — leaving it
      *  inside "Music" because that is where it was last is the same surprise
      *  the rule exists to remove. */
@@ -430,7 +426,7 @@ class SettingsWindow(
     private fun stages(e: Entry): Boolean = e.hostRow != null || e.name == "Size"
 
     /**
-     * §16.1 deep link: `cat:<name>` opens one category directly, so a window
+     * A deep link: `cat:<name>` opens one category directly, so a window
      * can offer "my settings" as a row and actually deliver them. Matched
      * case-insensitively against the directory (`Global`, `Reader`, `Games`…).
      * False when the category does not exist — the shell says so loudly and
@@ -449,7 +445,7 @@ class SettingsWindow(
         return true
     }
 
-    /** The category's name; in a tier's sub menu (C3 AS) the category's and the tier's: "animations · close / back". */
+    /** The category's name; in a tier's sub menu the category's and the tier's: "animations · close / back". */
     override fun title(): String {
         val c = (if (openCat < 0) null else cats().getOrNull(openCat))?.name?.lowercase() ?: return ""
         return openSub?.let { "$c · ${it.name.lowercase()}" } ?: c
@@ -467,7 +463,7 @@ class SettingsWindow(
             return true
         }
         if (e.name == "Size") {
-            // the four TOP-aligned heights (2026-08-31): scroll walks the list
+            // the four TOP-aligned heights: scroll walks the list
             val h = stagedSize ?: get().heightMode
             val i = ShellSettings.HEIGHTS.indexOf(h).coerceAtLeast(0)
             stagedSize = ShellSettings.HEIGHTS[(i + delta).coerceIn(0, ShellSettings.HEIGHTS.size - 1)]
@@ -510,7 +506,7 @@ class SettingsWindow(
             return true
         }
         if (openSub != null) {
-            openSub = null               // C3 AS: back to the page, its cursor
+            openSub = null               // back to the page, its cursor
             return true                  // still on the tier's row
         }
         if (openCat >= 0) {
@@ -524,7 +520,7 @@ class SettingsWindow(
 
     val isAdjusting: Boolean get() = adjusting != null
 
-    /** C3 SC1 (the lead's part CD): the row being adjusted STAGES its value (Size, a host row: applied on the tap), so the
+    /** The row being adjusted STAGES its value (Size, a host row: applied on the tap), so the
      *  shell composes the content after its notch; any other row's notch goes through [apply], whose repaint is the
      *  notch's one. Read before [onScrollAdjust] (a notch never changes which row is adjusted). */
     val adjustingStages: Boolean get() = adjusting?.let(::stages) == true
@@ -543,8 +539,8 @@ class SettingsWindow(
             "${settingsIn(c.entries)} settings · tap to open", FontSpec(Face.SYSTEM, 14), Level.DIM)
     }
 
-    /** The settings a list holds, a tier's row counting the rows of its sub menu (C3 AS): `Animations` says 37 at stage 5
-     *  (the 36 of its tiers, as when it was one list, and `Switcher`, C3 DW-1b-2). */
+    /** The settings a list holds, a tier's row counting the rows of its sub menu: `Animations` says 37 at stage 5
+     *  (the 36 of its tiers and `Switcher`). */
     private fun settingsIn(es: List<Entry>): Int = es.sumOf { it.sub?.size ?: 1 }
 
     private fun drawRight(g: Gray8, xRight: Int, y: Int, s: String, f: FontSpec, lv: Int) {
@@ -557,9 +553,9 @@ class SettingsWindow(
         }
         // both columns are FITTED to their own cell: a row value is dynamic
         // (an Output device's product name, a host row's answer) and an
-        // unbounded draw put ink past the content rect the kit damages —
+        // unbounded draw puts ink past the content rect the kit damages —
         // undamaged composed ink that shows up on the next keyframe out of
-        // nowhere (review 2026-09-02)
+        // nowhere
         Draw.fit(g, text, r.x + 40, r.y + 7, Draw.dynamic(text, label(e), fSmall), Level.DIM, fSmall, 232)
         val vf = valueFont(e)
         Draw.fit(g, text, r.x + 280, r.y + 5, Draw.dynamic(text, e.value(), vf), Level.BODY, vf,
@@ -584,14 +580,13 @@ class SettingsWindow(
             Draw.fit(g, text, nameEnd, r.y + 8, v, Level.BODY, vf, vMax)
         }
         // 🔴 a STAGED row does not move until the tap, so it must not claim
-        // it does (review §30, the live walk): scrolling Size three notches
-        // left the panel at 480 under a line reading "scroll adjusts live",
-        // which is the shell describing a program that is not running. The
-        // value already carries "(tap applies)"; the hint now agrees with it.
+        // it does: "scroll adjusts live" over a Size the panel does not
+        // show yet would describe a program that is not running. The
+        // value carries "(tap applies)"; the hint agrees with it.
         val hint = when {
-            // C3 AS: a tier's row opens a list, in a category's words
+            // a tier's row opens a list, in a category's words
             e.sub != null -> "${e.sub.size} settings · tap to open"
-            // build C2 (decisions AF.9): `Local input` is not adjusted — a tap re-arms it only while it is held back
+            // `Local input` is not adjusted — a tap re-arms it only while it is held back
             e.tap != null -> if (localInput().startsWith("held back")) "tap re-arms" else "state only"
             adjusting == null -> "tap to adjust"
             stages(e) -> "scroll picks · tap applies · double-tap reverts"
@@ -601,7 +596,7 @@ class SettingsWindow(
     }
 
     private companion object {
-        /** Build C2's two rows, shown only on a build that reports bit 10 (decisions AF.0). */
+        /** The two rows shown only on a build that reports bit 10. */
         val BIND_ROWS = setOf("Taps", "Local input")
     }
 
@@ -611,7 +606,7 @@ class SettingsWindow(
         put("catCursor", catModel.cursor)
         put("openCat", openCat)
         put("cursor", model.cursor)
-        // C3 AS: the open tier by name, "" = none (a record without it reads none); by name, not place, since the page's
+        // the open tier by name, "" = none (a record without it reads none); by name, not place, since the page's
         // rows depend on the stage, which a restore at a start may not know yet
         put("openSub", openSub?.name ?: "")
         put("subCursor", subModel.cursor)
@@ -629,20 +624,19 @@ class SettingsWindow(
 }
 
 /**
- * A Settings row the host supplies (HANDOFF.md §8.2 "Host-supplied Settings
- * rows"): [options] cycle while adjusting, the choice is staged, and [apply]
+ * A Settings row the host supplies: [options] cycle while adjusting, the choice is staged, and [apply]
  * runs on the tap that keeps it — ON THE SHELL LOOP, so a host whose apply
  * restarts the stack must hand the work to its own thread and return.
  */
 data class HostSetting(
     val name: String,
-    /** A SUPPLIER since 2026-08-31: rows like Reader's "Reset progress" have
+    /** A SUPPLIER: rows like Reader's "Reset progress" have
      *  options that only exist at adjust time (the opened books). */
     val options: () -> List<String>,
     val current: () -> String,
     val apply: (String) -> Unit,
-    /** Font rows (2026-08-31): the spec an OPTION previews in — "each option
-     *  displayed using that option's font" (Adam). Return raw=true specs so
+    /** Font rows: the spec an OPTION previews in — each option drawn in
+     *  its own font. Return raw=true specs so
      *  the live transforms cannot restyle the candidate. Null = row font. */
     val optionFont: ((String) -> FontSpec?)? = null,
 ) {
