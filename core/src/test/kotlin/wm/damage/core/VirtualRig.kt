@@ -21,9 +21,10 @@ package wm.damage.core
  */
 
 import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -55,15 +56,18 @@ internal sealed class RigTime : TimeBase {
      *  wait gives up after [maxMs] of this clock. */
     abstract suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean)
 
-    /** [block] evaluated once on [shell]'s loop, posted as `runOnShell`; not answered within [ONLOOP_MS] of this clock, it
-     *  fails with [report]. Called on the test's own thread, never from the loop. */
+    /** [block] evaluated once on [shell]'s loop ([Shell.readOnLoopForTest]): a throw inside it comes back here as itself,
+     *  not as the loop's fault; at a loop that is not alive it runs at once, and at one that stops before the read's turn
+     *  where the loop drops it. Not answered within [ONLOOP_MS] of this clock, it fails with [report]. Called on the
+     *  test's own thread, never from the loop. */
     abstract fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T
 
     /** [Shell.waitIdle] on this clock: ONE evaluation of [cond] on the loop while the shell is idle apart from it. */
     abstract suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean = { true }, cond: () -> Boolean)
 
     /** Fails with [message] once the stepped clock's guard has failed the rig; nothing on real time. For a helper that
-     *  waits by a `delay` of its own, before it reads the loop again: a loop the guard ended answers no read. */
+     *  waits by a `delay` of its own, before it samples the loop again: [Shell.sampleIdle] at a loop the guard ended is
+     *  never answered. */
     open fun checkRunning(message: () -> String) {}
 
     companion object {
@@ -138,15 +142,18 @@ internal class VirtualTime(test: TestScope) : RigTime() {
         if (!ok) throw AssertionError(message())
     }
 
+    /** The loop and the test share this one thread, so [Shell.readOnLoopForTest]'s "asked from the loop itself" holds
+     *  for a read asked while a turn is suspended: it would run there, mid-turn. No turn suspends in these rigs (the
+     *  transports' `submit` returns without suspending; the shell's other suspending calls run in launches of their own). */
     override fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T {
-        val out = CompletableFuture<T>()
-        shell.services.runOnShell { out.complete(block()) }
         val read = { "a read on the shell's loop — ${report()}" }
-        advance(0); spun(read)
+        spun(read)                        // a loop the guard ended is not alive: the read would answer from the stopped shell
+        val out = shell.readOnLoopForTest(block)
+        if (!out.isDone) { advance(0); spun(read) }
         val end = s.currentTime + ONLOOP_MS
         while (!out.isDone && s.currentTime < end) { advance(STEP_MS); spun(read) }
         if (!out.isDone) throw AssertionError("a read on the shell's loop was not answered in $ONLOOP_MS virtual ms — ${report()}")
-        return out.get()
+        return unwrapped { out.get() }
     }
 
     override suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean, cond: () -> Boolean) {
@@ -196,15 +203,17 @@ internal object RealTime : RigTime() {
 
     override suspend fun until(maxMs: Long, message: () -> String, cond: () -> Boolean) = waitUntil(maxMs, 5, message, cond)
 
-    override fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T {
-        val out = CompletableFuture<T>()
-        shell.services.runOnShell { out.complete(block()) }
-        return out.get(ONLOOP_MS, TimeUnit.MILLISECONDS)
+    override fun <T> onLoop(shell: Shell, report: () -> String, block: () -> T): T = unwrapped {
+        try { shell.readOnLoopForTest(block).get(ONLOOP_MS, TimeUnit.MILLISECONDS) }
+        catch (e: TimeoutException) { throw AssertionError("a read on the shell's loop was not answered in $ONLOOP_MS ms — ${report()}", e) }
     }
 
     override suspend fun waitIdle(shell: Shell, maxMs: Long, message: () -> String, beside: () -> Boolean, cond: () -> Boolean) =
         shell.waitIdle(maxMs, 5, message, beside, cond)
 }
+
+/** A read's answer from its future; a throw inside the read's block comes back as itself, not wrapped. */
+internal inline fun <T> unwrapped(get: () -> T): T = try { get() } catch (e: ExecutionException) { throw e.cause ?: e }
 
 /** A test on [VirtualTime]: a rig built inside [body] reads the test's scheduler (`RigTime.current()`). The bound is real
  *  time, a harness bound only (the gate's outer bound supervises the run); no wait inside decides on it. */

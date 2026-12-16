@@ -3,6 +3,7 @@ package wm.damage.core
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.cancel
@@ -193,6 +194,7 @@ class WindowListShellTest {
             var read = false
             val deadline = vt.millis() + 30_000
             while (!read && vt.millis() < deadline) {
+                vt.checkRunning { "$what: sampling the shell — ${shell.quiescenceReport()}" }
                 if (!shell.isQuiescent()) { delay(5); continue }
                 val r = shell.sampleIdle {
                     if (synchronized(sim) { listOf(sim.left, sim.right).any { it.motion.slots[wm.damage.core.motion.PopupPrograms.SLOT]?.drawing == true } })
@@ -205,7 +207,9 @@ class WindowListShellTest {
                     }
                     out.toString()
                 }
-                if (r == "timer") delay(5) else if (r != null) { read = true; diff = r }
+                // a null sample (the loop was not idle when it ran) waits like the timer: on the stepped clock only a delay
+                // lets the shell's time, and the deadline's, pass
+                if (r == null || r == "timer") delay(5) else { read = true; diff = r }
             }
             assertTrue(read, "$what: the shell never held still to be sampled — ${shell.quiescenceReport()}")
             assertTrue(diff.isNullOrEmpty(), "$what: $diff")
@@ -1859,5 +1863,44 @@ class WindowListShellTest {
             assertEquals(null, r.onLoop { r.shell.slot0ForTest() }, "unbound: the phone draws it")
             r.assertOracle("the list as the phone draws it")
         } finally { r.close() }
+    }
+
+    /** The rig's read on the loop ([RigTime.onLoop]): a throw inside its block comes back to the test as itself, the block
+     *  run once in a turn of the loop, and the loop takes no fault of its own for it. */
+    @Test
+    fun aThrowInAReadOnTheLoopComesBackWithItsMessage(): Unit = virtualTest { upThen { aThrowComesBack(it) } }
+
+    @Test
+    fun aThrowInAReadOnTheLoopComesBackWithItsMessage_realTime(): Unit = runBlocking { upThen { aThrowComesBack(it) } }
+
+    /** The rig's read on the loop after the shell has stopped: answered at once, where no loop is left to take it; on the
+     *  stepped clock no time passes. */
+    @Test
+    fun aReadAfterTheShellHasStoppedIsAnsweredAtOnce(): Unit = virtualTest { upThen { aStoppedShellAnswers(it) } }
+
+    @Test
+    fun aReadAfterTheShellHasStoppedIsAnsweredAtOnce_realTime(): Unit = runBlocking { upThen { aStoppedShellAnswers(it) } }
+
+    private suspend fun upThen(body: suspend (Rig) -> Unit) {
+        val r = Rig()
+        try { r.up(); body(r) } finally { r.close() }
+    }
+
+    private fun aThrowComesBack(r: Rig) {
+        val errors = r.notes("error")
+        var runs = 0
+        var turn: String? = null
+        val e = assertFailsWith<IllegalStateException> { r.onLoop<Unit> { runs++; turn = r.shell.turns.open()?.what(); error("the pin's throw") } }
+        assertEquals("the pin's throw", e.message)
+        assertEquals(1, runs, "the block ran once")
+        assertNotNull(turn, "the block ran in a turn of the loop")
+        assertEquals(errors, r.notes("error"), "the loop took no fault of its own")
+    }
+
+    private suspend fun aStoppedShellAnswers(r: Rig) {
+        r.shell.stop()
+        val t0 = r.vt.millis()
+        assertEquals("answered", r.onLoop { "answered" })
+        if (r.vt is VirtualTime) assertEquals(t0, r.vt.millis(), "answered at once: no time of the rig's clock passed")
     }
 }

@@ -15,7 +15,7 @@ import wm.damage.core.shell.Shell
  */
 
 /** [block] evaluated once on this shell's loop ([Shell.readOnLoopForTest]). */
-internal fun <T> Shell.onLoop(block: () -> T): T = readOnLoopForTest(block).get(10, TimeUnit.SECONDS)
+internal fun <T> Shell.onLoop(block: () -> T): T = unwrapped { readOnLoopForTest(block).get(10, TimeUnit.SECONDS) }
 
 /**
  * Stage FLK3B: [waitUntil] deciding on ONE evaluation ON this shell's loop, taken while the shell is idle apart from that

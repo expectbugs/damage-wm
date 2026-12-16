@@ -236,6 +236,7 @@ class MainLocalShellTest {
             var read = false
             val deadline = vt.millis() + 30_000
             while (!read && vt.millis() < deadline) {
+                vt.checkRunning { "$what: sampling the shell — ${shell.quiescenceReport()}" }
                 if (!shell.isQuiescent()) { delay(5); continue }
                 val r = shell.sampleIdle {
                     // build K1-4a: the notice's timer still drawing on the glasses (a fault's box: the L1 throw raises one)
@@ -250,7 +251,9 @@ class MainLocalShellTest {
                     }
                     out.toString()
                 }
-                if (r == TIMER_DRAWING) delay(5) else if (r != null) { read = true; diff = r }
+                // a null sample (the loop was not idle when it ran) waits like the timer: on the stepped clock only a delay
+                // lets the shell's time, and the deadline's, pass
+                if (r == null || r == TIMER_DRAWING) delay(5) else { read = true; diff = r }
             }
             assertTrue(read, "$what: the shell never held still to be sampled — ${shell.quiescenceReport()}")
             assertTrue(diff.isNullOrEmpty(), "$what: $diff")
