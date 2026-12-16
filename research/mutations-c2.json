@@ -26602,5 +26602,160 @@
   ],
   "note": "POP P7nF (brief B): the notice's layout key back to the line count (P7n's base): across a Font change between two faces of one source band and one count (Fira Sans and Clear Sans at 100 %) the programs laid out for the old face's boxes stay on the books [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
   "from": "POP-P7nF"
+ },
+ {
+  "id": "P7D-growth-rule-off",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        val nearer = pieces.filter { it.d < d }.flatMap { listOf(it.rect.translate(d - it.d, 0), it.rect.translate(it.d - d, 0)) }",
+    "        val nearer = pieces.filter { false && it.d < d }.flatMap { listOf(it.rect.translate(d - it.d, 0), it.rect.translate(it.d - d, 0)) }"
+   ]
+  ],
+  "tests": [
+   "*BaseMaskTest*"
+  ],
+  "expect": [
+   "aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractTwo",
+   "aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractTwo",
+   "aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractOne",
+   "aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractOne"
+  ],
+  "note": "a cached rect's growth takes in a nearer plane's lens boxes again (the rule off)",
+  "from": "P7D"
+ },
+ {
+  "id": "P7D-nearer-reversed",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        val nearer = pieces.filter { it.d < d }.flatMap { listOf(it.rect.translate(d - it.d, 0), it.rect.translate(it.d - d, 0)) }",
+    "        val nearer = pieces.filter { it.d > d }.flatMap { listOf(it.rect.translate(d - it.d, 0), it.rect.translate(it.d - d, 0)) }"
+   ]
+  ],
+  "tests": [
+   "*BaseMaskTest*"
+  ],
+  "expect": [
+   "aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractTwo",
+   "aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractTwo",
+   "aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractOne",
+   "aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractOne"
+  ],
+  "note": "\"nearer\" compared the wrong way: the farther planes' boxes stop the growth, the nearer ones do not",
+  "from": "P7D"
+ },
+ {
+  "id": "P7D-left-lens-box-unread",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        val nearer = pieces.filter { it.d < d }.flatMap { listOf(it.rect.translate(d - it.d, 0), it.rect.translate(it.d - d, 0)) }",
+    "        val nearer = pieces.filter { it.d < d }.flatMap { listOf(it.rect.translate(it.d - d, 0)) }"
+   ]
+  ],
+  "tests": [
+   "*BaseMaskTest*"
+  ],
+  "expect": [
+   "aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractTwo"
+  ],
+  "note": "a nearer piece's left-lens box not read: growth reaches it where only that lens's box is met; contract 1's case stays green under this row (measured in the stage's row run), so contract 2's alone is expected",
+  "from": "P7D"
+ },
+ {
+  "id": "P7D-right-lens-box-unread",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        val nearer = pieces.filter { it.d < d }.flatMap { listOf(it.rect.translate(d - it.d, 0), it.rect.translate(it.d - d, 0)) }",
+    "        val nearer = pieces.filter { it.d < d }.flatMap { listOf(it.rect.translate(d - it.d, 0)) }"
+   ]
+  ],
+  "tests": [
+   "*BaseMaskTest*"
+  ],
+  "expect": [
+   "aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractTwo"
+  ],
+  "note": "a nearer piece's right-lens box not read: growth reaches it where only that lens's box is met; contract 1's case stays green under this row (measured in the stage's row run), so contract 2's alone is expected",
+  "from": "P7D"
+ },
+ {
+  "id": "P7D-crossing-record-listed",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "                if (takesNearer(g)) out.add(i) else { u = g; listed.add(i) }",
+    "                if (takesNearer(g)) { out.add(i); listed.add(i) } else { u = g; listed.add(i) }"
+   ]
+  ],
+  "tests": [
+   "*BaseMaskTest*"
+  ],
+  "expect": [
+   "aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractTwo",
+   "aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractTwo"
+  ],
+  "note": "a record the growth stopped short of is kept in the list: it crosses its rect's edge (contract 2's edge check sends the rect as pixels)",
+  "from": "P7D"
+ },
+ {
+  "id": "P7D-stopped-box-unpriced",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "        val priced = grown.stopped || inked(base, r, draws, images)",
+    "        val priced = inked(base, r, draws, images)"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aCardClosedOverItsAsk*"
+  ],
+  "expect": [
+   "aCardClosedOverItsAskFailsNoContentRectsProof_P7d"
+  ],
+  "note": "contract 2: a box the growth stopped ships as draws unpriced, dearer than the pixels it replaces (the close over an ask, the core rig)",
+  "from": "P7D"
+ },
+ {
+  "id": "P7D-shed-rule-off",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "                    if (out.any { it > i && all[it].rect.overlaps(a) } || outIm.any { allImages[it].rect.overlaps(a) }) { t.remove(); out.add(i); shed = true }",
+    "                    if (false) { t.remove(); out.add(i); shed = true }"
+   ],
+   [
+    "                    if (outIm.any { it > i && allImages[it].rect.overlaps(a) } || out.any { all[it].rect.overlaps(a) }) { m.remove(); outIm.add(i); shed = true }",
+    "                    if (false) { m.remove(); outIm.add(i); shed = true }"
+   ]
+  ],
+  "tests": [
+   "*OverlayCachedPaintTest.aPreviewBehindTheWheel*"
+  ],
+  "expect": [
+   "aPreviewBehindTheWheelLeavesNoProofMiss"
+  ],
+  "note": "a stopped box lists a record that a left-out record painted after it overlaps: its draw lands on that ink and the proof fails (the wheel's notch: the left-out icon over the listed 'Rows')",
+  "from": "P7D"
+ },
+ {
+  "id": "P7D-shed-text-later-off",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "                    if (out.any { it > i && all[it].rect.overlaps(a) } || outIm.any { allImages[it].rect.overlaps(a) }) { t.remove(); out.add(i); shed = true }",
+    "                    if (outIm.any { allImages[it].rect.overlaps(a) }) { t.remove(); out.add(i); shed = true }"
+   ]
+  ],
+  "tests": [
+   "*BaseMaskTest*"
+  ],
+  "expect": [
+   "<no pin: bytes only — a listed string under a later left-out string fails its proof and goes as pixels; no test of OverlayCachedPaintTest or BaseMaskTest sees it (run of 2026-12-16); its case arrives when a row a box straddles keeps its record>"
+  ],
+  "note": "the text-under-a-later-text half of the shed rule off (the text-under-icon half stays)",
+  "from": "P7D"
  }
 ]
