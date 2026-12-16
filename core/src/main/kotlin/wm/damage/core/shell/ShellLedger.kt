@@ -1,6 +1,5 @@
 // Page staging and the cache count's reader: what the glasses' cache holds, read and kept by the shell.
-// Extensions of `Shell`, cut from Shell.kt by tools/move_functions.py: the state they read and write, the nested
-// types and the companion stay in Shell.kt.
+// Extensions of `Shell`: the state they read and write, the nested types and the companion are in Shell.kt.
 package wm.damage.core.shell
 
 import kotlinx.coroutines.delay
@@ -33,9 +32,9 @@ import wm.damage.core.shell.Shell.Companion.NO_RECORDS
 import wm.damage.core.shell.Shell.Companion.STAGE_CHUNK
 import wm.damage.core.shell.Shell.Companion.STAGE_FAILURES_MAX
 
-// ---- the count's one reader (0.64). The envelope, `FORK.md` §3.8: (a) [ledgerReset] at a session
+// ---- the count's one reader. The envelope, `FORK.md` §3.8: (a) [ledgerReset] at a session
 internal fun Shell.stageRecount() {
-    // Main's staged records (build C2, stage DMS) and the wheel's block (C3 DW-1a) are never drawn by the compositor:
+    // Main's staged records and the wheel's block are never drawn by the compositor:
     // not counted as drawable
     stagedProvenCount = stage.records.values.count { it.state == StagedRecord.State.PROVEN && it.key !is RegionStageKey }
     stagedResidentCount = stage.records.size
@@ -53,8 +52,8 @@ internal fun Shell.stageSessionStart() {
     stage.ring = null                  // sized from the session's cache at the first strip
 }
 
-/** Decisions AU.2: Page staging's records go, Main's own staging stays — for a reason that concerns Page staging only.
- *  C3 DW-1a: the wheel's block, the region's other tenant, stays too. */
+/** Page staging's records go, Main's own staging stays — for a reason that concerns Page staging only.
+ *  The wheel's block, the region's other tenant, stays too. */
 internal fun Shell.stagePagesClear(why: String) {
     val gone = stage.records.values.filter { it.key !is RegionStageKey }
     for (r in gone) stage.remove(r)
@@ -71,10 +70,10 @@ internal fun Shell.stageClear(why: String?) {
     val had = stage.records.size
     stage.clear()
     stageInFlight = null; stageInFlightRec = null
-    stageCursor = null                 // build SPLIT: a part-written record goes with the registry, never named
-    // 0.64: NOT the count's reading. It is the cache's, about every acked write, and a clear of
+    stageCursor = null                 // a part-written record goes with the registry, never named
+    // NOT the count's reading. It is the cache's, about every acked write, and a clear of
     // the registry (the row off, a live-set change, a reset) leaves it valid; dropping its flag
-    // here released both write lanes under a reading still on its way.
+    // here would release both write lanes under a reading still on its way.
     stageClears++
     comp.placements = emptyList()
     stageRecount()
@@ -117,16 +116,14 @@ private fun Shell.stagePlan(v: WindowView.DocView): StagePlan? {
 }
 
 /**
- * C3 DW-2 (decisions DM 3, DP 9; amending CK A3's order of lanes as DF finding 2 did for a window's list): a document
- * Page staging serves in front whose first wanted strip ([stagePlan]) is not written yet — the wheel's block waits
+ * A document Page staging serves in front whose first wanted strip ([stagePlan]) is not written yet — the wheel's block waits
  * behind it, its place reserved. It ends when that strip's record is in the registry, or at any lasting refusal or
  * failure of Page staging: the row off, staging off for the session, DRAW2, the lease or the cache check not in force,
  * no cached text or its atlas failed or absent, no document served, no content key, a region or a step no record
  * takes, no wanted line, the strip refused for size. A reserve that holds only pinned records does not end it: a
- * scroll unpins records, and an open lifts it (C3 DWF-V finding 1, decisions EL 1). Not while the switcher is open
+ * scroll unpins records, and an open lifts it. Not while the switcher is open
  * ([windowListFirst]'s rule: Page staging writes nothing then at stage 5, and the wheel's lane writes what the offer
- * needs). Every transient return of [pumpStage] is also a gate of [pumpWheel] ahead of the
- * placement (the C3 DW-2b report lists each return and what ends the hold for it).
+ * needs). Every transient return of [pumpStage] is also a gate of [pumpWheel] ahead of the placement.
  */
 internal fun Shell.pageStagingFirst(st: LinkState): Boolean {
     if (switcher.open || settings.pageStaging != "on" || stageFailed || !st.draw2 || !st.leaseHeld || !transport.cacheCheckSupported) return false
@@ -139,10 +136,11 @@ internal fun Shell.pageStagingFirst(st: LinkState): Boolean {
  *  and written. True when it did something. */
 internal suspend fun Shell.pumpStage(st: LinkState): Boolean {
     if (settings.pageStaging != "on" || stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld) return false
-    if (cacheWritesHeld()) return false     // C3 DM-T: D6's hold (an Encode run's lists lie in the stage reserve)
-    // C3 DW-1b-1 (the amendment's §4.5): at stage 5 no write step while the switcher is open — the document behind the
+    if (cacheWritesHeld()) return false     // held while an Encode run's lists lie in the stage reserve
+    // at stage 5 no write step while the switcher is open — the document behind the
     // wheel is not in front, and a strip would sit on the link ahead of the wheel's answers and void the count reading an
-    // unbound open's bind waits for (P9); a strip already in pieces completes ([pumpStagePiece]). Below stage 5, today's
+    // unbound open's bind waits for (P9); a strip already in pieces completes ([pumpStagePiece]).
+    // Below stage 5 the open switcher does not hold it.
     if (switcher.open && st.effects) return false
     if (!transport.cacheCheckSupported) return false     // no proof possible, so nothing is ever drawn from a record
     val ct = cachedText ?: return false
@@ -151,8 +149,8 @@ internal suspend fun Shell.pumpStage(st: LinkState): Boolean {
     if (stageInFlight != null || stageCursor != null || ledgerReadInFlight) return false
     if (st.inFlight != 0 || comp.hasPending || comp.needsKeyframe) return false
     val v = stagedDoc() ?: return false
-    noticeYield("page staging in front")          // build K1-4a (a): before any strip goes where the notice's programs are
-    lanes.yieldSlice("page staging in front")     // stage L: and the held lanes' areas (his answer 6: Reader's in front)
+    noticeYield("page staging in front")          // before any strip goes where the notice's programs are
+    lanes.yieldSlice("page staging in front")     // and the held lanes' areas (Reader's in front)
     val plan = stagePlan(v) ?: return false
     val region = plan.region
     val gone = stage.retain(plan.key, plan.lineH, region.w)
@@ -163,14 +161,14 @@ internal suspend fun Shell.pumpStage(st: LinkState): Boolean {
     // unproven — an unproven record is never drawn
     if (ledgerBaseOwed(st)) return tryLedgerRead(st)
     if (stage.count(StagedRecord.State.ACKED) > 0) return false
-    // 0.64 R1 (review 1a, RC-3): no new strip while a shortfall's re-send is owed or unjudged. The
+    // no new strip while a shortfall's re-send is owed or unjudged. The
     // lanes above hold it while the re-send is queued or in flight; this is the stretch after its
     // ack, while its reading is pending or short (the bump lands up to a second after the ack on
     // glass). A strip written there is read in ONE interval with the re-send, and a strip the
-    // glasses dropped was then said as "short again after a re-send" (`cache/lost`) about a
+    // glasses dropped would then be said as "short again after a re-send" (`cache/lost`) about a
     // re-send that had been counted. A pace, never a latch — read afresh on every pump; every
     // verdict of the re-send clears it (counted, late, short again, a re-base), and so do the
-    // count going off (with the re-send still queued: at its last message's ack, R2 item 31), a
+    // count going off (with the re-send still queued: at its last message's ack), a
     // repack, a reset, a sleep, a lapse and a session start ([atlasResendMissing]'s own clears).
     // The pump that follows the verdict brings staging back.
     if (atlasResendMissing > 0L) return false
@@ -181,7 +179,7 @@ internal suspend fun Shell.pumpStage(st: LinkState): Boolean {
         val want0 = ct.wantVersion; val seen0 = ct.seenVersion
         val rec = renderStrip(v, k, region, ct)
         if (ct.wantVersion != want0 || ct.seenVersion != seen0) {
-            // §73: this render showed a face characters it had not drawn (or a face, an icon,
+            // this render showed a face characters it had not drawn (or a face, an icon,
             // new to the session). The render is the atlas's cue, and the atlas goes first —
             // `pumpAtlas` on the next pump, staging held while its bytes are on their way — then
             // the strip is rendered again with the glyphs packed. Written now, with the host's
@@ -228,17 +226,17 @@ private fun Shell.renderStrip(v: WindowView.DocView, key: StageKey, region: Rect
     }
     val levels = ByteArray(g.pix.size) { Pack.level(g.pix[it].toInt() and 0xFF).toByte() }
     val enc = TextureCache.Image2(g.w, g.h, levels).encode()
-    // padded to its 4-byte boundary with explicit zeros (§65: the live cache is not zeroed)
+    // padded to its 4-byte boundary with explicit zeros (the live cache is not zeroed)
     val padded = if (enc.size % 4 == 0) enc else enc.copyOf((enc.size + 3) / 4 * 4)
     return StagedRecord(key, g, padded)
 }
 
-/** [rec]'s write, piece by piece (build SPLIT: one piece per flush, the idle pump between them, input first);
- *  [parts] (build C2, stage DM2: a row of Main's re-staged) are its writes at their own offsets — by default the
+/** [rec]'s write, piece by piece (one piece per flush, the idle pump between them, input first);
+ *  [parts] (a row of Main's re-staged) are its writes at their own offsets — by default the
  *  record whole at its place. [namesLast]: the last part names the rest (a band switch's item word) and goes alone,
  *  after every other piece was acknowledged. [mayGo]: whether a piece after the first may go now (the record's
  *  owner's gate, read afresh on every pump). [onBooked]: what makes the record nameable — run when the naming piece
- *  is submitted, else at the last piece's ack. [chunk]: a message's data at most (Music stage SF2: the held lanes'
+ *  is submitted, else at the last piece's ack. [chunk]: a message's data at most (the held lanes'
  *  area as one message where it may go deflated, [stageOwnRecord]). The first piece goes now. */
 internal suspend fun Shell.stageSubmit(rec: StagedRecord, st: LinkState, parts: List<Pair<Int, ByteArray>> = listOf(rec.off to rec.encoded),
                                 namesLast: Boolean = false, mayGo: () -> Boolean = { true }, chunk: Int = STAGE_CHUNK,
@@ -250,7 +248,7 @@ internal suspend fun Shell.stageSubmit(rec: StagedRecord, st: LinkState, parts: 
 }
 
 /**
- * C4 K4c (§8.9 "When a write waits"): the cursor's next piece meets the bytes of a list whose motion may still draw from
+ * §8.9 "When a write waits": the cursor's next piece meets the bytes of a list whose motion may still draw from
  * them — it stays with the phone until RIGHT's 114 says the motion's end, the next fire of its slot or the ack of a flush
  * sent with no burst open ([ResidentRows]); nothing on the phone's clock. Said once a record. Its record stays WANTED
  * while its first piece waits, the cursor standing: whoever asks "was it submitted" asks [stageTaken].
@@ -317,13 +315,13 @@ private suspend fun Shell.stageSendPiece(st: LinkState) {
     rec.state = StagedRecord.State.SENT
     stageInFlight = id; stageInFlightRec = rec
     journal.flushSubmitted(id, comp.epoch, listOf(p.op), "STAGE", st.transportName,
-        Journal.Timing(win = current?.id ?: "", mode = mode.name))     // package G (E4): on every submit record
+        Journal.Timing(win = current?.id ?: "", mode = mode.name))     // on every submit record
     if (c.next == 0) journal.note("stage", "${rec.key} (${rec.encoded.size} B at ${rec.off}) submitted as flush $id — piece 1 of ${c.pieces.size} (${p.bytes} B)")
     else journal.note("stage", "${rec.key}: piece ${c.next + 1} of ${c.pieces.size} (${p.bytes} B${if (p.names) ", naming the rest" else ""}) as flush $id")
     if (p.names && !c.booked) { c.booked = true; c.onBooked?.invoke() }
 }
 
-/** The idle pump's step for a part-written record (build SPLIT): its next piece, once the lane is idle — nothing in
+/** The idle pump's step for a part-written record: its next piece, once the lane is idle — nothing in
  *  flight, nothing pending (a gesture's flush goes first), no reading on its way — and its owner lets it go. True when
  *  it did something. A record that left the registry meanwhile is abandoned: nothing names it. */
 internal suspend fun Shell.pumpStagePiece(st: LinkState): Boolean {
@@ -335,7 +333,7 @@ internal suspend fun Shell.pumpStagePiece(st: LinkState): Boolean {
         return false
     }
     if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld) return false
-    if (cacheWritesHeld()) return false     // C3 DM-T: D6's hold (an Encode run's lists lie in the stage reserve)
+    if (cacheWritesHeld()) return false     // held while an Encode run's lists lie in the stage reserve
     if (atlasInFlight != null || atlasCheckInFlight || stageInFlight != null || ledgerReadInFlight) return false
     if (st.inFlight != 0 || comp.hasPending || comp.needsKeyframe) return false
     if (ledgerBaseOwed(st)) return tryLedgerRead(st)
@@ -344,7 +342,7 @@ internal suspend fun Shell.pumpStagePiece(st: LinkState): Boolean {
     return true
 }
 
-/** Build SPLIT: a part-written record the count can no longer vouch for (its acked pieces fall in what a reading
+/** A part-written record the count can no longer vouch for (its acked pieces fall in what a reading
  *  re-based or called short) goes — abandoned, never named; its owner writes it again. */
 private fun Shell.stagePartialDropped(why: String) {
     val c = stageCursor ?: return
@@ -354,22 +352,22 @@ private fun Shell.stagePartialDropped(why: String) {
     listRestageEndedUnbooked(c, "was dropped by the count")
 }
 
-/** The focused read of B082 (F1): a Main re-stage that ends before it is booked — a piece that failed or could not be
+/** A Main re-stage that ends before it is booked — a piece that failed or could not be
  *  submitted, a partial the count dropped, a record that left the registry — may have left bytes on the glasses that
  *  the phone's copy does not hold (it takes the re-stage only at the booking), so a retry that finds the row back at
  *  its old picture would write nothing over them. The staging is dropped and the next one writes whole. */
 private fun Shell.listRestageEndedUnbooked(c: StageCursor?, why: String) {
     val k = c?.rec?.key as? ListStageKey ?: return
-    // K1-2 stage 3: the holder whose staging the key names (Main's or the window list's)
+    // the holder whose staging the key names (Main's or the window list's)
     if (c.booked || k.firstLine < ListBinding.PATCH_KEY) return
     val said = "${if (k.firstLine == ListBinding.REBASE_KEY) "the window's move" else "row ${k.firstLine - ListBinding.PATCH_KEY}'s re-stage"} $why before it was booked (its record may hold bytes the phone's copy does not)"
-    windowList.parked.firstOrNull { it.bind.staging === k.content }?.let { windowList.parkedDrop(it, said) }      // C4 K4c
+    windowList.parked.firstOrNull { it.bind.staging === k.content }?.let { windowList.parkedDrop(it, said) }
     lists.firstOrNull { it.listBind.staging === k.content }?.listBindDrop(said)
 }
 
 /** The stage lane's record [r] is still owned: Page staging's or Main's (the registry), or one of the notice's programs
- *  (build K1-4a: written through this lane, kept in their own books). */
-private fun Shell.stageOwns(r: StagedRecord): Boolean = stage.records[r.key] === r || ownRecs().any { it === r }   // stage L: and the lanes' areas
+ *  (written through this lane, kept in their own books). */
+private fun Shell.stageOwns(r: StagedRecord): Boolean = stage.records[r.key] === r || ownRecs().any { it === r }   // and the lanes' areas
 
 internal fun Shell.stageDone(ev: TransportEvent.FlushDone) {
     val rec = stageInFlightRec
@@ -377,7 +375,7 @@ internal fun Shell.stageDone(ev: TransportEvent.FlushDone) {
     journal.flushDone(ev.id, ev.ok, ev.ackMs, ev.bytes, ev.error, ev.tookAtMs, ev.wroteAtMs, ev.ackAtMs)
     val c = stageCursor?.takeIf { it.rec === rec }
     if (!ev.ok) {
-        // booked as lost at [completeFlush] (X6T)
+        // booked as lost at [completeFlush]
         // a failed piece fails its record: which earlier bytes survived is not known (a refusal for a lapse, a lost
         // ack), so the record goes again whole — its owner's rule, as for a record written in one flush
         if (c != null) stageCursor = null
@@ -392,7 +390,7 @@ internal fun Shell.stageDone(ev: TransportEvent.FlushDone) {
         return
     }
     stageWriteFailures = 0
-    // counted, and the settle window restarted, at [completeFlush] (X6T)
+    // counted, and the settle window restarted, at [completeFlush]
     var more = false
     if (c != null) {
         c.next++
@@ -411,7 +409,7 @@ internal fun Shell.stageDone(ev: TransportEvent.FlushDone) {
     post(Msg.Pump)                     // the reading follows on the idle pump
 }
 
-// ------------------------------------------------------ the cache count's one reader (0.64)
+// ------------------------------------------------------ the cache count's one reader
 /** The count can judge cache writes at all this session: a Damage build, a transport with a
  *  radio of its own, and readings that answer. */
 internal fun Shell.ledgerJudges(st: LinkState) = !ledgerOff && st.damageContract > 0 && transport.cacheCheckSupported
@@ -424,16 +422,16 @@ internal fun Shell.ledgerReadable(st: LinkState) = cachedText != null && setting
 internal fun Shell.ledgerBaseOwed(st: LinkState) = ledgerReadable(st) && (cacheLedger.baseGen == null || cacheLedger.unsure)
 
 /** Launch one reading if both write lanes are still by the shell's OWN books. True when launched.
- *  (The atlas read-back, op 4, may be out at the same time: it no longer touches the count, and
+ *  (The atlas read-back, op 4, may be out at the same time: it does not touch the count, and
  *  each read has its own request id and waiter.) */
 internal fun Shell.tryLedgerRead(st: LinkState): Boolean {
     if (!ledgerReadable(st) || ledgerReadInFlight) return false
-    // 0.64 R1 (review 1a, RC-2): an unanswered reading is asked again one pace later, not on the
+    // an unanswered reading is asked again one pace later, not on the
     // next pump — the loop pumps after every message, the unanswered reading's own included, and
-    // three in a row (the bound that ends the asking for the session) were then one event
+    // three in a row (the bound that ends the asking for the session) would then be one event
     if (time.millis() < ledgerRetryNotBeforeMs) return false
     if (atlasInFlight != null || stageInFlight != null || st.inFlight != 0) return false
-    // X6T (decisions AW): and by the count's own books — every cache write sent has completed, whoever sent it (the
+    // and by the count's own books — every cache write sent has completed, whoever sent it (the
     // transport's in-flight count falls at the ack, before the shell has counted it)
     if (cacheLedger.writesOpen > 0) return false
     launchLedgerRead()
@@ -451,8 +449,8 @@ internal fun Shell.pumpLedger(st: LinkState): Boolean {
     if (cacheLedger.unjudged == 0L) return false                          // nothing acked past the last agreed reading
     val based = cacheLedger.baseGen != null && !cacheLedger.unsure
     if (based && atlasQueue.isNotEmpty()) return false                    // a batch is read at its end
-    // B083 (the focused read of 0.82, S4): so is a record in pieces — a reading between two of them judges none of it
-    // (it stays SENT to its last ack) and cost a RIGHT round trip per piece, lengthening the re-stage
+    // so is a record in pieces — a reading between two of them judges none of it
+    // (it stays SENT to its last ack) and costs a RIGHT round trip per piece, lengthening the re-stage
     if (based && stageCursor?.let { it.next in 1 until it.pieces.size } == true) return false
     // LO-1 (decisions GC 5): so is a list's staging between two of its base records while its lane can write the next
     if (based && lists.any { it.baseRecordsOpen(st) }) return false
@@ -485,7 +483,7 @@ internal fun Shell.ledgerReset() {
 /** The shell goes to sleep (the firmware's Silent Mode, or a rest): a reading on its way is dropped
  *  when it lands and holds no lane meanwhile. Nothing is asked while asleep ([ledgerReadable]); what
  *  was unjudged is never read — the atlas's messages leave the books at the same entry
- *  ([atlasCheckOwed] with no keyframe, 0.64 P4), a staged strip's with its record ([stageClear]) —
+ *  ([atlasCheckOwed] with no keyframe), a staged strip's with its record ([stageClear]) —
  *  and the wake's session start resets the count. ONE owner of this drop: [enterSleep], the one
  *  entry of every sleep. */
 internal fun Shell.ledgerDropReading() {
@@ -503,14 +501,14 @@ private fun Shell.launchLedgerRead() {
     val sendAcked = cacheLedger.acked
     val sendAtlasAcked = cacheLedger.atlasAcked
     val settled = cacheLedger.settled(time.millis())
-    cacheLedger.readingSent()                  // X6T: a cache write sent from here to the answer voids it
+    cacheLedger.readingSent()                  // a cache write sent from here to the answer voids it
     // the journal's subject is true to what the reading is for: a strip acked and unproven
     // makes it the stage check (its notes are kind `stage`); otherwise it is the cache count's
     val staged = stage.count(StagedRecord.State.ACKED) > 0
     val label = if (staged) "stage check" else "cache count"
     scope.launch {
         var why: String? = null
-        // R3 (review 2, 2A-2): the transport's word for a reading it ended — not asked (its first write
+        // the transport's word for a reading it ended — not asked (its first write
         // failed), or asked this many times and not answered. Null: no answer and no cause given.
         var ended: wm.damage.core.transport.ReadingEnded? = null
         val t = try { transport.telemetry(label) }
@@ -518,27 +516,27 @@ private fun Shell.launchLedgerRead() {
             catch (e: Exception) { why = e.message ?: e.toString(); null }
         post(Msg.Run {
             // the epoch FIRST: an answer clears only its own flag (a stale one landing after a
-            // newer reading was launched used to clear the newer one's, and the lanes were then
-            // not held under it); every epoch bump clears the flag itself
+            // newer reading was launched would clear the newer one's, and the lanes would then
+            // not be held under it); every epoch bump clears the flag itself
             if (epoch != ledgerEpoch || !running) return@Run
             ledgerReadInFlight = false
             val st = transport.state.value
             val gen = t?.cacheGen
             if (gen == null) {
-                cacheLedger.readingDropped()       // X6T: nothing of an unanswered reading is judged
+                cacheLedger.readingDropped()       // nothing of an unanswered reading is judged
                 val because = why?.let { " ($it)" } ?: ""
                 if (++ledgerReadFailures >= STAGE_FAILURES_MAX) {
                     ledgerOff = true
-                    // 0.64 R1 (RC-1's class): a re-send ACKED and still unjudged leaves the books here
+                    // a re-send ACKED and still unjudged leaves the books here
                     // with the rest — as at the re-base that swallows one ([ledgerVerdict], Base), the
                     // lens is put right by a keyframe. One still QUEUED is not this: its keyframe
                     // comes at its own ack ([atlasDone]), after its bytes have landed.
                     val reSendAcked = atlasUnproven.any { it.done?.resend == true }
                     atlasUnproven.clear()
-                    // R2 (item 31, `R1-verify.md` §5.1): a re-send still QUEUED keeps the field until its last
+                    // a re-send still QUEUED keeps the field until its last
                     // message's ack ([atlasDone]) — or until what drops it ([atlasDisable] after a refusal or
                     // three undelivered, [atlasCheckOwed] at a repack, a reset, a sleep) says so and keyframes.
-                    // Cleared here, a re-send that was then never acked left with no note and no keyframe.
+                    // Cleared here, a re-send that is then never acked would leave with no note and no keyframe.
                     if ((atlas?.resendsQueued ?: 0) == 0) atlasResendMissing = 0L
                     // a build whose capabilities carry no telemetry bit has no count to read: the
                     // transport answers null without asking. A capability, not a failure
@@ -549,7 +547,7 @@ private fun Shell.launchLedgerRead() {
                         (if (reSendAcked) "; a re-send was acked and not yet judged: keyframing" else ""))
                     if (reSendAcked) comp.requestKeyframe("atlas: the count went off")
                     if (!stageFailed) stageOff("the cache generation read did not answer $ledgerReadFailures times$because")
-                    // 0.64 R1 (the lead's ruling on review 1a, RC-2): SAID, once per session. With the
+                    // SAID, once per session. With the
                     // count off Page staging is off and the one check that says a cache write was not
                     // applied is gone — a state the journal alone held. Only on a link that is up and
                     // steady by THIS handler's one read of it (a session that is ending answers null
@@ -557,7 +555,7 @@ private fun Shell.launchLedgerRead() {
                     // over — the `flush` notice's rule), and only on a build that has a count.
                     if (hasCount && !cacheOffSaid && linkUpAndSteady(st)) {
                         cacheOffSaid = true
-                        // R3 (review 2, 2A-2): the body says the cause the last reading had, and names Page
+                        // the body says the cause the last reading had, and names Page
                         // staging only where its row is on (with the row off there was nothing to switch off)
                         val e = ended
                         val cause = when {
@@ -599,22 +597,22 @@ internal fun Shell.ledgerVerdict(v: CacheLedger.Verdict, from: String, t: wm.dam
             // nothing before this reading can be proven by counting: an acked record goes again
             val unproven = stage.records.values.filter { it.state == StagedRecord.State.ACKED }
             for (r in unproven) stage.remove(r)
-            // fix A2: the notice's programs too — written again, never proven by a count that cannot see them
-            for (r in ownRecs()) if (r.state == StagedRecord.State.ACKED) r.state = StagedRecord.State.WANTED   // stage L: the lanes' areas too
+            // the notice's programs too — written again, never proven by a count that cannot see them
+            for (r in ownRecs()) if (r.state == StagedRecord.State.ACKED) r.state = StagedRecord.State.WANTED   // the lanes' areas too
             if (unproven.isNotEmpty()) journal.note("stage", "$from re-based the generation count at ${v.gen} — ${unproven.size} acked record(s) go again")
-            // build SPLIT: a part-written record's acked pieces cannot be counted either
+            // a part-written record's acked pieces cannot be counted either
             if ((stageCursor?.lastAckedAt ?: -1L) >= 0L) stagePartialDropped("$from re-based the count under its acked pieces")
             // the atlas's half: the messages acked before it leave the books unjudged; a re-send
             // among them can no longer be read, so the lens is put right by a keyframe instead
             val dropped = atlasUnproven.toList()
             atlasUnproven.clear()
-            // R3 (review 2, item 31's sibling): a re-send still QUEUED keeps the field — under the new base it
+            // a re-send still QUEUED keeps the field — under the new base it
             // is judged like any write (its verdict clears it), or what drops it says so and keyframes
-            // ([atlasDisable], [atlasCheckOwed]). Cleared here, a re-send then refused left unnamed.
+            // ([atlasDisable], [atlasCheckOwed]). Cleared here, a re-send then refused would be left unnamed.
             if ((atlas?.resendsQueued ?: 0) == 0) atlasResendMissing = 0L
             if (dropped.isNotEmpty()) {
                 val resent = dropped.any { it.done?.resend == true }
-                // B1 (the lead's ruling on FR-083): after a lost write a first-time message among them may be one LEFT
+                // after a lost write a first-time message among them may be one LEFT
                 // acked and RIGHT never took — nothing would ever call it short — so it goes again as a shortfall's do
                 val (again, bytes) = if (v.first) 0 to 0 else atlasResendUnjudged(dropped)
                 journal.note("atlas", "count re-based — ${dropped.size} atlas message(s) acked before it are not judged (" +
@@ -644,13 +642,13 @@ internal fun Shell.ledgerVerdict(v: CacheLedger.Verdict, from: String, t: wm.dam
         }
         is CacheLedger.Verdict.Pending -> {
             // the acked writes have not had their settle window: counts for nothing, asked again paced.
-            // LO-1F (decisions GG 2, GJ 2): for staged records the first pending answer after an ack is asked
+            // for staged records the first pending answer after an ack is asked
             // again once EARLY_REREAD_MS on, and every later re-ask falls on that answer + n × REREAD_PACE_MS
-            // (today's grid, never a whole pace after the early answer); keyed on the last ack's clock, so a new
+            // (a grid, never a whole pace after the early answer); keyed on the last ack's clock, so a new
             // ack starts it again. The atlas count's pending answers are asked again REREAD_PACE_MS on.
-            // The note FIRST, then the clock for the pace, then the pump at its end (0.64 R1, review 1a
-            // RD-4): with the clock read before the note, the note's stamp could come after it and a
-            // re-read launched by some other pump was then less than the pace after the NOTE — the
+            // The note FIRST, then the clock for the pace, then the pump at its end:
+            // with the clock read before the note, the note's stamp could come after it and a
+            // re-read launched by some other pump would then be less than the pace after the NOTE — the
             // one fact a journal reader (and `StagingTest`'s bound) has. (The clock read before the note
             // only sizes the pace the note gives.) The pump stays last: launched before the pace it would
             // arrive early after a stall, and the re-read would wait for the idle tick.
@@ -666,9 +664,9 @@ internal fun Shell.ledgerVerdict(v: CacheLedger.Verdict, from: String, t: wm.dam
             pumpAfter(pace)
         }
         is CacheLedger.Verdict.Short -> {
-            // §73: paced at the settle window, not the re-read pace — the second settled reading
-            // is the one that makes a shortfall, and until the pump below existed it came with
-            // the 5 s idle tick; at 500 ms a decode 2.5 s behind its ack would have been called lost.
+            // paced at the settle window, not the re-read pace — the second settled reading
+            // is the one that makes a shortfall, and without the pump below it would come with
+            // the 5 s idle tick; at 500 ms a decode 2.5 s behind its ack would be called lost.
             // The note, then the clock, then the pump — the order of the branch above, for its reason.
             if (staged) journal.note("stage", "$from read the generation ${v.missing} short after the settle window (settled reading ${v.reads}) — asked again in ${CacheLedger.SETTLE_MS} ms")
             else journal.note("atlas", "count short (settled reading ${v.reads}) — $from read the generation ${v.missing} short after the settle window, asked again in ${CacheLedger.SETTLE_MS} ms")
@@ -678,15 +676,14 @@ internal fun Shell.ledgerVerdict(v: CacheLedger.Verdict, from: String, t: wm.dam
         is CacheLedger.Verdict.Shortfall -> {
             val lost = stage.records.values.filter { it.state == StagedRecord.State.ACKED && it.ackedAt > v.fromAcked && it.ackedAt <= v.toAcked }
             for (r in lost) stage.remove(r)
-            // fix A2: a notice program of the short interval goes again
+            // a notice program of the short interval goes again
             for (r in ownRecs()) if (r.state == StagedRecord.State.ACKED && r.ackedAt > v.fromAcked && r.ackedAt <= v.toAcked)
-                r.state = StagedRecord.State.WANTED          // stage L: the lanes' areas too
-            // build SPLIT: a part-written record with a piece acked in the short interval may miss that piece
+                r.state = StagedRecord.State.WANTED          // the lanes' areas too
+            // a part-written record with a piece acked in the short interval may miss that piece
             if ((stageCursor?.lastAckedAt ?: -1L) > v.fromAcked) stagePartialDropped("$from called the interval of an acked piece short")
-            // the atlas is NOT switched off on a shortfall (2026-09-16 21:xx, §66.1): the 0.57 ledger took
-            // cached text down for the evening on three lagged readings forty minutes apart. 0.64 (Adam's
-            // ruling, §75.1): no gate either — a shortfall is SAID, the atlas messages of its interval are
-            // written once more, and staging keeps its own rule (the strips dropped and staged again)
+            // the atlas is NOT switched off on a shortfall: three lagged readings forty minutes apart would take
+            // cached text down for the evening. No gate either — a shortfall is SAID, the atlas messages of its
+            // interval are written once more, and staging keeps its own rule (the strips dropped and staged again)
             val stageWrites = (v.toAcked - v.fromAcked) - v.atlasWrites
             if (stageWrites > 0) journal.note("stage", "$from: the generation says ${v.missing} of the cache writes since the last reading never landed — " +
                 "${lost.size} record(s) dropped" + (if (v.atlasInvolved) "; atlas messages were among the writes (the atlas note says what goes again)" else ""))
@@ -700,7 +697,7 @@ internal fun Shell.ledgerVerdict(v: CacheLedger.Verdict, from: String, t: wm.dam
             atlasShortfall(v, lost.size, stagingOff,
                 t?.refusal?.let { "; the last refusal on record: ${it.describe()} (sticky)" } ?: "; no refusal on record")
         }
-        // X6T (decisions AW): a cache write went out while this reading was on its way — its generation may or may not
+        // a cache write went out while this reading was on its way — its generation may or may not
         // hold that write, so nothing of it is used (no base moves, nothing proven, nothing short); the next pump asks
         // again once every write sent has completed ([tryLedgerRead])
         CacheLedger.Verdict.Void ->
@@ -709,7 +706,7 @@ internal fun Shell.ledgerVerdict(v: CacheLedger.Verdict, from: String, t: wm.dam
         is CacheLedger.Verdict.Foreign -> {
             // more bumps than this shell's acked writes: the count is re-based and the acked records
             // stand — an extra bump does not make them bad, and another writer's bytes are the
-            // transport's writer tag to catch (§66.1: seen once on glass, cause unread)
+            // transport's writer tag to catch (seen once on glass, cause unread)
             stageForeignBumps += v.extra
             var n = 0
             for (r in stage.records.values + ownRecs()) if (r.state == StagedRecord.State.ACKED && r.ackedAt <= v.toAcked) { r.state = StagedRecord.State.PROVEN; n++ }
@@ -743,8 +740,8 @@ internal fun Shell.ledgerVerdict(v: CacheLedger.Verdict, from: String, t: wm.dam
 }
 
 /**
- * 0.64 (Adam's ruling, `HANDOFF.md` §75.1 — no proof gate; the re-read everywhere, a shortfall
- * notice and ONE re-send): the count is short by `v.missing` of the `k` messages acked since
+ * No proof gate; the re-read everywhere, a shortfall
+ * notice and ONE re-send. The count is short by `v.missing` of the `k` messages acked since
  * the last agreed reading. It cannot say which, so every first-time atlas message of the
  * interval is written once more — a cache write is a plain copy, and one that did land is
  * rewritten with its own bytes — through the existing queue, with the fonts left live. Nothing
@@ -786,11 +783,11 @@ private fun Shell.atlasShortfall(v: CacheLedger.Verdict.Shortfall, strips: Int, 
     if (!linkUpAndSteady()) return                                    // a session that is ending: the journal has it
     if (stagingOff) parts += (if (strips > 0) "$strips staged strip(s) not staged again: " else "") + "staging is off for this session"
     else if (strips > 0) parts += "$strips staged strip(s) staged again"
-    // 0.64 R1 (review 1a, RC-3): the verdict that switches staging off is raised under a class of its
+    // the verdict that switches staging off is raised under a class of its
     // own, IN PLACE of `cache/short` — one box per verdict. Three strip shortfalls a few seconds
     // apart are one episode of `cache/short` (posted, updated at the second, and the third — not a
     // power of two — shown nowhere; a dismissed box mutes the rest), so the body that says
-    // "staging is off for this session" was only ever in the journal. Staging goes off once per
+    // "staging is off for this session" would only ever be in the journal. Staging goes off once per
     // session, so this class is raised at most once per session.
     if (first.isNotEmpty() || strips > 0 || stagingOff || again.isEmpty())
         raiseFault(if (stagingOff) "cache/staging" else "cache/short",
@@ -806,7 +803,7 @@ private fun Shell.atlasShortfall(v: CacheLedger.Verdict.Shortfall, strips: Int, 
 }
 
 /**
- * B1 (the lead's ruling on FR-083; older than X6T): [dropped] — atlas messages acked and never judged — leave the books
+ * [dropped] — atlas messages acked and never judged — leave the books
  * at a re-base after a lost write or at a carried rebuild, and one of them may be a message LEFT acked and RIGHT never
  * took: no later reading would call it short, and RIGHT would draw its glyphs from bytes it does not hold. The
  * first-time ones are queued once more through the shortfall's re-send ([atlasShortfall]: a plain copy of the layout
@@ -825,7 +822,7 @@ internal fun Shell.atlasResendUnjudged(dropped: List<AtlasWrite>): Pair<Int, Int
     return first.size to bytes
 }
 
-/** Build C1's ruling R1.16: END of the test program [name] — played by the `motion=NAME` dev probe, its PLAY
+/** END of the test program [name] — played by the `motion=NAME` dev probe, its PLAY
  *  acknowledged — painted into belief on both lenses. END's pixels do not depend on where in the cache the
  *  program's records sit, so the program is built for any contract-2 cache. */
 internal fun Shell.testProgramEndIntoBelief(name: String) {
@@ -857,9 +854,9 @@ internal fun Shell.probeCacheMiscount() {
 }
 
 /**
- * §73: one pump when a paced re-read comes due. The verdicts above only set
- * [ledgerReadNotBeforeMs]; nothing ran when it passed, so on a quiet link the re-read waited
- * for the 5 s idle tick and a strip sat acked and not drawable that long — on glass the
+ * One pump when a paced re-read comes due. The verdicts above only set
+ * [ledgerReadNotBeforeMs]; with nothing run when it passes, on a quiet link the re-read would wait
+ * for the 5 s idle tick and a strip would sit acked and not drawable that long — on glass the
  * first reading after a write is normally short (the bump lands up to a second after the
  * ack). A pace, not a bound: nothing is given up when the delay ends, and a pump that
  * arrives in any other state (silent, a session later) finds nothing to do; a stopped shell is

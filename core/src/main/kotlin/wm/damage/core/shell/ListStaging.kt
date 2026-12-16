@@ -19,10 +19,9 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.TextureCache
 
 /**
- * Build C2, the spec's package DM (`C2-spec.md` §6.4; `C2-decisions.md` B.4, F, P and V — V replaces B.1 and K): Main's rows staged on the
- * glasses from Main's OWN painters with real text, the pan programs, the press, and the bound list they make. Context
- * for the reader: Adam's own glasses on his own firmware fork (display-rendering work on a personal device); nothing
- * here sends — the shell writes the records through its own stage writes ([ListBinding]).
+ * Main's rows staged on the glasses from Main's OWN painters with real text, the pan programs, the press, and the bound
+ * list they make. Context for the reader: Adam's own glasses on his own firmware fork (display-rendering work on a
+ * personal device); nothing here sends — the shell writes the records through its own stage writes ([ListBinding]).
  *
  * **The records** (one staging = one layout, one pair of planes, one row count), laid out from the start of the region
  * the caller gives (the shared stage reserve at 160 KiB, Main's own region at 256: [CfwModes.mainRegion]), each 4-byte
@@ -30,30 +29,30 @@ import wm.damage.core.wire.TextureCache
  * - **The strip:** every row in its row form (`MainSurface.paintRow`, not resting) stacked at the row pitch, with
  *   [Layout.rowsAbove] margin rows before row 0 and [Layout.rowsBelow] after the last — the rows Main shows past either
  *   end at the cursor's extremes (the other end's rows where Main wraps, blank where it does not), so a program's END
- *   is Main's own paint at EVERY cursor. The pan ACROSS the wrap (decisions AZ.4, the phone's PLAY) draws a record of its
- *   own ([wrap], B082): the strips stay `rowsAbove + rows + rowsBelow` rows, since every step walks its record whole.
+ *   is Main's own paint at EVERY cursor. The pan ACROSS the wrap (the phone's PLAY) draws a record of its
+ *   own ([wrap]): the strips stay `rowsAbove + rows + rowsBelow` rows, since every step walks its record whole.
  *   **Each strip row is one segment of a fixed length** inside the one record: its own token stream (no run crosses it),
  *   padded to its length by splitting runs ([rlePadded]) — so a row whose row form changes is written again in its
  *   segment alone, and the record, its offsets and the list's mark stay. The strip is named only inside the pan
  *   programs (no parameter is free to name it), so that write goes only while the list is withdrawn — its entries
- *   CLEARed first, SET again after (decisions X.2: never rewritten under a table that still points at it).
+ *   CLEARed first, SET again after (never rewritten under a table that still points at it).
  * - **The band forms:** row i in the lens band as `ContentKit.paintLensBand` paints it with i at the cursor, the rail's
- *   columns aside, each in a slot of its own size with slack ([slack]; K1-2 stage 1, decisions BQ (5): the largest
+ *   columns aside, each in a slot of its own size with slack ([slack]; the largest
  *   slot only for a row whose band form changed in the last staging, [assemble]'s `bandRoom`); and two spare slots of
  *   the largest size. A row whose band form changes is written
  *   into a free slot and switched by ONE write of its item-table word — the report's P1/P2 (fields 11–12) then name the
  *   slot the lens drew from, before the switch and after it; the old slot is retired ([retired]) until that write is
- *   acknowledged and then is the next spare (decisions X.2).
+ *   acknowledged and then is the next spare.
  * - **The item table:** one u16 off4 per row, its band form's slot (`FIRMWARE.md` §6.3 LIST; kind 1's lookup).
  * - **The programs:** for each width k (the band and k rows on each side, capped at what the height shows) one notch
- *   down (step +1) and one up (step −1); the bound list's is [WHOLE], every row Main shows at the height (decisions V,
- *   after Adam watched the three widths: "Only the third test looked good" — everything on the screen moves together),
+ *   down (step +1) and one up (step −1); the bound list's is [WHOLE], every row Main shows at the height (everything
+ *   on the screen moves together),
  *   the probe's test widths are [WIDTHS]; and [Press], the tap's press. A pan has three per-lens tracks, none meeting
- *   another: the rows above the band and the rows below it — the strip drawn twice, one pitch apart (decisions F) —
+ *   another: the rows above the band and the rows below it — the strip drawn twice, one pitch apart —
  *   panned one pitch with ease-out over [t] steps at the period [period] ([timing], one per staging, from the whole
  *   list's area), and the band, where the leaving row's band form goes back to the list plane and dims over
  *   [MainPan.SWAP] steps, then the entering row's comes forward from there to the band's plane and brightens (dxL ≠ dxR),
- *   with no size change (stage DM0's motion).
+ *   with no size change.
  *
  * **One program per direction serves every cursor** through the parameters, each computed by the rule its binding entry
  * carries (`FIRMWARE.md` §6.2 step 9: kind 0 the argument, kind 1 the item table's entry at c' + arg, kind 2 c' × pitch +
@@ -63,16 +62,16 @@ import wm.damage.core.wire.TextureCache
  *
  * END (`FIRMWARE.md` §5.4) of every program is level-0 backdrops and records drawn at level 15, so [paintEnd] puts the
  * pictures' RAW pixels into a lens picture: belief then equals what the lens drew byte for byte — from the PHONE'S OWN
- * COPY of the staged records, never from Main's live paint (decisions X.1): a row older than Main's truth still gives a
+ * COPY of the staged records, never from Main's live paint: a row older than Main's truth still gives a
  * COMMIT, and the ordinary repaint that follows brings the changed cell. A picture is found by the off4 the parameters
  * name, so a fire that drew a retired band slot is painted from that slot's picture.
  *
- * K1-2 stage 2 (the K1-2 spec §2.1; decisions BC O3): a window's list stages the same strip in the other [form]
+ * A window's list stages the same strip in the other [form]
  * ([ListForm.STRIP_WINDOWS], [assembleWindow]): the strip and its two pan slots alone, laid out down from the wheel block's
  * base, every pan drawing the strip as source windows at pitch +rowH and the entering row's ROW form in the band — no band
  * forms, no item table, no press, no wrap record. The shell stages one for the window's list in front at stage 5 (glasses list 1).
  *
- * C4 K4a (`FIRMWARE.md` §8.9): Main on text rows (ladder stage 6, an effect of [ScrollEffects.ROWS_EFFECTS]) stages none of the
+ * C4 (`FIRMWARE.md` §8.9): Main on text rows (ladder stage 6, an effect of [ScrollEffects.ROWS_EFFECTS]) stages none of the
  * pictures above — its records ([textRows]), the press drawn from the band's records and two pan slots ([assembleRows]); every
  * parameter is kind 3 or 0, the list names no item table, a changed row's records are written in place with the list withdrawn
  * ([restageRows]), and the phone's own copy is [rowPics], never sent. Where text rows are given up it is as above, whole.
@@ -90,9 +89,8 @@ class ListStaging private constructor(
     /** The region the records lie in, `[regionStart, regionEnd)`. */
     val regionStart: Int,
     val regionEnd: Int,
-    /** The one strip slot at every cache size (K1-2 stage 1, decisions BC O1: AD.2's second strip at 256 KiB is gone) —
-     *  a row-form change is written into its segments with the list withdrawn (decisions Z). C4 K4a: null on a text-row
-     *  staging ([strip] refuses there: nothing on the glasses draws one). */
+    /** The one strip slot at every cache size — a row-form change is written into its segments with the list
+     *  withdrawn. Null on a text-row staging ([strip] refuses there: nothing on the glasses draws one). */
     private val strip0: Picture?,
     /** Each row's band form as the item table names it now (a re-stage moves a row to another slot, [apply]). */
     val bands: MutableList<Picture>,
@@ -102,60 +100,60 @@ class ListStaging private constructor(
     /** Band slots no table names: a re-stage writes into one ([spares]: byte offset to size). */
     private val spares: MutableMap<Int, Int>,
     pans0: List<Pan>,
-    /** Main's press; null on a window list (K1-2 stage 2: its tap entry is report-only, the spec §1). */
+    /** Main's press; null on a window list (its tap entry is report-only). */
     private val press0: Press?,
     /** What goes into the cache, in write order; [end] is the byte past the last. */
     val blobs: List<Blob>,
     /** Strip row s shows Main's row [stripRow]`[s]` (−1: a blank margin row). */
     private val stripRow: IntArray,
-    /** Build ANIM (AW.1): the `Animations` rows the pans were made for; null: the fixed rule (the probes). */
+    /** The `Animations` rows the pans were made for; null: the fixed rule (the probes). */
     motion0: ScrollMotion? = null,
-    /** B082 (row slack): per row, the largest row-form RLE this staging has seen (its first paint's, then every re-stage's). */
+    /** Row slack: per row, the largest row-form RLE this staging has seen (its first paint's, then every re-stage's). */
     val seenMax: IntArray = IntArray(0),
-    /** B082: the wrap's own record where Main wraps — the `rowsAbove + rowsBelow + 2` rows a pan across either end shows
+    /** The wrap's own record where Main wraps — the `rowsAbove + rowsBelow + 2` rows a pan across either end shows
      *  ([wrapRow]), drawn only by the wrap's pans ([wrapPan]) in slot 1; null where Main does not wrap. */
     val wrap: Picture? = null,
     private val wrapRow: IntArray = IntArray(0),
-    /** K1-1: what every pan is made from ([ScrollEffects.program]), kept for a re-make ([remake]). */
+    /** What every pan is made from ([ScrollEffects.program]), kept for a re-make ([remake]). */
     private val staged: ScrollEffects.Staged,
-    /** K1-1: the two pan slots' byte offsets — the pans in force in [activeProgs], the other free for a re-make — or null
-     *  where the region holds only the pans' own (a change of the scroll rows is then a full staging, as before). */
+    /** The two pan slots' byte offsets — the pans in force in [activeProgs], the other free for a re-make — or null
+     *  where the region holds only the pans' own (a change of the scroll rows is then a full staging). */
     val progSlots: IntArray? = null,
-    /** K1-1: each pan slot's size: the largest effect's pans and table at this staging's T, with slack ([slack]). */
+    /** Each pan slot's size: the largest effect's pans and table at this staging's T, with slack ([slack]). */
     val progSlot: Int = 0,
-    /** Build C3, stage DM-0 (the DM spec §1.1, §2): the stage-5 form — a ring strip, its margins [margin] = k + 1 rows of
+    /** The stage-5 form — a ring strip, its margins [margin] = k + 1 rows of
      *  the other end each side, no [wrap] record, the list bound with LIST-RING ([boundList]); only where Main's paint wraps
-     *  (more rows than it shows) and EFFECTS is in force. False: today's form, byte for byte. */
+     *  (more rows than it shows) and EFFECTS is in force. False: the plain form (a [wrap] record where Main wraps). */
     val ring: Boolean = false,
-    /** Build C3, stage FF: EFFECTS was in force when this staging was made (the link state's, [build]'s `stage5`) — its
+    /** EFFECTS was in force when this staging was made (the link state's, [build]'s `stage5`) — its
      *  programs carry the fast DRAW path's fit ([ScrollEffects.timing]), and where Main's paint wraps its form is the ring
-     *  ([ring]). False: C2's fit and today's form. The shell drops a staging whose [stage5] is not EFFECTS in force now. */
+     *  ([ring]). False: C2's fit and the plain form. The shell drops a staging whose [stage5] is not EFFECTS in force now. */
     val stage5: Boolean = false,
-    /** C3 DM-1 (D3): what the pans in force draw for the asked effect ([motion]'s) — Crush's or Flip's version-2 program
+    /** What the pans in force draw for the asked effect ([motion]'s) — Crush's or Flip's version-2 program
      *  at stage 5, or the fallback with its reason ([ScrollEffects.Plays]). */
     plays0: ScrollEffects.Plays = ScrollEffects.Plays(ScrollEffect.DEPTH, false),
-    /** K1-2 stage 2: what the staging holds — Main's band forms, item table and press ([ListForm.MAIN_BANDS]), or a window
+    /** What the staging holds — Main's band forms, item table and press ([ListForm.MAIN_BANDS]), or a window
      *  list's strip and pan slots alone ([ListForm.STRIP_WINDOWS], [assembleWindow]). */
     val form: ListForm = ListForm.MAIN_BANDS,
-    /** C3 DM-2a (the records rule, [ScrollEffects.hasRecords]): the effect whose records this staging holds, laid last in
-     *  it ([ScrollEffects.EffectRecords]: Matrix's rain, C3 DM-2b Scramble's cells), or null — a change into or out of it
+    /** The records rule ([ScrollEffects.hasRecords]): the effect whose records this staging holds, laid last in
+     *  it ([ScrollEffects.EffectRecords]: Matrix's rain, Scramble's cells), or null — a change into or out of it
      *  is a full staging ([remake]). */
     val recordEffect: ScrollEffect? = null,
-    /** C3 DM-2b: the cells a step of Scramble's draws on these rows (the fit's cell term, [ScrollEffects.timing]); 0 for
+    /** The cells a step of Scramble's draws on these rows (the fit's cell term, [ScrollEffects.timing]); 0 for
      *  any staging without Scramble's records. */
     private val cellsStep: Int = 0,
-    /** C4 K3c: why this staging gave its text rows up (stage 5's form while ROWS is in force for Main); null otherwise. */
+    /** Why this staging gave its text rows up (stage 5's form while ROWS is in force for Main); null otherwise. */
     val rowsRefused: String? = null,
-    /** C4 K3c: the text rows were asked for this staging (ROWS in force for Main when it was made: the gate's token, or
+    /** The text rows were asked for this staging (ROWS in force for Main when it was made: the gate's token, or
      *  its refusal in [rowsRefused]) — a change of effect onto text rows then stages again whole ([recordsRule]). ROWS in
      *  force changes only at a session start, which stages Main again. */
     val rowsAsked: Boolean = false,
-    /** C4 K4a (`FIRMWARE.md` §8.9): on a text-row staging, the phone's own picture of each record as it was made — Main's n
+    /** On a text-row staging (`FIRMWARE.md` §8.9), the phone's own picture of each record as it was made — Main's n
      *  row forms, then its n band forms ([ScrollEffects.TextRows.recs]' order) — never sent: belief's END ([paintRows]) and
      *  the re-stage's compare read them, in the raw 8-bit pixels the live paint writes. Empty otherwise. */
     private val rowPics: MutableList<Gray8> = ArrayList(),
 ) {
-    /** C4 K4c (§8.9 "A long list"): which of the list's rows the tables name — [rows] is then the window's 64 SLOTS, every row index
+    /** §8.9 "A long list": which of the list's rows the tables name — [rows] is then the window's 64 SLOTS, every row index
      *  of this staging a slot, and only the tables are in the window's order; null: the whole list, a slot its row. */
     val window: RowWindow? get() = staged.rows?.window
     /** The rows the glasses' list has: [rows], or a window's bound ones; and the list's own. */
@@ -167,11 +165,11 @@ class ListStaging private constructor(
     /** The tap's press — Main's alone (a window list stages none). */
     val press: Press get() = press0 ?: throw LintError("a window list stages no press (K1-2: its tap entry is report-only)")
 
-    /** B082: the rows whose picture changed since this staging's first paint (by what was painted, not by window); none on a
+    /** The rows whose picture changed since this staging's first paint (by what was painted, not by window); none on a
      *  text-row staging ([seenMax] is empty there: a picture staging after it starts with the rooms of its own first paint). */
     val changed = BooleanArray(seenMax.size)
 
-    /** K1-2 stage 1 (O12): per row, the largest band form (encoded bytes) it has drawn in this staging once its band form
+    /** Per row, the largest band form (encoded bytes) it has drawn in this staging once its band form
      *  changed — its first paint's included — or 0 while it has not changed: carried into the next staging by window
      *  ([ListBinding.bandRoomFor]), where that row's band slot is the largest one. */
     val bandSeen = IntArray(rows)
@@ -184,16 +182,16 @@ class ListStaging private constructor(
     /** The pans in force (a programs switch replaces them, [switchTo]). */
     var pans: List<Pan> = pans0
         private set
-    /** Build ANIM (AW.1): the `Animations` rows the pans in force were made for; null: the fixed rule (the probes). */
+    /** The `Animations` rows the pans in force were made for; null: the fixed rule (the probes). */
     var motion: ScrollMotion? = motion0
         private set
-    /** C3 DM-1: what the pans in force draw (their effect, version, and why a fallback plays) — the staging's, then a
+    /** What the pans in force draw (their effect, version, and why a fallback plays) — the staging's, then a
      *  programs switch's ([switchTo]). The list's pitch follows it ([pitch]). */
     var plays: ScrollEffects.Plays = plays0
         private set
 
-    /** Build ANIM (decisions AV, AW): one notch's motion on a bound list — [lengthMs] (`Scroll length`), [frames]
-     *  (`Scroll frames`, 0 = Auto) and, K1-1, [effect] (`Scroll effect`). */
+    /** One notch's motion on a bound list — [lengthMs] (`Scroll length`), [frames]
+     *  (`Scroll frames`, 0 = Auto) and [effect] (`Scroll effect`). */
     data class ScrollMotion(val lengthMs: Int, val frames: Int, val effect: ScrollEffect = ScrollEffect.DEFAULT) {
         /** In words, for the notes: "Depth 300 ms Auto". */
         fun words(): String = "${effect.word} $lengthMs ms ${if (frames == 0) "Auto" else "$frames frames"}"
@@ -217,7 +215,7 @@ class ListStaging private constructor(
     }
 
     /** One cache write's worth: [bytes] padded to the next 4-byte boundary with explicit zeros (the live cache is not
-     *  zeroed, `HANDOFF.md` §65), at the byte offset [off]. */
+     *  zeroed), at the byte offset [off]. */
     class Blob(val name: String, val off: Int, val bytes: ByteArray, val raw: Gray8?)
 
     /** A parameter's rule (`FIRMWARE.md` §6.2 step 9): [kind] 0 = [arg]; 1 = the item table's entry at c' + [arg];
@@ -229,17 +227,17 @@ class ListStaging private constructor(
     class Pan(val k: Int, val kA: Int, val kB: Int, val step: Int, val program: MotionProgram, val rules: List<Rule>,
               /** The record it draws: 0 the [strip], [WRAP_STRIP] the [wrap]'s. */
               val strip: Int = 0,
-              /** C3 DM-1: the list's pitch its kind-2 rules are made for (−rowH; +rowH for Crush, `ScrollEffects.pitch`). */
+              /** The list's pitch its kind-2 rules are made for (−rowH; +rowH for Crush, `ScrollEffects.pitch`). */
               val pitch: Int) {
         val areasL: List<Rect> get() = program.tracks.map { it.areaL }
         val areasR: List<Rect> get() = program.tracks.map { it.areaR }
         fun areas(left: Boolean) = if (left) areasL else areasR
-        /** Pixels one step repaints per lens (the step's cost on the glasses goes with it: `C2-decisions` K). */
+        /** Pixels one step repaints per lens (the step's cost on the glasses goes with it). */
         val areaPx: Int get() = program.tracks.sumOf { it.areaL.w * it.areaL.h }
         val prog4: Int get() = program.at
     }
 
-    /** The tap's press (`FIRMWARE.md` §6.4 "The tap press", §6.9; rulings §14 E2): the band row at the cursor (P0, kind 1
+    /** The tap's press (`FIRMWARE.md` §6.4 "The tap press", §6.9): the band row at the cursor (P0, kind 1
      *  at c' — a tap's c' is the cursor) moved one more depth notch forward, from [bandD] to [pressD], over [PRESS_T]
      *  steps; the lens then holds it until the slot's DISCARD after the act's first frame. No size change. */
     class Press(val pressD: Int, val program: MotionProgram, val rules: List<Rule>) {
@@ -247,23 +245,23 @@ class ListStaging private constructor(
         val prog4: Int get() = program.at
     }
 
-    /** Decisions BF (G4): the period the bound list's entries are SET with — the fit's [period] after a staging, then the
-     *  measured steps' ([Shell]'s adaptive period). The records do not change with it; K1-1: under Auto the pans are
+    /** The period the bound list's entries are SET with — the fit's [period] after a staging, then the
+     *  measured steps' ([Shell]'s adaptive period). The records do not change with it; under Auto the pans are
      *  re-made for its steps ([remakeOwed], [remake]) where a spare pan slot exists. */
     var periodInForce: Int = period
 
-    /** The list's pitch: the pans' in force (C3 DM-1: +rowH while Crush plays, −rowH otherwise; decisions AD's S6). */
+    /** The list's pitch: the pans' in force (+rowH while Crush plays, −rowH otherwise; S6, `FIRMWARE.md` §7.11). */
     val pitch: Int get() = pans.first().pitch
     /** The strip's rows before row 0 (and after the last): the rows Main shows past an end, k — one more on a ring strip
-     *  (DM-0: at v = n the lower track reads strip row n + M + k; the DM spec §2). Every rule's P0 and P3 take it. */
+     *  (at v = n the lower track reads strip row n + M + k). Every rule's P0 and P3 take it. */
     val margin: Int get() = layout.rowsAbove + if (ring) 1 else 0
     val start: Int get() = blobs.minOf { it.off }
-    /** The byte past the staging's layout: its last record, or the spare pan slot past it (K1-1). */
+    /** The byte past the staging's layout: its last record, or the spare pan slot past it. */
     val end: Int get() = maxOf(blobs.maxOf { it.off + it.bytes.size }, progSlots?.let { it[1] + progSlot } ?: 0)
     val bytes: Int get() = blobs.sumOf { it.bytes.size }
-    /** K1-2 stage 1: the region's bytes past Main's layout, `[end, regionEnd)` — nothing of Main's is ever written there (a
+    /** The region's bytes past Main's layout, `[end, regionEnd)` — nothing of Main's is ever written there (a
      *  re-stage writes inside its slots, a re-make into the spare pan slot), so it is constant for the staging's life:
-     *  what a window list (stage 3) and the wheel's block (DW-1) may be laid out in. */
+     *  what a window list and the wheel's block may be laid out in. */
     val freeSpan: Int get() = regionEnd - end
 
     /** The pan for width [k] (capped as built) and [step], drawing the strip (not the wrap's record). */
@@ -273,8 +271,8 @@ class ListStaging private constructor(
             ?: throw LintError("Main's staging holds no pan of $kA/$kB rows in step $step")
     }
 
-    /** B082: the wrap's pan in [step] — the whole list's tracks drawing [wrap] — or null where Main does not wrap. Null on
-     *  a ring staging too (C3 X2M0, decisions AZ (2)): it holds no wrap record, its wrap notch fires on the glasses, and an
+    /** The wrap's pan in [step] — the whole list's tracks drawing [wrap] — or null where Main does not wrap. Null on
+     *  a ring staging too: it holds no wrap record, its wrap notch fires on the glasses, and an
      *  edge reported there goes as the shell's frames, as at 416 and 480. */
     fun wrapPan(step: Int): Pan? = pans.firstOrNull { it.strip == WRAP_STRIP && it.step == step }
 
@@ -287,7 +285,7 @@ class ListStaging private constructor(
     val wraps: Boolean get() = wrap != null
 
     /**
-     * Decisions AZ.4: PLAY's P0..P3 for [pan] across the wrap — from the end row to the row just past it, [cPrime] −1 (an
+     * PLAY's P0..P3 for [pan] across the wrap — from the end row to the row just past it, [cPrime] −1 (an
      * up notch from row 0) or [rows] (a down notch from the last row) — or null where Main does not wrap or [cPrime] is not
      * that. A kind-1 parameter names the other end's row (the item at c' mod [rows]); a kind-2 one takes c' unwrapped, and
      * the strip's extra margin row is what it shows at the last step — so END is Main's own paint at the wrapped row, the
@@ -296,13 +294,13 @@ class ListStaging private constructor(
     fun wrapParams(pan: Pan, cPrime: Int): IntArray? {
         if (wrap == null || pan.strip != WRAP_STRIP || (cPrime != -1 && cPrime != rows) || cPrime - pan.step !in 0 until rows) return null
         val c = cPrime - pan.step
-        // B082: the wrap record holds rows (n−1−rowsAbove … n−1, 0 … rowsBelow); the start cursor's row sits at index
+        // the wrap record holds rows (n−1−rowsAbove … n−1, 0 … rowsBelow); the start cursor's row sits at index
         // rowsAbove (the last row, a notch down) or rowsAbove + 1 (row 0, a notch up)
         val idx = if (pan.step > 0) layout.rowsAbove else layout.rowsAbove + 1
         return intArrayOf(layout.lens.y - idx * layout.rowH, s16(itemOffs[cPrime.mod(rows)]), s16(itemOffs[c]), layout.lens.bottom - (idx + 1) * layout.rowH)
     }
 
-    /** [step]: the notch's (+1, −1; 0 for the press, which does not move the cursor) — C3 DM-2b's kind 3 is the cursor
+    /** [step]: the notch's (+1, −1; 0 for the press, which does not move the cursor) — kind 3 is the cursor
      *  before the move, c' − [step] (`FIRMWARE.md` §7.8). */
     private fun paramsBy(rules: List<Rule>, cPrime: Int, pitch: Int, step: Int = 0): IntArray? {
         if (cPrime !in 0 until count) return null
@@ -335,7 +333,7 @@ class ListStaging private constructor(
         val segs = program.resolve(p, staticOnly = false)
         program.tracks.forEachIndexed { i, t ->
             val area = t.area(left)
-            // K1-1: Slide's and Fall's second band track draws over the first with no backdrop of its own
+            // Slide's and Fall's second band track draws over the first with no backdrop of its own
             when (val back = t.backdrop) {
                 is Motion.Backdrop.Level -> pic.fillRect(area, back.code * 17)
                 is Motion.Backdrop.None -> {}
@@ -343,16 +341,16 @@ class ListStaging private constructor(
             }
             val s = (if (start) segs[i].firstOrNull { it.verb != Motion.WAIT } else segs[i].lastOrNull { it.verb != Motion.WAIT })
                 ?: return@forEachIndexed
-            // C3 DM-2a: Matrix's rain (reveal 0) lights no cell at step T — every head is at R + trail (§7.6) — and leaves
+            // Matrix's rain (reveal 0) lights no cell at step T — every head is at R + trail (§7.6) — and leaves
             // what is under it: END draws nothing of it (the state before step 1 likewise holds nothing it drew)
             if (s.verb == Motion.GLYPHS && s.kind == Motion.RAIN && s.rain?.reveal == 0) return@forEachIndexed
-            // C3 DM-2b: Scramble's cells draw nothing before step 1, and at step T every cell is settled (s_c + N ≤ n, §7.6)
+            // Scramble's cells draw nothing before step 1, and at step T every cell is settled (s_c + N ≤ n, §7.6)
             // on its new code 32 — no fill, no glyph: END holds nothing of them. A list settling on another code is not Main's
             if (s.verb == Motion.GLYPHS && s.kind == Motion.CELLS) {
                 if (s.cells!!.lists[s.aux0].cells.any { it.new != 32 }) throw LintError("Main's cells settle on code 32 (nothing drawn), not ${s.cells.lists[s.aux0].cells.first { it.new != 32 }.new}")
                 return@forEachIndexed
             }
-            // C4 K3c: a text-row track at END — its leaving rows (role 1) draw nothing (every glyph is past its noise, s + N ≤
+            // a text-row track at END — its leaving rows (role 1) draw nothing (every glyph is past its noise, s + N ≤
             // n, and role 1 draws no PIECE or FILL); the others draw their rows at rest, which are Main's pictures of the rows
             // named, pixel for pixel (`RowRecords.describe` refuses a row otherwise): drawn from the staging's own copies
             if (s.verb == Motion.GLYPHS && s.kind == Motion.ROWS) { paintRows(t, s, left, pic, start); return@forEachIndexed }
@@ -361,7 +359,7 @@ class ListStaging private constructor(
             val x = (if (own) s.xR else s.xL) + (if (start) 0 else if (own) s.dxR else s.dxL)
             val y = s.y + (if (start) 0 else s.dy)
             val pc = pictureAt(s.src) ?: throw LintError("no picture of Main's at off4 ${s.src}")
-            // C3 DM-1: a version-2 DRAW's source window (`FIRMWARE.md` §7.5: rows aux0 .. aux0 + aux1 − 1, aux1 0 the whole
+            // a version-2 DRAW's source window (`FIRMWARE.md` §7.5: rows aux0 .. aux0 + aux1 − 1, aux1 0 the whole
             // record) and a scaled height (§6.6) or width (§7.5) at its first or last state, placed by its anchors
             val r0 = if (s.aux1 != 0) s.aux0 else 0
             val h = if (s.aux1 != 0) s.aux1 else pc.raw.h
@@ -377,7 +375,7 @@ class ListStaging private constructor(
         }
     }
 
-    /** C4 K3c: [s], a ROWS segment of [t] (resolved), at END on one lens: row i of the segment (§8.4: (first + i) mod n on
+    /** [s], a ROWS segment of [t] (resolved), at END on one lens: row i of the segment (§8.4: (first + i) mod n on
      *  a RING table, nothing past an end on a plain one) drawn as the phone's own picture of its record ([rowPics]) at
      *  (X, Y + i·pitch), clipped to the track's area, its 0 pixels not drawn (§8.5: a source 0 is never drawn), at lvl1 as
      *  [blit] draws (the raw pixels at 15). Before step 1 is not modeled (nothing asks it). */
@@ -401,7 +399,7 @@ class ListStaging private constructor(
     }
 
     /** [g] at ([x0], [y0]) clipped to [clip], its level-0 pixels left as they are; the raw pixels at [lvl] 15, else
-     *  ⌊c·lvl / 15⌋ (C4 K3c, [paintRows]). */
+     *  ⌊c·lvl / 15⌋ ([paintRows]). */
     private fun rowPicture(pic: Gray8, g: Gray8, x0: Int, y0: Int, clip: Rect, lvl: Int) {
         for (yy in maxOf(clip.y, y0, 0) until minOf(clip.bottom, y0 + g.h, pic.h))
             for (xx in maxOf(clip.x, x0, 0) until minOf(clip.right, x0 + g.w, pic.w)) {
@@ -411,7 +409,7 @@ class ListStaging private constructor(
             }
     }
 
-    /** [pc]'s rows [r0], [r0] + [h]) drawn [wOut] × [hOut] at ([x0], [y0]) clipped to [clip] (C3 DM-1): output row r takes
+    /** [pc]'s rows [r0], [r0] + [h]) drawn [wOut] × [hOut] at ([x0], [y0]) clipped to [clip]: output row r takes
      *  source row r0 + ⌊(2r + 1)·h / (2·hOut)⌋, output column c source column ⌊(2c + 1)·w / (2·wOut)⌋ (`FIRMWARE.md` §6.6,
      *  §7.5's maps); levels as [blit]. */
     private fun blitMapped(pic: Gray8, pc: Picture, x0: Int, y0: Int, r0: Int, h: Int, wOut: Int, hOut: Int, clip: Rect, lvl: Int, opt: Int) {
@@ -453,21 +451,21 @@ class ListStaging private constructor(
 
     // ---------------------------------------------------------------------------------------- the bound list
     /**
-     * Main's list as the glasses bind it (`FIRMWARE.md` §6.3; spec §6.4): list [LIST] in slot [SLOT], [rows] rows at
+     * Main's list as the glasses bind it (`FIRMWARE.md` §6.3): list [LIST] in slot [SLOT], [rows] rows at
      * [pitch], the item table, and three entries — id 4 (UPROLL, the next row: `EV_SCROLL_BOTTOM`) the pan down, id 5
      * (DOWNROLL) the pan up, both of the whole list ([WHOLE]), and the tap entry with the press, all at [period]. Which form of the tap entry is SET is
      * `Taps`' (the rules, §6.7: none under `phone`, report-only under `report`, this one under `glasses`). [mark] is this
      * staging's identity (a full re-stage makes a new one; a row re-staged keeps it, P9). The item table is the one
      * as last sent ([itemOffs]); [BoundList.paintEnd] paints END from the picture each parameter names; [previous] (the
      * list before the last band switch, until its write is acknowledged) lets a report from a fire before the switch be
-     * named ([BoundList.names]). K1-2 stage 0: the list's number and its entries' numbers are its binding's values
+     * named ([BoundList.names]). The list's number and its entries' numbers are its binding's values
      * ([list], [entryIds] in the order down, up, tap; Main's [LIST] and [ENTRIES]).
      */
     fun boundList(mark: Int, previous: BoundList? = null, list: Int = LIST, entryIds: IntArray = ENTRIES): BoundList {
         val down = pan(WHOLE, 1); val up = pan(WHOLE, -1)
         fun params(rules: List<Rule>) = rules.map { CfwModes.BindParam(it.kind, it.arg) }
-        // K1-2 stage 2: a window list stages no press — its tap entry is report-only under `glasses` too (the spec §1,
-        // `LocalRules.tapEntry` then SETs it as it is), and it has no item table (LIST's items 0xFFFF). C4 K4a: nor has a
+        // a window list stages no press — its tap entry is report-only under `glasses` too
+        // (`LocalRules.tapEntry` then SETs it as it is), and it has no item table (LIST's items 0xFFFF). Nor has a
         // text-row staging — its programs name their rows by the cursor (kind 3)
         val tap = press0?.let { BoundList.Entry(entryIds[2], CfwModes.EV_TAP, 0, periodInForce, it.prog4, params(it.rules), it.program) }
             ?: BoundList.Entry(entryIds[2], CfwModes.EV_TAP, 0, periodInForce, CfwModes.PROG_NONE, List(4) { CfwModes.BindParam(CfwModes.KIND_ARG, 0) }, null)
@@ -476,7 +474,7 @@ class ListStaging private constructor(
             BoundList.Entry(entryIds[1], CfwModes.EV_DOWNROLL, BoundList.rowStep(CfwModes.EV_DOWNROLL), periodInForce, up.prog4, params(up.rules), up.program),
             tap,
         )
-        // C3 DM-1 (S6): the pans' own pitch — a list made after a switch between the two pitch forms has the other one, so
+        // the pans' own pitch (S6) — a list made after a switch between the two pitch forms has the other one, so
         // the rules write its LIST (a fresh mark) ahead of the SETs in the switch's batch (`LocalRules.front`)
         return BoundList(list, SLOT, count, down.pitch, mark, items4, if (items4 == CfwModes.ITEMS_NONE) null else itemOffs.copyOf(), entries,
             paintEnd = { left, prog4, p, pic -> paintEndOf(prog4, p, left, pic) }, ring = ring, effects = stage5).also { it.previous = previous }
@@ -500,15 +498,15 @@ class ListStaging private constructor(
         class Changed(val row: Int, val strip: List<Write>, internal val stripRows: List<Pair<Int, Gray8>>, val band: BandMove?,
                       /** The strip's segment lengths when its tail was laid out again, else null. */
                       internal val relaid: IntArray? = null,
-                      /** B082: the row's writes into the wrap's record, its pictures there, and that record's segment
+                      /** The row's writes into the wrap's record, its pictures there, and that record's segment
                        *  lengths when its tail was laid out again. */
                       val wrapWrites: List<Write> = emptyList(), internal val wrapRows: List<Pair<Int, Gray8>> = emptyList(),
                       internal val wrapRelaid: IntArray? = null,
-                      /** C4 K3c: the row's text-row records written in place, and the records (index into the text rows'). */
+                      /** The row's text-row records written in place, and the records (index into the text rows'). */
                       val rowWrites: List<Write> = emptyList(), internal val rowRecs: List<Pair<Int, Motion.RowRecord>> = emptyList(),
-                      /** C4 K4a: the phone's own pictures of those records ([rowPics]' index). */
+                      /** The phone's own pictures of those records ([rowPics]' index). */
                       internal val rowForms: List<Pair<Int, Gray8>> = emptyList(),
-                      /** C4 K4c: a rebase's window ([rebase]): its two tables are the last two of [rowWrites]. */
+                      /** A rebase's window ([rebase]): its two tables are the last two of [rowWrites]. */
                       internal val window: RowWindow? = null) : Restage() {
             /** In write order: the strip's segments, the wrap record's, the band form, its switch (last: it names the rest) —
              *  or, on a text-row staging, its records' writes alone. */
@@ -518,9 +516,9 @@ class ListStaging private constructor(
         class Outgrown(val why: String) : Restage() { override fun toString() = "Outgrown($why)" }
     }
 
-    /** K1-2 stage 3b (the K1-2 spec's O5): whether the row-form rect of [g] at ([x], [y]) — a row a compose just painted
+    /** Whether the row-form rect of [g] at ([x], [y]) — a row a compose just painted
      *  beside the band, at this staging's layout — holds row [row]'s picture as the glasses were last sent it (the strip's
-     *  copy, the first strip row that shows it; C4 K4a: on a text-row staging the phone's own picture of its record). Bytes
+     *  copy, the first strip row that shows it; on a text-row staging the phone's own picture of its record). Bytes
      *  the paint already made, compared line by line; null where no picture shows [row] or the rect leaves [g]. */
     fun stagedRowIs(row: Int, g: Gray8, x: Int, y: Int): Boolean? {
         val h = layout.rowH
@@ -536,7 +534,7 @@ class ListStaging private constructor(
         return true
     }
 
-    /** C4 K4b: on a text-row staging, whether the band a compose painted at ([x], [y]) of [g] is the phone's own picture of
+    /** On a text-row staging, whether the band a compose painted at ([x], [y]) of [g] is the phone's own picture of
      *  row [row]'s band record; null on a picture staging (a window's strip holds no band), or where the rect leaves [g]. */
     fun stagedBandIs(row: Int, g: Gray8, x: Int, y: Int): Boolean? {
         if (staged.rows == null || row !in 0 until rows) return null
@@ -548,22 +546,22 @@ class ListStaging private constructor(
     /** Re-paints row [row] (its row form at every strip row that shows it, its band form) and compares the raw pixels
      *  with what the glasses were last sent. [force]: the writes even when nothing changed (a write that failed). */
     fun restage(row: Int, view: WindowView.ListView, kit: ContentKit, relay: (Gray8, () -> Unit) -> Unit, force: Boolean = false,
-                /** C4 K3c: the cached text the row is painted through again for its text-row records (a text-row staging). */
+                /** The cached text the row is painted through again for its text-row records (a text-row staging). */
                 runs: wm.damage.core.comp.CachedText? = null): Restage {
         if (row !in 0 until rows) throw LintError("${rowNames(form).first} has no row $row to re-stage (it stages $rows)")
         val tr = staged.rows ?: return restagePictures(row, view, kit, relay, force)
-        // C4 K3c: on a text-row staging a changed row's records are written in place, in their room ([recordRoom],
+        // on a text-row staging a changed row's records are written in place, in their room ([recordRoom],
         // [wordsRoom]); a record that cannot be (no room, a face the face block lacks) stages Main again whole
         return try { restageRows(tr, row, view, kit, relay, runs, force) }
             catch (e: LintError) { Restage.Outgrown("row $row's text-row records cannot be written in place (${e.message}): ${rowNames(form).first} is staged again whole") }
     }
 
-    /** C4 K4a: [restage] on a text-row staging — row [row]'s row form and band form painted again (through [ct]'s survey,
+    /** [restage] on a text-row staging — row [row]'s row form and band form painted again (through [ct]'s survey,
      *  each paint recorded; without it through [relay]) and each compared with the phone's own picture of its record; the
      *  record of one that draws otherwise ([force]: both) made again from its paint against the staged face block and
-     *  written at its place, nothing else. A small picture the block does not hold (C4 K3F: a title's first curly quote,
+     *  written at its place, nothing else. A small picture the block does not hold (a title's first curly quote,
      *  drawn by the host; a letter the block lacks, [RowRecords.split]) is laid at the end of the record's own room. Refused
-     *  (a LintError) where they do not fit it, or a face is not in the face block. C4 K4b (§8.9): a window's band form is
+     *  (a LintError) where they do not fit it, or a face is not in the face block. A window's band form (§8.9) is
      *  painted again only for a row whose row form changed or the row under the cursor — a presenter may start a load from
      *  its lens paint (Files' thumbnails), and the round-robin's repaints would ask for one after another without end. */
     private fun restageRows(tr: ScrollEffects.TextRows, row: Int, view: WindowView.ListView, kit: ContentKit, relay: (Gray8, () -> Unit) -> Unit,
@@ -588,7 +586,7 @@ class ListStaging private constructor(
     }
 
     /**
-     * C4 K4c (§8.9 "A long list", *the rebase*): the window moved to [to] — the rows it gains ([paint], their forms in [slots]'
+     * The rebase (§8.9 "A long list"): the window moved to [to] — the rows it gains ([paint], their forms in [slots]'
      * order, painted from [to]'s own rows) made into records in the rooms of the rows it loses, and both tables in [to]'s order;
      * the face block and the pans stay. The pans are checked at every cursor of [to] first, on the records and the order as they
      * will be (§7.12's 80 %). Outgrown: a record past its room, a face the block lacks, a pan refused.
@@ -660,9 +658,9 @@ class ListStaging private constructor(
         val segOff = c.segOff!!
         val g = paintStripRow(view, l, row, relay)
         val lv = levelsOf(g)
-        // its band form painted here too: K1-2 stage 1 (O12) — a row whose band form changes keeps the largest it has drawn,
+        // its band form painted here too: a row whose band form changes keeps the largest it has drawn,
         // before any `Outgrown` below (the full staging it owes is where that row's slot is made the largest)
-        // (K1-2 stage 2: a window list has no band forms — its re-stage is the strip's part alone)
+        // (a window list has no band forms — its re-stage is the strip's part alone)
         val bg = if (form == ListForm.STRIP_WINDOWS) null else paintBandForm(view, kit, l, row, relay)
         val old = bg?.let { bands[row] }
         val bandChanged = bg != null && !bg.pix.contentEquals(old!!.raw.pix)
@@ -674,7 +672,7 @@ class ListStaging private constructor(
             if (stripRow[s] != row) continue
             val same = !force && java.util.Arrays.equals(g.pix, 0, g.pix.size, c.raw.pix, s * l.rowH * w, (s + 1) * l.rowH * w)
             if (same) continue
-            // B082: a row that changes keeps the largest picture it has drawn, for the room its segment is given
+            // a row that changes keeps the largest picture it has drawn, for the room its segment is given
             if (row < changed.size) { changed[row] = true; seenMax[row] = maxOf(seenMax[row], rle) }
             newStrip += s to g
             val seg = rlePadded(lv, 0, lv.size, segLen[s])
@@ -689,8 +687,8 @@ class ListStaging private constructor(
             val first = outgrown
             val segPx = l.rowH * w
             val lens = segLen.copyOf()
-            // B082: a row that has changed is laid out with room (the largest it has drawn and a margin), so its next change
-            // is its own segment, not the strip's tail again — where the slot holds it; else with plain slack, as before
+            // a row that has changed is laid out with room (the largest it has drawn and a margin), so its next change
+            // is its own segment, not the strip's tail again — where the slot holds it; else with plain slack
             fun layTail(room: Boolean): java.io.ByteArrayOutputStream {
                 val tail = java.io.ByteArrayOutputStream()
                 for (k in first until stripRow.size) {
@@ -709,7 +707,7 @@ class ListStaging private constructor(
             writes += Write(c.off + segOff[first], tail.toByteArray(), "strip rows $first..${stripRow.size - 1}, laid out again")
             relaid = lens
         }
-        // B082: the wrap's record holds the row too when it lies near either end: its segments in place (laid out again
+        // the wrap's record holds the row too when it lies near either end: its segments in place (laid out again
         // inside the record's own slot if one outgrew); the shell starts no wrap while a re-stage is in pieces, so no wrap
         // draws it part-written
         val wWrites = ArrayList<Write>()
@@ -752,7 +750,7 @@ class ListStaging private constructor(
         var band: BandMove? = null
         if (bandEnc != null) {
             val enc = bandEnc
-            // the smallest free slot that holds it (K1-2 stage 1, O12): two are free between moves — the two spares, or one
+            // the smallest free slot that holds it: two are free between moves — the two spares, or one
             // and the slot a move freed once its switch was acknowledged, which may be a row's own size — so the largest
             // stays free while a smaller one fits; what neither holds owes a full staging, where its row's slot is the
             // largest
@@ -773,7 +771,7 @@ class ListStaging private constructor(
      *  the item table here are [r]'s — the strip's segments in place (the list withdrawn); the band form at its new slot,
      *  the old slot retired until [release]. */
     fun apply(r: Restage.Changed) {
-        // C4 K3c: the text rows' records as the writes leave them; C4 K4a: and the phone's own pictures of them, all there is
+        // the text rows' records as the writes leave them, and the phone's own pictures of them, all there is
         staged.rows?.let { tr ->
             for ((k, rec) in r.rowRecs) { tr.recs[k] = rec; if (k < rows) tr.rowGlyphs[k] = rowGlyphs(rec) else tr.bandGlyphs[k - rows] = rowGlyphs(rec) }
             for ((k, g) in r.rowForms) rowPics[k] = g
@@ -797,7 +795,7 @@ class ListStaging private constructor(
             enc = enc.copyOf(maxOf(enc.size, at + wr.bytes.size)).also { wr.bytes.copyInto(it, at) }
         }
         target.encoded = enc
-        // B082: the wrap's record as its writes leave it
+        // the wrap's record as its writes leave it
         wrap?.let { wp ->
             for ((j, g) in r.wrapRows) {
                 System.arraycopy(g.pix, 0, wp.raw.pix, j * layout.rowH * w, g.pix.size)
@@ -825,7 +823,7 @@ class ListStaging private constructor(
     /** The free band slots (byte offset to size), for the report and the tests. */
     val free: Map<Int, Int> get() = spares
 
-    // ------------------------------------------------------------------------- K1-1: re-making the pans alone
+    // ------------------------------------------------------------------------- re-making the pans alone
     /** The pan slot in force (0 or 1 of [progSlots]). */
     var activeProgs = 0
         private set
@@ -840,7 +838,7 @@ class ListStaging private constructor(
         val slot: Int, val off: Int, val bytes: ByteArray, internal val pans: List<Pan>, val why: String,
         /** The motion changed (not only Auto's steps under the period in force): the measured window starts again. */
         val reset: Boolean,
-        /** C3 DM-1: what these pans draw for [motion]'s effect (a fallback with its reason). */
+        /** What these pans draw for [motion]'s effect (a fallback with its reason). */
         val plays: ScrollEffects.Plays)
 
     sealed class Remake {
@@ -849,17 +847,17 @@ class ListStaging private constructor(
         class NoRoom(val why: String, val records: Boolean = false) : Remake()
     }
 
-    /** C3 DM-2a, the records rule (decisions DV 2, DW 1): an effect's records are part of the staging, so a change into or
+    /** The records rule: an effect's records are part of the staging, so a change into or
      *  out of one is staged again whole — never pans re-made beside records that are not there, or left behind. Why pans
-     *  for [want] (with [fx], the gate's token now) break it here, or null. C3 DM-2aF (decisions EP 2): what [want] plays
-     *  is [playsHere]'s, so a staging that gave its records up re-makes its fallback's pans alone. C3 DM-2bG (decisions
-     *  FH, FI): Scramble's noise follows the fit — his change of `Scroll length` or `Scroll frames` (a [want] other than
+     *  for [want] (with [fx], the gate's token now) break it here, or null. What [want] plays
+     *  is [playsHere]'s, so a staging that gave its records up re-makes its fallback's pans alone.
+     *  Scramble's noise follows the fit — his change of `Scroll length` or `Scroll frames` (a [want] other than
      *  [motion]) whose T by the fit gives another noise ([ScrollEffects.scrambleNoise]) than the staged lists'
      *  ([scrambleNoise]) is staged again whole; one that keeps it re-makes Scramble's pans alone. Decided here, before any
      *  layout: under a cover the staging stays and his return acts on the value he left the row on, and an idle pump
      *  while the refusal stands adds one [ScrollEffects.timing] (arithmetic over the layout), never a layout. */
     fun recordsRule(want: ScrollMotion, fx: Motion.Effects?): String? {
-        // C4 K3c: the text rows are staging records — a change to an effect that does not play on them is staged again whole
+        // the text rows are staging records — a change to an effect that does not play on them is staged again whole
         if (staged.rows != null) return if (ScrollEffects.playsOnRows(want.effect, form) != null) null
             else "${want.effect.word} does not play on text rows (this staging holds them): a change out of them is staged again whole"
         // and a staging asked on text rows that did not make them for its effect alone is staged again whole for one that plays on them
@@ -879,14 +877,14 @@ class ListStaging private constructor(
         return null
     }
 
-    /** C3 DM-2aF (decisions EP 2; `C3-DM2b-V1-a.md` §3): what [want] plays on this staging — [ScrollEffects.playsFor]'s
+    /** What [want] plays on this staging — [ScrollEffects.playsFor]'s
      *  answer, except where this staging gave the asked effect's records up (they did not fit, or could not be made:
      *  [recordEffect] null while that effect draws records): it keeps its fallback ([plays], its reason with it) while
      *  the motion it was made for is asked, so Auto's re-makes are the fallback's pans alone, as Depth's are. A change to
      *  an effect without records re-makes the pans alone too ([recordsRule]: no records on either side); a change back
      *  into the effect with records stages again, as do the rows, the cache, the layout, the depth setting, the effects
-     *  mode and a session start. Without it every slow notch's re-make was a full staging that gave the records up again.
-     *  C3 DM-2bF (the lead's ruling on DM-2aF's last point): his own change of `Scroll length` or `Scroll frames` asks
+     *  mode and a session start. Without it every slow notch's re-make would be a full staging that gives the records up again.
+     *  His own change of `Scroll length` or `Scroll frames` asks
      *  another motion, so the records are tried once more — one full staging per change he makes. */
     private fun playsHere(want: ScrollMotion, fx: Motion.Effects?): ScrollEffects.Plays {
         if (staged.rows != null) ScrollEffects.playsOnRows(want.effect, form)?.let { return it }
@@ -895,7 +893,7 @@ class ListStaging private constructor(
     }
 
     /** Why the pans in force are not what [want] asks — the scroll rows changed, or under Auto the period in force gives
-     *  another step count (K1-1 item 4; [autoSteps]) — or null. The probes' fixed rule ([motion] null) is never re-made. */
+     *  another step count ([autoSteps]) — or null. The probes' fixed rule ([motion] null) is never re-made. */
     fun remakeOwed(want: ScrollMotion): String? {
         val m = motion ?: return null
         if (m != want) return "the motion changed (${m.words()} → ${want.words()})"
@@ -903,10 +901,10 @@ class ListStaging private constructor(
         return if (tp != t) "the period in force $periodInForce gives Auto $tp steps, not $t${autoFloorWords(want)}" else null
     }
 
-    /** Auto's steps for [want] at the period in force — [ScrollEffects.stepsAt], and C3 DM-2bF (decisions EZ 2): floored at
+    /** Auto's steps for [want] at the period in force — [ScrollEffects.stepsAt], floored at
      *  N + 1 while Scramble's records are in force, N their lists' noise ([ScrollEffects.CellTables.noise]): fewer steps
-     *  leave a cell no step past its noise (T' − N < 1, which the DSL refuses, 12), so a glass slower than the fit made a
-     *  re-make that was refused and laid out again at every idle pump. [remakeOwed] and [remake] both read it. The Frames
+     *  leave a cell no step past its noise (T' − N < 1, which the DSL refuses, 12), so a glass slower than the fit would make a
+     *  re-make that is refused and laid out again at every idle pump. [remakeOwed] and [remake] both read it. The Frames
      *  and Length rows lay their T by the fit, not here: a T they ask whose noise is another is staged again whole
      *  ([recordsRule]). */
     private fun autoSteps(want: ScrollMotion): Int = maxOf(ScrollEffects.stepsAt(want, periodInForce, t), autoFloor(want))
@@ -914,10 +912,10 @@ class ListStaging private constructor(
     private fun autoFloor(want: ScrollMotion): Int =
         if (recordEffect == ScrollEffect.SCRAMBLE && want.effect == ScrollEffect.SCRAMBLE && want.frames == 0) (scrambleNoise ?: 0) + 1 else 0
 
-    /** C3 DM-2bG: N, the noise of Scramble's lists in this staging's records ([ScrollEffects.CellTables.noise]); null where
+    /** N, the noise of Scramble's lists in this staging's records ([ScrollEffects.CellTables.noise]); null where
      *  it holds none. */
     internal val scrambleNoise: Int? get() = staged.recs?.cells?.noise
-    /** C4 K3c: the text-row part of this staging (Main's rows drawn by the glasses as text, §8.4) — null where it was not
+    /** The text-row part of this staging (Main's rows drawn by the glasses as text, §8.4) — null where it was not
      *  made ([rowsRefused] says why when it was asked). */
     val textRows: ScrollEffects.TextRows? get() = staged.rows
 
@@ -931,9 +929,9 @@ class ListStaging private constructor(
 
     /** The pans for [want] laid out in the free slot (the effect's own timing on a change of the rows; under Auto the
      *  steps at the period in force otherwise), or why they cannot be: no spare slot, or they do not fit it (a full
-     *  staging is then owed). C3 DM-1: [fx] the gate's token as the link state gives it now (null below stage 5) — Crush,
+     *  staging is then owed). [fx]: the gate's token as the link state gives it now (null below stage 5) — Crush,
      *  Flip and Matrix are made in version 2 with it and checked at every cursor, their fallback otherwise
-     *  ([ScrollEffects.plays]). C3 DM-2a: a change into or out of an effect with records is refused ([recordsRule]). */
+     *  ([ScrollEffects.plays]). A change into or out of an effect with records is refused ([recordsRule]). */
     fun remake(want: ScrollMotion, fx: Motion.Effects? = null): Remake {
         val slots = progSlots ?: return Remake.NoRoom("Main's region holds no spare programs slot")
         val why = remakeOwed(want) ?: return Remake.NoRoom("nothing to re-make")
@@ -943,16 +941,16 @@ class ListStaging private constructor(
         val asked = playsHere(want, fx)
         recordsRule(want, fx)?.let { return Remake.NoRoom(it, records = true) }
         val wantRecords = asked.effect.takeIf { ScrollEffects.hasRecords(it) }
-        // DM-0: the rules' P0 and P3 by the strip's own margin (k + 1 on a ring strip; `layout.rowsAbove` was one row short there)
+        // the rules' P0 and P3 by the strip's own margin (k + 1 on a ring strip; `layout.rowsAbove` is one row short there)
         val made = lay(staged, asked, fx, slots[to], specs, margin, count, ring, itemOffs, { recordOf(it) }) { pl ->
             if (!reset) periodInForce to autoSteps(want)
-            // C4 K3c: a text-row staging's pans on their own fit (the ROWS term)
+            // a text-row staging's pans on their own fit (the ROWS term)
             else staged.rows?.let { tr -> ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null)) }
                 ?: ScrollEffects.timing(pl, layout, listD, bandD, want, stage5, form, cellsStep) }
-        // C4 K3c: text-row pans refused at a cursor (they came back as a picture fallback) are not made beside the rows
+        // text-row pans refused at a cursor (they came back as a picture fallback) are not made beside the rows
         if (staged.rows != null && made.plays != asked) return Remake.NoRoom("${asked.effect.word}'s text-row pans were refused (${made.plays.why}): staged again whole", records = true)
-        // C3 DM-2b (decisions EP 2): pans of an effect with records that come back as its fallback are not made beside its
-        // records: staged again whole, with the reason. C3 DM-2bG (decisions FI): the backstop for any fallback the records
+        // pans of an effect with records that come back as its fallback are not made beside its
+        // records: staged again whole, with the reason. The backstop for any fallback the records
         // rule does not decide (the version-2 check at a new T, the step budget among them) — Scramble's noise is decided
         // there, so a reset re-make that gets here keeps N = max(1, ⌊T/3⌋) and T − N ≥ 2. Not a records refusal: the shell
         // drops the staging at once, cover or not
@@ -985,35 +983,35 @@ class ListStaging private constructor(
     internal class PanSpec(val k: Int, val kA: Int, val kB: Int, val step: Int, val strip: Int)
 
     /**
-     * Decisions AF.8: Main's pictures painted a row per call — the shell paints one row per loop turn ([step]), so no
+     * Main's pictures painted a row per call — the shell paints one row per loop turn ([step]), so no
      * handler paints the whole staging (484 ms was measured on his phone for one), then [assemble] lays them out.
      * Each row is painted once: its row form (every strip row that shows it shares it) and its band form.
      */
     class Paint(val layout: Layout, private val view: WindowView.ListView, private val kit: ContentKit,
-                /** K1-2 stage 2: false for a window list — it stages no band forms, so none is painted. */
+                /** False for a window list — it stages no band forms, so none is painted. */
                 val bands: Boolean = true,
-                /** C3 DM-2b: the cached text Main's rows are drawn through, where Scramble is asked — each picture is then
+                /** The cached text Main's rows are drawn through, where Scramble is asked — each picture is then
                  *  painted through its counted survey (the relay's own counting) and its text runs kept ([rowRuns],
                  *  [bandRuns]: Scramble's cells), its atlas the faces' glyphs; null: the relay alone, no runs. */
                 val runs: wm.damage.core.comp.CachedText? = null,
-                /** C4 K3c: with [runs], each picture's whole paint is kept too ([rowPaint], [bandPaint]: its text runs, icons
+                /** With [runs], each picture's whole paint is kept too ([rowPaint], [bandPaint]: its text runs, icons
                  *  and fills in paint order, `CachedText.survey`'s paint list) — what Main's text rows are described from. */
                 val rowsPaint: Boolean = false,
-                /** C4 K4c: the window a long list's staging is made for — [view] is then [RowWindow.view], its rows the slots. */
+                /** The window a long list's staging is made for — [view] is then [RowWindow.view], its rows the slots. */
                 val window: RowWindow? = null) {
         val n = view.rowCount()
         internal val rowForms = arrayOfNulls<Gray8>(n)
         internal val bandForms = arrayOfNulls<Gray8>(n)
-        /** C3 DM-2b: each row's text runs in its row form's and its band form's own coordinates (with [runs]). */
+        /** Each row's text runs in its row form's and its band form's own coordinates (with [runs]). */
         internal val rowRuns = arrayOfNulls<List<wm.damage.core.comp.TextDraw>>(n)
         internal val bandRuns = arrayOfNulls<List<wm.damage.core.comp.TextDraw>>(n)
-        /** C4 K3c: each row's whole paint in its row form's and its band form's own coordinates (with [rowsPaint]). */
+        /** Each row's whole paint in its row form's and its band form's own coordinates (with [rowsPaint]). */
         internal val rowPaint = arrayOfNulls<List<wm.damage.core.comp.PaintDraw>>(n)
         internal val bandPaint = arrayOfNulls<List<wm.damage.core.comp.PaintDraw>>(n)
         var next = 0
             private set
         val done: Boolean get() = next >= n
-        /** K1-2 stage 4a, for the staging's note: the time its rows took (the loop's, row by row) and the rows painted while
+        /** For the staging's note: the time its rows took (the loop's, row by row) and the rows painted while
          *  a transition was in hand. */
         var ns = 0L
         var underRun = 0
@@ -1038,8 +1036,8 @@ class ListStaging private constructor(
 
     }
 
-    /** C4 K3G: Main's staging past its region's end after everything a staging gives up ([assemble]'s order): the shell
-     *  says it and leaves the list unbound (`Shell.listBindStage`, AF.6); `MainLocalCheck` tells it from a defect by this. */
+    /** Main's staging past its region's end after everything a staging gives up ([assemble]'s order): the shell
+     *  says it and leaves the list unbound (`Shell.listBindStage`); `MainLocalCheck` tells it from a defect by this. */
     class DoesNotFit(message: String) : LintError(message)
 
     companion object {
@@ -1050,12 +1048,12 @@ class ListStaging private constructor(
 
         /**
          * The period (OS ticks, 1,024 a second: `FIRMWARE.md` §5.2's 90,000-tick lease is 87.9 s) and the steps of a
-         * program that repaints [areaPx] pixels a step per lens (decisions V, AU.3): the step's drawing time from the fit —
+         * program that repaints [areaPx] pixels a step per lens: the step's drawing time from the fit —
          * ms ≈ [STEP_MS_BASE] + 0.156 per 1,000 area pixels — gives the smallest period P0 that holds it and T, the whole
-         * number of steps nearest to 200 ms at P0 (at least the band's swap plus one), times [stepsFactor] (AU.5: a longer
+         * number of steps nearest to 200 ms at P0 (at least the band's swap plus one), times [stepsFactor] (a longer
          * pan by more, smaller steps, never slower ones); the period sent is P0 with [PERIOD_MARGIN] on it (rounded up),
          * inside 16..128 — a step's own time varies from motion to motion. This is the fit of C2's renderer (a step's time
-         * on the path an instance opened without EFFECTS runs); C3 FF's fast DRAW path is [fastStepMs], on the same rule
+         * on the path an instance opened without EFFECTS runs); the fast DRAW path's is [fastStepMs], on the same rule
          * ([timingOf]).
          */
         fun timing(areaPx: Int, motion: ScrollMotion? = null): Pair<Int, Int> =
@@ -1067,9 +1065,9 @@ class ListStaging private constructor(
         fun timingOf(stepMs: Double, motion: ScrollMotion? = null): Pair<Int, Int> {
             val p0 = kotlin.math.ceil(stepMs * 1024.0 / 1000.0).toInt()
             val pFit = kotlin.math.ceil(p0 * PERIOD_MARGIN).toInt().coerceIn(CfwModes.MOTION_PERIODS.first, CfwModes.MOTION_PERIODS.last)
-            // the fixed rule (T1, AW.4; the checks' stagings with no motion): T nearest 200 ms at P0
+            // the fixed rule (the checks' stagings with no motion): T nearest 200 ms at P0
             if (motion == null) return pFit to kotlin.math.round(MOTION_MS / (p0 * 1000.0 / 1024.0)).toInt().coerceAtLeast(MIN_STEPS)
-            // build ANIM (AV, AW.1): Auto — the most steps that fit in the length at the fitted period; a fixed count — the
+            // Auto — the most steps that fit in the length at the fitted period; a fixed count — the
             // period that spreads it over the length, never under the fitted one (the motion may then run longer)
             val lenTicks = motion.lengthMs * 1024.0 / 1000.0
             if (motion.frames <= 0) return pFit to kotlin.math.floor(lenTicks / pFit).toInt().coerceAtLeast(MIN_STEPS)
@@ -1080,17 +1078,16 @@ class ListStaging private constructor(
         const val MIN_STEPS = 3
         /** The band's swap — the leaving row's share of the steps — kept at its 2-of-5 proportion for any T. */
         fun swapOf(t: Int): Int = kotlin.math.round(t * MainPan.SWAP / 5.0).toInt().coerceIn(1, t - 1)
-        /** The fit: the slope from the three points measured on 11-18 with the scroll test (the `mainseq` probe, since
-         *  removed) at height 352 (76,544 /
-         *  114,688 / 152,832 px a step), the base from the bound list's own steps on glass in the first trial at stage 4
-         *  (11-19, height 352, 152,832 px: 38.8–41.4 ms, median 39.5 — decisions AU.3; 11-18's fit said 38.2). */
+        /** The fit: the slope from the three points measured with the scroll test (the `mainseq` probe) at height 352
+         *  (76,544 / 114,688 / 152,832 px a step), the base from the bound list's own steps on glass in the first trial at
+         *  stage 4 (height 352, 152,832 px: 38.8–41.4 ms, median 39.5; the three points' fit said 38.2). */
         const val STEP_MS_BASE = 15.66
         const val STEP_MS_PER_KPX = 0.156
         /** AU.3: 13 of the first trial's 32 motions folded a step at P 42 (41.0 ms) — the period carries 10 % over the fit. */
         const val PERIOD_MARGIN = 1.10
 
         /**
-         * Build C3, stage FF (the DM spec §1.1 "The fast-path fit", decisions AY (4)): a step's drawing time (ms) on the fast
+         * A step's drawing time (ms) on the fast
          * DRAW path (`FIRMWARE.md` §7.12) — the path of every instance opened with EFFECTS armed ("the path is the
          * instance's"; the phone arms EFFECTS at the start before any fire, §7.11) — for [areaPx] output pixels written as
          * bytes (an unscaled DRAW of a record writes runs of one level as whole bytes, §7.12 "Runs, not pixels"; Depth,
@@ -1099,7 +1096,7 @@ class ListStaging private constructor(
          * three coefficients** (its budget rates, 4 u a pixel and 16 u a walked byte, are upper bounds, not the step's time);
          * they are the DM spec's §1.1 figures, calibrated on §7.12's one modeled figure for Main's pan at 352 (≈ 8 ms against
          * 39.8 and 43.6 ms measured on C2's path). At 352 Depth's pan comes to 8.8 ms (the spec's §1.6). The measured period
-         * (decisions BF, the 114's field 9) raises the period from the glasses' own steps, as on C2's path.
+         * (the 114's field 9) raises the period from the glasses' own steps, as on C2's path.
          */
         fun fastStepMs(areaPx: Int, walkBytes: Int, pixelPx: Int = 0, rainCells: Int = 0, cells: Int = 0, glyphs: Int = 0): Double =
             FAST_STEP_MS + (FAST_US_PER_PX * areaPx + FAST_US_PER_PIXEL * pixelPx + FAST_US_PER_BYTE * walkBytes + FAST_US_PER_RAIN_CELL * rainCells +
@@ -1108,35 +1105,35 @@ class ListStaging private constructor(
         const val FAST_STEP_MS = 0.5
         /** FF (modeled, the DM spec §1.1): µs per output pixel written as bytes on the fast path. */
         const val FAST_US_PER_PX = 0.036
-        /** C3 DM-1 (modeled, the DM spec §1.1's fourth figure: the measured step fit's slope, [STEP_MS_PER_KPX]): µs per
+        /** Modeled (the DM spec §1.1's fourth figure: the measured step fit's slope, [STEP_MS_PER_KPX]): µs per
          *  output pixel written a pixel at a time on the fast path — a draw whose width scales (Flip's turn, §7.12). The
-         *  [fastStepMs] of Depth, Slide, Fall, None and Crush has none: their figures are FF's, unchanged. */
+         *  [fastStepMs] of Depth, Slide, Fall, None and Crush has none. */
         const val FAST_US_PER_PIXEL = 0.156
         /** FF (modeled, the DM spec §1.1): µs per byte decoded on the fast path. */
         const val FAST_US_PER_BYTE = 0.20
         /** µs per lit rain cell a step — its box filled and its glyph drawn ([ScrollEffects.rainCells]: every cell of every
-         *  trail, lit every step). Stage FIT (decisions D7; TX-spec §0.2): [FAST_US_PER_CELL]'s figure, the same work — a
-         *  box filled at level 0 and a glyph drawn; was 65 (C3 DM-2a, modeled). Matrix on Main at 352 measured up to
-         *  16.8 ms a step on his glasses (2026-11-27), under this fit (`FitRatesTest`). */
+         *  trail, lit every step). [FAST_US_PER_CELL]'s figure, the same work — a
+         *  box filled at level 0 and a glyph drawn. Matrix on Main at 352 measured up to
+         *  16.8 ms a step on his glasses, under this fit (`FitRatesTest`). */
         const val FAST_US_PER_RAIN_CELL = 33.1
-        /** µs per drawn cell a step — its box filled and its glyph drawn ([ScrollEffects.ScrambleText.cellsPerStep]). Stage
-         *  FIT (decisions D7; TX-spec §0.2; measured): the text-rate probe on his glasses (M0, 2026-11-30: 389 cells inside
+        /** µs per drawn cell a step — its box filled and its glyph drawn ([ScrollEffects.ScrambleText.cellsPerStep]). Measured
+         *  by the text-rate probe on his glasses (M0: 389 cells inside
          *  the area, five plays a program) — B3, the cells with their boxes filled, less B0, one cell: (13,485 − 645) / 389 =
          *  33.01 µs from B3's longest and B0's shortest play, rounded up to the tenth (the medians give 32.99: 27.19 a glyph,
-         *  5.80 a box). No margin on the rate: the period's [PERIOD_MARGIN] is the margin, as for every term. Was 58 (C3
-         *  DM-2b, modeled). Scramble on Main at 352 measured up to 23.3 ms a step (2026-11-27), under this fit. */
+         *  5.80 a box). No margin on the rate: the period's [PERIOD_MARGIN] is the margin, as for every term.
+         *  Scramble on Main at 352 measured up to 23.3 ms a step, under this fit. */
         const val FAST_US_PER_CELL = 33.1
-        /** Build C4 K3b (D46 item 4; `C4-spec.md` §4: "ROWS' fit term is the same rate"): µs per glyph a text-row step draws
+        /** µs per glyph a text-row step draws
          *  ([rowGlyphs] of the rows in the area) — M0's measured X_text on his glasses at 352, 27.19 µs a cell (M,
          *  `M0-result.md`), not the 24.9 µs §8.8 models for ROWS (I). No term for a band-high `box` until the probe's B5b
-         *  has measured one on glass (D16 N4, §8.9): with `box` on the fit is short and frames give. */
+         *  has measured one on glass (§8.9): with `box` on the fit is short and frames give. */
         const val FAST_US_PER_GLYPH = 27.19
 
-        /** Build C4 K3b: the glyphs [row] draws a step at rest or in a role — every code of its RUNs but 0 and 32, which
+        /** The glyphs [row] draws a step at rest or in a role — every code of its RUNs but 0 and 32, which
          *  draw nothing (§8.4); a PIECE's and a FILL's pixels are the fit's [FAST_US_PER_PX] terms, not glyphs. */
         fun rowGlyphs(row: wm.damage.core.motion.Motion.RowRecord): Int =
             row.items.sumOf { item -> if (item is wm.damage.core.motion.Motion.Run) item.glyphs.count { (c, _) -> c != 0 && c != 32 } else 0 }
-        /** FF (the DM spec §1.6's assumptions, counted on the PC's renderer from K1-1's local-check staging with the
+        /** (the DM spec §1.6's assumptions, counted on the PC's renderer from a local-check staging with the
          *  desktop's faces, M-PC): a real row of the strip ≈ 1,440 B (1,432–1,457), a band form 2,527 B. */
         const val FAST_ROW_BYTES = 1_440
         const val FAST_BAND_FORM_BYTES = 2_527
@@ -1147,17 +1144,17 @@ class ListStaging private constructor(
          *  entries — Main's alone; a window's list and the wheel take their own (decisions BD, DZ). */
         const val LIST = 0
         const val SLOT = 0
-        /** Decisions AZ.4: the phone's PLAY across the wrap goes in a slot no list is bound to (P9: no PLAY into a bound
+        /** The phone's PLAY across the wrap goes in a slot no list is bound to (P9: no PLAY into a bound
          *  slot); the next fire in [SLOT] closes it (its close pass meets the same areas), as a PLAY's or COMMIT's would. */
         const val WRAP_SLOT = 1
-        /** B082: [Pan.strip] of the wrap's pans — they draw [wrap], not a strip slot. */
+        /** [Pan.strip] of the wrap's pans — they draw [wrap], not a strip slot. */
         const val WRAP_STRIP = 2
         /** Main's list's entries' numbers (§6.3: 0..7; the lowest-numbered match fires, and each event id has one). */
         const val ENTRY_DOWN = 0
         const val ENTRY_UP = 1
         const val ENTRY_TAP = 2
-        /** K1-2 stage 0: Main's list's entries' numbers in [boundList]'s order (the pan down, the pan up, the tap) — a value
-         *  its binding passes (decisions BD: the window list's are 3–5, the wheel's 6–8). */
+        /** Main's list's entries' numbers in [boundList]'s order (the pan down, the pan up, the tap) — a value
+         *  its binding passes (the window list's are 3–5, the wheel's 6–8). */
         val ENTRIES: IntArray get() = intArrayOf(ENTRY_DOWN, ENTRY_UP, ENTRY_TAP)
         /** The press: T = 3 steps, then HOLD (spec §6.6; decisions B.10). */
         const val PRESS_T = 3
@@ -1179,12 +1176,12 @@ class ListStaging private constructor(
          *  [STRIP_EXTRA_DIV]). */
         fun segSlack(n: Int): Int = (n + maxOf(n / SEG_SLACK_DIV, SLACK_MIN) + 3) and 3.inv()
 
-        /** B082: the segment a changing row is given — the largest picture it has drawn and a quarter more (at least
+        /** The segment a changing row is given — the largest picture it has drawn and a quarter more (at least
          *  [ROOM_MIN] B), 4-byte aligned. Only rows that changed get it: every step walks the whole strip (~0.5 µs a byte,
-         *  `FIRMWARE.md` §5.6's step cost, measured 11-19). */
+         *  `FIRMWARE.md` §5.6's step cost, measured). */
         fun roomFor(seen: Int): Int = (seen + maxOf(seen / 4, ROOM_MIN) + 3) and 3.inv()
         const val ROOM_MIN = 128
-        /** B082: the wrap record's layouts, in the order a short region gives them up ([assemble]'s `wrapFit`). */
+        /** The wrap record's layouts, in the order a short region gives them up ([assemble]'s `wrapFit`). */
         const val WRAP_SLACK = 0
         const val WRAP_TIGHT = 1
         const val WRAP_NONE = 2
@@ -1201,20 +1198,20 @@ class ListStaging private constructor(
                   regionStart: Int = cacheSize - CfwModes.STAGE_RESERVE, regionEnd: Int = cacheSize,
                   relay: (Gray8, () -> Unit) -> Unit = { _, b -> b() }, widths: List<Int> = WIDTHS + WHOLE,
                   motion: ScrollMotion? = null, stage5: Boolean = false, fx: Motion.Effects? = null, text: TextRasterizer? = null,
-                  /** C3 DM-2b: the cached text the rows are drawn through, for Scramble's runs ([Paint.runs]). */
+                  /** The cached text the rows are drawn through, for Scramble's runs ([Paint.runs]). */
                   runs: wm.damage.core.comp.CachedText? = null,
-                  /** C4 K3c: the text-row gate's token where ROWS is in force for Main ([assemble]'s `rows`; [runs] then needed). */
+                  /** The text-row gate's token where ROWS is in force for Main ([assemble]'s `rows`; [runs] then needed). */
                   rows: Motion.Rows? = null): ListStaging {
             val p = Paint(layout, view, kit, runs = runs, rowsPaint = rows != null)
             while (!p.done) p.step(relay)
             return assemble(p, listD, bandD, cacheSize, regionStart, regionEnd, widths, motion, stage5 = stage5, fx = fx, text = text, rows = rows)
         }
 
-        /** DM-0 (S2, decisions AD): whether Main's rows at [layout] take the ring form at stage 5 — only where its own paint
+        /** Whether Main's rows at [layout] take the ring form at stage 5 — only where its own paint
          *  wraps, more rows ([rows]) than it shows (`ContentKit.wrapIndex`): 8 rows at 288 and 352, never at 416 and 480. */
         fun ringFits(layout: Layout, rows: Int): Boolean = rows > layout.rowsAbove + layout.rowsBelow + 1
 
-        /** K1-2 stage 4a (decisions DE, the second review's finding 2): why [n] rows at [l] can never be a window list,
+        /** Why [n] rows at [l] can never be a window list,
          *  whatever they draw — one row (a notch has nowhere to go), more than a bound list holds, or a strip (its rows and
          *  margins, [assembleWindow]'s) past a record's height — or null. The shell asks it before any row is painted;
          *  [assembleWindow] asks it again. */
@@ -1228,43 +1225,42 @@ class ListStaging private constructor(
 
         /**
          * [paint]'s pictures laid out from [regionStart] and refused past [regionEnd], with the programs of [widths] (the
-         * bound staging builds only [WHOLE]: AF.10 — the probe's test widths are the probe's). One strip slot at every
-         * cache size (K1-2 stage 1, decisions BC O1).
+         * bound staging builds only [WHOLE]; the probe's test widths are the probe's). One strip slot at every cache size.
          */
         fun assemble(paint: Paint, listD: Int, bandD: Int, cacheSize: Int, regionStart: Int = cacheSize - CfwModes.STAGE_RESERVE,
                      regionEnd: Int = cacheSize, widths: List<Int> = WIDTHS + WHOLE,
                      motion: ScrollMotion? = null,
-                     /** B082: per row, the segment room a row that changed in an earlier staging is given (0: none). */
+                     /** Per row, the segment room a row that changed in an earlier staging is given (0: none). */
                      room: IntArray? = null,
-                     /** B082: how the wrap's record is laid out — [WRAP_SLACK] with its slot's eighth more, [WRAP_TIGHT] in
+                     /** How the wrap's record is laid out — [WRAP_SLACK] with its slot's eighth more, [WRAP_TIGHT] in
                       *  a slot of its segments alone, [WRAP_NONE] left out (the wrap then goes as the shell's frames). */
                      wrapFit: Int = WRAP_SLACK,
-                     /** K1-1: a second pan slot of one size for a re-make of the pans alone (given up first where the
-                      *  region is short: a change of the scroll rows is then a full staging, as before). */
+                     /** A second pan slot of one size for a re-make of the pans alone (given up first where the
+                      *  region is short: a change of the scroll rows is then a full staging). */
                      progSpare: Boolean = true,
-                     /** DM-0: EFFECTS is in force (stage 5 on a bit-11 build) — where Main's paint wraps ([ringFits]) the
+                     /** EFFECTS is in force (stage 5 on a bit-11 build) — where Main's paint wraps ([ringFits]) the
                       *  ring form is staged: margins of k + 1 rows of the other end each side, no wrap record. Elsewhere,
-                      *  or false, today's form byte for byte. C3 FF: and at every height the programs take the fast DRAW
-                      *  path's fit ([ScrollEffects.timing]); false: C2's fit, every byte as before. */
+                      *  or false, the plain form. And at every height the programs take the fast DRAW
+                      *  path's fit ([ScrollEffects.timing]); false: C2's fit. */
                      stage5: Boolean = false,
-                     /** C3 DM-1: the gate's token ([Motion.effects]) as the link state gives it at this staging — Crush, Flip
-                      *  and Matrix are staged in version 2 only with it; never kept (decisions W, D-6). */
+                     /** The gate's token ([Motion.effects]) as the link state gives it at this staging — Crush, Flip
+                      *  and Matrix are staged in version 2 only with it; never kept. */
                      fx: Motion.Effects? = null,
-                     /** K1-2 stage 1 (O12): per row, the largest band form a row whose band form changed in the last staging
+                     /** Per row, the largest band form a row whose band form changed in the last staging
                       *  drew ([bandSeen], carried by window; 0: none) — that row gets the largest slot. */
                      bandRoom: IntArray? = null,
-                     /** C3 DM-2a: the text Main's rows are drawn with — Matrix's noise set is drawn in its row face through
+                     /** The text Main's rows are drawn with — Matrix's noise set is drawn in its row face through
                       *  it ([ScrollEffects.rainRecords]); null: no records can be made (Matrix plays Depth, said). */
                      text: TextRasterizer? = null,
-                     /** C3 DM-2a (decisions DW 4): why the effect in force lays no records — given up first where the
+                     /** Why the effect in force lays no records — given up first where the
                       *  staging with them does not fit, or refused — so it plays its fallback with this reason; null: laid. */
                      recordsOff: String? = null,
-                     /** C4 K3c (D46 items 2, 3, 10): the text-row gate's token ([Motion.rows], asked at this staging and never
+                     /** The text-row gate's token ([Motion.rows], asked at this staging and never
                       *  kept) where ROWS is in force for Main this session (the shell's `ResidentRows.notInForce` holds too) —
                       *  an asked effect of [ScrollEffects.ROWS_EFFECTS] then plays on text rows, a staging of its own
                       *  ([assembleRows]); null: stage 5's staging, byte for byte. */
                      rows: Motion.Rows? = null,
-                     /** C4 K3c: why the text rows were given up for this staging (a row a record cannot hold, a refused pan,
+                     /** Why the text rows were given up for this staging (a row a record cannot hold, a refused pan,
                       *  the region) — it is made in stage 5's form and keeps the reason ([rowsRefused]); null: not given up. */
                      rowsOff: String? = null): ListStaging {
             val layout = paint.layout
@@ -1276,7 +1272,7 @@ class ListStaging private constructor(
             val n = paint.n
             if (n < 1) throw LintError("Main has no rows to stage")
             if (n > CfwModes.LIST_MAX) throw LintError("Main's $n rows are more than a bound list holds")
-            // C4 K4a (D46 item 10, D103 item 7; §8.9): where ROWS is in force for Main and the asked effect plays on text rows,
+            // §8.9: where ROWS is in force for Main and the asked effect plays on text rows,
             // Main's staging is its records and programs alone. What refuses it — a row, a pan or the press, the region — leaves
             // Main in stage 5's form, whole: nothing of that form has been given up yet
             val rowsWhy = rowsOff ?: if (rows == null || motion == null || motion.effect !in ScrollEffects.ROWS_EFFECTS) null
@@ -1287,20 +1283,20 @@ class ListStaging private constructor(
             val rowW = l.content.w - Layout.RAIL_W
             val mA = l.rowsAbove; val mB = l.rowsBelow
             val wraps = n > l.rowsAbove + l.rowsBelow + 1             // `ContentKit.wrapIndex`
-            // DM-0 (the DM spec §1.1, §2): at stage 5 where Main wraps, the ring form — one more row of the other end each
+            // at stage 5 where Main wraps, the ring form — one more row of the other end each
             // side (M = k + 1: at v = n the lower track's END reads strip row n + M + k), no wrap record
             val ring = stage5 && wraps
-            // the strip's margins: the rows Main shows past either end (B082: the wrap's rows are a record of their own)
+            // the strip's margins: the rows Main shows past either end (the wrap's rows are a record of their own)
             val sA = mA + (if (ring) 1 else 0); val sB = mB + (if (ring) 1 else 0)
             val stripRows = sA + n + sB
             if (stripRows * l.rowH > CfwModes.MAX_IMAGE2_H) throw LintError("Main's strip of $stripRows rows is taller than a record (${CfwModes.MAX_IMAGE2_H})")
             val askedEffect = motion?.effect ?: ScrollEffect.DEPTH
             var at = regionStart
             fun next(size: Int): Int { val o = at; at += (size + 3) and 3.inv(); return o }
-            // C3 DM-1: what plays for the asked effect — Crush, Flip and Matrix in version 2 with the gate's token [fx], else
-            // their fallback (D3), said. C3 DM-2a (decisions DW 4): an effect with records ([ScrollEffects.hasRecords]) lays
+            // what plays for the asked effect — Crush, Flip and Matrix in version 2 with the gate's token [fx], else
+            // their fallback, said. An effect with records ([ScrollEffects.hasRecords]) lays
             // them last, and gives them up first — the staging is then made again without them ([withoutRecords]: the effect
-            // plays its fallback with the reason), and today's order of what is given up follows unchanged
+            // plays its fallback with the reason), and the order below of what is given up follows
             val askedPlays = ScrollEffects.plays(askedEffect, fx).let { p -> if (recordsOff != null && ScrollEffects.hasRecords(p.effect)) ScrollEffects.fallback(askedEffect, recordsOff) else p }
             val recEffect = askedPlays.effect.takeIf { ScrollEffects.hasRecords(it) }
             fun withoutRecords(why: String): ListStaging =
@@ -1312,7 +1308,7 @@ class ListStaging private constructor(
             val seen = sl.seen
             val segPx = l.rowH * rowW
             val strip = Picture("strip", sl.g, sl.levels, sl.encoded, next(sl.slot), sl.slot, sl.segOff, sl.segLen)
-            // B082: the wrap's record — the rows a pan across either end shows, (n−1−mA … n−1, 0 … mB): a notch down from the
+            // the wrap's record — the rows a pan across either end shows, (n−1−mA … n−1, 0 … mB): a notch down from the
             // last row and a notch up from row 0 both slide over this same sequence — in segments as the strip, its own slot
             val noWrapRecord = !wraps || wrapFit == WRAP_NONE || ring
             val wrapRow = if (noWrapRecord) IntArray(0) else IntArray(mA + mB + 2) { j -> (n - 1 - mA + j).mod(n) }
@@ -1330,7 +1326,7 @@ class ListStaging private constructor(
                 Picture("wrap", wg, wlv, wEnc, next(wSlot), wSlot, wOff, wLen)
             }
             // each row's band form, painted where the band is (the painters snap x and y to the panel's grid), in a slot of
-            // its own size with a quarter's slack (K1-2 stage 1, decisions BQ (5) — the wheel's cells' pattern); a row whose
+            // its own size with a quarter's slack (the wheel's cells' pattern); a row whose
             // band form changed in the last staging ([bandRoom]) in the largest slot — the largest band form drawn, this
             // staging's or a changing row's last one, with its slack — so a row that changes moves between slots of that
             // one size, the spares and its own, as when every slot had it
@@ -1339,7 +1335,7 @@ class ListStaging private constructor(
             val bigSlot = slack(bandMax)
             val bands = bandPics.mapIndexed { i, (g, enc) -> val sz = if ((bandRoom?.getOrNull(i) ?: 0) > 0) bigSlot else slack(enc.size)
                 Picture("band $i", g, levelsOf(g), enc, next(sz), sz) }
-            // two spare band slots, the largest (K1-2 stage 1, O12): a change writes into a free one and switches the item
+            // two spare band slots, the largest: a change writes into a free one and switches the item
             // table to it. Two, so a row whose own slot is its own size keeps a free slot of the largest size after its first
             // move — its second change in one staging (a longer title after a detail) moves, not a full staging — while
             // the free slot it left is taken by what fits it ([restage]: the smallest free slot that holds it)
@@ -1349,8 +1345,8 @@ class ListStaging private constructor(
             // the item table: each row's band form (kind 1)
             val itemOffs = IntArray(n) { bands[it].off4 }
             val items4 = next(2 * n) / 4
-            // B082: what the region cannot hold is given up in this order — K1-1's spare pan slot first (a change of the
-            // scroll rows is then a full staging, as before), then the rows' room (the strip's and, K1-2 stage 1, the band
+            // what the region cannot hold is given up in this order — the spare pan slot first (a change of the
+            // scroll rows is then a full staging), then the rows' room (the strip's and the band
             // slots'), then the wrap record's slack, then the wrap
             // record itself (here, and once the programs are laid out below)
             fun lessOrNull(spareFirst: Boolean): ListStaging? = when {
@@ -1371,7 +1367,7 @@ class ListStaging private constructor(
             fun stagedWith(r: ScrollEffects.EffectRecords?) = if (r == null) staged else ScrollEffects.Staged(l, listD, bandD, bands[0].record, records, recs = r)
 
             // the programs after the item table: the press first (no scroll row changes it), then the pans' slot and, where
-            // the region holds it, a spare slot of one size (K1-1: a change of the scroll rows writes the re-made pans there
+            // the region holds it, a spare slot of one size (a change of the scroll rows writes the re-made pans there
             // and SETs the entries — never the strips)
             val progs = ArrayList<Pair<Int, ByteArray>>()
             // the press: the band row at the cursor, one depth notch nearer, never nearer than the screen plane (`DESIGN.md`
@@ -1397,19 +1393,19 @@ class ListStaging private constructor(
             val specs = plans.flatMap { (kk, sx) -> intArrayOf(1, -1).map { step ->
                 PanSpec(asked.first { minOf(it, mA) == kk.first && minOf(it, mB) == kk.second }, kk.first, kk.second, step, sx) } }
             fun rec(sx: Int) = if (sx == 0) strip.record else wrapPic!!.record
-            // one period and one T for every program of the staging: the whole list's (decisions V), by the effect in force
-            // (K1-1: its own tracks' area); the probes' fixed rule is Depth's on C2's fit. C3 FF: at stage 5 the fast DRAW
-            // path's fit, which every fire there runs (`FIRMWARE.md` §7.12). C3 DM-1: by what plays ([askedPlays]), a version-2
+            // one period and one T for every program of the staging: the whole list's, by the effect in force
+            // (its own tracks' area); the probes' fixed rule is Depth's on C2's fit. At stage 5 the fast DRAW
+            // path's fit, which every fire there runs (`FIRMWARE.md` §7.12). By what plays ([askedPlays]), a version-2
             // form checked at every cursor and given up for its fallback where the check refuses it, said
             val slotA = at
-            // C3 DM-2b: Scramble's text — each row's glyphs from the runs its paint recorded — and the cells a step draws
+            // Scramble's text — each row's glyphs from the runs its paint recorded — and the cells a step draws
             val cellText = if (recEffect != ScrollEffect.SCRAMBLE) null else try { scrambleText(paint) }
                 catch (e: LintError) { return withoutRecords("its records cannot be made: ${e.message}") }
             val cellsStep = cellText?.cellsPerStep(l, ring) ?: 0
             val timingOf: (ScrollEffects.Plays) -> Pair<Int, Int> = { pl ->
                 if (motion == null) timing(ScrollEffects.areaPx(pl.effect, l, listD, bandD), null)
                 else ScrollEffects.timing(pl, l, listD, bandD, motion, stage5, cells = cellsStep) }
-            // C3 DM-2a, DM-2b: a record effect's records are made first at the pans' place to size the pan slots (no program's
+            // a record effect's records are made first at the pans' place to size the pan slots (no program's
             // bytes depend on the offsets it names), then laid past the slots — last in the staging, so nothing before them
             // moves. Scramble's lists take the staging's T (their noise) and chunks of k strip rows: the largest k whose
             // lists and pans fit (512 cells, the step budget at every cursor), searched
@@ -1435,9 +1431,9 @@ class ListStaging private constructor(
             val laid0 = lay(stagedWith(probe), askedPlays, fx, slotA, specs, sA, n, ring, itemOffs, { rec(it) }, timingOf)
             if (recEffect != null && laid0.plays.effect != recEffect) return withoutRecords(laid0.plays.why ?: "its pans were refused")
             // each pan slot holds, with slack, the largest pans and tables at their own T of the effects a programs-only re-make
-            // can reach from this staging and the one in force (the DM-2 spec §1, decisions DW 3): every effect without records
-            // where none is in force — so a staging that holds none keeps today's bytes — and the record effect alone where it
-            // is (a change out of it is a full staging). A re-make that outgrows it is a full staging (said); C3 DM-1: each
+            // can reach from this staging and the one in force: every effect without records
+            // where none is in force, and the record effect alone where it
+            // is (a change out of it is a full staging). A re-make that outgrows it is a full staging (said); each
             // effect as it would play here (version 2 with [fx])
             val slotEffects = if (recEffect != null) listOf(recEffect) else ScrollEffect.entries.filter { !ScrollEffects.hasRecords(it) }
             val progSlot = if (!progSpare || motion == null) joined(laid0.parts).size
@@ -1468,18 +1464,18 @@ class ListStaging private constructor(
                 listOfNotNull(wrapPic?.let { Blob(it.name, it.off, pad(it.encoded), it.raw) }) +
                 Blob("items", items4 * 4, pad(itemBytes), null) +
                 Blob("programs", progs.first().first, pad(progBytes), null) +
-                // C3 DM-2a: the record effect's records, last (decisions DW 4)
+                // the record effect's records, last
                 listOfNotNull(recs?.let { Blob("${recEffect!!.word}'s records", it.at, pad(it.bytes), null) })
             return ListStaging(layout, listD, bandD, n, cacheSize, period, t, regionStart, regionEnd, strip, bands.toMutableList(), items4, itemOffs,
                 spareOffs.associateWith { spareSlot }.toMutableMap(), pans, press, blobs, stripRow, motion, seen, wrapPic, wrapRow, stagedWith(recs), progSlots, progSlot,
                 ring, stage5, laid.plays, recordEffect = recs?.let { recEffect }, cellsStep = if (recs != null) cellsStep else 0, rowsRefused = rowsWhy, rowsAsked = rows != null || rowsWhy != null)
         }
 
-        /** K1-2 stage 2: the strip as both forms stage it — every row's row form ([Paint.rowForms]) at the pitch, with [sA]
+        /** The strip as both forms stage it — every row's row form ([Paint.rowForms]) at the pitch, with [sA]
          *  margin rows before row 0 and [sB] after the last ([wraps]: the other end's rows; else blank), each strip row one
-         *  fixed segment (its own token stream padded to [segSlack], or B082's [room] for a row that changed), and its slot:
+         *  fixed segment (its own token stream padded to [segSlack], or [room] for a row that changed), and its slot:
          *  the segments and an eighth more, so a row grown past its segment re-lays the tail in place. [StripLaid.seen]: each
-         *  row's first picture's size (B082). Main's bytes are the ones it staged before this was a function of its own. */
+         *  row's first picture's size. */
         internal class StripLaid(val stripRow: IntArray, val g: Gray8, val levels: ByteArray, val encoded: ByteArray,
                                  val segOff: IntArray, val segLen: IntArray, val seen: IntArray, val slot: Int)
 
@@ -1495,7 +1491,7 @@ class ListStaging private constructor(
             val segPx = l.rowH * rowW
             val segLen = IntArray(stripRows) { s -> maxOf(segSlack(rleSize(slv, s * segPx, (s + 1) * segPx)),
                 stripRow[s].let { r -> if (r >= 0) room?.getOrNull(r) ?: 0 else 0 }) }
-            // B082: each row's largest picture so far — its first paint's here
+            // each row's largest picture so far — its first paint's here
             val seen = IntArray(n) { r -> val s = stripRow.indexOfFirst { it == r }; if (s < 0) 0 else rleSize(slv, s * segPx, (s + 1) * segPx) }
             val segOff = IntArray(stripRows)
             val stripEnc = ByteArray(4 + segLen.sum())
@@ -1511,18 +1507,17 @@ class ListStaging private constructor(
         }
 
         /**
-         * K1-2 stage 2 (the K1-2 spec §2.1, §2.4; decisions BC O2–O4, BD's numbering, CK): a window list's staging, form
+         * A window list's staging, form
          * [ListForm.STRIP_WINDOWS] — [paint]'s row forms (a [Paint] with `bands = false`) as ONE strip ([stripOf], Main's
-         * builder: one fixed segment per strip row, B082's [room]) and then two pan slots of one size (K1-1's programs-only
-         * re-make), laid out DOWNWARD so that the last byte is [top] — the wheel block's base (decisions CK: the block is the
-         * resident tenant at the END of Main's region; the function that gives its base is the wheel stage DW-1a's to name,
-         * so until it merges the caller passes it, and its default is the end of Main's region, [CfwModes.mainRegion]) — and
-         * refused when the first byte would lie below [floor] (Main's end: Main wins an overlap, O4; its default the
-         * region's start). The spare pan slot is given up first where the space is short (an effect's change is then a full
-         * staging). No band forms, no item table, no press, no wrap record.
+         * builder: one fixed segment per strip row, [room]) and then two pan slots of one size (the programs-only
+         * re-make), laid out DOWNWARD so that the last byte is [top] — the wheel block's base (the block is the
+         * resident tenant at the END of Main's region; the caller passes its base, by default the end of Main's region,
+         * [CfwModes.mainRegion]) — and refused when the first byte would lie below [floor] (Main's end: Main wins an
+         * overlap; its default the region's start). The spare pan slot is given up first where the space is short (an
+         * effect's change is then a full staging). No band forms, no item table, no press, no wrap record.
          *
-         * Stage 5 only (O2: its programs are version 2 — source windows, `FIRMWARE.md` §7.5 — built through the gate's
-         * token [fx]) and at 256 KiB only (O4: at 160 KiB Main alone fills the shared reserve); refused for a list of one
+         * Stage 5 only (its programs are version 2 — source windows, `FIRMWARE.md` §7.5 — built through the gate's
+         * token [fx]) and at 256 KiB only (at 160 KiB Main alone fills the shared reserve); refused for a list of one
          * row (a notch has nowhere to go) and for a strip past a record's 2,048 px (64 strip rows at a 32-px pitch: 56 rows
          * on a ring list at 352). Where the list's own paint wraps (more rows than the height shows: [ringFits]) the ring
          * form — margins of k + 1 rows of the other end each side, LIST-RING (§7.8); otherwise k blank margin rows and the
@@ -1533,11 +1528,11 @@ class ListStaging private constructor(
                            floor: Int = CfwModes.mainRegion(cacheSize, bind = true).first,
                            top: Int = CfwModes.mainRegion(cacheSize, bind = true).last + 1,
                            room: IntArray? = null, progSpare: Boolean = true,
-                           /** C4 K4b (`FIRMWARE.md` §8.9 "A window's list on text rows"): the text-row gate's token — the list is then
+                           /** `FIRMWARE.md` §8.9 "A window's list on text rows": the text-row gate's token — the list is then
                             *  [assembleRows]', and what refuses it leaves the strip form, the reason kept ([rowsRefused]). [rowsOff]:
                             *  why the token was not given where it was asked; [text]: what draws the alphabet's noise. */
                            rows: Motion.Rows? = null, rowsOff: String? = null, text: TextRasterizer? = null,
-                           /** C4 K4c (§8.9 "Resident lists"): where a staging of so many bytes is to end in the space — the map's word;
+                           /** §8.9 "Resident lists": where a staging of so many bytes is to end in the space — the map's word;
                             *  null: at [top]. */
                            place: ((Int) -> Int)? = null): ListStaging {
             val l = paint.layout
@@ -1547,12 +1542,12 @@ class ListStaging private constructor(
                 throw LintError("no window-list space $floor..$top in a $cacheSize B cache")
             if (!paint.done) throw LintError("a window list's staging assembled before its ${paint.n} rows were painted (${paint.next} so far)")
             val n = paint.n
-            // C4 K4c: on text rows a list of any length is taken (a long one as a window of its rows); the strip's bound is the strip's
+            // on text rows a list of any length is taken (a long one as a window of its rows); the strip's bound is the strip's
             if (rows == null || n < 2) windowCountRefusal(l, n)?.let { throw LintError(it) }
             val rowsWhy = rowsOff ?: if (rows == null) null
                 else try { return assembleRows(paint, listD, bandD, cacheSize, floor, top, motion, true, rows, text, ListForm.STRIP_WINDOWS, place) }
                 catch (e: LintError) {
-                    // C4 K4F (§8.9 "A long list"): the space alone leaves here typed — the caller tries a window of fewer rows, and
+                    // §8.9 "A long list": the space alone leaves here typed — the caller tries a window of fewer rows, and
                     // the strip takes only a list that no window is smaller than
                     if (e is DoesNotFit && (paint.window != null || RowWindow.smaller(n) != null)) throw e
                     "its rows cannot be text rows: ${e.message}"
@@ -1593,13 +1588,13 @@ class ListStaging private constructor(
                 rowsRefused = rowsWhy, rowsAsked = rowsWhy != null)
         }
 
-        /** K1-2 stage 2: a window list's [view] painted (its row forms alone) and staged by [assembleWindow] — the checks'
-         *  door (the shell paints a row per loop turn, stage 3). */
+        /** A window list's [view] painted (its row forms alone) and staged by [assembleWindow] — the checks'
+         *  door (the shell paints a row per loop turn). */
         fun buildWindow(layout: Layout, view: WindowView.ListView, kit: ContentKit, listD: Int, bandD: Int, cacheSize: Int, motion: ScrollMotion,
                         fx: Motion.Effects?, floor: Int = CfwModes.mainRegion(cacheSize, bind = true).first,
                         top: Int = CfwModes.mainRegion(cacheSize, bind = true).last + 1,
                         relay: (Gray8, () -> Unit) -> Unit = { _, b -> b() },
-                        /** C4 K4b: at ladder stage 6 — the token, the cached text its rows are recorded through, the noise's text. */
+                        /** At ladder stage 6 — the token, the cached text its rows are recorded through, the noise's text. */
                         rows: Motion.Rows? = null, runs: wm.damage.core.comp.CachedText? = null, text: TextRasterizer? = null, window: RowWindow? = null): ListStaging {
             val p = Paint(layout, view, kit, bands = rows != null, runs = runs.takeIf { rows != null }, rowsPaint = rows != null, window = window)
             while (!p.done) p.step(relay)
@@ -1607,14 +1602,14 @@ class ListStaging private constructor(
         }
 
         /**
-         * C4 K4a (`FIRMWARE.md` §8.9 "Main's staging on text rows"; decisions D103 item 7, D89 item 4): [paint]'s rows as Main's
+         * `FIRMWARE.md` §8.9 "Main's staging on text rows": [paint]'s rows as Main's
          * whole staging at ladder stage 6 — [textRowsOf]'s tables, face block and records from [regionStart], then the press
          * ([rowsPress]), then two pan slots of one size — and nothing else: no strip, band pictures, spare slots or item table
          * (LIST's items 0xFFFF). The phone keeps the rows' pictures unsent ([rowPics]). Every record has the room its words can
          * need from the start ([wordsRoom]), so a row that changed in an earlier staging takes no more. A [LintError] where a
          * row, a pan or the press is refused, or the region ends before the second pan slot.
          *
-         * C4 K4b (§8.9 "A window's list on text rows"): [form] [ListForm.STRIP_WINDOWS] — the same without a press (its tap
+         * §8.9 "A window's list on text rows": [form] [ListForm.STRIP_WINDOWS] — the same without a press (its tap
          * entry is report-only), laid DOWNWARD so that the second pan slot ends at [regionEnd], and refused where its first
          * byte would lie below [regionStart] (Main's end: Main wins).
          */
@@ -1625,14 +1620,14 @@ class ListStaging private constructor(
             val n = paint.n
             val mA = l.rowsAbove; val mB = l.rowsBelow
             val ring = stage5 && paint.window == null && ringFits(l, n)
-            val count = paint.window?.count ?: n                        // C4 K4c: the glasses' list's rows
+            val count = paint.window?.count ?: n                        // the glasses' list's rows
             val d = describeRows(paint, text, form)
             val specs = intArrayOf(1, -1).map { PanSpec(WHOLE, mA, mB, it, 0) }
             fun noPicture(@Suppress("UNUSED_PARAMETER") strip: Int): Motion.Source.Record = throw LintError("a text-row pan names no picture")
-            // C4 K3c: the fit — a pan's area and its glyphs a step (the ROWS term, D46 item 4)
+            // the fit — a pan's area and its glyphs a step (the ROWS term)
             fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, mA, mB, ring || paint.window != null))
             fun stagedOf(tr: ScrollEffects.TextRows) = ScrollEffects.Staged(l, listD, bandD, null, emptyList(), form, rows = tr)
-            // each pan slot holds the largest of the pans a programs-only re-make can reach (K1-1): a change out of these effects
+            // each pan slot holds the largest of the pans a programs-only re-make can reach: a change out of these effects
             // is a full staging ([recordsRule]; on a window's list every effect plays as one of them). Its bytes do not depend
             // on the offsets it names
             fun slotSize(tr: ScrollEffects.TextRows, off: Int) = slack(ScrollEffects.ROWS_EFFECTS.maxOf { e -> ScrollEffects.playsOnRows(e)!!.let { pl ->
@@ -1661,7 +1656,7 @@ class ListStaging private constructor(
                 ring, stage5, laid.plays, form, rowsAsked = true, rowPics = (0 until 2 * n).mapTo(ArrayList()) { (if (it < n) paint.rowForms[it] else paint.bandForms[it - n])!! })
         }
 
-        /** C4 K4a (§8.9; §6.4 "The tap press"): the press of a text-row staging — the band table's row at the cursor (kind 3, arg
+        /** The press of a text-row staging (§8.9; §6.4 "The tap press") — the band table's row at the cursor (kind 3, arg
          *  0: a tap's step is 0), from the band's plane one depth notch forward, as the picture press ([assemble]). */
         private fun rowsPress(s: ScrollEffects.Staged, tr: ScrollEffects.TextRows, at4: Int, fx: Motion.Effects): Press {
             val l = s.layout
@@ -1677,7 +1672,7 @@ class ListStaging private constructor(
         }
 
         /**
-         * C4 K3c (D46 item 10, §8.9's layout [tables, faces][rows]): Main's text-row part laid from byte [at] — the row
+         * Main's text-row part laid from byte [at] (§8.9's layout [tables, faces][rows]) — the row
          * table (one record per row form, pitch rowH), the band table (one per band form, pitch the lens's height), both
          * [ring] as the staging's strip, both naming the alphabet (Scramble's noise, so any effect of
          * [ScrollEffects.ROWS_EFFECTS] plays on one staging), then `RowRecords.lay`'s face block and records: every row
@@ -1688,25 +1683,25 @@ class ListStaging private constructor(
         internal fun textRowsOf(paint: Paint, at: Int, ring: Boolean, text: TextRasterizer?, form: ListForm = ListForm.MAIN_BANDS): ScrollEffects.TextRows =
             layRows(paint, describeRows(paint, text, form), at, ring, form)
 
-        /** What a text-row staging calls its rows and its bands: Main's, or C4 K4b a window's list's. */
+        /** What a text-row staging calls its rows and its bands: Main's, or a window's list's. */
         internal fun rowNames(form: ListForm): Pair<String, String> =
             if (form == ListForm.STRIP_WINDOWS) "the window's list" to "the window's list's band" else "Main" to "Main's band"
 
-        /** C4 K4b: a list's rows as [describeRows] found them — laid at any place by [layRows] without painting or comparing
+        /** A list's rows as [describeRows] found them — laid at any place by [layRows] without painting or comparing
          *  a pixel again. [beside]: what the face block holds beside the codes drawn (a window's list: [besideOf]). */
         internal class DescribedRows(val rows: List<RowRecords.Row>, val bands: List<RowRecords.Row>, val asPixels: List<String>,
                                      val entries: Map<wm.damage.core.text.FontSpec, wm.damage.core.comp.GlyphAtlas.Entry>, val noise: List<ByteArray>,
                                      val whole: Set<wm.damage.core.text.FontSpec>, val beside: Map<wm.damage.core.text.FontSpec, Set<Int>>)
 
-        /** C4 K4b (§8.9 "The face block of a window's list"; decisions D103 item 8): the characters the formats write — a count,
+        /** §8.9 "The face block of a window's list": the characters the formats write — a count,
          *  a size, a rate, a share, a time, an age — which a live row's change brings. */
         internal const val FORMAT_CHARS = "0123456789.,:;%/()+-·KMGTBkisbhmdwago"
 
-        /** C4 K4b: what a window's record can always grow by — one character the block lacks: its picture (an accented letter or a
+        /** What a window's record can always grow by — one character the block lacks: its picture (an accented letter or a
          *  curly quote of an 18 to 22 px face took up to 130 B, measured with Clear Sans), its PIECE and the RUN's second head. */
         internal const val WINDOW_GROWTH = 160
 
-        /** C4 K4b: what a window's face block holds beside the codes its rows draw, per face — its line faces (the face that
+        /** What a window's face block holds beside the codes its rows draw, per face — its line faces (the face that
          *  draws the most characters of the row forms, and that of the band forms: where a title is) every ASCII character;
          *  every other face two rows or more name [FORMAT_CHARS]; a face one row alone names (a font's preview) nothing. */
         internal fun besideOf(rowPaint: List<List<wm.damage.core.comp.PaintDraw>>, bandPaint: List<List<wm.damage.core.comp.PaintDraw>>): Map<wm.damage.core.text.FontSpec, Set<Int>> {
@@ -1729,16 +1724,16 @@ class ListStaging private constructor(
                 ps[i] ?: throw LintError("row $i's $what was painted without its paint recorded")
             val specs = (0 until n).flatMap { drawn(it, paint.rowPaint, "row form") + drawn(it, paint.bandPaint, "band form") }
                 .filterIsInstance<wm.damage.core.comp.TextDraw>().map { it.spec }.distinct()
-            // C4 K3F (D85 1 (b)): the line face's every ASCII character beside what the atlas packs of it — which is only what
-            // has been drawn (`HANDOFF.md` §73), and a new title brings letters it gains after this staging
-            // — C4 K4b: a window's list by its own rule ([besideOf]), the entries with every ASCII character beside for its faces
+            // the line face's every ASCII character beside what the atlas packs of it — which is only what
+            // has been drawn, and a new title brings letters it gains after this staging
+            // — a window's list by its own rule ([besideOf]), the entries with every ASCII character beside for its faces
             val whole = if (window) emptySet() else setOf(MainSurface.FACES[1])
             val beside = if (window) besideOf((0 until n).map { drawn(it, paint.rowPaint, "row form") }, (0 until n).map { drawn(it, paint.bandPaint, "band form") }) else emptyMap()
             val entries = (specs + whole).distinct().associateWith { f -> (if (f in whole || f in beside) a.withAscii(f) else a.entry(f)) ?: throw LintError("its face $f is not in the atlas") }
             val kern: (wm.damage.core.text.FontSpec) -> (Char, Char) -> Int = { f -> ct.kernOf(f) }
-            // D53 (3), the last fallback: a row the description refuses (ink no item records, a glyph the picture cuts) goes
+            // the last fallback: a row the description refuses (ink no item records, a glyph the picture cuts) goes
             // as pixels: its record is one PIECE of its own picture at L 15, which draws it pixel for pixel at rest; the
-            // reason is kept and said. A character the atlas does not pack is its own small PIECE (D85 1 (a))
+            // reason is kept and said. A character the atlas does not pack is its own small PIECE
             val asPixels = ArrayList<String>()
             val (rowName, bandName) = rowNames(form)
             val rows = (0 until n).map { i -> describedRow(rowName, i, paint.rowForms[i]!!, drawn(i, paint.rowPaint, "row form"), entries, kern, asPixels) }
@@ -1747,7 +1742,7 @@ class ListStaging private constructor(
         }
 
         /** [d]'s tables, face block and records laid from byte [at], each record in its room: Main's by what its words can need
-         *  ([wordsRoom]); C4 K4b a window's by the longest record of its form in the list, so a short row takes a long one's
+         *  ([wordsRoom]); a window's by the longest record of its form in the list, so a short row takes a long one's
          *  words, and never under [WINDOW_GROWTH] past its own size; a line the form's edge cuts is a picture, new at every change
          *  (Music's clock under the band), and has its bytes once more. */
         private fun layRows(paint: Paint, d: DescribedRows, at: Int, ring: Boolean, form: ListForm): ScrollEffects.TextRows {
@@ -1771,7 +1766,7 @@ class ListStaging private constructor(
             val recs = ArrayList<Motion.RowRecord>(2 * n)
             val recAt = IntArray(2 * n); val recRoom = IntArray(2 * n)
             for ((k, r) in (rows + bands).withIndex()) {
-                // C4 K4F: a window's list so large that no offset names its last records is a list that does not fit, typed as such
+                // a window's list so large that no offset names its last records is a list that does not fit, typed as such
                 if (form == ListForm.STRIP_WINDOWS && here / 4 > 0xFFFF) throw DoesNotFit("a window's list of $n text rows passes the cache's last byte at record ${k + 1} of ${2 * n}, laid from $at")
                 val rec = RowRecords.record(r, faces, here / 4)
                 recAt[k] = here; recRoom[k] = roomOf(r, k >= n, rec.bytes.size)
@@ -1779,7 +1774,7 @@ class ListStaging private constructor(
                 recs += rec; here += recRoom[k]
             }
             val l = paint.layout
-            // C4 K4c: a window's tables name its records in the window's order (read live: a rebase moves it)
+            // a window's tables name its records in the window's order (read live: a rebase moves it)
             fun named(from: Int): List<Motion.RowRecord> = paint.window?.let { w -> object : AbstractList<Motion.RowRecord>() {
                 override val size = n
                 override fun get(index: Int) = recs[from + w.slotAt(index)]
@@ -1796,7 +1791,7 @@ class ListStaging private constructor(
         private fun wordCodes(e: wm.damage.core.comp.GlyphAtlas.Entry): List<Int> =
             (33..255).filter { it.toChar().isLetterOrDigit() && e.packs(it.toChar()) }.ifEmpty { throw LintError("the line face packs no letter") }
 
-        /** C4 K3F (decisions D85 1 (d)): the longest record [r]'s words can need while they fit its form ([words]): its icon
+        /** The longest record [r]'s words can need while they fit its form ([words]): its icon
          *  and its name as they are, and, of the form's cases, the most its lines take — each line the codes of the line
          *  face's narrowest letter its width holds (2 B each, a RUN head a [wm.damage.core.comp.CachedText.MAX_RUN]) —, its
          *  blocks and its lines' marks (a FILL is 10 B, §8.4) and the band's two rules. A line of real text is shorter by a
@@ -1808,8 +1803,8 @@ class ListStaging private constructor(
             return (fixed + most + 3) and 3.inv()
         }
 
-        /** C4 K3c: a paint list recorded on a picture before its crop, in the crop's coordinates — text runs as `Paint`'s
-         *  runs, icons and fills by the same offset (the shared move helper `C4-K3a-built.md` §5 left to this stage). */
+        /** A paint list recorded on a picture before its crop, in the crop's coordinates — text runs as `Paint`'s
+         *  runs, icons and fills by the same offset. */
         internal fun movedPaint(ps: List<wm.damage.core.comp.PaintDraw>, dx: Int, dy: Int): List<wm.damage.core.comp.PaintDraw> = ps.map { d ->
             when (d) {
                 is wm.damage.core.comp.TextDraw -> wm.damage.core.comp.TextDraw(Rect(d.rect.x + dx, d.rect.y + dy, d.rect.w, d.rect.h), d.text, d.spec,
@@ -1819,12 +1814,12 @@ class ListStaging private constructor(
             }
         }
 
-        /** C4 K3c: the record room a text row's record is laid in — its size and a quarter more, at least 16 B — so a changed
+        /** The record room a text row's record is laid in — its size and a quarter more, at least 16 B — so a changed
          *  row's record is written in place ([restage]) while it fits. */
         internal fun recordRoom(size: Int): Int = ((size + 3) and 3.inv()) + (((size / 4 + 16) + 3) and 3.inv())
 
-        /** C4 K3c: [list]'s row [i] described from its picture [pic] and the paint [ps] it was drawn with — or, refused
-         *  (D53 (3)), one PIECE of the picture at L 15, the reason added to [asPixels]. */
+        /** [list]'s row [i] described from its picture [pic] and the paint [ps] it was drawn with — or, refused
+         *  (as pixels), one PIECE of the picture at L 15, the reason added to [asPixels]. */
         internal fun describedRow(list: String, i: Int, pic: Gray8, ps: List<wm.damage.core.comp.PaintDraw>, entries: Map<wm.damage.core.text.FontSpec, wm.damage.core.comp.GlyphAtlas.Entry>,
                                   kern: (wm.damage.core.text.FontSpec) -> (Char, Char) -> Int, asPixels: MutableList<String>): RowRecords.Row =
             try { RowRecords.describe(list, i, pic, ps, entries, kern) } catch (e: LintError) {
@@ -1832,7 +1827,7 @@ class ListStaging private constructor(
                 RowRecords.Row(list, i, listOf(RowRecords.Piece(pic.w, pic.h, ByteArray(pic.w * pic.h) { Pack.level(pic.pix[it].toInt() and 0xFF).toByte() }, 0, 0, 15)))
             }
 
-        /** C3 DM-2b: Scramble's text from [paint]'s runs ([Paint.runs]: its atlas's entries and its kerning) — refused
+        /** Scramble's text from [paint]'s runs ([Paint.runs]: its atlas's entries and its kerning) — refused
          *  where no runs were recorded (cached text off, or no atlas): Scramble then plays Depth, said. */
         internal fun scrambleText(paint: Paint): ScrollEffects.ScrambleText {
             val ct = paint.runs ?: throw LintError("no text runs were recorded for its cells (cached text is off)")
@@ -1843,7 +1838,7 @@ class ListStaging private constructor(
             return ScrollEffects.ScrambleText(rows, bands, (rows + bands).flatten().map { it.first }.distinct().associateWith { a.entry(it)!! })
         }
 
-        /** K1-1: what plays' ([plays]) pans for [specs] over [t] steps laid out from the byte offset [off] — its ease tables
+        /** What plays' ([plays]) pans for [specs] over [t] steps laid out from the byte offset [off] — its ease tables
          *  first (Fall's one, Flip's two), then the programs back to back, each 4-byte aligned: the pans, and the (offset,
          *  bytes) to write. [fx]: the gate's token, for a version-2 form. */
         internal fun layPans(staged: ScrollEffects.Staged, plays: ScrollEffects.Plays, t: Int, off: Int, specs: List<PanSpec>, marginA: Int,
@@ -1853,7 +1848,7 @@ class ListStaging private constructor(
             val tables = ScrollEffects.tables(plays, t).map { e -> Motion.Ease.Table(at / 4, e).also { tb -> parts += at to pad(tb.record); at += pad(tb.record).size } }
             val pitch = ScrollEffects.pitch(plays, staged.layout, staged.form)
             val pans = specs.map { sp ->
-                // C4 K3c: on a text-row staging the pans draw the rows' records (§8.9): no picture of it exists to name ([rec])
+                // on a text-row staging the pans draw the rows' records (§8.9): no picture of it exists to name ([rec])
                 val prog = staged.rows?.let { tr -> ScrollEffects.rowsPan(plays.effect, staged, tr, sp.kA, sp.kB, sp.step, t, at / 4, tables,
                     fx ?: throw LintError("§8.4: ROWS is a version-2 verb — text-row pans are built only through the gate (EFFECTS in force)")) }
                     ?: ScrollEffects.program(plays, staged, rec(sp.strip), sp.kA, sp.kB, sp.step, t, at / 4, tables, fx)
@@ -1865,11 +1860,11 @@ class ListStaging private constructor(
             return pans to parts
         }
 
-        /** C3 DM-1: pans laid out ([layPans]) with their period and T, and what they draw. */
+        /** Pans laid out ([layPans]) with their period and T, and what they draw. */
         internal class Laid(val plays: ScrollEffects.Plays, val period: Int, val t: Int, val pans: List<Pan>, val parts: List<Pair<Int, ByteArray>>)
 
         /**
-         * C3 DM-1 (D3 as ruled): the pans of [plays0] at the [timing] it gives, laid out from [off] — and a version-2 form
+         * The pans of [plays0] at the [timing] it gives, laid out from [off] — and a version-2 form
          * checked at every cursor a notch lands on ([checkEveryCursor]); a form the check refuses gives way to its fallback
          * (Crush → Slide, Flip → its height turn, Matrix → Depth), the refusal said in [Laid.plays]. [n] rows, [ring] and [itemOffs] are the
          * staging's (the parameters the glasses compute).
@@ -1882,8 +1877,8 @@ class ListStaging private constructor(
                 if (p.v2) for (pan in pans) checkEveryCursor(pan, n, ring, itemOffs)
                 return Laid(p, period, t, pans, parts)
             }
-            // K1-2 stage 2: a window list's every strip form is version 2 and has no other to fall back to — a refusal refuses
-            // the staging (the caller says why). C4 K4b: on text rows a refused pan comes back as its fallback, as Main's, and
+            // a window list's every strip form is version 2 and has no other to fall back to — a refusal refuses
+            // the staging (the caller says why). On text rows a refused pan comes back as its fallback, as Main's, and
             // the caller gives the text rows up (a re-make: staged again whole)
             if (!plays0.v2 || staged.form == ListForm.STRIP_WINDOWS && staged.rows == null) return once(plays0)
             return try { once(plays0) } catch (e: LintError) {
@@ -1891,16 +1886,16 @@ class ListStaging private constructor(
             }
         }
 
-        /** C3 DM-1: the share of the step budget's cap one bound program may take at any cursor (the DM spec §1.6, §5.1:
-         *  20 % left for anything else drawing, the notice's timer among them). */
+        /** The share of the step budget's cap one bound program may take at any cursor, with
+         *  20 % left for anything else drawing, the notice's timer among them. */
         const val BUDGET_PCT = 80
 
         /**
-         * C3 DM-1 (the DM spec §1.2's "windows inside the strip", §1.6's budget): [pan] with the parameters the glasses
+         * [pan] with the parameters the glasses
          * compute at EVERY cursor a notch of its step lands on (`FIRMWARE.md` §6.2 step 9; on a [ring] list kinds 1 and 2 at
          * the virtual row, §7.8) — every source window inside its record (5), every value (12), and its step budget C at
-         * most [BUDGET_PCT] % of the cap (§7.12, the DSL's calculator). A [LintError] names the first that is not. C3 DM-2aF
-         * (decisions EV 1): and no seed mixed with the fire's tag — a bound fire's tag is each lens's own S (§6.4), which can
+         * most [BUDGET_PCT] % of the cap (§7.12, the DSL's calculator). A [LintError] names the first that is not.
+         * And no seed mixed with the fire's tag — a bound fire's tag is each lens's own S (§6.4), which can
          * differ between the lenses, so a seed with it (opt bit 7 of PIECES or GLYPHS, §7.2) would draw each eye its own.
          */
         internal fun checkEveryCursor(pan: Pan, n: Int, ring: Boolean, itemOffs: IntArray) {
@@ -1915,7 +1910,7 @@ class ListStaging private constructor(
                     CfwModes.KIND_ITEM -> { val j = if (ring) Math.floorMod(v + r.arg, n) else v + r.arg; if (j !in 0 until n) continue@cursors; s16(itemOffs[j]) }
                     CfwModes.KIND_PITCH -> (v.toLong() * pan.pitch + r.arg).let { x ->
                         if (x !in Short.MIN_VALUE..Short.MAX_VALUE) throw LintError("P$i = $x at cursor $c step ${pan.step} is outside s16 (12)"); x.toInt() }
-                    // C3 DM-2b (§7.8): kind 3 — the cursor before the move, on any list
+                    // §7.8: kind 3 — the cursor before the move, on any list
                     CfwModes.KIND_CURSOR -> (c.toLong() + r.arg).let { x ->
                         if (x !in Short.MIN_VALUE..Short.MAX_VALUE) throw LintError("P$i = $x at cursor $c step ${pan.step} is outside s16 (12)"); x.toInt() }
                     else -> throw LintError("a parameter rule of kind ${r.kind}")
@@ -2001,8 +1996,7 @@ class ListStaging private constructor(
 
         /** [rlePadded] where its segment was sized from these runs (never shorter than them): null there means the runs
          *  cannot give the bytes — a row of one-pixel runs has none to split — and that is a [LintError] naming [what], so
-         *  the staging is refused (a re-stage: dropped) through the path that exists, never a fault in the pump (K1-2 stage
-         *  4i; decisions DK 3). */
+         *  the staging is refused (a re-stage: dropped) through the path that exists, never a fault in the pump. */
         internal fun padded(levels: ByteArray, from: Int, to: Int, size: Int, what: String): ByteArray =
             rlePadded(levels, from, to, size) ?: throw LintError("$what cannot be padded to its segment of $size B (its runs take " +
                 "${rleSize(levels, from, to)} B and padding splits runs: a run of one pixel has none to give)")
@@ -2025,8 +2019,8 @@ internal object TextureCacheImage {
 
 /**
  * RIGHT's notify-114 (`FIRMWARE.md` §5.8) as the transport's `motion` note says it — its form is
- * `DamageMsg.Motion.describe()`'s, which `MainStagingTest` pins. The notice box reads it for a refused PLAY (K1-4a). (Build
- * C2, stage DMS wrote it for the `mainseq` probe, removed in K1-2 stage 2: decisions CP.)
+ * `DamageMsg.Motion.describe()`'s, which `MainStagingTest` pins. The notice box reads it for a refused PLAY.
+
  */
 internal object MotionNotify {
     data class Notify(val tag: Int, val outcome: String, val drawn: Long?, val folded: Long?, val stepUs: Long?)

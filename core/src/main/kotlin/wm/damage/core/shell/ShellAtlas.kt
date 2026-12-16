@@ -1,6 +1,5 @@
 // The shell's cached text: the glyph atlas on the glasses and its growth.
-// Extensions of `Shell`, cut from Shell.kt by tools/move_functions.py: the state they read and write, the nested
-// types and the companion stay in Shell.kt.
+// Extensions of `Shell`: the state they read and write, the nested types and the companion are in Shell.kt.
 package wm.damage.core.shell
 
 import kotlinx.coroutines.launch
@@ -25,12 +24,11 @@ import wm.damage.core.shell.Shell.Companion.ATLAS_RECENT_FRAMES
 import wm.damage.core.shell.Shell.Companion.ATLAS_REPACK_PACE_MS
 import wm.damage.core.shell.Shell.Companion.ATLAS_UNDELIVERED_LIMIT
 
-// ------------------------------------------------------------ cached text (§40)
+// ------------------------------------------------------------ cached text
 /**
- * §54 (2026-09-15), Adam's ruling of `HANDOFF.md` §51.8 — the bounded atlas
- * skip. Every session start used to throw the atlas away and upload it again:
- * 16 KB on the silent clock and up to 63 KB in a window, ~20 s of link, a
- * dozen times a day (§42.4). The glasses keep the texture cache across a
+ * The bounded atlas skip. Throwing the atlas away at every session start would
+ * upload it again: 16 KB on the silent clock and up to 63 KB in a window, ~20 s
+ * of link, a dozen times a day. The glasses keep the texture cache across a
  * rebuild whenever the new acquire is a RENEWAL on both lenses — written
  * inside the previous lease's 90 s (`CLAIMS.md`: freed on expiry, FB_RELEASE,
  * a fresh acquire and mode 11, never on a renewal) — so when the transport
@@ -48,8 +46,8 @@ import wm.damage.core.shell.Shell.Companion.ATLAS_UNDELIVERED_LIMIT
  * construction.
  */
 internal fun Shell.atlasAtSessionStart(adopted: Boolean) {
-    val unjudged = atlasUnproven.toList()   // B1: read before the start's count reset empties the books
-    stageSessionStart()             // §66: staged records never cross a session boundary
+    val unjudged = atlasUnproven.toList()   // read before the start's count reset empties the books
+    stageSessionStart()             // staged records never cross a session boundary
     val ct = cachedText
     val a = atlas
     val st = transport.state.value
@@ -76,13 +74,13 @@ internal fun Shell.atlasAtSessionStart(adopted: Boolean) {
 }
 
 /** The kept path of [atlasAtSessionStart]: the glasses hold [a]'s acked bytes — but for [unjudged], the messages acked
- *  and not yet judged when the link ended, which may have reached LEFT alone: they go again (B1). */
+ *  and not yet judged when the link ended, which may have reached LEFT alone: they go again. */
 private fun Shell.atlasKeep(ct: CachedText, a: GlyphAtlas, st: LinkState, unjudged: List<AtlasWrite>) {
     ct.target = comp.composed
     wm.damage.core.gfx.IconPaint.recorder = ct
-    // §73: the frame stamps and the icons stay — cleared, every resident face and icon read
+    // the frame stamps and the icons stay — cleared, every resident face and icon would read
     // as stale at once (the frame clock runs on across sessions) and the first face that
-    // needed room after a kept rebuild evicted what was in use
+    // needed room after a kept rebuild would evict what is in use
     ct.clearSeen(keepUse = true)
     ct.endFrame()
     atlasQueue.clear()
@@ -90,7 +88,7 @@ private fun Shell.atlasKeep(ct: CachedText, a: GlyphAtlas, st: LinkState, unjudg
     // a new session over a cache carried from the last one: the mark the previous session's
     // answer left says nothing about this session, so the next upload — the rewound chunk, a
     // font appended later — asks for its own round trip instead of matching that mark
-    // (2026-09-16 review). Asking HERE, with nothing to upload, was tried and taken back out:
+    // No read-back is asked HERE, with nothing to upload:
     // the carry decision already reads RIGHT's cache presence and generation at the acquire,
     // and the read-back reads the same lens, so a check there could not be made to fail.
     atlasCheckOwed("a session carried across the rebuild")      // the count was reset by the start: nothing to drop here
@@ -103,14 +101,14 @@ private fun Shell.atlasKeep(ct: CachedText, a: GlyphAtlas, st: LinkState, unjudg
     atlasUndelivered = 0
     atlasRetryAtFrame = -1L
     atlasFullShown = false
-    a.rewindToAcked()              // what was in flight at the link end goes again — an extension's table patch too (§73)
+    a.rewindToAcked()              // what was in flight at the link end goes again — an extension's table patch too
     val held = a.specs().filter { a.isAcked(it) }.toSet()
     val heldImages = a.imageKeys().filter { a.isImageAcked(it) }.toSet()
     for (spec in a.specs()) if (spec !in held) atlasPendingSpecs.add(spec)
     ct.live = held
     ct.liveImages = heldImages
     comp.cachedText = if (held.isEmpty() && heldImages.isEmpty()) null else ct
-    val (again, bytes) = atlasResendUnjudged(unjudged)          // B1: after atlasCheckOwed's clears
+    val (again, bytes) = atlasResendUnjudged(unjudged)          // after atlasCheckOwed's clears
     journal.note("atlas", "kept across the rebuild (${st.leaseCarry}): ${held.size} font(s) and " +
         "${heldImages.size} icon(s) live, ${a.ackedBytes} B on the glasses, ${a.used - a.ackedBytes} B to go again" +
         (if (again > 0) "; $again message(s) acked and not judged when the link ended, $bytes B, go once more (the keyframe follows their count)" else ""))
@@ -123,7 +121,7 @@ internal fun Shell.atlasReset() {
     ct.live = emptySet()
     ct.liveImages = emptySet()
     ct.atlas = null
-    wm.damage.core.gfx.IconPaint.recorder = ct     // §41: icons through the cache too
+    wm.damage.core.gfx.IconPaint.recorder = ct     // icons through the cache too
     ct.clearSeen()
     ct.endFrame()
     comp.cachedText = null
@@ -156,16 +154,16 @@ internal fun Shell.atlasEnable(rederive: Boolean = true) {
         // session's cache (mode 19, 224-entry tables, per-lens draws); otherwise the v1 one
         val st = transport.state.value
         atlasForeignWriter = st.cacheWriter  // a fresh atlas writes over whatever is there
-        // build C1: a build with the riders allocates up to 256 KiB (the ladder's stage 2), so its atlas may be wider
+        // a build with the riders (C1) allocates up to 256 KiB (the ladder's stage 2), so its atlas may be wider
         atlas = GlyphAtlas(ct.base, v2 = st.draw2, capacity = st.atlasCapacity,
             maxCache = if (st.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_RIDERS != 0) CfwModes.CACHE2_MAX_RIDERS else CfwModes.CACHE2_MAX)
         ct.atlas = atlas
-        // §73: the layout metric lays out for the atlas's contract (which codes a run may
+        // the layout metric lays out for the atlas's contract (which codes a run may
         // hold, so which pairs kern). It moves only when a session's contract differs from
         // the last atlas's — never on the daily path: a start that rests (Silent Mode, no
-        // flags in force) builds no atlas (fix round 2, R2.4; the wake's session does) — and
+        // flags in force) builds no atlas (the wake's session does) — and
         // every layout made under the other rule is re-derived: accented text re-measured in
-        // place was cut by its own fit.
+        // place would be cut by its own fit.
         if (ct.metricV2 != st.draw2) {
             ct.metricV2 = st.draw2
             if (rederive && ct.cacheMetric) {
@@ -182,28 +180,27 @@ internal fun Shell.atlasEnable(rederive: Boolean = true) {
  *  fonts go live — the size the glasses allocated, the flags in force and the last image-lane
  *  refusal — and keep cached text off for the session if the bytes are not there. The read is
  *  one control round trip off the shell loop; the fonts go live on the loop either way, so a
- *  build that cannot answer behaves exactly as before. RIGHT answers; the left lens cannot, so
+ *  build that cannot answer only goes without the proof. RIGHT answers; the left lens cannot, so
  *  this proves one lens (`CLAIMS.md`, the senders' lens rule).
  *
- *  The check is owed by BYTES, not by a layout number (2026-09-15, the third review): every
- *  `GlyphAtlas` starts at upload generation 0, so keying it on that number read the second
+ *  The check is owed by BYTES, not by a layout number: every
+ *  `GlyphAtlas` starts at upload generation 0, so keying it on that number would read the second
  *  atlas of a process as already checked — and the second atlas is the one a rebuild after a
- *  lens reset builds, which is exactly the session §59 lost. It is owed again whenever bytes
+ *  lens reset builds. It is owed again whenever bytes
  *  are acked past the watermark the last answer covered, so a font appended mid-session is
  *  proven too. One check is in flight at a time; a batch that lands under it waits for its
  *  own, since an answer taken before its bytes were acked says nothing about them.
  *
- *  A byte count alone is not enough either (2026-09-16 review). [atlasCheckEpoch] is bumped by
+ *  A byte count alone is not enough either. [atlasCheckEpoch] is bumped by
  *  every event after which an answer, or the mark an answer left, says nothing about what the
  *  glasses hold: a repack (the SAME `GlyphAtlas`, every record at a new offset, `ackedBytes`
  *  back at the guard — so the old mark covered a byte axis that no longer exists), a lapse, a
  *  session carried across a rebuild, a fresh atlas. An answer whose epoch is stale is dropped
- *  rather than applied, which is also what releases the in-flight flag those events used to
- *  leave standing. */
+ *  rather than applied; each of those events releases the in-flight flag itself ([atlasCheckOwed]). */
 private fun Shell.atlasCheckThenLive() {
-    // 0.64 R1 (review 1a, RC-6): nothing is asked of a sleeping pair and nothing goes live there. The
+    // nothing is asked of a sleeping pair and nothing goes live there. The
     // release at a sleep frees the glasses' cache on purpose and RIGHT still answers op 4 — with no
-    // cache to report, which read as "the glasses hold no texture cache": cached text off and a
+    // cache to report, which would read as "the glasses hold no texture cache": cached text off and a
     // fault notice for a sleep that was asked for. [enterSleep] already drops a read-back that was
     // out (its epoch) and a chunk in flight; this is the read-back ASKED while asleep — a grow with
     // nothing to upload (the Cached text row off and on during the sleep). Either reason. The
@@ -214,7 +211,7 @@ private fun Shell.atlasCheckThenLive() {
     // an upstream build has nothing to answer with, and an upload with nothing acked yet has
     // nothing to prove (a repack drops the queue: the old layout's ack lands on the new one)
     if (st.damageContract <= 0 || a.ackedBytes <= a.uploadStart) return goLive()
-    // §73: owed by MESSAGES as well as by bytes — a message that only rewrites table entries
+    // owed by MESSAGES as well as by bytes — a message that only rewrites table entries
     // (a face gained a glyph the cache already held) acks without moving the byte mark, and
     // its entries must not go live on a read-back taken before it
     if (a === atlasCheckedAtlas && atlasCheckedEpoch == atlasCheckEpoch &&
@@ -226,8 +223,8 @@ private fun Shell.atlasCheckThenLive() {
     val epoch = atlasCheckEpoch
     val covered = a.ackedBytes
     val coveredMsgs = a.ackedMsgs
-    // §66: the atlas lays out over the cache less the staging reserve, so the size the glasses
-    // allocated must be at least the atlas's capacity plus that reserve (C1-Q: at least, not equal)
+    // the atlas lays out over the cache less the staging reserve, so the size the glasses
+    // allocated must be at least the atlas's capacity plus that reserve (at least, not equal)
     val wantSize = if (a.v2) a.capacity + CfwModes.STAGE_RESERVE else null
     val wantDraw2 = a.v2
     scope.launch {
@@ -238,41 +235,38 @@ private fun Shell.atlasCheckThenLive() {
             // identity, not the generation: two atlases of one process share generation 0.
             // The epoch covers what identity cannot: a repack keeps the object and moves
             // every record, and a lapse or a carried session changes what the glasses hold
-            // (2026-09-16 review — applying this answer then would vouch for the wrong bytes,
+            // (applying this answer then would vouch for the wrong bytes,
             // or report a lapse the shell had already handled as a refusal)
             if (cur !== target || epoch != atlasCheckEpoch || !running) return@Run
-            // the test FIRST, the flag after (0.64 R1, review 1a RC-5 — the order the count's reader
+            // the test FIRST, the flag after (the order the count's reader
             // has): an answer clears only its OWN flag. Every event that makes it stale has released
             // the flag itself ([atlasCheckOwed]: a reset, a repack, a lapse, a kept start, a sleep),
             // so a newer read-back may be out when a stale answer lands; cleared up here, the stale
-            // one released both cache-write lanes under the newer one and spent its "asked again" mark.
+            // one would release both cache-write lanes under the newer one and spend its "asked again" mark.
             atlasCheckInFlight = false
             val again = atlasCheckWanted
             atlasCheckWanted = false
             // cached text failed under this read-back (a refused chunk, an undeliverable one): nothing
             // goes live on its answer — and not on NO answer either, which is why this stands above
-            // the branch below (it used to follow it: `goLive()` there put the fonts back)
+            // the branch below (after it, `goLive()` there would put the fonts back)
             if (atlasFailed) return@Run
             if (t == null) {
-                // three different facts used to arrive as one silent null. Say which: the
+                // a null answer is one of three different facts. Say which: the
                 // fonts go live on bytes nothing vouched for either way, and the next batch
-                // asks again (2026-09-15, the third review)
+                // asks again
                 journal.note("atlas", if (!transport.cacheCheckSupported)
                     "this transport cannot read the cache back — $covered B go live unproven"
-                // and WHY it did not answer, where there is a reason to give: a silent null
-                // on the one path whose job is to make a silent refusal loud is what the third
-                // review split into three messages; this is the third of them, and it was the
-                // only one that still said nothing about its cause (2026-09-16 review)
+                // and WHY it did not answer, where there is a reason to give: this path's job is
+                // to make a silent refusal loud, so its own null is never silent
                 else "the cache read-back did not answer" + (why0?.let { " ($it)" } ?: "") +
                     " — $covered B go live unproven")
                 goLive(); return@Run
             }
-            // 0.64: this answer no longer carries the generation count into the ledger. The count
+            // this answer carries no generation count into the ledger. The count
             // has ONE reader ([pumpLedger], op 1), launched under one lane rule and one pace; this
-            // read-back was launched from the ack's own handler (never settled) and from the
-            // grow's held path (possibly with a STAGE flush in flight), and two settled short
+            // read-back is launched from the ack's own handler (never settled) and from the
+            // grow's held path (possibly with a STAGE flush in flight), so two settled short
             // readings could arrive inside one pace. It judges presence, size and flags only.
-            // (The `atlasFailed` test that stood here is above the "no answer" branch now.)
             val size = t.cacheSize
             // the two conditions that are THIS upload's, and not sticky: the cache's presence and
             // size, and the flag every mode-19 write needs. The refusal record (fields 23-25) is
@@ -280,7 +274,7 @@ private fun Shell.atlasCheckThenLive() {
             // read as this upload's — so it is journaled beside the record, never acted on
             val why = when {
                 size == null -> "the glasses hold no texture cache — every write was refused"
-                // C1-Q: smaller, not "not equal" — RIGHT may keep a bigger cache carried from an earlier session
+                // smaller, not "not equal" — RIGHT may keep a bigger cache carried from an earlier session
                 // while this session lays out over the size it asked (LEFT may hold only that), and takes every write
                 wantSize != null && size.toInt() < wantSize ->
                     "the glasses' cache is ${size / 1024} KiB, the atlas is laid out over ${wantSize / 1024} KiB"
@@ -308,7 +302,7 @@ private fun Shell.atlasCheckThenLive() {
                 // refused there, not only the cache writes — a fill, a per-lens draw, a hint. The
                 // ack precedes the decode, so nothing else will say so. v1 shapes for the rest of
                 // this session, and a keyframe for whatever a refused fill already left behind
-                // (`HANDOFF.md` §69: found when a fault notice's own hole was such a fill).
+                // (a fault notice's own hole can be such a fill).
                 v2RefusedThisSession = true
                 journal.note("glass", "DRAW2 is not armed on the glasses — v1 shapes until the next session; keyframing")
                 comp.requestKeyframe("DRAW2 not armed")
@@ -319,20 +313,20 @@ private fun Shell.atlasCheckThenLive() {
     }
 }
 
-/** The atlas's acked fonts go live (the upload's own step, split out for [atlasCheckThenLive]). */
+/** The atlas's acked fonts go live (the upload's own step; [atlasCheckThenLive] runs it). */
 private fun Shell.goLive() {
     // the setting can go off while a chunk is in flight; its ack must not put cached text back
-    // (2026-09-15, the third review — `pumpAtlas` and `atlasGrow` already check it)
+    // (`pumpAtlas` and `atlasGrow` check it too)
     if (settings.cachedText != "on") return
     val ct = cachedText ?: return
     val a = atlas
-    // §73: the faces whose new glyphs the glasses now hold take their new entries FIRST, so a
+    // the faces whose new glyphs the glasses now hold take their new entries FIRST, so a
     // repaint below draws with them. "Hold" is as proven as a font's first upload and no more:
     // the message was acked and the read-back found the cache present, the right size and
     // DRAW2 armed. Neither says the glasses APPLIED that message (the ack precedes the decode);
     // one they dropped leaves the table naming the tofu, drawn with no refusal — an accepted
-    // exposure, graded in `CLAIMS.md`. Since 0.64 it is bounded in time and said, still with no
-    // gate here (Adam's ruling, `HANDOFF.md` §75.1): the count is read after every batch
+    // exposure, graded in `CLAIMS.md`. It is bounded in time and said, with no
+    // gate here: the count is read after every batch
     // ([pumpLedger]), and a message it does not show is a notice and ONE re-send ([atlasShortfall]).
     // Nothing is repainted or dropped for a promotion alone:
     // the host-drawn character went out as pixels, so belief already equals glass; a record
@@ -358,7 +352,7 @@ private fun Shell.specName(s: FontSpec): String =
 /** Everything an answer could have vouched for is now in doubt: the gate is owed again, and an
  *  answer already on its way is dropped when it lands (its epoch will not match).
  *
- *  0.64, the count's half: the atlas messages acked and not yet covered by an agreed reading
+ *  The count's half: the atlas messages acked and not yet covered by an agreed reading
  *  leave the books here — their offsets belong to a layout that is going or their ranges can no
  *  longer be sent again — and the next reading re-bases ([CacheLedger.rebaseNext]), so an
  *  interval never spans two layouts and a shortfall is never answered by sending a whole
@@ -368,9 +362,9 @@ private fun Shell.specName(s: FontSpec): String =
  *  by a keyframe, and the journal says so. [why] is the note's reason. At a session start and
  *  a lapse [ledgerReset] ran first and this half is a no-op.
  *
- *  [keyframe] false is the sleep's entry ([enterSleep], 0.64 P4): the messages leave the books
- *  the same way, but no keyframe is asked for — nothing may be sent into a sleeping pair (§36;
- *  a rest has released the lease), the pump sends nothing while asleep, and every wake is a
+ *  [keyframe] false is the sleep's entry ([enterSleep]): the messages leave the books
+ *  the same way, but no keyframe is asked for — nothing may be sent into a sleeping pair (a rest
+ *  has released the lease), the pump sends nothing while asleep, and every wake is a
  *  session rebuild whose start keyframes by itself. The note says so instead of "keyframing". */
 internal fun Shell.atlasCheckOwed(why: String, keyframe: Boolean = true) {
     atlasCheckEpoch++
@@ -386,13 +380,13 @@ internal fun Shell.atlasCheckOwed(why: String, keyframe: Boolean = true) {
     atlasResendMissing = 0L
     atlasLastAcked = null
     if (cacheLedger.unjudged > 0) cacheLedger.rebaseNext()
-    // 0.64 R1 (review 1a, RC-1): a shortfall re-bases the count and empties the books, so between it
+    // a shortfall re-bases the count and empties the books, so between it
     // and its re-send's ack nothing is "acked and unjudged" — and a repack or a mid-session reset in
-    // that window dropped the re-send (`repack` / `forgetUpload` clear the atlas's own list, a reset
-    // drops the atlas) with no note and no keyframe, while the row drawn from the entry the glasses
-    // never held stayed as it was. The re-send owed is the reason too, said in words of its own.
+    // that window drops the re-send (`repack` / `forgetUpload` clear the atlas's own list, a reset
+    // drops the atlas); with no note and no keyframe, the row drawn from the entry the glasses
+    // never held would stay as it is. The re-send owed is the reason too, said in words of its own.
     if (!resendOwed && !(dropped > 0 && cacheLedger.unjudged > 0)) return
-    // R2 (`R1-verify.md` §5.2 g): at a sleep the layout has not left — the wake's session start keeps or resets it
+    // at a sleep the layout has not left — the wake's session start keeps or resets it
     val what = if (dropped > 0) "count re-based — $dropped atlas message(s) acked before it are not judged ($why)"
         else if (!keyframe) "re-send unjudged — the re-send owed after a shortfall is not judged before the sleep; the wake's session start keeps or resets its layout ($why)"
         else "re-send unjudged — the re-send owed after a shortfall left with its layout ($why)"
@@ -410,9 +404,9 @@ internal fun Shell.atlasDisable(why: String) {
     ct.live = emptySet()
     ct.liveImages = emptySet()
     atlasQueue.clear()
-    // §73: the queued messages are dropped, so the atlas's own hand-out record goes back to
-    // the acked mark with them — it kept their chunk ends and the sent mark, and a re-enable
-    // then never sent those bytes while the acks of later messages moved the acked mark over
+    // the queued messages are dropped, so the atlas's own hand-out record goes back to
+    // the acked mark with them — kept, their chunk ends and the sent mark would have a re-enable
+    // never send those bytes while the acks of later messages move the acked mark over
     // them. A chunk still in flight belongs to the old generation: its ack moves nothing and
     // its bytes go again.
     atlas?.rewindToAcked()
@@ -420,7 +414,7 @@ internal fun Shell.atlasDisable(why: String) {
     atlasWantVersion = -1
     atlasPendingSpecs.clear()
     journal.note("atlas", "cached text off — $why")
-    // 0.64 R1 (RC-1's sibling): switched off for the SESSION ([atlasFailed] — a refused or undeliverable
+    // switched off for the SESSION ([atlasFailed] — a refused or undeliverable
     // chunk, a read-back that found no cache), nothing reads the count again ([ledgerReadable]), so the
     // messages acked and unjudged and a re-send still owed are never judged: one of them may not have
     // landed while a draw used it, belief equals the truth there, and only a keyframe puts the lens
@@ -449,9 +443,9 @@ internal fun Shell.atlasLapsed() {
     ct.live = emptySet()
     ct.liveImages = emptySet()
     atlasQueue.clear()
-    atlasInFlight = null            // its ack would read as this layout's upload finishing (2026-09-15, the third
-    atlasCheckOwed("the lease lapsed") // review): the check would then report the lapse as a refusal — and one
-                                    // already in flight would do the same when it landed (2026-09-16)
+    atlasInFlight = null            // its ack would read as this layout's upload finishing:
+    atlasCheckOwed("the lease lapsed") // the check would then report the lapse as a refusal — and one
+                                    // already in flight would do the same when it landed
     atlasPendingSpecs.clear()
     // NOT `atlasSeenVersion = -1` here: that would have `pumpAtlas` call `atlasGrow` on the
     // next frame and write mode-19 chunks into a lease that is gone — refused (3), and a
@@ -484,7 +478,7 @@ private fun Shell.atlasGrow() {
     atlasWantVersion = ct.wantVersion
     var added = 0
     val addedNames = ArrayList<String>()
-    // the heaviest faces first (§41): every plane is served now, so the
+    // the heaviest faces first: every plane is served, so the
     // cue is the pixels a face draws, not whether it sat on plane 0 — a
     // 64 KiB cache holds about a dozen faces, and the rows', the lens's
     // and the bars' are where a notch's bytes are
@@ -494,17 +488,17 @@ private fun Shell.atlasGrow() {
     val clock = ct.useClock
     for (spec in wanted) {
         if (a.has(spec) || a.isRefused(spec)) continue
-        // §73: a face is packed with the characters it has drawn, never its whole table
+        // a face is packed with the characters it has drawn, never its whole table
         val codes = ct.codesFor(spec)
-        // §47: a face nobody has drawn for a window of frames takes no
+        // a face nobody has drawn for a window of frames takes no
         // room from one that is being drawn — it is packed only into
         // room that is free anyway, never after the repack that just
         // made room for the current window's faces
         val recent = clock - ct.lastUseOf(spec) <= ATLAS_RECENT_FRAMES
-        // §73: "room that is free anyway" has a second claimant now — the faces in use grow
+        // "room that is free anyway" has a second claimant — the faces in use grow
         // into it — so a face nobody is drawing is not packed inside a repack's pace window
         // (it would take straight back the room its own eviction made, and the next new
-        // characters would repack again: measured on the simulator before this line), and
+        // characters would repack again: measured on the simulator), and
         // never into the last [ATLAS_GROW_HEADROOM] of the cache
         if (!recent && (repacked || (lastAtlasRepackMs != 0L && growNow - lastAtlasRepackMs < ATLAS_REPACK_PACE_MS) ||
                 a.price(spec, codes) > a.free - ATLAS_GROW_HEADROOM)) continue
@@ -516,10 +510,10 @@ private fun Shell.atlasGrow() {
         if (atlasSaid.add("$spec|full")) journal.note("atlas", "font $spec stays pixels — the cache is full (${a.used} B)")
         stillFull = true
     }
-    // §73: a resident face gains the glyphs it has drawn since it was packed — appended and
+    // a resident face gains the glyphs it has drawn since it was packed — appended and
     // patched into its table in place, one extension per face at a time (the rest wait for
     // its promotion, which re-arms this cue). When the cache has no room, a face the window
-    // is drawing gets what a NEW face gets (§47): the faces nobody has drawn for a window of
+    // is drawing gets what a NEW face gets: the faces nobody has drawn for a window of
     // frames are evicted and the cache repacked, under the same pace and the same "only if
     // it frees enough" rule — a face left with half its glyphs ships every line as fragments
     // around the host's pixels, which is worse than either all draws or all pixels (the
@@ -545,9 +539,9 @@ private fun Shell.atlasGrow() {
         }
         // a face IN USE that is still refused gets another try a window of frames on, whatever
         // made this one fail (a repack already ran in this grow, the eviction was deferred or
-        // freed too little, the face was away when it was first refused): the only booking used
-        // to be inside the eviction attempt, and a refusal that never reached one was never
-        // looked at again — the face shipped every line as fragments for the life of the atlas.
+        // freed too little, the face was away when it was first refused): with the only booking
+        // inside the eviction attempt, a refusal that never reached one would never be
+        // looked at again — the face would ship every line as fragments for the life of the atlas.
         // A face nobody is drawing books nothing (`pumpAtlas` books for it when it is drawn again).
         if (x is GlyphAtlas.Extended.Refused && x.need != 0 && inUse && atlasRetryAtFrame < 0)
             atlasRetryAtFrame = clock + ATLAS_RECENT_FRAMES + 1
@@ -562,7 +556,7 @@ private fun Shell.atlasGrow() {
                 journal.note("atlas", "${specName(spec)} gained \"${x.codes}\" with nothing to send — the cache already held those records where its table names them")
             }
             // said once per face until it gains them or the atlas is rebuilt: the retry a window
-            // of frames on forgets the refusal and asks again, and a full cache then wrote this
+            // of frames on forgets the refusal and asks again, and a full cache would then write this
             // line for every waiting face every thirteen frames (215 in one self-check pass)
             is GlyphAtlas.Extended.Refused -> if (x.first && atlasExtRefusedSaid.add(spec))
                 journal.note("atlas", if (x.need > 0)
@@ -571,18 +565,18 @@ private fun Shell.atlasGrow() {
             GlyphAtlas.Extended.Busy, GlyphAtlas.Extended.None -> {}
         }
     }
-    // a full atlas is a latency condition, not a fault, and on today's cache it is an everyday
-    // one (`HANDOFF.md` §66: the day's faces do not fit): the journal says it once per episode,
-    // and neither the cell nor a box does (§69) — a box here interrupted several times a day
+    // a full atlas is a latency condition, not a fault, and an everyday one (the day's faces do
+    // not fit the cache): the journal says it once per episode, and neither the cell nor a box
+    // does — a box here would interrupt several times a day.
     // The episode lasts while ANY seen face stands refused, not only one refused in this grow:
-    // a grow cued by a first-seen character skips a refused face at the top of the loop, read
-    // "not full" and closed the episode, and the next retry opened it again with a new line.
+    // a grow cued by a first-seen character skips a refused face at the top of the loop, would read
+    // "not full" and close the episode, and the next retry would open it again with a new line.
     if (!stillFull) stillFull = wanted.any { a.isRefused(it) }
     if (stillFull && !atlasFullShown) {
         atlasFullShown = true
         journal.note("atlas", "full — the faces that did not fit stay pixels until it repacks")
     } else if (!stillFull && atlasFullShown) atlasFullShown = false
-    // §41: icons — drawn at least twice, heaviest first, into what the
+    // icons — drawn at least twice, heaviest first, into what the
     // fonts leave (a quarter of the cache at most, `GlyphAtlas.IMAGE_BUDGET`)
     var icons = 0
     val paced = lastAtlasRepackMs != 0L && growNow - lastAtlasRepackMs < ATLAS_REPACK_PACE_MS
@@ -590,20 +584,19 @@ private fun Shell.atlasGrow() {
         .sortedByDescending { ct.imageUsage(it) }) {
         if (a.hasImage(key) || a.isImageRefused(key)) continue
         val img = ct.imageOf(key) ?: continue
-        // §73, the fonts' rule for their sibling: an icon nobody is drawing is not packed
+        // the fonts' rule for their sibling: an icon nobody is drawing is not packed
         // straight back by the grow whose repack evicted it, nor inside the pace window, nor
         // into the headroom (`pumpAtlas` books the grow when it is drawn again)
         if (clock - ct.imageLastUse(key) > ATLAS_RECENT_FRAMES &&
             (repacked || paced || img.encode().size > a.free - ATLAS_GROW_HEADROOM)) continue
         if (a.addImage(key, img)) icons++
         // once per icon until the atlas is repacked or rebuilt, like the fonts' lines: the
-        // retry forgets icon refusals too, and this line was then written every thirteen frames
+        // retry forgets icon refusals too, and this line would then be written every thirteen frames
         else if (atlasSaid.add("icon|$key")) journal.note("atlas", "icon ${img.w}x${img.h} stays pixels — icons hold ${a.imageBytes} B, ${a.used} B used")
     }
-    // §41: fonts the glasses already HOLD go live at once. The off→on
-    // flip used to find nothing to upload and return before re-attaching
-    // the compositor, so the setting stayed dark until a new font came
-    // along (2026-09-06, 18:01–18:08 on glass: two flips, no draws).
+    // fonts the glasses already HOLD go live at once: an off→on flip finds
+    // nothing to upload, and a return before re-attaching the compositor
+    // would leave the setting dark until a new font came along.
     val held = a.specs().filter { a.isAcked(it) }.toSet()
     val heldImages = a.imageKeys().filter { a.isImageAcked(it) }.toSet()
     atlasPendingSpecs.clear()
@@ -611,10 +604,10 @@ private fun Shell.atlasGrow() {
     val chunks = a.takeUpload()
     for (c in chunks) atlasQueue.addLast(c to a.uploadGen)
     // held fonts go live here only when no upload is running: mid-upload
-    // the last chunk's ack does it once (0.38 on glass: each grow during
-    // the first upload re-lit a few fonts and repainted the surface).
-    // §73: and only THROUGH the read-back's gate — this used to light them directly, which
-    // put acked bytes live while their read-back was still on its way, or after an
+    // the last chunk's ack does it once (else each grow during
+    // the first upload would re-light a few fonts and repaint the surface).
+    // And only THROUGH the read-back's gate — lit directly, they would
+    // put acked bytes live while their read-back is still on its way, or after an
     // undelivered chunk's rewind had emptied the queue, with no read-back at all. The gate
     // goes live at once when the last answer already covers every acked byte and message.
     if (atlasQueue.isEmpty() && atlasInFlight == null &&
@@ -628,18 +621,17 @@ private fun Shell.atlasGrow() {
 }
 
 /**
- * §47 (2026-09-12): the cache is full and [spec] needs room. Evict every
+ * The cache is full and [spec] needs room. Evict every
  * resident face not drawn in the last [ATLAS_RECENT_FRAMES] frames — if
  * together they free [spec]'s price — then repack the survivors
  * (heaviest first, as they were packed) and the icons drawn in the same
  * window of frames. True when the caller may try `add` again. The measured case: ten faces and 23 icons filled the
- * 64 KiB by 12:59 on 2026-09-12 and the tmux window's mono faces
- * stayed pixels for the afternoon, with only a journal line to say so.
+ * 64 KiB and the tmux window's mono faces stayed pixels, with only a journal line to say so.
  *
  * What makes it safe: every font and icon comes off the live sets
  * BEFORE the rewrite (a mode-14 draw against a half-written table would
  * draw the wrong glyphs), so the glasses draw pixels until the whole new
- * content is acked — the lapse path's discipline (§40). Paced: at most
+ * content is acked — the lapse path's discipline. Paced: at most
  * one repack per [ATLAS_REPACK_PACE_MS] (a repack is up to 64 KiB of
  * link), never while a chunk is in flight (its ack would move the
  * watermark of a cache that no longer exists — deferred to the next
@@ -657,8 +649,8 @@ private fun Shell.atlasEvictFor(spec: FontSpec, a: GlyphAtlas, ct: CachedText, n
     // (pumpAtlas honours it): by then a chunk has landed, the pacing is
     // up, or the faces around the refused one have gone stale
     atlasRetryAtFrame = clock + ATLAS_RECENT_FRAMES + 1
-    // each "not now" is said once per face and reason until the atlas is repacked or rebuilt
-    // (§73): the retry runs every thirteen frames while a face waits, and the phone's journal
+    // each "not now" is said once per face and reason until the atlas is repacked or rebuilt:
+    // the retry runs every thirteen frames while a face waits, and the phone's journal
     // is never rotated
     if (atlasInFlight != null) {
         if (atlasSaid.add("$spec|in-flight")) journal.note("atlas", "repack for $spec deferred — a chunk is in flight")
@@ -674,7 +666,7 @@ private fun Shell.atlasEvictFor(spec: FontSpec, a: GlyphAtlas, ct: CachedText, n
         if (atlasSaid.add("$spec|none-stale")) journal.note("atlas", "nothing to evict for $spec — every resident face was drawn in the last $ATLAS_RECENT_FRAMES frames")
         return false
     }
-    // [need]: what a resident face's new glyphs take (§73); else the whole face's price
+    // [need]: what a resident face's new glyphs take; else the whole face's price
     @Suppress("NAME_SHADOWING") val need = need ?: a.price(spec, ct.codesFor(spec))
     // EVERY stale face goes, not just enough for this one: a repack costs
     // the same rewrite however many leave, the window in use is about to
@@ -697,14 +689,14 @@ private fun Shell.atlasEvictFor(spec: FontSpec, a: GlyphAtlas, ct: CachedText, n
     atlasLive(emptySet(), emptySet(), "repacking — ${evict.size} font(s) not drawn in $ATLAS_RECENT_FRAMES frames ($freed B) and $droppedIcons icon(s) evicted for $spec")
     // chunks of the layout being replaced carry bytes for offsets that are about to move: they
     // are dropped rather than sent, and the generation tag stops a late ack of one from moving
-    // the new layout's watermark (2026-09-15, the second review)
+    // the new layout's watermark
     atlasQueue.clear()
     val evictedNames = evict.joinToString(", ") { "${specName(it)} ${a.bytesOf(it)} B" }
     val repackT0 = time.nanos()
     val used = a.repack(keep, keepImages)
     // the SAME GlyphAtlas, every record at a new offset and `ackedBytes` back at the guard:
-    // the mark the last answer left covered a byte axis that no longer exists, so keying the
-    // gate on identity + bytes alone skipped the whole repacked layout (2026-09-16 review)
+    // the mark the last answer left covers a byte axis that no longer exists, so keying the
+    // gate on identity + bytes alone would skip the whole repacked layout
     atlasCheckOwed("the layout was replaced")
     lastAtlasRepackMs = now
     journal.note("atlas", "repacked: ${keep.size} font(s) and ${keepImages.size} icon(s) kept, $used B in use, ${a.free} B free for $spec (needs $need B)" +
@@ -718,7 +710,7 @@ private fun Shell.atlasEvictFor(spec: FontSpec, a: GlyphAtlas, ct: CachedText, n
  *  draw from here. */
 private fun Shell.atlasLive(specs: Set<FontSpec>, images: Set<Any>, how: String) {
     val ct = cachedText ?: return
-    // §66: a record's pixels were painted under the previous live set; a live repaint now draws
+    // a record's pixels were painted under the previous live set; a live repaint now draws
     // them differently, so the records go (they are re-staged in a moment)
     if (specs != ct.live || images != ct.liveImages) {
         // decisions AU.2: Main's records are pictures (no atlas offset in them; its programs name only its own region)
@@ -728,7 +720,7 @@ private fun Shell.atlasLive(specs: Set<FontSpec>, images: Set<Any>, how: String)
         stagePagesClear("the live font set changed")
         for (h in lists) h.listBind.recheckAll()
         for (p in windowList.parked) p.bind.recheckAll()
-        wheel.liveChanged()             // V1-DW1a F2: its cells are painted again, and only a part that differs is written
+        wheel.liveChanged()             // its cells are painted again, and only a part that differs is written
     }
     ct.live = specs
     ct.liveImages = images
@@ -745,22 +737,22 @@ private fun Shell.atlasLive(specs: Set<FontSpec>, images: Set<Any>, how: String)
 internal suspend fun Shell.pumpAtlas(st: LinkState): Boolean {
     val ct = cachedText ?: return false
     if (settings.cachedText != "on" || atlasFailed || glassesSilent) return false
-    if (cacheWritesHeld()) return false               // C3 DM-T (D6): an Encode or Matrix run reads the fonts
-    // §73: nothing grows and nothing is sent while the lease is gone. The lapse path leaves
+    if (cacheWritesHeld()) return false               // an Encode or Matrix run reads the fonts
+    // nothing grows and nothing is sent while the lease is gone. The lapse path leaves
     // `atlasSeenVersion` alone on purpose (a grow there hands out the whole forgotten layout
     // and its first chunk is refused, which switches cached text off for the session) — and
-    // that held only while nothing else called the grow; a first-seen character is a cue too
-    // now, and a lapse's own notice draws some. [atlasLeaseBack] is the one restart.
+    // that alone would hold only while nothing else called the grow; a first-seen character is a cue too,
+    // and a lapse's own notice draws some. [atlasLeaseBack] is the one restart.
     if (atlasLapsedOwed || !st.leaseHeld) return false
-    // §73: a face (or an icon) in use that no cue will ever speak for. A face whose extension was refused
+    // a face (or an icon) in use that no cue will ever speak for. A face whose extension was refused
     // while nobody drew it books nothing; a face a repack evicted, or one passed over as stale
     // (the pace window, the headroom), is simply not in the atlas — and coming back to either
-    // draws no NEW character and no new font, so nothing cues a grow: the window's text stayed
+    // draws no NEW character and no new font, so nothing cues a grow: the window's text would stay
     // pixels until some other face happened to. The retry is booked here, for this pump, when
     // such a face is being drawn; the grow below then packs it, makes room, or books the next
     // try a window of frames on (`atlasEvictFor`, the extension pass). Looked at once per frame.
     // A refused ICON is not looked for: nothing books its next try, so the look would fire on
-    // every frame it is drawn — it goes again with any retry (`unrefuseAll`), as it always has.
+    // every frame it is drawn — it goes again with any retry (`unrefuseAll`).
     if (atlasRetryAtFrame < 0 && ct.useClock != atlasInUseLookedAt) {
         atlasInUseLookedAt = ct.useClock
         val a = atlas
@@ -768,7 +760,7 @@ internal suspend fun Shell.pumpAtlas(st: LinkState): Boolean {
                 ct.imagesInUse(ATLAS_RECENT_FRAMES).any { !a.hasImage(it) && !a.isImageRefused(it) })) atlasRetryAtFrame = ct.useClock
     }
     if (atlasRetryAtFrame >= 0 && ct.useClock >= atlasRetryAtFrame) {
-        // §47: a refused face gets its retry — the refusals are
+        // a refused face gets its retry — the refusals are
         // forgotten so `add` prices it again against a cache whose
         // stale faces may now be evictable
         atlasRetryAtFrame = -1L
@@ -777,12 +769,12 @@ internal suspend fun Shell.pumpAtlas(st: LinkState): Boolean {
     } else if (ct.seenVersion != atlasSeenVersion || ct.wantVersion != atlasWantVersion) atlasGrow()
     if (atlasInFlight != null || atlasQueue.isEmpty()) return false
     if (st.inFlight != 0 || comp.hasPending || comp.needsKeyframe) return false
-    // §66: a generation reading on its way speaks for the writes acked at its send and no
+    // a generation reading on its way speaks for the writes acked at its send and no
     // other — nothing else is written until it lands (the reading re-asks on the pacing tick
     // and a session end fails it, so this holds nothing for ever). Nor under a STAGE flush:
     // the count's reader judges the lanes still by the shell's own books.
     if (atlasCheckInFlight || ledgerReadInFlight || stageInFlight != null) return false
-    // 0.64: the count's base is read BEFORE a cache write whenever it is owed — a session's
+    // the count's base is read BEFORE a cache write whenever it is owed — a session's
     // first chunk (so the first batch is judged like every other), after a lost write, after a
     // repack or a mid-session reset, the row switched on mid-session. One round trip.
     if (ledgerBaseOwed(st)) return tryLedgerRead(st)
@@ -799,10 +791,10 @@ internal suspend fun Shell.pumpAtlas(st: LinkState): Boolean {
     atlasInFlight = id
     atlasInFlightGen = gen
     atlasBytesSent += chunk.size
-    // §42: the chunk is a flush like any other in the journal — with its label
+    // the chunk is a flush like any other in the journal — with its label
     // and transport — so the report prices the upload where it happened
     journal.flushSubmitted(id, comp.epoch, listOf(write), "ATLAS", st.transportName,
-        Journal.Timing(win = current?.id ?: "", mode = mode.name))     // package G (E4): on every submit record
+        Journal.Timing(win = current?.id ?: "", mode = mode.name))     // on every submit record
     journal.note("atlas", "chunk of ${chunk.size} B submitted as flush $id (${atlasQueue.size} to go)")
     return true
 }
@@ -812,9 +804,9 @@ internal fun Shell.atlasDone(ev: TransportEvent.FlushDone) {
     journal.flushDone(ev.id, ev.ok, ev.ackMs, ev.bytes, ev.error, ev.tookAtMs, ev.wroteAtMs, ev.ackAtMs)
     val ct = cachedText ?: return
     if (!ev.ok) {
-        // §66: what landed is unknown; the next reading re-bases (booked as lost at [completeFlush], X6T)
+        // what landed is unknown; the next reading re-bases (booked as lost at [completeFlush])
         if (ev.error?.contains("ImgResCmd") != true && ++atlasUndelivered < ATLAS_UNDELIVERED_LIMIT) {
-            // §54: not the glasses' answer but the link's end or the session's
+            // not the glasses' answer but the link's end or the session's
             // sweep (the ack never came): the chunk may or may not have landed,
             // so it goes again from the acked mark — in this session if the
             // link is still up, or in the next under the kept atlas. Bounded:
@@ -838,19 +830,19 @@ internal fun Shell.atlasDone(ev: TransportEvent.FlushDone) {
         return
     }
     atlasUndelivered = 0
-    // §66: one non-empty mode-12/19 message per atlas flush — counted (and the settle window restarted) at
-    // [completeFlush], before this runs (X6T: every cache write's ack in one place)
+    // one non-empty mode-12/19 message per atlas flush — counted (and the settle window restarted) at
+    // [completeFlush], before this runs (every cache write's ack in one place)
     // null: a chunk of a layout a repack replaced, or of a cut since rewound — it moves no
     // watermark; it is counted all the same, and there is nothing of it to send again
     val done = atlas?.acked(atlasInFlightGen)
     if (done != null) atlasLastAcked = done
     val st = transport.state.value           // ONE read for the two decisions below
-    // 0.64: remembered until a reading of the count covers it — what a shortfall sends once more
+    // remembered until a reading of the count covers it — what a shortfall sends once more
     if (ledgerJudges(st)) atlasUnproven.addLast(AtlasWrite(cacheLedger.acked, done))
-    // 0.64 R1 (RC-1's second sibling): a shortfall's re-send acked where nothing judges it any more
+    // a shortfall's re-send acked where nothing judges it any more
     // (the count went off with the re-send still queued). The keyframe belongs HERE, at its ack: one
     // asked for when the count went off would go out before the re-send's bytes had landed.
-    // R2 (item 31; `R1-verify.md` §5.2 a): at the LAST message of the re-send only — one keyframe for a re-send
+    // at the LAST message of the re-send only — one keyframe for a re-send
     // of N messages, after all of their bytes have landed — and the owed re-send the count-off kept ends here
     if (done?.resend == true && !ledgerJudges(st) && (atlas?.resendsQueued ?: 0) == 0) {
         atlasResendMissing = 0L
@@ -860,11 +852,12 @@ internal fun Shell.atlasDone(ev: TransportEvent.FlushDone) {
     countStateChanged(st)
     if (atlasQueue.isEmpty()) {
         // the last chunk of this batch: every font whose bytes are acked
-        // is on the glasses (the acked watermark, §41 — never the queued
+        // is on the glasses (the acked watermark — never the queued
         // one, which runs ahead of the radio). The ack says the message
         // ARRIVED, not that the firmware took it (the ack precedes the
         // decode), so on a build that can answer, the cache is read back
-        // before anything is drawn from it (2026-09-15, second review).
+        // before anything is drawn from it.
+
         atlasCheckThenLive()
     }
     post(Msg.Pump)

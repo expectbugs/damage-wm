@@ -3,7 +3,7 @@ package wm.damage.core.shell
 import wm.damage.core.gfx.Gray8
 
 /**
- * Page staging (`HANDOFF.md` §66, Adam's decisions of 2026-09-16; `FIRMWARE.md` §4's phone side).
+ * Page staging (`FIRMWARE.md` §4's phone side).
  *
  * The focused document's next and previous strips — one notch's worth of lines each — are
  * painted ahead of time through the same paint path a live repaint takes, encoded as v2 image
@@ -27,19 +27,19 @@ open class StageKey(val content: Any, val firstLine: Int, val lines: Int, val li
     override fun toString() = "lines $firstLine..${firstLine + lines - 1}"
 }
 
-/** C3 DW-1a (`C3-DW1-amendment.md` §4.5, decisions CK A7): a record of a tenant of Main's region — Main's staging
+/** A record of a tenant of Main's region — Main's staging
  *  ([ListStageKey]) or the wheel's block ([WheelStageKey]) — never a document's strip: Page staging's filters (a book
  *  change, an Encode act's lists, its own clear, its counts) read "not a tenant" where they read "not Main's". */
 abstract class RegionStageKey(content: Any, index: Int, val name: String) : StageKey(content, index, 1, 0, 0)
 
-/** Build C2, stage DMS: one of Main's staged records ([ListStaging]) — [content] the staging it belongs to,
- *  [firstLine] its index there, [name] what the journal calls it. Never a document's: no placement draws it. K1-2 stage 3:
+/** One of Main's staged records ([ListStaging]) — [content] the staging it belongs to,
+ *  [firstLine] its index there, [name] what the journal calls it. Never a document's: no placement draws it. Also
  *  a window list's records too ([whose] says which list's), told apart by the staging they belong to. */
 class ListStageKey(content: Any, index: Int, name: String, private val whose: String = "Main's") : RegionStageKey(content, index, name) {
     override fun toString() = "$whose $name"
 }
 
-/** C3 DW-1a: one of the wheel's block's records ([WheelResident]) — [content] the books it belongs to, [firstLine] its
+/** One of the wheel's block's records ([WheelResident]) — [content] the books it belongs to, [firstLine] its
  *  serial, [name] what the journal calls it. Not Main's: Main's filters read `is ListStageKey`. Its record's `encoded` is
  *  the bytes written, which may lie in several runs (the block's records with their slots' slack between): the block's
  *  extent is `WheelResident.block`'s, never `off + size4`. */
@@ -111,7 +111,7 @@ class StageRing(val start: Int, val end: Int) {
         return null
     }
 
-    /** Build C2, stage DMS: place [rec] at the byte offset [off] (Main's records keep their offsets: a program
+    /** Place [rec] at the byte offset [off] (Main's records keep their offsets: a program
      *  names its records by them). Evicts whatever it overlaps unless one of those is [pinned]; null, and nothing
      *  changes, when it is not inside the ring or a pinned record is in the way. The bump pointer moves past it. */
     fun placeAt(rec: StagedRecord, off: Int, pinned: (StagedRecord) -> Boolean = { false }): List<StagedRecord>? {
@@ -131,7 +131,7 @@ class StageRing(val start: Int, val end: Int) {
         if (held.remove(rec)) rec.off = -1
     }
 
-    /** C3 X2T item 3: the bump pointer back to [off] — the lowest offset of the strips an Encode act's cell lists dropped —
+    /** The bump pointer back to [off] — the lowest offset of the strips an Encode act's cell lists dropped —
      *  so a dropped strip is written back where it lay instead of waiting while a pinned strip holds the ring's start (the
      *  pointer alone tries `next` and the start). */
     fun rewind(off: Int) { if (off in start until end) next = off }
@@ -162,9 +162,9 @@ class Staging {
     /** Drop every record that is not of [content] at this line box and width (a relayout, another
      *  book, a rescale): their pixels can never be shown again. Returns what was dropped. */
     fun retain(content: Any?, lineH: Int, w: Int): List<StagedRecord> {
-        // build C2, stage DM2: Main's records outside the ring (its own region at 256 KiB, a row's re-stage) are not the
-        // document's to drop; in the ring (the shared reserve at 160 KiB) the document's strips take their place. C3 DW-1a:
-        // nor the wheel's block, the region's other tenant (never in the ring)
+        // Main's records outside the ring (its own region at 256 KiB, a row's re-stage) are not the
+        // document's to drop; in the ring (the shared reserve at 160 KiB) the document's strips take their place. Nor
+        // the wheel's block, the region's other tenant (never in the ring)
         val gone = records.values.filter { (it.key !is RegionStageKey || it in ring?.resident.orEmpty()) &&
             (it.key.content !== content || it.key.lineH != lineH || it.key.w != w) }
         for (r in gone) { ring?.free(r); records.remove(r.key) }
@@ -185,10 +185,10 @@ class Staging {
 }
 
 /**
- * The cache-write ledger (Adam's decision 5, 2026-09-16): the proof that a cache write LANDED.
+ * The cache-write ledger: the proof that a cache write LANDED.
  *
  * The success ack for an image message precedes its decode, and a refused or dropped cache write is
- * otherwise silent (`FIRMWARE.md` §4; the §59 and §65 findings). The firmware's telemetry field 17 is
+ * otherwise silent (`FIRMWARE.md` §4). The firmware's telemetry field 17 is
  * the number of non-empty cache writes it has taken since boot, so the phone can prove a batch of
  * writes by counting: every write it sends and sees acked is one expected bump, and a read of the
  * generation after them must show exactly that many. This class holds the count and the last
@@ -197,26 +197,25 @@ class Staging {
  *
  * Both write lanes are held still while a reading is on its way (the shell's pumps), so the count
  * at the send is the count the answer speaks for. **The bump lands well after the ack** — measured on
- * glass 2026-09-16 (§66.1): up to about a second after, while a reading answers in 40 ms — so a short
+ * glass: up to about a second after, while a reading answers in 40 ms — so a short
  * reading sent before the acked writes have had [SETTLE_MS] to land is [Verdict.Pending] and counts for
  * nothing; only a short reading sent after that window counts ([Verdict.Short]), and [SHORT_READS_MAX]
  * of those make a shortfall. More bumps than expected ([Verdict.Foreign]) re-base the count and
- * invalidate nothing: the acked writes are not made bad by an extra bump (the same night's reads
+ * invalidate nothing: the acked writes are not made bad by an extra bump (the reads
  * showed one, cause unread), and another writer's bytes are caught by the transport's writer tag.
  *
- * Since 0.64 the count has ONE reader, wherever the shell is (`Shell.pumpLedger`, op 1 on RIGHT):
+ * The count has ONE reader, wherever the shell is (`Shell.pumpLedger`, op 1 on RIGHT):
  * the base is read before a session's first cache write, and a reading is owed whenever writes are
  * acked past the last agreed one ([unjudged]). An interval is the batches since the last agreed reading.
  *
- * **The count's two rules, for every cache write the shell sends** (C3 X6T, decisions AW; the 44 of 45,
- * `C3-X5T-compare.md`): each write is booked here at its send ([writeSent]) and at its completion
+ * **The count's two rules, for every cache write the shell sends**:
+ * each write is booked here at its send ([writeSent]) and at its completion
  * ([writeDone]), whoever wrote it. (1) A reading is launched only when no booked write is open
  * ([writesOpen] 0), and a write sent while a reading is on its way voids that reading ([Verdict.Void]:
  * its answer may or may not hold the write, so it is dropped whole and asked again). (2) Every ack
- * restarts the settle window ([lastAckMs]). Before X6T a transition's records' and lists' writes kept
- * neither: one went under a reading and left the base one write behind, and its ack did not restart
- * the window, so two "settled" readings later the shell called a shortfall, re-sent the atlas and
- * keyframed in the middle of an act.
+ * restarts the settle window ([lastAckMs]). A write that kept neither would go under a reading and
+ * leave the base one write behind, and with its ack not restarting the window, two "settled" readings
+ * later the shell would call a shortfall, re-send the atlas and keyframe in the middle of an act.
  */
 class CacheLedger {
     /** Non-empty cache writes acked this session, in lane order — atlas chunks and staged records. */
@@ -307,7 +306,7 @@ class CacheLedger {
         }
         /** More bumps than this shell's writes: something else wrote the cache. */
         class Foreign(val extra: Long, val fromAcked: Long, val toAcked: Long) : Verdict()
-        /** C3 X6T: a cache write was sent while the reading was on its way, so its generation may or may not hold it:
+        /** A cache write was sent while the reading was on its way, so its generation may or may not hold it:
          *  nothing is judged (no base moves, nothing proven or called short) and the reading is asked again. */
         object Void : Verdict()
     }
@@ -357,20 +356,21 @@ class CacheLedger {
     companion object {
         /** Settled readings short in a row before the count is a shortfall. */
         const val SHORT_READS_MAX = 2
-        /** How long the acked writes get to land before a short reading counts (measured 2026-09-16:
+        /** How long the acked writes get to land before a short reading counts (measured:
          *  bumps up to ~1 s after the ack on the phone's link). A pace, not a bound: nothing is dropped
          *  or given up inside it, the reading is only asked again. */
         const val SETTLE_MS = 2_000L
         /** The pace of the re-asks after a pending reading. The atlas count's: this long after each pending answer. A
-         *  staged record's (LO-1F, decisions GG 2, GJ 2): the first pending answer since an ack is asked again
-         *  [EARLY_REREAD_MS] after it, and every later re-ask falls on that first answer + n × this (today's grid). A short
+         *  staged record's: the first pending answer since an ack is asked again
+         *  [EARLY_REREAD_MS] after it, and every later re-ask falls on that first answer + n × this. A short
          *  reading is asked again [SETTLE_MS] on. */
         const val REREAD_PACE_MS = 500L
         /** LO-1F (decisions GG 2, GJ 2): a staged record's first pending answer since an ack is asked again this long after
          *  it, once (on the phone's link a bump lands up to about a second after its ack, often far sooner). A pace, not a
          *  bound: nothing is given up; a reading it brings is still Pending inside [SETTLE_MS], never Short. */
         const val EARLY_REREAD_MS = 150L
-        /** No reading sooner than this after one that was NOT ANSWERED (0.64 R1: the transport's null —
+        /** No reading sooner than this after one that was NOT ANSWERED (the transport's null —
+
          *  its first write failed or its session is ending). A pace, not a bound: the reading is asked
          *  again when it ends; the bound is the shell's count of unanswered readings in a row. */
         const val UNANSWERED_PACE_MS = 2_000L
