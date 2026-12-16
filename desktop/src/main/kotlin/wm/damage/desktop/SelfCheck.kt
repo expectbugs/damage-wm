@@ -29,15 +29,15 @@ import wm.damage.core.transport.TransportEvent
 import wm.damage.core.wire.EvenHubMsg
 import wm.damage.core.windows.reader.ReaderWindow
 
-/** POP P7c (item 0): how long a settled ask ([askSettled]) is tried before its check says it never held still. */
+/** How long a settled ask ([askSettled]) is tried before its check says it never held still. */
 internal const val SETTLED_ASK_MS = 20_000L
 
 /**
- * POP P7c (item 0; P7H's form, `PopoverCheck`'s `Rig.sample`): [ask] — one read of the shell on its loop (`Shell.sampleIdle`) — at a
+ * `PopoverCheck`'s `Rig.sample` form: [ask] — one read of the shell on its loop (`Shell.sampleIdle`) — at a
  * settled moment ([quiet]). A null is the loop not idle at the ask (a transport event, a timer's tick, a save), never an answer:
  * settled and asked again, each ask one evaluation, for [ms] at most; null after that, and the caller says so in its failure line.
  * A harness's wait (no product path waits on time). The one form of every `sampleIdle` read under `desktop/src/main` but
- * `PopoverCheck`'s, which is P7H's own with its pin's seam.
+ * `PopoverCheck`'s, which has its pin's seam.
  */
 internal suspend fun <T : Any> askSettled(ms: Long, quiet: () -> Boolean, ask: suspend () -> T?): T? {
     val end = System.currentTimeMillis() + ms
@@ -63,15 +63,15 @@ object SelfCheck {
      *  read from the script at the end: a plain Int has no visibility
      *  guarantee across that hand-off, and a gate that reads a stale 0 passes
      *  a run that actually faulted — a silent failure in the thing whose job
-     *  is to have none (review 2026-09-02). */
+     *  is to have none. */
     private val faults = java.util.concurrent.atomic.AtomicInteger()
 
     /**
-     * The per-lens TRUTH oracle, run on EVERY settle (review 2026-09-05).
+     * The per-lens TRUTH oracle, run on EVERY settle.
      *
      * The shell's own divergence check compares its BELIEF to the glass, so a
      * defect that writes wrong pixels into the shadow and then sends them is
-     * invisible to it (`HANDOFF.md` §25). This recomputes the independent
+     * invisible to it. This recomputes the independent
      * truth of `comp.composed` under `comp.planes` — splitting the panel by
      * plane PIECES — and compares THAT to the firmware model, over every
      * surface the script visits, with the real faces. It also catches ink
@@ -86,7 +86,7 @@ object SelfCheck {
      *  session produces. Reset per pass. */
     private var v2Ops = 0
 
-    /** One settled, ATOMIC reading of the whole system (review §30). */
+    /** One settled, ATOMIC reading of the whole system. */
     private class Sample(
         val composed: wm.damage.core.gfx.Gray8,
         val planes: List<wm.damage.core.comp.Compositor.PlaneRegion>,
@@ -95,16 +95,7 @@ object SelfCheck {
         val stride: Int,
     )
 
-    /**
-     * 🔴 The sample is taken ON the shell loop with nothing else pending
-     * (`Shell.sampleIdle`), never field by field from this thread: composed,
-     * the plane map and the two panels read separately span a window in which
-     * the shell can run a whole repaint, and the oracle then compares halves
-     * of two different frames. That torn read failed the standing gate about
-     * one run in ten — 16,963 px at 'scale130-reader-in', with a SECOND LOOK
-     * that agreed (review §30).
-     */
-    /** S1-5's close: [shell]'s settings through a source over a record in memory, as the phone's go through its
+    /** [shell]'s settings through a source over a record in memory, as the phone's go through its
      *  working copy. Its own function: `script()` is at the JVM's 64 KB method limit. */
     private fun settingsOverMemory(shell: Shell): wm.damage.core.app.MemoryRecord {
         val rec = wm.damage.core.app.MemoryRecord(wm.damage.core.shell.SettingsCore.ACTIONS)
@@ -122,6 +113,15 @@ object SelfCheck {
             drafts.isNotEmpty()
         }
 
+    /**
+     * 🔴 The sample is taken ON the shell loop with nothing else pending
+     * (`Shell.sampleIdle`), never field by field from this thread: composed,
+     * the plane map and the two panels read separately span a window in which
+     * the shell can run a whole repaint, and the oracle then compares halves
+     * of two different frames. That torn read failed the standing gate about
+     * one run in ten — 16,963 px at 'scale130-reader-in', with a SECOND LOOK
+     * that agreed.
+     */
     private suspend fun runOracle(label: String) {
         val sim = oracleSim ?: return
         val shell = oracleShell ?: return
@@ -210,17 +210,16 @@ object SelfCheck {
     }
 
     fun run(cfg: Config): Nothing {
-        // TWICE: once on an upstream-shaped build (contract 1, cached text off — what the script
-        // has always run), then once on a Phase 2 build with cached text on. The oracle on every
-        // settle is this project's standing gate, and until now it never executed a single
-        // contract-2 op: no `emitCachedV2`, no mode-21 fill, no reseed, no mode-24 hint — the
-        // whole v2 belief-vs-glass surface rested on two test classes (2026-09-15, the third
-        // review). The second pass is what makes `--selfcheck` mean something about a Phase 2 build.
+        // TWICE: once on an upstream-shaped build (contract 1, cached text off), then once on a
+        // Phase 2 build with cached text on. The oracle on every settle is this project's standing
+        // gate, and the first pass alone executes no contract-2 op: no `emitCachedV2`, no mode-21
+        // fill, no reseed, no mode-24 hint. The second pass is what makes `--selfcheck` mean
+        // something about a Phase 2 build.
         for ((contract, cached) in listOf(1 to false, 2 to true)) {
             tag = if (contract >= 2) "c2: " else ""
-            // per PASS (2026-09-16 review): `oracleRuns` accumulated across both, so the second
-            // pass's "the oracle ran on every settled surface" was already satisfied by the
-            // first pass's count — it would have passed with the c2 oracle never running at all
+            // per PASS: counted across both, the second pass's "the oracle ran on every settled
+            // surface" would be satisfied by the first pass's count — it would pass with the c2
+            // oracle never running at all
             oracleRuns = 0
             v2Ops = 0
             val tmp = Files.createTempDirectory("damage-selfcheck")
@@ -261,7 +260,7 @@ object SelfCheck {
         }
         Files.writeString(books.resolve("selfcheck-book.txt"), bookText)
 
-        // a deterministic filesystem for the Files window (2026-09-01): one
+        // a deterministic filesystem for the Files window: one
         // SC root with a folder, a text file and a real PNG
         val scRoot = tmp.resolve("sc-root")
         Files.createDirectories(scRoot.resolve("sub"))
@@ -292,7 +291,7 @@ object SelfCheck {
         val reader = ReaderWindow(text, LocalContent(books), scope, AwtImages())
         shell.register(reader)
         val tmuxScripted = ScriptedTmux()
-        // build S1-3 B16: ONE scratch PC record for Feed and Tmux, its notices shown by this shell's one mirror; Tmux's
+        // ONE scratch PC record for Feed and Tmux, its notices shown by this shell's one mirror; Tmux's
         // presenter over it, its core raising the alert once (`PcOnRecord`)
         val pc = PcOnRecord(text, tmuxScripted, scope, tmp, shell)
         val tmuxWin = pc.tmux
@@ -310,17 +309,16 @@ object SelfCheck {
         shell.register(musicWin)
         val gamesWin = wm.damage.core.windows.games.GamesWindow(text, scope)
         // A PINNED world (GamesCheck's precedent, `Roster(worldSeed = ...)`).
-        // Seeded off the wall clock this harness dealt a different tournament
-        // every run, so its scenes were not the same scenes twice and its
+        // Seeded off the wall clock this harness would deal a different tournament
+        // every run, so its scenes would not be the same scenes twice and its
         // waits could sit on a legitimate outcome the script did not expect:
         // one run in four the fold ended the whole TOURNAMENT rather than the
-        // hand, `table` went null, and "the hand finishes" never became true
-        // (review 2026-09-05).
+        // hand, `table` went null, and "the hand finishes" never became true.
         gamesWin.roster.worldSeed = 20260905L
         shell.register(gamesWin)
         // Feed (FEED.md): the scripted provider — five sources, articles, strips, the archive
         val feedScripted = wm.damage.core.windows.feed.ScriptedFeed()
-        // build S1-3 B16: Feed's presenter over the same scratch PC record; its core raises the new-item notices into it
+        // Feed's presenter over the same scratch PC record; its core raises the new-item notices into it
         // and this shell shows them through the one notice mirror (`runShell`'s arrangement)
         val feedCore = wm.damage.core.windows.feed.FeedCore(feedScripted)
         feedCore.startOnPc(pc.record, pc.notices) { _, _ -> }
@@ -419,8 +417,8 @@ object SelfCheck {
         settle(shell, "back-to-book")
         check("double-tap returns to the book", reader.levelDepth() == 2)
 
-        // ---- switcher: a bare long-press is a no-op (§1.2 default OFF,
-        // 2026-08-30) — the tap right after it lands in the book, not a wheel
+        // ---- switcher: a bare long-press is a no-op (§1.2 default OFF)
+        // — the tap right after it lands in the book, not a wheel
         shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS)
         shell.postGesture(EvenHubMsg.EV_CLICK)
         settle(shell, "bare-long-press")
@@ -446,7 +444,7 @@ object SelfCheck {
         delay(3_000)                                        // the 2.0 s grace
         settle(shell, "grace")
         check("notification takes focus after the grace", shell.notifications.focused)
-        shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS)    // no-op by default (§4.5, 2026-08-30)
+        shell.postGesture(EvenHubMsg.EV_RING_LONG_PRESS)    // no-op by default (§4.5)
         settle(shell, "notice-long-press")
         check("a long-press does not dismiss the focused notice (default off)", shell.notifications.active)
         delay(1_000)                                        // the chord window expires
@@ -477,14 +475,14 @@ object SelfCheck {
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)       // silent -> Main
         settle(shell, "wake")
 
-        // ---- Tmux and Files: their own functions (the script method is near the JVM's 64 KB limit; stage M of S1-3)
+        // ---- Tmux and Files: their own functions (the script method is near the JVM's 64 KB limit)
         tmuxChecks(shell, transport, tmuxWin, tmuxScripted)
         filesChecks(shell, filesWin)
 
         torrentsChecks(shell, transport, torrentsWin, torrentsScripted)
 
-        // ---- Music (MUSIC.md): the NOW PLAYING root (2026-09-03 — the queue
-        // became a menu level), browse → artist → play through the set menu,
+        // ---- Music (MUSIC.md): the NOW PLAYING root (the queue is a menu
+        // level), browse → artist → play through the set menu,
         // the queue level and its row menu, Ask through the keyboard (a replica
         // line commits the draft), lyrics, and the track-change notice off-screen
         repeat(4) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // Reader → Tmux → Files → Torrents → Music
@@ -514,7 +512,7 @@ object SelfCheck {
         val inkCard = Pack.inkFraction(shell.comp.composed)
         check("Music Now Playing ink <= 15% (was ${"%.1f".format(inkCard * 100)}%)", inkCard <= 0.15)
         check("the summary reads the player", musicWin.summary().line.startsWith("playing · "))
-        // the QUEUE is a menu level now (2026-09-03), and its rows keep the row menu
+        // the QUEUE is a menu level, and its rows keep the row menu
         musicMenu("Queue")
         awaitTrue("the queue level opens") { musicWin.title().startsWith("queue") && musicWin.levelDepth() == 2 }
         settle(shell, "music-queue")
@@ -579,8 +577,7 @@ object SelfCheck {
             check("Music Mode swallows tap/scroll/long-press at $h", shell.exclusiveMode && !shell.menuIsOpen && !shell.switcherIsOpen)
             // advance the queue WHILE the mode is on: the card, the queue peek
             // and the PC badge all repaint as DELTAS, and the truth oracle in
-            // settle() then sees whatever they ink outside their own rects —
-            // which is exactly how the 2026-09-05 card overrun was found
+            // settle() then sees whatever they ink outside their own rects
             val mmTrack = musicPlayer.state.entry?.qid
             musicPlayer.next()
             awaitTrue("the queue advanced inside Music Mode ($h)") { musicPlayer.state.entry?.qid != mmTrack }
@@ -609,11 +606,11 @@ object SelfCheck {
 
         typeLadderTopEnd(shell, settingsRecord, musicWin, musicPlayer) { label -> musicMenu(label) }
 
-        // ---- §41: the texture cache on EVERY plane — its own function: the
+        // ---- the texture cache on EVERY plane — its own function: the
         // script method had reached the JVM's 64 KB limit
         cachedTextChecks(shell, reader, flushFails, contract)
 
-        // ---- POP P7: the popover family in one leg (its own function: the 64 KB limit)
+        // ---- the popover family in one leg (its own function: the 64 KB limit)
         popoverChecks(shell)
 
         // ---- persistence round trip: leave a BOOK open, restart, land back in it
@@ -625,13 +622,12 @@ object SelfCheck {
         awaitTrue("reopening a book mid-session restores its position (§9.1)") {
             (reader.summary().progress ?: 0.0) > 0.0
         }
-        // §16.4a: per-book sub-records, `book.<id>` (the only records Reader writes; the migration's `conv` ledger went
-        // with it in L1 C5)
+        // per-book sub-records, `book.<id>` (the only records Reader writes)
         val posBefore = reader.saveSubState().filterKeys { it.startsWith("book.") }.toString()
         shell.stop()
-        torrentsWin.detach()                                // the stack-stop rule, mirrored (review P1)
+        torrentsWin.detach()                                // the stack-stop rule, mirrored
         musicWin.detach()
-        pc.stop(shell)                                      // S1-3 B16: the stop leaves the record's source and its alerts
+        pc.stop(shell)                                      // the stop leaves the record's source and its alerts
 
         val persistence2 = Persistence(tmp.resolve("state.json"))
         val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -645,10 +641,10 @@ object SelfCheck {
         shell2.register(wm.damage.core.windows.torrents.TorrentsWindow(text, ScriptedTorrents(), scope2))
         val musicLib2 = ScriptedMusic()
         shell2.register(wm.damage.core.windows.music.MusicWindow(text, musicLib2, wm.damage.core.windows.music.SimMusicPlayer(musicLib2), scope2))
-        // the restarted session's flushes and faults count too (2026-09-16 review): the collector
-        // was registered once, on the FIRST transport, so five windows, the whole restore path and
-        // the pair the oracle is deliberately re-pointed at below contributed nothing to
-        // `flushFails` or `faults` — a `mirror/decode` fault per flush there was invisible
+        // the restarted session's flushes and faults count too: a collector registered once, on the
+        // FIRST transport, would leave five windows, the whole restore path and the pair the oracle
+        // is deliberately re-pointed at below out of `flushFails` and `faults` — a `mirror/decode`
+        // fault per flush there would be invisible
         scope2.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             transport2.events.collect {
                 when (it) {
@@ -660,9 +656,9 @@ object SelfCheck {
         }
         shell2.start()
         if (cached) shell2.updateSettings { it.copy(cachedText = "on") }
-        // the oracle follows the LIVE pair (review §30): left pointing at the
-        // stopped shell and its sim, every settle after the restart was either
-        // skipped or compared a stopped shell against its own frozen glass —
+        // the oracle follows the LIVE pair: left pointing at the stopped shell
+        // and its sim, every settle after the restart would be either skipped
+        // or compare a stopped shell against its own frozen glass —
         // a free pass over the whole restored session
         oracleSim = sim2
         oracleShell = shell2
@@ -677,8 +673,7 @@ object SelfCheck {
 
         check("no failed flushes anywhere (were ${flushFails.get()})", flushFails.get() == 0)
         check("no transport faults (decode/fid/session, were ${faults.get()})", faults.get() == 0)
-        // both sims, both arms (2026-09-16 review: one of two simulators and one of two arms were
-        // read, though the per-lens model is exactly where §61.1 item 3 lived)
+        // both sims, both arms (a per-lens defect shows on one arm alone)
         val flags = buildMap {
             for ((who, sm) in listOf("first" to sim, "restarted" to sim2))
                 for (arm in Arm.entries) {
@@ -690,14 +685,14 @@ object SelfCheck {
         check("the per-lens truth oracle ran on every settled surface (was $oracleRuns)", oracleRuns >= 100)
         if (contract >= 2) {
             // the transport arming DRAW2 does not mean a single v2 op was EMITTED: a session that
-            // fell back to v1 shapes passed all 462 checks. `OracleWalkTest` requires a partial
-            // transfer for the same reason (2026-09-16 review).
+            // falls back to v1 shapes would pass every other check. `OracleWalkTest` requires a partial
+            // transfer for the same reason.
             check("the contract-2 session actually emitted v2 ops (partial transfers: $v2Ops)", v2Ops > 0)
         }
         scope.cancel()
     }
 
-    /** The Tmux part of [script], moved out unchanged (S1-3's merge): the script method is near the JVM's 64 KB limit. */
+    /** The Tmux part of [script]: the script method is near the JVM's 64 KB limit. */
     private suspend fun tmuxChecks(shell: Shell, transport: SimTransport, tmuxWin: wm.damage.core.windows.tmux.TmuxGlasses,
                                    tmuxScripted: ScriptedTmux) {
         // ---- Tmux (TMUX.md): sessions -> live grid -> history -> keys ->
@@ -757,9 +752,8 @@ object SelfCheck {
         settle(shell, "main-to-reader-row")
     }
 
-    /** The Files part of [script], moved out unchanged (S1-3's merge): the script method is near the JVM's 64 KB limit. */
     /**
-     * POP P7 (the selfcheck's leg): the popover family on one run — a menu; a confirm that asks twice, cancelled at its second step;
+     * The popover family on one run — a menu; a confirm that asks twice, cancelled at its second step;
      * a card from Claude (`noticeFromRecord` + `DeckFetch.local`) opened from its notice, a notch inside its body; an ask, a notice
      * arriving beneath it (its `+1`), the ask answered with Done and the notice then in focus. Each step settled, so the oracle judges
      * it on the run's contract; the grace stepped by hand ([Shell.graceByHand]), never a fixed wait.
@@ -768,7 +762,7 @@ object SelfCheck {
         toWindow(shell, "reader")
         val fetchWas = shell.deckFetch
         shell.graceByHand = true                                      // set before any box of the leg arrives
-        // POP P7G (the P7 review's item 1): the leg's card read by a local fetch ATTACHED to the shell's sink, as the scenes'
+        // the leg's card read by a local fetch ATTACHED to the shell's sink, as the scenes'
         // (`Snapshot`) and both hosts' are — a fetch set but not attached logs "came while no shell was attached" and the card
         // never lands; detached and closed in `finally`
         val fetch = wm.damage.core.app.DeckFetch.local { s -> if (s == "decks/i1") Snapshot.snapLongCard("i1") else null }
@@ -858,8 +852,9 @@ object SelfCheck {
         }
     }
 
+    /** The Files part of [script]: the script method is near the JVM's 64 KB limit. */
     private suspend fun filesChecks(shell: Shell, filesWin: wm.damage.core.windows.files.FilesWindow) {
-        // ---- Files (Adam's first conversion, 2026-09-01): locations →
+        // ---- Files: locations →
         // tap-is-a-menu grammar → viewers, against the deterministic SC root
         repeat(2) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // Reader → Tmux → Files
         settle(shell, "main-to-files-row")
@@ -908,7 +903,7 @@ object SelfCheck {
     }
 
     /**
-     * The TYPE LADDER'S TOP END (review 2026-09-05). Every "measured vs
+     * The TYPE LADDER'S TOP END. Every "measured vs
      * guessed" defect this project has shipped is invisible at 100 % and
      * obvious at 130 %: the Music Mode card's bottom row inked past its own
      * rect at 100 %, the Games lens ladder and the history band did the same
@@ -990,7 +985,7 @@ object SelfCheck {
             // …at a REDUCED height, where the status bar's bottom is not the
             // panel's: at 480 an overflowing chrome line is clipped away by
             // the surface edge and looks fine; at 288 those rows land on real
-            // panel nobody damages (review 2026-09-05)
+            // panel nobody damages
             check("the record takes the tallest face at 130 % and 288", setSettings(settingsRecord,
                 wm.damage.core.shell.ShellSettings(fontScale = 1.3, fontFace = "Alegreya", heightMode = 288)))
             awaitTrue("288 applied") { shell.layout.safe.h == 288 }
@@ -1005,7 +1000,7 @@ object SelfCheck {
                     settle(shell, "alegreya130-288-$id-cancel")
                 }
             }
-            // P3bF: a notice with an action here, the tallest face over the smallest height — its box is the largest there is:
+            // a notice with an action here, the tallest face over the smallest height — its box is the largest there is:
             // at rest, the cursor on the action, the tap (no door on the PC: said on the row); the oracle judges each settle
             shell.postNotice(wm.damage.core.shell.Notifications.Notice("DAMAGE · bastion", "rows", "Grey tank nearly full, empty it at the next dump station", "14:32",
                 gatedBy = "Bastion", actions = listOf(wm.damage.core.shell.Notifications.HostAction("ack", "Acknowledge", "grey_full/3"))))
@@ -1016,7 +1011,7 @@ object SelfCheck {
             settle(shell, "alegreya130-288-rows-cursor")
             shell.postGesture(EvenHubMsg.EV_CLICK)
             settle(shell, "alegreya130-288-rows-tap")
-            // POP P7c (item 0): asked at a settled moment and again where the loop was not idle — a null is no answer (P7H's form)
+            // asked at a settled moment and again where the loop was not idle — a null is no answer
             val said = askSettled(SETTLED_ASK_MS, shell::isQuiescent) { shell.sampleIdle { shell.notifications.rowWords["ack"] ?: "" } }
             check("a notice's action with no door on this device says so on its row" +
                 (if (said == null) " (the loop was not idle at any ask in ${SETTLED_ASK_MS / 1000} s — ${shell.quiescenceReport()})" else ""),
@@ -1059,7 +1054,7 @@ object SelfCheck {
      */
     private suspend fun feedChecks(shell: Shell, transport: SimTransport,
         feedWin: wm.damage.core.windows.feed.FeedWindow, feedScripted: wm.damage.core.windows.feed.ScriptedFeed) {
-        // ---- Feed (FEED.md, 2026-09-09): the source list, one tap opens, the
+        // ---- Feed (FEED.md): the source list, one tap opens, the
         // Document's tap is the actions level, comments, the flag, a comic, the
         // archive with the keyboard jump, and the new-item notice behind its row
         /** Rest the source cursor on the row NAMED [id] — by identity, never by counting. */
@@ -1087,7 +1082,7 @@ object SelfCheck {
         shell.postGesture(EvenHubMsg.EV_CLICK)                          // one tap opens
         awaitTrue("the article opens") { feedWin.title() == "article" && feedScripted.ops.any { it.startsWith("article:") } }
         settle(shell, "feed-article")
-        // build S1-3 B6: the read mark is the record's (an op of the open, through the window's source)
+        // the read mark is the record's (an op of the open, through the window's source)
         awaitTrue("one tap opens and marks read") { wm.damage.core.windows.feed.FeedCore.readOf(feedWin.source.state(), "popular").isNotEmpty() }
         val inkFeedArticle = Pack.inkFraction(shell.comp.composed)
         check("Feed article ink <= 25% (was ${"%.1f".format(inkFeedArticle * 100)}%)", inkFeedArticle <= 0.25)
@@ -1135,7 +1130,7 @@ object SelfCheck {
         transport.injectText("7")                                       // a replica line commits the draft
         awaitTrue("page 7 opens") { feedWin.title() == "8bt 7" }
         settle(shell, "feed-binge-7")
-        awaitTrue("the archive position is a record") {      // B6: sent at the shell's save point
+        awaitTrue("the archive position is a record") {      // sent at the shell's save point
             wm.damage.core.windows.feed.FeedCore.bingeOf(feedWin.source.state().itemNamed("binge.8bt")?.value)?.ep == 7
         }
         shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)                   // → root
@@ -1145,7 +1140,7 @@ object SelfCheck {
         delay(500)
         check("no notice while Notify · Reddit is off", !shell.notifications.active)
         shell.services.runOnShell { feedWin.appSettings().first { it.name == "Notify · Reddit" }.apply("on") }
-        // B2: the PC's core reads the row from the record when it raises
+        // the PC's core reads the row from the record when it raises
         awaitTrue("Notify · Reddit reached the record") {
             wm.damage.core.windows.feed.FeedCore.bool(feedWin.source.state().itemNamed("notify.reddit")?.value) == true
         }
@@ -1163,13 +1158,12 @@ object SelfCheck {
     /**
      * TORRENTS (`TORRENTS.md`): transfers → menu → details, browse → listing →
      * torrent page → add behind its confirm, search through the §4.8 keyboard,
-     * the done edge as a notification. Split out of `script` on 2026-09-09:
-     * that function reached the JVM's 64 KB method limit when the Feed walk
-     * joined it (Games had already been moved out for the same reason).
+     * the done edge as a notification. Its own function: `script` is at the
+     * JVM's 64 KB method limit.
      */
     private suspend fun torrentsChecks(shell: Shell, transport: SimTransport,
         torrentsWin: wm.damage.core.windows.torrents.TorrentsWindow, torrentsScripted: ScriptedTorrents) {
-        // ---- Torrents (TORRENTS.md, 2026-09-01): transfers → menu → details,
+        // ---- Torrents (TORRENTS.md): transfers → menu → details,
         // browse → listing → torrent page → add behind its confirm, search
         // through the §4.8 keyboard, the done edge as a notification
         repeat(3) { shell.postGesture(EvenHubMsg.EV_SCROLL_BOTTOM) }   // Reader → Tmux → Files → Torrents
@@ -1264,8 +1258,7 @@ object SelfCheck {
 
     private suspend fun gamesChecks(shell: Shell, gamesWin: wm.damage.core.windows.games.GamesWindow) {
         // Walk Main by COMMITTING and checking, never by counting rows: the
-        // row order is the registration order and one new window shifts every
-        // count (the 2026-09-03 menu-row lesson, applied to Main).
+        // row order is the registration order and one new window shifts every count.
         suspend fun gamesRow(label: String) {
             for (k in 0 until 8) {
                 settle(shell, "games-row-$label")
@@ -1279,7 +1272,7 @@ object SelfCheck {
         // not against a hand-picked pitch. Both of these shipped wrong once:
         // the standings lens stacked three lines 16 px apart under fonts whose
         // ink is 23 and 20, and the history band used a 14 px pitch under a
-        // face whose ink is 17 (the live session and review pass 3, 2026-09-04).
+        // face whose ink is 17.
         run {
             val tx = AwtText()
             fun ink(px: Int, bold: Boolean = false) =
@@ -1353,8 +1346,7 @@ object SelfCheck {
 
     /** Walk Main by COMMITTING and checking, never by counting rows: the row
      *  order is the registration order and one new window shifts every count
-     *  (the 2026-09-03 menu-row lesson, applied to Main — adding Games broke
-     *  two Reader checks that counted notches). */
+     *  (a check that counts notches breaks when a window is added). */
     private suspend fun toMain(shell: Shell) {
         var guard = 0
         while (shell.currentWindowId() != null && guard++ < 10) {
@@ -1365,7 +1357,7 @@ object SelfCheck {
 
 
     /**
-     * §41: the texture cache on EVERY plane, with the real faces and the real
+     * The texture cache on EVERY plane, with the real faces and the real
      * windows, the truth oracle on every settle — fonts and icons go up,
      * rows/lines/chrome/icons ship as draws behind per-lens copies, and belief
      * must equal glass must equal truth at every rung of the depth ladder.
@@ -1390,7 +1382,7 @@ object SelfCheck {
         shell.postGesture(EvenHubMsg.EV_CLICK)
         awaitTrue("the book opens under the cache") { reader.levelDepth() >= 2 }
         settle(shell, "cache-book")
-        // §66: on a contract-2 session the book's next strip is staged in the cache's reserve and
+        // on a contract-2 session the book's next strip is staged in the cache's reserve and
         // proven before the notches below; the gate is the observable itself — a notch that shipped
         // a mode-17 draw from a staged record, counted where the flush is assembled
         val stagedBefore = shell.stagedRectsShipped
@@ -1412,7 +1404,7 @@ object SelfCheck {
         settle(shell, "cache-main-again")
         val served = shell.cachedRectsShipped - servedBefore
         check("the cache served rects on real surfaces under the oracle (served $served)", served > 20)
-        // `HANDOFF.md` §73: a face is packed with what it has drawn and gains the rest in place.
+        // a face is packed with what it has drawn and gains the rest in place.
         // Counted, because nothing above would notice the path going unexercised: with no face
         // ever shown a new character, every extension, promotion and table patch would go unrun
         // while the oracle stayed green on the pixels the host drew instead. The gate is the
@@ -1430,11 +1422,11 @@ object SelfCheck {
     }
 
     /**
-     * `HANDOFF.md` §73, the upstream contract's half: a face gains glyphs IN PLACE through mode 12
+     * The upstream contract's half: a face gains glyphs IN PLACE through mode 12
      * (records appended, 2-byte table entries rewritten at byte offsets) under the oracle, with the
      * real faces. The contract-1 pass turns the cache on only at its end, after every face has
-     * drawn all it will, so nothing there ever gained a glyph (0 promotions, printed and not
-     * gated, until this step) and the v1 patch path ran under two unit pins and one vector only.
+     * drawn all it will, so nothing there gains a glyph (0 promotions, printed and not
+     * gated), and without this step the v1 patch path would run under two unit pins and one vector only.
      * Here the cache goes on at boot with Main's characters alone, and Settings is opened: its
      * rows show the faces Main packed many characters they have not drawn. Leaves the shell as it
      * found it — cache off, Main, the cursor on the first row, Settings' own cursor where it was.
@@ -1482,11 +1474,10 @@ object SelfCheck {
         kotlin.math.abs(Pack.inkFraction(shell.comp.composed) - expected) < 0.005
 
     /** Bounded quiescence wait — a hang is a loud failure here, not a silent one. Returns the ONE
-     *  evaluation that decided it (`HANDOFF.md` §27.6, §62.5): asking again afterwards fails a
+     *  evaluation that decided it: asking again afterwards fails a
      *  settle that had already succeeded, because anything arriving in the gap between the two
-     *  reads counts against it — and the atlas read-back answers asynchronously (2026-09-15, the
-     *  third review: the contract-2 pass of this selfcheck failed its boot check on exactly that,
-     *  and nothing was wrong with the shell). */
+     *  reads counts against it — and the atlas read-back answers asynchronously (the contract-2
+     *  pass's boot check would fail on exactly that with nothing wrong with the shell). */
     private suspend fun settle(shell: Shell, label: String, maxMs: Long = 15_000): Boolean {
         val t0 = System.currentTimeMillis()
         while (true) {
@@ -1517,11 +1508,11 @@ object SelfCheck {
 }
 
 /**
- * Build S1-3 B16: Feed and Tmux in `--selfcheck` as the PC runs them — ONE scratch PC record in the run's temp
+ * Feed and Tmux in `--selfcheck` as the PC runs them — ONE scratch PC record in the run's temp
  * directory, into whose notice record the PC's cores raise (Tmux's waiting session, Feed's new item), shown by this
- * shell's one mirror, so the alert and notice checks walk the service's path; Tmux's presenter over it. (The merge of
- * S1-3's lanes: each lane had made a record and a mirror of its own, and the second `noticeInput` replaced the first,
- * so a dismissed Tmux alert went to Feed's record.) A class of its own: the script's one method is near the JVM's size
+ * shell's one mirror, so the alert and notice checks walk the service's path; Tmux's presenter over it. (A record and a
+ * mirror for each would not do: the second `noticeInput` would replace the first, so a dismissed Tmux alert would go
+ * to Feed's record.) A class of its own: the script's one method is near the JVM's size
  * limit.
  */
 private class PcOnRecord(text: wm.damage.core.text.TextRasterizer, scripted: ScriptedTmux,

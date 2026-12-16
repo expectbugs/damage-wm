@@ -50,7 +50,7 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.EvenHubMsg
 
 /**
- * `desktop --popover-check DIR` (POP P7; `POPOVER.md` §3.9, §7). Context for the reader: Adam's own glasses on his own
+ * `desktop --popover-check DIR` (`POPOVER.md` §3.9, §7). Context for the reader: Adam's own glasses on his own
  * firmware fork; this opens every kind of popover box on the simulator's model of the glasses and prices what each
  * gesture sends — nothing contacts a device.
  *
@@ -60,8 +60,8 @@ import wm.damage.core.wire.EvenHubMsg
  * on contract 2 and on contract 1, with Cached text on and off: its open, a notch inside it, its dismiss. One line a case
  * in `DIR/popover-check.txt` and on stdout: the open's first flush, the flushes after it, the notch's and the dismiss's
  * first flush, each with its size band's median time (modeled, `REMINDER.md`'s LE 2M table), and `held`, `FAILED: …`,
- * `no bound in §3.9` or `not judged: contract 1`. Judged on contract 2 with Cached text on, by §3.9 as the lead ruled (P7
- * ruling 2; P7G, D256 ruling 2): a text-only open's first flush at most 1,024 B; a notch inside a box — a body's line or a
+ * `no bound in §3.9` or `not judged: contract 1`. Judged on contract 2 with Cached text on, by §3.9: a
+ * text-only open's first flush at most 1,024 B; a notch inside a box — a body's line or a
  * cursor's row — at most 500 B; a dismiss at most 3,072 B. A box opened by a row of another box: the flush that closes the
  * first is judged as a dismiss and the new box as an open — by its own first flush where the two go apart (an answer that
  * lands after the menu's close), by the sub-messages that reach into its own rect where both ride one flush (a confirm
@@ -75,7 +75,7 @@ import wm.damage.core.wire.EvenHubMsg
  * ack's mean) is wall-clock on the simulator and rides any flush that repaints the bar. A case is read on the first pass
  * whose figures equal the pass before it (a face gains the glyphs it draws over its first opens), at most [MAX_PASSES]. The
  * table holds no time and no path: two runs give equal files (`PopoverCheckTest`). Every read of the shell is taken on its loop
- * at a settled moment ([Rig.sample], POP P7H): an ask the loop answers "not idle" — a message on it then (on a settled shell a
+ * at a settled moment ([Rig.sample]): an ask the loop answers "not idle" — a message on it then (on a settled shell a
  * transport event about every 60 ms, the 5-s idle tick, Main's rest tick, a save: measured) — is settled and asked again,
  * never read as an answer.
  *
@@ -127,7 +127,7 @@ object PopoverCheck {
     internal fun caseKeys(): List<String> = CONFIGS.flatMap { (c, on) -> HEIGHTS.flatMap { h -> FIXTURES.map { f -> key(c, on, h, f.name) } } }
     private fun key(c: Int, on: Boolean, h: Int, name: String) = "c$c ${if (on) "on " else "off"} h$h ${name.padEnd(11)}"
 
-    /** A pin's seam (POP P7H): called around each of the rig's asks on the loop ([Rig.sample]) — [posted] false just before the
+    /** A pin's seam: called around each of the rig's asks on the loop ([Rig.sample]) — [posted] false just before the
      *  ask is posted, true once it is on the loop's queue and before its answer is read; [attempt] counts one sample's asks
      *  from 1. A pin holds the loop at the first call and puts a message behind the ask at the second (`PopoverCheckTest`). */
     internal fun interface AtAsk { fun at(shell: Shell, what: String, attempt: Int, posted: Boolean) }
@@ -215,7 +215,7 @@ object PopoverCheck {
         private fun menu() = MenuSurface.Spec("build-notes.txt", ROWS.map { MenuSurface.Item(it) }, onCommit = { i ->
             val s = services ?: return@Spec
             when (ROWS[i]) {
-                CARD -> s.openCard(CARD_ADDRESS, this) {}                     // Files' `Claude` location's door (POP P6c)
+                CARD -> s.openCard(CARD_ADDRESS, this) {}                     // Files' `Claude` location's door
                 STATS -> s.runOnShell { s.openMenu(DeckSpec("Stats", STATS_BLOCKS), this) }   // the answer lands later (Files' Stats)
                 RENAME -> s.openConfirm(Confirm("Rename this file?", "build-notes.txt becomes tonight.txt in the same folder.", "Rename"), this) {}
                 DELETE -> s.openConfirm(Confirm("Delete forever?", "build-notes.txt and its two older versions are removed.", "Delete",
@@ -266,7 +266,7 @@ object PopoverCheck {
     }
 
     /**
-     * POP P7G (D256 ruling 1): the link as the shell reads it, its measured terms held at [LinkState]'s defaults — on the
+     * The link as the shell reads it, its measured terms held at [LinkState]'s defaults — on the
      * simulator the ack's mean, the rate, the floor and the transfer term follow the wall clock, and the status bar's readout
      * (`Shell.chromeState`'s `thru`) and the link's pacing read them. Everything else is the transport's own, read through.
      */
@@ -366,7 +366,7 @@ object PopoverCheck {
             }
         }
 
-        /** POP P7H: [block] read on the loop at a settled moment. A null from [Shell.sampleIdle] is the loop not idle at the ask
+        /** [block] read on the loop at a settled moment. A null from [Shell.sampleIdle] is the loop not idle at the ask
          *  (a message on it then: a transport event, a timer's tick, a save) — never an answer: settled and asked again, each
          *  ask one evaluation. Bounded and loud. */
         suspend fun <T : Any> sample(what: String, block: () -> T): T {

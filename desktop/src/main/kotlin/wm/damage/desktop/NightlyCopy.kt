@@ -30,13 +30,13 @@ import wm.damage.core.util.UncaughtRecord
 
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
- * his own network. This is the PC's nightly copy of its own state files to a folder Adam names
- * (build W, R6 §6; the lead's decision A.2), so a lost disk or a bad write costs at most a day.
+ * his own network. This is the PC's nightly copy of its own state files to a folder Adam names,
+ * so a lost disk or a bad write costs at most a day.
  *
- * **What is copied — these and nothing else** (dec. A.2): from the data directory `state.json`,
+ * **What is copied — these and nothing else**: from the data directory `state.json`,
  * `state.json.bad`, `torrents.json`, `alerts.json`, `uncaught-pending.txt`, the PC record `record.json` and the web
- * interface's device table `devices.json` (build S1-1 P4 and P6, dec. D.1 and E.5: Reader's places live in the record
- * from this build, and a restored table keeps his approvals; never `local.secret`; never the sequence file, so a
+ * interface's device table `devices.json` (Reader's places live in the record,
+ * and a restored table keeps his approvals; never `local.secret`; never the sequence file, so a
  * restored record is seen as a restore, and never the operation log, which is replayed into the record and
  * can be large); the rules file (at the
  * configured `haRulesFile`) as `bastion-rules.json`; the feed's `sources/` and `binge/` folders (the
@@ -45,7 +45,7 @@ import wm.damage.core.util.UncaughtRecord
  * `trash/`, `config.json`, the caches, the cookies, the lock and the staged APK are never copied:
  * the list above is an allowlist, so nothing is excluded by name.
  *
- * **How** (R6 §6): into `<backupDir>/damage-YYYYMMDD-HHMMSS.partial/`, renamed to
+ * **How**: into `<backupDir>/damage-YYYYMMDD-HHMMSS.partial/`, renamed to
  * `damage-YYYYMMDD-HHMMSS` when whole. A file with the previous copy's size and modification time
  * is hard-linked to it, else copied with its attributes; a failed link falls back to a copy, said
  * once per run. **The configured folder is never created**: a missing one refuses the copy (an
@@ -92,16 +92,16 @@ class NightlyCopy(
     /** When the running copy started; 0 = none running. */
     private val runningSince = AtomicLong(0)
 
-    /** R-b H1: told on the copy's thread at each run's end, good or failed (the health record reads [last] again). */
+    /** Told on the copy's thread at each run's end, good or failed (the health record reads [last] again). */
     @Volatile var onRunEnd: (() -> Unit)? = null
 
-    /** R-b H1: a copy, by its folder's name and the instant the name stamps. */
+    /** A copy, by its folder's name and the instant the name stamps. */
     data class Copy(val name: String, val at: Long)
 
-    /** R-b H1: the newest copy, or null when the folder holds none. Lists the folder (disk); throws when it cannot. */
+    /** The newest copy, or null when the folder holds none. Lists the folder (disk); throws when it cannot. */
     fun last(): Copy? = copies().lastOrNull()?.let { p -> stampOf(p.fileName.toString())?.let { Copy(p.fileName.toString(), it) } }
 
-    /** R-b H1: when the running copy started, and when the one catch-up is due; null for none. In memory. */
+    /** When the running copy started, and when the one catch-up is due; null for none. In memory. */
     val running: Long? get() = runningSince.get().takeIf { it != 0L }
     val catchUpDue: Long? get() = catchUpAt
 
@@ -170,7 +170,7 @@ class NightlyCopy(
     internal fun launchRun(why: String) {
         val now = clock()
         if (!runningSince.compareAndSet(0, now)) {
-            // X4: a copy stalled on a disk that hangs is an alert, not only a log line; its end (a good copy) clears it
+            // a copy stalled on a disk that hangs is an alert, not only a log line; its end (a good copy) clears it
             val text = "Nightly copy: the copy running since ${hhmm(runningSince.get())} has not ended. No new copy is made."
             Log.e(TAG, "nightly copy ($why) skipped: $text")
             raise(text)
@@ -329,7 +329,7 @@ class NightlyCopy(
     }
 
     /** The two files' modification times at MICROSECOND precision: a copy with its attributes keeps only
-     *  microseconds on this JDK (measured on beardos' xfs, 2026-11-13: the source's 14:32:14.578125415 became
+     *  microseconds on this JDK (measured on beardos' xfs: the source's 14:32:14.578125415 became
      *  14:32:14.578125000), so a nanosecond compare would never link. */
     private fun sameTime(a: Path, b: Path): Boolean =
         Files.getLastModifiedTime(a, LinkOption.NOFOLLOW_LINKS).to(TimeUnit.MICROSECONDS) ==

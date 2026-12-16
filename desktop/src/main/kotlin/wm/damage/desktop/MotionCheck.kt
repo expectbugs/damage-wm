@@ -25,7 +25,7 @@ import wm.damage.core.wire.DamageMsg
 import wm.damage.core.wire.Pb
 
 /**
- * `desktop --motion-check DIR` (build C1, decision A.15; `FORK.md` Phase 3: "renders a program tick by tick to a strip
+ * `desktop --motion-check DIR` (`FORK.md` Phase 3: "renders a program tick by tick to a strip
  * for eyeballing before it goes to glass"). Context for the reader: Adam's own glasses on his own firmware fork; this
  * plays the feel session's test programs ([TestPrograms]) on the simulator's model of the engine and draws what each
  * lens shows after every step.
@@ -38,26 +38,26 @@ import wm.damage.core.wire.Pb
  * does not hold: every message is taken by both lenses; RIGHT's one notify says the last step was drawn with T steps
  * drawn and none folded; after the last step nothing is planned and each lens shows exactly the shadow (END, §5.6).
  *
- * K1-1: and Main's Scroll effects ([MainLocalCheck.effectStrips]: each effect's notch from the middle row both ways and
+ * And Main's Scroll effects ([MainLocalCheck.effectStrips]: each effect's notch from the middle row both ways and
  * the wrap where Main wraps, at the four heights on 256 KiB, fired through the simulator's input hook, the desktop's own
  * faces) as `DIR/scroll-<effect>-h<height>-<notch>.png` and `.txt` beside `DIR/scroll-staging.txt` — the lead's look before
- * Adam's; each case's checks (the last step and COMMIT's END against Main's paint) count as the programs' do. C3 FF: and the
+ * Adam's; each case's checks (the last step and COMMIT's END against Main's paint) count as the programs' do. And the
  * same at stage 5, `DIR/scroll-<effect>-h<height>-s5-<notch>`, on the fast DRAW path's fit (the wrap a ring fire at 288/352).
- * C3 X1DM1 (decisions BP (4)): and his sequences at 352, stage 5 ([MainLocalCheck.effectBursts]) — `DIR/scroll-<effect>-
- * h352-s5-burst` for None, Depth, Slide, Fall, Crush, Flip and (C3 DM-2a) Matrix (six notches down 230 ticks apart — 224 ms, the floor of the
- * stock scroll messages that reach the phone, not his fastest fires —, a pause, six up) and `-fast` and, C3 X2DM1a,
+ * And his sequences at 352, stage 5 ([MainLocalCheck.effectBursts]) — `DIR/scroll-<effect>-
+ * h352-s5-burst` for None, Depth, Slide, Fall, Crush, Flip and Matrix (six notches down 230 ticks apart — 224 ms, the floor of the
+ * stock scroll messages that reach the phone, not his fastest fires —, a pause, six up) and `-fast` and
  * `-fast45` for Depth and Crush (three notches down 120 or 45 ticks apart: his 100–150 ms gaps and his commonest under
  * 224 ms): one strip row a notch, every step, each with its `.txt` (where each notch was cut and the rows' travel left
  * there); their checks count as the strips' do.
- * C4 K3F: and the same at ladder stage 6 on a bit-12 build, Main on text rows (`scroll-<effect>-h352-s6-…`, the six effects
+ * And the same at ladder stage 6 on a bit-12 build, Main on text rows (`scroll-<effect>-h352-s6-…`, the six effects
  * that play on them, the fast three for Depth).
- * K1-2 stage 2: and a window's list in the window form ([WindowListCheck.strips]: Settings' Global, a ring list at every
+ * And a window's list in the window form ([WindowListCheck.strips]: Settings' Global, a ring list at every
  * height, stage 5, 256 KiB) — `DIR/scroll-list-<none|depth|slide|fall>-h<height>-<down|up>` (the notch from its middle row,
  * every step) beside `DIR/scroll-list-staging.txt`; their checks count as the strips' do.
  *
- * The bounds A.15 sets: `main` hands this the directory before the config is read, so nothing under `~/.damage` is
+ * The bounds: `main` hands this the directory before the config is read, so nothing under `~/.damage` is
  * read; no stack, transport, shell or scope is made, so no port is bound and no window opens (the JVM is set headless
- * first); the only files Damage writes are in DIR — the two per program and the scroll section's (K1-1). The scroll
+ * first); the only files Damage writes are in DIR — the two per program and the scroll section's. The scroll
  * strips draw Main's rows with the desktop's faces (AWT), and the JDK keeps its font configuration cache under the home
  * directory (`~/.java/fonts/<version>/`), creating or refreshing it there on first use: that one path is the JDK's.
  */
@@ -71,7 +71,7 @@ object MotionCheck {
     /** The gaps' entry in [PALETTE]. */
     private const val GAP_INDEX = 16
 
-    /** C3 X2DM1a: every strip's colours — entries 0..15 a lens level on Snapshot's lens tint, so a strip reads as the
+    /** Every strip's colours — entries 0..15 a lens level on Snapshot's lens tint, so a strip reads as the
      *  scenes do (v = level × 17: red ⌊0.16 v⌋, green min(255, ⌊1.05 v⌋), blue ⌊0.34 v⌋), entry [GAP_INDEX] the gaps
      *  between frames (0x502020: not a lens colour). */
     private val PALETTE: IndexColorModel = run {
@@ -82,7 +82,7 @@ object MotionCheck {
     }
 
     /** A strip's image, [w] × [h] px at one byte a pixel on [PALETTE] (a pixel is its lens level, or [GAP_INDEX]), filled
-     *  with the gaps. C3 X2DM1a: the RGB form, four bytes a pixel, did not fit the desktop test's default heap (a burst strip
+     *  with the gaps. The RGB form, four bytes a pixel, would not fit the desktop test's default heap (a burst strip
      *  is 12,012 × 7,154 px: 344 MB). */
     private fun stripImage(w: Int, h: Int): BufferedImage =
         BufferedImage(w, h, BufferedImage.TYPE_BYTE_INDEXED, PALETTE).also { (it.raster.dataBuffer as DataBufferByte).data.fill(GAP_INDEX.toByte()) }
@@ -96,7 +96,7 @@ object MotionCheck {
             val f = try { one(name, outDir, features, out) } catch (e: Exception) { listOf("$name: ${e.javaClass.simpleName}: ${e.message}") }
             failures += f
         }
-        // build K1-4a: the notice box's programs (the timer, the Fade and Slide arrivals), for the lead's look
+        // the notice box's programs (the timer, the Fade and Slide arrivals), for the lead's look
         for (style in wm.damage.core.motion.PopupPrograms.Style.entries) {
             failures += try { popup(style, outDir, features, out) } catch (e: Exception) { listOf("popup-${style.name.lowercase()}: ${e.javaClass.simpleName}: ${e.message}") }
         }
@@ -115,7 +115,7 @@ object MotionCheck {
         return 1
     }
 
-    /** Music's motion update, stage S (ruling D / 13): Scope's lane played at 1× on the model of a C3 build
+    /** Scope's lane played at 1× on the model of a C3 build
      *  ([wm.damage.core.windows.music.ScopeRehearsal]: the product's own builder and area layout, three stretches through
      *  the ring of areas), one strip per made-up scene — `DIR/music-scope-SCENE.png`, every third step and each stretch's
      *  last, the left lens above the right, the strip at true 1x — and its `.txt` (each step's place and checks). */
@@ -139,7 +139,7 @@ object MotionCheck {
         return failures
     }
 
-    /** Music's stages MUS-V1a, V1b and V1c: Bars, Mirror bars, Meter and Pulse played at 1x on the model of a C3 build
+    /** Bars, Mirror bars, Meter and Pulse played at 1x on the model of a C3 build
      *  ([wm.damage.core.windows.music.BarsRehearsal]: the product's own builders, three stretches through the ring of areas;
      *  beside the Wipe with the PC's face) — `DIR/music-bars-SCENE.png` and `music-mirror-*`, every third step and each
      *  stretch's last, the left lens above the right, at true 1x (`music-meter-*` for Meter, `music-pulse-*` for Pulse, each at its scene's disparity) — and its `.txt` (the set, T, the area writes, the checks). */
@@ -148,7 +148,7 @@ object MotionCheck {
         val line = wm.damage.core.windows.music.WipeRehearsal.scenes(AwtText())[1].line
         for (sc in wm.damage.core.windows.music.BarsRehearsal.scenes()) {
             val name = if (sc.mirror || sc.meter || sc.pulse) "music-${sc.name}" else "music-bars-${sc.name}"
-            // MUS-V1aF (review b 2): a scene's fault names that scene, and the rest still play
+            // a scene's fault names that scene, and the rest still play
             val r = try { wm.damage.core.windows.music.BarsRehearsal.play(sc, line = line) } catch (e: Exception) { failures += "$name: ${e.javaClass.simpleName}: ${e.message}"; continue }
             failures += r.failures.map { "$name: $it" }
             strip(outDir.resolve("$name.png"), r.frames.map { Triple(it.label, it.l, it.r) }, r.crop)
@@ -165,7 +165,7 @@ object MotionCheck {
         return failures
     }
 
-    /** Music's stage W: the lyric Wipe at 1x with the PC's face ([wm.damage.core.windows.music.WipeRehearsal]: the product's own
+    /** The lyric Wipe at 1x with the PC's face ([wm.damage.core.windows.music.WipeRehearsal]: the product's own
      *  planner and area layout), one strip per made-up scene — `DIR/music-wipe-SCENE.png`, every fifteenth step and each
      *  stretch's last, the left lens above the right — and its `.txt` (the areas' bytes and the checks). */
     private fun musicWipe(outDir: Path, out: java.io.PrintStream): List<String> {
@@ -189,15 +189,15 @@ object MotionCheck {
         return failures
     }
 
-    /** K1-1: Main's Scroll effects as strips (see the class's text); the failures. */
+    /** Main's Scroll effects as strips (see the class's text); the failures. */
     private fun scrollEffects(outDir: Path, out: java.io.PrintStream): List<String> {
-        // C3 DM-1: each strip written as its case is made (six effects' frames held at once passed the test's heap)
+        // each strip written as its case is made (six effects' frames held at once would pass the test's heap)
         val r = try { MainLocalCheck.effectStrips(AwtText()) { c -> LocalCheck.writeCase(outDir, c, out) } } catch (e: Exception) { return listOf("scroll effects: ${e.javaClass.simpleName}: ${e.message}") }
         Files.writeString(outDir.resolve("scroll-staging.txt"), r.table.joinToString("\n", postfix = "\n"))
         return r.failures
     }
 
-    /** K1-2 stage 2: a window's list in the window form as strips (see the class's text); the failures. */
+    /** A window's list in the window form as strips (see the class's text); the failures. */
     private fun windowLists(outDir: Path, out: java.io.PrintStream): List<String> {
         val r = try { WindowListCheck.strips(AwtText()) { c -> LocalCheck.writeCase(outDir, c, out) } } catch (e: Exception) { return listOf("window lists: ${e.javaClass.simpleName}: ${e.message}") }
         Files.writeString(outDir.resolve("scroll-list-staging.txt"), r.table.joinToString("\n", postfix = "\n"))
@@ -205,7 +205,7 @@ object MotionCheck {
     }
 
     /**
-     * C3 DW-0 (the DW spec §7.2): the switcher's wheel as the glasses draw it ([WheelCheck.strips]: the desktop's faces, height
+     * The switcher's wheel as the glasses draw it ([WheelCheck.strips]: the desktop's faces, height
      * 352, on a bit-11 build at stage 5 with a 256 KiB cache) — `DIR/wheel-d<D>-n<N>-<down|up|wrap-down|wrap-up>.png` (every
      * step, the left lens above the right, 1x; the frame before the notch first) and `DIR/wheel-d8-n9-burst.png` (his
      * sequence: six notches down at the ring's pace, a pause, six up; one row a notch), each with its `.txt`, and
@@ -234,13 +234,13 @@ object MotionCheck {
         return failures
     }
 
-    /** C3 X1W: the theme `--wheel-icons` reads — his, by `ThemeIcons`' own record (Papirus-Dark; the name is given, not read
+    /** The theme `--wheel-icons` reads — his, by `ThemeIcons`' own record (Papirus-Dark; the name is given, not read
      *  from xfconf) — and the one directory it reads it from. */
     private const val WHEEL_THEME = "Papirus-Dark"
     private val SYSTEM_ICONS = listOf(Path.of("/usr/share/icons"))
 
     /**
-     * C3 X1W (decisions BK (2)): `desktop --wheel-icons DIR` — the bytes of his nine windows' wheel cells (the desktop's faces,
+     * `desktop --wheel-icons DIR` — the bytes of his nine windows' wheel cells (the desktop's faces,
      * height 352, d 8; [WheelCheck.cellBytes]) painted with his theme's icons beside the drawn set's, and the block's at a
      * quarter's and an eighth's slack a cell, into `DIR/wheel-icons.txt` (and on [out]). The theme is read through
      * [ThemeIcons] from `/usr/share/icons` only, its bitmaps converted into `DIR/icons` (never `~/.damage/icons`); no config.
@@ -272,7 +272,7 @@ object MotionCheck {
         lines += "  the nine: ${drawn.cells.sumOf { it.encoded.size }} B -> ${themed.cells.sumOf { it.encoded.size }} B"
         lines += "the block (no spare slot; the rule, the item table and the programs' slot as built): a quarter's slack a cell (as built) " +
             "${drawn.block} B -> ${themed.block} B; an eighth's (MainStaging.segSlack) ${drawn.blockEighth} B -> ${themed.blockEighth} B"
-        // C3 DW-1a: the block's first staging at his settings — the bytes written (a slot's slack is not), and each write as
+        // the block's first staging at his settings — the bytes written (a slot's slack is not), and each write as
         // mode-19 messages of at most `Shell.STAGE_CHUNK` bytes of data with their deflated mode-25 form (an estimate: the
         // stage lane packs consecutive writes into one message, and the transport deflates one message at a time)
         val block = WheelCheck.Rig(AwtText(), 352, 9, 8, icons = theme).block(cells = themed.cells)
@@ -307,7 +307,7 @@ object MotionCheck {
         ImageIO.write(img, "png", file.toFile())
     }
 
-    /** C3 X1DM1: his sequences (see the class's text) — each strip and its text written as it is made; the failures. */
+    /** His sequences (see the class's text) — each strip and its text written as it is made; the failures. */
     private fun scrollBursts(outDir: Path, out: java.io.PrintStream): List<String> {
         val failures = ArrayList<String>()
         try {
@@ -327,7 +327,7 @@ object MotionCheck {
                 out.println("  ${if (b.failures.isEmpty()) "held" else "FAILED"}: ${b.name} -> ${b.name}.png, ${b.name}.txt")
             }
             MainLocalCheck.effectBursts(AwtText(), onBurst = write)
-            // C4 K3F: and at ladder stage 6 on a bit-12 build, Main on text rows — the effects that play on them
+            // and at ladder stage 6 on a bit-12 build, Main on text rows — the effects that play on them
             MainLocalCheck.effectBursts(AwtText(), effects = wm.damage.core.motion.ScrollEffects.ROWS_EFFECTS.toList(), fast = listOf(wm.damage.core.motion.ScrollEffect.DEPTH), rows = true, onBurst = write)
         } catch (e: Exception) { return failures + "scroll bursts: ${e.javaClass.simpleName}: ${e.message}" }
         return failures
@@ -457,7 +457,7 @@ object MotionCheck {
     }
 
     /**
-     * Build K1-4a: one notice program played over a stage holding the box as the programs' END (the shell's paint with
+     * One notice program played over a stage holding the box as the programs' END (the shell's paint with
      * the engine's timer: full ink, the bar whole) over a few rows, at disparity 0, in a 256 KiB cache with the records
      * and the capture where the shell puts them (the notice region), its text as blocks. An arrival is played with a hold of 2 steps (the
      * shell's is the rest of the 255 steps, replaced by the timer's PLAY at the arrival's end). Writes
@@ -543,29 +543,29 @@ object MotionCheck {
         return failures
     }
 
-    // ------------------------------------------------------------------------------- build C3, stage DP2
+    // ------------------------------------------------------------------------------- the transitions
     /** Every transition a shell plays: Select's six forward and as Back (reversed), Lock's four entering and leaving. */
     private val PLAYS: List<Triple<Transitions.Tier, Transitions.Effect, Boolean>> =
         Transitions.effectsOf(Transitions.Tier.SELECT).flatMap { listOf(Triple(Transitions.Tier.SELECT, it, false), Triple(Transitions.Tier.BACK, it, true)) } +
             Transitions.effectsOf(Transitions.Tier.LOCK).flatMap { listOf(Triple(Transitions.Tier.LOCK, it, false), Triple(Transitions.Tier.LOCK, it, true)) }
 
     /**
-     * Build C3, stage DP2: each transition played on the model of a C3 build at height 352, 450 ms / 10 frames
+     * Each transition played on the model of a C3 build at height 352, 450 ms / 10 frames
      * ([TransitionRehearsal]: the out half's PLAY, the arriving frame in two held batches, the in half by PLAY-AFTER),
      * written as `DIR/transition-TIER-EFFECT[-reversed].png` — every frame from the one before the PLAY to the in half's
      * last step, the left lens above the right, the 640 × 352 area at true 1x — and its `.txt`. Checks, each a failure: the
      * in half lands the arriving frame on both lenses (panel = shadow = the frame), the frame shows nothing of itself
-     * before the in half, RIGHT's two bodies say every step was drawn. C3 X4T item 5 (decisions AT (4)): Encode's strips
+     * before the in half, RIGHT's two bodies say every step was drawn. Encode's strips
      * are of the shell's NOT-compressed order (its in lists written after the out PLAY, [TransitionRehearsal]'s form); the
-     * shell's usual form puts them in the records' write, which changes no pixel. C3 MX2: Matrix's plays also at 480 and
+     * shell's usual form puts them in the records' write, which changes no pixel. Matrix's plays also at 480 and
      * at 8 steps a half ([STRIPS]).
      */
     /** One strip: its base name, the play, the area's height and the timing. */
     private class Strip(val name: String, val tier: Transitions.Tier, val e: Transitions.Effect, val rev: Boolean, val h: Int, val timing: Transitions.Timing,
-                        /** Stage A1: the Batman's emblem width when not the committed 160 px (the clip tries 200). */
+                        /** The Batman's emblem width when not the committed 160 px (the clip tries 200). */
                         val emblemW: Int = 0)
 
-    /** Every play at 352 and 450 ms / 10 frames (5 steps a half) under today's names; C3 MX2: and Matrix's plays at 352 and
+    /** Every play at 352 and 450 ms / 10 frames (5 steps a half) under their plain names; and Matrix's plays at 352 and
      *  480 at both of his step counts (5 and 8 a half, P 46), named `…-matrix[-reversed]-h<H>-s<steps>` (352 at 5 steps is
      *  the plain name). */
     private val STRIPS: List<Strip> get() {
@@ -576,7 +576,7 @@ object MotionCheck {
                 Strip("${base(t, e, rev)}-h$h-s${tm.steps}", t, e, rev, h, tm)
             }
         }
-        // stage A1 (`ANIM-A-spec.md` §2.1–§2.2, the brief's item 5): the Batman and CRT at 352 and 480, Select and Back, at
+        // the Batman and CRT at 352 and 480, Select and Back, at
         // 450 ms under Auto (their own fit: `Transitions.timingFor`), named `…-<id>[-reversed]-h<H>-<frames>f`; the Batman
         // also with a 200-px emblem (`-e200`)
         val a1 = PLAYS.filter { (t, e, _) -> t != Transitions.Tier.LOCK && (e == Transitions.Effect.BATMAN || e == Transitions.Effect.CRT) }.flatMap { (t, e, rev) ->
