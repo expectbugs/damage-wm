@@ -138,7 +138,8 @@ plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.
   between two of them at once — the leaving row at rest, the entering row in its cursor form, nothing else of the box
   moving — and the phone adopts the row from the report. The body's hidden lines, a tall row's stops, a row partly in
   sight and the wrap onto Done stay the phone's notches. A tap is reported, never depicted; the act is the phone's, on
-  its own row. A tick, the typed line or a moved pan stages the rows again (the phone draws meanwhile). A menu's rows are
+  its own row. A tick, the typed line, a row's new words (the card row's, when the card is not here or arrives) or a
+  moved pan stages the rows again (the phone draws meanwhile). A menu's rows are
   not bound; below stage 6 every notch is the phone's.
 - **An arrival never steals focus from an interactive popover** (rows or a text draft): it waits beneath
   the top, one step back and without focus, and takes focus at the grace after the top's close — `DESIGN.md` §4.5's arrival/focus language. The §4.5
@@ -280,9 +281,13 @@ exactly the open list) · `tools/damage-show --selftest` (the CLI's exit codes 0
 service on a loopback port it binds itself, in a temp data directory) · `python3 tools/lint.py` exits 0 · the
 batteries per `CLAUDE.md` · `AskBoundShellTest` (an ask's notch drawn by the glasses at every height with no pixel of
 the phone's in its rows, glass = truth; the list beneath CLEARed in the grace and named at the return; a tap acting on the
-phone's row; the keyboard over the ask a cover). None reads a refused
-flush's rollback over a notch's pending copy in a box's body (`RollbackAndBatchCapTest.rollbackAfterManyCopiesStaysBounded` reads
-a lost flush's rollback under slide copies) — P8's.
+phone's row, the notch after each tick drawn from the new block; the card row's new words staged again before the next
+notch, every frame of it on both lenses the picture before or the truth after; an ask taller than its box, its pan moved
+at the list's edge, a notch inside the moved pan adopted at the lit row and a tap acting on it; the keyboard over the ask
+a cover) · `RollbackAndBatchCapTest` (a lost flush's rollback under slide copies; a refused flush over a box body's notch
+copy — the flush that carries it, or an earlier one while the copy is declared or after it landed — and a declared copy
+in a round the hold loop takes back under a bound ask's held rows; boxes at disparity 0 and 4, glass = truth on both
+lenses).
 
 ## 8. Build order (as built)
 Built in stages, each landed on `main` with its record in `HANDOFF.md`, not in one pass: P1–P3 the modal stack, its

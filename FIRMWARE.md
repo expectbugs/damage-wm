@@ -3373,8 +3373,10 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   step at level 15. The leaving row is drawn at rest, the entering row in its cursor form; nothing else of the box
   moves (`MOTION.md` P5). **The edges are the phone's:** a notch past the first or last bound row — onto the body's
   hidden lines, a stop of a row taller than the pan, a row partly in sight, the wrap onto Done — is the list's edge,
-  drawn by the phone; where its pan moved, the list is staged again. Any row's picture changed (a tick, the typed line,
-  Done lit) is a new staging, the list withdrawn until it is counted. **Where it lies:** a holder in the resident map
+  drawn by the phone; where its pan moved, the list is staged again. Any row's picture changed (a row's words — the card
+  row's among them, which change in place when the card is not here or cannot open, and when it arrives —, a tick, the
+  typed line, Done lit) is a new staging, the list withdrawn until it is counted: the block is keyed on the ask, its
+  rows' words as wrapped, the picked set, whether Done takes an answer, the layout and the pan's top. **Where it lies:** a holder in the resident map
   (below), placed and evicting as a window's list; it leaves the map with its ask.
 - **Resident lists** (a window's list, at stage 6). *The area* is the bytes of Main's region from the END of Main's staging
   to the wheel block's base (the region's start while Main has no staging there; the place reserved for the block while

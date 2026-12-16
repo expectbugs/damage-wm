@@ -77,14 +77,15 @@ class RollbackAndBatchCapTest {
             return g
         }
 
-        /** Pixels the glasses draw by themselves (a motion's END): [src]'s inside [r] written into the lens's panel. */
+        /** Pixels the glasses draw by themselves (a motion's END): [src]'s inside [r] written into the lens's shadow (the
+         *  display allocation a step draws in) and presented on its panel. */
         fun paintPanel(left: Boolean, r: Rect, src: Gray8) = synchronized(sim) {
             val ctx = if (left) sim.left else sim.right
-            for (y in r.y until r.bottom) for (x in r.x until r.right) {
+            for (buf in listOf(ctx.shadow, ctx.panel)) for (y in r.y until r.bottom) for (x in r.x until r.right) {
                 val i = y * ctx.stride + (x shr 1)
                 val v = Pack.level(src[x, y]) and 0x0F
-                val b = ctx.panel[i].toInt() and 0xFF
-                ctx.panel[i] = (if (x and 1 == 0) (b and 0x0F) or (v shl 4) else (b and 0xF0) or v).toByte()
+                val b = buf[i].toInt() and 0xFF
+                buf[i] = (if (x and 1 == 0) (b and 0x0F) or (v shl 4) else (b and 0xF0) or v).toByte()
             }
         }
 
