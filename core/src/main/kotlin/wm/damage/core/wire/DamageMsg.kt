@@ -82,6 +82,9 @@ object DamageMsg {
     const val FEATURE_FLOW = 1 shl 14
     const val FEATURE_SQUEEZE = 1 shl 15
     const val FEATURE_BURN = 1 shl 16
+    /** `FIRMWARE.md` §14.9: bit 20, the backdrop decay (0x22, §14.2) — the Trails row's backdrop; the phone sends it only
+     *  with the bit. */
+    const val FEATURE_DECAY = 1 shl 20
     const val PHASE1_FEATURES = FEATURE_TELEMETRY or FEATURE_FLAGS or FEATURE_PRESENTED or FEATURE_CACHE_KEEP or FEATURE_SELF_TEST
     const val PHASE2_FEATURES = PHASE1_FEATURES or FEATURE_DRAW2 or FEATURE_LINK
 

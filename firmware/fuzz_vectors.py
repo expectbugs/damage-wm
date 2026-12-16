@@ -79,9 +79,13 @@ and §12.8's waiting tracks — generated to keep the fold condition (§7.2): a 
 track, or waits it out (its leading WAITs ≥ s_e) and then paints its whole area (a level backdrop). Stage AK1b-1 adds
 bit 16's BURN (§12.6) in three files of four: over the panel (backdrop none, one BURN) or a level (one or two), in a waiting
 track, under a later track, its carry, on a per-lens track, held by a trailing WAIT, y, dy or the steps by a parameter; its
-heights keep the fire inside the area for some steps, one program in seven takes the values' edges (stage AK1b-1F). Every
-draw is behind the switch, after `--c3`'s, so `--c3` seeds write the vectors they wrote before; "features": the v7 inputs'
-sets, those with bit 16 where the file holds BURN. Its sets are written under the stage's scratch; the fork's runner fills
+heights keep the fire inside the area for some steps, one program in seven takes the values' edges (stage AK1b-1F). Stage
+TR1 adds bit 20's backdrop decay (§14.2) in three files of five: a DRAW, FILL or WAITs over 0x22 with its decay byte, a
+`none` track inside, per lens, played and retargeted on the file's fixed tick list (each step on the engine's refresh
+reads the picture the panel holds, so both sides draw it from the same history), with f = 0, OWN and a version-1 record
+among them. Every draw is behind the switch, after `--c3`'s, so `--c3` seeds write the vectors they wrote before;
+"features": the v7 inputs' sets, those with bit 16 where the file holds BURN, the builds with bit 20 ([0x11fdff]) where
+it holds 0x22. Its sets are written under the stage's scratch; the fork's runner fills
 them (`build087/decisions.md` D50 item 4).
 
 `--dw` (with `--c3`; stage DW-3h, `C3-decisions.md` EB) adds the app switcher's shapes `--c3` never made, every draw
@@ -139,7 +143,8 @@ from make_vectors import (  # noqa: E402
     TABLE, F_W0, F_W1, F_AUX1, pcost, CAP, F_DY, F_STEPS,
     WHEEL_GEO, wheel_prog, wheel_tables, wheel_cell, K_ITEM, ANY, RING, TAP, UP, DOWN,
     tab_, rec_, run_, piece_, fill_, rws, fillers, pulse, PF, FEATURES_C4, cost, entries19, parse_prog, subst, walk_msgs,
-    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_INPUT_SETS, bn, V7_BURN_SETS,
+    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_SETS, bn, V7_BURN_SETS,
+    FEATURES_C5D, V7_DECAY_SETS, BD_DECAY, wait,
 )
 
 DRAW2, PROBE = 0x0004, 0x8000
@@ -151,7 +156,6 @@ C3 = False
 C3X = False
 DW = False
 C4 = False
-FEATURES_C5D = 0x11FDFF                           # the candidate image's word: C4's with bits 14-16 and 20 (`FIRMWARE.md` §14.9)
 C5A = False
 def rnd_rect(r, wild=False):
     if wild and r.random() < 0.35:
@@ -774,6 +778,11 @@ def build_c5a(r, c, cc):
             o4 = c.add(rec)
             cc["v2c5"].append((o4, rec))
             if P is not None: cc["burnP"][o4] = P
+    if r.random() < 0.6:                              # stage TR1: 2–4 programs with the backdrop decay (§14.2, bit 20)
+        cc["decay"] = True
+        for _ in range(r.randrange(2, 5)):
+            rec = rnd_prog_decay(r, cc)
+            cc["v2c5"].append((c.add(rec), rec))
     cc["v2"] += cc["v2c5"]
     cc["rec_bytes"] = {o4: d for o4, d in c.entries}
 
@@ -892,6 +901,32 @@ def rnd_prog_burn(r, edges, flat):
     off = bytes(rec).find(sg)
     if r.random() < 0.2: rec[off + r.choice([3, 4, 5, 6, 11, 17, 18, 20, 26, 27, 28, 33, 35, 35, 36, 37, 39])] = r.randrange(256)
     return bytes(rec), P
+
+def rnd_prog_decay(r, cc):
+    """A program with the backdrop decay (§14.2, bit 20): its first track over an area with 0x22 and the decay byte — a DRAW of
+    a record moving across it (opt bit 4 in half), a FILL or WAITs, after a leading WAIT in one in five — and in half a
+    `none` track inside it filling a level; one in four per lens. Mostly a form the glasses take (played, bound by the
+    fuzz's SETs never: its lists bind version-1 programs); f = 0 in one in eight, an OWN program in one in ten and a
+    version-1 record in one in ten (each 5). Its steps on the engine's refresh dim what the panel holds, so the vector's
+    tick list decides each step's picture, on both sides alike."""
+    l, t, w, h = rnd_area2(r)
+    shift = min(640 - w, max(0, l + r.randrange(-24, 25))) - l if r.random() < 0.25 else None
+    at = lambda x, y, w_, h_: rect(x, y, w_, h_) if shift is None else (rect(x, y, w_, h_), rect(x + shift, y, w_, h_))
+    fs = (r.randrange(1, 16) << 4 | r.randrange(16)) if r.random() < 0.875 else r.randrange(16)
+    n, k = r.randrange(1, 9), r.randrange(3)
+    if k == 0:
+        x, dx = l + r.randrange(-20, w), r.randrange(-80, 81)
+        sg = d2(n, r.choice(cc["recs"]), x, t + r.randrange(-10, h), dx=dx, dy=r.randrange(-40, 41), opt=r.choice([0, 0x10]),
+                lvl=(r.randrange(16), 15), xR=None if shift is None else x + shift, dxR=None if shift is None else dx, ease=r.choice([0, 1]))
+    elif k == 1: sg = f2(n, r.randrange(16))
+    else: sg = w2(n)
+    tracks = [track(at(l, t, w, h), BD_DECAY, *([w2(r.randrange(1, 3))] if r.random() < 0.2 else []), sg, res=fs)]
+    if r.random() < 0.5:
+        iw, ih = r.randrange(1, w + 1), r.randrange(1, h + 1)
+        tracks.append(track(rect(l + r.randrange(w - iw + 1), t + r.randrange(h - ih + 1), iw, ih), 0xFF, f2(r.randrange(1, 9), r.randrange(16))))
+    u = r.random()
+    if u < 0.1: return prog(track(rect(l, t, w, h), BD_DECAY, wait(n), res=fs), reg=False)
+    return prog2(*tracks, fl=OWN if u < 0.2 else 0, reg=False)
 
 # ---- --c3x (stage X2D, `C3-decisions.md` Y, C-2): what `--c3` never made. Only gen_c1's c3 path with C3X reaches it.
 def overlaps(a, b):
@@ -1739,7 +1774,7 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
     if s4: return {"name": f"fuzzc4-{seed:04d}", "contract": 2, "panel": True,
                    "features": [FEATURES_C4] if one_build(steps) else [FEATURES_C4, FEATURES_C5D], "steps": steps}
     return {"name": f"fuzz{'dw' if c3 and DW else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
-            "panel": True, "features": list(V7_BURN_SETS if cc.get("burn") else V7_INPUT_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
+            "panel": True, "features": list(V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
             "steps": steps}
 
 def main():
@@ -1765,8 +1800,8 @@ def main():
                     "and box, played, owning and bound with steps of up to 7, PULSE, each refused form beside the taken ones "
                     "(FIRMWARE.md §8; stage FZ)")
     ap.add_argument("--c5a", action="store_true", help="with --c3: §12's bits 14 and 15 — FLOW over line profiles, the "
-                    "vacate 0x10/0x11 and its ramp, SHRINK's carry, row profile and quiver, waiting tracks (stage AK1a) — and bit 16's "
-                    "BURN (stage AK1b-1)")
+                    "vacate 0x10/0x11 and its ramp, SHRINK's carry, row profile and quiver, waiting tracks (stage AK1a) — bit 16's "
+                    "BURN (stage AK1b-1) and bit 20's backdrop decay (stage TR1)")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C4 = a.c4

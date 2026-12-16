@@ -1013,7 +1013,9 @@ class ConformanceVectorTest {
             if (name.startsWith("v6-") && featureSets(vec)?.contains(C4_FEATURES) != true) problems += "$name: its features ${vec["features"]} do not list 0x3dff (§8.10)"
             // AK1aF (the lead, D60 (3)): every §12 build's set the inputs answer alike on — 0x11fdff with the three; AK1b-1: a
             // vector that holds BURN every set with bit 16 (verb 8 is 5 without it), `-c4` and `-c5a` only builds without bit 14, 16
-            val wantSets = if (name.startsWith("v7-burn") || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
+            // §14.11: a vector that takes the backdrop 0x22 lists the builds with bit 20 (v7-decay-order's refusals answer 5 on every set)
+            val wantSets = if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
+                else if (name.startsWith("v7-burn") || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
             val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else 0
             if (v7 && featureSets(vec)?.let { fs -> if (without != 0) fs.none { it and without != 0 } else fs.containsAll(wantSets) } != true)
                 problems += "$name: its features ${vec["features"]} list neither every set ${wantSets.map { "0x" + it.toString(16) }} " +
@@ -1223,6 +1225,8 @@ class ConformanceVectorTest {
         val V7_INPUT_SETS = listOf(0xFDFF, 0x1FDFF, C5D_FEATURES, C5_FEATURES)
         /** Stage AK1b-1: the sets a v7 input that holds BURN lists — the builds with bit 16. */
         val V7_BURN_SETS = listOf(0x1FDFF, C5D_FEATURES, C5_FEATURES)
+        /** §14.11: the sets a v7 input that takes the backdrop decay (0x22) lists — the builds with bit 20. */
+        val V7_DECAY_SETS = listOf(C5D_FEATURES)
         /** Stage VW: the files whose lists do not name [C5D_FEATURES] — each answers otherwise on it (measured: the fork's
          *  host build at 0x11fdff, its filter off), by design. */
         val KEEP_WITHOUT_C5D = mapOf(
