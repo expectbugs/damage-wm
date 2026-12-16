@@ -65,7 +65,7 @@ class MotionCheckTest {
             assertEquals(lists.sorted(), files(dir).filter { it.startsWith("scroll-list-") && it.endsWith(".png") }.map { it.removeSuffix(".png") }, "the window list's strips")
             for (n in lists) assertTrue("checks: all hold" in Files.readString(dir.resolve("$n.txt")), "$n:\n${Files.readString(dir.resolve("$n.txt"))}")
             assertTrue(Files.exists(dir.resolve("scroll-list-staging.txt")), "scroll-list-staging.txt")
-            assertEquals(effects * (4 * 2 + 2 * 2) + bursts.size, files(dir).count { Regex("""scroll-\w+-h\d+-s5-.*\.png""").matches(it) }, "the stage-5 scroll strips: ${files(dir).filter { "-s5-" in it }}")
+            assertEquals(effects * (4 * 2 + 2 * 2) + bursts.size + burstsT.count { "-s5-" in it }, files(dir).count { Regex("""scroll-\w+-h\d+-s5-.*\.png""").matches(it) }, "the stage-5 scroll strips: ${files(dir).filter { "-s5-" in it }}")
             for (e in listOf("crush", "flip", "scramble", "matrix")) for (h in listOf(288, 352, 416, 480)) for (n in listOf("down", "up"))
                 assertTrue(Files.exists(dir.resolve("scroll-$e-h$h-s5-$n.png")), "scroll-$e-h$h-s5-$n.png")
             for (b in bursts + bursts6) assertTrue(Files.exists(dir.resolve("$b.png")) && Files.exists(dir.resolve("$b.txt")), "$b.png and $b.txt")
