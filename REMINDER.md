@@ -13,8 +13,8 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 ## On the PC and the phone
 
 - 0.87 (C4's phone side) on both. The PC since 2026-12-14 13:22, staged from tree `665a873c` and deployed on his
-  word. His phone runs its `release` variant since 2026-12-14 (read from the PC's log: the APK was fetched and the
-  PC's refusals ended); the one installed, staged at 14:22, was checked to hold the PC's token.
+  word. His phone runs its `release` variant since 2026-12-14 (read from the PC's log); the one installed, staged at
+  14:22, was checked to hold the PC's token.
 - In 0.87: every list on text rows (stage 6) and Global Pulse (stage 7), built and not armed; Music L2, animation
   family A1, the lyric Wipe, popover P1–P4b, AK1.
 - Backups in `~/.damage/backup/`: 0.86's jar (`damage-0.86-8edbfb1d.jar`) and APK (`damage-wm-0.86.apk`), the record
@@ -27,14 +27,14 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
   Mirror bars (V1a), Meter (V1b) and Pulse (V1c), played by the glasses.
 - P7n (his ruling of 2026-12-12: "3 is good"): a notice shows three body lines again at Clear Sans 85/100 % and Fira
   Sans 115 % (the box still 104 px: `DESIGN.md`), and an ask there three body lines with one row line fewer in sight
-  before its rows scroll (at 352: 3 + 6, was 2 + 7).
-- The code cleanup, done 2026-12-16 (its record: `archive/CLEANUP.md`): the gate's selector, the staging check, the
-  shell on one clock with 13 test classes on a stepped one, `Shell.kt` in fourteen files, the history out of the
-  comments (proven comment-only). Scenes unchanged by steps 2–3 (measured on the PC); the later steps changed
-  tests, comments, tools and documents.
-- The Tmux provider's cure: its loops start after every field is set (a loop that ran first ended with a fault, and
-  Tmux views stayed still until a restart; read from the code, no such line in the PC's log). A PC deploy brings it,
-  on his word.
+  before its rows scroll (at 352: 3 + 6).
+- K5S: Global `Pulse` (stage 7) shows whole swells only, never two starting less than a third of a second apart; at
+  165–178 beats a minute with uneven beats about 1 swell in 13 is left out (rig, measured: 7.4 %).
+- P7d: a cached rect's growth stops at a nearer plane's lens boxes; a card closed over its ask 3,246 / 4,077 / 4,177 /
+  4,279 B at 288 / 352 / 416 / 480 (simulator, measured; bound 3,072).
+- The code cleanup, done 2026-12-16 (its record: `archive/CLEANUP.md`; scenes unchanged, measured on the PC).
+- The Tmux provider's cure: its loops start after every field is set (one that ran first could leave Tmux views still
+  until a restart; read from the code).
 - The firmware candidate is the fork's `anim1` (`4ddb8eb5`, features `0x11fdff`), `c4` (`0bfb369f`, `0x3dff`)
   beside it. The fork's branches `damage`, `c1`–`c4`, `c4p` and `anim1` were pushed to his own fork repository on
   2026-12-14 on his word. Not in `fws/`; nothing is prepared for flashing. The evidence (measured on the PC):
@@ -50,7 +50,8 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 ## Waiting on Adam
 
-- The C4 flash: his in-the-moment go, one lens at a time; any change of the ladder's stage.
+- The C4 flash: his in-the-moment go, one lens at a time, and whether it waits for his look at the clips of the
+  candidate's bits 14–16 and 20 (`REPLAN.md` step 1); any change of the ladder's stage.
 - His look at the first notches after a window opens, and `final_form.md` §15's open points.
 - From 0.85: a row that differs between the eyes and stays (the sign that a cache write was lost on one lens: LEFT
   reports nothing, `FIRMWARE.md` §5.7); Matrix and Scramble judged from sequences; whether a row that scrambles or
@@ -63,10 +64,9 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 0. Machine jobs the cleanup left: the suite with two test processes, each desktop check's CPU against its wall
    time, the row proofs still running.
 1. The C4 flash sitting (0.87 is on his devices).
-2. K5S (Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed) and P7d (a card closed
-   over its ask, of the popover check's nine over-budget cases): building since 2026-12-16.
 
-The rest: `REPLAN.md`, The order from here.
+Built ahead on `main` since 2026-12-16 (packs written): AK1b-2, the Trails twin, Music's own visualizers, AK2, S2,
+P8; what needs the glasses is judged after the flash. The rest: `REPLAN.md`, The order from here.
 
 ## Counts
 
@@ -75,16 +75,14 @@ The rest: `REPLAN.md`, The order from here.
   (D190).
 - The battery of 2026-12-15 on `main` (the first between releases; measured on the PC): green. Core 2,790 / 0 in
   306 classes, 58.7 min (the slow set: 132 tests), desktop 121 / 0, conformance 300 / 0, every check and selftest of
-  the full path; the popover check's 11 lines are P7d's open set. 342 vector files. After the cleanup (2026-12-16,
-  one test process): core 2,798 / 0 in 307 classes, 37.2 min summed, 37 min of wall time.
+  the full path; the popover check's 11 lines are the open set on file (`REPLAN.md`, Open, not ordered). 342 vector
+  files. After the cleanup (2026-12-16, one test process): core 2,798 / 0 in 307 classes, 37.2 min summed, 37 min of
+  wall time.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
-  pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch. The list holds 1,442 rows now; all
+  pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch. The list holds 1,459 rows now; all
   apply.
 
 ## Pointers
 
-- Measured on glass, and what is still unmeasured (rows cited elsewhere as `REMINDER.md` item N): `CLAIMS.md`, last
-  section.
-- Operations (deploys, the ladder, logs, the machines): `DAILY.md`.
-- Standing technical rules (public repository, upstream pins, what is not to be undone, traps) and the resume crib:
-  `DAILY.md`, Standing rules and traps.
+- Measured on glass and still unmeasured (cited as `REMINDER.md` item N): `CLAIMS.md`, last section.
+- Operations (deploys, the ladder, logs, the machines), the standing rules and traps, the resume crib: `DAILY.md`.
