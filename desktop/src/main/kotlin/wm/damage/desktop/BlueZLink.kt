@@ -14,8 +14,7 @@ import wm.damage.core.util.Log
 
 /**
  * What the PC-direct transport needs from BlueZ, behind a seam so the glue is
- * unit-testable with a fake (HANDOFF.md §8.3 C2/C3) and so its first run on a
- * radio happens after Adam flashes, not during the build. Object paths are
+ * unit-testable with a fake and no radio. Object paths are
  * BlueZ D-Bus paths (`/org/bluez/hci0/dev_XX_..`, `.../serviceNNNN/charNNNN`).
  * Every call may block (D-Bus round trips); the transport wraps them in an
  * interruptible IO context so a cancelled attempt ends promptly.
@@ -99,7 +98,7 @@ interface BlueZLink {
 
 /**
  * The real link: bluez-dbus (MIT) over dbus-java (MIT) on the system bus.
- * Choices from reading the library and bluetoothd sources (review round 1):
+ * Choices from reading the library and bluetoothd sources:
  *  - dbus-java answers every method call with a 20 s reply deadline by default;
  *    an LE `Connect` can legitimately take the kernel's 20 s. The deadline is
  *    set to 0 (wait for the reply): a bus that ends completes every pending

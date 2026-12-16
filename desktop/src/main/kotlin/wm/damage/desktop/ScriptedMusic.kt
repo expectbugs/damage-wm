@@ -24,7 +24,7 @@ import wm.damage.core.windows.music.YtResult
  * harness says so. No Postgres, no network. Pairs with `SimMusicPlayer`.
  */
 class ScriptedMusic(
-    /** FILM F2: the film's song is the whole catalogue (its visualizer data and its lyrics with it); null: as scripted. */
+    /** The film's song is the whole catalogue (its visualizer data and its lyrics with it); null: as scripted. */
     private val song: FilmSong? = null,
 ) : MusicLibrary {
     private val listeners = CopyOnWriteArrayList<MusicLibrary.Listener>()

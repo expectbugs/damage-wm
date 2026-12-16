@@ -16,7 +16,7 @@ import wm.damage.core.util.Log
 /**
  * Desktop TextRasterizer over AWT. Fonts resolve through fc-match to the same
  * files design/render_shots.py measured; sizes are x-height normalised the way
- * the §Type comparisons were (DejaVu Sans's 0.550 ratio is the baseline), so
+ * the DESIGN.md §Type comparisons were (DejaVu Sans's 0.550 ratio is the baseline), so
  * the shell's nominal sizes land at the measured visual size on every face.
  */
 class AwtText(private val contentScaleProvider: () -> Double = { 1.0 }) : TextRasterizer {
@@ -24,7 +24,7 @@ class AwtText(private val contentScaleProvider: () -> Double = { 1.0 }) : TextRa
     private data class Key(val face: Face, val bold: Boolean, val italic: Boolean, val px: Int)
 
     // concurrent: the reader lays books out on an IO thread while the shell
-    // loop draws chrome (round 4 — two threads inserting the same new key)
+    // loop draws chrome (two threads may insert the same new key)
     private val base = java.util.concurrent.ConcurrentHashMap<Pair<Face, Boolean>, Font>()
     private val scale = java.util.concurrent.ConcurrentHashMap<Face, Double>()
     private val derived = java.util.concurrent.ConcurrentHashMap<Key, Font>()
@@ -52,7 +52,7 @@ class AwtText(private val contentScaleProvider: () -> Double = { 1.0 }) : TextRa
         return gv.visualBounds.height / 100.0
     }
 
-    // string-level caches (2026-09-05, GlyphCaches.kt): a measure and a
+    // string-level caches (GlyphCaches.kt): a measure and a
     // rendered coverage mask depend only on the text and the RESOLVED font
     private val measures = wm.damage.core.text.MeasureCache()
     private val rasters = wm.damage.core.text.RasterCache()
@@ -144,7 +144,7 @@ class AwtText(private val contentScaleProvider: () -> Double = { 1.0 }) : TextRa
 
 /** The file of [family]'s regular or bold face as fontconfig resolves it, or null when only a substitute is
  *  installed (fc-match substitutes silently when a family is missing; substitutes are rejected). Also the web
- *  listener's `/font/` source (build S1-1 P7: the glass theme in the glasses' own faces). */
+ *  listener's `/font/` source (the glass theme in the glasses' own faces). */
 internal fun fcMatchFile(family: String, bold: Boolean): String? {
     val style = if (bold) "Bold" else "Regular"
     val out = ProcessBuilder("fc-match", "-f", "%{family[0]}|%{file}", "$family:style=$style")

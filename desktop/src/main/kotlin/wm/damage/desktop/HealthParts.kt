@@ -37,8 +37,8 @@ import wm.damage.core.windows.reader.ReaderCore
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * R-b stage H1 (`private/build085/RB-lean-spec.md` §3.2, §4.3, §4.7, §4.8): the PC's readers of the health record
- * ([HealthCore], `desc/health`). Each line is read where its truth already is; nothing is copied or kept twice:
+ * The PC's readers of the health record ([HealthCore], `desc/health`).
+ * Each line is read where its truth already is; nothing is copied or kept twice:
  *  - on the record's 2 s tick, in memory (the core executor): the service (the record and its log), the phone attached
  *    (the app lane's paced ping), the hub (the watcher's typed read), the nightly copy (its last listing, a run, the
  *    catch-up, `watcher.copy` from the alert store) and the last error (a log sink);
@@ -49,20 +49,20 @@ import wm.damage.core.windows.reader.ReaderCore
  * the host, and nothing here acts on what it reads ("shown only" says so where nothing else does).
  */
 
-/** His question Q2 (answered by him on 2026-11-25): the data folder's disk is in ALARM when LESS THAN this
- *  percent of it is free (strict "less than"; about 72 GB of the 3.6 TB root). His answer changes this constant only. */
+/** His limit: the data folder's disk is in ALARM when LESS THAN this
+ *  percent of it is free (strict "less than"; about 72 GB of the 3.6 TB root). A new limit changes this constant only. */
 const val DISK_ALARM_FREE_PCT = 2.0
-/** His question Q2 (answered by him on 2026-11-25): the disk is in ATTENTION when LESS THAN this percent is free (strict "less
- *  than"; about 180 GB). His answer changes this constant only. */
+/** His limit: the disk is in ATTENTION when LESS THAN this percent is free (strict "less
+ *  than"; about 180 GB). A new limit changes this constant only. */
 const val DISK_ATTENTION_FREE_PCT = 5.0
 
-/** R-b H1: the health record of this process, served on [appNet] before a client can ask, its readers started. Called
+/** The health record of this process, served on [appNet] before a client can ask, its readers started. Called
  *  once by each PC host builder at the PROCESS START, before the content host listens; never per stack or by a tool. */
 fun startHealth(appNet: AppNet, appHost: AppHost, notices: NoticeCore, watcher: BastionWatcher, alerts: AlertStore,
                 reader: ReaderCore, dataDir: Path, scope: CoroutineScope): HealthParts {
     val core = HealthCore(appHost, notices)
     appNet.register(core)
-    appNet.health = core                                       // R-b H2: the phone's `health` message lands here
+    appNet.health = core                                       // the phone's `health` message lands here
     val stamp = "desktop " + (HealthParts::class.java.getResource("/damage-build.txt")?.readText()?.trim() ?: "unstamped")
     return HealthParts(core, appHost, appNet, watcher, alerts, reader, dataDir).also { it.start(scope, stamp) }
 }
@@ -224,12 +224,12 @@ class HealthParts(
     }
 
     companion object {
-        /** The memory cap's group (made at the PC's start, `HANDOFF.md` §82). */
+        /** The memory cap's group (made at the PC's start). */
         val CAP_DIR: Path = Path.of("/sys/fs/cgroup/claude-work")
         const val DISK_EVERY_MS = 60_000L
         /** Disk reads per cap read: 10 minutes. */
         const val CAP_EVERY = 10
-        /** The glasses' words for the two PC lines that carry one (the phone composes the tag, H2). */
+        /** The glasses' words for the two PC lines that carry one (the phone composes the tag). */
         const val HUB_TAG = wm.damage.core.shell.HostTag.HUB
         const val COPY_TAG = wm.damage.core.shell.HostTag.COPY
         private const val DISK_DOING = "shown only: nothing is cleaned automatically; read every minute"
@@ -245,14 +245,14 @@ class HealthParts(
         /** The data folder's disk. */
         fun diskOf(dir: Path): Reading = Files.getFileStore(dir).let { disk(it.usableSpace, it.totalSpace) }
 
-        /** The disk line from its [usable] and [total] bytes, banded by Q2's two limits (strict "less than"). */
+        /** The disk line from its [usable] and [total] bytes, banded by the two free-space limits (strict "less than"). */
         fun disk(usable: Long, total: Long): Reading {
             if (total <= 0) throw IOException("the disk reports a total of $total B")
             val free = usable * 100.0 / total
             val of = "of ${size(total)}"
             return when {
                 free < DISK_ALARM_FREE_PCT -> Reading("${tenths(free)} % free $of", HealthBand.ALARM, DISK_DOING,
-                    // R-b H2: the link cell's vocabulary (`HostTag`) is measured with two digits, so a full disk's tag
+                    // the link cell's vocabulary (`HostTag`) is measured with two digits, so a full disk's tag
                     // reads 99 % too; the text is exact
                     tag = wm.damage.core.shell.HostTag.disk(floor(100 - free).toInt()))
                 free < DISK_ATTENTION_FREE_PCT -> Reading("${tenths(free)} % free $of", HealthBand.ATTENTION, DISK_DOING)

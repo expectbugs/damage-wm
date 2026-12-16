@@ -3,18 +3,16 @@ package wm.damage.desktop
 import wm.damage.core.transport.SeamProbe
 
 /**
- * The PC's `auto` mode, one probe at a time (`HANDOFF.md` §19.2, §47, §72; build W's rider, R6 §5 and the lead's
- * decision A.9): pure, so a table of cases pins it (`StandbyPolicyTest`).
+ * The PC's `auto` mode, one probe at a time: pure, so a table of cases pins it (`StandbyPolicyTest`).
  *
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Since build W the PC never takes the glasses on its own: **PC-direct Bluetooth is a manual choice** (`REPLAN.md`
- * §14: "never automatic") — `--transport ble`, the replica probe `drive=ble`, or the PC shell's `Target` row. In
+ * The PC never takes the glasses on its own: **PC-direct Bluetooth is a manual choice** (`REPLAN.md`
+ * §14.4: "never automatic") — `--transport ble`, the replica probe `drive=ble`, or the PC shell's `Target` row. In
  * `auto` the PC is the data host: it probes the phone's seam on pacing for the status line and for "the phone is
  * back", and nothing else. [Action] has no member that starts a stack, so no probe answer can.
  *
- * History: on 2026-11-06 the automatic claim took the glasses from a phone set to Target=Sim, on an adapter that
- * could not scan, and retried a start that could not succeed until the heap ran out (§72); the claim, its scan
- * (`StandbyScan`), its debounce and its give-back went with this change.
+ * An automatic claim would take the glasses from a phone set to Target=Sim, and on an adapter that cannot scan it
+ * would retry a start that cannot succeed until the heap runs out.
  */
 internal object StandbyPolicy {
 
@@ -29,7 +27,7 @@ internal object StandbyPolicy {
     }
 
     fun phoneOf(r: SeamProbe.Result): Phone = when (r) {
-        // null = an APK too old to ask: the conservative reading, as before
+        // null = an APK too old to ask: the conservative reading (it drives)
         is SeamProbe.Result.Reachable -> if (r.wantsRadio != false) Phone.DRIVES else Phone.CHOSE_NOT_TO
         else -> Phone.UNREACHABLE
     }
@@ -75,7 +73,7 @@ internal object StandbyPolicy {
                 State() to ("data host · phone drives" + (detail.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""))
             }
             Phone.CHOSE_NOT_TO -> {
-                // §72, Adam's ruling D1 (2026-11-07): a reachable APK on Target≠glasses chose to leave the glasses alone
+                // a reachable APK on Target≠glasses chose to leave the glasses alone
                 if (!s.choseNotToSaid) said += "standby: the APK is reachable and says Target≠glasses — the glasses are left alone"
                 State(choseNotToSaid = true) to "data host · the APK chose Target≠glasses"
             }
@@ -89,7 +87,7 @@ internal object StandbyPolicy {
         return Step(next, Action.Narrate(status, said))
     }
 
-    /** The replica probe `drive=ble|auto` (build W): the mode it asks for, or null for any other value. */
+    /** The replica probe `drive=ble|auto`: the mode it asks for, or null for any other value. */
     fun driveOf(value: String): String? = value.takeIf { it == "ble" || it == "auto" }
 
     /** An absence's length for the status line: seconds under a minute, then minutes, then hours and minutes. */

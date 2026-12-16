@@ -13,11 +13,11 @@ import wm.damage.core.windows.music.PlayerCore
 import wm.damage.core.windows.music.TrackRef
 
 /**
- * [PlayerCore.Sink] over the PC's player program (S1-4 §3.6, lane P). Called on the player's thread; nothing here
+ * [PlayerCore.Sink] over the PC's player program. Called on the player's thread; nothing here
  * waits for an answer, and only [open] and [play] start the program ([MpvLink.ensure]) — a volume, seek, pause or
  * stop with no program running changes only what the next start uses.
  *
- * The forms, as `man mpv` 0.41 has them and the hand run of 2026-11-19 answered them:
+ * The forms, as `man mpv` 0.41 has them and the hand run answered them:
  * - open = `loadfile <path> replace -1 start=<s>,pause=<yes|no>` (the answer carries `playlist_entry_id`);
  * - play / pause = `set_property pause`; seek = `seek <s> absolute`; volume = mpv's own `volume` property;
  * - position and duration = the observed `time-pos` and `duration` (about 13 changes a second while playing), taken
@@ -98,7 +98,7 @@ class MpvSink(
                 }
             } else {
                 entry = NONE; loaded = false
-                // the connection's end answers every pending command: the exit says the true reason (S1-4 review 2, F3)
+                // the connection's end answers every pending command: the exit says the true reason
                 if (c.open) events.failed("the PC player refused the file: ${a.error}")
             }
         }
@@ -113,7 +113,7 @@ class MpvSink(
             return
         }
         // a place said while paused (mpv's word on a seek made then, or one on its way when the pause went) is aged from
-        // mpv's first place after the resume, never by the pause (the second review's finding 2: up to AGE_MAX_MS ahead)
+        // mpv's first place after the resume, never by the pause (that would put it up to AGE_MAX_MS ahead)
         posSeenNs = null
         paused = false
         c.command("set_property", "pause", false) { if (!it.ok && c.open) events.failed("the PC player did not play: ${it.error}") }
@@ -136,7 +136,7 @@ class MpvSink(
     }
 
     /**
-     * Music's motion update, stage L (`MM-lean-spec.md` §3): the last observed `time-pos` aged by the time since it came,
+     * Music's motion update: the last observed `time-pos` aged by the time since it came,
      * while playing — mpv says it about 13 times a second, so the bare value is up to ≈ 77 ms behind, and the glasses'
      * bar and lyrics are planned from this place. Aged by at most [AGE_MAX_MS]: a stall (buffering) does not run on.
      */

@@ -19,11 +19,11 @@ import wm.damage.core.text.FontSpec
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * POP P6a (`POPOVER.md` §5.1; D201 L5–L7, L11): a deck as a Claude Code session sends it, `deck.v1` (JSON), parsed on the
+ * `POPOVER.md` §5.1: a deck as a Claude Code session sends it, `deck.v1` (JSON), parsed on the
  * PC into `CONTRACT.md` §3.2's document — its blocks in Feed's shape (`FeedScopes.block`: `{id, kind, level?, spans[{text,
  * marks, href?}]}`) — and, when it carries rows, the ask the record holds ([Deck], the door's: `app/Decks.kt`). The WHOLE form is parsed: `id`, `thread?`,
  * `title`, `blocks?` (`markdown` · `kv` · `chart` · `image`), `rows?` (`check` · `radio` · `text` · `done`); a field the
- * form does not know is refused by name, never ignored. A parsed deck is then held against what the glasses draw today
+ * form does not know is refused by name, never ignored. A parsed deck is then held against what the glasses draw
  * ([DeckVocabulary.KINDS]: a kind outside it is refused, named) and against the faces (a character a face cannot draw is
  * refused, named; never shown as `?`). Every refusal is collected and said at once, in words: the asker is a program and
  * rewrites. Nothing here is cut: a string that does not fit the glasses is theirs to wrap or scroll.
@@ -65,7 +65,7 @@ object DeckParse {
         if (raw != null && raw !is JsonArray) no += "'blocks' is a list"
         for ((i, b) in (raw as? JsonArray).orEmpty().withIndex()) block(i, b, blocks, no)
         val pictures = blocks.count { kindOf(it) == "image" }
-        if (pictures > Deck.MAX_PICTURES)        // POP P6d (D217 ruling 4): each is read, kept and sent; the skill says two or three
+        if (pictures > Deck.MAX_PICTURES)        // each is read, kept and sent; the skill says two or three
             no += "$pictures images; a card holds at most ${Deck.MAX_PICTURES}: keep the ones he needs to see"
         val ask = src["rows"]?.let { rows(it, no) }
         if (no.isNotEmpty()) throw DeckRefused(no)
@@ -73,7 +73,7 @@ object DeckParse {
         if (covers != null) {
             for (k in deck.blocks.map { kindOf(it) }.distinct()) if (k !in DeckVocabulary.KINDS)
                 no += "the glasses draw no '$k' block yet (they draw ${DeckVocabulary.KINDS.joinToString()})"
-            // every face the glasses may draw it in, plain and bold (D206 point 3): his Global `Font` may change after a deck is kept
+            // every face the glasses may draw it in, plain and bold: his Global `Font` may change after a deck is kept
             val strings = listOf(deck.title) + deck.blocks.flatMap { drawn(it) } + ask?.let { a -> a.choices.map { it.label } + listOfNotNull(a.text) }.orEmpty()
             val missing = DeckVocabulary.missing(strings, covers).map { (cp, lack) ->
                 val u = "U+%04X".format(cp)
@@ -124,7 +124,7 @@ object DeckParse {
     }
 
     /**
-     * POP P6d (D217 ruling 3): a chart drawn from the deck's own numbers — each kept as the deck wrote it (its JSON literal: the
+     * A chart drawn from the deck's own numbers — each kept as the deck wrote it (its JSON literal: the
      * glasses draw those digits, never a rounding of them). What cannot be drawn is refused in words, never drawn as something
      * else: a value that is not a number, a chart of no rows, more rows than the card's width holds at a pixel each
      * ([DeckVocabulary.MAX_CHART_ROWS]), a line of one value, a gauge that is not one value inside its `min` and `max`.
@@ -230,7 +230,7 @@ object DeckParse {
     // ---- the markdown subset (`POPOVER.md` §5.1: headings, paragraphs, bullets, bold; tables; links as text) ----
 
     private val HEADING = Regex("^ {0,3}(#{1,6})\\s+(.*?)\\s*$")
-    /** A heading's closing `#`s: only after a space ("## Done ##"); "C#" and "#12" are words, kept (D206 point 1). */
+    /** A heading's closing `#`s: only after a space ("## Done ##"); "C#" and "#12" are words, kept. */
     private val CLOSING = Regex("\\s+#+$")
     private val RULE = Regex("^ {0,3}([-*_])(\\s*\\1){2,}\\s*$")
     private val ITEM = Regex("^(\\s*)([-*+]|\\d{1,9}[.)])\\s+(.*)$")

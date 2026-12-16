@@ -5,7 +5,7 @@ import wm.damage.core.shell.LoopClock
 import wm.damage.core.util.Log
 
 /**
- * Build W, package G (E4; G-design §4): the desktop's clocks for the shell's `slow` note — the JVM's thread bean for
+ * The desktop's clocks for the shell's `slow` note — the JVM's thread bean for
  * the calling thread's CPU time and its collector beans for the collector's total. A figure the JVM cannot give is
  * -1, which the shell says once.
  */

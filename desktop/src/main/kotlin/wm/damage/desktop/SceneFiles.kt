@@ -10,12 +10,12 @@ import wm.damage.core.windows.files.FilesProvider
 import wm.damage.core.windows.files.TextChunk
 
 /**
- * The snapshot judge's Files world (build S1-2 J0; build S1-3 close): a pinned list of locations (pinned totals and
+ * The snapshot judge's Files world: a pinned list of locations (pinned totals and
  * free space), a made-up root listing, and — once [shown] is set — a made-up folder and two made-up trash entries,
  * every date pinned, so every Files scene is the same picture in every run and on every machine. Nothing the scenes
- * reach reads the live machine: before S1-3's close the locations were the real provider's (`/proc/mounts`, the home
- * directory, each volume's free space) and Root listed the real `/` (names, sizes and mtimes, today's as a clock time),
- * which moved `01`, `06`, `09`, `09f`, `09j`, `11`, `12`, `13` and `78` between days. [real] still answers the trash
+ * reach reads the live machine: the real provider's locations (`/proc/mounts`, the home
+ * directory, each volume's free space) and the real `/` in Root (names, sizes and mtimes, today's as a clock time)
+ * would move `01`, `06`, `09`, `09f`, `09j`, `11`, `12`, `13` and `78` between days. [real] still answers the trash
  * operations and any path outside this world (none in the scripted scenes). Harness only: nothing here is a product
  * path. [booksDir] is the Books row's path (the config's, as the windows are given it).
  */
@@ -25,7 +25,7 @@ class SceneFiles(private val real: FilesProvider, private val booksDir: String) 
     /** Text reads of [NOTES] answered: the viewer's scene waits for its one chunk to have been served. */
     @Volatile var textServed = 0
 
-    /** POP P6c: set by the script around Files' `Claude` scenes only (13f–13h), so no other scene's location count moves. */
+    /** Set by the script around Files' `Claude` scenes only (13f–13h), so no other scene's location count moves. */
     @Volatile var claude = false
 
     /** How many locations the last listing answered once [shown]: the scene waits for the window to show that many. */
@@ -94,7 +94,7 @@ class SceneFiles(private val real: FilesProvider, private val booksDir: String) 
         private fun at(month: Int, day: Int, hour: Int): Long =
             LocalDateTime.of(2026, month, day, hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-        /** POP P6c: the made-up deck store, Files' `Claude` location: a deck, an ask and its answer (their cards: the script's). */
+        /** The made-up deck store, Files' `Claude` location: a deck, an ask and its answer (their cards: the script's). */
         const val CLAUDE_DIR = "/srv/scene-decks"
         val CLAUDE_ENTRIES = listOf(
             FEntry("h1.json", false, 1_412, at(3, 11, 9)),

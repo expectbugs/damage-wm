@@ -12,8 +12,8 @@ import wm.damage.core.windows.music.TrackRef
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-4, package K (the lean spec's §3.4, §3.6; answers 1, 3 and 5): the PC's player — `PlayerCore`'s transport
- * rules over lane P's `MpvSink`, on one thread of its own. It plays only while `out` names the PC (the core's guard),
+ * The PC's player — `PlayerCore`'s transport
+ * rules over `MpvSink`, on one thread of its own. It plays only while `out` names the PC (the core's guard),
  * the original file (lossless, stereo), at mpv's own volume; no prefetch, one output (the device he names, PipeWire's
  * default until then), no boost. One per process, made by the PC's host builders; the player program starts at the
  * first open that needs sound, never here.
@@ -26,7 +26,7 @@ class PcMusicPlayer(
     device: String?,
     /** What mpv opens for a track: its local file (`LocalMusicLibrary.resolveMedia`, lossless). */
     private val media: (TrackRef) -> String,
-    /** The PC's one notice of its own (decisions B.4): "the PC output played until 15:10". */
+    /** The PC's one notice of its own: "the PC output played until 15:10". */
     private val notice: (String) -> Unit = {},
     clock: () -> Long = { System.currentTimeMillis() },
 ) : PlayerCore(library, clock) {
@@ -43,11 +43,11 @@ class PcMusicPlayer(
 
     override val sink: Sink = MpvSink(process, events, device)
     override val startsAsync: Boolean = true
-    /** Local files: nothing to fetch ahead, and no file lookups for it (S1-4 review 2, F2). */
+    /** Local files: nothing to fetch ahead, and no file lookups for it. */
     override val prefetches: Boolean = false
 
     /** The PC's store may hold the phone's old player record (the mirror kept it): its route, profile and backend are
-     *  never the PC's (S1-4 review 1, 3.1). */
+     *  never the PC's. */
     override fun onRestored() {
         curOutput = Output.PC
         curProfile = LOSSLESS

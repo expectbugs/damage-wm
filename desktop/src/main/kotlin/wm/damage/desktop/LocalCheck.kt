@@ -10,7 +10,7 @@ import wm.damage.core.shell.MainLocalCheck
 import wm.damage.core.shell.WindowListCheck
 
 /**
- * `desktop --local-check DIR` (build C2, stage DM2; `C2-spec.md` §3 DM, §7; decisions B.11). Context for the reader:
+ * `desktop --local-check DIR`. Context for the reader:
  * Adam's own glasses on his own firmware fork; this fires Main's bound list through the simulator's model of the
  * glasses' input hook and draws what each lens shows — nothing contacts a device.
  *
@@ -21,19 +21,19 @@ import wm.damage.core.shell.WindowListCheck
  * row re-staged in place. It writes `DIR/<case>.png` — one notch's frames (the one before the fire, then every step),
  * the left lens above the right, cropped to the program's areas, at true 1x — and `DIR/<case>.txt` with what was checked
  * and what failed, plus `DIR/staging.txt` (bytes, slots, P and T per height and cache). Exit 0 only when every case holds.
- * C4 K3G: where the shared reserve cannot hold Main whatever the staging gives up, the shell leaves the list unbound: the
+ * Where the shared reserve cannot hold Main whatever the staging gives up, the shell leaves the list unbound: the
  * check says "NOT STAGED" for that configuration and goes on; at 256 KiB it ends the check.
- * C4 K3F: and at ladder stage 6 on a bit-12 build, 256 KiB — Main on text rows for the six effects that play on them
+ * And at ladder stage 6 on a bit-12 build, 256 KiB — Main on text rows for the six effects that play on them
  * (`-s6`): the same checks, a changed row's records written in place (`-detail`, `-line`), the wheel's block beside them.
- * K1-2 stage 2: and a window's list in the window form ([WindowListCheck]: Settings' categories, Global and a three-row
+ * And a window's list in the window form ([WindowListCheck]: Settings' categories, Global and a three-row
  * category at the four heights, stage 5, 256 KiB, every effect of the form at every cursor both ways, the report-only
  * tap) — `DIR/list-<list>-h<height>-<effect>-<down|up|tap>` beside `DIR/list-staging.txt`.
- * C3 DW-1b-2: and the switcher's wheel bound as list 2 (`WheelCheck.localCases`: the four heights, d 0 and 8, n 3, 5 and
+ * And the switcher's wheel bound as list 2 (`WheelCheck.localCases`: the four heights, d 0 and 8, n 3, 5 and
  * 9, every notch at every cursor both ways, the wrap, the report-only tap at both ends; not offered at n 2 and 160 KiB) —
  * `DIR/wheel-h<height>-d<d>-n<n>-<down|up|tap>.txt`, `DIR/wheel-n2-d<d>.txt`, `DIR/wheel-160k.txt` beside
  * `DIR/wheel-bound.txt` (the block's bytes and place per case).
  *
- * The bounds (decisions B.11, C1's A.15 form): `main` hands this the directory before the config is read, so nothing
+ * The bounds: `main` hands this the directory before the config is read, so nothing
  * under `~/.damage` is read; no stack, transport, shell or scope is made, so no port is bound and no window opens (the
  * JVM is set headless first); the only files written are in DIR.
  */
@@ -58,7 +58,7 @@ object LocalCheck {
         for (c in w.cases) writeCase(outDir, c, out)
         Files.writeString(outDir.resolve("list-staging.txt"), w.table.joinToString("\n", postfix = "\n"))
         for (l in w.table) out.println("  $l")
-        // C3 DW-1b-2 (the DW spec §7.2): the switcher's wheel bound as list 2
+        // the switcher's wheel bound as list 2
         val k = try { wm.damage.core.motion.WheelCheck.localCases(AwtText()) } catch (e: Exception) {
             out.println("local-check: the wheel FAILED to run: ${e.javaClass.simpleName}: ${e.message}")
             return 1
@@ -76,7 +76,7 @@ object LocalCheck {
         return 1
     }
 
-    /** [c]'s strip (when it kept frames) and its text into [outDir] (K1-1: `--motion-check`'s scroll section writes its
+    /** [c]'s strip (when it kept frames) and its text into [outDir] (`--motion-check`'s scroll section writes its
      *  cases this way too). */
     internal fun writeCase(outDir: Path, c: MainLocalCheck.Case, out: java.io.PrintStream) {
         if (c.frames.isNotEmpty()) writeStrip(outDir.resolve("${c.name}.png"), c)
