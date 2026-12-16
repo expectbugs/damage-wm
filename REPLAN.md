@@ -151,13 +151,13 @@ Reminders; §17.2 item 4; §17.3 items 8 and 9. Their full text is at the end of
 Until a step below reaches them: no new windows, no Feed polish, no popover build outside this plan. Window conversion
 resumes after the video.
 
-0. **The cleanup** (his word of 2026-12-14: "Land P7n, then freeze"; the plan is `CLEANUP.md`): P7n's fix (a notice
-   keeps three body lines at the 100 % face, his "3 is good" of 2026-12-12) and the code cleanup's steps 1–3 have
-   landed (2026-12-15: the gate's selector, a whole battery between releases and the tests' names; three shell test
-   classes on a stepped clock; `Shell.kt` cut into fourteen files by a script, the transport file whole). Next, step
-   4: the rest of the tests on the stepped clock, from a guard in the rig; then the comments (the init script's
-   old-standby comment with them), last, after a pilot he sees. No feature work while its code steps run: K5S and P7d
-   wait.
+0. **The cleanup** (his word of 2026-12-14: "Land P7n, then freeze"; its record is `archive/CLEANUP.md`): done. P7n's
+   fix (a notice keeps three body lines at the 100 % face, his "3 is good" of 2026-12-12) and all six of the code
+   cleanup's steps have landed: the gate's selector, a whole battery between releases and the tests' names; the
+   shell's slow test classes on a stepped clock, with two guards in the rig; `Shell.kt` cut into fourteen files by a script; the
+   history taken out of the comments of main code; the close, which removed the move tools. The freeze ends with them
+   by its own words ("no feature work until the code cleanup's steps are done"), and the order goes on with the items
+   below: the C4 flash sitting, K5S and P7d.
 1. **The C4 flash sitting.** 0.87, C4's phone side, is on his PC and phone since 2026-12-14 (`REMINDER.md`, with the
    candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`) and the lists for
    the image after C4. Then the flash: his in-the-moment go, one lens at a time (`FORK.md` §7); stages 6 and 7 armed

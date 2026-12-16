@@ -47,8 +47,8 @@ its notice on the glasses and drawing a chart and pictures, the `Claude` Setting
 location, and a notch inside such a box sent as one copy and a fill, a picture's landed lines kept through it (stage
 P6); the `Popover width` rows and a notice header that always fits (stage P7w); every popover box priced on the
 simulator against `POPOVER.md` §3.9 (`desktop --popover-check`, stage P7); Music's Bars, Mirror bars, Meter and Pulse
-visualizers as programs the glasses play; a cure for the Tmux provider's start order. The code cleanup
-([`CLEANUP.md`](CLEANUP.md), under way) changes nothing the glasses show.
+visualizers as programs the glasses play; a cure for the Tmux provider's start order. The code cleanup is finished
+and changed nothing the glasses show (its record: [`archive/CLEANUP.md`](archive/CLEANUP.md)).
 
 **Designed, not built** — the order of work is [`REPLAN.md`](REPLAN.md), The order from here (ruled 2026-11-29): first
 the glasses kit redraws every window on the new firmware, to the state of a showoff video; then the remaining glasses
