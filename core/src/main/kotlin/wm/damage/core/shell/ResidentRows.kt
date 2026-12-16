@@ -5,11 +5,11 @@ import wm.damage.core.transport.bind
 import wm.damage.core.transport.rows
 
 /**
- * Build C4 K4c (`FIRMWARE.md` §8.9 "Resident lists", "When a write waits"): what stays staged in Main's region beside Main at
+ * `FIRMWARE.md` §8.9 "Resident lists", "When a write waits": what stays staged in Main's region beside Main at
  * ladder stage 6, and which motion may still draw from it. Context for the reader: Adam's own glasses on his own firmware
  * fork (display-rendering work on a personal device). Nothing here sends, waits or reads a clock: the shell asks and tells.
- * A holder is a key, a byte range and how it is made to leave; it need not be a list (decisions D111 item 4). The envelope:
- * `C4-K4c-built.md` 1, 4 and 9. Loop-confined; emptied by the shell with the stage registry.
+ * A holder is a key, a byte range and how it is made to leave; it need not be a list.
+ * Loop-confined; emptied by the shell with the stage registry.
  */
 class ResidentRows {
     /** One holder's bytes [at]; [leave]: its owner drops it (its records, its books), told why. */
@@ -26,7 +26,7 @@ class ResidentRows {
     var evictions = 0
     val holders: List<Held> get() = held.toList()
 
-    /** [key] holds [at] from now on, the most recently used — or used last when [used] says (C4 K4d: staged again behind Main). */
+    /** [key] holds [at] from now on, the most recently used — or used last when [used] says (staged again behind Main). */
     fun hold(key: Any, at: IntRange, used: Long? = null, leave: (String) -> Unit) { left(key); held += Held(key, at, leave).also { it.used = used ?: ++uses } }
     /** [key] came in front. */
     fun use(key: Any) { held.firstOrNull { it.key === key }?.used = ++uses }
@@ -40,7 +40,7 @@ class ResidentRows {
 
     /**
      * A place for a holder of [need] bytes in [area]: the highest gap that holds it, after the fewest others whose removal makes
-     * one have left (C4 K4F, decisions D133 item 1) — the one used last stays wherever any other choice exists; among choices
+     * one have left — the one used last stays wherever any other choice exists; among choices
      * of equal number that one goes whose most recently used member is the oldest; never one whose motion may draw
      * ([mayDraw]). What makes a gap lies side by side, so every run of neighbours is a choice. Null: none. Nothing is changed
      * here. [waits] then says whether one that may draw stands in the way (the caller asks again after the motion's end).
@@ -117,7 +117,7 @@ class ResidentRows {
 
         private fun meet(a: IntRange, b: IntRange) = !a.isEmpty() && !b.isEmpty() && a.first <= b.last && b.first <= a.last
 
-        /** Why a list may not go on text rows this session (§8.9; D46 items 2 and 9) — null where it may: DamageCaps bit
+        /** Why a list may not go on text rows this session (§8.9) — null where it may: DamageCaps bit
          *  12, ladder stage 6 armed by this session's start with EFFECTS in force ([LinkState.rows]), Global `Cached
          *  text` on ([cachedText]), and a 256 KiB session with BIND, which gives Main its own region. Otherwise the list
          *  keeps C3's pictures, and the caller says this reason in the journal. */
@@ -134,7 +134,7 @@ class ResidentRows {
 }
 
 /**
- * Build C4 K4c (§8.9 "A long list"): which [size] rows of a list of [total] rows its staging holds ([SIZE], or fewer where those do not fit: [smaller]; C4 K4F: of a list of 33
+ * Which [size] rows of a list of [total] rows its staging holds (§8.9 "A long list"; [SIZE], or fewer where those do not fit: [smaller]; of a list of 33
  * to 64 rows too, where it does not fit whole). [first] is the unrolled row
  * (any integer: row = it mod [total]) of the tables' entry 0; a row's record lies in the SLOT of its unrolled row mod [size]
  * from [base], so a window that moves keeps the records of the rows both hold. The glasses' cursor c stands for the entry
@@ -186,7 +186,7 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
             val first = cursor - l.rowsAbove - (size - l.rowsAbove - l.rowsBelow) / 2
             return RowWindow(total, first, first, l.rowsAbove, l.rowsBelow, size)
         }
-        /** The window to try where [rows] rows — a window's, or C4 K4F a whole list's of [SIZE] rows or fewer — do not fit the
+        /** The window to try where [rows] rows — a window's, or a whole list's of [SIZE] rows or fewer — do not fit the
          *  space: the largest size below them, or null (32 rows or fewer). */
         fun smaller(rows: Int): Int? = intArrayOf(48, 32).firstOrNull { it < rows }
     }

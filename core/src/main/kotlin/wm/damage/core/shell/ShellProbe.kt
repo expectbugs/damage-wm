@@ -1,6 +1,5 @@
 // The probe `txbench`: its runs, one at a time.
-// Extensions of `Shell`, cut from Shell.kt by tools/move_functions.py: the state they read and write, the nested
-// types and the companion stay in Shell.kt.
+// Extensions of `Shell`: the state they read and write, the nested types and the companion are in Shell.kt.
 package wm.damage.core.shell
 
 import kotlinx.serialization.json.add
@@ -15,7 +14,7 @@ import wm.damage.core.transport.effects
 import wm.damage.core.shell.Shell.Mode
 import wm.damage.core.shell.Shell.Msg
 
-// ------------------------------------------------------------------ C3 stage TXB: the probe `txbench`
+// ------------------------------------------------------------------ the probe `txbench`
 /** Why the probe may not run now — §1.2's conditions, read again at every pump while it runs (null: it may). */
 private fun Shell.txbBlocked(st: LinkState): String? = when {
     !linkUpAndSteady(st) -> "the link is down or the session is rebuilding"
@@ -34,7 +33,7 @@ private fun Shell.txbBlocked(st: LinkState): String? = when {
 /** What the probe's room is made of, by identity: Main's staging and a kept window list's. */
 private fun Shell.txbFingerprint(): List<Any?> = listOf(mainList.listBind.staging) + windowList.stagings()
 
-/** The probe's room (C3 TXBF, GI 1): from the end of Main's staging in its own region to the lowest of the cache's top
+/** The probe's room: from the end of Main's staging in its own region to the lowest of the cache's top
  *  64 KiB, a kept window list's START (a window's list is laid from the wheel's base down, so one is kept behind Main
  *  from the first window he opens with a list) and, with none kept, the wheel's base. The 64 KiB cap stays: the wheel's
  *  block is not in [txbFingerprint] and is placed at 208,896 or higher. With the room, the words naming its bounds;
@@ -45,7 +44,7 @@ private fun Shell.txbRoom(st: LinkState): Pair<IntRange?, String> {
     val ms = mainList.listBind.staging?.takeIf { it.regionStart == own.first } ?: return null to "Main's list is not staged in its region"
     val floor = (ms.end + 3) and 3.inv()
     val cap = st.cacheSize - CfwModes.STAGE_RESERVE
-    val ws = windowList.stagings().minByOrNull { it.start }      // C4 K4c: the lowest of the lists resident
+    val ws = windowList.stagings().minByOrNull { it.start }      // the lowest of the lists resident
     val (top, by) = when {
         ws != null && ws.start < cap -> ws.start to "the kept list of ${windowList.stagedWords(ws)} at ${ws.start}..${ws.end}"
         ws == null && wheelBase(st) < cap -> wheelBase(st) to "the wheel's base at ${wheelBase(st)}"
@@ -97,7 +96,7 @@ internal fun Shell.txbStart(list: String) {
         ?: return no("no list '$list' (main, or a Settings category: ${settingsWindow.categoryNames().joinToString(", ")})")
     val ct = cachedText ?: return no("cached text is off: no text runs are recorded")
     val fx = effectsToken(st) ?: return no("the version-2 gate refuses (the mainstage note says why)")
-    // C4 K1: B5 (the cells as ROWS) only where the glasses report DamageCaps bit 12 — kind 2 is refused 5 without it
+    // B5 (the cells as ROWS) only where the glasses report DamageCaps bit 12 — kind 2 is refused 5 without it
     val rows = st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT && st.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_ROWS != 0
     val bench = try { TxBenchRun.bench(view, kit, layout, ct, room.first, room.last + 1, fx, rows) }
         catch (e: wm.damage.core.geom.LintError) {
@@ -125,7 +124,7 @@ internal suspend fun Shell.txbAfter(st: LinkState) {
     if (!txb.running) {
         // an ended run hands slot 2 back: one CLOSE where RIGHT's slot 2 still holds a tag of the probe's, only on a
         // live link with the engine in force (else there is nothing to close, or a later session starts clean).
-        // C3 TXBF (GI 3): none while a transition or a notice is in hand — their own PLAY in slot 2 closes the probe's
+        // None while a transition or a notice is in hand — their own PLAY in slot 2 closes the probe's
         // instance (§5.5), and a CLOSE queued now could reach RIGHT after that PLAY (the mirror is fed at the write, not
         // the submit) and end the out half or the notice's arrival; it stays owed, and the next pump after they end
         // reads the mirror again
@@ -147,8 +146,8 @@ internal suspend fun Shell.txbAfter(st: LinkState) {
     catch (e: Exception) { txb.notSent(e.message ?: e::class.simpleName ?: "the submit failed") }
 }
 
-/** The session can run held lanes (the look a window paints follows it: [ShellServices.lanesInForce]). MUS-V1b ruling 5 (pass 2's
- *  finding 6): not once the stage lane is off for the session — its writer ([pumpLaneStage]) refuses every area then, and a set
+/** The session can run held lanes (the look a window paints follows it: [ShellServices.lanesInForce]). Not once the
+ *  stage lane is off for the session — its writer ([pumpLaneStage]) refuses every area then, and a set
  *  laid ahead would be laid again every few seconds for nothing; the window's own frames show instead. */
 internal fun Shell.lanesInForce(st: LinkState): Boolean = lanes.off == null && !stageFailed && st.effects && st.draw2 && st.leaseHeld &&
     CfwModes.musicRegion(st.cacheSize, st.bind) != null && transport.mirror.modelsMotion && ledgerReadable(st)
@@ -170,7 +169,7 @@ private fun Shell.laneWanted(inForce: Boolean): Pair<LaneSpec?, String?> {
         else -> null
     }
     if (why != null) return null to why
-    // the window's area: its content, or in its exclusive mode the safe rect it paints whole (stage S: Music Mode's strip
+    // the window's area: its content, or in its exclusive mode the safe rect it paints whole (Music Mode's strip
     // sits in the status band's rows)
     val area = if (mode == Mode.EXCLUSIVE) layout.safe else layout.content
     val spec = try { w.lanes(area) } catch (e: wm.damage.core.geom.LintError) { laneSay("${w.id}'s lanes are refused: ${e.message}"); null }
@@ -183,7 +182,7 @@ private fun Shell.laneWanted(inForce: Boolean): Pair<LaneSpec?, String?> {
     }
     // a notice box over the lanes' box: its paint goes there, and its PLAY's close pass would end its own timer (spec
     // §4.1) — the notice at its nearer depth and the lanes at theirs, each widened by the largest shift (32 px) either
-    // way. The lanes' BOX (Music stage L2, MUS-spec §4): with more than one lane the chain owns their bounding box, and
+    // way. The lanes' BOX: with more than one lane the chain owns their bounding box, and
     // a notice between them would lie under the owner
     val n = notifications.current
     if (notifications.active && n != null) {
@@ -210,9 +209,9 @@ internal fun Shell.lanesBefore(st: LinkState) {
     })
     lanes.takeRelease()?.let {
         comp.laneRelease(it)
-        // Music stage SF2 (`MM-S-V2-review.md` 1): in Exclusive mode the window paints now, in the pump that takes the
+        // In Exclusive mode the window paints now, in the pump that takes the
         // release and before its frame — the released cells are written from the place shown now, not from the strip's
-        // last once-a-second paint (which went out for one flush at every chain end). The notice's furl paints here too
+        // last once-a-second paint (which would go out for one flush at every chain end). The notice's furl paints here too
         if (mode == Mode.EXCLUSIVE) paintExclusiveDelta()
     }
     comp.laneHold = lanes.hold                    // empty whenever a list is in front: the gate ends the chain first

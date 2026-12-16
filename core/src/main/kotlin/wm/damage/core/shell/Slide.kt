@@ -22,7 +22,7 @@ class Slide(
     private val comp: Compositor,
     /** The region that slides (a list band or the document area). */
     val region: Rect,
-    /** §41: the recorder that turns a strip's text into cached draws — the
+    /** The recorder that turns a strip's text into cached draws — the
      *  strip is painted into a temp, so the recorder is told where it lands. */
     private val recorder: wm.damage.core.comp.CachedText? = null,
     /** Paint the TARGET content for region-relative rows [y0, y0+h) into g. */
@@ -39,7 +39,7 @@ class Slide(
     var offsetPx = 0
         private set
 
-    /** Frames per notch (`HANDOFF.md` §40, the Global `Slide frames` setting):
+    /** Frames per notch (the Global `Slide frames` setting):
      *  null = the ease-out halving rule with its 8 px floor (auto — list 3,
      *  doc 5); N = the same ease-out on the 2 px grid, resampled to at most
      *  N frames, the last one taking whatever is left (1 = one copy and one
@@ -47,17 +47,17 @@ class Slide(
     var frames: Int? = null
     private var stepIndex = 0
 
-    /** §41.9: whether a strip past [SPLIT_FILL_PX] goes out BLANK with the
+    /** Whether a strip past [SPLIT_FILL_PX] goes out BLANK with the
      *  translation and is filled next flush (true), or lands whole in the
      *  same flush (false). The shell sets it from the `Slide fill` row —
      *  `auto` splits only while the texture cache is off. */
     var splitFills = true
 
-    /** SCR S1b (D114 C 7): a strip of region rows [y0, y0+h) of the target (the rows [paintTargetSlice] is given) that splits
+    /** A strip of region rows [y0, y0+h) of the target (the rows [paintTargetSlice] is given) that splits
      *  although [splitFills] says no — a document's, when a picture enters. Null: a list. */
     var splitStrip: ((y0: Int, h: Int) -> Boolean)? = null
 
-    /** A strip the last frame left BLANK (§40: copy first, fill second): its
+    /** A strip the last frame left BLANK (copy first, fill second): its
      *  bytes go out one flush after the translation that exposed it, so the
      *  band moves on the glass ~70 ms after the notch instead of after the
      *  strip's 1–4 KB. Filled by [fillDeferred] — the shell calls it before
@@ -154,7 +154,7 @@ class Slide(
         val stripY: Int = if (down) region.h - s else 0
         val r = Rect(region.x, region.y + stripY, region.w, s)
         if (r.w * r.h >= SPLIT_FILL_PX && (splitFills || splitStrip?.invoke(stripY - offsetPx, s) == true)) {
-            // §40: the strip is worth a flush of its own — blank it now (a
+            // the strip is worth a flush of its own — blank it now (a
             // uniform run, a few bytes) so this flush is the translation, and
             // fill it on the next pump. Active until that lands.
             g.fillRect(r.x, r.y, r.w, r.h, Level.BG)
@@ -186,7 +186,7 @@ class Slide(
 
     companion object {
         /** A strip at least this large (in pixels) is filled one flush after
-         *  the translation that exposed it (§40). Calibrated on the measured
+         *  the translation that exposed it. Calibrated on the measured
          *  phone path: ~1 KB of text is 10–15 K px (a 32 px list row of
          *  600 px measured 1–2 KB; a Reader strip of 50–100 px 1.2–4.3 KB),
          *  and 1 KB is ~200 ms of the link. A list row's first half-step

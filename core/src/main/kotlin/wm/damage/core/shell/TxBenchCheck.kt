@@ -9,7 +9,7 @@ import wm.damage.core.text.TextRasterizer
 import wm.damage.core.wire.CfwModes
 
 /**
- * C3 stage TXB: the probe `txbench`'s records for Settings' Global at a height, painted through [text] as the shell paints
+ * The probe `txbench`'s records for Settings' Global at a height, painted through [text] as the shell paints
  * it with `Cached text` on — the size of what the probe writes on a face the tests and the desktop give (the room it needs
  * against the room his journal shows). Context for the reader: Adam's own glasses on his own firmware fork;
  * display-rendering work. The atlas holds every face the rows draw that fits a 160 KiB layout (the phone's atlas holds the

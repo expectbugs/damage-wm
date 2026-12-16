@@ -17,7 +17,7 @@ import wm.damage.core.transport.TransportEvent
 import wm.damage.core.util.Log
 
 /**
- * The one reconnect loop every host uses (HANDOFF.md §8.2 "Session keeper"):
+ * The one reconnect loop every host uses (`IMPLEMENTATION.md`, "The session keeper"):
  * keeps a [Shell] driving its [Transport] for as long as the process lives.
  *
  *  - [start] runs `shell.start()`; when the link ends (the transport's
@@ -54,7 +54,7 @@ class ShellKeeper(
         private set
     @Volatile var lastReason: String = ""
         private set
-    /** Starts that failed IN A ROW (§72, 2026-11-08); 0 after any start that succeeded. A
+    /** Starts that failed IN A ROW; 0 after any start that succeeded. A
      *  host that claimed the glasses only as a standby reads it to give a claim back that
      *  cannot drive, rather than retrying it for the life of the process. */
     @Volatile var failedStarts: Int = 0
@@ -73,10 +73,9 @@ class ShellKeeper(
     private fun status(s: String) {
         lastReason = s
         Log.i("keeper", s)
-        // §42: the keeper's transitions are journal facts — a start that fails
-        // before the shell's `build` note left no line at all, and a morning's
-        // three-minute loop of attempts (2026-09-09 15:06) could only be read
-        // from the transport's side effects
+        // the keeper's transitions are journal facts — else a start that fails
+        // before the shell's `build` note would leave no line at all, and a
+        // loop of attempts could only be read from the transport's side effects
         try { shell.journalNote("keeper", s) } catch (e: Exception) { Log.w("keeper", "journal note: ${e.message}") }
         onStatus(s)
     }
@@ -91,12 +90,12 @@ class ShellKeeper(
                     when (ev) {
                         // recorded only: the running loop polls the transport's
                         // `started`, restarts on its own and narrates the end
-                        // from there (round 2, a2-3 — an event count could not
-                        // tell a self-stop from a loss; round 4, R4-1 — a gate
-                        // on this watcher's timing could miss a genuine end).
+                        // from there (an event count cannot tell a self-stop
+                        // from a loss, and a gate on this watcher's timing
+                        // could miss a genuine end).
                         // Recorded only while driving: the reason of an end
                         // seen during an attempt is that attempt's failure,
-                        // never the next session's (round 5, R5-3)
+                        // never the next session's
                         is TransportEvent.Link -> if (!ev.connected && state == State.RUNNING) lastLinkEnd = ev.detail
                         is TransportEvent.Fault -> if (ev.what == "capability") {
                             capabilityRefused = true
@@ -111,11 +110,11 @@ class ShellKeeper(
 
     /** The keeper's own stop of the shell: never interrupted midway (a
      *  cancelled stop would leave the shell stopped and the transport started
-     *  for good — round 1, d5). Never narrated as a link end: the loop
+     *  for good). Never narrated as a link end: the loop
      *  narrates only when its own poll saw the session end.
      *  [stopTransport] = false is the YIELD form used by [pause]: the glasses
-     *  session keeps running for the claiming driver to adopt ("the session
-     *  outlives the driver", 2026-08-31). */
+     *  session keeps running for the claiming driver to adopt (the session
+     *  outlives the driver). */
     private suspend fun stopShell(why: String, stopTransport: Boolean = true) {
         withContext(NonCancellable) {
             try { shell.stop(stopTransport) } catch (e: Exception) { Log.w("keeper", "$why: ${e.message}") }
@@ -127,7 +126,7 @@ class ShellKeeper(
         wanted = false
         loop?.cancel()
         loop = null
-        watcher?.cancel()   // R3s note: it outlived every stop otherwise
+        watcher?.cancel()   // it would outlive every stop otherwise
         watcher = null
         lock.withLock {
             state = State.STOPPED
@@ -160,7 +159,7 @@ class ShellKeeper(
     }
 
     /** Ensure exactly one loop runs — serialised: a resume and a start() can
-     *  arrive together (round 1, b4). */
+     *  arrive together. */
     @Synchronized
     private fun kick() {
         if (!wanted || paused) return
@@ -206,15 +205,15 @@ class ShellKeeper(
                 // stay here until the link ends: the transport's `started`
                 // goes false on a link loss and stays false until this loop
                 // starts it again. (Over the seam a forwarded far-end state
-                // could in theory flip it for the length of one message —
-                // round 3, a3-8; a restart from that is a plain reconnect.)
+                // could in theory flip it for the length of one message;
+                // a restart from that is a plain reconnect.)
                 while (scope.isActive && wanted && !paused && transport.state.value.started) delay(250)
                 if (!wanted || paused) return
                 // the session ended under a driving shell: say so HERE, at the
                 // decision, with the reason the event carried (the watcher
                 // usually has it already; one yield lets it catch up)
                 if (lastLinkEnd == null) yield()
-                // stage BW: ONE read — a restart that kept the radio link leaves the transport running (the yield
+                // ONE read — a restart that kept the radio link leaves the transport running (the yield
                 // form, no `transport.stop()`, so nothing ends the link) and the next start adopts it
                 val kept = transport.state.value.linkKept
                 status("${if (kept) "session ended" else "link ended"}: ${lastLinkEnd ?: "(no reason reported yet)"}")

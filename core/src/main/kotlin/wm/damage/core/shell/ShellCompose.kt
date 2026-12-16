@@ -1,6 +1,5 @@
 // The shell's layout from the settings, and the host's scroll slides.
-// Extensions of `Shell`, cut from Shell.kt by tools/move_functions.py: the state they read and write, the nested
-// types and the companion stay in Shell.kt.
+// Extensions of `Shell`: the state they read and write, the nested types and the companion are in Shell.kt.
 package wm.damage.core.shell
 
 import wm.damage.core.geom.Geometry
@@ -18,9 +17,9 @@ import wm.damage.core.shell.Shell.Companion.ROW_FACE_PX
 import wm.damage.core.shell.Shell.Companion.ROW_TEXT_Y
 
 // ------------------------------------------------------------------ compose
-// Always TOP-aligned since 2026-08-31 (Adam: the top is always visible;
-// the bottom is what occlusion takes) — the vertical-position setting is
-// retired and every reduced band sits at the top of the panel.
+// Always TOP-aligned (the top is always visible; the bottom is what
+// occlusion takes): there is no vertical-position setting, and every
+// reduced band sits at the top of the panel.
 internal fun Shell.layoutFor(s: ShellSettings): Layout {
     val (rowH, lensH) = listRhythm(chromeText)          // Main is what boots
     val base = Layout(rowH = rowH, lensH = lensH, clockW = clockCellW(), statusW = statusCellW())
@@ -28,7 +27,7 @@ internal fun Shell.layoutFor(s: ShellSettings): Layout {
     else base.withHeightMode(s.heightMode, wm.damage.core.geom.VPos.TOP)
 }
 
-/** §2 per-app height (archive/REFINEMENT.md, 2026-08-31): the layout the shell
+/** Per-app height: the layout the shell
  *  should be in RIGHT NOW — the focused window's preferred height when it
  *  declares one, else the global Size setting. */
 internal fun Shell.effectiveLayout(): Layout = layoutOf(if (mode == Mode.WINDOW || mode == Mode.EXCLUSIVE) current else null)
@@ -36,7 +35,7 @@ internal fun Shell.effectiveLayout(): Layout = layoutOf(if (mode == Mode.WINDOW 
 internal fun Shell.layoutOf(focused: DamageWindow?): Layout {
     val h = focused?.preferredHeight ?: settings.heightMode
     // the list rhythm follows the face ON SCREEN: the focused window's
-    // per-app transform, or the chrome transform under Main (review §29)
+    // per-app transform, or the chrome transform under Main
     val (rowH, lensH) = listRhythm(focused?.let { w ->
         wm.damage.core.text.StyledText(text) { appTransform(w.id).apply(it) }
     } ?: chromeText)
@@ -46,12 +45,12 @@ internal fun Shell.layoutOf(focused: DamageWindow?): Layout {
 }
 
 /**
- * The list row pitch and lens band for a rasterizer view (review §29).
+ * The list row pitch and lens band for a rasterizer view.
  *
- * A rect a paint returns is a promise, and the design's 32 px row held
+ * A rect a paint returns is a promise, and the design's 32 px row holds
  * exactly Clear Sans 18's 27 px of ink under the rows' 5 px offset — one
  * step up the ladder (32 px at 115 %) and the row directly above the lens
- * lost its descenders: the rows above are painted first and the lens
+ * would lose its descenders: the rows above are painted first and the lens
  * band then clears itself over them. The row grows with the MEASURED ink
  * of the row face (regular and bold, whichever inks taller) and the lens
  * with two of them; the design numbers are the floors, so 100 % is
@@ -83,7 +82,7 @@ internal fun Shell.syncLayout(): Boolean {
     for (w in windows) w.onLayoutChanged()
     comp.composed.clear(0)
     composeFullSurface()
-    if (wasBeneath) scheduleGrace()     // P3a: the box beneath the closed menu comes up with its grace ([graceRuns]: not quiet)
+    if (wasBeneath) scheduleGrace()     // the box beneath the closed menu comes up with its grace ([graceRuns]: not quiet)
     comp.requestReseed("the height changed")     // a height change re-lays out the whole shell (§4.2); v2: a fill + draws
     return true
 }
@@ -94,7 +93,7 @@ internal fun Shell.snapSlides() {
 }
 
 internal fun Shell.startListSlide(delta: Int) {
-    // the band above hangs from the lens, like ContentKit's rows (review §29)
+    // the band above hangs from the lens, like ContentKit's rows
     val bandAbove = Rect(layout.content.x, layout.lens.y - layout.rowsAbove * layout.rowH,
         layout.content.w - Layout.RAIL_W, layout.rowsAbove * layout.rowH)
     val bandBelow = Rect(layout.content.x, layout.lens.bottom,
@@ -106,9 +105,9 @@ internal fun Shell.startListSlide(delta: Int) {
         )
     }
     for (s in slides) { s.frames = settings.slideFrameCount(); s.splitFills = splitFills(); s.retarget(delta * layout.rowH) }
-    // §40: the optimistic lens repaint (icon, bold title, detail — 3–6 KB
-    // measured, the heavy part of a notch) used to ride the FIRST flush
-    // with the first slide step, so nothing moved on the glass for
+    // The optimistic lens repaint (icon, bold title, detail — 3–6 KB
+    // measured, the heavy part of a notch) on the FIRST flush with the
+    // first slide step would leave nothing moving on the glass for
     // 830–860 ms. It is posted one message on: the first flush is the two
     // band copies and a half-row strip (< 500 B, ~70 ms), the lens
     // follows with the second frame. The Run lands before any later
@@ -156,7 +155,7 @@ private fun Shell.paintListSlice(g: Gray8, y0: Int, h: Int, above: Boolean) {
             val real = if (n > slots) idx.mod(n) else if (idx in 0 until n) idx else null
             if (real != null) {
                 val tmp = Gray8(g.w, rowH)
-                // §41: the row temp lands in the strip temp, which lands on
+                // the row temp lands in the strip temp, which lands on
                 // the target — the recorder composes the offsets
                 val paint = { v.paintRow(tmp, real, Rect(0, 0, g.w, rowH), false) }
                 cachedText?.viaInto(g, tmp, 0, slot * rowH - y0, paint) ?: paint()
@@ -184,7 +183,7 @@ internal fun Shell.startDocSlide(v: WindowView.DocView, dyPx: Int) {
         ?.let { comp.damage(it) }
 }
 
-/** SCR S1b (D114 C 7): a picture enters with the strip of document rows [y0, y0+h): its pixels are kilobytes whatever
+/** A picture enters with the strip of document rows [y0, y0+h): its pixels are kilobytes whatever
  *  the text cache does, so the translation goes first ([splitFills] is no for them while the cache serves). A line a
  *  proven record holds is one draw and no picture here. `Slide fill` = whole keeps every strip whole; and nothing splits
  *  while a surface floats on the content, as in [paintCanvasOf]. */
@@ -205,9 +204,9 @@ private fun Shell.paintDocSlice(g: Gray8, v: WindowView.DocView, y0: Int, h: Int
     while (slot * v.lineHeight < y0 + h) {
         val idx = v.model.topLine + slot
         if (idx in 0 until v.lineCount()) {
-            // §66: a line a PROVEN record holds is blitted from it — the pixels a paint produced
+            // a line a PROVEN record holds is blitted from it — the pixels a paint produced
             // through the same path under the same live set — and the rect the compositor then
-            // ships as one draw. §73: "the same" is of the SET of faces; a face may have gained a
+            // ships as one draw. "The same" is of the SET of faces; a face may have gained a
             // glyph since the strip was staged, and the record then holds that character as the
             // host drew it where a fresh paint would blit it (a level's rounding apart at its
             // edges). The record is what goes on the glass and belief is taken from it, so the

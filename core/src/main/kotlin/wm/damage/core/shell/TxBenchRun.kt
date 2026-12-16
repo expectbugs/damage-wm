@@ -9,9 +9,9 @@ class TxbStageKey(i: Int) : StageKey(TxbStageKey::class, i, 1, 0, 0) {
 }
 
 /**
- * C3 stage TXB (`private/c3-design/TX-spec.md` §1.2): one run of the probe `txbench` — its phase-A records in the stage
+ * One run of the probe `txbench` (`private/c3-design/TX-spec.md` §1.2) — its phase-A records in the stage
  * lane's own books, then B0–B3 each [TxBench.PLAYS] times in slot 2, one PLAY at a time, the next sent once RIGHT has
- * reported the one before it; then phase B's records over phase A's (B4's image), then B4 the same way. Build C4 stage K1: where the glasses report
+ * reported the one before it; then phase B's records over phase A's (B4's image), then B4 the same way. Where the glasses report
  * DamageCaps bit 12 the bench is [TxBench.NAMES_ROWS] — B5 (the cells as ROWS) after B3 in phase A; the notes name the bench's own
  * programs. Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work
  * on a personal device. It starts only on his word (`probe txbench=<list>`); the shell checks §1.2's conditions first.
@@ -165,7 +165,7 @@ class TxBenchRun(private val say: (kind: String, detail: String) -> Unit) {
     companion object {
         /** The packed glyphs of [view]'s rows at [layout] — each row's row form, then each row's band form — as [ct]'s atlas
          *  holds them, from runs [ct] surveys while each is painted into a scratch: nothing is counted (no face seen, no
-         *  character noted), so the atlas learns nothing from the probe. With them (C3 TXBF, GI 4) every face the rows
+         *  character noted), so the atlas learns nothing from the probe. With them every face the rows
          *  draw, in paint order, and the characters of each face with no live atlas entry (drawn as pixels, so no run and
          *  no cell comes from them: skipped). */
         internal fun glyphsOf(view: WindowView.ListView, kit: ContentKit, layout: wm.damage.core.geom.Layout, ct: wm.damage.core.comp.CachedText): Survey {

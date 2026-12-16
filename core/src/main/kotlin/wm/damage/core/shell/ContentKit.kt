@@ -53,7 +53,7 @@ class ContentKit(private val comp: Compositor) {
         g.fillRect(l.content, Level.BG)
         val n = v.rowCount()
         // a list of no rows is still a repaint: the content was cleared, and a rect a paint
-        // clears is a promise like one it fills (0.64 R1 — returning before the damage left the
+        // clears is a promise like one it fills (returning before the damage would leave the
         // rows of the level before on the glass, with belief agreeing and only the truth not)
         if (n == 0) { comp.damage(l.content); return }
         val c = v.model.cursor.mod(n)
@@ -72,7 +72,7 @@ class ContentKit(private val comp: Compositor) {
         comp.damage(l.content)
     }
 
-    /** K1-2 stage 3b: the rows [paintList] paints beside the band for cursor [c] of [n] rows — each row's index and the rect
+    /** The rows [paintList] paints beside the band for cursor [c] of [n] rows — each row's index and the rect
      *  it was painted into, by the same slots and wrap — for the shell's compose compare of a bound window list. */
     internal fun visibleRows(l: Layout, n: Int, c: Int, each: (Int, Rect) -> Unit) {
         if (n == 0) return
@@ -90,7 +90,7 @@ class ContentKit(private val comp: Compositor) {
         v.paintLens(g, Rect(l.lens.x, l.lens.y, l.lens.w - Layout.RAIL_W, l.lens.h), c)
     }
 
-    // The rows above hang FROM THE LENS (review §29): the lens is centred in
+    // The rows above hang FROM THE LENS: the lens is centred in
     // the content and the row pitch may not divide the space above it, so
     // the remainder sits at the top under the pad — at the design's 32 px
     // pitch every height mode divides exactly and this is the 100 % geometry
@@ -144,8 +144,8 @@ class ContentKit(private val comp: Compositor) {
     )
 
     companion object {
-        /** The lens band's two bracketing rules' height (§4.2, [paintLensBand]). K1-2 stage 2: a window list's band track
-         *  leaves them out of its area, so they never flicker under a notch (decisions BC O7). */
+        /** The lens band's two bracketing rules' height (§4.2, [paintLensBand]). A window list's band track
+         *  leaves them out of its area, so they never flicker under a notch. */
         const val LENS_RULE = 2
     }
 }
