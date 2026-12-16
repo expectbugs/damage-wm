@@ -10,7 +10,7 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.TextureCache
 
 /**
- * Build C1 (spec §3 D3b, decision A.15): the feel session's four test programs, written with the [Motion] DSL — a list
+ * The feel session's four test programs, written with the [Motion] DSL — a list
  * slide with ease-out and a bounce table, a popover reveal and cover, Main's recede and advance, a card flip as three
  * cached images (`FIRMWARE.md` §5.1: A3 is three images swapped). Context for the reader: Adam's own glasses on his own
  * firmware fork; these play only when he asks for one by hand (`probe motion=NAME`, ENGINE in force: the ladder's stage
@@ -26,11 +26,11 @@ import wm.damage.core.wire.TextureCache
  * over whatever the lens shows (a `self` track takes the live content).
  */
 object TestPrograms {
-    /** The names `probe motion=NAME` and the tool take, in the tool's order: C1's four, then Main's pan at k = 1, 2, 3
-     *  rows each side of the band and over the whole list (build C2, stage DM0). */
+    /** The names `probe motion=NAME` and the tool take, in the tool's order: the feel session's four, then Main's pan
+     *  at k = 1, 2, 3 rows each side of the band and over the whole list. */
     val NAMES: List<String> = listOf("list", "popover", "recede", "flip", "mainpan1", "mainpan2", "mainpan3", "mainpanall")
 
-    /** The transport's `motion` note once a test program's PLAY is acknowledged (build C1's ruling R1.16): the shell
+    /** The transport's `motion` note once a test program's PLAY is acknowledged: the shell
      *  puts END into its belief of both lenses on it ([TestProgram.paintEnd]). */
     const val PLAYED = "test program played: "
 
@@ -53,7 +53,7 @@ object TestPrograms {
 
         fun play(): ByteArray = Motion.play(program, slot, period, tag, cap4, params)
 
-        /** This program with [tag] in its PLAY (build C1's ruling B-N11: the probe gives each play its own tag, so a
+        /** This program with [tag] in its PLAY (the probe gives each play its own tag, so a
          *  second play of one program never takes the first's END record, and a late notify of the first is never
          *  compared with the second's CRC). */
         fun withTag(tag: Int): TestProgram {
@@ -85,7 +85,7 @@ object TestPrograms {
          * `level·17`) as it was when the PLAY ran: per track in order its backdrop, then its state at step T, clipped
          * to its area — what the firmware writes into that lens's shadow at the PLAY, from the same resolved segments
          * [Motion.end] makes its §4 ops of. A `self` capture is [pic]'s own area as it was, taken for every track
-         * before any track paints (the firmware captures, then writes END). Build C1's ruling R1.16: the shell puts
+         * before any track paints (the firmware captures, then writes END). The shell puts
          * this into its belief when the probe's PLAY is acknowledged.
          */
         fun paintEnd(left: Boolean, pic: Gray8) {
@@ -97,7 +97,7 @@ object TestPrograms {
                     is Motion.Backdrop.Level -> fillLevel(pic, area, b.code)
                     is Motion.Backdrop.Self -> blit(pic, caps[i]!!, area.x, area.y, area, null)
                     is Motion.Backdrop.None -> {}
-                    // build C3: a version-2 backdrop never reaches a test program (they are version 1, built by [Motion.program])
+                    // a version-2 backdrop never reaches a test program (they are version 1, built by [Motion.program])
                     is Motion.Backdrop.New -> throw LintError("a test program carries the version-2 backdrop `new`")
                 }
                 // at step T every track has run all its segments: it holds its last non-WAIT segment's final state
@@ -112,7 +112,7 @@ object TestPrograms {
                     s.kind == Motion.KIND_SELF -> blit(pic, caps[i]!!, x, y, area, options)
                     s.kind == Motion.KIND_RECORD -> blit(pic, images[s.src]
                         ?: throw LintError("test program $name: no image levels for the record at off4 ${s.src}"), x, y, area, options)
-                    // REVEAL of a level source at rest: its rect, of width dxL on both lenses (ruling R1.20)
+                    // REVEAL of a level source at rest: its rect, of width dxL on both lenses
                     else -> Rect(x, y, s.dxL, s.dy).intersect(area)?.let { fillLevel(pic, it, s.src) }
                 }
             }
@@ -284,9 +284,9 @@ object TestPrograms {
 
     // ---------------------------------------------------------------------------------------------------- Main's pan
     /**
-     * Build C2, stage DM0 (`C2-decisions.md` C; spec §6.4, §9 item 1): one notch down on Main, from the cursor at
+     * One notch down on Main, from the cursor at
      * [MainPan.CURSOR] to the next row, over [MainPan.T] steps at P = 34 — to read field 34 (the step's drawing time)
-     * by area on the glasses, and for Adam's first look at Main's own motion. [k] rows each side of the band (null:
+     * by area on the glasses, and for a look at Main's own motion. [k] rows each side of the band (null:
      * every row Main shows at [height]). Main's pictures are [MainPan]'s.
      *
      * Three tracks, all per lens: the rows above the band and the rows below it, each one DRAW of the strip (rows 0..7

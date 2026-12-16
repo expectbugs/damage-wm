@@ -19,7 +19,7 @@ import wm.damage.core.text.TextRasterizer
 import wm.damage.core.wire.TextureCache
 
 /**
- * Build C2, stage DM0 (`C2-decisions.md` C): Main's pictures for the `mainpan` test programs ([TestPrograms]).
+ * Main's pictures for the `mainpan` test programs ([TestPrograms]).
  * Context for the reader: Adam's own glasses on his own firmware fork; these programs play only by hand.
  *
  * Main's geometry is the shell's own — [Layout] at [height] with the design's row pitch and band (the floors
@@ -34,7 +34,7 @@ import wm.damage.core.wire.TextureCache
  * 4 (`Shell.updatePlanes`), with `Emit.stereo`'s sign — the left lens at x − d, the right at x + d.
  */
 internal object MainPan {
-    /** The height Main ran at on his phone's journal of 2026-11-18 (the band at (16,146 604x64), disparity 4; three
+    /** The height Main ran at in his phone's journal (the band at (16,146 604x64), disparity 4; three
      *  pulls). Every number below follows from it through [Layout]; 416 and 480 build and play too (the tests). */
     const val HEIGHT = 352
     /** The cursor the programs start from (Torrents, the fourth row): one notch down to Music keeps rows c − 3 .. c + 4

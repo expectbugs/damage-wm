@@ -8,7 +8,7 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.wire.TextureCache
 
 /**
- * Build C3, stage DM-T: Encode's cell lists from a screen's text runs (`FIRMWARE.md` §7.6, §7.11; the DM spec §3).
+ * Encode's cell lists from a screen's text runs (`FIRMWARE.md` §7.6, §7.11).
  * Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work.
  *
  * A screen's text runs are what [wm.damage.core.comp.CachedText] records while the screen is painted once through its
@@ -115,7 +115,7 @@ object CellLists {
         }
     }
 
-    /** C3 DM-2b: the packed glyphs of a picture's [runs] (its own coordinates), each with its face — by [screen]'s pen
+    /** The packed glyphs of a picture's [runs] (its own coordinates), each with its face — by [screen]'s pen
      *  and kerning arithmetic ([entryOf] the atlas's entry of a face, null: its runs give none; [kernOf] its kerning). */
     fun glyphs(runs: List<TextDraw>, entryOf: (FontSpec) -> GlyphAtlas.Entry?, kernOf: (FontSpec) -> (Char, Char) -> Int): List<Pair<FontSpec, Glyph>> {
         val out = ArrayList<Pair<FontSpec, Glyph>>()

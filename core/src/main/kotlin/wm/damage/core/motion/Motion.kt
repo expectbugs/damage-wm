@@ -9,19 +9,19 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 
 /**
- * Build C1's Motion DSL (spec §6.3): a motion program as `FIRMWARE.md` §5.4 lays it out, the parameters it takes, the
+ * The Motion DSL: a motion program as `FIRMWARE.md` §5.4 lays it out, the parameters it takes, the
  * end state the firmware writes into the shadow (§5.6), and the three mode-26 messages (§5.5). Written from §5's text
- * and the lead's decisions on it (`C1-decisions.md`), never from the fork's C or the simulator's model, so that the
+ * and the rulings on it, never from the fork's C or the simulator's model, so that the
  * pin which compares this encoder with `firmware/make_vectors.py`'s is a comparison of two readings.
  *
- * Only what §5 and the C1 row ask: no scheduler, no input preemption, no Global `Motion` row (those are later pieces).
+ * Only what §5 asks: no scheduler, no input preemption, no Global `Motion` row.
  * Nothing here sends: the transport sends a program only with ENGINE in force and a test program asked for by hand.
  *
  * The builder refuses, loudly ([LintError]), anything §5.5 would refuse that it can decide offline: counts, lengths,
  * areas, a `none` backdrop not inside an earlier area, levels and extents along every eased step, a table whose n or
  * last value is wrong, T past 255. What depends on the parameters is decided where they are known ([play], [end]).
  *
- * Build C3 (spec DP1, `FIRMWARE.md` §7.2–§7.6, §7.12; from §7's text): **version-2 records** ([program2]) — the 8-B
+ * From §7's text (`FIRMWARE.md` §7.2–§7.6, §7.12): **version-2 records** ([program2]) — the 8-B
  * header with OWN and LAND, the 40-B segment, PIECES, SHRINK and GLYPHS, the source and backdrop `new`, pref 14–17,
  * DRAW's two axes and its source window, and the GLYPHS tables ([Font], [Alphabet], [CellList], [CellTable], [Rain]).
  * A version-2 record is built only through [effects], the one gate (EFFECTS in force: ladder stage 5 on a DamageCaps
@@ -42,7 +42,7 @@ object Motion {
     const val WAIT = 0; const val FILL = 1; const val DRAW = 2; const val REVEAL = 3
     const val KIND_RECORD = 0; const val KIND_SELF = 2; const val KIND_LEVEL = 3
 
-    // ---- build C3, `FIRMWARE.md` §7.2
+    // ---- version 2, `FIRMWARE.md` §7.2
     /** §7.2: a version-2 record's header and segment. */
     const val HEADER2_BYTES = 8
     const val SEGMENT2_BYTES = 40
@@ -61,7 +61,7 @@ object Motion {
     /** §7.2: kind 4 `new` (DRAW, REVEAL, PIECES layer new); PIECES kind 0 is layer old (in place). */
     const val KIND_NEW = 4
     const val LAYER_OLD = 0; const val LAYER_NEW = KIND_NEW
-    /** §7.2 GLYPHS kinds; §8.4 (build C4) kind 2 ROWS. */
+    /** §7.2 GLYPHS kinds; §8.4 kind 2 ROWS. */
     const val CELLS = 0; const val RAIN = 1; const val ROWS = 2
     /** §8.5 ROWS' roles (aux1 bits 8–9). */
     const val ROLE_PLAIN = 0; const val ROLE_OUT = 1; const val ROLE_IN = 2
@@ -79,7 +79,7 @@ object Motion {
     const val FILL_NONE = 0xFF
     /** §7.12: the step budget's cap, in u (the largest period, 128 ticks). */
     const val BUDGET_CAP = 8_000_000L
-    /** C3 decisions AF: the most glyph bytes a GLYPHS program's walk may make the glasses read (≈ 0.25 s on the ui_task at
+    /** The most glyph bytes a GLYPHS program's walk may make the glasses read (≈ 0.25 s on the ui_task at
      *  the measured walk rate of 0.25 µs a byte; the firmware itself bounds no walk, and a cell list naming tens of fonts of
      *  the largest glyphs would walk for seconds). Refused offline, with the bytes counted ([MotionProgram.walkBytes]). */
     const val WALK_BYTES_MAX = 1_000_000L
@@ -159,7 +159,7 @@ object Motion {
             }
         }
         object Self : Source()
-        /** Build C3 (§7.3): the source `new`. */
+        /** §7.3: the source `new`. */
         object New : Source()
         class Level(val level: Int, val w: Int, val h: Int) : Source() {
             init { if (level !in 0..15 || w < 1 || h < 1) throw LintError("a level source $level of ${w}x$h is not one") }
@@ -177,7 +177,7 @@ object Motion {
     sealed class Backdrop(val code: Int) {
         class Level(level: Int) : Backdrop(level) { init { if (level !in 0..15) throw LintError("a backdrop level is 0..15, not $level") } }
         object Self : Backdrop(BACKDROP_SELF)
-        /** Build C3 (§7.2): 0x21 `new`, this lens's track area of the live shadow (OWN programs only). */
+        /** §7.2: 0x21 `new`, this lens's track area of the live shadow (OWN programs only). */
         object New : Backdrop(BACKDROP_NEW)
         object None : Backdrop(BACKDROP_NONE)
     }
@@ -185,7 +185,7 @@ object Motion {
     /** REVEAL's edge (`opt` bits 0–1). */
     enum class Edge(val code: Int) { TOP(0), BOTTOM(1), LEFT(2), RIGHT(3) }
 
-    // ------------------------------------------------------------------------------- build C3: the GLYPHS tables
+    // ------------------------------------------------------------------------------- the GLYPHS tables
     /** §7.6: a v1 glyph record `[w u8][h u8][RLE]` already in the cache (the atlas packs them): its size and its RLE
      *  length (the token bytes after `[w][h]`, §7.12). */
     class Glyph(val off4: Int, val w: Int, val h: Int, val rle: Int) {
@@ -302,7 +302,7 @@ object Motion {
             .also { put16(it, 4, font.off4); put16(it, 6, alphabet.off4) }
     }
 
-    // ------------------------------------------------------------------------------- build C4: ROWS (§8.4)
+    // ------------------------------------------------------------------------------- ROWS (§8.4)
     /** §8.4 a row record's item: its level L (opt bits 0–3) and its place from the row's origin. */
     sealed class RowItem(val level: Int, val x: Int, val y: Int) {
         init {
@@ -389,17 +389,17 @@ object Motion {
         }
     }
 
-    // --------------------------------------------------------------------------------- build C3: the one gate
+    // --------------------------------------------------------------------------------- the one gate
     /** Proof that EFFECTS is in force this session (`FIRMWARE.md` §7.11 "version 2 only at stage 5"): the only way to
      *  build a version-2 record ([program2]). Got from [effects] alone. It proves one moment, the build it was asked
-     *  for (decisions W, D-6): a builder never keeps one — a session restart, a hold-back or a hand disarm leaves a kept
+     *  for: a builder never keeps one — a session restart, a hold-back or a hand disarm leaves a kept
      *  token building records the glasses refuse (5). */
     class Effects internal constructor()
 
-    /** The one gate every builder of a version-2 record calls (C3-DP1's reading 4, ruled: the transport cannot tell a
+    /** The one gate every builder of a version-2 record calls (the transport cannot tell a
      *  record inside a cache write, so nothing builds one below stage 5): DamageCaps bit 11 reported and EFFECTS (flag
      *  bit 6) in force — the transport's state, as its own effects gate reads it. Otherwise a [LintError]: the glasses
-     *  refuse a version-2 record while EFFECTS is clear (§7.2, 5). **The rule (decisions W, D-6):** a builder calls it at
+     *  refuse a version-2 record while EFFECTS is clear (§7.2, 5). **The rule:** a builder calls it at
      *  each build, from the transport's state as it then is (`caps`, `flagsInForce`), and never keeps the token. */
     fun effects(caps: DamageMsg.Caps?, flagsInForce: Int): Effects {
         if (caps == null || caps.contract < DamageMsg.CONTRACT || !caps.has(DamageMsg.FEATURE_EFFECTS))
@@ -409,9 +409,9 @@ object Motion {
         return Effects()
     }
 
-    /** Build C4 (D46 item 3: C4's version of C3's gate above): proof that text rows may be staged this session. Got from
+    /** Proof that text rows may be staged this session, [Effects]' counterpart for ROWS. Got from
      *  [rows] alone, under the same rule as [Effects] (asked at each build, never kept). The DSL's own ROWS builder does
-     *  not ask it (D45: no DSL refusal of ROWS without bit 12) — the phone's builders of text-row lists do. */
+     *  not ask it (no DSL refusal of ROWS without bit 12) — the phone's builders of text-row lists do. */
     class Rows internal constructor(val effects: Effects)
 
     /** The phone's gate for text rows (`FIRMWARE.md` §8.9: "only with DamageCaps bit 12, a stored stage ≥ 6 in force"):
@@ -427,8 +427,8 @@ object Motion {
         return Rows(e)
     }
 
-    /** One segment as the builder took it (before any parameter). [h0], [h1] and [anchor] (build C2, §6.6) are DRAW's
-     *  only, and 0 unless the program is built for a bit-10 build. Build C3: [w0], [w1], [aux0], [aux1] (a version-2
+    /** One segment as the builder took it (before any parameter). [h0], [h1] and [anchor] (§6.6) are DRAW's
+     *  only, and 0 unless the program is built for a bit-10 build. Version 2: [w0], [w1], [aux0], [aux1] (a version-2
      *  segment's last 8 B) and what a GLYPHS segment names. */
     class Segment internal constructor(val verb: Int, val steps: Int, val ease: Ease, val kind: Int, val src: Int,
         val xL: Int, val xR: Int, val y: Int, val dxL: Int, val dxR: Int, val dy: Int, val lvl0: Int, val lvl1: Int,
@@ -458,7 +458,7 @@ object Motion {
     class Track internal constructor(val areaL: Rect, val areaR: Rect, val perLens: Boolean, val backdrop: Backdrop, val segments: List<Segment>) {
         fun area(left: Boolean) = if (left) areaL else areaR
         val usesSelf: Boolean get() = backdrop is Backdrop.Self || segments.any { (it.verb == DRAW || it.verb == REVEAL) && it.kind == KIND_SELF }
-        /** Build C3 (§7.2): a `new` source (DRAW, REVEAL, PIECES layer new) or backdrop; a rain with reveal 1 reads the
+        /** §7.2: a `new` source (DRAW, REVEAL, PIECES layer new) or backdrop; a rain with reveal 1 reads the
          *  shadow too, and so does a vacate of 0x10 or 0x11 (§12.2). Not BURN's below: BURN's own rules (OWN only, no RETARGET) decide first. */
         val usesNew: Boolean get() = backdrop is Backdrop.New || segments.any { ((it.verb in DRAW..PIECES || it.verb == FLOW) && it.kind == KIND_NEW) ||
             it.rain?.reveal == 1 || (it.inPlace && it.verb != GLYPHS && it.src and 0xFF >= VACATE_NEW) }
@@ -481,10 +481,10 @@ object Motion {
 
         /** DRAW (§5.4): [src] a record or `self` at (x + off(dx), y + off(dy)), its level eased lvl0 → lvl1; [opt] bits 4
          *  (transparent) and 5 (inverse) only. [xR]/[dxR] only on a per-lens track (they default to the left lens's).
-         *  Build C2 (§6.6), on a program built for a bit-10 build only: the output height eased from [h0] to [h1] (both 0
+         *  §6.6, on a program built for a bit-10 build only: the output height eased from [h0] to [h1] (both 0
          *  = unscaled, or both 1..2048 with every eased H inside 1..2048), placed by [anchor] (0 top · 1 centre · 2 bottom
          *  of the source's own height). A scaled `self` is not built: END could not express it as one §4 op.
-         *  Build C3 (§7.5), version 2 only: `new` as [src] (OWN programs), the width eased from [w0] to [w1] (both 0 or
+         *  §7.5, version 2 only: `new` as [src] (OWN programs), the width eased from [w0] to [w1] (both 0 or
          *  both 1..2048) placed by [hAnchor] (0 left · 1 centre · 2 right), and a record's source window — its rows
          *  [windowFirst] .. [windowFirst] + [windowRows] − 1 ([windowRows] 0: the whole record). */
         fun draw(src: Source, x: Int, y: Int, dx: Int = 0, dy: Int = 0, lvl0: Int = 15, lvl1: Int = 15, ease: Ease = Ease.Linear,
@@ -514,7 +514,7 @@ object Motion {
         }
 
         /** REVEAL (§5.4): [src] wiped or slid in from [edge]. The source draws as it is (lvl0 = lvl1 = 15 sent, opt bits 4–5
-         *  0: one picture under both readings of REVEAL's options, `C1-D2-built.md` R4). Build C3: `new` (version 2, OWN
+         *  0: one picture under both readings of REVEAL's options). `new` (version 2, OWN
          *  programs; its extent is the area's); a version-2 REVEAL sends lvl0 = lvl1 = 0 — §7.2's table names no level for
          *  it, so the record carries none. */
         fun reveal(src: Source, edge: Edge, slide: Boolean = false, ease: Ease = Ease.Linear, n: Int, x: Int, y: Int,
@@ -532,7 +532,7 @@ object Motion {
                 edge.code or (if (slide) 4 else 0), prefs, src))
         }
 
-        /** Build C3, PIECES (§7.4), version 2: the area cut into [gw] × [gh] pieces, displaced by [model] ([UNIFORM],
+        /** PIECES (§7.4), version 2: the area cut into [gw] × [gh] pieces, displaced by [model] ([UNIFORM],
          *  [RADIAL], [RANDOM]) with the factor eased from [f0] to [f1] (in 1/4096) — [layer] [LAYER_OLD] moves the
          *  panel's own picture in place (vacated pixels [vacate]), [LAYER_NEW] draws the shadow's pieces over the
          *  backdrop through the eased level ([transparent]: a source 0 not drawn; [reseed]: the random model's hash
@@ -559,7 +559,7 @@ object Motion {
                 aux0 = gw or (gh shl 8), aux1 = model or (stagger shl 8)))
         }
 
-        /** Build C3, SHRINK (§7.5), version 2, in place: the area's picture shrunk to (W, H) — each eased from (w0, h0)
+        /** SHRINK (§7.5), version 2, in place: the area's picture shrunk to (W, H) — each eased from (w0, h0)
          *  to (w1, h1), an axis with both 0 unscaled — rows and columns dropped in the bit-reversed order, placed by
          *  [anchor] (0 top · 1 centre · 2 bottom) and [hAnchor] (0 left · 1 centre · 2 right); vacated pixels [vacate];
          *  the kept pixels through G of the eased level (§7.4). */
@@ -638,7 +638,7 @@ object Motion {
             }
         }
 
-        /** Build C3, GLYPHS kind 0 CELLS (§7.6), version 2: the cell list [index] of [table] (aux0; a parameter may
+        /** GLYPHS kind 0 CELLS (§7.6), version 2: the cell list [index] of [table] (aux0; a parameter may
          *  set it, pref [Field.AUX0]), offset by (x + off(dx), y + off(dy)), its level eased lvl0 → lvl1. */
         fun cells(table: CellTable, index: Int = 0, n: Int, ease: Ease = Ease.Linear, x: Int = 0, y: Int = 0, dx: Int = 0, dy: Int = 0,
                   xR: Int? = null, dxR: Int? = null, lvl0: Int = 15, lvl1: Int = 15, seed: Int = 0, mixTag: Boolean = false,
@@ -651,7 +651,7 @@ object Motion {
                 lvl0, lvl1, if (mixTag) 0x80 else 0, prefs, null, h0 = seed, aux0 = index, cells = table))
         }
 
-        /** Build C3, GLYPHS kind 1 RAIN (§7.6), version 2: [rain]'s columns, offset by (x + off(dx), y + off(dy)). */
+        /** GLYPHS kind 1 RAIN (§7.6), version 2: [rain]'s columns, offset by (x + off(dx), y + off(dy)). */
         fun rain(rain: Rain, n: Int, ease: Ease = Ease.Linear, x: Int = 0, y: Int = 0, dx: Int = 0, dy: Int = 0, xR: Int? = null,
                  dxR: Int? = null, lvl0: Int = 15, lvl1: Int = 15, seed: Int = 0, mixTag: Boolean = false, prefs: List<Pref> = emptyList()) {
             v2Only("GLYPHS")
@@ -663,7 +663,7 @@ object Motion {
         }
 
         /**
-         * Build C4, GLYPHS kind 2 ROWS (§8.4), version 2: [m] rows (1..32) of [table] from row [first] (aux0, s16; a
+         * GLYPHS kind 2 ROWS (§8.4), version 2: [m] rows (1..32) of [table] from row [first] (aux0, s16; a
          * parameter may set it, pref [Field.AUX0]: a bound list's cursor, §8.5) at the table's pitch, offset by (x + off(dx),
          * y + off(dy)), the level eased lvl0 → lvl1. [role] 0 plain, 1 out, 2 in (Scramble, §8.5) with [noise] N steps
          * (h1; 0 with role 0) drawn from the table's alphabet. [box] (opt bit 3, §8.5): with role 1 only, each leaving glyph
@@ -733,7 +733,7 @@ object Motion {
     }
 
     /** A program placed at [at] (off4) in the cache. [records]: the image records a `src` parameter may name — the
-     *  builder checks a substituted record only against these, and refuses one it was not given. [bit10] (build C2): the
+     *  builder checks a substituted record only against these, and refuses one it was not given. [bit10]: the
      *  program is for a bit-10 build, so DRAW may carry h0/h1/anchor (§6.6); a C1 build refuses them (12, 5). */
     fun program(at: Int, records: List<Source.Record> = emptyList(), bit10: Boolean = false, build: ProgramBuilder.() -> Unit): MotionProgram {
         if (at !in 0..0xFFFF) throw LintError("a program at off4 $at is outside the u16 field")
@@ -741,7 +741,7 @@ object Motion {
         if (tracks.size !in 1..MAX_TRACKS) throw LintError("a program holds 1..8 tracks, not ${tracks.size}")
         for ((i, t) in tracks.withIndex()) {
             areasOk(i, t)
-            // the stricter of the two readings (`C1-D2-built.md` R7): ONE earlier track whose two rects hold both of
+            // the stricter of the two readings: ONE earlier track whose two rects hold both of
             // this track's, so a program this accepts is accepted under either
             if (t.backdrop is Backdrop.None && tracks.take(i).none { o -> o.backdrop !is Backdrop.None && o.areaL.contains(t.areaL) && o.areaR.contains(t.areaR) })
                 throw LintError("track $i's `none` backdrop is not inside an earlier track's area whose backdrop is not none — refused (2)")
@@ -762,7 +762,7 @@ object Motion {
     }
 
     /**
-     * Build C3 (`FIRMWARE.md` §7.2): a version-2 program at [at] — built only through [effects] (EFFECTS in force), with
+     * `FIRMWARE.md` §7.2: a version-2 program at [at] — built only through [effects] (EFFECTS in force), with
      * [own] (bit 0 OWN, §7.3: the instance holds its area; only a PLAY or PLAY-AFTER may open it) and [land] (bit 1,
      * needs OWN: step T copies the shadow in). Refused here, each with its section: the header's flags, every verb's
      * kinds, opt bits, anchors and unused fields, the context rules (`self` never in an OWN program; `new` and in-place
@@ -844,7 +844,7 @@ object Motion {
     /** §12.8 (bit 14): track [i] ([segs]: each track's (verb, steps) after substitution) waits out the move — a later track
      *  over the in-place track 0 while it moves pixels ([moving]; [meets] by the box), whose leading WAITs' steps sum to at
      *  least s_e, track 0's leading WAITs' steps plus its non-WAIT segment's. The DSL takes it as a bit-14 build does
-     *  (no refusal by capability, D50 item 8: the phone's offer gate decides). */
+     *  (no refusal by capability: the phone's offer gate decides). */
     internal fun waits(segs: List<List<Pair<Int, Int>>>, i: Int, moving: Boolean, meets: Boolean): Boolean {
         if (i == 0 || !moving || !meets) return false
         val ip = segs[0]
@@ -868,9 +868,9 @@ object Motion {
     private fun nonDecreasing(e: Ease) = e !is Ease.Table || e.nonDecreasing
 
     /** Mode 26 PLAY of [program] (§5.5) with [p]: the parameters' checks run first (a refusal the phone can foresee
-     *  is never sent); [cap4] must hold [MotionProgram.captureBytes] when a track uses `self`. Build C3: a version-2
+     *  is never sent); [cap4] must hold [MotionProgram.captureBytes] when a track uses `self`. A version-2
      *  program's step budget (§7.12) — its C with every instance in [others] that can still draw after the PLAY's
-     *  closes ([stepSum]) — at most the cap, else refused (12). C3 X3: [cost] the program's C under [p] where the caller
+     *  closes ([stepSum]) — at most the cap, else refused (12). [cost] the program's C under [p] where the caller
      *  keeps it (a transition's plan), else worked out here. */
     fun play(program: MotionProgram, slot: Int, period: Int, tag: Int, cap4: Int, p: IntArray, others: List<Drawing> = emptyList(),
              cost: Long? = null): ByteArray {
@@ -885,9 +885,9 @@ object Motion {
         return CfwModes.motionPlay(slot, period, program.at, tag, cap4, p)
     }
 
-    /** Build C3, mode 26 sub 8 PLAY-AFTER (§7.7) of [program] in [slot], its in half after the owner in [after]: the
+    /** Mode 26 sub 8 PLAY-AFTER (§7.7) of [program] in [slot], its in half after the owner in [after]: the
      *  program carries OWN (12); the parameters' checks; the step budget with [others] — [waitsOn] the index in
-     *  [others] of the drawing owner it waits on (its slot `after`), −1 when that slot holds none drawing (§7.12). C3 X3:
+     *  [others] of the drawing owner it waits on (its slot `after`), −1 when that slot holds none drawing (§7.12).
      *  [cost] as [play]'s. */
     fun playAfter(program: MotionProgram, slot: Int, period: Int, tag: Int, after: Int, p: IntArray,
                   others: List<Drawing> = emptyList(), waitsOn: Int = -1, cost: Long? = null): ByteArray {
@@ -910,7 +910,7 @@ object Motion {
 
     fun close(slot: Int): ByteArray = CfwModes.motionClose(slot)
 
-    /** Build C4: mode 26 PULSE (§8.6) — a brightness swell (depth > 0) or dip (depth < 0) on each of [count] beats of
+    /** Mode 26 PULSE (§8.6) — a brightness swell (depth > 0) or dip (depth < 0) on each of [count] beats of
      *  [period] (ticks × 256) from [t0] ticks after the handling, [attack] ticks up and [decay] down; count 0 ends the
      *  glasses' schedule (the restore follows at their next wake). The fields are §8.6's values ([CfwModes.motionPulse]
      *  lints them: a refusal the phone can foresee is never sent). */
@@ -920,9 +920,9 @@ object Motion {
     /** Count 0: the glasses' Pulse schedule cleared (§8.6). */
     fun pulseEnd(): ByteArray = CfwModes.motionPulse(0, 0, 0, 0, 0, 0)
 
-    /** Build C2: mode 26 COMMIT of [program] (§6.5) for the report [s] at [cursor] of [list] — the parameters' checks run
+    /** Mode 26 COMMIT of [program] (§6.5) for the report [s] at [cursor] of [list] — the parameters' checks run
      *  first, as a PLAY's (COMMIT walks the program and checks every step's values, with the H rule; a refusal the phone
-     *  can foresee is never sent). Build C3: a bound program ([checkBound]) and, for version 2, its own C at most the
+     *  can foresee is never sent). Also a bound program ([checkBound]) and, for version 2, its own C at most the
      *  cap (§7.12: a COMMIT opens no instance). */
     fun commit(program: MotionProgram, slot: Int, s: Int, list: Int, cursor: Int, p: IntArray): ByteArray {
         checkBound(program)
@@ -931,8 +931,8 @@ object Motion {
         return CfwModes.motionCommit(slot, s, list, cursor, program.at, p)
     }
 
-    /** Build C3 (§7.2 "where a program may run"): what a SET, a fire and a COMMIT refuse (5) of a program — OWN, and
-     *  `self` (build C2); `new` and in-place tracks are OWN programs' already. In product code only [commit] calls it; a
+    /** §7.2 "where a program may run": what a SET, a fire and a COMMIT refuse (5) of a program — OWN, and
+     *  `self`; `new` and in-place tracks are OWN programs' already. In product code only [commit] calls it; a
      *  staging's bound pans are checked at every cursor by `ListStaging.checkEveryCursor`. */
     fun checkBound(program: MotionProgram): MotionProgram {
         if (program.own) throw LintError("§7.2: an OWN program runs only by PLAY or PLAY-AFTER — a SET, a fire or a COMMIT refuses it (5)")
@@ -940,7 +940,7 @@ object Motion {
         return program
     }
 
-    // ----------------------------------------------------------------------------------- build C3: the budget
+    // ----------------------------------------------------------------------------------- the budget
     /** §7.12: one instance that can draw after a message or fire — its C (kept from its walk) and the index, in the
      *  same list, of the instance it waits on (a PLAY-AFTER whose `after` slot still holds that one's recorded triple;
      *  −1: none). */
@@ -1002,7 +1002,7 @@ object Motion {
                 s.verb == FILL -> out += EndOp.Sub(fillOf(aL, aR, s.kind))
                 s.kind == KIND_SELF -> out += EndOp.Capture(i, aL, aR, xL, xR, y, if (s.verb == DRAW) (s.opt and 0x30) or s.lvl1 else null)
                 s.kind == KIND_RECORD && s.verb == DRAW && s.h1 != 0 -> {
-                    // build C2 (§6.6): a scaled DRAW at rest is the record H = h1 rows tall (v(n) = h0 + (h1 − h0) exactly),
+                    // §6.6: a scaled DRAW at rest is the record H = h1 rows tall (v(n) = h0 + (h1 − h0) exactly),
                     // placed by its anchor — mode 28 under the area's clip, as the lens draws its step T
                     val r = s.record ?: throw LintError("track $i's record at off4 ${s.src} was not named to the builder")
                     val hOut = s.h1
@@ -1035,7 +1035,7 @@ object Motion {
     }
 
     /**
-     * Build C3: the picture [program] leaves at step T on one lens, drawn by the simulator's model (`MotionSim`,
+     * The picture [program] leaves at step T on one lens, drawn by the simulator's model (`MotionSim`,
      * `EffectsSim` — the renderers the conformance vectors check), so a program's END can be compared with a window's
      * paint. [cache] holds the image records, fonts and glyph records the program names (its own records — the program
      * and its tables — are written into a copy of it here); [base] is the panel (640 × 480, 4bpp packed,
@@ -1048,13 +1048,13 @@ object Motion {
     fun endOnModel(program: MotionProgram, p: IntArray, cache: ByteArray, base: ByteArray, shadow: ByteArray, left: Boolean, tag: Int = 0): ByteArray =
         stepOnModel(program, p, cache, base, shadow, left, tag, -1)
 
-    /** C3 DM-1: [endOnModel]'s picture at step [k] of a bound program (1..T; −1 its last) — what one step paints over
+    /** [endOnModel]'s picture at step [k] of a bound program (1..T; −1 its last) — what one step paints over
      *  [base], every track in order at that step (a bound program is absolute: §7.2). For the step pins of the scroll effects. */
     fun stepOnModel(program: MotionProgram, p: IntArray, cache: ByteArray, base: ByteArray, shadow: ByteArray, left: Boolean, tag: Int = 0, k: Int): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
-        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16 build does (D50 item 8 — no refusal by
-        // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12 (AK1aG)
+        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16 build does (no refusal by
+        // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12
         val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
@@ -1123,7 +1123,7 @@ object Motion {
 }
 
 /**
- * A program record (§5.4; build C3: version 2, §7.2) placed at [at] (off4), with the easing tables it names. What the
+ * A program record (§5.4; version 2, §7.2) placed at [at] (off4), with the easing tables it names. What the
  * phone writes for it is [records]: the program and its tables (the image records it draws are the caller's, already in
  * the cache; a version-2 program's cell tables, cell lists, alphabets and rain records are its tables too — the fonts
  * and glyph records are the atlas's).
@@ -1147,7 +1147,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
     /** T from the segments' own steps (a `steps` parameter changes it: [stepsWith]). */
     val T: Int get() = tracks.maxOf { t -> t.segments.sumOf { it.steps } }
 
-    /** Build C3 (§7.3): the owned rect on a lens — the bounding box of the tracks' rects there; the meeting box is
+    /** §7.3: the owned rect on a lens — the bounding box of the tracks' rects there; the meeting box is
      *  [meetingBox], the one box over both lenses. */
     fun owned(left: Boolean): Rect = tracks.map { it.area(left) }.reduce { a, b -> a.union(b) }
     val meetingBox: Rect get() = owned(true).union(owned(false))
@@ -1155,7 +1155,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
     fun stepsWith(p: IntArray): Int = resolve(p, staticOnly = false).maxOf { segs -> segs.sumOf { it.steps } }
 
     /** The first read range (§5.6) under [p], as a byte range: the program, every record its segments name, every table;
-     *  build C3: a GLYPHS segment's cell table, the list its index picks, the alphabet, each font entry and glyph record
+     *  a GLYPHS segment's cell table, the list its index picks, the alphabet, each font entry and glyph record
      *  its codes name, or the rain record and what it names. */
     fun firstRange(p: IntArray): IntRange {
         var lo = at * 4; var hi = at * 4 + bytes.size
@@ -1172,7 +1172,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 for (cell in l.cells) cell.font.reads(listOf(cell.old, cell.new) + l.alphabet.codes.toList(), ::add)
             }
             s.rain?.let { r -> add(r.off4 * 4, r.off4 * 4 + 16); add(r.alphabet.off4 * 4, r.alphabet.off4 * 4 + r.alphabet.bytes.size); r.font.reads(r.alphabet.codes.toList(), ::add) }
-            // build C4 (§8.5): the row table (8 + 2n B), each named row's record, the alphabet when it is the noise, every
+            // §8.5: the row table (8 + 2n B), each named row's record, the alphabet when it is the noise, every
             // font a RUN reads with the glyphs its codes (and the noise's) name, every PIECE record
             s.rows?.let { tb ->
                 add(tb.off4 * 4, tb.off4 * 4 + 8 + 2 * tb.rows.size)
@@ -1193,7 +1193,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
     }
 
     /**
-     * C3 decisions AF: the glyph bytes the glasses read at this program's walk (§7.6) — per GLYPHS segment, every font
+     * The glyph bytes the glasses read at this program's walk (§7.6) — per GLYPHS segment, every font
      * the walk reads an entry from, counted whole (448 B), and every glyph record a code names in it (`[w][h]` and its RLE),
      * each (font, code) pair once a segment. §7.6 walks a pair once a walk for a program's first four fonts and once a
      * segment past them: counted once a segment for every font, the larger of the two. A CELLS segment counts its largest
@@ -1206,7 +1206,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 s.cells != null -> s.cells.lists.map { l ->
                     l.cells.groupBy { it.font.off4 }.values.map { cs -> cs[0].font to (cs.flatMap { listOf(it.old, it.new) } + l.alphabet.codes.toList()).toSet() } }
                 s.rain != null -> listOf(listOf(s.rain.font to s.rain.alphabet.codes.toSet()))
-                // build C4: a ROWS segment counts every RUN of its table (a parameter may name any row) with the noise's codes
+                // a ROWS segment counts every RUN of its table (a parameter may name any row) with the noise's codes
                 s.rows != null -> { val alpha = noiseOf(s.aux1, s.h1, s.rows)
                     listOf(s.rows.rows.flatMap { it.items }.filterIsInstance<Motion.Run>().filter { it.named.isNotEmpty() }.groupBy { it.font.off4 }.values
                         .map { rs -> rs[0].font to (rs.flatMap { it.named } + (alpha?.codes?.toList() ?: emptyList())).toSet() }) }
@@ -1222,12 +1222,12 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
 
     private companion object { const val ROWS_M = 0x3F }
 
-    /** Tests only (C3 X3's pin): how many times [cost] was worked out for this program. */
+    /** Tests only: how many times [cost] was worked out for this program. */
     internal var costsWorked = 0
         private set
 
     /**
-     * Build C3, §7.12: this program's cost C under [p], in u, unsigned 64-bit — over its tracks 1,024 + the backdrop's
+     * §7.12: this program's cost C under [p], in u, unsigned 64-bit — over its tracks 1,024 + the backdrop's
      * term + the largest of its segments' terms, every term from both lenses' rects (A the larger area, Wa and Ha the
      * larger width and height); with LAND its owned rect's area (the larger lens's). Computed for a version-1 program
      * too (it counts in a sum, though the budget never refuses one).
@@ -1286,7 +1286,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         }
     }
 
-    /** Build C4, §8.5: GLYPHS ROWS' term — over every row the segment names (the cull not counted) 64 + its items': RUN
+    /** §8.5: GLYPHS ROWS' term — over every row the segment names (the cull not counted) 64 + its items': RUN
      *  64 + per code other than 0 and 32 16·Lg + 10·g + 64 over its glyph and the noise's in the RUN's font, PIECE
      *  16·L + 10·w·h + 64, FILL min(w, Wa)·min(h, Ha) + 64; with `box` (opt bit 3, role 1) each such code adds
      *  min(max(adv, 0), Wa)·min(h, Ha) + 372, h the record's band height. Roles change no term but `box`'s. */
@@ -1338,14 +1338,14 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                     Motion.Field.DY -> r.dy = v
                     Motion.Field.LVL0 -> r.lvl0 = v and 0xFF; Motion.Field.LVL1 -> r.lvl1 = v and 0xFF
                     Motion.Field.STEPS -> r.steps = v and 0xFF
-                    // build C2 (§6.6; the builder lets only a bit-10 DRAW name them): u16 fields take the s16's 16 bits
+                    // §6.6 (the builder lets only a bit-10 DRAW name them): u16 fields take the s16's 16 bits
                     Motion.Field.H0 -> r.h0 = v and 0xFFFF; Motion.Field.H1 -> r.h1 = v and 0xFFFF
-                    // build C3 (§7.2): u16 fields take the whole value
+                    // §7.2: u16 fields take the whole value
                     Motion.Field.W0 -> r.w0 = v and 0xFFFF; Motion.Field.W1 -> r.w1 = v and 0xFFFF
                     Motion.Field.AUX0 -> r.aux0 = v and 0xFFFF; Motion.Field.AUX1 -> r.aux1 = v and 0xFFFF
                 }
             }
-            // §7.2 as ruled at the meeting (`C3-decisions.md` R): on a track that is not per-lens no rule reads xR or dxR
+            // §7.2: on a track that is not per-lens no rule reads xR or dxR
             // (a parameter may still name them) — the glasses use xL and dxL on both lenses, and so does every check below
             if (!t.perLens) { r.xR = r.xL; r.dxR = r.dxL }
             check(ti, r, touched, staticOnly)
@@ -1395,7 +1395,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             IntArray(r.steps + 1) { j -> if (j == 0) 0 else r.ease.e[minOf(j, r.ease.e.size) - 1] } else Motion.easeE(r.ease, r.steps)
         fun levelsBad(ee: IntArray) = !skip(Motion.Field.LVL0, Motion.Field.LVL1) && ee.any { Motion.eased(r.lvl0, r.lvl1 - r.lvl0, it) !in 0..15 }
         if (r.verb == Motion.DRAW && levelsBad(e)) throw LintError("track $ti: DRAW's level leaves 0..15 along its ease (lvl ${r.lvl0} → ${r.lvl1}) — refused (12)")
-        // build C2's H rule (§6.6 as ruled 2026-11-18): h0 and h1 both 0, or both inside 1..2048 and every step's eased H
+        // the H rule (§6.6): h0 and h1 both 0, or both inside 1..2048 and every step's eased H
         // inside 1..2048 — else 12, at a PLAY, a COMMIT and a fire alike
         if (r.verb == Motion.DRAW && !skip(Motion.Field.H0, Motion.Field.H1) && (r.h0 != 0 || r.h1 != 0)) {
             if (r.h0 !in CfwModes.VSCALE_H || r.h1 !in CfwModes.VSCALE_H)
@@ -1467,7 +1467,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                 if (r.aux0 >= tb.lists.size) throw LintError("track $ti: CELLS' index ${r.aux0} is at or past the cell table's n ${tb.lists.size} (§7.6) — refused (5)")
                 if (r.steps - tb.lists[r.aux0].noise < 1) throw LintError("track $ti: CELLS' n − N = ${r.steps} − ${tb.lists[r.aux0].noise} < 1 (§7.6) — refused (12)")
             }
-            // build C4 (§8.4): with role 1 or 2, n − N ≥ 1 (12); the noise's glyphs inside every row's band (5: any row may
+            // §8.4: with role 1 or 2, n − N ≥ 1 (12); the noise's glyphs inside every row's band (5: any row may
             // be named, by a parameter or a RING's wrap)
             r.rows?.let { rt ->
                 val alpha = noiseOf(r.aux1, r.h1, rt)

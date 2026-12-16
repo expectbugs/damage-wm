@@ -4,16 +4,17 @@ import wm.damage.core.geom.LintError
 import wm.damage.core.gfx.Rle
 
 /**
- * Stage A1 (`private/build087/ANIM-A-spec.md` §2.1; decisions D27): the Batman's emblem — his logo in a burst outline — as
+ * The Batman's emblem — his logo in a burst outline — as
  * the version-2 image record the glasses hold in the resident emblem block (`CfwModes.EMBLEM_BLOCK`, below the two
  * transition slots). Context for the reader: Adam's own glasses on his own firmware fork; display-rendering work.
  *
  * The bytes are the desktop generator's (`EmblemGen`, from `design/brand/damage-logo.png`), committed as a resource; a
- * desktop test regenerates them and compares. Read once, checked as the glasses check it at the draw (§4: w 1..640,
- * h 1..2048, exactly w·h levels in its tokens) and as the block holds it (at most [CfwModes.EMBLEM_BLOCK] bytes).
+ * desktop test regenerates them and compares. Read once, checked as the glasses check it at the draw (`FIRMWARE.md`
+ * §4: w 1..640, h 1..2048, exactly w·h levels in its tokens) and as the block holds it (at most [CfwModes.EMBLEM_BLOCK]
+ * bytes).
  */
 object Emblem {
-    /** The record's width (D27 (4): 160 px; 200 is tried on the clip only). */
+    /** The record's width (160 px; 200 is tried on the clip only). */
     const val W = 160
     const val RESOURCE = "/wm/damage/core/motion/emblem160.bin"
 
