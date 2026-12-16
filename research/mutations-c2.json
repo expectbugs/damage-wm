@@ -19723,8 +19723,8 @@
   "file": "shell/PulseChain.kt",
   "edits": [
    [
-    "fun reset() { run = null; wait",
-    "fun reset() { wait"
+    "fun reset(now: Long) { run = null; wait",
+    "fun reset(now: Long) { wait"
    ]
   ],
   "tests": [
@@ -19733,7 +19733,7 @@
   "expect": [
    "whatIsNotSentSaysWhyOnce_D84_8"
   ],
-  "note": "§8.11: a session start forgets the running schedule",
+  "note": "§8.11: a session start forgets the running schedule [re-pointed by K5S: reset takes the time; the same intent]",
   "from": "K5"
  },
  {
@@ -20101,7 +20101,7 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "pulseChain.reset(); pulseFlushes.clear()",
+    "pulseChain.reset(time.millis()); pulseFlushes.clear()",
     "pulseFlushes.clear()"
    ]
   ],
@@ -20111,7 +20111,7 @@
   "expect": [
    "aNewSessionForgetsTheOldOnesSchedule_8_11"
   ],
-  "note": "a count 0 into the new session for the old one's schedule",
+  "note": "a count 0 into the new session for the old one's schedule [re-pointed by K5S: reset takes the time; the same intent]",
   "from": "K5F"
  },
  {
@@ -20321,8 +20321,8 @@
   "file": "shell/PulseChain.kt",
   "edits": [
    [
-    "    fun notSent(error: String) { run = null; wait = null; wakeAt = null; note = null;",
-    "    fun notSent(error: String) { run = null; wait = null; wakeAt = null; note?.let { say(it) }; note = null;"
+    "    fun notSent(error: String, now: Long) { run = null; wait = null; wakeAt = null; note = null;",
+    "    fun notSent(error: String, now: Long) { run = null; wait = null; wakeAt = null; note?.let { say(it) }; note = null;"
    ]
   ],
   "tests": [
@@ -20331,7 +20331,7 @@
   "expect": [
    "aSubmitThatThrowsAsksForNoPump_D122_1"
   ],
-  "note": "a message said to be sent whose submit threw (b-14)",
+  "note": "a message said to be sent whose submit threw (b-14) [re-pointed by K5S: notSent takes the time; the same intent]",
   "from": "K5F"
  },
  {
@@ -26428,8 +26428,8 @@
   "file": "shell/PulseChain.kt",
   "edits": [
    [
-    "if (t >= 0 && (out.isEmpty() || at - out.last() >= MIN_TICKS)) out += at",
-    "if (t >= 0) out += at"
+    "val n = next(beatsMs, place, out.lastOrNull()?.toLong())",
+    "val n = next(beatsMs, place)"
    ]
   ],
   "tests": [
@@ -26438,7 +26438,7 @@
   "expect": [
    "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
   ],
-  "note": "V1cH (D254): a swell K5 starts nearer than three a second at a stretch's seam is shown — Music swells faster than three a second at 165–178 a minute",
+  "note": "V1cH (D254): a swell K5 starts nearer than three a second at a stretch's seam is shown — Music swells faster than three a second at 165–178 a minute [re-pointed by K5S: the seam clause is the chain's limit in `next`, which the walk passes its last swell; the walk not through the rule, the same intent]",
   "from": "MUS-V1cH"
  },
  {
@@ -26757,5 +26757,181 @@
   ],
   "note": "the text-under-a-later-text half of the shed rule off (the text-under-icon half stays)",
   "from": "P7D"
+ },
+ {
+  "id": "K5S-rule-off",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "            return last == null || ticks(at) + s.at((0 until s.count).first { s.at(it) >= 0 }) - last >= MIN_TICKS",
+    "            return true"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest*",
+   "*MusicPulseTest.theSwellsAre*"
+  ],
+  "expect": [
+   "aSwellNearerThanThreeASecondToTheLastIsLeftOut_8_9",
+   "noTwoSwellsTheChainStartsAreNearerThanThreeASecond_8_9",
+   "afterASeekTheFirstSwellIsNotNearerThanThreeASecond_8_9",
+   "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
+  ],
+  "note": "MUSIC.md §14.2 E, FIRMWARE.md §8.9: the limit not applied — a stretch's first swell starts nearer than three a second to the last one started (at 165–178 a minute, at a seam)",
+  "from": "K5S"
+ },
+ {
+  "id": "K5S-limit-not-reached",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "- last >= MIN_TICKS",
+    "- last > MIN_TICKS"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest.aSwellNearer*"
+  ],
+  "expect": [
+   "aSwellNearerThanThreeASecondToTheLastIsLeftOut_8_9"
+  ],
+  "note": "§8.9: a swell exactly MIN_TICKS after the last is left out (the limit is three a second, not under it)",
+  "from": "K5S"
+ },
+ {
+  "id": "K5S-not-pulled-back-at-a-stop",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "dueSince = -1L\n        pullBack(handling)\n",
+    "dueSince = -1L\n"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest.after*"
+  ],
+  "expect": [
+   "afterASeekTheFirstSwellIsNotNearerThanThreeASecond_8_9",
+   "afterAnotherTrackTheFirstSwellIsNotNearerThanThreeASecond_8_9",
+   "afterAStopThenAStartTheFirstSwellIsNotNearerThanThreeASecond_8_9"
+  ],
+  "note": "§8.9: a stop leaves the stamp at the stopped stretch's last swell — Pulse held back for the rest of that stretch after a seek, another track or a stop",
+  "from": "K5S"
+ },
+ {
+  "id": "K5S-cleared-at-a-seek",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "            if (end != null) return stop(end, canSend, now + handlingMs)",
+    "            if (end != null) { if (end == \"the place moved\") lastSwell = null; return stop(end, canSend, now + handlingMs) }"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest.afterASeek*"
+  ],
+  "expect": [
+   "afterASeekTheFirstSwellIsNotNearerThanThreeASecond_8_9"
+  ],
+  "note": "§8.9: a seek forgets the last swell — the first swell after it can start nearer than three a second to the one before",
+  "from": "K5S"
+ },
+ {
+  "id": "V1cH-swell-before-its-handling",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "            for (k in 0 until s.count) if (s.at(k) >= 0) out += (ticks(place) + s.at(k)).toInt()",
+    "            for (k in 0 until s.count) out += (ticks(place) + s.at(k)).toInt()"
+   ]
+  ],
+  "tests": [
+   "*MusicPulseTest.theSwellsAre*"
+  ],
+  "expect": [
+   "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
+  ],
+  "note": "§8.6: Music's walk lists a stretch's beats before its handling (the stretch before's, or one the chain never started) — the swells are not the chain's",
+  "from": "K5S"
+ },
+ {
+  "id": "K5S-not-pulled-back-at-a-session",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "dueSince = -1L; note = null; pullBack(now) }",
+    "dueSince = -1L; note = null }"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest.whatIsNotSentSaysWhyOnce_D84_8*"
+  ],
+  "expect": [
+   "whatIsNotSentSaysWhyOnce_D84_8"
+  ],
+  "note": "§8.11: a new session keeps the stamp of a stretch sent just before it — the new session's first stretch held back for the rest of that stretch (the lease's fresh acquire ended it)",
+  "from": "K5S"
+ },
+ {
+  "id": "K5S2-stretch-begins-inside-a-swell",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "    fun underWay(k: Int): Boolean = at(k) < 0 && at(k) + attack + decay + Math.floorMod(-t0, PulseFit.LOOK) > 0",
+    "    fun underWay(k: Int): Boolean = false"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest*",
+   "*MusicPulseTest.theSwellsAre*"
+  ],
+  "expect": [
+   "aSteadyBeatIsOneStretchFromTheBeatWhoseSwellHasEnded_8_9",
+   "aSeekIntoASwellLeavesItsRestOut_8_9",
+   "aStartInsideASwellLeavesItsRestOut_8_9",
+   "aSeekIntoASwellFromABreakShowsWholeSwellsOnly_8_9",
+   "aFirstStretchInsideASwellShowsWholeSwellsOnly_8_9",
+   "afterSeeksAndStartsPulseGoesOnInWholeSwellsNeverNearerThanThreeASecond_8_9",
+   "theSwellsAreK5sScheduleNeverFasterThanThreeASecond"
+  ],
+  "note": "FIRMWARE.md §8.6, §8.9: a stretch handled while one of its beats' swells is under way is named — after a seek or a start inside a swell, or a fresh chain's first stretch, the glasses show that swell from part-way",
+  "from": "K5S"
+ },
+ {
+  "id": "K5S1-stop-at-the-event",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "            if (end != null) return stop(end, canSend, now + handlingMs)",
+    "            if (end != null) return stop(end, canSend, now)"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest.aSwellThatStarts*"
+  ],
+  "expect": [
+   "aSwellThatStartsBeforeTheCount0IsHandledCounts_8_9"
+  ],
+  "note": "§8.9: a stop pulls the last swell back to the pump, not to its count 0's handling — a swell that starts between the two is not counted, and the next can come nearer than three a second",
+  "from": "K5S"
+ },
+ {
+  "id": "K5S3-look-margin-off",
+  "file": "shell/PulseChain.kt",
+  "edits": [
+   [
+    "    fun underWay(k: Int): Boolean = at(k) < 0 && at(k) + attack + decay + Math.floorMod(-t0, PulseFit.LOOK) > 0",
+    "    fun underWay(k: Int): Boolean = at(k) < 0 && at(k) + attack + decay > 0"
+   ]
+  ],
+  "tests": [
+   "*PulseChainTest*"
+  ],
+  "expect": [
+   "noTwoSwellsTheChainStartsAreNearerThanThreeASecond_8_9",
+   "afterSeeksAndStartsPulseGoesOnInWholeSwellsNeverNearerThanThreeASecond_8_9"
+  ],
+  "note": "FIRMWARE.md §8.6, §8.9: a stretch handled after one of its beats' swells ended, but before §8.6's latest grid point not after the handling, is named — that grid point shows the swell's last ticks again (the simulator's lens off its base before the stretch's first swell)",
+  "from": "K5S"
  }
 ]
