@@ -1373,7 +1373,7 @@ class Shell(
             noticeReset(); noticeStepsSaid.clear()  // a fresh lease frees the cache — the notice's programs go again
             emblemReset()                         // and the emblem block
             lanes.reset("session start"); laneSaid.clear()   // and the held lanes' areas; every instance ended with the lease
-            pulseChain.reset(); pulseFlushes.clear(); flushesOut.clear()      // nothing is sent until a stretch is due (§8.11); no answer of the old session counts
+            pulseChain.reset(time.millis()); pulseFlushes.clear(); flushesOut.clear()      // nothing is sent until a stretch is due (§8.11); no answer of the old session counts
             txb.end("a new session started (the lease's fresh acquire frees the cache)")
             // only an AWAKE start enables the atlas. A start that rests has no flags in force
             // (`draw2` false): it would build a v1 atlas and move the layout metric, every window re-wrapping while asleep,
