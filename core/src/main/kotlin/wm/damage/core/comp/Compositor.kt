@@ -254,11 +254,11 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             val dx = dst.x - src.x
             val dy = dst.y - src.y
             for (i in pendingDamage.indices) {
-                val d = pendingDamage[i]
-                if (src.contains(d)) {
-                    pendingDamage[i] = d.translate(dx, dy)
-                } else if (d.overlaps(src)) {
-                    pendingDamage[i] = d.union(d.translate(dx, dy)).alignOut()
+                val p = pendingDamage[i]
+                if (src.contains(p)) {
+                    pendingDamage[i] = p.translate(dx, dy)
+                } else if (p.overlaps(src)) {
+                    pendingDamage[i] = p.union(p.translate(dx, dy)).alignOut()
                 }
             }
         }
