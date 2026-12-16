@@ -2,8 +2,9 @@
 
 **Context for the reader.** Damage is Adam's own window manager for his own Even Realities G2 glasses, phone and PC:
 display-rendering and interface work on a personal device, on firmware he installed with the published patch method.
-This file is the plan for a cleanup of its Kotlin code and tests. It changes nothing the glasses show. Plain wording
-throughout (`CLAUDE.md`). **It is removed when the cleanup ends**; `REPLAN.md`'s step 0 points here until then.
+This file was the plan for a cleanup of its Kotlin code and tests, and is its record: the cleanup ended on 2026-12-16
+and the file was moved to `archive/` as it stood. It changed nothing the glasses show. Plain wording throughout
+(`CLAUDE.md`).
 
 Written 2026-12-14 by the lead. It began as an outside review's plan, made from the public repository alone; every
 claim in it was checked against `main` `3a67f734` and on the PC, and it is rewritten here where the check or the
@@ -39,11 +40,15 @@ a lane finds a place by its section marker or function name, never by a line num
 
 ## How it runs
 
-- One branch a step (`cleanup/<step>`), landed through `private/tools/land`: the whole core suite at the merge.
+- One branch a step or a stage (`cleanup/<stage>`), landed through `private/tools/land`: the whole core suite at the
+  merge, or once a train where stages land together with `main` held (step 4); a change `tools/comment_only_diff.py`
+  proves comment-only lands without it (step 5).
 - Each step names its own gate. Two instruments carry the proof wherever code moves or a test changes: **the
-  mutation list** (a row caught before the step is caught after it) and **the scenes** (`desktop --snapshot`, both
-  folders, compared with `tools/snapdiff.py`: zero differences).
-- One review pass a step, by one reader, looking for a change of behaviour. No second round unless it finds one.
+  mutation list** (a row caught before the step is caught after it) and, where code moves, **the scenes** (`desktop
+  --snapshot`, both folders, compared with `tools/snapdiff.py`: zero differences); a moved test class is also green
+  twenty times of twenty.
+- One review pass a stage, by one reader (step 5's by seven, a group of lanes each), looking for a change of
+  behaviour. No second round unless it finds one.
 - Lanes are Opus at xhigh, one turn each (`CLAUDE.md`, This machine and his usage). A move of code is done by a
   script and proven by a checker; no model retypes a function.
 - Each step's report: app lines, test lines, the test count, and the core suite's time where it ran. The measure is
@@ -139,60 +144,184 @@ code is under 100 lines); the log-repeat flags (Declined).
 The cut's own sweep, the 349 rows that were on `Shell.kt`, runs after the landing as a machine job; its result is
 recorded here when it is in.
 
-## Step 4. Move the tests to virtual time (step 2's go given 2026-12-15)
+## Step 4. The tests on virtual time: landed; two measurements open at the close
 
-0. First, before any class moves, a guard in the rig: the tasks run within one step are counted, and past a limit the
-   wait fails and names the test (step 2, the stepped clock's limit). With it AL1 and BP may return to the stepped
-   clock; their two mutation rows are the proof.
-1. The two executors: Persistence's writer (`shell/Persistence.kt`) and the memory record's shared executor
-   (`app/MemoryRecord.kt`) take one the rig supplies. Until then a test that reads what they write stays on real time.
-2. The same `TimeBase` reaches everything a shell rig builds (the compositor, the transports, the window cores'
-   clocks: 144 wall reads remain in core main after the spike). One clock per rig: a rig with two clocks measures
-   nonsense. A window core whose shell classes move needs what Music got in the spike, its dispatcher and its clock
-   passed in (dispatcher sites: Feed 22, Files 11, Reader 8, Torrents 7, Tmux 5, Games 1); else its classes stay on
-   real time. A batch that passes a dispatcher or a clock into `RemoteBastion`, `FeedNet`, `TorrentsNet`, `MusicNet`
-   or `LocalTorrentsProvider` checks that each starts its loops after every field they read is set: today a comment
-   alone holds that order (the Tmux provider's defect, step 2).
-3. One shared rig, grown from the spike's `VirtualRig.kt` and the rigs that exist (`LaneRig`, `LocalHarness`: read
-   first), with `settle` and `advance`. The 60 files' own `settle` copies go.
-4. The files move in batches by the rig they use (`AppLaneRig`, `FilesRig`, `LaneRig`, `LocalHarness`, `ReaderRig`,
-   `RecordRig`, `StartRig`, `WebRig`, the fakes, the plain shell tests), one lane a batch. A test that turns red is a
-   finding and is triaged; an expected value is never changed to make it pass. Each batch's proof is step 2's: the
-   mutation rows naming its classes, before and after, each moved class green twenty times of twenty, and a whole
-   run of the suite.
-5. **A set stays on real threads on purpose**, because the shipped shell runs on a thread pool and a race shows only
-   there: `LocalSequenceFuzzTest` at its three timings, the stress classes, anything with a socket or a real server,
-   and any test that measures the loop's or a handler's own time; until the guard (item 0), a test whose job is to
-   bound a loop. A test that waits for a state lasting no virtual time, or that takes the start of a window from the
-   first poll that sees a state, gets a line or a hook it awaits, or stays. Step 2's eight name the kinds.
-6. The desktop tools' rigs (`Snapshot.kt`, `SceneWorld.kt`, `PopoverCheck.kt`) are the same kind of rig. They move
-   only if a measurement says their runs mostly wait; their gate is byte-identical output.
-7. Then, measured: the suite's new time; `maxParallelForks = 2` tried inside the capped group and kept only if faster
-   and under the cap.
+Built 2026-12-15 in ten stages (4A–4H, 4R, 4S): test code, but for the parameters below. Figures measured on the PC.
+Each stage was one background task, its builder, one review pass and, for a moved batch, its machine proof; stages
+that shared no file ran at once, each in its own tree (D303–D304). They merged into the integration branch in trains
+with `main` held, one whole-suite gate a train: the whole core suite is a heavy job, alone on the machine, and never
+runs while a builder works (D307–D308).
 
-## Step 5. Take the history out of the comments (last, and piloted)
+**The rig** (`core/src/test/kotlin/wm/damage/core/VirtualRig.kt`). `RigTime` is a shell rig's one clock: `VirtualTime`
+(the test's scheduler, stepped by the rig) or `RealTime` (the system's clock and real threads). `virtualTest` is
+`runTest` with the stepped clock set for its thread, and a rig takes `vt: RigTime = RigTime.current()`, so a class
+left on real time is unchanged. The clock supplies the rig's scopes, a window core's `io`, the store (`persistence`)
+and a record's executor, and the waits: `until` (one evaluation a 4 ms step), `onLoop` (a read on the shell's loop, at
+most 10,000 ms of its clock), `waitIdle` and `checkRunning`.
+- **The first guard (4A).** Item 0 planned a count of the tasks run within one step; it was built as a count of READS
+  of the rig's clock at one virtual instant. Both spins of record (AL1, BP) sit inside ONE task, the shell's loop
+  draining a channel its own pump keeps filling (read from a dump of both); that task dispatches nothing, so a count
+  of tasks would see neither, while every turn of the loop reads the clock. Past 1,000,000 reads at one instant each
+  further read there throws, the spinning task ends, and the running wait fails with its own message and the count.
+  The most a green test reaches is 10,399; a spin passes the limit in 3.5 s and 14.6 s. AL1, BP and K12S3a are back on
+  the stepped clock, their rows caught there.
+- **The second guard (4S).** The first sees no spin in which virtual time passes. On `C3X6T-all-void` it ended the
+  loop; the body's close then waited for a shutdown the ended loop never answered, `runTest` ran the rig's periodic
+  work meanwhile, and the stepped clock ran on until the test JVM's heap filled at about 28 virtual hours.
+  `virtualTest` now holds a background task due 4 h of the stepped clock after the start (about 96 times the most a
+  green test reaches: 150.6 s, over 420 stepped tests), which a green test never runs. When it runs it cancels the
+  test's job and the background scope, the rig's scopes end, and the test fails with its message; the first guard's
+  trip also ends the rig's scopes. The test JVM takes `-XX:+ExitOnOutOfMemoryError` (`core/build.gradle.kts`), so a
+  heap that fills ends the worker instead of holding it to the outer bound. `VirtualRigGuardTest` pins both guards
+  (four tests), each watched running away on the rig without its guard.
+- **The two executors (4B).** `Persistence` and `CoreExecutor` take an executor. The stepped rig's runs each write or
+  op inside the step that hands it in, because the shutdown's save and a record's first read wait for their task
+  from the test's one thread: a write lands before its caller's next statement, one of the orders the real thread
+  allows. AF3 moved (red 8 of 8 on the rig without it, green 5 of 5 with it).
+- **One clock a rig.** A moved class's rig passes the rig's clock to its transports and their event stamps, the
+  model's wake loop, `StartRig`, the shell and the window cores it builds (Music in step 2 and 4B, Games and Tmux in
+  4D and 4F). Two clocks stay the test's own: `GlyphSubsetShellTest`'s lab model clock, which the test moves, and
+  Games' pinned clock in the walk. Three product defaults a moved rig reaches still read the wall clock
+  (`listBind.changed`, `Persistence.put`'s stamp, `CfwTransportBase`'s `FlushDone`); no wait or assertion of the moved
+  classes reads them.
+- **The read on the loop (4R).** `onLoop` reads through `Shell.readOnLoopForTest` on both clocks: a throw inside the
+  read comes back as itself, and a loop that is not alive answers at once. Four pins, red 4 of 4 on the base.
 
-Last, so the shell's code is done once, in its new places (`Shell.kt` held 3,755 comment lines before the cut, which
-moved each once).
-- **Keep:** what the code does where that is not plain, why it is this way, the constraint it protects, every source
-  citation on wire code, the label on a number (measured or modeled, glass or simulator) with its figure, and a
-  pointer to a record where the reason is not restated beside it.
-- **Remove:** dates, build and stage tags, review-round tags, who said what when, what an earlier version did, a
-  restatement of the line below.
-- `tools/comment_only_diff.py`: with comments and blank space set aside, old and new are the same tokens, or the
-  commit fails (its `--selftest`: a code change fails, a comment change passes). Also in the gate: `mutate_core.py
-  --check` (a row's text may span a comment) and `tools/lint.py` (its markers are comments).
-- **A pilot first:** one window core and one of the shell's new files, read by one reader against the rubric and
-  shown to Adam as a before and after. The other packages follow only after it; one lane a package.
-- `.git-blame-ignore-revs` lists these commits beside step 3's cut.
+**The batches** were chosen by a probe of the test JVM's own CPU against each slow class's time
+(`private/build087/work-CPU2/`, figures in the stages' briefs): a class whose CPU is at or over its time computes and
+gains nothing from a stepped clock (D306). Times: before, the whole run of 2026-12-15 or the probe; after, the stage's
+gate or, where one exists, its fix report's; each class's own time in that run, under different loads.
 
-## Step 6. Close
+| stage | class | tests moved · on real time | time before → after |
+|---|---|---|---|
+| 4A, 4B | `MainLocalShellTest`, `WindowListShellTest` | AL1, BP, K12S3a, AF3 back · BI, DI, 2 D6 | AF3 4.7 → 0.10 s |
+| 4C | `ResidentListsShellTest` | 21 · 1 | 96.9 → 17.7 s |
+| 4C | `WindowRowsShellTest` | 4 · 0 | 48.9 → 2.1 s |
+| 4C | `LensLinesTest` | 0 · 1 | 5.3 s, not moved |
+| 4D, 4DF, 4S | `OracleWalkTest` | 6 · 3 | 1,002 → 635 s (before 4S put one walk back) |
+| 4E | `GlyphSubsetShellTest` | 47 · 2 | 246.1 → 26.1 s |
+| 4F, 4FF | `OverlayCachedPaintTest` | 83 · 11 | 149.8 → 31.4 s |
+| 4G, 4GF | `SessionBoundaryTest` | 13 · 0 | 91.5 → 1.19 s |
+| 4G, 4GF | `StagingTest` | 22 · 0 (4 do not wait) | 91.0 → 5.65 s |
+| 4G, 4GF | `MirrorSpanTest` | 6 · 0 | 61.3 → 0.60 s |
+| 4H, 4HF | `TransitionShellTest` | 46 · 0 (2 do not wait) | 77.9 → 15.5 s (median of twenty runs) |
+| 4H | `PulseShellTest` | 12 · 1 | 77.3 → 7.5 s |
 
-`CLAUDE.md`: the gate names `tools/gate_steps.py`; one line says where the shell's code lives. `REMINDER.md`: the new
-counts and the suite's time. `DAILY.md`: the notes that name moved files or renamed tests. This file and the two move
-tools are removed. Then features: K5S, P7d, the flash sitting's work.
+The ten moved classes: 1,943 s before, 742 s after, summed from the table. A red on the stepped clock was counted
+twenty times on both trees before anything was read. Three were a race in the test's own premise that the real
+threads usually won; each wait now waits for the state it assumed, and no expected value changed: 4C's K4c (stepped
+20 of 20 red, `main` 1 of 20), 4G's minute pin (20 of 20, `main` 0; cured 0 of 20) and 4H's X2T (20 of 20, `main` 0;
+cured 0 of 20). The other reds went back to real time.
 
-## Adam's calls
+**On real threads on purpose** (item 5 was the rule; this is what it came to):
+- By design, not touched: `LocalSequenceFuzzTest` at its three timings and the classes with a socket, a real server or
+  a real process (87 classes, 6.6 minutes): the shipped shell runs on a thread pool, and a race shows only there.
+- Work on a second real thread the rig does not supply: `LensLinesTest` (Torrents' and Games' work on `Dispatchers`,
+  the shared record executor); `OracleWalkTest`'s Files walks K4b and K12S4c (Files' jobs on threads of their own in
+  `SlottedFiles`; 559 s of the class's 661 s); `OverlayCachedPaintTest`'s seven ack tests (`AlertAckDoor` sends on
+  `Dispatchers.IO`) and two stats tests (Files and Torrents on `Dispatchers.IO`).
+- A state that lasts no virtual time, which a wait that looks once a step never sees: `ResidentListsShellTest`'s K4d
+  paint test, `GlyphSubsetShellTest`'s two count-off re-send pins (the whole sequence carries one virtual
+  millisecond), `WindowListShellTest`'s two D6. Each moves only with a hook it awaits.
+- A second coroutine that steps the clock (a stepped wait may not run inside a task the scheduler runs):
+  `OverlayCachedPaintTest`'s two rig-rest tests.
+- A test that times the loop or a handler (`MainLocalShellTest`'s BI and DI) or bounds a loop of pumps
+  (`PulseShellTest`'s D122_1).
+- A row caught on real time and not on the stepped clock: `OracleWalkTest`'s contract-2 walk
+  (`POP5-no-grace-out-of-whole-panel`), by the rule that such a row, or one left unjudged, sends its test back unless
+  the rig can be made to judge it (D307–D308).
+
+**Product code.** Each a last parameter whose default is the old value, no production call site changed:
+`Persistence(file, writer)`, `CoreExecutor(name, runner)`, `MusicWindow(…, recordExecutor)` (4B);
+`GamesGlasses(…, work)` (4D); `TmuxWindow(…, clock, recordExecutor)`, `TmuxGlasses(…, clock)` and, as a second form
+beside the unchanged one, `DeckFetch.local(ex, describe)` (4F). Nothing else under `src/main` changed (6 files, +48
+−25, `51af0cfb`..`bf463297`); 4S changes test code and `core/build.gradle.kts`.
+
+**The proofs** (machine jobs): 4A and 4B, four classes 20 of 20 and 12 rows, every verdict as before; 4G, three
+classes 20 of 20, 5 rows caught; 4E, `GlyphSubsetShellTest` 20 of 20, 3 rows caught; 4D, `OracleWalkTest` 20 of 20
+(616–706 s a run). Two findings: on 4E's rows, `C3X6T-all-void` and `C3X6T-short-void` ran their whole 2,400 s bound
+unjudged on the stepped clock → the second guard (4S; both caught now, in 5.4 s and 4.6 s of the test); on 4D's,
+`POP5-no-grace-out-of-whole-panel` was caught on real time and not on the stepped clock → that walk back on real time
+(4S). 4G's 44 older rows, which had no verdict from before the move: 30 caught, 5 declared without a pin, 7 not
+caught, 1 not judged; those eight run again on the tree from before the move, to tell what the move changed. That
+run, the proofs of 4F and 4H and step 3's sweep give way to everything else and were still running at the close.
+
+**Landed.** Train 1, `main` `e47b0520` (2026-12-15): 4A, 4B, 4C, 4E, 4F, 4G; the whole core suite 2,792 tests, 0
+failed; desktop 121; vectors 300. Train 2, `main` `bf463297` (2026-12-15): 4D, 4H, 4R; 2,796 tests, 0 failed.
+Train 3, `main` `2c9dcc92` (2026-12-16): 4S; 2,798 tests, 0 failed; desktop 121; vectors 300.
+
+**The suite's time** (one test process; train 3's own whole run, measured on the PC): 37.2 minutes summed over 2,798
+tests in 307 classes, 37 minutes of wall time. Summed before step 4, in the battery of 2026-12-15: 58.7 minutes;
+before step 2, on 2026-12-12: 76.6.
+
+**Not done, on purpose.**
+- Item 3's one shared rig with `settle` and `advance`, and the files' own `settle` copies removed: declined unless a
+  batch reached it (D303). `RigTime` is the shared part; a moved class's own `settle` and `until` wait on it. Not
+  built either: a stepped `noticesNow`/`queuedNow` in `OnLoop.kt` (moved classes read through `onLoop`), an in-step
+  `Executor` on `RigTime`.
+- The classes that compute (D306): `MainBindTest`, `MusicLaneFuzzTest`, `WindowRowsTest`, `MirrorLoopsReplayTest`,
+  `GamesWindowTest`; and `ConformanceVectorTest` (its CPU 0.74 of its time, the baseline).
+- The long tail: 31 plain-shell classes for 1.7 minutes (D303), four more classes for about two minutes (D308).
+- The Files walks (559 s): Files' `io`, clock and record executor and a job runner on `SlottedFiles`, parameters in
+  Files' window code, on the full path (his files) (D308). The other window cores' dispatchers (Feed, Reader,
+  Torrents) and `AlertAckDoor`'s: their tests stay on real time.
+- The hooks that would move the tests of a state lasting no virtual time (one for Glyph's two pins changes their
+  scene).
+
+**Open.**
+At the close, machine jobs still to run (`REMINDER.md` carries them):
+- Item 6, the desktop tools' rigs (`Snapshot.kt`, `SceneWorld.kt`, `PopoverCheck.kt`): each check's own CPU against
+  its wall time; a rig moves only if its run mostly waits, and its gate is byte-identical output.
+- Item 7's trial: `maxParallelForks = 2` inside the capped group, kept only if green, faster and under the cap.
+- The proofs still running: a count that turns red or a row whose verdict changes is acted on as a follow-up (D308).
+
+## Step 5. The history out of the comments: landed
+
+Landed on `main` `2fec2fe2` (2026-12-15). Figures measured on the PC.
+- **The scope.** Adam, 2026-12-15, after the pilot's before and after and a measured comparison of "history only"
+  against "every comment": "Ok cool, thank you!  I agree with your recommendation". The recommendation was history
+  only, found by a wider pattern than the pilot's; declined: a pass over all 33,088 comment lines.
+- **The rubric.** Keep: what the code does where that is not plain, why it is this way, the constraint it protects,
+  every source citation on wire code, the label on a number with its figure, a pointer to a record where the reason
+  is not restated beside it. Remove: dates, build, stage and review tags, who said what when, what an earlier version
+  did, a restatement of the line below. Where the history held the reason, the reason stays, said plainly. From the
+  pilot's review: a source (G2CC, g2flash, a capture) stays and its date and person go; a rewrite that adds a clause
+  is checked in the code first and read by the review; `Shell.kt`'s section markers and `// Its functions:` lines and
+  every `lint:allow-symbols` line stay byte for byte (the step selector and lint read them).
+- **The pilot:** `shell/ShellNotices.kt` and `windows/tmux/TmuxGlasses.kt` (104 hunks), shown to Adam as ten before
+  and after pairs, with `tools/comment_only_diff.py`: with comments and blank space set aside, old and new must be the
+  same tokens with the same line breaks Kotlin reads, and no comment a tool reads may change.
+- **The worklist,** measured before the pass: 342 main-code files, 128,253 lines, 33,088 comment lines; 7,856 lines
+  carrying a mark of history in 328 files (6,958 by the pilot's patterns, 898 more by the wider ones: old-record
+  section numbers, fix labels, who-said-what, "today", review and rework words). A lane judged each marked comment
+  block whole and read no other comment.
+- **The pass:** nineteen package lanes at once (5,327 edits in 307 files, +6,825 −7,040 lines, 47 minutes of wall
+  time), then a late lane for the five files step 4's trains changed (158 hunks). No JVM in any lane.
+- **The proof:** `comment_only_diff.py` on every lane, on the merge and on `main` itself (`comment_only_diff.py
+  bf463297`: proven, 314 Kotlin files, comments and blank space only); lint 0; 27 mutation rows re-pointed (their text
+  ran through a changed comment), 1,442 of 1,442 apply.
+- **The one review pass:** seven readers read every rewrite, every dropped pointer and a sample of forty cuts a lane;
+  the 3 Must (a pointer changed to a wrong one, a number that lost its label, a comment made untrue of the code) and
+  the 11 Should were cured before landing.
+- **Left marked:** 2,365 + 78 lines: over-marks of the patterns ("until", "was", a name used as a player's) and the
+  pointers and labels the rubric keeps.
+- **Landed** with compile, lint and the desktop tests (the one class that reads main sources is there): a proven
+  comment-only change lands like a document, without the whole suite (the pilot review's C1).
+  `.git-blame-ignore-revs` names its 21 commits beside step 3's cut.
+- **In force:** `CLAUDE.md`'s "Code comments" binds new and touched comments; `tools/comment_only_diff.py` stays as
+  the proof of a comment-only change.
+
+## Step 6. Close: landed
+
+Landed 2026-12-16. The comment proof's lexer moved, byte for byte, into `tools/kotlin_lexer.py`, and the two move
+tools and their table were removed (the pilot review's S1). `CLAUDE.md` says where the shell's code lives, that a new
+shell test is written on the stepped clock, and that the comment rule binds every comment, a comment-only change
+proven by `tools/comment_only_diff.py`. `DAILY.md` holds the battery job and one section of rules for a test on the
+stepped clock; no note there named a moved file or a renamed test. `REMINDER.md` holds the counts and the suite's
+time. This file moved to `archive/`. One review pass (0 Must, 4 Should, cured). The freeze of 2026-12-14 ended with
+the steps, by its own words; the order of work goes on in `REPLAN.md`: the C4 flash sitting, K5S, P7d.
+
+## Adam's calls (open at the close; `REPLAN.md` carries them)
 
 - After step 4: whether the fast/slow split and the count of twenty for a red class still earn their place for tests
   that run on virtual time (his rulings of 2026-11-29; a test on a controlled clock gives the same result every run).
@@ -203,9 +332,14 @@ tools are removed. Then features: K5S, P7d, the flash sitting's work.
 Step 1 about 1 %; the spike 1–2 %; the cut 2–3 %; the tests' move 12–15 %; the comments 8–10 %. In all about a
 third of a week, most of it steps 4 and 5; roughly two weeks without feature work. Spent (measured, lanes; the lead's
 own share not counted): step 1 $15; step 2 about $20 (pack 2.2, build 11.3, review 3.8, fixes 2.9); step 3 about $27
-(pack 7.8, build 10.6, review 4.3, fixes 3.9); the Tmux provider's cure $3. What he gets: a merge's gate shorter by
-about 50 minutes (modeled; measured so far, 18 minutes from step 2's three classes: 1,121 s alone before, 46 s in the
-whole run of 2026-12-15), files a lane can read whole, and comments that say why.
+(pack 7.8, build 10.6, review 4.3, fixes 3.9); the Tmux provider's cure $3; step 4 about $90, 4.5 % (pack 6.7, ten
+builds and five fix lanes 52.4, ten reviews 30.5); step 5 about $103, 5.1 % (the pilot with its review and fix 10.6,
+twenty lanes 73.9, seven reviews 18.2). The plan's text for
+steps 4 and 5 $3.2 and the close $4.7 (a build and a review). Steps 4 to 6 are the CLI's estimates, summed from the
+lanes' ledger. What he
+gets: a merge's gate shorter by about 50 minutes (modeled; measured: step 2's three classes 1,121 s alone before, 46 s
+in the whole run of 2026-12-15; step 4's ten 1,943 s before, 742 s after, each class's own time), files a lane can
+read whole, and comments that say why.
 
 ## Declined, and what changed from the outside plan
 
