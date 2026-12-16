@@ -2682,6 +2682,57 @@ class OverlayCachedPaintTest {
             "document":{"kind":"deck","id":"$id","extractor":"deck","blocks":[${blocks.joinToString(",")}]}}""") as JsonObject
     }
 
+    /** The close's first flush in [aCardClosedOverItsAskFailsNoContentRectsProof_P7d] by height, measured on the simulator with
+     *  the growth not stopped at a nearer plane (each content rect then failed its proof and went as its pixels). */
+    private val CLOSE_OVER_ASK = mapOf(288 to 1_054, 352 to 1_077, 416 to 1_096, 480 to 1_136)
+
+    /**
+     * A card closed over the ask it came from, on a face that inks 25 at Global Depth 8 (the check's case `card-ask`): at the dim's
+     * lift the content's cached rects meet the returning ask's records, whose boxes reach into the cursor row's band, one notch
+     * nearer. A cached rect's growth stops at a nearer plane's lens boxes (`Compositor.grow`), so at each of the four heights only
+     * the ask's own box (a planned rect whose lens box runs under the band) fails its proof as `two-planes`; the close's first flush
+     * costs no more than it did when the content's rects grew there and went as pixels ([CLOSE_OVER_ASK]: a box the rule stopped is
+     * priced); the glass is the truth. Each close is printed with its rects and misses.
+     */
+    @Test
+    fun aCardClosedOverItsAskFailsNoContentRectsProof_P7d(): Unit = virtualTest {
+        val r = rig(base = OddInk())
+        try {
+            r.shell.graceByHand = true
+            val rows = Rows(r.text, wide = true)
+            r.shell.register(rows)
+            r.up()
+            r.shell.updateSettings { it.copy(depth = 8) }
+            val heights = listOf(288, 352, 416, 480)
+            val cards = heights.associate { "decks/c$it" to longCard("c$it") }
+            val f = r.deckFetch { s -> cards[s] }
+            r.shell.services.runOnShell { r.shell.deckFetch = f }; f.attach(r.shell.deckSink)
+            val m = r.shell.menu
+            val first = HashMap<Int, Int>()
+            for (h in heights) {
+                r.shell.services.runOnShell { rows.height = h; r.shell.services.requestRender(rows) }; r.calm("$h")
+                r.shell.noticeFromRecord(askNotice("c$h"))
+                r.until(10_000, { "the ask at $h with its card" }) { r.onLoop { r.shell.notifications.current?.deck != null } }
+                graceToFocus(r, "the ask at $h")
+                r.gesture(EvenHubMsg.EV_CLICK, "its card row at $h")
+                assertTrue(r.sample("the card") { r.shell.menuIsOpen && m.current() is DeckSpec }, "the card opened over its ask at $h")
+                val close = r.step("the card closed over its ask at $h") { r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the card dismissed at $h") }
+                assertTrue(r.sample("the ask back") { !r.shell.menuIsOpen && r.shell.notifications.active }, "the ask is up again at $h")
+                println("OverlayCachedPaintTest: P7d, a card closed over its ask at $h, a face inking 25 (measured, simulator): ${price(close)} " +
+                    "misses ${close.misses} — ${close.shapes()}")
+                first[h] = batchBytes(close.flushes.first())
+                val twoPlanes = close.misses.sumOf { m -> Regex("two-planes=(\\d+)").find(m)?.groupValues?.get(1)?.toInt() ?: 0 }
+                assertEquals(1, twoPlanes, "at $h only the ask's own box fails its proof as two-planes: ${close.misses} ${close.shapes()}")
+                r.assertGlassIsTruth("the card closed over its ask at $h")
+                graceToFocus(r, "the ask again at $h"); r.gesture(EvenHubMsg.EV_DOUBLE_CLICK, "the ask dismissed at $h")
+                assertTrue(!r.sample("gone") { r.shell.notifications.active || r.shell.menuIsOpen }, "the ask is dismissed at $h")
+            }
+            for (h in heights) assertTrue(first.getValue(h) <= CLOSE_OVER_ASK.getValue(h),
+                "at $h the close's first flush costs no more than with the content's rects as pixels (${CLOSE_OVER_ASK.getValue(h)} B): $first")
+            f.close()
+        } finally { r.close() }
+    }
+
     /** POP P6eF: the bytes to scroll a card a line at a time until its 304 x 192 picture has left sight, at most — measured on the
      *  simulator at 973–1,093 B (352) and 950 B (480), 117,098 / 118,713 B before P6e (`POP-P6e-built.md`); a picture line sent again
      *  is 3.1–3.3 KB. */

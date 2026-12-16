@@ -284,6 +284,57 @@ class BaseMaskTest {
     @Test fun aRuleInsideATextDrawsBoxRidesTheBaseOnContractTwo() = aRuleUnderAString(v2 = true)
     @Test fun aRuleInsideATextDrawsBoxRidesTheBaseOnContractOne() = aRuleUnderAString(v2 = false)
 
+    // ------------------------------------------------------------------ growth stops at a nearer plane
+
+    /** [SoftText] whose size-19 face declares a line box 4 rows deeper than its ink (ascent + descent 26, ink 22): a record
+     *  that reaches past what it draws, as a row's record past its pitch. */
+    private class DeepBoxText : TextRasterizer by SoftText() {
+        override fun metrics(font: FontSpec) = if (font.sizePx == 19) FontMetrics(20, 6, 28) else FontMetrics(18, 4, 24)
+    }
+
+    /**
+     * A cached rect's growth never takes in more of a nearer plane's lens boxes than the planned rect holds (`Compositor.grow`).
+     * Content at disparity 8 and, one notch nearer (4), a lit band on rows 200 to 240 at its left or right side ([leftLens]).
+     * Above the band, on one row, a string and beside it a second whose record reaches 2 rows past its ink into the band's
+     * rows — at the band's edge, so that grown over it the first string's rect would hold, on ONE lens only (the left one
+     * where the band is on the left, the right one where it is on the right), the band's lens box, whose pixels are the
+     * band's. The first string ships as a draw, the second is not listed (its ink rides the base, priced), no listed draw
+     * crosses its rect's edge, and the glass is the belief. Without the rule the rect grows, fails its proof as `two-planes`
+     * and goes as pixels, both strings with it.
+     */
+    private fun aRecordReachingANearerPlaneRidesTheBase(v2: Boolean, leftLens: Boolean) {
+        val r = Rig(v2, DeepBoxText())
+        val f19 = FontSpec(Face.SYSTEM, 19)
+        r.face(f18, "Rule")
+        r.face(f19, "Titl")
+        val band = if (leftLens) Rect(16, 200, 224, 40) else Rect(400, 200, 224, 40)
+        r.comp.planes = listOf(Compositor.PlaneRegion(Rect(16, 0, 608, 480), 8), Compositor.PlaneRegion(band, 4))
+        r.g.fillRect(band, Level.MID)
+        // in the content's nominal space the band's left-lens box is its rect shifted by 8 - 4, its right-lens box by 4 - 8:
+        // the deep string starts at 240 (left: inside the left box, to 244, clear of the right one, to 236) or ends at 400
+        // (right: inside the right box, from 396, clear of the left one, from 404); the first string meets it
+        val (x1, x2) = if (leftLens) 276 to 240 else 328 to 364
+        r.ct.draw(r.g, x1, 176, "Rule", f18, Level.HOT)
+        r.ct.draw(r.g, x2, 176, "Titl", f19, Level.HOT)
+        r.comp.damage(Rect(16, 176, 608, 64))
+        val a = r.flush("two strings beside a nearer band")
+        val what = "contract ${if (v2) 2 else 1}, the band on the ${if (leftLens) "left" else "right"}: ${shape(a)} misses '${r.misses}'"
+        fun at(op: DisplayOp, x: Int) = when (op) {
+            is DisplayOp.DrawText2 -> op.y == 176 && (op.xL + op.xR) / 2 == x
+            is DisplayOp.DrawText -> op.y == 176 && op.x == x
+            else -> false
+        }
+        assertTrue(a.ops.any { at(it, x1) }, "the first string ships as a draw — $what")
+        assertTrue(a.ops.none { at(it, x2) }, "the deep string is not listed — $what")
+        assertEquals(0, counted(r.misses, "edge"), "no listed draw crosses its rect's edge — $what")
+        r.assertGlassIsBelief(what)
+    }
+
+    @Test fun aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractTwo() = aRecordReachingANearerPlaneRidesTheBase(v2 = true, leftLens = true)
+    @Test fun aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractTwo() = aRecordReachingANearerPlaneRidesTheBase(v2 = true, leftLens = false)
+    @Test fun aRecordReachingANearerPlanesLeftLensBoxRidesTheBaseOnContractOne() = aRecordReachingANearerPlaneRidesTheBase(v2 = false, leftLens = true)
+    @Test fun aRecordReachingANearerPlanesRightLensBoxRidesTheBaseOnContractOne() = aRecordReachingANearerPlaneRidesTheBase(v2 = false, leftLens = false)
+
     /** The same on a depth plane: contract 1 ships a flat base widened by the disparity, the draw
      *  and one per-lens copy; contract 2 one stereo base and the draw placed per lens. */
     @Test

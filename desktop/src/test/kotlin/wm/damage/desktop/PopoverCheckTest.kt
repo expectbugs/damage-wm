@@ -20,9 +20,9 @@ import kotlin.test.assertTrue
  * printed: the stage's figures are read from this run.
  */
 class PopoverCheckTest {
-    /** POP P7c: the cases `--popover-check` says FAILED after P7c's cures (`POP-P7c-built.md`) — the lines no cure in the shell's
-     *  paint brings under its bound without a new mechanism, left for the lead's ruling: a card closed over the ask it came from
-     *  (4,188–6,362 B), a text card's open at 416 and 480 (1,040–1,145 B) and Files' card's own first flush at 480 (1,035 B). */
+    /** The cases `--popover-check` says FAILED (`POPOVER.md` §3.9's open set): a card closed over the ask it came from — the ask's
+     *  own box goes as pixels, a planned rect whose lens box runs under the cursor row's band, a nearer plane — a text card's open
+     *  at 416 and 480, and Files' card's own first flush at 480. */
     private val OPEN = setOf(
         "c2 on h288 card-ask", "c2 on h352 card-ask", "c2 on h416 card-ask", "c2 on h480 card-ask",
         "c2 on h416 deck-text", "c2 on h480 deck-text", "c2 on h416 deck-long", "c2 on h480 deck-long",
