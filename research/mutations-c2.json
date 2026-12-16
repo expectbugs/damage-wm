@@ -24980,8 +24980,8 @@
   "file": "windows/music/MusicGlasses.kt",
   "edits": [
    [
-    "        if (before.play != s.play) { scheduleTimeTick(); if (lyricsFront()) scheduleLyricFlush() }   // stage L; MUS-V1a (D99 item 1)\n",
-    "        if (before.play != s.play) scheduleTimeTick()\n"
+    "        if (active || exclusive) render()\n        if (before.play != s.play) { scheduleTimeTick(); if (lyricsFront()) scheduleLyricFlush() }\n",
+    "        if (active || exclusive) render()\n        if (before.play != s.play) scheduleTimeTick()\n"
    ]
   ],
   "tests": [
@@ -24990,7 +24990,7 @@
   "expect": [
    "aLongPauseThenPlayMovesTheLyricLineOnOverAnOpenQueueLevel"
   ],
-  "note": "V1aF (b7; D99 item 1) with a queue level open under the Lyrics level: play arms no lyric flush",
+  "note": "V1aF (b7; D99 item 1) with a queue level open under the Lyrics level: play arms no lyric flush [re-pointed at CLN-5H: the comment on the line lost its tags, and the edit now takes the line before for a single match; the same intent]",
   "from": "MUS-V1aF"
  },
  {
