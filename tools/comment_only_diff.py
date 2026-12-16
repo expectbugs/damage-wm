@@ -2,8 +2,8 @@
 """Proves a change to Kotlin files touched comments and blank space only: the code reads the same.
 
 Context for the reader: Damage is Adam's own window manager for his own G2 glasses, phone and PC (display and
-interface work on a personal device). This tool reads git and the work tree and prints a verdict; it changes nothing
-(CLEANUP.md, step 5: the history taken out of the comments).
+interface work on a personal device). This tool reads git and the work tree and prints a verdict; it changes nothing.
+A change that touches comments only is proven by it (CLAUDE.md, Code comments; DAILY.md, Rule detail).
 
     python3 tools/comment_only_diff.py BASE [PATH ...]   # each Kotlin file that differs between the work tree
                                                          # (committed or not, untracked included) and where it left
@@ -11,7 +11,7 @@ interface work on a personal device). This tool reads git and the work tree and 
     python3 tools/comment_only_diff.py --selftest        # small texts in memory, one difference at a time; the tree's
                                                          # readers as this tool mirrors them
 
-What it proves for each such file (`.kt`, `.kts`), lexed by tools/move_functions.py's `Src`:
+What it proves for each such file (`.kt`, `.kts`), lexed by tools/kotlin_lexer.py's `Src`:
   - old and new are the same tokens in the same order, each compared as its source text (a string whole, its
     templates with it, so a comment sign inside a string, a raw string, a char or a template is the string's text);
   - before each token the same kind of gap: none, blank space or a comment, or a line break. A line break counts
@@ -19,9 +19,10 @@ What it proves for each such file (`.kt`, `.kts`), lexed by tools/move_functions
     Kotlin ends a statement there (`return a` and `+ b` on two lines are not `return a + b`). Blank lines and the
     width of blank space are set aside; `return@l` and `return @l` are not the same gap;
   - the comments and text the tracked tools read are unchanged, in place:
-      Shell.kt's `// ----` section markers and `// Its functions:` lines (tools/gate_steps.py reads that file's
-        markers, its SHELL; tools/move_functions.py cut it by tools/move_shell.tsv): the same lines, each before the
-        same token. A marker in another file is read by no tool, and is a comment like any other;
+      Shell.kt's `// ----` section markers (tools/gate_steps.py reads that file's markers, its SHELL, to choose a
+        change's steps) and the `// Its functions:` line under a marker (it names the file that holds the section's
+        functions): the same lines, each before the same token. A marker in another file is read by no tool, and is
+        a comment like any other;
       `lint:allow-symbols` (tools/lint.py: on a string's line or the line above, it lets that string's symbols
         pass): the same lines before the same tokens, and the same strings covered;
       what desktop's NoticeActionsTest.sources() matches in main sources (its regexes over the whole text, comments
@@ -35,9 +36,8 @@ used, or a tool this one mirrors no longer reads what it says."""
 import bisect, os, re, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from move_functions import Src, MARKER, POINTER  # noqa: E402
-import gate_steps  # noqa: E402
-from gate_steps import SHELL  # noqa: E402
+from kotlin_lexer import Src, POINTER  # noqa: E402
+from gate_steps import MARKER, SHELL  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KOTLIN = ('.kt', '.kts')
@@ -61,7 +61,7 @@ MIRRORED = (
 def mirror_problems(read=None):
     """What no longer matches between this tool and the tools whose reading it mirrors (empty: all match)."""
     read = read or (lambda p: open(os.path.join(ROOT, p), encoding='utf-8').read())
-    out = [] if gate_steps.MARKER.pattern == MARKER.pattern else ['tools/gate_steps.py reads another marker than move_functions.py']
+    out = []
     for path, lines in MIRRORED:
         try:
             text = read(path)
@@ -129,7 +129,7 @@ def read_by_tools(path, lx, read=None):
     """{what: a value two versions are compared by} of what the tracked tools read in this file's comments and text."""
     s, out = lx.s, {}
     if path == SHELL:
-        out['a section marker or `// Its functions:` line (tools/gate_steps.py, tools/move_functions.py)'] = [
+        out['a section marker (tools/gate_steps.py) or `// Its functions:` line'] = [
             (l.strip(), lx.before(i + 1)) for i, l in enumerate(s.lines) if MARKER.match(l) or POINTER.match(l)]
     held = {i + 1 for i, l in enumerate(s.lines) if PRAGMA in l}
     out['`%s` (tools/lint.py)' % PRAGMA] = (

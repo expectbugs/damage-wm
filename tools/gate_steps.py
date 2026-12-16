@@ -10,7 +10,7 @@ interface work on a personal device). This tool reads git and prints a line; it 
     python3 tools/gate_steps.py --list        # the rules as this tree holds them: the files, Shell.kt's sections, words
     python3 tools/gate_steps.py --selftest    # a table of paths and hunks, the tree's own checks, real commits
 
-The rules (CLEANUP.md, step 1a; CLAUDE.md, Gates):
+The rules (CLAUDE.md, Gates):
   - documents only (`*.md`, `.claude/**`): nothing (an empty line); `lint` when `DESIGN.md` changed;
   - the full path (the whole battery: FULL below): core's `transport/`, `sim/`, `wire/`, `comp/`, `motion/`, `local/`,
     `bastion/`, `windows/files/`, `windows/torrents/`; `firmware/`; the files in FULL_FILES, each with its reason;
@@ -325,7 +325,7 @@ def selftest():
             (['gradle/libs.versions.toml'], full),
             (['tools/check_apk_wiring.py'], lean_apk + ' selftest=tools/check_apk_wiring.py'),
             (['tools/gate_steps.py', 'tools/lint.py'], lean + ' selftest=tools/gate_steps.py,tools/lint.py'),
-            # the comments' proof (CLEANUP.md, step 5): its selftest for a change to it
+            # the proof of a comment-only change: its selftest for a change to it
             (['tools/comment_only_diff.py'], lean + ' selftest=tools/comment_only_diff.py'),
             ([DESK + 'Main.kt'], lean), (['design/render_shots.py'], lean),
             # Shell.kt's cut: a file of its lean sections takes what those sections took in Shell.kt (lean + `walk

@@ -28,9 +28,10 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 - P7n (his ruling of 2026-12-12: "3 is good"): a notice shows three body lines again at Clear Sans 85/100 % and Fira
   Sans 115 % (the box still 104 px: `DESIGN.md`), and an ask there three body lines with one row line fewer in sight
   before its rows scroll (at 352: 3 + 6, was 2 + 7).
-- The code cleanup's steps 1–3 (`main` `1dc7d7d5`, 2026-12-15; `CLEANUP.md`): the gate's selector, the staging
-  check, the shell on one clock with three test classes on a stepped one, `Shell.kt` in fourteen files. The scenes
-  are unchanged (measured on the PC).
+- The code cleanup, done 2026-12-16 (its record: `archive/CLEANUP.md`): the gate's selector, the staging check, the
+  shell on one clock with 13 test classes on a stepped one, `Shell.kt` in fourteen files, the history out of the
+  comments (proven comment-only). Scenes unchanged by steps 2–3 (measured on the PC); the later steps changed
+  tests, comments, tools and documents.
 - The Tmux provider's cure: its loops start after every field is set (a loop that ran first ended with a fault, and
   Tmux views stayed still until a restart; read from the code, no such line in the PC's log). A PC deploy brings it,
   on his word.
@@ -59,12 +60,11 @@ it is going is `final_form.md`; the order of work is `REPLAN.md`.
 
 ## Next
 
-0. The cleanup (his word of 2026-12-14: "Land P7n, then freeze"; `CLEANUP.md`): P7n and steps 1–3 have landed.
-   Next: step 4 (the tests onto the stepped clock), from its guard in the rig; then step 5's pilot, which Adam sees
-   as a before and after. The freeze stands: no feature work until the cleanup's steps are done.
+0. Machine jobs the cleanup left: the suite with two test processes, each desktop check's CPU against its wall
+   time, the row proofs still running.
 1. The C4 flash sitting (0.87 is on his devices).
-2. K5S (Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed), then P7d (the popover
-   check's nine over-budget cases); both packs are written.
+2. K5S (Global Pulse can place two swells 263–291 ms apart; cured before stage 7 is armed) and P7d (a card closed
+   over its ask, of the popover check's nine over-budget cases): building since 2026-12-16.
 
 The rest: `REPLAN.md`, The order from here.
 
@@ -72,10 +72,11 @@ The rest: `REPLAN.md`, The order from here.
 
 - 0.87's battery (2026-12-08, measured on the PC) on tree `59f806f2`, the product code of the staged `665a873c`:
   core 2,672 tests in 80 min, desktop 100 / 0, node 219 / 219; against 0.86, 17 scenes a side differ, each intended
-  (D190). Its two reds were the rigs', cured in test code only (`8c6a13f5`).
+  (D190).
 - The battery of 2026-12-15 on `main` (the first between releases; measured on the PC): green. Core 2,790 / 0 in
   306 classes, 58.7 min (the slow set: 132 tests), desktop 121 / 0, conformance 300 / 0, every check and selftest of
-  the full path; the popover check's 11 lines are P7d's open set. 342 vector files.
+  the full path; the popover check's 11 lines are P7d's open set. 342 vector files. After the cleanup (2026-12-16,
+  one test process): core 2,798 / 0 in 307 classes, 37.2 min summed, 37 min of wall time.
 - The mutation list's whole sweep (2026-12-12, measured on the PC): 1,440 rows, 1,394 caught, 46 open (39 with no
   pin, 5 not caught, 2 did not compile), sorted with the flake list as one batch. The list holds 1,442 rows now; all
   apply.

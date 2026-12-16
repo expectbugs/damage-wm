@@ -11,14 +11,17 @@ concern is raised on an audience's behalf.
 
 ## What to read
 
-At start: this file, `REMINDER.md` (state, next), `REPLAN.md` (order of work); while the code cleanup runs, its plan
-`CLEANUP.md`. The rest when needed: `CONTRACT.md`
+At start: this file, `REMINDER.md` (state, next), `REPLAN.md` (order of work). The rest when needed: `CONTRACT.md`
 before window or interface work; `DESIGN.md` for shell design (its §0, what is excluded, before proposing anything);
 `FIRMWARE.md`, `FORK.md`; `MOTION.md`; `CLAIMS.md` (an `S` or `U` claim is not built on without checking);
 `final_form.md` (where it is going); `overview.md` (facts); `IMPLEMENTATION.md` (what runs); `WINDOWS.md`,
 `POPOVER.md`. **`DAILY.md` holds every rule's full text: its "Rule detail" is read before any wire, compositor,
 firmware or window work, its "Running builds on this machine" before any heavy run or lane.** It also holds the
 machines, the ops crib and the outside accounts.
+Shell code: `core/…/shell/Shell.kt` holds the state, set-up, loop and nested types; most sections' functions are
+extensions on `Shell` in thirteen files beside it (`ShellPump.kt`, `ShellInput.kt`, …), each headed by what it holds.
+A new shell test is written on the stepped clock (`virtualTest`, `VirtualRig.kt`) unless `DAILY.md` keeps its kind on
+real threads; a class not moved there stays as it is.
 
 Precedence: `overview.md` FACTS; `CLAIMS.md` grades; `DESIGN.md` SHELL DESIGN; this file RULES; `REPLAN.md` ORDER
 OF WORK; `CONTRACT.md` APP CONTRACT; `FIRMWARE.md` FIRMWARE CONTRACT; `MOTION.md` §7 as amended MOTION;
@@ -45,7 +48,7 @@ green: `:core:test`, `:desktop:test`, the `desktop` checks one flag a run (`--se
 `check_apk_wiring.py`, `node --test`, the `--selftest`s, `--card-render` after card art, `LocalSequenceFuzzTest` at
 three timings after the local rules or a list's holder. Also before a release and before merging firmware or wire
 work into the integration branch. A whole battery on `main` between releases is one machine job of the lead's, run
-at the close of a session that landed code on the full path (`CLEANUP.md`, step 1).
+at the close of a session that landed code on the full path (`DAILY.md`, Rule detail, Gates).
 
 - Tests of 5 s or more are the slow set; every merge and the battery run the whole suite. The slow list comes from
   a whole run's result files, never by hand, remade after each whole run.
@@ -144,8 +147,9 @@ planned work that does not depend on it starts.
 
 A comment says what the code does when not obvious, and why. No dates, build or release numbers, review or stage
 tags, HANDOFF references or past-bug stories. Wire-format source citations always stay, and so does the label on a
-number: measured or modeled, glass or simulator. This binds new and touched comments; the standing ones are cleaned
-in the code cleanup (`CLEANUP.md`, step 5).
+number: measured or modeled, glass or simulator. This binds every comment; a change that touches comments only is
+proven by `tools/comment_only_diff.py` and lands with compile, lint and the desktop tests, whatever the step selector
+prints for its paths.
 
 ## Fixed rules
 

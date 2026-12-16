@@ -537,6 +537,10 @@ every load-bearing claim V/M/C/I/S/U.
   `tools/journal_report.py`, `tools/journal_pull.py`, `tools/check_apk_wiring.py` and `tools/snapdiff.py` · after a
   card-art change `--card-render` · after a change to the local rules or a list's holder `LocalSequenceFuzzTest` at
   its three timings (the default, `LOCAL_FUZZ_TIMING=stage4`, `=stage5`). `REMINDER.md` carries the current counts.
+- The battery between releases: `private/tools/battery TREE OUT TAG` (the lead's) runs the steps above on a clean tree
+  as one machine job inside the capped group and writes one result file (`OUT/TAG-battery.txt`, a line a part, closing
+  `RESULT green|red`); it does not start under 8 GiB available. The lead runs it on `main` at the close of a session
+  that landed code on the full path.
 - `tools/verify.py` for the installed fork image (`REMINDER.md` names it and its rollback in `fws/`) and any
   candidate (`python3 tools/verify.py`; before any flashing conversation also `python3 research/verify_cfw.py`,
   offline), run in a tree at the candidate's branch (a worktree; `~/damage-cfw`'s own checkout may sit on another):
@@ -619,6 +623,52 @@ on a hidden field.
   cycle.
 - Never re-introduce nominal-only seam guessing in the compositor: a pixel simulation against the firmware model is
   the only judge of stereo output (`LensOracleTest`, `CompositorConvergenceTest`, `RollbackAndBatchCapTest`, `PlaneDamageSplitTest`).
+
+**Shell tests on the stepped clock** (`core/src/test/kotlin/wm/damage/core/VirtualRig.kt`).
+- A shell rig reads ONE clock, `RigTime`: `VirtualTime`, the test's scheduler, which moves only when the rig steps it
+  or the body suspends in a `delay`, or `RealTime`, the system's clock and real threads. A new shell test is written in
+  `virtualTest { … }`; its rig takes
+  `vt: RigTime = RigTime.current()` and hands that clock to the shell, its transports and their event stamps, the
+  model's wake loop and the window cores it builds (`io`, `persistence`, `recordExecutor`), so a wait of 30 s costs
+  what its work costs.
+- The waits: `until` evaluates, steps 4 ms and evaluates again until the condition holds or its bound on the rig's
+  clock is past; `onLoop` reads once on the shell's loop (a throw inside comes back as itself; unanswered in 10,000 ms
+  of the clock, it fails); `waitIdle` is `until` with each evaluation taken on the loop while the shell is idle apart from it (and its `beside`
+  holds); a helper that
+  waits by a `delay` of its own calls `checkRunning` before it samples the loop again. Never `advanceUntilIdle()`:
+  with the shell's periodic jobs it returns at once or never. A wait looks once a step: a state that begins and ends
+  inside one is never seen.
+- Two guards end a stepped test that would never end. The first: a shell running without pause reads the clock without
+  end at one virtual instant; past 1,000,000 reads there each further read throws, the rig's scopes end, and the
+  running wait fails with its own message and "the shell is running without pause …". The second: a body suspended on
+  something outside the rig's waits lets `runTest` run the shell's periodic work, and the clock runs on; at 4 h of it
+  the test's job and the rig's scopes are cancelled and the test fails with "the stepped clock ran 4 h ahead …". Each
+  limit is about 96 times the most a green test reaches (measured on the PC). A trip is a finding in the code under
+  test or in the test, never a limit to raise.
+- On real threads, each such test with a one-line comment saying why: by design, `LocalSequenceFuzzTest` and the
+  classes with a socket, a real server or a real process (a race shows only on the shipped shell's thread pool); work
+  on a second real thread the rig does not supply (`LensLinesTest`: Torrents' and Games' work on `Dispatchers`); a
+  state that lasts no virtual time, until a hook it can await exists (`WindowListShellTest`'s two D6); a second
+  coroutine that steps the clock, since a stepped wait may not run inside a task the scheduler runs
+  (`OverlayCachedPaintTest`'s rig-rest tests); a test that times the loop or a handler, or bounds a loop of pumps
+  (`MainLocalShellTest`'s BI); a test whose row is caught on real time only (`OracleWalkTest`'s contract-2 walk). A class that was not moved stays
+  on real time as it is: the small ones (a move gains seconds) and the ones that compute (a stepped clock gains them
+  nothing). Three product defaults still read the wall clock on a stepped rig (`listBind.changed`, `Persistence.put`'s
+  stamp, `CfwTransportBase`'s `FlushDone`): a stepped test asserts on none of them.
+- From the first stepped test in a JVM on, `kotlinx-coroutines-test` keeps every coroutine failure no handler took
+  and fails the test running then, or the next one to start: such a red names the wrong test, and its suppressed
+  trace names where the failure came from. A test that fails a coroutine on purpose takes its own out
+  (`UncaughtRecordTest`). This shows only in a whole run, so a moved batch's gate is a whole run of the suite.
+- Moving a test onto the stepped clock: a red there is counted twenty times on both trees before anything is read; an
+  expected value never changes to make a moved test pass (a race the real threads usually won is cured by waiting for
+  the state the test assumed); a mutation row caught on real time and not on the stepped clock, or left unjudged,
+  sends its test back unless the rig can be made to judge it.
+- A product class takes a clock or an executor only as a last parameter whose default is the old value (no production
+  call site changes), and a class that takes one starts its loops after every field they read is set: a loop started
+  first reads them at their defaults (`LocalTmuxProvider`, pinned by `TmuxProviderStartTest`).
+- A comment-only change: `python3 tools/comment_only_diff.py BASE`, then compile, lint and `:desktop:test`
+  (`NoticeActionsTest` reads main sources); a mutation row whose text runs through a changed comment is re-pointed
+  (`mutate_core.py --check` names it).
 
 **Topology** (`CONTRACT.md` §2). The PC owns every window's state and every interface connects to it; the phone keeps
 a working copy, draws the glasses and carries on when the PC is out of reach. The phone APK drives (radio and shell);
