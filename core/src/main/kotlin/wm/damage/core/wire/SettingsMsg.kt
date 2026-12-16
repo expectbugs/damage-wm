@@ -54,9 +54,9 @@ object SettingsMsg {
 
     /** Lease timing constants (settings_ext.c / FACECLAW_WAKE_LEASE_RENEW_MS). The firmware's
      *  deadline is `FW_MS_TICK + 90000` **ticks**, and the tick runs 1.024 per wall-clock ms
-     *  (`FIRMWARE.md` §3, measured 2026-09-15), so the lease is 87.9 s of real time — not 90
-     *  (2026-09-15, the third review: read as 90 s it left the carry window 7.9 s of margin where
-     *  its constant says 10, and the simulator's lease outlived the glasses' by 2.1 s). */
+     *  (`FIRMWARE.md` §3, measured), so the lease is 87.9 s of real time — not 90
+     *  (read as 90 s it would leave the carry window 7.9 s of margin where
+     *  its constant says 10, and the simulator's lease would outlive the glasses' by 2.1 s). */
     const val LEASE_EXPIRY_MS = 87_891L
     const val LEASE_RENEW_MS = 45_000L
 
@@ -128,7 +128,7 @@ object SettingsMsg {
     /** Device-info READ, the BARE form G2CC's takeover session live-confirmed
      *  (`08 02 10 <msgId>` — docs/G2_BLE_PROTOCOL.md §10): it draws the 45 B
      *  response whose f4 block carries battery=12/charging=13. The CFW
-     *  (2026-08-31, on glass) answers [settingsQuery]'s f4-sub-request form
+     *  (on glass) answers [settingsQuery]'s f4-sub-request form
      *  WITHOUT the device-info block, so the battery poll must use this one;
      *  the capability string (field 100) rides every READ response either way. */
     fun deviceInfoQuery(msgId: Int): ByteArray = Pb.cat(
@@ -155,8 +155,8 @@ object SettingsMsg {
      *  G2CC docs/G2_BLE_PROTOCOL.md §10 ("09-00 f12=<battery%>",
      *  capture-confirmed, hardware-correlated 73→71%) and the vendor schema
      *  (g2-kit gen/g2_setting_pb.ts DeviceReceiveRequestFromAPP 12/13).
-     *  Null when the response carries no device-info block, and (0.64 R2, the review's RG-4) when field 12
-     *  is outside 0–100: such a value is no level — it used to be pressed into range, 255 reading as 100
+     *  Null when the response carries no device-info block, and when field 12
+     *  is outside 0–100: such a value is no level — pressed into range, 255 would read as 100
      *  and a varint of 2^31 or more as 0. The router reads [parseBatteryRaw] and says the value once. */
     fun parseBattery(payload: ByteArray): Pair<Int, Boolean>? =
         parseBatteryRaw(payload)?.let { (v, chg) -> if (v in 0L..100L) v.toInt() to chg else null }
@@ -181,8 +181,8 @@ object SettingsMsg {
     }
 
     /**
-     * The firmware's SILENT MODE, pushed by the glasses (2026-09-05,
-     * `HANDOFF.md` §36). Wire facts, graded V from Even's own g2_setting
+     * The firmware's SILENT MODE, pushed by the glasses.
+     * Wire facts, graded V from Even's own g2_setting
      * schema (g2-kit gen/g2_setting_pb.ts) and C from Faceclaw's decoder
      * (`BleProtocol.parseSilentModePush`, read for facts only): a
      * device-initiated sid-0x09 message whose root field 1 (`commandId`) is
@@ -194,7 +194,7 @@ object SettingsMsg {
      * What the mode MEANS on the wire is measured, not read: while it is on
      * the firmware refuses every image with ImgResCmd status 5 — a 37-byte
      * clock delta and an 860-byte keyframe alike — and the both-temple
-     * long-press is the only way out of it (§36.1, the incident).
+     * long-press is the only way out of it.
      */
     const val CMD_DEVICE_SEND_TO_APP = 3
     const val DEVICE_SEND_INFO_FIELD = 5
@@ -226,7 +226,7 @@ object SettingsMsg {
     }
 
     /** `wearDetectionSwitchRestored = 10` in `DeviceReceiveRequestFromAPP`, beside 12, 13 and 14 — Even's
-     *  schema (the descriptor embedded in g2-kit `gen/g2_setting_pb.ts`, decoded 2026-11-10; uint32). On our
+     *  schema (the descriptor embedded in g2-kit `gen/g2_setting_pb.ts`; uint32). On our
      *  wire it is unread: G2CC's capture of the same block on stock 2.2.2 lists fields 2-8, 12 and 18 and no
      *  10 (docs/G2_BLE_PROTOCOL.md §10) — off then, or not sent. Damage only reads it; nothing writes the
      *  switch. */
@@ -276,7 +276,7 @@ object RingMsg {
     const val SID = 0x91
 
     /** Ring battery percent from a relayed RingDataPackage, or null — null too for a value outside 0–100,
-     *  which is no level (0.64 R2, the review's RG-4: it was pressed into range, as the glasses' was). */
+     *  which is no level (as for the glasses'). */
     fun parseBattery(payload: ByteArray): Int? = parseBatteryRaw(payload)?.takeIf { it in 0L..100L }?.toInt()
 
     /** RingRawData's battery (field 1) as relayed, the whole varint; null when absent or not protobuf. */

@@ -7,8 +7,8 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.EvenHubMsg
 
 /**
- * Build C2 (`FIRMWARE.md` §6.3, §6.7 P3, P5, P9; spec DP1): the description a list bound on the glasses gives — what the
- * phone staged for it and what it SETs — so that the rules (DP2) and the trial surface (DM) speak of one object. Nothing
+ * The description a list bound on the glasses gives (`FIRMWARE.md` §6.3, §6.7 P3, P5, P9) — what the
+ * phone staged for it and what it SETs — so that the rules and the surface that staged it speak of one object. Nothing
  * here sends or holds state across a session: it is built from a staging and replaced by the next one (a re-stage gets a
  * new [mark]).
  *
@@ -30,15 +30,15 @@ class BoundList(
     val items4: Int,
     val items: IntArray?,
     val entries: List<Entry>,
-    /** Build C2, stage DP2 (P10): END of the program at [Entry.prog4] with P0..P3 painted into one lens's model ([pic],
-     *  the compositor's shadow) exactly as the lens writes it into its shadow — the staging owner's (DM: Main's own row
+    /** P10: END of the program at [Entry.prog4] with P0..P3 painted into one lens's model ([pic],
+     *  the compositor's shadow) exactly as the lens writes it into its shadow — the staging owner's (Main's own row
      *  painters, pinned END = paint). Null: the compositor cannot follow a COMMIT here, so the rules answer with DISCARD. */
     val paintEnd: ((left: Boolean, prog4: Int, p: IntArray, pic: wm.damage.core.gfx.Gray8) -> Unit)? = null,
-    /** Build C3, stage DM-0 (`FIRMWARE.md` §7.8, §7.11): a ring list — bound with LIST-RING (flags 1), so its shift and
+    /** A ring list (`FIRMWARE.md` §7.8, §7.11) — bound with LIST-RING (flags 1), so its shift and
      *  its fires move the cursor modulo [count] and kinds 1 and 2 take the virtual row v (the cursor plus the step,
      *  unwrapped). Only where the staging's margins hold the other end's rows (Main's paint wraps), at stage 5. */
     val ring: Boolean = false,
-    /** C3 DM-2b (§7.8): the list is SET for a session with EFFECTS armed (its staging's stage 5) — an entry may take a
+    /** §7.8: the list is SET for a session with EFFECTS armed (its staging's stage 5) — an entry may take a
      *  kind-3 parameter (the cursor before the move: Scramble's tables' index); false: kinds 0..2 only (the SET's lint). */
     val effects: Boolean = false,
 ) {
@@ -69,22 +69,22 @@ class BoundList(
         for (e in entries) CfwModes.bindSet(e.entry, e.devType, e.eventId, list, e.step, slot, e.period, e.prog4, e.params, effects)   // its lint
     }
 
-    /** Build C2, stage DM2 (decisions X.2): the list as it stood before its owner's last switch of a record (Main's band
+    /** The list as it stood before its owner's last switch of a record (Main's band
      *  form moved to another slot and the item table's word written once), kept until that write is acknowledged — a
      *  report from a fire before the switch names the old slot in its P, and the phone still holds that picture. Null:
      *  no switch is on its way. Set by the staging's owner. */
     var previous: BoundList? = null
 
     /** Whether a report's program [prog] and P0..P3 [p] at the cursor after the fire [c] (the 115's field 8) name a
-     *  staging the phone holds — this list's prediction, or [previous]'s (decisions X.2: a report that names a staging
+     *  staging the phone holds — this list's prediction, or [previous]'s (a report that names a staging
      *  the phone no longer holds is the only `restaged` discard). The answer's COMMIT carries the report's own (prog, P),
      *  and [paintEnd] paints the pictures they name. */
     fun names(c: Int, e: Entry, prog: Int?, p: IntArray?, wrapped: Boolean = false): Boolean {
         // the program and the parameters each judged against both stagings: a band switch changes the item table under the
-        // same pans, and a programs switch (K1-1) the pans under the same table once they are counted — a fire before the
-        // SETs naming the new pans land draws the OLD pan with the table as it is then (AD.2's strip switch, which made
-        // this first, is gone since K1-2 stage 1). Each list's own entry for the event ([e] when it holds none).
-        // Build C3, stage DM-0 (S4): a ring fire that wrapped (field 18 = 1) computed kinds 1 and 2 at the virtual row
+        // same pans, and a programs switch the pans under the same table once they are counted — a fire before the
+        // SETs naming the new pans land draws the OLD pan with the table as it is then.
+        // Each list's own entry for the event ([e] when it holds none).
+        // a ring fire that wrapped (field 18 = 1) computed kinds 1 and 2 at the virtual row
         // v = ((c − step) mod count) + step, so the prediction is made there
         if (p == null) return false
         val lists = listOfNotNull(this, previous)
@@ -94,13 +94,13 @@ class BoundList(
         return progOk && pOk
     }
 
-    /** Build C3, stage DM-0 (S4, `FIRMWARE.md` §7.8): the virtual row a fire of [step] that landed on [c] computed its
+    /** `FIRMWARE.md` §7.8: the virtual row a fire of [step] that landed on [c] computed its
      *  parameters at — [c] itself unless the 115 said it wrapped (field 18 = 1, [wrapped]): then the row before the move,
      *  unwrapped by the step, ((c − step) mod count) + step (−1 for an up notch from row 0, [count] for a down notch from
      *  the last row). */
     fun virtualRow(c: Int, step: Int, wrapped: Boolean): Int = if (!wrapped) c else Math.floorMod(c - step, count) + step
 
-    /** Build C3, stage DM-0 (S4): how far the cursor [a] lies from the row [b] — on a ring list modulo the count, the
+    /** How far the cursor [a] lies from the row [b] — on a ring list modulo the count, the
      *  shorter way round (a wrap notch from the last row to row 0 is one row); else the plain difference. */
     fun distance(a: Int, b: Int): Int = if (!ring) kotlin.math.abs(a - b) else Math.floorMod(a - b, count).let { minOf(it, count - it) }
 
@@ -117,7 +117,7 @@ class BoundList(
     fun sets(): List<ByteArray> = entries.sortedBy { it.entry }.map { set(it) }
 
     /** The LIST of this staging with [shift] (0: the cursor kept, or lost when out of range) at [mark]; a ring list's is
-     *  LIST-RING with flags 1 (DM-0, S5: a plain LIST clears the RING flag on the glasses, §7.8). */
+     *  LIST-RING with flags 1 (a plain LIST clears the RING flag on the glasses, §7.8). */
     fun listMessage(shift: Int = 0, mark: Int = this.mark): ByteArray =
         if (ring) CfwModes.bindListRing(list, items4, count, shift, pitch, mark, true) else CfwModes.bindList(list, items4, count, shift, pitch, mark)
 
@@ -158,8 +158,8 @@ class BoundList(
     }
 
     /** The parameters a fire of [entry] that lands at [cPrime] computes (P3's prediction "at the 115's cursor"), in index
-     *  order, the first that gives the edge or 12 deciding (§6.2 step 9, ruled 2026-11-18): null for the edge,
-     *  [REFUSED_12] (the one array of that identity) for a kind-2 value outside s16. [v]: the virtual row (DM-0, §7.8) —
+     *  order, the first that gives the edge or 12 deciding (§6.2 step 9): null for the edge,
+     *  [REFUSED_12] (the one array of that identity) for a kind-2 value outside s16. [v]: the virtual row (§7.8) —
      *  a ring list takes kind 1 at (v + arg) mod count and kind 2 at v × pitch + arg; [cPrime] elsewhere. */
     fun paramsAt(cPrime: Int, entry: Entry, v: Int = cPrime): IntArray? {
         val out = IntArray(4)
@@ -172,10 +172,9 @@ class BoundList(
                     if (k !in 0 until count) return null
                     // the lens carries the entry's 16 bits as an s16 P (§6.2 step 9, §6.5 fields 10–13; `parseApplied`
                     // reads them so): an off4 past 32767 — a record in the top half of a 256 KiB cache — is negative
-                    // (build C2, stage DM2: the pin against the simulator's fire found it on Main's 256 KiB region)
                     t[k].toShort().toInt()
                 }
-                // C3 DM-2b (§7.8): kind 3 — the cursor before the move (v − step: the cursor on either form), plus arg
+                // §7.8: kind 3 — the cursor before the move (v − step: the cursor on either form), plus arg
                 CfwModes.KIND_CURSOR -> {
                     val x = v.toLong() - entry.step + p.arg
                     if (x !in Short.MIN_VALUE..Short.MAX_VALUE) return REFUSED_12

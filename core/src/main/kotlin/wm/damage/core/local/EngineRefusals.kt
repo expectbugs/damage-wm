@@ -4,7 +4,7 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 
 /**
- * Decisions BS.3 (B083-rr): which of RIGHT's refusal records naming mode 26 get the repair P1 gives one naming mode 27
+ * Which of RIGHT's refusal records naming mode 26 get the repair P1 gives one naming mode 27
  * (`FIRMWARE.md` §6.7: the whole table again and ONE keyframe, [LocalRules.telemetry]). A refused sub-message ends its
  * batch on that lens (§4), so a mode 26 refused with something after it in its batch leaves RIGHT without the rest — a
  * CLOSE the transport put first (§5.6's close-first rule) with the frame, the table messages and the answer behind it,
@@ -14,23 +14,23 @@ import wm.damage.core.wire.DamageMsg
  * The record names the mode, the reason and the present count, not the message, so the phone keeps what it wrote: each
  * message that carried a mode 26 with a sub-message after it, since the read before the last (two reads, so a message
  * still on its way to RIGHT when a read was answered is not dropped) and for at least [SPAN_FLOOR_MS] after it was
- * written (the lead's ruling A1 on the focused read FR-083: the cache count asks again every 500 ms while RIGHT catches
+ * written (the cache count asks again every 500 ms while RIGHT catches
  * up, and RIGHT handles a batch up to about a second after LEFT's ack, so two reads alone can pass before RIGHT has
  * handled it; the span is trimmed at a read, on the transport's clock — no timer). A record naming 26 with no such
  * message in that span was one of the lone ones.
  *
- * The rule against repeating, for every repair a refusal record asks (the lead's ruling on B083-rr: a record naming 26,
+ * The rule against repeating, for every repair a refusal record asks (a record naming 26,
  * and one naming 27 — P1's own repair, which the gate decides too): one repair, then none while each read shows a new
  * refusal of either mode (the engine word left held, ENGINE gone on RIGHT alone, a table message the phone builds
  * wrongly: the repair's own batch is refused again); a read that shows nothing refused since (the record unchanged) or
  * a session start re-arms it. ONE latch for the two modes: the repair re-sends the whole table either way, and a condition that refuses a 26
  * refuses a 27 too (§6.3's checks hold §5.5's), so a 27 at the read after a 26's repair is that repair's own table
  * refused — standing. The gate decides on every fresh record; what is sent is the rules': they repair only at a read
- * whose own flags show BIND in force (the lead's ruling A3 on FR-083: a release point on RIGHT clears them, and the
+ * whose own flags show BIND in force (a release point on RIGHT clears them, and the
  * session that follows starts with its warmup keyframe and P1's batch), and no read is made asleep (Silent Mode, a
- * rest). The repair always asks its keyframe (the lead's ruling A2 on FR-083: a
- * flag saying the refusal's own motion body had asked one could speak for an earlier refusal; the compositor merges
- * keyframe requests not yet sent, so B-S2's and this one are one keyframe whenever the first has not gone yet).
+ * rest). The repair always asks its keyframe (a flag saying the refusal's own motion body had asked one could speak for
+ * an earlier refusal; the compositor merges keyframe requests not yet sent, so a motion divergence's and this one are
+ * one keyframe whenever the first has not gone yet).
  *
  * State (`FORK.md` §3.8): (a) cleared at each session start, with the record's baseline; (b) nothing waits; (c) keyed on
  * the read count and the time each message was written ([clock], the transport's); (d) written by the image writer,
@@ -43,7 +43,7 @@ class EngineRefusals(private val clock: () -> Long) {
      *  empty for a 27). */
     data class Repair(override val ref: DamageMsg.Refusal, val sent: String) : Decision()
     /** A new refusal naming 26 or 27 at a read after one was repaired, with none clean between: this record is not
-     *  repaired; a later one will be, once a read shows nothing refused since or a session starts (A4). */
+     *  repaired; a later one will be, once a read shows nothing refused since or a session starts. */
     data class Standing(override val ref: DamageMsg.Refusal, val sent: String) : Decision()
     /** Nothing written in the span had a sub-message behind a mode 26: no repair. */
     data class Alone(override val ref: DamageMsg.Refusal) : Decision()
@@ -84,7 +84,7 @@ class EngineRefusals(private val clock: () -> Long) {
     }
 
     companion object {
-        /** A1: how long a written message stays in the span at the least — 2 × the cache count's settle window, which is
+        /** How long a written message stays in the span at the least — 2 × the cache count's settle window, which is
          *  sized on RIGHT's measured lag behind LEFT's ack (up to about a second, `CacheLedger.SETTLE_MS`). The batch-14
          *  re-send's span ([LocalRules.telemetry]) keeps the same floor. */
         const val SPAN_FLOOR_MS = 2 * wm.damage.core.shell.CacheLedger.SETTLE_MS

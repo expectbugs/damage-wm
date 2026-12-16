@@ -3,11 +3,11 @@ package wm.damage.core.wire
 /**
  * Service 0x10 (`UI_ONBOARDING_APP_ID = 16`, Even's `service_id_def.proto` — the descriptor embedded in g2-kit
  * `gen/service_id_def_pb.ts`): the glasses' wear event. Read-only here: Damage journals it and acts on nothing
- * (`DESIGN.md` §0; APK 0.64 build 1 of rest mode, `HANDOFF.md` §75.4).
+ * (`DESIGN.md` §0).
  *
  * Lineage:
- *  - The shape is Even's `OnboardingDataPackage` (the descriptor embedded in g2-kit `gen/onboarding_pb.ts`,
- *    decoded 2026-11-10): `1 commandId` (enum: 1 CONFIG, 2 HEARTBEAT, 3 EVENT), `2 magicRandom`, `3 config`,
+ *  - The shape is Even's `OnboardingDataPackage` (the descriptor embedded in g2-kit `gen/onboarding_pb.ts`):
+ *    `1 commandId` (enum: 1 CONFIG, 2 HEARTBEAT, 3 EVENT), `2 magicRandom`, `3 config`,
  *    `4 heartbeat`, `5 event` = `OnboardingEvent{1 event (1 = GLS_WEAR_STATUS), 2 eventParam, 3 errorCode}`.
  *  - The bytes the installed firmware sends: `~/damage-cfw patches/settings_ext.c :: faceclaw_send_wear_event`
  *    — ten bytes, `08 03 10 00 2a 04 08 01 10 <01 worn / 00 not worn>`, through the generic notify sender on
@@ -59,8 +59,8 @@ object WearMsg {
  * keys on it.
  *
  * Lineage:
- *  - The shape is Even's `GlassesCaseDataPackage` (the descriptor embedded in g2-kit `gen/glasses_case_pb.ts`,
- *    decoded 2026-11-10): `1 commandId` (1 = CASE_INFO), `2 magicRandom`, `3 caseInfo` =
+ *  - The shape is Even's `GlassesCaseDataPackage` (the descriptor embedded in g2-kit `gen/glasses_case_pb.ts`):
+ *    `1 commandId` (1 = CASE_INFO), `2 magicRandom`, `3 caseInfo` =
  *    `GlassesCaseInfo{1 soc, 2 chargeStatus, 3 lidStatus, 4 inCaseStatus, 5 errorCode}`.
  *  - Our own capture: the official app's `81-20` request at connect was answered `81-00` with `soc = 78`
  *    (`CLAIMS.md`, `overview.md`). No unasked push is in any capture of ours; that the right lens pushes one

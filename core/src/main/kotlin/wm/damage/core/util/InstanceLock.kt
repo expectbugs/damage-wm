@@ -10,9 +10,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.system.exitProcess
 
 /**
- * One process per data directory on the PC (APK 0.64 R2 item 19; review 1b RE-3 with RF-2 (b)).
+ * One process per data directory on the PC.
  *
- * Context for the reader: a personal device; Damage's own PC service. Since 0.64 P3 a process start
+ * Context for the reader: a personal device; Damage's own PC service. A process start
  * writes into the data directory before anything else: it appends a `process` note to the journal,
  * renames the journal past 64 MiB and takes the last run's uncaught-error record. A second shell or
  * `--host-only` on the directory the service holds (a dev session without the stop, a stray start)
@@ -78,7 +78,7 @@ object InstanceLock {
      * The first statement of the PC's two process starts, once the config is read. Held → one line
      * on [err] naming the directory and the lock file, then [exit] with [EXIT_HELD] (it does not
      * return). A lock that cannot be tried → one ERROR line and null: the start goes on without the
-     * guard, as before it existed (the service must start). Granted → the claim.
+     * guard (the service must start). Granted → the claim.
      */
     fun claimOrExit(dir: Path, err: PrintStream = System.err, exit: (Int) -> Nothing = { exitProcess(it) }): Claim? {
         val claim = try {

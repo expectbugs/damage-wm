@@ -6,8 +6,8 @@ package wm.damage.core.wire
  * side is the fork's own implementation of the same text.
  *
  *  - field 110 `DamageCaps` on every settings READ response: `{1: "DMG", 2: contract,
- *    3: features}`; absent on an upstream g2flash build. Contract 1 is the Phase 1 build
- *    (installed 2026-09-15), contract 2 the Phase 2 build (a FLAGS_SET with no lease is
+ *    3: features}`; absent on an upstream g2flash build. Contract 1 is the Phase 1 build,
+ *    contract 2 the Phase 2 build (a FLAGS_SET with no lease is
  *    refused; features bit 5 = the v2 drawing ops, bit 6 = the link edits)
  *  - field 112 `DamageControl` in a request: `['D','M',1,op,argLo,argHi]`; ops
  *    1 TELEMETRY (arg = request id), 2 FLAGS_SET (arg = the complete set), 3 FLAGS_CLEAR,
@@ -35,7 +35,7 @@ package wm.damage.core.wire
  *    and 18; 114's outcome 3; field 115 `DamageApplied`, a device-sent report per matched gesture ([parseApplied])
  *
  * Requests are fire-and-forget like the lease (MagicRandom 0) and go to both arms. **Only the
- * RIGHT lens answers**: the stock senders refuse on the left lens (`CLAIMS.md`, 2026-09-14), so a
+ * RIGHT lens answers**: the stock senders refuse on the left lens (`CLAIMS.md`), so a
  * left lens's flags, cache and self-test state follow the same writes but cannot be read back.
  */
 object DamageMsg {
@@ -44,7 +44,7 @@ object DamageMsg {
     const val CONTROL_FIELD = 112
     const val PRESENTED_FIELD = 113
 
-    /** The Phase 1 build's contract (installed 2026-09-15). */
+    /** The Phase 1 build's contract. */
     const val CONTRACT_V1 = 1
     /** The Phase 2 build's contract (`FIRMWARE.md` §4): FLAGS_SET needs the lease. */
     const val CONTRACT = 2
@@ -99,7 +99,7 @@ object DamageMsg {
     /** The largest CACHE_SIZE a Phase 2 build takes (budget A, `FIRMWARE.md` §4). */
     const val CACHE_BUDGET_KIB = 160
     /** The smallest CACHE_SIZE a build takes: the v1 window modes 12/13/14 address is the first 64 KiB
-     *  of whatever the cache is, so a smaller cache would put their bounds past its end (2026-09-15 review). */
+     *  of whatever the cache is, so a smaller cache would put their bounds past its end. */
     const val CACHE_MIN_KIB = 64
     /** The largest CACHE_SIZE a bit-8 build takes (§5.9); the v1 window stays the first 64 KiB. */
     const val CACHE_BUDGET_RIDERS_KIB = 256
@@ -127,7 +127,7 @@ object DamageMsg {
     const val FLAG_PULSE = 1 shl 7
     /** Bit 15: no behaviour — it proves arming, the echo and the clear-on-lapse. */
     const val FLAG_PROBE = 1 shl 15
-    /** Build C2-FD (decisions AM.3): every flag bit `FIRMWARE.md` defines (§3 bits 0, 1, 15; §4 bit 2; §5.8–§5.9 bits 3,
+    /** Every flag bit `FIRMWARE.md` defines (§3 bits 0, 1, 15; §4 bit 2; §5.8–§5.9 bits 3,
      *  5; §6.8 bit 4; §7.9 bit 6; §8.7 bit 7) — a hand `flags=` probe naming any other is refused at the phone. */
     const val FLAGS_DEFINED = FLAG_PRESENTED or FLAG_CACHE_KEEP or FLAG_DRAW2 or FLAG_ENGINE or FLAG_BIND or FLAG_ZWRITE or
         FLAG_EFFECTS or FLAG_PULSE or FLAG_PROBE
@@ -150,8 +150,8 @@ object DamageMsg {
     val REASONS = mapOf(1 to "length", 2 to "bounds", 3 to "no-lease", 4 to "no-shadow", 5 to "record", 6 to "code",
         7 to "scratch", 8 to "mode", 9 to "draw2-unarmed", 10 to "no-batch", 11 to "no-memory", 12 to "value", 13 to "stream",
         // `FIRMWARE.md` §4: the display gate came free with the previous frame still pending, so the
-        // message was dropped whole — the one reason that means belief and glass have parted. Build C1
-        // (ruling R1.15): also a cache write, PLAY, RETARGET or live mode 6 that could not claim the
+        // message was dropped whole — the one reason that means belief and glass have parted. Build C1:
+        // also a cache write, PLAY, RETARGET or live mode 6 that could not claim the
         // engine's busy word (§5.11 row 3), refused whole the same way
         14 to "display-or-engine-busy",
         // §5.8 (build C1): the op's own flag not armed (ENGINE for 26, ZWRITE for 25); no such instance
@@ -161,13 +161,13 @@ object DamageMsg {
         // §7.9 (build C3): a fire whose close set holds an owning instance (nothing closed)
         19 to "fire-over-owner")
 
-    /** Field 11, sticky diagnostic bit 5 (build C1, decision A.19): a telemetry reply that could not be sent. The
-     *  journal names it after the hex; every other bit is journaled as the hex alone, as before. */
+    /** Field 11, sticky diagnostic bit 5 (build C1): a telemetry reply that could not be sent. The
+     *  journal names it after the hex; every other bit is journaled as the hex alone. */
     const val DIAG_REPLY_DROPPED = 1 shl 5
 
     fun control(op: Int, arg: Int): ByteArray {
         // the body carries the arg in two bytes: anything wider would be TRUNCATED on the wire,
-        // which this project does not do quietly (2026-09-15, the third review)
+        // which this project does not do quietly
         if (op !in 0..0xFF) throw IllegalArgumentException("DamageControl op $op is not a byte")
         if (arg !in 0..0xFFFF) throw IllegalArgumentException("DamageControl arg $arg does not fit the two-byte field")
         return controlBody(op, arg)
@@ -198,12 +198,12 @@ object DamageMsg {
     data class Telemetry(val fields: Map<Int, Long>) {
         val requestId get() = fields[1]
         /** Field 2 as the firmware sends it: the OS tick, **1.024 per wall-clock ms** (`FIRMWARE.md`
-         *  §3, measured 2026-09-15). Everything that compares it with the phone's clock wants
+         *  §3, measured). Everything that compares it with the phone's clock wants
          *  [uptimeMs]. */
         val uptimeTicks get() = fields[2]
-        /** Field 2 in wall-clock milliseconds — integer, the contract's rule 1 (2026-09-15, the
-         *  third review: read as milliseconds it runs 2.4 % fast, which ate the reset rule's
-         *  prediction backstop once two reads were more than ~7 minutes apart). */
+        /** Field 2 in wall-clock milliseconds — integer, the contract's rule 1 (read as
+         *  milliseconds it runs 2.4 % fast, which would eat the reset rule's
+         *  prediction backstop once two reads are more than ~7 minutes apart). */
         val uptimeMs get() = fields[2]?.let { it * 1000 / 1024 }
         val flags get() = fields[3]
         val lastStatus get() = fields[4]
@@ -274,7 +274,7 @@ object DamageMsg {
 
     /** §7.9 (build C3): telemetry 41 under this many bytes is a finding — the display task's worst path on the final
      *  candidate is 1,916 of its 2,048 B (`tools/verify.py` step 7, the path through the copy hook's in-frame stock copy,
-     *  §7.12; the flash-readiness review, 2026-11-20), so 132 B is what that figure leaves. */
+     *  §7.12), so 132 B is what that figure leaves. */
     const val STACK_FREE_FINDING = 132L
 
     /** One image-lane refusal as telemetry fields 23–25 report it. */
@@ -282,7 +282,7 @@ object DamageMsg {
         fun describe(): String = "mode ${mode and 0x7F}${if (mode and 0x80 != 0) "|80" else ""} ${REASONS[reason] ?: "reason $reason"} at present $seq"
     }
 
-    /** The two panel operations records of stock 2.2.6.10 (`CLAIMS.md`, 2026-09-13). */
+    /** The two panel operations records of stock 2.2.6.10 (`CLAIMS.md`). */
     private val PANELS = mapOf(0x0070AFE4L to "A6N-G", 0x0070B024L to "JBD4010")
 
     /** Field 111 of a device-sent settings message; null when absent. */
@@ -316,7 +316,7 @@ object DamageMsg {
     /** Build C2 (§6.5): one 114 body at a COMMIT, tag = S, END ordinal 0, field 8 the END CRC. */
     const val OUTCOME_COMMITTED = 3
 
-    /** One notify-114 body (§5.8; build C1's decision A.2): `1 sequence · 2 slot · 3 tag · 4 outcome (0 drew its last
+    /** One notify-114 body (§5.8): `1 sequence · 2 slot · 3 tag · 4 outcome (0 drew its last
      *  step · 1 closed before it · 2 refused) · 5 END ordinal · 6 steps drawn · 7 steps folded · 8 the END CRC · 9 the
      *  largest step-drawing µs · 10 the reason · 11 uptime`. Outcomes 0 and 1 carry 1–11; a refusal carries 1, 2 and 3
      *  when its message held them, 4, 10 and 11 — an absent field is null, never 0. */
@@ -333,8 +333,8 @@ object DamageMsg {
         val reason get() = fields[10]?.toInt()
         val uptimeTicks get() = fields[11]
 
-        /** The `motion` note's form: slot, tag, outcome, ordinal, drawn, folded, µs, reason, in that order. C3 TR1
-         *  (decisions BV (3)): and `uptime N`, the body's field 11 as RIGHT wrote it — its uptime in OS ticks (1.024 per
+        /** The `motion` note's form: slot, tag, outcome, ordinal, drawn, folded, µs, reason, in that order.
+         *  And `uptime N`, the body's field 11 as RIGHT wrote it — its uptime in OS ticks (1.024 per
          *  ms, the clock its steps are paced on; `FIRMWARE.md` §5.8's "11 uptime"; "-" when absent). For a last step the
          *  copy hook builds the body at that step and the refresh hook sends it later (§5.8); the contract does not say
          *  at which of the two field 11 is read, so the note claims only "the body's field 11". Against the uptime in
@@ -429,7 +429,7 @@ object DamageMsg {
         null
     }
 
-    /** Build C2-FA (decisions AG.4): why field [field] of a device-sent settings message is there and its body does not
+    /** Why field [field] of a device-sent settings message is there and its body does not
      *  parse (`Pb`'s refusal), or null — the field absent, its body parsing, or the message itself not parsing (then it
      *  is not known to carry the field). [parseApplied] and [parseMotion] return null for both cases. */
     fun unparsedBody(payload: ByteArray, field: Int): String? {

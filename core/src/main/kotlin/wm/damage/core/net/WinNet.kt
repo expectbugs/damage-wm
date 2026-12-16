@@ -18,8 +18,8 @@ import kotlinx.serialization.json.JsonObject
 import wm.damage.core.util.Log
 
 /**
- * The GENERIC window channel over the CONTENT port — EXPLOSION §16.10 (agreed
- * 2026-09-01): the tmux pattern generalized so every HOST-need window gets a
+ * The GENERIC window channel over the CONTENT port — EXPLOSION §16.10:
+ * the tmux pattern generalized so every HOST-need window gets a
  * provider seam without inventing a new wire. A connection that sends
  * `{"t":"win","win":"files"}` after the hello becomes that window's persistent
  * channel: id-correlated request/response, with an optional RAW BLOB following
@@ -69,7 +69,7 @@ private fun DataInputStream.readWireFrame(maxLen: Int = 4 shl 20): WWire {
 interface WinService {
     class Answer(val data: JsonObject = JsonObject(emptyMap()), val blob: ByteArray? = null)
 
-    /** The §16.10 PUSH slice (2026-09-02, Music is its first customer): an
+    /** The §16.10 PUSH slice: an
      *  unsolicited host → driver frame on the channel — a catalog version
      *  bump, a grab's progress. Safe from any thread; a write failure ends
      *  the channel loudly (the driver's keeper reconnects). */
@@ -82,7 +82,7 @@ interface WinService {
     /** A driver attached: keep [push] to send it unsolicited frames. */
     fun attached(push: Push) {}
 
-    /** The driver's channel ended (review 2026-09-01 P4): a service holding
+    /** The driver's channel ended: a service holding
      *  per-driver state (the Torrents focus pace) clears it here. */
     fun detached() {}
 
@@ -101,7 +101,7 @@ object WinNet {
         Log.i("win-host", "driver ${sock.inetAddress} attached to the '$winId' channel")
         var pushRef: WinService.Push? = null
         try {
-            // greet (R3#2): the win lane is request-driven, so this is the
+            // greet: the win lane is request-driven, so this is the
             // client's only unsolicited "the host really speaks this lane"
             // frame — its healthy flip waits for it, not for the upgrade
             // write (which an old host may answer by closing). Unknown to no
@@ -176,7 +176,7 @@ class RemoteWin(
     /** An unsolicited host frame (the push slice): op, args, an optional
      *  blob. Runs on the channel's read thread — hand off, never block. */
     private val onPush: (String, JsonObject, ByteArray?) -> Unit = { _, _, _ -> },
-    /** X3: how long a quick request waits for its answer before the connection is dropped (tests shorten it). */
+    /** How long a quick request waits for its answer before the connection is dropped (tests shorten it). */
     private val stuckMs: Long = STUCK_MS,
 ) : AutoCloseable {
 
@@ -192,7 +192,7 @@ class RemoteWin(
     @Volatile private var running = true
     @Volatile var stateLine: String = "connecting to $host…"
         private set
-    /** Build W (R6 P14, §4): when the host last sent ANY frame on this channel — `wup`, `wres`, `wpush` and the
+    /** When the host last sent ANY frame on this channel — `wup`, `wres`, `wpush` and the
      *  in-band refusal `err` alike (a bad token or an old PC still answered) — in this process's wall-clock ms;
      *  0 until the first frame. A failed connect never moves it. The phone's "home unreachable" judge reads it
      *  (`bastion/HomeWatch.kt`); [stateLine]'s `offlineSince` does not fit, as it counts a refusal as down. */
@@ -210,7 +210,7 @@ class RemoteWin(
                 Socket(host, port).use { sock ->
                     sockRef = sock
                     sock.tcpNoDelay = true
-                    sock.keepAlive = true   // OS liveness probing on an idle link, not a bound on work (R3#1)
+                    sock.keepAlive = true   // OS liveness probing on an idle link, not a bound on work
                     val inp = DataInputStream(sock.getInputStream().buffered())
                     val o = DataOutputStream(sock.getOutputStream().buffered())
                     val hello = json.encodeToString(Hello.serializer(), Hello(token = token)).toByteArray(Charsets.UTF_8)
@@ -220,10 +220,10 @@ class RemoteWin(
                     out = o
                     while (true) {
                         val w = inp.readWireFrame()
-                        lastHeardMs = System.currentTimeMillis()   // every frame, BEFORE the `err` throw below (R6 P14)
-                        // healthy only on a KNOWN-GOOD frame (R3#2 + R4#3):
+                        lastHeardMs = System.currentTimeMillis()   // every frame, BEFORE the `err` throw below
+                        // healthy only on a KNOWN-GOOD frame:
                         // flipping on ANY frame — the "err" refusal included —
-                        // re-created the flap-and-relog cycle on the in-band
+                        // would re-create the flap-and-relog cycle on the in-band
                         // refusal path
                         if (w.t == "wup" || w.t == "wres" || w.t == "wpush") {
                             if (offlineSince != 0L || stateLine.isNotEmpty()) { offlineSince = 0; setState("") }
@@ -257,8 +257,8 @@ class RemoteWin(
                                 }
                             }
                             // the host's in-band refusal (an old host, or a
-                            // win id it does not serve): a paced quiet retry
-                            // (R3#2), never "attached and healthy"
+                            // win id it does not serve): a paced quiet retry,
+                            // never "attached and healthy"
                             "err" -> throw java.io.IOException(
                                 "host refused the '$winId' channel${if (w.detail.isNotEmpty()) ": ${w.detail}" else ""}")
                             else -> Log.w("win-remote", "unknown win control '${w.t}' ignored")
@@ -280,7 +280,7 @@ class RemoteWin(
     }
 
     private fun setState(s: String) {
-        if (s == stateLine) return          // S1-3 fix B2: one line per outage, not one per attempt
+        if (s == stateLine) return          // one line per outage, not one per attempt
         stateLine = s
         try { onState(s) } catch (e: Exception) { Log.e("win-remote", "state hook", e) }
     }
@@ -293,12 +293,12 @@ class RemoteWin(
 
     /** Blocking request (call from background coroutines, never the shell
      *  loop). Parks until the host answers or the link's end fails it — its
-     *  fate is always decided, never abandoned. [quick] (X3): one the PC answers
+     *  fate is always decided, never abandoned. [quick]: one the PC answers
      *  at once (a poll); with no answer for [stuckMs] the link may have gone
      *  half-open, so the connection is dropped (a liveness decision: the drop
      *  fails it, and the channel connects again on its pacing). The PC serves a
      *  channel's requests one at a time, so the [stuckMs] start once no OLDER
-     *  request of this channel is pending (L1 R2 A2: a long ask ahead of it is
+     *  request of this channel is pending (a long ask ahead of it is
      *  not a link gone half-open). */
     fun request(op: String, args: JsonObject = JsonObject(emptyMap()), quick: Boolean = false): Answer {
         val o = out ?: throw IllegalStateException("host $host is not reachable ('$winId')")
@@ -327,7 +327,7 @@ class RemoteWin(
         }
     }
 
-    /** Ends the current connection: the caller's liveness decision (X3: a quick request with no answer for a minute,
+    /** Ends the current connection: the caller's liveness decision (a quick request with no answer for a minute,
      *  on a link that may have gone half-open). The connect loop fails what is pending, says the channel is down
      *  and connects again on its pacing. */
     fun drop() {
@@ -342,13 +342,13 @@ class RemoteWin(
     }
 
     companion object {
-        /** X3: a quick request with no answer for a minute drops the connection (ruling §5). */
+        /** A quick request with no answer for a minute drops the connection. */
         const val STUCK_MS = 60_000L
 
         private val HHMM = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
-        /** S1-3 fix B2: a channel's line while the PC is out of reach — the outage's START, so it stays the same for
-         *  the whole outage (a counting line changed at every 2 s attempt and repainted the glasses' chrome for
+        /** A channel's line while the PC is out of reach — the outage's START, so it stays the same for
+         *  the whole outage (a counting line would change at every 2 s attempt and repaint the glasses' chrome for
          *  nothing); "PC unreachable" stays its prefix. The phone's own clock. */
         fun unreachableSince(sinceMs: Long): String =
             "PC unreachable since ${HHMM.format(java.time.Instant.ofEpochMilli(sinceMs).atZone(java.time.ZoneId.systemDefault()))}"

@@ -40,7 +40,7 @@ import wm.damage.core.geom.Rect
  * uint16 and may overlap. A malformed payload is rejected in SILENCE and the
  * previous frame stays up — which is why every builder here lint-checks first.
  *
- * Modes 11–15 arrived with g2flash a5d1c31 (2026-08-30). **Damage does not emit
+ * Modes 11–15 arrived with g2flash a5d1c31. **Damage does not emit
  * mode 15** (draw with the firmware's own 20 px font): its pixels come from an
  * LVGL font chain that lives inside the firmware, so no offline model can predict
  * them, and the compositor's per-lens belief — the thing `LensOracleTest` pins —
@@ -322,27 +322,27 @@ object CfwModes {
     /** The largest cache a build with the riders (DamageCaps bit 8, `FIRMWARE.md` §5.9) allocates: the encoders'
      *  bounds take it; what a session asks for is the ladder's (`CfwTransportBase`), never more than its build's. */
     const val CACHE2_MAX_RIDERS = 256 * 1024
-    /** Page staging (`HANDOFF.md` §66, Adam 2026-09-16): the top of a contract-2 cache is a reserve for the
+    /** Page staging: the top of a contract-2 cache is a reserve for the
      *  focused document's staged strips (v2 image records written by mode 19, drawn by mode 17); the atlas
-     *  lays out over the rest (`LinkState.atlasCapacity`). 64 KiB since the first read on glass (§66.1): a
+     *  lays out over the rest (`LinkState.atlasCapacity`). 64 KiB, sized on glass: a
      *  five-line strip of Adam's book measured 12–17 KB (an image strip 34 KB), two to four times the 1×
      *  renders' model, and 32 KiB held one. */
     const val STAGE_RESERVE = 64 * 1024
-    /** Build C2 (`C2-decisions.md` B.4; AD.2; AU.1): on a 256 KiB session with BIND in force, Main's staged rows have a
-     *  region of their own, the 128 KiB below a 32 KiB stage reserve (AD.2's second strip there is gone since K1-2 stage 1,
-     *  decisions BC O1: one strip, and what it frees is the window lists' and the wheel's, BQ) — and the atlas lays out over the 96 KiB under
+    /** On a 256 KiB session with BIND in force, Main's staged rows have a
+     *  region of their own, the 128 KiB below a 32 KiB stage reserve (one strip there; the room
+     *  a second would take is the window lists' and the wheel's) — and the atlas lays out over the 96 KiB under
      *  it, what it has at 160 KiB (its largest use seen in his journal: 78,136 B). 96 KiB held his rows at the first
      *  trial's start (55,488 B) and not after his app visits (103,088 B, 11-19 12:25). Everywhere else (160 KiB, or no
-     *  BIND: ladder stages 0–3 keep today's layout byte for byte) Main stages into the shared reserve when it comes to the
+     *  BIND: ladder stages 0–3) Main stages into the shared reserve when it comes to the
      *  front. */
     const val MAIN_REGION = 128 * 1024
-    /** AU.1: the stage reserve on a 256 KiB session with BIND in force (Page staging's strips; nothing in daily use draws
+    /** The stage reserve on a 256 KiB session with BIND in force (Page staging's strips; nothing in daily use draws
      *  on it at stage 4). */
     const val STAGE_RESERVE_BOUND = 32 * 1024
 
-    /** Build C3, stage DP2: the transitions' records — two slots of [TRANSITION_SLOT] bytes taken in turn, so an act's
+    /** The transitions' records — two slots of [TRANSITION_SLOT] bytes taken in turn, so an act's
      *  write never meets the read range of the act before it when that act's programs read only their own slot (every
-     *  path effect; §5.6: a write that meets an open instance's read range closes it). C3 DM-T (X2T item 8): an Encode or
+     *  path effect; §5.6: a write that meets an open instance's read range closes it). An Encode or
      *  Matrix run reads from the atlas's fonts below the region up to its own records — Matrix in slot 1 covers slot 0 —
      *  or up to its cell lists in the stage reserve — Encode covers both slots — so the next act's records' write does
      *  meet it and closes it on the glasses, one message before that act's out PLAY would (the latest input wins; that
@@ -350,12 +350,12 @@ object CfwModes {
      *  which is that much smaller (`LinkState.atlasCapacity`); nothing else writes there. */
     const val TRANSITION_SLOT = 2 * 1024
     const val TRANSITION_REGION = 2 * TRANSITION_SLOT
-    /** Stage A1 (`private/build087/ANIM-A-spec.md` §2.1; decisions D27): the resident emblem block — the Batman's record,
+    /** The resident emblem block — the Batman's record,
      *  written once a session and counted before any act draws from it — directly below the two slots, so the slots sit
      *  [EMBLEM_BLOCK] + [TRANSITION_REGION] above the atlas's layout and the atlas is that much smaller. A Batman act reads
      *  from the block to the end of its own slot: in slot 1 that range covers slot 0, so the next act's write into slot 0
      *  meets it and closes it (as Matrix in slot 1 already is: the latest input wins); atlas patches lie below the block
-     *  and never meet it. The transition region's ceiling (spec §3): 6 KiB, the two slots and this. */
+     *  and never meet it. The transition region's ceiling: 6 KiB, the two slots and this. */
     const val EMBLEM_BLOCK = 2 * 1024
 
     private fun ownRegion(cacheSize: Int, bind: Boolean) = bind && cacheSize >= CACHE2_MAX_RIDERS
@@ -372,12 +372,12 @@ object CfwModes {
     fun mainRegion(cacheSize: Int, bind: Boolean): IntRange =
         if (ownRegion(cacheSize, bind)) (cacheSize - STAGE_RESERVE_BOUND - MAIN_REGION) until (cacheSize - STAGE_RESERVE_BOUND)
         else (cacheSize - STAGE_RESERVE) until cacheSize
-    /** Build K1-4a: the notice box's engine programs and its `self` capture (`FIRMWARE.md` §5.4: captures go into the
+    /** The notice box's engine programs and its `self` capture (`FIRMWARE.md` §5.4: captures go into the
      *  cache at the PLAY's `cap`, in space the phone reserves) — the top 16 KiB of the stage reserve on a 256 KiB session
      *  with BIND in force, the notice's only while no window that stages pages is in front and none of Page staging's
-     *  strips lies in it (the coordinator's ruling: a notice costs Reader nothing; Page staging keeps its whole 32 KiB).
+     *  strips lies in it (a notice costs Reader nothing; Page staging keeps its whole 32 KiB).
      *  Programs at its start ([NOTICE_PROGRAMS] bytes), the capture after (the 248×104 box is 12,896 B a lens).
-     *  Elsewhere (160 KiB, or no BIND: stages 0–3) there is none, and the notice's timer is NT's phone steps. */
+     *  Elsewhere (160 KiB, or no BIND: stages 0–3) there is none, and the notice's timer runs on the phone's steps. */
     const val NOTICE_REGION = 16 * 1024
     const val NOTICE_PROGRAMS = 3_200          // nine program slots of 352 B (`PopupPrograms.SLOT_BYTES`), 4-aligned
 
@@ -385,7 +385,7 @@ object CfwModes {
     fun noticeRegion(cacheSize: Int, bind: Boolean): IntRange? =
         if (ownRegion(cacheSize, bind)) (cacheSize - NOTICE_REGION) until cacheSize else null
 
-    /** Music's motion update, stage L (`MM-lean-spec.md` §4.2; his answer 6): the lower 16 KiB of the stage reserve, a
+    /** Music's motion update: the lower 16 KiB of the stage reserve, a
      *  window's held lanes' records and programs (`shell/WindowLanes.kt`) while a lane runs — Page staging's strips there
      *  are dropped then and re-staged when Reader is next in front. Directly below the notice's region; null where the
      *  notice has none (160 KiB, or no BIND: stages 0–3), and the lanes do not run. */
@@ -568,8 +568,8 @@ object CfwModes {
      *  The check below is **one rect against the whole pool**, and the firmware prices a capture
      *  against what is LEFT of it — `FIRMWARE.md` §4 says "four slots, [SAVE_BUDGET] **between
      *  them**", and `GlassFirmwareSim` models that correctly. So two 24,000 B captures into
-     *  different slots both encode here and the second is refused on glass with reason 7
-     *  (2026-09-16 review). The encoder is stateless and cannot know the pool; the caller must
+     *  different slots both encode here and the second is refused on glass with reason 7.
+     *  The encoder is stateless and cannot know the pool; the caller must
      *  keep the ledger. `POPOVER.md`'s deck capture is the first customer and the place to put
      *  it — until then this bound only catches a single rect that could never fit. */
     fun saveCapture(slot: Int, r: Rect): ByteArray {
@@ -730,11 +730,11 @@ object CfwModes {
     const val BIND_ENTRIES = 8
     const val BIND_LISTS = 4
     const val BIND_ALL = 0xFF
-    /** Build C2-FA (decisions AG.5): the sub-messages a batch keeps for the local rules' tail while a bound list is in
+    /** The sub-messages a batch keeps for the local rules' tail while a bound list is in
      *  front with BIND in force (`Compositor.subsLeft`) — the most one change of the list in front puts in a tail, read
      *  from `LocalRules.tail`: one list's CLEARs and the next one's SETs and LIST (2·8 + 1), the table repair's re-sends
      *  (8), an answer per slot (4) with its list's riding LIST (4), a SETTLE (1), and the wrap's PLAY ahead of them
-     *  (decisions AZ.4, 1). A tail that passes it anyway is refused loudly with its batch ([batch]: the count is one byte),
+     *  (1). A tail that passes it anyway is refused loudly with its batch ([batch]: the count is one byte),
      *  never wrapped. */
     const val BIND_TAIL_SUBS = 2 * BIND_ENTRIES + 1 + BIND_ENTRIES + MOTION_SLOTS + BIND_LISTS + 1 + 1
     /** SET's devType for a scroll entry (any source) and a tap entry (the ring); §6.1's event ids. */

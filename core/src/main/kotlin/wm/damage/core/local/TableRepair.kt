@@ -4,17 +4,17 @@ import wm.damage.core.wire.CfwModes
 import wm.damage.core.wire.DamageMsg
 
 /**
- * Build C2, the table repair (`FIRMWARE.md` §6.7, ruled 2026-11-18): a mode 27 that did not land — lost, or refused on
+ * The table repair (`FIRMWARE.md` §6.7): a mode 27 that did not land — lost, or refused on
  * one lens — leaves the lens's table different from the phone's belief, and the phone converges on the evidence a later
  * 115 or stock message gives by re-sending the ONE object the evidence names, journaled, in the next batch, after its
  * drawing subs. Each re-send is idempotent (a SET writes its entry whole, a CLEAR removes one), so a spurious one
- * changes nothing. A stale LIST needs no evidence since the rulings on stage DP2 (`C2-decisions.md` U.1): every answer
+ * changes nothing. A stale LIST needs no evidence: every answer
  * naming a list rides behind that list's LIST with shift 0, so a report whose mark is not the phone's is answered by a
  * DISCARD that carries the LIST again.
  *
  * The evidence for a 115, in this order (the first that holds names the object; a second difference shows at the next
  * report): an entry the phone does not hold for the report's list → its CLEAR, or its SET in the front's form when the
- * phone holds it for the list in front (C3 DW-2c); a mark that is not the phone's → nothing more is read (the
+ * phone holds it for the list in front; a mark that is not the phone's → nothing more is read (the
  * answer's riding LIST repairs it, and fields 10–14 from another staging say nothing); a tap's form
  * that disagrees with `Taps` → the tap entry's SET; parameters that differ from the phone's prediction (a scroll's only on
  * outcome drew), or a fire refused 5 or 12, with mark and form agreeing → the SET of the entry field 4 names. Then the
@@ -55,7 +55,7 @@ class TableRepair {
         if (!a.isTap) scrolledSinceSettle += list
         val f = rules.front
         // 1. an entry the phone does not hold for the report's list: never SET this session, or CLEARed since (a cover, a
-        //    switch to `phone`) — its CLEAR; or held for another list (C3 DW-2c: two lists hold one entry number over time,
+        //    switch to `phone`) — its CLEAR; or held for another list (two lists hold one entry number over time,
         //    the wheel's tap entry being Main's 0 — a batch lost on RIGHT leaves the old list's entry there) — the record's
         //    own entry again: its SET in the front's form when the record holds it for the list in front (it replaces the
         //    lens's entry whole, and is idempotent where the report only predates a change that landed, where a CLEAR would
@@ -81,7 +81,7 @@ class TableRepair {
         // (judged as P3 judges it: the staging before or after a band form's switch, `BoundList.names`) — and only where
         // fields 10–14 were computed at field 8's cursor: a scroll's on outcome drew; a tap's (step 0) on the bodies that
         // carry them. A scroll refused 19 (a transition's owner, §7.3) leaves field 8 the old cursor while 10–14 were
-        // computed at the new one (§6.5), so it always "differed" and owed a SET (C3 X3M0, decisions BB (2))
+        // computed at the new one (§6.5), so it would always "differ" and owe a SET
         val differs = a.params?.takeIf { a.isTap || a.outcome == DamageMsg.APPLIED_DREW }?.let { p ->
             val c = a.cursor ?: return@let false
             !(f != null && f.list == list && f.names(c, held, a.prog, p, a.wrapped))          // DM-0: at v when it wrapped
@@ -90,7 +90,7 @@ class TableRepair {
             owe(Owed.Set(entry), if (refused512) "fire refused ${a.reason}" else "parameters differ from the prediction")
     }
 
-    /** C3 DW-2c: [a] names an entry the record does not hold for [a]'s own list — not held, or held for another list (rule
+    /** [a] names an entry the record does not hold for [a]'s own list — not held, or held for another list (rule
      *  1's evidence; its tap is no sign that RIGHT holds the front's tap entry, [LocalRules.report]). A 3 or 14 body names
      *  neither and is no evidence. */
     fun disagrees(a: DamageMsg.Applied, rules: LocalRules): Boolean {

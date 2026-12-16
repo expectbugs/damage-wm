@@ -35,7 +35,7 @@ import wm.damage.core.util.Log
 import wm.damage.core.wire.EvenHubMsg
 
 /**
- * The browser replica (HANDOFF.md §8.2 "Replica page"): a dependency-free
+ * The browser replica: a dependency-free
  * HTTP/1.1 + WebSocket (RFC 6455) server that serves one self-contained page
  * and streams the transport's MIRROR to it — per-lens packed panels as dirty
  * row-range frames, exact to the firmware model, never Even's simulator —
@@ -49,9 +49,9 @@ import wm.damage.core.wire.EvenHubMsg
  *   server → client text     {"t":"status", ...}
  *   client → server text     {"t":"input","ev":"tap|double|up|down|hold|release"}
  *   client → server text     {"t":"probe","name":"diag|logger|phy|telemetry|cache|flags|selftest|wear|sim|rest","value":"…"}  — a Phase 0
- *                            measurement probe for the host's transport (Transport.devProbe;
- *                            `HANDOFF.md` §49) or, offered first, for its shell (Shell.devProbe: `rest`,
- *                            0.64); the page never sends it, `tools/glassdrive.py` does
+ *                            measurement probe for the host's transport (Transport.devProbe)
+ *                            or, offered first, for its shell (Shell.devProbe: `rest`);
+ *                            the page never sends it, `tools/glassdrive.py` does
  *
  * Per client, one sender thread builds each panel frame AT SEND TIME from
  * the live mirror against what that client last received, so a slow viewer
@@ -72,22 +72,22 @@ class ReplicaServer(
     /** A typed LINE from the page's text bar (TMUX.md verdict 1) — rides
      *  Transport.injectText; the focused window stages it behind a confirm. */
     private val onText: (String) -> Unit = {},
-    /** A Phase 0 probe (name, value) for the host's transport — §49. */
+    /** A Phase 0 probe (name, value) for the host's transport. */
     private val onProbe: (String, String) -> Unit = { n, v -> Log.w("replica", "probe $n=$v: this host runs no probes") },
     /** This host's flush journal, served at `GET /journal?token=T[&tail=N]`;
-     *  `GET /log?token=T[&tail=N]` serves the process's recent log lines (§42).
-     *  (2026-09-05, `HANDOFF.md` §32) — the phone has no adb on Adam's
+     *  `GET /log?token=T[&tail=N]` serves the process's recent log lines.
+     *  The phone has no adb on Adam's
      *  setup, and its journal is the only measurement of the daily radio
      *  path. `tail` = the whole lines that start inside the last that many
-     *  bytes. Streamed from disk, never held (2026-11-04, `HANDOFF.md` §71).
-     *  0.64 (`HANDOFF.md` §75.1, the journal rotates at a process start):
+     *  bytes. Streamed from disk, never held.
+     *  The journal rotates at a process start:
      *  `GET /journals?token=T` lists the live file and its archives as JSON, and
      *  `GET /journal?token=T&name=journal-YYYYMMDD-HHMMSS.jsonl[&tail=N]` serves
      *  one archive through the same stream. A fresh live file's first line is a
      *  `journal` note naming the archive that holds what came before it; a tail
      *  never spans the two files. */
     private val journalPath: () -> Path? = { null },
-    /** Build Q (L4): the directory of the day files of this host's log (`DayLog`), served like the journal:
+    /** The directory of the day files of this host's log (`DayLog`), served like the journal:
      *  `GET /logs?token=T` lists them (name, bytes) and `GET /log?token=T&name=log-YYYYMMDD.txt[&tail=N]`
      *  streams one (`tail` in bytes, whole lines). `GET /log?token=T[&tail=N]` stays the in-memory lines. */
     private val logDir: () -> Path? = { null },
@@ -124,7 +124,7 @@ class ReplicaServer(
                     if (running) Log.e("replica", "accept failed", e)
                     break
                 }
-                // the reach gate, before a byte is read (build W, dec. B.4): a refusal is closed unread
+                // the reach gate, before a byte is read: a refusal is closed unread
                 if (!reach.admit(sock, "browser replica")) {
                     try { sock.close() } catch (e: Exception) { Log.w("replica", "closing a refused connection: ${e.message}") }
                     continue
@@ -153,7 +153,7 @@ class ReplicaServer(
             val path = target.substringBefore('?')
             val query = HttpWs.queryOf(target)
             if (method != "GET") { reply(out, 405, "text/plain", "GET only"); return }
-            // C§10.2 (build S1-1, P6): the shared token compared in constant time
+            // `CONTRACT.md` §10.2: the shared token compared in constant time
             if (!wm.damage.core.util.Secrets.same(query["token"], token)) {
                 if (path != "/favicon.ico")
                     Log.w("replica", "rejected ${sock.inetAddress}: bad or missing token on $path")
@@ -168,7 +168,7 @@ class ReplicaServer(
                     val p = when {
                         live == null -> null
                         name == null -> live
-                        // 0.64: an archive by name. The name must match the archive pattern IN FULL (no
+                        // an archive by name. The name must match the archive pattern IN FULL (no
                         // separator or dot segment passes it) and is resolved beside the live file.
                         !Journal.isArchiveOf(live, name) -> { reply(out, 400, "text/plain", "not a journal archive name"); return }
                         else -> live.resolveSibling(name)
@@ -189,7 +189,7 @@ class ReplicaServer(
                 "/log" -> {
                     val name = query["name"]
                     if (name != null) {
-                        // L4: one day file. The name must match the day-file pattern IN FULL (no separator or dot
+                        // one day file. The name must match the day-file pattern IN FULL (no separator or dot
                         // segment passes it) and is resolved in the log directory.
                         val dir = logDir()
                         if (!DayLog.NAME.matches(name)) { reply(out, 400, "text/plain", "not a day log name"); return }
@@ -198,7 +198,7 @@ class ReplicaServer(
                         streamJournal(out, p, query["tail"]?.toLongOrNull(), "text/plain; charset=utf-8")
                         return
                     }
-                    // §42: this host's recent log lines (`Log.recent`), the
+                    // this host's recent log lines (`Log.recent`), the
                     // phone's without adb — `tail` = at most that many lines
                     val lines = Log.recent(query["tail"]?.toIntOrNull()?.coerceAtLeast(1) ?: Log.RECENT_LINES)
                     reply(out, 200, "text/plain; charset=utf-8", lines.joinToString("\n", postfix = "\n"))
@@ -225,10 +225,10 @@ class ReplicaServer(
         } catch (e: Exception) {
             Log.w("replica", "session ${sock.inetAddress} ended: ${e.message}")
         } catch (e: Throwable) {
-            // §71 (2026-11-04): an Error here, an OutOfMemoryError above all, must not
+            // an Error here, an OutOfMemoryError above all, must not
             // leave the thread. On Android an Error that escapes ANY thread ends the
-            // process, and the glasses' session with it: a whole-journal read did that
-            // twice. Logged loudly; what the request allocated is released with it.
+            // process, and the glasses' session with it.
+            // Logged loudly; what the request allocated is released with it.
             Log.e("replica", "request from ${sock.inetAddress} failed", e)
         } finally {
             try { sock.close() } catch (e: Exception) { /* closed */ }
@@ -239,12 +239,12 @@ class ReplicaServer(
 
     private fun head(out: OutputStream, code: Int, type: String, length: Long) = HttpWs.head(out, code, type, length)
 
-    /** The journal STREAMED from disk (2026-11-04, `HANDOFF.md` §71): the whole
+    /** The journal STREAMED from disk: the whole
      *  file, or the whole lines that start inside its last [tail] bytes (a
      *  partial first line would break every reader). Only one chunk is ever in
-     *  memory. The phone's journal is append-only and has grown since August.
-     *  Reading all of it into one array raised an OutOfMemoryError, which
-     *  ended the APK's process twice in one morning. The length is fixed when
+     *  memory. The phone's journal is append-only and grows large: reading all
+     *  of it into one array would raise an OutOfMemoryError, which ends the
+     *  APK's process. The length is fixed when
      *  the request starts; lines the shell appends meanwhile wait for the next
      *  fetch. A file that shrinks under the read cannot deliver the promised
      *  length, so the response ends short and the reason is logged. */
@@ -264,7 +264,7 @@ class ReplicaServer(
         }
     }
 
-    /** `GET /journals` (0.64): the live journal and the archives beside it, oldest first, with their
+    /** `GET /journals`: the live journal and the archives beside it, oldest first, with their
      *  sizes — what `tools/journal_pull.py` copies by. `live` is null when no live file exists
      *  (a rotation whose fresh file could not be started); the archives are still listed. */
     private fun journalsJson(live: Path): String = buildJsonObject {
@@ -279,7 +279,7 @@ class ReplicaServer(
         }
     }.toString()
 
-    /** `GET /logs` (L4): the day files of the log, oldest first, with their sizes (an absent directory: none). */
+    /** `GET /logs`: the day files of the log, oldest first, with their sizes (an absent directory: none). */
     private fun logsJson(dir: Path): String = buildJsonObject {
         val names = if (!Files.isDirectory(dir)) emptyList()
             else Files.newDirectoryStream(dir).use { ds -> ds.map { it.fileName.toString() }.filter { DayLog.NAME.matches(it) }.sorted() }
@@ -352,7 +352,7 @@ class ReplicaServer(
                 open = false
                 try { sock.close() } catch (c: Exception) { /* closing */ }
             } catch (e: Throwable) {
-                // §71: an Error building or sending a frame drops this page, never
+                // an Error building or sending a frame drops this page, never
                 // the process (on Android an Error that escapes a thread ends it)
                 Log.e("replica", "send to ${sock.inetAddress} failed", e)
                 open = false
@@ -499,7 +499,7 @@ class ReplicaServer(
     }
 
     /** Read one client frame (masked per RFC 6455); null at EOF. Fragments (FIN=0 or continuation) are refused
-     *  loudly ([HttpWs.readFrame], shared with the web listener since build S1-1 P6). */
+     *  loudly ([HttpWs.readFrame], shared with the web listener). */
     private fun readFrame(inp: DataInputStream): WsFrame? = HttpWs.readFrame(inp, MAX_CLIENT_FRAME)
 
     companion object {
@@ -509,7 +509,7 @@ class ReplicaServer(
         const val OP_PING = HttpWs.OP_PING
         const val OP_PONG = HttpWs.OP_PONG
         private const val MAX_CLIENT_FRAME = 64 * 1024L
-        /** One read of a streamed journal (§71): the only journal bytes in memory at once. */
+        /** One read of a streamed journal: the only journal bytes in memory at once. */
         private const val JOURNAL_CHUNK = 64 * 1024
         private const val NL = '\n'.code.toByte()
         private val STATUS = Any()

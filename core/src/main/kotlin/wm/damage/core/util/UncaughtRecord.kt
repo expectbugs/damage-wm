@@ -19,11 +19,11 @@ import java.time.temporal.ChronoUnit
 import wm.damage.core.comp.Journal
 
 /**
- * A record of an uncaught error (`HANDOFF.md` §75.1, Adam's ruling; APK 0.64).
+ * A record of an uncaught error.
  *
  * Context for the reader: a personal device; Damage's own phone app and PC service. On the phone an
  * uncaught throwable on any thread ends the app's process, and there is no adb on this setup: the
- * only trace was Android's own log, which nothing here can read. On the PC's JVM it ends one thread
+ * only other trace is Android's own log, which nothing here can read. On the PC's JVM it ends one thread
  * and the trace goes to stderr.
  *
  * [install] sets a process default handler that appends the trace, the thread and the time to
@@ -47,7 +47,7 @@ import wm.damage.core.comp.Journal
  *    class, thread and first frames as the newest kept file's, appends to that file instead of making
  *    a new one, and journals one short line. Past [MAX_PER_PROCESS] whole records that file ends with
  *    ONE counter line, rewritten in place at each start, and the short line is journaled for n ≤ 8
- *    and at powers of two (R2, RF-4): the file and the journal stop growing with the loop. Nothing
+ *    and at powers of two: the file and the journal stop growing with the loop. Nothing
  *    here stops the restarts themselves; a pending file that holds two different faults, and a fault
  *    that alternates with another, take the whole-note path and are not bounded by this.
  */
@@ -69,7 +69,7 @@ object UncaughtRecord {
     /** How much of a kept file is read for its first record's class, thread and frames. */
     private const val HEAD_BYTES = 64 * 1024L
 
-    /** How many frames of a record's first section "the same again" compares (R2, review 1b RF-3).
+    /** How many frames of a record's first section "the same again" compares.
      *  Capped: a deep recursion's first section is about 1,024 frames (≈ 97 KiB on HotSpot, modeled),
      *  past [HEAD_BYTES]; its first 32 are the same from start to start, and 32 × ~100 B sit well
      *  inside the head read. */
@@ -77,9 +77,9 @@ object UncaughtRecord {
 
     private const val HEADER = "=== uncaught "
     private const val CLOSING = "--- not recorded past this line: "
-    /** The kept file's counter line (R2, RF-4): `--- and N more since, the last at MM-dd HH:mm:ss ---`. */
+    /** The kept file's counter line: `--- and N more since, the last at MM-dd HH:mm:ss ---`. */
     private const val COUNTER = "--- and "
-    /** The line under a record's header that names its root cause (R2, RF-6). */
+    /** The line under a record's header that names its root cause. */
     private const val ROOT = "--- root cause: "
     /** How much of the root cause's message that line carries; the whole text is in the trace. */
     private const val ROOT_MESSAGE_CHARS = 300
@@ -129,7 +129,7 @@ object UncaughtRecord {
         Recorder(dir.resolve(PENDING), build, previous)
 
     /**
-     * Build RA-1 (`shell/LoopWatch.kt`): [e] on [thread] written as an uncaught error's record is — through this
+     * For `shell/LoopWatch.kt`: [e] on [thread] written as an uncaught error's record is — through this
      * process's installed handler, so the same file, the same bounds and the same pickup at the next start — WITHOUT
      * handing it on: the caller ends the process itself. On the phone that matters: Android's own handler reports a
      * crash to the system, and two within its crash interval mark the app bad (no restart of its service). True when
@@ -166,7 +166,7 @@ object UncaughtRecord {
             }
         }
 
-        /** RA-1: the record alone, never handed on; true when it was written (see [UncaughtRecord.recordOnly]). */
+        /** The record alone, never handed on; true when it was written (see [UncaughtRecord.recordOnly]). */
         fun recordOnly(thread: Thread, e: Throwable): Boolean = try {
             synchronized(lock) { record(thread, e) }
         } catch (t: Throwable) {
@@ -188,7 +188,7 @@ object UncaughtRecord {
                 // OutOfMemoryError it may be short or absent. A header with little under it says so.
                 val at = OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
                 limited.write("$HEADER$at thread \"${thread.name}\" build \"$build\" ===\n".toByteArray(Charsets.UTF_8))
-                // R2 (RF-6): the root cause's name next, so a record cut at the file's limit still says it
+                // the root cause's name next, so a record cut at the file's limit still says it
                 // (`printStackTrace` writes the outer frames first and each `Caused by` after them)
                 rootLine(e)?.let { limited.write(it.toByteArray(Charsets.UTF_8)) }
                 limited.flush()
@@ -299,7 +299,7 @@ object UncaughtRecord {
 
     /** What makes two records "the same again": the class, the thread with its digits levelled (a
      *  pool's worker number and a connection's address differ from run to run for one fault), and the
-     *  first [SIGNATURE_FRAMES] frames of the first section. Not the top frame alone (R2, RF-3): a
+     *  first [SIGNATURE_FRAMES] frames of the first section. Not the top frame alone: a
      *  library frame on top (a list's iterator, a parser's exception factory) is shared by different
      *  faults, and the second would then sit in a kept file with only a short line said. */
     private fun signatureOf(cls: String, thread: String, frames: List<String>): List<String> =
@@ -394,14 +394,14 @@ object UncaughtRecord {
     private const val NL = '\n'.code.toByte()
 
     /** Whether the last run left a record ([PENDING] is there), read BEFORE [takePending] takes the file: the pickup
-     *  returns null on its "the same again" path, which is what a start loop is (build C1-P R1 §1, the phone's step-down
-     *  of the C1 ladder). */
+     *  returns null on its "the same again" path, which is what a start loop is (the phone's start
+     *  reads it to step a stored ladder stage down). */
     fun isPending(dir: Path): Boolean = Files.isRegularFile(dir.resolve(PENDING))
 
     /**
      * The pickup, at a process start, before the stack is built: journals the last run's record
      * and marks it said. Returns the one line for the log (the caller logs it at ERROR level; the
-     * phone's caller also raises it on the glasses as a `process` fault, 0.65 P7), or null when no record is
+     * phone's caller also raises it on the glasses as a `process` fault), or null when no record is
      * pending. It never throws.
      *
      *  - The pending text is journaled WHOLE as one `uncaught` note (the dated file sits where no
@@ -413,7 +413,7 @@ object UncaughtRecord {
      *    every record of the pending file is that same fault. One that is another fault makes the
      *    whole file a new record: journaled whole, its own kept file.
      *  - Past [MAX_PER_PROCESS] whole records in that file the record is not appended: the file's
-     *    one counter line is rewritten (R2, RF-4), and the short line is journaled and returned only
+     *    one counter line is rewritten, and the short line is journaled and returned only
      *    for n ≤ 8 and when n reaches a power of two (else null: the start says nothing).
      *  - A file with no whole header (a write cut short) is still journaled, renamed by its
      *    modified time, and said as "unread".
@@ -440,10 +440,10 @@ object UncaughtRecord {
         val before = newest?.let { parse(String(readAt(it, 0, HEAD_BYTES), Charsets.UTF_8)) }
         // `uniform`: a pending file that also holds ANOTHER fault takes the whole-note path below.
         // On this path only the short line is journaled, and that fault's trace would then sit
-        // in a kept file alone, which no route serves (0.64 P3 verify).
+        // in a kept file alone, which no route serves.
         if (rec != null && rec.uniform && newest != null && before != null && before.signature == rec.signature) {
             val whole = countRecords(newest)
-            // R2 (RF-4): past MAX_PER_PROCESS whole records the kept file takes no more; its last line
+            // past MAX_PER_PROCESS whole records the kept file takes no more; its last line
             // counts the rest, so a start loop on one fault ends at a bound in fact
             val counting = whole >= MAX_PER_PROCESS
             val counter = if (counting) readCounter(newest) else null

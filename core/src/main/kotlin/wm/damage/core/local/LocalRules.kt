@@ -14,8 +14,8 @@ enum class Taps {
 }
 
 /** What a surface offers the rules (`FIRMWARE.md` §6.7, "the bound list is the list in front"): the list it has staged
- *  on the glasses while it is in front (null: nothing staged), its row, and P3's one working-copy op. Main's from stage
- *  DM; nothing implements it before. */
+ *  on the glasses while it is in front (null: nothing staged), its row, and P3's one working-copy op. Main, the window
+ *  lists and the wheel implement it. */
 interface BoundSurface {
     fun bound(): BoundList?
     fun row(): Int
@@ -27,7 +27,7 @@ interface BoundSurface {
 }
 
 /**
- * Build C2, the phone's rules P1–P11 and the tap rule (`FIRMWARE.md` §6.7), as one state machine with no clock, no
+ * The phone's rules P1–P11 and the tap rule (`FIRMWARE.md` §6.7), as one state machine with no clock, no
  * thread and no I/O of its own: the shell hands it, in arrival order (P2), every notify-115 report ([report]) and every
  * stock scroll message and click ([stock]) before it handles them, each telemetry read ([telemetry]), each session start
  * ([sessionStart]), the list in front ([front]) and `Taps` ([taps]); it answers what the shell does with each (a
@@ -45,9 +45,9 @@ interface BoundSurface {
  */
 class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _, _ -> },
                  /** The rules ask the compositor for ONE keyframe ([why] for the journal): the tap rule's (5) divergence (§6.7)
-                  *  and a refusal record naming mode 27 (decisions on DP2's fix round: the batch's later subs did not run on
-                  *  RIGHT, so its shadow is not what the phone believes), or mode 26 with more of its batch behind it
-                  *  (decisions BS.3). */
+                  *  and a refusal record naming mode 27 (the batch's later subs did not run on
+                  *  RIGHT, so its shadow is not what the phone believes), or mode 26 with more of its batch behind it.
+                  */
                  private val keyframe: (why: String) -> Unit = {},
                  /** The rules ask for ONE telemetry read of RIGHT (the existing read; decisions AA.2): at a burst's lone
                   *  SETTLE a COMMIT sent since the last SETTLE has had no outcome-3 body, so a refused tail may lie behind
@@ -55,7 +55,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
                  private val readTelemetry: (why: String) -> Unit = {}) {
 
     companion object {
-        /** SETTLE's `age` (§6.6 of the build spec, the lead's decision B.10): 256 OS ticks, ≈ 250 ms. */
+        /** SETTLE's `age` (`FIRMWARE.md` §6.5): 256 OS ticks, ≈ 250 ms. */
         const val AGE_TICKS = 256
         /** Q's floor, the lone SETTLE's delay after a burst's last report, on the phone's clock (decision B.10); Q itself
          *  follows the motion in force ([q], decisions AW.2). */
@@ -71,13 +71,13 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         /** The rubber band's length, modeled (§6.1: ≈ 200 ms plus one LVGL period; I): a tap 115 this soon after the
          *  last scroll message is counted apart when no click follows (§6.10). */
         const val BAND_MS = 200L
-        /** C1 (decisions BM.2): the rubber band sends a queued scroll message one band after another (§6.1; his run of
+        /** The rubber band sends a queued scroll message one band after another (§6.1; his run of
          *  eight came 194–240 ms apart, the floor 224 ms in 565 messages, measured): the carry's length per owe left open
          *  at a burst's lone SETTLE. */
         const val BAND_DRAIN_MS = 250L
 
         private fun s16(v: Int): Int = v.toShort().toInt()
-        /** Ruled on stage DP2's report (`C2-decisions.md` U.2): DISCARD and SETTLE name their S less this, so the lens's
+        /** DISCARD and SETTLE name their S less this, so the lens's
          *  signed 16-bit "at or after" covers a lens numbered behind RIGHT by up to 16,383 matched events (a SET that
          *  landed between the two lenses' handling of one gesture, a mode 27 lost on LEFT alone). On RIGHT every local
          *  older than the answer's own S is already answered; SETTLE's `age` still protects a fresh fire. */
@@ -90,10 +90,10 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         fun after(a: Int, b: Int): Boolean = s16(a - b) > 0
 
         /** §6.5's batch order: every mode-26 sub 3..5 and mode 27 ([tail]) after every drawing sub-message ([draw]) — a
-         *  refusal of theirs then loses only the batch's present, never the frame (§6.5; `C2-focus.md` 1(a) 5). */
+         *  refusal of theirs then loses only the batch's present, never the frame (§6.5). */
         fun batchOrder(draw: List<ByteArray>, tail: List<ByteArray>): List<ByteArray> = draw + tail
 
-        /** "A drawing sub of the batch meets the slot's areas" (P3; since AA.1 such a sub waits for the next batch instead
+        /** "A drawing sub of the batch meets the slot's areas" (P3; such a sub waits for the next batch instead
          *  of turning the COMMIT): each sub judged by the REAL rect it writes on each
          *  lens ([left], [right] — the compositor's own touched rects, a cached glyph run's cell included, never the
          *  transport's reading of a cached draw as reaching the panel's edges). */
@@ -107,7 +107,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         object Nothing : Verdict() { override fun toString() = "Nothing" }
         /** P3: row := [row] (one working-copy op, no animation of its own: the lens drew it). */
         data class Adopt(val row: Int) : Verdict()
-        /** The gesture applied as today ([type] an `EvenHubMsg.EV_*`, from the ring). */
+        /** The gesture the phone applies itself ([type] an `EvenHubMsg.EV_*`, from the ring). */
         data class Apply(val type: Int) : Verdict()
         /** The tap rule: act on [row] of the list in front, the row moved there first when it differs. */
         data class Act(val row: Int) : Verdict()
@@ -122,7 +122,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     }
 
     /** A planned COMMIT (P3): the compositor applies [list]'s END for ([prog4], [p]) to a copy of its model before the
-     *  diff and holds back the drawing that meets [areas] to the next batch (P10, AA.1). */
+     *  diff and holds back the drawing that meets [areas] to the next batch (P10). */
     class Commit(val slot: Int, val s: Int, val list: BoundList, val cursor: Int, val prog4: Int, val p: IntArray,
                  /** When the adopted fire's motion has ended on the glasses at the latest, on the phone's clock: the newest
                   *  report's arrival plus T × P and one period (decisions AF.7 — the compositor sends nothing it held back
@@ -139,13 +139,13 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     var sHeard = 0; private set
     var armUptime = 0L; private set
     /** P5: the echo owes per kind and of either kind — each for a stock message still to come, cleared at a SETTLE (the
-     *  scroll owes a burst's lone SETTLE leaves open are carried, C1: [owesCarriedUntil]) — and [u], the stock messages that arrived unreported for the bound list since S_heard last advanced (scroll messages
-     *  and clicks alike: a gap says how many reports were missed, never their kinds). Decisions BB: [u] is kept across a
+     *  scroll owes a burst's lone SETTLE leaves open are carried: [owesCarriedUntil]) — and [u], the stock messages that arrived unreported for the bound list since S_heard last advanced (scroll messages
+     *  and clicks alike: a gap says how many reports were missed, never their kinds). [u] is kept across a
      *  SETTLE and cleared only when S_heard advances, where a gap is charged against it first and only the remainder
-     *  becomes owes — a message that already came and was applied as today is owed nothing. */
+     *  becomes owes — a message that already came and was applied by the phone is owed nothing. */
     var owesScroll = 0; private set
     /** [owesScroll] by the direction of the report that owes it (its stock type): a scroll message pays an owe of its own
-     *  direction, else one of either kind, else it is unreported (B083 fix stage, the focused read's 4 — a message of the
+     *  direction, else one of either kind, else it is unreported (a message of the
      *  other direction is a notch the lens did not report, never another notch's echo: the fuzz's seed 100100487). */
     private val owesDir = HashMap<Int, Int>()
     private fun owesDirInc(type: Int?) { if (type != null) owesDir[type] = (owesDir[type] ?: 0) + 1 }
@@ -157,32 +157,32 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     var tapsLive = false; private set
     /** P7: a burst is open from a report until the lone SETTLE. */
     var burstOpen = false; private set
-    /** Q in force (AW.2): the last list in front's ([qFor]); the burst's SETTLE, the re-stages released by it (P9) and
+    /** Q in force: the last list in front's ([qFor]); the burst's SETTLE, the re-stages released by it (P9) and
      *  the burst's end all read it. */
     var q: Long = Q_MS
         private set
     private var lastReportMs = 0L
 
-    /** C1 (decisions BM.2; `B083-real.md`: his late echoes): the scroll owes — of either kind too — a burst's lone SETTLE
+    /** The scroll owes — of either kind too — a burst's lone SETTLE
      *  leaves open stay open, by direction, until this time on the phone's clock, one [BAND_DRAIN_MS] each (the rubber
      *  band's queue sends one message per band end, §6.1), while the bound list stays in front: a late echo then pays its
      *  owe instead of moving the row a second time. [Long.MIN_VALUE]: none carried. Read at every stock message, at a new
      *  burst's first report and at every SETTLE ([expireOwes]); cleared at a session start, BIND read off and the list
-     *  leaving the front (inside a burst that joined it too, decisions BO.1). A carry still running when a new burst opens
+     *  leaving the front (inside a burst that joined it too). A carry still running when a new burst opens
      *  joins it: its owes do not run out inside that burst, and the burst's lone SETTLE carries what is left again. No
      *  message waits on it. */
     private var owesCarriedUntil = Long.MIN_VALUE
-    /** C4: the last lone SETTLE's carry window as it was set, kept when the carry is cleared early (the list left the
+    /** The last lone SETTLE's carry window as it was set, kept when the carry is cleared early (the list left the
      *  front): a scroll message unpaid inside it is counted `lateEchoUnpaid`. */
     private var carryWindowUntil = Long.MIN_VALUE
     /** For the harnesses: the carry's end (MIN: none). */
     val owesCarriedUntilMs: Long get() = owesCarriedUntil
-    /** For the harnesses (decisions D6): the report that opened the scroll owes open now with none open — its arrival and
+    /** For the harnesses: the report that opened the scroll owes open now with none open — its arrival and
      *  S_heard before it; every owe open now came at or after it (the fuzz's (10) bounds a kept owe's source by it). */
     var owesFromMs = Long.MIN_VALUE; private set
     var owesFromS = 0; private set
 
-    // ---- C4's counts of the carry (decisions BO.2, BO.4; counting only: nothing is decided on them)
+    // ---- the counts of the carry (counting only: nothing is decided on them)
     /** The carried owes a new burst joined, by direction, and of either kind: a scroll message inside that burst that pays
      *  beyond the burst's own owes pays one of them and is counted `lateEcho` ([joinedPaid]). Cleared at the burst's SETTLE
      *  (what is left is carried again) and wherever the owes go. */
@@ -198,10 +198,10 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      *  inside it is counted `lateEchoOtherFront` (BM.2's "counted first": the late echo or that front's own notch). */
     private var otherFrontUntil = Long.MIN_VALUE
     private var otherFrontList = -1
-    /** Decisions D6 (cure (a) of GJ 6): the list withdrawn while its own window stays in front, uncovered ([front]'s
+    /** The list withdrawn while its own window stays in front, uncovered ([front]'s
      *  `stays`: a count change, a row form change, the wheel's block meeting it), whose scroll owes and carry are kept as
      *  if it were in front — its notch's late stock message then pays its owe rather than moving the same rows a second
-     *  time. −1: none. It is the place that is kept, not the owes open at the withdrawal (decisions D19): it lives exactly
+     *  time. −1: none. It is the place that is kept, not the owes open at the withdrawal: it lives exactly
      *  as long as the place — ended by the next [front] without `stays` (a cover, another window: the list leaves the
      *  front then; the list bound again: its owes go to the front with it) and at a session start — so an
      *  owe a later report opens there (the mirrored order: a notch RIGHT draws on the old entries before their CLEARs
@@ -233,14 +233,14 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         return true
     }
 
-    /** C4: a stock message paid a scroll owe ([type] its direction; null: one of either kind) — a late echo when a carry
+    /** A stock message paid a scroll owe ([type] its direction; null: one of either kind) — a late echo when a carry
      *  held it ([carried]: no burst open) or the burst joined it; the carry ends when no scroll owe is left. */
     private fun paid(kind: Stock, carried: Boolean, type: Int?, nowMs: Long) {
         if (!kind.click && (carried || joinedPaid(type))) count("lateEcho")
         if (owesScroll + owesAny == 0) carryEnds(nowMs)
     }
 
-    /** C1: the scroll owes outside a burst that no carry holds go — a carry that ran out or whose list left the front,
+    /** The scroll owes outside a burst that no carry holds go — a carry that ran out or whose list left the front,
      *  or owes left with none. A burst's own owes go only at its SETTLE. */
     private fun expireOwes(nowMs: Long) {
         if (burstOpen) return
@@ -297,10 +297,10 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         class ListMsg(val list: BoundList, val shift: Int) : Pending()          // always a fresh mark
     }
     private val pending = ArrayList<Pending>()
-    /** Mode-8/14 (decisions M.5): every entry a batch SET or CLEARed since the last telemetry read, and for at least
-     *  [EngineRefusals.SPAN_FLOOR_MS] after the batch (the lead's ruling A1 on FR-083: RIGHT can handle a batch after the
+    /** Mode-8/14: every entry a batch SET or CLEARed since the last telemetry read, and for at least
+     *  [EngineRefusals.SPAN_FLOOR_MS] after the batch (RIGHT can handle a batch after the
      *  read that followed it was answered) — the entry, when the newest batch carried it (the clock the batch was
-     *  composed on) and the reads since. Trimmed at a read. No LIST: [ridingList] carries its mark (C3 X3M0, BB (1)). */
+     *  composed on) and the reads since. Trimmed at a read. No LIST: [ridingList] carries its mark. */
     private class Touched(val atMs: Long) { var reads = 0 }
     private val touchedSinceRead = LinkedHashMap<Int, Touched>()
     private fun touch(entry: Int) { touchedSinceRead[entry] = Touched(clockMs) }
@@ -315,8 +315,8 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
 
     // ------------------------------------------------------------------------------------------ session (P1)
     /**
-     * A session start. [bind]: BIND in force (bit 10, stage 4, armed) — else the rules are idle and send nothing (today's
-     * start, byte for byte). [sHeard0]: 0 on a fresh acquire, field 36 on a carried lease; [armUptime]: field 2 of the
+     * A session start. [bind]: BIND in force (bit 10, stage 4, armed) — else the rules are idle and send nothing.
+     * [sHeard0]: 0 on a fresh acquire, field 36 on a carried lease; [armUptime]: field 2 of the
      * reply to the FLAGS_SET that armed BIND. The start's bind batch (CLEAR 0xFF, the SETs of the list in front, its LIST
      * with a fresh mark) is owed to the first batch after the warmup keyframe, which closed every instance.
      */
@@ -348,7 +348,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     private var bindFlag = true
     /** RIGHT's read of BIND. Off (a hand FLAGS_CLEAR inside a burst's wait): the burst can no longer close by its SETTLE
      *  (no rule sends one while unbound), so it is closed here — else the save, a re-stage's pieces and the period waited
-     *  on it until the next session (the focused read of B082, N1). Its scroll owes go with it (C1: no SETTLE can come). */
+     *  on it until the next session. Its scroll owes go with it (no SETTLE can come). */
     fun bindInForce(on: Boolean) { bindFlag = on; if (!on) { tapsLive = false; burstOpen = false; dropScrollOwes() } }
 
     // ---------------------------------------------------------------------------------------- the list in front
@@ -370,9 +370,9 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      * The shell's list in front changed — a cover opened or closed, another window, a re-stage of the same list (a new
      * [BoundList], its [shift] the cursor's move in the new staging) — in the batch that draws it (P9, "the bound list is
      * the list in front"): CLEARs of the old list's entries, SETs of the new one's, a LIST for a staging the glasses do
-     * not hold. [row] is the row in the new list. [stays] (decisions D6): with no list in front, the list that was is
+     * not hold. [row] is the row in the new list. [stays]: with no list in front, the list that was is
      * withdrawn while its own window stays in front, uncovered — its place is kept with its owes and carry, and the owes a
-     * later report opens there ([keptFor], D19); the next call without it ends them.
+     * later report opens there ([keptFor]); the next call without it ends them.
      */
     fun front(list: BoundList?, row: Int, shift: Int = 0, stays: Boolean = false) {
         val old = front
@@ -380,23 +380,23 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         if (list != null) { lastRow[list.list] = row; lastFront = list.list; q = qFor(list) }
         rowSeen = row
         if (!active) return
-        // decisions AF.2: every return of a list to the front (a cover's, a withdrawal's, the first offer after a start)
+        // every return of a list to the front (a cover's, a withdrawal's, the first offer after a start)
         // names the phone's CURRENT row in the batch that binds it again, a burst open or not — the slot's answer in that
-        // batch is a DISCARD naming it (a notch applied as today while the list was away moved the row, not the lens's
+        // batch is a DISCARD naming it (a notch the phone applied while the list was away moved the row, not the lens's
         // cursor); it is a re-bind, not a snap-back
         if (list != null && row >= 0 && (old == null || old.list != list.list)) slot(list.slot).let { st -> st.list = list.list; st.moved = st.moved ?: REBIND }
         if (old != null && (list == null || list.list != old.list)) {
-            // C1: a carry ends when its list leaves the front — a late echo then reaching a window is that window's notch
-            // as today (decisions BM.2: counted, not ruled). Inside a burst too, once that burst has joined a carry
-            // (decisions BO.1): a tap's report opens a burst and its act opens a window, whose first notch the joined owe
-            // swallowed. What a drop costs (decisions BR): under a notice without focus — which takes no scroll, so a notch
-            // goes to Main — the echoes still queued in the band reach Main with no owe and move it a second time, as before
-            // the carry; the case is a notice arriving within the band's drain after a fast burst (counted `lateEchoUnpaid`
-            // and `lateEchoOtherFront`), and with BO.1 one arriving inside a burst that joined a carry (counted
+            // a carry ends when its list leaves the front — a late echo then reaching a window is that window's notch,
+            // applied by the phone (counted, not ruled). Inside a burst too, once that burst has joined a carry:
+            // a tap's report opens a burst and its act opens a window, whose first notch the joined owe
+            // would swallow. What a drop costs: under a notice without focus — which takes no scroll, so a notch
+            // goes to Main — the echoes still queued in the band reach Main with no owe and move it a second time;
+            // the case is a notice arriving within the band's drain after a fast burst (counted `lateEchoUnpaid`
+            // and `lateEchoOtherFront`), and one arriving inside a burst that joined a carry (counted
             // `lateEchoOtherFront` while the dropped carry's window lasts; `lateEchoUnpaid` reads only with no burst open);
             // accepted; the dropped owes are counted `owesExpired`. A burst that joined no carry keeps its owes through a
-            // cover, as before.
-            // Decisions D6 (GJ 6's cure (a)): a withdrawal under the list's own window (its count, a row's form, the wheel's
+            // cover.
+            // A withdrawal under the list's own window (its count, a row's form, the wheel's
             // block) is no leaving for the owes — the notch whose report was adopted just before it has its stock message
             // still to come, and applied here it would move the same rows a second time; they are kept until the window
             // leaves the front (below) or the list is bound again
@@ -405,7 +405,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
             pending.removeAll { it is Pending.Set && it.list.list == old.list }
             for ((no, h) in held.toList()) if (h.list == old.list) pending += Pending.Clear(no)
         } else if (old == null && keptFor >= 0 && !(list == null && stays)) {
-            // D6: the withdrawn list's window left the front (a cover, another window) or its list is bound again
+            // the withdrawn list's window left the front (a cover, another window) or its list is bound again
             val k = keptFor
             keptFor = -1
             if (list?.list != k) ownerLeaves(k)
@@ -426,9 +426,9 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         for (e in entriesOf(list)) if (!holds(list.list, e)) pending += Pending.Set(list, e)
     }
 
-    /** The owes of list [no] as it leaves the front (C1, decisions BM.2, BO.1): a carry ends — and with it the owes of a
-     *  burst that joined one — and its window is kept for `lateEchoOtherFront` (C4, BO.4); a burst that joined no carry
-     *  keeps its owes, as before the carry. */
+    /** The owes of list [no] as it leaves the front: a carry ends — and with it the owes of a
+     *  burst that joined one — and its window is kept for `lateEchoOtherFront`; a burst that joined no carry
+     *  keeps its owes. */
     private fun ownerLeaves(no: Int) {
         if (burstOpen && owesCarriedUntil == Long.MIN_VALUE) return
         if (owesCarriedUntil != Long.MIN_VALUE && owesScroll + owesAny > 0) { otherFrontUntil = carryWindowUntil; otherFrontList = no }
@@ -500,12 +500,12 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
             if (tap) tapdrop("stale", a, row)
             return Verdict.Nothing
         }
-        // C1: a new burst's first report first ends a carry that ran out (one still running joins this burst's owes)
+        // a new burst's first report first ends a carry that ran out (one still running joins this burst's owes)
         expireOwes(nowMs)
-        // C4 (decisions BO.4): the owes of a carry this burst joins, by direction — a late echo pays one inside it
+        // the owes of a carry this burst joins, by direction — a late echo pays one inside it
         if (!burstOpen && owesCarriedUntil != Long.MIN_VALUE) { joinedDir.clear(); joinedDir.putAll(owesDir); joinedAny = owesAny }
         // P5: the gap g, the owes it adds (n: the gap less the unreported messages that already came since S_heard last
-        // advanced, decisions BB — those were applied as today, whatever SETTLE came between), then this report's own owe
+        // advanced — those were applied by the phone, whatever SETTLE came between), then this report's own owe
         val g = s16(s - sHeard - 1).coerceAtLeast(0)
         val n = (g - u).coerceAtLeast(0)
         if (owesScroll + owesAny == 0) { owesFromMs = nowMs; owesFromS = sHeard }
@@ -521,8 +521,8 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
             tapNoClick()
             tapAwaitingClick = nowMs
             // RIGHT has shown it holds the tap entry this session — unless the entry that fired is not one the phone holds for
-            // the report's list (C3 DW-2c: another list's stale tap entry, which the table repair re-sends): then it has not,
-            // and a click with no report acts as today until a tap 115 or a read shows the tap entry
+            // the report's list (another list's stale tap entry, which the table repair re-sends): then it has not,
+            // and a click with no report is applied by the phone until a tap 115 or a read shows the tap entry
             tapsLive = bindFlag && !repair.disagrees(a, this)
         }
         // the slot and list (a 3 or 14 body carries neither: the entry the phone holds for its event id names them)
@@ -530,8 +530,8 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         val heldE = (a.entry?.let { held[it] }) ?: f?.let { fl -> a.eventId?.let { id -> heldFor(fl.list, id)?.let { held[it.entry] } } }
         val listId = a.list ?: heldE?.list ?: f?.list ?: -1
         val slotNo = a.slot ?: f?.takeIf { it.list == listId }?.slot ?: return Verdict.Nothing.also {
-            // decisions AF.5 (P4): a refused 3 or 14 body names no list, and with none in front it is nobody's to answer —
-            // its own owe is taken back, so its stock message is applied as today (the gesture on a cover is not lost)
+            // P4: a refused 3 or 14 body names no list, and with none in front it is nobody's to answer — its own owe
+            // is taken back, so its stock message is applied by the phone (the gesture on a cover is not lost)
             if (tap) owesClick-- else { owesScroll--; owesDirDec(ownType) }
             note("local", "a 115 naming no slot the phone knows — not answered; its stock message goes as today: ${a.describe()}")
         }
@@ -554,23 +554,23 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
             DamageMsg.APPLIED_REFUSED -> {
                 val r = a.reason ?: 0
                 if (r == 5 || r == 12) note("local", "a fire refused $r (P4): ${a.describe()}")
-                // C3 X3M0 (decisions BB (2)): 19, an owning instance in the fire's close set (§7.3), has a word of its own
+                // 19, an owning instance in the fire's close set (§7.3), has a word of its own
                 return asToday(when (r) { 5, 12, 18 -> "restaged"; 19 -> "owner"; else -> "link" })
             }
             DamageMsg.APPLIED_EDGE -> return asToday("edge")
             DamageMsg.APPLIED_DREW -> {}
             else -> return asToday("refused")
         }
-        // P3: in front, the mark, the prediction, the bound. C3 X4M0 (decisions BI (1)): a report handed with no row (the
-        // shell's −1: a cover is up) is not in front, whatever front the rules were last told — between a cover's opening
-        // and the next pump with room they still hold the list, and the distance from −1 admitted cursors near an end
+        // P3: in front, the mark, the prediction, the bound. A report handed with no row (the shell's −1: a cover is
+        // up) is not in front, whatever front the rules were last told — between a cover's opening and the next pump
+        // with room they still hold the list, and the distance from −1 would admit cursors near an end
         if (f == null || a.list != f.list || row < 0) return asToday("focus")
         if (a.mark != wireMark[f.list]) return asToday("restaged")
         val e = heldFor(f.list, id) ?: f.entryFor(id) ?: return asToday("restaged")
         val c = a.cursor ?: return asToday("restaged")
         // the prediction is the staging's own, before or after a band form's switch until that write is acknowledged
-        // (decisions X.2, `BoundList.names`); the COMMIT carries the report's own prog and P, whose pictures the phone holds
-        // build C3, stage DM-0 (S4): on a ring list the prediction is made at the virtual row a wrapped fire computed at
+        // (`BoundList.names`); the COMMIT carries the report's own prog and P, whose pictures the phone holds
+        // on a ring list the prediction is made at the virtual row a wrapped fire computed at
         // (field 18), and the distance is taken modulo the count, the shorter way round — a wrap notch is one row
         if (!f.names(c, e, a.prog, a.params, a.wrapped)) return asToday("restaged")
         if (f.distance(c, row) > (n + 1) * kotlin.math.abs(e.step)) return asToday("lost-report")
@@ -589,15 +589,15 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         }
         if (a.outcome == DamageMsg.APPLIED_REFUSED && (a.reason == 3 || a.reason == 14)) return drop("refused-${a.reason}")
         val f = front
-        if (f == null || a.list != f.list || row < 0) return drop("focus")                        // (2); X4M0: −1 is a cover
+        if (f == null || a.list != f.list || row < 0) return drop("focus")                        // (2); −1 is a cover
         if (a.mark != wireMark[f.list]) return drop("restaged")                                   // (3)
         val c = a.cursor ?: return drop("lost")
         if (c == BoundList.LOST) return drop("lost")
-        if (c != row && f.distance(c, row) > n * f.maxStep) return drop("moved")                  // (4); DM-0 (S4): modulo on a ring
+        if (c != row && f.distance(c, row) > n * f.maxStep) return drop("moved")                  // (4); modulo on a ring
         val p = a.params
         if (p != null) {                                                                          // (5)
             // the phone's own tap entry under `Taps` now: under `report` and `phone` it has no program, so carried fields
-            // cannot equal its prediction (a lens still on the press form, `C2-F-focus.md` B1)
+            // cannot equal its prediction (a lens still on the press form)
             val e = tapEntry(f)?.takeIf { !it.reportOnly }
             if (e == null || !f.names(c, e, a.prog, p)) {
                 note("divergence", "a tap 115's program or parameters differ from the phone's prediction at cursor $c (tap rule 5): ${a.describe()}")
@@ -609,7 +609,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         st.handled += Handled(s, false, true, f.list, c, -1, null, nowMs, "tap")
         count("tapActed")
         if (c != row) count("tapActedCorrected")
-        // build C3 (decisions W, D-8): reason 19 (an owner in the close set, §7.3) is 17's twin — refused, nothing pressed
+        // reason 19 (an owner in the close set, §7.3) is 17's twin — refused, nothing pressed
         if (a.outcome == DamageMsg.APPLIED_REFUSED && (a.reason == 17 || a.reason == 19) || p == null) count("tapActedNoPress")
         rowSeen = c
         lastRow[f.list] = c
@@ -625,33 +625,34 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
 
     /**
      * One stock scroll message or click from the ring, before the shell handles it (P5, the click): consumed as an
-     * echo, applied as today, or dropped.
+     * echo, applied by the phone, or dropped.
      */
     fun stock(kind: Stock, row: Int, nowMs: Long): Verdict {
         observe(row)
         if (!active) return Verdict.Apply(kind.type)
         clockMs = maxOf(clockMs, nowMs)
         if (!kind.click) lastScrollMsgMs = nowMs
-        expireOwes(nowMs)                                       // C1: a carry that ran out pays nothing
-        // C4: a scroll message paid by an owe the lone SETTLE carried — a late echo of the band's queue (inside the burst
+        expireOwes(nowMs)                                       // a carry that ran out pays nothing
+        // a scroll message paid by an owe the lone SETTLE carried — a late echo of the band's queue (inside the burst
         // that joined the carry too: [paid])
         val carried = !burstOpen && owesCarriedUntil != Long.MIN_VALUE
         if (kind.click && owesClick > 0) { owesClick--; clickArrived(); return Verdict.Nothing }
-        // B083 fix stage (the focused read's 4): a scroll message pays an owe of its own direction, else one of either kind,
+        // a scroll message pays an owe of its own direction, else one of either kind,
         // else it is unreported (seed 100100487: a notch made under a cover, its message held back by the rubber band past
-        // the uncover, paid a later notch's owe of the other direction, whose own message then moved the row a second time)
+        // the uncover, would pay a later notch's owe of the other direction, whose own message would then move the
+        // row a second time)
         if (!kind.click && (owesDir[kind.type] ?: 0) > 0) { owesScroll--; owesDirDec(kind.type); paid(kind, carried, kind.type, nowMs); return Verdict.Nothing }
         if (owesAny > 0) { owesAny--; if (kind.click) clickArrived(); paid(kind, carried, null, nowMs); return Verdict.Nothing }
-        // C4: unpaid inside the last lone SETTLE's carry window — the list no longer in front, or no carried owe of its
+        // unpaid inside the last lone SETTLE's carry window — the list no longer in front, or no carried owe of its
         // direction left
         if (!kind.click && !burstOpen && nowMs < carryWindowUntil) count("lateEchoUnpaid")
-        // C4 (decisions BO.4): reaching another front (a window, a cover) inside the window of a carry that front's change
-        // dropped — the late echo or that front's own notch, not told apart; applied there as today
+        // reaching another front (a window, a cover) inside the window of a carry that front's change
+        // dropped — the late echo or that front's own notch, not told apart; applied there by the phone
         if (!kind.click && nowMs < otherFrontUntil && front?.list != otherFrontList) count("lateEchoOtherFront")
         val f = front
         if (!kind.click) {
             val e = f?.let { fl -> heldFor(fl.list, CfwModes.EV_UPROLL) ?: heldFor(fl.list, CfwModes.EV_DOWNROLL) }
-            if (f == null || e == null) return Verdict.Apply(kind.type)                 // unbound: as today
+            if (f == null || e == null) return Verdict.Apply(kind.type)                 // unbound: applied
             u++
             val st = slot(f.slot)
             st.list = f.list
@@ -661,7 +662,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
             return Verdict.Apply(kind.type)
         }
         val tapHeld = f?.let { heldFor(it.list, CfwModes.EV_TAP) } != null
-        if (f == null || !tapHeld || !tapsLive) return Verdict.Apply(kind.type)        // no tap matched: as today, not in u
+        if (f == null || !tapHeld || !tapsLive) return Verdict.Apply(kind.type)        // no tap matched: applied, not in u
         return when (taps) {
             Taps.GLASSES -> {
                 val st = slot(f.slot)
@@ -688,16 +689,16 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     /**
      * A RIGHT telemetry read (P1, the tap rule) at [nowMs] (the phone's clock, as [tail]'s): field 39 (null: not carried)
      * and a new refusal record naming mode 27 ([refusal27]), naming mode 26 with more of its batch behind it
-     * ([refusal26], decisions BS.3 — [EngineRefusals] decides which), or a batch dropped whole ([batch14], mode 8
-     * reason 14 — decisions M.5). None of the three is repaired at a read whose flags show BIND gone (the lead's ruling A3
-     * on FR-083: a release point on RIGHT — the shell hands those flags to [bindInForce] first; the session that follows
+     * ([refusal26] — [EngineRefusals] decides which), or a batch dropped whole ([batch14], mode 8
+     * reason 14). None of the three is repaired at a read whose flags show BIND gone
+     * (a release point on RIGHT — the shell hands those flags to [bindInForce] first; the session that follows
      * starts with its warmup keyframe and P1's batch); a note says so.
      */
     fun telemetry(boundIds: Long?, refusal27: DamageMsg.Refusal?, batch14: DamageMsg.Refusal? = null, refusal26: EngineRefusals.Repair? = null,
                   nowMs: Long = clockMs) {
         if (!active) { tapsLive = false; return }
         clockMs = maxOf(clockMs, nowMs)
-        // A1: an object leaves the span once a read has passed since its batch AND the floor (RIGHT's lag behind the ack)
+        // an object leaves the span once a read has passed since its batch AND the floor (RIGHT's lag behind the ack)
         touchedSinceRead.values.removeIf { it.reads >= 1 && nowMs - it.atMs >= EngineRefusals.SPAN_FLOOR_MS }
         if (boundIds != null) tapsLive = bindFlag && boundIds and 1L != 0L
         if (!bindFlag) {
@@ -712,9 +713,9 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
             count("keyframe")
             keyframe("RIGHT's refusal record names mode 27 (reason ${refusal27.reason}): the rest of that batch did not run there")
         } else if (refusal26 != null) {
-            // decisions BS.3: a mode 26 refused on RIGHT ends its batch there as a 27 does — a CLOSE put first took the frame,
-            // the table messages and the answer behind it with it: the same repair, its keyframe always asked (A2: a request
-            // not yet sent merges with B-S2's)
+            // a mode 26 refused on RIGHT ends its batch there as a 27 does — a CLOSE put first took the frame,
+            // the table messages and the answer behind it with it: the same repair, its keyframe always asked (a request
+            // not yet sent merges with a motion divergence's)
             val r = refusal26.ref.reason
             note("repair", "evidence=refusal mode=26 reason=$r sent=\"${refusal26.sent}\" object=table keyframe=yes")
             count("repair.engine")
@@ -724,7 +725,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
         } else if (batch14 != null && touchedSinceRead.isNotEmpty()) {
             note("repair", "evidence=refusal mode=8 reason=14 object=batch(${touchedSinceRead.keys.joinToString(",")})")
             count("repair.batch")
-            // entries only (C3 X3M0, BB (1)): a LIST here made an owed COMMIT a DISCARD (P3); the riding LIST carries the mark
+            // entries only: a LIST here would make an owed COMMIT a DISCARD (P3); the riding LIST carries the mark
             val f = front
             for (o in touchedSinceRead.keys.toList()) { val h = held[o]
                 if (h != null && f != null && h.list == f.list) pending += Pending.Set(f, h.entry) else if (h == null) pending += Pending.Clear(o) }
@@ -734,8 +735,8 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
 
     /**
      * A flush that carried the rules' messages was refused by a lens (its image ack failed, `[I]`: the transport cannot
-     * say which sub-message or lens). Marked as the conservative form of a place `FIRMWARE.md` §6 is silent on
-     * (`C2-DP2-built.md` §0): a lens that missed a LIST (lost, or refused there for a shared reason) refuses every later
+     * say which sub-message or lens). Marked as the conservative form of a place `FIRMWARE.md` §6 is silent on:
+     * a lens that missed a LIST (lost, or refused there for a shared reason) refuses every later
      * COMMIT, DISCARD and SETTLE whose cursor lies outside the count it holds (12), and each refusal ends that lens's
      * batch before its present — so its panel stops updating, every idle batch carrying a SETTLE; RIGHT's sticky refusal
      * record then names mode 26, not 27, so P1's re-send never fires, and LEFT's is never read at all. The answer is P1's:
@@ -774,7 +775,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
      * P3, the first half of a batch's answer: the slots whose answer would be a COMMIT — every report of the slot handled
      * since its last answer adopted (none a tap), nothing else moved its row, no LIST of its list in this batch. The
      * compositor applies each one's END to its model before the diff, holds back what meets the areas to the next batch
-     * (AA.1), and hands back the slots it cannot follow ([tail]'s `denied`: no END painter, or a keyframe's batch).
+     * and hands back the slots it cannot follow ([tail]'s `denied`: no END painter, or a keyframe's batch).
      */
     fun plan(row: Int): List<Commit> {
         observe(row)
@@ -872,7 +873,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     }
 
     /**
-     * Ruled on stage DP2's report (`C2-decisions.md` U.1): every COMMIT, DISCARD or SETTLE that names a list rides behind
+     * Every COMMIT, DISCARD or SETTLE that names a list rides behind
      * that list's LIST with shift 0 — its current staging and mark, idempotent, 12 B — unless the batch carries a LIST
      * for it already. A lens that missed a LIST (lost, or refused there, which nobody hears from LEFT) then holds the
      * current count and mark whenever an answer is checked, so no answer is refused for a stale count and the miss heals
@@ -902,7 +903,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     private fun tapEntryNo(f: BoundList): Int? = tapEntry(f)?.entry ?: f.entries.firstOrNull { it.isTap }?.entry
 
     /** The one writer of a LIST (every table message naming a list goes through it: the start, a front change, the whole
-     *  table again, the LIST riding before every answer). Build C3, stage DM-0 (S5): a ring list's is LIST-RING with
+     *  table again, the LIST riding before every answer). A ring list's is LIST-RING with
      *  flags 1 — a plain LIST clears the RING flag on the glasses (§7.8). */
     private fun listMsg(f: BoundList, shift: Int, fresh: Boolean): ByteArray {
         if (fresh || wireMark[f.list] < 0) { markCounter = (markCounter + 1) and 0xFF; wireMark[f.list] = markCounter }
@@ -911,7 +912,7 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     }
 
     private fun snapback(st: Slot, n: Int, row: Int, nowMs: Long, frame: Boolean, denied: Set<Int>, wrapped: Boolean = false) {
-        // AF.2: a return names the row — with an adopted report before its batch too (AL.6, R4: nothing was discarded)
+        // a return names the row — with an adopted report before its batch too (nothing was discarded)
         if (st.moved == REBIND && st.handled.none { !it.adopted && !it.tap }) { count(REBIND); return }
         if (st.handled.isNotEmpty() && st.handled.all { it.tap }) return            // a tap's DISCARD: its tapdrop or act says it
         val first = st.handled.firstOrNull { !it.adopted && !it.tap }
@@ -947,21 +948,21 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
 
     private fun settle(row: Int, nowMs: Long, lone: Boolean = false): ByteArray {
         val f = front
-        // decisions U.2: S_heard + 1 less 0x4000 — with the wide bound, P7's S_low decided no outcome in 2,000 sequences
-        // (stage DP2's fix round), so it is gone
+        // S_heard + 1 less 0x4000 — with the wide bound, P7's S_low decided no outcome in 2,000 sequences, so the
+        // SETTLE does not use it
         val m = CfwModes.motionSettle(CfwModes.MOTION_ALL, (sHeard + 1 - WIDE) and 0xFFFF, f?.list ?: CfwModes.BIND_ALL, if (f != null) row else 0, AGE_TICKS)
-        // C1: the lone SETTLE carries the scroll owes it leaves open while the list is in front; the owes a SETTLE clears
+        // the lone SETTLE carries the scroll owes it leaves open while the list is in front; the owes a SETTLE clears
         // are counted here, a carried one when its carry ends unpaid (`owesExpired`) or a late echo pays it (`lateEcho`)
-        val carry = lone && (f != null || keptFor >= 0) && owesScroll + owesAny > 0      // D6: a withdrawn list's, kept
+        val carry = lone && (f != null || keptFor >= 0) && owesScroll + owesAny > 0      // a withdrawn list's, kept
         val cleared = owesClick + if (carry || (!lone && owesCarriedUntil != Long.MIN_VALUE)) 0 else owesScroll + owesAny
         if (cleared > 0) count("owesAtSettle", cleared)
         tapNoClick()
         // the click owes go (a click inside a rubber band is dropped, never queued: §6.1); the scroll owes go unless
         // carried (a stock message still owed may never come: the rubber band drops some); u stays until S_heard advances
-        // (decisions BB: the next burst's first report charges its gap against the messages that already came)
+        // (the next burst's first report charges its gap against the messages that already came)
         owesClick = 0
         if (lone) { owesCarriedUntil = if (carry) nowMs + (owesScroll + owesAny) * BAND_DRAIN_MS else Long.MIN_VALUE; carryWindowUntil = owesCarriedUntil }
-        // C4 (decisions BO.2): a carry begins at the lone SETTLE that carries owes while none runs (one a burst joined runs
+        // a carry begins at the lone SETTLE that carries owes while none runs (one a burst joined runs
         // on into this new window); a lone SETTLE that carries nothing ends the one that ran. The joined owes go back to
         // being carried owes.
         if (lone) { if (!carry) carryEnds(nowMs) else if (carryFromMs == Long.MIN_VALUE) carryFromMs = nowMs; joinedDir.clear(); joinedAny = 0 }
@@ -986,9 +987,9 @@ class LocalRules(private val note: (kind: String, detail: String) -> Unit = { _,
     private val committed = HashSet<Pair<Int, Int>>()
 
     /**
-     * One notify-114 body from RIGHT in a bound slot (the shell hands every one but a held lane's, stage SBF): a stop
+     * One notify-114 body from RIGHT in a bound slot (the shell hands every one but a held lane's): a stop
      * (outcome 1) of a local instance with no DISCARD sent to its slot since the last SETTLE is the SETTLE's — `snapback
-     * cause=burst-end`; a refusal (outcome 2) is a COMMIT, DISCARD or SETTLE refused — `snapback cause=refused` (C1's
+     * cause=burst-end`; a refusal (outcome 2) is a COMMIT, DISCARD or SETTLE refused — `snapback cause=refused` (the
      * divergence path keyframes).
      * A body naming a slot no list is bound to is not the rules'.
      */

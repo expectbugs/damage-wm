@@ -12,7 +12,7 @@ import wm.damage.core.util.Log
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
  * his own network. This is the gate every one of Damage's listeners puts on a connection it has
- * just accepted (build W; the lead's decision B.4; `REPLAN.md` §15 A1; `CONTRACT.md` §10.9): the
+ * just accepted (`REPLAN.md` §15 A1; `CONTRACT.md` §10.9): the
  * connection is answered only when it ARRIVED on loopback, the tailnet or — on the PC — the bus
  * network. [Reach.classify] decides; this reads the facts it needs.
  *

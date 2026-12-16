@@ -8,7 +8,7 @@ enum class Side { PC, PHONE }
 /**
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on
  * his own network. This decides whether a connection to one of Damage's listeners may be answered,
- * by the LOCAL address it arrived on (build W; the lead's decision B.4; `REPLAN.md` §15 A1;
+ * by the LOCAL address it arrived on (`REPLAN.md` §15 A1;
  * `CONTRACT.md` §10.9). Pure, so a table test pins every row (`ReachTableTest`); the gate on the
  * accepted socket that calls it is `ReachGate`.
  *
@@ -24,8 +24,8 @@ enum class Side { PC, PHONE }
  * An IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is judged as its IPv4 address: a dual-stack
  * socket may report one either way.
  *
- * Two known gaps, recorded as ruled (dec. E.2; the shared token still guards every listener, and
- * Adam's word is that nobody else is on his networks):
+ * Two known gaps, accepted (the shared token still guards every listener, and nobody
+ * else is on his networks):
  * 1. Linux accepts a packet addressed to the LAN address even when it arrives through the tunnel
  *    (the weak-host model), so a peer behind the VPN could reach a listener as "bus network" if
  *    the VPN routed to it (inferred; unlikely). This judges the address and its interface only.

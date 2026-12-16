@@ -2,7 +2,7 @@ package wm.damage.core.wire
 
 /**
  * sid 0x0F (LOGGER): the stock firmware's own log channel, used by Damage only
- * as a Phase 0 dev probe (`FORK.md` M0.5, `HANDOFF.md` §49) — never by the shell.
+ * as a Phase 0 dev probe (`FORK.md` M0.5) — never by the shell.
  *
  * Lineage:
  *  - Field numbers and the command enum are Even's own schema: `logger.proto`
