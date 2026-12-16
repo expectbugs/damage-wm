@@ -213,7 +213,9 @@ resumes after the video.
   Mode write; rotating the token; the three firmware calls at their flashes (`FIRMWARE.md`, above §5); the lead's
   calls at §84.2, §80, §79 and S1-3's four at §89.5; the private claude.ai page (§79.8); the TV check; the helper's
   token; the appliances back on the hub; §77.10 items 2–10, §76.10; the Feed tapper; the fork's records to `c1`; which
-  alerts are urgent; the phone's old `feed/` folder. (§ = `archive/HANDOFF.md`.)
+  alerts are urgent; the phone's old `feed/` folder; from the code cleanup: whether the fast/slow split and the count
+  of twenty for a red class still earn their place for tests on a stepped clock, and a schedule for the battery on
+  his PC. (§ = `archive/HANDOFF.md`.)
 
 ### Owed on glass, and the open reads
 
