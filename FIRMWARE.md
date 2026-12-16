@@ -3417,7 +3417,15 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   stretch's PULSE is sent to land between swells where it can, its t0 (≤ 0: a schedule whose T0 is ahead drops the
   panel to b, §8.6) naming the start of the beat whose swell has ended, taken against the handling the phone expects
   (`MUSIC.md` §14.1's placement of the lens's clock); one that lands mid-swell moves that swell by the error of that
-  estimate (§8.6: T0 is placed at the handling). Count 0 at a pause, a seek or a track change, when Brightness
+  estimate (§8.6: T0 is placed at the handling). A stretch never begins inside one of its own swells: where a beat's
+  swell would be under way at the handling, or at §8.6's latest grid point not after it ((−t0) mod 32 ticks before) (a seek or a start inside it, a first stretch), the stretch names the next
+  beat ahead instead, whatever the last swell was, so the glasses show whole swells only, each from its beat — on the
+  handling the phone expects: a later one, behind a busy link, can still land inside a swell (no margin). Where that
+  beat's stretch would start its first swell less than 342 ticks
+  after the last swell the phone started (by the phone's clock, whatever played before: a seam between stretches, a
+  seek, another track, a stop), that swell is left out and the stretch names a later beat ahead instead (t0 ≥ 0, the level
+  at its base until then; the schedule before has ended by then, as the phone asks only once the last swell has ended
+  or after a count 0), so no two swells are nearer than three a second (`MUSIC.md` §14.2 E). Count 0 at a pause, a seek or a track change, when Brightness
   becomes `auto`, when the row is turned off, and before any FLAGS_SET that clears bit 7. The Global row is off by
   default.
 - **MotionSim** models ROWS, the roles, the two-stage LUT and Pulse's levels from this text; the mirrors and the truth
@@ -3481,7 +3489,7 @@ makes what is missing — a host pin, as a PLAY's (`host/test_damage_ext.py` 246
 | **phone:** the resident-list map | every release point and session start (the cache is freed), a process restart: re-staged in the background, the front list first | a lost write: field 17 does not count it, the list is not offered; the pacing tick asks again | session generation and cache size | the shell loop only | the offer reads it once | Main's region, the wheel's block, the atlas, transitions' writes, the window-list space |
 | **phone:** the face block | as the map | a lost append: the list that needs the glyph is not offered until proved | (face, code), session generation | loop only | — | the atlas, Matrix's noise font |
 | **phone:** a cache write over an open ROWS instance | as the map | held while it meets an open ROWS instance's read range (the whole interval); lost: re-sent by the stage check | (list, row, slot generation) | loop only | one read of what may still draw | Main's restage, the window list's re-stage |
-| **phone:** Pulse's stretch chain and the row | session start: nothing sent until the player plays with the row on, stage 7 in force and Brightness not `auto`; a process restart leaves the glasses' schedule to run its count (≤ 90 s, §8.6) | the next stretch re-sends | (track, stretch index) | the shell loop only | — | the bar's and Scope's chains and their end events (`MUSIC.md` §14.2) |
+| **phone:** Pulse's stretch chain and the row | session start: nothing sent until the player plays with the row on, stage 7 in force and Brightness not `auto`; a process restart leaves the glasses' schedule to run its count (≤ 90 s, §8.6) | the next stretch re-sends | (track, stretch index); the last swell's start by the phone's clock alone (a whole swell's: no stretch begins inside one), kept across them (a stop pulls it back to its count 0's handling; a session start and a stretch not sent, to then) | the shell loop only | — | the bar's and Scope's chains and their end events (`MUSIC.md` §14.2) |
 
 C4 adds no timeout, no allocation and no new call site. Every refusal is a 114 outcome 2 with its reason, as now.
 

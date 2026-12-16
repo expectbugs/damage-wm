@@ -158,11 +158,11 @@ class MusicPulseTest {
      *  picture: the pose's rises over silence, sampled every ms, are the list's swells; (ii) on a steady track every swell stands
      *  within K5's [PulseFit.LOOK] of a beat (and one tick for each of two ms-to-tick roundings); on every list the swells are
      *  what K5's chain ([PulseChain]) has the glasses start when it carries the track from its start, pumped when it asks, at
-     *  the same ticks — but one K5 starts nearer than the limit to the last (a seam), which Music does not swell; and on the
-     *  exact grid K5's swells hold every step-th beat from the track's first to its last; (iii) the same list
-     *  whoever asks — a second walk, the data's bytes decoded, and the program's table ([MusicMotion.PulseSet.poses]) against the
-     *  frames' pose. Printed for the report: the least gap; K5's own pairs under the limit, so the swells Music does not show; the
-     *  chain pumped 20 ms late (as the shell's pumps are) against the list; the walk's cost. Red on the neighbour test it replaces (`keptAt`, MUS-V1cH's watch: pairs under the limit at 170–178). */
+     *  the same ticks; and on the exact grid every step-th beat from the track's first to its last has its swell, or lies less
+     *  than the limit after the swell before it (the one the limit leaves out at a seam between K5's stretches); (iii) the same
+     *  list whoever asks — a second walk, the data's bytes decoded, and the program's table ([MusicMotion.PulseSet.poses]) against
+     *  the frames' pose. Printed for the report: the least gap; the beats left out on the grid; the chain pumped 20 ms late (as
+     *  the shell's pumps are) against the list, and its pairs under the limit (none); the walk's cost. */
     @Test
     fun theSwellsAreK5sScheduleNeverFasterThanThreeASecond() {
         val fr = 512_000.0 / 22_050
@@ -178,13 +178,17 @@ class MusicPulseTest {
         val r = java.util.Random(254)
         songs += Song("120 → 175", "120 a minute, then 175", beats(120.0, 60, r) + beats(175.0, 60, r, 500.0 + 60 * 500.0), false, false, true)
         songs += Song("a break", "120 a minute, 8 s without beats, 120", beats(120.0, 40, r) + beats(120.0, 40, r, 500.0 + 40 * 500.0 + 8_000), false, false, true)
+        // a slow list with a beat dropped: two of its stretches are anchored on a beat the chain never started (named ahead
+        // with no room for a second, asked again once its swell had ended), which the walk leaves off the list as it leaves
+        // every stretch's beats before its handling
+        songs += Song("a slow drop", "32 a minute ±1 frame, seed 18, beat 13 dropped", beats(32.0, 41, java.util.Random(18)).filterIndexed { i, _ -> i != 13 }.toIntArray(), false, false, false)
         assertEquals(0, data(intArrayOf(1_000)).pulseSwells.size, "one beat: no swell")
         assertEquals(0, data(IntArray(0)).pulseSwells.size, "no beats: no swell")
         val bad = ArrayList<String>()
         val under = LinkedHashMap<String, Int>()
         val least = LinkedHashMap<String, Int>()
         var lateMissed = 0; var lateExtra = 0; var lateAll = 0
-        val k5Under = LinkedHashMap<String, Int>(); val k5Least = LinkedHashMap<String, Int>(); val skipped = LinkedHashMap<String, Int>()
+        val leftOut = LinkedHashMap<String, Int>(); var lateUnder = 0; var seekOff = 0; var seekMissed = 0; var seekAll = 0
         var maxFromBeat = 0L
         val strip = ScopeRehearsal.strip(480)
         for (s in songs) {
@@ -213,22 +217,30 @@ class MusicPulseTest {
             }
             // (ii) what K5's chain plays from the track's start, pumped when it asks: the list; pumped 20 ms late, counted
             val chain = chained(b, 0L)
-            for (i in 1 until chain.size) { val g = chain[i] - chain[i - 1]; k5Least[s.group] = minOf(k5Least[s.group] ?: Int.MAX_VALUE, g)
-                if (g < PulseFit.MIN_TICKS) k5Under[s.group] = (k5Under[s.group] ?: 0) + 1 }
-            val shown = ArrayList<Int>()
-            for (t in chain) if (shown.isEmpty() || t - shown.last() >= PulseFit.MIN_TICKS) shown += t
-            if (chain.size > shown.size) skipped[s.group] = (skipped[s.group] ?: 0) + chain.size - shown.size
-            if (!shown.toIntArray().contentEquals(sw)) bad += "${s.name}: the chain starts ${chain.size} swells, ${shown.size} of them at least the limit after the one " +
-                "before, the list holds ${sw.size}; first apart at ${(0 until minOf(shown.size, sw.size)).firstOrNull { shown[it] != sw[it] }?.let { "${PulseFit.ms(shown[it].toLong())}/${PulseFit.ms(sw[it].toLong())} ms" }}"
+            if (!chain.contentEquals(sw)) bad += "${s.name}: the chain starts ${chain.size} swells, the list holds ${sw.size}; first apart at " +
+                "${(0 until minOf(chain.size, sw.size)).firstOrNull { chain[it] != sw[it] }?.let { "${PulseFit.ms(chain[it].toLong())}/${PulseFit.ms(sw[it].toLong())} ms" }}"
             if (s.grid) {
                 val step = PulseFit.step(b)
+                // a step-th beat with no swell of K5's is one the limit left out: less than it after the swell before (a tick
+                // for the ms-to-tick rounding of the beat named ahead in its place)
                 val alone = b.indices.filter { it % step == 0 && chain.none { t -> abs(PulseFit.ticks(b[it].toLong()) - t) <= PulseFit.LOOK + 2 } }
-                if (alone.isNotEmpty()) bad += "${s.name}: beats ${alone.take(6)} of ${b.size} (every ${step}th kept) have no swell of K5's"
+                val (left, lost) = alone.partition { i -> val t = PulseFit.ticks(b[i].toLong()); chain.lastOrNull { it < t }?.let { t - it <= PulseFit.MIN_TICKS } == true }
+                if (left.isNotEmpty()) leftOut[s.group] = (leftOut[s.group] ?: 0) + left.size
+                if (lost.isNotEmpty()) bad += "${s.name}: beats ${lost.take(6)} of ${b.size} (every ${step}th kept) have no swell of K5's and are not left out by the limit"
             }
             val late = chained(b, 20L)
             lateAll += sw.size
             lateMissed += sw.count { t -> late.none { abs(it - t) <= PulseFit.LOOK } }
             lateExtra += late.count { t -> sw.none { abs(it - t) <= PulseFit.LOOK } }
+            lateUnder += (1 until late.size).count { late[it] - late[it - 1] < PulseFit.MIN_TICKS }
+            // counted, not held: the chain from 20 s in (a seek, a start mid-track) against the list a track from its start
+            if (s.steady && b.last() > 25_000) {
+                val sought = chained(b, 0L, 20_000L)
+                val after = sw.filter { it >= PulseFit.ticks(21_000L) }
+                seekAll += after.size
+                seekOff += sought.count { t -> sw.none { abs(it - t) <= PulseFit.LOOK } }
+                seekMissed += after.count { t -> sought.none { abs(it - t) <= PulseFit.LOOK } }
+            }
             // (iii) the same list whoever asks
             if (!PulseFit.swells(b).contentEquals(sw)) bad += "${s.name}: a second walk gives another list"
             if (!VizData.decode(d.encode()).pulseSwells.contentEquals(sw)) bad += "${s.name}: the decoded data's list is another"
@@ -243,22 +255,27 @@ class MusicPulseTest {
         val six = beats(175.0, 1_050, java.util.Random(6))
         val ns = (1..20).map { val t = System.nanoTime(); PulseFit.swells(six); System.nanoTime() - t }.sorted()
         println("MusicPulseTest D254: the least gap between two swells, ticks (the limit ${PulseFit.MIN_TICKS}): $least; pairs under it: $under; " +
-            "K5's own (the chain from the track's start, pumped when it asks): the least gap $k5Least, pairs under the limit $k5Under (of 400 beats a list), so " +
-            "the swells Music does not show $skipped; the farthest swell from a beat on a steady track $maxFromBeat ticks; " +
-            "the chain pumped 20 ms late against the list: $lateMissed of $lateAll swells not within ${PulseFit.LOOK} ticks of one it plays, $lateExtra it plays not on the list; " +
+            "the step-th beats the limit leaves out on the grid (of 400 a list) $leftOut; the farthest swell from a beat on a steady track $maxFromBeat ticks; " +
+            "the chain pumped 20 ms late against the list: $lateMissed of $lateAll swells not within ${PulseFit.LOOK} ticks of one it plays, $lateExtra it plays not on the list, " +
+            "$lateUnder pairs of its own under the limit; $partWay swells of the chain's shown from part-way; the chain from 20 s in: $seekOff of its swells not within a look of the list's, $seekMissed of the list's $seekAll from 21 s with none of its own; " +
             "the walk over ${six.size} beats (6 minutes at 175 a minute): ${"%.2f".format(java.util.Locale.ROOT, ns[0] / 1e6)}–${"%.2f".format(java.util.Locale.ROOT, ns[19] / 1e6)} ms (20 walks; measured on this PC)")
+        if (lateUnder > 0) bad += "the chain pumped 20 ms late starts $lateUnder pairs under the limit"
+        if (partWay > 0) bad += "the chain shows $partWay swells from part-way"
         assertEquals(emptyList(), bad.take(12), "${bad.size} in all")
     }
 
-    /** [b] through K5's own chain from the track's start (its first handling at song place 0), each pump [late] ms after the time
+    /** [b] through K5's own chain from the track's place [from] (its first handling there; 0, its start), each pump [late] ms after the time
      *  the chain asked for: the swells the glasses play (§8.6: beat k of a message at its handling's tick + ⌊t0 + k·period / 256⌋,
-     *  from the handling until the next message replaces it; one due before its handling does not start), song ticks. */
-    private fun chained(b: IntArray, late: Long): IntArray {
+     *  from the handling until the next message replaces it; one before its handling whose swell is under way there counts at
+     *  the handling, the glasses showing the rest of it from there; one whose swell has ended not at all), song ticks. */
+    /** Swells [chained] saw shown from part-way, at their handling: none (a stretch never begins inside a swell). */
+    private var partWay = 0
+    private fun chained(b: IntArray, late: Long, from: Long = 0L): IntArray {
         val zero = 100_000L; val handling = 35L
         val c = PulseChain {}
         val play = BeatsNow("t", b) { it - zero }
         val sent = ArrayList<Pair<Long, ByteArray>>()
-        var now = zero - handling
+        var now = zero + from - handling
         while (true) {
             c.step(now, PulseLook.SWELL10, null, true, true, play, handling)?.let { sent += (now + handling - zero) to it; c.submitted(1) }
             now = (c.wakeAt ?: break) + late
@@ -267,12 +284,12 @@ class MusicPulseTest {
         val out = ArrayList<Int>()
         for ((j, pm) in sent.withIndex()) {
             val (place, m) = pm
-            val t0 = u(m, 2, 4).toInt(); val period = u(m, 6, 4); val count = u(m, 10, 2).toInt()
+            val t0 = u(m, 2, 4).toInt(); val period = u(m, 6, 4); val count = u(m, 10, 2).toInt(); val swell = (m[13].toInt() and 0xFF) + u(m, 14, 2)
             val next = sent.getOrNull(j + 1)?.first?.let { PulseFit.ticks(it) }
             for (k in 0 until count) {
                 val t = t0 + k * period / 256
-                val at = PulseFit.ticks(place) + t
-                if (t >= 0 && (next == null || at < next)) out += at.toInt()
+                val at = PulseFit.ticks(place) + maxOf(t, 0L)
+                if (t + swell > 0 && (next == null || at < next)) { out += at.toInt(); if (t < 0) partWay++ }
             }
         }
         return out.toIntArray()

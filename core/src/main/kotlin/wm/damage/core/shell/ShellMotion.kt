@@ -129,14 +129,16 @@ private suspend fun Shell.pulseSubmit(msg: ByteArray) {
         pulseChain.submitted(id)
     }
     catch (e: kotlinx.coroutines.CancellationException) { throw e }
-    catch (e: Exception) { pulseChain.notSent("$what was not submitted (${e.message ?: e::class.simpleName})") }
+    catch (e: Exception) { pulseChain.notSent("$what was not submitted (${e.message ?: e::class.simpleName})", time.millis()) }
 }
 
 /** Count 0 NOW, ahead of what the caller does next (Brightness to `auto`): submitted before this returns — a submit
  *  queues and does not wait. Nothing where no schedule runs; said where none may go out. Not at a sleep:
  *  the lease's release is a release point on both lenses, and Silent Mode refuses images. */
 internal fun Shell.pulseStopNow(why: String) {
-    val msg = pulseChain.stop(why, pulseCanSend(transport.state.value)) ?: return
+    val st = transport.state.value
+    // handled where [pulseAfter]'s step places a message: half the link's floor on
+    val msg = pulseChain.stop(why, pulseCanSend(st), time.millis() + Math.round(st.floorMsEma / 2)) ?: return
     scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pulseSubmit(msg) }
 }
 

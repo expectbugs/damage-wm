@@ -12,13 +12,18 @@ import wm.damage.core.shell.BeatsNow
 import wm.damage.core.shell.PulseChain
 import wm.damage.core.shell.PulseFit
 import wm.damage.core.shell.PulseLook
+import wm.damage.core.sim.PulseSim
+import kotlin.test.fail
 
 /**
  * Build C4 K5 (`FIRMWARE.md` §8.6, §8.9; decisions D84): the beats fitted to stretches, and the chain that sends them —
  * pure: the beats, the place and the clock are written here; nothing plays, no player is made, nothing reaches a device.
  */
 class PulseChainTest {
-    private companion object { /** The song's zero on the test's clock. */ const val ZERO = 50_000L }
+    private companion object {
+        /** The song's zero on the test's clock. */ const val ZERO = 50_000L
+        /** The handling the chain is told to expect, ms after a pump. */ const val H = 30L
+    }
     /** One message as the glasses read it (§8.6's layout), handled at [at] (ms of this test's clock). */
     private class Sched(private val m: ByteArray, val at: Long) {
         private fun u(i: Int, n: Int) = (0 until n).fold(0L) { a, k -> a or ((m[i + k].toLong() and 0xFF) shl (8 * k)) }
@@ -52,8 +57,8 @@ class PulseChainTest {
         assertEquals(32 to 192, s.attack to s.decay)
         assertTrue(s.attack + s.decay > 4 * PulseFit.LOOK, "well above one look (D33)")
         assertTrue(s.endsMs <= 4_000L, "a stretch of 4 s at most: ${s.endsMs}")
-        // 10,100: the swell of 9,900 has not ended a look ago: the beat before it is named
-        assertEquals(PulseFit.ticks(9_400L - 10_100L).toInt(), fitAt(b, 10_100L)!!.t0)
+        // 10,100: the swell of 9,900 is under way: no stretch begins inside it, so 10,400 is named ahead
+        assertEquals(PulseFit.ticks(10_400L - 10_100L).toInt(), fitAt(b, 10_100L)!!.t0)
     }
 
     /** D84 item 8: the swell is never longer than half the period — the hand-off's room — down to the fastest period. */
@@ -84,8 +89,10 @@ class PulseChainTest {
                 val n = fitAt(x, place.toLong()) ?: continue
                 val first = x.indices.first { abs(PulseFit.ticks(x[it] - place.toLong()) - n.t0) <= 1 }
                 assertTrue(n.count in 2..13 && n.t0 > -65_536, "the stretch's length ends every fit before the contract's own limits: $n")
+                // every beat, or every other where step 1 names its beat later (the one under way at the handling passed over)
+                val step = if (abs(n.period / 256 - PulseFit.ticks((x[first + 1] - x[first]).toLong())) <= 32) 1 else 2
                 for (k in 0 until n.count) {
-                    val want = PulseFit.ticks((x[first + k] - x[first]).toLong())
+                    val want = PulseFit.ticks((x[first + k * step] - x[first]).toLong())
                     assertTrue(abs(k * n.period / 256 - want) <= 32, "seed $seed place $place beat $k")
                 }
             }
@@ -275,7 +282,7 @@ class PulseChainTest {
             val said2 = ArrayList<String>()
             assertNull(running(said2).go(20_500L, look, held, false, p, 30L), "$what: none may go out")
             assertTrue("no count 0 may go out now" in said2.last(), "$what: $said2")
-            assertNull(PulseChain {}.stop(what as String, true), "$what: nothing runs")
+            assertNull(PulseChain {}.stop(what as String, true, 0L), "$what: nothing runs")
         }
         val c = running(ArrayList())
         assertNull(c.go(20_500L, PulseLook.SWELL10, null, true, BeatsNow("a", song) { it - zero + 240 }, 30L), "a drift inside the slack")
@@ -301,15 +308,347 @@ class PulseChainTest {
         val w = c.wakeAt; assertEquals(29_000L - 30L, w, "a second before the first beat, as it arrives")
         at(1_500L, p = far); assertEquals(w, c.wakeAt, "one time, whatever pumps come between")
         assertNotNull(at(w!!, p = far)); assertNull(c.why); assertTrue(said.last().startsWith("sent: "))
-        c.reset()
+        c.reset(w)
         assertTrue(!c.running && c.why == null && c.wakeAt == null)
         assertNull(c.go(w + 10, PulseLook.OFF, null, true, null, 30L), "a new session, the row off: nothing")
         assertTrue(said.last().endsWith("(flush 7)"), "the note follows the submit: ${said.last()}")
         // a message that did not leave: no "sent" note, nothing runs, no pump asked for; the next pump tries again
         val n = said.size
         assertNotNull(c.step(w, PulseLook.SWELL20, null, true, true, far, 30L)); assertEquals(n, said.size, "not said before the submit")
-        c.notSent("test"); assertEquals("not sent: test", said.last()); assertEquals(n + 1, said.size)
+        c.notSent("test", w); assertEquals("not sent: test", said.last()); assertEquals(n + 1, said.size)
         assertTrue(!c.running && c.wakeAt == null)
         assertNotNull(at(w + 5, p = far))
+    }
+    /** §8.9 with `MUSIC.md` §14.2 E (at most three a second): never a swell less than [PulseFit.MIN_TICKS] after the last
+     *  one started. A stretch whose first swell would be nearer is fitted from the next kept beat instead, named ahead
+     *  (t0 ≥ 0); at the limit it stands; a last swell long past, or none, changes nothing. */
+    @Test
+    fun aSwellNearerThanThreeASecondToTheLastIsLeftOut_8_9() {
+        val b = steady(60, 500.0)
+        val place = 10_200L
+        val s = assertNotNull(fitAt(b, place))            // from 9,900, whose swell has ended: its first swell is 10,400's
+        val first = PulseFit.ticks(place) + s.t0 + s.period / 256
+        assertEquals(PulseFit.ticks(10_400L), first)
+        assertEquals(s, PulseFit.next(b, place, first - PulseFit.MIN_TICKS).stretch, "at the limit")
+        assertEquals(s, PulseFit.next(b, place, first - 10 * PulseFit.MIN_TICKS).stretch, "long past")
+        val n = assertNotNull(PulseFit.next(b, place, first - PulseFit.MIN_TICKS + 1).stretch, "a tick nearer")
+        assertEquals(PulseFit.ticks(10_900L - place).toInt(), n.t0, "10,400 left out: 10,900 named ahead")
+        assertEquals(s.period, n.period)
+    }
+
+    /** `MUSIC.md` §14.2 E on the chain itself: over beats a frame off a steady 165–178 a minute (the analyser's 23.2-ms frames,
+     *  ±1, 20 seeds a tempo) and on the frames' grid at 174 and 178, pumped when it asks and 20 ms late, no two swells the
+     *  glasses start are less than [PulseFit.MIN_TICKS] apart — across the seams between its stretches too — none is
+     *  shown from part-way, and the simulator's lens stays at its base from each stretch's handling to its first swell ([tails]). */
+    @Test
+    fun noTwoSwellsTheChainStartsAreNearerThanThreeASecond_8_9() {
+        var pairs = 0; var all = 0; var beats = 0; var parts = 0; var stretches = 0
+        val bad = ArrayList<String>(); val tail = ArrayList<String>()
+        val songs = (165..178).flatMap { bpm -> (1..20).map { "$bpm ±1, seed $it" to framed(bpm, java.util.Random(it.toLong())) } } +
+            listOf(174, 178).map { "$it on the grid" to framed(it, null) }
+        for ((name, song) in songs) for (late in listOf(0L, 20L)) {
+            val sent = asked(song, late)
+            stretches += sent.count { Sched(it.second, it.first).count > 0 }
+            tail += tails(sent).map { "$name, $late ms late: $it" }
+            val shown = swellsOf(sent)
+            parts += shown.count { it.second }
+            val sw = shown.map { it.first }
+            all += sw.size; beats += song.size / PulseFit.step(song)
+            for (i in 1 until sw.size) if (sw[i] - sw[i - 1] < PulseFit.MIN_TICKS) {
+                pairs++
+                if (bad.size < 6) bad += "$name, $late ms late: ${sw[i] - sw[i - 1]} ticks apart at ${PulseFit.ms(sw[i - 1] - PulseFit.ticks(ZERO))} ms"
+            }
+        }
+        println("PulseChainTest, 165–178 a minute: $pairs pairs under ${PulseFit.MIN_TICKS} ticks in $all swells started, of $beats kept beats; $parts shown from part-way; " +
+            "${tail.size} of $stretches stretches off the lens's base before their first swell")
+        assertEquals(emptyList(), bad, "$pairs pairs under the limit in $all swells")
+        assertEquals(0, parts, "swells shown from part-way")
+        assertEquals(emptyList(), tail.take(6), "${tail.size} of $stretches stretches off the lens's base before their first swell")
+    }
+
+    /** §8.9: a seek in the middle of a stretch, its last swell 100 ms back, to a place with a beat 150 ms on. The count 0; the
+     *  beat 150 ms on is left out, and Pulse goes on with the one after, within two beats. */
+    @Test
+    fun afterASeekTheFirstSwellIsNotNearerThanThreeASecond_8_9() {
+        val b = midStretch()
+        val t = b + ZERO + 100                             // the seek, on this test's clock
+        val before = BeatsNow("a", calm) { it - ZERO }
+        val after = BeatsNow("a", calm) { it - t + b + 5_350 }        // a beat (400 + 500k) 150 ms on
+        val sent = pumped(ZERO - 1_000, t + 5_000, listOf(t, t + 1)) { if (it < t) before else after }
+        assertAround(sent, t, b, t, 500)
+    }
+
+    /** §8.9: another track in the middle of a stretch, its last swell 100 ms back, with a beat 150 ms on. As a seek. */
+    @Test
+    fun afterAnotherTrackTheFirstSwellIsNotNearerThanThreeASecond_8_9() {
+        val b = midStretch()
+        val t = b + ZERO + 100
+        val before = BeatsNow("a", calm) { it - ZERO }
+        val after = BeatsNow("b", steady(100, 600.0)) { it - t + 6_250 }   // its beat at 6,400 150 ms on
+        val sent = pumped(ZERO - 1_000, t + 5_000, listOf(t, t + 1)) { if (it < t) before else after }
+        assertAround(sent, t, b, t, 600)
+    }
+
+    /** §8.9: a pause in the middle of a stretch, its last swell 100 ms back, and 100 ms later the track plays again from another
+     *  place, a beat 50 ms on. The count 0 at the pause; the beat 50 ms after the start is left out, and Pulse goes on with
+     *  the one after, within two beats of the start. */
+    @Test
+    fun afterAStopThenAStartTheFirstSwellIsNotNearerThanThreeASecond_8_9() {
+        val b = midStretch()
+        val t = b + ZERO + 100                             // the pause
+        val on = t + 100                                   // the start
+        val before = BeatsNow("a", calm) { it - ZERO }
+        val after = BeatsNow("a", calm) { it - on + b + 5_450 }       // a beat 50 ms on
+        val sent = pumped(ZERO - 1_000, on + 5_000, listOf(t, on)) { when { it < t -> before; it < on -> null; else -> after } }
+        assertAround(sent, t, b, on, 500)
+    }
+
+    /** §8.6, §8.9: a seek in the middle of a stretch, its last swell 100 ms back, to a place 100 ms past a beat whose swell is
+     *  under way at the handling: no stretch begins inside a swell, so none is shown from part-way — the level stays at its
+     *  base (the simulator's lens) until the next beat, whose swell is the first. */
+    @Test
+    fun aSeekIntoASwellLeavesItsRestOut_8_9() {
+        val b = midStretch()
+        val t = b + ZERO + 100
+        val before = BeatsNow("a", calm) { it - ZERO }
+        val after = BeatsNow("a", calm) { it - t + b + 5_100 }        // 100 ms past a beat (400 + 500k)
+        val sent = pumped(ZERO - 1_000, t + 5_000, listOf(t, t + 1)) { if (it < t) before else after }
+        assertAround(sent, t, b, t, 500)
+        assertWhole(sent, t + 1 + H, t + 400)
+    }
+
+    /** §8.6: a seek where nothing runs (in a break of the song, the last swell 5 s back) to 100 ms past a beat, its swell under
+     *  way at the handling: as a seek into a swell, whatever the last swell was. */
+    @Test
+    fun aSeekIntoASwellFromABreakShowsWholeSwellsOnly_8_9() {
+        val g = steady(20, 500.0) + steady(60, 500.0, from = 20_400)
+        val t = ZERO + 15_000                              // the seek: 5 s after the last beat before the break
+        val before = BeatsNow("a", g) { it - ZERO }
+        val after = BeatsNow("a", g) { it - t + 30_500 }   // 100 ms past the beat at 30,400
+        val sent = pumped(ZERO - 1_000, t + 3_000, listOf(t)) { if (it < t) before else after }
+        assertTrue(sent.none { it.first in t - 4_000..t + H && Sched(it.second, it.first).count == 0 }, "nothing ran: no count 0")
+        assertWhole(sent, t + H, t + 400)
+    }
+
+    /** §8.6: a fresh chain's first stretch handled 100 ms past a beat, its swell under way there and no last swell: as after
+     *  a seek into a swell. */
+    @Test
+    fun aFirstStretchInsideASwellShowsWholeSwellsOnly_8_9() {
+        val h = ZERO + 30_500                              // 100 ms past the beat at 30,400
+        val play = BeatsNow("a", calm) { it - ZERO }
+        assertWhole(pumped(h - H, h + 3_000, emptyList()) { play }, h, ZERO + 30_900)
+    }
+
+    /** §8.6, §8.9: a pause in the middle of a stretch, its last swell 100 ms back, and 100 ms later the track plays again 100 ms
+     *  past a beat, its swell under way at the handling: as a seek into a swell. A second later, the last swell long past: the same. */
+    @Test
+    fun aStartInsideASwellLeavesItsRestOut_8_9() {
+        val b = midStretch()
+        val t = b + ZERO + 100                             // the pause
+        val on = t + 100                                   // the start
+        val before = BeatsNow("a", calm) { it - ZERO }
+        val after = BeatsNow("a", calm) { it - on + b + 5_100 }       // 100 ms past a beat
+        val sent = pumped(ZERO - 1_000, on + 5_000, listOf(t, on)) { when { it < t -> before; it < on -> null; else -> after } }
+        assertAround(sent, t, b, on, 500)
+        assertWhole(sent, on + H, on + 400)
+        val on2 = t + 1_000
+        val after2 = BeatsNow("a", calm) { it - on2 + b + 5_100 }
+        val sent2 = pumped(ZERO - 1_000, on2 + 5_000, listOf(t, on2)) { when { it < t -> before; it < on2 -> null; else -> after2 } }
+        assertAround(sent2, t, b, on2, 500)
+        assertWhole(sent2, on2 + H, on2 + 400)
+    }
+
+    /** §8.9: another track 10 ms before a swell of the running stretch — which still starts, the count 0 being handled [H] ms
+     *  after the event — with a beat 338 ms after the event: the stop pulls the last swell back to the count 0's handling, not
+     *  to the event, so that beat, under the limit after the swell that started, is left out. */
+    @Test
+    fun aSwellThatStartsBeforeTheCount0IsHandledCounts_8_9() {
+        val b = midStretch()
+        val t = b + 500 + ZERO - 10                        // 10 ms before the stretch's next swell, beat b + 500
+        val before = BeatsNow("a", calm) { it - ZERO }
+        val after = BeatsNow("b", steady(100, 700.0)) { it - t + 5_662 }  // its beat at 6,000 338 ms on, the one before's swell over
+        val sent = pumped(ZERO - 1_000, t + 5_000, listOf(t, t + 1)) { if (it < t) before else after }
+        assertTrue(started(sent).any { abs(it - PulseFit.ticks(t + 10)) <= 1 }, "the swell 10 ms after the event starts")
+        assertAround(sent, t, b, t, 700)
+    }
+
+    /** §8.9 over the songs of the limit's pin (165–178 a minute, ±1 frame, 20 seeds): two seeks and two stops then starts a
+     *  song, each at a place and after a pause drawn from a seed, the chain pumped as the shell pumps it from 6 s before the
+     *  event (a fresh chain mid-song). A swell after every event, none shown from part-way, no two nearer than three a second,
+     *  the simulator's lens at its base from each stretch's handling to its first swell ([tails]).
+     *  Counted: the events whose first swell is the next kept beat's after the first handling a stretch can have, those whose
+     *  first swell comes more than two beats after it, and the most beats it comes after it. */
+    @Test
+    fun afterSeeksAndStartsPulseGoesOnInWholeSwellsNeverNearerThanThreeASecond_8_9() {
+        var events = 0; var parts = 0; var pairs = 0; var far = 0.0; var late = 0; var atNext = 0; var stretches = 0
+        val bad = ArrayList<String>(); val tail = ArrayList<String>()
+        for (bpm in 165..178) for (seed in 1..20) {
+            val song = framed(bpm, java.util.Random(seed.toLong()))
+            val kept = song.filterIndexed { i, _ -> i % PulseFit.step(song) == 0 }
+            val beatMs = 60_000L / bpm
+            val r = java.util.Random(1_000L * bpm + seed)
+            for (e in 0 until 4) {
+                val at = 10_000L + r.nextInt(90_000)               // the song's place at the event
+                val t = ZERO + at
+                val seek = e % 2 == 0
+                val to = if (seek) 10_000L + r.nextInt(110_000) else at
+                val on = if (seek) t else t + 100 + r.nextInt(900)
+                if (seek && abs(to - at) < 1_000) continue
+                val before = BeatsNow("a", song) { it - ZERO }
+                val after = BeatsNow("a", song) { it - on + to }
+                val sent = pumped(t - 6_000, on + 3_000, listOf(t, t + 1, on), PulseLook.DIP20) { when { it < t -> before; it < on -> null; else -> after } }
+                val sw = swellsOf(sent)
+                events++
+                stretches += sent.count { Sched(it.second, it.first).count > 0 }
+                tail += tails(sent).map { "$bpm a minute, seed $seed, event $e: $it" }
+                parts += sw.count { it.second }
+                pairs += sw.zipWithNext().count { (x, y) -> y.first - x.first < PulseFit.MIN_TICKS }
+                val first = sw.firstOrNull { it.first >= PulseFit.ticks(maxOf(on, t + H)) }
+                if (first == null) { bad += "$bpm a minute, seed $seed, event $e: no swell after it"; continue }
+                val gone = PulseFit.ms(first.first - PulseFit.ticks(on))
+                far = maxOf(far, gone.toDouble() / beatMs)
+                if (gone > 2 * beatMs + 100) late++
+                // the first handling a stretch can have: the pump at the start, or a seek's next after its count 0
+                val h = maxOf(on, t + 1) + H
+                val next = kept.firstOrNull { it + on - to >= h }
+                if (next != null && abs(first.first - PulseFit.ticks(next + on - to)) <= 2) atNext++
+            }
+        }
+        println("PulseChainTest, seeks and starts at 165–178 a minute: $events events; the first swell after it the next kept beat's in $atNext " +
+            "(${"%.1f".format(java.util.Locale.ROOT, 100.0 * atNext / events)} %), more than two beats after it in $late, at most " +
+            "${"%.2f".format(java.util.Locale.ROOT, far)} beats; $parts swells shown from part-way, $pairs pairs under the limit; " +
+            "${tail.size} of $stretches stretches off the lens's base before their first swell")
+        assertEquals(0, parts, "swells shown from part-way")
+        assertEquals(0, pairs, "pairs under the limit")
+        assertEquals(emptyList(), tail.take(6), "${tail.size} of $stretches stretches off the lens's base before their first swell")
+        assertEquals(emptyList(), bad.take(8), "${bad.size} in all")
+    }
+
+    /** A steady 120 a minute, a minute long. */
+    private val calm = steady(120, 500.0)
+
+    /** The beat (song ms) of the second swell of the first stretch handled 30 s into [calm] (its zero at [ZERO], carried from
+     *  its start): an event 100 ms after it comes in the middle of a stretch, with more of its swells to come. */
+    private fun midStretch(): Int {
+        val play = BeatsNow("a", calm) { it - ZERO }
+        val m = pumped(ZERO - 1_000, ZERO + 36_000, emptyList()) { play }.first { it.first > ZERO + 30_000 }
+        val sw = started(listOf(m))
+        assertTrue(sw.size >= 5, "a stretch of ${sw.size} swells")
+        return calm.first { abs(PulseFit.ticks(it + ZERO) - sw[1]) <= 1 }
+    }
+
+    /** Around an event at [t] in [sent]: the last swell before it is beat [b]'s (song ms), the count 0 went at it, no two
+     *  swells are nearer than the limit, and the first from [from] on starts within two beats of [beatMs] (and a pump). */
+    private fun assertAround(sent: List<Pair<Long, ByteArray>>, t: Long, b: Int, from: Long, beatMs: Long) {
+        val sw = started(sent)
+        val last = sw.last { it < PulseFit.ticks(t) }
+        assertTrue(abs(last - PulseFit.ticks(b + ZERO)) <= 1, "the last swell before it is the beat at $b ms: ${PulseFit.ms(last - PulseFit.ticks(ZERO))}")
+        assertTrue(sent.any { it.first == t + H && Sched(it.second, it.first).count == 0 }, "the count 0 at it")
+        // the simulator's lens (§8.6) fed the messages at their handlings, level 50: at its base from the count 0's handling
+        // until the limit after the last swell that started before it
+        val landed = sw.last { it < PulseFit.ticks(t + H) }
+        offBase(sent, PulseFit.ticks(t), PulseFit.ticks(t + H), landed + PulseFit.MIN_TICKS)?.let { (tick, level) ->
+            fail("the simulator's lens at $level, ${tick - landed} ticks after the last swell that started (the limit ${PulseFit.MIN_TICKS})") }
+        val near = sw.zipWithNext().filter { (x, y) -> y - x < PulseFit.MIN_TICKS }.map { (x, y) -> "${y - x} ticks at ${PulseFit.ms(x - PulseFit.ticks(ZERO))} ms" }
+        assertEquals(emptyList(), near, "swells nearer than three a second")
+        val first = sw.first { it >= PulseFit.ticks(from) }
+        assertTrue(first - PulseFit.ticks(from) <= PulseFit.ticks(2 * beatMs + 100), "Pulse goes on within two beats: ${PulseFit.ms(first - PulseFit.ticks(from))} ms on")
+    }
+
+    /** From [h], the handling of the first stretch after an event, on (ms of this test's clock): no swell shown from part-way,
+     *  the simulator's lens at its base until the next beat [beat], and the first swell that beat's. */
+    private fun assertWhole(sent: List<Pair<Long, ByteArray>>, h: Long, beat: Long) {
+        assertEquals(emptyList(), swellsOf(sent).filter { it.second }.map { PulseFit.ms(it.first) - ZERO }, "swells shown from part-way, at (ms after the zero)")
+        offBase(sent, PulseFit.ticks(h), PulseFit.ticks(h), PulseFit.ticks(beat) - 1)?.let { (tick, level) ->
+            fail("the simulator's lens at $level, ${PulseFit.ms(PulseFit.ticks(beat) - tick)} ms before the next beat") }
+        val first = started(sent).first { it >= PulseFit.ticks(h) }
+        assertTrue(abs(first - PulseFit.ticks(beat)) <= 1, "the first swell is the next beat's: ${PulseFit.ms(first - PulseFit.ticks(beat))} ms from it")
+    }
+
+    /** The simulator's lens (§8.6) fed [sent] at their handlings from 2 s before tick [start] on, level 50: the first tick from
+     *  [from] until [until] where it is not at its base, with its level (null: none). */
+    private fun offBase(sent: List<Pair<Long, ByteArray>>, start: Long, from: Long, until: Long): Pair<Long, Int>? {
+        val lens = PulseSim()
+        var j = 0
+        for (tick in start - 2_048 until until) {
+            while (j < sent.size && PulseFit.ticks(sent[j].first) <= tick) {
+                val m = Sched(sent[j].second, sent[j].first); lens.write(PulseFit.ticks(m.at), m.t0, m.period, m.count, m.depth, m.attack, m.decay); j++
+            }
+            lens.wake(tick, 50, true)
+            val level = if (lens.mark) lens.lastPosted else 50
+            if (tick >= from && level != 50) return tick to level
+        }
+        return null
+    }
+
+    /** The simulator's lens (§8.6) fed [sent] at their handlings, at the top level (100) — with the deepest dip, where the
+     *  least envelope shows (205 of 4,096) — for each stretch from its handling to its first swell's start (or the next
+     *  message's handling): where it is not at its base, with its level. A wake evaluates the latest grid point not after
+     *  now, up to a look before the handling, so a swell ended less than a look before it would show its last ticks again.
+     *  The chain's messages carry its look's depth; the dip's is the one that shows the most at 100. */
+    private fun tails(sent: List<Pair<Long, ByteArray>>): List<String> {
+        val lens = PulseSim()
+        val out = ArrayList<String>()
+        for ((j, p) in sent.withIndex()) {
+            val m = Sched(p.second, p.first)
+            val h = PulseFit.ticks(m.at)
+            lens.write(h, m.t0, m.period, m.count, m.depth, m.attack, m.decay)
+            val first = (0 until m.count).map { m.t0 + it * m.period / 256 }.firstOrNull { it >= 0 } ?: continue
+            val until = minOf(h + first, sent.getOrNull(j + 1)?.let { PulseFit.ticks(it.first) } ?: Long.MAX_VALUE)
+            for (tick in h until until) {
+                lens.wake(tick, 100, true)
+                val level = if (lens.mark) lens.lastPosted else 100
+                if (level != 100) { out += "level $level ${tick - h} ticks after the handling at ${PulseFit.ms(h) - ZERO} ms (t0 ${m.t0})"; break }
+            }
+        }
+        return out
+    }
+
+    /** 400 beats as the analyser writes them at [bpm] a minute: on its frames of 512 samples at 22,050 Hz (23.2 ms), each
+     *  ±1 frame off by [wobble] (null: on the frames' grid). */
+    private fun framed(bpm: Int, wobble: java.util.Random?): IntArray {
+        val fr = 512_000.0 / 22_050
+        return IntArray(400) { k -> Math.round((Math.round((500.0 + k * 60_000.0 / bpm) / fr) + (wobble?.let { it.nextInt(3) - 1 } ?: 0)) * fr).toInt() }
+    }
+
+    /** The swells the glasses start from [sent] — each message with its handling (ms of this test's clock), a count 0 among
+     *  them — in ticks of that clock, each with whether it is the rest of one under way at its handling: a PULSE's beat k at
+     *  its handling's tick + ⌊t0 + k·period / 256⌋; one before the handling whose swell is under way there at the handling
+     *  (§8.6: the glasses show the rest of it from there), one whose swell has ended not at all; before the next message's
+     *  handling, which replaces it whole. */
+    private fun swellsOf(sent: List<Pair<Long, ByteArray>>): List<Pair<Long, Boolean>> = sent.flatMapIndexed { j, (at, m) ->
+        val s = Sched(m, at)
+        val h = PulseFit.ticks(at)
+        val until = sent.getOrNull(j + 1)?.let { PulseFit.ticks(it.first) } ?: Long.MAX_VALUE
+        (0 until s.count).map { s.t0 + it * s.period / 256 }.filter { it + s.swell > 0 }.map { (h + maxOf(it, 0L)) to (it < 0) }.filter { it.first < until }
+    }
+    private fun started(sent: List<Pair<Long, ByteArray>>): List<Long> = swellsOf(sent).map { it.first }
+
+    /** [song] through the chain, its zero at [ZERO], from a second before it to its end, each pump [late] ms after the time
+     *  the chain asked for, on the deepest dip (the swells' times do not depend on the look): the messages, with their
+     *  handlings. */
+    private fun asked(song: IntArray, late: Long): List<Pair<Long, ByteArray>> {
+        val c = PulseChain {}
+        val play = BeatsNow("a", song) { it - ZERO }
+        val sent = ArrayList<Pair<Long, ByteArray>>()
+        var now = ZERO - 1_000L
+        while (true) {
+            c.go(now, PulseLook.DIP20, null, true, play, H)?.let { sent += (now + H) to it }
+            now = (c.wakeAt ?: break) + late
+        }
+        return sent
+    }
+
+    /** A chain pumped every 50 ms from [from] to [to] (ms of this test's clock), at each of [at] too and whenever it asks,
+     *  on [look], [play] what plays at each pump: the messages, with their handlings ([H] ms on). */
+    private fun pumped(from: Long, to: Long, at: List<Long>, look: PulseLook = PulseLook.SWELL10, play: (Long) -> BeatsNow?): List<Pair<Long, ByteArray>> {
+        val c = PulseChain {}
+        val sent = ArrayList<Pair<Long, ByteArray>>()
+        var now = from
+        while (now < to) {
+            c.go(now, look, null, true, play(now), H)?.let { sent += (now + H) to it }
+            now = (listOf(now + 50, c.wakeAt ?: Long.MAX_VALUE) + at.filter { it > now }).minOrNull()!!.coerceAtLeast(now + 1)
+        }
+        return sent
     }
 }
