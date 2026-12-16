@@ -21,17 +21,17 @@ import wm.damage.core.util.Log
  * atomic replace). §9.1 #4's regression gate lives in ShellPersistenceGateTest:
  * switch away, switch back, assert the composed frame is byte-identical.
  *
- * Since S1's close (S1-5, `CONTRACT.md` §2) this is the device's own view store — cursors, levels, local caches and
+ * This is the device's own view store (`CONTRACT.md` §2) — cursors, levels, local caches and
  * the shell's copy of its settings — and nothing in it travels between devices: shared state is the PC's record. On
- * disk `{"__v":2,"records":{key:{"v":…,"t":…}}}`, the shape every build since 2026-08-31 writes; `t` is when the value
+ * disk `{"__v":2,"records":{key:{"v":…,"t":…}}}`; `t` is when the value
  * last changed on this device, written and read by nothing.
  */
 class Persistence(
     private val file: Path,
     /** Every write goes through ONE thread in submission order, so an asynchronous save and a later synchronous one
-     *  land in order per submitting thread; every submitter today is the loop. Daemon: the synchronous shutdown save
-     *  is what guarantees the last state reaches disk, and it waits its turn. A stepped test rig supplies one that runs
-     *  each write in the step that hands it in, so the rig's reads see it. */
+     *  land in order per submitting thread; the submitters are the loop and, if no loop ever launched, the stop path.
+     *  Daemon: the synchronous shutdown save is what guarantees the last state reaches disk, and it waits its turn. A
+     *  stepped test rig supplies one that runs each write in the step that hands it in, so the rig's reads see it. */
     private val writer: Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "damage-persist").apply { isDaemon = true }
     },
@@ -96,12 +96,12 @@ class Persistence(
         }
     }
 
-    /** Removes [key] (a sub-record its window no longer holds, S1-5 §4.8). */
+    /** Removes [key] (a sub-record its window no longer holds). */
     fun remove(key: String) {
         synchronized(lock) { loaded.remove(key) }
     }
 
-    /** P6 item 3 (the loop-cost sweep's LC-6, step 2): every record as it stands — the key, the value (immutable) and
+    /** Every record as it stands — the key, the value (immutable) and
      *  its time — taken under the lock in one pass. */
     private fun copyRecords(): List<Triple<String, JsonObject, Long>> = synchronized(lock) {
         loaded.map { (k, r) -> Triple(k, r.value, r.t) }
@@ -133,13 +133,13 @@ class Persistence(
     }
 
     /** SYNCHRONOUS save: encodes now, writes on the writer thread after every
-     *  save queued before it, and returns whether the write LANDED (R3s#11) —
+     *  save queued before it, and returns whether the write LANDED —
      *  a full disk repeating only in the log would surface at the next
      *  restart as lost state; saveAll raises it visibly once per failure
      *  streak. The shutdown path uses this form.
-     *  R4 item 2 (review 3A-3): the encode is under the `try` — a throw there is
-     *  a save that did not land (P6's rule for [saveAsync]); outside it, the throw
-     *  left the shutdown's final save as an exception. */
+     *  The encode is under the `try` — a throw there is
+     *  a save that did not land (as in [saveAsync]); outside it, the throw
+     *  would leave the shutdown's final save as an exception. */
     fun save(): Boolean = try {
         val encoded = encode()
         try {
@@ -153,14 +153,14 @@ class Persistence(
         false
     }
 
-    /** ASYNCHRONOUS save (2026-09-05, §32): the file write on the writer thread.
-     *  The loop used to block on the write itself every couple of seconds
+    /** ASYNCHRONOUS save: the file write on the writer thread.
+     *  On the loop the write would block it every couple of seconds
      *  after any change: a few milliseconds on the PC, tens on the phone's
      *  flash, each one delaying the next frame. [onDone] gets the same
      *  LANDED verdict [save] returns, on the writer thread.
-     *  P6 item 3 (LC-6, step 2): the ENCODE moved there too. On the caller it was the whole store (219 KB on the PC's
-     *  copy, 2026-11-10) on the shell loop two seconds after every burst — the loop held about 100–150 ms there
-     *  (APK 0.63's journal, measured indirectly), not the "microseconds" this comment said. The caller copies the
+     *  The ENCODE runs there too. On the caller it would be the whole store (219 KB on the PC's
+     *  copy) on the shell loop two seconds after every burst — it would hold the loop about 100–150 ms
+     *  (APK 0.63's journal, measured indirectly). The caller copies the
      *  records under the lock; the writer encodes them, in submission order (one thread). The encode sits inside the
      *  code that reports the verdict: a throw there is a save that did not land, said as one — a task of this executor
      *  that throws ends with no answer to [onDone] at all. */
@@ -183,11 +183,11 @@ class Persistence(
     companion object {
         /** The one atomic write of a whole file: a unique temp file beside [file], moved over it in one step, so an
          *  interruption never leaves half a file under the real name. [sync] forces the temp file's bytes to disk
-         *  before the move (the PC record's saver, S1-1 P1: a log set aside after a save must not outlive a
+         *  before the move (the PC record's saver: a log set aside after a save must not outlive a
          *  record.json a crash emptied). Throws what the write throws; the temp file never outlives the call. */
         fun writeAtomic(file: Path, text: String, sync: Boolean = false) = writeAtomic(file, text.toByteArray(Charsets.UTF_8), sync)
 
-        /** POP P6d: the same for bytes (a card's picture). */
+        /** The same for bytes (a card's picture). */
         fun writeAtomic(file: Path, bytes: ByteArray, sync: Boolean = false) {
             file.toAbsolutePath().parent?.let { Files.createDirectories(it) }
             val tmp = file.resolveSibling(file.fileName.toString() + ".${System.nanoTime()}.tmp")
