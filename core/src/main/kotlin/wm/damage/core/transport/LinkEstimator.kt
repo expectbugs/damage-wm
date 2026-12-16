@@ -2,9 +2,9 @@ package wm.damage.core.transport
 
 /**
  * The link's two numbers — the ack FLOOR and the TRANSFER term per KB — from the acks of a
- * session's own flushes (`HANDOFF.md` §73; it replaces the two EMAs of §32).
+ * session's own flushes.
  *
- * What the EMAs got wrong, read from the phone's journal of 2026-11-09 (`HANDOFF.md` §73):
+ * Why not an EMA of each term — what two EMAs did on a phone's journal (measured):
  *  - a small flush that waited behind a big one booked the big one's time as the floor (a
  *    33 B flush acked in 324 ms moved it 117 → 179), and during a run of atlas chunks no
  *    small flush landed at all, so the floor stood wherever the last one left it — and
@@ -20,18 +20,18 @@ package wm.damage.core.transport
  * its last [ring] observations; a transfer sample is priced against the floor in force when
  * it is taken, and one whose ack is not above it is skipped; everything clears at a session
  * start. Until a term has [MIN_SAMPLES] observations it reads its default — the floor 60 ms
- * measured on both radio paths (§31.6), the transfer the fast 20 ms/KB — so nothing adapts
+ * measured on both radio paths, the transfer the fast 20 ms/KB — so nothing adapts
  * before the link has been measured. A big flush timed BEFORE the floor is measured is held
  * unpriced and priced when the floor's third observation arrives: a session's first big
  * flushes are its atlas upload, ahead of any small one, and priced against the 60 ms default
  * on a link whose floor is 130 they read 87 ms/KB where the link gives 64 — and then stood
- * in the ring for as long as no big flush came (hours, on 2026-11-09).
+ * in the ring for as long as no big flush came (hours, in that journal).
  *
  * A cache write is never a FLOOR observation ([sample]'s `floor = false`): whether its ack
  * floor equals a display flush's is not measured (one 85 B write acked in 62 ms while display
  * flushes around it read 86–147), and a face gaining a glyph is now a small cache write.
  *
- * The size bands are §32's: under [FLOOR_BELOW_BYTES] a flush's transfer time is nil, from
+ * The size bands: under [FLOOR_BELOW_BYTES] a flush's transfer time is nil, from
  * [TRANSFER_FROM_BYTES] up it dominates; a flush between the two feeds neither term.
  *
  * Pure and synchronized: the transport's completion coroutines feed it in ack order, the
@@ -110,18 +110,17 @@ class LinkEstimator(private val ring: Int = RING) {
     }
 
     companion object {
-        /** Observations each term keeps. On the journal of 2026-11-09 every ring from 5 to 21
+        /** Observations each term keeps. On a phone's journal every ring from 5 to 21
          *  replays with one flip into the slow period and one out of it and none elsewhere; nine
-         *  keeps the fast period's estimate inside 25–36 ms/KB where five lets it reach 40
-         *  (`HANDOFF.md` §73). */
+         *  keeps the fast period's estimate inside 25–36 ms/KB where five lets it reach 40. */
         const val RING = 9
         /** A term reads its default until it has this many observations. */
         const val MIN_SAMPLES = 3
         const val DEFAULT_FLOOR_MS = 60.0
         const val DEFAULT_TRANSFER_MS_PER_KB = 20.0
-        /** Under this a flush's ack is the floor (§32). */
+        /** Under this a flush's ack is the floor. */
         const val FLOOR_BELOW_BYTES = 400
-        /** From this up a flush's ack prices the transfer term (§32). */
+        /** From this up a flush's ack prices the transfer term. */
         const val TRANSFER_FROM_BYTES = 1000
     }
 }

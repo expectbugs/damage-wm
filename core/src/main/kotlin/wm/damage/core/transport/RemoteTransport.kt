@@ -40,18 +40,18 @@ import wm.damage.core.wire.EvenHubMsg
  *
  * Framing: 4-byte length-prefixed JSON control lines; a flush's compressed op
  * payloads follow their header as one raw binary block. Token-gated. Exactly
- * ONE driver at a time: a second shell gets "busy" (the arbitration Adam's
- * seamless-takeover requirement needs); when the remote driver disconnects the
+ * ONE driver at a time: a second shell gets "busy" (the arbitration a
+ * seamless takeover needs); when the remote driver disconnects the
  * server surfaces it so the local shell can take back over.
  *
- * The mirror stream (HANDOFF.md §8.2 "the seam carries the mirror"): the
+ * The mirror stream (the seam carries the mirror): the
  * server watches its transport's mirror and, through the SAME ordered sender
  * as events, state and done messages, sends changed row ranges as `panel`
  * messages (`arm`, `y0`, `rows`, `rawLen`, then the rows deflated). A change
  * only queues a per-arm MARK; the sender builds the frame when it reaches
  * the mark, from the live panel against what this client last received — so
  * a slow link carries the latest content, not every intermediate frame, and
- * memory stays bounded (round 1, d3). The mark for a flush is queued during
+ * memory stays bounded. The mark for a flush is queued during
  * its write, before its `done` can exist, so a panel update always precedes
  * the `done` of the flush that produced it. A fresh session gets both full
  * panels first. The client inflates and applies them to its [RemoteMirror].
@@ -86,26 +86,26 @@ private data class Ctl(
     val blobLen: Int = 0,
     val rawLen: Int = 0,
     // brightness (t="brightness", driver -> server) and battery telemetry
-    // (t="batt", server -> driver) — 2026-08-31. Additive: an older peer's
+    // (t="batt", server -> driver). Additive: an older peer's
     // decoder ignores unknown keys and unknown t values are logged, not fatal.
     val auto: Boolean = false,
     val level: Int = 0,
     val gPct: Int? = null,
     val gChg: Boolean? = null,
     val rPct: Int? = null,
-    // 2026-09-15 (§54): a flush's writer tag; an older peer reads "" (no atlas is kept on it)
+    // a flush's writer tag; an older peer reads "" (no atlas is kept on it)
     val writer: String = "",
 )
 
 @Serializable
 private data class WireOp(
     val k: String,                       // "kf" | "d" | "c" | "cp" | "sp" | "cw" | "dt" | "di" | "dt2" | "di2" | "fl" | "lu" | "cl" | "ph" | "cw2"
-    /** §40: a cache offset (the font table for "dt", the image for "di"). */
+    /** A cache offset (the font table for "dt", the image for "di"). */
     val off: Int = 0,
     val box: List<Int> = emptyList(),
     val src: List<Int> = emptyList(),
     val dst: List<Int> = emptyList(),
-    /** §41: the right lens's destination of a "cp" (its source rides [box]). */
+    /** The right lens's destination of a "cp" (its source rides [box]). */
     val dst2: List<Int> = emptyList(),
     val disp: Int = 0,
     val len: Int = 0,
@@ -117,31 +117,31 @@ data class WireState(
     val inFlight: Int, val window: Int, val ackMsEma: Double,
     val bytesPerSecEma: Double, val capability: String?, val rssiDbm: Int?,
     val transportName: String, val detail: String = "",
-    // 2026-09-05 (§32): defaults so a peer on an older build still decodes
+    // defaults so a peer on an older build still decodes
     val floorMsEma: Double = 60.0, val transferMsPerKbEma: Double = 20.0, val linkParams: String = "",
     val glassesSilent: Boolean = false,
-    // 2026-09-15 (§54): the bounded atlas skip's facts; an older peer reads "not carried"
+    // the bounded atlas skip's facts; an older peer reads "not carried"
     val leaseCarried: Boolean = false, val leaseCarry: String = "", val cacheWriter: String = "",
-    // 2026-09-15 (`FIRMWARE.md` §4): the Damage build and the session's contract-2 state, so a shell
+    // `FIRMWARE.md` §4: the Damage build and the session's contract-2 state, so a shell
     // across the seam lays out and draws for what the glasses answer; an older peer reads "upstream, v1"
     val damageContract: Int = 0, val damageFeatures: Int = 0, val flagsInForce: Int = 0,
     val cacheSize: Int = wm.damage.core.wire.CfwModes.TEXTURE_CACHE_SIZE,
-    // 2026-11-09 (`HANDOFF.md` §73): how many observations the floor and the transfer term stand on;
+    // how many observations the floor and the transfer term stand on;
     // an older peer reads -1, "not reported", and its two numbers are taken as measured
     val floorSamples: Int = -1, val transferSamples: Int = -1,
-    // 2026-11-11 (0.64, `HANDOFF.md` §75.4): the far end's wear report and wear-detection switch; an older
+    // the far end's wear report and wear-detection switch; an older
     // peer reads null — "no report this session" / "field 10 not in the block"
     val worn: Boolean? = null, val wearSwitch: Boolean? = null,
-    // P5 item 19 (the one-sibling sweep's OS-8): the connection parameters as numbers (§47), which the shell's
+    // the connection parameters as numbers, which the shell's
     // slow-link regime reads at once; an older peer reads 0.0 / 0, "not reported" (`Shell.paramsSlow` tests > 0)
     val linkIntervalMs: Double = 0.0, val linkLatency: Int = 0,
-    // build W, package G: whether the far end's session has its carrier (a start that rested in Silent Mode has
-    // none); an older peer reads true, "up", as before
+    // whether the far end's session has its carrier (a start that rested in Silent Mode has
+    // none); an older peer reads true, "up"
     val carrierUp: Boolean = true,
-    // build C2 (stage DP1): the `Local input` row's words and S_heard at the start, so a shell across the seam reads the
-    // far end's local input; an older peer reads the defaults ("", 0). (`Taps` is a Settings row since DP2.)
+    // the `Local input` row's words and S_heard at the start, so a shell across the seam reads the
+    // far end's local input; an older peer reads the defaults ("", 0). (`Taps` is a Settings row.)
     val localInput: String = "", val bindSHeard0: Int = 0, val bindArmUptime: Long = 0,
-    // build C4 (§8.7): stage 6 in force on the far end; an older peer reads false (pictures)
+    // `FIRMWARE.md` §8.7: stage 6 in force on the far end; an older peer reads false (pictures)
     val rowsStage: Boolean = false,
 )
 
@@ -216,15 +216,15 @@ private fun DataInputStream.readCtl(): Pair<Ctl, ByteArray?> {
 private fun List<Int>.rect(): Rect = Rect(this[0], this[1], this[2], this[3])
 private fun Rect.wire(): List<Int> = listOf(x, y, w, h)
 
-/** Seam liveness pacing (2026-08-31, the APK mission): both ends send a bare
+/** Seam liveness pacing: both ends send a bare
  *  `ping` control on this cadence. Any received frame counts as liveness; a
  *  side enforces quiet ONLY against a peer it has seen speak the protocol (at
- *  least one `ping` received), so a version-skewed peer degrades to the old
+ *  least one `ping` received), so a version-skewed peer degrades to a
  *  TCP-event-only behaviour instead of being disconnected by mistake. Without
  *  this, a silent path death (the common case over Tailscale — the PC's home
  *  internet drops while the phone is out) surfaces only when TCP
- *  retransmission gives up, many minutes later, and Adam's arbitration
- *  contract ("one of them must ALWAYS be driving") sits driverless for all of
+ *  retransmission gives up, many minutes later, and the arbitration's rule
+ *  (one of them is ALWAYS driving) goes unmet for all of
  *  it. Pacing, not a timeout: no work is bounded — a peer is only required to
  *  keep saying it is there. */
 const val SEAM_PING_MS = 5_000L
@@ -261,18 +261,17 @@ class RemoteTransportClient(
     override suspend fun setLeaseWanted(wanted: Boolean) {
         Log.i("remote-transport", "setLeaseWanted($wanted) is not forwarded over the seam — the owner's shell holds the lease")
     }
-    /** Not forwarded (0.64): the owner's transport asks at its own session start, and its answers reach this
+    /** Not forwarded: the owner's transport asks at its own session start, and its answers reach this
      *  driver as [TransportEvent.Wear] and [LinkState.worn]. False = nothing went out from here. */
     override fun queryWear(): Boolean {
         Log.i("remote-transport", "queryWear() is not forwarded over the seam — the owner's transport asks at its own session start")
         return false
     }
-    /** Forwarded (t="restart", 2026-09-05 §37.0): the owner's transport ends
+    /** Forwarded (t="restart"): the owner's transport ends
      *  its session and its keeper-side link end reaches this driver as the
      *  usual `started` false, so the same reconnect dance a lost link runs
      *  follows. Unverified on hardware over the seam — the dev override only. [endLink] does not ride the seam:
-     *  the owner's transport keeps its link where it can (a kept link over the seam was declined, `BL-decisions.md`
-     *  Part G). */
+     *  the owner's transport keeps its link where it can (a kept link over the seam is not built). */
     override suspend fun restartSession(reason: String, endLink: Boolean): Boolean {
         val o = out ?: return false
         if (!state.value.started) return false
@@ -296,7 +295,7 @@ class RemoteTransportClient(
         }
     }
 
-    /** The priority rides the seam in [Ctl.detail] (2026-09-12) — the far
+    /** The priority rides the seam in [Ctl.detail] — the far
      *  end's radio is the one that asks the platform. */
     override fun setLinkPriority(name: String) {
         val o = out ?: run { Log.w("remote-transport", "link priority '$name' not sent: seam not connected"); return }
@@ -321,7 +320,7 @@ class RemoteTransportClient(
 
     /** Flushes submitted and not yet answered, with their submit time — the
      *  seam's stall REPORT (a fault, nothing cancelled), like the CFW
-     *  transport's own (round 1, d11). */
+     *  transport's own. */
     private val pendingSubmits = ConcurrentHashMap<Long, Long>()
     @Volatile private var stallReported = false
     @Volatile private var stallWatch: Job? = null
@@ -337,7 +336,7 @@ class RemoteTransportClient(
 
     /** The seam-side equivalent of the base's session sweep: every flush
      *  still outstanding is answered as failed, loudly, so the shell rolls
-     *  back its cells and its in-flight bookkeeping empties (round 2, b2-1). */
+     *  back its cells and its in-flight bookkeeping empties. */
     private fun failOutstanding(why: String) {
         for (id in ArrayList(pendingSubmits.keys)) {       // toArray's snapshot: toList() can throw on a concurrent removal
             if (pendingSubmits.remove(id) != null)
@@ -347,20 +346,20 @@ class RemoteTransportClient(
     private val nextId = AtomicLong(1)
     private val started = Channel<String?>(1)
     /** A deliberate stop(): the reader's resulting link-down is expected and
-     *  logged as such, not as an error (round 3 D9). */
+     *  logged as such, not as an error. */
     @Volatile private var closing = false
 
     /** Each start() is a numbered session; a reader thread left over from an
      *  earlier session reports its EOF into THAT session only, never into a
-     *  newer one's state or start rendezvous (round 4 D3), and the frames it
-     *  still routes are ignored the same way (review round 4, R4-2). */
+     *  newer one's state or start rendezvous, and the frames it
+     *  still routes are ignored the same way. */
     private val session = AtomicLong(0)
 
     override suspend fun start(warmupFrame: ByteArray) {
         closing = false
         val mySession = session.incrementAndGet()
         // a failed earlier attempt leaves its link-down reason in the channel;
-        // consuming it here would misreport THIS attempt (round 3 D9)
+        // consuming it here would misreport THIS attempt
         while (started.tryReceive().isSuccess) { /* drain residue */ }
         // an INTERRUPTIBLE connect: a cancelled start() (a lost race in the
         // auto transport, a keeper pause) closes the channel instead of
@@ -451,7 +450,7 @@ class RemoteTransportClient(
             }
         } catch (e: Exception) {
             // a refused/failed claim must not leak the socket or leave a
-            // half-open session holding the server's driver slot (round 2 #B5);
+            // half-open session holding the server's driver slot;
             // the reader's resulting EOF is expected, not a link loss
             closing = true
             try { s.close() } catch (c: Exception) { /* closing */ }
@@ -470,7 +469,7 @@ class RemoteTransportClient(
         else Log.e("remote-transport", reason)
         stallWatch?.cancel()
         pinger?.cancel()
-        // 0.64 (the P4 review's finding 8): what the far end said about ITS session goes with the session —
+        // what the far end said about ITS session goes with the session —
         // the firmware's Silent Mode, the wear report, the wear-detection switch. The next start's first
         // frame is the owner's fresh state (the server sends it strictly before its `started`), so a
         // value kept here could only be the last link's, read as this one's.
@@ -481,7 +480,7 @@ class RemoteTransportClient(
         emit(TransportEvent.Link(false, reason), "Link-down")
     }
 
-    /** NO SILENT FAILURES: every dropped event is named (round 2 #B13) — a
+    /** NO SILENT FAILURES: every dropped event is named — a
      *  full buffer here means the shell loop is wedged, which is exactly when
      *  silence would be most misleading. */
     private fun emit(ev: TransportEvent, what: String) {
@@ -496,7 +495,7 @@ class RemoteTransportClient(
         val (c, blob) = msg
         // a reader left over from an earlier session still routes what its
         // stream had buffered when stop() closed the socket: a stale state,
-        // panel or event must not reach this session (round 4, R4-2)
+        // panel or event must not reach this session
         if (fromSession != session.get()) {
             Log.i("remote-transport", "${c.t} from session $fromSession ignored — a newer session is live")
             return
@@ -520,9 +519,8 @@ class RemoteTransportClient(
             "started" -> {
                 // lifecycle set HERE, on the reader thread, in wire order —
                 // start()'s coroutine must not blind-write it later and mask a
-                // genuine started=false state routed in between (review
-                // 2026-09-01 F11b: the keeper polls state.started and would
-                // never recycle an ended session)
+                // genuine started=false state routed in between (the keeper
+                // polls state.started and would never recycle an ended session)
                 updateState { it.copy(connected = true, started = true) }
                 started.trySend(null)
             }
@@ -531,7 +529,7 @@ class RemoteTransportClient(
                 // answered once: a done still in the socket buffer when stop()
                 // failed the outstanding flushes, or one for an id this side
                 // never issued (version skew), must not reach the shell as a
-                // second completion (round 3, a3-2)
+                // second completion
                 if (pendingSubmits.remove(c.id) == null) {
                     Log.w("remote-transport", "done for flush ${c.id} that is not outstanding (already answered, or unknown) — ignored")
                     return
@@ -551,7 +549,7 @@ class RemoteTransportClient(
             "note" -> emit(TransportEvent.Note(c.detail.substringBefore(':'),
                 c.detail.substringAfter(':', "")), "Note")
             "silent" -> emit(TransportEvent.SilentMode(c.held), "SilentMode")
-            // 0.64: the far end's wear report — `held` carries worn, `ok` carries first (see the server's toCtl)
+            // the far end's wear report — `held` carries worn, `ok` carries first (see the server's toCtl)
             "wear" -> emit(TransportEvent.Wear(c.held, c.ok), "Wear")
             "present" -> {
                 val v = c.detail.split(':').map { it.toLongOrNull() }
@@ -560,7 +558,7 @@ class RemoteTransportClient(
                 else Log.w("remote-transport", "malformed present control: ${c.detail}")
             }
             "state" -> c.state?.let { st -> updateState { st.toState() } }
-            // build C2: the server's toCtl forms
+            // the server's toCtl forms
             "applied" -> {
                 val f = c.detail.split(',').filter { it.isNotEmpty() }.mapNotNull { kv ->
                     val k = kv.substringBefore(':').toIntOrNull(); val v = kv.substringAfter(':', "").toLongOrNull()
@@ -596,7 +594,7 @@ class RemoteTransportClient(
                 ops.add(WireOp("sp", src = op.left.wire(), dst = op.right.wire(), len = op.payload.size))
                 blobLen += op.payload.size
             }
-            // §40: the cached-text ops, additive kinds an older peer logs and ignores
+            // the cached-text ops, additive kinds an older peer logs and ignores
             is DisplayOp.CacheWrite -> { ops.add(WireOp("cw", len = op.payload.size)); blobLen += op.payload.size }
             is DisplayOp.DrawText -> {
                 ops.add(WireOp("dt", box = listOf(op.x, op.y, 0, 0), disp = op.options, off = op.fontOffset, len = op.text.size))
@@ -610,17 +608,17 @@ class RemoteTransportClient(
             }
             is DisplayOp.DrawImage2 -> ops.add(WireOp("di2", box = listOf(op.xL, op.xR, op.y, 0), src = listOf(op.w, op.h, 0, 0), disp = op.options, off = op.off4))
             is DisplayOp.Fill -> ops.add(WireOp("fl", src = op.left.wire(), dst = op.right.wire(), disp = op.level))
-            // stage P2: the table's sixteen nibbles as four 16-bit groups, entry 4i + j in group i's nibble j (high first)
+            // the table's sixteen nibbles as four 16-bit groups, entry 4i + j in group i's nibble j (high first)
             is DisplayOp.Lut -> ops.add(WireOp("lu", src = op.left.wire(), dst = op.right.wire(),
                 box = List(4) { i -> (0 until 4).fold(0) { a, j -> (a shl 4) or op.table[4 * i + j] } }))
             is DisplayOp.Clip -> ops.add(WireOp("cl", src = op.left.wire(), dst = op.right.wire()))
             is DisplayOp.PresentHint -> ops.add(WireOp("ph", box = listOf(op.y0, op.y1, 0, 0)))
             is DisplayOp.CacheWrite2 -> { ops.add(WireOp("cw2", len = op.payload.size)); blobLen += op.payload.size }
         }
-        // build C2: the batch's tail of mode-27 / mode-26 sub 3..5 sub-messages, one "tl" op each after the ops (an older
+        // the batch's tail of mode-27 / mode-26 sub 3..5 sub-messages, one "tl" op each after the ops (an older
         // peer rejects the flush loudly as an unknown kind — never sends a batch without its answer)
         for (t in flush.tail) { ops.add(WireOp("tl", len = t.size)); blobLen += t.size }
-        // build C3 (DP2): the slots whose owner holds this flush, one "hd" op each carrying no bytes (only at stage 5)
+        // the slots whose owner holds this flush, one "hd" op each carrying no bytes (only at stage 5)
         for (s in flush.held) ops.add(WireOp("hd", len = 0, off = s))
         val blob = ByteArray(blobLen)
         var off = 0
@@ -645,7 +643,7 @@ class RemoteTransportClient(
         // it (withContext suspends), so a wedged link parks the pump COROUTINE
         // — but the freed loop thread lets the seam-quiet watcher close the
         // socket, bounding the park at the liveness decision (~20 s) instead
-        // of TCP's retransmission tail (R3 note, honesty per R4)
+        // of TCP's retransmission tail
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 o.send(Ctl(t = "flush", id = id, epoch = flush.epoch, label = flush.label, ops = ops,
@@ -673,7 +671,7 @@ class RemoteTransportClient(
         stallWatch?.cancel()
         pinger?.cancel()
         try { out?.send(Ctl(t = "stop")) } catch (e: Exception) { /* closing anyway */ }
-        // guarded (review §29): a close that throws must not skip the state
+        // guarded: a close that throws must not skip the state
         // update and the outstanding-flush sweep below
         try { sock?.close() } catch (e: Exception) { Log.w("remote-transport", "socket close at stop: ${e.message}") }
         updateState { it.copy(connected = false, started = false, glassesSilent = false, worn = null, wearSwitch = null) }   // as down() does
@@ -700,12 +698,12 @@ class RemoteTransportServer(
     private val onRemoteDriver: (Boolean) -> Unit = {},
     private val pingMs: Long = SEAM_PING_MS,
     private val quietMs: Long = SEAM_QUIET_MS,
-    /** Answers a non-claiming `status` probe (HANDOFF.md §19.2): does this
+    /** Answers a non-claiming `status` probe: does this
      *  host WANT the radio (Target=glasses), and is its transport driving?
      *  Null (an unwired host) reads as wanting it — the conservative answer:
      *  a PC must never contend with an APK it cannot ask. */
     private val statusFor: (() -> SeamStatus)? = null,
-    /** Build W (the lead's decision B.4, package D): the listeners' reach gate — a connection that did not arrive
+    /** The listeners' reach gate — a connection that did not arrive
      *  on loopback or the tailnet is closed unread. The strict phone side by default; the phone passes its own gate
      *  (the journal's sink). The token below still guards every connection the gate admits. */
     private val reach: wm.damage.core.net.ReachGate = wm.damage.core.net.ReachGate(wm.damage.core.net.Side.PHONE),
@@ -715,7 +713,7 @@ class RemoteTransportServer(
     @Volatile private var driver: Socket? = null
 
     /** Every accepted socket, tracked so close() reaches connections that
-     *  never won the driver slot (R3#3): a half-connected peer's reader
+     *  never won the driver slot: a half-connected peer's reader
      *  otherwise outlives the server across phone stack rebuilds. */
     private val accepted = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
 
@@ -730,14 +728,14 @@ class RemoteTransportServer(
                     if (running) Log.e("transport-server", "accept failed", e)
                     break
                 }
-                // the reach gate, before a byte is read (build W, dec. B.4): a refusal is closed unread
+                // the reach gate, before a byte is read: a refusal is closed unread
                 if (!reach.admit(client, "transport seam")) {
                     try { client.close() } catch (e: Exception) { Log.w("transport-server", "closing a refused connection: ${e.message}") }
                     continue
                 }
                 accepted.add(client)
                 Thread({
-                    // §71 (2026-11-04): what serve's own catch cannot reach (its set-up
+                    // what serve's own catch cannot reach (its set-up
                     // before the session's try, and its teardown) ends THIS connection,
                     // logged at serve's own levels. Escaping the thread would end the
                     // phone's process, and the glasses' session with it.
@@ -767,9 +765,9 @@ class RemoteTransportServer(
         var holdsSlot = false
         // the inner start runs as a JOB, never on this reader thread: a driver
         // that leaves while its start is parked in a scan must be seen, and
-        // its attempt cancelled (round 1, d1)
+        // its attempt cancelled
         var startJob: Job? = null
-        // innerId rendezvous (round 2 #B9): the inner id is known only AFTER
+        // innerId rendezvous: the inner id is known only AFTER
         // submit returns, so the submitter and the completion collector race to
         // putIfAbsent — whoever arrives FIRST deposits (Long clientId, or the
         // FlushDone event); the second arrival sees the deposit, removes it and
@@ -820,7 +818,7 @@ class RemoteTransportServer(
             }
         }
         val mirrorListener = LensPanels.LensListener { arm -> markPanel(arm) }
-        // §71 (2026-11-04): anything that escapes one of this session's coroutines (the
+        // anything that escapes one of this session's coroutines (the
         // forwarding job's collectors and ticker, the start, cleardiag, restart) ends THIS
         // session, logged. The host's scope has no handler of its own, and on the phone an
         // uncaught throwable ends the process. Cancellation never reaches a handler.
@@ -836,8 +834,8 @@ class RemoteTransportServer(
             val (hello, _) = inp.readCtl()
             if (hello.t == "status") {
                 // a probe, not a claim: answer and leave — the driver slot,
-                // onRemoteDriver and the local shell are never touched (§19.2)
-                if (!wm.damage.core.util.Secrets.same(hello.token, token)) {   // C§10.2: constant time (S1-1 P6)
+                // onRemoteDriver and the local shell are never touched
+                if (!wm.damage.core.util.Secrets.same(hello.token, token)) {   // constant time (`CONTRACT.md` §10)
                     out.send(Ctl(t = "busy", detail = "bad token"))
                     return
                 }
@@ -879,11 +877,11 @@ class RemoteTransportServer(
                     } catch (e: Exception) {
                         // an IOException is the link ending; anything else is a
                         // defect — either way the session ends here, never in
-                        // the host's scope (round 2, b2-4)
+                        // the host's scope
                         Log.e("transport-server", "sender ended — closing session: ${e.message}")
                         try { sock.close() } catch (c: Exception) { /* closing */ }
                     } catch (e: Throwable) {
-                        // §71 (2026-11-04): an Error ends the session the same way. Left to
+                        // an Error ends the session the same way. Left to
                         // the scope, it reaches the thread's handler, and on the phone that
                         // ends the APK's process, the glasses' own session with it. (The
                         // close is guarded in both branches: its IOException would escape too.)
@@ -939,8 +937,8 @@ class RemoteTransportServer(
                     "start" -> {
                         when {
                             inner.state.value.started -> {
-                                // ADOPT ("the session outlives the driver",
-                                // 2026-08-31): a claim of a LIVE session is
+                                // ADOPT ("the session outlives the driver"):
+                                // a claim of a LIVE session is
                                 // answered started at once — no teardown, no
                                 // re-choreography; the driver rebaselines the
                                 // panels with its own keyframe. This is the
@@ -950,9 +948,7 @@ class RemoteTransportServer(
                                 // a FRESH snapshot strictly before the startok:
                                 // the outbox is FIFO, so every stale pre-start
                                 // state frame drains before it — the client can
-                                // never see started=false after its start()
-                                // returns (the recurring seam-test race,
-                                // root-caused 2026-09-01)
+                                // never see started=false after its start() returns
                                 post(Ctl(t = "state", state = inner.state.value.toWire()))
                                 post(Ctl(t = "started"))
                             }
@@ -1091,7 +1087,7 @@ class RemoteTransportServer(
         } catch (e: Exception) {
             Log.w("transport-server", "driver session error: ${e.message}")
         } catch (e: Throwable) {
-            // §71 (2026-11-04): an Error ends this driver's session through the
+            // an Error ends this driver's session through the
             // teardown below, never the phone's process (an Error that escapes a
             // thread ends it on Android, and the glasses' session with it)
             Log.e("transport-server", "driver session failed", e)
@@ -1103,19 +1099,19 @@ class RemoteTransportServer(
                 try { sock.close() } catch (e: Exception) { /* closed */ }
                 // a FRESH session still mid-start is cancelled and awaited: its
                 // rollback disconnects. A LIVE session is deliberately left
-                // running — the session outlives the driver (2026-08-31), so the
+                // running — the session outlives the driver, so the
                 // local shell resumes by ADOPTING it: one keyframe, no blink,
-                // the lease never lapses. (The old inner.stop() here was blink #1
-                // of Adam's two per WiFi edge.)
+                // the lease never lapses. (An inner.stop() here would blink the
+                // glasses at every WiFi edge.)
                 try { runBlocking { startJob?.cancelAndJoin() } } catch (e: Exception) { Log.w("transport-server", "start cancel: ${e.message}") }
                 // only a connection that actually HELD the driver slot may signal
                 // the local shell to take back over — a rejected connection must
-                // not trigger a dual-driver overlap (review round 1)
+                // not trigger a dual-driver overlap
                 if (holdsSlot) onRemoteDriver(false)
             } finally {
-                // release the slot LAST (round 3 D6): a reconnect during teardown is
+                // release the slot LAST: a reconnect during teardown is
                 // answered "busy", never granted a transport still being stopped.
-                // §71: released even when a teardown step above throws (the throwable
+                // released even when a teardown step above throws (the throwable
                 // then reaches the thread's catch); otherwise every later driver would
                 // be answered "busy" for the life of the process.
                 synchronized(this) { if (driver === sock) driver = null }
@@ -1132,19 +1128,19 @@ class RemoteTransportServer(
         is TransportEvent.Fault -> Ctl(t = "fault", detail = "${ev.what}:${ev.detail}")
         is TransportEvent.Note -> Ctl(t = "note", detail = "${ev.kind}:${ev.detail}")
         is TransportEvent.SilentMode -> Ctl(t = "silent", held = ev.on)
-        // 0.64: two Boolean fields the control frame already has — no new JSON key; an older driver logs
+        // two Boolean fields the control frame already has — no new JSON key; an older driver logs
         // an unknown control and goes on
         is TransportEvent.Wear -> Ctl(t = "wear", held = ev.worn, ok = ev.first)
         is TransportEvent.Battery -> Ctl(t = "batt", gPct = ev.glassesPct, gChg = ev.glassesCharging, rPct = ev.ringPct)
         // FIRMWARE.md §3 (F1.3): the four numbers, colon-separated, like a note's kind:detail
         is TransportEvent.Presented -> Ctl(t = "present", detail = "${ev.seq}:${ev.workerUs}:${ev.copyUs}:${ev.transferUs}:${ev.path}")
-        // build C2: a 115 report's fields as "field:value" pairs, and a telemetry read's field 39 and mode-27 refusal, in
+        // a 115 report's fields as "field:value" pairs, and a telemetry read's field 39 and mode-27 refusal, in
         // the detail string the control frame already has — no new JSON key; an older peer logs an unknown control
         is TransportEvent.Applied -> Ctl(t = "applied", detail = ev.report.fields.entries.joinToString(",") { "${it.key}:${it.value}" })
         is TransportEvent.LocalRead -> Ctl(t = "localread", detail = "${ev.boundIds ?: ""}:" +
             (ev.refusal27?.let { "${it.mode}:${it.reason}:${it.seq}" } ?: ""))
         is TransportEvent.FlushDone -> null   // delivered per-flush with id mapping
-        // build C2: the rules' 114 counting is not carried across the seam (the dev override); the `motion` note is
+        // the rules' 114 counting is not carried across the seam (the dev override); the `motion` note is
         is TransportEvent.LocalBody -> null
     }
 
@@ -1152,7 +1148,7 @@ class RemoteTransportServer(
         running = false
         server?.close()
         driver?.close()
-        // connections that never became the driver (R3#3)
+        // connections that never became the driver
         for (c in accepted) try { c.close() } catch (e: Exception) { /* closing */ }
     }
 }
@@ -1186,7 +1182,7 @@ class RemoteMirror : LensPanels {
 }
 
 // ================================================================== status
-/** What a seam host reports to a non-claiming probe (HANDOFF.md §19.2). */
+/** What a seam host reports to a non-claiming probe. */
 data class SeamStatus(val wantsRadio: Boolean, val driving: Boolean, val line: String = "")
 
 /**
