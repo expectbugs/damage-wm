@@ -10,9 +10,9 @@ import wm.damage.core.util.Log
 
 /*
  * Context for the reader: Damage is Adam's own window manager for his own glasses, phone and PC on his own network.
- * Build S1-1, package P1 (`CONTRACT.md` §2.2, §14 (b) "one core executor per host — not a thread per window"): the
- * one thread every window core's state is written on. Today's single-writer rule (`WindowContract.kt`, "the shell
- * loop only") carried over to the cores: ops, saves and snapshots for the record all run here, one at a time, in the
+ * `CONTRACT.md` §2.2, §14 (b) ("one core executor per host — not a thread per window"): the
+ * one thread every window core's state is written on. The shell's single-writer rule (`WindowContract.kt`, "the shell
+ * loop only") applied to the cores: ops, saves and snapshots for the record all run here, one at a time, in the
  * order they were handed in.
  */
 class CoreExecutor(

@@ -60,7 +60,7 @@ import wm.damage.core.windows.games.roster.Roster
 
 typealias GamesWindow = GamesGlasses
 
-/** The compatibility factory (build S1-5 G, the Feed/Tmux/Music precedent): Games over a record of its own in memory —
+/** The compatibility factory (the Feed/Tmux/Music precedent): Games over a record of its own in memory —
  *  the test sites, `--selfcheck`, `--games-check` and the snapshot's first arrangement build it this way; the hosts build
  *  the presenter over the PC's record or the phone's working copy. */
 fun GamesWindow(text: TextRasterizer, bg: CoroutineScope, worldSeed: Long? = null,
@@ -90,20 +90,20 @@ fun GamesWindow(text: TextRasterizer, bg: CoroutineScope, worldSeed: Long? = nul
  * stops the moment he leaves. That is what makes verdict 30's "no
  * notifications by default" correct rather than a shortcut.
  *
- * Build S1-5 G (the lean spec's §4.4): the world lives in the PC record through [source] (`GamesCore`'s items), read
+ * The world lives in the PC record through [source] (`GamesCore`'s items), read
  * into these objects at the start and whenever the record moves in a way this presenter did not write, and written
  * back at the settle points only (his action, a deal, a hand settled, a tournament's start and end, a refill, a
  * cash-out, a background tournament) — never on a tick. Over the phone's working copy nothing of the world is minted
- * or written until the copy has heard Games from the PC ([WindowSource.heard]): a world minted over his migrated one
- * would reset his bankroll and roster.
+ * or written until the copy has heard Games from the PC ([WindowSource.heard]): a world minted over his own would
+ * reset his bankroll and roster.
  */
 class GamesGlasses(
     private val text: TextRasterizer,
     private val bg: CoroutineScope,
     val core: GamesCore,
     private val source: WindowSource,
-    /** A new world's seed: null (every host) takes it from [clock]; a harness's scripted scene pins it (S1-1 fix round
-     *  1, ruling 1.9: `CLAUDE.md`'s "a scripted scene pins its seed"). */
+    /** A new world's seed: null (every host) takes it from [clock]; a harness's scripted scene pins it
+     *  (`DAILY.md`: "a scripted scene pins its seed"). */
     private val worldSeed: Long? = null,
     /** Injected so a harness can drive the pacer without wall-clock waits. */
     private val clock: () -> Long = { System.currentTimeMillis() },
@@ -139,12 +139,11 @@ class GamesGlasses(
     /** Chips a cash-out took off THIS table (§10.2). Without it the
      *  settlement records the buy-in as a total loss: leaving early with your
      *  stack is not the same as busting out with nothing, and the character
-     *  page's lifetime net said it was (review 2026-09-05). */
+     *  page's lifetime net would say it was. */
     private var myCashedOut = 0
-    /** The fee Adam paid at the door. `castStake` has always carried each
+    /** The fee Adam paid at the door. `castStake` carries each
      *  bot's stake PLUS its fee, and both figures feed the same displayed
-     *  "lifetime net" — leaving Adam's out made his the only one that ignored
-     *  verdict 24's fee (review 2026-09-05). */
+     *  "lifetime net" — leaving Adam's out would make his the only one that ignored verdict 24's fee. */
     private var myFee = 0
     /** Seat → what that bot paid at the door (stake + fee), so the settlement
      *  records a NET lifetime figure rather than a gross one. */
@@ -166,7 +165,7 @@ class GamesGlasses(
      *  come off the table the moment the hand settles (§10.2). */
     private var cashOutPending = false
 
-    // ---- settings (§14; build S1-5 G: record items, `GamesCore.ROWS`) --------
+    // ---- settings (§14; record items, `GamesCore.ROWS`) ----------------------
     /** The rows as last set here or read from the record (absent = the row's default). */
     private val rowValues = HashMap<String, JsonElement>()
     private fun row(id: String): JsonElement = GamesCore.ROW.getValue(id).valueOf(rowValues[id])
@@ -180,7 +179,7 @@ class GamesGlasses(
     private val notifyReturn: Boolean get() = GamesCore.bool(row(GamesCore.NOTIFY_RETURN)) ?: false
     private val heightPref: Int? get() = GamesCore.int(row(GamesCore.SIZE))?.takeIf { it in ShellSettings.HEIGHTS }
 
-    // ---- the record (build S1-5 G) -------------------------------------------
+    // ---- the record ----------------------------------------------------------
     /** Per item, what this presenter last wrote or read (JsonNull = removed): what the next settle point compares. */
     private val held = HashMap<String, JsonElement>()
     /** Per item, the values written here and not yet seen back from the source, oldest first: an echo of one of them
@@ -206,8 +205,8 @@ class GamesGlasses(
     // The 64 px lens holds three lines only at these sizes. Measured on the
     // real rasterizer (Clear Sans, x-height normalised): ink — ascent plus
     // descent — is 27 px at 18 bold, 25 at 17 bold, 23 at 15, 20 at 13 and 17
-    // at 11, so 18/15/13 at 6/30/46 could not fit and the third line landed on
-    // the second and on the lens rule (first live session, 2026-09-04).
+    // at 11, so 18/15/13 at 6/30/46 cannot fit: the third line lands on the
+    // second and on the lens rule.
     private val fLensHead = FontSpec(Face.SYSTEM, 17, bold = true)
     private val fLensBody = FontSpec(Face.SYSTEM, 13)
     private val fLensTail = FontSpec(Face.SYSTEM, 11)
@@ -217,10 +216,9 @@ class GamesGlasses(
     override val preferredHeight: Int? get() = heightPref
 
     // ---- test/harness reach -------------------------------------------------
-    // The `Shell.menuLabels` precedent (2026-09-03): a script must be able to
-    // ASK what the table is doing rather than infer it from pixels — counting
-    // notches and reading renders is how five tests broke silently when one
-    // menu row moved.
+    // As `Shell.menuLabels`: a script must be able to ASK what the table is
+    // doing rather than infer it from pixels — a test that counts notches and
+    // reads renders breaks silently when one menu row moves.
     val tableRunning: Boolean get() = table != null
     val isMyTurn: Boolean get() = table?.view()?.toAct == mySeat
     val handIsComplete: Boolean get() = table?.view()?.result != null
@@ -252,14 +250,14 @@ class GamesGlasses(
 
     /**
      * Invalidate the decision in flight. 🔴 The generation bump and the
-     * `thinking` flag go TOGETHER (review §28 #1): whoever bumps the
+     * `thinking` flag go TOGETHER: whoever bumps the
      * generation owns the next pump, so the flag it cleared can be re-armed
-     * at once. An earlier version bumped the generation here and left the
-     * stale completion to clear the flag — and that completion, seeing the
-     * bumped generation, returned without pumping. Back out of the table and
+     * at once. A bump here that left the stale completion to clear the
+     * flag would stall: that completion, seeing the
+     * bumped generation, returns without pumping. Back out of the table and
      * come straight back inside one bot's pace, or leave for another window
-     * and return, and the table sat on "Roy G. …" until a tap, which then
-     * SKIPPED the pacing for the rest of the street.
+     * and return, and the table would sit on "Roy G. …" until a tap, which then
+     * would SKIP the pacing for the rest of the street.
      */
     private fun cancelPacer() {
         pacerGen++
@@ -276,14 +274,14 @@ class GamesGlasses(
      * The line box of a document, from the MEASURED ink of the TALLEST face
      * it draws with (the Torrents/Files rule).
      *
-     * 🔴 It read `metrics(f).lineHeight`, which is NOT the ink: for Clear Sans
+     * 🔴 Not `metrics(f).lineHeight`, which is NOT the ink: for Clear Sans
      * the reported line height is one to two rows SHORTER than ascent+descent
      * (13 px inks 20 in a 19 px line, 16 inks 24 in 23), and these documents
-     * mix a 17 px bold heading into a 13/16 px body. Every line therefore drew
+     * mix a 17 px bold heading into a 13/16 px body. Every line would draw
      * 3-8 px past its own line rect — and `Shell.paintDocSlice` renders each
-     * line into a buffer exactly one line box tall, so the first scroll chopped
-     * the descenders off every row and the settle repaint baked the chop in
-     * (review §30). A rect a paint returns is a promise: size it from the ink.
+     * line into a buffer exactly one line box tall, so the first scroll would chop
+     * the descenders off every row and the settle repaint would bake the chop in.
+     * A rect a paint returns is a promise: size it from the ink.
      */
     private fun docLineH(vararg faces: FontSpec): Int =
         ((faces.maxOf { ink(it) } + 3) / 2) * 2
@@ -296,7 +294,7 @@ class GamesGlasses(
 
     // ================================================================ lifecycle
     override fun onRegistered(ctx: ShellServices) {
-        // 🔴 NO world seeding here: a world is minted only at an activation whose source has heard Games (S1-5 G),
+        // 🔴 NO world seeding here: a world is minted only at an activation whose source has heard Games,
         // never against a record that has not arrived — 35 characters against a fresh clock seed, then the record's
         // own landing beside them, is free money on every start. The record is read here when it is in.
         services = ctx
@@ -311,9 +309,8 @@ class GamesGlasses(
             loadRecord(source.state())
             seedWorld()
         }
-        // Adam's rule, 2026-09-04 (HOLDEM.md §3, verdict 35): "Going to Games
-        // from the switcher should auto-resume… Going to Games from Main
-        // should present the Games List."
+        // HOLDEM.md §3, verdict 35: from the switcher, Games resumes; from
+        // Main, it shows the Games list
         if (from == ActivationSource.MAIN) goRoot()
         if (level == Level_.TABLE) pump()
     }
@@ -333,8 +330,7 @@ class GamesGlasses(
         openChar = null
         // the root LIST, from its first row — coming in from Main and landing
         // on Bankroll because that is where the cursor was left is not
-        // "present the Games List" (first live session, 2026-09-04). The
-        // Reader precedent resets its folder and cursor the same way.
+        // showing the Games list. Reader resets its folder and cursor the same way.
         gamesModel.cursor = 0
         standFrom = null
         cancelPacer()
@@ -352,7 +348,7 @@ class GamesGlasses(
         persist()
     }
 
-    // ================================================================ the record (build S1-5 G)
+    // ================================================================ the record
     /** True until the source has heard Games: the world is neither minted nor written, and the window says so. */
     private val waiting: Boolean get() = !source.heard()
 
@@ -374,7 +370,7 @@ class GamesGlasses(
     }
 
     /** The record moved (on the loop): every item this presenter did not write is read into the objects; a table that
-     *  arrives void the decision in flight and is pumped once the level is reconciled (review §28 #1). */
+     *  arrives void the decision in flight and is pumped once the level is reconciled. */
     private fun fromRecord(state: WindowState, keys: Set<String>) {
         if (!source.heard()) return
         if (!loaded) {
@@ -457,7 +453,7 @@ class GamesGlasses(
         return out
     }
 
-    /** A settle point (the spec's §3): every world item that differs from what was last written or read is written,
+    /** A settle point: every world item that differs from what was last written or read is written,
      *  and an item the world no longer holds is removed. Nothing until the source has heard Games. */
     private fun persist() {
         if (waiting || !loaded) return
@@ -523,7 +519,7 @@ class GamesGlasses(
     }
 
     override fun summary(): Summary {
-        // cheap and side-effect-free (WINDOWS.md §1): cached state only; S1-5 G: the card's function (one description)
+        // cheap and side-effect-free (WINDOWS.md §1): cached state only; the card's function (one description)
         if (waiting) return Summary(WAITING, detail = "until the phone has the PC's record")
         return GamesCore.summaryOf(bankroll, table, mySeat)
     }
@@ -639,7 +635,7 @@ class GamesGlasses(
     }
 
     private fun commitGames(i: Int) {
-        // S1-5 G: nothing of the world is shown or played before the record has it
+        // nothing of the world is shown or played before the record has it
         if (waiting && gamesRows().getOrNull(i) != GRow.SettingsRow) { setNotice(WAITING); return }
         when (gamesRows().getOrNull(i)) {
             GRow.Holdem -> {
@@ -648,7 +644,7 @@ class GamesGlasses(
             }
             GRow.Standings -> { standFrom = Level_.GAMES; level = Level_.STANDINGS; standModel.cursor = 0 }
             GRow.BankrollRow -> { level = Level_.BANKROLL; bankDoc.topLine = 0; bankCache = null }
-            // §16.1: the row promises the GAMES category, so it deep-links to
+            // the row promises the GAMES category, so it deep-links to
             // it. Landing on whatever category Settings was last left in is
             // the same surprise the activation rule exists to remove.
             GRow.SettingsRow ->
@@ -700,8 +696,8 @@ class GamesGlasses(
         }
     }
 
-    /** The lens ladder's second and third lines from the MEASURED ink (review
-     *  §29): the design's 28 / 48 at 100 %, lower as the app face grows, so a
+    /** The lens ladder's second and third lines from the MEASURED ink: the
+     *  design's 28 / 48 at 100 %, lower as the app face grows, so a
      *  line is never drawn through the one above it. */
     private fun lens2(): Int = Draw.lineBelow(tx, fLensHead, LENS_1, LENS_2)
     private fun lens3(l2: Int = lens2()): Int = Draw.lineBelow(tx, fLensBody, l2, LENS_3)
@@ -770,7 +766,7 @@ class GamesGlasses(
             "Sit down")) { startTournament(spec, entry) }
     }
 
-    /** POP P4s: this window's confirms (D96; Games' core has no action list: whether each asks is here). */
+    /** This window's confirms (Games' core has no action list: whether each asks is here). */
     private fun ask(c: Confirm, act: () -> Unit): Boolean =
         services.ask(this, c, act).also { if (!it) setNotice("could not open the confirm") }
 
@@ -913,8 +909,7 @@ class GamesGlasses(
         val seat = v.toAct ?: return
         if (seat == mySeat) {
             // your turn: the "who just acted" highlight belongs to the pacer,
-            // and leaving it lit marks a folded seat as live under your own
-            // decision (the first table render, 2026-09-04)
+            // and leaving it lit marks a folded seat as live under your own decision
             acting = null
             skipping = false
             revealed = v.board.size
@@ -1114,13 +1109,12 @@ class GamesGlasses(
      * 16–80 ms `maybeBackground` already spends on this same loop, and far
      * less than one frame costs to push.
      *
-     * An earlier version handed it to a background coroutine on the belief
-     * that it took "seconds". It does not, and the coroutine opened two real
-     * defects (review pass 5, 2026-09-04): sitting down at a NEW table inside
-     * the hand-off window had its `cast` and stakes cleared out from under it
+     * Not on a background coroutine: it does not take seconds, and a
+     * coroutine would open two defects: sitting down at a NEW table inside
+     * the hand-off window would have its `cast` and stakes cleared out from under it
      * by the OLD table's settlement, and a shell restart inside that window
-     * lost the whole prize pool — the seats' buy-ins had already left their
-     * bankrolls and nothing was left to pay them from.
+     * would lose the whole prize pool — the seats' buy-ins have already left their
+     * bankrolls and nothing is left to pay them from.
      */
     private fun playOutWithoutMe(t: HoldemTable) {
         cancelPacer()
@@ -1150,9 +1144,9 @@ class GamesGlasses(
         // 🔴 A PLACE FOR EVERY SEAT, never "unfinished means first". Normally
         // exactly one seat has no finishing order — the winner — but a table
         // that stopped early (a `playOut` that reported a stall) leaves
-        // several, and `finishPlace(s) ?: 1` then handed EACH of them first
+        // several, and `finishPlace(s) ?: 1` would hand EACH of them first
         // place and the whole prize with it: money printed and careers
-        // left inconsistent on an error path (review pass 3, 2026-09-04). Ranking the
+        // left inconsistent on an error path. Ranking the
         // survivors by chips gives one winner in both cases, so the prize
         // moves exactly once and the economy stays conserved.
         val placeOf = placesFor(t, v)
@@ -1178,8 +1172,8 @@ class GamesGlasses(
             if (place == 1) c.career.wins++
             // the NET, not the gross: what came back minus what went in at the
             // door, exactly as `Background.settle` records it. Passing the
-            // gross prize for a win and 0 for a loss made every bot who ever
-            // sat with Adam show a rising lifetime net (review pass 3).
+            // gross prize for a win and 0 for a loss would make every bot who
+            // ever sat with Adam show a rising lifetime net.
             Mood.afterTournament(c, place, fieldSize,
                 (if (place == 1) prize else 0) - (castStake[s] ?: 0))
         }
@@ -1199,7 +1193,7 @@ class GamesGlasses(
             "${if (winner == seat) "you" else field[winner]?.name ?: "?"} took ${Money.fmt(prize)}")
         // only the CURRENT table's state is reset. A settlement that arrives
         // for a table Adam has already left behind must not empty the cast of
-        // the one he is sitting at (review pass 5, 2026-09-04).
+        // the one he is sitting at.
         val wasCurrent = table == null || table === t
         if (table === t) table = null
         if (wasCurrent) {
@@ -1266,8 +1260,7 @@ class GamesGlasses(
      * structurally mutates the roster — new births, characters moving between
      * lives — and doing that on a background thread while the loop paints the
      * standings or reads a summary is a `ConcurrentModificationException`
-     * inside a paint, which is the L1 class this project has met before.
-     * Measured cost: 16–80 ms, once every [BG_EVERY] hands of Adam's. The
+     * inside a paint. Measured cost: 16–80 ms, once every [BG_EVERY] hands of Adam's. The
      * design's "the CPU spends none" is about WALL CLOCK — he is thinking —
      * and a frame here already costs 100–140 ms.
      *
@@ -1376,9 +1369,8 @@ class GamesGlasses(
         val t = table ?: return
         val min = t.minRaiseTo()
         val max = t.maxRaiseTo()
-        // the verb follows the bet on the table here too (review §29, the
-        // live walk): the keyboard read "raise to" over a checked-through
-        // flop, where the confirm it leads to says "Bet"
+        // the verb follows the bet on the table here too: the keyboard must not read
+        // "raise to" over a checked-through flop, where the confirm it leads to says "Bet"
         val verb = if (t.view().currentBet > 0) "raise to" else "bet"
         val ok = services?.openKeyboard(KeyboardSurface.Spec(
             title = "$verb ${Money.fmt(min)}-${Money.fmt(max)}", initial = min.toString(),
@@ -1417,7 +1409,7 @@ class GamesGlasses(
 
     private fun commitAction(a: ActionLevel.Action) {
         val t = tableNow() ?: return
-        // the engine plays an act for the seat to act: on a table written by another surface that can be a bot's (P4a-V2, 1)
+        // the engine plays an act for the seat to act: on a table written by another surface that can be a bot's
         if (t.view().toAct != mySeat) { setNotice("wait for your turn — nothing was played"); return }
         try {
             when (a.kind) {
@@ -1471,10 +1463,9 @@ class GamesGlasses(
         // 🔴 every other case is a LIVE hand and is folded first — including a
         // hand nothing has been put into yet. `contributed == 0` is the
         // commonest spot at the table (first to act, preflop, out of the
-        // blinds) and an earlier version short-circuited on it straight into
-        // `cashOut`, which refuses a live hand: the row confirmed and then
-        // printed an error, which is the same unreachable-row defect the first
-        // live session found one branch over (review pass 3, 2026-09-04).
+        // blinds), and a short-circuit on it straight into `cashOut`, which
+        // refuses a live hand, would have the row confirm and then print an
+        // error: a row that can never succeed.
         if (!v.seats[mySeat].folded) {
             if (v.toAct != mySeat) {
                 setNotice("wait for your turn to fold, then you can leave")
@@ -1648,7 +1639,7 @@ class GamesGlasses(
         line("")
         line("The pool is shared by every betting game.", fDoc, Level.DIM)
         // "puts you back to" reads as a top-up; it SETS the cash, and above
-        // the base that takes money away (review pass 5, 2026-09-04)
+        // the base that takes money away
         line("Refill sets the cash to ${Money.fmt(Bankroll.BASE)}", fDoc, Level.DIM)
         line("and adds one to the Loser Count.", fDoc, Level.DIM)
         line("")
@@ -1662,8 +1653,8 @@ class GamesGlasses(
         val acts = ArrayList<() -> Unit>()
         items.add(MenuSurface.Item("Close")); acts.add { }
         // both halves must fit the 248 px box — the detail is capped at half of
-        // it, and "Refill to $1,000 / Loser Count 1 -> 2" elided BOTH (first
-        // live session, 2026-09-04). The amount rides the detail, once.
+        // it, and "Refill to $1,000 / Loser Count 1 -> 2" would elide BOTH.
+        // The amount rides the detail, once.
         items.add(MenuSurface.Item("Refill",
             "${Money.fmt(Bankroll.BASE)} · count ${bankroll.loserCount + 1}"))
         acts.add { confirmRefill() }
@@ -1678,7 +1669,7 @@ class GamesGlasses(
     private fun askRefill(title: String, cancel: String = "Cancel"): Boolean {
         // 🔴 a refill SETS the cash to the base, so above it the money goes
         // DOWN. "Refill to $1,000?" over $3,400 reads like a top-up and is
-        // not one (review pass 3, 2026-09-04) — the confirm says which way.
+        // not one — the confirm says which way.
         val cash = bankroll.cash
         val over = cash - Bankroll.BASE
         return ask(Confirm(title, "Your cash goes from ${Money.fmt(cash)} to ${Money.fmt(Bankroll.BASE)}" +
@@ -1712,7 +1703,7 @@ class GamesGlasses(
         out.add(DocLine("hand ${v.handNo + 1} · ${t.spec.label} · " +
             "blinds ${Money.fmt(v.sb)}/${Money.fmt(v.bb)}", fHead, Level.HEAD))
         // the doc rhythm is one fSmall line; a taller header needs the spacer
-        // or the first entry crowds it (first live session, 2026-09-04)
+        // or the first entry crowds it
         out.add(DocLine("", fSmall, Level.DIM))
         for (l in v.history) out.add(DocLine(l, fSmall, Level.BODY))
         v.result?.let { out.add(DocLine(it.line, fSmall, Level.HEAD)) }
@@ -1732,7 +1723,7 @@ class GamesGlasses(
     override fun appSettings(): List<HostSetting> = settingsRows
 
     // ================================================================ persistence
-    /** The view only (S1-5 G): the world and the rows are the record's. */
+    /** The view only: the world and the rows are the record's. */
     override fun saveState(): JsonObject = buildJsonObject {
         put("level", level.name)
         put("gamesCursor", gamesModel.cursor)
@@ -1770,7 +1761,7 @@ class GamesGlasses(
     }
 
     /** A restored level that no longer has anything under it falls back rather
-     *  than showing a bare surface forever (WINDOWS.md §5, the §25 #7 trap). */
+     *  than showing a bare surface forever (WINDOWS.md §5). */
     private fun reconcileLevel() {
         if (level == Level_.TABLE && table == null) level = Level_.GAMES
         if (level == Level_.HISTORY && table == null) level = Level_.GAMES
@@ -1803,19 +1794,19 @@ class GamesGlasses(
 
     companion object {
         /** The three-line lens ladder, in pixels from the lens top — the
-         *  DESIGN at 100 %, and the floors of `lens2()` / `lens3()` (review
-         *  §29). Measured: 17 bold inks 25 px, 13 inks 20 and 11 inks 17, so
+         *  DESIGN at 100 %, and the floors of `lens2()` / `lens3()`. Measured:
+         *  17 bold inks 25 px, 13 inks 20 and 11 inks 17, so
          *  2 / 28 / 48 sets every ascent inside the 64 px box; the third line
          *  is drawn at 46 where the PC's metrics need it (`Draw.insideBand`;
          *  the phone's box is whole at 48), so that its whole glyph box is
-         *  inside too and it is text on text rows (C4 K4d). */
+         *  inside too and it is text on text rows. */
         const val LENS_1 = 2
         const val LENS_2 = 28
         const val LENS_3 = 48
         /** Adam's own character id (verdict 25: he is a roster character). */
         const val ME = "you"
 
-        /** What the window says until its source has heard Games (S1-5 G). */
+        /** What the window says until its source has heard Games. */
         const val WAITING = "Games waits for the PC's copy"
 
         /** §7.5's ratio in practice: one background tournament every N hands
