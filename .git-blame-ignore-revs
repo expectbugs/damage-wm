@@ -1,7 +1,7 @@
-# Shell.kt cut into files of its package by tools/move_functions.py (CLEANUP.md, step 3): only the place of the code changed
+# Shell.kt's private functions moved into the Shell<Part>.kt files of its package: only the place of the code changed
 153000e0fbc081f4f11dd87652d2bd0860e16f09
 
-# The history taken out of the comments of main code (CLEANUP.md, step 5): comments only, proven by tools/comment_only_diff.py
+# The history taken out of the comments of main code: comments only, proven by tools/comment_only_diff.py
 a86579be3ed1988efd605f536418b83107d945ad
 065bfaf8e9468cecf0fa6e0afafe87d1f30bd063
 9182fbf7cac61bf814b753696e4f84223571055e
