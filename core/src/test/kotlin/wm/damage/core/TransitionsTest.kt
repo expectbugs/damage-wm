@@ -286,11 +286,11 @@ class TransitionsTest {
         for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
             table.append("$len ms | ")
             table.append(wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.joinToString(" | ") { f ->
-                val t = Transitions.timing(len, f); "${2 * t.halfMs} (${t.steps} × ${t.period})" })
+                val t = Transitions.timing(len, f); "${t.wholeMs} (${t.steps} × ${t.period})" })
             table.append("\n")
         }
         println("X2P2 item 7, what each length and frame count plays (the same at every height):\n$table")
-        assertEquals(796L, 2 * Transitions.timing(800, 4).halfMs, "the review's example: 800 ms at 4 frames plays 796 ms since A1Y (4 × 102 a half: the frames gave), 500 before")
+        assertEquals(796L, Transitions.timing(800, 4).wholeMs, "the review's example: 800 ms at 4 frames plays 796 ms since A1Y (4 × 102 a half: the frames gave), 500 before")
     }
 
     /**
@@ -351,7 +351,7 @@ class TransitionsTest {
                     // the step fit's own period at this height (the fit's form: 0.5 ms + the measured rate per pixel)
                     val t = rule(e, len, f, h, 0, periodOf(0.5 + (ms - 0.5) * (Geometry.PANEL_W.toDouble() * h) / (640.0 * 352)))
                     if (h == 352) assertTrue(t.period * 1000.0 / 1024 >= ms * 1.10, "${e.label} at $len ms / $f: P ${t.period} under ${ms} ms + 10 %")
-                    "${if (t == base) "" else "${base.steps}×${base.period} → "}${t.steps}×${t.period} = ${2 * t.halfMs} ms"
+                    "${if (t == base) "" else "${base.steps}×${base.period} → "}${t.steps}×${t.period} = ${t.wholeMs} ms"
                 }
                 table.append("$len / ${if (f == 0) "Auto" else "$f"} | ${cells.joinToString(" | ")}\n")
             }
@@ -378,7 +378,7 @@ class TransitionsTest {
                     // C4 K3b (D46 item 7): under Auto the seven are not held at 16 frames — never fewer steps than the cap
                     // gives, and the length still holds (each period rounded to whole ticks: under a ms a step, both halves)
                     assertTrue(t.steps >= base.steps, "${e.label} at $len ms, Auto: ${t.steps} steps under the cap's ${base.steps}")
-                    assertTrue(Math.abs(2.0 * t.halfMs - len) <= t.steps, "${e.label} at $len ms, Auto: ${t.steps}×${t.period} plays ${2 * t.halfMs} ms")
+                    assertTrue(Math.abs(t.wholeMs.toDouble() - len) <= t.steps, "${e.label} at $len ms, Auto: ${t.steps}×${t.period} plays ${t.wholeMs} ms")
                 } else assertEquals(base, t, "${e.label} keeps its timing")
             }
         println("X1MX2 item 3 and X2MX2 item 1, Warp's and Flip's timings (352 measured, the other heights modeled):\n$table")
@@ -942,9 +942,9 @@ class TransitionsTest {
             val half = len * 1.024 / 2
             // both halves together (a §12 effect's halves take their own steps), within a tick a step
             fun check(what: String, t: Transitions.Timing) {
-                val f = t.outSteps + t.steps
-                if (t.period !in wm.damage.core.wire.CfwModes.MOTION_PERIODS || Math.abs(f.toDouble() * t.period - 2 * half) > f)
-                    off += "$what, $len ms / ${if (f == 0) "Auto" else "$f"}: ${t.steps} × ${t.period} plays ${2 * t.halfMs} ms"
+                val n = t.outSteps + t.steps
+                if (t.period !in wm.damage.core.wire.CfwModes.MOTION_PERIODS || Math.abs(n.toDouble() * t.period - 2 * half) > n)
+                    off += "$what, $len ms / ${if (f == 0) "Auto" else "$f"}: ${t.outSteps} + ${t.steps} × ${t.period} plays ${t.wholeMs} ms"
             }
             check("the setting's timing", Transitions.timing(len, f))
             for (e in Transitions.Effect.entries.filter { it !in fitted }) for (h in listOf(288, 352, 416, 480))
@@ -1255,5 +1255,12 @@ class TransitionsTest {
         assertEquals(c3 + listOf("Select · Melt", "Select · Wobble"), names(0xdff or DamageMsg.FEATURE_FLOW))
         assertEquals(c3 + listOf("Select · Melt", "Select · Wobble", "Select · Fire"), names(0x11fdff))
         assertEquals(c3, names(0xdff or DamageMsg.FEATURE_BURN), "bit 16 needs bit 14")
+        // the tier's row reads what plays: checks of effects the session does not offer play the tier's default
+        fun select(features: Int, checks: List<String>) = wm.damage.core.shell.SettingsWindow(FakeText(), { st.withTier(Transitions.Tier.SELECT, effects = checks) }, {},
+            bindBuild = { true }, effectsInForce = { true }, effectFeatures = { features }).rowsForTest("Animations").first { it.first == "Select" }.second
+        assertEquals("Depth", select(0xdff, listOf("melt", "fire")), "no check offered: Depth plays")
+        assertEquals("Wobble", select(0xdff or DamageMsg.FEATURE_FLOW, listOf("wobble", "fire")), "Fire left out: Wobble plays")
+        assertEquals("Melt", select(0x11fdff, listOf("melt")))
+        assertEquals("None", select(0xdff, emptyList()), "none checked: nothing plays")
     }
 }

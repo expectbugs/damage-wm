@@ -599,6 +599,20 @@ class TransitionShellTest {
             assertTrue(n.any { it.startsWith("owed: Select $e over") }, "$e plays: $n")
             assertTrue(n.none { "refused" in it || "left out" in it }, "$e: $n")
         } finally { r.close() } }
+        // the journal names the form that plays: a Back plays Melt's forward form, and the line of an act whose pick left
+        // Fire out (bit 14 without bit 16) names that form too
+        Rig(features = 0xdff or wm.damage.core.wire.DamageMsg.FEATURE_FLOW, stage = 5).let { r -> try {
+            r.up(only("melt", "fire"))
+            selectAndSettle(r)
+            r.doubleTap()
+            r.until("back on Main") { r.onLoop { r.shell.currentWindowId() } == null }
+            r.until("the Back ends") { r.notes("transition").count { it.startsWith("owed: ") } == 2 && r.onLoop { r.shell.transitionPhaseForTest() } == null }
+            r.settle("Back")
+            val n = r.notes("transition")
+            assertTrue(n.any { it.startsWith("owed: Back Melt over") }, "the Back's forward form: $n")
+            assertTrue(n.any { it.startsWith("left out of this act's pick: Fire (") && it.endsWith(" — Back Melt plays") }, "$n")
+            assertTrue(n.none { "reversed" in it }, "no line names a reversed form: $n")
+        } finally { r.close() } }
     }
 
     private suspend fun selectAndSettle(r: Rig) {
@@ -779,7 +793,7 @@ class TransitionShellTest {
             val imgs = right(r)
             assertTrue(imgs.any { img -> subs(img).let { s -> s.size == 2 && closeOf(s[0], 2) && closeOf(s[1], 3) } }, "CLOSE 2 and CLOSE 3 in one image")
             val t = wm.damage.core.motion.Transitions.timing(450, 10)
-            assertTrue(took >= 2 * t.halfMs, "the deadline is past the nominal end: $took ms")
+            assertTrue(took >= t.wholeMs, "the deadline is past the nominal end: $took ms")
             r.assertOracle("after the deadline")
         } finally { r.close() }
     }

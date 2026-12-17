@@ -50,8 +50,7 @@ object TransitionRehearsal {
                      *  14–16 (the shell offers one only where they are reported, §12.11). */
                     val features: Int = if (effect.needs == 0) C3_FEATURES else C5D_FEATURES)
 
-    /** C3's DamageCaps features (bit 11, EFFECTS), and the candidate `anim1` image's (bits 14–16 and 20, `FIRMWARE.md`
-     *  §12.10). */
+    /** C3's DamageCaps features (bit 11, EFFECTS), and a build's with bits 14–16 and 20 (`FIRMWARE.md` §12.10). */
     const val C3_FEATURES = 0xdff
     const val C5D_FEATURES = 0x11fdff
 

@@ -111,8 +111,6 @@ internal fun Shell.transitionAct(before: ScreenKey, tier: wm.damage.core.motion.
     val pool = ids.mapNotNull { wm.damage.core.motion.Transitions.Effect.of(it) }.toMutableList()
     val leftOut = ArrayList<String>()
     for ((e, why) in before.leftOut) if (pool.remove(e)) leftOut += "${e.label} ($why)"
-    // the act's own read: an effect the pick before the handler did not judge (or a session that changed since)
-    pool.removeAll { e -> unoffered(st, e)?.let { why -> leftOut += "${e.label} ($why)"; true } ?: false }
     var next = before.pick
     var run: TransitionRun? = null
     var what = ""
@@ -120,7 +118,7 @@ internal fun Shell.transitionAct(before: ScreenKey, tier: wm.damage.core.motion.
         val effect = next?.takeIf { it in pool }
             ?: if (pool.isNotEmpty()) pool[transitionRandom.nextInt(pool.size)] else wm.damage.core.motion.Transitions.defaultsOf(tier).first()
         next = null
-        what = "${tier.word} ${effect.label}${if (reversed) " reversed" else ""}"
+        what = "${tier.word} ${effect.label}${if (reversed && !effect.forwardOnly) " reversed" else ""}"   // a §12 effect plays its forward form
         try {
             run = transitionRunOf(st, tier, effect, reversed, area, at4, k, tagOut, tagIn, before, plane)
         } catch (e: wm.damage.core.geom.LintError) {

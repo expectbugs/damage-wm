@@ -85,8 +85,8 @@ object Transitions {
                       /** The out half's steps where they differ from the in half's [steps] (the §12 effects' share,
                        *  [timingFor]); every other effect plays [steps] in both halves. */
                       val outSteps: Int = steps) {
-        /** The half's nominal length in ms (T steps at P ticks; a tick is 1/1024 s). */
-        val halfMs: Long get() = steps.toLong() * period * 1000L / 1024
+        /** The act's nominal length in ms: both halves' steps at P ticks (a tick is 1/1024 s). */
+        val wholeMs: Long get() = (outSteps + steps).toLong() * period * 1000L / 1024
     }
 
     /** As `MOTION.md` §7 has it ("a transition always plays in full at the tier's length — the
@@ -301,9 +301,9 @@ object Transitions {
             emblem ?: throw LintError("The Batman: the emblem block is not on the glasses"))
         if (effect == Effect.CRT) return crt(effects, reversed, area, timing, at4, room, plane)
         // §12.11: Back and leaving the clock play the forward form; the act's seed makes the profiles
-        if (effect == Effect.MELT) return melt(effects, reversed, area, timing, at4, room, seed)
-        if (effect == Effect.WOBBLE) return wobble(effects, reversed, area, timing, at4, room)
-        if (effect == Effect.FIRE) return fire(effects, reversed, area, timing, at4, room, seed)
+        if (effect == Effect.MELT) return melt(effects, area, timing, at4, room, seed)
+        if (effect == Effect.WOBBLE) return wobble(effects, area, timing, at4, room)
+        if (effect == Effect.FIRE) return fire(effects, area, timing, at4, room, seed)
         if (effect == Effect.MATRIX) return matrix(effects, reversed, area, timing, at4, room, seed, glyphs, plane, start)
         if (effect == Effect.ENCODE) return encode(effects, reversed, area, timing, at4, room, seed,
             glyphs ?: throw LintError("Encode: no cells were recorded for it"))
@@ -637,7 +637,7 @@ object Transitions {
      * screen at rest coming up from black over [RAMP_STEPS] steps (0x10) while the picture runs off. Each column pair
      * moves rigidly (no stretch, §12.16). Back and leaving the clock play this forward form.
      */
-    private fun melt(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
+    private fun melt(effects: Motion.Effects, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
         val n0 = timing.outSteps; val n1 = timing.steps
         val end = 2 * area.h
         val curve = power(end.toDouble(), n0 + n1, 2.0)
@@ -656,7 +656,7 @@ object Transitions {
             }
         } }
         off += words(inn.bytes.size)
-        return Built(Effect.MELT, reversed, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+        return Built(Effect.MELT, false, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
     }
 
     /**
@@ -670,7 +670,7 @@ object Transitions {
      * bottom, f [WOBBLE_SWAY_PX] → 0 through [wobbleTable] — the landed screen sways like jelly, its base still, and
      * settles. Back and leaving the clock play this forward form.
      */
-    private fun wobble(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int): Built {
+    private fun wobble(effects: Motion.Effects, area: Rect, timing: Timing, at4: Int, room: Int): Built {
         val n0 = timing.outSteps; val n1 = timing.steps
         val move = Math.round(n1 * WOBBLE_MOVE_SHARE).toInt().coerceIn(1, maxOf(1, n1 - 1))
         val sway = n1 - move
@@ -681,8 +681,8 @@ object Transitions {
         val flat = Motion.Profile(off, intArrayOf(4095)).also { off += words(it.bytes.size) }
         val outE = Motion.Ease.Table(off, split(curve, 0, n0, 0, mid)).also { off += words(it.record.size) }
         val inE = Motion.Ease.Table(off, split(curve, n0, move, mid, drop)).also { off += words(it.record.size) }
-        val swayP = if (sway == 0) null else Motion.Profile(off, intArrayOf(4095, 0)).also { off += words(it.bytes.size) }
-        val swayE = if (sway == 0) null else Motion.Ease.Table(off, wobbleTable(sway)).also { off += words(it.record.size) }
+        val swayP = Motion.Profile(off, intArrayOf(4095, 0)).also { off += words(it.bytes.size) }
+        val swayE = Motion.Ease.Table(off, wobbleTable(sway)).also { off += words(it.record.size) }
         val out = half("out") { Motion.program2(off, effects, own = true) {
             track(area, Motion.Backdrop.None) { flow(Motion.LAYER_OLD, n0, flat, outE, f0 = 0, f1 = mid) }
         } }
@@ -690,15 +690,15 @@ object Transitions {
         val inn = half("in") { Motion.program2(off, effects, own = true, land = true) {
             track(area, Motion.Backdrop.None) {
                 flow(Motion.LAYER_OLD, move, flat, inE, f0 = mid, f1 = drop, vacate = Motion.VACATE_ATTACHED, ramp = minOf(WOBBLE_RAMP_STEPS, move))
-                if (sway > 0) wait(sway)
+                wait(sway)
             }
-            if (swayP != null && swayE != null) track(area, Motion.Backdrop.Level(0)) {
+            track(area, Motion.Backdrop.Level(0)) {
                 wait(move)
                 flow(Motion.LAYER_NEW, sway, swayP, swayE, f0 = WOBBLE_SWAY_PX, f1 = 0, axis = Motion.AXIS_H)
             }
         } }
         off += words(inn.bytes.size)
-        return Built(Effect.WOBBLE, reversed, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+        return Built(Effect.WOBBLE, false, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
     }
 
     /**
@@ -710,7 +710,7 @@ object Transitions {
      * [RAMP_STEPS] steps (0x10) — the front with its tongues and char burns up through the old screen and off the top.
      * Above the char each half leaves the panel's picture. Back and leaving the clock play this forward form.
      */
-    private fun fire(effects: Motion.Effects, reversed: Boolean, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
+    private fun fire(effects: Motion.Effects, area: Rect, timing: Timing, at4: Int, room: Int, seed: Int): Built {
         val n0 = timing.outSteps; val n1 = timing.steps
         val top = area.h + FIRE_SCORCH
         val curve = power(top.toDouble(), n0 + n1, 2.0)
@@ -731,7 +731,7 @@ object Transitions {
             track(area, Motion.Backdrop.None) { flame(n1, inE, mid, top - mid, Motion.VACATE_NEW, minOf(RAMP_STEPS, n1)) }
         } }
         off += words(inn.bytes.size)
-        return Built(Effect.FIRE, reversed, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
+        return Built(Effect.FIRE, false, area, timing, out, inn, at4, blobOf(at4, off, room, out, inn))
     }
 
     /** One curve over [steps] steps, F(s) = [end]·(s / steps)^[pow]. */

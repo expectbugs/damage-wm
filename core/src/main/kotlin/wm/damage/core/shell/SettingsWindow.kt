@@ -228,7 +228,10 @@ class SettingsWindow(
     private var tierRows: Pair<Int, List<Entry>>? = null
     private fun tierRowsFor(features: Int): List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
         val offered = wm.damage.core.motion.Transitions.offered(t, features)
-        Entry(t.title, { checked(offered.filter { it.id in get().effectsOf(t) }.map { it.label }) }, null, sub = listOf(
+        // the row reads what plays: the checked effects this session offers; checks of none it offers play the tier's default
+        Entry(t.title, { val ids = get().effectsOf(t)
+            checked(offered.filter { it.id in ids }.ifEmpty { if (ids.isEmpty()) emptyList() else wm.damage.core.motion.Transitions.defaultsOf(t) }.map { it.label })
+        }, null, sub = listOf(
             Entry("${t.title} length", {
                 val l = get().lengthOf(t)
                 "$l ms" + if (l == ShellSettings().lengthOf(t)) " (default)" else ""
