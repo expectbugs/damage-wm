@@ -938,7 +938,6 @@ class ConformanceVectorTest {
         // SV-083: the transitions, then Main's scroll effects and the notice's programs ([ShipVectors.acts])
         val specs = ShipVectors.acts().filter { s -> only == null || only.any { it in s.name } }
         val problems = ArrayList<String>()
-        val trMoved = ArrayList<String>()
         if (dump == null && only == null) {
             val files = vectorFiles(vectorDir()).map { it.fileName.toString().removeSuffix(".json") }.filter { it.startsWith(ShipVectors.PREFIX) || it.startsWith(ShipVectors.PREFIX6) }.toSet()
             for (n in files - specs.map { it.name }.toSet()) problems += "$n: a ship vector no spec makes"
@@ -985,13 +984,9 @@ class ConformanceVectorTest {
             // FIT-L, stage A1F's for the act A1's new tier rows moved with stage A2's fill, and stage MK's for the K line's
             // stage-6 acts A1's count moved with MK's post-fill step: their inputs are written again, so they are compared
             // as every act is)
-            // the acts the Trails row moved ([SHIP_TR_MOVED]) are excused while their new inputs wait for the fork's runner; one
-            // that no longer differs from its file makes the exception stale
-            if (spec.name in SHIP_TR_MOVED) { if (want == now) problems += "${spec.name}: equal to its file — SHIP_TR_MOVED is stale, remove it" else trMoved += spec.name }
-            else if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
+            if (want != now) problems += "${spec.name}: the program bytes the shell sends today differ from the file's inputs " +
                 "(${now.size} against ${want.size}; first difference at ${now.indices.firstOrNull { it >= want.size || now[it] != want[it] } ?: want.size}) — regenerate it"
         }
-        if (trMoved.isNotEmpty()) println("ConformanceVectorTest: ${trMoved.size} act(s) the Trails row moved differ from their files, excused until filled: ${trMoved.joinToString()}")
         println("ConformanceVectorTest: ${specs.size} shipped acts played again${if (repeat > 1) " $repeat times each (${problems.size} problem(s))" else ""}${dump?.let { ", written to $it" } ?: ", their programs compared with the files"}")
         assertEquals(emptyList(), problems, "the ship vectors:\n" + problems.joinToString("\n"))
     }
@@ -1219,12 +1214,6 @@ class ConformanceVectorTest {
     private fun hex(s: String) = ByteArray(s.length / 2) { i -> s.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
 
     private companion object {
-        /** The ship acts the Settings `Trails` row (Animations, Scroll) moved: each draws a Settings list that holds one row
-         *  more. Their inputs, written again by X3D's recorder, wait outside the repo until the fork's runner fills them; while
-         *  this set stands, X3D excuses their difference from the committed file and fails one that no longer differs. The
-         *  postfill that copies the filled files in takes this set out. */
-        val SHIP_TR_MOVED = setOf("v5-ship-list1-main-over-depth-352", "v6-ship-rows-press-last-352", "v6-ship-list1-rows-depth-352",
-            "v6-ship-list1-rows-scramble-352", "v6-ship-list1-rows-changed-352", "v6-ship-list1-rows-return-352", "v6-ship-list1-rows-matrix-352")
         /** `FIRMWARE.md` §5.1: today's 0x7f plus bit 7 ENGINE and bit 8 the riders (bit 9 is not in C1). */
         const val C1_FEATURES = 0x1FF
         /** `FIRMWARE.md` §12.10: a build with the four §12 bits (14–17). */
