@@ -1260,12 +1260,17 @@ hardening".
   (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Select and Close / Back offer
   Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT off/on, Lock Screen Fade · Build ·
   Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), and every tier Melt · Wobble ·
-  Fire where the glasses report their DamageCaps bits (14; 14 and 16 — `Transitions.offered`, the rows' and the pick's
-  one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire** (`Transitions.melt`,
-  `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
+  Fire · Squeeze-pop where the glasses report their DamageCaps bits (14; 14 and 16; 14 and 15 — `Transitions.offered`,
+  the rows' and the pick's one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire**
+  (`Transitions.melt`, `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
   motion on (one curve split between the halves' tables, one profile or ragged edge per act from its seed), the out
   half's vacated part a level and the in half's the new screen coming up; the out half takes §12.12's share of the
-  frames (`Timing.outSteps`), each half at least 2 steps; Back plays the forward form. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
+  frames (`Timing.outSteps`), each half at least 2 steps; Back plays the forward form. **Squeeze-pop**
+  (`Transitions.squeezepop`, §12.12): SHRINK on the row profile — the out half squeezes the width to 0.6 and vacates,
+  the in half carries on (a slowing ease, a hold with the quiver, the launch to 0 with the new screen attached) while a
+  second track waits out the move and draws the 40 × 40 pop-burst from the emblem block, growing and fading; it is
+  resident as the Batman is (the block, ONE layout — the emblem, then the burst — written whole when either is
+  checked and offered; each act leaves it out, saying why, until the write is counted). Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
   (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
   owners, so it plays in full. **The end rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both

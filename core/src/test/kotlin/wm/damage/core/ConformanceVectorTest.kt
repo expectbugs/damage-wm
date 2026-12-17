@@ -1015,7 +1015,7 @@ class ConformanceVectorTest {
             // vector that holds BURN every set with bit 16 (verb 8 is 5 without it), `-c4` and `-c5a` only builds without bit 14, 16
             // §14.11: a vector that takes the backdrop 0x22 lists the builds with bit 20 (v7-decay-order's refusals answer 5 on every set)
             val wantSets = if (name.startsWith("v7-decay") && name != "v7-decay-order") V7_DECAY_SETS
-                else if (name.startsWith("v7-burn") || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
+                else if (name.startsWith("v7-burn") || name.startsWith("v7-acts-fire") || name == "v7-table-close" || name == "v7-order" || name == "v7-budget") V7_BURN_SETS else V7_INPUT_SETS
             val without = if (name.endsWith("-c4")) 1 shl 14 else if (name.endsWith("-c5a")) 1 shl 16 else 0
             if (v7 && featureSets(vec)?.let { fs -> if (without != 0) fs.none { it and without != 0 } else fs.containsAll(wantSets) } != true)
                 problems += "$name: its features ${vec["features"]} list neither every set ${wantSets.map { "0x" + it.toString(16) }} " +

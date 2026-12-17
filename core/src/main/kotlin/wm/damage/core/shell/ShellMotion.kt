@@ -25,10 +25,10 @@ import wm.damage.core.shell.Shell.Companion.WHEEL_LIST
 // ------------------------------------------------------------------ the emblem block
 internal fun Shell.emblemReset() { emblemRec = null; emblemRefused = null }
 
-/** Some tier checks an effect that draws from the block — the Batman or Squeeze-pop (else the block is not written:
- *  nothing would draw from it). */
-internal fun Shell.emblemWanted(): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { t ->
-    wm.damage.core.motion.Transitions.Effect.entries.any { it.resident && it.id in settings.effectsOf(t) } }
+/** Some tier checks an effect that draws from the block — the Batman, or Squeeze-pop where [features] offer it (else
+ *  the block is not written: nothing would draw from it). */
+internal fun Shell.emblemWanted(features: Int): Boolean = wm.damage.core.motion.Transitions.Tier.entries.any { t ->
+    wm.damage.core.motion.Transitions.Effect.entries.any { it.resident && it.id in settings.effectsOf(t) && wm.damage.core.motion.Transitions.offers(it, features) } }
 
 /** The block's lane (idle, after the atlas, Main's staging pieces and the list lane, ahead of the notice's programs —
  *  after a wake the block waits for one count of its own, not for the notice's three to
@@ -37,7 +37,7 @@ internal fun Shell.emblemWanted(): Boolean = wm.damage.core.motion.Transitions.T
  *  the block lies between the atlas's fonts and the slots, inside an Encode or Matrix run's read range (§7.11, Pacing). */
 internal suspend fun Shell.pumpEmblemStage(st: LinkState): Boolean {
     val block = st.emblemBlock ?: return false
-    if (emblemRefused != null || !emblemWanted() || cacheWritesHeld()) return false
+    if (emblemRefused != null || !emblemWanted(st.damageFeatures) || cacheWritesHeld()) return false
     if (stageFailed || glassesSilent || !st.draw2 || !st.leaseHeld || !ledgerReadable(st)) return false
     val rec = emblemRec ?: try {
         StagedRecord(EmblemStageKey(), Gray8(1, 1), wm.damage.core.motion.Emblem.block).also { it.off = block.first; emblemRec = it }

@@ -1748,7 +1748,7 @@ class Shell(
     /** Tests (on the loop): the block's lane has nothing left to do — no tier checks the Batman, no block this session,
      *  or its record is counted. */
     internal fun emblemRecordForTest(): StagedRecord? = emblemRec
-    internal fun emblemLaneDoneForTest(): Boolean = transport.state.value.emblemBlock == null || !emblemWanted() ||
+    internal fun emblemLaneDoneForTest(): Boolean = transport.state.value.emblemBlock == null || !emblemWanted(transport.state.value.damageFeatures) ||
         emblemRefused != null || emblemRec?.state == StagedRecord.State.PROVEN
 
     // ------------------------------------------------------------------ Music's motion update, stage L: the held lanes

@@ -156,7 +156,14 @@ class EmblemBlockTest {
             assertTrue(rec.encoded.contentEquals(wm.damage.core.motion.Emblem.block), "the one layout, whole: the emblem, then the burst (${rec.encoded.size} B)")
             r.doubleTap(); r.until("back on Main") { r.onLoop { r.shell.currentWindowId() } == null }
             r.until("Back ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("on Main")
-            r.tap(); r.until("w0 opens again") { r.onLoop { r.shell.currentWindowId() } == "w0" }
+            r.shell.pumpHeldForTest = true
+            r.tap(); r.until("Squeeze-pop owed") { r.onLoop { r.shell.transitionPhaseForTest() } == "OWED" }
+            val built = assertNotNull(r.onLoop { r.shell.transitionBuiltForTest() }, "Squeeze-pop's programs")
+            val burst = built.inn.tracks.flatMap { it.segments }.single { it.verb == wm.damage.core.motion.Motion.DRAW }.source
+            assertEquals((block.first + wm.damage.core.motion.Emblem.BURST_AT) / 4, (burst as wm.damage.core.motion.Motion.Source.Record).off4,
+                "the burst drawn from its place in the block")
+            r.shell.pumpHeldForTest = false; r.shell.postIdleTick()
+            r.until("w0 opens again") { r.onLoop { r.shell.currentWindowId() } == "w0" }
             r.until("Squeeze-pop ends") { r.onLoop { r.shell.transitionPhaseForTest() } == null }; r.settle("in w0")
             assertTrue(owed(r).last().contains("Squeeze-pop"), "the second Select plays Squeeze-pop: ${owed(r)}")
             assertEquals(1, r.onLoop { r.shell.transitionsWholeByEffectForTest()["squeezepop"] }, "RIGHT played it whole: ${r.notes("transition")}")

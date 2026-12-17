@@ -434,7 +434,8 @@ turns the old picture INTO the new one as one motion; a cover and then a reveal 
 is built, the transition tiers shown at ladder stage 5 and up: Select and Close / Back offer Depth, Warp, Flip, Fall,
 Glitch, Encode, Matrix, Explode, The Batman and CRT off/on; Lock Screen offers Fade, Build, Matrix, Encode, Glitch,
 Explode, The Batman and CRT off/on (`Transitions.effectsOf`); every tier then offers Melt and Wobble where the
-glasses report DamageCaps bit 14, and Fire where they report bits 14 and 16 (`Transitions.offered`, `FIRMWARE.md`
+glasses report DamageCaps bit 14, Fire where they report bits 14 and 16, and Squeeze-pop where they report bits 14
+and 15 (`Transitions.offered`, `FIRMWARE.md`
 §12.11: a check stored where one is offered is kept where it is not, each act's pick leaves it out and says why, and
 the tier's row reads what plays — its default where none of its checks is offered;
 Close / Back and leaving the clock play their forward form; their frames under `Auto` are the length's, not rounded to
