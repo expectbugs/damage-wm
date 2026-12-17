@@ -75,8 +75,10 @@ object Motion {
     const val BACKDROP_DECAY = 0x22
     /** §7.2 header flags. */
     const val FLAG_OWN = 0x01; const val FLAG_LAND = 0x02
-    /** §7.4 PIECES models (aux1 & 3). */
-    const val UNIFORM = 0; const val RADIAL = 1; const val RANDOM = 2
+    /** §7.4 PIECES models (aux1 & 3); §12.7 (bit 17) model 3, the fall. */
+    const val UNIFORM = 0; const val RADIAL = 1; const val RANDOM = 2; const val FALL = 3
+    /** §12.7: model 3's aux1 bit 7, its edges. */
+    const val FALL_EDGES = 0x80
     /** §7.6: a cell's fill byte for "none". */
     const val FILL_NONE = 0xFF
     /** §7.12: the step budget's cap, in u (the largest period, 128 ticks). */
@@ -557,26 +559,38 @@ object Motion {
          *  panel's own picture in place (vacated pixels [vacate]), [LAYER_NEW] draws the shadow's pieces over the
          *  backdrop through the eased level ([transparent]: a source 0 not drawn; [reseed]: the random model's hash
          *  takes the step; [stagger] delays each piece by up to that many steps). [seed] is h0; [mixTag] (opt bit 7)
-         *  exclusive-ors the instance's tag into it. */
+         *  exclusive-ors the instance's tag into it. §12.7 (bit 17) [FALL], the fall: band j's rows fall by dy·f_j and its
+         *  pieces drift from [x] by the gain [dx] (1/4096) on the band's own step ([stagger] spreads the bands, the bottom first
+         *  on layer old); [y] is the cut offset bound B (0..255), [slant] the slant bound A (1/256 px a row, h1 bits 0–7),
+         *  [edges] draws the pieces' edges (aux1 bit 7) at [crackLevel] for the first or last [crackSteps] steps (m, aux1 bits
+         *  2–6) and [edgeLevel] otherwise (h1 bits 8–11 and 12–15). Models 0–2 keep h1 and aux1 bits 2–7 zero. */
         fun pieces(layer: Int, n: Int, ease: Ease = Ease.Linear, gw: Int = 1, gh: Int = 1, model: Int = UNIFORM, stagger: Int = 0,
                    x: Int = 0, y: Int = 0, dx: Int = 0, dy: Int = 0, xR: Int? = null, dxR: Int? = null, lvl0: Int = 15, lvl1: Int = 15,
                    seed: Int = 0, f0: Int = 0, f1: Int = 4096, vacate: Int = 0, transparent: Boolean = false, reseed: Boolean = false,
-                   mixTag: Boolean = false, prefs: List<Pref> = emptyList(), ramp: Int = 0) {
+                   mixTag: Boolean = false, prefs: List<Pref> = emptyList(), ramp: Int = 0,
+                   slant: Int = 0, crackLevel: Int = 0, edgeLevel: Int = 0, edges: Boolean = false, crackSteps: Int = 0) {
             v2Only("PIECES")
             if (layer == LAYER_OLD) vacateOk("PIECES layer old", vacate, ramp, attached = false)
             else if (vacate != 0 || ramp != 0) throw LintError("§7.4: PIECES layer new's src must be 0 — a vacate ($vacate) or ramp ($ramp) is refused (12)")
             onePair(xR, dxR)
             if (layer != LAYER_OLD && layer != LAYER_NEW) throw LintError("PIECES' kind is 0 (old) or 4 (new), not $layer — refused (5, §7.2)")
             if (layer == LAYER_OLD && (transparent || reseed)) throw LintError("§7.4: layer old's opt bits 4 and 6 are refused (5)")
-            if (model !in 0..2) throw LintError("§7.4: PIECES' model is 0..2 — model 3 is refused (5)")
+            if (model !in 0..3) throw LintError("§7.4, §12.7: PIECES' model is aux1 & 3 (0..3), not $model")
+            // §12.7: model 3's h1 and aux1 bits 2–7 (models 0–2 keep them zero, 5); m only with edges (5)
+            if (model != FALL && (slant != 0 || crackLevel != 0 || edgeLevel != 0 || edges || crackSteps != 0))
+                throw LintError("§12.7: the slant, the crack and edge levels, edges and m are model 3's — on model $model h1 and aux1 bits 2–7 are refused (5)")
+            if (slant !in 0..0xFF || crackLevel !in 0..15 || edgeLevel !in 0..15 || crackSteps !in 0..31)
+                throw LintError("§12.7: A $slant is h1's low byte, the levels $crackLevel / $edgeLevel nibbles, m $crackSteps five bits of aux1")
+            if (crackSteps != 0 && !edges) throw LintError("§12.7: m $crackSteps without edges (aux1 bits 2–6 without bit 7) — refused (5)")
             if (gw !in 0..0xFF || gh !in 0..0xFF || stagger !in 0..0xFF) throw LintError("PIECES' grid ${gw}x$gh and stagger $stagger are bytes of aux0 and aux1")
             if (f0 !in Short.MIN_VALUE..Short.MAX_VALUE || f1 !in Short.MIN_VALUE..Short.MAX_VALUE) throw LintError("PIECES' f0 $f0 / f1 $f1 are s16")
             if (seed !in 0..0xFFFF) throw LintError("PIECES' seed $seed is a u16 (h0)")
             usesOnly("PIECES", prefs, Field.H1)
             val opt = (if (transparent) 0x10 else 0) or (if (reseed) 0x40 else 0) or (if (mixTag) 0x80 else 0)
             add(Segment(PIECES, n, ease, layer, if (layer == LAYER_OLD) vacate or (ramp shl 8) else 0, x, if (perLens) xR ?: x else 0, y, dx,
-                if (perLens) dxR ?: dx else 0, dy, lvl0, lvl1, opt, prefs, null, h0 = seed, w0 = f0 and 0xFFFF, w1 = f1 and 0xFFFF,
-                aux0 = gw or (gh shl 8), aux1 = model or (stagger shl 8)))
+                if (perLens) dxR ?: dx else 0, dy, lvl0, lvl1, opt, prefs, null, h0 = seed, h1 = slant or (crackLevel shl 8) or (edgeLevel shl 12),
+                w0 = f0 and 0xFFFF, w1 = f1 and 0xFFFF, aux0 = gw or (gh shl 8),
+                aux1 = model or (crackSteps shl 2) or (if (edges) FALL_EDGES else 0) or (stagger shl 8)))
         }
 
         /** SHRINK (§7.5), version 2, in place: the area's picture shrunk to (W, H) — each eased from (w0, h0)
@@ -875,9 +889,10 @@ object Motion {
     }
 
     /** §7.2, §12.4: an in-place segment moves pixels unless it is PIECES with f1 = 0 (or uniform or random with no
-     *  displacement), SHRINK with both axes unscaled, FLOW with f1 = f0, or a rain. */
+     *  displacement), SHRINK with both axes unscaled, FLOW with f1 = f0, or a rain. Model 3 (§12.7) is neither uniform
+     *  nor random: it moves pixels whenever f1 ≠ 0 (as ruled, §7.2's text). */
     internal fun moves(verb: Int, w0: Int, w1: Int, h0: Int, h1: Int, aux1: Int, dxL: Int, dxR: Int, dy: Int): Boolean = when (verb) {
-        PIECES -> !(w1.toShort().toInt() == 0 || ((aux1 and 3) != RADIAL && dxL == 0 && dxR == 0 && dy == 0))
+        PIECES -> !(w1.toShort().toInt() == 0 || ((aux1 and 3).let { it == UNIFORM || it == RANDOM } && dxL == 0 && dxR == 0 && dy == 0))
         SHRINK -> w0 != 0 || w1 != 0 || h0 != 0 || h1 != 0
         FLOW -> w1.toShort() != w0.toShort()
         else -> false
@@ -1081,9 +1096,10 @@ object Motion {
                     path: StepPath? = null): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
-        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16 build does (no refusal by
+        // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16/17 build does (no refusal by
         // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12
-        val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true })
+        val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true },
+            fall = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
         val withProg = cache.copyOf()
@@ -1296,7 +1312,9 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
                     if (s.verb == Motion.DRAW && wide) 26 * l + 10 * a + r.w.toLong() * ha else 26 * l + 4 * a
                 }
             }
-            Motion.PIECES -> 3 * a
+            // §12.9: PIECES model 3 3·A + 16·gw·Ha, and 20·(gw·Ha + gh·Wa) more with edges
+            Motion.PIECES -> 3 * a + if (s.aux1 and 3 != Motion.FALL) 0L else (s.aux0 and 0xFF).toLong().let { gw ->
+                16 * gw * ha + (if (s.aux1 and Motion.FALL_EDGES != 0) 20 * (gw * ha + (s.aux0 shr 8) * wa) else 0L) }
             // §12.9: SHRINK 64·Ha more with a profile; FLOW (either kind) 3·A + 64·NL (axis V (Wa + 1) >> 1 lines, H Ha)
             Motion.SHRINK -> (if (wide) 13 * a else 3 * a) + (if (s.opt and Motion.SHRINK_PROFILE != 0) 64 * ha else 0L)
             Motion.FLOW -> 3 * a + 64 * (if (s.aux0 and 1 != 0) ha else (wa + 1) / 2)
@@ -1543,11 +1561,29 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         val g = Motion.Field.AUX0; val m = Motion.Field.AUX1
         val off = arrayOf(Motion.Field.DXL, Motion.Field.DXR, Motion.Field.DX, Motion.Field.DY)
         fun no(why: String, code: Int): Nothing = throw LintError("track $ti: PIECES $why (§7.4) — refused ($code)")
-        if (!skip(arrayOf(m))) { if (model == 3) no("model 3", 5); if (r.aux1 and 0xFC != 0) no("aux1 bits 2–7 0x${(r.aux1 and 0xFC).toString(16)}", 5) }
+        // §12.9 the walk (5): model 3 uses h1 and aux1 bits 2–7 (m only with edges, bit 7); models 0–2 keep both zero
+        if (!skip(arrayOf(m))) {
+            if (model == Motion.FALL && r.aux1 and 0x7C != 0 && r.aux1 and Motion.FALL_EDGES == 0) no("model 3 with m ${(r.aux1 shr 2) and 31} and no edges (aux1 bits 2–6 without bit 7)", 5)
+            if (model != Motion.FALL && r.aux1 and 0xFC != 0) no("aux1 bits 2–7 0x${(r.aux1 and 0xFC).toString(16)} on model $model", 5)
+            if (model != Motion.FALL && r.h1 != 0) no("h1 0x${r.h1.toString(16)} on model $model", 5)
+        }
         if (!skip(arrayOf(g)) && (gw !in 1..64 || gh !in 1..64 || gw * gh > 256)) no("grid ${gw}x$gh (each 1..64, at most 256 pieces)", 12)
         if (!skip(arrayOf(g, m)) && model == Motion.UNIFORM && r.aux0 != 0x0101) no("uniform with aux0 0x${r.aux0.toString(16)} (must be 0x0101)", 12)
         if (!skip(arrayOf(m, *off)) && model == Motion.RADIAL && (r.dxL != 0 || r.dxR != 0 || r.dy != 0)) no("radial with a displacement", 12)
-        if (stagger != 0 && r.kind != Motion.LAYER_NEW) no("stagger on layer old", 12)
+        // §12.9's model-3 values (12): on layer old f1 < 0, dxL outside 0..4096, dy < 0, x outside the area on its lens; y (B)
+        // outside 0..255; dxR not 0 on a per-lens track; stagger on either layer, n' = steps − stagger ≥ 1
+        if (model == Motion.FALL) {
+            val t = tracks[ti]
+            if (!skip(arrayOf(Motion.Field.Y)) && r.y !in 0..255) no("model 3 with B (y) ${r.y} outside 0..255", 12)
+            if (t.perLens && !skip(arrayOf(Motion.Field.DXR, Motion.Field.DX)) && r.dxR != 0) no("model 3 with dxR ${r.dxR} on a per-lens track", 12)
+            if (r.kind == Motion.LAYER_OLD) {
+                if (!skip(arrayOf(Motion.Field.W1)) && f1 < 0) no("model 3 layer old with f1 $f1 < 0", 12)
+                if (!skip(arrayOf(Motion.Field.DXL, Motion.Field.DX)) && r.dxL !in 0..4096) no("model 3 layer old with the drift gain dxL ${r.dxL} outside 0..4096", 12)
+                if (!skip(arrayOf(Motion.Field.DY)) && r.dy < 0) no("model 3 layer old with dy ${r.dy} < 0", 12)
+                if (!skip(arrayOf(Motion.Field.XL, Motion.Field.X)) && r.xL !in t.areaL.x..t.areaL.right) no("model 3 layer old with x ${r.xL} outside the area on LEFT", 12)
+                if (t.perLens && !skip(arrayOf(Motion.Field.XR, Motion.Field.X)) && r.xR !in t.areaR.x..t.areaR.right) no("model 3 layer old with xR ${r.xR} outside the area on RIGHT", 12)
+            }
+        } else if (stagger != 0 && r.kind != Motion.LAYER_NEW) no("stagger on layer old", 12)
         if (stagger != 0 && !skip(arrayOf(Motion.Field.STEPS)) && r.steps - stagger < 1) no("stagger $stagger with ${r.steps} steps (n' = steps − stagger ≥ 1)", 12)
         if (r.kind == Motion.LAYER_NEW && !skip(arrayOf(Motion.Field.SRC)) && r.src != 0) no("layer new with src ${r.src} (must be 0)", 12)
         if (r.kind == Motion.LAYER_OLD) {

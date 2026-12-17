@@ -1766,11 +1766,14 @@ FEATURES_C5A = 0xFDFF                      # §12.10, §12.13: C4's 0x3dff plus 
                                            # and bit 15 (the squeeze) — the fork's first §12 build
 FEATURES_C5B = 0x1FDFF                     # §12.13: with bit 16 (BURN) too
 FEATURES_C5 = 0x3FDFF                      # §12.10: a build with all four §12 bits (14–17)
+FEATURES_C5F = 0x13FDFF                     # §12.10: 0x11fdff with bit 17 (the fall) — the set a build with AF3 reports (D63 (3))
 FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the image planned for
                                            # his glasses: every file of vectors/ but five answers on it as stored (the fork's host
                                            # build, its filter off), so every list names it but those five (NO_BIT14, three v7)
 V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # §12.13: the sets every v7 input carries, added to every v3–v6 list
 V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # AK1b-1: a v7 input that holds BURN — the builds with bit 16 (§12.6)
+V7_FALL_SETS = [FEATURES_C5F]              # a v7 input that holds model 3 (§12.7): the build with bit 17
+V7_NOFALL_SETS = [FEATURES_C3, FEATURES_C4, FEATURES_C5A, FEATURES_C5B, FEATURES_C5D]   # `-c5d`: model 3 on the builds without bit 17 (5)
 V7_DECAY_SETS = [FEATURES_C5D]             # §14.11: a v7 input that takes the backdrop 0x22 — the builds with bit 20 (§14.9)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
@@ -2538,6 +2541,7 @@ OWN, LAND = 0x01, 0x02                             # §7.2 header flags
 F_W0, F_W1, F_AUX0, F_AUX1 = 14, 15, 16, 17        # §7.2 pref codes 14..17 of a version-2 record
 K_CUR = 3                                          # §7.8 SET's kind 3: cursor + arg, the cursor before the move
 UNIFORM, RADIAL, RANDOM = 0, 1, 2                  # §7.4 model = aux1 & 3
+FALL, FALL_EDGES = 3, 0x80                         # §12.7 (bit 17): model 3, the fall; aux1 bit 7 its edges
 CAP = 8_000_000                                    # §7.12 the step budget's cap, in u
 
 def anc(v=0, h=0): return v | h << 2               # §7.2 anchor: bits 0-1 vertical (0 top · 1 centre · 2 bottom), 2-3 horizontal
@@ -2556,12 +2560,15 @@ def r2(n, edge, kind, x, y, src=0, w=0, h=0, xR=None, **kw):
     """REVEAL v2: a record, `self`, a level (src; its width in dxL, its height in dy) or `new` (kind 4: the area's size)."""
     return seg2(REVEAL, n, kind=kind, src=src, xL=x, xR=xR or 0, y=y, dxL=w, dy=h, opt=edge, **kw)
 def pc(n, kind, grid=(1, 1), model=UNIFORM, stagger=0, x=0, y=0, dx=0, dy=0, xR=None, dxR=None, lvl=(15, 15), seed=0,
-       f=(0, 4096), vacate=0, opt=0, **kw):
+       f=(0, 4096), vacate=0, opt=0, slant=0, crack=0, edge=0, edges=False, m=0, **kw):
     """PIECES (§7.4): aux0 = gw | gh << 8, aux1 = model | stagger << 8, w0 = f0 and w1 = f1 (s16, in 1/4096), h0 the
-    seed, src the vacate level (layer old; layer new's src must be 0)."""
+    seed, src the vacate level (layer old; layer new's src must be 0). §12.7 model 3 (FALL): y the cut offset bound B,
+    x the drift centre, dx the drift gain, dy the fall; h1 = A | crack << 8 | edge << 12 (an `h1` in kw wins), aux1 bits
+    2-6 m and bit 7 edges."""
+    h1 = kw.pop("h1", slant | crack << 8 | edge << 12)
     return seg2(PIECES, n, kind=kind, src=vacate, xL=x, xR=xR or 0, y=y, dxL=dx, dxR=dxR or 0, dy=dy,
-                lvl0=lvl[0], lvl1=lvl[1], opt=opt, h0=seed, w0=f[0], w1=f[1],
-                aux0=grid[0] | grid[1] << 8, aux1=model | stagger << 8, **kw)
+                lvl0=lvl[0], lvl1=lvl[1], opt=opt, h0=seed, h1=h1, w0=f[0], w1=f[1],
+                aux0=grid[0] | grid[1] << 8, aux1=model | m << 2 | (FALL_EDGES if edges else 0) | stagger << 8, **kw)
 def sh(n, w=(0, 0), h=(0, 0), an=0, vacate=0, lvl=(15, 15), **kw):
     """SHRINK (§7.5): w0 w1 and h0 h1 (both 0 = that axis unscaled), anchor bits 0-3, src the vacate level."""
     return seg2(SHRINK, n, src=vacate, lvl0=lvl[0], lvl1=lvl[1], h0=h[0], h1=h[1], w0=w[0], w1=w[1], anchor=an, **kw)
@@ -2802,7 +2809,9 @@ def cost(buf, off4, P=(), count32=False, memo=None):
             elif vb in (DRAW, REVEAL) and k == K_SELF: t = 10 * A
             elif vb == REVEAL: t = A                               # a level or `new`
             elif vb == DRAW: t = 10 * A if wide else 3 * A          # `new`
-            elif vb == PIECES: t = 3 * A
+            elif vb == PIECES:                                     # §12.9: model 3 3·A + 16·gw·Ha, + 20·(gw·Ha + gh·Wa) with edges
+                gw, gh = s["aux0"] & 0xFF, s["aux0"] >> 8
+                t = 3 * A + ((16 * gw * Ha + (20 * (gw * Ha + gh * Wa) if s["aux1"] & FALL_EDGES else 0)) if s["aux1"] & 3 == FALL else 0)
             elif vb == SHRINK: t = (13 * A if wide else 3 * A) + (64 * Ha if s["opt"] & SH_PROFILE else 0)   # §12.9: 64·Ha with a profile
             elif vb == FLOW: t = 3 * A + 64 * (Ha if s["aux0"] & AXIS_H else (Wa + 1) >> 1)             # §12.9: 3·A + 64·NL
             elif vb == BURN:                                       # §12.9: 3·A + 10·Wa·min(S + Tmax, Ha) + 64·(NL + ⌈NL / kw⌉ + 1)
@@ -5090,7 +5099,9 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
                 assert walk_prog(cache, off) == len(rec); n_progs += 1
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
         if c5:                                          # §12.13: the v7 sets — those with bit 16 where the vector holds BURN
-            want = ([FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
+            fall = vec["name"].startswith(("v7-fall", "v7-order-fall", "v7-budget-fall"))
+            want = (V7_NOFALL_SETS if fall and vec["name"].endswith("-c5d") else V7_FALL_SETS if fall
+                    else [FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
                     else V7_SETS if vec["name"] == "v7-decay-order" else V7_DECAY_SETS if vec["name"].startswith("v7-decay")
                     else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget")) else V7_SETS)
             assert vec["features"] == want and vec["panel"] is True, f"{vec['name']}: features or panel"
@@ -6359,6 +6370,117 @@ def vectors_v7(kf, v5):
         s_, t = plays([(items[i], 4)], t, 0x7A80 + i, seed=sd); st += s_
         s_, t = plays([(items[i + 1], 4)], t, 0x7A81 + i, code=12); st += s_
     vec("v7-decay-budget", [arm(c)] + st, feats=V7_DECAY_SETS)
+
+    # ---------------------------------------------------------------------------------------------------------------
+    # §12.7 (bit 17), PIECES model 3, the fall — model 3's own files, the older ones byte-identical; each lists the build
+    # with bit 17 (0x13fdff) but `v7-order-fall-c5d`, model 3 on the builds without it (5). §12.13's `v7-fall-old`: "A 0
+    # and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096,
+    # x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across
+    # a band's start; f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096
+    # and x at an area edge (Dy past s16, saturated, §12.15); refusals"; and §7.2's "moves pixels" read from its text
+    # (model 3 is neither uniform nor random): f1 ≠ 0 with dy = dxL = 0 moves pixels, so a later track meeting it is 12
+    # unless it waits out the move (§12.8).
+    def fo(n, grid, f=(0, 4096), **kw):
+        """Model 3 layer old (in place)."""
+        return pc(n, K_OLD, grid=grid, model=FALL, f=f, **kw)
+    CR = dict(edges=True, crack=15, edge=5)                                         # Shatter's levels (§12.12)
+    c = Cache2(); ok = okp(c); sd = seedp(c)
+    own = lambda *tr, fl=OWN: c.add(prog2(*tr, fl=fl))
+    one = lambda *segs, area=OA, bd=BD_NONE, fl=OWN: own(track(area, bd, *segs), fl=fl)
+    sat = c.add(easing([1, 2, 3000, 4096]))                                         # f_j 8, 16, 24,000, 32,767: Dy 64, 128, then past s16
+    grav = c.add(easing([100, 400, 900, 1600, 2500, 4096]))                         # a gravity table over n' = 6
+    good = [(one(fo(8, (4, 1), x=250, dy=120)), 8),                                 # gh 1, A 0, B 0, s 0, dxL 0, x at the centre, no edges
+            (one(fo(8, (6, 2), x=100, slant=255, y=255, dx=4096, dy=100, seed=0x2B2B, **CR)), 8),   # A 255, B 255 (clamped, crossing: empty spans), x at l, dxL 4,096, m 0
+            (one(fo(8, (8, 6), x=250, slant=96, y=24, dx=1024, dy=200, stagger=7, m=1, seed=0x5A5A, **CR)), 8),   # Shatter's cuts, s = steps − 1 (n' 1), m 1
+            (one(fo(10, (5, 6), x=180, slant=40, y=10, dx=2048, dy=150, stagger=4, m=31, vacate=VAC_NEW | 4 << 8, seed=7, edges=True, crack=12, edge=3)), 10),   # off centre, m 31, 0x10 with a ramp of 4
+            (one(fo(8, (3, 2), x=250, slant=20, y=30, dy=60, m=1, vacate=6, lvl=(15, 9), seed=0x0F0F, **CR)), 8),   # gh 2, G dimming, a level vacate
+            (one(fo(4, (4, 2), x=400, slant=60, y=12, dx=4096, dy=32767, f=(0, 32767), ease=TABLE, table=sat, seed=3, **CR)), 4),   # dy = f1 = 32,767, x at l + w: Dy past s16
+            (one(w2(2), fo(6, (4, 3), x=250, slant=30, y=20, dx=512, dy=90, stagger=2, m=2, seed=0x1111, **CR)), 8),   # WAITs first: the state at j = 0
+            (one(fo(8, (4, 3), x=300, slant=50, y=16, dx=1500, dy=80, stagger=2, seed=0x4321, opt=0x80, **CR)), 8),   # the seed mixed with the tag
+            (one(fo(9, (5, 4), x=250, slant=80, y=20, dx=800, dy=140, stagger=3, m=2, ease=TABLE, table=grav, seed=0x6E6E, **CR)), 9),   # a gravity table over n' = 6
+            (own(track((OA, OA_R), BD_NONE, fo(8, (4, 3), x=250, xR=266, slant=40, y=20, dx=2048, dy=100, stagger=2, seed=0x2222, **CR))), 8),   # per lens, x at each lens's centre
+            (own(track(OA, BD_NONE, fo(6, (8, 6), f=(0, 0), x=250, slant=96, y=24, stagger=4, m=31, seed=0x5A5A, **CR)),
+                 track(rect(150, 100, 80, 40), 7, f2(6, 12))), 6),                  # f1 = 0: still, the cracks only — a later track over it is taken
+            (own(track(OA, BD_NONE, fo(6, (4, 3), x=250, slant=40, y=20, stagger=2, m=2, seed=0x3333, **CR)),
+                 track(rect(150, 100, 80, 40), 7, w2(6), f2(2, 12))), 8)]            # f1 ≠ 0, dy = dxL = 0: moves pixels (§7.2's text) — a later track that waits it out is taken
+    st, t = plays(good, seed=sd)
+    under = one(fo(8, (4, 3), x=250, slant=40, y=20, dx=1024, dy=120, stagger=2, vacate=VAC_NEW | 2 << 8, seed=0x7777, **CR))   # a phone frame under the fall shows in the vacated part
+    st += [step(tk(t), em(play(0, P, under, 0x7B90), 0, 8)), step(tk(t + P), wake()),
+           step(tk(t + P + 5), msg(delta(300, 200, 80, 40, 1, pattern(80, 40, 73))))]
+    st += [step(tk(t + k * P), wake()) for k in range(2, 8)]; t += 8 * P + 100
+    out = one(fo(6, (8, 6), f=(0, 0), x=250, slant=96, y=24, stagger=4, m=31, seed=0x5A5A, **CR))          # Shatter's out half: no move, the cracks light
+    inn = one(fo(6, (8, 6), x=250, slant=96, y=24, dx=1024, dy=200, stagger=3, m=2, vacate=VAC_NEW | 4 << 8, seed=0x5A5A, **CR))   # its in half: the same cuts
+    s_, t = after(out, inn, t, False, 0x7BA0); st += s_
+    s_, t = after(out, inn, t, True, 0x7BA2); st += s_
+    b1 = lambda area=OA, **kw: one(fo(8, (4, 3), **{**dict(x=250, slant=40, y=20, dx=1024, dy=120, stagger=2, seed=9, **CR), **kw}), area=area)
+    bad = [(b1(m=3, edges=False), 5),                                                # aux1 bits 2–6 without bit 7
+           (one(pc(8, K_OLD, grid=(1, 4), model=RANDOM, dx=60, h1=0x0F60)), 5),       # h1 on model 2
+           (one(pc(8, K_OLD, grid=(1, 4), model=RANDOM, dx=60, m=1, edges=True)), 5),   # aux1 bits 2–7 on model 2
+           (b1(f=(1, 4096)), 12), (b1(dx=4097), 12), (b1(dx=-1), 12), (b1(dy=-1), 12),   # f0 ≠ 0, dxL 4,097, dxL < 0, dy < 0
+           (b1(x=401), 12), (b1(x=99), 12), (b1(y=256), 12), (b1(stagger=8), 12),      # x past l + w and before l, B 256, stagger ≥ steps
+           (b1(f=(0, -1)), 12),                                                         # f1 < 0
+           (own(track((OA, OA_R), BD_NONE, fo(8, (4, 3), x=250, xR=266, dx=1024, dxR=1024, dy=120, slant=40, y=20, seed=9, **CR))), 12),   # dxR on a per-lens track
+           (own(track((OA, OA_R), BD_NONE, fo(8, (4, 3), x=250, xR=250 + 167, dx=1024, dy=120, slant=40, y=20, seed=9, **CR))), 12),   # x outside RIGHT's area alone
+           (own(track(OA, BD_NONE, fo(6, (4, 3), x=250, slant=40, y=20, stagger=2, m=2, seed=0x3333, **CR)),
+                track(rect(150, 100, 80, 40), 7, f2(6, 12))), 12)]                      # f1 ≠ 0, dy = dxL = 0, a later track over it that does not wait: 12
+    s2, t = refused(ok, [play(0, P, b, 0x7BC0 + i) for i, (b, _) in enumerate(bad)], t, codes=[k for _, k in bad])
+    vec("v7-fall-old", [arm(c)] + st + s2, feats=V7_FALL_SETS)
+    def b_fall():
+        c = Cache2()
+        return c, c.add(prog2(track(OA, BD_NONE, fo(10, (5, 3), x=220, slant=70, y=18, dx=1536, dy=160, stagger=4, m=3, ease=EASE_OUT,
+                                                vacate=VAC_NEW | 3 << 8, lvl=(15, 11), seed=0x0A0A, **CR)), fl=OWN))
+    pair("v7-fall-old-fold", b_fall, 10, (2, 6, 9), feats=V7_FALL_SETS)               # band 1 starts at step 3, band 0 at 5; m 3
+
+    # v7-fall-new — §12.13 "model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps, over a level
+    # backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dx and Dy saturated, §12.15); `src` not 0 (12)".
+    def fn(n, grid, **kw): return pc(n, K_NEW, grid=grid, model=FALL, **kw)
+    c = Cache2(); ok = okp(c); sd = seedp(c)
+    own = lambda *tr: c.add(prog2(*tr, fl=OWN))
+    good = [(own(track(OA, 3, fn(8, (4, 3), x=250, slant=40, y=20, dx=2048, dy=120, f=(4096, 0), stagger=3, m=2, seed=0x1F1F, **CR))), 8),   # home from the full move, the top band first, edges at the last m
+            (own(track(OA, 3, fn(8, (6, 6), x=150, slant=96, y=24, dx=-1024, dy=-80, f=(0, 4096), stagger=5, m=3, seed=0x2E2E, **CR))), 8),   # a negative drift and fall
+            (own(track((OA, OA_R), 2, fn(8, (4, 2), x=250, xR=266, slant=30, y=10, dx=1024, dy=90, seed=0x3D3D, **CR))), 8),   # per lens
+            (own(track(OA, 3, fn(6, (4, 3), x=250, slant=60, y=30, dx=32767, dy=-32768, f=(-32768, 32767), seed=0x4C4C, **CR))), 6),   # s16's ends: Dx and Dy past s16
+            (own(track(OA, 1, fn(8, (5, 4), x=250, slant=20, y=8, dx=600, dy=100, stagger=2, lvl=(15, 6), opt=0x10, seed=0x5B5B))), 8),   # no edges, a level ramp, opt bit 4
+            (own(track(OA, 4, w2(2), fn(6, (3, 3), x=250, slant=40, y=12, dx=800, dy=70, m=2, seed=0x6A6A, opt=0x80, **CR))), 8)]   # WAITs first, the tag mixed in
+    st, t = plays(good, seed=sd)
+    s2, t = refused(ok, [play(0, P, own(track(OA, 3, fn(8, (4, 3), x=250, dy=60, vacate=1, seed=1, **CR))), 0x7BE0)], t, codes=[12])   # src not 0
+    vec("v7-fall-new", [arm(c)] + st + s2, feats=V7_FALL_SETS)
+
+    # v7-order-fall — §12.9 "each new check at its place": the walk (5) before areas (2) before the none-backdrop rule (2)
+    # before the values (12). `v7-order-fall-c5d`: §12.13's "model 3 on builds without their bits (5)", on the builds
+    # without bit 17.
+    c = Cache2(); ok = okp(c)
+    nw = lambda s, area=OA, bd=BD_NONE, fl=OWN: c.add(prog2(track(area, bd, s), fl=fl))
+    off = rect(600, 60, 100, 200)                                                    # past the panel's right edge (2)
+    f3 = lambda **kw: fo(8, (4, 3), **{**dict(x=250, slant=40, y=20, dx=1024, dy=120, seed=9, **CR), **kw})
+    ms = [nw(f3(m=3, edges=False, y=256), area=off),                                  # aux1 bits 2–6 without bit 7 (5) before areas (2) and values (12)
+          nw(pc(8, K_OLD, grid=(1, 4), model=RANDOM, dx=60, h1=0x0F60), area=off),   # h1 on model 2 (5) before areas (2)
+          nw(f3(y=256), area=rect(601, 60, 100, 200)),                                # areas (2) before values (12)
+          nw(fn(8, (4, 3), x=250, dy=60, y=256, seed=1, **CR)),                       # layer new over `none`: the none rule (2) before values (12)
+          nw(f3(y=256), fl=0),                                                        # the context (5) before values (12)
+          nw(f3(opt=0x10, y=256))]                                                    # layer old's opt bit 4 (5) before values (12)
+    s2, t = refused(ok, [play(0, P, m_, 0x7C00 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 5, 2, 2, 5, 5])
+    vec("v7-order-fall", [arm(c)] + s2, feats=V7_FALL_SETS)
+    c = Cache2(); ok = okp(c)
+    ms = [nw(fo(8, (4, 3), x=250, dy=120)), nw(fo(8, (4, 3), x=250, slant=40, y=20, dx=1024, dy=120, **CR)),   # model 3 layer old, without and with h1
+          nw(fn(8, (4, 3), x=250, dy=60), bd=3)]                                      # and layer new
+    s2, t = refused(ok, [play(0, P, m_, 0x7C10 + i) for i, m_ in enumerate(ms)], 2000, codes=[5, 5, 5])
+    vec("v7-order-fall-c5d", [arm(c)] + s2, feats=V7_NOFALL_SETS)               # the builds without bit 17: model 3 is 5 there alone
+
+    # v7-budget-fall — §12.9 "PIECES model 3: 3·A + 16·gw·Ha, and 20·(gw·Ha + gh·Wa) more with edges": each in a program of
+    # exactly 8,000,000 (taken) and 8,000,001 (12), v7-budget's construction.
+    c = Cache2(); M = {}
+    cases = [[track(TOP, BD_NONE, fo(4, (8, 6), x=320, slant=96, y=24, dx=1024, dy=120, **CR))],          # layer old with edges
+             [track(TOP, BD_NONE, fo(4, (64, 4), x=320, slant=20, y=4, dy=60))],                           # without edges, the widest grid
+             [track(TOP, 2, fn(4, (64, 4), x=320, slant=20, y=4, dy=60, **CR))],                           # layer new with edges at 64 × 4
+             [track((rect(0, 0, 600, 120), rect(40, 0, 600, 120)), BD_NONE, fo(4, (8, 6), x=300, xR=340, dy=80, **CR))]]   # per lens, one size at two x
+    items = [o for cs in cases for o in exact(cs)]
+    sd = seedp(c)
+    st = []; t = 2000
+    for i in range(0, len(items), 2):                                # (CAP taken, CAP + 1 refused 12) a case
+        s_, t = plays([(items[i], 4)], t, 0x7C40 + i, seed=sd); st += s_
+        s_, t = plays([(items[i + 1], 4)], t, 0x7C41 + i, code=12); st += s_
+    vec("v7-budget-fall", [arm(c)] + st, feats=V7_FALL_SETS)
     return v
 
 def check_pairs(vecs):
