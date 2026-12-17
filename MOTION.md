@@ -442,8 +442,8 @@ rows of Main's list and of every window's list from text records: None, Depth, S
 every list there (an app's row offers Scramble and Matrix), and Crush and Flip keep Main's stage-5 pictures and on a
 window's list play Slide and Depth (`FIRMWARE.md` §8.9). Phosphor trails: the Scroll tier's `Trails` row (off), drawn
 on a build with DamageCaps bit 20 wherever a pan is a version-2 program — every window's list at stage 5, Main's Crush,
-Flip, Matrix and Scramble there, every list on text rows at stage 6 — its level-0 tracks the decay (10, 1), each pixel once a step (Matrix's rows and
-band lie inside its whole-list track and take none); Main's version-1 pans play as they are, and the row says so ("not on
+Flip, Matrix and Scramble there, every list on text rows at stage 6 — its level-0 tracks the decay (10, 1), each pixel once a step (Matrix: the decay on its whole-list track, its rows
+and the band's rows inside it none, the columns the band reaches past it a decay track of their own); Main's version-1 pans play as they are, and the row says so ("not on
 Main's Depth here", `FIRMWARE.md` §14.9). Music's progress bar, Music Mode's Scope, Bars, Mirror bars, Meter and
 Pulse and the lyric Wipe are held lanes the glasses play at stage 5 (`MUSIC.md` §14.2); at stage 7 the Global beat pulse (`Pulse`) sends a PULSE
 schedule fitted over the beats of what Damage's own player plays (`FIRMWARE.md` §8.6). Popups: Unfurl (the phone's frames), Fade and Slide (drawn by the glasses), and the focus timer as

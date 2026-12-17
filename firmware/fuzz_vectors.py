@@ -79,8 +79,8 @@ and §12.8's waiting tracks — generated to keep the fold condition (§7.2): a 
 track, or waits it out (its leading WAITs ≥ s_e) and then paints its whole area (a level backdrop). Stage AK1b-1 adds
 bit 16's BURN (§12.6) in three files of four: over the panel (backdrop none, one BURN) or a level (one or two), in a waiting
 track, under a later track, its carry, on a per-lens track, held by a trailing WAIT, y, dy or the steps by a parameter; its
-heights keep the fire inside the area for some steps, one program in seven takes the values' edges (stage AK1b-1F). It also
-adds bit 20's backdrop decay (§14.2) in three files of five: a DRAW, FILL or WAITs over 0x22 with its decay byte, a
+heights keep the fire inside the area for some steps, one program in seven takes the values' edges (stage AK1b-1F). Bit
+20's backdrop decay (§14.2) comes in three files of five: a DRAW, FILL or WAITs over 0x22 with its decay byte, a
 `none` track inside, per lens, played and retargeted on the file's fixed tick list (each step on the engine's refresh
 reads the picture the panel holds, so both sides draw it from the same history), with f = 0, OWN and a version-1 record
 among them. Every draw is behind the switch, after `--c3`'s, so `--c3` seeds write the vectors they wrote before;
