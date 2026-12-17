@@ -79,8 +79,8 @@ and §12.8's waiting tracks — generated to keep the fold condition (§7.2): a 
 track, or waits it out (its leading WAITs ≥ s_e) and then paints its whole area (a level backdrop). Stage AK1b-1 adds
 bit 16's BURN (§12.6) in three files of four: over the panel (backdrop none, one BURN) or a level (one or two), in a waiting
 track, under a later track, its carry, on a per-lens track, held by a trailing WAIT, y, dy or the steps by a parameter; its
-heights keep the fire inside the area for some steps, one program in seven takes the values' edges (stage AK1b-1F). Stage
-TR1 adds bit 20's backdrop decay (§14.2) in three files of five: a DRAW, FILL or WAITs over 0x22 with its decay byte, a
+heights keep the fire inside the area for some steps, one program in seven takes the values' edges (stage AK1b-1F). It also
+adds bit 20's backdrop decay (§14.2) in three files of five: a DRAW, FILL or WAITs over 0x22 with its decay byte, a
 `none` track inside, per lens, played and retargeted on the file's fixed tick list (each step on the engine's refresh
 reads the picture the panel holds, so both sides draw it from the same history), with f = 0, OWN and a version-1 record
 among them. Every draw is behind the switch, after `--c3`'s, so `--c3` seeds write the vectors they wrote before;
@@ -778,7 +778,7 @@ def build_c5a(r, c, cc):
             o4 = c.add(rec)
             cc["v2c5"].append((o4, rec))
             if P is not None: cc["burnP"][o4] = P
-    if r.random() < 0.6:                              # stage TR1: 2–4 programs with the backdrop decay (§14.2, bit 20)
+    if r.random() < 0.6:                              # 2–4 programs with the backdrop decay (§14.2, bit 20)
         cc["decay"] = True
         for _ in range(r.randrange(2, 5)):
             rec = rnd_prog_decay(r, cc)
@@ -1801,7 +1801,7 @@ def main():
                     "(FIRMWARE.md §8; stage FZ)")
     ap.add_argument("--c5a", action="store_true", help="with --c3: §12's bits 14 and 15 — FLOW over line profiles, the "
                     "vacate 0x10/0x11 and its ramp, SHRINK's carry, row profile and quiver, waiting tracks (stage AK1a) — bit 16's "
-                    "BURN (stage AK1b-1) and bit 20's backdrop decay (stage TR1)")
+                    "BURN (stage AK1b-1) and bit 20's backdrop decay")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C4 = a.c4
