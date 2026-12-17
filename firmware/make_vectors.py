@@ -19,6 +19,9 @@ the reference; a disagreement is a finding about the simulator or about the docs
     python3 firmware/make_vectors.py --only v5       # C3's set (FIRMWARE.md §7.13): the v5-* inputs alone
     python3 firmware/make_vectors.py --check         # the C1 builders' self-check; writes nothing
 
+A plain run writes a vector whose file is not yet in firmware/vectors/ there unfilled (and an unfilled file there turns
+ConformanceVectorTest red), so a run before that vector's fill uses --out or --only.
+
 A file that already exists keeps the expectations of the longest prefix of steps whose inputs (and vector-level
 keys) did not change: those are the C's answers to the same input. Every step from the first changed one on is
 written with an empty expectation, for the fork's `host/run_vectors.py --write` to fill. A `features` list widened
@@ -1766,7 +1769,7 @@ FEATURES_C5A = 0xFDFF                      # §12.10, §12.13: C4's 0x3dff plus 
                                            # and bit 15 (the squeeze) — the fork's first §12 build
 FEATURES_C5B = 0x1FDFF                     # §12.13: with bit 16 (BURN) too
 FEATURES_C5 = 0x3FDFF                      # §12.10: a build with all four §12 bits (14–17)
-FEATURES_C5F = 0x13FDFF                     # §12.10: 0x11fdff with bit 17 (the fall) — the set a build with AF3 reports (D63 (3))
+FEATURES_C5F = 0x13FDFF                     # §12.10: 0x11fdff with bit 17 (the fall) — the set a build with bit 17 reports
 FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdff with bit 20 (decay, §14) — the image planned for
                                            # his glasses: every file of vectors/ but five answers on it as stored (the fork's host
                                            # build, its filter off), so every list names it but those five (NO_BIT14, three v7)
@@ -6431,15 +6434,16 @@ def vectors_v7(kf, v5):
                                                 vacate=VAC_NEW | 3 << 8, lvl=(15, 11), seed=0x0A0A, **CR)), fl=OWN))
     pair("v7-fall-old-fold", b_fall, 10, (2, 6, 9), feats=V7_FALL_SETS)               # band 1 starts at step 3, band 0 at 5; m 3
 
-    # v7-fall-new — §12.13 "model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps, over a level
-    # backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dx and Dy saturated, §12.15); `src` not 0 (12)".
+    # v7-fall-new — §12.13 "model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps and on a level
+    # ramp, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dy past s16, saturated, §12.15); `src` not 0 (12)".
     def fn(n, grid, **kw): return pc(n, K_NEW, grid=grid, model=FALL, **kw)
     c = Cache2(); ok = okp(c); sd = seedp(c)
     own = lambda *tr: c.add(prog2(*tr, fl=OWN))
     good = [(own(track(OA, 3, fn(8, (4, 3), x=250, slant=40, y=20, dx=2048, dy=120, f=(4096, 0), stagger=3, m=2, seed=0x1F1F, **CR))), 8),   # home from the full move, the top band first, edges at the last m
+            (own(track(OA, 3, fn(8, (4, 3), x=250, slant=40, y=20, dx=2048, dy=120, f=(4096, 0), stagger=3, m=2, lvl=(15, 6), seed=0x7A7A, **CR))), 8),   # edges on a level ramp: never through the LUT
             (own(track(OA, 3, fn(8, (6, 6), x=150, slant=96, y=24, dx=-1024, dy=-80, f=(0, 4096), stagger=5, m=3, seed=0x2E2E, **CR))), 8),   # a negative drift and fall
             (own(track((OA, OA_R), 2, fn(8, (4, 2), x=250, xR=266, slant=30, y=10, dx=1024, dy=90, seed=0x3D3D, **CR))), 8),   # per lens
-            (own(track(OA, 3, fn(6, (4, 3), x=250, slant=60, y=30, dx=32767, dy=-32768, f=(-32768, 32767), seed=0x4C4C, **CR))), 6),   # s16's ends: Dx and Dy past s16
+            (own(track(OA, 3, fn(6, (4, 3), x=250, slant=60, y=30, dx=32767, dy=-32768, f=(-32768, 32767), seed=0x4C4C, **CR))), 6),   # s16's ends: Dy past s16 (|Dx| up to 7,232)
             (own(track(OA, 1, fn(8, (5, 4), x=250, slant=20, y=8, dx=600, dy=100, stagger=2, lvl=(15, 6), opt=0x10, seed=0x5B5B))), 8),   # no edges, a level ramp, opt bit 4
             (own(track(OA, 4, w2(2), fn(6, (3, 3), x=250, slant=40, y=12, dx=800, dy=70, m=2, seed=0x6A6A, opt=0x80, **CR))), 8)]   # WAITs first, the tag mixed in
     st, t = plays(good, seed=sd)

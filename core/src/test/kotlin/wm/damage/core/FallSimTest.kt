@@ -147,12 +147,12 @@ class FallSimTest {
     }
 
     /** §12.7 layer new pixel by pixel: over a level backdrop, pieces in index order through make_lut(lvl(t)), their edges
-     *  after each (never through the LUT), the top band first, f0 → f1 either way, s16's ends (the products wrap, Dx and Dy
-     *  past s16), opt bit 4 with a level ramp, and a per-lens track on both lenses. */
+     *  after each on a level ramp (never through the LUT), the top band first, f0 → f1 either way, s16's ends (Dy past s16,
+     *  |Dx| up to 2,304, no product past 32 bits), opt bit 4 with a level ramp, and a per-lens track on both lenses. */
     @Test
     fun layerNewEveryPixelAtEveryStepIsTheTexts_12_7() {
         val cases = listOf(
-            Shape(kind = 4, src = 0, f0 = 4096, f1 = 0, s = 3, m = 2, dxL = 2048, dy = 20, n = 8, tab = intArrayOf(800, 1600, 2400, 3200, 4096)),
+            Shape(kind = 4, src = 0, f0 = 4096, f1 = 0, s = 3, m = 2, dxL = 2048, dy = 20, lvl1 = 9, n = 8, tab = intArrayOf(800, 1600, 2400, 3200, 4096)),
             Shape(kind = 4, src = 0, f0 = -32768, f1 = 32767, dxL = 32767, dy = -32768, s = 0, n = 6, tab = intArrayOf(1, 2, 3, 2000, 4000, 4096)),
             Shape(kind = 4, src = 0, edges = false, m = 0, lvl0 = 15, lvl1 = 6, opt = 0x10, dxL = -1500, dy = -12, gw = 5, gh = 4),
             Shape(kind = 4, src = 0, a = 255, b = 255, gw = 6, gh = 2, x = 300, dxL = 600, m = 31, s = 0, n = 6, tab = intArrayOf(500, 1200, 2000, 2900, 3600, 4096)))
