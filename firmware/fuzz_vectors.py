@@ -249,7 +249,8 @@ def rnd_msg(r, recs, table_off4, fid, depth=0, cc=None):
     if cc is not None and r.random() < 0.4:           # --c1: two in five messages are C1's (a PLAY the likeliest)
         return rnd_c1(r, r.choice(([22, 22, 23, 24, 25, 26, 26, 27, 27, 28] + ([29, 29, 29, 30] if cc.get("c3") else [])
                                    + ([29, 29, 29, 29] if cc.get("c3x") else []) + ([31, 31, 31] if cc.get("dw") else [])
-                                   + ([29] * 6 + [32] * 5 + [33] * 5 if cc.get("c4") else []))
+                                   + ([29] * 6 + [32] * 5 + [33] * 5 if cc.get("c4") else [])
+                                   + ([29] * 6 if cc.get("c5a") else []))      # --c5a: §12's programs' PLAYs weigh more
                                   if cc.get("c2") else [22, 22, 23, 24, 25]), cc, depth)
     k = r.randrange(22)
     wild = r.random() < 0.3
@@ -433,6 +434,7 @@ def rnd_bind(r, cc):
         elif shape < 0.75: dev, ev, stp = 4, 0, 0                                                 # a tap entry
         else: dev, ev, stp = r.choice([0, 1, 4, 0xFF, 7]), r.choice([0, 1, 2, 3, 4, 5, 0xD, 0xE]), r.choice([0, 1, -1, 127, -128])
         if ev == 0 and r.random() < 0.4: p4 = NONE                                                # report-only
+        elif cc.get("c5a") and r.random() < 0.2: p4 = r.choice(cc["v2"])[0]                        # --c5a: a version-2 program (5 in a SET)
         elif r.random() < 0.7: p4 = r.choice(cc["lprogs"])
         elif r.random() < 0.8: p4 = r.choice(cc["progs"])[0]
         else: p4 = r.choice([NONE, r.randrange(0x10000)])
@@ -871,9 +873,10 @@ def rnd_prog_burn(r, edges, flat):
     at = lambda x, y, w_, h_: rect(x, y, w_, h_) if shift is None else (rect(x, y, w_, h_), rect(x + shift, y, w_, h_))
     A, wild = at(l, t, w, h), r.random() < 0.15
     P = [0, 0, 0, 0] if r.random() < 0.3 else None
-    def burn(n, y, pr=0):
+    def burn(n, y, pr=0, steps_param=False):
         tmax = r.choice([0, r.randrange(1, 60), r.randrange(1, 60), 255])
-        ez = dict(ease=TABLE, table=flat) if n == 6 and r.random() < 0.6 else dict(ease=r.choice([0, 1]))
+        # no table where the steps come from a parameter: a value other than n against the table's 6 is refused (5) at the walk
+        ez = dict(ease=TABLE, table=flat) if n == 6 and not steps_param and r.random() < 0.6 else dict(ease=r.choice([0, 1]))
         dy = r.choice([0] + [r.randrange(1, h + 40) for _ in range(5)] + [32767] * wild)
         sg = bn(n, r.choice(edges if wild else edges[:2]), y=y, dy=dy, tmax=tmax, kw=r.choice([1, r.randrange(1, 30), r.randrange(1, 30), 255]) if tmax else r.choice([0, 8]),
                 s=r.choice([0, r.randrange(1, 30), r.randrange(1, 30), 255]), fl=r.choice([1, 2, 3, 255]), dens=r.choice([0, 24, 128, 255]),
@@ -882,10 +885,10 @@ def rnd_prog_burn(r, edges, flat):
         return sg, min(y + dy, 32767)
     n, pr = r.choice([r.randrange(1, 9), 6]), 0
     if P is not None:                                 # §12.6's fields the DSL offers by a parameter: Y, DY, the steps
-        k, (f, v) = r.randrange(4), r.choice([(F_Y, r.randrange(0, h + 1)), (F_DY, r.randrange(1, h + 40)), (F_STEPS, r.choice([n, r.randrange(1, 9)]))])
-        P[k], pr = v, pref(k, f)
+        k, (f, v) = r.randrange(4), r.choice([(F_Y, r.randrange(0, h + 1)), (F_DY, r.randrange(1, h + 40)), (F_STEPS, r.choice([m for m in range(1, 9) if m != n]))])
+        P[k], pr = v, pref(k, f)                      # the steps a parameter gives: never n itself (the segment's own steps change)
     y0 = r.choice([0, 0, r.randrange(0, h + 1)] + [32767] * wild)
-    sg, y1 = burn(n, y0, pr)
+    sg, y1 = burn(n, y0, pr, steps_param=P is not None and f == F_STEPS)
     k = r.randrange(4)
     lead, hold = [w2(r.randrange(1, 3))] if r.random() < 0.3 else [], [w2(r.randrange(1, 4))] if r.random() < 0.3 else []
     if k == 0: tracks = [track(A, 0xFF, *lead, sg, *hold)]

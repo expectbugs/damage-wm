@@ -1467,7 +1467,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             if (!skip(Motion.Field.SRC) && (r.dxL !in 0..63 || (r.dxL != 0 && !attached)))
                 throw LintError("track $ti: SHRINK's quiver ${r.dxL} is 0..63 and not 0 only with 0x11 (§12.5) — refused (12)")
             if (tracks[ti].perLens && r.dxR != 0) throw LintError("track $ti: SHRINK's dxR ${r.dxR} on a per-lens track (§12.5) — refused (12)")
-            if (!skip(Motion.Field.SRC, Motion.Field.STEPS) && !vacateForm(r, attached = true))
+            if (!skip(Motion.Field.SRC) && !vacateForm(r, attached = true))
                 throw LintError("track $ti: SHRINK's vacate 0x${r.src.toString(16)} is not of §12.2's form (a level, or 0x10/0x11 with r ≤ ${r.steps}) — refused (12)")
             if (levelsBad(e)) throw LintError("track $ti: SHRINK's level leaves 0..15 along its ease (§7.2: every eased level) — refused (12)")
         }
@@ -1506,7 +1506,7 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
             // be named, by a parameter or a RING's wrap)
             r.rows?.let { rt ->
                 val alpha = noiseOf(r.aux1, r.h1, rt)
-                if ((r.aux1 shr 8) and 3 != Motion.ROLE_PLAIN && !skip(Motion.Field.STEPS) && r.steps - (r.h1 and 0xFF) < 1)
+                if ((r.aux1 shr 8) and 3 != Motion.ROLE_PLAIN && r.steps - (r.h1 and 0xFF) < 1)
                     throw LintError("track $ti: ROWS' n − N = ${r.steps} − ${r.h1 and 0xFF} < 1 (§8.4) — refused (12)")
                 if (alpha != null) for (row in rt.rows) row.bandHolds(alpha)
             }
@@ -1548,10 +1548,10 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         if (!skip(arrayOf(g, m)) && model == Motion.UNIFORM && r.aux0 != 0x0101) no("uniform with aux0 0x${r.aux0.toString(16)} (must be 0x0101)", 12)
         if (!skip(arrayOf(m, *off)) && model == Motion.RADIAL && (r.dxL != 0 || r.dxR != 0 || r.dy != 0)) no("radial with a displacement", 12)
         if (stagger != 0 && r.kind != Motion.LAYER_NEW) no("stagger on layer old", 12)
-        if (stagger != 0 && !skip(arrayOf(Motion.Field.STEPS)) && r.steps - stagger < 1) no("stagger $stagger with ${r.steps} steps (n' = steps − stagger ≥ 1)", 12)
+        if (stagger != 0 && r.steps - stagger < 1) no("stagger $stagger with ${r.steps} steps (n' = steps − stagger ≥ 1)", 12)
         if (r.kind == Motion.LAYER_NEW && !skip(arrayOf(Motion.Field.SRC)) && r.src != 0) no("layer new with src ${r.src} (must be 0)", 12)
         if (r.kind == Motion.LAYER_OLD) {
-            if (!skip(arrayOf(Motion.Field.SRC, Motion.Field.STEPS)) && !vacateForm(r, attached = false)) no("layer old's vacate 0x${r.src.toString(16)} (§12.2: a level, or 0x10 with r ≤ steps)", 12)
+            if (!skip(arrayOf(Motion.Field.SRC)) && !vacateForm(r, attached = false)) no("layer old's vacate 0x${r.src.toString(16)} (§12.2: a level, or 0x10 with r ≤ steps)", 12)
             if (!skip(arrayOf(Motion.Field.W0)) && f0 != 0) no("layer old with f0 $f0 (must be 0)", 12)
             if (!skip(arrayOf(m, Motion.Field.W1)) && model == Motion.RADIAL && f1 < 0) no("layer old radial with f1 $f1 < 0", 12)
             if (!skip(arrayOf(g, m, Motion.Field.DY)) && model == Motion.RANDOM && (gw != 1 || r.dy != 0)) no("layer old random needs gw = 1 and dy = 0", 12)

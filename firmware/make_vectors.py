@@ -5092,7 +5092,7 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
         if c5:                                          # §12.13: the v7 sets — those with bit 16 where the vector holds BURN
             want = ([FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
                     else V7_SETS if vec["name"] == "v7-decay-order" else V7_DECAY_SETS if vec["name"].startswith("v7-decay")
-                    else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget")) else V7_SETS)
+                    else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget", "v7-table-close")) else V7_SETS)
             assert vec["features"] == want and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
             assert vec["features"] == [FEATURES_C4] + V7_SETS and vec["panel"] is True, f"{vec['name']}: features or panel"
@@ -6156,6 +6156,33 @@ def vectors_v7(kf, v5):
         c = Cache2(); r_ = c.add(profile([0, 16, 5, 12, 2, 9]))
         return c, c.add(prog2(track(OA, BD_NONE, bn(8, r_, y=10, dy=150, ease=EASE_OUT, below=VAC_NEW | 4 << 8, seed=7, opt=0x80, **fire)), fl=OWN))
     pair("v7-burn-fold", b_burn, 8, (2, 5, 7), feats=V7_BURN_SETS)
+
+    # v7-table-close — two answers the differential fuzz found the model giving apart from the C (decisions D93, D97):
+    # §5.4 "the table's n must equal the steps, else 5", every check after substitution — a BURN and a PIECES (layer new,
+    # stagger 0: no stagger, §7.4) whose steps a parameter sets, each against its table of 4: P0 = 4 taken, 0 and 256 (its
+    # low byte 0) and 3 refused 5; and §5.6 one cache write closing two drawing instances, entry by entry (within an
+    # entry the slots ascending): its first entry meets slot 3's program and its second slot 1's, then the entries the
+    # other way round, then one entry meeting both — RIGHT's two notify bodies come in that order.
+    c = Cache2(); ok = okp(c); sd = seedp(c)
+    rag, t4 = c.add(profile([0, 16, 5, 12, 2, 9])), c.add(easing([600, 1800, 3000, 4096]))
+    by_p = dict(ease=TABLE, table=t4, pref0=pref(0, F_STEPS))
+    burn_p = c.add(prog2(track(OA, BD_NONE, bn(4, rag, dy=100, **by_p, **fire)), fl=OWN))
+    pcs_p = c.add(prog2(track(OA, 3, pc(4, K_NEW, grid=(4, 4), model=RADIAL, x=250, y=160, f=(4096, 0), lvl=(4, 15), **by_p)), fl=OWN))
+    st, t = plays([(burn_p, 4, (4,)), (pcs_p, 4, (4,))], seed=sd)
+    s2, t = refused(ok, [play(0, P, p_, 0x7520 + 2 * i + j, P=(v,)) for i, p_ in enumerate((burn_p, pcs_p)) for j, v in enumerate((0, 256, 3))],
+                    t, tag=0x7540, codes=[5] * 6)
+    st += s2
+    lo_rec, hi_rec = prog2(track(rect(0, 300, 200, 40), 2, *[f2(1, v) for v in (9, 12, 5, 14, 7, 11, 3, 13)])), \
+        prog2(track(rect(300, 300, 200, 40), 3, *[f2(1, v) for v in (8, 13, 4, 15, 6, 10, 2, 12)]))
+    lo, hi = c.add(lo_rec), c.add(hi_rec)
+    for k, entries in enumerate([((hi, hi_rec[:4]), (lo, lo_rec[:4])), ((lo, lo_rec[:4]), (hi, hi_rec[:4])), None]):
+        if entries is None:                                       # one entry over both records (they lie one after the other)
+            a, b_ = min(lo, hi), max(lo, hi)
+            entries = ((a, bytes(c.buf[a * 4:b_ * 4 + 4])),)
+        st += [step(tk(t), em(play(1, P, lo, 0x7560 + 2 * k), 0, 2)), step(tk(t + 5), em(play(3, P, hi, 0x7561 + 2 * k), 0, 2)),
+               step(tk(t + P), wake()), step(tk(t + P + 10), msg(cache_write2(*entries))), step(tk(t + 2 * P), wake())]
+        t += 4 * P + 100
+    vec("v7-table-close", [arm(c)] + st, feats=V7_BURN_SETS)
 
     # ---------------------------------------------------------------------------------------------------------------
     # v7-order (bits 14 and 15, and AK1b-1's BURN; AK2 appends model 3's) — §12.9 "each new check at its place": the walk (5)
