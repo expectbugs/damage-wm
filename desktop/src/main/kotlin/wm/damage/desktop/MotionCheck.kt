@@ -51,6 +51,8 @@ import wm.damage.core.wire.Pb
  * there); their checks count as the strips' do.
  * And the same at ladder stage 6 on a bit-12 build, Main on text rows (`scroll-<effect>-h352-s6-…`, the six effects
  * that play on them, the fast three for Depth).
+ * And the bursts with Trails (`FIRMWARE.md` §14.9) on the build with bit 20 (0x11fdff), where the pans are version 2 —
+ * `scroll-<effect>-h352-s5-burst-trails` for Crush, Flip, Scramble and Matrix, `-s6-burst-trails` for the six on text rows.
  * And a window's list in the window form ([WindowListCheck.strips]: Settings' Global, a ring list at every
  * height, stage 5, 256 KiB) — `DIR/scroll-list-<none|depth|slide|fall>-h<height>-<down|up>` (the notch from its middle row,
  * every step) beside `DIR/scroll-list-staging.txt`; their checks count as the strips' do.
@@ -62,6 +64,9 @@ import wm.damage.core.wire.Pb
  * directory (`~/.java/fonts/<version>/`), creating or refreshing it there on first use: that one path is the JDK's.
  */
 object MotionCheck {
+    /** The effects whose pans on Main's pictures are version 2 at stage 5 — where Trails draws there (`FIRMWARE.md` §14.9). */
+    private val TRAILS_STAGE5 = listOf(wm.damage.core.motion.ScrollEffect.CRUSH, wm.damage.core.motion.ScrollEffect.FLIP,
+        wm.damage.core.motion.ScrollEffect.SCRAMBLE, wm.damage.core.motion.ScrollEffect.MATRIX)
     /** The build the programs are checked against: the engine and the riders (`FIRMWARE.md` §5.1, DamageCaps 7 and 8). */
     const val C1_FEATURES = 0x1ff
     private const val CACHE_KIB = 160
@@ -329,6 +334,10 @@ object MotionCheck {
             MainLocalCheck.effectBursts(AwtText(), onBurst = write)
             // and at ladder stage 6 on a bit-12 build, Main on text rows — the effects that play on them
             MainLocalCheck.effectBursts(AwtText(), effects = wm.damage.core.motion.ScrollEffects.ROWS_EFFECTS.toList(), fast = listOf(wm.damage.core.motion.ScrollEffect.DEPTH), rows = true, onBurst = write)
+            // and Trails (`FIRMWARE.md` §14.9) on the build with bit 20, where the pans are version 2: Crush, Flip, Scramble and
+            // Matrix at stage 5, every text-row effect at stage 6 (`-burst-trails`)
+            MainLocalCheck.effectBursts(AwtText(), effects = TRAILS_STAGE5, fast = emptyList(), trails = true, onBurst = write)
+            MainLocalCheck.effectBursts(AwtText(), effects = wm.damage.core.motion.ScrollEffects.ROWS_EFFECTS.toList(), fast = emptyList(), rows = true, trails = true, onBurst = write)
         } catch (e: Exception) { return failures + "scroll bursts: ${e.javaClass.simpleName}: ${e.message}" }
         return failures
     }

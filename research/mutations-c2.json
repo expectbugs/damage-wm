@@ -13715,8 +13715,8 @@
   "file": "motion/ScrollEffects.kt",
   "edits": [
    [
-    "if (e == ScrollEffect.SCRAMBLE) cells else 0), m) else ListStaging.timing(area, m)",
-    "0), m) else ListStaging.timing(area, m)"
+    "if (e == ScrollEffect.SCRAMBLE) cells else 0, decayPx =",
+    "0, decayPx ="
    ]
   ],
   "tests": [
@@ -17437,8 +17437,8 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    " + FAST_US_PER_GLYPH * glyphs) / 1000.0",
-    ") / 1000.0"
+    " + FAST_US_PER_GLYPH * glyphs + FAST_US_PER_DECAY_PX * decayPx) / 1000.0",
+    " + FAST_US_PER_DECAY_PX * decayPx) / 1000.0"
    ]
   ],
   "tests": [
@@ -19266,7 +19266,7 @@
   "file": "motion/ScrollEffects.kt",
   "edits": [
    [
-    "            if (rain != null) track(r.allL, r.allR, Motion.Backdrop.Level(0)) { wait(t) }\n",
+    "            if (rain != null) track(r.allL, r.allR, g.backdrop) { wait(t) }\n",
     ""
    ]
   ],
@@ -19303,8 +19303,8 @@
   "file": "motion/ScrollEffects.kt",
   "edits": [
    [
-    "rainCells = rainCells(e, l), glyphs = glyphs)",
-    "glyphs = glyphs)"
+    "rainCells = rainCells(e, l), glyphs = glyphs,\n",
+    "glyphs = glyphs,\n"
    ]
   ],
   "tests": [
@@ -23435,8 +23435,8 @@
   "file": "motion/Motion.kt",
   "edits": [
    [
-    "rows = { true }, flow = { true }, squeeze = { true })",
-    "rows = { true })"
+    "rows = { true }, flow = { true }, squeeze = { true }, decay = { true })",
+    "rows = { true }, decay = { true })"
    ]
   ],
   "tests": [
@@ -27125,5 +27125,633 @@
    "aDeclaredCopyInARoundTheHoldLoopTakesBackLeavesBothLensesTheTruth_P8b"
   ],
   "note": "P8b F1: a round the hold loop takes back leaves the met subs' rects known — a declared copy's destination, replayed into belief but never sent, is not repainted at the release."
+ },
+ {
+  "id": "TR1-bit20-not-read",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "val decays = bd == BD_DECAY && v2 && decay()",
+    "val decays = bd == BD_DECAY && v2"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theBitGatesTheDecay_14_9"
+  ],
+  "note": "§14.9: 0x22 without bit 20 is 5",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-f0-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(if (decays) res shr 4 == 0 else res != 0)",
+    "(if (decays) false else res != 0)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theDecaysChecksAtTheWalk_14_8"
+  ],
+  "note": "§14.8: with 0x22, f = 0 is 5",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-v1-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "val decays = bd == BD_DECAY && v2 && decay()",
+    "val decays = bd == BD_DECAY && decay()"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theDecaysChecksAtTheWalk_14_8"
+  ],
+  "note": "§14.8: 0x22 in a version-1 record is 5",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-own-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "            if (own && t.backdrop == BD_DECAY) return null\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theDecaysChecksAtTheWalk_14_8"
+  ],
+  "note": "§14.2: 0x22 never in an OWN program (5)",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-paths-swapped",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "shadow, o.d, decays = preserve)",
+    "shadow, o.d, decays = !preserve)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2",
+   "aDirectPathStepIsALevel0Fill_14_2"
+  ],
+  "note": "§14.2: the preserve path dims, the direct path fills level 0",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-step-T-decayed",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "BD_DECAY -> if (decays && k < o.T) EffectsSim.decay",
+    "BD_DECAY -> if (decays) EffectsSim.decay"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2",
+   "twoSchedulesAreEqualAtTAndEndIsTheLevel0Programs_14_3"
+  ],
+  "note": "§14.2: step T is a level-0 fill on every path",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-term-A-sim",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "BD_DECAY -> 3 * a; else -> a }",
+    "BD_DECAY -> a; else -> a }"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*",
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDecaysTermIs3A_14_8",
+   "theTermIs3AOnBothSides_14_8"
+  ],
+  "note": "§14.8: the decay's term is 3·A (the model)",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-D-rounding",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "maxOf(0, v * f / 16 - s)",
+    "maxOf(0, (v * f + 8) / 16 - s)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*",
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: D(v) = max(0, ⌊v·f / 16⌋ − s), floored",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-D-no-s",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "maxOf(0, v * f / 16 - s)",
+    "maxOf(0, v * f / 16)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*",
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: D subtracts s",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-odd-edge-lost",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                buf[i] = ((b and 0xF0) or d[b and 15]).toByte(); x++",
+    "                x++"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: an odd left edge is dimmed by its low nibble",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-even-edge-lost",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                buf[i] = ((d[b shr 4] shl 4) or (b and 0x0F)).toByte()\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: an even last pixel is dimmed by its high nibble",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-term-A-dsl",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "is Motion.Backdrop.Decay -> 3 * a",
+    "is Motion.Backdrop.Decay -> a"
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theTermIs3AOnBothSides_14_8"
+  ],
+  "note": "§14.8: the DSL's decay term is 3·A",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-dsl-byte-0",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "private fun headerByte(b: Backdrop) = (b as? Backdrop.Decay)?.byte ?: 0",
+    "private fun headerByte(b: Backdrop) = 0"
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDecayByteIsTheTrackHeadersFourth_14_2"
+  ],
+  "note": "§14.2: the DSL writes the decay byte in the track header",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-dsl-v1-taken",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "            if (backdrop is Backdrop.Decay && !v2) throw LintError(\"§14.2: the backdrop decay (0x22) is version 2's — in a version-1 record it is refused (5)\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkRefuses_14_8"
+  ],
+  "note": "§14.2: the DSL refuses 0x22 in a version-1 program",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-dsl-own-taken",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "            if (own && t.backdrop is Backdrop.Decay) throw LintError(\"§14.2: track $i's backdrop is decay (0x22) — never in an OWN program (5)\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkRefuses_14_8"
+  ],
+  "note": "§14.2: the DSL refuses 0x22 in an OWN program",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-stepOnModel-one-step",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "StepPath.REFRESH -> for (j in 1..kk)",
+    "StepPath.REFRESH -> for (j in kk..kk)"
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "stepOnModelNamesAPathBeforeT_14_3"
+  ],
+  "note": "§14.3 (ruled): a REFRESH picture walks steps 1..k from the base",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR2-offer-ignores-row",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "fun trailed(on: Boolean): Plays = if (on && v2) copy(trails = true) else this",
+    "fun trailed(on: Boolean): Plays = if (v2) copy(trails = true) else this"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*",
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2",
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: Trails only with the row on",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-offer-on-v1",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "fun trailed(on: Boolean): Plays = if (on && v2) copy(trails = true) else this",
+    "fun trailed(on: Boolean): Plays = if (on) copy(trails = true) else this"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2",
+   "theFitTakesTheDecaysTermOnTrailedPansOnly_TR2"
+  ],
+  "note": "the rulings' option (b): a version-1 pan is never trailed",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-offer-ignores-bit20",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT &&\n                st.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_DECAY != 0 })",
+    "st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT })"
+   ]
+  ],
+  "tests": [
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: without bit 20 the phone never sends 0x22",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-shell-ignores-row",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "trails = settings.scrollTrails && transport.state.value.let",
+    "trails = transport.state.value.let"
+   ]
+  ],
+  "tests": [
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: the row's default is off (his)",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-strip-no-opt4",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val opt: Int = if (trails) OPT_TRANSPARENT else 0",
+    "val opt: Int = 0"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "§14.9: a picture strip over a decay backdrop sets DRAW opt bit 4",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-ground-level0",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val backdrop: Motion.Backdrop = if (trails) TRAILS else Motion.Backdrop.Level(0)",
+    "val backdrop: Motion.Backdrop = Motion.Backdrop.Level(0)"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*",
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2",
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: a list track's level 0 becomes 0x22",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-matrix-wait-kept-level0",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "track(wL, wR, g.backdrop) { wait(t) }",
+    "track(wL, wR, Motion.Backdrop.Level(0)) { wait(t) }"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "the rulings' item 2: Matrix's whole-area WAIT track takes the decay",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-inside-track-taken",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "track(r.wL, r.wR, Motion.Backdrop.None) {\n                        draw(strip, x = cx - dB, xR = cx + dB, y = bandY + step * l.lens.h",
+    "track(r.wL, r.wR, g.backdrop) {\n                        draw(strip, x = cx - dB, xR = cx + dB, y = bandY + step * l.lens.h"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "§14.9: the tracks inside a decay track keep backdrop none",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-fit-term-dropped",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "decayPx = if (p.trails) decayPx(l, listD, bandD, form) else 0",
+    "decayPx = 0"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitTakesTheDecaysTermOnTrailedPansOnly_TR2"
+  ],
+  "note": "§14.9 'The fit': the decay's term from §14.8's figures",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TRF1-matrix-inner-decays",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val inner: Motion.Backdrop = if (trails) Motion.Backdrop.None else Motion.Backdrop.Level(0)",
+    "val inner: Motion.Backdrop = backdrop"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "matrixsTrailFadesOnceAStepInEachArea_TRF1",
+   "eachPixelPassesTheDecayOnceAStep_TRF1",
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "§14.2, §14.10: Matrix's rows lie inside its WAIT track and take none with Trails — one pass of D a step (15 → 8 → 4 → 1 → 0)",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-matrix-band-whole",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "        if (!trails) { track(r.nL, r.nR, g.backdrop, band); return }",
+    "        if (trails || !trails) { track(r.nL, r.nR, g.backdrop, band); return }"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "matrixsTrailFadesOnceAStepInEachArea_TRF1",
+   "eachPixelPassesTheDecayOnceAStep_TRF1",
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§14.2: Matrix's band over its rows inside the WAIT track takes none with Trails (one pass of D a step), the columns past it the decay",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-matrix-band-past-dropped",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "        if (pL != null && pR != null) track(pL, pR, g.backdrop, band)\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "eachPixelPassesTheDecayOnceAStep_TRF1",
+   "aTrailedPansEndIsThePlainPansAndItsRefreshStepsAreNot_TR2"
+  ],
+  "note": "§14.9: the columns Matrix's band reaches past its WAIT track (the planes apart) are a decay track drawing the band — END unchanged",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-decay-px-band-past",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "l.rowH * rowW + bandH * (rowW + kotlin.math.abs(listD - bandD))",
+    "l.rowH * rowW + bandH * rowW"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§14.9 'The fit': the decay term is every pixel of the decay tracks once, the band's rects whole",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-fit-matrix-twice",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "decayPx = if (p.trails) decayPx(l, listD, bandD, form) else 0",
+    "decayPx = if (p.trails) decayPx(l, listD, bandD, form) * (if (e == ScrollEffect.MATRIX) 2 else 1) else 0"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§14.9 'The fit': Matrix's decay term is its area once, as every effect's",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-fit-band-walk-dropped",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val walk = walkBytes(e, l, form) + (if (bandPast(p, listD, bandD)) ListStaging.FAST_BAND_FORM_BYTES else 0)",
+    "val walk = walkBytes(e, l, form)"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§7.12: Matrix's band drawn again past its WAIT track with Trails decodes its band form again — the fit's walk",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-glyphs-band-once",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "rows + (if (bandTwice) 2 * band else band) } }",
+    "rows + band } }"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§8.5 (no horizontal cull): Matrix's band drawn again past its WAIT track draws the band's glyphs again — the fit's ROWS term",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-words-on-v2",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "if (m.trails && !p.v2) \"not on Main's",
+    "if (m.trails) \"not on Main's"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theTrailsRowSaysWhereItDoesNotDraw_TRF1"
+  ],
+  "note": "§14.9: the Trails row says where it does not draw — Main's version-1 pans only",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-row-words-dropped",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "onOff(on) + trailsWhere().let { if (on && it.isNotEmpty()) \" ($it)\" else \"\" } +",
+    "onOff(on) +"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theTrailsRowSaysWhereItDoesNotDraw_TRF1"
+  ],
+  "note": "§14.9: the Trails row's value says where it does not draw, as the Scroll effect row says what plays",
+  "from": "C5-TRF1"
  }
 ]

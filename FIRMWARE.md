@@ -4509,7 +4509,7 @@ plane (a line with a point behind it is skipped); per-effect options; scroll for
 Lightning (D23); a run-time logo trace; TILES in a bound program (OWN only; bound programs stay absolute); a RETARGET of
 either verb; Arc's bolt outside the band; a flag bit, telemetry field, reason or ladder stage for §13.
 
-## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built but for bit 20's decay, which the fork's candidate carries)
+## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built but for bit 20's decay, which the fork's candidate carries and the phone models and offers as Trails)
 
 §14 is the contract for the row family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md` D23,
 D25, D28; the design `private/build087/ANIM-B1-spec.md` §2.6–§2.8 and `ANIM-B2-spec.md` §3's Shimmer and Dust scroll):
@@ -4788,9 +4788,15 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
 - **Trails** (Adam's "Phosphor trails": one row in the Scroll tier's sub menu, `MOTION.md` §7's amendment; its default
   is his, D28 — off until he has seen a sequence): with the row on, bit 20 reported and stage 5 or above, every list track the phone would give a
   level-0 backdrop gets 0x22 instead, with one (f, s) constant (10, 1 to start; his look on the six-notch clip); the tracks
-  that lie inside it keep backdrop none. A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
+  that lie inside it keep backdrop none, and a level-0 track inside another takes none, so each pixel passes D once a step
+  (Matrix: its whole-list WAIT track alone, its rows and the band's rows inside it none, the columns the band's rects reach
+  past it, where the planes differ, a decay track of their own drawing the band). A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
   leaves the trail (at step T it lands over the level-0 fill, so END is unchanged). Every Scroll effect takes it,
-  including Arc's bolt (§13.12) and the four below.
+  including Arc's bolt (§13.12) and the four below, where its pan is a version-2 program: every window's list at stage
+  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every text-row pan at stage 6. Main's
+  version-1 picture pans at stage 5 (None, Depth, Slide, Fall, Flip's height turn) play as they are, and the press and
+  the wheel's drum take none. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
+  off), (10, 1) (`ScrollEffects.TRAILS`).
 - **Split-flap, Shimmer, the Dust scroll and Drum** are `ScrollEffect` entries (Global and each app's row, one effect an
   app, never random), offered on text rows only — their bit reported, stage 6 or above, Global `Cached text` on (§8.9).
   Where a list is drawn as pictures they play their nearest picture form — Split-flap and Shimmer as Scramble's, the Dust
@@ -4804,8 +4810,10 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
   and each track adds its index to h0, as §8.9's pairs do, so no two notches and no two tracks shed alike. **Shimmer:**
   k, z and ℓ0 constants.
 - **The fit:** each effect's step from §14.8's figures (I) until field 9 corrects it (§7.12); where it is short, frames
-  give. **MotionSim** models the decay (from the picture its own panel holds, the path of each present included), the
-  four bits and the drum record from this text; the mirrors and the truth oracle draw them as every verb, and the oracle
+  give. As built for the decay: one rate a pixel of its tracks' areas, each pixel once, fitted to the +0.8 / 1.2 ms at 352 / 480
+  (`ListStaging.FAST_US_PER_DECAY_PX`, I); Matrix's second band track as any DRAW (one band form's walk, the band's
+  glyphs on text rows). **MotionSim** models the decay (built) and, when built, the four bits and the drum record, from this text (from
+  the picture its own panel holds, the path of each present included); the mirrors and the truth oracle draw them as every verb, and the oracle
   reads step T, which §14.3 leaves absolute.
 
 ### 14.10 The effects as designed (not normative bytes)
@@ -4822,15 +4830,16 @@ Main's bound pan at 352, P 16, T 19, Depth or Slide on text rows (§8.9's three 
 ### 14.11 Vectors: §14's part of the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
 Every §14 vector carries the feature sets of the builds it can run on (`0x1fffdff`, and each set a build that has its
-bits reports); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
+bits reports; the decay's carry `0x11fdff` alone today, and the second word's vectors come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
 back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
-`make_vectors.py` 2862's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
+`make_vectors.py` 2987's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
 opt-bit steps, which are sent in forms every build refuses 5 (bits 2 and 4 with role 0, bit 5 with w0 = 0, bit 6 with
 role 1). Each vector below is played at every step; the decay's as a `"pair"` too.
 
 | vector | what it exercises |
 |---|---|
 | `v7-decay` | a ROWS pan and a DRAW strip pan (opt bit 4) with 0x22 at every step on the engine's refresh: each step's unpainted pixels D(the last step's); (f, s) = (10, 1), (15, 0), (1, 15); odd area edges; a per-lens track; step T and END equal to the same program with a level-0 backdrop (the runner compares the CRCs); a played program (its END a level-0 fill) and a bound fire with its COMMIT and a DISCARD; a none-backdrop track inside it; a done instance's last pose under the area, closed by the PLAY or the fire |
+| `v7-decay-order`, `v7-decay-budget` | 0x22's refusals in §14.8's order on builds with and without bit 20, and its 3·A term at the cap and one unit over (12) — this stage's own files; `v7-rows-order` and `-budget` keep the other bits' cases |
 | `v7-decay-fold` | the same program on two wake schedules, every step and with steps folded (each schedule's pixels pinned); a phone frame mid-notch (its step a level-0 fill, the next refresh's trail from it); a step drawn again on the direct path; a phone message's present that lost the claim, where the host can make one fail (the next refresh decays the shadow's picture); a RETARGET of a DRAW-only program mid-motion; equal at T on every schedule |
 | `v7-rows-flap` | role 1 over role 2 at one area with `flap`, N 0, 1, an even and an odd N ≥ 3, every step 0..n, with and without `box`, Lt 0 and 9; pens equal and different; a kerned pair and adv ≤ 0 (no tile); code 32 in a row and a noise code 32 (the tile by phase); a glyph with no partner each way; band heights odd and even (the hinge row); a row partly outside the area; lvl eased; step n equal to the pair without `flap`; n − N = 2 taken, 1 refused (12) |
 | `v7-rows-sparkle` | k 1 and 8, z 1 and 4, ℓ0 0 and 15; dots at the box's edges clipped; over a lit glyph (max); with `box`; adv ≤ 0 (no dots); a code 32 in a row, and a place whose other row has code 32 (no dots from the row with the space); N 0; the alphabet's off4 0xFFFF and outside the cache (taken); step n equal to the pair without sparkle |

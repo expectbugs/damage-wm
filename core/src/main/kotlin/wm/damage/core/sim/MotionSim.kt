@@ -49,10 +49,16 @@ import wm.damage.core.wire.Pb
  * §12.6 (from its text alone) on a build whose [burn] answers true (bit 16, with bit 14): BURN (verb 8), a fire that climbs
  * over the panel or a backdrop in an OWN program ([EffectsSim.burn]). It reads no base, so it is not in place, and a `none`
  * track whose one moving segment is BURN leaves the rest of its area to the panel's picture ([revealKeeps]).
+ *
+ * §14.2 (from its text alone) on a build whose [decay] answers true (bit 20): the backdrop decay (0x22) of a version-2 track
+ * that is not in place and not in an OWN program, its (f, s) in the track header's reserved byte; at a step k < T drawn on
+ * the preserve path the track's area of the framebuffer is dimmed through D, at k = T and on the direct path it is a
+ * level-0 fill ([paint]'s `decays`); its budget term 3·A.
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
                 private val rows: () -> Boolean = { false }, private val flow: () -> Boolean = { false },
-                private val squeeze: () -> Boolean = { false }, private val burn: () -> Boolean = { false }) {
+                private val squeeze: () -> Boolean = { false }, private val burn: () -> Boolean = { false },
+                private val decay: () -> Boolean = { false }) {
 
     /** Who walks a program (§7.2 "where a program may run"): a PLAY, a PLAY-AFTER and a RETARGET; the bound ones a SET,
      *  a fire, a COMMIT (no `self`, no OWN, no `new`, no in-place track). */
@@ -128,7 +134,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         val inPlaceVerb: Boolean get() = (verb == PIECES && kind == KIND_OLD) || verb == SHRINK || (verb == FLOW && kind == KIND_OLD)
     }
 
-    class Track(val rectL: Rect, val rectR: Rect, val backdrop: Int, val perLens: Boolean, val segs: List<Seg>) {
+    /** [fs]: §14.2's decay byte (f in bits 4–7, s in bits 0–3) of a decay track, else 0. */
+    class Track(val rectL: Rect, val rectR: Rect, val backdrop: Int, val perLens: Boolean, val segs: List<Seg>, val fs: Int = 0) {
         val bbox: Rect = rectL.union(rectR)
         val usesSelf: Boolean get() = backdrop == BD_SELF || segs.any { it.moves && it.kind == KIND_SELF }
         val usesNew: Boolean get() = backdrop == BD_NEW || segs.any { it.readsNew }
@@ -324,8 +331,12 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         val tracks = ArrayList<Track>(nTracks)
         repeat(nTracks) {
             if (pos + 4 > end) return null
-            val nSegs = u8(cache, pos); val bd = u8(cache, pos + 1); val pl = u8(cache, pos + 2)
-            if (nSegs !in 1..MAX_SEGS || !(bd in 0..15 || bd == BD_SELF || bd == BD_NONE || (v2 && bd == BD_NEW)) || pl > 1 || u8(cache, pos + 3) != 0) return null
+            val nSegs = u8(cache, pos); val bd = u8(cache, pos + 1); val pl = u8(cache, pos + 2); val res = u8(cache, pos + 3)
+            // §14.8: the backdrop 0x22 is 5 without bit 20 or in a version-1 record; the reserved byte is its decay byte
+            // there (f = 0: 5) and 0 with every other backdrop (5)
+            val decays = bd == BD_DECAY && v2 && decay()
+            if (nSegs !in 1..MAX_SEGS || !(bd in 0..15 || bd == BD_SELF || bd == BD_NONE || (v2 && bd == BD_NEW) || decays) || pl > 1 ||
+                (if (decays) res shr 4 == 0 else res != 0)) return null
             val areaBytes = if (pl == 1) 16 else 8
             if (pos + 4 + areaBytes > end) return null
             val rL = rectAt(cache, pos + 4)
@@ -346,15 +357,16 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 segs += s
                 pos += segBytes
             }
-            tracks += Track(rL, rR, bd, pl == 1, segs)
+            tracks += Track(rL, rR, bd, pl == 1, segs, if (decays) res else 0)
         }
         if (pos != end) return null                            // §5.4: parsing must end exactly at `length`
         // build C2: a fire, a COMMIT and a SET refuse `self` (5); C3's context rules (§7.2, each 5): `self` never in an
         // OWN program; `new` only in one; PIECES kind 0 and SHRINK only in one (rain's reveal is decided at its record);
         // §12.4: FLOW of either kind only in one — kind 0 is an in-place verb, kind 4 reads `new`, any other kind is 5 at
-        // the structure; §12.6: BURN only in one
+        // the structure; §12.6: BURN only in one; §14.2: the backdrop decay never in one
         for (t in tracks) {
             if ((op.bound || own) && t.usesSelf) return null
+            if (own && t.backdrop == BD_DECAY) return null
             if (!own && (t.usesNew || t.segs.any { it.inPlaceVerb || it.verb == BURN })) return null
         }
         if (ownOnly) return Prog(tracks, Span(off, end), version, own, land)
@@ -801,7 +813,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         for (t in prog.tracks) {
             val a = maxOf(t.rectL.w.toLong() * t.rectL.h, t.rectR.w.toLong() * t.rectR.h)
             val wa = maxOf(t.rectL.w, t.rectR.w).toLong(); val ha = maxOf(t.rectL.h, t.rectR.h).toLong()
-            val bd = when (t.backdrop) { BD_NONE -> 0L; BD_SELF -> 10 * a; else -> a }
+            // §14.8: the decay's term is 3·A (the byte table's rate, §7.12)
+            val bd = when (t.backdrop) { BD_NONE -> 0L; BD_SELF -> 10 * a; BD_DECAY -> 3 * a; else -> a }
             c += 1024 + bd + (t.segs.maxOfOrNull { segCost(it, a, wa, ha) } ?: 0L)
         }
         if (prog.land) c += maxOf(prog.owned(true).w.toLong() * prog.owned(true).h, prog.owned(false).w.toLong() * prog.owned(false).h)
@@ -1052,7 +1065,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             if (k > o.d) { o.drawn++; val skipped = k - o.d - 1; o.folded += skipped; foldsSinceBoot += skipped }
             // §7.3 (C3): with LAND, step T copies the shadow into the owned rect in place of its tracks and ends owning
             if (o.owns && o.prog.land && k == o.T) { EffectsSim.copy(shadow!!, fb, stride, o.prog.owned(left)); o.owns = false }
-            else paint(o, k, fb, stride, left, shadow, o.d)
+            // §14.2: the preserve path did not copy the shadow at this present, so a decay track dims what [fb] holds
+            else paint(o, k, fb, stride, left, shadow, o.d, decays = preserve)
             drew = true
             o.d = k
             o.last = Array(o.prog.tracks.size) { trackVals(o, it, k, left) }
@@ -1117,8 +1131,10 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     // --------------------------------------------------------------------------------------------- the paint
     /** §5.4 "Per step, per track": every track's whole area, backdrop then state, in track order. Build C3: [shadow]
      *  is the live shadow `new` reads (§7.3; null where no `new` can be named — an END, a bound program), [b] the base
-     *  step of an in-place track (§7.2: b = d, the step the instance last drew). */
-    fun paint(o: Instance, k: Int, buf: ByteArray, stride: Int, left: Boolean, shadow: ByteArray? = null, b: Int = 0) {
+     *  step of an in-place track (§7.2: b = d, the step the instance last drew). §14.2: [decays] says this step is drawn
+     *  by a present that did not copy the shadow first (the preserve path); a decay track then dims [buf]'s picture at
+     *  k < T, and is a level-0 fill at k = T and on every other present (END, HOLD's redraw, the direct path). */
+    fun paint(o: Instance, k: Int, buf: ByteArray, stride: Int, left: Boolean, shadow: ByteArray? = null, b: Int = 0, decays: Boolean = false) {
         o.prog.tracks.forEachIndexed { i, t ->
             // §12.8 (bit 14): a waiting track paints nothing — no backdrop, no segment state — at steps 1 .. s_e
             if (k in 1..o.prog.waitTo[i]) return@forEachIndexed
@@ -1127,6 +1143,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                 BD_NONE -> {}
                 BD_SELF -> blit(buf, stride, o.caps[i]!!, area.x, area.y, area, null)
                 BD_NEW -> EffectsSim.copy(shadow!!, buf, stride, area)     // §7.12: a byte copy from the shadow's same place
+                BD_DECAY -> if (decays && k < o.T) EffectsSim.decay(buf, stride, area, t.fs) else fill(buf, stride, area, 0)
                 else -> fill(buf, stride, area, t.backdrop)
             }
             val (s, j) = stateAt(t, k) ?: return@forEachIndexed
@@ -1523,6 +1540,8 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         const val EASE_LINEAR = 0; const val EASE_OUT = 1; const val EASE_TABLE = 2
         const val KIND_RECORD = 0; const val KIND_SELF = 2; const val KIND_LEVEL = 3
         const val BD_SELF = 0x20; const val BD_NONE = 0xFF
+        /** §14.2 (bit 20): the backdrop decay. */
+        const val BD_DECAY = 0x22
         const val PREF_STEPS = 13
         private const val DRAW_OPT = 0x30
         private const val REVEAL_OPT = 0x07

@@ -71,6 +71,8 @@ object Motion {
     const val BOX_SETUP = 372L
     /** §7.2 backdrop `new`: this lens's track area of the live shadow. */
     const val BACKDROP_NEW = 0x21
+    /** §14.2 (DamageCaps bit 20): the backdrop decay — the area's last picture dimmed, a level-0 fill at step T. */
+    const val BACKDROP_DECAY = 0x22
     /** §7.2 header flags. */
     const val FLAG_OWN = 0x01; const val FLAG_LAND = 0x02
     /** §7.4 PIECES models (aux1 & 3). */
@@ -180,7 +182,25 @@ object Motion {
         /** §7.2: 0x21 `new`, this lens's track area of the live shadow (OWN programs only). */
         object New : Backdrop(BACKDROP_NEW)
         object None : Backdrop(BACKDROP_NONE)
+        /** §14.2: 0x22 decay, version 2 only, never in an OWN program or on an in-place track (5); its decay byte f << 4 | s
+         *  (f 1..15: 0 is 5; s 0..15) is the track header's fourth byte. Before step T, on a step the engine's refresh draws,
+         *  each pixel of the area becomes D(v) = max(0, ⌊v·f / 16⌋ − s) of what the panel held; at T a level-0 fill. */
+        class Decay(val f: Int, val s: Int) : Backdrop(BACKDROP_DECAY) {
+            init {
+                if (f !in 1..15) throw LintError("§14.2: a decay's f is 1..15, not $f (f 0 is refused 5)")
+                if (s !in 0..15) throw LintError("§14.2: a decay's s is 0..15, not $s")
+            }
+            val byte: Int get() = (f shl 4) or s
+        }
     }
+
+    /** The track header's fourth byte (§5.4, offset 3): §14.2's decay byte with the backdrop 0x22, else the reserved 0. */
+    private fun headerByte(b: Backdrop) = (b as? Backdrop.Decay)?.byte ?: 0
+
+    /** Which present draws each step of a [stepOnModel] picture of a program with a decay track (§14.2, §14.3): [REFRESH]
+     *  the engine's own refresh (the preserve path: each step dims the last step's picture), [DIRECT] a present that
+     *  copied the shadow first (each step's decay a level-0 fill). */
+    enum class StepPath { REFRESH, DIRECT }
 
     /** REVEAL's edge (`opt` bits 0–1). */
     enum class Edge(val code: Int) { TOP(0), BOTTOM(1), LEFT(2), RIGHT(3) }
@@ -726,6 +746,7 @@ object Motion {
         fun track(left: Rect, right: Rect, backdrop: Backdrop, build: TrackBuilder.() -> Unit) = add(left, right, true, backdrop, build)
         private fun add(l: Rect, r: Rect, perLens: Boolean, backdrop: Backdrop, build: TrackBuilder.() -> Unit) {
             if (backdrop is Backdrop.New && !v2) throw LintError("the backdrop `new` (0x21) is version 2's (§7.2)")
+            if (backdrop is Backdrop.Decay && !v2) throw LintError("§14.2: the backdrop decay (0x22) is version 2's — in a version-1 record it is refused (5)")
             val b = TrackBuilder(perLens, l, bit10, v2).apply(build)
             if (b.segments.size !in 1..MAX_SEGMENTS) throw LintError("a track holds 1..8 segments, not ${b.segments.size}")
             tracks += Track(l, r, perLens, backdrop, b.segments.toList())
@@ -748,7 +769,7 @@ object Motion {
         }
         val body = ArrayList<Byte>()
         for (t in tracks) {
-            body += listOf(t.segments.size, t.backdrop.code, if (t.perLens) 1 else 0, 0).map { it.toByte() }
+            body += listOf(t.segments.size, t.backdrop.code, if (t.perLens) 1 else 0, headerByte(t.backdrop)).map { it.toByte() }
             for (r in if (t.perLens) listOf(t.areaL, t.areaR) else listOf(t.areaL)) body += rectBytes(r).toList()
             for (s in t.segments) body += s.bytes().toList()
         }
@@ -780,6 +801,7 @@ object Motion {
         for ((i, t) in tracks.withIndex()) {
             areasOk(i, t)
             if (own && t.usesSelf) throw LintError("§7.2: track $i uses `self` — never in an OWN program (5)")
+            if (own && t.backdrop is Backdrop.Decay) throw LintError("§14.2: track $i's backdrop is decay (0x22) — never in an OWN program (5)")
             if (!own && t.segments.any { it.verb == BURN }) throw LintError("§12.6: track $i holds BURN — only in an OWN program (5)")
             if (t.segments.any { it.verb == BURN && !nonDecreasing(it.ease) }) throw LintError("§12.6: track $i's BURN has an ease that falls — refused (5)")
             if (!own && t.usesNew) throw LintError("§7.2: track $i reads `new` (a source, the backdrop or a rain's reveal 1) — only in an OWN program (5)")
@@ -800,7 +822,7 @@ object Motion {
                 (if (own) " (nor is it WAITs and one REVEAL or BURN whose ease never falls)" else "") + " — refused (2)")
         val body = ArrayList<Byte>()
         for (t in tracks) {
-            body += listOf(t.segments.size, t.backdrop.code, if (t.perLens) 1 else 0, 0).map { it.toByte() }
+            body += listOf(t.segments.size, t.backdrop.code, if (t.perLens) 1 else 0, headerByte(t.backdrop)).map { it.toByte() }
             for (r in if (t.perLens) listOf(t.areaL, t.areaR) else listOf(t.areaL)) body += rectBytes(r).toList()
             for (s in t.segments) body += s.bytes(v2 = true).toList()
         }
@@ -991,6 +1013,8 @@ object Motion {
             when (val b = t.backdrop) {
                 is Backdrop.Level -> out += EndOp.Sub(fillOf(aL, aR, b.code))
                 is Backdrop.Self -> out += EndOp.Capture(i, aL, aR, aL.x, aR.x, aL.y, null)
+                // §14.2: END is step T, where decay is a level-0 fill (a version-1 record never carries it)
+                is Backdrop.Decay -> out += EndOp.Sub(fillOf(aL, aR, 0))
                 is Backdrop.None, is Backdrop.New -> {}
             }
             // at step T every track has run all its segments: it holds its last non-WAIT segment's final state
@@ -1049,13 +1073,17 @@ object Motion {
         stepOnModel(program, p, cache, base, shadow, left, tag, -1)
 
     /** [endOnModel]'s picture at step [k] of a bound program (1..T; −1 its last) — what one step paints over
-     *  [base], every track in order at that step (a bound program is absolute: §7.2). For the step pins of the scroll effects. */
-    fun stepOnModel(program: MotionProgram, p: IntArray, cache: ByteArray, base: ByteArray, shadow: ByteArray, left: Boolean, tag: Int = 0, k: Int): ByteArray {
+     *  [base], every track in order at that step (a bound program is absolute: §7.2). For the step pins of the scroll effects.
+     *  §14.3: a step k < T of a program with a decay track depends on the presents before it, so it needs a [path]: with
+     *  [StepPath.REFRESH] steps 1..k are each drawn over the last, from [base] (the panel before step 1) on the engine's
+     *  refresh; with [StepPath.DIRECT] step k is drawn once over [base] with each decay a level-0 fill. Step T is absolute. */
+    fun stepOnModel(program: MotionProgram, p: IntArray, cache: ByteArray, base: ByteArray, shadow: ByteArray, left: Boolean, tag: Int = 0, k: Int,
+                    path: StepPath? = null): ByteArray {
         program.resolve(p, staticOnly = false)
         val stride = Geometry.PANEL_W / 2
         // the build the DSL builds for: it takes §12's pieces as a bit-14/15/16 build does (no refusal by
         // capability; the phone's offer gate decides), so a waiting track (§12.8) is drawn here, not refused 12
-        val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true })
+        val model = MotionSim(scaled = { true }, effects = { true }, burn = { true }, rows = { true }, flow = { true }, squeeze = { true }, decay = { true })
         // the program's own records (the program, its easing tables, its GLYPHS tables) go into a copy of [cache], so the
         // model walks exactly what this program writes; [cache] holds the rest (image records, fonts, glyphs)
         val withProg = cache.copyOf()
@@ -1067,7 +1095,13 @@ object Motion {
         if (k < 0 && prog.own && prog.land) { EffectsSim.copy(shadow, out, stride, prog.owned(left)); return out }
         if (k >= 0 && (prog.own || k !in 1..prog.T)) throw LintError("a step picture is a bound program's at 1..${prog.T}, not $k")
         val caps = Array(prog.tracks.size) { i -> prog.tracks[i].takeIf { it.usesSelf }?.rect(left)?.let { r -> MotionSim.Img(r.w, r.h, EffectsSim.grab(shadow, stride, r)) } }
-        model.paint(MotionSim.Instance(0, tag, PERIOD_30HZ, program.at, prog, null, caps), if (k < 0) prog.T else k, out, stride, left, shadow, 0)
+        val inst = MotionSim.Instance(0, tag, PERIOD_30HZ, program.at, prog, null, caps)
+        val kk = if (k < 0) prog.T else k
+        if (kk < prog.T && prog.tracks.any { it.backdrop == MotionSim.BD_DECAY }) when (path) {
+            null -> throw LintError("§14.3: step $kk < T of a program with a decay track depends on the presents before it — name the path")
+            StepPath.DIRECT -> model.paint(inst, kk, out, stride, left, shadow, 0)
+            StepPath.REFRESH -> for (j in 1..kk) model.paint(inst, j, out, stride, left, shadow, 0, decays = true)
+        } else model.paint(inst, kk, out, stride, left, shadow, 0)
         return out
     }
 
@@ -1239,7 +1273,8 @@ class MotionProgram internal constructor(val at: Int, val bytes: ByteArray, val 
         tracks.forEachIndexed { i, t ->
             val a = maxOf(t.areaL.w.toLong() * t.areaL.h, t.areaR.w.toLong() * t.areaR.h)
             val wa = maxOf(t.areaL.w, t.areaR.w).toLong(); val ha = maxOf(t.areaL.h, t.areaR.h).toLong()
-            val bd = when (t.backdrop) { is Motion.Backdrop.None -> 0L; is Motion.Backdrop.Self -> 10 * a; else -> a }
+            // §14.8: the decay's term is 3·A
+            val bd = when (t.backdrop) { is Motion.Backdrop.None -> 0L; is Motion.Backdrop.Self -> 10 * a; is Motion.Backdrop.Decay -> 3 * a; else -> a }
             c += 1024 + bd + (segs[i].maxOfOrNull { segCost(it, a, wa, ha) } ?: 0L)
         }
         if (land) c += maxOf(owned(true).let { it.w.toLong() * it.h }, owned(false).let { it.w.toLong() * it.h })
