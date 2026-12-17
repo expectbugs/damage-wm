@@ -2567,8 +2567,12 @@ one-period wait; with this it is drawn a few ms late.
   rule). A notch past a staged end is the staged edge (§6.4). With the window's scroll acceleration on (Reader's
   `Accel`) the document is not bound — a SET's step is one number — and the phone draws every notch, said. So too where
   the window gives a reason (`unbound`): Files' image and PDF page (its lines are strips of a picture) and Torrents'
-  details (a moving transfer's numbers change at each snapshot, faster than its lines are staged again). Reader, Files'
-  text, Games' character, bankroll and hand history, Music's track info and Torrents' tracker page are bound.
+  details (a moving transfer's numbers change at each snapshot, faster than its lines are staged again); the reason is
+  said once while it stands, naming the window by its id. Reader, Files' text (its text and its PDF text), Games'
+  character, bankroll and hand history, Music's track info and Torrents' tracker page may be bound (where their lines
+  run past the visible ones and a notch). A site opens a fresh `DocModel` for each document it shows (another file,
+  character, hand, release or track): the staging is keyed on the model, so another document with the same line count
+  is a new staging, never the last one's rows offered again.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
   draw under the Pacing rule above); under a run whose effect does not hold the cache it is then laid out and its
@@ -3368,6 +3372,8 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   lines hold a figure, or its run is too short) is no list in front — nothing waits for it, the wheel's block and its
   writes included — and leaves the staging as it stands and unbound, its notches the phone's, as today, until the top
   line is back inside the window or in a run the window moves to; a run that holds another size is a new staging.
+  *Its key* is its window, level and `DocModel` (§7.11): another document is another model, so a new staging; a
+  document whose line count changes is not offered from that turn on, and is a new staging of its new length.
   Below ladder stage 6 a document is never a list in front.
   *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging and at each rebase; a window
   over it is not staged, said. Page staging (contract 2) goes on beside it, for the notches the phone draws (the

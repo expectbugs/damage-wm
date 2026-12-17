@@ -2546,8 +2546,8 @@ class Shell(
     private fun docFront(w: DamageWindow, v: WindowView.DocView): WindowFront? {
         if (!windowRowsInForce() || v.onPastEnd != null) return null
         val visible = kit.visibleLines(layoutOf(w), v)
-        val why = if (v.local && v.accel()) "${w.title()}'s document is not bound — its scroll acceleration is on, and an entry's step is one number: the phone draws every notch"
-            else v.unbound()?.let { "${w.title()}'s document is not bound — $it: the phone draws every notch" }
+        val why = if (v.local && v.accel()) "${w.id}'s document is not bound — its scroll acceleration is on, and an entry's step is one number: the phone draws every notch"
+            else v.unbound()?.let { "${w.id}'s document is not bound — $it: the phone draws every notch" }
         if (why != docUnboundSaid) { docUnboundSaid = why; if (why != null) journal.note("liststage", why) }
         if (!v.local || why != null || visible < 1) return null
         val shape = wm.damage.core.motion.DocShape(v.lineHeight, visible, v.stepLines().coerceAtLeast(1))

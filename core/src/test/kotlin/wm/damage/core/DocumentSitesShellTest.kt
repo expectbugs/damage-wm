@@ -40,10 +40,12 @@ class DocumentSitesShellTest {
         override fun decode(bytes: ByteArray) = ImageDecoder.Decoded(560, 900, ByteArray(560 * 900) { i -> ((i % 560 / 7 + i / 560 / 5) % 15 * 17).toByte() })
     }
 
-    /** A tracker page with a long description (the made-up provider's is a dozen lines). */
+    /** A tracker page with a long description (the made-up provider's is a dozen lines), its words the release's own;
+     *  [last] the release last asked for. */
     private class LongPage(val p: TestTorrents) : wm.damage.core.windows.torrents.TorrentsProvider by p {
+        @Volatile var last: String? = null
         override fun tlDetail(fid: String) = p.tlDetail(fid).copy(description = (1..30).joinToString("\n") {
-            "Paragraph $it of a made-up description: what the release holds, how it was made, and what it needs to play." })
+            "Paragraph $it of release $fid: what the release holds, how it was made, and what it needs to play." }).also { last = fid }
     }
 
     /** Files' provider whose text reads wait for [gate] where it is set (a disk that takes its time). */
@@ -52,24 +54,28 @@ class DocumentSitesShellTest {
         override fun readText(path: String, offset: Long, maxBytes: Int) = gate.let { g -> g?.await(); p.readText(path, offset, maxBytes) }
     }
 
-    private class Opened(val r: WindowListShellTest.Rig, val win: DamageWindow, val files: Gated?) {
+    private class Opened(val r: WindowListShellTest.Rig, val win: DamageWindow, val files: Gated?, val page: LongPage?) {
         fun doc(): WindowView.DocView = r.onLoop { win.view() } as WindowView.DocView
     }
 
     /** [site]'s document in front by the real shell at ladder stage [stage], reached by the window's own gestures and
-     *  menus; [lines] of prose for Files' text. */
-    private suspend fun withSite(site: Site, stage: Int, lines: Int = 400, act: suspend (Opened) -> Unit) {
+     *  menus; [lines] of prose for Files' text; [longInfo]: Music's playing track has genre, mood and style lists that wrap
+     *  past the visible lines and a notch. */
+    private suspend fun withSite(site: Site, stage: Int, lines: Int = 400, longInfo: Boolean = false, act: suspend (Opened) -> Unit) {
         val r = WindowListShellTest.Rig(stage = stage, features = if (stage == 6) 0x1dff else 0xdff, text = LensLinesTest.OwnFaces)
         val tree = if (site == Site.FILES_TEXT || site == Site.FILES_IMAGE) FilesTree() else null
         val files = tree?.let { Gated(it.files) }
         try {
             val lib = MusicWindowTest.TestLib()
+            if (longInfo) lib.cat = lib.cat.copy(tracks = lib.cat.tracks.map { t -> if (t.id != 1) t else t.copy(
+                genres = List(30) { "made-up genre $it" }, moods = List(30) { "made-up mood $it" }, styles = List(30) { "made-up style $it" }) })
+            val page = LongPage(TestTorrents())
             val player = wm.damage.core.windows.music.SimMusicPlayer(lib)
             val games = wm.damage.core.windows.games.GamesCore()
             val win: DamageWindow = when (site) {
                 Site.FILES_TEXT, Site.FILES_IMAGE -> wm.damage.core.windows.files.FilesWindow(r.ct, files!!, r.scope, decoder = Picture)
                 Site.MUSIC_INFO -> wm.damage.core.windows.music.MusicWindow(r.ct, lib, player, r.scope)
-                Site.TORRENTS_DETAILS, Site.TORRENTS_PAGE -> wm.damage.core.windows.torrents.TorrentsWindow(r.ct, LongPage(TestTorrents()), r.scope)
+                Site.TORRENTS_DETAILS, Site.TORRENTS_PAGE -> wm.damage.core.windows.torrents.TorrentsWindow(r.ct, page, r.scope)
                 else -> wm.damage.core.windows.games.GamesGlasses(r.ct, r.scope, games,
                     wm.damage.core.app.LocalWindowSource(games, wm.damage.core.app.MemoryRecord(wm.damage.core.windows.games.GamesCore.ACTIONS)), worldSeed = 4211L)
             }
@@ -116,13 +122,45 @@ class DocumentSitesShellTest {
                     g(EvenHubMsg.EV_CLICK, "the first release")
                     r.until("$site: the release's page") { r.onLoop { win.title() == "torrent" && (win.view() as? WindowView.DocView)?.lineCount()?.let { it > 30 } == true } } }
             }
-            // a notice of the window's own over the document is left to leave, or closed where it has the focus
-            repeat(40) { if (r.onLoop { r.shell.notificationsUpForTest().also { up ->
-                if (up && r.shell.notificationsFocusedForTest()) r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) } }) delay(1_000) }
-            r.done("$site in front")
+            noNotice(r, "$site in front")
             assertTrue(r.onLoop { win.view() } is WindowView.DocView, "$site: a document in front")
-            act(Opened(r, win, files))
+            act(Opened(r, win, files, page))
         } finally { files?.gate?.countDown(); r.close(); tree?.close() }
+    }
+
+    /** A notice of the window's own over the document is left to leave, or closed where it has the focus. */
+    private suspend fun noNotice(r: WindowListShellTest.Rig, what: String) {
+        repeat(40) { if (r.onLoop { r.shell.notificationsUpForTest().also { up ->
+            if (up && r.shell.notificationsFocusedForTest()) r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK) } }) delay(1_000) }
+        r.done(what)
+    }
+
+    /** END against the window's own paint (the screen composed at the moved top line, shifted to each lens's plane) at every
+     *  cursor of [ms]'s window, a notch [step] down and up on each lens — the last frame of every notch the glasses may draw
+     *  there, the frames before it the same staged rows moving: where it is not, with the px that differ. */
+    private fun endWalk(r: WindowListShellTest.Rig, v: WindowView.DocView, ms: ListStaging, step: Int): List<String> = r.onLoop {
+        val w = assertNotNull(ms.window)
+        val was = v.model.topLine
+        val out = ArrayList<String>()
+        for (c in 0 until ms.count) for (s in listOf(step, -step)) {
+            val cp = c + s
+            if (cp !in 0 until ms.count) continue
+            val pan = ms.pan(ListStaging.WHOLE, s)
+            val p = assertNotNull(ms.params(pan, cp))
+            v.model.topLine = w.rowAt(cp)
+            r.shell.composeContent()
+            val screen = r.shell.comp.composed
+            for (left in listOf(true, false)) {
+                val dx = if (left) -ms.listD else ms.listD
+                val truth = Gray8(screen.w, screen.h).also { g -> for (y in 0 until g.h) for (x in 0 until g.w) if (x - dx in 0 until g.w) g[x, y] = screen[x - dx, y] }
+                val end = truth.copy().also { ms.paintEnd(pan, p, left, it) }
+                val px = pan.areas(left).sumOf { a -> (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> end[x, y] != truth[x, y] } } }
+                if (px != 0) out += "$c→$cp ${if (left) "LEFT" else "RIGHT"}: $px px"
+            }
+        }
+        v.model.topLine = was
+        r.shell.composeContent()
+        out
     }
 
     /** One notch fired and every lane done after it: the images RIGHT took from the fire on (simulator bytes). */
@@ -150,7 +188,8 @@ class DocumentSitesShellTest {
     fun eachSitesDocumentAtStage6_S2b(): Unit = runBlocking {
         val figures = ArrayList<String>()
         val fails = ArrayList<String>()
-        for (site in Site.entries) try { withSite(site, 6) { o ->
+        // each site, and Music's info once more for a track whose lists wrap past the visible lines and a notch
+        for ((site, long) in Site.entries.map { it to false } + (Site.MUSIC_INFO to true)) { val label = if (long) "$site (long)" else "$site"; try { withSite(site, 6, longInfo = long) { o ->
             val r = o.r
             val v = o.doc()
             val (n, visible, step) = r.onLoop { Triple(v.lineCount(), (r.shell.layout.content.h - 2 * Layout.CONTENT_PAD) / v.lineHeight, v.stepLines()) }
@@ -166,6 +205,7 @@ class DocumentSitesShellTest {
                     figures += "$site ($shape): never bound — \"$why\"; the phone's notch $imgs"
                 }
                 n < visible + step -> {
+                    assertTrue(!long, "$label ($shape): the long track's lines fit")
                     assertNull(r.onLoop { r.shell.windowFront() }, "$site ($shape): its lines fit — no list in front")
                     assertNull(r.onLoop { r.shell.windowListBinding.staging?.docShape }, "$site ($shape): no document staged")
                     figures += "$site ($shape): fits, nothing to bind"
@@ -179,40 +219,16 @@ class DocumentSitesShellTest {
                     val l = r.list()
                     assertEquals(step to -step, l.entryFor(CfwModes.EV_UPROLL)!!.step to l.entryFor(CfwModes.EV_DOWNROLL)!!.step, "$site: its entries step its lines a notch")
                     val w = assertNotNull(ms.window)
-                    // END at every cursor of the staged window, both ways, against the phone's own paint at the moved top line
-                    val bad = r.onLoop {
-                        val was = v.model.topLine
-                        val out = ArrayList<String>()
-                        for (c in 0 until ms.count) for (s in listOf(step, -step)) {
-                            val cp = c + s
-                            if (cp !in 0 until ms.count) continue
-                            val pan = ms.pan(ListStaging.WHOLE, s)
-                            val p = assertNotNull(ms.params(pan, cp))
-                            v.model.topLine = w.rowAt(cp)
-                            r.shell.composeContent()
-                            val screen = r.shell.comp.composed
-                            for (left in listOf(true, false)) {
-                                val dx = if (left) -ms.listD else ms.listD
-                                val truth = Gray8(screen.w, screen.h).also { g -> for (y in 0 until g.h) for (x in 0 until g.w) if (x - dx in 0 until g.w) g[x, y] = screen[x - dx, y] }
-                                val end = truth.copy().also { ms.paintEnd(pan, p, left, it) }
-                                val px = pan.areas(left).sumOf { a -> (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> end[x, y] != truth[x, y] } } }
-                                if (px != 0) out += "$c→$cp ${if (left) "LEFT" else "RIGHT"}: $px px"
-                            }
-                        }
-                        v.model.topLine = was
-                        r.shell.composeContent()
-                        out
-                    }
-                    assertEquals(emptyList(), bad, "$site: px where END is not the window's own paint")
+                    assertEquals(emptyList(), endWalk(r, v, ms, step), "$site: px where END is not the window's own paint")
                     r.windowBound("$site after the walk")
                     val at = r.right.size
                     lists.notch(r, CfwModes.EV_UPROLL, "$site: a notch down")
                     val down = r.right.drop(at).map { it.size }
                     lists.notch(r, CfwModes.EV_DOWNROLL, "$site: a notch up")
-                    figures += "$site ($shape): staged ${ms.bytes} B, a window of ${w.size}; the glasses' notch $down — $note"
+                    figures += "$label ($shape): staged ${ms.bytes} B, a window of ${w.size}; the glasses' notch $down — $note"
                 }
             }
-        } } catch (e: AssertionError) { fails += "$site: ${e.message?.take(600)}" }
+        } } catch (e: AssertionError) { fails += "$label: ${e.message}" } }
         println("S2b sites at 352, stage 6 (simulator, measured, DocumentSitesShellTest): ${figures.joinToString(" | ")}")
         assertEquals(emptyList(), fails, "the sites at stage 6")
     }
@@ -253,9 +269,58 @@ class DocumentSitesShellTest {
             assertEquals(emptyList(), r.notes("liststage").drop(notes0), "stage $stage, $site: no liststage note")
             assertEquals(emptyList(), bound, "stage $stage, $site: no message of the bound-list kinds")
             if (stage == 5) figures += "$site: ${first.firstOrNull()} B first, $first"
-        } } catch (e: AssertionError) { fails += "stage $stage, $site: ${e.message?.take(600)}" }
+        } } catch (e: AssertionError) { fails += "stage $stage, $site: ${e.message}" }
         println("S2b sites at 352, stage 5, the phone's notch (simulator, measured, DocumentSitesShellTest): ${figures.joinToString(" | ")}")
         assertEquals(emptyList(), fails, "the sites at stages 4 and 5")
+    }
+
+    /**
+     * Another document under a site's one window and level, with the same line count as the last one bound there — the
+     * same Games character opened again after its career numbers changed, another release's tracker page — is staged
+     * afresh before its first notch: each open is a fresh `DocModel`, so a new key (`FIRMWARE.md` §7.11 "A document"),
+     * never the last document's staging offered again with its old rows. Once bound: a staging that is not the last one,
+     * END the window's own paint at every cursor both ways on each lens (none of the last document's lines drawn), and a
+     * notch the glasses' with nothing drawn by the phone over its rows.
+     */
+    @Test
+    fun anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b(): Unit = runBlocking {
+        val fails = ArrayList<String>()
+        for (site in listOf(Site.GAMES_CHARACTER, Site.TORRENTS_PAGE)) try { withSite(site, 6) { o ->
+            val r = o.r
+            suspend fun g(e: Int, what: String) { r.shell.postGesture(e); delay(30); r.done("$site: $what") }
+            r.windowBound("$site: the first document")
+            val ms0 = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            val n0 = r.onLoop { o.doc().lineCount() }
+            g(EvenHubMsg.EV_DOUBLE_CLICK, "back")
+            when (site) {
+                Site.GAMES_CHARACTER -> {
+                    val games = o.win as wm.damage.core.windows.games.GamesGlasses
+                    r.until("$site: the standings again") { r.onLoop { games.levelName } == "STANDINGS" }
+                    // the character's career moves on (a tournament's result): two of its lines change, the count stays
+                    r.onLoop { for (c in games.roster.characters) { c.career.wins += 1; c.career.lifetimeNet += 12_345 } }
+                    g(EvenHubMsg.EV_CLICK, "the same character")
+                    r.until("$site: the character again") { r.onLoop { games.levelName } == "CHARACTER" }
+                }
+                else -> {
+                    val page = assertNotNull(o.page)
+                    val first = page.last
+                    r.until("$site: the listing again") { r.onLoop { o.win.title() } == "newest" }
+                    g(EvenHubMsg.EV_SCROLL_BOTTOM, "the second release"); g(EvenHubMsg.EV_CLICK, "the second release")
+                    r.until("$site: the second release's page") { r.onLoop { o.win.title() == "torrent" && page.last != first &&
+                        (o.win.view() as? WindowView.DocView)?.lineCount()?.let { it > 30 } == true } }
+                }
+            }
+            noNotice(r, "$site: the other document in front")
+            val v = o.doc()
+            assertEquals(n0, r.onLoop { v.lineCount() }, "$site: the other document's line count (the case is the same count)")
+            r.windowBound("$site: the other document")
+            val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            assertTrue(ms !== ms0, "$site: the other document offered with the last one's staging")
+            assertEquals(emptyList(), endWalk(r, v, ms, r.onLoop { v.stepLines() }), "$site: px where END is not the other document's own paint")
+            r.windowBound("$site: after the walk")
+            lists.notch(r, CfwModes.EV_UPROLL, "$site: the other document's first notch")
+        } } catch (e: AssertionError) { fails += "$site: ${e.message}" }
+        assertEquals(emptyList(), fails, "a document opened again with other lines")
     }
 
     /** Files' text grows while it is bound: the next 128 KiB chunk, asked as the top line nears the loaded end, arrives

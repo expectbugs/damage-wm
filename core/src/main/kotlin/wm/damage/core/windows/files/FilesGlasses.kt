@@ -116,7 +116,9 @@ class FilesGlasses(
     private val locModel = ListModel()
     private val browseModel = ListModel()
     private val trashModel = ListModel()
-    private val docModel = DocModel()
+    // a fresh model for each file opened: the shell keys a document's staging on its model, so another file (or the same
+    // one edited) is never offered with the rows staged for the last (`FIRMWARE.md` §7.11 "A document")
+    private var docModel = DocModel()
 
     private var services: ShellServices? = null
     private var locations: List<FLocation> = emptyList()
@@ -1524,7 +1526,7 @@ class FilesGlasses(
         v.more = true
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loadNextChunk()
     }
@@ -1533,7 +1535,7 @@ class FilesGlasses(
         val v = Viewer(path, name, "image")
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loading = true
         services?.setOperation("loading image")
@@ -1640,7 +1642,7 @@ class FilesGlasses(
         val v = Viewer(path, name, "pdftext")
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loading = true
         services?.setOperation("extracting text")
@@ -1674,7 +1676,7 @@ class FilesGlasses(
         v.pdfPages = pages
         consumePendingTop(v)
         viewer = v
-        docModel.topLine = 0
+        docModel = DocModel()
         level = Level_.VIEW
         v.loadNextPdfPage()
     }

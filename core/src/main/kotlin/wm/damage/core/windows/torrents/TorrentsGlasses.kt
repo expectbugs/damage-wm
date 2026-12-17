@@ -135,7 +135,9 @@ class TorrentsGlasses(
     private val catModel = ListModel()
     private val listModel = ListModel()
     private val docModel = DocModel()
-    private val tlDocModel = DocModel()
+    // a fresh model for each release's page: the shell keys a document's staging on its model, so another release is
+    // never offered with the rows staged for the last page (`FIRMWARE.md` §7.11 "A document")
+    private var tlDocModel = DocModel()
 
     @Volatile private var services: ShellServices? = null
     private var snap: Snapshot? = null
@@ -1309,7 +1311,7 @@ class TorrentsGlasses(
     private fun openTorrent(fid: String) {
         openFid = fid
         level = Level_.TORRENT
-        tlDocModel.topLine = 0
+        tlDocModel = DocModel()
         tlDetail = null
         tlCache = null
         loadTorrent(fid)

@@ -34,7 +34,8 @@ class DocumentRowsShellTest {
     private val lists = WindowListShellTest()
 
     /** A document of [n] lines of prose at Reader's line and notch, drawn through the shell's cached text; [figures] the
-     *  lines it draws as a picture (a figure's strips); [accel] Reader's `Accel` row. */
+     *  lines it draws as a picture (a figure's strips); [accel] Reader's `Accel` row; [local] and [why] its `DocView`'s
+     *  `local` and `unbound`; [titleNow] its title. */
     internal class DocWin(@Volatile var n: Int, private val figures: Set<Int> = emptySet(), @Volatile var accel: Boolean = false,
                           private val step: Int = 5, private val lineH: Int = 30, private val face: FontSpec = FontSpec(Face.SYSTEM, 18),
                           private val prose: List<String> = ASCII) : DamageWindow("doc", "Book", IconKind.FILES) {
@@ -42,8 +43,12 @@ class DocumentRowsShellTest {
         val model = DocModel()
         /** Lines whose words changed since the document was opened (a status line, a number). */
         @Volatile var changed: Map<Int, String> = emptyMap()
+        @Volatile var local = true
+        @Volatile var why: String? = null
+        @Volatile var titleNow = ""
+        override fun title() = titleNow
         override fun view(): WindowView = WindowView.DocView(model, { n }, lineH, { g, i, r -> paint(g, i, r) }, {}, { step }, { accel },
-            picture = { it in figures }, local = true)
+            picture = { it in figures }, local = local, unbound = { why })
         private fun paint(g: Gray8, i: Int, r: Rect) {
             if (i in figures) { for (y in r.y until r.bottom) for (x in r.x until r.x + 120) g[x, y] = ((x * 5 + y * 3) % 15 + 1) * 17; return }
             // as Reader paints a line: the baseline from the face's metrics, centred in the line's box
@@ -421,11 +426,41 @@ class DocumentRowsShellTest {
                 "the staged line 7 is the changed one")
             lists.notch(r, CfwModes.EV_UPROLL, "the notch after the line changed")
             lists.notch(r, CfwModes.EV_DOWNROLL, "and back over the changed line")
-            // the document grows
-            r.onLoop { win.n = 260; r.shell.composeContent() }
+            // the document grows: from that turn of the loop on — before the poll drops the staging of 200 lines — its list
+            // is not offered, so a notch heard then is the phone's
+            assertEquals(null, r.onLoop { win.n = 260; r.shell.slot0ForTest() }, "the grown document's list offered with its staging of 200 lines")
+            r.onLoop { r.shell.composeContent() }
             r.until("a new staging of 260 lines") { r.onLoop { r.shell.windowListBinding.staging?.let { it !== ms && it.total == 260 } == true } }
             r.windowBound("bound after the new staging")
             lists.notch(r, CfwModes.EV_UPROLL, "the notch after the document grew")
+        } finally { r.close() }
+    }
+
+    /** At stage 6 a document whose `DocView` is not local and gives no reason is no list in front (nothing staged, nothing
+     *  said: Feed's documents are such); a reason not to bind, the site's or Accel's, is said once in `liststage` while it
+     *  stands, naming the window by its id — a title that changes under it (Files' PDF page title, "p.1 of 2" then "p.2 of
+     *  2"; a 4-second notice) says nothing again. The front is asked after each change, as every pump asks it. */
+    @Test
+    fun aDocumentNotLocalIsNoListAndAReasonIsSaidOnce_S2b(): Unit = virtualTest {
+        val win = DocWin(400).also { it.local = false }
+        val r = rig(win)
+        try {
+            r.up()
+            fun said() = r.notes("liststage").filter { "is not bound" in it }
+            r.open("doc")
+            assertNull(r.onLoop { r.shell.windowFront() }, "not local, no reason: no list in front")
+            r.done("the document in front")
+            assertNull(r.onLoop { r.shell.windowListBinding.staging?.docShape }, "not local: nothing staged")
+            assertEquals(emptyList(), said(), "not local: no reason said")
+            r.onLoop { win.why = "its lines are made up"; r.shell.windowFront() }
+            for (p in 1..3) r.onLoop { win.titleNow = "book · p.$p of 3"; assertNull(r.shell.windowFront(), "a reason: no list in front") }
+            r.done("a reason under three titles")
+            assertEquals(listOf("doc's document is not bound — its lines are made up: the phone draws every notch"), said(), "the site's reason, said once")
+            r.onLoop { win.why = null; win.local = true; win.accel = true; r.shell.windowFront() }
+            for (p in 1..3) r.onLoop { win.titleNow = "book · p.$p"; assertNull(r.shell.windowFront(), "Accel on: no list in front") }
+            r.done("Accel on under three titles")
+            assertEquals(2, said().size, "Accel's reason, said once: ${said()}")
+            assertTrue(said().last().startsWith("doc's document is not bound — its scroll acceleration is on"), said().last())
         } finally { r.close() }
     }
 
