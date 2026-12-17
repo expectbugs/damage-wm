@@ -89,8 +89,8 @@ it holds 0x22. Its sets are written under the stage's scratch; the fork's runner
 them (`build087/decisions.md` D50 item 4).
 
 `--c5f` (with `--c3 --c5a`; `FIRMWARE.md` §12.7, §12.13) adds bit 17's PIECES model 3, the fall, in two to four
-programs a file (`rnd_prog_fall`), drawn after every `--c5a` draw so that `--c5a` seeds write the vectors they wrote
-before: layer old in place two times in three, else layer new over a level or `new`; per lens one in four; grids to
+programs a file (`rnd_prog_fall`), drawn behind its switch after `build_c5a`'s programs (the per-step `--c5a` draws come
+later, from the same stream), so that `--c5a` seeds write the vectors they wrote before: layer old in place two times in three, else layer new over a level or `new`; per lens one in four; grids to
 16 × 16 and 64 × 4; the slant, the cut offset, both levels, edges with m or none, a stagger, a table over n'; layer old's
 f1 = 0 one in six (still); later tracks kept to §7.2's fold condition as `--c5a`'s, with model 3 moving unless f1 = 0;
 one program in five with one byte of its first segment changed. "features": [0x13fdff], the build with bit 17. Its sets
@@ -794,7 +794,7 @@ def build_c5a(r, c, cc):
         for _ in range(r.randrange(2, 5)):
             rec = rnd_prog_decay(r, cc)
             cc["v2c5"].append((c.add(rec), rec))
-    if C5F:                                           # --c5f: 2–4 programs with PIECES model 3 (§12.7, bit 17), after every --c5a draw
+    if C5F:                                           # --c5f: 2–4 programs with PIECES model 3 (§12.7, bit 17), after --c5a's programs
         cc["fall"] = True
         for _ in range(r.randrange(2, 5)):
             rec = rnd_prog_fall(r, flat)
