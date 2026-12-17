@@ -60,8 +60,8 @@ class DocumentSitesShellTest {
 
     /** [site]'s document in front by the real shell at ladder stage [stage], reached by the window's own gestures and
      *  menus; [lines] of prose for Files' text; [longInfo]: Music's playing track has genre, mood and style lists that wrap
-     *  past the visible lines and a notch. */
-    private suspend fun withSite(site: Site, stage: Int, lines: Int = 400, longInfo: Boolean = false, act: suspend (Opened) -> Unit) {
+     *  past the visible lines and a notch; [listing]: the releases Torrents' listing holds. */
+    private suspend fun withSite(site: Site, stage: Int, lines: Int = 400, longInfo: Boolean = false, listing: Int = 50, act: suspend (Opened) -> Unit) {
         val r = WindowListShellTest.Rig(stage = stage, features = if (stage == 6) 0x1dff else 0xdff, text = LensLinesTest.OwnFaces)
         val tree = if (site == Site.FILES_TEXT || site == Site.FILES_IMAGE) FilesTree() else null
         val files = tree?.let { Gated(it.files) }
@@ -69,7 +69,7 @@ class DocumentSitesShellTest {
             val lib = MusicWindowTest.TestLib()
             if (longInfo) lib.cat = lib.cat.copy(tracks = lib.cat.tracks.map { t -> if (t.id != 1) t else t.copy(
                 genres = List(30) { "made-up genre $it" }, moods = List(30) { "made-up mood $it" }, styles = List(30) { "made-up style $it" }) })
-            val page = LongPage(TestTorrents())
+            val page = LongPage(TestTorrents().also { it.listingRows = listing })
             val player = wm.damage.core.windows.music.SimMusicPlayer(lib)
             val games = wm.damage.core.windows.games.GamesCore()
             val win: DamageWindow = when (site) {
@@ -278,19 +278,21 @@ class DocumentSitesShellTest {
      * Another document under a site's one window and level, with the same line count as the last one bound there — the
      * same Games character opened again after its career numbers changed, another release's tracker page — is staged
      * afresh before its first notch: each open is a fresh `DocModel`, so a new key (`FIRMWARE.md` §7.11 "A document"),
-     * never the last document's staging offered again with its old rows. Once bound: a staging that is not the last one,
+     * never the last document's staging offered again with its old rows (Torrents' listing holds 4 releases here, so the
+     * first page stays resident beside it: with 35 rows the listing evicts it, measured). Once bound: a staging that is not the last one,
      * END the window's own paint at every cursor both ways on each lens (none of the last document's lines drawn), and a
      * notch the glasses' with nothing drawn by the phone over its rows.
      */
     @Test
     fun anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b(): Unit = runBlocking {
         val fails = ArrayList<String>()
-        for (site in listOf(Site.GAMES_CHARACTER, Site.TORRENTS_PAGE)) try { withSite(site, 6) { o ->
+        for (site in listOf(Site.GAMES_CHARACTER, Site.TORRENTS_PAGE)) try { withSite(site, 6, listing = 4) { o ->
             val r = o.r
             suspend fun g(e: Int, what: String) { r.shell.postGesture(e); delay(30); r.done("$site: $what") }
             r.windowBound("$site: the first document")
             val ms0 = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
             val n0 = r.onLoop { o.doc().lineCount() }
+            val notes0 = r.notes("liststage").size
             g(EvenHubMsg.EV_DOUBLE_CLICK, "back")
             when (site) {
                 Site.GAMES_CHARACTER -> {
@@ -314,6 +316,8 @@ class DocumentSitesShellTest {
             val v = o.doc()
             assertEquals(n0, r.onLoop { v.lineCount() }, "$site: the other document's line count (the case is the same count)")
             r.windowBound("$site: the other document")
+            // what the resident lists did between the two documents: a list returned to, or one that left the cache
+            println("S2b $site, between the two documents (simulator): ${r.notes("liststage").drop(notes0).filter { it.startsWith("back") || it.startsWith("left the cache") }}")
             val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
             assertTrue(ms !== ms0, "$site: the other document offered with the last one's staging")
             assertEquals(emptyList(), endWalk(r, v, ms, r.onLoop { v.stepLines() }), "$site: px where END is not the other document's own paint")
