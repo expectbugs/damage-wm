@@ -3578,10 +3578,14 @@ class Shell(
      *  for Flip's — from the staging made for the rows in force, or before one from the link state; "" otherwise. */
     private fun scrollPlaysWords(): String = mainList.motionInForce().let { m -> mainPlays(m).words(m.effect) }
 
-    /** What plays on Main for [m]: the staging's pans where it was made for [m]'s effect, else from the link state. */
+    /** What plays on Main for [m]: the staging's pans where it was made for [m]'s effect, else what the next staging
+     *  plays — on text rows (version 2) where the text-row gate is in force and [m]'s effect plays there, else from the
+     *  link state. */
     private fun mainPlays(m: ListStaging.ScrollMotion): wm.damage.core.motion.ScrollEffects.Plays {
         val ms = mainList.listBind.staging
-        return if (ms != null && ms.motion?.effect == m.effect) ms.plays else wm.damage.core.motion.ScrollEffects.playsAt(m.effect, transport.state.value.effects)
+        return if (ms != null && ms.motion?.effect == m.effect) ms.plays
+            else (if (windowRowsInForce()) wm.damage.core.motion.ScrollEffects.playsOnRows(m.effect) else null)
+                ?: wm.damage.core.motion.ScrollEffects.playsAt(m.effect, transport.state.value.effects)
     }
 
     /**
