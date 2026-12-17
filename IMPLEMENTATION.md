@@ -1207,6 +1207,13 @@ hardening".
   and mark, one SET per event id (the two scroll entries and the press), `predict` (§6.2 steps 8–9). One holder,
   `Shell.ListBind` (Main's list, and a window's own list as `WindowListBind`). `MainStagingTest`, `MainBindTest`, `MainBindShellTest`,
   `StagePiecesTest`, `desktop --local-check` (`MainLocalCheck`).
+- **An ask's rows** (`Shell.AskBind`, `motion/AskRows.kt`; `askPoll`, `pumpAsk` in `ShellNotices.kt`): at ladder stage 6
+  the idle chain stages a box with an ask, in its grace, as one block in Main's region placed by the resident map (a
+  holder that is not a list): the box painted with no cursor and with the cursor on each row wholly in sight, the rest
+  lines and the rows' cursor forms as row records with their pictures, the item table of the rows' tops and ONE notch
+  program for both entries. From the focus, with nothing over the box, `slot0` takes it after the wheel as glasses list 3
+  (entries 3 and 4, the report-only tap 5); an adopted notch paints the box at the moved cursor, which the glasses
+  already show. A changed picture, a moved pan or the ask's leaving drops the block (`FIRMWARE.md` §8.9 "An ask's rows").
 - **A window's own list** (K1-2; `Shell.WindowListBind` through `shell/WindowListSurface.kt`,
   `ListStaging.assembleWindow`, `Shell.pumpWindowList`): at ladder stage 5 on a 256 KiB session (else nothing of it is
   sent) a window's list of two rows or more in front is staged in the window form (`ListForm.STRIP_WINDOWS`: its strip

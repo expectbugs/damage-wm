@@ -159,26 +159,28 @@ resumes after the video.
    by its own words ("no feature work until the code cleanup's steps are done"), and the order goes on with the items
    below: the C4 flash sitting, K5S and P7d.
 1. **The C4 flash sitting.** 0.87, C4's phone side, is on his PC and phone since 2026-12-14 (`REMINDER.md`, with the
-   candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`) and the lists for
-   the image after C4. Then the flash: his in-the-moment go, one lens at a time (`FORK.md` §7); stages 6 and 7 armed
-   only on his word.
-2. **K5S:** Global `Pulse` (stage 7) can place two swells 263–291 ms apart at a hand-over between stretches of beats
-   (measured on the simulator, `private/build087/MUS-V1cH-built.md`); cured before stage 7 is armed. Pack written.
-3. **P7d** (the popover family, §18.3 step 3)**:** the popover check's open set (simulator, contract 2): a card closed
-   over the ask it came from 3,903 / 5,188 / 5,351 / 5,498 B at 288 / 352 / 416 / 480 (bound 3,072; its open at 416
-   and 480 over too, 1,040 / 1,070), a text card's open 1,040 / 1,070 B and a long deck's 1,068 / 1,145 at 416 / 480
-   (bound 1,024), Files' card's own first flush 1,035 B at 480 — 9 cases, 11 lines over (measured on the simulator,
-   the battery's popover check of 2026-12-15). Pack written; the root: the check's proof refuses a cached rect whose
-   lens box runs under a nearer plane.
-4. **After the flash:** P8 (`POPOVER.md` §8).
+   candidate's evidence). Before the flash: the feature word no host build on hand runs (`0x3fdff`); the lists for
+   the image after C4; and the clips of the candidate's new effects: `anim1` carries capability bits 14–16 and 20
+   while no clip of their effects exists yet (`MOTION.md` §7: a clip he sees before an effect's engine code is
+   frozen). Stages AK1b-2 (Melt, Wobble, Fire, Squeeze-pop) and the Trails twin give those clips and are being built
+   ahead on `main`; whether the sitting waits for his look at them is his call. Then the flash: his in-the-moment go,
+   one lens at a time (`FORK.md` §7); stages 6 and 7 armed only on his word.
+2. **K5S, landed:** Global `Pulse` (stage 7) shows whole swells only and never starts two less than a third of a
+   second apart; at 165–178 beats a minute with uneven beats about 1 swell in 13 is left out (rig, measured: 7.4 %).
+3. **P7d, landed:** a cached rect's growth stops at a nearer plane's lens boxes. A card closed over its ask: 3,246 /
+   4,077 / 4,177 / 4,279 B at 288 / 352 / 416 / 480 (simulator, measured; bound 3,072); the open set: Open, not ordered.
+4. **P8** (`POPOVER.md` §8; its condition, "after C4's K3", is met: K3 is in 0.87): being built ahead, judged on
+   the glasses after the flash, at stage 6.
 5. **The remaining animation families** (`MOTION.md` §7; each ends in a simulator clip he sees before its engine code
    is frozen), Music's own visualizers (`MUSIC.md` §14 C) and Pulse.
 6. **The scrolled bodies, S2–S5** (Reader and Tmux; `private/build087/SCR-size.md`).
+   Steps 5 and 6 are being built ahead on `main` since 2026-12-16; packs are written for AK1b-2, the Trails twin,
+   Music's own visualizers, AK2, S2 and P8 (step 4). What needs the glasses is judged after the flash.
 7. **The windows' verdict stops** (§18.3 step 4; §16.1's K2–K4, each verdict taken once on glass: K2 Files, Torrents
    with the keyboard; K3 Music with the grants (`DAILY.md`), Tmux, Feed with its polish; K4 Games, `HOLDEM.md` §17.4),
    then **the consistency pass** (`FORK.md` Phase 8).
 8. **His video** (`desktop --film`; the choreography is his).
-9. **The lyrics upgrade** (`MUSIC.md` §14 B) and **the remaining glasses windows** (§18.3 step 5), his verdicts first:
+9. **The lyrics upgrade** (`MUSIC.md` §14 D) and **the remaining glasses windows** (§18.3 step 5), his verdicts first:
    Lists (its helper the first station on a general runner), Messages, Notices, Info; FF1 first if he says so; the
    kernel's general pieces cut where a window needs them (`final_form.md` §13).
 10. **The system entire** (§18.3 step 6; `final_form.md` §14): S2's interfaces, the Log, the world model, the crew in
@@ -209,6 +211,12 @@ resumes after the video.
   switcher's centre title and 56 px icon; the notice's source icon.
 - **Robustness** (§17.4): R-c, a hardware watchdog for the PC (his call); R-e, a usage record for the later agents.
   (R-a, R-b and R-d: the index at the end.)
+- **The popover check's open set** (9 cases, 11 lines; `POPOVER.md` §3.9), parked by the lead: at 352 a card's close over
+  its ask is about 1,000 B over on one gesture (simulator), modeled inside the 500 ms dismiss target. The cures are new
+  mechanisms, about 1.5–2 % of his week: a planned rect cut at a nearer plane's lens boxes, a straddled row's clipped draw.
+- **A bound ask:** a shell pin for a bound ask over a canvas that scrolls inside a notch's hold (the compositor's pin
+  covers the mechanism; with the next change to the canvas rig); on the glasses, the wait of a notch right after a tick
+  in an ask (modeled 0.29 s).
 - **His calls, besides `CLAUDE.md`'s:** location "Allow all the time"; the wear-detection switch; a phone-side Silent
   Mode write; rotating the token; the three firmware calls at their flashes (`FIRMWARE.md`, above §5); the lead's
   calls at §84.2, §80, §79 and S1-3's four at §89.5; the private claude.ai page (§79.8); the TV check; the helper's
