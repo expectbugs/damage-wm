@@ -797,7 +797,7 @@ class Version2MotionTest {
         refused("a parameter into RAIN's aux0", "§7.2") { bound { track(a, Backdrop.Level(0)) { rain(rainRec(), 3, prefs = listOf(Pref(0, Field.AUX0))) } } }
         refused("layer old with opt bit 4", "§7.4") { own { track(a, Backdrop.None) { pieces(Motion.LAYER_OLD, 3, transparent = true) } } }
         refused("layer old with opt bit 6", "§7.4") { own { track(a, Backdrop.None) { pieces(Motion.LAYER_OLD, 3, reseed = true) } } }
-        refused("PIECES model 3", "§7.4") { own { track(a, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 3, model = 3) } } }
+        refused("PIECES model 3 with m and no edges", "§12.7") { own { track(a, Backdrop.Level(0)) { pieces(Motion.LAYER_NEW, 3, model = Motion.FALL, crackSteps = 1) } } }
         refused("PIECES kind 2", "§7.2") { own { track(a, Backdrop.Level(0)) { pieces(2, 3) } } }
         refused("DRAW's horizontal anchor 3", "§7.2") { bound { track(a, Backdrop.Level(1)) { draw(pic, 0, 0, n = 3, w0 = 10, w1 = 20, hAnchor = 3) } } }
         refused("SHRINK's anchor 3", "§7.2") { own { track(a, Backdrop.None) { shrink(3, anchor = 3) } } }

@@ -54,11 +54,16 @@ import wm.damage.core.wire.Pb
  * that is not in place and not in an OWN program, its (f, s) in the track header's reserved byte; at a step k < T drawn on
  * the preserve path the track's area of the framebuffer is dimmed through D, at k = T and on the direct path it is a
  * level-0 fill ([paint]'s `decays`); its budget term 3·A.
+ *
+ * §12.7 (from its text alone) on a build whose [fall] answers true (bit 17, with bit 14): PIECES model 3, the fall, on both
+ * layers — the slanted, offset cuts per home row, the band's step with its stagger by layer, the band's fall and the pieces'
+ * drift, the edges at the crack and edge levels ([EffectsSim.Fall], [EffectsSim.fallOld], [EffectsSim.fallNew]), §12.9's
+ * fields (5), values (12) and budget term. Without bit 17 model 3 is 5, as on C3.
  */
 class MotionSim(private val scaled: () -> Boolean = { false }, private val effects: () -> Boolean = { false },
                 private val rows: () -> Boolean = { false }, private val flow: () -> Boolean = { false },
                 private val squeeze: () -> Boolean = { false }, private val burn: () -> Boolean = { false },
-                private val decay: () -> Boolean = { false }) {
+                private val decay: () -> Boolean = { false }, private val fall: () -> Boolean = { false }) {
 
     /** Who walks a program (§7.2 "where a program may run"): a PLAY, a PLAY-AFTER and a RETARGET; the bound ones a SET,
      *  a fire, a COMMIT (no `self`, no OWN, no `new`, no in-place track). */
@@ -498,7 +503,10 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     private fun fieldsOk(s: Seg): Boolean = when (s.verb) {
         WAIT, FILL, REVEAL -> s.w0 == 0 && s.w1 == 0 && s.aux0 == 0 && s.aux1 == 0
         DRAW -> s.kind == KIND_RECORD || (s.aux0 == 0 && s.aux1 == 0)
-        PIECES -> s.h1 == 0 && s.anchor == 0 && s.aux1 and 3 != 3 && s.aux1 and 0xFC == 0
+        // §12.7, §12.9 (bit 17): model 3 uses h1 (A, the crack and edge levels) and aux1 bits 2–7 (m, edges), m only with
+        // edges; without bit 17 model 3 is 5 (bit 17 without bit 14 counts as neither). Models 0–2 keep h1 and bits 2–7 zero
+        PIECES -> s.anchor == 0 && if (s.aux1 and 3 == EffectsSim.MODEL_FALL) fall() && (s.aux1 and EffectsSim.FALL_EDGES != 0 || s.aux1 and 0x7C == 0)
+                                  else s.h1 == 0 && s.aux1 and 0xFC == 0
         // §12.5 (bit 15): dxL the quiver (0..63 and dxR 0 on a per-lens track are values, 12), aux0 the profile with opt
         // bit 1 (without it 0, 5); without bit 15 both are unused fields (5) as on C3
         SHRINK -> if (squeeze()) s.xL == 0 && s.xR == 0 && s.y == 0 && s.dy == 0 && s.aux1 == 0 && (s.opt and SHRINK_PROFILE != 0 || s.aux0 == 0)
@@ -671,7 +679,14 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         if (gw !in 1..64 || gh !in 1..64 || gw * gh > 256) return false
         if (model == EffectsSim.MODEL_UNIFORM && s.aux0 != 0x0101) return false
         if (model == EffectsSim.MODEL_RADIAL && (s.dxL != 0 || s.dxR != 0 || s.dy != 0)) return false
-        if (stagger != 0 && (s.kind != KIND_NEW || s.steps - stagger < 1)) return false
+        // §12.9's model-3 values (12): on layer old f1 < 0, dxL outside 0..4096, dy < 0, x outside the area on its lens
+        // (f0 ≠ 0 below, as every layer old); y (B) outside 0..255; dxR not 0 on a per-lens track; stagger ≥ steps, on either
+        // layer (§12.7: "on layer old a stagger is allowed with model 3 only")
+        if (model == EffectsSim.MODEL_FALL) {
+            if (s.y !in 0..255 || (t.perLens && s.dxR != 0) || s.steps - stagger < 1) return false
+            if (s.kind == KIND_OLD && (f1 < 0 || s.dxL !in 0..4096 || s.dy < 0 ||
+                    s.xL !in t.rectL.x..t.rectL.right || s.xR !in t.rectR.x..t.rectR.right)) return false
+        } else if (stagger != 0 && (s.kind != KIND_NEW || s.steps - stagger < 1)) return false
         if (s.kind == KIND_NEW && s.src != 0) return false
         if (s.kind == KIND_OLD) {
             // §12.9: "on a bit-14 build layer old's `src` of §12.2's form on models 0–2" (0x11 is 12 on PIECES)
@@ -686,15 +701,18 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             s.e = if (s.ease == EASE_TABLE) IntArray(s.steps + 1) { j -> if (j == 0) 0 else s.tableE!![minOf(j, n1) - 1] }
                   else easeE(s.ease, s.steps, null)
         }
+        // §12.7: each band's ease is read at t_j over n' = steps − s (n' = steps without stagger)
+        if (model == EffectsSim.MODEL_FALL && s.eStag == null) s.eStag = s.e
         if (s.e.any { eased(s.lvl0, s.lvl1 - s.lvl0, it) !in 0..15 }) return false
         return true
     }
 
     /** §7.2: an in-place segment moves pixels unless it is PIECES with f1 = 0, PIECES uniform or random with dxL = dxR =
-     *  dy = 0, SHRINK with both axes unscaled, or a rain. */
+     *  dy = 0, SHRINK with both axes unscaled, or a rain. §7.2 names only uniform and random: model 3 is neither, so it moves
+     *  pixels whenever f1 ≠ 0, its edges alone included. */
     private fun movesPixels(s: Seg): Boolean = when (s.verb) {
         PIECES -> !(s.w1.toShort().toInt() == 0 ||
-                    ((s.aux1 and 3) != EffectsSim.MODEL_RADIAL && s.dxL == 0 && s.dxR == 0 && s.dy == 0))
+                    ((s.aux1 and 3).let { it == EffectsSim.MODEL_UNIFORM || it == EffectsSim.MODEL_RANDOM } && s.dxL == 0 && s.dxR == 0 && s.dy == 0))
         SHRINK -> s.isWScaled || s.isScaled
         // §12.4: FLOW kind 0 moves pixels unless f1 = f0
         FLOW -> s.w1.toShort() != s.w0.toShort()
@@ -830,7 +848,9 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
             else -> if (s.isWScaled) 26 * s.tokens + 10 * a + s.image!!.w.toLong() * ha else 26 * s.tokens + 4 * a
         }
         REVEAL -> when (s.kind) { KIND_LEVEL, KIND_NEW -> a; KIND_SELF -> 10 * a; else -> 26 * s.tokens + 4 * a }
-        PIECES -> 3 * a
+        // §12.9: PIECES model 3 3·A + 16·gw·Ha, and 20·(gw·Ha + gh·Wa) more with edges
+        PIECES -> 3 * a + if (s.aux1 and 3 != EffectsSim.MODEL_FALL) 0L else (s.aux0 and 0xFF).toLong().let { gw ->
+            16 * gw * ha + (if (s.aux1 and EffectsSim.FALL_EDGES != 0) 20 * (gw * ha + (s.aux0 shr 8) * wa) else 0L) }
         // §12.9: SHRINK 64·Ha more with a profile; FLOW (either kind) 3·A + 64·NL (NL: axis V (Wa + 1) >> 1, axis H Ha)
         SHRINK -> (if (s.isWScaled) 13 * a else 3 * a) + (if (s.opt and SHRINK_PROFILE != 0) 64 * ha else 0L)
         FLOW -> 3 * a + 64 * (if (s.aux0 and 1 != 0) ha else (wa + 1) / 2)
@@ -1167,7 +1187,12 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
                     }
                 }
                 REVEAL -> reveal(buf, stride, o, i, s, v, area, shadow)
-                PIECES -> {
+                // §12.7 (bit 17): model 3, the fall
+                PIECES -> if (s.aux1 and 3 == EffectsSim.MODEL_FALL) {
+                    val f = fallArgs(t, o, s, left)
+                    if (s.kind == KIND_NEW) EffectsSim.fallNew(buf, stride, shadow!!, f, j, v.lvl, s.opt and 0x10 != 0)
+                    else EffectsSim.fallOld(buf, stride, f, stateAt(t, b)!!.second, j, gTable(t, b, k), vacate(s, j, shadow, stride, area))
+                } else {
                     val a = piecesArgs(o, t, s, left)
                     if (s.kind == KIND_NEW) EffectsSim.piecesNew(buf, stride, shadow!!, area, a, j, v.lvl, s.opt and 0x10 != 0)
                     else EffectsSim.piecesOld(buf, stride, area, a, stateAt(t, b)!!.second, j, gTable(t, b, k), vacate(s, j, shadow, stride, area))
@@ -1234,6 +1259,13 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
         return EffectsSim.PiecesArgs(s.aux0 and 0xFF, s.aux0 shr 8, s.aux1 and 3, s.aux1 shr 8, s.w0.toShort().toInt(), s.w1.toShort().toInt(),
             if (r) s.xL else s.xR, s.y, if (r) s.dxL else s.dxR, s.dy, seed(o, s), s.opt and 0x40 != 0, s.e, s.eStag)
     }
+
+    /** §12.7: model 3 on this lens — x per lens (xL / xR), the drift gain dxL on both (dxR is 0 on a per-lens track, 12), B
+     *  in y, A and the levels in h1, m and edges in aux1, the ease over n'. */
+    private fun fallArgs(t: Track, o: Instance, s: Seg, left: Boolean) = EffectsSim.Fall(t.rect(left), s.aux0 and 0xFF, s.aux0 shr 8,
+        seed(o, s), s.h1 and 0xFF, s.y, (s.h1 shr 8) and 15, s.h1 shr 12, s.aux1 and EffectsSim.FALL_EDGES != 0, (s.aux1 shr 2) and 31,
+        s.aux1 shr 8, s.w0.toShort().toInt(), s.w1.toShort().toInt(), if (left || !t.perLens) s.xL else s.xR, s.dxL, s.dy, s.eStag!!,
+        s.kind == KIND_OLD)
 
     /** §7.4: G(b → k) for a track — L_t its level at instance step t by §5.4's state rule, L_0 = 15. */
     private fun gTable(t: Track, b: Int, k: Int): IntArray = EffectsSim.gTable(IntArray(k - b + 1) { i ->

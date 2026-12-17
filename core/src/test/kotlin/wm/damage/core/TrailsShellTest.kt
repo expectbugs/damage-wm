@@ -1,9 +1,11 @@
 package wm.damage.core
 
 import wm.damage.core.motion.Motion
+import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.MainLocalCheck
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -42,6 +44,28 @@ class TrailsShellTest {
                     assertTrue(pan.bytes.contentEquals(before), "$what: the pan's bytes as they were")
                     assertTrue(r.notes("liststage").count { it.startsWith("pans switched") } == switched0, "$what: no re-make")
                 }
+            } finally { r.close() }
+        }
+    }
+
+    /** Pin: the `Trails` row's words while Main's staging was made for another effect — at ladder stage 6 the next
+     *  staging is on text rows (version 2, trailed), so with Matrix staged on Main and `Scroll effect` set to Depth the
+     *  row reads "on", before the re-stage and after it; at stage 5 Depth's pans are version 1 and the row says so. */
+    @Test
+    fun theTrailsRowReadsWhatTheNextStagingPlaysWhileMainsIsForAnotherEffect_TRF1(): Unit = virtualTest {
+        for (stage in listOf(6, 5)) {
+            val r = TransitionShellTest.Rig(features = MainLocalCheck.FEATURES_C5D, stage = stage, kib256 = true, nRows = 7, text = CodeFace())
+            try {
+                r.upAt(352) { it.copy(scrollEffect = ScrollEffect.MATRIX.id, scrollTrails = true) }
+                r.until("stage $stage: Matrix staged on Main") { r.onLoop { r.shell.mainBinding.staging?.motion?.effect == ScrollEffect.MATRIX } }
+                assertEquals(stage == 6, r.onLoop { r.shell.mainBinding.staging?.textRows != null }, "stage $stage: Main on text rows only at stage 6")
+                fun row() = r.onLoop { r.shell.settingsWindowForTest().rowsForTest("Animations", "Scroll").first { it.first == "Trails" }.second }
+                val want = if (stage == 6) "on" else "on (not on Main's Depth here)"
+                assertEquals("on", row(), "stage $stage: Matrix's own pans are version 2")
+                r.shell.updateSettings { it.copy(scrollEffect = ScrollEffect.DEPTH.id) }
+                assertEquals(want, row(), "stage $stage: Depth asked, Main's staging still Matrix's")
+                r.until("stage $stage: Depth staged on Main") { r.onLoop { r.shell.mainBinding.staging?.motion?.effect == ScrollEffect.DEPTH } }
+                assertEquals(want, row(), "stage $stage: Depth staged")
             } finally { r.close() }
         }
     }

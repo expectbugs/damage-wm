@@ -3544,7 +3544,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble and Fire; bit 17 not built)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble and Fire; bit 17 modeled on the phone, not built in the fork)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
@@ -3724,7 +3724,8 @@ scorch band and a division a pixel in the flame band: 11.3 / 14.3 ms a step at 3
 **x** this lens's drift centre (xL / xR), **y** the cut offset bound **B** (0..255, 12), **dxL** the drift gain in 1/4096
 (dxR 0 on a per-lens track, 12), **dy** the fall at factor 4096, **h1** bits 0–7 the slant bound **A** (1/256 px a row),
 bits 8–11 the crack level, bits 12–15 the edge level (models 0–2 keep h1 0, 5), **aux1** bit 7 **edges**, bits 2–6 **m**,
-the crack steps (0..31; 0 without bit 7, 5; models 0–2 keep bits 2–7 zero, 5), bits 8–15 the stagger **s**.
+the crack steps (0..31; 0 without bit 7, 5; models 0–2 keep bits 2–7 zero, 5), bits 8–15 the stagger **s**. Its products
+are §7.2's.
 - **The cuts.** Cut i (1 ≤ i ≤ gw − 1) of band j, key c = (j << 8) | i: slant **a = (H3(σ, c, 2) mod (2A + 1)) − A**,
   offset **o = (H3(σ, c, 3) mod (2B + 1)) − B** (σ the seed, §7.2); on home row y of the band
   **X_i(y) = l + ⌊i·w/gw⌋ + o + ((a·(y − m_j)) >> 8)**, clamped to [l, l + w]; X_0(y) = l, X_gw(y) = l + w, and for
@@ -3735,12 +3736,15 @@ the crack steps (0..31; 0 without bit 7, 5; models 0–2 keep bits 2–7 zero, 5
   old (the bottom band first), **⌊j·s / (gh − 1)⌋** on layer new (the top band first), 0 when gh = 1;
   **t_j = min(max(t − δ_j, 0), n')**, e the ease at t_j over n' steps, **f_j = f0 + (((f1 − f0)·e + 2048) >> 12)**. The
   pieces of a band move on one step. (On layer old a stagger is allowed with model 3 only; models 0–2 keep §7.4's 12.)
+  On either layer a staggered table (ease 2) is read for the level as §7.4's layer new reads it: at min(t, n'), t the
+  segment's local step, E[n'] = 4096 standing for every later step — the level and the values' level check alike.
 - **The move.** **Dy_j = (dy·f_j + 2048) >> 12** for the whole band; **Dx_p = ((cx_p − x)·((dxL·f_j + 2048) >> 12) + 2048)
   >> 12**, cx_p = l + ((⌊i·w/gw⌋ + ⌊(i + 1)·w/gw⌋) >> 1): the band falls as one and its pieces drift away from x in
   proportion to their distance.
 - **Edges** (aux1 bit 7). The home edge pixels of piece p on home row y, where its columns there are not empty: its first
   column if i ≥ 1, its last if i ≤ gw − 2, and every column on the band's top row if j ≥ 1 and on its bottom row if
-  j ≤ gh − 2 (the area's border is no edge). Layer old draws them at a step where t_j ≥ 1, at the crack level while
+  j ≤ gh − 2 (the first column of i = 0, the last of i = gw − 1, the top row of band 0 and the bottom row of band gh − 1
+  are no edge; a cut clamped to the border is one). Layer old draws them at a step where t_j ≥ 1, at the crack level while
   t_j < m, else at the edge level; layer new at every step, at the crack level while t_j > n' − m, else the edge level;
   never through G or the LUT. An edge pixel is the same home pixel at every step, so what an earlier step drew there is
   overwritten whenever its band draws edges: a fold equals every step.
@@ -3806,7 +3810,7 @@ rule (12) for every program of §12 (all are OWN). A SET, a fire and a COMMIT na
 scaled or the width unscaled; 0x11 without exactly one scaled axis anchored 0 or 2; dxL above 63, or not 0 without
 0x11; dxR not 0 on a per-lens track; `src` (§12.2's form). BURN — y < 0 or dy < 0 (as s16); kw = 0 with Tmax ≥ 1; fl = 0;
 an odd left edge; `src` (0x11, a level with a ramp byte, r past n). PIECES model 3 — §7.4's grid; on layer old f0 ≠ 0,
-f1 < 0, dxL outside 0..4096, dy < 0, x outside the area on its lens; y outside 0..255; dxR not 0 on a per-lens track;
+f1 < 0, dxL outside 0..4096, dy < 0, x outside [l, l + w] on its lens; y outside 0..255; dxR not 0 on a per-lens track;
 stagger ≥ steps; `src` (layer old a level or 0x10 with r ≤ n, layer new 0). And on a bit-14 build layer old's `src` of
 §12.2's form on models 0–2.
 
@@ -3964,8 +3968,8 @@ every step and, where it is in place, as a `"pair"` (two wake schedules, the sam
 | `v7-shrink-path` | the column map against the pixel-at-a-time writer (the host door): every `v5-shrink` input and Warp's out half at 288, 352, 416 and 480; odd l, odd Wa, every anchor, W = 1 and Wa − 1, G dimming |
 | `v7-shrink-profile` | a bell and a ramp profile; the clamp at Wa; W → 0; the carry in a PLAY-AFTER continuing an out half; 0x11 at anchors left and right with the bowing edge, and on the height axis; the quiver at flat runs of 1, 2 and 3 steps, two runs in one table, dxL 0, outside the segment's steps; folds across the hold; refusals: a profile with the height scaled or the width unscaled, dxL 64, dxL without 0x11, dxR on a per-lens track (12), opt bits 2–7, aux0 without opt bit 1 (5) |
 | `v7-burn` | the five bands at every step; embers at density 0 and 255; fl 1 and 2 across a φ boundary; Tmax 0; S 0; kw 1 and past NL; a ragged edge; the carry in a PLAY-AFTER; the below source 0x10 with its ramp; per lens; odd Wa (the last line a nibble); y = dy = 32,767 with R 4,095 (h 69,629, held in 32 bits, §12.15); the none-backdrop exception taken and two BURN segments in a track (2); refusals: kind 1, BURN without OWN and in a SET, a falling ease, w1 bits 12–15, an opt bit other than 7 (5), 0x11, a level with a ramp byte, fl 0, kw 0 with Tmax ≥ 1, an odd left edge, y or dy < 0 (12) |
-| `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16, saturated, §12.15); refusals: model 3 without bit 17, aux1 bits 2–6 without bit 7, h1 on model 2 (5); f0 ≠ 0, dxL 4,097, dxL < 0, dy < 0, x outside the area, y 256, dxR on a per-lens track, stagger ≥ steps (12) |
-| `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dx and Dy saturated, §12.15); `src` not 0 (12) |
+| `v7-fall-old` | model 3 layer old: A 0 and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096, x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a band's start; a staggered gravity table with a level ramp (the level read at min(t, n')); f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16, saturated, §12.15); refusals: model 3 without bit 17, aux1 bits 2–6 without bit 7, h1 on model 2 (5); f0 ≠ 0, dxL 4,097, dxL < 0, dy < 0, x outside the area, y 256, dxR on a per-lens track, stagger ≥ steps (12) |
+| `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps and on a level ramp, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dy past s16, saturated, §12.15); `src` not 0 (12) |
 | `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
 | `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (two sizes are refused 2, §5.5, before the budget is judged) |
 | `v7-acts` | §12.12's five effects, both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
