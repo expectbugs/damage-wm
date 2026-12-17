@@ -3376,8 +3376,11 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   drawn by the phone; where its pan moved, the list is staged again. Any row's picture changed (a row's words — the card
   row's among them, which change in place when the card is not here or cannot open, and when it arrives —, a tick, the
   typed line, Done lit) is a new staging, the list withdrawn until it is counted: the block is keyed on the ask, its
-  rows' words as wrapped, the picked set, whether Done takes an answer, the layout and the pan's top. **Where it lies:** a holder in the resident map
-  (below), placed and evicting as a window's list; it leaves the map with its ask.
+  rows' words as wrapped, the picked set, whether Done takes an answer, the layout and the pan's top. After a tick, a
+  card row's new words or a pan move the rows are staged again (a CLEAR and one write of about 2,000 B), and a notch in
+  that time waits for it, about 0.29 s at 6.9 KB/s (modeled from the journal's measured link rate; not measured on the
+  glasses). **Where it lies:** a holder in the resident map (below), placed and evicting as a window's list; it leaves
+  the map with its ask.
 - **Resident lists** (a window's list, at stage 6). *The area* is the bytes of Main's region from the END of Main's staging
   to the wheel block's base (the region's start while Main has no staging there; the place reserved for the block while
   it is not placed): both bounds are read from the layouts in force each time, and neither is a constant of the map.

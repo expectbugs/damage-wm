@@ -311,16 +311,16 @@ class RollbackAndBatchCapTest {
         }
     }
 
-    /** More bytes than one mode-8 batch may carry (bmp_max): the compositor
-     *  must spread them over flushes, never hand the transport a batch it
-     *  refuses. */
     /**
      * A declared copy in a round the hold loop takes back ([Compositor.assembleHolding]), the hold a bound ask's END: the
      * glasses draw the ask's rows (its last two lines here; the END in belief and on the glass) and the rows are held until
-     * the motion's end; in the same frame the box's text column pans a line as `notchMenu` declares it, its destination
-     * meeting the held rows. The first round carries the copy and meets the held cells, so it is rolled back: the copy goes
-     * no further (no flush carries it), its destination is unknown and held with the rows, and the release repaints them
-     * from the truth. At the box's two disparities and both bodies: belief = glass and glass = the truth on both lenses.
+     * the motion's end; in the same frame the box's text column pans a line, the move declared as one copy, its destination
+     * meeting the held rows. Real use takes this route when a canvas (Tmux scrolling, say) moves under a bound ask inside a
+     * notch's hold: the canvas is painted before the box and the box cuts only the copy's source, so the copy's destination
+     * can land inside the box's rows (read from the paint order, not run). The first round carries the copy and meets the
+     * held cells, so it is rolled back: the copy goes no further (no flush carries it), its destination is unknown and held
+     * with the rows, and the release repaints them from the truth. At the box's two disparities and both bodies: belief =
+     * glass and glass = the truth on both lenses.
      */
     @Test
     fun aDeclaredCopyInARoundTheHoldLoopTakesBackLeavesBothLensesTheTruth_P8b(): Unit = runBlocking {
@@ -353,6 +353,9 @@ class RollbackAndBatchCapTest {
         }
     }
 
+    /** More bytes than one mode-8 batch may carry (bmp_max): the compositor
+     *  must spread them over flushes, never hand the transport a batch it
+     *  refuses. */
     @Test
     fun batchBytesAreCappedAtAssembly(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
