@@ -81,7 +81,7 @@ class FallSimTest {
         assertEquals(12, why(pl(Shape(x = 148, xR = 115))), "xR before RIGHT's area (inside LEFT's)")
     }
 
-    /** §7.2 read from its text (as ruled): model 3 is neither uniform nor random, so it moves pixels unless f1 = 0 — with
+    /** §7.2 names only uniform and random: model 3 is neither, so it moves pixels unless f1 = 0 — with
      *  dy = dxL = 0 and f1 ≠ 0 (its edges alone) a later track meeting it is 12 unless it waits out the move (§12.8). Models 0
      *  and 2 with no displacement stay still. */
     @Test
@@ -148,7 +148,7 @@ class FallSimTest {
 
     /** §12.7 layer new pixel by pixel: over a level backdrop, pieces in index order through make_lut(lvl(t)), their edges
      *  after each on a level ramp (never through the LUT), the top band first, f0 → f1 either way, s16's ends (Dy past s16,
-     *  |Dx| up to 2,304, no product past 32 bits), opt bit 4 with a level ramp, and a per-lens track on both lenses. */
+     *  |Dx| up to 2,304, no product past 32 bits: modeled), opt bit 4 with a level ramp, and a per-lens track on both lenses. */
     @Test
     fun layerNewEveryPixelAtEveryStepIsTheTexts_12_7() {
         val cases = listOf(

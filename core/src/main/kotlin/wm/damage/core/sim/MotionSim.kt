@@ -708,7 +708,7 @@ class MotionSim(private val scaled: () -> Boolean = { false }, private val effec
     }
 
     /** §7.2: an in-place segment moves pixels unless it is PIECES with f1 = 0, PIECES uniform or random with dxL = dxR =
-     *  dy = 0, SHRINK with both axes unscaled, or a rain. As ruled: model 3 is neither uniform nor random, so it moves
+     *  dy = 0, SHRINK with both axes unscaled, or a rain. §7.2 names only uniform and random: model 3 is neither, so it moves
      *  pixels whenever f1 ≠ 0, its edges alone included. */
     private fun movesPixels(s: Seg): Boolean = when (s.verb) {
         PIECES -> !(s.w1.toShort().toInt() == 0 ||

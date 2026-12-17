@@ -890,7 +890,7 @@ object Motion {
 
     /** §7.2, §12.4: an in-place segment moves pixels unless it is PIECES with f1 = 0 (or uniform or random with no
      *  displacement), SHRINK with both axes unscaled, FLOW with f1 = f0, or a rain. Model 3 (§12.7) is neither uniform
-     *  nor random: it moves pixels whenever f1 ≠ 0 (as ruled, §7.2's text). */
+     *  nor random (§7.2 names only those two): it moves pixels whenever f1 ≠ 0. */
     internal fun moves(verb: Int, w0: Int, w1: Int, h0: Int, h1: Int, aux1: Int, dxL: Int, dxR: Int, dy: Int): Boolean = when (verb) {
         PIECES -> !(w1.toShort().toInt() == 0 || ((aux1 and 3).let { it == UNIFORM || it == RANDOM } && dxL == 0 && dxR == 0 && dy == 0))
         SHRINK -> w0 != 0 || w1 != 0 || h0 != 0 || h1 != 0

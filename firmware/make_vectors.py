@@ -6378,11 +6378,11 @@ def vectors_v7(kf, v5):
     # §12.7 (bit 17), PIECES model 3, the fall — model 3's own files, the older ones byte-identical; each lists the build
     # with bit 17 (0x13fdff) but `v7-order-fall-c5d`, model 3 on the builds without it (5). §12.13's `v7-fall-old`: "A 0
     # and 255, B 0 and 255, cuts clamped and crossing (an empty span), gh 1, 2 and 6, s 0 and steps − 1, dxL 0 and 4,096,
-    # x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across
-    # a band's start; f1 = 0 (no move: a later track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096
-    # and x at an area edge (Dy past s16, saturated, §12.15); refusals"; and §7.2's "moves pixels" read from its text
-    # (model 3 is neither uniform nor random): f1 ≠ 0 with dy = dxL = 0 moves pixels, so a later track meeting it is 12
-    # unless it waits out the move (§12.8).
+    # x at and off the centre, edges off and on, m 0, 1 and 31, the vacate 0x10 with its ramp, folds across m and across a
+    # band's start; a staggered gravity table with a level ramp (the level read at min(t, n')); f1 = 0 (no move: a later
+    # track taken); the out-half / in-half pair; dy = f1 = 32,767 with dxL 4,096 and x at an area edge (Dy past s16,
+    # saturated, §12.15); refusals"; and §7.2's "moves pixels" read from its text (model 3 is neither uniform nor random):
+    # f1 ≠ 0 with dy = dxL = 0 moves pixels, so a later track meeting it is 12 unless it waits out the move (§12.8).
     def fo(n, grid, f=(0, 4096), **kw):
         """Model 3 layer old (in place)."""
         return pc(n, K_OLD, grid=grid, model=FALL, f=f, **kw)
@@ -6401,6 +6401,7 @@ def vectors_v7(kf, v5):
             (one(w2(2), fo(6, (4, 3), x=250, slant=30, y=20, dx=512, dy=90, stagger=2, m=2, seed=0x1111, **CR)), 8),   # WAITs first: the state at j = 0
             (one(fo(8, (4, 3), x=300, slant=50, y=16, dx=1500, dy=80, stagger=2, seed=0x4321, opt=0x80, **CR)), 8),   # the seed mixed with the tag
             (one(fo(9, (5, 4), x=250, slant=80, y=20, dx=800, dy=140, stagger=3, m=2, ease=TABLE, table=grav, seed=0x6E6E, **CR)), 9),   # a gravity table over n' = 6
+            (one(fo(9, (5, 4), x=250, slant=80, y=20, dx=800, dy=140, stagger=3, m=2, ease=TABLE, table=grav, lvl=(15, 9), seed=0x6F6F, **CR)), 9),   # staggered, a level ramp: the level reads E at min(t, n') (§12.7)
             (own(track((OA, OA_R), BD_NONE, fo(8, (4, 3), x=250, xR=266, slant=40, y=20, dx=2048, dy=100, stagger=2, seed=0x2222, **CR))), 8),   # per lens, x at each lens's centre
             (own(track(OA, BD_NONE, fo(6, (8, 6), f=(0, 0), x=250, slant=96, y=24, stagger=4, m=31, seed=0x5A5A, **CR)),
                  track(rect(150, 100, 80, 40), 7, f2(6, 12))), 6),                  # f1 = 0: still, the cracks only — a later track over it is taken
@@ -6443,7 +6444,7 @@ def vectors_v7(kf, v5):
             (own(track(OA, 3, fn(8, (4, 3), x=250, slant=40, y=20, dx=2048, dy=120, f=(4096, 0), stagger=3, m=2, lvl=(15, 6), seed=0x7A7A, **CR))), 8),   # edges on a level ramp: never through the LUT
             (own(track(OA, 3, fn(8, (6, 6), x=150, slant=96, y=24, dx=-1024, dy=-80, f=(0, 4096), stagger=5, m=3, seed=0x2E2E, **CR))), 8),   # a negative drift and fall
             (own(track((OA, OA_R), 2, fn(8, (4, 2), x=250, xR=266, slant=30, y=10, dx=1024, dy=90, seed=0x3D3D, **CR))), 8),   # per lens
-            (own(track(OA, 3, fn(6, (4, 3), x=250, slant=60, y=30, dx=32767, dy=-32768, f=(-32768, 32767), seed=0x4C4C, **CR))), 6),   # s16's ends: Dy past s16 (|Dx| up to 7,232)
+            (own(track(OA, 3, fn(6, (4, 3), x=250, slant=60, y=30, dx=32767, dy=-32768, f=(-32768, 32767), seed=0x4C4C, **CR))), 6),   # s16's ends: Dy past s16 (|Dx| up to 7,232, modeled)
             (own(track(OA, 1, fn(8, (5, 4), x=250, slant=20, y=8, dx=600, dy=100, stagger=2, lvl=(15, 6), opt=0x10, seed=0x5B5B))), 8),   # no edges, a level ramp, opt bit 4
             (own(track(OA, 4, w2(2), fn(6, (3, 3), x=250, slant=40, y=12, dx=800, dy=70, m=2, seed=0x6A6A, opt=0x80, **CR))), 8)]   # WAITs first, the tag mixed in
     st, t = plays(good, seed=sd)

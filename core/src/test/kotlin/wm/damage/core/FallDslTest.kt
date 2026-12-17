@@ -85,7 +85,7 @@ class FallDslTest {
             dx = -5000, dy = -60, f0 = -9, f1 = -40, edges = true, crackSteps = 6) } }, 0, 34, 1, 0, IntArray(4))
     }
 
-    /** §7.2 read from its text (as ruled): model 3 moves pixels unless f1 = 0 — with dy = dxL = 0 a later track meeting it is
+    /** §7.2 names only uniform and random, so model 3 moves pixels unless f1 = 0 — with dy = dxL = 0 a later track meeting it is
      *  12 unless it waits out the move (§12.8); f1 = 0 is still. */
     @Test
     fun aLaterTrackOverAMovingFallIsRefused_7_2() {
