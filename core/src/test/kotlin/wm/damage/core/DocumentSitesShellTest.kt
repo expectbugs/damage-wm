@@ -93,7 +93,7 @@ class DocumentSitesShellTest {
                     r.until("$site: the folder listed, the file under the cursor") { r.onLoop { r.shell.currentWindowId() == win.id && win.title() != "locations" &&
                         (win.view() as? WindowView.ListView)?.let { it.rowCount() >= 2 } == true } }
                     r.done("$site: the folder")
-                    g(EvenHubMsg.EV_CLICK, "open the file")
+                    g(EvenHubMsg.EV_CLICK, "the file's menu"); pick("Open")          // a tap on a file is its menu, Open first
                     r.until("$site: the file's document") { r.onLoop { (win.view() as? WindowView.DocView)?.lineCount()?.let { it > if (site == Site.FILES_TEXT) 100 else 20 } == true } }
                 }
                 Site.GAMES_BANKROLL -> { r.open(win.id); g(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Standings"); g(EvenHubMsg.EV_SCROLL_BOTTOM, "onto Bankroll")
