@@ -52,6 +52,9 @@ class SettingsWindow(
     /** What plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
      *  Crush below stage 5, "plays its height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
     private val scrollPlays: () -> String = { "" },
+    /** Where the `Trails` row does not draw while it is on and the build takes the decay ("not on Main's Depth here": Main's
+     *  version-1 pans, `FIRMWARE.md` §14.9), "" otherwise. */
+    private val trailsWhere: () -> String = { "" },
     /** The build reports DamageCaps bit 13 — `Pulse` is shown only then, as `Taps` on bit 10. */
     private val pulseBuild: () -> Boolean = { false },
     /** Why `Pulse` sends nothing now ([PulseChain.WORDS]), "" while it does. */
@@ -194,7 +197,8 @@ class SettingsWindow(
             s.copy(frames = fs[(fs.indexOf(s.frames).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
         }),
         // `FIRMWARE.md` §14.9: one row, its default his; drawn on version-2 pans on a build with DamageCaps bit 20
-        Entry("Trails", { get().scrollTrails.let { onOff(it) + if (it == ShellSettings().scrollTrails) " (default)" else "" } },
+        Entry("Trails", { get().scrollTrails.let { on -> onOff(on) + trailsWhere().let { if (on && it.isNotEmpty()) " ($it)" else "" } +
+            if (on == ShellSettings().scrollTrails) " (default)" else "" } },
             { s, d -> s.copy(scrollTrails = d > 0) }),
     )
 

@@ -9,6 +9,7 @@ import wm.damage.core.motion.ScrollEffect
 import wm.damage.core.motion.ScrollEffects
 import wm.damage.core.shell.ListStaging
 import wm.damage.core.shell.MainLocalCheck
+import wm.damage.core.shell.SettingsWindow
 import wm.damage.core.shell.ShellSettings
 import wm.damage.core.shell.WindowListCheck
 import wm.damage.core.wire.CfwModes
@@ -20,9 +21,9 @@ import kotlin.test.assertTrue
 
 /**
  * Trails (`FIRMWARE.md` §14.9, his "Phosphor trails") on the phone's side: with the row on and DamageCaps bit 20 reported,
- * every version-2 pan's level-0 tracks take the decay backdrop (10, 1), the tracks inside them keep backdrop none, a
- * picture DRAWn in a decay track sets opt bit 4, Main's version-1 picture pans at stage 5 play as they are, END is the
- * plain pan's, and the fit gains the decay's term. Context for the reader: Adam's own glasses on his own firmware fork;
+ * every version-2 pan's level-0 tracks take the decay backdrop (10, 1) so that each pixel passes it once a step, the tracks
+ * inside them take backdrop none, a picture DRAWn over the decay sets opt bit 4, Main's version-1 picture pans at stage 5
+ * play as they are (the row says so), END is the plain pan's, and the fit gains the decay's term. Context for the reader: Adam's own glasses on his own firmware fork;
  * display-rendering work checked on the PC's model; nothing here sends.
  */
 class TrailsTest {
@@ -67,9 +68,11 @@ class TrailsTest {
 
     private val all by lazy { pairs(listOf(352, 480)) }
 
-    /** Pin: the offer on exactly the ruled tracks — on a version-2 pan every level-0 track (Matrix's whole-area WAIT
-     *  track among them) is the decay (10, 1), every other track's backdrop as it was, every DRAW in a decay track opt bit
-     *  4 more and nothing else changed; a version-1 pan (Main's None, Depth, Slide, Fall at stage 5) byte-identical. */
+    /** Pin: the offer on exactly the ruled tracks — on a version-2 pan every level-0 track is the decay (10, 1) but one
+     *  inside an earlier decay track, which takes none (Matrix's rows and band inside its whole-area WAIT track; the band
+     *  cut to its rows inside that track, and the columns its rects reach past it one decay track more, drawing the band's
+     *  segments); every other track's backdrop as it was, every DRAW in a track that was level 0 opt bit 4 more and
+     *  nothing else changed; a version-1 pan (Main's None, Depth, Slide, Fall at stage 5) byte-identical. */
     @Test
     fun theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2() {
         var trailed = 0
@@ -84,15 +87,14 @@ class TrailsTest {
                 continue
             }
             assertTrue(pr.on.plays.trails, "$what: Trails in force on a version-2 pan")
-            assertEquals(a.bytes.size, b.bytes.size, "$what: the same length")
-            assertEquals(a.tracks.size, b.tracks.size, what)
-            for ((i, ta) in a.tracks.withIndex()) {
-                val tb = b.tracks[i]
-                val level0 = ta.backdrop is Motion.Backdrop.Level && ta.backdrop.code == 0
-                if (level0) {
-                    val d = tb.backdrop as? Motion.Backdrop.Decay ?: error("$what: track $i is level 0 plain, ${tb.backdrop} with Trails")
-                    assertEquals(10 to 1, d.f to d.s, "$what: track $i's decay byte")
-                } else assertEquals(ta.backdrop, tb.backdrop, "$what: track $i keeps its backdrop")
+            val matrix = pr.on.plays.effect == ScrollEffect.MATRIX
+            val past = if (matrix && pr.on.listD != pr.on.bandD) 1 else 0
+            assertEquals(a.tracks.size + past, b.tracks.size, what)
+            fun decay(t: Motion.Track, i: Int) {
+                val d = t.backdrop as? Motion.Backdrop.Decay ?: error("$what: track $i is level 0 plain, ${t.backdrop} with Trails")
+                assertEquals(10 to 1, d.f to d.s, "$what: track $i's decay byte")
+            }
+            fun sameSegments(ta: Motion.Track, tb: Motion.Track, level0: Boolean, i: Int) {
                 assertEquals(ta.segments.size, tb.segments.size, what)
                 for ((j, sa) in ta.segments.withIndex()) {
                     val sb = tb.segments[j]
@@ -100,6 +102,33 @@ class TrailsTest {
                     assertEquals(want, sb.opt, "$what: track $i segment $j's opt")
                     assertEquals(sa.steps, sb.steps, "$what: track $i segment $j's steps")
                 }
+            }
+            for ((i, ta) in a.tracks.withIndex()) {
+                val tb = b.tracks[i]
+                val level0 = ta.backdrop is Motion.Backdrop.Level && ta.backdrop.code == 0
+                val band = matrix && i == a.tracks.lastIndex
+                if (!band) assertTrue(ta.areaL == tb.areaL && ta.areaR == tb.areaR, "$what: track $i keeps its area")
+                val inside = b.tracks.take(i).any { o -> o.backdrop is Motion.Backdrop.Decay && o.areaL.contains(tb.areaL) && o.areaR.contains(tb.areaR) }
+                when {
+                    level0 && inside -> assertEquals(Motion.Backdrop.None, tb.backdrop, "$what: track $i lies inside a decay track: none")
+                    level0 -> decay(tb, i)
+                    else -> assertEquals(ta.backdrop, tb.backdrop, "$what: track $i keeps its backdrop")
+                }
+                assertTrue(!matrix || i == 0 || !level0 || inside, "$what: Matrix's track $i lies inside its WAIT track")
+                sameSegments(ta, tb, level0, i)
+            }
+            if (matrix) for (left in listOf(true, false)) {
+                // the band: its rows inside the WAIT track, and the columns past it (one rect beside it, the planes apart)
+                val nA = a.tracks.last().area(left); val nIn = b.tracks[a.tracks.lastIndex].area(left)
+                assertEquals(b.tracks[0].area(left).let { w -> listOf(w.x, w.w) }, listOf(nIn.x, nIn.w), "$what: the band's rows inside the WAIT track")
+                assertEquals(listOf(nA.y, nA.h), listOf(nIn.y, nIn.h), what)
+                if (past == 1) {
+                    val tp = b.tracks.last(); val nP = tp.area(left)
+                    decay(tp, b.tracks.lastIndex)
+                    sameSegments(a.tracks.last(), tp, true, b.tracks.lastIndex)
+                    assertTrue(nP.y == nA.y && nP.h == nA.h && nIn.w + nP.w == nA.w && minOf(nIn.x, nP.x) == nA.x && (nP.x == nIn.right || nP.right == nIn.x),
+                        "$what: the band's columns past the WAIT track $nP and its rows inside $nIn make its rect $nA")
+                } else assertEquals(nA, nIn, "$what: the planes one, the band's rect lies inside")
             }
             trailed++
         }
@@ -149,7 +178,7 @@ class TrailsTest {
         var raised = 0
         for ((h, lo, hi) in listOf(Triple(352, 0.75, 0.85), Triple(480, 1.15, 1.25))) {
             val w = WindowListCheck.WindowRig(text, h, WindowListCheck.Sample.GLOBAL)
-            val px = ScrollEffects.decayPx(ScrollEffect.DEPTH, w.layout, w.listD, w.bandD, ListForm.STRIP_WINDOWS)
+            val px = ScrollEffects.decayPx(w.layout, w.listD, w.bandD, ListForm.STRIP_WINDOWS)
             val ms = ListStaging.FAST_US_PER_DECAY_PX * px / 1000.0
             got += "h$h ${px} px ${"%.2f".format(ms)} ms"
             assertTrue(ms in lo..hi, "h$h: the decay pass on a window list's area ${"%.2f".format(ms)} ms ($px px)")
@@ -168,6 +197,152 @@ class TrailsTest {
         }
         println("TR2 decay term (modeled): ${got.joinToString("; ")}; periods raised by it: $raised")
         assertTrue(raised > 0, "the term raises a window list's period somewhere at 352 or 480")
+    }
+
+    /** Pin: with Trails every pixel a plain pan fills at level 0 passes the decay once a step, and no other pixel does
+     *  (`FIRMWARE.md` §14.2: a decay track paints its whole area; Matrix's rows and band lie inside its WAIT track) — per
+     *  lens, on every trailed pan, both steps. */
+    @Test
+    fun eachPixelPassesTheDecayOnceAStep_TRF1() {
+        val w = Geometry.PANEL_W; val h = Geometry.PANEL_H
+        var checked = 0
+        for (pr in all) {
+            if (!pr.on.plays.trails) continue
+            for (step in intArrayOf(1, -1)) for (left in listOf(true, false)) {
+                val a = pr.off.pan(ListStaging.WHOLE, step).program; val b = pr.on.pan(ListStaging.WHOLE, step).program
+                val want = BooleanArray(w * h); val got = IntArray(w * h)
+                fun each(r: wm.damage.core.geom.Rect, f: (Int) -> Unit) { for (y in maxOf(0, r.y) until minOf(h, r.bottom)) for (x in maxOf(0, r.x) until minOf(w, r.right)) f(y * w + x) }
+                for (t in a.tracks) if (t.backdrop is Motion.Backdrop.Level && t.backdrop.code == 0) each(t.area(left)) { want[it] = true }
+                for (t in b.tracks) if (t.backdrop is Motion.Backdrop.Decay) each(t.area(left)) { got[it]++ }
+                val twice = got.count { it > 1 }; val none = want.indices.count { want[it] && got[it] == 0 }; val other = want.indices.count { !want[it] && got[it] > 0 }
+                assertEquals(listOf(0, 0, 0), listOf(twice, none, other),
+                    "${pr.what} step $step ${if (left) "L" else "R"}: pixels through D twice a step, level 0 plain and not decayed, decayed and not level 0 plain")
+                checked++
+            }
+        }
+        assertTrue(checked >= 4 * 2 * (4 + 4 + 6 + 6) - 16, "trailed pans checked: $checked")
+    }
+
+    /** Pin: Matrix's trail fades as every effect's (`FIRMWARE.md` §14.2's D at (10, 1): 15 → 8 → 4 → 1 → 0, §14.10's three
+     *  steps of afterglow), not through D twice a step (15 → 4 → 0) — on the model's refresh from a panel lit 15, in each
+     *  area the plain pan fills at level 0 after the WAIT track (the rows above, the rows below, the band with its columns
+     *  past the WAIT track), a pixel nothing draws over steps 1..4 reads 8, 4, 1, 0, and none reads 4, 0, 0, 0. With
+     *  `DAMAGE_TRAILS_SHEET` naming a directory it also writes the film sheet of Main's Matrix at 352 ([sheet]). */
+    @Test
+    fun matrixsTrailFadesOnceAStepInEachArea_TRF1() {
+        val stride = Geometry.PANEL_W / 2
+        val lit = ByteArray(stride * Geometry.PANEL_H) { 0xFF.toByte() }; val dark = ByteArray(lit.size)
+        val fade = listOf(8, 4, 1, 0); val twice = listOf(4, 0, 0, 0)
+        var areas = 0
+        System.getenv("DAMAGE_TRAILS_SHEET")?.let { dir -> for (pr in all) if (pr.what == "Main h352 Matrix s5" || pr.what == "Main h352 Matrix s6") sheet(pr, java.io.File(dir)) }
+        for (pr in all) {
+            if (!pr.on.plays.trails || pr.on.plays.effect != ScrollEffect.MATRIX) continue
+            for (step in intArrayOf(1, -1)) {
+                val pa = pr.off.pan(ListStaging.WHOLE, step); val pb = pr.on.pan(ListStaging.WHOLE, step)
+                val c1 = (1..4).firstOrNull { pr.on.params(pb, it) != null } ?: error("${pr.what}: no cursor gives parameters")
+                val p = assertNotNull(pr.on.params(pb, c1))
+                assertTrue(t(pb.program) > 4, "${pr.what}: T ${t(pb.program)} holds four steps before it")
+                for (left in listOf(true, false)) {
+                    fun walk(base: ByteArray) = (1..4).map { k -> Motion.stepOnModel(pb.program, p, cacheOf(pr.on), base, base, left, tag = 7, k = k, path = Motion.StepPath.REFRESH) }
+                    val l = walk(lit); val d = walk(dark)
+                    fun at(pic: ByteArray, x: Int, y: Int) = (pic[y * stride + x / 2].toInt() shr (4 * (x % 2))) and 15
+                    for ((j, ta) in pa.program.tracks.withIndex()) {
+                        if (j == 0 || !(ta.backdrop is Motion.Backdrop.Level && ta.backdrop.code == 0)) continue
+                        val r = ta.area(left)
+                        var once = 0; var two = 0
+                        for (y in r.y until r.bottom) for (x in r.x until r.right) {
+                            if (d.any { at(it, x, y) != 0 }) continue
+                            val seq = l.map { at(it, x, y) }
+                            if (seq == fade) once++ else if (seq == twice) two++
+                        }
+                        assertTrue(once > 0 && two == 0, "${pr.what} step $step ${if (left) "L" else "R"} track $j $r: $once pixels fade 15 → 8 → 4 → 1 → 0, $two pass D twice a step")
+                        areas++
+                    }
+                }
+            }
+        }
+        assertTrue(areas >= 4 * 2 * 2 * 3, "areas checked: $areas")
+    }
+
+    /** The film sheet for his eye: Main's Matrix pan from c to c + 1 on the left lens, every step 1..T on the engine's
+     *  refresh from Main's picture at c, the plain pan's row above the trailed one's, at true 1× (a level v as gray 17·v),
+     *  cropped to the list's area. */
+    private fun sheet(pr: Pair2, dir: java.io.File) {
+        dir.mkdirs()
+        val stride = Geometry.PANEL_W / 2
+        val pa = pr.off.pan(ListStaging.WHOLE, 1); val pb = pr.on.pan(ListStaging.WHOLE, 1)
+        val c = (2..6).first { pr.off.params(pa, it - 1) != null && pr.off.params(pa, it) != null }
+        val base = Motion.endOnModel(pa.program, assertNotNull(pr.off.params(pa, c - 1)), cacheOf(pr.off), ByteArray(stride * Geometry.PANEL_H), ByteArray(stride * Geometry.PANEL_H), true, tag = 7)
+        val box = pb.program.tracks.map { it.areaL }.reduce { u, r -> wm.damage.core.geom.Rect(minOf(u.x, r.x), minOf(u.y, r.y), maxOf(u.right, r.right) - minOf(u.x, r.x), maxOf(u.bottom, r.bottom) - minOf(u.y, r.y)) }
+        val tt = t(pb.program)
+        val img = java.awt.image.BufferedImage(tt * (box.w + 4), 2 * (box.h + 4), java.awt.image.BufferedImage.TYPE_BYTE_GRAY)
+        for ((row, ms) in listOf(pr.off, pr.on).withIndex()) {
+            val pan = if (row == 0) pa else pb
+            val p = assertNotNull(ms.params(pan, c))
+            for (k in 1..tt) {
+                val pic = Motion.stepOnModel(pan.program, p, cacheOf(ms), base, base, true, tag = 7, k = k, path = if (row == 1) Motion.StepPath.REFRESH else null)
+                for (y in 0 until box.h) for (x in 0 until box.w) {
+                    val px = box.x + x; val py = box.y + y
+                    val v = (pic[py * stride + px / 2].toInt() shr (4 * (px % 2))) and 15
+                    img.raster.setSample((k - 1) * (box.w + 4) + x, row * (box.h + 4) + y, 0, 17 * v)
+                }
+            }
+        }
+        javax.imageio.ImageIO.write(img, "png", java.io.File(dir, "${pr.what.replace(' ', '-')}-steps.png"))
+    }
+
+    /** Pin: the fit's decay term is each trailed pan's decay area once (Matrix: its WAIT track and the band's columns past
+     *  it, not its rows and band again), and Matrix's band drawn again past the WAIT track is priced — one band form's
+     *  walk a step on pictures, the band's glyphs again on text rows — where the planes are apart, and only there. */
+    @Test
+    fun theFitsDecayTermIsEachPansDecayAreaOnce_TRF1() {
+        for (pr in all) {
+            if (!pr.on.plays.trails) continue
+            val ms = pr.on
+            val form = if (ms.textRows != null) ListForm.MAIN_BANDS else ms.form
+            for (step in intArrayOf(1, -1)) {
+                val area = ms.pan(ListStaging.WHOLE, step).program.tracks.filter { it.backdrop is Motion.Backdrop.Decay }.sumOf { it.areaL.w * it.areaL.h }
+                assertEquals(area, ScrollEffects.decayPx(ms.layout, ms.listD, ms.bandD, form), "${pr.what} step $step: the decay term's pixels")
+            }
+        }
+        val e = ScrollEffect.MATRIX
+        for (h in listOf(352, 480)) for (depth in listOf(8, 0)) {
+            val m = MainLocalCheck.MainRig(text, h, MainLocalCheck.sampleRows(), depth = depth, cached = true)
+            val l = m.layout
+            val pt = ScrollEffects.playsAt(e, true).trailed(true)
+            assertTrue(pt.v2 && pt.trails, "Matrix at stage 5 is version 2, trailed")
+            assertEquals(depth != 0, ScrollEffects.bandPast(pt, m.listD, m.bandD), "h$h depth $depth: the band reaches past the WAIT track")
+            val auto = ListStaging.ScrollMotion.DEFAULT.copy(effect = e, trails = true)
+            val walk = ScrollEffects.walkBytes(e, l) + (if (depth != 0) ListStaging.FAST_BAND_FORM_BYTES else 0)
+            assertEquals(ListStaging.timingOf(ListStaging.fastStepMs(ScrollEffects.areaPx(e, l, m.listD, m.bandD), walk, 0, ScrollEffects.rainCells(e, l),
+                decayPx = ScrollEffects.decayPx(l, m.listD, m.bandD)), auto), ScrollEffects.timing(pt, l, m.listD, m.bandD, auto, true), "h$h depth $depth: Matrix's fit with Trails")
+            val tr = assertNotNull(m.staging(kib256, region, motion(e, true), stage5 = true, rows = true).textRows, "h$h depth $depth: Matrix on text rows")
+            val plain = ScrollEffects.rowsGlyphsPerStep(pt.copy(trails = false), tr, l.rowsAbove, l.rowsBelow, true, m.listD, m.bandD)
+            val trailed = ScrollEffects.rowsGlyphsPerStep(pt, tr, l.rowsAbove, l.rowsBelow, true, m.listD, m.bandD)
+            if (depth != 0) assertTrue(trailed > plain, "h$h: the band's glyphs again ($trailed, plain $plain)") else assertEquals(plain, trailed, "h$h depth 0")
+        }
+    }
+
+    /** Pin: the `Trails` row says where it does not draw — with Depth on Main at stage 5 (version-1 pans) "not on Main's
+     *  Depth here", at stage 6 on text rows (version 2, trailed) nothing; nothing with the row off or without bit 20. */
+    @Test
+    fun theTrailsRowSaysWhereItDoesNotDraw_TRF1() {
+        val m = MainLocalCheck.MainRig(text, 352, MainLocalCheck.sampleRows(), cached = true)
+        val on = motion(ScrollEffect.DEPTH, true)
+        val s5 = m.staging(kib256, region, on, stage5 = true).plays
+        val s6 = m.staging(kib256, region, on, stage5 = true, rows = true).plays
+        assertEquals("not on Main's Depth here", ScrollEffects.mainTrailsWords(on, s5), "stage 5, Depth on Main")
+        assertEquals("", ScrollEffects.mainTrailsWords(on, s6), "stage 6: Main's text rows take Trails")
+        assertEquals("", ScrollEffects.mainTrailsWords(on.copy(trails = false), s5), "the row off, or no bit 20")
+        var st = ShellSettings().copy(scrollTrails = true)
+        var where = ScrollEffects.mainTrailsWords(on, s5)
+        val w = SettingsWindow(FakeText(), { st }, { st = it }, bindBuild = { true }, trailsWhere = { where })
+        fun row() = w.rowsForTest("Animations", "Scroll").first { it.first == "Trails" }.second
+        assertEquals("on (not on Main's Depth here)", row(), "stage 5")
+        where = ScrollEffects.mainTrailsWords(on, s6)
+        assertEquals("on", row(), "stage 6")
+        st = st.copy(scrollTrails = false)
+        assertEquals("off (default)", row(), "the row off")
     }
 
     /** Pin: the setting — off by default, read from a record without it (additive), round trip on. */

@@ -1116,6 +1116,7 @@ class Shell(
                 bindBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_BIND != 0 },
                 motionHint = { motionHint() },
                 scrollPlays = { scrollPlaysWords() },
+                trailsWhere = { mainList.motionInForce().let { m -> wm.damage.core.motion.ScrollEffects.mainTrailsWords(m, mainPlays(m)) } },
                 effectsInForce = { transport.state.value.effects },
                 pulseBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 },
                 pulseWhy = { pulseHeld(transport.state.value) ?: pulseChain.why ?: "" })
@@ -3575,11 +3576,12 @@ class Shell(
 
     /** What the `Scroll effect` row adds — "plays Slide" while Crush's fallback plays, "plays its height turn"
      *  for Flip's — from the staging made for the rows in force, or before one from the link state; "" otherwise. */
-    private fun scrollPlaysWords(): String {
-        val m = mainList.motionInForce()
+    private fun scrollPlaysWords(): String = mainList.motionInForce().let { m -> mainPlays(m).words(m.effect) }
+
+    /** What plays on Main for [m]: the staging's pans where it was made for [m]'s effect, else from the link state. */
+    private fun mainPlays(m: ListStaging.ScrollMotion): wm.damage.core.motion.ScrollEffects.Plays {
         val ms = mainList.listBind.staging
-        val p = if (ms != null && ms.motion?.effect == m.effect) ms.plays else wm.damage.core.motion.ScrollEffects.playsAt(m.effect, transport.state.value.effects)
-        return p.words(m.effect)
+        return if (ms != null && ms.motion?.effect == m.effect) ms.plays else wm.damage.core.motion.ScrollEffects.playsAt(m.effect, transport.state.value.effects)
     }
 
     /**

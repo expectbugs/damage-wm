@@ -948,7 +948,8 @@ class ListStaging private constructor(
         val made = lay(staged, asked, fx, slots[to], specs, margin, count, ring, itemOffs, { recordOf(it) }) { pl ->
             if (!reset) periodInForce to autoSteps(want)
             // a text-row staging's pans on their own fit (the ROWS term)
-            else staged.rows?.let { tr -> ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null)) }
+            else staged.rows?.let { tr -> ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null,
+                listD, bandD)) }
                 ?: ScrollEffects.timing(pl, layout, listD, bandD, want, stage5, form, cellsStep) }
         // text-row pans refused at a cursor (they came back as a picture fallback) are not made beside the rows
         if (staged.rows != null && made.plays != asked) return Remake.NoRoom("${asked.effect.word}'s text-row pans were refused (${made.plays.why}): staged again whole", records = true)
@@ -1635,7 +1636,8 @@ class ListStaging private constructor(
             val specs = intArrayOf(1, -1).map { PanSpec(WHOLE, mA, mB, it, 0) }
             fun noPicture(@Suppress("UNUSED_PARAMETER") strip: Int): Motion.Source.Record = throw LintError("a text-row pan names no picture")
             // the fit — a pan's area and its glyphs a step (the ROWS term)
-            fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, mA, mB, ring || paint.window != null))
+            fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl, tr, mA, mB, ring || paint.window != null,
+                listD, bandD))
             fun stagedOf(tr: ScrollEffects.TextRows) = ScrollEffects.Staged(l, listD, bandD, null, emptyList(), form, rows = tr)
             // each pan slot holds the largest of the pans a programs-only re-make can reach: a change out of these effects
             // is a full staging ([recordsRule]; on a window's list every effect plays as one of them). Its bytes do not depend
