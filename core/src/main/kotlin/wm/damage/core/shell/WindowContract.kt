@@ -247,6 +247,10 @@ sealed interface WindowView {
         /** [paintLine] paints this line as text (no figure): a document bound on the glasses stages a window of such lines
          *  only (`FIRMWARE.md` §8.9 "A document on text rows"). */
         val textLine: (line: Int) -> Boolean = { !picture(it) },
+        /** Why the glasses do not draw its notches now, in the window's words (its lines are pictures; they change faster
+         *  than a staging is worth), or null: said once per change in `liststage` at ladder stage 6, the phone drawing every
+         *  notch as it does where [local] is false (`FIRMWARE.md` §7.11 "A document"). */
+        val unbound: () -> String? = { null },
     ) : WindowView
 
     /** The window owns everything, including damage (Tmux's live grid is the

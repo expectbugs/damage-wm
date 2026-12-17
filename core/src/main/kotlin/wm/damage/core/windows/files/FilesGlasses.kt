@@ -1322,11 +1322,15 @@ class FilesGlasses(
             "image", "pdfpage" -> WindowView.DocView(docModel,
                 { strips.size + (if (mode == "pdfpage" && pdfNextPage <= pdfPages) 1 else 0) },
                 stripH, { g, i, r -> paintStrip(g, i, r) }, { /* tap: nothing below */ },
-                stepLines = { 5 }, picture = { it < strips.size })
+                stepLines = { 5 }, picture = { it < strips.size },
+                // `FIRMWARE.md` §7.11 "A document": the glasses draw a document's notches from text rows only
+                unbound = { "its lines are an image's strips (pictures), not text rows" })
             else -> WindowView.DocView(docModel,
                 { lines.size + (if (more) 1 else 0) }, lineH,
                 { g, i, r -> paintTextLine(g, i, r) }, { },
-                stepLines = { 5 })
+                // at ladder stage 6 the glasses draw its notches (`FIRMWARE.md` §7.11 "A document"); the next chunk's
+                // lines are a new staging
+                stepLines = { 5 }, local = true)
         }
 
         fun paintTextLine(g: Gray8, i: Int, r: Rect) {

@@ -495,11 +495,13 @@ class GamesGlasses(
         Level_.STANDINGS -> WindowView.ListView(standModel, { standRows().size },
             ::paintStandRow, ::paintStandLens, ::commitStanding)
         Level_.CHARACTER -> WindowView.DocView(charDoc, { charLines().size }, docLineH(fDoc, fHead),
-            { g, i, r -> paintDocLine(g, charLines(), i, r) }, {}, stepLines = { 4 })
+            { g, i, r -> paintDocLine(g, charLines(), i, r) }, {}, stepLines = { 4 }, local = true)
         Level_.BANKROLL -> WindowView.DocView(bankDoc, { bankLines().size }, docLineH(fDoc, fHead, fSmall),
-            { g, i, r -> paintDocLine(g, bankLines(), i, r) }, ::openBankrollMenu, stepLines = { 4 })
+            { g, i, r -> paintDocLine(g, bankLines(), i, r) }, ::openBankrollMenu, stepLines = { 4 }, local = true)
         Level_.HISTORY -> WindowView.DocView(histDoc, { histLines().size }, docLineH(fSmall, fHead),
-            { g, i, r -> paintDocLine(g, histLines(), i, r) }, {}, stepLines = { 6 })
+            // the documents' notches are the glasses' at ladder stage 6 (`FIRMWARE.md` §7.11 "A document"): their lines do
+            // not change while they are in front (the pacer runs at the table only)
+            { g, i, r -> paintDocLine(g, histLines(), i, r) }, {}, stepLines = { 6 }, local = true)
     }
 
     override fun title(): String {

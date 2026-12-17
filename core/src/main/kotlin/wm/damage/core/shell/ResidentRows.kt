@@ -207,8 +207,8 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
         /** `FIRMWARE.md` §8.9 "A document on text rows": the window of at most [cap] lines of a document of [total] lines
          *  with the top line [top] in the middle of its cursors — inside the run of [text] lines round the [visible] lines
          *  from [top] (cut at a figure and at the document's ends), its cursor the top line (lo 0, hi [visible] − 1), [step]
-         *  lines a notch; null where those lines hold a figure, or the run holds fewer than [visible] + 1 lines (one
-         *  cursor). Reads at most [cap] lines each side of the visible ones. */
+         *  lines a notch; null where those lines hold a figure, or the run holds fewer than [visible] + [step] lines (no
+         *  notch the glasses could draw inside it). Reads at most [cap] lines each side of the visible ones. */
         fun docAt(total: Int, visible: Int, top: Int, cap: Int, step: Int, text: (Int) -> Boolean): RowWindow? {
             if (visible < 1 || top < 0 || top + visible > total || (top until top + visible).any { !text(it) }) return null
             var a = top
@@ -216,7 +216,7 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
             var b = top + visible
             while (b < total && b - (top + visible) < cap && text(b)) b++
             val size = minOf(cap, b - a)
-            if (size < visible + 1) return null
+            if (size < visible + maxOf(step, 1)) return null
             val count = size - visible + 1
             val first = (top - count / 2).coerceIn(a, b - size)
             return RowWindow(total, first, first, 0, visible - 1, size, text, cap, step)

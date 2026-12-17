@@ -534,7 +534,10 @@ class TorrentsGlasses(
                     else -> setNotice("this transfer is gone")
                 }
             },
-            stepLines = { 5 })
+            stepLines = { 5 },
+            // a moving transfer's numbers change at every snapshot, faster than its lines could be staged again (one a 5 s,
+            // `FIRMWARE.md` §8.9): the phone draws its notches
+            unbound = { "its numbers change with each snapshot (every ${pollMs / 1000.0} s), faster than its lines are staged again" })
         Level_.CATEGORIES -> WindowView.ListView(catModel, { catRows().size },
             ::paintCatRow, ::paintCatLens, ::commitCategory)
         Level_.LISTING -> {
@@ -543,7 +546,7 @@ class TorrentsGlasses(
                 ::paintListingRow, ::paintListingLens, ::commitListing)
         }
         Level_.TORRENT -> WindowView.DocView(tlDocModel, { tlLines().size }, lineH(fBody),
-            ::paintTlLine, ::openAddMenu, stepLines = { 5 })
+            ::paintTlLine, ::openAddMenu, stepLines = { 5 }, local = true)       // the glasses' notches at stage 6 (`FIRMWARE.md` §7.11)
     }
 
     override fun title(): String {

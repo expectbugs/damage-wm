@@ -2538,17 +2538,18 @@ class Shell(
 
     /** `FIRMWARE.md` §7.11 "A document": [v] as the list in front — its lines as rows, its top line the cursor (the
      *  `DocModel`'s own `ListModel`, so the key holds while the model does) — where text rows are in force (ladder stage
-     *  6: below it a document is never a list in front), it lets the glasses draw its notches, its scroll acceleration
-     *  is off (a SET's step is one number: with it on the phone draws every notch, said), and a window of its lines
-     *  stands round the top line (none with a figure in view or in a run of text too short: its notches are then the
-     *  phone's, and nothing waits for it — §8.9 "A document on text rows"). Its tap is report-only: the stock tap
-     *  reaches [WindowView.DocView.onTap] as today. */
+     *  6: below it a document is never a list in front), it lets the glasses draw its notches with no reason against it
+     *  ([WindowView.DocView.unbound], said), its scroll acceleration is off (a SET's step is one number: with it on the
+     *  phone draws every notch, said), and a window of its lines stands round the top line (none with a figure in view or
+     *  in a run of text too short for a notch: its notches are then the phone's, and nothing waits for it — §8.9 "A
+     *  document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. */
     private fun docFront(w: DamageWindow, v: WindowView.DocView): WindowFront? {
-        if (!windowRowsInForce() || !v.local || v.onPastEnd != null) return null
+        if (!windowRowsInForce() || v.onPastEnd != null) return null
         val visible = kit.visibleLines(layoutOf(w), v)
-        val why = if (v.accel()) "${w.title()}'s document is not bound — its scroll acceleration is on, and an entry's step is one number: the phone draws every notch" else null
+        val why = if (v.local && v.accel()) "${w.title()}'s document is not bound — its scroll acceleration is on, and an entry's step is one number: the phone draws every notch"
+            else v.unbound()?.let { "${w.title()}'s document is not bound — $it: the phone draws every notch" }
         if (why != docUnboundSaid) { docUnboundSaid = why; if (why != null) journal.note("liststage", why) }
-        if (why != null || visible < 1) return null
+        if (!v.local || why != null || visible < 1) return null
         val shape = wm.damage.core.motion.DocShape(v.lineHeight, visible, v.stepLines().coerceAtLeast(1))
         RowWindow.docAt(v.lineCount(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null
         val rows = WindowView.ListView(v.model.lines, v.lineCount, { g, i, r, _ -> v.paintLine(g, i, r) }, { _, _, _ -> }, { _ -> v.onTap() })
@@ -2662,7 +2663,7 @@ class Shell(
                 b.rebased(r, rec, time.millis())
                 mine.rebase = null
                 stageRecount()
-                note("window moved — ${rb.slots.size} row(s) written, ${r.bytes} B with the two tables: rows ${w.rowOf(w.slotAt(0))}.. of ${w.total}, the cursor's in the middle; " +
+                note("window moved — ${rb.slots.size} row(s) written, ${r.bytes} B with ${if (ms.docShape != null) "the row table" else "the two tables"}: rows ${w.rowOf(w.slotAt(0))}.. of ${w.total}, the cursor's in the middle; " +
                     "offered under a new mark once counted; ${b.rebases} move(s); made in ${"%.0f".format((time.nanos() - t0) / 1e6)} ms to the booking")
                 post(Msg.Pump)
             }

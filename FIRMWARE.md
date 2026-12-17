@@ -2565,7 +2565,10 @@ one-period wait; with this it is drawn a few ms late.
   −step line heights over T; P1..P3 kind 0. END is the window's own paint at the moved top line. It plays None (one
   step) and Slide (the ease-out); asked for any other effect it plays Slide, said (the body's own effect is his to
   rule). A notch past a staged end is the staged edge (§6.4). With the window's scroll acceleration on (Reader's
-  `Accel`) the document is not bound — a SET's step is one number — and the phone draws every notch, said.
+  `Accel`) the document is not bound — a SET's step is one number — and the phone draws every notch, said. So too where
+  the window gives a reason (`unbound`): Files' image and PDF page (its lines are strips of a picture) and Torrents'
+  details (a moving transfer's numbers change at each snapshot, faster than its lines are staged again). Reader, Files'
+  text, Games' character, bankroll and hand history, Music's track info and Torrents' tracker page are bound.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
   draw under the Pacing rule above); under a run whose effect does not hold the cache it is then laid out and its
@@ -3358,7 +3361,7 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   *Its lines are always a window* (*A long list*, below): at most 64 consecutive lines (48, then 32, where the space is
   short), never counted round the end, and never a line the view draws as a picture (a figure): the window lies inside
   the run of text lines round the top line, cut at a figure and at the document's ends, and a run of fewer than the
-  visible lines + 1 is not bound. The window keeps the size it was asked at: in each run it holds that many lines or
+  visible lines + its lines a notch is not bound (the glasses could draw no notch inside it). The window keeps the size it was asked at: in each run it holds that many lines or
   the whole run, so after a short run between two figures the next run's window is of 64 lines again. *The rebase* is
   the long list's, its window clamped to the run, and a document's margin is at least its lines a notch (a notch inside
   the bound lines never meets the staged edge before the window moves). A top line with no window round it (its visible

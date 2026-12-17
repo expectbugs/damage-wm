@@ -35,18 +35,20 @@ class DocumentRowsShellTest {
 
     /** A document of [n] lines of prose at Reader's line and notch, drawn through the shell's cached text; [figures] the
      *  lines it draws as a picture (a figure's strips); [accel] Reader's `Accel` row. */
-    internal class DocWin(val n: Int, private val figures: Set<Int> = emptySet(), @Volatile var accel: Boolean = false,
+    internal class DocWin(@Volatile var n: Int, private val figures: Set<Int> = emptySet(), @Volatile var accel: Boolean = false,
                           private val step: Int = 5, private val lineH: Int = 30, private val face: FontSpec = FontSpec(Face.SYSTEM, 18),
                           private val prose: List<String> = ASCII) : DamageWindow("doc", "Book", IconKind.FILES) {
         lateinit var tx: TextRasterizer
         val model = DocModel()
+        /** Lines whose words changed since the document was opened (a status line, a number). */
+        @Volatile var changed: Map<Int, String> = emptyMap()
         override fun view(): WindowView = WindowView.DocView(model, { n }, lineH, { g, i, r -> paint(g, i, r) }, {}, { step }, { accel },
             picture = { it in figures }, local = true)
         private fun paint(g: Gray8, i: Int, r: Rect) {
             if (i in figures) { for (y in r.y until r.bottom) for (x in r.x until r.x + 120) g[x, y] = ((x * 5 + y * 3) % 15 + 1) * 17; return }
             // as Reader paints a line: the baseline from the face's metrics, centred in the line's box
             val off = ((r.h - tx.metrics(face).let { it.ascent + it.descent }) / 2).coerceAtLeast(0)
-            tx.draw(g, r.x + 16, r.y + off, "${prose[i % prose.size]} $i", face, Level.BODY)
+            tx.draw(g, r.x + 16, r.y + off, changed[i] ?: "${prose[i % prose.size]} $i", face, Level.BODY)
         }
         override fun summary() = Summary("book")
         override fun saveState(): JsonObject = JsonObject(emptyMap())
@@ -279,9 +281,10 @@ class DocumentRowsShellTest {
 
     /** The window keeps the size it was asked at: a short run of text between two figures stages a window of its own
      *  lines, and the run after it a window of 64 again (`FIRMWARE.md` §8.9 "A document on text rows": a run that holds
-     *  another size is a new staging). At 352 a Reader-shaped book passes a 10-line and a 24-line run between figures
-     *  (the top line stands in each), then scrolls on in a long run: the notches the glasses draw there and the window's
-     *  moves (the rebase's writes) are those of a session opened in that long run, which never met the short runs. */
+     *  another size is a new staging). At 352 a Reader-shaped book passes a 10-line run (shorter than the visible lines +
+     *  a notch: not staged) and a 24-line run between figures (the top line stands in each), then scrolls on in a long
+     *  run: the notches the glasses draw there and the window's moves (the rebase's writes) are those of a session opened
+     *  in that long run, which never met the short runs. */
     @Test
     fun aShortRunBetweenFiguresDoesNotShrinkTheWindowsAfterIt_S2a(): Unit = virtualTest {
         // text 0..99, a figure 100..103, a 10-line run 104..113, a figure 114..117, a 24-line run 118..141, a figure
@@ -327,7 +330,7 @@ class DocumentRowsShellTest {
             "opened there ${fresh.first} lines, ${fresh.second.count { it }} of ${fresh.second.size}, ${fresh.third.size} move(s)")
         assertEquals(fresh, passed, "the long run's window, the notches the glasses drew and the window's moves, after the short runs and opened there")
         assertTrue(105 in tops && 120 in tops && 130 in tops, "the top line stood in both short runs: $tops")
-        assertEquals(listOf(64, 10, 24, 64), sizes, "a window of each run's own size, then 64 again")
+        assertEquals(listOf(64, 24, 64), sizes, "a window of the 24-line run's own size, none for the 10-line run, then 64 again")
         assertTrue(fresh.second.all { it } && fresh.third.isNotEmpty(), "in a session opened in the long run every notch is the glasses' and the window moves: $fresh")
     }
 
@@ -354,7 +357,83 @@ class DocumentRowsShellTest {
         } finally { r.close() }
     }
 
-    /** Below ladder stage 6 a document is never a list in front (his glasses read at stage 5): at stages 4 and 5, with
+    /** A run of text shorter than the visible lines + one notch holds no notch the glasses could draw: at 8 lines shown
+     *  and 5 a notch, with the top line standing in each of four runs of 9, 10, 11 and 12 lines between figures, no list
+     *  is in front and nothing is staged, the wheel's block is placed while it stands there (one more window: a cell
+     *  more), and the long run after them is staged once (`FIRMWARE.md` §8.9 "A document on text rows"). */
+    @Test
+    fun runsShorterThanALinesAndANotchAreNotStaged_S2b(): Unit = virtualTest {
+        // text 0..59, then two figure lines before each run of 9, 10, 11 and 12 lines, two more, then text to the end
+        var at = 60
+        val runs = ArrayList<IntRange>()
+        val figures = HashSet<Int>()
+        for (len in 9..12) { figures += at; figures += at + 1; runs += (at + 2) until (at + 2 + len); at += 2 + len }
+        figures += at; figures += at + 1
+        val long = at + 2
+        val win = DocWin(400, figures).also { it.model.topLine = runs[0].first }
+        val r = rig(win)
+        try {
+            r.up()
+            r.open("doc")
+            val base0 = assertNotNull(r.onLoop { r.shell.wheelBlockForTest() }, "the wheel's block placed at the start").base
+            r.onLoop { r.shell.register(WindowListShellTest.Win("w9", "W9")) }
+            r.until("the wheel's block placed again with the top line in the 9-line run") { r.onLoop { r.shell.wheelBlockForTest()?.base?.let { it < base0 } == true } }
+            r.done("the block placed")
+            for (run in runs) {
+                r.onLoop { win.model.topLine = run.first; r.shell.composeContent() }
+                r.done("the top line in the ${run.count()}-line run")
+                assertNull(r.onLoop { r.shell.windowFront() }, "${run.count()}-line run: no list in front")
+                assertNull(r.onLoop { r.shell.windowListBinding.staging }, "${run.count()}-line run: nothing staged")
+            }
+            r.onLoop { win.model.topLine = long; r.shell.composeContent() }
+            r.windowBound("the long run")
+            r.done("the long run staged")
+            val staged = r.notes("liststage").filter { it.startsWith("staged") }
+            assertEquals(64, staging(r).window!!.size, "a window of 64 in the long run")
+            assertEquals(1, staged.size, "staged once, in the long run: $staged")
+        } finally { r.close() }
+    }
+
+    /** A document that changes while it is bound is staged again before the next notch draws (`FIRMWARE.md` §8.9): a
+     *  line in view whose words change (a status line, a number) is found by the compose compare and written in place in
+     *  the same staging; a document that grows (a file's next chunk) is a new staging of its new length. After each, the
+     *  next notch is the glasses' — adopted, COMMITted, belief equal to both lenses — and the phone draws nothing in the
+     *  rows' area from its COMMIT on ([WindowListShellTest.notch]). The time from the change to the re-stage is printed
+     *  (simulator, the stepped clock). */
+    @Test
+    fun aChangedDocumentIsStagedAgainBeforeTheNextNotch_S2b(): Unit = virtualTest {
+        val win = DocWin(200)
+        val r = rig(win)
+        try {
+            r.up()
+            r.open("doc")
+            r.windowBound("Book")
+            val ms = staging(r)
+            lists.notch(r, CfwModes.EV_UPROLL, "a notch before the change")
+            // a line in view changes its words (the top line is 5: line 7 is the third shown)
+            val t0 = r.vt.millis()
+            r.onLoop { win.changed = mapOf(7 to "the numbers changed: 42 % of 1.4 GB, 3 peers"); r.shell.composeContent() }
+            r.until("line 7 re-staged in place") { r.notes("liststage").any { it.startsWith("row ") && "re-staged" in it } }
+            r.windowBound("bound again after the line's write")
+            val inPlace = r.vt.millis() - t0
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging, the line written in place")
+            assertTrue(r.onLoop { ms.stagedRowIs(ms.window!!.slotOf(7)!!, r.shell.comp.composed, ms.docShape!!.body(ms.layout).x, ms.docShape!!.body(ms.layout).y + 2 * 30) } == true,
+                "the staged line 7 is the changed one")
+            lists.notch(r, CfwModes.EV_UPROLL, "the notch after the line changed")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "and back over the changed line")
+            // the document grows
+            val t1 = r.vt.millis()
+            r.onLoop { win.n = 260; r.shell.composeContent() }
+            r.until("a new staging of 260 lines") { r.onLoop { r.shell.windowListBinding.staging?.let { it !== ms && it.total == 260 } == true } }
+            r.windowBound("bound after the new staging")
+            val grown = r.vt.millis() - t1
+            lists.notch(r, CfwModes.EV_UPROLL, "the notch after the document grew")
+            println("S2b a changed document (simulator, the stepped clock, DocumentRowsShellTest): a line in view written in place ${inPlace} ms after its change; " +
+                "60 lines more a new staging, bound ${grown} ms after")
+        } finally { r.close() }
+    }
+
+    /** Below ladder stage 6 a document is never a list in front: at stages 4 and 5, with
      *  Reader's shape in front from its open through twenty notches down, five up and a page change (a jump of the top
      *  line, as a chapter or a place taken moves it), `docFront` is null, no `liststage` note is written, and once it is
      *  in front the shell sends no message of the bound-list kinds — mode 27's SET, CLEAR, LIST and LIST-RING, mode 28,
