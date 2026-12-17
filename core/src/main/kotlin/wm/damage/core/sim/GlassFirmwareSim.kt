@@ -92,6 +92,8 @@ private object Fw {
     const val FEATURE_FLOW = 1 shl 14
     const val FEATURE_SQUEEZE = 1 shl 15
     const val FEATURE_BURN = 1 shl 16
+    /** §12.10: bit 17 the fall (PIECES model 3, §12.7), with bit 14. */
+    const val FEATURE_FALL = 1 shl 17
     /** `FIRMWARE.md` §14.9: bit 20, the backdrop decay (0x22) and its byte (§14.2), on EFFECTS alone. */
     const val FEATURE_DECAY = 1 shl 20
     /** §6.8 (build C2): DamageCaps bit 10 and flag bit 4 BIND. */
@@ -171,7 +173,7 @@ class GlassFirmwareSim() : LensPanels {
 
     class LensCtx(scaled: () -> Boolean = { false }, effects: () -> Boolean = { false }, rows: () -> Boolean = { false },
                   flow: () -> Boolean = { false }, squeeze: () -> Boolean = { false }, burn: () -> Boolean = { false },
-                  decay: () -> Boolean = { false }) {
+                  decay: () -> Boolean = { false }, fall: () -> Boolean = { false }) {
         val stride = (Geometry.PANEL_W + 1) / 2
         /** Build C2 (§6.2 step 1): the context exists — made by this lens's first Damage message (an image message or a
          *  control op); the input hook's peek finds none before it. A reboot makes a fresh one (false). READING: which
@@ -277,7 +279,7 @@ class GlassFirmwareSim() : LensPanels {
         var directActive = false
         /** §5: this lens's motion engine — slots, counters, notify bodies; [scaled] says the build reads DRAW's h0, h1
          *  and anchor (§6.6). */
-        val motion = MotionSim(scaled, effects, rows, flow, squeeze, burn, decay)
+        val motion = MotionSim(scaled, effects, rows, flow, squeeze, burn, decay, fall)
         /** §6 (build C2): this lens's binding table, S and input hook; build C3 (§7.8) the ring list and kind 3. */
         val bind = BindSim(motion, effects)
     }
@@ -299,9 +301,9 @@ class GlassFirmwareSim() : LensPanels {
      *  know the heap either): JBD4010 by default, so a mode-24 hint takes the partial path. */
     @Volatile var panelRecord: Long = PANEL_JBD4010
 
-    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild)
+    var left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild)
         private set
-    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild)
+    var right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild)
         private set
     private fun ctx(arm: Arm) = if (arm == Arm.LEFT) left else right
 
@@ -310,8 +312,8 @@ class GlassFirmwareSim() : LensPanels {
      *  shadow, the lease, the texture cache, the flags — and RIGHT's uptime restarts. */
     @Synchronized
     fun rebootForTest(arm: Arm, now: Long) {
-        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild)
-        else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild); uptimeOffsetMs = now; wearCached = 0 }
+        if (arm == Arm.LEFT) left = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild)
+        else { right = LensCtx(::bindBuild, ::effectsBuild, ::rowsBuild, ::flowBuild, ::squeezeBuild, ::burnBuild, ::decayBuild, ::fallBuild); uptimeOffsetMs = now; wearCached = 0 }
         diag.event("reboot", "$arm rebooted: RAM cleared")
     }
 
@@ -456,6 +458,7 @@ class GlassFirmwareSim() : LensPanels {
     private fun flowBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_FLOW != 0
     private fun squeezeBuild() = flowBuild() && features() and Fw.FEATURE_SQUEEZE != 0
     private fun burnBuild() = flowBuild() && features() and Fw.FEATURE_BURN != 0
+    private fun fallBuild() = flowBuild() && features() and Fw.FEATURE_FALL != 0
     private fun decayBuild() = (damageContract ?: 0) >= 2 && features() and Fw.FEATURE_DECAY != 0
 
     /** `FIRMWARE.md` §5.10: in the vectors the `tick` op's value IS the OS tick the engine reads (the C's `FW_MS_TICK`,

@@ -149,6 +149,135 @@ object EffectsSim {
         for (yy in area.y until area.bottom) for (xx in area.x until area.right) setNib(buf, stride, xx, yy, out[(yy - area.y) * area.w + (xx - area.x)])
     }
 
+    // ------------------------------------------------------------------------------ §12.7 PIECES model 3, the fall
+    /**
+     * §12.7 (bit 17) on one lens: the grid [gw] × [gh] over [area], σ the seed, the slant bound A (h1 bits 0–7) and the cut
+     * offset bound B (y), the [crack] and [edge] levels (h1 bits 8–11, 12–15), [edges] (aux1 bit 7), [m] the crack steps
+     * (aux1 bits 2–6), [s] the stagger, the factor's ends [f0], [f1] (s16), [x] this lens's drift centre, [dxL] the drift
+     * gain (both lenses: dxR is 0 on a per-lens track, 12), [dy] the fall, [eN] the ease over n' = steps − s (E[0..n']) and
+     * the layer ([old]). Every product is 32-bit and wraps (§7.2); Dy and Dx are kept exact — §12.15's saturated s16 lies
+     * past the area wherever the exact value does, so both draw the same pixels.
+     */
+    class Fall(val area: Rect, val gw: Int, val gh: Int, sigma: Int, a: Int, b: Int, val crack: Int, val edge: Int, val edges: Boolean,
+               val m: Int, val s: Int, val f0: Int, val f1: Int, val x: Int, val dxL: Int, val dy: Int, val eN: IntArray, val old: Boolean) {
+        val n1 = eN.size - 1
+        /** Cut i of band j at [j·gw + i] (i = 1 .. gw − 1), key c = (j << 8) | i: a = (H3(σ, c, 2) mod (2A + 1)) − A,
+         *  o = (H3(σ, c, 3) mod (2B + 1)) − B. */
+        private val slant = IntArray(gw * gh)
+        private val off = IntArray(gw * gh)
+        init {
+            for (j in 0 until gh) for (i in 1 until gw) {
+                val c = (j shl 8) or i
+                slant[j * gw + i] = umod(h3(sigma, c, 2), 2 * a + 1) - a
+                off[j * gw + i] = umod(h3(sigma, c, 3), 2 * b + 1) - b
+            }
+        }
+        /** y_j = t + ⌊j·h/gh⌋ (j = 0 .. gh); band j is the rows [y_j, y_(j+1)). */
+        fun yAt(j: Int) = area.y + (j * area.h) / gh
+        /** X_0 .. X_gw on home row [y] of band [j]: X_i(y) = l + ⌊i·w/gw⌋ + o + ((a·(y − m_j)) >> 8) clamped to [l, l + w],
+         *  m_j = (y_j + y_(j+1)) >> 1; X_0 = l, X_gw = l + w; then X_i := max(X_i, X_(i−1)) for i = 1 .. gw − 1 in order. */
+        fun cuts(j: Int, y: Int): IntArray {
+            val mj = (yAt(j) + yAt(j + 1)) shr 1
+            val xs = IntArray(gw + 1)
+            xs[0] = area.x; xs[gw] = area.right
+            for (i in 1 until gw) {
+                val k = j * gw + i
+                val v = area.x + (i * area.w) / gw + off[k] + ((slant[k] * (y - mj)) shr 8)
+                xs[i] = maxOf(minOf(maxOf(v, area.x), area.right), xs[i - 1])
+            }
+            return xs
+        }
+        /** The band's step t_j = min(max(t − δ_j, 0), n'): δ_j = ⌊(gh − 1 − j)·s / (gh − 1)⌋ on layer old (the bottom band
+         *  first), ⌊j·s / (gh − 1)⌋ on layer new (the top band first), 0 when gh = 1. */
+        fun tj(j: Int, t: Int): Int {
+            val d = if (gh == 1) 0 else if (old) ((gh - 1 - j) * s) / (gh - 1) else (j * s) / (gh - 1)
+            return minOf(maxOf(t - d, 0), n1)
+        }
+        /** f_j = f0 + (((f1 − f0)·e + 2048) >> 12), e the ease at t_j over n'. */
+        private fun f(j: Int, t: Int) = f0 + (((f1 - f0) * eN[tj(j, t)] + 2048) shr 12)
+        /** Dy_j = (dy·f_j + 2048) >> 12, the whole band's. */
+        fun dyAt(j: Int, t: Int) = (dy * f(j, t) + 2048) shr 12
+        /** Dx_p = ((cx_p − x)·((dxL·f_j + 2048) >> 12) + 2048) >> 12, cx_p = l + ((⌊i·w/gw⌋ + ⌊(i + 1)·w/gw⌋) >> 1). */
+        fun dxAt(i: Int, j: Int, t: Int): Int {
+            val cx = area.x + (((i * area.w) / gw + ((i + 1) * area.w) / gw) shr 1)
+            return ((cx - x) * ((dxL * f(j, t) + 2048) shr 12) + 2048) shr 12
+        }
+        /** Whether home pixel ([px], [y]) of piece (i, j), one of its columns [xs[i], xs[i+1]) on that row, is an edge: its
+         *  first column if i ≥ 1, its last if i ≤ gw − 2, every column on the band's top row if j ≥ 1 and on its bottom row
+         *  if j ≤ gh − 2 (the area's border is no edge). */
+        fun isEdge(i: Int, j: Int, y: Int, px: Int, xs: IntArray): Boolean =
+            (i >= 1 && px == xs[i]) || (i <= gw - 2 && px == xs[i + 1] - 1) || (j >= 1 && y == yAt(j)) || (j <= gh - 2 && y == yAt(j + 1) - 1)
+        /** The edges' level at the band's step [tj], −1 where none is drawn: layer old where t_j ≥ 1, the crack level while
+         *  t_j < m, else the edge level; layer new at every step, the crack level while t_j > n' − m. */
+        fun edgeLevel(tj: Int): Int = when {
+            !edges -> -1
+            old -> if (tj < 1) -1 else if (tj < m) crack else edge
+            else -> if (tj > n1 - m) crack else edge
+        }
+    }
+
+    /**
+     * §12.7 layer old, in place, from base step b ([jb]) to step k ([jk], the segment's local steps); [buf]'s area holds the
+     * base picture. A pixel q = (X, Y) in band j's moved rows and in piece p's moved columns on its home row y = Y − Dy_j(k),
+     * whose source (X − (Dx_p(k) − Dx_p(b)), Y − (Dy_j(k) − Dy_j(b))) lies in the area, becomes the edge's level where
+     * (X − Dx_p(k), y) is an edge drawn at this step, else G(b → k) of the base pixel at the source; every other pixel the
+     * vacate (its j the segment's local step, not the band's). Bands' moved rows never meet and a row's moved pieces never
+     * overlap on an accepted input, so each pixel is written once.
+     */
+    fun fallOld(buf: ByteArray, stride: Int, f: Fall, jb: Int, jk: Int, g: IntArray, vacate: Vacate) {
+        val area = f.area
+        val base = grab(buf, stride, area)
+        val out = IntArray(area.w * area.h) { vacate.at(area.x + it % area.w, area.y + it / area.w) }
+        for (j in 0 until f.gh) {
+            val dyk = f.dyAt(j, jk); val sy0 = dyk - f.dyAt(j, jb)
+            val lvl = f.edgeLevel(f.tj(j, jk))
+            val dxk = IntArray(f.gw) { f.dxAt(it, j, jk) }
+            val sx0 = IntArray(f.gw) { dxk[it] - f.dxAt(it, j, jb) }
+            for (y in f.yAt(j) until f.yAt(j + 1)) {
+                val yy = y + dyk; val sy = yy - sy0
+                if (yy < area.y || yy >= area.bottom || sy < area.y || sy >= area.bottom) continue
+                val xs = f.cuts(j, y)
+                for (i in 0 until f.gw) for (px in xs[i] until xs[i + 1]) {
+                    val xx = px + dxk[i]; val sx = xx - sx0[i]
+                    if (xx < area.x || xx >= area.right || sx < area.x || sx >= area.right) continue
+                    out[(yy - area.y) * area.w + (xx - area.x)] =
+                        if (lvl >= 0 && f.isEdge(i, j, y, px, xs)) lvl else g[base[(sy - area.y) * area.w + (sx - area.x)].toInt()]
+                }
+            }
+        }
+        for (yy in area.y until area.bottom) for (xx in area.x until area.right) setNib(buf, stride, xx, yy, out[(yy - area.y) * area.w + (xx - area.x)])
+    }
+
+    /** §12.7 layer new, over the track's backdrop (already painted): pieces in index order, piece p's home pixels of the
+     *  [shadow] drawn at their moved places through make_lut([lvl]), clipped to the area (a source 0 not drawn when
+     *  [transparent]), its edges after it at their level (never through the LUT), at the segment's local step [t]. */
+    fun fallNew(buf: ByteArray, stride: Int, shadow: ByteArray, f: Fall, t: Int, lvl: Int, transparent: Boolean) {
+        val area = f.area
+        val lut = lut(lvl)
+        for (j in 0 until f.gh) {
+            val dy = f.dyAt(j, t); val el = f.edgeLevel(f.tj(j, t))
+            for (i in 0 until f.gw) {
+                val dx = f.dxAt(i, j, t)
+                for (edgePass in listOf(false, true)) {
+                    if (edgePass && el < 0) break
+                    for (y in f.yAt(j) until f.yAt(j + 1)) {
+                        val yy = y + dy
+                        if (yy < area.y || yy >= area.bottom) continue
+                        val xs = f.cuts(j, y)
+                        for (px in xs[i] until xs[i + 1]) {
+                            val xx = px + dx
+                            if (xx < area.x || xx >= area.right) continue
+                            if (!edgePass) {
+                                val v = nib(shadow, stride, px, y)
+                                if (!(transparent && v == 0)) setNib(buf, stride, xx, yy, lut[v])
+                            } else if (f.isEdge(i, j, y, px, xs)) setNib(buf, stride, xx, yy, el)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------------------------------- §7.5 SHRINK
     /**
      * §7.5 SHRINK, in place, from base step b at size ([wb], [hb]) to step k at size ([wk], [hk]) in [area] (Wa × Ha):
@@ -694,6 +823,8 @@ object EffectsSim {
     fun grab(buf: ByteArray, stride: Int, r: Rect): ByteArray = PixelLoops.current().grab(buf, stride, r)
 
     const val MODEL_UNIFORM = 0; const val MODEL_RADIAL = 1; const val MODEL_RANDOM = 2
+    /** §12.7 (bit 17): model 3, the fall; aux1 bit 7 its edges. */
+    const val MODEL_FALL = 3; const val FALL_EDGES = 0x80
     /** §12.2: 0x11 `new` attached; §12.3 a profile's n and entry bounds. */
     const val VAC_ATTACHED = 0x11
     const val PROFILE_N_MAX = 128; const val PROFILE_P_MAX = 4095

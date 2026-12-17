@@ -1384,9 +1384,12 @@ the session reports their bits (`FIRMWARE.md` §12.11). C2's guards are under "R
   moved along one axis by a line profile), the vacated part that shows the new screen (`src` 0x10, 0x11, with its ramp)
   and the later track that waits out a move (§12.8) — bit 14; SHRINK's carry, row profile and quiver — bit 15; BURN
   (verb 8: a fire front rising from the bottom) — bit 16; 15 and 16 each with 14 (`GlassFirmwareSim.FEATURE_FLOW`,
-  `FEATURE_SQUEEZE`, `FEATURE_BURN`). PIECES model 3 (the fall, bit 17) is not built. Melt, Wobble, Fire and
-  Squeeze-pop name them, only where the session reports their bits (`FIRMWARE.md` §12.11). The v7 set (23 files: vacate, profile, flow old and
-  new, after, shrink path and profile, burn, order, budget and their fold pairs; filled by the fork) pins the model
+  `FEATURE_SQUEEZE`, `FEATURE_BURN`); PIECES model 3 (the fall, bit 17: `EffectsSim.Fall`, the DSL's model-3 fields,
+  `FEATURE_FALL`), which nothing offers; its seven v7 inputs wait for the fork's fill. Melt, Wobble, Fire and
+  Squeeze-pop (the transitions, below) name them, only where the session reports their bits (`FIRMWARE.md` §12.11);
+  no scroll effect names these pieces.
+  The v7 set (23 files: vacate, profile, flow old and new, after, shrink path and profile, burn, order, budget and
+  their fold pairs; filled by the fork) pins the model
   against the fork's C on both lenses at every step; the v3–v6 vectors carry the new feature sets with their
   expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential
   fuzz draws them under `firmware/fuzz_vectors.py --c5a`. `ReshapeSimTest`, `BurnSimTest`, `Version2MotionTest`,
