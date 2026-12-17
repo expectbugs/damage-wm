@@ -393,7 +393,8 @@ class TransitionsTest {
         // K1-4a's notice box rows (the Popups tier) on a bit-10 build; at stage 5 the transition tiers go between them —
         // `MOTION.md` §7's order: Scroll, Select, Close / Back, Lock Screen, Popups (decisions BW (3)). C3 AS: the page is
         // one row per tier and each tier's rows are its sub menu
-        val scrollRows = listOf("Scroll effect", "Scroll length", "Scroll frames")
+        // and `Trails` (`FIRMWARE.md` §14.9), the tier's last row
+        val scrollRows = listOf("Scroll effect", "Scroll length", "Scroll frames", "Trails")
         val popupRows = listOf("Popup length", "Popup frames", "Popup · Unfurl", "Popup · Fade", "Popup · Slide")
         assertEquals(listOf("Scroll", "Popups"), w(false).rowsForTest("Animations").map { it.first }, "no stage 5: the scroll and notice tiers only")
         assertEquals(listOf("Scroll", "Select", "Close / Back", "Lock Screen", "Popups", "Switcher"), w(true).rowsForTest("Animations").map { it.first },

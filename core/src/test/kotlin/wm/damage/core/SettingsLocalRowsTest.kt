@@ -29,7 +29,8 @@ class SettingsLocalRowsTest {
         assertEquals(listOf("Scroll" to "Depth", "Popups" to "Unfurl"), w(true).rowsForTest("Animations"))
         // the Scroll tier's rows (K1-1; C3 X2T: "(default)" on `Scroll frames` too), then the notice box's (K1-4a: the
         // Popups tier); every row says "(default)" at its default (decisions AM (3), BW (3))
-        assertEquals(listOf("Scroll effect" to "Depth (default)", "Scroll length" to "300 ms (default)", "Scroll frames" to "auto (10 × 45 ms) (default)"),
+        assertEquals(listOf("Scroll effect" to "Depth (default)", "Scroll length" to "300 ms (default)", "Scroll frames" to "auto (10 × 45 ms) (default)",
+            "Trails" to "off (default)"),
             w(true).rowsForTest("Animations", "Scroll"))
         assertEquals(listOf("Popup length" to "300 ms (default)", "Popup frames" to "auto (default)", "Popup · Unfurl" to "on (default)",
                 "Popup · Fade" to "off (default)", "Popup · Slide" to "off (default)"),
@@ -96,7 +97,7 @@ class SettingsLocalRowsTest {
             return (0 until v.rowCount()).map { i -> drawn.clear(); v.paintRow(wm.damage.core.gfx.Gray8(640, 40), i, r, false); drawn.first() }
         }
         assertEquals(listOf("Scroll", "Select", "Close / Back", "Lock Screen", "Popups", "Switcher"), names(-1), "the page: the tiers' names, then its own row (C3 DW-1b-2)")
-        assertEquals(listOf("Effect", "Length", "Frames"), names(0))
+        assertEquals(listOf("Effect", "Length", "Frames", "Trails"), names(0))
         assertEquals(listOf("Length", "Frames", "Depth", "Warp", "Flip", "Fall", "Glitch", "Encode", "Matrix", "Explode", "The Batman", "CRT"), names(2), "Close / Back (A1: The Batman, CRT at the end)")
         assertEquals(listOf("Length", "Frames", "Fade", "Build", "Matrix", "Encode", "Glitch", "Explode", "The Batman", "CRT"), names(3), "Lock Screen (A1: The Batman, CRT at the end)")
         assertEquals(listOf("Length", "Frames", "Unfurl", "Fade", "Slide"), names(4), "Popups")

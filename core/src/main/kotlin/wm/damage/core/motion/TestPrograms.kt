@@ -99,6 +99,7 @@ object TestPrograms {
                     is Motion.Backdrop.None -> {}
                     // a version-2 backdrop never reaches a test program (they are version 1, built by [Motion.program])
                     is Motion.Backdrop.New -> throw LintError("a test program carries the version-2 backdrop `new`")
+                    is Motion.Backdrop.Decay -> throw LintError("a test program carries the version-2 backdrop decay")
                 }
                 // at step T every track has run all its segments: it holds its last non-WAIT segment's final state
                 val s = segs[i].lastOrNull { it.verb != Motion.WAIT } ?: return@forEachIndexed

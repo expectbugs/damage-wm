@@ -663,6 +663,33 @@ object EffectsSim {
     /** [r] of [from] into the same place of [to]. */
     fun copy(from: ByteArray, to: ByteArray, stride: Int, r: Rect) = PixelLoops.current().copy(from, to, stride, r)
 
+    /** §14.2: the decay map for the decay byte [fs] (f = bits 4–7, s = bits 0–3) — D(v) = max(0, ⌊v·f / 16⌋ − s) for each
+     *  level v. */
+    fun decayLevels(fs: Int): IntArray {
+        val f = (fs shr 4) and 15; val s = fs and 15
+        return IntArray(16) { v -> maxOf(0, v * f / 16 - s) }
+    }
+
+    /** §14.2 the pass: every pixel of [r] (inside the panel) through D — two pixels a byte through the byte table built
+     *  once a call from D (entry b = D(b >> 4) << 4 | D(b & 15)), a nibble at an odd edge. */
+    fun decay(buf: ByteArray, stride: Int, r: Rect, fs: Int) {
+        val d = decayLevels(fs)
+        val tab = ByteArray(256) { b -> ((d[b shr 4] shl 4) or d[b and 15]).toByte() }
+        for (y in r.y until r.bottom) {
+            val row = y * stride
+            var x = r.x
+            if (x and 1 == 1 && x < r.right) {
+                val i = row + (x shr 1); val b = buf[i].toInt() and 0xFF
+                buf[i] = ((b and 0xF0) or d[b and 15]).toByte(); x++
+            }
+            while (x + 1 < r.right) { val i = row + (x shr 1); buf[i] = tab[buf[i].toInt() and 0xFF]; x += 2 }
+            if (x < r.right) {
+                val i = row + (x shr 1); val b = buf[i].toInt() and 0xFF
+                buf[i] = ((d[b shr 4] shl 4) or (b and 0x0F)).toByte()
+            }
+        }
+    }
+
     /** [r] of [buf] as levels, row-major. */
     fun grab(buf: ByteArray, stride: Int, r: Rect): ByteArray = PixelLoops.current().grab(buf, stride, r)
 

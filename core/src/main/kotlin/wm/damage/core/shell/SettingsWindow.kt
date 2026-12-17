@@ -52,6 +52,9 @@ class SettingsWindow(
     /** What plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
      *  Crush below stage 5, "plays its height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
     private val scrollPlays: () -> String = { "" },
+    /** Where the `Trails` row does not draw while it is on and the build takes the decay ("not on Main's Depth here": Main's
+     *  version-1 pans, `FIRMWARE.md` §14.9), "" otherwise. */
+    private val trailsWhere: () -> String = { "" },
     /** The build reports DamageCaps bit 13 — `Pulse` is shown only then, as `Taps` on bit 10. */
     private val pulseBuild: () -> Boolean = { false },
     /** Why `Pulse` sends nothing now ([PulseChain.WORDS]), "" while it does. */
@@ -193,6 +196,10 @@ class SettingsWindow(
             val fs = ShellSettings.FRAME_COUNTS
             s.copy(frames = fs[(fs.indexOf(s.frames).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
         }),
+        // `FIRMWARE.md` §14.9: one row, its default his; drawn on version-2 pans on a build with DamageCaps bit 20
+        Entry("Trails", { get().scrollTrails.let { on -> onOff(on) + trailsWhere().let { if (on && it.isNotEmpty()) " ($it)" else "" } +
+            if (on == ShellSettings().scrollTrails) " (default)" else "" } },
+            { s, d -> s.copy(scrollTrails = d > 0) }),
     )
 
     /** The notice box's arrival (the timer stays 2.0 s); a notice picks among the styles that are on. The
@@ -252,7 +259,8 @@ class SettingsWindow(
      *  a tap opening the tier's rows. A row added to a tier's list ([scrollEntries], [transitionTiers], [popupEntries]) is
      *  in that tier's sub menu; there is no second list. The one row of no tier is [switcherEntry], on the main page. */
     private val scrollTier = Entry("Scroll", {
-        (wm.damage.core.motion.ScrollEffect.byId(get().scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT).word
+        (wm.damage.core.motion.ScrollEffect.byId(get().scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT).word +
+            if (get().scrollTrails) " · Trails" else ""
     }, null, sub = scrollEntries)
     private val popupTier = Entry("Popups", {
         checked(listOfNotNull("Unfurl".takeIf { get().popupUnfurl }, "Fade".takeIf { get().popupFade }, "Slide".takeIf { get().popupSlide }))

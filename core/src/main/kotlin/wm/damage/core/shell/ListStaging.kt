@@ -191,10 +191,11 @@ class ListStaging private constructor(
         private set
 
     /** One notch's motion on a bound list — [lengthMs] (`Scroll length`), [frames]
-     *  (`Scroll frames`, 0 = Auto) and [effect] (`Scroll effect`). */
-    data class ScrollMotion(val lengthMs: Int, val frames: Int, val effect: ScrollEffect = ScrollEffect.DEFAULT) {
-        /** In words, for the notes: "Depth 300 ms Auto". */
-        fun words(): String = "${effect.word} $lengthMs ms ${if (frames == 0) "Auto" else "$frames frames"}"
+     *  (`Scroll frames`, 0 = Auto), [effect] (`Scroll effect`) and [trails] (`Trails` on and DamageCaps bit 20 reported,
+     *  `FIRMWARE.md` §14.9: the version-2 pans' level-0 tracks take the decay, [ScrollEffects.Plays.trailed]). */
+    data class ScrollMotion(val lengthMs: Int, val frames: Int, val effect: ScrollEffect = ScrollEffect.DEFAULT, val trails: Boolean = false) {
+        /** In words, for the notes: "Depth 300 ms Auto", "… Trails" with them. */
+        fun words(): String = "${effect.word} $lengthMs ms ${if (frames == 0) "Auto" else "$frames frames"}${if (trails) " Trails" else ""}"
         companion object {
             /** `ShellSettings`' defaults: 300 ms, Auto, Depth (T 6 at P 46 at height 352; decisions AY.7, AZ.7). */
             val DEFAULT = ScrollMotion(300, 0)
@@ -337,7 +338,9 @@ class ListStaging private constructor(
             when (val back = t.backdrop) {
                 is Motion.Backdrop.Level -> pic.fillRect(area, back.code * 17)
                 is Motion.Backdrop.None -> {}
-                else -> throw LintError("Main's programs use level or no backdrops")
+                // Trails' decay (§14.2): step T is a level-0 fill; before it the trail is no picture the phone models (§14.3)
+                is Motion.Backdrop.Decay -> pic.fillRect(area, 0)
+                else -> throw LintError("Main's programs use level, decay or no backdrops")
             }
             val s = (if (start) segs[i].firstOrNull { it.verb != Motion.WAIT } else segs[i].lastOrNull { it.verb != Motion.WAIT })
                 ?: return@forEachIndexed
@@ -887,8 +890,8 @@ class ListStaging private constructor(
      *  His own change of `Scroll length` or `Scroll frames` asks
      *  another motion, so the records are tried once more — one full staging per change he makes. */
     private fun playsHere(want: ScrollMotion, fx: Motion.Effects?): ScrollEffects.Plays {
-        if (staged.rows != null) ScrollEffects.playsOnRows(want.effect, form)?.let { return it }
-        val p = ScrollEffects.playsFor(want.effect, form, fx)
+        if (staged.rows != null) ScrollEffects.playsOnRows(want.effect, form)?.let { return it.trailed(want.trails) }
+        val p = ScrollEffects.playsFor(want.effect, form, fx).trailed(want.trails)
         return if (ScrollEffects.hasRecords(p.effect) && recordEffect == null && want == motion) plays else p
     }
 
@@ -945,7 +948,8 @@ class ListStaging private constructor(
         val made = lay(staged, asked, fx, slots[to], specs, margin, count, ring, itemOffs, { recordOf(it) }) { pl ->
             if (!reset) periodInForce to autoSteps(want)
             // a text-row staging's pans on their own fit (the ROWS term)
-            else staged.rows?.let { tr -> ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null)) }
+            else staged.rows?.let { tr -> ScrollEffects.rowsTiming(pl, layout, listD, bandD, want, ScrollEffects.rowsGlyphsPerStep(pl, tr, layout.rowsAbove, layout.rowsBelow, ring || window != null,
+                listD, bandD)) }
                 ?: ScrollEffects.timing(pl, layout, listD, bandD, want, stage5, form, cellsStep) }
         // text-row pans refused at a cursor (they came back as a picture fallback) are not made beside the rows
         if (staged.rows != null && made.plays != asked) return Remake.NoRoom("${asked.effect.word}'s text-row pans were refused (${made.plays.why}): staged again whole", records = true)
@@ -1098,9 +1102,15 @@ class ListStaging private constructor(
          * 39.8 and 43.6 ms measured on C2's path). At 352 Depth's pan comes to 8.8 ms (the spec's §1.6). The measured period
          * (the 114's field 9) raises the period from the glasses' own steps, as on C2's path.
          */
-        fun fastStepMs(areaPx: Int, walkBytes: Int, pixelPx: Int = 0, rainCells: Int = 0, cells: Int = 0, glyphs: Int = 0): Double =
+        fun fastStepMs(areaPx: Int, walkBytes: Int, pixelPx: Int = 0, rainCells: Int = 0, cells: Int = 0, glyphs: Int = 0, decayPx: Int = 0): Double =
             FAST_STEP_MS + (FAST_US_PER_PX * areaPx + FAST_US_PER_PIXEL * pixelPx + FAST_US_PER_BYTE * walkBytes + FAST_US_PER_RAIN_CELL * rainCells +
-                FAST_US_PER_CELL * cells + FAST_US_PER_GLYPH * glyphs) / 1000.0
+                FAST_US_PER_CELL * cells + FAST_US_PER_GLYPH * glyphs + FAST_US_PER_DECAY_PX * decayPx) / 1000.0
+        /** µs per pixel a decay track's byte table passes a step (Trails, `FIRMWARE.md` §14.2) — modeled (I): one rate fitted
+         *  (least squares) to §14.8's two figures, the decay pass +0.8 / 1.2 ms a step on a window list's area at 352 / 480,
+         *  on that list's decay area there ([ScrollEffects.decayPx]: 150,432 / 226,720 px, counted on the model's layout,
+         *  `TrailsTest`). It gives 0.80 / 1.20 ms there. The measured period (the 114's field 9) corrects it, as every term
+         *  (§14.9 "The fit"). */
+        const val FAST_US_PER_DECAY_PX = 0.0053
         /** FF (modeled, the DM spec §1.1): a step's fixed part on the fast path (ms). */
         const val FAST_STEP_MS = 0.5
         /** FF (modeled, the DM spec §1.1): µs per output pixel written as bytes on the fast path. */
@@ -1298,6 +1308,7 @@ class ListStaging private constructor(
             // them last, and gives them up first — the staging is then made again without them ([withoutRecords]: the effect
             // plays its fallback with the reason), and the order below of what is given up follows
             val askedPlays = ScrollEffects.plays(askedEffect, fx).let { p -> if (recordsOff != null && ScrollEffects.hasRecords(p.effect)) ScrollEffects.fallback(askedEffect, recordsOff) else p }
+                .trailed(motion?.trails == true)
             val recEffect = askedPlays.effect.takeIf { ScrollEffects.hasRecords(it) }
             fun withoutRecords(why: String): ListStaging =
                 assemble(paint, listD, bandD, cacheSize, regionStart, regionEnd, widths, motion, room, wrapFit, progSpare, stage5, fx, bandRoom, text, why, rows, rowsWhy)
@@ -1578,7 +1589,7 @@ class ListStaging private constructor(
             val strip = stripAt(start)
             val staged = stagedOf(strip)
             val slotA = start + sl.slot
-            val laid = lay(staged, ScrollEffects.playsFor(motion.effect, ListForm.STRIP_WINDOWS, fx), fx, slotA, specs, sA, n, ring, IntArray(0), { strip.record }) { pl -> fit(pl, motion) }
+            val laid = lay(staged, ScrollEffects.playsFor(motion.effect, ListForm.STRIP_WINDOWS, fx).trailed(motion.trails), fx, slotA, specs, sA, n, ring, IntArray(0), { strip.record }) { pl -> fit(pl, motion) }
             val progBytes = joined(laid.parts)
             if (progBytes.size > progSlot) throw LintError("a window list's pans (${progBytes.size} B) pass their slot ($progSlot B)")
             val blobs = listOf(Blob(strip.name, strip.off, pad(strip.encoded), strip.raw), Blob("programs", slotA, pad(progBytes), null))
@@ -1625,7 +1636,8 @@ class ListStaging private constructor(
             val specs = intArrayOf(1, -1).map { PanSpec(WHOLE, mA, mB, it, 0) }
             fun noPicture(@Suppress("UNUSED_PARAMETER") strip: Int): Motion.Source.Record = throw LintError("a text-row pan names no picture")
             // the fit — a pan's area and its glyphs a step (the ROWS term)
-            fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl.effect, tr, mA, mB, ring || paint.window != null))
+            fun fit(tr: ScrollEffects.TextRows, pl: ScrollEffects.Plays, m: ScrollMotion) = ScrollEffects.rowsTiming(pl, l, listD, bandD, m, ScrollEffects.rowsGlyphsPerStep(pl, tr, mA, mB, ring || paint.window != null,
+                listD, bandD))
             fun stagedOf(tr: ScrollEffects.TextRows) = ScrollEffects.Staged(l, listD, bandD, null, emptyList(), form, rows = tr)
             // each pan slot holds the largest of the pans a programs-only re-make can reach: a change out of these effects
             // is a full staging ([recordsRule]; on a window's list every effect plays as one of them). Its bytes do not depend
@@ -1644,7 +1656,7 @@ class ListStaging private constructor(
             val press = if (window) null else rowsPress(staged, tr, pressAt / 4, rows.effects)
             if (press != null) checkEveryCursor(Pan(WHOLE, 0, 0, 0, press.program, press.rules, pitch = 0), n, ring, IntArray(0))
             val slotA = pressAt + ((press?.program?.bytes?.size ?: 0) + 3 and 3.inv())
-            val asked = ScrollEffects.playsOnRows(motion.effect, form) ?: throw LintError("${motion.effect.word} does not play on text rows")
+            val asked = (ScrollEffects.playsOnRows(motion.effect, form) ?: throw LintError("${motion.effect.word} does not play on text rows")).trailed(motion.trails)
             val laid = lay(staged, asked, rows.effects, slotA, specs, 0, count, ring, IntArray(0), ::noPicture) { pl -> fit(tr, pl, motion) }
             if (laid.plays != asked) throw LintError(laid.plays.why ?: "its text-row pans were refused")
             val progSlot = slotSize(tr, slotA)
@@ -1850,7 +1862,7 @@ class ListStaging private constructor(
             val pans = specs.map { sp ->
                 // on a text-row staging the pans draw the rows' records (§8.9): no picture of it exists to name ([rec])
                 val prog = staged.rows?.let { tr -> ScrollEffects.rowsPan(plays.effect, staged, tr, sp.kA, sp.kB, sp.step, t, at / 4, tables,
-                    fx ?: throw LintError("§8.4: ROWS is a version-2 verb — text-row pans are built only through the gate (EFFECTS in force)")) }
+                    fx ?: throw LintError("§8.4: ROWS is a version-2 verb — text-row pans are built only through the gate (EFFECTS in force)"), plays.trails) }
                     ?: ScrollEffects.program(plays, staged, rec(sp.strip), sp.kA, sp.kB, sp.step, t, at / 4, tables, fx)
                 parts += at to prog.bytes
                 at += (prog.bytes.size + 3) and 3.inv()

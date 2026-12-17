@@ -1771,6 +1771,7 @@ FEATURES_C5D = 0x11FDFF                    # §12.13 (the lead, D60 (3)): 0x1fdf
                                            # build, its filter off), so every list names it but those five (NO_BIT14, three v7)
 V7_SETS = [FEATURES_C5A, FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # §12.13: the sets every v7 input carries, added to every v3–v6 list
 V7_BURN_SETS = [FEATURES_C5B, FEATURES_C5D, FEATURES_C5]   # AK1b-1: a v7 input that holds BURN — the builds with bit 16 (§12.6)
+V7_DECAY_SETS = [FEATURES_C5D]             # §14.11: a v7 input that takes the backdrop 0x22 — the builds with bit 20 (§14.9)
 NO_BIT14 = ("v5-pieces-old", "v5-shrink")  # §12.13: each sends `src` 16 as a refused value bit 14 defines: they keep the
                                            # sets of the builds without bit 14 (a v7 input carries the refusal with 0x12)
 TAP, DOUBLE, LONG, UP, DOWN, PRESS, RELEASE = 0, 1, 3, 4, 5, 0xD, 0xE    # §6.1 stock's event ids (4 UPROLL, 5 DOWNROLL)
@@ -2532,6 +2533,7 @@ K_OLD, K_NEW = 0, 4                                # §7.2: PIECES kind 0 old (i
 CELLS, RAIN = 0, 1                                 # §7.2 GLYPHS kinds
 ROWS = 2                                           # §8.4 (C4): GLYPHS kind 2, text rows (DamageCaps bit 12)
 BD_NEW = 0x21                                      # §7.2 backdrop `new`
+BD_DECAY = 0x22                                    # §14.2 (DamageCaps bit 20): backdrop decay, its (f, s) the track header's reserved byte
 OWN, LAND = 0x01, 0x02                             # §7.2 header flags
 F_W0, F_W1, F_AUX0, F_AUX1 = 14, 15, 16, 17        # §7.2 pref codes 14..17 of a version-2 record
 K_CUR = 3                                          # §7.8 SET's kind 3: cursor + arg, the cursor before the move
@@ -2786,7 +2788,7 @@ def cost(buf, off4, P=(), count32=False, memo=None):
     total = 0
     for bd, (rL, rR), segs in tracks:
         A, Wa, Ha = max(rL[2] * rL[3], rR[2] * rR[3]), max(rL[2], rR[2]), max(rL[3], rR[3])
-        bdt = A if bd <= 15 or bd == BD_NEW else 10 * A if bd == BD_SELF else 0
+        bdt = A if bd <= 15 or bd == BD_NEW else 10 * A if bd == BD_SELF else 3 * A if bd == BD_DECAY else 0   # §14.8: 0x22 3·A
         terms = [0]
         for sg in segs:
             s = subst(sg, P)
@@ -5089,6 +5091,7 @@ def check_v3(vecs, c2=False, c3=False, c4=False, c5=False):
                 if c3 and rec[0] == 2: n_glyphs += walk_glyphs(cache, off)
         if c5:                                          # §12.13: the v7 sets — those with bit 16 where the vector holds BURN
             want = ([FEATURES_C3, FEATURES_C4] if vec["name"].endswith("-c4") else [FEATURES_C3, FEATURES_C4, FEATURES_C5A] if vec["name"].endswith("-c5a")
+                    else V7_SETS if vec["name"] == "v7-decay-order" else V7_DECAY_SETS if vec["name"].startswith("v7-decay")
                     else V7_BURN_SETS if vec["name"].startswith(("v7-burn", "v7-order", "v7-budget")) else V7_SETS)
             assert vec["features"] == want and vec["panel"] is True, f"{vec['name']}: features or panel"
         elif c4:
@@ -5796,7 +5799,9 @@ def vectors_v7(kf, v5):
     features [0xfdff, 0x1fdff, 0x11fdff, 0x3fdff] (a `-c4` vector: [0xdff, 0x3dff], the builds without bit 14). AK1b-1 adds
     BURN (§12.6): `v7-burn`, its fold pair and its cases of `v7-order` and `v7-budget` — the three list the builds with bit 16
     alone ([0x1fdff, 0x11fdff, 0x3fdff]: verb 8 is 5 without it) — and `v7-order-c5a`, verb 8 on the builds without bit 16
-    ([0xdff, 0x3dff, 0xfdff]). Every input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
+    ([0xdff, 0x3dff, 0xfdff]). §14's backdrop decay (0x22, bit 20) adds `v7-decay`, its fold pair and `v7-decay-budget`, which
+    list the builds with bit 20 ([0x11fdff]), and `v7-decay-order`, refusals every build answers 5 (the v7 sets). Every
+    input, engine message and wake follows a `tick` op in its step; an in-place case is also a "pair" (`-a`
     every step, `-b` folded). `v5` is vectors_v5's output (`v7-shrink-path` replays v5-shrink's inputs).
     AK1aF: every vector carries an "intent" key — one entry for each engine message (modes 26 and 27): its step and op,
     the code it is meant to get ("code": 0 taken, else the refusal's reason) and, for a taken PLAY or PLAY-AFTER, the
@@ -6243,6 +6248,117 @@ def vectors_v7(kf, v5):
         s_, t = plays([(items[i], 4)], t, 0x7800 + i, seed=sd); st += s_
         s_, t = plays([(items[i + 1], 4)], t, 0x7801 + i, code=12); st += s_
     vec("v7-budget", [arm(c)] + st, feats=V7_BURN_SETS)
+    # ---------------------------------------------------------------------------------------------------------------
+    # §14 (bit 20): the backdrop decay — §14.2 "at k < T, on a present that did not copy the shadow ... every pixel's level v
+    # becomes D(v) ... at k = T, and at every step drawn by a present that copied the shadow first ...: a level-0 fill";
+    # §14.11's `v7-decay` and `v7-decay-fold` (a "pair"), and the decay's refusals and budget term in files of their own.
+    DA = (101, 60, 300, 120)                                         # an odd left edge, the last pixel even (400)
+    STRIP = [((i % 60) // 4 + i // 60) % 16 for i in range(60 * 40)]   # every level, level 0 among them (opt bit 4's ground)
+    def dpan(c, strip, fs, n=8, bd=BD_DECAY, area=DA, right=None):
+        """A DRAW strip pan with opt bit 4 on a decay track (or `bd`), moving 160 right and 40 down over n steps, and a `none`
+        track inside it filling level 9 — what the later track writes lands over the trail as over a level (§14.2)."""
+        l, t_, w, h = area
+        a_ = rect(*area) if right is None else (rect(*area), rect(*right))
+        return c.add(prog2(track(a_, bd, d2(n, strip, l + 10, t_ + 20, dx=160, dy=40, opt=0x10,
+                                            xR=None if right is None else right[0] + 10, dxR=None if right is None else 160),
+                                 res=fs if bd == BD_DECAY else 0),
+                           track(rect(l + 200, t_ + 4, 31, 9), BD_NONE, f2(n, 9))))
+    c = Cache2(); ok = okp(c); sd = seedp(c); sq = Seq()
+    strip = c.add(image2(60, 40, STRIP))
+    gs = [c.add(glyph(w_, h_, pattern(w_, h_, 1420 + i))) for i, (w_, h_) in enumerate(((6, 10), (7, 12), (5, 9)))]
+    fnt = c.add(font224([gs[k % 3] for k in range(224)]))
+    tb = c.add(tab_([c.add(rec_(0, 14, run_(fnt, 2, 0, [(ord(ch), 8) for ch in s_]))) for s_ in ("DECAY", "TRAILS", "PHOSPHOR", "GLOW")]))
+    rowsp = c.add(prog2(track(rect(21, 200, 300, 100), BD_DECAY, rws(8, tb, 4, x=24, y=204, dy=12, ease=EASE_OUT), res=0xA1)))
+    items = [(dpan(c, strip, fs), 8) for fs in (0xA1, 0xF0, 0x1F)]                 # (f, s) = (10, 1), (15, 0), (1, 15)
+    items += [(dpan(c, strip, 0xA1, right=(117, 60, 300, 120)), 8), (rowsp, 8)]    # a per-lens track; a ROWS pan
+    st, t = plays(items, seed=sd)
+    # a done instance's last pose under the area (slot 1), closed by the PLAY in slot 0 over it
+    under = c.add(prog2(track(rect(150, 100, 200, 60), 6, d2(4, strip, 160, 105, dx=100))))
+    st += [step(tk(t), em(play(1, P, under, 0x7A30), 0, 4))] + [step(tk(t + k * P), wake()) for k in range(1, 4)]; t += 4 * P + 50
+    s_, t = plays([(dpan(c, strip, 0xA1, n=7), 7)], t, 0x7A38); st += s_
+    # step T and END equal to the same program with a level-0 backdrop: the shadow and the panel at each one's step T
+    s_, t = plays([(dpan(c, strip, 0xA1, n=6), 6)], t, 0x7A40, seed=sd); st += s_; i_d = len(st)
+    s_, t = plays([(dpan(c, strip, 0, n=6, bd=0), 6)], t, 0x7A41, seed=sd); st += s_; i_l = len(st)
+    # a bound fire on the engine's refresh (its step 1 dims the panel as the fire found it — here a done instance's last
+    # pose), answered by its COMMIT after T; then a fire stopped mid-motion by its DISCARD
+    bound = c.add(prog2(track(rect(101, 280, 300, 120), BD_DECAY, d2(6, strip, 111, 290, dx=160, dy=40, opt=0x10), res=0xA1)))
+    itab = c.add(b"".join(u16(strip) for _ in range(8)))
+    st += [step(tk(t), em(play(1, P, under, 0x7A31), 0, 4))] + [step(tk(t + k * P), wake()) for k in range(1, 4)]; t += 4 * P + 50
+    st += [step(tk(t), em(bind_list(0, itab, 8, 0, 10, 1), 0, 0), em(bind_set(0, ANY, UP, 0, 1, 0, P, bound), 0, 0))]
+    a_ = sq.fire(); t += 20
+    st += [step(tk(t), inp(RING, UP)), step(tk(t), wake())] + [step(tk(t + k * P), wake()) for k in range(1, 6)]
+    st += [step(tk(t + 6 * P + 20), em(commit(0, a_, 0, 1, bound), 0, 0))]; t += 7 * P + 50
+    b_ = sq.fire()
+    st += [step(tk(t), inp(RING, UP)), step(tk(t), wake()), step(tk(t + P), wake()), step(tk(t + 2 * P), wake()),
+           step(tk(t + 2 * P + 10), em(discard(0, b_, 0, 2), 0, 0))]; t += 3 * P + 100
+    # a `none` track that is not inside the decay track (the none-backdrop rule, 2) on the builds that take 0x22
+    s2, t = refused(ok, [play(0, P, c.add(prog2(track(rect(*DA), BD_DECAY, w2(4), res=0xA1),
+                                                     track(rect(90, 100, 20, 4), BD_NONE, f2(4, 9)))), 0x7A60)], t, codes=[2])
+    vec("v7-decay", [arm(c)] + st + s2, feats=V7_DECAY_SETS, same=[[i_d, i_l]])
+    # v7-decay-fold: one program on two wake schedules, with the same messages in both — a phone frame mid-notch (its step a
+    # level-0 fill, the next refresh's trail from it), a frame one tick after a wake (that step drawn again on the direct
+    # path), a RETARGET mid-motion (its step 1 drawn by its own present, no trail); equal at the RETARGET's T
+    for sfx, pre, post in (("a", range(1, 7), range(1, 10)), ("b", (2, 5), (2, 5, 9))):
+        c = Cache2(); strip = c.add(image2(60, 40, STRIP)); p_ = dpan(c, strip, 0xA1, n=10)
+        t0, t1 = 2000, 2000 + 6 * P + 5
+        ev = [(t0 + k * P, wake()) for k in pre] + [(t1 + k * P, wake()) for k in post]
+        ev += [(t0 + 3 * P + 5, msg(delta(152, 90, 80, 40, 1, pattern(80, 40, 1431)))),
+               (t0 + 4 * P + 9, msg(delta(260, 120, 60, 30, 1, pattern(60, 30, 1432)))),
+               (t1, em(retarget(0), 0, 0))]
+        ev.sort(key=lambda e: e[0])
+        st = [arm(c), step(tk(t0), em(play(0, P, p_, 0x7F22), 0, 1 + len(ev)))] + [step(tk(tt), o) for tt, o in ev]
+        vec(f"v7-decay-fold-{sfx}", st, V7_DECAY_SETS, pair="v7-decay-fold")
+    # v7-decay-order — §14.8 "each track's backdrop (0x22 without bit 20, or in a version-1 record) and reserved byte (with
+    # 0x22, f = 0; with any other backdrop, not 0) ... the context rules (0x22 in an OWN program: 5)" at the walk, before areas
+    # (2) and the values (12): 5 on every build, with bit 20 or without it
+    c = Cache2(); ok = okp(c)
+    off_ = rect(601, 60, 100, 120)                                                   # past the panel's right edge (2)
+    ms = [c.add(prog(track(rect(*DA), BD_DECAY, wait(4), res=0xA1), bad=True)),      # in a version-1 record
+          c.add(prog2(track(rect(*DA), BD_DECAY, w2(4), res=0x01))),                 # f 0, s 1
+          c.add(prog2(track(rect(*DA), BD_DECAY, w2(4), res=0x00))),                 # f 0, s 0
+          c.add(prog2(track(rect(*DA), BD_DECAY, w2(4), res=0xA1), fl=OWN)),         # in an OWN program
+          c.add(prog2(track(rect(*DA), 3, w2(4), res=0xA1))),                        # the reserved byte with a level
+          c.add(prog2(track(off_, BD_DECAY, w2(4), res=0x01))),                      # f 0 (5) before areas (2)
+          c.add(prog2(track(off_, BD_DECAY, w2(4), res=0xA1), fl=OWN)),              # OWN (5) before areas (2)
+          c.add(prog2(track(rect(*DA), BD_DECAY, f2(4, 16), res=0x01)))]             # f 0 (5) before the values (a level 16: 12)
+    s2, t = refused(ok, [play(0, P, m_, 0x7A70 + i) for i, m_ in enumerate(ms)], 2000, codes=[5] * len(ms))
+    vec("v7-decay-order", [arm(c)] + s2, feats=V7_SETS)
+    # v7-decay-budget — §14.8 "backdrop 0x22: 3·A": a program of exactly 8,000,000 taken and one over refused (12), the
+    # decay track over the top 120 rows and v7-budget's fillers below it (DRAW of a record with its width scaled in place of
+    # `new`: these programs are not OWN)
+    c = Cache2(); M = {}; rec8 = c.add(image2(8, 8, [5] * 64))
+    def exact_bound(verb, region=(0, 120, 640, 360)):
+        l0, t0, Wr, Hr = region
+        R = lambda w, h: rect(l0, t0, w, h)
+        segs = (d2(4, rec8, l0, t0, w0=Wr // 2, w1=Wr), f2(4, 6), w2(4))
+        opts = [track(R(Wr, hh), 2, segs[k]) for hh in sorted({Hr, max(1, Hr // 2), max(1, Hr // 4)}) for k in range(3)]
+        opts = sorted(((pcost(c, prog2(o, reg=False), memo=M), o) for o in opts), key=lambda x: -x[0])
+        base = pcost(c, prog2(*verb, reg=False), memo=M)
+        out = []
+        for target in (CAP, CAP + 1):
+            rest, pair_max = target - base, Wr * Hr + Wr + 2048
+            hit = next(cb for n in range(0, 7 - len(verb)) for cb in combinations_with_replacement(opts, n)
+                       if 2050 <= rest - sum(u for u, _ in cb) <= pair_max)
+            tr = list(verb) + [o for _, o in hit]
+            r = rest - sum(u for u, _ in hit) - 2048
+            h1 = next(h for h in range(Hr, 0, -1) if 1 <= r - min(Wr, (r - 1) // h) * h <= Wr and (r - 1) // h >= 1)
+            w1 = min(Wr, (r - 1) // h1)
+            tr += [track(R(w1, h1), 1, segs[2]), track(R(r - w1 * h1, 1), 1, segs[2])]
+            assert len(tr) <= 8, f"{len(tr)} tracks"
+            rec = prog2(*tr)
+            assert pcost(c, rec, memo=M) == target, (target, pcost(c, rec, memo=M))
+            out.append(c.add(rec))
+        return out
+    cases = [[track(rect(0, 0, 640, 120), BD_DECAY, w2(4), res=0xA1)],                               # 0x22: 3·A
+             [track((rect(0, 0, 600, 120), rect(40, 0, 600, 120)), BD_DECAY, w2(4), res=0xA1)],        # per lens, one size at two x
+             [track(rect(1, 0, 639, 120), BD_DECAY, w2(4), res=0x1F)]]                                 # an odd edge and width
+    items = [o for cs in cases for o in exact_bound(cs)]
+    sd = seedp(c)
+    st = []; t = 2000
+    for i in range(0, len(items), 2):                                # (CAP taken, CAP + 1 refused 12) a case
+        s_, t = plays([(items[i], 4)], t, 0x7A80 + i, seed=sd); st += s_
+        s_, t = plays([(items[i + 1], 4)], t, 0x7A81 + i, code=12); st += s_
+    vec("v7-decay-budget", [arm(c)] + st, feats=V7_DECAY_SETS)
     return v
 
 def check_pairs(vecs):
