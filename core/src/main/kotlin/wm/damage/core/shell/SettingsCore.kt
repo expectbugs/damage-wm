@@ -230,10 +230,13 @@ class SettingsCore(private val apps: List<Pair<String, String>> = APPS) : Window
             out += Row("scrollEffect", "Scroll effect", anim("Scroll"), "glasses", ScrollEffect.entries.map { p(it.id) to it.word })
             out += Row("scrollLength", "Scroll length", anim("Scroll"), "glasses", ShellSettings.SCROLL_LENGTHS.map { p(it) to "$it ms" })
             out += Row("frames", "Scroll frames", anim("Scroll"), "glasses", frameWords())
+            out += Row("scrollTrails", "Trails", anim("Scroll"), "glasses", ON_OFF)
             for (t in Transitions.Tier.entries) {
                 val w = t.name.lowercase()
                 out += Row("${w}Length", "${t.title} length", anim(t.title), "glasses", ShellSettings.SCROLL_LENGTHS.map { p(it) to "$it ms" })
                 out += Row("${w}Frames", "${t.title} frames", anim(t.title), "glasses", frameWords(ShellSettings.TIER_FRAME_COUNTS))
+                // every effect this build draws: the PC holds no session, and a check made where an effect is offered is kept
+                // where it is not (§12.11's offer gate filters the glasses' rows and the pick)
                 out += Row("${w}Effects", t.title, anim(t.title), "glasses", Transitions.effectsOf(t).map { p(it.id) to it.label }, set = true)
             }
             out += Row("popupLength", "Popup length", anim("Popups"), "glasses", ShellSettings.SCROLL_LENGTHS.map { p(it) to "$it ms" })

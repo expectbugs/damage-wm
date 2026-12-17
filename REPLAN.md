@@ -214,6 +214,9 @@ resumes after the video.
 - **The popover check's open set** (9 cases, 11 lines; `POPOVER.md` §3.9), parked by the lead: at 352 a card's close over
   its ask is about 1,000 B over on one gesture (simulator), modeled inside the 500 ms dismiss target. The cures are new
   mechanisms, about 1.5–2 % of his week: a planned rect cut at a nearer plane's lens boxes, a straddled row's clipped draw.
+- **A bound ask:** a shell pin for a bound ask over a canvas that scrolls inside a notch's hold (the compositor's pin
+  covers the mechanism; with the next change to the canvas rig); on the glasses, the wait of a notch right after a tick
+  in an ask (modeled 0.29 s).
 - **His calls, besides `CLAUDE.md`'s:** location "Allow all the time"; the wear-detection switch; a phone-side Silent
   Mode write; rotating the token; the three firmware calls at their flashes (`FIRMWARE.md`, above §5); the lead's
   calls at §84.2, §80, §79 and S1-3's four at §89.5; the private claude.ai page (§79.8); the TV check; the helper's

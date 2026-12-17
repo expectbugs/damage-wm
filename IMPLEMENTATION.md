@@ -1207,6 +1207,13 @@ hardening".
   and mark, one SET per event id (the two scroll entries and the press), `predict` (§6.2 steps 8–9). One holder,
   `Shell.ListBind` (Main's list, and a window's own list as `WindowListBind`). `MainStagingTest`, `MainBindTest`, `MainBindShellTest`,
   `StagePiecesTest`, `desktop --local-check` (`MainLocalCheck`).
+- **An ask's rows** (`Shell.AskBind`, `motion/AskRows.kt`; `askPoll`, `pumpAsk` in `ShellNotices.kt`): at ladder stage 6
+  the idle chain stages a box with an ask, in its grace, as one block in Main's region placed by the resident map (a
+  holder that is not a list): the box painted with no cursor and with the cursor on each row wholly in sight, the rest
+  lines and the rows' cursor forms as row records with their pictures, the item table of the rows' tops and ONE notch
+  program for both entries. From the focus, with nothing over the box, `slot0` takes it after the wheel as glasses list 3
+  (entries 3 and 4, the report-only tap 5); an adopted notch paints the box at the moved cursor, which the glasses
+  already show. A changed picture, a moved pan or the ask's leaving drops the block (`FIRMWARE.md` §8.9 "An ask's rows").
 - **A window's own list** (K1-2; `Shell.WindowListBind` through `shell/WindowListSurface.kt`,
   `ListStaging.assembleWindow`, `Shell.pumpWindowList`): at ladder stage 5 on a 256 KiB session (else nothing of it is
   sent) a window's list of two rows or more in front is staged in the window form (`ListForm.STRIP_WINDOWS`: its strip
@@ -1252,8 +1259,13 @@ hardening".
 - **The transitions** (C3; `motion/Transitions.kt`, `shell/TransitionRun.kt`; stage 5 and up): Select, Close / Back
   (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Select and Close / Back offer
   Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT off/on, Lock Screen Fade · Build ·
-  Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), one picked at random among
-  those checked at each act. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
+  Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), and every tier Melt · Wobble ·
+  Fire where the glasses report their DamageCaps bits (14; 14 and 16 — `Transitions.offered`, the rows' and the pick's
+  one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire** (`Transitions.melt`,
+  `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
+  motion on (one curve split between the halves' tables, one profile or ragged edge per act from its seed), the out
+  half's vacated part a level and the in half's the new screen coming up; the out half takes §12.12's share of the
+  frames (`Timing.outSteps`), each half at least 2 steps; Back plays the forward form. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
   (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
   owners, so it plays in full. **The end rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both

@@ -49,9 +49,14 @@ class SettingsWindow(
     /** Ladder stage 5 is in force (DamageCaps bit 11, EFFECTS armed) — the transition tiers' rows
      *  are shown only then (anywhere else a Select, a Back and the clock are cuts, and the rows would do nothing). */
     private val effectsInForce: () -> Boolean = { false },
+    /** The session's DamageCaps features: a transition tier's rows are the effects it offers there (§12.11). */
+    private val effectFeatures: () -> Int = { 0 },
     /** What plays for the `Scroll effect` row's choice when it is not its own program ("plays Slide" for
      *  Crush below stage 5, "plays its height turn" for Flip), "" otherwise — the row keeps his choice and says it. */
     private val scrollPlays: () -> String = { "" },
+    /** Where the `Trails` row does not draw while it is on and the build takes the decay ("not on Main's Depth here": Main's
+     *  version-1 pans, `FIRMWARE.md` §14.9), "" otherwise. */
+    private val trailsWhere: () -> String = { "" },
     /** The build reports DamageCaps bit 13 — `Pulse` is shown only then, as `Taps` on bit 10. */
     private val pulseBuild: () -> Boolean = { false },
     /** Why `Pulse` sends nothing now ([PulseChain.WORDS]), "" while it does. */
@@ -193,6 +198,10 @@ class SettingsWindow(
             val fs = ShellSettings.FRAME_COUNTS
             s.copy(frames = fs[(fs.indexOf(s.frames).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
         }),
+        // `FIRMWARE.md` §14.9: one row, its default his; drawn on version-2 pans on a build with DamageCaps bit 20
+        Entry("Trails", { get().scrollTrails.let { on -> onOff(on) + trailsWhere().let { if (on && it.isNotEmpty()) " ($it)" else "" } +
+            if (on == ShellSettings().scrollTrails) " (default)" else "" } },
+            { s, d -> s.copy(scrollTrails = d > 0) }),
     )
 
     /** The notice box's arrival (the timer stays 2.0 s); a notice picks among the styles that are on. The
@@ -218,8 +227,18 @@ class SettingsWindow(
      *  its default as Scroll's rows do; `Frames` says what plays, T steps × P a half (the frames give where the
      *  setting's would need a period outside 16..128 ticks, so the length always plays and `Length` says it alone). Each
      *  tier is one row of the page (between Scroll and Popups) and these rows are its sub menu. */
-    private val transitionTiers: List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
-        Entry(t.title, { checked(wm.damage.core.motion.Transitions.effectsOf(t).filter { it.id in get().effectsOf(t) }.map { it.label }) }, null, sub = listOf(
+    private fun transitionTiers(): List<Entry> = effectFeatures().let { f ->
+        tierRows?.takeIf { it.first == f }?.second ?: tierRowsFor(f).also { tierRows = f to it }
+    }
+    /** The tiers' rows for the features they were made for: kept while the session's features stand, so an open sub
+     *  menu ([openSub], held by identity) stays open; made again when they change. */
+    private var tierRows: Pair<Int, List<Entry>>? = null
+    private fun tierRowsFor(features: Int): List<Entry> = wm.damage.core.motion.Transitions.Tier.entries.map { t ->
+        val offered = wm.damage.core.motion.Transitions.offered(t, features)
+        // the row reads what plays: the checked effects this session offers; checks of none it offers play the tier's default
+        Entry(t.title, { val ids = get().effectsOf(t)
+            checked(offered.filter { it.id in ids }.ifEmpty { if (ids.isEmpty()) emptyList() else wm.damage.core.motion.Transitions.defaultsOf(t) }.map { it.label })
+        }, null, sub = listOf(
             Entry("${t.title} length", {
                 val l = get().lengthOf(t)
                 "$l ms" + if (l == ShellSettings().lengthOf(t)) " (default)" else ""
@@ -237,7 +256,7 @@ class SettingsWindow(
                 val fs = ShellSettings.TIER_FRAME_COUNTS
                 s.withTier(t, frames = fs[(fs.indexOf(s.framesOf(t)).coerceAtLeast(0) + d).coerceIn(0, fs.size - 1)])
             }),
-        ) + wm.damage.core.motion.Transitions.effectsOf(t).map { e ->
+        ) + offered.map { e ->
             Entry("${t.title} · ${e.label}", {
                 val on = e.id in get().effectsOf(t)
                 onOff(on) + if (on == (e.id in ShellSettings().effectsOf(t))) " (default)" else ""
@@ -252,7 +271,8 @@ class SettingsWindow(
      *  a tap opening the tier's rows. A row added to a tier's list ([scrollEntries], [transitionTiers], [popupEntries]) is
      *  in that tier's sub menu; there is no second list. The one row of no tier is [switcherEntry], on the main page. */
     private val scrollTier = Entry("Scroll", {
-        (wm.damage.core.motion.ScrollEffect.byId(get().scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT).word
+        (wm.damage.core.motion.ScrollEffect.byId(get().scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT).word +
+            if (get().scrollTrails) " · Trails" else ""
     }, null, sub = scrollEntries)
     private val popupTier = Entry("Popups", {
         checked(listOfNotNull("Unfurl".takeIf { get().popupUnfurl }, "Fade".takeIf { get().popupFade }, "Slide".takeIf { get().popupSlide }))
@@ -319,7 +339,7 @@ class SettingsWindow(
     private fun cats(): List<Cat> {
         val out = ArrayList<Cat>()
         out.add(Cat("Global", entries.filter { (bindBuild() || it.name !in BIND_ROWS) && (pulseBuild() || it.name != "Pulse") } + host().map(::hostEntry)))
-        if (bindBuild()) out.add(Cat("Animations", listOf(scrollTier) + (if (effectsInForce()) transitionTiers else emptyList()) + popupTier +
+        if (bindBuild()) out.add(Cat("Animations", listOf(scrollTier) + (if (effectsInForce()) transitionTiers() else emptyList()) + popupTier +
             (if (effectsInForce()) listOf(switcherEntry) else emptyList())))
         for ((app, rows) in apps()) out.add(Cat(app, rows.map(::hostEntry)))
         return out

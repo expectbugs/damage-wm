@@ -29,7 +29,9 @@ import wm.damage.core.wire.EvenHubMsg
  *    but a label at TIME may lie under it;
  *  - `label TEXT` · `label -` (no label from there);
  *  - `end`: the film's last instant; nothing may follow it.
- * The header line `height N` (no TIME) sets the shell's height (288/352/416/480) before the takes. An unknown verb, a
+ * The header line `height N` (no TIME) sets the shell's height (288/352/416/480) before the takes; the header line
+ * `features 0xHEX` the DamageCaps features the model's glasses report (without it, [Film.FEATURES]: the installed
+ * build's) — a take of an effect that needs bits the installed build lacks names the candidate image's. An unknown verb, a
  * time going backwards, a beat past the list, a NAME Main does not show, a cue under a cut are each a [SheetError] naming
  * the line: the run stops before it starts.
  */
@@ -54,7 +56,9 @@ internal object FilmSheet {
     data class Cue(val line: Int, val atMs: Long, val act: Act, val source: String, val rep: Int = 1, val land: Boolean = false)
 
     /** [startMs]: the song time of film t = 0 (L, the logo's length). */
-    data class Sheet(val height: Int?, val cues: List<Cue>, val endMs: Long, val beatsUsed: List<Pair<String, Double>>, val startMs: Long = 0) {
+    data class Sheet(val height: Int?, val cues: List<Cue>, val endMs: Long, val beatsUsed: List<Pair<String, Double>>, val startMs: Long = 0,
+                     /** The header's `features` (null: [Film.FEATURES]). */
+                     val features: Int? = null) {
         /** A film time as the sheet writes it: seconds of the song. */
         fun songS(filmMs: Long): String = "%.3f".format(java.util.Locale.ROOT, (filmMs + startMs) / 1000.0)
     }
@@ -98,6 +102,7 @@ internal object FilmSheet {
 
     fun parse(text: String, beatsS: List<Double>, startMs: Long = 0): Sheet {
         var height: Int? = null
+        var features: Int? = null
         val cues = ArrayList<Cue>()
         val beatsUsed = LinkedHashMap<String, Double>()
         var lastLineMs = -1L
@@ -113,6 +118,13 @@ internal object FilmSheet {
                 val h = toks.getOrNull(1)?.toIntOrNull() ?: err("`height N` needs N")
                 if (toks.size != 2 || h !in HEIGHTS) err("the height is one of $HEIGHTS")
                 height = h
+                continue
+            }
+            if (toks[0] == "features") {
+                if (cues.isNotEmpty() || features != null) err("the header `features` comes once, before every cue")
+                val f = toks.getOrNull(1)?.takeIf { toks.size == 2 && it.startsWith("0x") }?.drop(2)?.toIntOrNull(16)
+                    ?: err("`features 0xHEX` needs one hex word")
+                features = f
                 continue
             }
             if (endMs != null) err("a cue after `end`")
@@ -220,7 +232,7 @@ internal object FilmSheet {
                 throw SheetError("line ${cut.line} ('${cut.source}'): it would cover line ${it.line} ('${it.source}') at ${fmt((it.atMs + startMs) / 1000.0)} s")
             }
         }
-        return Sheet(height, sorted, end, beatsUsed.toList(), startMs)
+        return Sheet(height, sorted, end, beatsUsed.toList(), startMs, features)
     }
 
     /** A `set` line's K=V words after the verb: a V in double quotes is one word with its spaces (`music.viz="Mirror bars"`,

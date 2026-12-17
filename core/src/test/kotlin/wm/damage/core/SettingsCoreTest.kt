@@ -141,7 +141,9 @@ class SettingsCoreTest {
             // Global: the window's own rows (a bit-10 build: `Taps` shown), then the shell's own; Brightness is one ladder
             // on the glasses over two stored fields, `Local input` stores nothing
             val shellRows = r.shell.shellRowsForTest()
-            val w = SettingsWindow(FakeText(), { ShellSettings() }, {}, { shellRows }, bindBuild = { true }, effectsInForce = { true }, pulseBuild = { true })
+            val w = SettingsWindow(FakeText(), { ShellSettings() }, {}, { shellRows }, bindBuild = { true }, effectsInForce = { true }, pulseBuild = { true },
+                // the description names every effect this build draws; the glasses' rows are a session's offer (§12.11)
+                effectFeatures = { 0x11fdff })
             assertEquals(labels("Global").map { it.label } - "Brightness · auto",
                 w.globalRowNamesForTest() - "Local input", "Global's rows are the description's, in its order")
             for (h in shellRows) {

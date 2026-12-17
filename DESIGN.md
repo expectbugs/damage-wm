@@ -754,11 +754,15 @@ tier's rows on a tap; inside, a row is drawn without the tier's name, the title 
 returns to the tier's row. It is a list level like a category's; no other category is split (asked of him first).
 The rows (`core/…/shell/SettingsWindow.kt`, `ShellSettings.kt`): Scroll — Effect (None · Depth · Slide · Flip · Fall ·
 Crush · Scramble · Matrix, default Depth; below stage 5 Crush plays Slide, Flip its height turn and Scramble and
-Matrix Depth, the row saying so), Length (225 · 300 · 450 · 600 · 800 ms, default 300), Frames (auto default), and at
+Matrix Depth, the row saying so), Length (225 · 300 · 450 · 600 · 800 ms, default 300), Frames (auto default), Trails
+(off default; drawn on a build with DamageCaps bit 20 where the pans are version 2, `FIRMWARE.md` §14.9), and at
 stage 5 each app's own `Scroll effect` row in its category (default · None · Depth · Slide · Fall; "default" follows
 this row and says what it plays on a window's list); Select and Close / Back — Length (450), Frames (10), one on/off
-row per effect (Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode, Depth on); Lock Screen — the same
-with Fade · Build · Matrix · Encode · Glitch · Explode, Fade on; Popups — Length (300), Frames (auto), Unfurl (on),
+row per effect (Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT, Depth on); Lock
+Screen — the same with Fade · Build · Matrix · Encode · Glitch · Explode · The Batman · CRT, Fade on; in every tier then
+Melt · Wobble where the glasses report DamageCaps bit 14 and Fire where they report bits 14 and 16, off by default
+(`FIRMWARE.md` §12.11; a tier's row reads what plays: the checked effects the session offers, or its default where it
+offers none of them); Popups — Length (300), Frames (auto), Unfurl (on),
 Fade, Slide (off); and at stage 5, on the page itself after the tiers, `Switcher` — Drum (default) · None (§4.3).
 
 ### 4.3 Switcher — the wheel

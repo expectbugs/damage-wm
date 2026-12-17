@@ -3035,8 +3035,8 @@
   "file": "shell/SettingsWindow.kt",
   "edits": [
    [
-    "        if (bindBuild()) out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers else emptyList()) + popupTier +",
-    "        out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers else emptyList()) + popupTier +"
+    "        if (bindBuild()) out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers() else emptyList()) + popupTier +",
+    "        out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers() else emptyList()) + popupTier +"
    ]
   ],
   "tests": [
@@ -3045,7 +3045,7 @@
   "expect": [
    "theAnimationsCategoryShowsOnlyOnABit10Build_ANIM"
   ],
-  "note": "ANIM: the category shown without bit 10 [re-pointed at the 0.83 integration, part 2: C3's tier rows join the category at stage 5] [re-pointed at MR-083: C1 (decisions BW (3)) splits the rows into Scroll, the tiers at stage 5, Popups] [re-pointed at C3 AS: the page is one row per tier, each opening the tier's rows as a sub menu] [re-anchored at C3 DW-1b-2: the Switcher row follows the tiers on the page]",
+  "note": "ANIM: the category shown without bit 10 [re-pointed at the 0.83 integration, part 2: C3's tier rows join the category at stage 5] [re-pointed at MR-083: C1 (decisions BW (3)) splits the rows into Scroll, the tiers at stage 5, Popups] [re-pointed at C3 AS: the page is one row per tier, each opening the tier's rows as a sub menu] [re-anchored at C3 DW-1b-2: the Switcher row follows the tiers on the page] [re-pointed at ANIM AK1b-2: the tiers' rows are made per call (the session's offer)]",
   "from": "ANIM"
  },
  {
@@ -6387,8 +6387,8 @@
   "file": "shell/TransitionRun.kt",
   "edits": [
    [
-    "    fun outEndMs(): Long = outDoneAtMs + Math.round(steps * periodMs)",
-    "    fun outEndMs(): Long = outSentAtMs + Math.round(steps * periodMs)"
+    "    fun outEndMs(): Long = outDoneAtMs + Math.round(outSteps * periodMs)",
+    "    fun outEndMs(): Long = outSentAtMs + Math.round(outSteps * periodMs)"
    ]
   ],
   "tests": [
@@ -6398,7 +6398,7 @@
    "theDeadlineCountsFromRightsOutHalfBodyOnceItCame_TR1",
    "onALinkLikeHisBothBodiesLostEndAtTheAcksRuleAndTheAllowance_TR1"
   ],
-  "note": "C3-X2P2: item 4: the out half's end from its PLAY's submit (DP2's base) (lane row `deadline-base`)",
+  "note": "C3-X2P2: item 4: the out half's end from its PLAY's submit (DP2's base) (lane row `deadline-base`) [re-pointed at ANIM AK1b-2: the out half's end counts its own steps]",
   "from": "C3-X2P2"
  },
  {
@@ -10468,8 +10468,8 @@
   "file": "shell/ShellPump.kt",
   "edits": [
    [
-    "!pumpStagePiece(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)",
-    "!pumpStagePiece(st) && !pumpWheel(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWindowList(st)) pumpStage(st)"
+    "!pumpStagePiece(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpAsk(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)",
+    "!pumpStagePiece(st) && !pumpWheel(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpAsk(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWindowList(st)) pumpStage(st)"
    ]
   ],
   "tests": [
@@ -10478,7 +10478,7 @@
   "expect": [
    "theBlockIsStagedAheadAfterMainsStagingAndCountedWithTheWheelNeverOpened_DW1a"
   ],
-  "note": "C3 DW-1a (CK A3): the wheel's lane ahead of Main's in the idle chain — the block goes before Main's staging at a start in Main [re-pointed at C3 TXB: the idle chain gained pumpTxbStage] [re-pointed at A1: the idle chain gained pumpEmblemStage] [re-pointed at A1Y: the emblem lane now goes ahead of the notice lane (D74 item 4); the edit as before] [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3 DW-1a (CK A3): the wheel's lane ahead of Main's in the idle chain — the block goes before Main's staging at a start in Main [re-pointed at C3 TXB: the idle chain gained pumpTxbStage] [re-pointed at A1: the idle chain gained pumpEmblemStage] [re-pointed at A1Y: the emblem lane now goes ahead of the notice lane (D74 item 4); the edit as before] [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at POP P8b: the idle chain gained pumpAsk; the same intent]",
   "from": "DW-1a"
  },
  {
@@ -12825,8 +12825,8 @@
   "file": "shell/ShellMotion.kt",
   "edits": [
    [
-    "            if (boundSurface() === wheelBind) paintSwitcherFrame() else composeContent()",
-    "            composeContent()"
+    "            if (boundSurface() === wheelBind) paintSwitcherFrame() else if (boundSurface() === askBind) paintNotification() else composeContent()",
+    "            if (boundSurface() === askBind) paintNotification() else composeContent()"
    ]
   ],
   "tests": [
@@ -12835,7 +12835,7 @@
   "expect": [
    "anAdoptedWheelNotchPaintsThePanelOnlyAndSettlesAsAPhoneDrawnNotch_DWF"
   ],
-  "note": "C3 DW-F item 1 (V2DW reader a): an adopted wheel notch composes the window behind the panel, where the phone's own wheel notch paints the panel only [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3 DW-F item 1 (V2DW reader a): an adopted wheel notch composes the window behind the panel, where the phone's own wheel notch paints the panel only [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at POP P8b: the adopted notch's paint gained the ask's branch; the same intent]",
   "from": "DW-F"
  },
  {
@@ -13715,8 +13715,8 @@
   "file": "motion/ScrollEffects.kt",
   "edits": [
    [
-    "if (e == ScrollEffect.SCRAMBLE) cells else 0), m) else ListStaging.timing(area, m)",
-    "0), m) else ListStaging.timing(area, m)"
+    "if (e == ScrollEffect.SCRAMBLE) cells else 0, decayPx =",
+    "0, decayPx ="
    ]
   ],
   "tests": [
@@ -16429,8 +16429,8 @@
   "file": "shell/ShellPump.kt",
   "edits": [
    [
-    "!pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st)",
-    "!pumpNoticeStage(st) && !pumpEmblemStage(st) && !pumpLaneStage(st)"
+    "!pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpAsk(st) && !pumpLaneStage(st)",
+    "!pumpNoticeStage(st) && !pumpEmblemStage(st) && !pumpAsk(st) && !pumpLaneStage(st)"
    ]
   ],
   "tests": [
@@ -16439,7 +16439,7 @@
   "expect": [
    "theBlockGoesAheadOfTheNoticesProgramsAtHisSession_A1Y"
   ],
-  "note": "A1Y item 4 (D74 item 4, replacing D66 item 11): the block's lane ahead of the notice's, so after a start at 256 KiB with BIND the block waits for one count, not for the notice's three to nine [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1Y item 4 (D74 item 4, replacing D66 item 11): the block's lane ahead of the notice's, so after a start at 256 KiB with BIND the block waits for one count, not for the notice's three to nine [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at POP P8b: the idle chain gained pumpAsk; the same intent]",
   "from": "A1Y"
  },
  {
@@ -17437,8 +17437,8 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    " + FAST_US_PER_GLYPH * glyphs) / 1000.0",
-    ") / 1000.0"
+    " + FAST_US_PER_GLYPH * glyphs + FAST_US_PER_DECAY_PX * decayPx) / 1000.0",
+    " + FAST_US_PER_DECAY_PX * decayPx) / 1000.0"
    ]
   ],
   "tests": [
@@ -19266,7 +19266,7 @@
   "file": "motion/ScrollEffects.kt",
   "edits": [
    [
-    "            if (rain != null) track(r.allL, r.allR, Motion.Backdrop.Level(0)) { wait(t) }\n",
+    "            if (rain != null) track(r.allL, r.allR, g.backdrop) { wait(t) }\n",
     ""
    ]
   ],
@@ -19303,8 +19303,8 @@
   "file": "motion/ScrollEffects.kt",
   "edits": [
    [
-    "rainCells = rainCells(e, l), glyphs = glyphs)",
-    "glyphs = glyphs)"
+    "rainCells = rainCells(e, l), glyphs = glyphs,\n",
+    "glyphs = glyphs,\n"
    ]
   ],
   "tests": [
@@ -23435,8 +23435,8 @@
   "file": "motion/Motion.kt",
   "edits": [
    [
-    "rows = { true }, flow = { true }, squeeze = { true })",
-    "rows = { true })"
+    "rows = { true }, flow = { true }, squeeze = { true }, decay = { true })",
+    "rows = { true }, decay = { true })"
    ]
   ],
   "tests": [
@@ -26987,5 +26987,1115 @@
   ],
   "note": "POPOVER.md §7 (b): a rollback carries the refused flush's rects through the copies applied BEFORE it, not after, so a box notch's copy that landed behind the refused flush keeps the old pixels where it moved them",
   "from": "P8a"
+ },
+ {
+  "id": "P8B-ask-not-bound",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "    askInFront() -> askBind.takeIf { it.offered != null }\n    listCovered() -> null",
+    "    listCovered() -> null"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "aFocusedAsksNotchIsDrawnByTheGlassesAtEveryHeight_P8",
+   "theListUnderTheAskIsClearedAndItsRowNamedAtTheReturn_P8",
+   "anAsksTapActsOnThePhonesRowOnly_P8"
+  ],
+  "note": "P8b: the ask not bound at stage 6 (slot 0 never takes it; the phone draws every notch). Watched red by the lane (3 of 3)."
+ },
+ {
+  "id": "P8B-list-beneath-kept",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "internal fun Shell.listCovered(): Boolean = stack.modal || notifications.active || notifications.animating",
+    "internal fun Shell.listCovered(): Boolean = stack.modal || (notifications.active && notifications.current?.ask == null) || notifications.animating"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "theListUnderTheAskIsClearedAndItsRowNamedAtTheReturn_P8"
+  ],
+  "note": "P8b: the list under an ask not CLEARed while the box floats in its grace (an ask no cover)."
+ },
+ {
+  "id": "P8B-modal-over-ask",
+  "file": "shell/ShellNotices.kt",
+  "edits": [
+   [
+    "!notifications.animating && !notifications.furlingOut && !stack.open && !quiet && sleep == null",
+    "!notifications.animating && !notifications.furlingOut && !quiet && sleep == null"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "anAskUnderTheKeyboardIsNotBound_P8"
+  ],
+  "note": "P8b: a report adopted with a modal (the keyboard) over the ask: the ask stays bound under it."
+ },
+ {
+  "id": "P8B-cursor-top-unread",
+  "file": "motion/AskRows.kt",
+  "edits": [
+   [
+    "CfwModes.BindParam(CfwModes.KIND_ITEM, 0),",
+    "CfwModes.BindParam(CfwModes.KIND_ARG, 0),"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "aFocusedAsksNotchIsDrawnByTheGlassesAtEveryHeight_P8"
+  ],
+  "note": "P8b: the entering row's top not read from the item table (y 0): the cursor form drawn out of its row, glass != truth."
+ },
+ {
+  "id": "P8B-key-words",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "other.n === n && other.words == words && other.picked == picked",
+    "other.n === n && other.picked == picked"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "aCardRowsNewWordsAreStagedAgainBeforeTheNextNotch_P8"
+  ],
+  "note": "P8b F1: an ask's key without its rows' words — the card row's words changed in place (the card not here) leave the block staged for the old words, and the glasses draw the next notch from it."
+ },
+ {
+  "id": "P8B-key-picked",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "other.words == words && other.picked == picked &&",
+    "other.words == words &&"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "anAsksTapActsOnThePhonesRowOnly_P8"
+  ],
+  "note": "P8b F1: an ask's key without its picked set — a tick that leaves Done as it was (one choice for another) keeps the old marks' block, and the next notch is drawn from it."
+ },
+ {
+  "id": "P8B-pan-offset",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "override fun setRow(row: Int) = notifications.setRowLocal(rows.first + row)",
+    "override fun setRow(row: Int) = notifications.setRowLocal(row)"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "anAskTallerThanItsBoxPansAndATapActsOnTheLitRow_P8"
+  ],
+  "note": "P8b F1: the adopted row without the pan's first row — once an ask's rows pan, a glasses notch puts the phone's cursor on another row than the lit one."
+ },
+ {
+  "id": "P8B-hold-met-not-marked",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "rollback(a!!.copy(touched = drawn))",
+    "rollback(a!!.copy(touched = drawn.filter { t -> t.sub !in met }))"
+   ]
+  ],
+  "tests": [
+   "*RollbackAndBatchCapTest.*"
+  ],
+  "expect": [
+   "aDeclaredCopyInARoundTheHoldLoopTakesBackLeavesBothLensesTheTruth_P8b"
+  ],
+  "note": "P8b F1: a round the hold loop takes back leaves the met subs' rects known — a declared copy's destination, replayed into belief but never sent, is not repainted at the release."
+ },
+ {
+  "id": "TR1-bit20-not-read",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "val decays = bd == BD_DECAY && v2 && decay()",
+    "val decays = bd == BD_DECAY && v2"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theBitGatesTheDecay_14_9"
+  ],
+  "note": "§14.9: 0x22 without bit 20 is 5",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-f0-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "(if (decays) res shr 4 == 0 else res != 0)",
+    "(if (decays) false else res != 0)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theDecaysChecksAtTheWalk_14_8"
+  ],
+  "note": "§14.8: with 0x22, f = 0 is 5",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-v1-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "val decays = bd == BD_DECAY && v2 && decay()",
+    "val decays = bd == BD_DECAY && decay()"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theDecaysChecksAtTheWalk_14_8"
+  ],
+  "note": "§14.8: 0x22 in a version-1 record is 5",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-own-taken",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "            if (own && t.backdrop == BD_DECAY) return null\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "theDecaysChecksAtTheWalk_14_8"
+  ],
+  "note": "§14.2: 0x22 never in an OWN program (5)",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-paths-swapped",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "shadow, o.d, decays = preserve)",
+    "shadow, o.d, decays = !preserve)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2",
+   "aDirectPathStepIsALevel0Fill_14_2"
+  ],
+  "note": "§14.2: the preserve path dims, the direct path fills level 0",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-step-T-decayed",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "BD_DECAY -> if (decays && k < o.T) EffectsSim.decay",
+    "BD_DECAY -> if (decays) EffectsSim.decay"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2",
+   "twoSchedulesAreEqualAtTAndEndIsTheLevel0Programs_14_3"
+  ],
+  "note": "§14.2: step T is a level-0 fill on every path",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-term-A-sim",
+  "file": "sim/MotionSim.kt",
+  "edits": [
+   [
+    "BD_DECAY -> 3 * a; else -> a }",
+    "BD_DECAY -> a; else -> a }"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*",
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDecaysTermIs3A_14_8",
+   "theTermIs3AOnBothSides_14_8"
+  ],
+  "note": "§14.8: the decay's term is 3·A (the model)",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-D-rounding",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "maxOf(0, v * f / 16 - s)",
+    "maxOf(0, (v * f + 8) / 16 - s)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*",
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: D(v) = max(0, ⌊v·f / 16⌋ − s), floored",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-D-no-s",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "maxOf(0, v * f / 16 - s)",
+    "maxOf(0, v * f / 16)"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*",
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: D subtracts s",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-odd-edge-lost",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                buf[i] = ((b and 0xF0) or d[b and 15]).toByte(); x++",
+    "                x++"
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: an odd left edge is dimmed by its low nibble",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-even-edge-lost",
+  "file": "sim/EffectsSim.kt",
+  "edits": [
+   [
+    "                buf[i] = ((d[b shr 4] shl 4) or (b and 0x0F)).toByte()\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecaySimTest*"
+  ],
+  "expect": [
+   "eachRefreshStepDimsTheAreaThroughD_14_2"
+  ],
+  "note": "§14.2: an even last pixel is dimmed by its high nibble",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-term-A-dsl",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "is Motion.Backdrop.Decay -> 3 * a",
+    "is Motion.Backdrop.Decay -> a"
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theTermIs3AOnBothSides_14_8"
+  ],
+  "note": "§14.8: the DSL's decay term is 3·A",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-dsl-byte-0",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "private fun headerByte(b: Backdrop) = (b as? Backdrop.Decay)?.byte ?: 0",
+    "private fun headerByte(b: Backdrop) = 0"
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDecayByteIsTheTrackHeadersFourth_14_2"
+  ],
+  "note": "§14.2: the DSL writes the decay byte in the track header",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-dsl-v1-taken",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "            if (backdrop is Backdrop.Decay && !v2) throw LintError(\"§14.2: the backdrop decay (0x22) is version 2's — in a version-1 record it is refused (5)\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkRefuses_14_8"
+  ],
+  "note": "§14.2: the DSL refuses 0x22 in a version-1 program",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-dsl-own-taken",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "            if (own && t.backdrop is Backdrop.Decay) throw LintError(\"§14.2: track $i's backdrop is decay (0x22) — never in an OWN program (5)\")\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "theDslRefusesWhatTheWalkRefuses_14_8"
+  ],
+  "note": "§14.2: the DSL refuses 0x22 in an OWN program",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR1-stepOnModel-one-step",
+  "file": "motion/Motion.kt",
+  "edits": [
+   [
+    "StepPath.REFRESH -> for (j in 1..kk)",
+    "StepPath.REFRESH -> for (j in kk..kk)"
+   ]
+  ],
+  "tests": [
+   "*DecayDslTest*"
+  ],
+  "expect": [
+   "stepOnModelNamesAPathBeforeT_14_3"
+  ],
+  "note": "§14.3 (ruled): a REFRESH picture walks steps 1..k from the base",
+  "from": "C5-TR1"
+ },
+ {
+  "id": "TR2-offer-ignores-row",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "fun trailed(on: Boolean): Plays = if (on && v2) copy(trails = true) else this",
+    "fun trailed(on: Boolean): Plays = if (v2) copy(trails = true) else this"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*",
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2",
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: Trails only with the row on",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-offer-on-v1",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "fun trailed(on: Boolean): Plays = if (on && v2) copy(trails = true) else this",
+    "fun trailed(on: Boolean): Plays = if (on) copy(trails = true) else this"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2",
+   "theFitTakesTheDecaysTermOnTrailedPansOnly_TR2"
+  ],
+  "note": "the rulings' option (b): a version-1 pan is never trailed",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-offer-ignores-bit20",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT &&\n                st.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_DECAY != 0 })",
+    "st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT })"
+   ]
+  ],
+  "tests": [
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: without bit 20 the phone never sends 0x22",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-shell-ignores-row",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "trails = settings.scrollTrails && transport.state.value.let",
+    "trails = transport.state.value.let"
+   ]
+  ],
+  "tests": [
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: the row's default is off (his)",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-strip-no-opt4",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val opt: Int = if (trails) OPT_TRANSPARENT else 0",
+    "val opt: Int = 0"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "§14.9: a picture strip over a decay backdrop sets DRAW opt bit 4",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-ground-level0",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val backdrop: Motion.Backdrop = if (trails) TRAILS else Motion.Backdrop.Level(0)",
+    "val backdrop: Motion.Backdrop = Motion.Backdrop.Level(0)"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*",
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2",
+   "theTrailsRowReMakesTheWindowListsPansAndWithoutBit20NothingMoves_TR2"
+  ],
+  "note": "§14.9: a list track's level 0 becomes 0x22",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-matrix-wait-kept-level0",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "track(wL, wR, g.backdrop) { wait(t) }",
+    "track(wL, wR, Motion.Backdrop.Level(0)) { wait(t) }"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "the rulings' item 2: Matrix's whole-area WAIT track takes the decay",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-inside-track-taken",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "track(r.wL, r.wR, Motion.Backdrop.None) {\n                        draw(strip, x = cx - dB, xR = cx + dB, y = bandY + step * l.lens.h",
+    "track(r.wL, r.wR, g.backdrop) {\n                        draw(strip, x = cx - dB, xR = cx + dB, y = bandY + step * l.lens.h"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "§14.9: the tracks inside a decay track keep backdrop none",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TR2-fit-term-dropped",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "decayPx = if (p.trails) decayPx(l, listD, bandD, form) else 0",
+    "decayPx = 0"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitTakesTheDecaysTermOnTrailedPansOnly_TR2"
+  ],
+  "note": "§14.9 'The fit': the decay's term from §14.8's figures",
+  "from": "C5-TR2"
+ },
+ {
+  "id": "TRF1-matrix-inner-decays",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val inner: Motion.Backdrop = if (trails) Motion.Backdrop.None else Motion.Backdrop.Level(0)",
+    "val inner: Motion.Backdrop = backdrop"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "matrixsTrailFadesOnceAStepInEachArea_TRF1",
+   "eachPixelPassesTheDecayOnceAStep_TRF1",
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2"
+  ],
+  "note": "§14.2, §14.10: Matrix's rows lie inside its WAIT track and take none with Trails — one pass of D a step (15 → 8 → 4 → 1 → 0)",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-matrix-band-whole",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "        if (!trails) { track(r.nL, r.nR, g.backdrop, band); return }",
+    "        if (trails || !trails) { track(r.nL, r.nR, g.backdrop, band); return }"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "matrixsTrailFadesOnceAStepInEachArea_TRF1",
+   "eachPixelPassesTheDecayOnceAStep_TRF1",
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§14.2: Matrix's band over its rows inside the WAIT track takes none with Trails (one pass of D a step), the columns past it the decay",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-matrix-band-past-dropped",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "        if (pL != null && pR != null) track(pL, pR, g.backdrop, band)\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "eachPixelPassesTheDecayOnceAStep_TRF1",
+   "aTrailedPansEndIsThePlainPansAndItsRefreshStepsAreNot_TR2"
+  ],
+  "note": "§14.9: the columns Matrix's band reaches past its WAIT track (the planes apart) are a decay track drawing the band — END unchanged",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-decay-px-band-past",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "l.rowH * rowW + bandH * (rowW + kotlin.math.abs(listD - bandD))",
+    "l.rowH * rowW + bandH * rowW"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§14.9 'The fit': the decay term is every pixel of the decay tracks once, the band's rects whole",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-fit-matrix-twice",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "decayPx = if (p.trails) decayPx(l, listD, bandD, form) else 0",
+    "decayPx = if (p.trails) decayPx(l, listD, bandD, form) * (if (e == ScrollEffect.MATRIX) 2 else 1) else 0"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§14.9 'The fit': Matrix's decay term is its area once, as every effect's",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-fit-band-walk-dropped",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "val walk = walkBytes(e, l, form) + (if (bandPast(p, listD, bandD)) ListStaging.FAST_BAND_FORM_BYTES else 0)",
+    "val walk = walkBytes(e, l, form)"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§7.12: Matrix's band drawn again past its WAIT track with Trails decodes its band form again — the fit's walk",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-glyphs-band-once",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "rows + (if (bandTwice) 2 * band else band) } }",
+    "rows + band } }"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theFitsDecayTermIsEachPansDecayAreaOnce_TRF1"
+  ],
+  "note": "§8.5 (no horizontal cull): Matrix's band drawn again past its WAIT track draws the band's glyphs again — the fit's ROWS term",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-words-on-v2",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "if (m.trails && !p.v2) \"not on Main's",
+    "if (m.trails) \"not on Main's"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theTrailsRowSaysWhereItDoesNotDraw_TRF1"
+  ],
+  "note": "§14.9: the Trails row says where it does not draw — Main's version-1 pans only",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "TRF1-row-words-dropped",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "onOff(on) + trailsWhere().let { if (on && it.isNotEmpty()) \" ($it)\" else \"\" } +",
+    "onOff(on) +"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "theTrailsRowSaysWhereItDoesNotDraw_TRF1"
+  ],
+  "note": "§14.9: the Trails row's value says where it does not draw, as the Scroll effect row says what plays",
+  "from": "C5-TRF1"
+ },
+ {
+  "id": "AK1b2-offer-gate-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "fun offers(effect: Effect, features: Int): Boolean = features and effect.needs == effect.needs",
+    "fun offers(effect: Effect, features: Int): Boolean = true"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*",
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2",
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the offer gate off: every effect offered on every session",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-melt-bit14-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "MELT(\"melt\", \"Melt\", DamageMsg.FEATURE_FLOW)",
+    "MELT(\"melt\", \"Melt\")"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Melt offered without bit 14",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-fire-bit16-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "FIRE(\"fire\", \"Fire\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_BURN)",
+    "FIRE(\"fire\", \"Fire\", DamageMsg.FEATURE_FLOW)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Fire offered without bit 16",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-pick-gate-off",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "    if (wm.damage.core.motion.Transitions.offers(e, st.damageFeatures)) null\n",
+    "    if (true) null\n"
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the pick and the act take an effect the session does not offer",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-melt-out-names-new",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flow(Motion.LAYER_OLD, n0, profile, outE, f0 = 0, f1 = mid)",
+    "flow(Motion.LAYER_OLD, n0, profile, outE, f0 = 0, f1 = mid, vacate = Motion.VACATE_NEW)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.noOutHalfNamesNew*"
+  ],
+  "expect": [
+   "noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Melt's out half vacates to 0x10 (the frame still going in)",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-fire-out-names-new",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flame(n0, outE, 0, mid, 0, 0)",
+    "flame(n0, outE, 0, mid, Motion.VACATE_NEW, 0)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.noOutHalfNamesNew*"
+  ],
+  "expect": [
+   "noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Fire's out half burns to 0x10 below",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-melt-carry-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flow(Motion.LAYER_OLD, n1, profile, inE, f0 = mid, f1 = end,",
+    "flow(Motion.LAYER_OLD, n1, profile, inE, f0 = 0, f1 = end,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Melt's in half starts from rest, not the out half's f1",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-wobble-carry-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flow(Motion.LAYER_OLD, move, flat, inE, f0 = mid, f1 = drop,",
+    "flow(Motion.LAYER_OLD, move, flat, inE, f0 = 0, f1 = drop,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Wobble's in half starts from rest (w0)",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-fire-carry-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flame(n1, inE, mid, top - mid,",
+    "flame(n1, inE, 0, top - mid,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Fire's in half burns from y 0, not the out half's y + dy",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-share-swapped",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; else -> 7.0 / 28 }",
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 22.0 / 28; else -> 21.0 / 28 }"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the out half takes the in half's share",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-even-rounding-back",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "val f = (if (frames <= 0) held else minOf(frames, held))",
+    "val f = (if (frames <= 0) held / 2 * 2 else minOf(frames, held))"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the four's Auto frames rounded to even again (18 at 300 ms)",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-least-1",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "const val LEAST_STEPS = 2",
+    "const val LEAST_STEPS = 1"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: a half of one step at Frames 4",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-out-end-reads-in-steps",
+  "file": "shell/TransitionRun.kt",
+  "edits": [
+   [
+    "fun outEndMs(): Long = outDoneAtMs + Math.round(outSteps * periodMs)",
+    "fun outEndMs(): Long = outDoneAtMs + Math.round(steps * periodMs)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theRunsEnds*"
+  ],
+  "expect": [
+   "theRunsEndsReadEachHalfsSteps_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the out half's end counts the in half's steps",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-rehearsal-one-n",
+  "file": "motion/TransitionRehearsal.kt",
+  "edits": [
+   [
+    "        val nIn = plan.timing.steps\n",
+    "        val nIn = plan.timing.outSteps\n"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the rehearsal judges the in half's body by the out half's steps",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-journal-act-reversed",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "what = \"${tier.word} ${effect.label}${if (reversed && !effect.forwardOnly) \" reversed\" else \"\"}\"",
+    "what = \"${tier.word} ${effect.label}${if (reversed) \" reversed\" else \"\"}\""
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: the act's journal line names a reversed form where a §12 effect plays its forward one",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-journal-built-reversed",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "return Built(Effect.MELT, false, area, timing,",
+    "return Built(Effect.MELT, true, area, timing,"
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: Melt's plan says reversed, so the owed line names a form that does not play",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-tier-row-none-unoffered",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "checked(offered.filter { it.id in ids }.ifEmpty { if (ids.isEmpty()) emptyList() else wm.damage.core.motion.Transitions.defaultsOf(t) }.map { it.label })",
+    "checked(offered.filter { it.id in ids }.map { it.label })"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: a tier's row reads None where its checks are all unoffered and the default plays",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-settings-rows-unfiltered",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "val offered = wm.damage.core.motion.Transitions.offered(t, features)",
+    "val offered = wm.damage.core.motion.Transitions.effectsOf(t)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: the glasses' Settings rows list every effect, offered or not",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-act-leftout-loop-off",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "    for ((e, why) in before.leftOut) if (pool.remove(e)) leftOut += \"${e.label} ($why)\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, after the second review: the act no longer leaves out what the pick left out, so an unoffered check (Melt, Fire at 0xdff) can be drawn and no line says why",
+  "from": "ANIM-AK1b2a-F2"
  }
 ]

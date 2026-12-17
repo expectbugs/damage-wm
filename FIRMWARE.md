@@ -1514,6 +1514,12 @@ is stated there.
   same batch, after its LIST-RING; the return rule names the row of whichever list comes back. Two lists may share one
   slot, one bound at a time; the slot's answer (P3) spans the change. An open wheel that is not offered is still a
   cover: no list is in front under it.
+  **An ask's rows** (`POPOVER.md` §3.5; at stage 6 only, §8.9 "An ask's rows") are the other surface of that kind: while
+  the ask holds the focus with nothing drawn over it or in its place and its staging is offered, it is the list in front,
+  glasses list 3 in slot 0. The list under it was CLEARed in the batch that drew the box (a cover from its arrival); the
+  ask's entries are SET at its focus: 3 (down), 4 (up) and the report-only tap 5 — a window's list's numbers, one bound
+  at a time. A notice box without the focus stays a cover
+  (decisions AF.1); a focused ask not offered is one too.
 
 **Taps.**
 - **P11 the act is the phone's,** on a row of its own staging, always. Every irreversible act opens a CONFIRM worded by
@@ -3393,6 +3399,33 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
 - **Where text rows are given up, Main is staged as at stage 5, whole** (§6.9, §7.11): Crush or Flip chosen; a
   session below 256 KiB or without BIND; a row, a pan or the press that cannot be drawn from records; the region too
   short — the reason said in the journal. With Cached text off Main is not staged at any stage.
+- **An ask's rows** (stage 6 only; a menu's rows are not bound). **What is bound:** the rows of a focused ask wholly in
+  sight in its pan (`POPOVER.md` §3.5), as glasses list 3, slot 0, entries 3 (down, step +1) and 4 (up, step −1), its
+  tap report-only at 5 (P11: the act is the phone's; a tap never depicts it, §6.12). **When:** from its focus (gestures
+  reach the box only then) while nothing is drawn over it or in its place — the keyboard, a card, a menu, an emergency,
+  Silent Mode, Done or a dismiss ends it, and the return rule SETs the list that comes back; a notice arriving beneath
+  it does not. Below stage 6, and wherever it is not offered, the phone draws the notch as before.
+  **What is staged**, in one piece, by the stage lane in idle before the focus (in the grace), never in the open's
+  flush: the two programs, the item table (each bound row's top y), the row table and the row records with their
+  pictures. The row table's first records are the rows' area line by line with no cursor (the rest form); after them
+  one record per bound row in its cursor form — a level-0 FILL of its lines, then its picture. Every picture is the
+  phone's own paint of the box cropped to its ink, and the cursor's paint is checked to differ from the rest only inside
+  its own row; so a notch's END is the phone's paint at the moved cursor. **The program** (one, both entries name it: the step is in the parameters; a new
+  shape — `make_vectors.py` gives its vector's inputs, the fork fills the expectations): two tracks over the rows' area
+  at the box's plane (0: a focused box); the first a level-0 backdrop and one ROWS segment drawing every line at rest
+  (m the lines in sight, from 0); the second, inside it, one ROWS segment of m 1 — the press's shape — whose first row
+  is the entering row's cursor form (kind 3, arg the step plus the lines in sight) at its top (kind 1, arg 0), one
+  step at level 15. The leaving row is drawn at rest, the entering row in its cursor form; nothing else of the box
+  moves (`MOTION.md` P5). **The edges are the phone's:** a notch past the first or last bound row — onto the body's
+  hidden lines, a stop of a row taller than the pan, a row partly in sight, the wrap onto Done — is the list's edge,
+  drawn by the phone; where its pan moved, the list is staged again. Any row's picture changed (a row's words — the card
+  row's among them, which change in place when the card is not here or cannot open, and when it arrives —, a tick, the
+  typed line, Done lit) is a new staging, the list withdrawn until it is counted: the block is keyed on the ask, its
+  rows' words as wrapped, the picked set, whether Done takes an answer, the layout and the pan's top. After a tick, a
+  card row's new words or a pan move the rows are staged again (a CLEAR and one write of about 2,000 B), and a notch in
+  that time waits for it, about 0.29 s at 6.9 KB/s (modeled from the journal's measured link rate; not measured on the
+  glasses). **Where it lies:** a holder in the resident map (below), placed and evicting as a window's list; it leaves
+  the map with its ask.
 - **Resident lists** (a window's list, at stage 6). *The area* is the bytes of Main's region from the END of Main's staging
   to the wheel block's base (the region's start while Main has no staging there; the place reserved for the block while
   it is not placed): both bounds are read from the layouts in force each time, and neither is a constant of the map.
@@ -3560,7 +3593,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate and modeled on the phone, bit 17 not built)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble and Fire; bit 17 not built)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,
@@ -4525,7 +4558,7 @@ plane (a line with a point behind it is skipped); per-effect options; scroll for
 Lightning (D23); a run-time logo trace; TILES in a bound program (OWN only; bound programs stay absolute); a RETARGET of
 either verb; Arc's bolt outside the band; a flag bit, telemetry field, reason or ladder stage for §13.
 
-## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built but for bit 20's decay, which the fork's candidate carries)
+## 14. The row effects (contract 2026-12-01, the animations' third engine family; not built but for bit 20's decay, which the fork's candidate carries and the phone models and offers as Trails)
 
 §14 is the contract for the row family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md` D23,
 D25, D28; the design `private/build087/ANIM-B1-spec.md` §2.6–§2.8 and `ANIM-B2-spec.md` §3's Shimmer and Dust scroll):
@@ -4804,9 +4837,15 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
 - **Trails** (Adam's "Phosphor trails": one row in the Scroll tier's sub menu, `MOTION.md` §7's amendment; its default
   is his, D28 — off until he has seen a sequence): with the row on, bit 20 reported and stage 5 or above, every list track the phone would give a
   level-0 backdrop gets 0x22 instead, with one (f, s) constant (10, 1 to start; his look on the six-notch clip); the tracks
-  that lie inside it keep backdrop none. A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
+  that lie inside it keep backdrop none, and a level-0 track inside another takes none, so each pixel passes D once a step
+  (Matrix: its whole-list WAIT track alone, its rows and the band's rows inside it none, the columns the band's rects reach
+  past it, where the planes differ, a decay track of their own drawing the band). A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
   leaves the trail (at step T it lands over the level-0 fill, so END is unchanged). Every Scroll effect takes it,
-  including Arc's bolt (§13.12) and the four below.
+  including Arc's bolt (§13.12) and the four below, where its pan is a version-2 program: every window's list at stage
+  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every text-row pan at stage 6. Main's
+  version-1 picture pans at stage 5 (None, Depth, Slide, Fall, Flip's height turn) play as they are, and the press and
+  the wheel's drum take none. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
+  off), (10, 1) (`ScrollEffects.TRAILS`).
 - **Split-flap, Shimmer, the Dust scroll and Drum** are `ScrollEffect` entries (Global and each app's row, one effect an
   app, never random), offered on text rows only — their bit reported, stage 6 or above, Global `Cached text` on (§8.9).
   Where a list is drawn as pictures they play their nearest picture form — Split-flap and Shimmer as Scramble's, the Dust
@@ -4820,8 +4859,10 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
   and each track adds its index to h0, as §8.9's pairs do, so no two notches and no two tracks shed alike. **Shimmer:**
   k, z and ℓ0 constants.
 - **The fit:** each effect's step from §14.8's figures (I) until field 9 corrects it (§7.12); where it is short, frames
-  give. **MotionSim** models the decay (from the picture its own panel holds, the path of each present included), the
-  four bits and the drum record from this text; the mirrors and the truth oracle draw them as every verb, and the oracle
+  give. As built for the decay: one rate a pixel of its tracks' areas, each pixel once, fitted to the +0.8 / 1.2 ms at 352 / 480
+  (`ListStaging.FAST_US_PER_DECAY_PX`, I); Matrix's second band track as any DRAW (one band form's walk, the band's
+  glyphs on text rows). **MotionSim** models the decay (built) and, when built, the four bits and the drum record, from this text (from
+  the picture its own panel holds, the path of each present included); the mirrors and the truth oracle draw them as every verb, and the oracle
   reads step T, which §14.3 leaves absolute.
 
 ### 14.10 The effects as designed (not normative bytes)
@@ -4838,15 +4879,16 @@ Main's bound pan at 352, P 16, T 19, Depth or Slide on text rows (§8.9's three 
 ### 14.11 Vectors: §14's part of the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
 
 Every §14 vector carries the feature sets of the builds it can run on (`0x1fffdff`, and each set a build that has its
-bits reports); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
+bits reports; the decay's carry `0x11fdff` alone today, and the second word's vectors come with the image that offers it); `make_vectors.py` adds those sets to every v3–v6 vector and to §12's and §13's, whose expectations come
 back byte-identical: nothing of §14 is reachable without its bits. Two inputs are named so that this holds:
-`make_vectors.py` 2862's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
+`make_vectors.py` 2987's backdrop 0x22 (reserved byte 0, so f = 0: 5 on a bit-20 build as on C4), and `v6-rows-fail`'s
 opt-bit steps, which are sent in forms every build refuses 5 (bits 2 and 4 with role 0, bit 5 with w0 = 0, bit 6 with
 role 1). Each vector below is played at every step; the decay's as a `"pair"` too.
 
 | vector | what it exercises |
 |---|---|
 | `v7-decay` | a ROWS pan and a DRAW strip pan (opt bit 4) with 0x22 at every step on the engine's refresh: each step's unpainted pixels D(the last step's); (f, s) = (10, 1), (15, 0), (1, 15); odd area edges; a per-lens track; step T and END equal to the same program with a level-0 backdrop (the runner compares the CRCs); a played program (its END a level-0 fill) and a bound fire with its COMMIT and a DISCARD; a none-backdrop track inside it; a done instance's last pose under the area, closed by the PLAY or the fire |
+| `v7-decay-order`, `v7-decay-budget` | 0x22's refusals in §14.8's order on builds with and without bit 20, and its 3·A term at the cap and one unit over (12) — this stage's own files; `v7-rows-order` and `-budget` keep the other bits' cases |
 | `v7-decay-fold` | the same program on two wake schedules, every step and with steps folded (each schedule's pixels pinned); a phone frame mid-notch (its step a level-0 fill, the next refresh's trail from it); a step drawn again on the direct path; a phone message's present that lost the claim, where the host can make one fail (the next refresh decays the shadow's picture); a RETARGET of a DRAW-only program mid-motion; equal at T on every schedule |
 | `v7-rows-flap` | role 1 over role 2 at one area with `flap`, N 0, 1, an even and an odd N ≥ 3, every step 0..n, with and without `box`, Lt 0 and 9; pens equal and different; a kerned pair and adv ≤ 0 (no tile); code 32 in a row and a noise code 32 (the tile by phase); a glyph with no partner each way; band heights odd and even (the hinge row); a row partly outside the area; lvl eased; step n equal to the pair without `flap`; n − N = 2 taken, 1 refused (12) |
 | `v7-rows-sparkle` | k 1 and 8, z 1 and 4, ℓ0 0 and 15; dots at the box's edges clipped; over a lit glyph (max); with `box`; adv ≤ 0 (no dots); a code 32 in a row, and a place whose other row has code 32 (no dots from the row with the space); N 0; the alphabet's off4 0xFFFF and outside the cache (taken); step n equal to the pair without sparkle |

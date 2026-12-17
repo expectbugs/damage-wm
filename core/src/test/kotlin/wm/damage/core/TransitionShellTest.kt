@@ -576,6 +576,45 @@ class TransitionShellTest {
     /** RIGHT's images since recording began, decoded. */
     private fun right(r: Rig): List<ByteArray> = r.images.filter { it.startsWith("R ") }.map { bytes(it.substring(2)) }
 
+    /**
+     * §12.11's offer gate at the act: on C3's features (0xdff) a checked Melt leaves the pick with its reason and the
+     * tier's default plays, the stored check kept; on the candidate image's (0x11fdff) Melt, Wobble and Fire each play,
+     * nothing refused or left out.
+     */
+    @Test
+    fun theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2(): Unit = virtualTest {
+        Rig(stage = 5).let { r -> try {
+            r.up(only("melt", "fire"))
+            selectAndSettle(r)
+            val n = r.notes("transition")
+            assertTrue(n.any { it.startsWith("left out of this act's pick: ") && "Melt (not offered: it needs DamageCaps bit 14, this session reports 0xdff)" in it &&
+                "Fire (not offered: it needs DamageCaps bits 14 and 16, this session reports 0xdff)" in it }, "$n")
+            assertTrue(n.any { it.startsWith("owed: Select Depth") }, "the default plays: $n")
+            assertEquals(listOf("melt", "fire"), r.onLoop { r.shell.settings.effectsOf(Tier.SELECT) }, "the stored checks are kept")
+        } finally { r.close() } }
+        for (e in listOf("Melt", "Wobble", "Fire")) Rig(features = 0x11fdff, stage = 5).let { r -> try {
+            r.up(only(e.lowercase()))
+            selectAndSettle(r)
+            val n = r.notes("transition")
+            assertTrue(n.any { it.startsWith("owed: Select $e over") }, "$e plays: $n")
+            assertTrue(n.none { "refused" in it || "left out" in it }, "$e: $n")
+        } finally { r.close() } }
+        // the journal names the form that plays: a Back plays Melt's forward form, and the line of an act whose pick left
+        // Fire out (bit 14 without bit 16) names that form too
+        Rig(features = 0xdff or wm.damage.core.wire.DamageMsg.FEATURE_FLOW, stage = 5).let { r -> try {
+            r.up(only("melt", "fire"))
+            selectAndSettle(r)
+            r.doubleTap()
+            r.until("back on Main") { r.onLoop { r.shell.currentWindowId() } == null }
+            r.until("the Back ends") { r.notes("transition").count { it.startsWith("owed: ") } == 2 && r.onLoop { r.shell.transitionPhaseForTest() } == null }
+            r.settle("Back")
+            val n = r.notes("transition")
+            assertTrue(n.any { it.startsWith("owed: Back Melt over") }, "the Back's forward form: $n")
+            assertTrue(n.any { it.startsWith("left out of this act's pick: Fire (") && it.endsWith(" — Back Melt plays") }, "$n")
+            assertTrue(n.none { "reversed" in it }, "no line names a reversed form: $n")
+        } finally { r.close() } }
+    }
+
     private suspend fun selectAndSettle(r: Rig) {
         r.tap()
         r.until("w0 opens") { r.onLoop { r.shell.currentWindowId() } == "w0" }
@@ -754,7 +793,7 @@ class TransitionShellTest {
             val imgs = right(r)
             assertTrue(imgs.any { img -> subs(img).let { s -> s.size == 2 && closeOf(s[0], 2) && closeOf(s[1], 3) } }, "CLOSE 2 and CLOSE 3 in one image")
             val t = wm.damage.core.motion.Transitions.timing(450, 10)
-            assertTrue(took >= 2 * t.halfMs, "the deadline is past the nominal end: $took ms")
+            assertTrue(took >= t.wholeMs, "the deadline is past the nominal end: $took ms")
             r.assertOracle("after the deadline")
         } finally { r.close() }
     }

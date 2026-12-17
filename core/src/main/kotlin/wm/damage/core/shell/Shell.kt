@@ -1116,7 +1116,9 @@ class Shell(
                 bindBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_BIND != 0 },
                 motionHint = { motionHint() },
                 scrollPlays = { scrollPlaysWords() },
+                trailsWhere = { mainList.motionInForce().let { m -> wm.damage.core.motion.ScrollEffects.mainTrailsWords(m, mainPlays(m)) } },
                 effectsInForce = { transport.state.value.effects },
+                effectFeatures = { transport.state.value.damageFeatures },
                 pulseBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 },
                 pulseWhy = { pulseHeld(transport.state.value) ?: pulseChain.why ?: "" })
             register(settingsWindow)
@@ -2374,7 +2376,10 @@ class Shell(
 
         /** Build ANIM (AV, AW.1): the motion the `Animations` rows ask for. */
         override fun motionInForce() = ListStaging.ScrollMotion(settings.scrollLength, settings.frames,
-            wm.damage.core.motion.ScrollEffect.byId(settings.scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT)
+            wm.damage.core.motion.ScrollEffect.byId(settings.scrollEffect) ?: wm.damage.core.motion.ScrollEffect.DEFAULT,
+            // `FIRMWARE.md` §14.9: Trails only with the row on and DamageCaps bit 20 reported (stage 5 is the pans' own gate)
+            trails = settings.scrollTrails && transport.state.value.let { st -> st.damageContract >= wm.damage.core.wire.DamageMsg.CONTRACT &&
+                st.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_DECAY != 0 })
     }
 
     /**
@@ -3104,7 +3109,7 @@ class Shell(
      *  row; which list holds slot 0 ("main", "window" or null: [slot0]); the window list's measured window. */
     internal val windowListBinding: ListBinding get() = windowList.listBind
     internal fun windowBoundForTest(): Pair<wm.damage.core.local.BoundList?, Int> = windowList.surface.bound() to windowList.surface.row()
-    internal fun slot0ForTest(): String? = when (slot0List()) { mainList.listNo -> "main"; windowList.listNo -> "window"; WHEEL_LIST -> "wheel"; else -> null }
+    internal fun slot0ForTest(): String? = when (slot0List()) { mainList.listNo -> "main"; windowList.listNo -> "window"; WHEEL_LIST -> "wheel"; ASK_LIST -> "ask"; else -> null }
     /** Tests (on the loop): what the wheel offers and its row; whether a burst is open and the preview's key. */
     internal fun wheelBoundForTest(): Pair<wm.damage.core.local.BoundList?, Int> = wheelBind.offered to wheelBind.row()
     internal fun previewForTest(): Pair<Boolean, String?> = local.burstOpen to previewPainted
@@ -3648,11 +3653,12 @@ class Shell(
 
     /** What the `Scroll effect` row adds — "plays Slide" while Crush's fallback plays, "plays its height turn"
      *  for Flip's — from the staging made for the rows in force, or before one from the link state; "" otherwise. */
-    private fun scrollPlaysWords(): String {
-        val m = mainList.motionInForce()
+    private fun scrollPlaysWords(): String = mainList.motionInForce().let { m -> mainPlays(m).words(m.effect) }
+
+    /** What plays on Main for [m]: the staging's pans where it was made for [m]'s effect, else from the link state. */
+    private fun mainPlays(m: ListStaging.ScrollMotion): wm.damage.core.motion.ScrollEffects.Plays {
         val ms = mainList.listBind.staging
-        val p = if (ms != null && ms.motion?.effect == m.effect) ms.plays else wm.damage.core.motion.ScrollEffects.playsAt(m.effect, transport.state.value.effects)
-        return p.words(m.effect)
+        return if (ms != null && ms.motion?.effect == m.effect) ms.plays else wm.damage.core.motion.ScrollEffects.playsAt(m.effect, transport.state.value.effects)
     }
 
     /**
@@ -3821,6 +3827,44 @@ class Shell(
         }
     }
     internal val wheelBind = WheelBind()
+
+    // ------------------------------------------------------ an ask's rows bound (`FIRMWARE.md` §8.9 "An ask's rows")
+    /**
+     * A focused ask's rows wholly in sight, bound on the glasses as list [ASK_LIST] in slot 0 at ladder stage 6 — the rules'
+     * surface for it. [block] is its staging (in Main's region, a holder of the resident map; [motion.AskRows]), [record] its
+     * stage-lane write, [key] what it was painted for, [rows] the ask's rows it binds; [offered] the list the poll offers
+     * while the ask is in front ([askInFront]) and the block is counted; [row] the cursor as the list's index, [setRow] the
+     * cursor set there with no phone frames. Its functions: ShellNotices.kt. Loop-confined; offered again only after a
+     * session start's count.
+     */
+    internal inner class AskBind : wm.damage.core.local.BoundSurface {
+        var offered: wm.damage.core.local.BoundList? = null
+        var block: wm.damage.core.motion.AskRows? = null
+        var record: StagedRecord? = null
+        var key: AskKey? = null
+        var rows: IntRange = IntRange.EMPTY
+        /** The list built for [block] (its mark one more than the last block's). */
+        var list: wm.damage.core.local.BoundList? = null
+        var mark = 0
+        var serial = 0
+        /** The key a staging was refused for, and the note said for it (once a change). */
+        var refusedFor: AskKey? = null
+        var refusalSaid: String? = null
+        override fun bound(): wm.damage.core.local.BoundList? = offered
+        override fun row(): Int = if (askInFront() && notifications.row in rows) notifications.row - rows.first else -1
+        override fun setRow(row: Int) = notifications.setRowLocal(rows.first + row)
+    }
+    internal val askBind = AskBind()
+
+    /** What an ask's block is painted for: its notice by identity, its rows' words as wrapped (the card row's words, a
+     *  choice's label, the text row with its typed line, Done), its picked set (the marks), whether Done takes an answer
+     *  (Done dim or not), the layout and the pan's top — every input of the box's paint inside the rows' area. */
+    internal class AskKey(val n: Notifications.Notice, val words: List<List<String>>, val picked: Set<String>, val answerable: Boolean,
+                          val layout: Layout, val top: Int) {
+        override fun equals(other: Any?) = other is AskKey && other.n === n && other.words == words && other.picked == picked &&
+            other.answerable == answerable && other.layout == layout && other.top == top
+        override fun hashCode() = System.identityHashCode(n) * 31 + words.hashCode() * 7 + picked.hashCode() * 3 + top
+    }
 
     /** The open the `wheel` note is about: the chord's time (0: none open), when it was bound (−1: not yet), why it was not
      *  offered at its first poll, and its notches — adopted from the glasses and drawn by the phone. */
@@ -4623,6 +4667,10 @@ class Shell(
          *  tap entry is the rules' own number for a list that stages none (`LocalRules.tapEntry`: 0). */
         const val WHEEL_LIST = 2
         val WHEEL_ENTRIES: IntArray get() = intArrayOf(6, 7)
+        /** An ask's rows' glasses list and its entries (down, up, the report-only tap): a window's list's numbers, one bound
+         *  at a time (`FIRMWARE.md` §6.7). */
+        const val ASK_LIST = 3
+        val ASK_ENTRIES: IntArray get() = intArrayOf(3, 4, 5)
         const val PERIOD_MARGIN_MEASURED = 1.10
         /** A lowering waits this long with no input, and goes only by this many ticks or more. */
         const val PERIOD_QUIET_MS = 5_000L

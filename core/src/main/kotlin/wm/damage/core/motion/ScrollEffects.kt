@@ -97,6 +97,25 @@ object ScrollEffects {
     /** Fall's overshoot at step T − 1, in percent of the travel (a pitch for the rows, the band's height for the band). */
     const val FALL_OVERSHOOT_PCT = 6
 
+    /** Trails' backdrop (`FIRMWARE.md` §14.9, "Phosphor trails"): the decay 0x22 at one (f, s) — (10, 1) to start, so a
+     *  level steps 15 → 8 → 4 → 1 → 0 (§14.2's D), three steps of afterglow; his look on the six-notch clip decides it. */
+    val TRAILS = Motion.Backdrop.Decay(10, 1)
+
+    /** DRAW's opt bit 4, transparent: a source 0 is not drawn (`FIRMWARE.md` §7.4). */
+    private const val OPT_TRANSPARENT = 0x10
+
+    /** A version-2 pan's list ground (`FIRMWARE.md` §14.9): [backdrop] for every list track that would be level 0 — [TRAILS]
+     *  with Trails in force, else level 0 (a track inside one keeps backdrop none) — and [opt] for every picture such a
+     *  track DRAWs: bit 4 with Trails, so the picture's ground leaves the trail (at step T it lands over the level-0 fill:
+     *  END is unchanged). [inner] for a list track that would be level 0 inside another (Matrix's rows and band inside its
+     *  whole-list WAIT track): none with Trails, so each pixel passes D once a step (§14.2: the decay track paints its whole
+     *  area), level 0 without. */
+    private class Ground(trails: Boolean) {
+        val backdrop: Motion.Backdrop = if (trails) TRAILS else Motion.Backdrop.Level(0)
+        val inner: Motion.Backdrop = if (trails) Motion.Backdrop.None else Motion.Backdrop.Level(0)
+        val opt: Int = if (trails) OPT_TRANSPARENT else 0
+    }
+
     /** What is staged that every pan draws from: the list's [layout], its plane [listD] and its band's [bandD], a band
      *  form's record (any: P1 and P2 name the real one; none on a window list), [records] every record a parameter may
      *  name, and the staging's [form]. */
@@ -119,7 +138,14 @@ object ScrollEffects {
      * Flip, Depth for Matrix. Every other effect plays itself in version 1 on Main (a window list's every form is version
      * 2, [playsFor]). [why] says why a fallback plays (null when the effect plays itself).
      */
-    data class Plays(val effect: ScrollEffect, val v2: Boolean, val why: String? = null) {
+    data class Plays(val effect: ScrollEffect, val v2: Boolean, val why: String? = null,
+                     /** Trails in force on these pans (`FIRMWARE.md` §14.9): the motion asks it ([ListStaging.ScrollMotion.trails]: the row
+                      *  on, DamageCaps bit 20 reported) and the pans are version 2 — never on a version-1 form ([trailed]). */
+                     val trails: Boolean = false) {
+        /** These pans with Trails where [on] and they are version 2 (a version-1 record refuses the decay, §14.2: 5) —
+         *  Main's picture pans below Crush, Flip, Matrix and Scramble play as they are. */
+        fun trailed(on: Boolean): Plays = if (on && v2) copy(trails = true) else this
+
         /** The words the `Scroll effect` row adds for [asked] when this is not its own program ("" when it is). */
         fun words(asked: ScrollEffect): String = when {
             asked == ScrollEffect.FLIP && effect == ScrollEffect.FLIP -> if (v2) "" else "plays its height turn"
@@ -253,6 +279,17 @@ object ScrollEffects {
             (if (e == ScrollEffect.SCRAMBLE) (l.rowsAbove + l.rowsBelow) * l.rowH * rowW + 2 * bandH * (rowW + kotlin.math.abs(listD - bandD)) else 0)
     }
 
+    /** The pixels one step of a pan passes through the decay's byte table per lens with Trails in force
+     *  (`FIRMWARE.md` §14.2: a decay track paints its whole area), each once: the rows above and below the band and the
+     *  band's rects — every effect's decay tracks lie over exactly these (one band track: the second of Slide, Fall and
+     *  Crush, and Scramble's cell tracks, are backdrop none; Matrix's whole-list WAIT track and the band's columns past it,
+     *  its rows and band inside taking none); the fit's decay term ([ListStaging.FAST_US_PER_DECAY_PX]). */
+    fun decayPx(l: Layout, listD: Int, bandD: Int, form: ListForm = ListForm.MAIN_BANDS): Int {
+        val rowW = l.content.w - Layout.RAIL_W
+        val bandH = if (form == ListForm.STRIP_WINDOWS) l.lens.h - 2 * ContentKit.LENS_RULE else l.lens.h
+        return (l.rowsAbove + l.rowsBelow) * l.rowH * rowW + bandH * (rowW + kotlin.math.abs(listD - bandD))
+    }
+
     /** The bytes one step of [e]'s pan decodes at [l] on the fast DRAW path (`FIRMWARE.md` §7.12: each DRAW of a record
      *  decodes from its kept start to the last source row its output inside the area takes): k + 1 strip rows for each
      *  of the two row tracks (a step between two places shows parts of k + 1 rows) and one band form per band track
@@ -296,8 +333,10 @@ object ScrollEffects {
         val e = p.effect
         val area = areaPx(e, l, listD, bandD, form)
         val m = if (e == ScrollEffect.NONE) motion.copy(frames = 0) else motion
-        val pt = if (stage5) ListStaging.timingOf(ListStaging.fastStepMs(area, walkBytes(e, l, form), pixelPx(p, l, listD, bandD), rainCells(e, l),
-            if (e == ScrollEffect.SCRAMBLE) cells else 0), m) else ListStaging.timing(area, m)
+        // Matrix's band drawn again past its WAIT track with Trails: one band form more decoded a step ([bandPast])
+        val walk = walkBytes(e, l, form) + (if (bandPast(p, listD, bandD)) ListStaging.FAST_BAND_FORM_BYTES else 0)
+        val pt = if (stage5) ListStaging.timingOf(ListStaging.fastStepMs(area, walk, pixelPx(p, l, listD, bandD), rainCells(e, l),
+            if (e == ScrollEffect.SCRAMBLE) cells else 0, decayPx = if (p.trails) decayPx(l, listD, bandD, form) else 0), m) else ListStaging.timing(area, m)
         return if (e == ScrollEffect.NONE) pt.first to 1 else pt
     }
 
@@ -362,11 +401,11 @@ object ScrollEffects {
         val e = p.effect
         if (p.v2 && fx == null) throw LintError("§7.11: ${e.word}'s version-2 pans are built only through the gate (EFFECTS in force)")
         if (s.form == ListForm.STRIP_WINDOWS) return windowPan(e, s, strip, kA, kB, step, t, at4, tables,
-            fx ?: throw LintError("§7.11: a window list's pans are version 2 (source windows), built only through the gate (EFFECTS in force)"))
-        if (e == ScrollEffect.CRUSH) return crush(s, strip, kA, kB, step, t, at4, tables, fx!!)
-        if (e == ScrollEffect.MATRIX) return matrix(s, strip, kA, kB, step, t, at4, fx ?: throw LintError("§7.11: Matrix's pans are version 2, built only through the gate (EFFECTS in force)"))
-        if (e == ScrollEffect.SCRAMBLE) return scramble(s, strip, kA, kB, step, t, at4, fx ?: throw LintError("§7.11: Scramble's pans are version 2, built only through the gate (EFFECTS in force)"))
-        if (e == ScrollEffect.FLIP) return flip(p.v2, s, strip, kA, kB, step, t, at4, tables, fx)
+            fx ?: throw LintError("§7.11: a window list's pans are version 2 (source windows), built only through the gate (EFFECTS in force)"), p.trails)
+        if (e == ScrollEffect.CRUSH) return crush(s, strip, kA, kB, step, t, at4, tables, fx!!, p.trails)
+        if (e == ScrollEffect.MATRIX) return matrix(s, strip, kA, kB, step, t, at4, fx ?: throw LintError("§7.11: Matrix's pans are version 2, built only through the gate (EFFECTS in force)"), p.trails)
+        if (e == ScrollEffect.SCRAMBLE) return scramble(s, strip, kA, kB, step, t, at4, fx ?: throw LintError("§7.11: Scramble's pans are version 2, built only through the gate (EFFECTS in force)"), p.trails)
+        if (e == ScrollEffect.FLIP) return flip(p.v2, s, strip, kA, kB, step, t, at4, tables, fx, p.trails)
         val l = s.layout
         val cx = l.content.x
         val rowW = l.content.w - Layout.RAIL_W
@@ -440,9 +479,10 @@ object ScrollEffects {
      * line (pinned at every cursor both ways, four heights, ring and plain); the real band follows one held flush after.
      */
     private fun windowPan(e: ScrollEffect, s: Staged, strip: Motion.Source.Record, kA: Int, kB: Int, step: Int, t: Int, at4: Int,
-                          tables: List<Motion.Ease.Table>, fx: Motion.Effects): MotionProgram {
+                          tables: List<Motion.Ease.Table>, fx: Motion.Effects, trails: Boolean): MotionProgram {
         if (e !in WINDOW_EFFECTS) throw LintError("${e.word} has no window-list form yet (${WINDOW_EFFECTS.joinToString { it.word }} only)")
         val l = s.layout
+        val g = Ground(trails)
         val r = Rects(l, kA, kB, s.listD, s.bandD)
         val cx = r.cx; val dL = s.listD; val dB = s.bandD; val rowH = l.rowH
         val shift = dL - dB
@@ -459,30 +499,30 @@ object ScrollEffects {
         val y1 = l.lens.y - kA * rowH - (if (step < 0) rowH else 0)
         val bandY = l.lens.y + BAND_ROW_DY
         return Motion.program2(at4, fx, records = s.records) {
-            track(r.aL, r.aR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = y1, dy = -step * rowH, ease = ease, n = n, windowRows = rows, prefs = window)
+            track(r.aL, r.aR, g.backdrop) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = y1, dy = -step * rowH, ease = ease, n = n, windowRows = rows, prefs = window, opt = g.opt)
             }
-            track(r.bL, r.bR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = y1 + l.lens.h - rowH, dy = -step * rowH, ease = ease, n = n, windowRows = rows, prefs = window)
+            track(r.bL, r.bR, g.backdrop) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = y1 + l.lens.h - rowH, dy = -step * rowH, ease = ease, n = n, windowRows = rows, prefs = window, opt = g.opt)
             }
             val leaving = listOf(Motion.Pref(2, Motion.Field.AUX0))
             val entering = listOf(Motion.Pref(1, Motion.Field.AUX0))
             when (e) {
-                ScrollEffect.DEPTH -> track(r.wL, r.wR, Motion.Backdrop.Level(0)) {
+                ScrollEffect.DEPTH -> track(r.wL, r.wR, g.backdrop) {
                     val swap = ListStaging.swapOf(t)
                     draw(strip, x = cx - dB, xR = cx + dB, y = bandY, dx = -shift, dxR = shift, lvl0 = 15, lvl1 = MainPan.LVL_BACK, ease = ease, n = swap,
-                        windowRows = rowH, prefs = leaving)
+                        windowRows = rowH, prefs = leaving, opt = g.opt)
                     draw(strip, x = cx - dL, xR = cx + dL, y = bandY, dx = shift, dxR = -shift, lvl0 = MainPan.LVL_BACK, lvl1 = 15, ease = ease, n = t - swap,
-                        windowRows = rowH, prefs = entering)
+                        windowRows = rowH, prefs = entering, opt = g.opt)
                 }
-                ScrollEffect.NONE -> track(r.wL, r.wR, Motion.Backdrop.Level(0)) {
-                    draw(strip, x = cx - dB, xR = cx + dB, y = bandY, n = 1, windowRows = rowH, prefs = entering)
+                ScrollEffect.NONE -> track(r.wL, r.wR, g.backdrop) {
+                    draw(strip, x = cx - dB, xR = cx + dB, y = bandY, n = 1, windowRows = rowH, prefs = entering, opt = g.opt)
                 }
                 else -> {
                     // Slide and Fall: the leaving row slides out of the band and the entering one in from the notch's side,
                     // one eased offset of the band's height for both (Main's two speeds)
-                    track(r.wL, r.wR, Motion.Backdrop.Level(0)) {
-                        draw(strip, x = cx - dB, xR = cx + dB, y = bandY, dy = -step * l.lens.h, ease = ease, n = t, windowRows = rowH, prefs = leaving)
+                    track(r.wL, r.wR, g.backdrop) {
+                        draw(strip, x = cx - dB, xR = cx + dB, y = bandY, dy = -step * l.lens.h, ease = ease, n = t, windowRows = rowH, prefs = leaving, opt = g.opt)
                     }
                     track(r.wL, r.wR, Motion.Backdrop.None) {
                         draw(strip, x = cx - dB, xR = cx + dB, y = bandY + step * l.lens.h, dy = -step * l.lens.h, ease = ease, n = t, windowRows = rowH, prefs = entering)
@@ -510,6 +550,11 @@ object ScrollEffects {
         val nL = Rect(cx - maxOf(listD, bandD), l.lens.y, bandW, l.lens.h); val nR = Rect(cx + minOf(listD, bandD), l.lens.y, bandW, l.lens.h)
         /** Matrix's whole-list area ([rainH] tall: the rows above, the band, the rows below), where its T0 and its rain lie. */
         val allL = Rect(cx - listD, l.lens.y - kA * l.rowH, rowW, (kA + kB) * l.rowH + l.lens.h); val allR = Rect(cx + listD, allL.y, allL.w, allL.h)
+        /** The band's rows inside Matrix's whole-list area ([inL], [inR]), and the |listD − bandD| columns its rects reach
+         *  past that area on the band plane's side ([pastL], [pastR]; null where the two planes are one). */
+        val inL = Rect(allL.x, l.lens.y, rowW, l.lens.h); val inR = Rect(allR.x, l.lens.y, rowW, l.lens.h)
+        val pastL: Rect? = if (bandW == rowW) null else Rect(if (nL.x < allL.x) nL.x else allL.right, l.lens.y, bandW - rowW, l.lens.h)
+        val pastR: Rect? = if (bandW == rowW) null else Rect(if (nR.x < allR.x) nR.x else allR.right, l.lens.y, bandW - rowW, l.lens.h)
         /** A window list's band area — Depth's band rects less the band's two rules. */
         val wL = Rect(nL.x, l.lens.y + ContentKit.LENS_RULE, bandW, l.lens.h - 2 * ContentKit.LENS_RULE)
         val wR = Rect(nR.x, l.lens.y + ContentKit.LENS_RULE, bandW, l.lens.h - 2 * ContentKit.LENS_RULE)
@@ -536,8 +581,9 @@ object ScrollEffects {
      * end), so they carry no trailing WAIT (120 B a pan).
      */
     private fun crush(s: Staged, strip: Motion.Source.Record, kA: Int, kB: Int, step: Int, t: Int, at4: Int,
-                      tables: List<Motion.Ease.Table>, fx: Motion.Effects): MotionProgram {
+                      tables: List<Motion.Ease.Table>, fx: Motion.Effects, trails: Boolean): MotionProgram {
         val l = s.layout
+        val g = Ground(trails)
         val r = Rects(l, kA, kB, s.listD, s.bandD)
         val cx = r.cx; val dL = s.listD; val dB = s.bandD; val rowH = l.rowH
         val n1 = halfStep(t); val n2 = t - n1
@@ -549,18 +595,18 @@ object ScrollEffects {
         val window = listOf(Motion.Pref(0, Motion.Field.AUX0))
         val leaving = listOf(Motion.Pref(3, Motion.Field.AUX0))
         return Motion.program2(at4, fx, records = s.records) {
-            track(eL, eR, Motion.Backdrop.Level(0)) {
+            track(eL, eR, g.backdrop) {
                 draw(strip, x = cx - dL, xR = cx + dL, y = if (down) l.lens.bottom - (kA + 1) * rowH else l.lens.y - (kA + 1) * rowH,
-                    dy = -step * rowH, ease = e1, n = n1, windowRows = (if (down) kA + kB + 2 else kA + 1) * rowH, prefs = window)
+                    dy = -step * rowH, ease = e1, n = n1, windowRows = (if (down) kA + kB + 2 else kA + 1) * rowH, prefs = window, opt = g.opt)
             }
-            track(fL, fR, Motion.Backdrop.Level(0)) {
+            track(fL, fR, g.backdrop) {
                 wait(n1)
                 draw(strip, x = cx - dL, xR = cx + dL, y = if (down) l.lens.y - kA * rowH else l.lens.bottom - (kA + 2) * rowH,
-                    dy = -step * rowH, ease = e2, n = n2, windowRows = (if (down) kA + 1 else kA + kB + 2) * rowH, prefs = window)
+                    dy = -step * rowH, ease = e2, n = n2, windowRows = (if (down) kA + 1 else kA + kB + 2) * rowH, prefs = window, opt = g.opt)
             }
-            track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
+            track(r.nL, r.nR, g.backdrop) {
                 draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, h0 = l.lens.h, h1 = 1, anchor = if (down) 0 else 2,
-                    ease = e1, n = n1, prefs = listOf(Motion.Pref(2, Motion.Field.SRC)))
+                    ease = e1, n = n1, prefs = listOf(Motion.Pref(2, Motion.Field.SRC)), opt = g.opt)
             }
             track(r.nL, r.nR, Motion.Backdrop.None) {
                 draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y + step * l.lens.h, dy = -step * l.lens.h, ease = e1, n = n1,
@@ -766,33 +812,57 @@ object ScrollEffects {
      *   lens's own S, `FIRMWARE.md` §6.4, and the two S can differ — a seed with it would give each eye its own rain). Both
      *   lenses compute P1 from the cursor, so the rain is one picture on both and differs from row to row;
      * - T4: Depth's band (P2 back and dim, then P1 forward and bright).
+     * With Trails (`FIRMWARE.md` §14.9) T0 alone takes the decay, so each pixel passes D once a step: T1, T2 take backdrop
+     * none, and the band draws in two tracks — over its rows inside W (none) and over the |listD − bandD| columns its rects
+     * reach past W ([Rects.pastL]: the decay; none where the planes are one).
      * END: at step T every head is at R + trail, so no cell is lit and reveal 0 leaves the rows — Depth's END (pinned).
      */
-    private fun matrix(s: Staged, strip: Motion.Source.Record, kA: Int, kB: Int, step: Int, t: Int, at4: Int, fx: Motion.Effects): MotionProgram {
+    private fun matrix(s: Staged, strip: Motion.Source.Record, kA: Int, kB: Int, step: Int, t: Int, at4: Int, fx: Motion.Effects, trails: Boolean): MotionProgram {
         val rain = s.recs?.rain ?: throw LintError("Matrix's rain is a record of the staging, and this staging holds none (a full staging with Matrix in force lays it)")
         val l = s.layout
+        val g = Ground(trails)
         val r = Rects(l, kA, kB, s.listD, s.bandD)
         val cx = r.cx; val dL = s.listD; val dB = s.bandD; val shift = dL - dB
         val wL = r.allL; val wR = r.allR
         val ease = Motion.Ease.easeOut
         return Motion.program2(at4, fx, records = s.records) {
-            track(wL, wR, Motion.Backdrop.Level(0)) { wait(t) }
-            track(r.aL, r.aR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(0, Motion.Field.Y)))
+            track(wL, wR, g.backdrop) { wait(t) }
+            track(r.aL, r.aR, g.inner) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(0, Motion.Field.Y)), opt = g.opt)
             }
-            track(r.bL, r.bR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(3, Motion.Field.Y)))
+            track(r.bL, r.bR, g.inner) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(3, Motion.Field.Y)), opt = g.opt)
             }
             track(wL, wR, Motion.Backdrop.None) { rain(rain, t, x = 0, xR = 0, prefs = listOf(Motion.Pref(1, Motion.Field.H0))) }
-            track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
+            val band: Motion.TrackBuilder.() -> Unit = {
                 val swap = ListStaging.swapOf(t)
                 draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, dx = -shift, dxR = shift,
-                    lvl0 = 15, lvl1 = MainPan.LVL_BACK, ease = ease, n = swap, prefs = listOf(Motion.Pref(2, Motion.Field.SRC)))
+                    lvl0 = 15, lvl1 = MainPan.LVL_BACK, ease = ease, n = swap, prefs = listOf(Motion.Pref(2, Motion.Field.SRC)), opt = g.opt)
                 draw(s.band, x = cx - dL, xR = cx + dL, y = l.lens.y, dx = shift, dxR = -shift,
-                    lvl0 = MainPan.LVL_BACK, lvl1 = 15, ease = ease, n = t - swap, prefs = listOf(Motion.Pref(1, Motion.Field.SRC)))
+                    lvl0 = MainPan.LVL_BACK, lvl1 = 15, ease = ease, n = t - swap, prefs = listOf(Motion.Pref(1, Motion.Field.SRC)), opt = g.opt)
             }
+            matrixBand(r, g, trails, band)
         }
     }
+
+    /** Matrix's band track over [r]'s band rects, with [band]'s segments: without Trails one track at level 0; with it
+     *  one over the band's rows inside the whole-list WAIT track (none: that track's decay already passed them) and one
+     *  over the columns the band reaches past it, where the planes differ (the decay). */
+    private fun Motion.ProgramBuilder.matrixBand(r: Rects, g: Ground, trails: Boolean, band: Motion.TrackBuilder.() -> Unit) {
+        if (!trails) { track(r.nL, r.nR, g.backdrop, band); return }
+        track(r.inL, r.inR, Motion.Backdrop.None, band)
+        val pL = r.pastL; val pR = r.pastR
+        if (pL != null && pR != null) track(pL, pR, g.backdrop, band)
+    }
+
+    /** What the `Trails` row adds for Main (as the `Scroll effect` row's [Plays.words]): "not on Main's <what plays> here"
+     *  while [m] asks Trails (the row on, DamageCaps bit 20) and Main's pans [p] are version 1, which take none (§14.2:
+     *  a version-1 record refuses the decay; §14.9: Main's picture pans at stage 5 play as they are); "" otherwise. */
+    fun mainTrailsWords(m: ListStaging.ScrollMotion, p: Plays): String = if (m.trails && !p.v2) "not on Main's ${p.effect.word} here" else ""
+
+    /** Where Matrix's band draws a second time with Trails ([matrixBand]: the columns past the WAIT track, the planes
+     *  apart) — the fit prices that DRAW's walk ([timing]) and its glyphs ([rowsGlyphsPerStep]). */
+    fun bandPast(p: Plays, listD: Int, bandD: Int): Boolean = p.trails && p.effect == ScrollEffect.MATRIX && listD != bandD
 
     /**
      * Scramble (`MOTION.md` §7: the rows stay in place and the letters change in
@@ -808,21 +878,22 @@ object ScrollEffects {
      * Every cell track seeded with [SCRAMBLE_SEED] alone (no tag), its levels 15. END: at step T every cell is settled
      * on its new code 32 (§7.6: no fill, no glyph), so T1–T3 alone show — Depth's END (pinned at every cursor).
      */
-    internal fun scramble(s: Staged, strip: Motion.Source.Record, kA: Int, kB: Int, step: Int, t: Int, at4: Int, fx: Motion.Effects): MotionProgram {
+    internal fun scramble(s: Staged, strip: Motion.Source.Record, kA: Int, kB: Int, step: Int, t: Int, at4: Int, fx: Motion.Effects, trails: Boolean = false): MotionProgram {
         val tb = s.recs?.cells ?: throw LintError("Scramble's cells are records of the staging, and this staging holds none (a full staging with Scramble in force lays them)")
         val l = s.layout
+        val g = Ground(trails)
         val r = Rects(l, kA, kB, s.listD, s.bandD)
         val cx = r.cx; val dL = s.listD; val dB = s.bandD
         val cursor = Motion.Pref(2, Motion.Field.AUX0)
         return Motion.program2(at4, fx, records = s.records) {
-            track(r.aL, r.aR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, n = 1, prefs = listOf(Motion.Pref(0, Motion.Field.Y)))
+            track(r.aL, r.aR, g.backdrop) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, n = 1, prefs = listOf(Motion.Pref(0, Motion.Field.Y)), opt = g.opt)
             }
-            track(r.bL, r.bR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, n = 1, prefs = listOf(Motion.Pref(3, Motion.Field.Y)))
+            track(r.bL, r.bR, g.backdrop) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, n = 1, prefs = listOf(Motion.Pref(3, Motion.Field.Y)), opt = g.opt)
             }
-            track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
-                draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, n = 1, prefs = listOf(Motion.Pref(1, Motion.Field.SRC)))
+            track(r.nL, r.nR, g.backdrop) {
+                draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, n = 1, prefs = listOf(Motion.Pref(1, Motion.Field.SRC)), opt = g.opt)
             }
             track(r.aL, r.aR, Motion.Backdrop.None) {
                 cells(tb.above.getValue(step), n = t, x = cx - dL, xR = cx + dL, seed = SCRAMBLE_SEED, prefs = listOf(cursor, Motion.Pref(0, Motion.Field.Y)))
@@ -849,31 +920,33 @@ object ScrollEffects {
      * second segment ends at the source's own size, column c of source column c — Depth's END.
      */
     private fun flip(v2: Boolean, s: Staged, strip: Motion.Source.Record, kA: Int, kB: Int, step: Int, t: Int, at4: Int,
-                     tables: List<Motion.Ease.Table>, fx: Motion.Effects?): MotionProgram {
+                     tables: List<Motion.Ease.Table>, fx: Motion.Effects?, trails: Boolean): MotionProgram {
         val l = s.layout
+        // the height turn is version 1: no decay there (§14.2)
+        val g = Ground(v2 && trails)
         val r = Rects(l, kA, kB, s.listD, s.bandD)
         val cx = r.cx; val dL = s.listD; val dB = s.bandD
         val n1 = if (v2) halfStep(t) else phase1(t); val n2 = t - n1
         if (tables.size != 2) throw LintError("Flip's band turns on its two uploaded tables")
         val ease = Motion.Ease.easeOut
         val build: Motion.ProgramBuilder.() -> Unit = {
-            track(r.aL, r.aR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(0, Motion.Field.Y)))
+            track(r.aL, r.aR, g.backdrop) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(0, Motion.Field.Y)), opt = g.opt)
             }
-            track(r.bL, r.bR, Motion.Backdrop.Level(0)) {
-                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(3, Motion.Field.Y)))
+            track(r.bL, r.bR, g.backdrop) {
+                draw(strip, x = cx - dL, xR = cx + dL, y = 0, dy = -step * l.rowH, ease = ease, n = t, prefs = listOf(Motion.Pref(3, Motion.Field.Y)), opt = g.opt)
             }
-            track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
+            track(r.nL, r.nR, g.backdrop) {
                 if (v2) {
                     draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, w0 = s.band.w, w1 = 1, hAnchor = 1, ease = tables[0], n = n1,
-                        prefs = listOf(Motion.Pref(2, Motion.Field.SRC)))
+                        prefs = listOf(Motion.Pref(2, Motion.Field.SRC)), opt = g.opt)
                     draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, w0 = 1, w1 = s.band.w, hAnchor = 1, ease = tables[1], n = n2,
-                        prefs = listOf(Motion.Pref(1, Motion.Field.SRC)))
+                        prefs = listOf(Motion.Pref(1, Motion.Field.SRC)), opt = g.opt)
                 } else {
                     draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, h0 = l.lens.h, h1 = 1, anchor = 1, ease = tables[0], n = n1,
-                        prefs = listOf(Motion.Pref(2, Motion.Field.SRC)))
+                        prefs = listOf(Motion.Pref(2, Motion.Field.SRC)), opt = g.opt)
                     draw(s.band, x = cx - dB, xR = cx + dB, y = l.lens.y, h0 = 1, h1 = l.lens.h, anchor = 1, ease = tables[1], n = n2,
-                        prefs = listOf(Motion.Pref(1, Motion.Field.SRC)))
+                        prefs = listOf(Motion.Pref(1, Motion.Field.SRC)), opt = g.opt)
                 }
             }
         }
@@ -988,8 +1061,12 @@ object ScrollEffects {
     /** The glyphs a step of [e]'s text-row pan draws at the worst cursor of either direction (modeled, from the
      *  records at rest: [TextRows.rowGlyphs], [TextRows.bandGlyphs]) — the rows each track shows over the move (Scramble:
      *  the old rows and the new ones at every place, an upper bound on what its roles draw) and the band's (Depth, None and
-     *  Matrix: one band row a step; Slide, Fall and Scramble: both). The fit's ROWS term ([rowsTiming]). */
-    fun rowsGlyphsPerStep(e: ScrollEffect, tr: TextRows, kA: Int, kB: Int, ring: Boolean): Int {
+     *  Matrix: one band row a step; Slide, Fall and Scramble: both), the band's twice where Matrix's band draws again past
+     *  its WAIT track with Trails ([bandPast], the list at [listD] and the band at [bandD]: ROWS has no horizontal cull,
+     *  §8.5). The fit's ROWS term ([rowsTiming]). */
+    fun rowsGlyphsPerStep(p: Plays, tr: TextRows, kA: Int, kB: Int, ring: Boolean, listD: Int, bandD: Int): Int {
+        val e = p.effect
+        val bandTwice = bandPast(p, listD, bandD)
         val n = tr.rowGlyphs.size
         fun g(a: IntArray, r: Int) = if (ring) a[r.mod(n)] else a.getOrElse(r) { 0 }
         return (0 until n).maxOf { c -> intArrayOf(1, -1).maxOf { d ->
@@ -998,7 +1075,7 @@ object ScrollEffects {
                 else (0..kA).sumOf { g(tr.rowGlyphs, c - kA + it - (if (d < 0) 1 else 0)) } + (0..kB).sumOf { g(tr.rowGlyphs, c + it + (if (d > 0) 1 else 0)) }
             val band = if (e == ScrollEffect.DEPTH || e == ScrollEffect.NONE || e == ScrollEffect.MATRIX) maxOf(g(tr.bandGlyphs, c), g(tr.bandGlyphs, c + d))
                 else g(tr.bandGlyphs, c) + g(tr.bandGlyphs, c + d)
-            rows + band } }
+            rows + (if (bandTwice) 2 * band else band) } }
     }
 
     /** What plays' ([p]) period (OS ticks) and steps on a text-row staging — the fast path's rule
@@ -1008,7 +1085,8 @@ object ScrollEffects {
     fun rowsTiming(p: Plays, l: Layout, listD: Int, bandD: Int, motion: ListStaging.ScrollMotion, glyphs: Int): Pair<Int, Int> {
         val e = p.effect
         val m = if (e == ScrollEffect.NONE) motion.copy(frames = 0) else motion
-        val pt = ListStaging.timingOf(ListStaging.fastStepMs(areaPx(e, l, listD, bandD), 0, rainCells = rainCells(e, l), glyphs = glyphs), m)
+        val pt = ListStaging.timingOf(ListStaging.fastStepMs(areaPx(e, l, listD, bandD), 0, rainCells = rainCells(e, l), glyphs = glyphs,
+            decayPx = if (p.trails) decayPx(l, listD, bandD) else 0), m)
         return if (e == ScrollEffect.NONE) pt.first to 1 else pt
     }
 
@@ -1035,9 +1113,12 @@ object ScrollEffects {
      * so the arriving rows alone show at rest — Main's paint at c'.
      */
     internal fun rowsPan(e: ScrollEffect, s: Staged, tr: TextRows, kA: Int, kB: Int, step: Int, t: Int, at4: Int,
-                        tables: List<Motion.Ease.Table>, fx: Motion.Effects): MotionProgram {
+                        tables: List<Motion.Ease.Table>, fx: Motion.Effects,
+                        /** Trails in force ([Plays.trails]): every level-0 track takes the decay (ROWS draws no source 0, §8.5: no opt). */
+                        trails: Boolean = false): MotionProgram {
         if (e !in ROWS_EFFECTS) throw LintError("${e.word} does not play on text rows (${ROWS_EFFECTS.joinToString { it.word }} only)")
         val l = s.layout
+        val g = Ground(trails)
         val r = Rects(l, kA, kB, s.listD, s.bandD)
         val cx = r.cx; val dL = s.listD; val dB = s.bandD; val shift = dL - dB
         fun first(i: Int) = listOf(Motion.Pref(i, Motion.Field.AUX0))
@@ -1047,7 +1128,7 @@ object ScrollEffects {
             return Motion.program2(at4, fx, records = s.records) {
                 fun pairOf(aL: Rect, aR: Rect, table: Motion.RowTable, m: Int, x: Int, xR: Int, y: Int, newP: Int, oldP: Int) {
                     val seed = SCRAMBLE_SEED + pair++
-                    track(aL, aR, Motion.Backdrop.Level(0)) {
+                    track(aL, aR, g.backdrop) {
                         rows(table, m, n = t, role = Motion.ROLE_IN, noise = nz, x = x, xR = xR, y = y, seed = seed, prefs = first(newP))
                     }
                     track(aL, aR, Motion.Backdrop.None) {
@@ -1067,29 +1148,34 @@ object ScrollEffects {
         }
         val rain = if (e != ScrollEffect.MATRIX) null else tr.faces?.rain ?: throw LintError("Matrix's rain is a record of the face block, and this staging's holds none")
         return Motion.program2(at4, fx, records = s.records) {
-            if (rain != null) track(r.allL, r.allR, Motion.Backdrop.Level(0)) { wait(t) }
-            if (kA > 0) track(r.aL, r.aR, Motion.Backdrop.Level(0)) {
+            if (rain != null) track(r.allL, r.allR, g.backdrop) { wait(t) }
+            // Matrix's rows lie inside its WAIT track ([Ground.inner])
+            val rowsBd = if (rain != null) g.inner else g.backdrop
+            if (kA > 0) track(r.aL, r.aR, rowsBd) {
                 rows(tr.rows, kA + 1, n = n, ease = ease, x = cx - dL, xR = cx + dL, y = l.lens.y - (kA + (if (step < 0) 1 else 0)) * l.rowH,
                     dy = -step * l.rowH, prefs = first(0))
             }
-            if (kB > 0) track(r.bL, r.bR, Motion.Backdrop.Level(0)) {
+            if (kB > 0) track(r.bL, r.bR, rowsBd) {
                 rows(tr.rows, kB + 1 + (if (step > 0) 1 else 0), n = n, ease = ease, x = cx - dL, xR = cx + dL, y = l.lens.bottom - l.rowH,
                     dy = -step * l.rowH, prefs = first(2))
             }
             if (rain != null) track(r.allL, r.allR, Motion.Backdrop.None) { rain(rain, t, x = 0, xR = 0, prefs = listOf(Motion.Pref(3, Motion.Field.H0))) }
             when (e) {
-                ScrollEffect.DEPTH, ScrollEffect.MATRIX -> track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
-                    val swap = ListStaging.swapOf(t)
-                    rows(tr.bands, 1, n = swap, ease = ease, x = cx - dB, xR = cx + dB, y = l.lens.y, dx = -shift, dxR = shift,
-                        lvl0 = 15, lvl1 = MainPan.LVL_BACK, prefs = first(2))
-                    rows(tr.bands, 1, n = t - swap, ease = ease, x = cx - dL, xR = cx + dL, y = l.lens.y, dx = shift, dxR = -shift,
-                        lvl0 = MainPan.LVL_BACK, lvl1 = 15, prefs = first(3))
+                ScrollEffect.DEPTH, ScrollEffect.MATRIX -> {
+                    val band: Motion.TrackBuilder.() -> Unit = {
+                        val swap = ListStaging.swapOf(t)
+                        rows(tr.bands, 1, n = swap, ease = ease, x = cx - dB, xR = cx + dB, y = l.lens.y, dx = -shift, dxR = shift,
+                            lvl0 = 15, lvl1 = MainPan.LVL_BACK, prefs = first(2))
+                        rows(tr.bands, 1, n = t - swap, ease = ease, x = cx - dL, xR = cx + dL, y = l.lens.y, dx = shift, dxR = -shift,
+                            lvl0 = MainPan.LVL_BACK, lvl1 = 15, prefs = first(3))
+                    }
+                    if (rain != null) matrixBand(r, g, trails, band) else track(r.nL, r.nR, g.backdrop, band)
                 }
-                ScrollEffect.NONE -> track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
+                ScrollEffect.NONE -> track(r.nL, r.nR, g.backdrop) {
                     rows(tr.bands, 1, n = 1, x = cx - dB, xR = cx + dB, y = l.lens.y, prefs = first(3))
                 }
                 else -> {
-                    track(r.nL, r.nR, Motion.Backdrop.Level(0)) {
+                    track(r.nL, r.nR, g.backdrop) {
                         rows(tr.bands, 1, n = t, ease = ease, x = cx - dB, xR = cx + dB, y = l.lens.y, dy = -step * l.lens.h, prefs = first(2))
                     }
                     track(r.nL, r.nR, Motion.Backdrop.None) {

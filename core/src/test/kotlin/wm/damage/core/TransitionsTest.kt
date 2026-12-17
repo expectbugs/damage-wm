@@ -92,7 +92,9 @@ class TransitionsTest {
         TransitionRehearsal.fontBytes.copyInto(cache, 0)          // C3 DM-T: what Encode's and Matrix's glyphs are drawn from
         wm.damage.core.motion.Emblem.record.copyInto(cache, EMBLEM_AT4 * 4)   // stage A1: what the Batman draws
         for ((o4, b) in p.records) b.copyInto(cache, o4 * 4)
-        val m = MotionSim(scaled = { true }, effects = { true })
+        // a §12 program (FLOW, BURN) on the model of a build with bits 14 and 16; every other on C3's
+        val v12 = p.tracks.any { t -> t.segments.any { it.verb == Motion.FLOW || it.verb == Motion.BURN } }
+        val m = MotionSim(scaled = { true }, effects = { true }, flow = { v12 }, burn = { v12 })
         val prog = m.validate(cache, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true) as? MotionSim.Prog
             ?: error("the model refuses the program the DSL built")
         return m to MotionSim.Instance(2, 0x1234, Motion.PERIOD_30HZ, p.at, prog, null, arrayOfNulls(prog.tracks.size))
@@ -141,6 +143,7 @@ class TransitionsTest {
         val pairs = (Transitions.effectsOf(Transitions.Tier.SELECT).map { Transitions.Tier.SELECT to it } + Transitions.effectsOf(Transitions.Tier.LOCK).map { Transitions.Tier.LOCK to it })
             .filter { !it.second.glyphs }                 // C3 DM-T: Encode's and Matrix's reversal has its own row
             .filter { it.second != Transitions.Effect.CRT }   // stage A1: CRT plays its own pair both ways (the dot is not a reversal)
+            .filter { !it.second.forwardOnly }                // §12.11: Melt, Wobble and Fire play their forward form (pinned below)
         val failures = ArrayList<String>()
         for ((tier, e) in pairs) {
             val fwd = buildT(e, false, area, timing, 1024, 2048)
@@ -283,11 +286,11 @@ class TransitionsTest {
         for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
             table.append("$len ms | ")
             table.append(wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.joinToString(" | ") { f ->
-                val t = Transitions.timing(len, f); "${2 * t.halfMs} (${t.steps} × ${t.period})" })
+                val t = Transitions.timing(len, f); "${t.wholeMs} (${t.steps} × ${t.period})" })
             table.append("\n")
         }
         println("X2P2 item 7, what each length and frame count plays (the same at every height):\n$table")
-        assertEquals(796L, 2 * Transitions.timing(800, 4).halfMs, "the review's example: 800 ms at 4 frames plays 796 ms since A1Y (4 × 102 a half: the frames gave), 500 before")
+        assertEquals(796L, Transitions.timing(800, 4).wholeMs, "the review's example: 800 ms at 4 frames plays 796 ms since A1Y (4 × 102 a half: the frames gave), 500 before")
     }
 
     /**
@@ -348,7 +351,7 @@ class TransitionsTest {
                     // the step fit's own period at this height (the fit's form: 0.5 ms + the measured rate per pixel)
                     val t = rule(e, len, f, h, 0, periodOf(0.5 + (ms - 0.5) * (Geometry.PANEL_W.toDouble() * h) / (640.0 * 352)))
                     if (h == 352) assertTrue(t.period * 1000.0 / 1024 >= ms * 1.10, "${e.label} at $len ms / $f: P ${t.period} under ${ms} ms + 10 %")
-                    "${if (t == base) "" else "${base.steps}×${base.period} → "}${t.steps}×${t.period} = ${2 * t.halfMs} ms"
+                    "${if (t == base) "" else "${base.steps}×${base.period} → "}${t.steps}×${t.period} = ${t.wholeMs} ms"
                 }
                 table.append("$len / ${if (f == 0) "Auto" else "$f"} | ${cells.joinToString(" | ")}\n")
             }
@@ -367,7 +370,7 @@ class TransitionsTest {
         assertEquals(Transitions.Timing(3, 128), Transitions.timingFor(Transitions.Effect.ENCODE, 800, 8, Rect(0, 0, Geometry.PANEL_W, 480), 1500))
         assertEquals(Transitions.Timing(1, 118), Transitions.timingFor(Transitions.Effect.ENCODE, 225, 0, Rect(0, 0, Geometry.PANEL_W, 480), 1600))
         // (stage A1: the Batman and CRT under Auto have their own row, `theBatmanAndCrtPlayTheirOwnFitUnderAuto_A1`)
-        for ((_, e, _) in pathPlays.filter { it.second !in setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.BATMAN, Transitions.Effect.CRT) }.distinctBy { it.second })
+        for ((_, e, _) in pathPlays.filter { it.second !in setOf(Transitions.Effect.WARP, Transitions.Effect.FLIP, Transitions.Effect.BATMAN, Transitions.Effect.CRT) && !it.second.forwardOnly }.distinctBy { it.second })
             for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) for (h in heights) {
                 val t = Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h))
                 val base = Transitions.timing(len, f)
@@ -375,7 +378,7 @@ class TransitionsTest {
                     // C4 K3b (D46 item 7): under Auto the seven are not held at 16 frames — never fewer steps than the cap
                     // gives, and the length still holds (each period rounded to whole ticks: under a ms a step, both halves)
                     assertTrue(t.steps >= base.steps, "${e.label} at $len ms, Auto: ${t.steps} steps under the cap's ${base.steps}")
-                    assertTrue(Math.abs(2.0 * t.halfMs - len) <= t.steps, "${e.label} at $len ms, Auto: ${t.steps}×${t.period} plays ${2 * t.halfMs} ms")
+                    assertTrue(Math.abs(t.wholeMs.toDouble() - len) <= t.steps, "${e.label} at $len ms, Auto: ${t.steps}×${t.period} plays ${t.wholeMs} ms")
                 } else assertEquals(base, t, "${e.label} keeps its timing")
             }
         println("X1MX2 item 3 and X2MX2 item 1, Warp's and Flip's timings (352 measured, the other heights modeled):\n$table")
@@ -393,7 +396,8 @@ class TransitionsTest {
         // K1-4a's notice box rows (the Popups tier) on a bit-10 build; at stage 5 the transition tiers go between them —
         // `MOTION.md` §7's order: Scroll, Select, Close / Back, Lock Screen, Popups (decisions BW (3)). C3 AS: the page is
         // one row per tier and each tier's rows are its sub menu
-        val scrollRows = listOf("Scroll effect", "Scroll length", "Scroll frames")
+        // and `Trails` (`FIRMWARE.md` §14.9), the tier's last row
+        val scrollRows = listOf("Scroll effect", "Scroll length", "Scroll frames", "Trails")
         val popupRows = listOf("Popup length", "Popup frames", "Popup · Unfurl", "Popup · Fade", "Popup · Slide")
         assertEquals(listOf("Scroll", "Popups"), w(false).rowsForTest("Animations").map { it.first }, "no stage 5: the scroll and notice tiers only")
         assertEquals(listOf("Scroll", "Select", "Close / Back", "Lock Screen", "Popups", "Switcher"), w(true).rowsForTest("Animations").map { it.first },
@@ -937,9 +941,11 @@ class TransitionsTest {
         val off = ArrayList<String>()
         for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
             val half = len * 1.024 / 2
+            // both halves together (a §12 effect's halves take their own steps), within a tick a step
             fun check(what: String, t: Transitions.Timing) {
-                if (t.period !in wm.damage.core.wire.CfwModes.MOTION_PERIODS || Math.abs(t.steps.toDouble() * t.period - half) > t.steps)
-                    off += "$what, $len ms / ${if (f == 0) "Auto" else "$f"}: ${t.steps} × ${t.period} plays ${2 * t.halfMs} ms"
+                val n = t.outSteps + t.steps
+                if (t.period !in wm.damage.core.wire.CfwModes.MOTION_PERIODS || Math.abs(n.toDouble() * t.period - 2 * half) > n)
+                    off += "$what, $len ms / ${if (f == 0) "Auto" else "$f"}: ${t.outSteps} + ${t.steps} × ${t.period} plays ${t.wholeMs} ms"
             }
             check("the setting's timing", Transitions.timing(len, f))
             for (e in Transitions.Effect.entries.filter { it !in fitted }) for (h in listOf(288, 352, 416, 480))
@@ -1090,5 +1096,172 @@ class TransitionsTest {
         println("K3b, Encode and Matrix under Auto (modeled):\n$taken")
         assertTrue(most > 8, "the lift takes them past the cap's 8 steps a half (the most here: $most)")
         assertTrue(refused.isEmpty(), "under Auto, ${refused.size} play(s) not taken:\n" + refused.joinToString("\n"))
+    }
+
+    // ------------------------------------------------------------- Melt, Wobble and Fire (`FIRMWARE.md` §12.11–§12.12)
+    private val twelve = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE)
+    private val heights = listOf(288, 352, 416, 480)
+
+    /** [p] walked by the model of a build reporting [flow] (bit 14) and [burn] (bit 16), its records at their offsets: the
+     *  program, or the refusal's negative code. */
+    private fun walk(p: MotionProgram, b: Transitions.Built, flow: Boolean, burn: Boolean): Any {
+        val cache = ByteArray(256 * 1024)
+        b.blob.copyInto(cache, b.at4 * 4)
+        for ((o4, r) in p.records) r.copyInto(cache, o4 * 4)
+        return MotionSim(scaled = { true }, effects = { true }, flow = { flow }, burn = { burn }).validate(cache, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true)
+    }
+
+    /** §12.10–§12.11: each effect's two halves, as the shell asks for them under `Auto` at every length and height, are
+     *  taken by the DSL and walked by the model of a build reporting 0x11fdff; on one without bit 14 both are refused (5),
+     *  and Fire's on one with bit 14 and without bit 16 — the gate is the glasses', the offer gate the phone's. */
+    @Test
+    fun theHalvesAreTakenWithTheirBitsAndRefusedWithoutThem_AK1b2() {
+        for (e in twelve) for (h in heights) for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            val b = buildT(e, false, area, Transitions.timingFor(e, len, 0, area), 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, seed = len + h)
+            for ((name, p) in listOf("out" to b.out, "in" to b.inn)) {
+                val at = "${e.label} $name at $h, $len ms"
+                assertTrue(walk(p, b, flow = true, burn = true) is MotionSim.Prog, "$at: refused at 0x11fdff")
+                assertEquals(-5, walk(p, b, flow = false, burn = false), "$at without bit 14")
+                if (e == Transitions.Effect.FIRE) assertEquals(-5, walk(p, b, flow = true, burn = false), "$at without bit 16")
+                else assertTrue(walk(p, b, flow = true, burn = false) is MotionSim.Prog, "$at: bit 14 is all it needs")
+            }
+        }
+    }
+
+    /** §12.11, at every height, length and frame count the rows reach: no out half names `new` (its vacated part and
+     *  Fire's below a level — the arriving frame is still going in), only the in half LANDs, Back and leaving the clock
+     *  play the forward form byte for byte, and both halves fit the act's 2 KiB slot and keep each under 80 % of the step
+     *  budget's cap (the share Encode and Matrix are held to at the act). */
+    @Test
+    fun noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2() {
+        var worst = 0L
+        for (e in twelve) for (h in heights) for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            val t = Transitions.timingFor(e, len, f, area)
+            val at = "${e.label} at $h, $len ms / $f"
+            val b = buildT(e, false, area, t, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, seed = 31 * len + f)
+            assertTrue(b.out.own && !b.out.land && b.inn.own && b.inn.land, "$at: the out half OWN, the in half OWN + LAND")
+            for (tr in b.out.tracks) {
+                assertTrue(!tr.usesNew && tr.backdrop !is Motion.Backdrop.New, "$at: the out half reads `new`")
+                for (sg in tr.segments) assertTrue(sg.verb == Motion.WAIT || (sg.src and 0xFF) < Motion.VACATE_NEW, "$at: the out half's verb ${sg.verb} names src 0x%x".format(sg.src))
+            }
+            assertEquals(t.outSteps, b.out.T, at); assertEquals(t.steps, b.inn.T, at)
+            val rev = buildT(e, true, area, t, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, seed = 31 * len + f)
+            assertTrue(rev.blob.contentEquals(b.blob) && rev.out.bytes.contentEquals(b.out.bytes) && rev.inn.bytes.contentEquals(b.inn.bytes), "$at: Back is not the forward form")
+            assertTrue(b.blob.size <= wm.damage.core.wire.CfwModes.TRANSITION_SLOT, "$at: ${b.blob.size} B")
+            assertTrue(b.withinShare, "$at: ${b.outCost} / ${b.inCost} u past 80 % of the cap")
+            worst = maxOf(worst, b.outCost, b.inCost)
+        }
+        println("AK1b-2: the largest half's C over every height, length and frame count: ${"%.2f".format(worst / 1e6)} M u of the ${Motion.BUDGET_CAP / 1_000_000} M cap (modeled)")
+    }
+
+    /** §12.11: "the in half carries the motion on" — it names the out half's profile (or ragged edge) and seed and starts
+     *  where the out half ended (FLOW's f0 = the out half's f1, BURN's y = its y + dy), its table goes on along the same
+     *  curve (never falling, ending at 4096); and on the model, on time and late, the panel holds the out half's last pose
+     *  until the in half and the in half lands the arriving frame. */
+    @Test
+    fun theInHalfCarriesTheOutHalfsMotionOn_AK1b2() {
+        for (e in twelve) for (h in heights) for (len in listOf(225, 450, 800)) for (f in listOf(0, 4, 10)) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            val b = buildT(e, false, area, Transitions.timingFor(e, len, f, area), 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT, seed = 0x1234)
+            val at = "${e.label} at $h, $len ms / $f"
+            val o = b.out.tracks[0].segments.single { it.verb != Motion.WAIT }
+            val i = b.inn.tracks[0].segments.first { it.verb != Motion.WAIT }
+            assertEquals(o.verb, i.verb, at)
+            assertTrue(o.profile!!.off4 == i.profile!!.off4 && o.profile!!.bytes.contentEquals(i.profile!!.bytes), "$at: one profile")
+            assertTrue((o.ease as Motion.Ease.Table).e.last() == 4096 && (i.ease as Motion.Ease.Table).nonDecreasing, "$at: the tables")
+            if (o.verb == Motion.FLOW) {
+                assertEquals(0, o.w0, "$at: the out half starts at rest"); assertEquals(o.w1, i.w0, "$at: the in half's f0 is the out half's f1")
+            } else {
+                assertEquals(Motion.BURN, o.verb, at)
+                assertEquals(0, o.y, at); assertEquals(o.y + o.dy, i.y, "$at: the in half's y is the out half's y + dy")
+                assertEquals(o.h0, i.h0, "$at: one seed"); assertEquals(0, (o.opt or i.opt) and 0x80, "$at: opt bit 7 never set")
+            }
+        }
+        for (e in twelve) for (h in listOf(352, 480)) for (late in listOf(-1, 2)) {
+            val t = Transitions.timingFor(e, 450, 0, Rect(0, 0, Geometry.PANEL_W, h))
+            val r = TransitionRehearsal.play(TransitionRehearsal.Plan(e, false, h, t, batches = 3, lateBy = late), oldScreen(), newScreen())
+            assertTrue(r.failures.isEmpty(), "${e.label} at $h, late $late: ${r.failures}")
+            val last = r.frames.last { it.label == "out ${t.outSteps}" }
+            if (late >= 0) {
+                val held = r.frames.dropWhile { it !== last }.drop(1).takeWhile { it.label != "late PLAY-AFTER" }
+                assertTrue(held.isNotEmpty(), "${e.label} at $h: no frame between the out half's end and the late PLAY-AFTER")
+                for (fr in held) assertTrue(fr.l.contentEquals(last.l) && fr.r.contentEquals(last.r), "${e.label} at $h: ${fr.label} moved off the out pose")
+            }
+        }
+    }
+
+    /** D50 item 2 and §12.12: under `Auto` the frames are the length's at the fit's period, not rounded to even — 19 at
+     *  300 ms and 28 at 450 ms at 352, Fire 18 and 27 at 480 (P 17) — split by §12.12's share (450 ms at 352: 7 + 21,
+     *  6 + 22, 7 + 21); an explicit `Frames` value is honoured; each half at least [Transitions.LEAST_STEPS], which binds
+     *  only at `Frames` 4 (modeled steps, `ANIM-B1-spec.md` §2). */
+    @Test
+    fun theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2() {
+        fun t(e: Transitions.Effect, len: Int, f: Int, h: Int) = Transitions.timingFor(e, len, f, Rect(0, 0, Geometry.PANEL_W, h))
+        assertEquals(Transitions.Timing(21, 16, outSteps = 7), t(Transitions.Effect.MELT, 450, 0, 352))
+        assertEquals(Transitions.Timing(22, 16, outSteps = 6), t(Transitions.Effect.WOBBLE, 450, 0, 352))
+        assertEquals(Transitions.Timing(21, 16, outSteps = 7), t(Transitions.Effect.FIRE, 450, 0, 352))
+        for (e in twelve) t(e, 300, 0, 352).let { assertEquals(19, it.outSteps + it.steps, "${e.label} at 300 ms, 352"); assertEquals(16, it.period) }
+        assertEquals(18, t(Transitions.Effect.FIRE, 300, 0, 480).let { it.outSteps + it.steps }); assertEquals(17, t(Transitions.Effect.FIRE, 450, 0, 480).period)
+        assertEquals(27, t(Transitions.Effect.FIRE, 450, 0, 480).let { it.outSteps + it.steps })
+        assertEquals(Transitions.Timing(7, 46, outSteps = 3), t(Transitions.Effect.MELT, 450, 10, 352), "Frames 10 honoured")
+        assertEquals(Transitions.Timing(2, 115, outSteps = 2), t(Transitions.Effect.MELT, 450, 4, 352), "Frames 4: the least, 2 a half")
+        for (e in twelve) for (h in heights) for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
+            val a = t(e, len, 0, h)
+            assertTrue(a.outSteps > Transitions.LEAST_STEPS && a.steps > Transitions.LEAST_STEPS, "${e.label} at $h, $len ms, Auto: the least binds ($a)")
+            for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.filter { it > 0 }) t(e, len, f, h).let { x ->
+                assertTrue(x.outSteps >= Transitions.LEAST_STEPS && x.steps >= Transitions.LEAST_STEPS, "${e.label} at $h, $len ms / $f: $x")
+                // more only where the setting's would need a period past 128 ticks (the frames give, as [Transitions.timing]'s)
+                assertTrue(x.outSteps + x.steps <= maxOf(f, Math.ceil(len * 1.024 / 128).toInt()), "${e.label} at $h, $len ms / $f: more frames than the setting's ($x)")
+            }
+        }
+        // for the report: each effect under Auto at 450 ms, both halves' steps, the period and C (modeled)
+        val table = StringBuilder("effect | height | out + in steps | P | C out / in (M u)\n")
+        for (e in twelve) for (h in listOf(352, 480)) {
+            val area = Rect(0, 0, Geometry.PANEL_W, h)
+            val x = t(e, 450, 0, h)
+            val b = buildT(e, false, area, x, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
+            table.append("${e.label} | $h | ${x.outSteps} + ${x.steps} | ${x.period} | %.2f / %.2f | ${b.blob.size} B\n".format(b.outCost / 1e6, b.inCost / 1e6))
+        }
+        println("AK1b-2 halves at 450 ms, Auto:\n$table")
+        // the seven, the Batman and CRT keep their timing (one figure a half)
+        for (e in Transitions.Effect.entries.filter { !it.forwardOnly }) for (f in listOf(0, 10)) t(e, 450, f, 352).let { assertEquals(it.steps, it.outSteps, "${e.label}") }
+    }
+
+    /** The run's two ends read each half's own steps: the out half's end its T₀ periods from the out PLAY's ack, the
+     *  backstop the in half's T₁ from RIGHT's out-half body (`FIRMWARE.md` §7.11). */
+    @Test
+    fun theRunsEndsReadEachHalfsSteps_AK1b2() {
+        val area = Rect(0, 0, Geometry.PANEL_W, 352)
+        val t = Transitions.timingFor(Transitions.Effect.MELT, 450, 0, area)
+        val b = buildT(Transitions.Effect.MELT, false, area, t, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
+        val run = wm.damage.core.shell.TransitionRun(Transitions.Tier.SELECT, b, ByteArray(0), ByteArray(0), ByteArray(0), 0xC000, 0xD000, 0L)
+        val ms = t.period * 1000.0 / 1024
+        run.outDoneAtMs = 1000
+        assertEquals(1000 + Math.round(7 * ms), run.outEndMs())
+        run.phase = wm.damage.core.shell.TransitionRun.Phase.IN; run.inDoneAtMs = 1100; run.outBodyAtMs = 1200
+        assertEquals(1200 + Math.round(21 * ms) + wm.damage.core.shell.TransitionRun.BODY_ALLOWANCE_MS, run.deadlineMs())
+    }
+
+    /** §12.11's offer gate on the rows: a tier offers Melt and Wobble with bit 14, Fire with 14 and 16, at the end of its
+     *  list; on C3's features none of them. */
+    @Test
+    fun theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2() {
+        val st = wm.damage.core.shell.ShellSettings()
+        fun names(features: Int) = wm.damage.core.shell.SettingsWindow(FakeText(), { st }, {}, bindBuild = { true }, effectsInForce = { true },
+            effectFeatures = { features }).rowsForTest("Animations", "Select").map { it.first }.filter { it.startsWith("Select · ") }
+        val c3 = names(0xdff)
+        assertEquals("Select · CRT", c3.last())
+        assertEquals(c3 + listOf("Select · Melt", "Select · Wobble"), names(0xdff or DamageMsg.FEATURE_FLOW))
+        assertEquals(c3 + listOf("Select · Melt", "Select · Wobble", "Select · Fire"), names(0x11fdff))
+        assertEquals(c3, names(0xdff or DamageMsg.FEATURE_BURN), "bit 16 needs bit 14")
+        // the tier's row reads what plays: checks of effects the session does not offer play the tier's default
+        fun select(features: Int, checks: List<String>) = wm.damage.core.shell.SettingsWindow(FakeText(), { st.withTier(Transitions.Tier.SELECT, effects = checks) }, {},
+            bindBuild = { true }, effectsInForce = { true }, effectFeatures = { features }).rowsForTest("Animations").first { it.first == "Select" }.second
+        assertEquals("Depth", select(0xdff, listOf("melt", "fire")), "no check offered: Depth plays")
+        assertEquals("Wobble", select(0xdff or DamageMsg.FEATURE_FLOW, listOf("wobble", "fire")), "Fire left out: Wobble plays")
+        assertEquals("Melt", select(0x11fdff, listOf("melt")))
+        assertEquals("None", select(0xdff, emptyList()), "none checked: nothing plays")
     }
 }
