@@ -1283,10 +1283,10 @@ the session reports their bits (`FIRMWARE.md` §12.11). C2's guards are under "R
   it as it shrinks back; CRT squashes the old screen into a 2-row line at the centre, then the line shrinks to a dot and
   widens again while the new screen powers on (`crtPhases`). The emblem (`motion/Emblem.kt`: a 160-px version-2 record
   from `design/brand/damage-logo.png`, committed as a resource that the desktop's `EmblemGen` regenerates and
-  `EmblemTest` compares) is written into the block once a session, with EFFECTS in force and a tier checking the
-  Batman, through the stage lane's own door in idle — after the atlas, Main's staging and the list lane, ahead of the
+  `EmblemTest` compares) is written into the block, with the pop-burst as its one layout, once a session, with EFFECTS
+  in force and a tier checking the Batman or an offered Squeeze-pop, through the stage lane's own door in idle — after the atlas, Main's staging and the list lane, ahead of the
   notice's programs, never while a glyph run holds the cache writes — and counted by the ledger
-  (`Shell.pumpEmblemStage`); until the count proves it the Batman leaves the act's pick, with the reason
+  (`Shell.pumpEmblemStage`); until the count proves it the Batman and Squeeze-pop leave the act's pick, with the reason
   (`emblemSource`). CRT's record rides its act's slot. Under `Auto` both play their own fit, not clamped at 16 frames:
   a period of 16 ticks, the floor, and as many steps a half as the length holds (28 frames at 450 ms); the Batman's
   peak steps fold on the glasses (the 114's field 9 says by how much), and CRT's step, 0.5 ms + 0.036 µs a pixel of

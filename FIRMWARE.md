@@ -3941,11 +3941,15 @@ holds flat for 2 (the hold; J = 2 px then 0 — (c): the quiver drawn on the new
 (W 160 → 80 → 24 → 0 — (d): the launch, the strip squeezed out at the left edge with the new screen following it home),
 then a WAIT of 6; track 2 (waits out the move: WAIT 14), backdrop none, a 64 × 64 area at the left edge at mid-height (inside track 1's, so §7.2's
 none-backdrop rule holds): a DRAW of the 40 × 40 pop-burst record (opt bit 4), two-axis 16 → 56 px at the centre
-anchor, levels 15 → 0 over 6 frames — the small burst flashing where it popped; LAND. The launch is a squeeze-out; his
+anchor, levels 15 → 0 over 6 frames — the small burst flashing where it popped; LAND. Step T is LAND, which copies the
+shadow in place of painting the last step (§7.3), and track 2 paints nothing while it waits (§12.8), so the record's
+first and last sizes never reach the screen: the burst shows pop − 1 frames (modeled: under Auto at 352 rows and 450 ms,
+the in half split 6/2/2/5, 4 frames, 24 → 48 px at levels 12 → 3; at Frames 10, split 3/1/1/2, one frame, 36 px at
+level 8; at Frames 4, and at Frames 6 for some lengths, none). The launch is a squeeze-out; his
 eye on the clip decides (D35). Step (I): the profiled column map's first step 17.8 ms at 352 on the fit form (`ANIM-B1-spec.md`
 §2.3) — P 21 and 21 frames at 450 ms there; frames give, the length holds.
 
-### 12.13 Vectors: the v7 set (inputs from `make_vectors.py`; expectations from the fork's `run_vectors.py --write`)
+### 12.13 Vectors: the v7 set (inputs from `make_vectors.py`, and `V7ActsVectorsTest` for `v7-acts`; expectations from the fork's `run_vectors.py --write`)
 
 Every v7 vector carries the feature sets of the builds it can run on: `0x3fdff`, and the sets the fork's builds report
 as its stages land — `0xfdff` (bits 14 and 15), `0x1fdff` (with bit 16), `0x11fdff` (with bit 16 and decay, bit 20,
@@ -3975,7 +3979,7 @@ every step and, where it is in place, as a `"pair"` (two wake schedules, the sam
 | `v7-fall-new` | model 3 layer new: f0 4,096 → f1 0, the top band first, edges at the last m steps and on a level ramp, over a level backdrop, per lens; f0, f1, dxL and dy at s16's ends (Dy past s16, saturated, §12.15); `src` not 0 (12) |
 | `v7-order` | one refusal per reason in §12.9's order, each new check at its place; verbs 7 and 8 and model 3 on builds without their bits (5); each unused field of FLOW and BURN (5) |
 | `v7-budget` | for each new term (FLOW old, FLOW new, BURN, SHRINK with a profile, model 3 with and without edges) a sum of exactly 8,000,000 taken and one unit over refused (12); a per-lens track of one size at two x (two sizes are refused 2, §5.5, before the budget is judged) |
-| `v7-acts` | §12.12's five effects, both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
+| `v7-acts` | §12.12's four built effects (Melt, Wobble, Fire, Squeeze-pop; Shatter's stage adds the fifth), both halves at 352 and at 480: the out PLAY, the arriving frame in three batches, the PLAY-AFTER on time and late (the out half done at T), every step, the vacated part before and after the frame, LAND |
 
 The host differential compares the column map with the pixel-at-a-time writer on §7.5's inputs (§12.5); the differential fuzz
 (`firmware/fuzz_vectors.py --c3`) gains FLOW, BURN, the vacate, SHRINK's profile, carry and quiver, model 3 and §12.8's
