@@ -122,7 +122,7 @@ internal fun Shell.transitionAct(before: ScreenKey, tier: wm.damage.core.motion.
         try {
             run = transitionRunOf(st, tier, effect, reversed, area, at4, k, tagOut, tagIn, before, plane)
         } catch (e: wm.damage.core.geom.LintError) {
-            // and the Batman, whose emblem block is not counted yet
+            // and a resident effect (the Batman, Squeeze-pop), whose emblem block is not counted yet
             if ((effect.glyphs || effect.resident) && pool.remove(effect)) { leftOut += "${effect.label} (${e.message})"; continue }
             if (leftOut.isNotEmpty()) journal.note("transition", "left out of this act's pick: ${leftOut.joinToString("; ")}")
             journal.note("transition", "$what is refused offline (${e.message}) — the screen lands at once, as without stage 5")
@@ -193,7 +193,7 @@ private fun Shell.transitionRunOf(st: LinkState, tier: wm.damage.core.motion.Tra
         }
     }
     val timing = wm.damage.core.motion.Transitions.timingFor(effect, settings.lengthOf(tier), settings.framesOf(tier), area, glyphs?.cells ?: 0)
-    val emblem = if (effect.resident) emblemSource(st) else null           // counted this session, or left out
+    val emblem = if (effect.resident) emblemSource(st, effect) else null   // counted this session, or left out
     val b = wm.damage.core.motion.Transitions.build(fx, effect, reversed, area, timing, at4, CfwModes.TRANSITION_SLOT,
         settings.depth, seed = k and 0xFFFF, glyphs = glyphs, plane = plane, emblem = emblem)
     if (effect.glyphs && (!b.withinShare || maxOf(b.outCost, b.inCost) * 100 > wm.damage.core.motion.Motion.BUDGET_CAP * transitionShareForTest))

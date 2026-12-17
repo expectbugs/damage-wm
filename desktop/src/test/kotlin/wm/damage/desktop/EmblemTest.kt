@@ -34,4 +34,28 @@ class EmblemTest {
             println("EmblemTest: ${w} px wide, ${r.size} B")
         }
     }
+
+    /** Squeeze-pop's pop-burst ([Emblem.BURST_RESOURCE]) is the generator's 40 × 40 outline today, and the block's one
+     *  layout — the emblem, then the burst — fits the block. `DAMAGE_BURST_WRITE=FILE` writes the regenerated record
+     *  instead of comparing (the resource's path in a tree, to commit after a look at Squeeze-pop's clip). */
+    @Test
+    fun theCommittedBurstIsTheGeneratorsAndTheBlockHoldsBoth_AK1b2b() {
+        val now = EmblemGen.burst()
+        System.getenv("DAMAGE_BURST_WRITE")?.let { f ->
+            Files.write(Path.of(f), now)
+            println("EmblemTest: wrote the burst, ${now.size} B, to $f")
+            return
+        }
+        val committed = Emblem.burst
+        assertTrue(committed.contentEquals(now), "the committed burst (${committed.size} B) is not the generator's today (${now.size} B) — " +
+            "regenerate it with DAMAGE_BURST_WRITE=<tree>/core/src/main/resources${Emblem.BURST_RESOURCE}")
+        val lv = EmblemGen.burstLevels()
+        assertTrue(lv[0].toInt() == 0 && lv[Emblem.BURST_W / 2 * Emblem.BURST_W + Emblem.BURST_W / 2].toInt() == 0, "a corner and the centre see-through")
+        assertTrue(lv.count { it.toInt() == 15 } > 0, "a lit outline")
+        val block = Emblem.block
+        assertTrue(block.size <= wm.damage.core.wire.CfwModes.EMBLEM_BLOCK, "the block's ${block.size} B")
+        assertTrue(block.copyOfRange(0, Emblem.record.size).contentEquals(Emblem.record) &&
+            block.copyOfRange(Emblem.BURST_AT, Emblem.BURST_AT + committed.size).contentEquals(committed), "the emblem, then the burst at ${Emblem.BURST_AT}")
+        println("EmblemTest: the burst ${committed.size} B at ${Emblem.BURST_AT}; the block ${block.size} of ${wm.damage.core.wire.CfwModes.EMBLEM_BLOCK} B")
+    }
 }

@@ -22,7 +22,8 @@ import wm.damage.core.wire.CfwModes
  *
  * The record at [Emblem.W] px is committed as the core's resource ([Emblem.RESOURCE]); `EmblemTest` regenerates it from
  * `design/brand/damage-logo.png` and compares, so a new logo is one regeneration and no flash. Other widths (200 px) are
- * for the clip only (`--motion-check`).
+ * for the clip only (`--motion-check`). Squeeze-pop's pop-burst ([burst]) is the same outline at 40 × 40, committed as
+ * [Emblem.BURST_RESOURCE] and compared by `EmblemTest` as the emblem is.
  */
 object EmblemGen {
     const val SPIKES = 14
@@ -90,6 +91,29 @@ object EmblemGen {
         val (h, lv) = levels(logo, w)
         return CfwModes.image2Bytes(w, h, Rle.encodeLevels(lv))
     }
+
+    /** Squeeze-pop's pop-burst (`FIRMWARE.md` §12.12): the emblem's burst outline alone, [w] × [w] (no logo, no aspect),
+     *  its levels row-major — 15 the outline ([w] / 60 px, at least 2), its edges at their coverage (at least 1), 0 outside
+     *  and inside (see-through under the DRAW's opt bit 4: the small burst flashes as an outline where the strip popped). */
+    fun burstLevels(w: Int = Emblem.BURST_W): ByteArray {
+        val t = maxOf(2, w / 60)
+        val outer = star((w * S - 2 * S).toDouble(), (w * S - 2 * S).toDouble(), w * S / 2.0, w * S / 2.0)
+        val k = 1 - 2.0 * t / w
+        val inner = outer.map { (x, y) -> ((x - w * S / 2.0) * k + w * S / 2.0) to ((y - w * S / 2.0) * k + w * S / 2.0) }
+        val ob = coverage(outer, w, w); val ib = coverage(inner, w, w)
+        return ByteArray(w * w) { i ->
+            when {
+                ib[i] > 0.5 -> 0                                                              // the inside: see-through
+                ob[i] >= 0.5 && ib[i] > 0.15 -> maxOf(1, Math.round(15 * (1 - ib[i])).toInt())   // the outline's inner edge
+                ob[i] >= 0.5 -> 15                                                            // the outline
+                ob[i] > 0.15 -> maxOf(1, Math.round(15 * ob[i]).toInt())                      // its outer edge
+                else -> 0
+            }.toByte()
+        }
+    }
+
+    /** The pop-burst's version-2 record ([Emblem.BURST_RESOURCE], after the emblem in the block). */
+    fun burst(w: Int = Emblem.BURST_W): ByteArray = CfwModes.image2Bytes(w, w, Rle.encodeLevels(burstLevels(w)))
 
     /** `design/brand/damage-logo.png` from [from] or the nearest directory above it that holds it. */
     fun logoPath(from: Path = Path.of("").toAbsolutePath()): Path {

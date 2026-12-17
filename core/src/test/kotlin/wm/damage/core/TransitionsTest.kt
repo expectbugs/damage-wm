@@ -40,11 +40,14 @@ class TransitionsTest {
      *  serves the model) — written by [program] beside every program's records. */
     private val EMBLEM_AT4 = 0xC000
     private val emblem = Motion.Source.record(EMBLEM_AT4, wm.damage.core.motion.Emblem.record)
+    /** Squeeze-pop's pop-burst, after the emblem in the block ([wm.damage.core.motion.Emblem.block] at [EMBLEM_AT4]). */
+    private val burst = Motion.Source.record(EMBLEM_AT4 + wm.damage.core.motion.Emblem.BURST_AT / 4, wm.damage.core.motion.Emblem.burst)
 
-    /** [Transitions.build] with the emblem at [EMBLEM_AT4] (only the Batman reads it). */
+    /** [Transitions.build] with the block at [EMBLEM_AT4] (the Batman reads its emblem, Squeeze-pop its burst). */
     private fun buildT(e: Transitions.Effect, rev: Boolean, area: Rect, timing: Transitions.Timing, at4: Int, room: Int, depth: Int = 8,
                        seed: Int = 0x5EED, glyphs: Transitions.Glyphs? = null, plane: Int = depth, start: Transitions.RainStart = Transitions.RAIN_START) =
-        Transitions.build(fx, e, rev, area, timing, at4, room, depth, seed, glyphs, plane, start, emblem = emblem)
+        Transitions.build(fx, e, rev, area, timing, at4, room, depth, seed, glyphs, plane, start,
+            emblem = if (e == Transitions.Effect.SQUEEZEPOP) burst else emblem)
 
     /** A leaving screen: bars like a list's rows, a band, a rail — every level somewhere. */
     private fun oldScreen(): Gray8 = Gray8(Geometry.PANEL_W, Geometry.PANEL_H).also { g ->
@@ -90,11 +93,11 @@ class TransitionsTest {
         val cache = ByteArray(256 * 1024)
         slot?.let { it.blob.copyInto(cache, it.at4 * 4) }          // stage A1: the slot's own records beside the programs (CRT's dot)
         TransitionRehearsal.fontBytes.copyInto(cache, 0)          // C3 DM-T: what Encode's and Matrix's glyphs are drawn from
-        wm.damage.core.motion.Emblem.record.copyInto(cache, EMBLEM_AT4 * 4)   // stage A1: what the Batman draws
+        wm.damage.core.motion.Emblem.block.copyInto(cache, EMBLEM_AT4 * 4)   // what the Batman and Squeeze-pop draw
         for ((o4, b) in p.records) b.copyInto(cache, o4 * 4)
-        // a §12 program (FLOW, BURN) on the model of a build with bits 14 and 16; every other on C3's
-        val v12 = p.tracks.any { t -> t.segments.any { it.verb == Motion.FLOW || it.verb == Motion.BURN } }
-        val m = MotionSim(scaled = { true }, effects = { true }, flow = { v12 }, burn = { v12 })
+        // a §12 program (FLOW, BURN, SHRINK's carry or profile) on the model of a build with bits 14 to 16; every other on C3's
+        val v12 = p.tracks.any { t -> t.segments.any { it.verb == Motion.FLOW || it.verb == Motion.BURN || (it.verb == Motion.SHRINK && it.opt != 0) } }
+        val m = MotionSim(scaled = { true }, effects = { true }, flow = { v12 }, squeeze = { v12 }, burn = { v12 })
         val prog = m.validate(cache, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true) as? MotionSim.Prog
             ?: error("the model refuses the program the DSL built")
         return m to MotionSim.Instance(2, 0x1234, Motion.PERIOD_30HZ, p.at, prog, null, arrayOfNulls(prog.tracks.size))
@@ -1099,21 +1102,24 @@ class TransitionsTest {
     }
 
     // ------------------------------------------------------------- Melt, Wobble and Fire (`FIRMWARE.md` §12.11–§12.12)
-    private val twelve = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE)
+    private val twelve = listOf(Transitions.Effect.MELT, Transitions.Effect.WOBBLE, Transitions.Effect.FIRE, Transitions.Effect.SQUEEZEPOP)
     private val heights = listOf(288, 352, 416, 480)
 
-    /** [p] walked by the model of a build reporting [flow] (bit 14) and [burn] (bit 16), its records at their offsets: the
-     *  program, or the refusal's negative code. */
-    private fun walk(p: MotionProgram, b: Transitions.Built, flow: Boolean, burn: Boolean): Any {
+    /** [p] walked by the model of a build reporting [flow] (bit 14), [squeeze] (bit 15) and [burn] (bit 16), its records
+     *  and the emblem block at their offsets: the program, or the refusal's negative code. */
+    private fun walk(p: MotionProgram, b: Transitions.Built, flow: Boolean, burn: Boolean, squeeze: Boolean = flow): Any {
         val cache = ByteArray(256 * 1024)
+        wm.damage.core.motion.Emblem.block.copyInto(cache, EMBLEM_AT4 * 4)
         b.blob.copyInto(cache, b.at4 * 4)
         for ((o4, r) in p.records) r.copyInto(cache, o4 * 4)
-        return MotionSim(scaled = { true }, effects = { true }, flow = { flow }, burn = { burn }).validate(cache, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true)
+        return MotionSim(scaled = { true }, effects = { true }, flow = { flow }, squeeze = { squeeze }, burn = { burn })
+            .validate(cache, p.at, IntArray(4), MotionSim.Op.PLAY, armed = true)
     }
 
     /** §12.10–§12.11: each effect's two halves, as the shell asks for them under `Auto` at every length and height, are
      *  taken by the DSL and walked by the model of a build reporting 0x11fdff; on one without bit 14 both are refused (5),
-     *  and Fire's on one with bit 14 and without bit 16 — the gate is the glasses', the offer gate the phone's. */
+     *  Fire's on one with bit 14 and without bit 16, Squeeze-pop's on one with bit 14 and without bit 15 — the gate is the
+     *  glasses', the offer gate the phone's. */
     @Test
     fun theHalvesAreTakenWithTheirBitsAndRefusedWithoutThem_AK1b2() {
         for (e in twelve) for (h in heights) for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
@@ -1124,7 +1130,10 @@ class TransitionsTest {
                 assertTrue(walk(p, b, flow = true, burn = true) is MotionSim.Prog, "$at: refused at 0x11fdff")
                 assertEquals(-5, walk(p, b, flow = false, burn = false), "$at without bit 14")
                 if (e == Transitions.Effect.FIRE) assertEquals(-5, walk(p, b, flow = true, burn = false), "$at without bit 16")
-                else assertTrue(walk(p, b, flow = true, burn = false) is MotionSim.Prog, "$at: bit 14 is all it needs")
+                else if (e == Transitions.Effect.SQUEEZEPOP) {
+                    assertEquals(-5, walk(p, b, flow = true, burn = true, squeeze = false), "$at without bit 15")
+                    assertTrue(walk(p, b, flow = true, burn = false) is MotionSim.Prog, "$at: bits 14 and 15 are all it needs")
+                } else assertTrue(walk(p, b, flow = true, burn = false, squeeze = false) is MotionSim.Prog, "$at: bit 14 is all it needs")
             }
         }
     }
@@ -1173,6 +1182,10 @@ class TransitionsTest {
             assertTrue((o.ease as Motion.Ease.Table).e.last() == 4096 && (i.ease as Motion.Ease.Table).nonDecreasing, "$at: the tables")
             if (o.verb == Motion.FLOW) {
                 assertEquals(0, o.w0, "$at: the out half starts at rest"); assertEquals(o.w1, i.w0, "$at: the in half's f0 is the out half's f1")
+            } else if (o.verb == Motion.SHRINK) {
+                assertEquals(Geometry.PANEL_W, o.w0, "$at: the out half starts at the area's width")
+                assertEquals(o.w1, i.w0, "$at: the in half's w0 is the out half's w1")
+                assertTrue(i.opt and Motion.SHRINK_CARRY != 0 && o.opt and Motion.SHRINK_CARRY == 0, "$at: the carry on the in half alone")
             } else {
                 assertEquals(Motion.BURN, o.verb, at)
                 assertEquals(0, o.y, at); assertEquals(o.y + o.dy, i.y, "$at: the in half's y is the out half's y + dy")
@@ -1202,14 +1215,19 @@ class TransitionsTest {
         assertEquals(Transitions.Timing(21, 16, outSteps = 7), t(Transitions.Effect.MELT, 450, 0, 352))
         assertEquals(Transitions.Timing(22, 16, outSteps = 6), t(Transitions.Effect.WOBBLE, 450, 0, 352))
         assertEquals(Transitions.Timing(21, 16, outSteps = 7), t(Transitions.Effect.FIRE, 450, 0, 352))
-        for (e in twelve) t(e, 300, 0, 352).let { assertEquals(19, it.outSteps + it.steps, "${e.label} at 300 ms, 352"); assertEquals(16, it.period) }
+        for (e in twelve - Transitions.Effect.SQUEEZEPOP) t(e, 300, 0, 352).let { assertEquals(19, it.outSteps + it.steps, "${e.label} at 300 ms, 352"); assertEquals(16, it.period) }
+        // Squeeze-pop on its profiled column map's step (P 21 at 352, 28 at 480): 21 frames at 450 ms, 6 + 15; 16 at 480
+        assertEquals(Transitions.Timing(15, 21, outSteps = 6), t(Transitions.Effect.SQUEEZEPOP, 450, 0, 352))
+        assertEquals(Transitions.Timing(10, 21, outSteps = 4), t(Transitions.Effect.SQUEEZEPOP, 300, 0, 352))
+        assertEquals(Transitions.Timing(11, 28, outSteps = 5), t(Transitions.Effect.SQUEEZEPOP, 450, 0, 480))
         assertEquals(18, t(Transitions.Effect.FIRE, 300, 0, 480).let { it.outSteps + it.steps }); assertEquals(17, t(Transitions.Effect.FIRE, 450, 0, 480).period)
         assertEquals(27, t(Transitions.Effect.FIRE, 450, 0, 480).let { it.outSteps + it.steps })
         assertEquals(Transitions.Timing(7, 46, outSteps = 3), t(Transitions.Effect.MELT, 450, 10, 352), "Frames 10 honoured")
         assertEquals(Transitions.Timing(2, 115, outSteps = 2), t(Transitions.Effect.MELT, 450, 4, 352), "Frames 4: the least, 2 a half")
         for (e in twelve) for (h in heights) for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
             val a = t(e, len, 0, h)
-            assertTrue(a.outSteps > Transitions.LEAST_STEPS && a.steps > Transitions.LEAST_STEPS, "${e.label} at $h, $len ms, Auto: the least binds ($a)")
+            val share = Math.round((a.outSteps + a.steps) * Transitions.outShare(e)).toInt()
+            assertTrue(share >= Transitions.LEAST_STEPS && a.outSteps == share && a.steps >= Transitions.LEAST_STEPS, "${e.label} at $h, $len ms, Auto: the least binds ($a)")
             for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.filter { it > 0 }) t(e, len, f, h).let { x ->
                 assertTrue(x.outSteps >= Transitions.LEAST_STEPS && x.steps >= Transitions.LEAST_STEPS, "${e.label} at $h, $len ms / $f: $x")
                 // more only where the setting's would need a period past 128 ticks (the frames give, as [Transitions.timing]'s)
@@ -1254,7 +1272,9 @@ class TransitionsTest {
         val c3 = names(0xdff)
         assertEquals("Select · CRT", c3.last())
         assertEquals(c3 + listOf("Select · Melt", "Select · Wobble"), names(0xdff or DamageMsg.FEATURE_FLOW))
-        assertEquals(c3 + listOf("Select · Melt", "Select · Wobble", "Select · Fire"), names(0x11fdff))
+        assertEquals(c3 + listOf("Select · Melt", "Select · Wobble", "Select · Fire", "Select · Squeeze-pop"), names(0x11fdff))
+        assertEquals(c3 + listOf("Select · Melt", "Select · Wobble", "Select · Squeeze-pop"), names(0xdff or DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_SQUEEZE))
+        assertEquals(c3, names(0xdff or DamageMsg.FEATURE_SQUEEZE), "bit 15 needs bit 14")
         assertEquals(c3, names(0xdff or DamageMsg.FEATURE_BURN), "bit 16 needs bit 14")
         // the tier's row reads what plays: checks of effects the session does not offer play the tier's default
         fun select(features: Int, checks: List<String>) = wm.damage.core.shell.SettingsWindow(FakeText(), { st.withTier(Transitions.Tier.SELECT, effects = checks) }, {},
@@ -1263,5 +1283,48 @@ class TransitionsTest {
         assertEquals("Wobble", select(0xdff or DamageMsg.FEATURE_FLOW, listOf("wobble", "fire")), "Fire left out: Wobble plays")
         assertEquals("Melt", select(0x11fdff, listOf("melt")))
         assertEquals("None", select(0xdff, emptyList()), "none checked: nothing plays")
+    }
+
+    /** §12.12's Squeeze-pop, as built at 450 ms and 352 under `Auto` (6 + 15 steps at P 21) and §12.12's own 8 + 20: the
+     *  out half one SHRINK of the width, the bell over the rows, 640 → 384 on an ease-in table, the pusher a level (2),
+     *  anchor left; the in half's track 0 SHRINK with the carry and the bell, 384 → 0, `new` attached (0x11) with a ramp
+     *  of 4 and the quiver 2, its table slowing to the quarter (E 2,389: W 160), flat for the hold, 4096 at the end, then
+     *  a WAIT through the burst; track 1, 64 × 64 at the left edge at mid-height inside track 0's, backdrop none, WAITs
+     *  out the move (§12.8), then DRAWs the block's pop-burst (opt bit 4) 16 → 56 px on both axes at the centre, level
+     *  15 → 0. */
+    @Test
+    fun squeezePopsHalvesAreSection12_12s_AK1b2b() {
+        assertEquals(listOf(9, 2, 3, 6), Transitions.squeezeIn(20), "§12.12's in half: 9 slowing, 2 held, 3 launching, 6 the burst")
+        val area = Rect(0, 0, Geometry.PANEL_W, 352)
+        for (t in listOf(Transitions.timingFor(Transitions.Effect.SQUEEZEPOP, 450, 0, area), Transitions.Timing(20, 21, outSteps = 8))) {
+            val b = buildT(Transitions.Effect.SQUEEZEPOP, false, area, t, 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
+            val at = "at $t"
+            val o = b.out.tracks.single().segments.single()
+            assertEquals(Motion.SHRINK, o.verb, at)
+            assertTrue(o.w0 == 640 && o.w1 == 384 && o.h0 == 0 && o.h1 == 0 && o.anchor == 0 && o.src == 2, "$at: the out half's squeeze, the pusher 2")
+            assertTrue(o.profile!!.p.contentEquals(Transitions.SQUEEZE_BELL) && o.opt == Motion.SHRINK_PROFILE, "$at: the bell, no carry")
+            val (slow, hold, launch, pop) = Transitions.squeezeIn(t.steps)
+            val (t0, t1) = b.inn.tracks
+            val i = t0.segments[0]
+            assertTrue(i.verb == Motion.SHRINK && i.w0 == 384 && i.w1 == 0 && i.opt == Motion.SHRINK_CARRY or Motion.SHRINK_PROFILE, at)
+            assertEquals(Motion.VACATE_ATTACHED or (4 shl 8), i.src, "$at: `new` attached, its ramp 4")
+            assertEquals(2, i.dxL, "$at: the quiver")
+            assertEquals(slow + hold + launch, i.steps, at); assertEquals(Motion.WAIT, t0.segments[1].verb, at); assertEquals(pop, t0.segments[1].steps, at)
+            val e = (i.ease as Motion.Ease.Table).e
+            assertEquals(2389, e[slow - 1], "$at: the squeeze slows to the quarter (W 160)")
+            for (k in slow until slow + hold) assertEquals(e[slow - 1], e[k], "$at: the hold is flat (the quiver)")
+            assertEquals(4096, e.last(), at)
+            assertEquals(Rect(0, 176 - 32, 64, 64), t1.areaL, "$at: the burst's box"); assertTrue(t1.backdrop is Motion.Backdrop.None, at)
+            assertTrue(t1.segments[0].verb == Motion.WAIT && t1.segments[0].steps == slow + hold + launch, "$at: it waits out the move")
+            val d = t1.segments[1]
+            assertTrue(d.verb == Motion.DRAW && d.source is Motion.Source.Record && (d.source as Motion.Source.Record).off4 == burst.off4, "$at: the block's burst")
+            assertTrue(d.opt == 0x10 && d.w0 == 16 && d.w1 == 56 && d.h0 == 16 && d.h1 == 56 && d.lvl0 == 15 && d.lvl1 == 0 && d.steps == pop, "$at: the burst's draw")
+            if (t.outSteps == 8) assertEquals(listOf(9, 2, 3, 6), listOf(slow, hold, launch, pop))
+        }
+        // the slowing squeeze starts at the out half's last speed (8 + 20 at 640: 64 px a step, p = 2.57; modeled)
+        val e = (buildT(Transitions.Effect.SQUEEZEPOP, false, area, Transitions.Timing(20, 21, outSteps = 8), 1024, wm.damage.core.wire.CfwModes.TRANSITION_SLOT)
+            .inn.tracks[0].segments[0].ease as Motion.Ease.Table).e
+        val first = 384 * e[0] / 4096.0
+        assertTrue(first in 54.0..74.0, "the in half's first step moves $first px (the out half ends at 64 a step)")
     }
 }
