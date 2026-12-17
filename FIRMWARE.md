@@ -2572,7 +2572,8 @@ one-period wait; with this it is drawn a few ms late.
   character, bankroll and hand history, Music's track info and Torrents' tracker page may be bound (where their lines
   run past the visible ones and a notch). A site opens a fresh `DocModel` for each document it shows (another file,
   character, hand, release or track): the staging is keyed on the model, so another document with the same line count
-  is a new staging, never the last one's rows offered again.
+  is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
+  relayout, which changes the line count or the line height, so the poll drops the staging.
 - **A window's list under a transition** (decisions DA (c) 1, DK 1, GC 1–3, 5): from the act to the run's end a
   window's list that has no counted staging is painted a row per idle turn (the atlas takes the characters its rows
   draw under the Pacing rule above); under a run whose effect does not hold the cache it is then laid out and its
@@ -3372,8 +3373,10 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   lines hold a figure, or its run is too short) is no list in front — nothing waits for it, the wheel's block and its
   writes included — and leaves the staging as it stands and unbound, its notches the phone's, as today, until the top
   line is back inside the window or in a run the window moves to; a run that holds another size is a new staging.
-  *Its key* is its window, level and `DocModel` (§7.11): another document is another model, so a new staging; a
-  document whose line count changes is not offered from that turn on, and is a new staging of its new length.
+  *Its key* is its window, level and `DocModel` (§7.11): another document is another model, so a new staging (Reader
+  keeps one model for every book: another book is a relayout, which changes the line count or the line height, and the
+  poll drops the staging); a document whose line count changes is not offered from that turn on, and is a new staging
+  of its new length.
   Below ladder stage 6 a document is never a list in front.
   *The 80 % check* (§7.12) runs on each pan at every cursor of the window, at the staging and at each rebase; a window
   over it is not staged, said. Page staging (contract 2) goes on beside it, for the notches the phone draws (the
@@ -3402,7 +3405,9 @@ walk; the baseline of 2026-11-30: `CLAIMS.md`, Measured on glass).
   again in idle and one that changed while it was away is written in place (below). A list is found by its window, level
   and model, and several lists can share one (Settings' categories, Files' folders of one depth): the resident keeps the
   title its window had while it was in front, and at a return under another title it is offered only after a compose
-  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew.
+  has compared it, and any row or band compared that draws otherwise makes it leave: the list is staged anew. A
+  document leaves the map once another document of its window and level is staged: every way into a document makes a
+  fresh model, so the first is never in front again.
   *Placing and eviction:* a list goes into the highest gap that holds it; where none does, the fewest lists whose removal
   makes one leave the map. The list used last is kept wherever any other choice exists; among choices of equal number
   that one goes whose most recently used list is the oldest. Never in a choice: a list whose motion may draw; where only

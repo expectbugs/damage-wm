@@ -502,8 +502,8 @@ class GamesGlasses(
         Level_.BANKROLL -> WindowView.DocView(bankDoc, { bankLines().size }, docLineH(fDoc, fHead, fSmall),
             { g, i, r -> paintDocLine(g, bankLines(), i, r) }, ::openBankrollMenu, stepLines = { 4 }, local = true)
         Level_.HISTORY -> WindowView.DocView(histDoc, { histLines().size }, docLineH(fSmall, fHead),
-            // the documents' notches are the glasses' at ladder stage 6 (`FIRMWARE.md` §7.11 "A document"): their lines do
-            // not change while they are in front (the pacer runs at the table only)
+            // the documents' notches are the glasses' at ladder stage 6 (`FIRMWARE.md` §7.11 "A document"): the hand
+            // history's lines do not change while it is in front (the pacer runs at the table only)
             { g, i, r -> paintDocLine(g, histLines(), i, r) }, {}, stepLines = { 6 }, local = true)
     }
 

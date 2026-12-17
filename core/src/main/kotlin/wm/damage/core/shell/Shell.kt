@@ -2826,6 +2826,13 @@ class Shell(
             placed = null
             // §8.9 "Placing and eviction": staged again behind Main it keeps its own last use
             residents.hold(r, ms.start until ms.end, behind?.let { b -> lostViews.firstOrNull { it.second == b.id }?.first }) { why -> parkedDrop(r, why) }
+            // §8.9 "Resident lists": every way into a document makes a fresh model, so a document parked beside another of
+            // its window and level is never in front again — its staging leaves (a parked list's drop: a write into its
+            // bytes still waits while a motion may draw from them, `stageHeld`); one that comes back under its own key
+            // (a window that returns, Reader's one model) is never parked beside its own key's staging
+            val id = stagedFor?.second ?: return
+            if (ms.docShape != null) parked.filter { p -> p.bind.staging?.docShape != null && p.view().let { it != null && it != id && it.window == id.window && it.level == id.level } }
+                .forEach { parkedDrop(it, "another document of its window and level is staged (${id.words()}): it is never in front again") }
         }
 
         /** §8.9 "A window's changed row": the view staged whole for a record past its room — once while it stays in

@@ -60,8 +60,11 @@ class DocumentSitesShellTest {
 
     /** [site]'s document in front by the real shell at ladder stage [stage], reached by the window's own gestures and
      *  menus; [lines] of prose for Files' text; [longInfo]: Music's playing track has genre, mood and style lists that wrap
-     *  past the visible lines and a notch; [listing]: the releases Torrents' listing holds. */
-    private suspend fun withSite(site: Site, stage: Int, lines: Int = 400, longInfo: Boolean = false, listing: Int = 50, act: suspend (Opened) -> Unit) {
+     *  past the visible lines and a notch; [listing]: the releases Torrents' listing holds; [twoFiles]: Files' folder holds
+     *  a second text, `other.txt`, of the same lines, its first 20 (more than the view) the same and the rest in reverse
+     *  order — one wrapped line count, other lines past the view. */
+    private suspend fun withSite(site: Site, stage: Int, lines: Int = 400, longInfo: Boolean = false, listing: Int = 50, twoFiles: Boolean = false,
+                                 act: suspend (Opened) -> Unit) {
         val r = WindowListShellTest.Rig(stage = stage, features = if (stage == 6) 0x1dff else 0xdff, text = LensLinesTest.OwnFaces)
         val tree = if (site == Site.FILES_TEXT || site == Site.FILES_IMAGE) FilesTree() else null
         val files = tree?.let { Gated(it.files) }
@@ -82,18 +85,14 @@ class DocumentSitesShellTest {
             r.shell.register(win)
             r.up()
             suspend fun g(e: Int, what: String) { r.shell.postGesture(e); delay(30); r.done("$site: $what") }
-            suspend fun pick(label: String) {
-                r.until("$site: the menu for $label") { r.shell.menuIsOpen }
-                val i = r.shell.menuLabels.indexOfFirst { it.startsWith(label) }
-                assertTrue(i >= 0, "$site: $label is not in ${r.shell.menuLabels}")
-                repeat((i - r.shell.menuCursor).mod(r.shell.menuLabels.size)) { g(EvenHubMsg.EV_SCROLL_BOTTOM, "the menu") }
-                g(EvenHubMsg.EV_CLICK, label)
-            }
+            suspend fun pick(label: String) = menuPick(r, "$site", label)
             fun level(): String = r.onLoop { (win as wm.damage.core.windows.games.GamesGlasses).levelName }
             when (site) {
                 Site.FILES_TEXT, Site.FILES_IMAGE -> {
-                    val f = if (site == Site.FILES_TEXT) tree!!.file("notes.txt", (0 until lines).joinToString("\n", postfix = "\n") { "${DocumentRowsShellTest.ASCII[it % 8]} $it" })
+                    fun prose(order: List<Int>) = order.joinToString("\n", postfix = "\n") { "${DocumentRowsShellTest.ASCII[it % 8]} $it" }
+                    val f = if (site == Site.FILES_TEXT) tree!!.file("notes.txt", prose((0 until lines).toList()))
                         else tree!!.file("picture.png", "made-up bytes")
+                    if (twoFiles) tree!!.file("other.txt", prose((0 until 20) + (lines - 1 downTo 20)))
                     r.onLoop { r.shell.services.openWindow(win.id, "path:$f") }
                     // the listing and the deep link's cursor on the file come in one turn of the loop
                     r.until("$site: the folder listed, the file under the cursor") { r.onLoop { r.shell.currentWindowId() == win.id && win.title() != "locations" &&
@@ -126,6 +125,16 @@ class DocumentSitesShellTest {
             assertTrue(r.onLoop { win.view() } is WindowView.DocView, "$site: a document in front")
             act(Opened(r, win, files, page))
         } finally { files?.gate?.countDown(); r.close(); tree?.close() }
+    }
+
+    /** [label] picked from the menu that opens: the cursor scrolled onto it, then a tap. */
+    private suspend fun menuPick(r: WindowListShellTest.Rig, what: String, label: String) {
+        suspend fun g(e: Int, x: String) { r.shell.postGesture(e); delay(30); r.done("$what: $x") }
+        r.until("$what: the menu for $label") { r.shell.menuIsOpen }
+        val i = r.shell.menuLabels.indexOfFirst { it.startsWith(label) }
+        assertTrue(i >= 0, "$what: $label is not in ${r.shell.menuLabels}")
+        repeat((i - r.shell.menuCursor).mod(r.shell.menuLabels.size)) { g(EvenHubMsg.EV_SCROLL_BOTTOM, "the menu") }
+        g(EvenHubMsg.EV_CLICK, label)
     }
 
     /** A notice of the window's own over the document is left to leave, or closed where it has the focus. */
@@ -276,21 +285,25 @@ class DocumentSitesShellTest {
 
     /**
      * Another document under a site's one window and level, with the same line count as the last one bound there — the
-     * same Games character opened again after its career numbers changed, another release's tracker page — is staged
-     * afresh before its first notch: each open is a fresh `DocModel`, so a new key (`FIRMWARE.md` §7.11 "A document"),
-     * never the last document's staging offered again with its old rows (Torrents' listing holds 4 releases here, so the
-     * first page stays resident beside it: with 35 rows the listing evicts it, measured). Once bound: a staging that is not the last one,
-     * END the window's own paint at every cursor both ways on each lens (none of the last document's lines drawn), and a
-     * notch the glasses' with nothing drawn by the phone over its rows.
+     * same Games character opened again after its career numbers changed, another release's tracker page, another text
+     * file in Files' folder — is staged afresh before its first notch: each open is a fresh `DocModel`, so a new key
+     * (`FIRMWARE.md` §7.11 "A document"), never the last document's staging offered again with its old rows (Torrents'
+     * listing holds 4 releases here, so the first page stays resident beside it: with 35 rows the listing evicts it,
+     * measured, simulator; Files' second text has the first one's lines in view, so a compose compares nothing that
+     * tells them apart). Once bound: a staging that is not the last one; the last document's staging no longer resident,
+     * and no other list left the cache for this one (§8.9 "Resident lists"); END the window's own paint at every cursor
+     * both ways on each lens (none of the last document's lines drawn), and a notch the glasses' with nothing drawn by
+     * the phone over its rows.
      */
     @Test
     fun anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b(): Unit = runBlocking {
         val fails = ArrayList<String>()
-        for (site in listOf(Site.GAMES_CHARACTER, Site.TORRENTS_PAGE)) try { withSite(site, 6, listing = 4) { o ->
+        for (site in listOf(Site.GAMES_CHARACTER, Site.TORRENTS_PAGE, Site.FILES_TEXT)) try { withSite(site, 6, listing = 4, twoFiles = true) { o ->
             val r = o.r
             suspend fun g(e: Int, what: String) { r.shell.postGesture(e); delay(30); r.done("$site: $what") }
             r.windowBound("$site: the first document")
             val ms0 = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+            val id0 = assertNotNull(r.onLoop { r.shell.windowList.stagedFor?.second })
             val n0 = r.onLoop { o.doc().lineCount() }
             val notes0 = r.notes("liststage").size
             g(EvenHubMsg.EV_DOUBLE_CLICK, "back")
@@ -302,6 +315,12 @@ class DocumentSitesShellTest {
                     r.onLoop { for (c in games.roster.characters) { c.career.wins += 1; c.career.lifetimeNet += 12_345 } }
                     g(EvenHubMsg.EV_CLICK, "the same character")
                     r.until("$site: the character again") { r.onLoop { games.levelName } == "CHARACTER" }
+                }
+                Site.FILES_TEXT -> {
+                    r.until("$site: the folder again") { r.onLoop { o.win.view() is WindowView.ListView } }
+                    g(EvenHubMsg.EV_SCROLL_BOTTOM, "onto the second file"); g(EvenHubMsg.EV_CLICK, "the second file's menu"); menuPick(r, "$site", "Open")
+                    r.until("$site: the second file's document") { r.onLoop { o.win.title().startsWith("other") &&
+                        (o.win.view() as? WindowView.DocView)?.lineCount()?.let { it > 100 } == true } }
                 }
                 else -> {
                     val page = assertNotNull(o.page)
@@ -320,6 +339,11 @@ class DocumentSitesShellTest {
             println("S2b $site, between the two documents (simulator): ${r.notes("liststage").drop(notes0).filter { it.startsWith("back") || it.startsWith("left the cache") }}")
             val ms = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
             assertTrue(ms !== ms0, "$site: the other document offered with the last one's staging")
+            // the last document is never in front again: its staging left when this one's began (or was evicted for it)
+            val left = r.notes("liststage").drop(notes0).filter { it.startsWith("left the cache") }
+            assertTrue(r.onLoop { ms0 !in r.shell.windowList.stagings() }, "$site: the last document's staging still resident beside the other (left the cache: $left)")
+            assertEquals(listOf("${id0.window} level ${id0.level}"), left.map { Regex("left the cache — (\\S+ level \\d+)").find(it)?.groupValues?.get(1) },
+                "$site: the lists that left the cache between the two documents: $left")
             assertEquals(emptyList(), endWalk(r, v, ms, r.onLoop { v.stepLines() }), "$site: px where END is not the other document's own paint")
             r.windowBound("$site: after the walk")
             lists.notch(r, CfwModes.EV_UPROLL, "$site: the other document's first notch")
