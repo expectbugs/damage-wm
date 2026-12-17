@@ -88,6 +88,14 @@ among them. Every draw is behind the switch, after `--c3`'s, so `--c3` seeds wri
 it holds 0x22. Its sets are written under the stage's scratch; the fork's runner fills
 them (`build087/decisions.md` D50 item 4).
 
+`--c5f` (with `--c3 --c5a`; `FIRMWARE.md` §12.7, §12.13) adds bit 17's PIECES model 3, the fall, in two to four
+programs a file (`rnd_prog_fall`), drawn after every `--c5a` draw so that `--c5a` seeds write the vectors they wrote
+before: layer old in place two times in three, else layer new over a level or `new`; per lens one in four; grids to
+16 × 16 and 64 × 4; the slant, the cut offset, both levels, edges with m or none, a stagger, a table over n'; layer old's
+f1 = 0 one in six (still); later tracks kept to §7.2's fold condition as `--c5a`'s, with model 3 moving unless f1 = 0;
+one program in five with one byte of its first segment changed. "features": [0x13fdff], the build with bit 17. Its sets
+are written under the stage's scratch.
+
 `--dw` (with `--c3`; stage DW-3h, `C3-decisions.md` EB) adds the app switcher's shapes `--c3` never made, every draw
 behind the switch so that `--c3` seeds write the vectors they wrote before: version-2 records bound on a list (§7.2: a
 SET, a fire and a COMMIT may name one that is not OWN) — the wheel's down and up programs, `make_vectors.wheel_prog`'s
@@ -143,7 +151,7 @@ from make_vectors import (  # noqa: E402
     TABLE, F_W0, F_W1, F_AUX1, pcost, CAP, F_DY, F_STEPS,
     WHEEL_GEO, wheel_prog, wheel_tables, wheel_cell, K_ITEM, ANY, RING, TAP, UP, DOWN,
     tab_, rec_, run_, piece_, fill_, rws, fillers, pulse, PF, FEATURES_C4, cost, entries19, parse_prog, subst, walk_msgs,
-    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_SETS, bn, V7_BURN_SETS,
+    fl2, profile, VAC_NEW, VAC_ATT, AXIS_H, SH_CARRY, SH_PROFILE, V7_SETS, bn, V7_BURN_SETS, FALL, V7_FALL_SETS,
     FEATURES_C5D, V7_DECAY_SETS, BD_DECAY, wait,
 )
 
@@ -157,6 +165,7 @@ C3X = False
 DW = False
 C4 = False
 C5A = False
+C5F = False
 def rnd_rect(r, wild=False):
     if wild and r.random() < 0.35:
         l = r.choice([0, 1, 639, 640, 641, 65535])
@@ -783,6 +792,11 @@ def build_c5a(r, c, cc):
         for _ in range(r.randrange(2, 5)):
             rec = rnd_prog_decay(r, cc)
             cc["v2c5"].append((c.add(rec), rec))
+    if C5F:                                           # --c5f: 2–4 programs with PIECES model 3 (§12.7, bit 17), after every --c5a draw
+        cc["fall"] = True
+        for _ in range(r.randrange(2, 5)):
+            rec = rnd_prog_fall(r, flat)
+            cc["v2c5"].append((c.add(rec), rec))
     cc["v2"] += cc["v2c5"]
     cc["rec_bytes"] = {o4: d for o4, d in c.entries}
 
@@ -854,6 +868,56 @@ def rnd_prog_c5a(r, profs, flat, osc):
         seg0 = 8 + 4 + (16 if rec[10] else 8)
         off = seg0 + r.choice([3, 4, 5, 20, 26, 27, 36, 37])
         if off < len(rec): rec[off] = r.randrange(256)
+    return bytes(rec)
+
+def rnd_prog_fall(r, flat):
+    """An OWN program (a third with LAND) with PIECES model 3 (§12.7): its first track layer old in place (backdrop none)
+    two times in three, else layer new over a level or `new`; one in four per lens (dxR 0, x inside each lens's area on
+    layer old); grids to 16 × 16, 64 × 4 and 1 × 1; the slant, the cut offset, the crack and edge levels, edges with m
+    0..31 or none, a stagger below the steps, a table over n' = steps − stagger when n' is 6; layer old's drift and fall in
+    their ranges and f1 = 0 one in six (still), layer new's any s16. Then 0–3 later tracks kept to §7.2's fold condition
+    (model 3 moves pixels unless f1 = 0): over a moving layer old a track waits it out (its WAITs ≥ s_e) and paints its
+    whole area, or lies apart; over a still one it may meet it at once. One in five has one byte of its first segment
+    changed (a refusal at the walk or the values, or a form still taken)."""
+    A = rnd_area2(r); l, t, w, h = A
+    old, per = r.random() < 2 / 3, r.random() < 0.25
+    d = max(0, min(r.randrange(0, 9), 640 - (l + w)))
+    n = r.randrange(1, 13)
+    s = r.choice([0, 0, r.randrange(0, n)])
+    grid = r.choice([(r.randrange(1, 17), r.randrange(1, 17)), (r.randrange(1, 17), r.randrange(1, 17)), (64, 4), (1, 1), (16, 16)])
+    edges = r.random() < 0.6
+    kw = dict(grid=grid, model=FALL, stagger=s, slant=r.randrange(256), y=r.randrange(256), crack=r.randrange(16),
+              edge=r.randrange(16), edges=edges, m=r.randrange(32) if edges else 0, seed=r.randrange(65536),
+              lvl=(r.randrange(16), r.randrange(16)), opt=r.choice([0, 0, 0x80]))
+    kw.update(dict(ease=TABLE, table=flat) if n - s == 6 and r.random() < 0.5 else dict(ease=r.choice([0, 1])))
+    if old:
+        x = l + r.randrange(w + 1)
+        f1 = 0 if r.random() < 1 / 6 else r.choice([4096, r.randrange(1, 32768)])
+        sg = pc(n, K_OLD, x=x, xR=x + d if per else None, dxR=0 if per else None, dx=r.choice([0, 4096, r.randrange(4097)]),
+                dy=r.choice([0, r.randrange(400), r.randrange(32768)]), f=(0, f1),
+                vacate=r.choice([r.randrange(16), VAC_NEW | r.randrange(0, n + 1) << 8]), **kw)
+        bd, moving = 0xFF, f1 != 0
+    else:
+        x = r.randrange(-32768, 32768) if r.random() < 0.2 else l + r.randrange(w + 1)
+        sg = pc(n, K_NEW, x=x, xR=x + d if per else None, dxR=0 if per else None, dx=r.randrange(-32768, 32768),
+                dy=r.randrange(-32768, 32768), f=(r.randrange(-32768, 32768), r.randrange(-32768, 32768)), **kw)
+        bd, moving = r.choice([r.randrange(16), BD_NEW]), False
+    AR = (l + d, t, w, h)
+    tracks = [track((rect(*A), rect(*AR)) if per else rect(*A), bd, sg)]
+    for _ in range(r.randrange(0, 4)):
+        if old and moving and r.random() < 0.5:      # §12.8: a waiting track over the in-place area, then a FILL over a level
+            tracks.append(track(rect(*A), r.randrange(16), w2(n), f2(r.randrange(1, 5), r.randrange(16))))
+            continue
+        if old and not moving and r.random() < 0.5:  # a still fall: a later track may meet it at once
+            tracks.append(track(rect(l, t, max(1, w // 2), max(1, h // 2)), r.randrange(16), f2(r.randrange(1, 9), r.randrange(16))))
+            continue
+        a = rnd_area2(r, A if old else None)
+        if a is None or (old and (overlaps(a, A) or overlaps(a, AR))): continue
+        tracks.append(track(rect(*a), r.randrange(16), f2(r.randrange(1, 9), r.randrange(16))))
+    rec = bytearray(prog2(*tracks, fl=OWN | (LAND if r.random() < 0.3 else 0), reg=False))
+    if r.random() < 0.2:
+        seg0 = 8 + 4 + (16 if rec[10] else 8)
+        rec[seg0 + r.choice([3, 10, 11, 12, 13, 16, 17, 26, 27, 33, 35, 36, 37, 38, 39])] = r.randrange(256)
     return bytes(rec)
 
 def rnd_prog_burn(r, edges, flat):
@@ -1773,12 +1837,12 @@ def gen_c1(seed, nsteps, c2=False, c3=False):
         if s4: s4.ran(ops, now)
     if s4: return {"name": f"fuzzc4-{seed:04d}", "contract": 2, "panel": True,
                    "features": [FEATURES_C4] if one_build(steps) else [FEATURES_C4, FEATURES_C5D], "steps": steps}
-    return {"name": f"fuzz{'dw' if c3 and DW else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
-            "panel": True, "features": list(V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
+    return {"name": f"fuzz{'dw' if c3 and DW else 'c5f' if c3 and C5F else 'c5a' if c3 and C5A else 'c3' if c3 else 'c2' if c2 else 'c1'}-{seed:04d}", "contract": 2,
+            "panel": True, "features": list(V7_FALL_SETS if cc.get("fall") else V7_DECAY_SETS if cc.get("decay") else V7_BURN_SETS if cc.get("burn") else V7_SETS) if c3 and C5A else FEATURES_C3 if c3 else FEATURES_C2 if c2 else FEATURES_C1,
             "steps": steps}
 
 def main():
-    global CORRUPT, C1, C2, C3, C3X, DW, C4, C5A
+    global CORRUPT, C1, C2, C3, C3X, DW, C4, C5A, C5F
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", help="directory to write the vectors into")
     ap.add_argument("count", type=int, help="how many vectors")
@@ -1802,6 +1866,8 @@ def main():
     ap.add_argument("--c5a", action="store_true", help="with --c3: §12's bits 14 and 15 — FLOW over line profiles, the "
                     "vacate 0x10/0x11 and its ramp, SHRINK's carry, row profile and quiver, waiting tracks (stage AK1a) — bit 16's "
                     "BURN (stage AK1b-1) and bit 20's backdrop decay")
+    ap.add_argument("--c5f", action="store_true", help="with --c3 --c5a: bit 17's PIECES model 3, the fall (FIRMWARE.md "
+                    "§12.7), on both layers")
     a = ap.parse_args()
     CORRUPT = a.corrupt
     C4 = a.c4
@@ -1809,6 +1875,8 @@ def main():
     if C4 and getattr(a, "c5a", False): ap.error("--c4 and --c5a are two sets; give one")      # --c5a comes with the animations' branch
     C5A = a.c5a
     if C5A and not a.c3: ap.error("--c5a extends --c3; give both")
+    C5F = a.c5f
+    if C5F and not C5A: ap.error("--c5f extends --c5a; give --c3 --c5a --c5f")
     C1, C2, C3, C3X, DW = a.c1, a.c2, a.c3, a.c3x, a.dw
     if C1 + C2 + C3 > 1: ap.error("--c1, --c2 and --c3 are three sets; give one")
     if C3X and not C3: ap.error("--c3x extends --c3; give both")
