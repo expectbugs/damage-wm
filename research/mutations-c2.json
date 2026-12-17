@@ -10468,8 +10468,8 @@
   "file": "shell/ShellPump.kt",
   "edits": [
    [
-    "!pumpStagePiece(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)",
-    "!pumpStagePiece(st) && !pumpWheel(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWindowList(st)) pumpStage(st)"
+    "!pumpStagePiece(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpAsk(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)",
+    "!pumpStagePiece(st) && !pumpWheel(st) && !mainList.pumpLane(st) &&\n            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpAsk(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWindowList(st)) pumpStage(st)"
    ]
   ],
   "tests": [
@@ -10478,7 +10478,7 @@
   "expect": [
    "theBlockIsStagedAheadAfterMainsStagingAndCountedWithTheWheelNeverOpened_DW1a"
   ],
-  "note": "C3 DW-1a (CK A3): the wheel's lane ahead of Main's in the idle chain — the block goes before Main's staging at a start in Main [re-pointed at C3 TXB: the idle chain gained pumpTxbStage] [re-pointed at A1: the idle chain gained pumpEmblemStage] [re-pointed at A1Y: the emblem lane now goes ahead of the notice lane (D74 item 4); the edit as before] [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3 DW-1a (CK A3): the wheel's lane ahead of Main's in the idle chain — the block goes before Main's staging at a start in Main [re-pointed at C3 TXB: the idle chain gained pumpTxbStage] [re-pointed at A1: the idle chain gained pumpEmblemStage] [re-pointed at A1Y: the emblem lane now goes ahead of the notice lane (D74 item 4); the edit as before] [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at POP P8b: the idle chain gained pumpAsk; the same intent]",
   "from": "DW-1a"
  },
  {
@@ -12825,8 +12825,8 @@
   "file": "shell/ShellMotion.kt",
   "edits": [
    [
-    "            if (boundSurface() === wheelBind) paintSwitcherFrame() else composeContent()",
-    "            composeContent()"
+    "            if (boundSurface() === wheelBind) paintSwitcherFrame() else if (boundSurface() === askBind) paintNotification() else composeContent()",
+    "            if (boundSurface() === askBind) paintNotification() else composeContent()"
    ]
   ],
   "tests": [
@@ -12835,7 +12835,7 @@
   "expect": [
    "anAdoptedWheelNotchPaintsThePanelOnlyAndSettlesAsAPhoneDrawnNotch_DWF"
   ],
-  "note": "C3 DW-F item 1 (V2DW reader a): an adopted wheel notch composes the window behind the panel, where the phone's own wheel notch paints the panel only [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "C3 DW-F item 1 (V2DW reader a): an adopted wheel notch composes the window behind the panel, where the phone's own wheel notch paints the panel only [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at POP P8b: the adopted notch's paint gained the ask's branch; the same intent]",
   "from": "DW-F"
  },
  {
@@ -16429,8 +16429,8 @@
   "file": "shell/ShellPump.kt",
   "edits": [
    [
-    "!pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st)",
-    "!pumpNoticeStage(st) && !pumpEmblemStage(st) && !pumpLaneStage(st)"
+    "!pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpAsk(st) && !pumpLaneStage(st)",
+    "!pumpNoticeStage(st) && !pumpEmblemStage(st) && !pumpAsk(st) && !pumpLaneStage(st)"
    ]
   ],
   "tests": [
@@ -16439,7 +16439,7 @@
   "expect": [
    "theBlockGoesAheadOfTheNoticesProgramsAtHisSession_A1Y"
   ],
-  "note": "A1Y item 4 (D74 item 4, replacing D66 item 11): the block's lane ahead of the notice's, so after a start at 256 KiB with BIND the block waits for one count, not for the notice's three to nine [re-pointed at CLN-3: the cut of Shell.kt, the same intent]",
+  "note": "A1Y item 4 (D74 item 4, replacing D66 item 11): the block's lane ahead of the notice's, so after a start at 256 KiB with BIND the block waits for one count, not for the notice's three to nine [re-pointed at CLN-3: the cut of Shell.kt, the same intent] [re-pointed at POP P8b: the idle chain gained pumpAsk; the same intent]",
   "from": "A1Y"
  },
  {
@@ -26987,5 +26987,143 @@
   ],
   "note": "POPOVER.md §7 (b): a rollback carries the refused flush's rects through the copies applied BEFORE it, not after, so a box notch's copy that landed behind the refused flush keeps the old pixels where it moved them",
   "from": "P8a"
+ },
+ {
+  "id": "P8B-ask-not-bound",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "    askInFront() -> askBind.takeIf { it.offered != null }\n    listCovered() -> null",
+    "    listCovered() -> null"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "aFocusedAsksNotchIsDrawnByTheGlassesAtEveryHeight_P8",
+   "theListUnderTheAskIsClearedAndItsRowNamedAtTheReturn_P8",
+   "anAsksTapActsOnThePhonesRowOnly_P8"
+  ],
+  "note": "P8b: the ask not bound at stage 6 (slot 0 never takes it; the phone draws every notch). Watched red by the lane (3 of 3)."
+ },
+ {
+  "id": "P8B-list-beneath-kept",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "internal fun Shell.listCovered(): Boolean = stack.modal || notifications.active || notifications.animating",
+    "internal fun Shell.listCovered(): Boolean = stack.modal || (notifications.active && notifications.current?.ask == null) || notifications.animating"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "theListUnderTheAskIsClearedAndItsRowNamedAtTheReturn_P8"
+  ],
+  "note": "P8b: the list under an ask not CLEARed while the box floats in its grace (an ask no cover)."
+ },
+ {
+  "id": "P8B-modal-over-ask",
+  "file": "shell/ShellNotices.kt",
+  "edits": [
+   [
+    "!notifications.animating && !notifications.furlingOut && !stack.open && !quiet && sleep == null",
+    "!notifications.animating && !notifications.furlingOut && !quiet && sleep == null"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "anAskUnderTheKeyboardIsNotBound_P8"
+  ],
+  "note": "P8b: a report adopted with a modal (the keyboard) over the ask: the ask stays bound under it."
+ },
+ {
+  "id": "P8B-cursor-top-unread",
+  "file": "motion/AskRows.kt",
+  "edits": [
+   [
+    "CfwModes.BindParam(CfwModes.KIND_ITEM, 0),",
+    "CfwModes.BindParam(CfwModes.KIND_ARG, 0),"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "aFocusedAsksNotchIsDrawnByTheGlassesAtEveryHeight_P8"
+  ],
+  "note": "P8b: the entering row's top not read from the item table (y 0): the cursor form drawn out of its row, glass != truth."
+ },
+ {
+  "id": "P8B-key-words",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "other.n === n && other.words == words && other.picked == picked",
+    "other.n === n && other.picked == picked"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "aCardRowsNewWordsAreStagedAgainBeforeTheNextNotch_P8"
+  ],
+  "note": "P8b F1: an ask's key without its rows' words — the card row's words changed in place (the card not here) leave the block staged for the old words, and the glasses draw the next notch from it."
+ },
+ {
+  "id": "P8B-key-picked",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "other.words == words && other.picked == picked &&",
+    "other.words == words &&"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "anAsksTapActsOnThePhonesRowOnly_P8"
+  ],
+  "note": "P8b F1: an ask's key without its picked set — a tick that leaves Done as it was (one choice for another) keeps the old marks' block, and the next notch is drawn from it."
+ },
+ {
+  "id": "P8B-pan-offset",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "override fun setRow(row: Int) = notifications.setRowLocal(rows.first + row)",
+    "override fun setRow(row: Int) = notifications.setRowLocal(row)"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest.*"
+  ],
+  "expect": [
+   "anAskTallerThanItsBoxPansAndATapActsOnTheLitRow_P8"
+  ],
+  "note": "P8b F1: the adopted row without the pan's first row — once an ask's rows pan, a glasses notch puts the phone's cursor on another row than the lit one."
+ },
+ {
+  "id": "P8B-hold-met-not-marked",
+  "file": "comp/Compositor.kt",
+  "edits": [
+   [
+    "rollback(a!!.copy(touched = drawn))",
+    "rollback(a!!.copy(touched = drawn.filter { t -> t.sub !in met }))"
+   ]
+  ],
+  "tests": [
+   "*RollbackAndBatchCapTest.*"
+  ],
+  "expect": [
+   "aDeclaredCopyInARoundTheHoldLoopTakesBackLeavesBothLensesTheTruth_P8b"
+  ],
+  "note": "P8b F1: a round the hold loop takes back leaves the met subs' rects known — a declared copy's destination, replayed into belief but never sent, is not repainted at the release."
  }
 ]
