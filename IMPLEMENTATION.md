@@ -1259,8 +1259,13 @@ hardening".
 - **The transitions** (C3; `motion/Transitions.kt`, `shell/TransitionRun.kt`; stage 5 and up): Select, Close / Back
   (Select's effects reversed in time) and Lock Screen (the silent clock entered and left); Select and Close / Back offer
   Depth · Warp · Flip · Fall · Glitch · Encode · Matrix · Explode · The Batman · CRT off/on, Lock Screen Fade · Build ·
-  Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), one picked at random among
-  those checked at each act. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
+  Matrix · Encode · Glitch · Explode · The Batman · CRT off/on (`Transitions.effectsOf`), and every tier Melt · Wobble ·
+  Fire where the glasses report their DamageCaps bits (14; 14 and 16 — `Transitions.offered`, the rows' and the pick's
+  one gate), one picked at random among those checked at each act. **Melt, Wobble and Fire** (`Transitions.melt`,
+  `wobble`, `fire`; `FIRMWARE.md` §12.12's examples): FLOW and BURN programs whose in half carries the out half's
+  motion on (one curve split between the halves' tables, one profile or ragged edge per act from its seed), the out
+  half's vacated part a level and the in half's the new screen coming up; the out half takes §12.12's share of the
+  frames (`Timing.outSteps`), each half at least 2 steps; Back plays the forward form. Two halves over one area: the out half (an OWN program, slot 2) moves the leaving picture
   in place; the arriving frame goes in as many flushes as it takes, and the last carries the in half's PLAY-AFTER
   (slot 3, `after` 2; OWN + LAND, drawn from the shadow). Every flush from the out PLAY to the end is held by both
   owners, so it plays in full. **The end rule** (TR1, 0.84): RIGHT's in-half body ends it; else the phone CLOSEs both

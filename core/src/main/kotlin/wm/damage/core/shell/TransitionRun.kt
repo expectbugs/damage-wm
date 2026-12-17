@@ -48,7 +48,9 @@ internal class TransitionRun(
      *  half starts one period after that step on RIGHT, so this is where the in half's nominal end is measured from. */
     var outBodyAtMs = 0L
 
+    /** The in half's steps, and the out half's ([Transitions.Timing.outSteps]: a §12 effect's halves differ). */
     val steps: Int get() = built.timing.steps
+    private val outSteps: Int get() = built.timing.outSteps
     private val periodMs: Double get() = built.timing.period * 1000.0 / 1024
 
     /** An Encode or Matrix run reads the atlas's fonts (and Encode its lists in the stage
@@ -61,7 +63,7 @@ internal class TransitionRun(
 
     /** The out half's nominal end: its last step, then the one period its pose shows for (phone clock, from the out
      *  PLAY's ack). */
-    fun outEndMs(): Long = outDoneAtMs + Math.round(steps * periodMs)
+    fun outEndMs(): Long = outDoneAtMs + Math.round(outSteps * periodMs)
 
     /** Past this with no in-half body, the phone CLOSEs both slots (§7.11): the one rule that ends a waiter whose body
      *  never comes. On his first stage-5 session (measured) RIGHT ran the out half about 150–200 ms after its

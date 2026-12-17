@@ -123,7 +123,8 @@ internal object ShipVectors {
         val out = ArrayList<Spec>()
         fun n(tier: String, e: Transitions.Effect, rev: Boolean, h: Int, extra: String = "") =
             "$PREFIX$tier-${e.id}${if (rev) "-rev" else ""}$extra-$h"
-        fun of(tier: Transitions.Tier, glyphs: Boolean) = Transitions.effectsOf(tier).filter { it.glyphs == glyphs }
+        // what the rig's session offers (C3's features, 0xdff: the §12 effects need bits 14–16; `v7-acts` is their vector)
+        fun of(tier: Transitions.Tier, glyphs: Boolean) = Transitions.offered(tier, 0xdff).filter { it.glyphs == glyphs }
         for (h in listOf(352, 480)) {
             for (e in of(Transitions.Tier.SELECT, false)) out += Spec(n("select", e, false, h), Transitions.Tier.SELECT, e, false, h)
             for (e in of(Transitions.Tier.BACK, false)) out += Spec(n("back", e, true, h), Transitions.Tier.BACK, e, true, h)
