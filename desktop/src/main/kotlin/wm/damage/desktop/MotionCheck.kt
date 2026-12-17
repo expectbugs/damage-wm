@@ -553,7 +553,8 @@ object MotionCheck {
     }
 
     // ------------------------------------------------------------------------------- the transitions
-    /** Every transition a shell plays: Select's six forward and as Back (reversed), Lock's four entering and leaving. */
+    /** Every transition a C3 session plays: each effect Select offers there, forward and as Back (reversed), and each Lock
+     *  offers, entering and leaving. */
     private val PLAYS: List<Triple<Transitions.Tier, Transitions.Effect, Boolean>> =
         // what a C3 session offers ([TransitionRehearsal]'s model reports C3's features; the §12 effects need bits 14–16)
         Transitions.offered(Transitions.Tier.SELECT, TransitionRehearsal.C3_FEATURES).flatMap { listOf(Triple(Transitions.Tier.SELECT, it, false), Triple(Transitions.Tier.BACK, it, true)) } +

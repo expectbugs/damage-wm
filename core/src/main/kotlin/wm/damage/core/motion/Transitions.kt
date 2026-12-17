@@ -60,7 +60,8 @@ object Transitions {
         companion object { fun of(id: String): Effect? = entries.firstOrNull { it.id == id } }
     }
 
-    /** The effects each tier offers, in its rows' order — `MOTION.md` §7's (Close/Back: Select's, each reversed in time). */
+    /** The effects each tier offers, in its rows' order — `MOTION.md` §7's (Close/Back: Select's, each reversed in time
+     *  except the §12 effects, which play forward ([Effect.forwardOnly])). */
     fun effectsOf(tier: Tier): List<Effect> = when (tier) {
         Tier.SELECT, Tier.BACK -> listOf(Effect.DEPTH, Effect.WARP, Effect.FLIP, Effect.FALL, Effect.GLITCH, Effect.ENCODE, Effect.MATRIX, Effect.EXPLODE,
             Effect.BATMAN, Effect.CRT, Effect.MELT, Effect.WOBBLE, Effect.FIRE)
