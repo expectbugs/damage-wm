@@ -133,6 +133,14 @@ plus its disparity stays inside x 16–624. Works at all four heights (`WINDOWS.
   opens the keyboard; `done` returns the answer; NOTICE opens its target. Double-tap dismisses
   (NOTICE marks read, as today). Long-press per `DESIGN.md` §1.2.
 - Cursor rest: the first row that can act, never an irreversible one, never Done (`DESIGN.md` §1.7).
+- **An ask's rows on the glasses** (ladder stage 6; `FIRMWARE.md` §6.7, §8.9 "An ask's rows"): from its focus, with
+  nothing drawn over it, the rows wholly in sight are glasses list 3, staged in the grace. The glasses draw a notch
+  between two of them at once — the leaving row at rest, the entering row in its cursor form, nothing else of the box
+  moving — and the phone adopts the row from the report. The body's hidden lines, a tall row's stops, a row partly in
+  sight and the wrap onto Done stay the phone's notches. A tap is reported, never depicted; the act is the phone's, on
+  its own row. A tick, the typed line, a row's new words (the card row's, when the card is not here or arrives) or a
+  moved pan stages the rows again (the phone draws meanwhile). A menu's rows are
+  not bound; below stage 6 every notch is the phone's.
 - **An arrival never steals focus from an interactive popover** (rows or a text draft): it waits beneath
   the top, one step back and without focus, and takes focus at the grace after the top's close — `DESIGN.md` §4.5's arrival/focus language. The §4.5
   grace applies when a popover appears over a window. **A box beneath a menu** gets its grace from the menu's close
@@ -271,9 +279,15 @@ arriving beneath it) · the snapshot's `08*` scenes · `desktop --popover-check 
 contracts, Cached text on and off, priced against §3.9; `PopoverCheckTest`: two runs byte-equal, the FAILED cases
 exactly the open list) · `tools/damage-show --selftest` (the CLI's exit codes 0–3 and its words against a stand-in
 service on a loopback port it binds itself, in a temp data directory) · `python3 tools/lint.py` exits 0 · the
-batteries per `CLAUDE.md`. None reads a refused
-flush's rollback over a notch's pending copy in a box's body (`RollbackAndBatchCapTest.rollbackAfterManyCopiesStaysBounded` reads
-a lost flush's rollback under slide copies) — P8's.
+batteries per `CLAUDE.md` · `AskBoundShellTest` (an ask's notch drawn by the glasses at every height with no pixel of
+the phone's in its rows, glass = truth; the list beneath CLEARed in the grace and named at the return; a tap acting on the
+phone's row, the notch after each tick drawn from the new block; the card row's new words staged again before the next
+notch, every frame of it on both lenses the picture before or the truth after; an ask taller than its box, its pan moved
+at the list's edge, a notch inside the moved pan adopted at the lit row and a tap acting on it; the keyboard over the ask
+a cover) · `RollbackAndBatchCapTest` (a lost flush's rollback under slide copies; a refused flush over a box body's notch
+copy — the flush that carries it, or an earlier one while the copy is declared or after it landed — and a declared copy
+in a round the hold loop takes back under a bound ask's held rows; boxes at disparity 0 and 4, glass = truth on both
+lenses).
 
 ## 8. Build order (as built)
 Built in stages, each landed on `main` with its record in `HANDOFF.md`, not in one pass: P1–P3 the modal stack, its
@@ -282,8 +296,9 @@ Claude path (a card or an ask from a session on the PC, the card from its notice
 category, Files' `Claude` location, a notch inside a box as one copy); P7w the boxes' width and the notice's header;
 P7 this record, `desktop --popover-check` and the selfcheck's leg; P7c a box's row pitch never under its face's ink (§3.9's
 cursor and notch lines); P7d a cached rect's growth stopped at a nearer plane's lens boxes (§3.9: the close over an ask lower,
-still over its bound). **Still spec, named here only:** the rest of the check's open set (`REPLAN.md`, Open, not ordered); P8 (an ask's rows
-bound on the glasses, after C4's K3; the rollback pin above); the measured walk on the glasses (`tools/glassdrive.py`)
+still over its bound); P8a the rollback pins on the compositor's rig (§7); P8b an ask's rows bound on the glasses at stage 6
+(§3.5). **Still spec, named here only:** the rest of the check's open set (`REPLAN.md`, Open, not ordered); a menu's rows
+bound; the measured walk on the glasses (`tools/glassdrive.py`)
 and §3.9's per-gesture rows from it; PEEK; what P7w left not built; the MCP wrapper and the question-tool hook (§5.3).
 
 ## 9. Traps for the builder

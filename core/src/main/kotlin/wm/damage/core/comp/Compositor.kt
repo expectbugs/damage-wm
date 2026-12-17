@@ -80,8 +80,8 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
     private var residual: Rect? = null
 
     /** Per-lens copies applied to the shadows, most recent last — a later
-     *  rollback translates a lost flush's touched rects through them (round
-     *  6: the pixels a lost delta failed to update have since MOVED). */
+     *  rollback translates a lost flush's touched rects through them (the
+     *  pixels a lost delta failed to update have since MOVED). */
     private class AppliedCopy(val epoch: Long, val left: Boolean, val src: Rect, val dst: Rect)
     private val appliedCopies = ArrayDeque<AppliedCopy>()
 
@@ -761,7 +761,7 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             if (y1 >= y0 && y1 - y0 + 1 <= hintMaxRows) ops.add(DisplayOp.PresentHint(y0, y1))
         }
         val wide = keyframe || dirtyLeft || fids > rectBudget
-        return Assembled(ops, epoch, touched, copies, hints, keyframe = keyframe, wide = wide, why = why)
+        return Assembled(ops, epoch, touched, hints, keyframe = keyframe, wide = wide, why = why)
     }
 
     /**
@@ -796,7 +796,6 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
             }
         }
         for (h in a.hints) pendingDamage.add(h)
-        for (c in a.copies) { pendingDamage.add(c.src); pendingDamage.add(c.dst) }
         for (op in a.ops) when (op) {
             is DisplayOp.Delta -> pendingDamage.add(op.box)
             is DisplayOp.StereoPair -> { pendingDamage.add(widen(op.left)); pendingDamage.add(widen(op.right)) }
@@ -2196,7 +2195,6 @@ class Compositor(val width: Int = Geometry.PANEL_W, val height: Int = Geometry.P
         val ops: List<DisplayOp>,
         val epoch: Long,
         val touched: List<Touched>,
-        val copies: List<PlannedCopy>,
         /** The nominal hints this flush consumed — re-hinted on rollback. */
         val hints: List<Rect>,
         val keyframe: Boolean = false,

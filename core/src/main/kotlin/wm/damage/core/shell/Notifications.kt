@@ -118,6 +118,10 @@ class Notifications(text: TextRasterizer) {
         tall(r)?.let { (first, last) -> rowTop = if (delta > 0) first else last }
     }
 
+    /** The cursor set on [r] by an adopted notch of the glasses or a tap's correction (an ask's bound rows, the rules'
+     *  `setRow`): the pan stays, every bound row being wholly in sight in it; the caller paints. */
+    fun setRowLocal(r: Int) { row = r }
+
     /** The pan's top — an ask's first row LINE in sight ([NoticeSurface.askTop]: its rows pan inside the box). */
     var rowTop = 0
         private set
@@ -425,6 +429,14 @@ class Notifications(text: TextRasterizer) {
                 row, BooleanArray(rowsOf(n)) { it > 0 && n.actions[it - 1].id in rowInert })
         }
         return surface.paint(g, l, silent, n, surface.boxRect(n, unfurl, l, silent, wrap), focused, engine, graceStep, scroll, queue.size, rows, wrap)
+    }
+
+    /** The current ask's box whole, as it paints focused with the cursor on [selected] (−1: on no row) at the pan's top as it
+     *  stands, into [g]: the pictures an ask's bound rows stage (`FIRMWARE.md` §8.9 "An ask's rows"). Nothing changes here. */
+    fun paintAskForm(g: Gray8, l: Layout, w: NoticeSurface.Wrapped, selected: Int): Rect? {
+        val n = current?.takeIf { it.ask != null } ?: return null
+        return surface.paint(g, l, false, n, surface.fullRect(n, l, false, w), true, engine, graceStep, scroll, queue.size,
+            surface.askRows(n, w, selected, rowTop), w)
     }
 
     companion object {

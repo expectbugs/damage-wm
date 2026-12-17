@@ -208,10 +208,12 @@ private fun Shell.boundSurface(): wm.damage.core.local.BoundSurface? = slot0()
  * not the list). A window's list with no staging of its own is no list in front: its row is not read.
  * The wheel's case first — with the switcher open the
  * wheel's list while it is offered ([wheelBind]), else none: an open wheel is a cover, so neither Main's list nor a
- * window's is in front under it. It returns the surface, the one thing every caller reads (the rules' [BoundSurface]).
+ * window's is in front under it. Then a focused ask with nothing over it ([askInFront]): its rows while they are offered
+ * ([askBind], at stage 6), else none — the box is a cover. It returns the surface, the one thing every caller reads (the rules' [BoundSurface]).
  */
 internal fun Shell.slot0(): wm.damage.core.local.BoundSurface? = when {
     switcher.open -> wheelBind.takeIf { it.offered != null }
+    askInFront() -> askBind.takeIf { it.offered != null }
     listCovered() -> null
     mode == Mode.MAIN -> mainList.surface
     mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) && windowListMatches() -> windowList.surface
@@ -223,7 +225,7 @@ internal fun Shell.slot0(): wm.damage.core.local.BoundSurface? = when {
 internal fun Shell.listCovered(): Boolean = stack.modal || notifications.active || notifications.animating
 
 /** The glasses list [slot0]'s surface binds — by identity with the three holders' surfaces — or −1 (none in front). */
-internal fun Shell.slot0List(): Int = when (slot0()) { mainList.surface -> mainList.listNo; windowList.surface -> windowList.listNo; wheelBind -> WHEEL_LIST; else -> -1 }
+internal fun Shell.slot0List(): Int = when (slot0()) { mainList.surface -> mainList.listNo; windowList.surface -> windowList.listNo; wheelBind -> WHEEL_LIST; askBind -> Shell.ASK_LIST; else -> -1 }
 
 /** A bound list in front with nothing drawn over it (§6.7): [slot0] has one. */
 private fun Shell.localUncovered(): Boolean = slot0() != null
@@ -246,6 +248,7 @@ internal fun Shell.localRow(): Int = if (localUncovered()) boundSurface()?.row()
  *  stays (a count change, a row's form, the wheel's block) keeps the place it was bound in. */
 internal fun Shell.localPlace(): Any? = when {
     switcher.open -> wheelBind
+    askInFront() -> askBind
     listCovered() -> null
     mode == Mode.MAIN -> mainList.surface
     mode == Mode.WINDOW && !(current === settingsWindow && settingsWindow.isAdjusting) -> windowFront()?.id
@@ -290,7 +293,8 @@ internal fun Shell.localVerdict(v: wm.damage.core.local.LocalRules.Verdict, even
             scheduleSave()
             // the wheel's adopted notch paints what the phone's own wheel notch paints — the panel, the
             // preview following at its settle — never the window behind it
-            if (boundSurface() === wheelBind) paintSwitcherFrame() else composeContent()
+            // an ask's: its box at the moved cursor, as its own notch paints it
+            if (boundSurface() === wheelBind) paintSwitcherFrame() else if (boundSurface() === askBind) paintNotification() else composeContent()
         }
         is wm.damage.core.local.LocalRules.Verdict.Act -> {
             asInput()
@@ -311,6 +315,7 @@ private fun Shell.asInput() { pumpPriority = true; inputFlushPending = true }
 internal fun Shell.localSessionStart() {
     val st = transport.state.value
     wheelBind.offered = null                  // the wheel is offered again only once its block is counted again
+    askBind.offered = null                    // so is an ask's rows
     val f = localFront()
     localFrontNow = f?.second
     // load-bearing, not hygiene — after a start `syncLocalFront` returns while the same list stays in front, so the
@@ -347,6 +352,11 @@ internal fun Shell.tailSubmitted(id: Long) {
             residents.listed(l.list, local.markOf(l.list), ResidentRows.Sent(ms.start until ms.end, ms.t, l.mark))
     }
     for (p in windowList.parked) p.bind.tailSent(id, false)
+    // an ask's block too: a write of the stage lane that meets it waits for a motion that may draw from it (§8.9)
+    val al = askBind.offered
+    val ab = askBind.block
+    if (al != null && ab != null && local.front === al && al.entries.all { e -> e.isTap || local.heldFor(al.list, e.eventId)?.prog4 == e.prog4 })
+        residents.listed(al.list, local.markOf(al.list), ResidentRows.Sent(ab.base until ab.end, wm.damage.core.motion.AskRows.T, al.mark))
     if (!local.burstOpen) residents.submitted(id)
 }
 
