@@ -1118,6 +1118,7 @@ class Shell(
                 scrollPlays = { scrollPlaysWords() },
                 trailsWhere = { mainList.motionInForce().let { m -> wm.damage.core.motion.ScrollEffects.mainTrailsWords(m, mainPlays(m)) } },
                 effectsInForce = { transport.state.value.effects },
+                effectFeatures = { transport.state.value.damageFeatures },
                 pulseBuild = { transport.state.value.damageFeatures and wm.damage.core.wire.DamageMsg.FEATURE_PULSE != 0 },
                 pulseWhy = { pulseHeld(transport.state.value) ?: pulseChain.why ?: "" })
             register(settingsWindow)

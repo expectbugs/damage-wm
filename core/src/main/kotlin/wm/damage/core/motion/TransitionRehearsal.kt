@@ -45,7 +45,14 @@ object TransitionRehearsal {
                     /** Matrix's out-half travel (one of [Transitions.RainStart]'s candidates, for a comparison). */
                     val start: Transitions.RainStart = Transitions.RAIN_START,
                     /** The Batman's emblem record (null: the committed one, [Emblem.record]; the clip tries 200 px). */
-                    val emblem: ByteArray? = null)
+                    val emblem: ByteArray? = null,
+                    /** The model's DamageCaps features: C3's word, or the candidate image's for an effect that needs bits
+                     *  14–16 (the shell offers one only where they are reported, §12.11). */
+                    val features: Int = if (effect.needs == 0) C3_FEATURES else C5D_FEATURES)
+
+    /** C3's DamageCaps features (bit 11, EFFECTS), and a build's with bits 14–16 and 20 (`FIRMWARE.md` §12.10). */
+    const val C3_FEATURES = 0xdff
+    const val C5D_FEATURES = 0x11fdff
 
     const val OUT_SLOT = 2
     const val IN_SLOT = 3
@@ -136,7 +143,7 @@ object TransitionRehearsal {
 
     private fun run(plan: Plan, old: Gray8, new: Gray8, frame: Boolean, glyphs: Transitions.Glyphs?): Run {
         val failures = ArrayList<String>()
-        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = 0xdff; it.clockIsOsTick = true }
+        val sim = GlassFirmwareSim().also { it.damageContract = 2; it.damageFeatures = plan.features; it.clockIsOsTick = true }
         var now = 1000L
         val flags = DamageMsg.FLAG_DRAW2 or DamageMsg.FLAG_ENGINE or DamageMsg.FLAG_EFFECTS
         fun send(what: String, m: ByteArray) {
@@ -149,7 +156,7 @@ object TransitionRehearsal {
         }
         val full = Rect(0, 0, Geometry.PANEL_W, Geometry.PANEL_H)
         send("the leaving picture's keyframe", CfwModes.keyframe(Zl.encodeCfw(Pack.rect(old, full))))
-        val effects = Motion.effects(DamageMsg.Caps(2, 0xdff), flags)
+        val effects = Motion.effects(DamageMsg.Caps(2, plan.features), flags)
         val area = Rect(0, 0, Geometry.PANEL_W, plan.height)
         if (glyphs != null) send("the rehearsal's font", CfwModes.cacheUpdate2(listOf(CfwModes.CacheWrite2(0, face.second)), CACHE_KIB * 1024))
         val at4 = if (glyphs != null) GLYPH_AT4 else AT4
@@ -173,7 +180,9 @@ object TransitionRehearsal {
         now = 2000L
         val t0 = now
         val p = plan.timing.period
-        val n = plan.timing.steps
+        // the out half's steps and the in half's (a §12 effect's differ, [Transitions.Timing.outSteps])
+        val n = plan.timing.outSteps
+        val nIn = plan.timing.steps
         send("the out PLAY", Motion.play(b.out, OUT_SLOT, p, TAG_OUT, 0, IntArray(4)))
         notes(); take("out 1")
         // Encode: the in half's lists after the out PLAY, above the out lists (they meet no range the out half reads) — the
@@ -196,7 +205,7 @@ object TransitionRehearsal {
         if (bands > 0) band(0)
         var k = 1
         var guard = 0
-        while (guard++ < 8 * n + 16) {
+        while (guard++ < 4 * (n + nIn) + 16) {
             val waits = Arm.entries.map { sim.conformancePlan(it, now) }
             if (waits.all { it == MotionSim.PLAN_FOREVER } && (playAfterSent || !frame)) break
             val step = if (waits.all { it == MotionSim.PLAN_FOREVER }) p.toLong() else maxOf(1L, waits.filter { it != MotionSim.PLAN_FOREVER }.min())
@@ -211,13 +220,13 @@ object TransitionRehearsal {
             if (!outDoneBefore) { k++; take("out $k"); if (frame && k <= bands) band(k - 1) }
             else take(if (notifies.any { it.slot == IN_SLOT }) "in done" else "in")
         }
-        if (guard >= 8 * n + 16) failures += "the plan never ran out (${Arm.entries.map { sim.conformancePlan(it, now) }})"
+        if (guard >= 4 * (n + nIn) + 16) failures += "the plan never ran out (${Arm.entries.map { sim.conformancePlan(it, now) }})"
         if (frame) {
             val out = notifies.filter { it.slot == OUT_SLOT }; val inn = notifies.filter { it.slot == IN_SLOT }
             if (out.size != 1 || out[0].outcome != DamageMsg.OUTCOME_DREW || out[0].drawn != n.toLong())
                 failures += "the out half's body: ${out.map { it.describe() }} (want one, every one of $n steps drawn)"
-            if (inn.size != 1 || inn[0].outcome != DamageMsg.OUTCOME_DREW || inn[0].drawn != n.toLong())
-                failures += "the in half's body: ${inn.map { it.describe() }} (want one, every one of $n steps drawn)"
+            if (inn.size != 1 || inn[0].outcome != DamageMsg.OUTCOME_DREW || inn[0].drawn != nIn.toLong())
+                failures += "the in half's body: ${inn.map { it.describe() }} (want one, every one of $nIn steps drawn)"
             for (arm in Arm.entries) {
                 if (sim.panelCrc32(arm) != sim.shadowCrc32(arm)) failures += "$arm: the panel is not the shadow after the in half's last step"
                 val want = Pack.rect(new, full)

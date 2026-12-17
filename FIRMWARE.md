@@ -3544,7 +3544,7 @@ byte on the in-place verbs and BURN, SHRINK opt bits 0 and 1; no flag bit, telem
 header's reserved byte under it, ROWS opt bits 2, 4, 5 and 6 with their h1, w0 and w1 fields (the Dust scroll sets opt bit 7 as C4 gave it, §8.4's
 tag mix); no flag bit, telemetry field, reason or ladder stage. Free after it: bits 25 and up; ROWS opt bits 0 and 1.
 
-## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate and modeled on the phone, bit 17 not built)
+## 12. Reshaping, fire and shards (contract 2026-12-01, the animations' first engine family; bits 14–16 built in the fork's candidate, modeled on the phone and played there as Melt, Wobble and Fire; bit 17 not built)
 
 §12 is the contract for the first engine family of the animations Adam ruled on 2026-11-30 (`private/build087/decisions.md`
 D23, D25, D28; the design `private/build087/ANIM-B1-spec.md` §1–§2.5 and `ANIM-A-spec.md` §2.3): Melt, Wobble, Fire,

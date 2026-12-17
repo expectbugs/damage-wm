@@ -3035,8 +3035,8 @@
   "file": "shell/SettingsWindow.kt",
   "edits": [
    [
-    "        if (bindBuild()) out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers else emptyList()) + popupTier +",
-    "        out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers else emptyList()) + popupTier +"
+    "        if (bindBuild()) out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers() else emptyList()) + popupTier +",
+    "        out.add(Cat(\"Animations\", listOf(scrollTier) + (if (effectsInForce()) transitionTiers() else emptyList()) + popupTier +"
    ]
   ],
   "tests": [
@@ -3045,7 +3045,7 @@
   "expect": [
    "theAnimationsCategoryShowsOnlyOnABit10Build_ANIM"
   ],
-  "note": "ANIM: the category shown without bit 10 [re-pointed at the 0.83 integration, part 2: C3's tier rows join the category at stage 5] [re-pointed at MR-083: C1 (decisions BW (3)) splits the rows into Scroll, the tiers at stage 5, Popups] [re-pointed at C3 AS: the page is one row per tier, each opening the tier's rows as a sub menu] [re-anchored at C3 DW-1b-2: the Switcher row follows the tiers on the page]",
+  "note": "ANIM: the category shown without bit 10 [re-pointed at the 0.83 integration, part 2: C3's tier rows join the category at stage 5] [re-pointed at MR-083: C1 (decisions BW (3)) splits the rows into Scroll, the tiers at stage 5, Popups] [re-pointed at C3 AS: the page is one row per tier, each opening the tier's rows as a sub menu] [re-anchored at C3 DW-1b-2: the Switcher row follows the tiers on the page] [re-pointed at ANIM AK1b-2: the tiers' rows are made per call (the session's offer)]",
   "from": "ANIM"
  },
  {
@@ -6387,8 +6387,8 @@
   "file": "shell/TransitionRun.kt",
   "edits": [
    [
-    "    fun outEndMs(): Long = outDoneAtMs + Math.round(steps * periodMs)",
-    "    fun outEndMs(): Long = outSentAtMs + Math.round(steps * periodMs)"
+    "    fun outEndMs(): Long = outDoneAtMs + Math.round(outSteps * periodMs)",
+    "    fun outEndMs(): Long = outSentAtMs + Math.round(outSteps * periodMs)"
    ]
   ],
   "tests": [
@@ -6398,7 +6398,7 @@
    "theDeadlineCountsFromRightsOutHalfBodyOnceItCame_TR1",
    "onALinkLikeHisBothBodiesLostEndAtTheAcksRuleAndTheAllowance_TR1"
   ],
-  "note": "C3-X2P2: item 4: the out half's end from its PLAY's submit (DP2's base) (lane row `deadline-base`)",
+  "note": "C3-X2P2: item 4: the out half's end from its PLAY's submit (DP2's base) (lane row `deadline-base`) [re-pointed at ANIM AK1b-2: the out half's end counts its own steps]",
   "from": "C3-X2P2"
  },
  {
@@ -27753,5 +27753,349 @@
   ],
   "note": "§14.9: the Trails row's value says where it does not draw, as the Scroll effect row says what plays",
   "from": "C5-TRF1"
+ },
+ {
+  "id": "AK1b2-offer-gate-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "fun offers(effect: Effect, features: Int): Boolean = features and effect.needs == effect.needs",
+    "fun offers(effect: Effect, features: Int): Boolean = true"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*",
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2",
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the offer gate off: every effect offered on every session",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-melt-bit14-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "MELT(\"melt\", \"Melt\", DamageMsg.FEATURE_FLOW)",
+    "MELT(\"melt\", \"Melt\")"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Melt offered without bit 14",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-fire-bit16-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "FIRE(\"fire\", \"Fire\", DamageMsg.FEATURE_FLOW or DamageMsg.FEATURE_BURN)",
+    "FIRE(\"fire\", \"Fire\", DamageMsg.FEATURE_FLOW)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Fire offered without bit 16",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-pick-gate-off",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "    if (wm.damage.core.motion.Transitions.offers(e, st.damageFeatures)) null\n",
+    "    if (true) null\n"
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the pick and the act take an effect the session does not offer",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-melt-out-names-new",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flow(Motion.LAYER_OLD, n0, profile, outE, f0 = 0, f1 = mid)",
+    "flow(Motion.LAYER_OLD, n0, profile, outE, f0 = 0, f1 = mid, vacate = Motion.VACATE_NEW)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.noOutHalfNamesNew*"
+  ],
+  "expect": [
+   "noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Melt's out half vacates to 0x10 (the frame still going in)",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-fire-out-names-new",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flame(n0, outE, 0, mid, 0, 0)",
+    "flame(n0, outE, 0, mid, Motion.VACATE_NEW, 0)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.noOutHalfNamesNew*"
+  ],
+  "expect": [
+   "noOutHalfNamesNewBackIsTheForwardFormAndEachHalfKeepsItsShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Fire's out half burns to 0x10 below",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-melt-carry-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flow(Motion.LAYER_OLD, n1, profile, inE, f0 = mid, f1 = end,",
+    "flow(Motion.LAYER_OLD, n1, profile, inE, f0 = 0, f1 = end,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Melt's in half starts from rest, not the out half's f1",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-wobble-carry-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flow(Motion.LAYER_OLD, move, flat, inE, f0 = mid, f1 = drop,",
+    "flow(Motion.LAYER_OLD, move, flat, inE, f0 = 0, f1 = drop,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Wobble's in half starts from rest (w0)",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-fire-carry-off",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "flame(n1, inE, mid, top - mid,",
+    "flame(n1, inE, 0, top - mid,"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: Fire's in half burns from y 0, not the out half's y + dy",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-share-swapped",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 6.0 / 28; else -> 7.0 / 28 }",
+    "fun outShare(e: Effect): Double = when (e) { Effect.WOBBLE -> 22.0 / 28; else -> 21.0 / 28 }"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the out half takes the in half's share",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-even-rounding-back",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "val f = (if (frames <= 0) held else minOf(frames, held))",
+    "val f = (if (frames <= 0) held / 2 * 2 else minOf(frames, held))"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the four's Auto frames rounded to even again (18 at 300 ms)",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-least-1",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "const val LEAST_STEPS = 2",
+    "const val LEAST_STEPS = 1"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theFramesAreTheLengths*"
+  ],
+  "expect": [
+   "theFramesAreTheLengthsUnroundedAndSplitByTheShare_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: a half of one step at Frames 4",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-out-end-reads-in-steps",
+  "file": "shell/TransitionRun.kt",
+  "edits": [
+   [
+    "fun outEndMs(): Long = outDoneAtMs + Math.round(outSteps * periodMs)",
+    "fun outEndMs(): Long = outDoneAtMs + Math.round(steps * periodMs)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theRunsEnds*"
+  ],
+  "expect": [
+   "theRunsEndsReadEachHalfsSteps_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the out half's end counts the in half's steps",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-rehearsal-one-n",
+  "file": "motion/TransitionRehearsal.kt",
+  "edits": [
+   [
+    "        val nIn = plan.timing.steps\n",
+    "        val nIn = plan.timing.outSteps\n"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theInHalfCarries*"
+  ],
+  "expect": [
+   "theInHalfCarriesTheOutHalfsMotionOn_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A: the rehearsal judges the in half's body by the out half's steps",
+  "from": "ANIM-AK1b2a"
+ },
+ {
+  "id": "AK1b2-journal-act-reversed",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "what = \"${tier.word} ${effect.label}${if (reversed && !effect.forwardOnly) \" reversed\" else \"\"}\"",
+    "what = \"${tier.word} ${effect.label}${if (reversed) \" reversed\" else \"\"}\""
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: the act's journal line names a reversed form where a §12 effect plays its forward one",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-journal-built-reversed",
+  "file": "motion/Transitions.kt",
+  "edits": [
+   [
+    "return Built(Effect.MELT, false, area, timing,",
+    "return Built(Effect.MELT, true, area, timing,"
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: Melt's plan says reversed, so the owed line names a form that does not play",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-tier-row-none-unoffered",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "checked(offered.filter { it.id in ids }.ifEmpty { if (ids.isEmpty()) emptyList() else wm.damage.core.motion.Transitions.defaultsOf(t) }.map { it.label })",
+    "checked(offered.filter { it.id in ids }.map { it.label })"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: a tier's row reads None where its checks are all unoffered and the default plays",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-settings-rows-unfiltered",
+  "file": "shell/SettingsWindow.kt",
+  "edits": [
+   [
+    "val offered = wm.damage.core.motion.Transitions.offered(t, features)",
+    "val offered = wm.damage.core.motion.Transitions.effectsOf(t)"
+   ]
+  ],
+  "tests": [
+   "*TransitionsTest.theTierRowsOffer*"
+  ],
+  "expect": [
+   "theTierRowsOfferTheTwelvesEffectsOnlyWithTheirBits_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, fix round 1: the glasses' Settings rows list every effect, offered or not",
+  "from": "ANIM-AK1b2a-F1"
+ },
+ {
+  "id": "AK1b2-act-leftout-loop-off",
+  "file": "shell/ShellTransitions.kt",
+  "edits": [
+   [
+    "    for ((e, why) in before.leftOut) if (pool.remove(e)) leftOut += \"${e.label} ($why)\"\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*TransitionShellTest.theTwelvesEffectsPlay*"
+  ],
+  "expect": [
+   "theTwelvesEffectsPlayOnlyWithTheirBitsAndTheJournalSaysWhy_AK1b2"
+  ],
+  "note": "ANIM AK1b-2 part A, after the second review: the act no longer leaves out what the pick left out, so an unoffered check (Melt, Fire at 0xdff) can be drawn and no line says why",
+  "from": "ANIM-AK1b2a-F2"
  }
 ]
