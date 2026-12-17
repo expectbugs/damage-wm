@@ -576,7 +576,7 @@ class NoticeSurface(private val text: TextRasterizer) {
      * At the notice box's own width, nothing cut: an ask's rows' words, each row wrapped to its room — its
      * choices (a mark before each), the text row (its label, then the draft after it), and [DONE] last.
      */
-    private fun askLines(n: Notifications.Notice, l: Layout): List<List<String>> {
+    fun askLines(n: Notifications.Notice, l: Layout): List<List<String>> {
         val ask = n.ask ?: return emptyList()
         val room = rowRoom(l)
         fun wrap(s: String, w: Int) = body.lines(listOf(Block.Text(s)), w).map { it.text }
@@ -607,6 +607,24 @@ class NoticeSurface(private val text: TextRasterizer) {
         val cap = rowsCap(w, l)
         val t = if (h > cap) top.coerceIn(start, start + h - cap) else top.coerceIn(maxOf(0, start + h - cap), start)
         return minOf(t, maxOf(0, w.rows.sumOf { it.size } - cap))     // never past the last line: the pan stays full
+    }
+
+    /** An ask's rows in sight as [paint] lays them out at [l] with the pan's top [top]: the rows' [area] (whole lines of
+     *  [pitch] from the first line under the body), the rows wholly in sight ([rows], in order) and each one's lines inside
+     *  the area ([lines]) — what an ask's bound rows stage (`FIRMWARE.md` §8.9 "An ask's rows"). Null: no row wholly in sight. */
+    class AskArea(val area: Rect, val pitch: Int, val rows: IntRange, val lines: List<IntRange>)
+    fun askArea(n: Notifications.Notice, l: Layout, w: Wrapped, top: Int): AskArea? {
+        val full = fullRect(n, l, false, w)
+        val pitch = pitch()
+        val first = w.body.size.coerceIn(1, maxLinesFor(n, l))
+        val rowsY = full.y + srcH() + 2 + above(bodyPad(l)) + first * pitch        // [paint]'s rowsY
+        val cap = linesFor(n, l, w) - first
+        if (cap < 1) return null
+        var at = 0
+        val inSight = ArrayList<Pair<Int, IntRange>>()
+        for ((i, r) in w.rows.withIndex()) { if (at >= top && at + r.size <= top + cap) inSight += i to (at - top until at - top + r.size); at += r.size }
+        if (inSight.isEmpty()) return null
+        return AskArea(Rect(full.x, rowsY, full.w, cap * pitch), pitch, inSight.first().first..inSight.last().first, inSight.map { it.second })
     }
 
     /** Row [i]'s first line among the rows' lines, and its height in lines. */

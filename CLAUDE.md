@@ -187,7 +187,8 @@ got into the world).
 - From the whole-codebase reviews (operative text: `DAILY.md`): a rect a paint returns is a promise — bands are sized
   from measured ink; the harness is part of the system — a wait decides on one evaluation, a rate is twenty runs;
   live-drive before done; never answer a refused image with more images; no nominal-only seam guessing.
-- A window is built whole, no v1/v1.5; its notification toggles in its own Settings category, never Global.
+- A window is built whole, no v1/v1.5 (a guideline, not a restriction: Adam, 2026-12-16); its notification toggles
+  in its own Settings category, never Global.
 - The PC is the system; PC-direct BLE is a manual choice, never automatic; detect the CFW by `EVENCFW/` and
   DamageCaps, never the version.
 

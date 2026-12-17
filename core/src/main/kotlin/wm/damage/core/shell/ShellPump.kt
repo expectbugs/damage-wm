@@ -118,6 +118,7 @@ private suspend fun Shell.pumpTurn() {
     windowList.toFront(); windowList.parkedPoll(st)            // the lists resident beside Main
     windowList.listBindPoll(st)
     wheelPoll(st)                                 // the wheel's block against the registry and Main's staging, and the offer
+    askPoll(st)                                   // an ask's block against the registry, its ask and its paint, and the offer
     // the wrap's PLAY goes now, alone and small, ahead of this pump's frame (whose assemble behind the held
     // cells took 100–170 ms on his phone) and whatever the window holds — the transport queues it in stream order
     mainWrapFirst(st, time.millis())
@@ -440,7 +441,7 @@ private suspend fun Shell.pumpTurn() {
         // the wheel's preview over Main before Main's staging step: a staging's paint turns are not
         // what the preview waits for
         if (!animated && !pumpLedger(st) && !pumpAtlas(st) && !settlePreview() && !pumpStagePiece(st) && !mainList.pumpLane(st) &&
-            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)
+            !pumpEmblemStage(st) && !pumpNoticeStage(st) && !pumpAsk(st) && !pumpLaneStage(st) && !pumpTxbStage(st) && !pumpWheel(st) && !pumpWindowList(st)) pumpStage(st)
     }
     lanesAfter()                          // the chain's PLAY or PLAY-AFTER alone, after the frame
     txbAfter(st)                          // the probe's next PLAY alone, after the frame

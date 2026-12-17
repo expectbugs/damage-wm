@@ -13,6 +13,7 @@ import wm.damage.core.motion.PopupPrograms
 import wm.damage.core.wire.CfwModes
 import wm.damage.core.transport.draw2
 import wm.damage.core.transport.bind
+import wm.damage.core.transport.effects
 import wm.damage.core.util.Log
 import wm.damage.core.shell.Shell.Mode
 import wm.damage.core.shell.Shell.Msg
@@ -562,4 +563,106 @@ internal fun Shell.noticeYield(why: String) {
 internal fun Shell.noticeReset() {
     noticeProgs = emptyList(); noticeProgsFor = null
     noticeOwed = null; noticePlayFlush = null; noticeEngineOff = null
+}
+
+// ------------------------------------------------------------------ an ask's rows bound (`FIRMWARE.md` §8.9 "An ask's rows")
+/** A focused ask with nothing drawn over it or in its place (`FIRMWARE.md` §6.7): up, focused, neither unfurling nor
+ *  folding away, no menu, keyboard or card over it, not the quiet form, the panel awake. [slot0] takes it after the wheel. */
+internal fun Shell.askInFront(): Boolean = notifications.focused && notifications.current.let { it != null && it.ask != null && !it.emergency } &&
+    !notifications.animating && !notifications.furlingOut && !stack.open && !quiet && sleep == null
+
+/** The key an ask's block would be painted for now, or null with no ask up. */
+private fun Shell.askKeyNow(): Shell.AskKey? = notifications.current?.takeIf { it.ask != null && !it.emergency }
+    ?.let { Shell.AskKey(it, notifications.surface.askLines(it, layout), it.picked, NoticeSurface.answerable(it), layout, notifications.rowTop) }
+
+/** Each poll: the block against the registry, its ask and Main's region (Main's staging and the wheel's block win over it),
+ *  then the offer — the ask in front, its block counted (field 17) and painted for the box as it is, the cursor on a bound row. */
+internal fun Shell.askPoll(st: LinkState) {
+    val rec = askBind.record
+    val b = askBind.block
+    if (rec != null && b != null) {
+        val region = windowList.listBindRegion(st)
+        when {
+            stage.records[rec.key] !== rec -> askDrop("its write left the stage registry (the stage notes say why)")
+            askBind.key?.n !== notifications.current -> askDrop("its ask left")
+            region.isEmpty() || b.base < region.first || b.end > region.last + 1 -> askDrop("Main's staging or the wheel's block now meets it (they win)")
+        }
+    }
+    val blk = askBind.block
+    val offer = blk != null && askBind.record?.state == StagedRecord.State.PROVEN && askInFront() && askBind.key == askKeyNow() &&
+        notifications.row in askBind.rows
+    val was = askBind.offered
+    askBind.offered = if (!offer) null else askBind.list ?: run {
+        var image: ByteArray? = null
+        blk!!.boundList(Shell.ASK_LIST, ListStaging.SLOT, Shell.ASK_ENTRIES, askBind.mark) { image ?: blk.cache(st.cacheSize).also { image = it } }
+            .also { askBind.list = it }
+    }
+    if (askBind.offered != null && was == null) { residents.use(askBind); journal.note("ask", "offered — list ${Shell.ASK_LIST} mark ${askBind.mark}, rows ${askBind.rows}") }
+}
+
+/** The block leaves: its write out of the registry, its holder out of the map, the list unbound. */
+internal fun Shell.askDrop(why: String) {
+    askBind.record?.let { r -> if (stage.records[r.key] === r) stage.remove(r) }
+    residents.left(askBind)
+    askBind.block = null; askBind.record = null; askBind.key = null; askBind.offered = null; askBind.list = null
+    stageRecount()
+    journal.note("ask", "dropped — $why")
+    post(Msg.Pump)
+}
+
+/** Not staged for [why], said once a change; not tried again for [key]. */
+private fun Shell.askNotStaged(why: String, key: Shell.AskKey): Boolean {
+    askBind.refusedFor = key
+    val note = "not staged — $why; the phone draws its notches"
+    if (note != askBind.refusalSaid) { askBind.refusalSaid = note; journal.note("ask", note) }
+    return false
+}
+
+/**
+ * The idle chain's step for an ask's rows at stage 6 (after the notice's, before the lanes and the wheel): with an ask up
+ * — in its grace already, so the block is counted by its focus — its box painted with no cursor and with the cursor on each
+ * row wholly in sight, the block laid out in the place the resident map gives it and its write begun; never in a pump
+ * that flushes (the idle step), so never in the open's flush. A block painted for another key (a tick, the typed line,
+ * the pan moved) leaves first: its list is CLEARed in the flush between, before the new write. True when it did something.
+ */
+internal suspend fun Shell.pumpAsk(st: LinkState): Boolean {
+    if (notifications.current.let { it == null || it.ask == null || it.emergency }) return false
+    if (!windowRowsInForce() || !st.effects || quiet || notifications.animating || notifications.furlingOut || transition != null) return false
+    val key = askKeyNow() ?: return false
+    if (askBind.key == key || askBind.refusedFor == key) return false
+    if (askBind.block != null) { askDrop("its box was painted again (a row's picture or the pan changed)"); return true }
+    if (cacheWritesHeld()) return false
+    if (atlasInFlight != null || atlasQueue.isNotEmpty() || atlasLapsedOwed || atlasCheckInFlight) return false
+    if (stageInFlight != null || stageCursor != null || ledgerReadInFlight) return false
+    if (st.inFlight != 0 || comp.hasPending || comp.needsKeyframe) return false
+    val fx = effectsToken(st) ?: return false
+    val n = key.n
+    val w = notifications.surface.wrapped(n, layout)
+    val a = notifications.surface.askArea(n, layout, w, key.top) ?: return askNotStaged("no row of it is wholly in sight", key)
+    fun form(selected: Int): Gray8 {
+        val frame = Gray8(comp.width, comp.height)
+        notifications.paintAskForm(frame, layout, w, selected)
+        return Gray8(a.area.w, a.area.h).also { g -> for (y in 0 until a.area.h) for (x in 0 until a.area.w) g[x, y] = frame[a.area.x + x, a.area.y + y] }
+    }
+    val rest = form(-1)
+    val cursor = a.rows.map { form(it) }
+    fun build(base: Int) = wm.damage.core.motion.AskRows.build(base, a.area, a.pitch, rest, cursor, a.lines, fx)
+    val size = try { build(0).size } catch (e: wm.damage.core.geom.LintError) { return askNotStaged("${e.message}", key) }
+    val region = windowList.listBindRegion(st)
+    if (region.isEmpty()) return askNotStaged("this session has no room of Main's region beside Main", key)
+    val placed = residents.place(size, region)
+        ?: return if (residents.waits(size, region)) false else askNotStaged("its $size B find no room in ${region.first}..${region.last + 1}", key)
+    for (h in placed.evicted) { residents.evictions++; h.leave("evicted, its room is an ask's ($size B)") }
+    val b = build((placed.end - size) and 3.inv())
+    val blob = ByteArray(b.size).also { out -> for ((o, bytes) in b.writes()) bytes.copyInto(out, o - b.base) }
+    val rec = StagedRecord(AskStageKey(askBind, askBind.serial++), Gray8(1, 1), blob).also { it.off = b.base }
+    askBind.block = b; askBind.record = rec; askBind.key = key; askBind.rows = a.rows; askBind.list = null
+    askBind.mark = (askBind.mark + 1) and 0xFF
+    askBind.refusedFor = null; askBind.refusalSaid = null
+    residents.hold(askBind, b.base until b.end) { why -> askDrop(why) }
+    stage.records[rec.key] = rec
+    stageSubmit(rec, st, b.writes())
+    stageRecount()
+    journal.note("ask", "staged — ${b.describe()}; ${if (notifications.focused) "after" else "before"} its focus")
+    return true
 }
