@@ -1163,8 +1163,8 @@ fork's C (`~/damage-cfw`).
 The contract is `FIRMWARE.md` §5 (C1, the engine), §6 (C2, local input), §7 (C3, effects), §8 (C4, text rows and
 Pulse) and §12 (the animations' first engine family); the plan is `MOTION.md` §7; operating the ladder is `DAILY.md`.
 Nothing here is sent unless its ladder stage is armed on a build that reports its DamageCaps bit (7–8 C1, 10 C2, 11
-C3, 12–13 C4); §12's bits 14–16 are modeled, and nothing sends their programs yet. C2's guards are under "Review
-hardening".
+C3, 12–13 C4); §12's bits 14–16 are modeled, and Melt, Wobble, Fire and Squeeze-pop send their programs only where
+the session reports their bits (`FIRMWARE.md` §12.11). C2's guards are under "Review hardening".
 
 - **The ladder** (`CfwTransportBase`: `ladderFlags`, `ladderKib`, `buildTop`, the probe `c1=N`): stage 0 nothing ·
   1 ZWRITE (mode 25: from it every mode-19 cache write that shrinks goes deflated, `zwriteOrList`, `FIRMWARE.md` §5.9)
@@ -1384,8 +1384,8 @@ hardening".
   moved along one axis by a line profile), the vacated part that shows the new screen (`src` 0x10, 0x11, with its ramp)
   and the later track that waits out a move (§12.8) — bit 14; SHRINK's carry, row profile and quiver — bit 15; BURN
   (verb 8: a fire front rising from the bottom) — bit 16; 15 and 16 each with 14 (`GlassFirmwareSim.FEATURE_FLOW`,
-  `FEATURE_SQUEEZE`, `FEATURE_BURN`). PIECES model 3 (the fall, bit 17) is not built. No transition, scroll effect or
-  setting names these pieces, so the phone sends none of them. The v7 set (23 files: vacate, profile, flow old and
+  `FEATURE_SQUEEZE`, `FEATURE_BURN`). PIECES model 3 (the fall, bit 17) is not built. Melt, Wobble, Fire and
+  Squeeze-pop name them, only where the session reports their bits (`FIRMWARE.md` §12.11). The v7 set (23 files: vacate, profile, flow old and
   new, after, shrink path and profile, burn, order, budget and their fold pairs; filled by the fork) pins the model
   against the fork's C on both lenses at every step; the v3–v6 vectors carry the new feature sets with their
   expectations unchanged (`v5-pieces-old` and `v5-shrink` keep the sets without bit 14, §12.13); the differential

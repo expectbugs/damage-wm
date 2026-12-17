@@ -1227,7 +1227,7 @@ class TransitionsTest {
         for (e in twelve) for (h in heights) for (len in wm.damage.core.shell.ShellSettings.SCROLL_LENGTHS) {
             val a = t(e, len, 0, h)
             val share = Math.round((a.outSteps + a.steps) * Transitions.outShare(e)).toInt()
-            assertTrue(share >= Transitions.LEAST_STEPS && a.outSteps == share && a.steps >= Transitions.LEAST_STEPS, "${e.label} at $h, $len ms, Auto: the least binds ($a)")
+            assertTrue(share >= Transitions.LEAST_STEPS && a.outSteps == share && a.steps > Transitions.LEAST_STEPS, "${e.label} at $h, $len ms, Auto: the least binds ($a)")
             for (f in wm.damage.core.shell.ShellSettings.TIER_FRAME_COUNTS.filter { it > 0 }) t(e, len, f, h).let { x ->
                 assertTrue(x.outSteps >= Transitions.LEAST_STEPS && x.steps >= Transitions.LEAST_STEPS, "${e.label} at $h, $len ms / $f: $x")
                 // more only where the setting's would need a period past 128 ticks (the frames give, as [Transitions.timing]'s)

@@ -35,8 +35,9 @@ changes only with a contract-version bump.
   (bit 0 telemetry, bit 1 flags, bit 2 the presented notify, bit 3 cache-keep, bit 4 the self-test;
   later bits are added with their features; the C1 candidate reports `0x1ff`, §5.1; bit 10 local input, §6.8;
   bit 11 the effects build, §7.9 — a C3 build reports `0xdff`, bit 9 still out; bit 12 text rows and bit 13 Pulse, §8.7
-  — a C4 build reports `0x3dff`; contract, not built: bits 14 FLOW, 15 the squeeze, 16 BURN and 17 the fall, §12.10, bits
-  18 TILES and 19 LINES, §13.10, and bits 20 decay, 21 `flap`, 22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
+  — a C4 build reports `0x3dff`; bits 14 FLOW, 15 the squeeze and 16 BURN, §12.10, built in the fork's candidate;
+  contract, not built: bit 17 the fall, §12.10, bits 18 TILES and 19 LINES, §13.10, and bits 20 decay, 21 `flap`,
+  22 sparkle, 23 sparks and 24 drum, §14.9 — a build with
   every one reports `0x1fffdff`). A response without
   field 110 is upstream g2flash. Nothing is ever gated on a token that could be dropped for space
   (the `img576` lesson): the field is a few bytes and has its own number.
@@ -3951,7 +3952,9 @@ gives that value a meaning (§12.2), so those two keep the sets of the builds wi
 same refusal with a `src` no bit defines (`0x12`). The ship acts' and the lanes' files (`v5-ship-*`, `v6-ship-*`,
 `v5-mml-*`, written by `ShipVectors` and `LaneRig` in `core`'s tests) list `0x11fdff` beside their own build, and three v7
 inputs list only the builds without a bit they answer otherwise on (`v7-after-c4` and `v7-order-c4` bit 14,
-`v7-order-c5a` bit 16): every other list in `firmware/vectors/` names `0x11fdff` (`ConformanceVectorTest` holds it). Each vector below is played at
+`v7-order-c5a` bit 16): every other list in `firmware/vectors/` names `0x11fdff` (`ConformanceVectorTest` holds it). The `v7-acts-*` inputs are
+written by `V7ActsVectorsTest` in `core`'s tests (through `TransitionRehearsal` and `Transitions.build`), not by
+`make_vectors.py`. Each vector below is played at
 every step and, where it is in place, as a `"pair"` (two wake schedules, the same `P`).
 
 | vector | what it exercises |

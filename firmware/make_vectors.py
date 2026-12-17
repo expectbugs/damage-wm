@@ -6157,7 +6157,7 @@ def vectors_v7(kf, v5):
         return c, c.add(prog2(track(OA, BD_NONE, bn(8, r_, y=10, dy=150, ease=EASE_OUT, below=VAC_NEW | 4 << 8, seed=7, opt=0x80, **fire)), fl=OWN))
     pair("v7-burn-fold", b_burn, 8, (2, 5, 7), feats=V7_BURN_SETS)
 
-    # v7-table-close — two answers the differential fuzz found the model giving apart from the C (decisions D93, D97):
+    # v7-table-close — pins §5.4's table rule after substitution and §5.6's entry-by-entry close:
     # §5.4 "the table's n must equal the steps, else 5", every check after substitution — a BURN and a PIECES (layer new,
     # stagger 0: no stagger, §7.4) whose steps a parameter sets, each against its table of 4: P0 = 4 taken, 0 and 256 (its
     # low byte 0) and 3 refused 5; and §5.6 one cache write closing two drawing instances, entry by entry (within an

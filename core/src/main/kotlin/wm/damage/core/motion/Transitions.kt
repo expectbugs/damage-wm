@@ -195,6 +195,7 @@ object Transitions {
     /** The step (ms) at 640 × 352 and 640 × 480 on the phone's fit form, modeled (`ANIM-B1-spec.md` §2.1, §2.4). */
     private val FLOW_STEP_MS = 8.8 to 11.7
     private val FIRE_STEP_MS = 11.3 to 14.3
+    /** Squeeze-pop's step (ms) at 640 × 352 and 640 × 480 on its profiled column map's fit form, modeled (`ANIM-B1-spec.md` §2.3). */
     private val SQUEEZE_STEP_MS = 17.8 to 24.0
     private const val PX_352 = 640.0 * 352
     private const val PX_480 = 640.0 * 480
