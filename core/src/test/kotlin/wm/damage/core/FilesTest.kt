@@ -233,6 +233,8 @@ class FilesTest {
     fun textViewerScrollAndPersistence(): Unit = runBlocking {
         val tmp = Files.createTempDirectory("damage-files-view")
         val r = Rig(tmp, pc)
+        fun lines() = (r.win.view() as? wm.damage.core.shell.WindowView.DocView)?.lineCount() ?: -1
+        dump = { "title='${r.win.title()}' lines=${lines()} state=${r.win.saveState()}" }
         try {
             r.start()
             awaitTrue("locations") { r.win.summary().line == "1 locations" }
@@ -243,8 +245,11 @@ class FilesTest {
             awaitTrue("menu") { r.shell.menuIsOpen }
             r.tap()                                     // Open
             awaitTrue("text viewer open") { r.win.title() == "a.txt" }
+            // the file's 120 lines laid out: the open's top line is 0 before any of them has arrived, and a notch handled
+            // before the first chunk has no line to move to (the read is posted to the loop by the IO thread; a loop that
+            // handles the Open tap before this test's first look gets the six notches first)
             awaitTrue("content loaded") {
-                (r.win.saveState()["viewTop"]?.jsonPrimitive?.intOrNull ?: -1) == 0
+                lines() >= 120 && (r.win.saveState()["viewTop"]?.jsonPrimitive?.intOrNull ?: -1) == 0
             }
             repeat(6) { r.down() }
             // all six notches × the 5-line step — wait for the FINAL position,
@@ -266,6 +271,7 @@ class FilesTest {
             }
             r2.stop()
         } finally {
+            r.scope.cancel()                            // a rig a failed wait left running ends with the test
             tmp.toFile().deleteRecursively()
         }
     }

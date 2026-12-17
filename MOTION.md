@@ -449,7 +449,8 @@ window's list play Slide and Depth (`FIRMWARE.md` §8.9). Phosphor trails: the S
 on a build with DamageCaps bit 20 wherever a pan is a version-2 program — every window's list at stage 5, Main's Crush,
 Flip, Matrix and Scramble there, every list on text rows at stage 6 — its level-0 tracks the decay (10, 1), each pixel once a step (Matrix's rows and
 band lie inside its whole-list track and take none); Main's version-1 pans play as they are, and the row says so ("not on
-Main's Depth here", `FIRMWARE.md` §14.9). Music's progress bar, Music Mode's Scope, Bars, Mirror bars, Meter and
+Main's Depth here", `FIRMWARE.md` §14.9). A document's pan on text rows takes none: its track is drawn over level 0 and its
+fit holds no decay term (`FIRMWARE.md` §14.9). Music's progress bar, Music Mode's Scope, Bars, Mirror bars, Meter and
 Pulse and the lyric Wipe are held lanes the glasses play at stage 5 (`MUSIC.md` §14.2); at stage 7 the Global beat pulse (`Pulse`) sends a PULSE
 schedule fitted over the beats of what Damage's own player plays (`FIRMWARE.md` §8.6). Popups: Unfurl (the phone's frames), Fade and Slide (drawn by the glasses), and the focus timer as
 one engine program (`PopupPrograms.kt`). At ladder stage 5 the wheel's drum is drawn by the glasses: its pictures and

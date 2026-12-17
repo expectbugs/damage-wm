@@ -4842,9 +4842,10 @@ form, P 16 just; P 18–20 at 416–480). Where the fit is short, frames give (t
   past it, where the planes differ, a decay track of their own drawing the band). A picture strip drawn over a decay backdrop sets DRAW's opt bit 4 so its ground
   leaves the trail (at step T it lands over the level-0 fill, so END is unchanged). Every Scroll effect takes it,
   including Arc's bolt (§13.12) and the four below, where its pan is a version-2 program: every window's list at stage
-  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every text-row pan at stage 6. Main's
+  5, Crush, Flip's width turn, Matrix and Scramble on Main at stage 5, and every list's text-row pan at stage 6. Main's
   version-1 picture pans at stage 5 (None, Depth, Slide, Fall, Flip's height turn) play as they are, and the press and
-  the wheel's drum take none. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
+  the wheel's drum take none; nor does a document's pan on text rows (§7.11 "A document"): its track is drawn over
+  level 0 (`ScrollEffects.docPan`) and its fit holds no decay term. As built: the row in the Scroll tier's sub menu and on the PC's page (`scrollTrails`,
   off), (10, 1) (`ScrollEffects.TRAILS`).
 - **Split-flap, Shimmer, the Dust scroll and Drum** are `ScrollEffect` entries (Global and each app's row, one effect an
   app, never random), offered on text rows only — their bit reported, stage 6 or above, Global `Cached text` on (§8.9).
