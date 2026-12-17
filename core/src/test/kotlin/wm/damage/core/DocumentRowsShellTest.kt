@@ -413,7 +413,8 @@ class DocumentRowsShellTest {
             // a line in view changes its words (the top line is 5: line 7 is the third shown)
             val t0 = r.vt.millis()
             r.onLoop { win.changed = mapOf(7 to "the numbers changed: 42 % of 1.4 GB, 3 peers"); r.shell.composeContent() }
-            r.until("line 7 re-staged in place") { r.notes("liststage").any { it.startsWith("row ") && "re-staged" in it } }
+            // within P9's pace (one row's write a 5 s), not at the round-robin's turn for that line (one line a 5 s)
+            r.until("line 7 re-staged in place", 15_000) { r.notes("liststage").any { it.startsWith("row ") && "re-staged" in it } }
             r.windowBound("bound again after the line's write")
             val inPlace = r.vt.millis() - t0
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging, the line written in place")

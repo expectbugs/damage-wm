@@ -537,7 +537,7 @@ class TorrentsGlasses(
             stepLines = { 5 },
             // a moving transfer's numbers change at every snapshot, faster than its lines could be staged again (one a 5 s,
             // `FIRMWARE.md` §8.9): the phone draws its notches
-            unbound = { "its numbers change with each snapshot (every ${pollMs / 1000.0} s), faster than its lines are staged again" })
+            unbound = { "its numbers change with each snapshot (every $pollMs ms), faster than its lines are staged again" })
         Level_.CATEGORIES -> WindowView.ListView(catModel, { catRows().size },
             ::paintCatRow, ::paintCatLens, ::commitCategory)
         Level_.LISTING -> {

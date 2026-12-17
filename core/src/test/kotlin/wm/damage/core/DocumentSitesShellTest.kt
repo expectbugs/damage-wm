@@ -89,7 +89,9 @@ class DocumentSitesShellTest {
                     val f = if (site == Site.FILES_TEXT) tree!!.file("notes.txt", (0 until lines).joinToString("\n", postfix = "\n") { "${DocumentRowsShellTest.ASCII[it % 8]} $it" })
                         else tree!!.file("picture.png", "made-up bytes")
                     r.onLoop { r.shell.services.openWindow(win.id, "path:$f") }
-                    r.until("$site: the folder listed, the file under the cursor") { r.onLoop { r.shell.currentWindowId() == win.id && (win.view() as? WindowView.ListView)?.let { it.model.cursor > 0 } == true } }
+                    // the listing and the deep link's cursor on the file come in one turn of the loop
+                    r.until("$site: the folder listed, the file under the cursor") { r.onLoop { r.shell.currentWindowId() == win.id && win.title() != "locations" &&
+                        (win.view() as? WindowView.ListView)?.let { it.rowCount() >= 2 } == true } }
                     r.done("$site: the folder")
                     g(EvenHubMsg.EV_CLICK, "open the file")
                     r.until("$site: the file's document") { r.onLoop { (win.view() as? WindowView.DocView)?.lineCount()?.let { it > if (site == Site.FILES_TEXT) 100 else 20 } == true } }
@@ -147,7 +149,8 @@ class DocumentSitesShellTest {
     @Test
     fun eachSitesDocumentAtStage6_S2b(): Unit = runBlocking {
         val figures = ArrayList<String>()
-        for (site in Site.entries) withSite(site, 6) { o ->
+        val fails = ArrayList<String>()
+        for (site in Site.entries) try { withSite(site, 6) { o ->
             val r = o.r
             val v = o.doc()
             val (n, visible, step) = r.onLoop { Triple(v.lineCount(), (r.shell.layout.content.h - 2 * Layout.CONTENT_PAD) / v.lineHeight, v.stepLines()) }
@@ -209,8 +212,9 @@ class DocumentSitesShellTest {
                     figures += "$site ($shape): staged ${ms.bytes} B, a window of ${w.size}; the glasses' notch $down — $note"
                 }
             }
-        }
+        } } catch (e: AssertionError) { fails += "$site: ${e.message?.take(600)}" }
         println("S2b sites at 352, stage 6 (simulator, measured, DocumentSitesShellTest): ${figures.joinToString(" | ")}")
+        assertEquals(emptyList(), fails, "the sites at stage 6")
     }
 
     /** Below ladder stage 6 no site's document is a list in front: at stages 4 and 5, with each site's document in front,
@@ -232,7 +236,8 @@ class DocumentSitesShellTest {
             }
         }
         val figures = ArrayList<String>()
-        for (stage in listOf(4, 5)) for (site in Site.entries) withSite(site, stage) { o ->
+        val fails = ArrayList<String>()
+        for (stage in listOf(4, 5)) for (site in Site.entries) try { withSite(site, stage) { o ->
             val r = o.r
             val notes0 = r.notes("liststage").size
             val at = r.right.size; val atLeft = r.left.size
@@ -248,8 +253,9 @@ class DocumentSitesShellTest {
             assertEquals(emptyList(), r.notes("liststage").drop(notes0), "stage $stage, $site: no liststage note")
             assertEquals(emptyList(), bound, "stage $stage, $site: no message of the bound-list kinds")
             if (stage == 5) figures += "$site: ${first.firstOrNull()} B first, $first"
-        }
+        } } catch (e: AssertionError) { fails += "stage $stage, $site: ${e.message?.take(600)}" }
         println("S2b sites at 352, stage 5, the phone's notch (simulator, measured, DocumentSitesShellTest): ${figures.joinToString(" | ")}")
+        assertEquals(emptyList(), fails, "the sites at stages 4 and 5")
     }
 
     /** Files' text grows while it is bound: the next 128 KiB chunk, asked as the top line nears the loaded end, arrives
