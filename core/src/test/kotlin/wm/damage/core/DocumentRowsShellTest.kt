@@ -398,8 +398,7 @@ class DocumentRowsShellTest {
      *  line in view whose words change (a status line, a number) is found by the compose compare and written in place in
      *  the same staging; a document that grows (a file's next chunk) is a new staging of its new length. After each, the
      *  next notch is the glasses' — adopted, COMMITted, belief equal to both lenses — and the phone draws nothing in the
-     *  rows' area from its COMMIT on ([WindowListShellTest.notch]). The time from the change to the re-stage is printed
-     *  (simulator, the stepped clock). */
+     *  rows' area from its COMMIT on ([WindowListShellTest.notch]). */
     @Test
     fun aChangedDocumentIsStagedAgainBeforeTheNextNotch_S2b(): Unit = virtualTest {
         val win = DocWin(200)
@@ -411,26 +410,22 @@ class DocumentRowsShellTest {
             val ms = staging(r)
             lists.notch(r, CfwModes.EV_UPROLL, "a notch before the change")
             // a line in view changes its words (the top line is 5: line 7 is the third shown)
-            val t0 = r.vt.millis()
+            fun restaged() = r.notes("liststage").count { it.startsWith("row ") && "re-staged" in it }
+            val restaged0 = restaged()
             r.onLoop { win.changed = mapOf(7 to "the numbers changed: 42 % of 1.4 GB, 3 peers"); r.shell.composeContent() }
             // within P9's pace (one row's write a 5 s), not at the round-robin's turn for that line (one line a 5 s)
-            r.until("line 7 re-staged in place", 15_000) { r.notes("liststage").any { it.startsWith("row ") && "re-staged" in it } }
+            r.until("line 7 re-staged in place", 15_000) { restaged() > restaged0 }
             r.windowBound("bound again after the line's write")
-            val inPlace = r.vt.millis() - t0
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the same staging, the line written in place")
             assertTrue(r.onLoop { ms.stagedRowIs(ms.window!!.slotOf(7)!!, r.shell.comp.composed, ms.docShape!!.body(ms.layout).x, ms.docShape!!.body(ms.layout).y + 2 * 30) } == true,
                 "the staged line 7 is the changed one")
             lists.notch(r, CfwModes.EV_UPROLL, "the notch after the line changed")
             lists.notch(r, CfwModes.EV_DOWNROLL, "and back over the changed line")
             // the document grows
-            val t1 = r.vt.millis()
             r.onLoop { win.n = 260; r.shell.composeContent() }
             r.until("a new staging of 260 lines") { r.onLoop { r.shell.windowListBinding.staging?.let { it !== ms && it.total == 260 } == true } }
             r.windowBound("bound after the new staging")
-            val grown = r.vt.millis() - t1
             lists.notch(r, CfwModes.EV_UPROLL, "the notch after the document grew")
-            println("S2b a changed document (simulator, the stepped clock, DocumentRowsShellTest): a line in view written in place ${inPlace} ms after its change; " +
-                "60 lines more a new staging, bound ${grown} ms after")
         } finally { r.close() }
     }
 
