@@ -9,9 +9,9 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * MUSIC — the visualizer renderers (`MUSIC.md` §3.8, §8.3; the Settings row is
- * "Visualizer: Off/Bars/Mirror bars/Scope/Pulse/Meter" in §8.4; with held lanes Bars and
- * Mirror bars are played by the glasses — `MusicMotion.stripLanes` — and these are the phone's form).
+ * MUSIC — the visualizer renderers (`MUSIC.md` §3.8, §8.3; the Settings row's words in §8.4 are
+ * [Viz.NAMES]). With held lanes the glasses play Scope and each strip set (`MusicMotion.STRIP_WORDS`,
+ * `MusicMotion.stripLanes`), and these are the phone's form.
  *
  * These are PURE: a renderer is an object with no mutable state, and one paint
  * is a function of (data, posMs, r) alone. That matters twice over — the
@@ -40,12 +40,12 @@ import kotlin.math.roundToInt
  * 608x96 = 19 % of the panel, so a 0.36 strip is ~4 % of the view. Budgets are
  * measured, not guessed — `VizTest.inkStaysUnderBudget` drives a full-scale
  * synthetic signal through every renderer at every shell height and fails if a
- * renderer creeps over what it promises. All four sit in one band on purpose
+ * renderer creeps over what it promises. They all sit in one band on purpose
  * (0.31–0.35 at full scale, 0.10–0.32 on varied signal): switching visualizers
  * should change the look, not how much of the view is lit.
  */
 interface VizRenderer {
-    val name: String                       // "Bars" · "Scope" · "Pulse" · "Meter"
+    val name: String                       // the Settings row's word: "Bars", "Scope", …
 
     /** Paint ONE frame for [posMs] into exactly [r] (cleared first) and return the ONE rect that
      *  changed (r itself, or a sub-rect when less moved). Deterministic for (data, posMs, r).
@@ -69,15 +69,6 @@ object Viz {
     /** The default strip height (`MUSIC.md` §8.3: 608 x 48…96). */
     const val STRIP_H = 48
     const val STRIP_W = 608
-
-    /** The strip at each of the four shell heights (`DESIGN.md` §2.4 rule 4).
-     *  Taller panels can spend more rows on it; 288 keeps the card and lyrics. */
-    fun stripHeight(shellHeight: Int): Int = when {
-        shellHeight >= 480 -> 96
-        shellHeight >= 416 -> 72
-        shellHeight >= 352 -> 56
-        else -> STRIP_H
-    }
 
     /** Below this a strip cannot carry 12 VU blocks or a legible bar, and the
      *  caller is asking for something it cannot use. Refused loudly. */
@@ -340,8 +331,8 @@ object ScopeViz : VizRenderer {
 /**
  * One centred wide thin bar that swells on the beat and breathes with the RMS, over a faint rule.
  * A filled bar is one RLE run per row (DESIGN.md §8.5 — filled, never outlined)
- * and it is the least ink of the four, which is what makes it the one to leave
- * on all day.
+ * and it is among the least ink of the visualizers, which is what makes it the one
+ * to leave on all day.
  *
  * ONE look across the ladder from ONE function, [pose] — the swell (0.15 + 0.50·loud +
  * 0.45·beat, the beat decaying over [DECAY_MS] from the last swell of K5's schedule: `VizData.pulseSwells`; the loudness the greatest
@@ -360,7 +351,7 @@ object PulseViz : VizRenderer {
     override val name = "Pulse"
 
     /** 0.25–0.32 at the peak pose (the width cut to it: [Geo.aW]), ~0.10 averaged over a track — by far the
-     *  quietest of the four, and the reason it is the one to leave on. */
+     *  among the quietest, and the reason it is the one to leave on. */
     override val inkBudget = 0.32
 
     /** The swell decays over ~250 ms — long enough to see at 8 fps, short
@@ -437,6 +428,74 @@ object PulseViz : VizRenderer {
         g.fillRect(m.rule(dx), Level.of(RULE_LV))
         g.fillRect(m.band(q, dx), Level.of(m.level(q)))
     }
+}
+
+// ====================================================================== the band groups' pose
+
+/**
+ * A band group's pose — the bass, the mids or the highs of the 24 log bands — from the band frames alone: the one function
+ * the phone's frames and a glasses' table read for a picture that swells with a group. Pulse's form ([PulseViz.pose]) with
+ * the group in place of the envelope: the loudness part is the group's loudest band under the bars' gravity
+ * ([BarsViz.gravity]: it rises at once and falls [BarsViz.FALL_PER_S] levels a second), the hit part decays over [DECAY_MS]
+ * from the group's last hit ([hitAt]). Pure: a pose is a function of (data, group, pos) alone. Every number here is
+ * modeled — a guess to tune on the strips — and they are kept together.
+ */
+object GroupPose {
+    /** Each group's bands of `audio/viz.py`'s 24 log bands: the bass ([BASS]) about 40–256 Hz, the mids 256–1,637 Hz, the
+     *  highs 1,637–10,474 Hz (modeled from viz.py's band edges). */
+    val GROUPS: List<IntRange> = listOf(0..7, 8..15, 16..23)
+    const val BASS = 0
+    /** The poses past the rest, Pulse's: one easing table draws them exactly where every field moves a whole step a pose. */
+    const val POSES = PulseViz.POSES
+    /** A hit: the group's loudest band rises at least this many levels from one band frame to the next… */
+    const val HIT_RISE = 4
+    /** …and no frame in this long before it rose so — so two hits are never nearer than this (under three a second). */
+    const val HIT_GAP_MS = 350L
+    /** The hit part decays over this long after its frame's start (Pulse's swell's). */
+    const val DECAY_MS = 250.0
+    /** The pose's mix: the loudness part's weight, the hit part's, and the most they sum to that is the peak (Pulse's). */
+    const val LOUD_W = 0.50
+    const val HIT_W = 0.45
+    const val PEAK_SUM = 0.85
+
+    /** Group [group]'s pose, 0 (the rest) to [POSES] (the peak), at the song's place [pos]. */
+    fun pose(data: VizData?, group: Int, pos: Long): Int {
+        if (data == null || data.frameCount <= 0 || data.bands <= 0 || pos < 0) return 0
+        val g = GROUPS[group]
+        val loud = BarsViz.gravity(data, frameOf(data, pos), g.first, g.last + 1, BarsViz.FALL_PER_S / fps(data)) / 15.0
+        val since = sinceHit(data, group, pos)
+        val hit = if (since < 0) 0.0 else (1.0 - since / DECAY_MS).coerceIn(0.0, 1.0)
+        return (POSES * (LOUD_W * loud + HIT_W * hit) / PEAK_SUM).roundToInt().coerceIn(0, POSES)
+    }
+
+    /** The ms from group [group]'s last hit (at its frame's start) to [pos], looked for over the [DECAY_MS] before [pos] (an
+     *  older hit adds nothing to a pose); −1: none there. */
+    fun sinceHit(data: VizData, group: Int, pos: Long): Long {
+        val fps = fps(data)
+        val f = frameOf(data, pos)
+        for (k in 0..ceil(DECAY_MS * fps / 1000.0).toInt()) {
+            val h = f - k
+            if (h < 0) break
+            val ms = pos - h * 1000L / fps
+            if (ms > DECAY_MS) break
+            if (hitAt(data, group, h)) return ms
+        }
+        return -1
+    }
+
+    /** Whether band frame [f] is a hit of group [group]: its loudest band rises [HIT_RISE] levels or more from frame f − 1 (before
+     *  the track is silence), and no frame in the [HIT_GAP_MS] before it rose so. A group that rises more often than that shows
+     *  its loudness alone until a rise stands clear of the one before it. */
+    fun hitAt(data: VizData, group: Int, f: Int): Boolean {
+        if (!rises(data, group, f)) return false
+        val gap = ceil(HIT_GAP_MS * fps(data) / 1000.0).toInt()
+        return (1 until gap).none { rises(data, group, f - it) }
+    }
+
+    private fun rises(d: VizData, group: Int, f: Int): Boolean = f >= 0 && loudest(d, group, f) - loudest(d, group, f - 1) >= HIT_RISE
+    private fun loudest(d: VizData, group: Int, f: Int): Int = GROUPS[group].maxOf { levelAt(d, f, it) }
+    private fun fps(d: VizData): Int = if (d.fps > 0) d.fps else 20
+    private fun frameOf(d: VizData, pos: Long): Int = (pos * fps(d) / 1000).toInt()
 }
 
 // ====================================================================== Meter

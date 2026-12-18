@@ -11,7 +11,10 @@ import wm.damage.core.geom.Rect
 import wm.damage.core.gfx.Gray8
 import wm.damage.core.gfx.Level
 import wm.damage.core.gfx.Pack
+import wm.damage.core.windows.music.BarsRehearsal
 import wm.damage.core.windows.music.BarsViz
+import wm.damage.core.windows.music.GroupPose
+import wm.damage.core.windows.music.MusicMotion
 import wm.damage.core.windows.music.ScopeViz
 import wm.damage.core.windows.music.Viz
 import wm.damage.core.windows.music.VizData
@@ -287,14 +290,69 @@ class VizTest {
         }
         assertNull(Viz.byName("Off"), "Off is the absence of a renderer, not one of them")
         assertNull(Viz.byName("Spectrogram"), "an unknown name from a newer build is not a renderer")
-        assertEquals(48, Viz.stripHeight(288))
-        assertEquals(56, Viz.stripHeight(352))
-        assertEquals(72, Viz.stripHeight(416))
-        assertEquals(96, Viz.stripHeight(480))
-        for (h in listOf(288, 352, 416, 480)) {
-            val sh = Viz.stripHeight(h)
-            assertEquals(0, sh % Geometry.Y_STEP, "the strip height must sit on the damage grid")
-            assertTrue(sh in Viz.MIN_H..h, "the strip must fit the panel it is drawn on")
+    }
+
+    /** The glasses' strip sets: every word of [MusicMotion.STRIP_WORDS] makes its set over data that holds both the band frames
+     *  and the RMS envelope, and no other word of the row makes one (the window's truth and its set read the same words). */
+    @Test
+    fun theStripWordsAreTheWordsThatMakeASet() {
+        val both = VizData(20, 24, 4, ByteArray(48), 8, ByteArray(4), IntArray(0))
+        val strip = Rect(16, 280, 608, 48)
+        for (w in Viz.NAMES)
+            assertEquals(w in MusicMotion.STRIP_WORDS, MusicMotion.stripSet(w, strip, both, false, false) != null, "the word \"$w\"")
+        assertTrue(MusicMotion.STRIP_WORDS.all { it in Viz.NAMES }, "a strip word is a word of the row: ${MusicMotion.STRIP_WORDS}")
+        val noBands = VizData(20, 0, 0, ByteArray(0), 8, ByteArray(4), IntArray(0))
+        assertNull(MusicMotion.stripSet("Bars", strip, noBands, false, false), "the bars without band frames are not a set")
+    }
+
+    // ---------------------------------------------------------------- the band groups' pose (made-up band frames, 20 fps)
+
+    /** Frames where each group's bands sit at [floor] and rise to [lv] on the frames of [hits] (that group alone). */
+    private fun groupFrames(group: Int, hits: Set<Int>, lv: Int = 12, floor: Int = 2, frames: Int = 200): VizData =
+        BarsRehearsal.bands(frames) { fr, b -> if (b !in GroupPose.GROUPS[group]) 0 else if (fr in hits) lv else floor }
+
+    @Test
+    fun aGroupsPoseReadsItsOwnBandsAlone() {
+        for (g in GroupPose.GROUPS.indices) {
+            val d = groupFrames(g, setOf(40))
+            for (o in GroupPose.GROUPS.indices) {
+                val at = GroupPose.pose(d, o, 2_000)
+                if (o == g) assertEquals(GroupPose.POSES, at, "group $g at its own hit is at the peak")
+                else assertEquals(0, at, "group $o reads none of group $g's bands")
+            }
         }
+        assertEquals(listOf(0..7, 8..15, 16..23), GroupPose.GROUPS, "bass, mids, highs: eight bands each of the 24")
+        assertEquals(0, GroupPose.pose(null, GroupPose.BASS, 0))
+    }
+
+    @Test
+    fun aHitIsARiseOfFourLevelsAndHitsAreNeverNearerThanTheGap() {
+        val bass = GroupPose.BASS
+        // rises at 20, 23 (150 ms after it: no hit) and 40; at 33 a rise of 3 levels (none)
+        val d = BarsRehearsal.bands(100) { fr, b -> if (b !in GroupPose.GROUPS[bass]) 0 else when (fr) { 20, 23, 40 -> 10; 33 -> 5; else -> 2 } }
+        assertEquals(listOf(20, 40), (0 until 100).filter { GroupPose.hitAt(d, bass, it) }, "a rise of 4 levels clear of the one before by 350 ms")
+        // a kick every 6 frames (300 ms) then every 7 (350 ms): no two hits nearer than 350 ms
+        val kicks = (0 until 30).map { 10 + 6 * it }.toSet() + (0 until 30).map { 200 + 7 * it }.toSet()
+        val k = groupFrames(bass, kicks, frames = 420)
+        val hits = (0 until 420).filter { GroupPose.hitAt(k, bass, it) }
+        assertTrue(hits.zipWithNext().all { (a, b) -> (b - a) * 50 >= GroupPose.HIT_GAP_MS }, "hits $hits")
+        assertEquals((1 until 30).map { 200 + 7 * it }, hits.filter { it > 200 }, "every kick 350 ms clear of the one before is a hit")
+    }
+
+    @Test
+    fun aHitDecaysOverItsTimeAndTheLoudnessFallsWithTheBarsGravity() {
+        val bass = GroupPose.BASS
+        val d = groupFrames(bass, setOf(40), lv = 15, floor = 0)
+        assertEquals(GroupPose.POSES, GroupPose.pose(d, bass, 2_000), "the hit at full scale: the peak")
+        assertEquals(0L, GroupPose.sinceHit(d, bass, 2_000))
+        assertEquals(125L, GroupPose.sinceHit(d, bass, 2_125))
+        assertEquals(-1L, GroupPose.sinceHit(d, bass, 2_300), "past its decay a hit adds nothing")
+        // the loudness part alone at 300 ms: 15 levels less 6 frames at 1.6 levels a frame (32 a second)
+        val loud = (15 - 6 * BarsViz.FALL_PER_S / 20) / 15.0
+        assertEquals(Math.round(GroupPose.POSES * GroupPose.LOUD_W * loud / GroupPose.PEAK_SUM).toInt(), GroupPose.pose(d, bass, 2_300))
+        // halfway through the decay, the hit part is half
+        val half = (15 - 2 * BarsViz.FALL_PER_S / 20) / 15.0
+        assertEquals(Math.round(GroupPose.POSES * (GroupPose.LOUD_W * half + GroupPose.HIT_W * 0.5) / GroupPose.PEAK_SUM).toInt(), GroupPose.pose(d, bass, 2_125))
+        assertEquals(0, GroupPose.pose(groupFrames(bass, emptySet(), floor = 0), bass, 2_000), "silence is the rest")
     }
 }

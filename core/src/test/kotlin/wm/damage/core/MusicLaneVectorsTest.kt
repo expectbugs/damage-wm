@@ -194,7 +194,7 @@ class MusicLaneVectorsTest {
 
     /** Stage V1a: Mirror bars beside the card's bar (6 bars under the pass-through over their box), one stretch. */
     private fun barsMirror(): JsonObject {
-        val r = LaneRig(21, 34, 255, fixed = true, record = true, bars = "Mirror", joined = true)
+        val r = LaneRig(21, 34, 255, fixed = true, record = true, bars = "Mirror bars", joined = true)
         r.pump()
         while (r.sent.isEmpty() && r.nowMs < 5_000) r.runUntil(r.nowMs + 10)
         r.frozen = true
