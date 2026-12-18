@@ -1059,8 +1059,8 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    "val down = pan(WHOLE, 1); val up = pan(WHOLE, -1)",
-    "val down = pan(2, 1); val up = pan(2, -1)"
+    "val down = pan(WHOLE, doc?.step ?: 1); val up = pan(WHOLE, -(doc?.step ?: 1))",
+    "val down = pan(2, doc?.step ?: 1); val up = pan(2, -(doc?.step ?: 1))"
    ]
   ],
   "tests": [
@@ -1069,7 +1069,7 @@
   "expect": [
    "theLocalCheckHoldsAtEveryHeightOnBothCaches_DM2"
   ],
-  "note": "decisions V: the bound list's pans are k = 2, not the whole list",
+  "note": "decisions V: the bound list's pans are k = 2, not the whole list [re-pointed by SCR-S2a to its present text: the pans step a document's notch]",
   "from": "DM2"
  },
  {
@@ -17527,8 +17527,8 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    "RowRecords.faceBlock(at + 2 * tab, rows + bands",
-    "RowRecords.faceBlock(at + 2 * tab + 4, rows + bands"
+    "RowRecords.faceBlock(at + tables * tab, rows + bands",
+    "RowRecords.faceBlock(at + tables * tab + 4, rows + bands"
    ]
   ],
   "tests": [
@@ -17537,7 +17537,7 @@
   "expect": [
    "endIsMainsPaintOnTheModelAndInBeliefAtEveryCursor_K3c"
   ],
-  "note": "D46 item 10: the text-row part's bytes are laid where its tables and records name them (4 B off: the glasses read other bytes)",
+  "note": "D46 item 10: the text-row part's bytes are laid where its tables and records name them (4 B off: the glasses read other bytes) [re-pointed by SCR-S2a to its present text: a document lays one table]",
   "from": "K3c"
  },
  {
@@ -18096,7 +18096,7 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    "= slack(ScrollEffects.ROWS_EFFECTS.maxOf { e ->",
+    "= slack((if (doc != null) ScrollEffects.DOC_EFFECTS else ScrollEffects.ROWS_EFFECTS).maxOf { e ->",
     "= slack(listOf(motion.effect).maxOf { e ->"
    ]
   ],
@@ -18106,7 +18106,7 @@
   "expect": [
    "mainStagesItsRecordsAndItsProgramsAlone_K4a"
   ],
-  "note": "K1-1: the spare pan slot holds every effect that plays on text rows (else a change of the Scroll effect stages Main again whole) [re-pointed by C4 K4b to its present text: the slot's size is slotSize]",
+  "note": "K1-1: the spare pan slot holds every effect that plays on text rows (else a change of the Scroll effect stages Main again whole) [re-pointed by C4 K4b to its present text: the slot's size is slotSize] [re-pointed by SCR-S2a to its present text: a document's slot holds its own effects]",
   "from": "K4a"
  },
  {
@@ -18332,8 +18332,8 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    "val bandToo = form != ListForm.STRIP_WINDOWS || force ||",
-    "val bandToo = true || force ||"
+    "val bandToo = form == ListForm.MAIN_BANDS || form == ListForm.STRIP_WINDOWS && (force ||",
+    "val bandToo = true || form == ListForm.STRIP_WINDOWS && (force ||"
    ]
   ],
   "tests": [
@@ -18342,7 +18342,7 @@
   "expect": [
    "pastTheRoomIsSaidAndABandIsPaintedOnlyWhereAsked_K4b"
   ],
-  "note": "the envelope's item 3: off screen a band form is painted again only where its row form changed (always: a picture folder loads its thumbnails for ever)",
+  "note": "the envelope's item 3: off screen a band form is painted again only where its row form changed (always: a picture folder loads its thumbnails for ever) [re-pointed by SCR-S2a to its present text: a document has no band]",
   "from": "K4b"
  },
  {
@@ -19082,8 +19082,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "STRIP_WINDOWS && e is ListStaging.DoesNotFit) RowWindow",
-    "STRIP_WINDOWS) RowWindow"
+    "form != wm.damage.core.motion.ListForm.MAIN_BANDS && e is ListStaging.DoesNotFit) RowWindow",
+    "form != wm.damage.core.motion.ListForm.MAIN_BANDS) RowWindow"
    ]
   ],
   "tests": [
@@ -19092,7 +19092,7 @@
   "expect": [
    "aRefusalThatIsNotTheSpacesIsSaidOnce_K4F"
   ],
-  "note": "item 4 (a-5): another refusal is said once",
+  "note": "item 4 (a-5): another refusal is said once [re-pointed by SCR-S2a to its present text: a document tries fewer too]",
   "from": "K4F"
  },
  {
@@ -19154,7 +19154,7 @@
   "file": "shell/ListStaging.kt",
   "edits": [
    [
-    "                if (form == ListForm.STRIP_WINDOWS && here / 4 > 0xFFFF) throw DoesNotFit(",
+    "                if (form != ListForm.MAIN_BANDS && here / 4 > 0xFFFF) throw DoesNotFit(",
     "                if (false) throw DoesNotFit("
    ]
   ],
@@ -19164,7 +19164,7 @@
   "expect": [
    "aListPastTheCachesLastByteDoesNotFit_K4F"
   ],
-  "note": "item 4: a list so large that no offset names its last records is the space's refusal",
+  "note": "item 4: a list so large that no offset names its last records is the space's refusal [re-pointed by SCR-S2a to its present text: a document's refusal too]",
   "from": "K4F"
  },
  {
@@ -28728,5 +28728,470 @@
   ],
   "note": "ANIM AK2a, §12.7 model 3: a staggered table read for the level at t − s (the last band's step), not at min(t, n') as §7.4's layer new reads it; watched red by hand (m1w: layer old's case 4, layer new's case 0)",
   "from": "ANIM-AK2a"
+ },
+ {
+  "id": "S2a-document-never-offered",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (!windowRowsInForce() || v.onPastEnd != null) return null",
+    "if (true) return null"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aDocumentIsBoundOnTextRowsAndItsNotchesAreDrawnByTheGlasses_S2a"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": a local DocView in front is staged and bound (never offered: every notch the phone's) [re-pointed by SCR-S2b: the line no longer names `local`, read after the reason]",
+  "from": "SCR-S2a"
+ },
+ {
+  "id": "S2a-step-kept-at-one",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "BoundList.rowStep(CfwModes.EV_UPROLL) * (doc?.step ?: 1)",
+    "BoundList.rowStep(CfwModes.EV_UPROLL)"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aDocumentIsBoundOnTextRowsAndItsNotchesAreDrawnByTheGlasses_S2a"
+  ],
+  "note": "§7.11 \"A document\": entry 3 steps the document's notch (5 lines), not one row",
+  "from": "SCR-S2a"
+ },
+ {
+  "id": "S2a-edge-bound-past-the-last-top-line",
+  "file": "shell/ResidentRows.kt",
+  "edits": [
+   [
+    "return RowWindow(total, first, first, 0, visible - 1, size, text, cap, step)",
+    "return RowWindow(total, first, first, 0, 0, size, text, cap, step)"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aDocumentIsBoundOnTextRowsAndItsNotchesAreDrawnByTheGlasses_S2a",
+   "theLastPartialNotchIsTheEdgeAndThePhones_S2a"
+  ],
+  "note": "§6.4, §8.9 \"A document on text rows\": LIST counts staged − visible + 1 top lines; the last partial notch is the staged edge, drawn by the phone",
+  "from": "SCR-S2a"
+ },
+ {
+  "id": "S2a-rebase-writes-while-a-motion-draws",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "val quiet = !listBindBurstOpen() && !listMotionMayDraw()",
+    "val quiet = true"
+   ],
+   [
+    "stageSubmit(rec, st, r.writes.map { it.off to it.bytes }, mayGo = { !listBindBurstOpen() && !listMotionMayDraw() }) {",
+    "stageSubmit(rec, st, r.writes.map { it.off to it.bytes }, mayGo = { true }) {"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aRebaseWritesOverRetiredLinesOnlyOnceNoMotionDraws_S2a"
+  ],
+  "note": "§8.9 \"When a write waits\", a retired record: the window's move writes over lines a drawing motion may still read only once no motion draws (expected, not run by the lane)",
+  "from": "SCR-S2a"
+ },
+ {
+  "id": "S2a-faint-piece-pixels-not-in-belief",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "                else if (v != 0 && lvl == 15 && Pack.level(pic[xx, yy]) == 0) pic[xx, yy] = v\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "prosePastLatin1IsStagedWithPieces_S2a",
+   "aWindowListsCurlyQuotesAreNotDrawnAgainAfterANotch_S2a"
+  ],
+  "note": "END's belief holds a PIECE's faint raw pixels (level 0) as the phone's paint does; without them a notch over prose past Latin-1 has the phone draw boxes again (watched red on the unfixed tree); on a window's list that is no document as well: its rows with curly quotes are drawn again by the phone after a notch",
+  "from": "SCR-S2a"
+ },
+ {
+  "id": "S2a-short-run-shrinks-the-window",
+  "file": "shell/ResidentRows.kt",
+  "edits": [
+   [
+    "if (text != null) return docAt(total, hi + 1, row, cap, step, text)",
+    "if (text != null) return docAt(total, hi + 1, row, size, step, text)"
+   ],
+   [
+    "val at = RowWindow.docAt(w.total, d.visible, top, w.cap, d.step, fd.v.textLine) ?: return null",
+    "val at = RowWindow.docAt(w.total, d.visible, top, w.size, d.step, fd.v.textLine) ?: return null",
+    "shell/Shell.kt"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aShortRunBetweenFiguresDoesNotShrinkTheWindowsAfterIt_S2a"
+  ],
+  "note": "FIRMWARE.md §8.9 \"A document on text rows\": the window keeps the size it was asked at — capped at the staged window's size, a short run between two figures leaves every later window that small (the rebase moves it into the long run)",
+  "from": "SCR-S2a-F1"
+ },
+ {
+  "id": "S2a-figure-in-view-is-a-list-front",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "        RowWindow.docAt(v.lineCount(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null\n",
+    ""
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aDocumentAtAFigureIsNoListFrontAndTheWheelsBlockIsPlaced_S2a"
+  ],
+  "note": "§8.9 \"A document on text rows\": a document with no window round its top line (a figure in view) is no list in front — else the wheel's block placement and its in-place writes wait for a staging that is never made",
+  "from": "SCR-S2a-F1"
+ },
+ {
+  "id": "S2a-document-front-below-stage-6",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (!windowRowsInForce() || v.onPastEnd != null) return null",
+    "if (v.onPastEnd != null) return null"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*",
+   "*DocumentSitesShellTest*"
+  ],
+  "expect": [
+   "belowStage6ADocumentIsNoListFrontAndNothingBoundIsSent_S2a",
+   "atStages4And5NoSiteIsAListInFront_S2b"
+  ],
+  "note": "§7.11 \"A document\": below ladder stage 6 a document is never a list in front (his glasses read at stage 5): no liststage note, no message of the bound-list kinds [re-pointed and widened by SCR-S2b: the eight sites at stages 4 and 5]",
+  "from": "SCR-S2a-F1"
+ },
+ {
+  "id": "S2a-margin-below-the-step",
+  "file": "shell/ResidentRows.kt",
+  "edits": [
+   [
+    "val margin: Int get() = maxOf(minOf(ResidentRows.REBASE_MARGIN, count / 4), step)",
+    "val margin: Int get() = minOf(ResidentRows.REBASE_MARGIN, count / 4)"
+   ]
+  ],
+  "tests": [
+   "*ResidentRowsTest*"
+  ],
+  "expect": [
+   "aDocumentsMarginIsAtLeastItsStep_S2a"
+  ],
+  "note": "§8.9 \"A document on text rows\": a document's rebase margin is at least its lines a notch — a 32-line window at 7–8 lines a notch otherwise meets its staged edge (the phone's notch) before the window moves",
+  "from": "SCR-S2a-F1"
+ },
+ {
+  "id": "S2b-run-shorter-than-a-notch-is-a-window",
+  "file": "shell/ResidentRows.kt",
+  "edits": [
+   [
+    "if (size < visible + maxOf(step, 1)) return null",
+    "if (size < visible + 1) return null"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "runsShorterThanALinesAndANotchAreNotStaged_S2b",
+   "aShortRunBetweenFiguresDoesNotShrinkTheWindowsAfterIt_S2a"
+  ],
+  "note": "FIRMWARE.md §8.9 \"A document on text rows\": a run shorter than the visible lines + one notch is no window (staged, it holds no notch the glasses could draw, and the wheel's block waits for it)",
+  "from": "SCR-S2b"
+ },
+ {
+  "id": "S2b-files-text-left-to-the-phone",
+  "file": "windows/files/FilesGlasses.kt",
+  "edits": [
+   [
+    "stepLines = { 5 }, local = true)",
+    "stepLines = { 5 })"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest*"
+  ],
+  "expect": [
+   "eachSitesDocumentAtStage6_S2b",
+   "filesNextChunkIsANewStagingBeforeTheNextNotch_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": Files' text is bound at stage 6 (left to the phone: every notch the phone's)",
+  "from": "SCR-S2b"
+ },
+ {
+  "id": "S2b-games-character-left-to-the-phone",
+  "file": "windows/games/GamesGlasses.kt",
+  "edits": [
+   [
+    "paintDocLine(g, charLines(), i, r) }, {}, stepLines = { 4 }, local = true)",
+    "paintDocLine(g, charLines(), i, r) }, {}, stepLines = { 4 })"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest*"
+  ],
+  "expect": [
+   "eachSitesDocumentAtStage6_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": Games' character is bound at stage 6 (left to the phone: every notch the phone's)",
+  "from": "SCR-S2b"
+ },
+ {
+  "id": "S2b-torrents-page-left-to-the-phone",
+  "file": "windows/torrents/TorrentsGlasses.kt",
+  "edits": [
+   [
+    "::paintTlLine, ::openAddMenu, stepLines = { 5 }, local = true)",
+    "::paintTlLine, ::openAddMenu, stepLines = { 5 })"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest*"
+  ],
+  "expect": [
+   "eachSitesDocumentAtStage6_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": Torrents' tracker page is bound at stage 6 (left to the phone: every notch the phone's)",
+  "from": "SCR-S2b"
+ },
+ {
+  "id": "S2b-reason-not-said",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "else v.unbound()?.let { \"${w.id}'s document is not bound — $it: the phone draws every notch\" }",
+    "else null"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest*"
+  ],
+  "expect": [
+   "eachSitesDocumentAtStage6_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": a site the glasses do not draw says why in liststage (Files' image, Torrents' details)",
+  "from": "SCR-S2b"
+ },
+ {
+  "id": "S2b-changed-line-not-staged-again",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (!same) { differ++; listBind.differs(s) }",
+    "if (!same) { differ++ }"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aChangedDocumentIsStagedAgainBeforeTheNextNotch_S2b"
+  ],
+  "note": "FIRMWARE.md §8.9: a document's line in view that draws otherwise than its record is staged again in place before the next notch (not left to the round-robin)",
+  "from": "SCR-S2b"
+ },
+ {
+  "id": "S2b-grown-document-keeps-its-staging",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "return f.v.rowCount() == ms.total && layout == ms.layout",
+    "return layout == ms.layout"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*"
+  ],
+  "expect": [
+   "aChangedDocumentIsStagedAgainBeforeTheNextNotch_S2b"
+  ],
+  "note": "FIRMWARE.md §8.9 \"A document on text rows\": a document whose line count changed is not offered from that turn of the loop on (before the poll drops its staging), and is a new staging before the next notch",
+  "from": "SCR-S2b"
+ },
+ {
+  "id": "S2b-character-opened-again-keeps-its-model",
+  "file": "windows/games/GamesGlasses.kt",
+  "edits": [
+   [
+    "        openChar = c.id\n        charDoc = DocModel()\n",
+    "        openChar = c.id\n        charDoc.topLine = 0\n"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest.anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "expect": [
+   "anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": a site opens a fresh DocModel for each document, so the same character opened again with other numbers is a new staging, not its old rows offered again",
+  "from": "SCR-S2b-F1"
+ },
+ {
+  "id": "S2b-release-opened-again-keeps-its-model",
+  "file": "windows/torrents/TorrentsGlasses.kt",
+  "edits": [
+   [
+    "        level = Level_.TORRENT\n        tlDocModel = DocModel()\n",
+    "        level = Level_.TORRENT\n        tlDocModel.topLine = 0\n"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest.anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "expect": [
+   "anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": another release's tracker page of the same line count is a new staging, not the last page's rows offered again",
+  "from": "SCR-S2b-F1"
+ },
+ {
+  "id": "S2b-reason-said-per-title",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "else v.unbound()?.let { \"${w.id}'s document is not bound",
+    "else v.unbound()?.let { \"${w.title()}'s document is not bound"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest.aDocumentNotLocalIsNoListAndAReasonIsSaidOnce_S2b"
+  ],
+  "expect": [
+   "aDocumentNotLocalIsNoListAndAReasonIsSaidOnce_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": a site's reason not to bind is said once while it stands, naming the window by its id (a title that changes, a PDF's page, says nothing again)",
+  "from": "SCR-S2b-F1"
+ },
+ {
+  "id": "S2b-accel-reason-said-per-title",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (v.local && v.accel()) \"${w.id}'s document is not bound",
+    "if (v.local && v.accel()) \"${w.title()}'s document is not bound"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest.aDocumentNotLocalIsNoListAndAReasonIsSaidOnce_S2b"
+  ],
+  "expect": [
+   "aDocumentNotLocalIsNoListAndAReasonIsSaidOnce_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": Accel's reason is said once while it stands, naming the window by its id (Reader's page in its title says nothing again)",
+  "from": "SCR-S2b-F1"
+ },
+ {
+  "id": "S2b-document-not-local-is-a-list",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "if (!v.local || why != null || visible < 1) return null",
+    "if (why != null || visible < 1) return null"
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest.aDocumentNotLocalIsNoListAndAReasonIsSaidOnce_S2b"
+  ],
+  "expect": [
+   "aDocumentNotLocalIsNoListAndAReasonIsSaidOnce_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": a DocView that is not local is never a list in front, a reason given or not (Feed's documents)",
+  "from": "SCR-S2b-F1"
+ },
+ {
+  "id": "S2b-music-info-left-to-the-phone",
+  "file": "windows/music/MusicGlasses.kt",
+  "edits": [
+   [
+    "stepLines = { 5 },\n                local = true)",
+    "stepLines = { 5 })"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest.eachSitesDocumentAtStage6_S2b"
+  ],
+  "expect": [
+   "eachSitesDocumentAtStage6_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": Music's track info is bound at stage 6 where its lines run past the visible ones and a notch (left to the phone: every notch the phone's)",
+  "from": "SCR-S2b-F1"
+ },
+ {
+  "id": "S2b-file-opened-again-keeps-its-model",
+  "file": "windows/files/FilesGlasses.kt",
+  "edits": [
+   [
+    "        viewer = v\n        docModel = DocModel()\n        level = Level_.VIEW\n        v.loadNextChunk()\n",
+    "        viewer = v\n        docModel.topLine = 0\n        level = Level_.VIEW\n        v.loadNextChunk()\n"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest.anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "expect": [
+   "anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "note": "FIRMWARE.md §7.11 \"A document\": Files' text opens a fresh DocModel for each file, so another file of the same wrapped count with the first one's lines in view is a new staging, not the last file's rows offered again",
+  "from": "SCR-S2b-F2"
+ },
+ {
+  "id": "S2b-document-never-in-front-again-stays-resident",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (ms.docShape != null) parked.filter {",
+    "            if (false) parked.filter {"
+   ]
+  ],
+  "tests": [
+   "*DocumentSitesShellTest.anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "expect": [
+   "anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
+  ],
+  "note": "FIRMWARE.md §8.9 \"Resident lists\": a document leaves the map once another document of its window and level is staged (every way into a document makes a fresh model: it is never in front again), not left resident to push a live list out first",
+  "from": "SCR-S2b-F2"
+ },
+ {
+  "id": "S2b-ask-closed-over-a-document-gives-the-place-back",
+  "file": "shell/ShellMotion.kt",
+  "edits": [
+   [
+    "    askInFront() -> askBind\n",
+    "    askInFront() || askBind.list != null -> askBind\n"
+   ]
+  ],
+  "tests": [
+   "*AskBoundShellTest*"
+  ],
+  "expect": [
+   "anAskOverABoundDocumentGivesTheGlassesItsNotchesBackAtTheClose_S2b"
+  ],
+  "note": "FIRMWARE.md §8.9 \"An ask's rows\": at an ask's close the place goes back to the document bound on text rows, whose next notch the glasses draw (the place left with the ask while its block stays resident)",
+  "from": "SCR-S2b-F3"
  }
 ]
