@@ -104,7 +104,8 @@ class MpvIpc private constructor(private val ch: SocketChannel, private val list
         if (!ended.compareAndSet(false, true)) return
         closedAtMs = nowMs()
         try { ch.close() } catch (e: IOException) { Log.w(TAG, "socket close: ${e.message}") }
-        for (id in pending.keys.toList()) pending.remove(id)?.let { answer(it, Answer(false, "the player's connection ended ($detail)", null)) }
+        // over the live key view, never a sized copy: an answer read or a command that met the end may remove a key meanwhile
+        for (id in pending.keys) pending.remove(id)?.let { answer(it, Answer(false, "the player's connection ended ($detail)", null)) }
         try { listener.closed(detail) } catch (e: Exception) { Log.e(TAG, "closed listener", e) }
     }
 
