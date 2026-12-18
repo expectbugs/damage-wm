@@ -35,6 +35,7 @@ import wm.damage.core.transport.Arm
 import wm.damage.core.transport.CfwTransportBase
 import wm.damage.core.transport.PairFind
 import wm.damage.core.transport.PairWatch
+import wm.damage.core.transport.RadioWait
 import wm.damage.core.util.Log
 
 /**
@@ -109,6 +110,13 @@ class BleTransport(
          *  one) and must not end a session that is being set up. */
         @Volatile var linkUp = false
 
+        /** This arm's waits on its requests at a stop and on the lanes' writes: each ends on its answer or on this
+         *  arm's link-down report ([RadioWait]). */
+        val radio = RadioWait()
+
+        /** The library holds no link to this arm and no attempt at one: a request has nothing to act on. */
+        val down: Boolean get() = connectionState == BluetoothProfile.STATE_DISCONNECTED
+
         /** The negotiated MTU, from the request's callback; -1 until known. */
         @Volatile var negotiatedMtu = -1
         @Volatile var initFailure: String? = null
@@ -177,10 +185,13 @@ class BleTransport(
             setConnectionObserver(object : ConnectionObserver {
                 override fun onDeviceConnecting(device: BluetoothDevice) {}
                 override fun onDeviceConnected(device: BluetoothDevice) {}
-                override fun onDeviceFailedToConnect(device: BluetoothDevice, reason: Int) {}
+                override fun onDeviceFailedToConnect(device: BluetoothDevice, reason: Int) { radio.linkDown() }
                 override fun onDeviceReady(device: BluetoothDevice) {}
                 override fun onDeviceDisconnecting(device: BluetoothDevice) {}
                 override fun onDeviceDisconnected(device: BluetoothDevice, reason: Int) {
+                    // every report ends this arm's waits, in use or not: the library clears a request queued
+                    // behind the one in progress without answering it
+                    radio.linkDown()
                     if (!linkUp) {
                         Log.i("ble", "$arm disconnect report for a connection not in use (${reasonName(reason)})")
                         return
@@ -262,9 +273,19 @@ class BleTransport(
             val c = write ?: throw IllegalStateException("$arm write characteristic gone")
             // Write-without-response, one AA packet per write — G2CC's proven
             // path and the reference's WRITE_TYPE. Nordic serialises its own
-            // queue; the base serialises messages above it.
-            writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
-                .suspend()
+            // queue; the base serialises messages above it. The wait also ends on
+            // this arm's link-down report: a write queued behind another request
+            // is cleared unanswered when the link ends, and the lane holds the
+            // wire lock while it waits.
+            val end = radio.ask({ down }) { answer ->
+                writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+                    .done { answer.complete(Unit) }
+                    .fail { _, status -> answer.completeExceptionally(IllegalStateException("$arm write failed: status $status")) }
+                    .invalid { answer.completeExceptionally(IllegalStateException("$arm write: invalid request (the link was closed)")) }
+                    .enqueue()
+            }
+            if (end != RadioWait.End.ANSWERED) throw IllegalStateException(
+                "$arm link down: the write was " + if (end == RadioWait.End.NOT_ASKED) "not made" else "not answered")
         }
 
     }
@@ -489,9 +510,7 @@ class BleTransport(
             m.linkUp = false
             if (m.isConnected) {
                 Log.w("ble", "$arm still connected from an earlier attempt — ending it first")
-                try { m.disconnect().suspend() }
-                catch (e: CancellationException) { throw e }
-                catch (e: Exception) { Log.w("ble", "$arm disconnect: ${e.message}") }
+                endLink(arm, m)
             }
         }
         val found = scanForPair()
@@ -556,13 +575,34 @@ class BleTransport(
      *  attempt — a cancelled continuation would otherwise drop the disconnect
      *  request before it was enqueued. */
     override suspend fun disconnectLink(): Unit = withContext(NonCancellable) {
-        for (m in managers.values) {
+        for ((arm, m) in managers) {
             m.linkUp = false
-            try {
-                m.disconnect().suspend()
-            } catch (e: Exception) {
-                Log.w("ble", "disconnect: ${e.message}")
+            endLink(arm, m)
+        }
+    }
+
+    /** End this arm's link, or its connect attempt, and wait until the request is answered or the arm's link is
+     *  reported down, whichever comes first ([RadioWait]): a link that drops by itself while the request sits queued
+     *  behind another one leaves it unanswered. An arm the library holds no link to is not asked; it is closed instead
+     *  (no request, no wait), which releases the client a link that ended by itself leaves open. */
+    private suspend fun endLink(arm: Arm, m: ArmManager) {
+        try {
+            val end = m.radio.ask({ m.down }) { answer ->
+                m.disconnect()
+                    .done { answer.complete(Unit) }
+                    .fail { _, status -> answer.completeExceptionally(IllegalStateException("status $status")) }
+                    .invalid { answer.completeExceptionally(IllegalStateException("invalid request (the link was closed)")) }
+                    .enqueue()
             }
+            when (end) {
+                RadioWait.End.ANSWERED -> {}
+                RadioWait.End.LINK_DOWN -> Log.i("ble", "$arm disconnect: the link was reported down before the request was answered")
+                RadioWait.End.NOT_ASKED -> { m.close(); Log.i("ble", "$arm disconnect: no link up — not asked, closed") }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ble", "$arm disconnect: ${e.message}")
         }
     }
 
