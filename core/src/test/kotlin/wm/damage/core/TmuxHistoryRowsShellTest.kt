@@ -1,0 +1,375 @@
+package wm.damage.core
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonPrimitive
+import wm.damage.core.geom.Rect
+import wm.damage.core.gfx.Gray8
+import wm.damage.core.shell.ListStaging
+import wm.damage.core.shell.WindowView
+import wm.damage.core.shell.composeContent
+import wm.damage.core.text.Face
+import wm.damage.core.text.FontSpec
+import wm.damage.core.text.TextRasterizer
+import wm.damage.core.transport.Arm
+import wm.damage.core.wire.CfwModes
+import wm.damage.core.windows.tmux.FlowRender
+import wm.damage.core.windows.tmux.PaneFrame
+import wm.damage.core.windows.tmux.TmuxConfig
+import wm.damage.core.windows.tmux.TmuxCore
+import wm.damage.core.windows.tmux.TmuxGlasses
+import wm.damage.core.windows.tmux.TmuxProvider
+import wm.damage.core.windows.tmux.TmuxSessionInfo
+import wm.damage.core.windows.tmux.TmuxTarget
+import wm.damage.core.windows.tmux.TmuxWinInfo
+import wm.damage.core.windows.tmux.TmuxWindow
+
+/**
+ * Tmux's history bound on text rows at ladder stage 6 (`FIRMWARE.md` §7.11 "A document", §8.9 "A document on text rows"):
+ * the real shell and the real Tmux window over a scripted provider, end to end in the firmware model
+ * ([WindowListShellTest]'s rig on a bit-12 build), at his height 352. A history is a document with an end hook: bound,
+ * it is a list of its lines less the last, so the notch that reaches the live edge is the staged edge and the phone's.
+ * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device or a tmux server.
+ */
+class TmuxHistoryRowsShellTest {
+    private val lists = WindowListShellTest()
+
+    /** Two sessions whose live panes ([panes]) and the PC's scrollback ([answers]) the test writes. No tmux. */
+    private class HistTmux : TmuxProvider {
+        val listeners = CopyOnWriteArrayList<TmuxProvider.Listener>()
+        val panes = ConcurrentHashMap<String, PaneFrame>()
+        val answers = ConcurrentHashMap<String, List<String>>()
+        override fun addListener(l: TmuxProvider.Listener) {
+            listeners += l
+            l.status(listOf("claude", "build").map { TmuxSessionInfo("local", it, 1, false, 1, false, "tail") }, TmuxConfig())
+            l.state("")
+        }
+        override fun removeListener(l: TmuxProvider.Listener) { listeners -= l }
+        override fun subscribe(l: TmuxProvider.Listener, target: TmuxTarget?) { if (target != null) panes[target.session]?.let { l.frame(target, it) } }
+        override fun history(target: TmuxTarget, lines: Int): List<String> = answers[target.session] ?: emptyList()
+        override fun sendKeys(target: TmuxTarget, keys: List<String>) {}
+        override fun sendLiteral(target: TmuxTarget, text: String) {}
+        override fun windows(target: TmuxTarget): List<TmuxWinInfo> = emptyList()
+        override fun newSession(host: String): String = "g2-1"
+        override fun killSession(target: TmuxTarget) {}
+        override fun renameSession(target: TmuxTarget, newName: String) {}
+        override fun selectWindow(target: TmuxTarget, idx: Int) {}
+        override fun resizeWindow(target: TmuxTarget, cols: Int, rows: Int) {}
+        override fun close() {}
+    }
+
+    /** The window's background work (the PC's answer and its wrap) held while [holding], dispatched on [release]: the
+     *  PC's lines on their way, on the rig's stepped clock. */
+    private class Held(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
+        private val q = ArrayList<Pair<CoroutineContext, Runnable>>()
+        @Volatile var holding = false
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            synchronized(q) { if (holding) { q += context to block; return } }
+            inner.dispatch(context, block)
+        }
+        fun release() {
+            val all = synchronized(q) { holding = false; q.toList().also { q.clear() } }
+            for ((c, b) in all) inner.dispatch(c, b)
+        }
+    }
+
+    /** The rig's cached text, which exists only once the rig does: the window is built before it, and draws through it. */
+    private class LateText(@Volatile var t: TextRasterizer) : TextRasterizer {
+        override fun measure(text: String, font: FontSpec) = t.measure(text, font)
+        override fun metrics(font: FontSpec) = t.metrics(font)
+        override fun draw(surface: Gray8, x: Int, y: Int, text: String, font: FontSpec, level: Int) = t.draw(surface, x, y, text, font, level)
+        override fun covers(text: String, font: FontSpec) = t.covers(text, font)
+        override fun kern(a: Char, b: Char, font: FontSpec) = t.kern(a, b, font)
+    }
+
+    /** The stage-[stage] rig with Tmux in it, drawing through the rig's cached text, its background work on [held]. */
+    private class TmuxRig(stage: Int) {
+        val vt = RigTime.current()
+        private val base = vt.newScope()
+        val held = Held(base.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+        val tmux = HistTmux()
+        private val text = LateText(CodeFace())
+        val win: TmuxGlasses = TmuxWindow(text, tmux, CoroutineScope(base.coroutineContext + held), clock = vt::millis, recordExecutor = vt.recordExecutor)
+        val r = WindowListShellTest.Rig(stage = stage, features = 0x1dff, text = CodeFace(), extra = listOf(win), vt = vt).also { text.t = it.ct }
+        fun close() { held.release(); base.cancel(); r.close() }
+
+        /** [session]'s pane: its newest line [last], 22 rows under 100 lines of context, as the PC captures it; the PC's
+         *  scrollback its lines from 1. [word] sets one session's lines apart from another's of the same lengths. */
+        fun session(session: String, last: Int, word: String = "out") {
+            fun line(i: Int) = "$word $i " + "compositor batches damage and keeps the pipe small".drop(i % 9) + " ${(i * 7919) % 1000}"
+            tmux.panes[session] = PaneFrame((last - 121..last).map { line(it) }, 80, 22, 0, 21, true, false, 0)
+            tmux.answers[session] = (1..last).map { line(it) }
+        }
+
+        suspend fun up() {
+            r.up()
+            r.onLoop { r.shell.services.openWindow("tmux", null) }
+            r.until("Tmux in front") { r.onLoop { r.shell.currentWindowId() } == "tmux" }
+            // his Size: 352 in every window (measured, his journals); Tmux's own default is 480
+            win.source.act(TmuxCore.setDraft(TmuxCore.SIZE, JsonPrimitive(352)))
+            r.until("Tmux at 352") { r.onLoop { win.preferredHeight } == 352 }
+            r.done("Tmux at 352")
+        }
+
+        /** [session]'s live pane in front, the flow's face live in the atlas. */
+        suspend fun live(session: String) {
+            r.onLoop { r.shell.services.openWindow("tmux", "session:local:$session") }
+            r.until("$session live") { r.onLoop { win.title() } == session }
+            r.until("the flow's face live") { r.onLoop { r.shell.cachedFontsLive.any { it.face == Face.MONO && it.sizePx == FlowRender.BASE_SIZE } } }
+            r.done("$session live")
+        }
+
+        /** A notch up in the live pane — a canvas, so the phone's — into the history, its lines laid out. */
+        suspend fun intoHistory(what: String) {
+            r.fire(CfwModes.EV_DOWNROLL)
+            r.until("$what: in the history") { r.onLoop { win.view() is WindowView.DocView } }
+            r.done(what)
+        }
+
+        fun doc(): WindowView.DocView = r.onLoop { win.view() as WindowView.DocView }
+
+        /** Line [i]'s pixels as the history paints it. */
+        fun pixels(d: WindowView.DocView, i: Int): List<Int> = r.onLoop {
+            val g = Gray8(600, d.lineHeight)
+            d.paintLine(g, i, Rect(0, 0, 600, d.lineHeight))
+            (0 until g.h).flatMap { y -> (0 until g.w).map { x -> g[x, y] } }
+        }
+    }
+
+    private fun staging(r: WindowListShellTest.Rig): ListStaging = assertNotNull(r.onLoop { r.shell.windowListBinding.staging })
+
+    /** At stage 6 the history is staged on text rows — a list of its lines less the last, a window of 64 — and bound as
+     *  list 1 in slot 0, its entries stepping 5 lines; notches up and down are drawn by the glasses' model (adopted,
+     *  COMMITted, belief equal to both lenses, nothing drawn over them); END is Tmux's own paint at every cursor of the
+     *  staged window both ways on each lens. The first flush of a bound notch is printed: simulator bytes at 352. */
+    @Test
+    fun aHistoryIsBoundAtStage6AndItsNotchesAreDrawnByTheGlasses(): Unit = virtualTest {
+        val t = TmuxRig(6)
+        val r = t.r
+        try {
+            t.session("claude", 300)
+            t.up()
+            t.live("claude")
+            t.intoHistory("the first notch up")
+            r.windowBound("the history")
+            val ms = staging(r)
+            val doc = t.doc()
+            val note = r.notes("liststage").last { it.startsWith("staged") }
+            val n = r.onLoop { doc.lineCount() }
+            assertEquals(n - 1, ms.total, "a list of its lines less the last: $note")
+            assertNotNull(ms.textRows, "on text rows: $note")
+            val shape = assertNotNull(ms.docShape, "a document's staging: $note")
+            assertEquals(5, shape.step, "5 lines a notch")
+            val w = assertNotNull(ms.window)
+            assertEquals(64 to 64 - shape.visible + 1, w.size to ms.count, "a window of 64 lines")
+            for (a in Arm.entries) assertEquals(listOf(3, 4, 5), r.entriesOn(a, 1), "$a holds entries 3–5")
+            val l = r.list()
+            assertEquals(5 to -5, l.entryFor(CfwModes.EV_UPROLL)!!.step to l.entryFor(CfwModes.EV_DOWNROLL)!!.step, "its entries step 5 lines")
+            val top0 = r.onLoop { doc.model.topLine }
+            val at = r.right.size
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up")
+            val bound = r.right.drop(at).map { it.size }
+            assertEquals(top0 - 5, r.onLoop { doc.model.topLine }, "the top line moved 5 up")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a second notch up")
+            lists.notch(r, CfwModes.EV_UPROLL, "a notch down")
+            assertEquals(top0 - 5, r.onLoop { doc.model.topLine })
+            assertEquals("claude · history −10", r.onLoop { t.win.title() })
+
+            // END at every cursor of the staged window, both ways, on Tmux's own composed paint at the moved top line
+            val d = ms.listD
+            var worst = 0L
+            val (checked, bad) = r.onLoop {
+                val was = doc.model.topLine
+                val out = ArrayList<String>()
+                var k = 0
+                for (c in 0 until ms.count) for (step in listOf(5, -5)) {
+                    val cp = c + step
+                    if (cp !in 0 until ms.count) continue
+                    val pan = ms.pan(ListStaging.WHOLE, step)
+                    val p = assertNotNull(ms.params(pan, cp))
+                    doc.model.topLine = w.rowAt(cp)
+                    r.shell.composeContent()
+                    val screen = r.shell.comp.composed
+                    worst = maxOf(worst, pan.program.cost(p))
+                    for (left in listOf(true, false)) {
+                        val dx = if (left) -d else d
+                        val truth = Gray8(screen.w, screen.h).also { o -> for (y in 0 until o.h) for (x in 0 until o.w) if (x - dx in 0 until o.w) o[x, y] = screen[x - dx, y] }
+                        val end = truth.copy().also { ms.paintEnd(pan, p, left, it) }
+                        val px = pan.areas(left).sumOf { a -> (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> end[x, y] != truth[x, y] } } }
+                        if (px != 0) out += "$c→$cp ${if (left) "LEFT" else "RIGHT"}: $px px"
+                    }
+                    k++
+                }
+                doc.model.topLine = was
+                r.shell.composeContent()
+                k to out
+            }
+            assertEquals(emptyList(), bad, "px where END is not Tmux's own paint")
+            assertEquals(2 * (ms.count - 5), checked, "every cursor, both ways")
+            println("S4a history staged (simulator, TmuxHistoryRowsShellTest): $note; ${n} lines, visible ${shape.visible}, line ${shape.lineH} px, " +
+                "${ms.bytes} B; C at most ${"%,d".format(worst)} u over every cursor, of ${"%,d".format(ListStaging.BUDGET_PCT * wm.damage.core.motion.Motion.BUDGET_CAP / 100)} u allowed")
+            println("S4a first flush of a bound notch at 352 (simulator, measured, TmuxHistoryRowsShellTest): ${bound.firstOrNull()} B of ${bound.sum()} B in ${bound.size} image(s) $bound")
+        } finally { t.close() }
+    }
+
+    /** The notch that reaches the live edge returns to the live pane at stage 6 as at stage 5: bound, the last top line is
+     *  outside LIST's count (the glasses never draw it), so that notch is the staged edge — nothing drawn in slot 0 — and
+     *  the phone runs the hook. */
+    @Test
+    fun theNotchThatReachesTheLiveEdgeLeavesTheHistoryAtStage6AsAtStage5(): Unit = virtualTest {
+        for (stage in listOf(5, 6)) {
+            val t = TmuxRig(stage)
+            val r = t.r
+            try {
+                t.session("claude", 300)
+                t.up()
+                t.live("claude")
+                t.intoHistory("stage $stage: into the history")
+                assertEquals("claude · history −5", r.onLoop { t.win.title() }, "stage $stage: one notch back from the live edge")
+                val doc = t.doc()
+                val top = r.onLoop { doc.model.topLine }
+                if (stage == 6) {
+                    r.windowBound("the history")
+                    val ms = staging(r)
+                    val w = assertNotNull(ms.window)
+                    assertEquals(top + 4, w.rowAt(ms.count - 1), "the last counted top line is the one before the last")
+                    assertNull(w.cursorOf(top + 5), "the last top line is no cursor of the glasses'")
+                }
+                r.fire(CfwModes.EV_UPROLL)
+                r.until("stage $stage: the live pane") { r.onLoop { t.win.title() } == "claude" }
+                r.done("stage $stage: the live edge")
+                for (a in Arm.entries) assertNull(synchronized(r.sim) { r.sim.motionForTest(a).slots[ListStaging.SLOT] }, "stage $stage: $a drew nothing in slot 0")
+                r.assertOracle("stage $stage: the live pane")
+            } finally { t.close() }
+        }
+    }
+
+    /** The PC's lines joined above the pane's own while the history is bound: from that turn the staging of the pane's
+     *  lines is not offered, a new staging of the joined length is, and his place holds (the same line on top, as many
+     *  below it); the next notch is the glasses'. */
+    @Test
+    fun thePCsLinesJoinedAboveAreANewStagingAndHisPlaceHolds(): Unit = virtualTest {
+        val t = TmuxRig(6)
+        val r = t.r
+        try {
+            t.session("claude", 300)
+            t.up()
+            t.live("claude")
+            t.held.holding = true
+            t.intoHistory("into the history, the PC's lines on their way")
+            r.windowBound("the pane's own lines bound")
+            val first = staging(r)
+            val doc = t.doc()
+            val n0 = r.onLoop { doc.lineCount() }
+            assertEquals(n0 - 1, first.total, "the pane's own lines less the last")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up in the pane's own lines")
+            val title0 = r.onLoop { t.win.title() }
+            val top0 = t.pixels(doc, r.onLoop { doc.model.topLine })
+            t.held.release()
+            r.untilIdle("the PC's lines joined above") { doc.lineCount() > n0 }
+            assertTrue(r.onLoop { r.shell.windowBoundForTest().first == null || r.shell.windowListBinding.staging !== first },
+                "the joined history offered with the staging of ${n0 - 1} lines")
+            r.until("a new staging of the joined lines") { r.onLoop { r.shell.windowListBinding.staging.let { it != null && it !== first && it.total == doc.lineCount() - 1 } } }
+            r.windowBound("the joined lines bound")
+            assertEquals(title0, r.onLoop { t.win.title() }, "his place: as many lines below the top one")
+            assertEquals(top0, t.pixels(doc, r.onLoop { doc.model.topLine }), "his place: the same line on top")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "the notch after the join")
+            lists.notch(r, CfwModes.EV_UPROLL, "and back")
+            println("S4a the join (simulator, TmuxHistoryRowsShellTest): ${first.total} → ${staging(r).total} rows, ${first.bytes} B then ${staging(r).bytes} B")
+        } finally { t.close() }
+    }
+
+    /** Another session's history after a first, of the same line count: a new staging (a model of its own), the first's
+     *  leaving the map; a notch in it is the glasses', its END the second session's paint. */
+    @Test
+    fun aSecondHistoryIsANewStagingAndTheFirstLeaves(): Unit = virtualTest {
+        val t = TmuxRig(6)
+        val r = t.r
+        try {
+            t.session("claude", 300)
+            t.session("build", 300, word = "bld")
+            t.up()
+            t.live("claude")
+            t.intoHistory("claude's history")
+            r.windowBound("claude's history")
+            val first = staging(r)
+            r.fire(CfwModes.EV_UPROLL)
+            r.until("claude's live pane again") { r.onLoop { t.win.title() } == "claude" }
+            r.done("claude live again")
+            t.live("build")
+            t.intoHistory("build's history")
+            r.windowBound("build's history")
+            val second = staging(r)
+            assertTrue(second !== first, "another history is a new staging")
+            assertEquals(first.total, second.total, "of the same line count")
+            assertTrue(r.notes("liststage").any { it.startsWith("left the cache") && "another document of its window and level" in it },
+                "the first leaves: ${r.notes("liststage").takeLast(6)}")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up in build's history")
+            lists.notch(r, CfwModes.EV_UPROLL, "and down")
+        } finally { t.close() }
+    }
+
+    /** Below ladder stage 6 a history is never a list in front: at stages 4 and 5, from the entry through three notches up,
+     *  no front, no `liststage` note, and no message of the bound-list kinds on either lens (a SETTLE naming no list aside,
+     *  as `DocumentRowsShellTest`'s pin). The first flush of the phone's notch at stage 5 is printed: simulator bytes at 352. */
+    @Test
+    fun belowStage6AHistoryIsNoListFrontAndNothingBoundIsSent(): Unit = virtualTest {
+        fun kind(s: ByteArray): String? {
+            val m = s[0].toInt() and 0x7F
+            val sub = if (s.size > 1) s[1].toInt() and 0xFF else -1
+            return when {
+                m == CfwModes.BIND_MODE -> when (sub) { CfwModes.BIND_SET -> "SET"; CfwModes.BIND_CLEAR -> "CLEAR"; CfwModes.BIND_LIST -> "LIST"
+                    CfwModes.BIND_LIST_RING -> "LIST-RING"; else -> "mode ${CfwModes.BIND_MODE} sub $sub" }
+                m == CfwModes.VSCALE_MODE -> "mode ${CfwModes.VSCALE_MODE}"
+                m == CfwModes.MOTION_MODE && sub == CfwModes.MOTION_COMMIT -> "COMMIT"
+                m == CfwModes.MOTION_MODE && sub == CfwModes.MOTION_DISCARD -> "DISCARD"
+                m == CfwModes.MOTION_MODE && sub == CfwModes.MOTION_SETTLE -> (s[5].toInt() and 0xFF).takeIf { it != CfwModes.BIND_ALL }?.let { "SETTLE of list $it" }
+                else -> null
+            }
+        }
+        var phone: List<Int> = emptyList()
+        for (stage in listOf(4, 5)) {
+            val t = TmuxRig(stage)
+            val r = t.r
+            try {
+                t.session("claude", 300)
+                t.up()
+                t.live("claude")
+                val notes0 = r.notes("liststage").size
+                val at = r.right.size; val atLeft = r.left.size
+                val fronts = ArrayList<String>()
+                fun front(what: String) { r.onLoop { r.shell.windowFront() }?.let { fronts += "$what: ${it.id.words()}" } }
+                t.intoHistory("stage $stage: into the history")
+                front("the entry")
+                val doc = t.doc()
+                for (k in 0 until 3) {
+                    val top0 = r.onLoop { doc.model.topLine }
+                    val a = r.right.size
+                    r.fire(CfwModes.EV_DOWNROLL)
+                    r.until("stage $stage: notch $k up") { r.onLoop { doc.model.topLine } != top0 }
+                    delay(1_500)
+                    r.done("stage $stage: notch $k up")
+                    if (stage == 5 && k == 1) phone = r.right.drop(a).map { it.size }
+                    front("notch $k up")
+                }
+                val bound = (r.right.drop(at) + r.left.drop(atLeft)).flatMap { r.subs(it) }.mapNotNull { kind(it) }
+                assertEquals(emptyList(), fronts, "stage $stage: no history as the list in front")
+                assertEquals(emptyList(), r.notes("liststage").drop(notes0), "stage $stage: no liststage note")
+                assertEquals(emptyList(), bound, "stage $stage: no message of the bound-list kinds")
+            } finally { t.close() }
+        }
+        println("S4a first flush of the phone's notch in the history at 352, stage 5 (simulator, measured, TmuxHistoryRowsShellTest): " +
+            "${phone.firstOrNull()} B of ${phone.sum()} B in ${phone.size} image(s) $phone")
+    }
+}

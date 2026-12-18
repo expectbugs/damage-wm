@@ -2549,17 +2549,20 @@ class Shell(
      *  ([WindowView.DocView.unbound], said), its scroll acceleration is off (a SET's step is one number: with it on the
      *  phone draws every notch, said), and a window of its lines stands round the top line (none with a figure in view or
      *  in a run of text too short for a notch: its notches are then the phone's, and nothing waits for it — §8.9 "A
-     *  document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. */
+     *  document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. A
+     *  document with an end hook ([WindowView.DocView.onPastEnd], Tmux's history) is a list of its lines less the last:
+     *  the notch that reaches its last top line lands outside the count, the staged edge, and the phone runs the hook. */
     private fun docFront(w: DamageWindow, v: WindowView.DocView): WindowFront? {
-        if (!windowRowsInForce() || v.onPastEnd != null) return null
+        if (!windowRowsInForce()) return null
         val visible = kit.visibleLines(layoutOf(w), v)
         val why = if (v.local && v.accel()) "${w.id}'s document is not bound — its scroll acceleration is on, and an entry's step is one number: the phone draws every notch"
             else v.unbound()?.let { "${w.id}'s document is not bound — $it: the phone draws every notch" }
         if (why != docUnboundSaid) { docUnboundSaid = why; if (why != null) journal.note("liststage", why) }
         if (!v.local || why != null || visible < 1) return null
         val shape = wm.damage.core.motion.DocShape(v.lineHeight, visible, v.stepLines().coerceAtLeast(1))
-        RowWindow.docAt(v.lineCount(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null
-        val rows = WindowView.ListView(v.model.lines, v.lineCount, { g, i, r, _ -> v.paintLine(g, i, r) }, { _, _, _ -> }, { _ -> v.onTap() })
+        val lines: () -> Int = if (v.onPastEnd != null) { { v.lineCount() - 1 } } else v.lineCount
+        RowWindow.docAt(lines(), visible, v.model.topLine, RowWindow.SIZE, shape.step, v.textLine) ?: return null
+        val rows = WindowView.ListView(v.model.lines, lines, { g, i, r, _ -> v.paintLine(g, i, r) }, { _, _, _ -> }, { _ -> v.onTap() })
         return WindowFront(w, rows, WindowListView(w.id, w.levelDepth(), v.model.lines).also { it.title = w.title() }, DocFront(v, shape))
     }
 
