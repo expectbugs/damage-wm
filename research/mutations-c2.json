@@ -29163,8 +29163,8 @@
   "file": "shell/Shell.kt",
   "edits": [
    [
-    "            if (ms.docShape != null) parked.filter {",
-    "            if (false) parked.filter {"
+    "            parked.filter { p -> p.bind.staging?.docShape != null && p.view()",
+    "            parked.filter { p -> false && p.bind.staging?.docShape != null && p.view()"
    ]
   ],
   "tests": [
@@ -29173,7 +29173,7 @@
   "expect": [
    "anotherDocumentOfTheSameCountIsStagedAfreshBeforeItsFirstNotch_S2b"
   ],
-  "note": "FIRMWARE.md §8.9 \"Resident lists\": a document leaves the map once another document of its window and level is staged (every way into a document makes a fresh model: it is never in front again), not left resident to push a live list out first",
+  "note": "FIRMWARE.md §8.9 \"Resident lists\": a document leaves the map once another document of its window and level is staged (every way into a document makes a fresh model: it is never in front again), not left resident to push a live list out first (re-pointed: the drop moved from began into deadDocumentsLeave, called from placing; same intent)",
   "from": "SCR-S2b-F2"
  },
  {
@@ -29411,5 +29411,103 @@
   ],
   "note": "ANIM AK1b-2 part B, fix round 1: Auto's in half brought down to the least (2) at 225 ms; caught by the loop's assertion — the out half's share clause fails there too (the strict clause on the in half is implied by it, so no row singles it out)",
   "from": "ANIM-AK1b2b"
+ },
+ {
+  "id": "TRD-doc-pan-stays-level0",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "Rect(b.x + dL, b.y, b.w, b.h), Ground(trails).backdrop) {",
+    "Rect(b.x + dL, b.y, b.w, b.h), Motion.Backdrop.Level(0)) {"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*",
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "aDocumentsPanTakesTheDecayOnItsOneTrackAndItsFitTheBodysTerm_TRD",
+   "theOfferTakesTheVersion2PansLevel0TracksAndNothingElse_TR2",
+   "theTrailsRowReMakesADocumentsPansWithTheDecayAndWithoutBit20NothingMoves_TRD"
+  ],
+  "note": "§14.9: a document's one track takes the decay with Trails in force",
+  "from": "ANIM-TRD"
+ },
+ {
+  "id": "TRD-layPans-drops-trails-for-a-document",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "ScrollEffects.docPan(plays.effect, staged, tr, sp.step, t, at / 4, f, plays.trails)",
+    "ScrollEffects.docPan(plays.effect, staged, tr, sp.step, t, at / 4, f)"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*",
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "aDocumentsPanTakesTheDecayOnItsOneTrackAndItsFitTheBodysTerm_TRD",
+   "eachPixelPassesTheDecayOnceAStep_TRF1",
+   "theTrailsRowReMakesADocumentsPansWithTheDecayAndWithoutBit20NothingMoves_TRD"
+  ],
+  "note": "§14.9: the pans laid for a document carry the plays' Trails",
+  "from": "ANIM-TRD"
+ },
+ {
+  "id": "TRD-docTiming-decay-term-dropped",
+  "file": "motion/ScrollEffects.kt",
+  "edits": [
+   [
+    "decayPx = if (p.trails) b.w * b.h else 0),",
+    "decayPx = 0),"
+   ]
+  ],
+  "tests": [
+   "*TrailsTest*"
+  ],
+  "expect": [
+   "aDocumentsPanTakesTheDecayOnItsOneTrackAndItsFitTheBodysTerm_TRD"
+  ],
+  "note": "§14.9 The fit: the decay's term on the body's area, each pixel once",
+  "from": "ANIM-TRD"
+ },
+ {
+  "id": "TRD-remake-not-on-the-documents-fit",
+  "file": "shell/ListStaging.kt",
+  "edits": [
+   [
+    "staged.rows?.let { tr -> staged.doc?.let { d -> ScrollEffects.docTiming(",
+    "staged.rows?.let { tr -> staged.doc?.takeIf { false }?.let { d -> ScrollEffects.docTiming("
+   ]
+  ],
+  "tests": [
+   "*DocumentRowsShellTest*",
+   "*TrailsShellTest*"
+  ],
+  "expect": [
+   "aDocumentsReMadePansAreFittedOnItsBody_TRD",
+   "theTrailsRowReMakesADocumentsPansWithTheDecayAndWithoutBit20NothingMoves_TRD"
+  ],
+  "note": "§7.11 \"A document\": a document's re-made pans on docTiming, as its staging (the lists' fit reads band glyphs a document has none of)",
+  "from": "ANIM-TRD"
+ },
+ {
+  "id": "TRD-dead-document-leaves-after-the-place",
+  "file": "shell/Shell.kt",
+  "edits": [
+   [
+    "            if (docNow() != null) frontNow()?.id?.let { deadDocumentsLeave(it) }\n            placed = residents.place(need, region)",
+    "            placed = residents.place(need, region)\n            if (docNow() != null) frontNow()?.id?.let { deadDocumentsLeave(it) }"
+   ]
+  ],
+  "tests": [
+   "*ResidentListsShellTest*"
+  ],
+  "expect": [
+   "aDeadDocumentLeavesBeforeTheNextIsPlacedAndNoLiveListIsEvicted_TRD"
+  ],
+  "note": "§8.9 \"Resident lists\": the dead document leaves before the new one is placed, so no live list is evicted in its stead",
+  "from": "ANIM-TRD"
  }
 ]
