@@ -342,6 +342,7 @@ class TmuxHistoryRowsShellTest {
             assertNull(r.onLoop { r.shell.windowBoundForTest().first }, "(a) no list bound")
             assertEquals(emptyList(), t.stagedSince(notes0), "(a) no staging note")
             assertEquals(emptyList(), t.boundSince(at, atLeft), "(a) no message of the bound-list kinds")
+            assertEquals(1, r.notes("liststage").drop(notes0).count { "the PC's lines are not in yet" in it }, "(a) the wait said once: ${r.notes("liststage").drop(notes0)}")
             val title0 = r.onLoop { t.win.title() }
             val top0 = t.pixels(doc, r.onLoop { doc.model.topLine })
             t.held.release()

@@ -669,7 +669,8 @@ class TmuxGlasses(
         )
         return WindowView.DocView(h.model, { h.lines?.size ?: 0 }, flow.lineH(),
             { g, i, r -> h.lines?.getOrNull(i)?.let { flow.paintLine(g, it, r) } },
-            onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() }, local = h.answered)
+            onTap = {}, stepLines = { HIST_STEP }, onPastEnd = { leaveHistory() }, local = true,
+            unbound = { if (h.answered) null else "the PC's lines are not in yet" })
     }
 
     // ------------------------------------------------------------------ keys

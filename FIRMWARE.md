@@ -2583,7 +2583,8 @@ one-period wait; with this it is drawn a few ms late.
   its last line is never staged, so its last top line lies outside every window's count, and the notch that reaches it
   is the staged edge (§6.4); the phone runs the hook as below stage 6, and the glasses never draw the last top line.
   Tmux offers a history as a list once the PC's answer has been laid out or has ended (the capture or its layout
-  failed, or its lines did not join); until then the phone draws its notches as at stage 5, so an entry is staged once. A site opens a fresh `DocModel` for
+  failed, or its lines did not join); until then the phone draws its notches as at stage 5, so an entry is staged once —
+  the history is `local` from its entry, its `unbound` "the PC's lines are not in yet", so `liststage` says when it starts waiting. A site opens a fresh `DocModel` for
   each document it shows (another file, character, hand, release, track or history): the staging is keyed on the model,
   so another document with the same line count is a new staging, never the last one's rows offered again. Reader keeps one model for every book: another book is a
   relayout, which changes the line count or the line height, so the poll drops the staging.
