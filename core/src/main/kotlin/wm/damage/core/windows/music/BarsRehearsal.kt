@@ -9,7 +9,8 @@ import wm.damage.core.gfx.Pack
  * Music's motion update: Bars and Mirror bars played on the simulator's model of a C3 build at 1×, for
  * a look before the glasses (`desktop --motion-check`, `music-bars-*` and `music-mirror-*`) and for `MusicBarsTest`;
  * Meter the same way (`music-meter-*`, made-up RMS envelopes; `MusicMeterTest`); Pulse
- * (`music-pulse-*`, made-up envelopes and beats; `MusicPulseTest`), its whole picture panned by each step's own per-lens shift.
+ * (`music-pulse-*`, made-up envelopes and beats; `MusicPulseTest`), its whole picture panned by each step's own per-lens shift;
+ * Depth spectrum (`music-depth-*`, made-up band frames; `MusicDepthTest`), each of its three bands panned by its own group's.
  * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device, and the band frames
  * are made up ([scenes]: never a file of his).
  *
@@ -36,7 +37,9 @@ object BarsRehearsal {
                 val mirror: Boolean = false, val wipe: Boolean = false, val meter: Boolean = false,
                 /** The strip is Pulse's (its [data] an RMS envelope with beats), played at the plane's disparity [d] (0: Music
                  *  Mode's). */
-                val pulse: Boolean = false, val d: Int = ScopeRehearsal.D)
+                val pulse: Boolean = false, val d: Int = ScopeRehearsal.D,
+                /** The strip is Depth spectrum's (its [data] band frames). */
+                val depth: Boolean = false)
     class Result(val scene: Scene, val strip: Rect, val n: Int, val steps: Int, val frames: List<ScopeRehearsal.Frame>, val checked: Int,
                  /** Each area write: (stretch, raw mode-19 bytes, deflated mode-25 bytes). */
                  val writes: List<Triple<Int, Int, Int>>, val notes: List<String>, val failures: List<String>, val box: Rect) {
@@ -102,12 +105,31 @@ object BarsRehearsal {
             Scene("pulse-bar", loudTwo, 30_000, 480, bar = true, pulse = true), Scene("pulse-wipe", two, 0, 480, wipe = true, pulse = true),
             Scene("pulse-wipe-bar", loudTwo, 13_000, 480, bar = true, wipe = true, pulse = true),
             Scene("pulse-d0", two, 0, 480, pulse = true, d = 0))
+        // Depth spectrum's — made-up band frames: a kick on the bass alone at two a second (only the left band moves), a hat on
+        // the highs alone the same way (only the right), kicks at 120 and at 175 a minute (343 ms apart: a kick under the hit's
+        // 350 ms after the one before is no hit) under mids that sweep and highs that tick at twice the kick's rate (too dense
+        // for hits: their loudness alone); at his 352 (the 48-row strip), at 480, beside the card's bar, the Wipe and both, and
+        // at disparity 0, where every Music Mode chain runs
+        fun hits(everyMs: Double, fromMs: Double = 0.0): IntArray = IntArray(2_000) { 3 }.also { lv ->
+            var t = fromMs
+            while (t < lv.size * 50.0) { val f = Math.round(t / 50).toInt(); for (k in 0..3) if (f + k < lv.size) lv[f + k] = maxOf(lv[f + k], 14 - 3 * k); t += everyMs }
+        }
+        fun groups(bass: IntArray?, mids: IntArray?, highs: IntArray?) = bands(2_000) { fr, b -> listOf(bass, mids, highs)[b / 8]?.get(fr)?.minus(b % 8 / 3) ?: 0 }
+        val sweep = IntArray(2_000) { Math.round(7 + 5 * kotlin.math.sin(2 * Math.PI * it / 80.0)).toInt() }
+        val kicks120 = groups(hits(500.0), sweep, hits(250.0, 125.0))
+        val kicks175 = groups(hits(60_000 / 175.0), sweep, hits(30_000 / 175.0, 30_000 / 350.0))
+        val depth = listOf(Scene("depth-bass", groups(hits(500.0), null, null), 0, 352, depth = true),
+            Scene("depth-highs", groups(null, null, hits(500.0, 250.0)), 0, 352, depth = true),
+            Scene("depth-kicks120", kicks120, 0, 352, depth = true), Scene("depth-kicks175", kicks175, 30_000, 352, depth = true),
+            Scene("depth-h480", kicks120, 0, 480, depth = true), Scene("depth-bar", kicks175, 30_000, 352, bar = true, depth = true),
+            Scene("depth-wipe", kicks120, 0, 352, wipe = true, depth = true), Scene("depth-wipe-bar", kicks175, 13_000, 352, bar = true, wipe = true, depth = true),
+            Scene("depth-d0", kicks120, 0, 352, depth = true, d = 0))
         return listOf(Scene("sweep", wave, 0, 480), Scene("silence", gap, 2_000, 480), Scene("loud", loud, 30_000, 480),
             Scene("sweep-h352", wave, 0, 352), Scene("loud-bar", loud, 30_000, 480, bar = true),
             Scene("wipe", wave, 0, 480, wipe = true), Scene("wipe-bar", loud, 13_000, 480, bar = true, wipe = true),
             Scene("mirror-sweep", wave, 0, 480, mirror = true), Scene("mirror-silence", gap, 2_000, 480, mirror = true),
             Scene("mirror-sweep-h352", wave, 0, 352, mirror = true), Scene("mirror-loud-bar", loud, 30_000, 480, bar = true, mirror = true),
-            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse
+            Scene("mirror-wipe-bar", loud, 13_000, 480, bar = true, mirror = true, wipe = true)) + meter + pulse + depth
     }
 
     /** [env] with the beats [beatsMs] (Pulse's scenes). */
@@ -120,6 +142,7 @@ object BarsRehearsal {
         val lane = if (scene.wipe) (line ?: LINE) else null
         val set: MusicMotion.StripSet = if (scene.meter) MusicMotion.MeterSet(strip, scene.data)
             else if (scene.pulse) MusicMotion.PulseSet(strip, scene.data)
+            else if (scene.depth) MusicMotion.DepthSet(strip, scene.data)
             else MusicMotion.BarsSet(strip, scene.data, MusicMotion.barsCount(bar != null, lane != null), scene.mirror)
         val n = (set as? MusicMotion.BarsSet)?.n ?: 0
         val named = if (set is MusicMotion.BarsSet) "the ${set.n} bars" else "the ${set.what}"
@@ -196,6 +219,19 @@ object BarsRehearsal {
                 "the window's Pulse (pose ${PulseViz.pose(set.data, place)} of ${PulseViz.POSES}, ${back(place)} px a side behind the plane)" } }
         is MusicMotion.MeterSet -> miss(set.strip, { c, p -> MeterViz.paintMeter(c, set.geo, set.data, p) }, place, got, d) {
             val m = set.geo; "the window's meter (fills ${(0..1).map { m.fill(set.data, it, place) }}, peaks ${(0..1).map { m.peak(set.data, it, place) }} of ${m.w} px)" }
+        // each band on its own: its third panned PER STEP and per lens by 8 px less one a pose of its OWN group (a literal 8,
+        // as Pulse's), the three at one place looked at (a step shows one place); every place within the tolerance whose three
+        // poses differ is looked at
+        is MusicMotion.DepthSet -> {
+            fun back(g: Int, p: Long) = 8 - GroupPose.pose(set.data, g, p)
+            val offs = (-PLACE_TOL_MS..PLACE_TOL_MS).distinctBy { DepthViz.poses(set.data, place + it).toList() }
+            fun off(o: Long) = set.geo.cells.indices.filter { g ->
+                miss(set.geo.cells[g], { c, p -> DepthViz.paintDepth(c, set.geo, set.data, p) }, place, got, d, listOf(o),
+                    pan = { p, left -> if (left) -d - back(g, p) else d + back(g, p) }) { "" } != null }
+            if (offs.any { off(it).isEmpty() }) null
+            else "the strip is not the window's Depth spectrum at $place ms ± $PLACE_TOL_MS: the ${off(0L).map { listOf("bass", "mids", "highs")[it] }} " +
+                "band(s) off (poses ${DepthViz.poses(set.data, place).toList()} of ${PulseViz.POSES}, ${(0..2).map { back(it, place) }} px a side behind the plane)"
+        }
         else -> "a strip the rehearsal does not know: $set"
     }
 

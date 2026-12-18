@@ -50,7 +50,7 @@ internal class LaneRig(val seed: Long, val period: Int, val steps: Int, val fixe
                        /** Music Mode with the visualizer of this word (`MusicMotion.STRIP_WORDS`) — the lane is the strip's set as
                         *  the window makes it (`MusicMotion.stripSet`) over [STRIP], cached by key as the window caches it: "Bars"
                         *  and "Mirror bars" over made-up band frames ([bands]; with [joined] the card's bar beside them, 6 bars, else
-                        *  8), "Meter" over [viz], the RMS envelope, "Pulse" over [pulseViz]; [layout] switches it to Music Mode's
+                        *  8), "Meter" over [viz], the RMS envelope, "Pulse" over [pulseViz], "Depth spectrum" over [bands]; [layout] switches it to Music Mode's
                         *  bar and back. */
                        val bars: String? = null) {
     val rnd = java.util.Random(seed)

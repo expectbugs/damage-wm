@@ -1800,6 +1800,144 @@ class MusicLaneShellTest {
             }
         } finally { r.stop() }
     }
+
+    // ------------------------------------------------------------------------------------------------ MUS-V2a: Depth spectrum
+    /** Depth spectrum's data — band frames, no envelope (100 s): a kick on the bass every half second, the mids sweeping every 4 s,
+     *  the highs ticking four times a second. */
+    private val DEPTH_DATA = wm.damage.core.windows.music.BarsRehearsal.bands(2_000) { fr, b -> when (b / 8) {
+        0 -> maxOf(3, 14 - 3 * (fr % 10)); 1 -> Math.round(7 + 5 * kotlin.math.sin(2 * Math.PI * fr / 80.0)).toInt(); else -> if (fr % 5 == 2) 12 else 4 } }
+    /** Depth spectrum's depth pin: two seconds loud (every band at 10, each group rising to 15 every half second, the three
+     *  groups 150 ms apart) and one silent, over and over (40 s): each band reaches the peak on its own hits and rests in the
+     *  silences. */
+    private val DEPTH_DEPTH = wm.damage.core.windows.music.BarsRehearsal.bands(800) { fr, b -> if (fr % 60 >= 40) 0 else if ((fr + 3 * (b / 8)) % 10 == 0) 15 else 10 }
+    /** The word's renderer, named by the word alone (the row's lookup). */
+    private fun depthViz(): wm.damage.core.windows.music.VizRenderer =
+        wm.damage.core.windows.music.Viz.byName("Depth spectrum") ?: fail("no visualizer of the word \"Depth spectrum\"")
+
+    /** MUS-V2a (rulings 1, 4, 8; the twin of [pulseIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo]): Depth spectrum in
+     *  Music Mode at stage 5 is the glasses' own — its strip held beside the card's bar and alone, the phone writing nothing into it
+     *  while RIGHT's panel moves, every pixel beside the held rects the truth; a seek starts a new chain, a pause ends it and
+     *  RIGHT's strip is Depth spectrum's own paint at the paused place, and a notice over the set's box ends it. */
+    @Test
+    fun depthSpectrumIsTheGlassesOwnInMusicModeAndItsChainEndsAsTheStripsDo(): Unit = virtualTest {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { DEPTH_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Depth spectrum", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("Depth spectrum's chain beside the card's bar", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && r.holds() == 2 && strip() != null && r.laneTagIn(Arm.RIGHT) != null }
+            val a = strip()!!
+            val miss = ArrayList<String>()
+            suspend fun look(what: String) {
+                val sh0 = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) }
+                r.changes(a, 1_500).let { if (it < 10) miss += "$what: RIGHT's strip moved $it time(s) in 1.5 s" }
+                if (!sh0.contentEquals(synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), a) })) miss += "$what: the phone wrote into the strip while its chain ran"
+                miss += besideTheLanes(r, what)
+            }
+            look("Depth spectrum beside the card's bar")
+            r.setRow("Music Mode · card", "off")
+            r.until("card off: Depth spectrum alone", 5_000) { r.shell.isQuiescent() && r.holds() == 1 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            look("Depth spectrum alone")
+            val tag0 = r.laneTagIn(Arm.RIGHT); val s0 = r.starts()
+            r.onLoop { r.player.seekTo(r.player.positionMs() + 10_000) }
+            r.until("a new chain after a seek", 5_000) { r.starts() > s0 && r.laneTagIn(Arm.RIGHT).let { it != null && it != tag0 } }
+            r.pauseShowsTheTruth(DEPTH_DATA, a, "Depth spectrum paused", viz = depthViz())
+            val s1 = r.starts()
+            r.player.play()
+            r.until("a chain again", maxMs = 3_000) { r.starts() > s1 && r.laneTagIn(Arm.RIGHT) != null }
+            r.setRow("Music Mode · card", "on")
+            r.until("card on: Depth spectrum beside the bar", 5_000) { r.shell.isQuiescent() && r.holds() == 2 && strip() == a && r.laneTagIn(Arm.RIGHT) != null }
+            val notes0 = r.notes("lane").size
+            r.shell.postNotice(wm.damage.core.shell.Notifications.Notice("SMS · TEST", "t1", "one line of body", "12:00"))
+            delay(2_000)
+            if (r.notes("lane").drop(notes0).none { "a notice box over a lane" in it })
+                miss += "the notice over the box did not end Depth spectrum's chain: ${r.notes("lane").drop(notes0).takeLast(4)}"
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
+
+    /** MUS-V2a (ruling 4, D248's rule for each band): in Music Mode — no planes, every chain at disparity 0 — each of Depth
+     *  spectrum's three bands rests 8 px a side BEHIND the plane and its peak pose is AT it, one px a side nearer a pose of its
+     *  OWN group, on both lenses. Every picture the engine draws into each lens's strip ([LensRec]) is, written here from the
+     *  ruling's words (the strip cut in three as the bars cut it, Pulse's band in each third, a band's level 4 + its pose), each
+     *  band at the pose its level names moved 8 − q px outward — the left image left, the right image right — and each band's
+     *  rest and peak are seen on both lenses. Red with a band's shift tied to 0 and with the lenses swapped. */
+    @Test
+    fun depthSpectrumsBandsRestBehindThePlaneAndPeakAtItOnBothLenses(): Unit = virtualTest {
+        val r = Rig(stage = 5)
+        try {
+            r.lib.vizFor = { DEPTH_DEPTH }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Depth spectrum", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            fun strip(): Rect? = r.onLoop { r.shell.comp.laneHold.map { it.second }.firstOrNull { it.h == 64 } }
+            r.until("Depth spectrum's chain on both lenses", 10_000) { r.shell.exclusiveMode && r.shell.isQuiescent() && strip() != null && r.laneTagIn(Arm.RIGHT) != null && r.laneTagIn(Arm.LEFT) != null }
+            val a = strip()!!
+            assertEquals(0, r.onLoop { r.shell.comp.laneDisparity(a) }, "Music Mode: the strip's chain at disparity 0 (no planes)")
+            val pulse = wm.damage.core.windows.music.PulseViz
+            val n = pulse.POSES
+            val cells = wm.damage.core.windows.music.MusicMotion.BarsGeo(a, 3, false).let { g -> (0..2).map { g.cell(it) } }
+            val geos = cells.map { wm.damage.core.windows.music.PulseViz.Geo(it) }
+            fun lv(c: ByteArray, x: Int, y: Int): Int { val lx = x - a.x; val b = c[(y - a.y) * ((a.w + 1) / 2) + (lx shr 1)].toInt() and 0xFF; return if (lx and 1 == 0) b shr 4 else b and 0x0F }
+            // each band's pose: its level on its middle row, over its third
+            fun poses(c: ByteArray): List<Int> = (0..2).map { i -> (cells[i].x until cells[i].right).maxOf { x -> lv(c, x, geos[i].cy) } - pulse.REST_LV }
+            val dx = listOf({ q: Int -> -(8 - q) }, { q: Int -> 8 - q })
+            val rec = LensRec(r.sim, a)
+            r.sim.attachListener(rec)
+            val t0 = r.vt.millis()
+            fun seen(k: Int, i: Int) = rec.pics[k].map { poses(it)[i] }.toSet()
+            fun all() = (0..1).all { k -> (0..2).all { i -> seen(k, i).let { 0 in it && n in it } } }
+            while (r.vt.millis() - t0 < 15_000 && !(r.vt.millis() - t0 > 3_000 && all())) delay(200)
+            r.sim.detachListener(rec)
+            val miss = ArrayList<String>()
+            for (k in 0..1) for (c in rec.pics[k]) {
+                val lens = if (k == 0) "L" else "R"
+                val q = poses(c)
+                if (q.any { it !in 0..n }) { miss += "$lens: the bands' levels ${q.map { it + pulse.REST_LV }} name no poses"; continue }
+                val want = wm.damage.core.gfx.Gray8(640, 480)
+                for (i in 0..2) want.fillRect(geos[i].band(q[i], dx[k](q[i])), wm.damage.core.gfx.Level.of(pulse.REST_LV + q[i]))
+                val off = (a.y until a.bottom).sumOf { y -> (a.x until a.right).count { x -> lv(c, x, y) != Pack.level(want[x, y]) } }
+                if (off > 0) miss += "$lens, poses $q: $off px of the strip are not each band 8 − q px a side behind the plane"
+            }
+            println("MusicLaneShellTest: Depth spectrum's depth in Music Mode: ${rec.pics.map { it.size }} pictures of the L and R strips, poses seen " +
+                (0..1).joinToString("; ") { k -> "${if (k == 0) "L" else "R"} ${(0..2).map { seen(k, it).sorted() }}" })
+            assertEquals(emptyList(), miss.distinct().take(8), "${miss.size} picture(s) off")
+            for (k in 0..1) for (i in 0..2) assertTrue(seen(k, i).let { 0 in it && n in it }, "${if (k == 0) "L" else "R"}, band $i: the rest and the peak both seen: ${seen(k, i).sorted()}")
+        } finally { r.stop() }
+    }
+
+    /** MUS-V2a (ruling 8; the twin of [belowStage5PulseIsThePhonesFramesInTheLanesPicture]): below stage 5 Depth spectrum is the
+     *  phone's frames in the lanes' own picture — no lanes, RIGHT's strip moving in the phone's shadow, and each of eight pictures
+     *  of it the word's one paint at a place up to 1.5 s before the song's. */
+    @Test
+    fun belowStage5DepthSpectrumIsThePhonesFramesInTheLanesPicture(): Unit = virtualTest {
+        val r = Rig(stage = 4)
+        try {
+            r.lib.vizFor = { DEPTH_DATA }
+            r.up()
+            r.onLoop { for ((row, v) in listOf("Visualizer" to "Depth spectrum", "Music Mode · visualizer" to "on")) r.win.appSettings().first { it.name == row }.apply(v) }
+            r.menuPick("Music Mode")
+            r.until("Music Mode", 5_000) { r.shell.exclusiveMode && r.shell.isQuiescent() }
+            delay(500)
+            val strip = r.onLoop { r.win.mmStrip }!!
+            assertFalse(r.onLoop { r.shell.services.lanesInForce() }, "stage 4: no lanes")
+            val viz = depthViz()
+            var last = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; var n = 0
+            val end = r.vt.millis() + 1_500
+            while (r.vt.millis() < end) { delay(10); val c = synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) }; if (!c.contentEquals(last)) { n++; last = c } }
+            assertTrue(n >= 4, "Depth spectrum below stage 5: its strip changed $n time(s) in 1.5 s in the phone's shadow")
+            val miss = ArrayList<String>()
+            repeat(8) { k ->
+                val (pic, pos) = r.onLoop { synchronized(r.sim) { cut(r.sim.right.shadow.copyOf(), strip) } to r.player.positionMs() }
+                if (scopePlaces(pic, strip, DEPTH_DATA, pos - 1_500, pos + 100, viz).isEmpty())
+                    miss += "picture ${k + 1} of RIGHT's strip at $pos ms is Depth spectrum's paint at no place within 1.5 s"
+                delay(130)
+            }
+            assertEquals(emptyList(), miss)
+        } finally { r.stop() }
+    }
 }
 
 /** MUS-V1b ruling 5: a start rig whose stage lane refuses its writes once [refuse] is set (as `StagingTest`'s spy refuses them). */

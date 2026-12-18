@@ -57,7 +57,7 @@ interface VizRenderer {
 }
 
 object Viz {
-    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz)
+    val ALL: List<VizRenderer> = listOf(BarsViz, MirrorBarsViz, ScopeViz, PulseViz, MeterViz, DepthViz)
 
     /** The Settings values in row order; "Off" is the absence of a renderer. */
     val NAMES: List<String> = listOf("Off") + ALL.map { it.name }
@@ -591,5 +591,59 @@ object MeterViz : VizRenderer {
             if (v > best) best = v
         }
         return best.coerceIn(0.0, 1.0)
+    }
+}
+
+// ====================================================================== Depth spectrum
+
+/**
+ * Depth spectrum: the bass, the mids and the highs ([GroupPose.GROUPS]) as three of Pulse's bands side by side, bass on the
+ * left — the strip cut in three as the bars cut it for three ([MusicMotion.BarsGeo.cell]) and in each third Pulse's band
+ * exactly ([PulseViz.Geo] of that third: its nine poses, level 4 at rest to 12 at the peak, the peak's width cut to the
+ * ink promise over the third), with no rule under it. Each band's pose is its group's ([GroupPose.pose]: its loudness under
+ * the bars' gravity and its last hit), so each swells on its own group alone. At stage 5 the glasses play exactly this
+ * (`MusicMotion.DepthSet`: a track a band, each on its own table), each band [MusicMotion.pulseBack] behind the plane at its
+ * pose — 8 px a side at rest, at the plane at the peak; this paint is the window's truth there, flat at the plane, and the
+ * phone's frames wherever the glasses do not play it (one look across the ladder).
+ *
+ * The returned rect is the three peak bands' box on the grid — the same at every place.
+ */
+object DepthViz : VizRenderer {
+    override val name = "Depth spectrum"
+
+    /** Pulse's promise: each band's peak is cut to it over its third, so the three at the peak together are under it (0.311
+     *  of a 608x48 strip, 0.244 of 608x64, modeled), whatever the bands do. */
+    override val inkBudget = 0.32
+
+    /** Depth spectrum in the strip [a] (inside the 4x2 grid): the thirds ([cells]) and Pulse's band in each ([bands]). */
+    class Geo(val a: Rect) {
+        val cells: List<Rect> = MusicMotion.BarsGeo(a, GroupPose.GROUPS.size, false).let { g -> GroupPose.GROUPS.indices.map { g.cell(it) } }
+        val bands: List<PulseViz.Geo> = cells.map { PulseViz.Geo(it) }
+        /** What the three can light: their peak bands, on the grid — the same rect at every place. */
+        val box: Rect = bands.map { it.band(PulseViz.POSES) }.reduce { x, y -> x.union(y) }.let { r ->
+            val x0 = Geometry.snapX(r.x); val y0 = Geometry.snapY(r.y)
+            Rect(x0, y0, Geometry.snapX(r.right + Geometry.X_STEP - 1) - x0, Geometry.snapY(r.bottom + Geometry.Y_STEP - 1) - y0)
+        }
+    }
+
+    /** Each group's pose at the song's place [pos] (the one function the phone's frames and the glasses' tables read). */
+    fun poses(data: VizData?, pos: Long): IntArray = IntArray(GroupPose.GROUPS.size) { GroupPose.pose(data, it, pos) }
+
+    override fun paint(g: Gray8, r: Rect, data: VizData?, posMs: Long): Rect {
+        val a = inner(r, g, "Viz.Depth spectrum")
+        g.fillRect(r, Level.BG)
+        val m = Geo(a)
+        paintDepth(g, m, data, posMs)
+        return m.box
+    }
+
+    /** Depth spectrum at the song's place [pos] into [g]: the strip cleared, each band at its group's pose — what the glasses'
+     *  program draws at that place (there each band behind the plane by its own pose's depth) and the phone's frames, flat. */
+    fun paintDepth(g: Gray8, m: Geo, data: VizData?, pos: Long) = paintPoses(g, m, poses(data, pos))
+
+    /** The poses [q] (a group each) into [g], band i moved [dx] (i) px (the rehearsal's lens at a step). */
+    fun paintPoses(g: Gray8, m: Geo, q: IntArray, dx: (Int) -> Int = { 0 }) {
+        g.fillRect(m.a, Level.BG)
+        for ((i, b) in m.bands.withIndex()) g.fillRect(b.band(q[i], dx(i)), Level.of(b.level(q[i])))
     }
 }

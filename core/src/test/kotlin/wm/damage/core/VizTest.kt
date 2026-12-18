@@ -13,6 +13,7 @@ import wm.damage.core.gfx.Level
 import wm.damage.core.gfx.Pack
 import wm.damage.core.windows.music.BarsRehearsal
 import wm.damage.core.windows.music.BarsViz
+import wm.damage.core.windows.music.DepthViz
 import wm.damage.core.windows.music.GroupPose
 import wm.damage.core.windows.music.MusicMotion
 import wm.damage.core.windows.music.ScopeViz
@@ -167,7 +168,9 @@ class VizTest {
             }
             if (worst > v.inkBudget)
                 bad += "${v.name} spends ${"%.3f".format(worst)} ink at ${r.w}x${r.h}, over its promised ${v.inkBudget}"
-            if (worst <= 0.05)
+            // the floor where a picture can grow: at the least strip (48x16) Depth spectrum's thirds are 16 px and its bands keep
+            // their resting size at every pose (three 4x2 dashes, 0.031), so there only the ceiling above is held
+            if (worst <= 0.05 && !(v === DepthViz && r.w < 3 * (2 * MusicMotion.PULSE_REST_BACK + 2 * Geometry.X_STEP)))
                 bad += "${v.name} at ${r.w}x${r.h} drew almost nothing for a full-scale signal " +
                     "(${"%.3f".format(worst)}) — the budget is not being tested"
         }
@@ -282,7 +285,7 @@ class VizTest {
 
     @Test
     fun theSettingsRowMapsOntoTheRenderers() {
-        assertEquals(listOf("Off", "Bars", "Mirror bars", "Scope", "Pulse", "Meter"), Viz.NAMES)
+        assertEquals(listOf("Off", "Bars", "Mirror bars", "Scope", "Pulse", "Meter", "Depth spectrum"), Viz.NAMES)
         for (v in Viz.ALL) {
             assertEquals(v, Viz.byName(v.name))
             assertEquals(v, Viz.byName(v.name.lowercase()), "settings strings round-trip case-insensitively")
