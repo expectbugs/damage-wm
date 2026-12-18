@@ -33,13 +33,14 @@ import wm.damage.core.text.FontSpec
 import wm.damage.core.text.TextRasterizer
 import wm.damage.core.transport.Arm
 import wm.damage.core.wire.CfwModes
+import wm.damage.core.wire.EvenHubMsg
 
 /**
  * Stage SCR S3 (`FIRMWARE.md` §8.9 "A document on text rows", §7.11 "A figure's coarse picture"): a scrolled document's
  * figures at ladder stage 6 and in the phone's flush, by the real shell in the firmware model ([WindowListShellTest]'s rig
  * on a bit-12 build) at his height, 352: a picture line with its pixels staged as one PIECE and drawn by the glasses;
- * a run grown by a landing; the window's ladder past 32; the coarse picture first where the phone draws; and the re-make
- * a document's check refuses. The pictures are made here (bands of noise, one level a pixel: 1 B a pixel of RLE).
+ * a run grown by a landing; the window's ladder past 32 and the text round a figure that fits none; the coarse picture
+ * first where the phone draws, and the returns that keep a staging over it; and the re-make a document's check refuses. The pictures are made here (bands of noise, one level a pixel: 1 B a pixel of RLE).
  * Context for the reader: Adam's own glasses on his own firmware fork; nothing here contacts a device.
  */
 class DocumentFiguresShellTest {
@@ -51,7 +52,9 @@ class DocumentFiguresShellTest {
     internal class FigWin(@Volatile var n: Int, private val pics: Set<Int> = emptySet(), private val later: Set<Int> = emptySet(),
                           private val picW: Int = 200, private val hook: Boolean = false, @Volatile var local: Boolean = true,
                           /** A picture's level × 17 at (x, y) of line [i]'s band, in place of the noise. */
-                          private val art: ((x: Int, y: Int, i: Int) -> Int)? = null) :
+                          private val art: ((x: Int, y: Int, i: Int) -> Int)? = null,
+                          /** A tap descends to an actions level of four rows (a list), as Reader's; back returns to the page. */
+                          private val actionsLevel: Boolean = false) :
         DamageWindow("doc", "Book", IconKind.FILES) {
         lateinit var tx: TextRasterizer
         @Volatile var model = DocModel()
@@ -59,9 +62,15 @@ class DocumentFiguresShellTest {
         private val face = FontSpec(Face.SYSTEM, 18)
         fun picture(i: Int) = i in pics || landed && i in later
         override fun title() = "Book"
-        override fun view(): WindowView = WindowView.DocView(model, { n }, 30, { g, i, r -> paint(g, i, r) }, {}, { 5 }, { false },
+        @Volatile var actions = false
+        private val actModel = wm.damage.core.shell.ListModel()
+        override fun view(): WindowView = if (actions) WindowView.ListView(actModel, { 4 },
+                { g, i, r, _ -> tx.draw(g, r.x + 16, r.y + 4, "Action $i", face, Level.BODY) }, { _, _, _ -> }, { })
+            else WindowView.DocView(model, { n }, 30, { g, i, r -> paint(g, i, r) }, { if (actionsLevel) actions = true }, { 5 }, { false },
             onPastEnd = if (hook) { {} } else null, picture = { picture(it) }, local = local,
             textLine = { it !in later || landed })
+        override fun levelDepth(): Int = if (actions) 2 else 1
+        override fun back(): Boolean = actions.also { actions = false }
         private fun paint(g: Gray8, i: Int, r: Rect) {
             if (picture(i)) { for (y in r.y until r.bottom) for (x in r.x + 32 until r.x + 32 + picW) g[x, y] = art?.invoke(x - r.x - 32, y - r.y, i) ?: noise(x, y - r.y, i); return }
             if (i in later) { g.fillRect(r.x + 32, r.y, 2, r.h, Level.FAINT); g.fillRect(r.x + 30 + picW, r.y, 2, r.h, Level.FAINT); return }
@@ -284,6 +293,68 @@ class DocumentFiguresShellTest {
         } finally { r2.close() }
     }
 
+    /** Pin: a document refused for a figure that fits no window (31 lines 360 px wide at 352) is bound again in the text
+     *  round it. The phone's notches past the figure try nothing and say nothing while the window round the top line holds
+     *  a picture line; the first window of text past it (top line 103, lines 91..122) is staged at the held 32, a notch
+     *  there drawn by the glasses; back up, the move onto the figure is a new staging, refused and said once more; above
+     *  it (top line 38) bound again. Unfixed: the refusal's key held no place, so no later window of the book was tried. */
+    @Test
+    fun aDocumentRefusedAtAFigureIsBoundAgainInTheTextRoundIt_S3(): Unit = virtualTest {
+        val tall = FigWin(200, pics = (60..90).toSet(), picW = 360, hook = true).also { it.model.topLine = 58 }
+        val r = rig(tall)
+        fun said() = r.notes("liststage").count { "rows cannot be staged" in it }
+        fun tried() = r.notes("liststage").count { "is tried" in it }
+        fun refusals() = r.onLoop { r.shell.windowListRefusalsForTest() }
+        fun unbound(what: String) = assertEquals(null, r.onLoop { r.shell.windowBoundForTest().first }, "$what: not bound")
+        suspend fun phoneNotch(eventId: Int, to: Int) {
+            r.fire(eventId)
+            r.until("the phone's notch to $to") { r.onLoop { tall.model.topLine } == to }
+            r.done("at $to")
+        }
+        fun noFigure(what: String): RowWindow {
+            val w = assertNotNull(staging(r).window)
+            assertEquals(32, w.size, "$what: the held size")
+            assertTrue((60..90).none { w.slotOf(it) != null }, "$what: no figure line in ${w.first}..${w.first + w.size - 1}")
+            return w
+        }
+        try {
+            r.up()
+            r.open("doc")
+            r.until("the document refused") { said() == 1 }
+            r.done("refused")
+            unbound("over the figure")
+            val n0 = refusals()
+            val t0 = tried()
+            for (top in 63..98 step 5) { phoneNotch(CfwModes.EV_UPROLL, top); unbound("top line $top") }
+            assertEquals(n0, refusals(), "nothing tried while the windows held the figure")
+            assertEquals(1, said(), "the refusal not said again: ${r.notes("liststage").takeLast(3)}")
+            phoneNotch(CfwModes.EV_UPROLL, 103)
+            r.windowBound("the text past the figure")
+            assertEquals(91, noFigure("past the figure").first, "the window round the top line 103")
+            assertEquals(t0, tried(), "no size tried again")
+            lists.notch(r, CfwModes.EV_UPROLL, "a notch in the text past the figure")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up to 103")
+            lists.notch(r, CfwModes.EV_DOWNROLL, "a notch up to 98")
+            // the next notch up leaves the top line within the margin: the window round 93 holds the figure's lines 81..90
+            r.fire(CfwModes.EV_DOWNROLL)
+            r.until("refused once more") { said() == 2 }
+            r.done("back onto the figure")
+            unbound("back onto the figure")
+            assertEquals(93, r.onLoop { tall.model.topLine })
+            assertEquals(n0 + 1, refusals(), "one new attempt")
+            assertEquals(t0, tried(), "at the held size alone")
+            assertEquals(1, r.notes("liststage").count { it.startsWith("dropped — a full staging is owed") }, "the move a new staging")
+            for (top in 88 downTo 43 step 5) { phoneNotch(CfwModes.EV_DOWNROLL, top); unbound("top line $top") }
+            assertEquals(n0 + 1, refusals(), "nothing tried again over the figure")
+            assertEquals(2, said(), "nor said: ${r.notes("liststage").takeLast(3)}")
+            phoneNotch(CfwModes.EV_DOWNROLL, 38)
+            r.windowBound("the text above the figure")
+            assertEquals(26, noFigure("above the figure").first, "the window round the top line 38")
+            println("S3 a figure that fits no window at 352 (simulator, measured, DocumentFiguresShellTest): refused ${refusals() - n0 + 1} times " +
+                "over 22 notches, said ${said()}; bound at 32 past it and above it")
+        } finally { r.close() }
+    }
+
     /** The coarse form the contract names: each 4×4 block of [r] on the grid from ([ox], [oy]) the mean of its pixels on a
      *  level (written here again, as the test's own statement of it). */
     private fun coarse(g: Gray8, r: Rect, ox: Int, oy: Int) {
@@ -370,9 +441,9 @@ class DocumentFiguresShellTest {
 
     /** A figure filling the view of a bound document, then another window's list (the document's staging parked) and
      *  back: the return's compose sends the figure coarse (the glasses show the other list) and owes the fill; the parked
-     *  staging is taken back, no line is marked changed and nothing is staged again. A compose that owes the fill does not
-     *  compare the document's staged lines (`FIRMWARE.md` §7.11); on this path the return's compose compares none
-     *  either way (its staged front comes back with the poll), so the unfixed tree passes it too. */
+     *  staging is taken back, no line is marked changed and nothing is staged again. Unfixed (a compose that owes the fill
+     *  compares the document's staged lines, `FIRMWARE.md` §7.11): every line drew otherwise than its staged copy, so
+     *  the staging was dropped and staged again whole. */
     @Test
     fun aReturnToAFigureFillingTheViewKeepsItsParkedStaging_S3(): Unit = virtualTest {
         val win = FigWin(200, pics = (20..31).toSet(), picW = 100).also { it.model.topLine = 22 }
@@ -394,6 +465,39 @@ class DocumentFiguresShellTest {
             r.windowBound("back at the figure")
             r.done("back")
             assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the parked staging taken back: ${r.notes("liststage").takeLast(5)}")
+            assertEquals(marks, r.onLoop { r.shell.windowListBinding.composeMarks }, "no line marked changed")
+            assertEquals(staged, r.notes("liststage").count { it.startsWith("staged") }, "nothing staged again")
+            lists.notch(r, CfwModes.EV_UPROLL, "a notch in the figure after the return")
+        } finally { r.close() }
+    }
+
+    /** Pin: a return from the actions level (Reader's tap descends to it, back returns) to a figure filling the view: the
+     *  return's compose sends the figure coarse, and the staging is taken back as it stands — no line marked changed,
+     *  nothing staged again. Unfixed (a compose that owes the fill compares the document's staged lines): every line drew
+     *  otherwise than its staged copy, so the staging was dropped and staged again whole (57,748 B, simulator). */
+    @Test
+    fun aReturnFromTheActionsLevelToAFigureFillingTheViewKeepsItsStaging_S3(): Unit = virtualTest {
+        val win = FigWin(200, pics = (20..31).toSet(), picW = 100, actionsLevel = true).also { it.model.topLine = 22 }
+        val r = rig(win) { it.copy(pageStaging = "off") }
+        try {
+            r.up()
+            r.open("doc")
+            r.windowBound("the figure filling the view")
+            val ms = staging(r)
+            assertTrue((22..29).all { ms.window!!.slotOf(it) != null }, "the visible lines are the figure's, staged")
+            val marks = r.onLoop { r.shell.windowListBinding.composeMarks }
+            r.fire(CfwModes.EV_TAP)
+            r.until("the actions level") { win.actions }
+            r.done("the actions level")
+            val staged = r.notes("liststage").count { it.startsWith("staged") }
+            var owed = false
+            r.shell.postGesture(EvenHubMsg.EV_DOUBLE_CLICK)
+            r.until("back at the figure") { r.onLoop { if (r.shell.docFillOwed) owed = true; r.shell.currentWindowId() == "doc" && !win.actions } }
+            r.until("settled") { r.onLoop { if (r.shell.docFillOwed) owed = true }; r.shell.isQuiescent() }
+            r.windowBound("back at the figure")
+            r.done("back")
+            assertTrue(owed, "the return's compose sent the figure coarse, the fill owed")
+            assertTrue(r.onLoop { r.shell.windowListBinding.staging } === ms, "the staging taken back: ${r.notes("liststage").takeLast(5)}")
             assertEquals(marks, r.onLoop { r.shell.windowListBinding.composeMarks }, "no line marked changed")
             assertEquals(staged, r.notes("liststage").count { it.startsWith("staged") }, "nothing staged again")
             lists.notch(r, CfwModes.EV_UPROLL, "a notch in the figure after the return")

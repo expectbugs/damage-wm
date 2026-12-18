@@ -2547,9 +2547,9 @@ class Shell(
      *  `DocModel`'s own `ListModel`, so the key holds while the model does) — where text rows are in force (ladder stage
      *  6: below it a document is never a list in front), it lets the glasses draw its notches with no reason against it
      *  ([WindowView.DocView.unbound], said), its scroll acceleration is off (a SET's step is one number: with it on the
-     *  phone draws every notch, said), and a window of its lines stands round the top line (none with a figure in view or
-     *  in a run of text too short for a notch: its notches are then the phone's, and nothing waits for it — §8.9 "A
-     *  document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. A
+     *  phone draws every notch, said), and a window of its lines stands round the top line (none where a line in view is one
+     *  the glasses may not stage — a figure's frame before its pixels land, a failed decode — or in a run too short for a
+     *  notch: its notches are then the phone's, and nothing waits for it — §8.9 "A document on text rows"). Its tap is report-only: the stock tap reaches [WindowView.DocView.onTap] as today. A
      *  document with an end hook ([WindowView.DocView.onPastEnd], Tmux's history) is a list of its lines less the last:
      *  the notch that reaches its last top line lands outside the count, the staged edge, and the phone runs the hook. */
     private fun docFront(w: DamageWindow, v: WindowView.DocView): WindowFront? {
@@ -3025,7 +3025,8 @@ class Shell(
 
         /** §8.9 "A document on text rows": why a document's staging gives way to a new one round its top line — its
          *  lines' shape changed, or the top line stands in a run of text lines whose window is of another size than the
-         *  staged one (a window of the same size is the rebase's, a figure in view keeps the staging unbound); or null. */
+         *  staged one (a window of the same size is the rebase's; a line in view the glasses may not stage — a figure's
+         *  frame, a failed decode — leaves it unbound, no list in front); or null. */
         private fun docMoved(ms: ListStaging): String? {
             val d = ms.docShape ?: return null
             val f = stagedFront() ?: return null
@@ -3473,7 +3474,10 @@ class Shell(
             else listBindPaint?.takeIf { it.window?.total == total && it.window?.size == size && it.layout == lay }?.window ?: RowWindow.of(total, lay, surface.view()?.model?.cursor ?: return false, size)
         val n = win?.size ?: total
         val what = "$lay $listD/$bandD $total/$n ${region.first}..${region.last} ${st.cacheSize} ${motionInForce()} stage5=$stage5 ${List(n) { rowKey(it) }.hashCode()}${stagingOf()?.let { " $it" } ?: ""}" +
-            (if (rowsWhy == null) " rows" else "") + (docW?.let { " doc ${it.shape}" } ?: "")
+            (if (rowsWhy == null) " rows" else "") +
+            // a document's key holds whether its window holds a picture line: the windows over a figure it was refused for
+            // share one key (nothing painted or tried again a notch), and the first window of text past it is tried
+            (docW?.let { d -> " doc ${d.shape}" + if (win != null && (win.first until win.first + n).any { d.v.picture(it) }) " pictures" else "" } ?: "")
         if (listBindRefusedFor == what) return false
         if (this === mainList && wheelBind.offered != null && mainWaitsForWheel == what) return false     // the wheel's wait, below
         // a row count the window form can never take is refused before any row

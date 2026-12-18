@@ -173,9 +173,9 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
     fun due(row: Int): RowWindow? {
         val c = cursorOf(row)
         if (c != null && c >= margin && c < count - margin) return null
-        // a document's: round the top line inside its run of text lines, of the size the staging asked for, or none (a
-        // figure in view, a run that holds another size: a new staging, [docAt]); clamped at the run's ends, so near an end
-        // of the document it does not move
+        // a document's: round the top line inside its run of lines the glasses may stage (a figure's lines with their pixels
+        // among them), of the size the staging asked for, or none (a line in view they may not stage, a run that holds
+        // another size: a new staging, [docAt]); clamped at the run's ends, so near an end of the document it does not move
         if (text != null) return docAt(total, hi + 1, row, cap, step, text)?.takeIf { it.size == size && it.first != first }?.let { at(it.first) }
         val d = Math.floorMod(row - first, total)                        // the unrolled row of it nearest to the window
         val u = first + if (d - size < total - d) d else d - total
@@ -205,10 +205,11 @@ class RowWindow(val total: Int, val base: Int, first: Int, val lo: Int, val hi: 
         fun smaller(rows: Int): Int? = intArrayOf(48, 32).firstOrNull { it < rows }
 
         /** `FIRMWARE.md` §8.9 "A document on text rows": the window of at most [cap] lines of a document of [total] lines
-         *  with the top line [top] in the middle of its cursors — inside the run of [text] lines round the [visible] lines
-         *  from [top] (cut at a figure and at the document's ends), its cursor the top line (lo 0, hi [visible] − 1), [step]
-         *  lines a notch; null where those lines hold a figure, or the run holds fewer than [visible] + [step] lines (no
-         *  notch the glasses could draw inside it). Reads at most [cap] lines each side of the visible ones. */
+         *  with the top line [top] in the middle of its cursors — inside the run of [text] lines (those the glasses may
+         *  stage: text, or a figure's line with its pixels) round the [visible] lines from [top] (cut at any other line — a
+         *  figure's frame, a failed decode — and at the document's ends), its cursor the top line (lo 0, hi [visible] − 1),
+         *  [step] lines a notch; null where those lines hold such a line, or the run holds fewer than [visible] + [step]
+         *  lines (no notch the glasses could draw inside it). Reads at most [cap] lines each side of the visible ones. */
         fun docAt(total: Int, visible: Int, top: Int, cap: Int, step: Int, text: (Int) -> Boolean): RowWindow? {
             if (visible < 1 || top < 0 || top + visible > total || (top until top + visible).any { !text(it) }) return null
             var a = top
